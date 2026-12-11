@@ -492,7 +492,7 @@ SCENARIOS = {
     "I=1,E=E_min": ("Mainnet block 1, the calibration point: full bootstrap reserve "
                     "R_0 = 42 trillion XPI, tip work W_g, steady average, so "
                     "S = 10,013,580.322265 + 2,400,000 XPI = S_ref and I = 1; E = E_min. "
-                    "The rate is 8,000.", LAUNCH),
+                    "The rate is 14,800.", LAUNCH),
     "I=1/4,E=E_min": ("Launch subsidy at tip work 4 W_g: I = 1/4, sqrt(I) = 1/2.",
                       launch_at(4 * W_G, E_MIN)),
     "I=1/2,E=E_min": ("Launch subsidy at tip work 2 W_g: I = 1/2, sqrt(I) irrational.",
@@ -576,7 +576,7 @@ def _ceil_isqrt(value: int) -> int:
 def _rate_terms(profile: m.Profile, state: m.MonetaryState, anchor: int) -> dict:
     """The integer terms of `monetary.indexed_fee_rate`, recomputed step by step."""
     index = m.subsidy_index(state, profile)
-    scale = 2000 * max(state.ema_block_cost, profile.ema_min)
+    scale = m.RELAY_RATE_SCALE * max(state.ema_block_cost, profile.ema_min)
     radicand = scale * scale * index.subsidy * anchor // index.work // S_REF
     root = _ceil_isqrt(radicand)
     rate = max(1, -(-root // (1 << profile.linear_shift)))
@@ -746,7 +746,7 @@ def rate_vectors() -> list[dict]:
     rows = [
         ("mainnet-block-1", "mainnet", LAUNCH,
          "Mainnet genesis state: the rate for a transaction entering block 1. The "
-         "calibration point: S = S_ref at the anchor's work, rate 8,000."),
+         "calibration point: S = S_ref at the anchor's work, rate 14,800."),
         ("mainnet-I=1/2", "mainnet", launch_at(2 * W_G, E_MIN),
          "sqrt(I) irrational: the ceiling square root and the ceiling division both round."),
         ("mainnet-I=2", "mainnet", launch_at(W_G // 2, E_MIN), "I = 2."),
@@ -758,7 +758,7 @@ def rate_vectors() -> list[dict]:
         ("mainnet-E=4E_min", "mainnet", launch_at(W_G, 4 * E_MIN),
          "E above E_min: the rate is linear in E."),
         ("mainnet-E=E_min+1", "mainnet", launch_at(W_G, E_MIN + 1),
-         "E one above E_min: the rate rounds up to 8,001."),
+         "E one above E_min: the rate rounds up to 14,801."),
         ("mainnet-load-E=3E_min", "mainnet", launch_at(W_G, 3 * E_MIN),
          "Block-1 index under load."),
         ("mainnet-work-x1e6", "mainnet", parent_state(10**6 * W_G, E_MIN),
@@ -790,12 +790,12 @@ def rate_vectors() -> list[dict]:
     names = [row["name"] for row in out]
     assert len(set(names)) == len(names)
     by_name = {row["name"]: row for row in out}
-    assert by_name["mainnet-block-1"]["rate_per_kcu"] == "8000"
-    assert by_name["mainnet-I=4"]["rate_per_kcu"] == "16000"
-    assert by_name["regtest-launch-genesis"]["rate_per_kcu"] == "8000"
-    assert by_name["mainnet-E=E_min/2"]["rate_per_kcu"] == "8000"
-    assert by_name["mainnet-E=4E_min"]["rate_per_kcu"] == "32000"
-    assert by_name["mainnet-E=E_min+1"]["rate_per_kcu"] == "8001"
+    assert by_name["mainnet-block-1"]["rate_per_kcu"] == "14800"
+    assert by_name["mainnet-I=4"]["rate_per_kcu"] == "29600"
+    assert by_name["regtest-launch-genesis"]["rate_per_kcu"] == "14800"
+    assert by_name["mainnet-E=E_min/2"]["rate_per_kcu"] == "14800"
+    assert by_name["mainnet-E=4E_min"]["rate_per_kcu"] == "59200"
+    assert by_name["mainnet-E=E_min+1"]["rate_per_kcu"] == "14801"
     assert by_name["mainnet-work-x1e12"]["rate_per_kcu"] == "1"
     assert (by_name["mainnet-floor"]["radicand"], by_name["mainnet-floor"]["rate_per_kcu"]) == ("0", "1")
     return out
@@ -908,7 +908,7 @@ def build() -> dict:
             "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
             "fee_index": "I = subsidy * relay_index_anchor / (relay_reference_subsidy * tip_work), of the "
                          "chain tip's state: the subsidy of the next block and the tip's work",
-            "rate_per_kcu": "K = 2000 * max(E, E_min); "
+            "rate_per_kcu": f"K = {m.RELAY_RATE_SCALE} * max(E, E_min); "
                             "N = floor(floor(K^2 * subsidy * relay_index_anchor / tip_work) / relay_reference_subsidy); "
                             "r = isqrt(N); root = r + (r^2 < N); "
                             "rate = max(1, ceil(root / 2^linear_shift)) (monetary.indexed_fee_rate)",

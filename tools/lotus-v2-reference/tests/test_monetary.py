@@ -413,25 +413,25 @@ class LaunchProfileFeeTests(unittest.TestCase):
 
     def test_relay_fee_is_one_rate_per_tip_times_cost(self):
         tip = MonetaryState(0, 200, 9, 4)  # S = 200 and W = 9, E = E_min
-        # S = S_ref and A = W: K = 2000 * 4, N = K^2, rate = ceil(8000 / 2^3) = 1000.
+        # S = S_ref and A = W: K = 3700 * 4, N = K^2, rate = ceil(14800 / 2^3) = 1850.
         rate = indexed_fee_rate(INDEXED, tip, 9, 200)
-        self.assertEqual(rate, 1000)
+        self.assertEqual(rate, 1850)
         # fee = token burn + ceil(C_tx * rate / 1000); a token burn adds 2 * dust each.
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0), 1000)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2), 1012)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0), 1850)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2), 1862)
         self.assertEqual(relay_fee(INDEXED, 0, rate, 1), 6)
         # A = 2 W doubles the index, and so does half the reference subsidy:
-        # ceil_isqrt(128,000,000) = 11,314 and ceil(11,314 / 8) = 1,415. The fee
+        # ceil_isqrt(438,080,000) = 20,931 and ceil(20,931 / 8) = 2,617. The fee
         # rounds up once, on the product.
         doubled = indexed_fee_rate(INDEXED, tip, 18, 200)
-        self.assertEqual(doubled, 1415)
-        self.assertEqual(indexed_fee_rate(INDEXED, tip, 9, 100), 1415)
-        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0), 1417)  # ceil(1416.415)
+        self.assertEqual(doubled, 2617)
+        self.assertEqual(indexed_fee_rate(INDEXED, tip, 9, 100), 2617)
+        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0), 2620)  # ceil(2619.617)
         # The divisor is the reference subsidy, whatever the profile's index tail.
-        self.assertEqual(indexed_fee_rate(replace(INDEXED, index_tail=7), tip, 9, 200), 1000)
+        self.assertEqual(indexed_fee_rate(replace(INDEXED, index_tail=7), tip, 9, 200), 1850)
         # E below E_min prices at E_min; E above it raises the rate.
-        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 0), 9, 200), 1000)
-        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 5), 9, 200), 1250)
+        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 0), 9, 200), 1850)
+        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 5), 9, 200), 2313)
         # The rate never falls below 1.
         self.assertEqual(indexed_fee_rate(INDEXED, tip, 1, U64), 1)
         self.assertEqual(relay_fee(INDEXED, 1, 1, 0), 1)

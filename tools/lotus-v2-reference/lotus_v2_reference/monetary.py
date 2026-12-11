@@ -430,19 +430,26 @@ RELAY_REFERENCE_SUBSIDY = 12_413_580_322_265
 BROADCAST_FEE_CAP_MULTIPLE = 100
 
 
+# The rate's scale. At launch conditions (E = E_min = 2^34, S_linear = 32,
+# I = 1) the rate is RELAY_RATE_SCALE * 4 atoms per 1,000 cost units: 14,800,
+# which prices the standard 287-byte payment (832 cost units) at 12,314 atoms,
+# about 0.0123 XPI. Relay policy, not consensus.
+RELAY_RATE_SCALE = 3700
+
+
 def indexed_fee_rate(profile: Profile, tip: MonetaryState, anchor: int,
                      reference_subsidy: int = RELAY_REFERENCE_SUBSIDY) -> int:
     """Relay fee rate, in atoms per 1,000 cost units, for a transaction
     entering the block built on `tip`. One integer per chain tip:
 
-        K    = 2000 * max(E, E_min)
+        K    = RELAY_RATE_SCALE * max(E, E_min)
         N    = floor(floor(K^2 * S * A / W) / S_ref)
         rate = max(1, ceil(ceil_isqrt(N) / 2^S_linear))
 
     E is the tip state's EMA of block cost, S and W are `subsidy_index` of the
     tip (the subsidy of the next block and the tip's own work), A is `anchor`,
     the network's `RELAY_INDEX_ANCHOR`, and S_ref is `reference_subsidy`. At
-    E = E_min, S = S_ref and W = A the rate is 8,000 (8 atoms per cost unit).
+    E = E_min, S = S_ref and W = A the rate is 14,800 (14.8 atoms per cost unit).
     Relay policy, not consensus."""
     if not isinstance(profile, Profile) or not profile.index_tail:
         raise ValueError("the indexed fee rate needs a profile with an index tail")
@@ -455,7 +462,7 @@ def indexed_fee_rate(profile: Profile, tip: MonetaryState, anchor: int,
     if reference_subsidy == 0:
         raise ValueError("relay reference subsidy must be positive")
     index = subsidy_index(tip, profile)
-    scale = 2000 * max(uint(tip.ema_block_cost, U64, "ema_block_cost"), profile.ema_min)
+    scale = RELAY_RATE_SCALE * max(uint(tip.ema_block_cost, U64, "ema_block_cost"), profile.ema_min)
     numerator = uint(scale * scale * index.subsidy * anchor, U384, "index numerator")
     radicand = numerator // index.work // reference_subsidy
     root = isqrt(radicand)

@@ -122,7 +122,7 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
                           pay["cost"]["transaction_cost_cu"]), (287, 830, 832))
         self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("8000", "6656"))
+        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "12314"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4,E=E_min",
@@ -137,11 +137,11 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["relay_reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady,E=E_min"]["relay_fee_atoms"],
-                         "2927")
+                         "5415")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4,E=E_min"]["relay_fee_atoms"],
-                         "13312")
+                         "24628")
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "5983")
+                         "11068")
 
     def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
         data = json.loads(self.text)
@@ -195,14 +195,14 @@ class FeeVectors(unittest.TestCase):
                 root += root * root < radicand
                 self.assertEqual(int(row["ceil_isqrt"]), root)
                 self.assertEqual(int(row["rate_per_kcu"]), max(1, -(-root // (1 << 32))))
-        # Launch conditions read 1 on every network: 8,000 at block 1.
-        self.assertEqual(rates["mainnet-block-1"]["rate_per_kcu"], "8000")
-        self.assertEqual(rates["regtest-launch-genesis"]["rate_per_kcu"], "8000")
-        self.assertEqual(rates["mainnet-I=4"]["rate_per_kcu"], "16000")
-        self.assertEqual(rates["mainnet-steady"]["rate_per_kcu"], "3518")
-        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "7190")
-        self.assertEqual(rates["testnet-genesis"]["rate_per_kcu"], "45")
-        self.assertEqual(rates["mainnet-E=4E_min"]["rate_per_kcu"], "32000")
+        # Launch conditions read 1 on every network: 14,800 at block 1.
+        self.assertEqual(rates["mainnet-block-1"]["rate_per_kcu"], "14800")
+        self.assertEqual(rates["regtest-launch-genesis"]["rate_per_kcu"], "14800")
+        self.assertEqual(rates["mainnet-I=4"]["rate_per_kcu"], "29600")
+        self.assertEqual(rates["mainnet-steady"]["rate_per_kcu"], "6508")
+        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "13302")
+        self.assertEqual(rates["testnet-genesis"]["rate_per_kcu"], "82")
+        self.assertEqual(rates["mainnet-E=4E_min"]["rate_per_kcu"], "59200")
         self.assertEqual(rates["mainnet-floor"]["rate_per_kcu"], "1")
 
     def test_fee_rule_vectors_round_once(self):
