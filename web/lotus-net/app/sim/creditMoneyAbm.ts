@@ -158,7 +158,7 @@ export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'BASE_CAPITAL_RENT_SHARE',
-    value: '0.072 (baseline) + 0.90 * r_real',
+    value: '0.072 (baseline) + 0.82 * r_real',
     source: 'judgement',
     note: 'Identical 7.2% baseline productive-capital share at r = 0 on both sides; rises with real policy rates, ZIRP/QE asset inflation, and deficit monetization on the credit-money side.',
   },
@@ -402,7 +402,7 @@ const EMERGENCY_MIN_MULT = 1.4;
 const EMERGENCY_SPAN_MULT = 2.4;
 const INCOME_SHOCK_STD = 0.22;
 const BASE_CAPITAL_RENT_SHARE = 0.072;
-const RATE_RENT_SENSITIVITY = 0.90;
+const RATE_RENT_SENSITIVITY = 0.82;
 const DEFICIT_RENT_SENSITIVITY = 0.045;
 const MAX_CAPITAL_RENT_SHARE = 0.30;
 const LOAN_SPREAD_MULTIPLIER = 1.45;
@@ -561,6 +561,8 @@ interface MonetaryRuleStep {
   govTransferPerHousehold: number;
   totalNewMoney: number;
   newMoneyCapitalShare?: number;
+  /** Super-linear institutional collateralized-credit boost on large balance sheets (0 on Lotus and fair-control). */
+  institutionalLeverageBoost?: number;
 }
 
 interface EconomyStepResult {
@@ -633,8 +635,15 @@ function stepClosedLoopEconomy(
     const cw = 0.05 + subLinearNw;
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
-    // Collateralized credit scales with net collateral (mildly sub-linear for regulatory LTV caps)
-    const colW = relNw > 0 ? Math.pow(relNw, 0.97) : 0;
+    // Collateralized bank-credit / Cantillon channel: ordinary household collateral scales
+    // near-linearly (relNw^0.97 under LTV caps), while institutional-scale balance sheets
+    // (relNw >> 1) command cheaper leverage and capture super-linear Cantillon asset-price
+    // windfalls when credit-money expansion is active (strictly 0 on debt-free Lotus).
+    const instBoost = monetary.institutionalLeverageBoost ?? 0;
+    const colW =
+      relNw > 0
+        ? Math.pow(relNw, 0.97) * (1 + instBoost * Math.pow(relNw / 10, 0.85))
+        : 0;
     collateralWeights[i] = colW;
     totalCollateralWeight += colW;
   }
@@ -659,14 +668,14 @@ function stepClosedLoopEconomy(
     const a = agents[i];
     const wage = wagePool * (laborWeights[i] / totalLaborWeight);
     const capitalIncome = capitalPool * (capitalWeights[i] / totalCapitalWeight);
-    const govTransfer =
-      govLaborPool * (laborWeights[i] / totalLaborWeight) +
-      govCapitalPool * (capitalWeights[i] / totalCapitalWeight);
-    const newMoneyCapFrac = monetary.newMoneyCapitalShare ?? 0;
     const colFrac =
       totalCollateralWeight > 0
         ? collateralWeights[i] / totalCollateralWeight
         : capitalWeights[i] / totalCapitalWeight;
+    const govTransfer =
+      govLaborPool * (laborWeights[i] / totalLaborWeight) +
+      govCapitalPool * colFrac;
+    const newMoneyCapFrac = monetary.newMoneyCapitalShare ?? 0;
     const newMoneyShare =
       monetary.totalNewMoney *
       ((1 - newMoneyCapFrac) * (laborWeights[i] / totalLaborWeight) +
@@ -1228,7 +1237,7 @@ export function runCreditMoneySim(
       ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.58, 1.0)
       : 1.0;
     const zirpAssetRent = isCreditMoneyActive
-      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 0.25 * qeAssetThrottle
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 0.10 * qeAssetThrottle
       : 0;
     // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
     // when currency debasement outpaces wages (e.g. Turkey, Argentina),
@@ -1267,6 +1276,12 @@ export function runCreditMoneySim(
       // during 2x-11x historical inflation while preserving Cantillon wealth drift.
       totalNewMoney: targetBroadMoneyInjection,
       newMoneyCapitalShare: useEmpiricalBroadMoney ? 0.915 : 0,
+      // Super-linear institutional collateralized-credit leverage on large balance sheets
+      // during normal/low-rate credit regimes; damps during high-inflation credit freezes
+      // or Volcker-style tightening when borrowing costs squeeze leveraged balance sheets.
+      institutionalLeverageBoost: isCreditMoneyActive
+        ? 0.145 / (1 + 20 * excessInflation + 40 * Math.max(0, baseAnnualRate - 0.035))
+        : 0,
     });
 
     mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;
