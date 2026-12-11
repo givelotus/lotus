@@ -572,6 +572,12 @@
 <td>The size surcharge is dropped (owner decision: "Drop it"): <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span>, exactly 2 <code>cu</code> per byte plus the static script charge. The term <span class="math-inline">$(L \cdot L) \gg 18$</span> is removed from the relay fee and from the block cost that feeds <code>ema_block_cost</code>, so the committed <code>MonetaryState</code> of a block holding transactions differs from what the earlier rule produced; no chain is live on these rules. The standard payment costs 830 <code>cu</code> instead of 832 and 12,284 atoms instead of 12,314 at the unchanged rate of 14,800; a 100-input keyhash consolidation costs 61,922 <code>cu</code> instead of 76,548. The <code>tx_knee_shift</code> profile field stays, unused, so no profile digest or genesis changes. Fee vectors are schema <code>lotus/fee-vectors/6</code>.</td>
 <td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C24</a></td>
 </tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The dust limit at launch is 10,000 atoms (0.01 XPI) on every network, replacing 546, and moves with the index (owner decision). It is relay and wallet policy, a constant <code>RELAY_DUST_LIMIT</code> in no profile, so no profile digest or genesis changes. The profile's <code>DUST_LIMIT</code> stays 546: it is the consensus unit of the token burn (1,092 atoms per token output, C14a) and of the reference model's native output minimum (C14c), and neither was changed. With the bootstrap spent the indexed dust limit is 4,398 atoms at steady work and never below 164. At 10,000 the variant A discount exceeds the cost of an input, so multi-input transactions owe no cost fee; open. Fee vectors are schema <code>lotus/fee-vectors/7</code>.</td>
+<td><a href="resources-and-parameters.html">P05</a></td>
+</tr>
 </tbody></table></div>
 <hr/>
 <h2 id="references">References</h2>

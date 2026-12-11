@@ -92,7 +92,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/6"
+SCHEMA = "lotus/fee-vectors/7"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -677,8 +677,8 @@ def price(plan: Plan, scenario: str) -> dict:
     outputs = list(plan.outputs)
     native_in = _native_sum(c for c in resolved if c is not None)
     change = native_in - _native_sum(outputs[:-1]) - recommended
-    if change < PROFILE.dust_limit:
-        raise ValueError(f"{plan.name}: change below DUST_LIMIT")
+    if change < dust:
+        raise ValueError(f"{plan.name}: change below the dust limit")
     last = outputs[-1]
     outputs[-1] = Output(last.flags, change, last.token_id, last.branches, last.paths)
     tx = build_signed(plan, outputs)
@@ -819,7 +819,7 @@ def rate_vectors() -> list[dict]:
     assert by_name["mainnet-E=E_min+1"]["rate_per_kcu"] == "14801"
     for name in ("mainnet-block-1", "testnet-genesis", "regtest-launch-genesis"):
         assert (by_name[name]["rate_per_kcu"], by_name[name]["dust_limit_atoms"],
-                by_name[name]["rent_per_block_q32"]) == ("14800", "546", str(1 << 32)), name
+                by_name[name]["rent_per_block_q32"]) == ("14800", "10000", str(1 << 32)), name
     return out
 
 
@@ -937,6 +937,7 @@ def build() -> dict:
             "chain_id": CHAIN_ID.hex(),
         },
         "reference_subsidy": _s(S_REF),
+        "relay_dust_limit_atoms": m.RELAY_DUST_LIMIT,
         "rent_atoms_per_block": m.RENT_ATOMS_PER_BLOCK,
         "rent_shift": m.INDEXED_RENT_SHIFT,
         "broadcast_fee_cap_multiple": m.BROADCAST_FEE_CAP_MULTIPLE,
@@ -951,11 +952,13 @@ def build() -> dict:
                             "N = floor(floor(K^2 * subsidy * reference_work / tip_work) / reference_subsidy); "
                             "r = isqrt(N); root = r + (r^2 < N); "
                             "rate = max(1, ceil(root / 2^linear_shift)) (monetary.indexed_fee_rate)",
-            "dust_limit_atoms": "max(1, ceil_isqrt(floor(floor(dust_limit^2 * subsidy * reference_work "
+            "dust_limit_atoms": "max(1, ceil_isqrt(floor(floor(relay_dust_limit_atoms^2 * subsidy * reference_work "
                                 "/ tip_work) / reference_subsidy))) (monetary.indexed_dust_limit)",
             "rent_per_block_q32": "max(1, the same with (rent_atoms_per_block << rent_shift) in place "
-                                  "of dust_limit) (monetary.indexed_rent_per_block)",
-            "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
+                                  "of relay_dust_limit_atoms) (monetary.indexed_rent_per_block)",
+            "token_burn_atoms": "2 * profile.dust_limit * token_outputs (C14a, consensus; "
+                                "profile.dust_limit is the fixed unit of this burn, not the "
+                                "dust limit a node applies)",
             "spend_discount_atoms": "min(ceil(C_tx * rate / 1000), dust_limit_atoms * coins_spent); "
                                     "coins_spent counts the inputs that spend a coin and "
                                     "dust_limit_atoms is the indexed dust limit of the same tip",

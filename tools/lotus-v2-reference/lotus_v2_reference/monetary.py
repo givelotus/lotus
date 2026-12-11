@@ -421,6 +421,11 @@ class OrdinaryTx:
 
 # The bootstrap reserve every launch network starts with: 42 trillion XPI.
 LAUNCH_BOOTSTRAP_RESERVE = 42_000_000_000_000 * 10**6
+# The dust limit at factor 1, in atoms: 0.01 XPI. Relay and wallet policy;
+# `indexed_dust_limit` moves it with the index. It is not Profile.dust_limit,
+# which is the consensus unit of the token burn (2 * dust_limit per token
+# output) and does not move.
+RELAY_DUST_LIMIT = 10_000
 # Rent at factor 1: atoms one output pays for each block of lifetime.
 RENT_ATOMS_PER_BLOCK = 1
 # Rent is carried in atoms times 2^INDEXED_RENT_SHIFT, so it keeps 32 bits
@@ -463,8 +468,8 @@ def indexed_amount(profile: Profile, parent: MonetaryState, amount: int, *, up: 
 
 def indexed_dust_limit(profile: Profile, parent: MonetaryState) -> int:
     """The dust limit, in atoms, for outputs of the block built on `parent`:
-    max(1, indexed_amount(DUST_LIMIT, up)). 546 at launch."""
-    return max(1, uint(indexed_amount(profile, parent, profile.dust_limit, up=True),
+    max(1, indexed_amount(RELAY_DUST_LIMIT, up)). 10,000 at launch."""
+    return max(1, uint(indexed_amount(profile, parent, RELAY_DUST_LIMIT, up=True),
                        U64, "indexed dust limit"))
 
 
@@ -517,7 +522,7 @@ def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs:
               coins_spent: int, dust_limit: int) -> int:
     """The fee a node asks before it accepts or relays a transaction:
 
-        fee = 2 * DUST_LIMIT * token_outputs
+        fee = 2 * profile.dust_limit * token_outputs
               + max(0, ceil(C_tx * rate / 1000) - dust_limit * coins_spent)
 
     `transaction_cost` is C_tx and `rate` the node's published
@@ -527,7 +532,8 @@ def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs:
     zero, so a transaction that removes coins from the set pays less.
     `dust_limit` is `indexed_dust_limit` of the tip the rate was read from,
     and this is the only place it enters the fee. The token burn is a
-    consensus rule on the profile's fixed DUST_LIMIT and is not discounted. Relay policy, not
+    consensus rule on the profile's fixed `dust_limit` field (546, so 1,092
+    atoms per token output), does not follow the index and is not discounted. Relay policy, not
     consensus: no block is invalid for what its transactions paid."""
     cost = uint(transaction_cost, U64, "transaction cost")
     rate = uint(rate, U64, "indexed fee rate")

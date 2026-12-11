@@ -425,7 +425,9 @@ class LaunchProfileFeeTests(unittest.TestCase):
         self.assertEqual(rate, 1850)
         self.assertEqual(indexed_amount(moving, tip(), 10**6, up=False), 10**6)
         self.assertEqual(indexed_amount(moving, tip(), 10**6, up=True), 10**6)
-        self.assertEqual(indexed_dust_limit(moving, tip()), 3)
+        # The dust limit starts from RELAY_DUST_LIMIT, not the profile's
+        # dust_limit (3 here), which is the unit of the token burn.
+        self.assertEqual(indexed_dust_limit(moving, tip()), 10_000)
         self.assertEqual(indexed_rent_per_block(moving, tip()), 1 << 32)
         # fee = token burn + ceil(C_tx * rate / 1000); a token burn adds 2 * dust each.
         self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 0, 3), 1850)
@@ -445,11 +447,11 @@ class LaunchProfileFeeTests(unittest.TestCase):
         doubled = indexed_fee_rate(moving, tip(reference=18))
         self.assertEqual(doubled, 2617)
         self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0, 0, 5), 2620)  # ceil(2619.617)
-        self.assertEqual(indexed_dust_limit(moving, tip(reference=18)), 5)  # ceil(4.24)
+        self.assertEqual(indexed_dust_limit(moving, tip(reference=18)), 14_143)  # ceil(14142.1)
         self.assertEqual(indexed_rent_per_block(moving, tip(reference=18)), 6074001000)
         # Work at four times the reference halves it, rounding up.
         self.assertEqual(indexed_fee_rate(moving, tip(work=36)), 925)
-        self.assertEqual(indexed_dust_limit(moving, tip(work=36)), 2)
+        self.assertEqual(indexed_dust_limit(moving, tip(work=36)), 5_000)
         self.assertEqual(indexed_rent_per_block(moving, tip(work=36)), (1 << 31) + 1)  # the tail doubles: S is S_ref + 200
         # The divisor is the reference subsidy, whatever the profile's index tail.
         self.assertEqual(indexed_fee_rate(replace(moving, index_tail=7), tip()), 1850)
@@ -457,7 +459,7 @@ class LaunchProfileFeeTests(unittest.TestCase):
         # moves neither rent nor the dust limit.
         self.assertEqual(indexed_fee_rate(moving, tip(ema=0)), 1850)
         self.assertEqual(indexed_fee_rate(moving, tip(ema=5)), 2313)
-        self.assertEqual(indexed_dust_limit(moving, tip(ema=5)), 3)
+        self.assertEqual(indexed_dust_limit(moving, tip(ema=5)), 10_000)
         # No indexed amount falls to zero.
         spent = tip(work=1 << 60, reserve=0)
         self.assertEqual(indexed_fee_rate(moving, spent), 1)

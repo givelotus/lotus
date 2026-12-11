@@ -54,7 +54,7 @@ def amounts(state: m.MonetaryState, moving: bool) -> tuple[int, float, int]:
                 else fixed_anchor(state, amount))
     rate = max(1, -(-indexed(m.RELAY_RATE_SCALE * E_MIN) >> PROFILE.linear_shift))
     rent = max(1, indexed(m.RENT_ATOMS_PER_BLOCK << m.INDEXED_RENT_SHIFT))
-    dust = max(1, indexed(PROFILE.dust_limit))
+    dust = max(1, indexed(m.RELAY_DUST_LIMIT))
     return (-(-PAYMENT_CU * rate // 1000), rent * BLOCKS_PER_YEAR / (1 << m.INDEXED_RENT_SHIFT),
             dust)
 
@@ -78,7 +78,7 @@ def main() -> None:
                                    tail_subsidy=PROFILE.genesis_tail, genesis_work=W_G,
                                    ema_block_cost=E_MIN)
     fee, rent, dust = amounts(genesis, True)
-    assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 546)
+    assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 10_000)
     print(f"At genesis: payment {fee} atoms, rent {rent:,.0f} atoms per output-year, "
           f"dust {dust} atoms (1 XPI = 1,000,000 atoms).\n")
     for name, numerator, denominator in HISTORIES:

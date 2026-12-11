@@ -82,7 +82,10 @@ root; `indexed_dust_limit`, `indexed_rent_per_block` and
 profile's `index_tail` prices nothing. The node asks
 `relay_fee = token burn + max(0, ceil(C_tx * rate / 1000) - dust * coins_spent)`, with
 no byte-fee term and no share of any block-level term; each input that spends a coin takes the
-indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part.
+indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part. The dust limit
+starts from `RELAY_DUST_LIMIT` (10,000 atoms), a policy constant; the profile's
+`dust_limit` (546) is the consensus unit of the token burn and of the native
+output minimum and does not move.
 `vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
 transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
 and rate to fee). The node's `IndexedFeeRatePerKcu`, `IndexedRelayFee` and

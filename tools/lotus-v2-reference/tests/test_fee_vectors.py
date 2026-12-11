@@ -122,7 +122,7 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
                           pay["cost"]["transaction_cost_cu"]), (287, 830, 830))
         self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "11738"))
+        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "2284"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4,E=E_min",
@@ -137,16 +137,16 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady,E=E_min"]["relay_fee_atoms"],
-                         "5161")
+                         "1004")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4,E=E_min"]["relay_fee_atoms"],
-                         "23476")
+                         "4568")
         # Its reference work starts 32,768 times above the work it is mined at.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1909425")
+                         "371540")
 
     def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/6")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/7")
         self.assertIn("NOT consensus", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):
@@ -205,7 +205,7 @@ class FeeVectors(unittest.TestCase):
                 self.assertEqual(int(row["ceil_isqrt"]), root)
                 self.assertEqual(int(row["rate_per_kcu"]), max(1, -(-root // (1 << 32))))
                 self.assertEqual(int(row["dust_limit_atoms"]),
-                                 max(1, indexed(row, data["profile"]["dust_limit"])[1]))
+                                 max(1, indexed(row, data["relay_dust_limit_atoms"])[1]))
                 self.assertEqual(int(row["rent_per_block_q32"]), max(1, indexed(row, 1 << 32)[1]))
         # Launch conditions read 1 on every network: 14,800 at block 1.
         self.assertEqual(rates["mainnet-block-1"]["rate_per_kcu"], "14800")
@@ -216,13 +216,13 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407521")
         self.assertEqual(rates["mainnet-E=4E_min"]["rate_per_kcu"], "59200")
         # Load moves the rate and neither the dust limit nor rent.
-        self.assertEqual(rates["mainnet-E=4E_min"]["dust_limit_atoms"], "546")
+        self.assertEqual(rates["mainnet-E=4E_min"]["dust_limit_atoms"], "10000")
         self.assertEqual(rates["mainnet-E=4E_min"]["rent_per_block_q32"], str(1 << 32))
         # Work a hundred times the reference, and the lowest a mainnet state reads.
         self.assertEqual((rates["mainnet-work-x100"]["rate_per_kcu"],
-                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2058", "76"))
+                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2058", "1391"))
         self.assertEqual((rates["mainnet-work-max"]["rate_per_kcu"],
-                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("242", "9"))
+                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("242", "164"))
 
     def test_fee_rule_vectors_round_once(self):
         data = json.loads(self.text)
