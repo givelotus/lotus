@@ -3077,37 +3077,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: .5rem;
 }
-.ledger-direction-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: .2rem;
-  padding: .18rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
-}
-.ledger-pill {
-  min-height: 32px;
-  padding: .22rem .7rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: .8rem;
-  font-weight: 600;
-  box-shadow: none;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-.ledger-pill:hover:not(:disabled) {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: none;
-  transform: none;
-}
-.ledger-pill.active {
-  background: rgba(232, 93, 153, 0.22);
-  color: #fbcfe8;
-}
 .ledger-search-wrap {
   flex: 1 1 12rem;
   min-inline-size: 0;

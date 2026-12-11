@@ -321,17 +321,19 @@ watch(
 
       <template v-else>
         <div class="rain-section">
-          <div class="rain-mode-tabs" role="group" aria-label="Rain amount mode">
+          <div class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Rain amount mode">
             <button
               type="button"
               class="ledger-pill"
               :class="{ active: amountMode === 'percent' }"
+              :aria-pressed="amountMode === 'percent'"
               @click="amountMode = 'percent'"
             >% of Balance</button>
             <button
               type="button"
               class="ledger-pill"
               :class="{ active: amountMode === 'exact' }"
+              :aria-pressed="amountMode === 'exact'"
               @click="amountMode = 'exact'"
             >Exact Amount</button>
           </div>
@@ -343,6 +345,7 @@ watch(
               type="button"
               class="ledger-pill"
               :class="{ active: selectedPercent === pct }"
+              :aria-pressed="selectedPercent === pct"
               @click="selectedPercent = pct"
             >{{ pct }}%</button>
           </div>
@@ -371,17 +374,19 @@ watch(
 
         <div class="rain-section">
           <div class="rain-recipients-header">
-            <div class="rain-mode-tabs" role="group" aria-label="Recipient selection mode">
+            <div class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Recipient selection mode">
               <button
                 type="button"
                 class="ledger-pill"
                 :class="{ active: selectionMode === 'random' }"
+                :aria-pressed="selectionMode === 'random'"
                 @click="selectionMode = 'random'"
               >Random Contacts</button>
               <button
                 type="button"
                 class="ledger-pill"
                 :class="{ active: selectionMode === 'manual' }"
+                :aria-pressed="selectionMode === 'manual'"
                 @click="selectionMode = 'manual'"
               >Pick Manually</button>
             </div>
@@ -499,7 +504,9 @@ watch(
   display: grid;
   gap: 0.6rem;
 }
-.rain-mode-tabs,
+.rain-mode-tabs {
+  justify-self: start;
+}
 .rain-percent-grid,
 .rain-random-controls,
 .rain-exact-row,
