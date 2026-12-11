@@ -79,8 +79,10 @@ and `S_ref` the subsidy of block 1 (`index_reference_subsidy`), so that the
 index reads 1 at launch. `indexed_amount` scales any atom amount by its square
 root; `indexed_dust_limit`, `indexed_rent_per_block` and
 `indexed_rent_lifetime` read the dust limit and coin rent through it. The
-profile's `index_tail` prices nothing. The node asks `relay_fee = token burn + ceil(C_tx * rate / 1000)`, with
-no byte-fee term and no share of any block-level term.
+profile's `index_tail` prices nothing. The node asks
+`relay_fee = token burn + max(0, ceil(C_tx * rate / 1000) - dust * coins_spent)`, with
+no byte-fee term and no share of any block-level term; each input that spends a coin takes the
+indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part.
 `vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
 transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
 and rate to fee). The node's `IndexedFeeRatePerKcu`, `IndexedRelayFee` and

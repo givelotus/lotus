@@ -515,20 +515,29 @@ def indexed_fee_rate(profile: Profile, tip: MonetaryState) -> int:
     return max(1, uint(-(-root // (1 << profile.linear_shift)), U64, "indexed fee rate"))
 
 
-def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int) -> int:
+def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int,
+              coins_spent: int, dust_limit: int) -> int:
     """The fee a node asks before it accepts or relays a transaction:
 
-        fee = 2 * DUST_LIMIT * token_outputs + ceil(C_tx * rate / 1000)
+        fee = 2 * DUST_LIMIT * token_outputs
+              + max(0, ceil(C_tx * rate / 1000) - dust_limit * coins_spent)
 
     `transaction_cost` is C_tx and `rate` the node's published
-    `indexed_fee_rate`. Relay policy, not consensus: no block is invalid for
-    what its transactions paid."""
+    `indexed_fee_rate`. `coins_spent` is the number of inputs that spend a
+    coin (a coinbase input and a mint input spend none): each takes
+    `dust_limit` off what the transaction owes for its cost, never below
+    zero, so a transaction that removes coins from the set pays less.
+    `dust_limit` is `indexed_dust_limit` of the tip the rate was read from,
+    and this is the only place it enters the fee. The token burn is a
+    consensus rule on the profile's fixed DUST_LIMIT and is not discounted. Relay policy, not
+    consensus: no block is invalid for what its transactions paid."""
     cost = uint(transaction_cost, U64, "transaction cost")
     rate = uint(rate, U64, "indexed fee rate")
     if rate == 0:
         raise ValueError("the indexed fee rate is at least 1")
     token_burn = 2 * profile.dust_limit * uint(token_outputs, U64, "token_outputs")
-    return token_burn + -(-cost * rate // 1000)
+    discount = uint(dust_limit, U64, "dust limit") * uint(coins_spent, U64, "coins_spent")
+    return token_burn + max(0, -(-cost * rate // 1000) - discount)
 
 
 @dataclass(frozen=True)

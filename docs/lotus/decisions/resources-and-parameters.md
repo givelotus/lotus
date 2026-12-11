@@ -331,11 +331,13 @@ The shared vectors in `tools/lotus-v2-reference/vectors/fee_vectors.json` pin th
 
 The owner intends a third term in what a transaction pays: a reward for transactions that reduce the number of coins. The form of that reward has not been chosen. Two variants are on the table, and neither is the rule today; until one is chosen the fee is the two-part form of [section 4](#4-relay-and-wallet-fee-policy-not-consensus).
 
-**Variant A, a smaller relay fee.** The cost part of the relay fee is reduced by the dust limit (546 atoms) for every coin the transaction spends, never below zero:
+**Variant A, a smaller relay fee.** The cost part of the relay fee is reduced by the dust limit for every coin the transaction spends, never below zero:
 
 ```text
-fee = 2 × DUST_LIMIT × token_outputs + max(0, ceil(C_tx · rate / 1000) − DUST_LIMIT × coins_spent)
+fee = 2 × DUST_LIMIT × token_outputs + max(0, ceil(C_tx · rate / 1000) − dust × coins_spent)
 ```
+
+`dust` is the [indexed dust limit](#3-the-subsidy-index) of the tip the rate is read from (546 atoms at launch; the launch value is to be raised, level undecided), passed to the fee function as one parameter. The token burn keeps the profile's fixed `DUST_LIMIT`. At the launch rate a further ordinary input adds about 9,220 atoms of fee, so a dust limit at or above about 9,200 atoms would make added inputs free.
 
 Under it, at launch conditions, the standard payment would owe 11,768 atoms instead of 12,314, and the 100-input keyhash consolidation 1,078,311 instead of 1,132,911. The node carries this variant as a separate change that can be dropped without touching anything else.
 

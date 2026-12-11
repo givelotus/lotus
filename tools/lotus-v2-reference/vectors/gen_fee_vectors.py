@@ -577,6 +577,10 @@ def _token_outputs(tx: Transaction) -> int:
     return sum(1 for o in tx.outputs if o.flags & 1)
 
 
+def _coins_spent(tx: Transaction) -> int:
+    return sum(1 for i in tx.inputs if i.flags == 1)
+
+
 def _ceil_isqrt(value: int) -> int:
     root = isqrt(value)
     return root + (root * root < value)
@@ -653,9 +657,12 @@ def price(plan: Plan, scenario: str) -> dict:
 
     # The relay fee (policy): the reference's own function, the one the node's
     # mempool admission is checked against.
-    recommended = m.relay_fee(profile, cost, rate, tokens)
+    coins = _coins_spent(draft)
+    dust = int(rate_terms["dust_limit_atoms"])
+    recommended = m.relay_fee(profile, cost, rate, tokens, coins, dust)
     cost_fee = -(-cost * rate // 1000)
-    assert recommended == token_burn + cost_fee
+    discount = min(cost_fee, dust * coins)
+    assert recommended == token_burn + cost_fee - discount
 
     # The one-transaction block: coinbase plus this transaction.
     cb_draft = coinbase(0)
@@ -738,6 +745,8 @@ def price(plan: Plan, scenario: str) -> dict:
         "cost_fee_atoms": _s(cost_fee),
         "token_outputs": tokens,
         "token_burn_atoms": _s(token_burn),
+        "coins_spent": coins,
+        "spend_discount_atoms": _s(discount),
         "relay_fee_atoms": _s(recommended),
         "fee_paid_atoms": _s(fee),
         "consensus_block_alone": {
@@ -825,11 +834,18 @@ def fee_rule_vectors(rates: list[dict]) -> list[dict]:
     replaced (two roundings, `two_step_fee_atoms`) asked a different fee."""
     by_name = {row["name"]: row for row in rates}
     fixed = (
-        # (C_tx, token outputs)
-        (0, 0), (1, 0), (1, 1), (101, 0), (389, 0), (999, 0), (1_000, 0), (1_001, 0),
-        (1_454, 0), (1_537, 0), (1_537, 1), (2_377, 0), (2_441, 2), (2_441, 3),
-        (122_908, 0), (122_908, 255), ((1 << 18) + (1 << 18), 0), (544_871, 256),
-        ((1 << 32) - 1, 0), ((1 << 64) - 1, 65_535),
+        # (C_tx, token outputs, coins spent)
+        (0, 0, 0), (1, 0, 0), (1, 1, 0), (101, 0, 0), (389, 0, 0), (999, 0, 0),
+        (1_000, 0, 0), (1_001, 0, 0), (1_454, 0, 0), (1_537, 0, 0), (1_537, 1, 0),
+        (2_377, 0, 0), (2_441, 2, 0), (2_441, 3, 0), (122_908, 0, 0), (122_908, 255, 0),
+        ((1 << 18) + (1 << 18), 0, 0), (544_871, 256, 0), ((1 << 32) - 1, 0, 0),
+        ((1 << 64) - 1, 65_535, 0),
+        # The discount for coins spent: the standard payment, a consolidation,
+        # a cost the discount covers exactly, by one atom less, and more than
+        # covers, with and without a token burn beside it.
+        (0, 0, 1), (1, 0, 1), (37, 0, 1), (38, 0, 1), (832, 0, 1), (832, 2, 1),
+        (1_455, 0, 2), (1_510, 1, 2), (6_453, 0, 10), (76_548, 0, 100),
+        (76_548, 3, 65_535), (258_296, 0, 256), ((1 << 64) - 1, 65_535, 65_535),
     )
     out = []
     for name in ("mainnet-block-1", "mainnet-I=1/2", "mainnet-I=2", "mainnet-steady",
@@ -838,25 +854,33 @@ def fee_rule_vectors(rates: list[dict]) -> list[dict]:
                  "regtest-launch-h=101"):
         row = by_name[name]
         network, rate = row["network"], int(row["rate_per_kcu"])
+        dust = int(row["dust_limit_atoms"])
         profile = PROFILES[network]
         state = m.MonetaryState.from_bytes(bytes.fromhex(row["monetary_state_hex"]))
         differing = []
         for cost in range(1, 50_000):
             if _two_step_fee(profile, state, cost, 0) != -(-cost * rate // 1000):
-                differing.append((cost, 0))
+                differing.append((cost, 0, 0))
                 if len(differing) == 3:
                     break
-        for cost, tokens in sorted(set(fixed + tuple(differing))):
-            fee = m.relay_fee(profile, cost, rate, tokens)
-            assert fee == 2 * profile.dust_limit * tokens + (cost * rate + 999) // 1000
+        for cost, tokens, coins in sorted(set(fixed + tuple(differing))):
+            fee = m.relay_fee(profile, cost, rate, tokens, coins, dust)
+            cost_fee = (cost * rate + 999) // 1000
+            discount = min(cost_fee, dust * coins)
+            assert fee == 2 * profile.dust_limit * tokens + cost_fee - discount
+            two_step = _two_step_fee(profile, state, cost, 0)
             out.append({
                 "rate_vector": name,
                 "rate_per_kcu": _s(rate),
                 "transaction_cost_cu": _s(cost),
                 "token_outputs": tokens,
                 "token_burn_atoms": _s(2 * profile.dust_limit * tokens),
+                "coins_spent": coins,
+                "dust_limit_atoms": _s(dust),
+                "spend_discount_atoms": _s(discount),
                 "fee_atoms": _s(fee),
-                "two_step_fee_atoms": _s(_two_step_fee(profile, state, cost, tokens)),
+                "two_step_fee_atoms": _s(2 * profile.dust_limit * tokens
+                                         + max(0, two_step - dust * coins)),
             })
     assert any(row["fee_atoms"] != row["two_step_fee_atoms"] for row in out)
     return out
@@ -937,8 +961,11 @@ def build() -> dict:
             "rent_per_block_q32": "max(1, the same with (rent_atoms_per_block << rent_shift) in place "
                                   "of dust_limit) (monetary.indexed_rent_per_block)",
             "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
-            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) (relay policy; "
-                               "monetary.relay_fee)",
+            "spend_discount_atoms": "min(ceil(C_tx * rate / 1000), dust_limit_atoms * coins_spent); "
+                                    "coins_spent counts the inputs that spend a coin and "
+                                    "dust_limit_atoms is the indexed dust limit of the same tip",
+            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) - spend_discount "
+                               "(relay policy; monetary.relay_fee)",
             "burned_fees_atoms": "ceil((fee - token_burn) / 2) (C16, consensus)",
             "coinbase_payout_atoms": "subsidy + floor((fee - token_burn) / 2) (C16, consensus)",
         },
