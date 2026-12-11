@@ -306,19 +306,16 @@ export function chronikLotusIndexer(params: {
     if (blockTimestamps.has(height)) return blockTimestamps.get(height);
     try {
       if (profile) {
+        // Display-only block timestamp lookup: do not pin to snapshotToken so a new block
+        // arriving mid-history-fetch cannot abort the entire transfer history with 409 stale_snapshot.
         const response = await chronik.explorerBlockByHeight(height, {
-          snapshotToken: snapshot?.token,
           signal: snapshot?.signal,
         });
         return cacheBlockTimestamp(height, parseUnixSeconds(response.block?.summary?.time));
       }
       const block = await chronik.block(height);
       return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
-    } catch (error) {
-      if (error instanceof ChronikStaleSnapshotError) {
-        throw new LotusSnapshotExpired();
-      }
-      if (error instanceof LotusSnapshotExpired) throw error;
+    } catch {
       return undefined;
     }
   };
