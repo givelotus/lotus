@@ -1,103 +1,108 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"context"
 	"errors"
+	"net/http"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 type walletLinkProfile struct {
-	ID                        string `json:"id"`
-	Checkpoint                string `json:"checkpoint"`
-	AddressHRP                string `json:"addressHrp"`
-	Network                   string `json:"network"`
-	genesis, chainID, indexID string
-	coinbaseMaturity          uint64
-}
-
-type walletRegistryEntry struct {
-	Status           string `json:"status"`
-	OwnerApproved    bool   `json:"owner_approved"`
-	ReleaseEnabled   bool   `json:"release_eligible"`
-	ExtSigning       *bool  `json:"extension_signing_enabled"`
-	Network          string `json:"rpc_network"`
-	AddressHRP       string `json:"native_address_hrp"`
-	Version          int    `json:"native_transaction_version"`
-	HashOrder        string `json:"rpc_genesis_byte_order"`
-	Genesis          string `json:"genesis_rpc_hex"`
-	ChronikGenesis   string `json:"genesis_chronik_hex"`
-	ChainID          string `json:"signing_chain_id_hex"`
-	IndexID          string `json:"chronik_index_profile_id"`
-	Checkpoint       string `json:"block_1_rpc_hex"`
-	DaemonSHA        string `json:"daemon_sha256"`
-	Commit           string `json:"source_commit"`
-	Tree             string `json:"source_tree"`
-	CAIP2            string `json:"caip2"`
-	CoinbaseMaturity uint64 `json:"coinbase_maturity_blocks"`
+	ID               string `json:"id"`
+	Checkpoint       string `json:"checkpoint"`
+	AddressHRP       string `json:"addressHrp"`
+	Network          string `json:"network"`
+	coinbaseMaturity uint64
 }
 
 const walletAddressAlphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
-var walletLinkHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
-var walletLinkRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
-
-func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*walletLinkProfile, error) {
-	failure := errors.New("Citizens wallet linking requires the pinned, owner-approved testnet registry")
-	got := sha256.Sum256(data)
-	if hex.EncodeToString(got[:]) != digest {
-		return nil, failure
-	}
-	var registry struct {
-		Schema   string                         `json:"schema"`
-		Active   map[string]string              `json:"active_profiles"`
-		Profiles map[string]walletRegistryEntry `json:"profiles"`
-	}
-	if err := json.Unmarshal(data, &registry); err != nil || registry.Schema != "lotus-v2/network-profiles/1" {
-		return nil, failure
-	}
-	id := registry.Active["testnet"]
-	entry, found := registry.Profiles[id]
-	if !found || id == "" || entry.Status != "implemented-testnet" || !entry.OwnerApproved || !entry.ReleaseEnabled ||
-		entry.ExtSigning == nil || !*entry.ExtSigning || entry.Network != "test" || entry.AddressHRP != "txpi" ||
-		entry.Version != 7 || entry.HashOrder != "native" || entry.Genesis != entry.ChronikGenesis ||
-		entry.Checkpoint != checkpoint || !walletLinkRevision.MatchString(entry.Commit) || !walletLinkRevision.MatchString(entry.Tree) {
-		return nil, failure
-	}
-	for _, field := range []string{entry.Genesis, entry.ChainID, entry.IndexID, entry.Checkpoint, entry.DaemonSHA} {
-		if !walletLinkHash.MatchString(field) || field == strings.Repeat("0", 64) {
-			return nil, failure
-		}
-	}
-	if entry.CAIP2 != "bip122:"+entry.Genesis[:32] {
-		return nil, failure
-	}
-	for otherID, other := range registry.Profiles {
-		if otherID != id && (other.CAIP2 == entry.CAIP2 || other.ChronikGenesis == entry.ChronikGenesis ||
-			other.ChainID == entry.ChainID || other.IndexID == entry.IndexID || other.Checkpoint == entry.Checkpoint) {
-			return nil, failure
-		}
-	}
-	return &walletLinkProfile{ID: id, Checkpoint: checkpoint, AddressHRP: entry.AddressHRP, Network: entry.Network,
-		genesis: entry.ChronikGenesis, chainID: entry.ChainID, indexID: entry.IndexID,
-		coinbaseMaturity: entry.CoinbaseMaturity}, nil
+// What Citizens knows about a network without asking a node. Nothing here
+// identifies one particular chain: the testnet is reset from time to time.
+var walletNetworks = map[string]walletLinkProfile{
+	"testnet": {ID: "lotus-public-testnet-2", AddressHRP: "txpi", Network: "test"},
 }
 
-func walletLinkFromEnvironment() (*walletLinkProfile, error) {
-	file := os.Getenv("LOTUS_CITIZENS_WALLET_REGISTRY")
-	digest := os.Getenv("LOTUS_CITIZENS_WALLET_REGISTRY_SHA256")
-	checkpoint := os.Getenv("LOTUS_CITIZENS_WALLET_CHECKPOINT")
-	if file == "" && digest == "" && checkpoint == "" {
+const walletChainMaxAge = 30 * time.Second
+
+var errWalletChainUnavailable = errors.New("Citizens cannot read the chain from its node")
+
+// walletChain is the chain Citizens serves on its configured network. Block
+// one is whatever the node reports. It labels the wallet links, payouts and
+// test funds that belong to the running chain, so after a testnet reset they
+// start empty and nothing has to be changed here.
+type walletChain struct {
+	network walletLinkProfile
+	read    func(context.Context) (string, error)
+	now     func() time.Time
+
+	mu       sync.Mutex
+	blockOne string
+	readAt   time.Time
+}
+
+func newWalletChain(network walletLinkProfile, read func(context.Context) (string, error)) *walletChain {
+	return &walletChain{network: network, read: read, now: time.Now}
+}
+
+// profile returns the network with the node's current block one. The node is
+// asked again once the last answer is older than walletChainMaxAge. While the
+// node cannot be reached the last answer stays in use.
+func (c *walletChain) profile(ctx context.Context) (walletLinkProfile, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.blockOne == "" || c.now().Sub(c.readAt) >= walletChainMaxAge {
+		blockOne, err := c.read(ctx)
+		if err == nil && walletLinkHash.MatchString(blockOne) {
+			c.blockOne = blockOne
+		}
+		if c.blockOne == "" {
+			return walletLinkProfile{}, errWalletChainUnavailable
+		}
+		// A failed read also waits out the interval before the next try.
+		c.readAt = c.now()
+	}
+	profile := c.network
+	profile.Checkpoint = c.blockOne
+	return profile, nil
+}
+
+// forRequest is profile for a handler: it answers 503 when the chain is not
+// yet known.
+func (c *walletChain) forRequest(w http.ResponseWriter, r *http.Request) (walletLinkProfile, bool) {
+	profile, err := c.profile(r.Context())
+	if err != nil {
+		authError(w, http.StatusServiceUnavailable, "The Lotus network is temporarily unavailable.")
+		return walletLinkProfile{}, false
+	}
+	return profile, true
+}
+
+var walletLinkHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// walletNetworkFromEnvironment reads the one network setting. Unset means
+// wallet linking is off.
+//
+// Mainnet, once it exists, has a fixed genesis block that belongs in this
+// table and can be compared with the node's. The testnet has none to compare.
+func walletNetworkFromEnvironment() (*walletLinkProfile, error) {
+	name := os.Getenv("LOTUS_CITIZENS_NETWORK")
+	if name == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return nil, errors.New("Citizens cannot read the wallet link registry")
+	if name == "mainnet" {
+		// Wallet linking and member mining exist only on the testnet so far.
+		return nil, nil
 	}
-	return qualifiedWalletLinkProfile(data, digest, checkpoint)
+	network, known := walletNetworks[name]
+	if !known {
+		return nil, errors.New("LOTUS_CITIZENS_NETWORK must be testnet or mainnet")
+	}
+	return &network, nil
 }
 
 // The distribution address accepts only type-1 native key-hash addresses.

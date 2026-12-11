@@ -59,12 +59,16 @@ func runTestFundsMigration(ctx context.Context) error {
 	return nil
 }
 
-func (s *signup) registerTestFunds(mux *http.ServeMux, profile walletLinkProfile) {
+func (s *signup) registerTestFunds(mux *http.ServeMux, chain *walletChain) {
 	mux.HandleFunc("GET "+testFundsPath, s.protect(http.MethodGet, func(w http.ResponseWriter, r *http.Request) {
-		s.readTestFunds(w, r, profile)
+		if profile, ok := chain.forRequest(w, r); ok {
+			s.readTestFunds(w, r, profile)
+		}
 	}))
 	mux.HandleFunc("POST "+testFundsPath, s.protect(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
-		s.requestTestFunds(w, r, profile)
+		if profile, ok := chain.forRequest(w, r); ok {
+			s.requestTestFunds(w, r, profile)
+		}
 	}))
 }
 

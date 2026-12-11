@@ -79,11 +79,8 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if unconfiguredReply.Code != http.StatusNotFound {
 		t.Fatal("wallet link exposed without a configured profile")
 	}
-	registry, digest := encodeWalletRegistry(t, testWalletRegistry())
-	hosted.walletProfile, err = qualifiedWalletLinkProfile(registry, digest, strings.Repeat("d", 64))
-	if err != nil {
-		t.Fatal(err)
-	}
+	walletProfile := walletLinkProfile{ID: "wallet-fixture", Checkpoint: strings.Repeat("d", 64), AddressHRP: "txpi", Network: "test"}
+	hosted.walletChain = fixedWalletChain(walletProfile)
 	assertDisabled := httptest.NewRecorder()
 	unconfigured = http.NewServeMux()
 	hosted.register(unconfigured, pool, pool)
@@ -100,7 +97,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 	if err := preparedTestFundsSchema(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	profileID, checkpoint := hosted.walletProfile.ID, hosted.walletProfile.Checkpoint
+	profileID, checkpoint := walletProfile.ID, walletProfile.Checkpoint
 	clearCampaign := func(ctx context.Context) error {
 		if _, err := pool.Exec(ctx, `
 			DELETE FROM citizens.test_funds_payouts p USING citizens.test_funds_requests r
@@ -151,7 +148,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		err := pool.QueryRow(r.Context(), `
 			SELECT COALESCE(address, '') FROM citizens.wallet_links
 			WHERE account_id = $1::text::uuid AND profile_id = $2 AND checkpoint = $3
-		`, request.Account, hosted.walletProfile.ID, hosted.walletProfile.Checkpoint).Scan(&request.CommittedAddress)
+		`, request.Account, walletProfile.ID, walletProfile.Checkpoint).Scan(&request.CommittedAddress)
 		if err != nil {
 			t.Error("wallet cleanup began before the new revision committed:", err)
 		}
@@ -164,7 +161,7 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		_, _ = w.Write([]byte(`{"revoked":true}`))
 	}))
 	defer worker.Close()
-	hosted.miningWorker = &miningActionWorker{profile: *hosted.walletProfile, client: worker.Client(), url: worker.URL}
+	hosted.miningWorker = &miningActionWorker{chain: hosted.walletChain, client: worker.Client(), url: worker.URL}
 	mux := http.NewServeMux()
 	hosted.register(mux, pool, pool)
 
