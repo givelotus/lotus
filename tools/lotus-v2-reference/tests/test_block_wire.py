@@ -45,7 +45,7 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual(charges.account_linear, charges.enforce_linear)
         self.assertEqual(charges.account_linear, 1570)
         self.assertEqual(envelope, 993)
-        self.assertEqual(block_cost(envelope, (1570,), DEVELOPMENT_GENESIS),310675)
+        self.assertEqual(block_cost(envelope, (1570,), DEVELOPMENT_GENESIS),2563)
 
     def test_empty_missing_misplaced_and_duplicate_ids(self):
         for txs in ((), (ordinary(),), (ordinary(), cb()), (cb(), cb())):
@@ -209,7 +209,7 @@ class BlockWireTests(unittest.TestCase):
         # The spend resolves one 116-byte canonical Coin (version and lifespan provenance included).
         self.assertEqual((c.account_linear,s.account_linear),(1570,10337))
         cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10337),DEVELOPMENT_GENESIS)
-        self.assertEqual(cost,13677973)
+        self.assertEqual(cost,13165)
         trans = advance(DEVELOPMENT_GENESIS,money,work=2,transactions=(record,),
             coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
             tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost,

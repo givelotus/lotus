@@ -47,7 +47,7 @@ Open specification point for the implementation owner: P01 says to check additio
 
 `lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
 `MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
+bootstrap integer recurrence and absolute genesis-anchored tail, transaction and block cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
@@ -72,13 +72,17 @@ there.
 
 The relay fee is policy, what a node asks before it accepts or relays a
 transaction. A node derives one rate per chain tip, `indexed_fee_rate`, in
-atoms per 1,000 cost units, from the tip's state (the relay index
-`I = S * A / (S_ref * W)`, `FeeIndex`, `subsidy_index`), the network's relay
-index anchor `A` (`RELAY_INDEX_ANCHOR`) and the relay reference subsidy
-`S_ref` (`RELAY_REFERENCE_SUBSIDY`, the subsidy of block 1, so that the index
-reads 1 at launch). Both are relay constants outside `Profile`, whose
-`index_tail` does not price relay. The node asks `relay_fee = token burn + ceil(C_tx * rate / 1000)`, with
-no byte-fee term and no share of any block-level term.
+atoms per 1,000 cost units, from the tip's state alone: the index
+`I = (S / S_ref) * (W_ref / W)` with `S` the next subsidy, `W` the tip's work,
+`W_ref = ref_work_acc >> k_ref` the moving reference the tail is paid against
+and `S_ref` the subsidy of block 1 (`index_reference_subsidy`), so that the
+index reads 1 at launch. `indexed_amount` scales any atom amount by its square
+root; `indexed_dust_limit`, `indexed_rent_per_block` and
+`indexed_rent_lifetime` read the dust limit and coin rent through it. The
+profile's `index_tail` prices nothing. The node asks
+`relay_fee = token burn + max(0, ceil(C_tx * rate / 1000) - dust * coins_spent)`, with
+no byte-fee term and no share of any block-level term; each input that spends a coin takes the
+indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part.
 `vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
 transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
 and rate to fee). The node's `IndexedFeeRatePerKcu`, `IndexedRelayFee` and
@@ -173,7 +177,7 @@ fits u128 once blocks of 2^64 cu or more are rejected.
 The launch cost of a transaction is `launch_linear_cost`: `WIRE_BYTE = 2` cu per
 wire byte plus the static charge of each script it reveals, read from the
 transaction alone (`approved_cost.transaction_linear_cost`). The other approved
-values are `APPROVED_BURN` (knee 18, `w` 10, `E_0 = E_min = 2^34`,
+values are `APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`,
 `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
 (1 cu = one two-compression tagged BLAKE3 hash, weights ⌈1.5 × ratio⌉).
 `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule

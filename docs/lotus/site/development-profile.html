@@ -389,8 +389,8 @@
 <td><code>E0 = Emin = 65,536 cu</code></td>
 </tr>
 <tr>
-<td>Transaction knee / EMA shift</td>
-<td><code>S_tx_knee = 18</code>, <code>w = 10</code></td>
+<td>EMA shift</td>
+<td><code>w = 10</code> (the stream's <code>tx_knee_shift = 18</code> is encoded and unused: a transaction's cost is its linear cost)</td>
 </tr>
 <tr>
 <td>Block burn shifts</td>
@@ -415,8 +415,8 @@
 </tbody></table></div>
 <p>C14a token burn and the ordinary byte-fee floor apply independently to the same fee; they are not added as two minimum fees. Existing 50% remaining-fee burn, underclaim, explicit-burn accounting and token conservation remain in force.</p>
 <p>The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is <strong>2,000,000 atoms</strong>. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.</p>
-<p>The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives <code>L=5,454</code> (its output's Coin includes the 17-byte lifespan suffix), envelope cost <code>993</code>, and, at knee 18, <code>C_block=6,560</code>. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:</p>
-<pre><code class="language-text">R = L_own + L_tx + Q = ((6,560 * 65,536) &gt;&gt; 64) + 0 + max((6,560^2) &gt;&gt; 32, 0) = 0
+<p>The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives <code>L=5,454</code> (its output's Coin includes the 17-byte lifespan suffix), envelope cost <code>993</code>, and <code>C_block=6,447</code>. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:</p>
+<pre><code class="language-text">R = L_own + L_tx + Q = ((6,447 * 65,536) &gt;&gt; 64) + 0 + max((6,447^2) &gt;&gt; 32, 0) = 0
 K = 103 + 134 + 4 + 1 = 242 atoms
 U_required = max(K, R) = 242 atoms
 payout = 2,000,000 - 242 = 1,999,758 atoms</code></pre>
@@ -517,7 +517,7 @@ payout = 2,000,000 - 242 = 1,999,758 atoms</code></pre>
 <li>For each spending input, add encoded coin bytes for resolution, <code>h(c(output_len)+output_len)</code>, <code>h(core_len+c(output_len)+output_len)</code>, 256 comparison units, and one state-key charge. Each mint adds <code>h(0)</code> for its empty coin entry. Coinbase adds no coin-resolution/signing-coin charge.</li>
 <li>Add indexed-tree allowance <code>(A*max(I,1)+2*max(O,1))*h(66)</code>, with A=4 for coinbase and 6 otherwise. For every output add <code>h(c(output_len)+output_len)</code> and, for a spendable output, one state-key charge. Burn outputs create no state key.</li>
 <li>A state-key charge for a coin of serialized length n is <code>h(36)+h(33+c(n)+n)+27*h(67)</code>. It reserves 27 collapsed sparse levels rather than charging a cache-dependent or typical path. The value of the outpoint hash does not change the charge.</li>
-<li>Add <code>(r*r+r+S)</code> comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, then apply the existing knee formula with checked u128 square.</li>
+<li>Add <code>(r*r+r+S)</code> comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, which is the transaction's cost; no size surcharge is applied.</li>
 <li>For N block transactions and total frame-prefix bytes F, <code>C_envelope=138+F+(N*N+N)+(2*N-1)*h(65)+h(37)+h(130)+h(116)+h(50)+h(64)</code>. This includes bounded duplicate-ID comparison work, transaction-root hashing, state envelope and recursive header hashing. Accumulate block costs in checked u128.</li>
 </ul>
 <p>This model intentionally overcounts some tree work and reserves quadratic comparisons. The model does not price reference-oracle view copying/rebuilding or redundant authenticated-history verification; those implementation bookkeeping costs still need measurement and bounded integration. It is a concrete candidate for development conformance, not a declaration that the open mainnet P05 cost schedule is calibrated or frozen. A revised model requires a revised parameter/profile artifact. All semantic cost inputs are derived from parsed transactions and authenticated coins; callers cannot supply free-form per-block charges to authorize acceptance.</p>
@@ -695,7 +695,7 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <li><code>first_nonce</code>: <code>0</code></li>
 <li><code>linear_cost</code>: <code>5454</code></li>
 <li><code>envelope_cost</code>: <code>993</code></li>
-<li><code>block_cost</code>: <code>6560</code></li>
+<li><code>block_cost</code>: <code>6447</code></li>
 <li><code>burn_floor</code>: <code>0</code></li>
 <li><code>payout</code>: <code>1999758</code></li>
 <li><code>initial_state</code>: <code>00000024f400000040420f000000000002000000000000000000000000000000000000000000000000000000000000000000010000000000</code></li>
@@ -730,8 +730,8 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <td><code>E0 = Emin = 65,536 cu</code>, as above</td>
 </tr>
 <tr>
-<td>Transaction knee / EMA shift</td>
-<td><code>S_tx_knee = 18</code>, <code>w = 10</code>, as above</td>
+<td>EMA shift</td>
+<td><code>w = 10</code>, as above</td>
 </tr>
 <tr>
 <td>Block burn shifts</td>

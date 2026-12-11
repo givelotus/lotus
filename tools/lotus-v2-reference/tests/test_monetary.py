@@ -4,10 +4,12 @@ import unittest
 from dataclasses import replace
 
 from lotus_v2_reference.monetary import (
-    absolute_tail, RELAY_INDEX_ANCHOR, RELAY_REFERENCE_SUBSIDY, U64, U128, U256, FeeIndex, MonetaryState, OrdinaryTx,
+    absolute_tail, LAUNCH_BOOTSTRAP_RESERVE, U64, U128, U256, FeeIndex, MonetaryState, OrdinaryTx,
+    index_reference_subsidy, indexed_amount, indexed_dust_limit, indexed_rent_lifetime, indexed_rent_per_block,
+    moving_tail,
     Profile, advance, block_cost, byte_fee, concentration, fee_index_ancestor_height,
     indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
-    required_block_burn, subsidy_index, transaction_cost,
+    required_block_burn, subsidy_index,
 )
 
 
@@ -118,9 +120,8 @@ class MonetaryTests(unittest.TestCase):
             step(MonetaryState(9, 200, 9, 4), work=U256)
 
     def test_costs_ema_and_extension_state_invariance(self):
-        self.assertEqual(transaction_cost(3, P), 4)
-        self.assertEqual(transaction_cost(4, P), 6)
-        self.assertEqual(block_cost(5, (3, 4), P), 15)
+        # A transaction's cost is its linear cost: no size surcharge.
+        self.assertEqual(block_cost(5, (3, 4), P), 12)
         # Unindexed (own) cost 8 at E = 4: 8*4/8 + Q(8) = 4 + max(64/32, 200*4^2/4^2).
         self.assertEqual(required_block_burn(8, 8, 4, CALIBRATION, P), 204)
         # S = 1200 (bootstrap 1000), I = 6; the parent's own index prices the floor.
@@ -216,7 +217,7 @@ class MonetaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step(MonetaryState(0, 2001, 1, 0))
         with self.assertRaises(ValueError):
-            transaction_cost(U64, P)
+            block_cost(0, (U64 + 1,), P)
         with self.assertRaises(ValueError):
             block_cost(U128, (1,), P)
         with self.assertRaises(ValueError):
@@ -232,8 +233,6 @@ class MonetaryTests(unittest.TestCase):
             step(MonetaryState(0, 66, 1, 0),
                  transactions=(OrdinaryTx(U128, 0, 1, 0, 0),
                                OrdinaryTx(U128, 0, 1, 0, 0)))
-        self.assertEqual(transaction_cost(1, Profile(2, 10000, 2, 4, 3,
-                                                    10000, 3, 1000, 200, 9)), 1)
         with self.assertRaises(ValueError):
             step(MonetaryState(0, 4, 1, 0), work=0)
 
@@ -412,49 +411,78 @@ class LaunchProfileFeeTests(unittest.TestCase):
             OrdinaryTx(10, 5, 1, 0, 0).accounting(P)
 
     def test_relay_fee_is_one_rate_per_tip_times_cost(self):
-        tip = MonetaryState(0, 200, 9, 4)  # S = 200 and W = 9, E = E_min
-        # S = S_ref and A = W: K = 3700 * 4, N = K^2, rate = ceil(14800 / 2^3) = 1850.
-        rate = indexed_fee_rate(INDEXED, tip, 9, 200)
+        moving = replace(INDEXED, ref_shift=2)
+        reserve = LAUNCH_BOOTSTRAP_RESERVE
+        self.assertEqual(index_reference_subsidy(moving), (reserve >> 2) + 200)
+
+        def tip(work=9, reference=9, ema=4, reserve=reserve):
+            acc = reference << 2
+            return MonetaryState(reserve, moving_tail(moving, work, acc), work, ema, acc)
+
+        # S = S_ref and R = W: the factor is 1. K = 3700 * 4 and
+        # rate = ceil(14800 / 2^3) = 1850.
+        rate = indexed_fee_rate(moving, tip())
         self.assertEqual(rate, 1850)
+        self.assertEqual(indexed_amount(moving, tip(), 10**6, up=False), 10**6)
+        self.assertEqual(indexed_amount(moving, tip(), 10**6, up=True), 10**6)
+        self.assertEqual(indexed_dust_limit(moving, tip()), 3)
+        self.assertEqual(indexed_rent_per_block(moving, tip()), 1 << 32)
         # fee = token burn + ceil(C_tx * rate / 1000); a token burn adds 2 * dust each.
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0), 1850)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2), 1862)
-        self.assertEqual(relay_fee(INDEXED, 0, rate, 1), 6)
-        # A = 2 W doubles the index, and so does half the reference subsidy:
-        # ceil_isqrt(438,080,000) = 20,931 and ceil(20,931 / 8) = 2,617. The fee
-        # rounds up once, on the product.
-        doubled = indexed_fee_rate(INDEXED, tip, 18, 200)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 0, 3), 1850)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 0, 3), 1862)
+        self.assertEqual(relay_fee(INDEXED, 0, rate, 1, 0, 3), 6)
+        # Each coin spent takes the dust limit it is given (the indexed one of
+        # the tip) off the cost part, never below zero and never off the token
+        # burn, which stays on the profile's fixed dust limit.
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 1, 3), 1847)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 100, 3), 1562)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 616, 3), 2)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 617, 3), 0)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 10_000, 3), 12)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 100, 5), 1362)
+        # A reference of twice the work doubles the index (the tail, 141 of a
+        # subsidy of 10^19, does not show): ceil(14800 * sqrt(2) / 8) = 2,617.
+        doubled = indexed_fee_rate(moving, tip(reference=18))
         self.assertEqual(doubled, 2617)
-        self.assertEqual(indexed_fee_rate(INDEXED, tip, 9, 100), 2617)
-        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0), 2620)  # ceil(2619.617)
+        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0, 0, 5), 2620)  # ceil(2619.617)
+        self.assertEqual(indexed_dust_limit(moving, tip(reference=18)), 5)  # ceil(4.24)
+        self.assertEqual(indexed_rent_per_block(moving, tip(reference=18)), 6074001000)
+        # Work at four times the reference halves it, rounding up.
+        self.assertEqual(indexed_fee_rate(moving, tip(work=36)), 925)
+        self.assertEqual(indexed_dust_limit(moving, tip(work=36)), 2)
+        self.assertEqual(indexed_rent_per_block(moving, tip(work=36)), (1 << 31) + 1)  # the tail doubles: S is S_ref + 200
         # The divisor is the reference subsidy, whatever the profile's index tail.
-        self.assertEqual(indexed_fee_rate(replace(INDEXED, index_tail=7), tip, 9, 200), 1850)
-        # E below E_min prices at E_min; E above it raises the rate.
-        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 0), 9, 200), 1850)
-        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 5), 9, 200), 2313)
-        # The rate never falls below 1.
-        self.assertEqual(indexed_fee_rate(INDEXED, tip, 1, U64), 1)
-        self.assertEqual(relay_fee(INDEXED, 1, 1, 0), 1)
-        # The anchors and the reference subsidy are relay policy outside the profile.
-        self.assertEqual(RELAY_INDEX_ANCHOR, {"mainnet": 1_800_000_641_450_944,
-                                              "testnet": 131_072, "regtest-launch": 2})
-        self.assertEqual(RELAY_INDEX_ANCHOR["testnet"], (1 << 256) // ((0x7fffff << 216) + 1))
-        self.assertEqual(RELAY_REFERENCE_SUBSIDY,
-                         (42_000_000_000_000 * 10**6 >> 22) + 2_400_000 * 10**6)
+        self.assertEqual(indexed_fee_rate(replace(moving, index_tail=7), tip()), 1850)
+        # E below E_min prices at E_min; E above it raises the rate, and
+        # moves neither rent nor the dust limit.
+        self.assertEqual(indexed_fee_rate(moving, tip(ema=0)), 1850)
+        self.assertEqual(indexed_fee_rate(moving, tip(ema=5)), 2313)
+        self.assertEqual(indexed_dust_limit(moving, tip(ema=5)), 3)
+        # No indexed amount falls to zero.
+        spent = tip(work=1 << 60, reserve=0)
+        self.assertEqual(indexed_fee_rate(moving, spent), 1)
+        self.assertEqual(indexed_dust_limit(moving, spent), 1)
+        self.assertEqual(indexed_rent_per_block(moving, spent), 1)
+        self.assertEqual(relay_fee(INDEXED, 1, 1, 0, 0, 1), 1)
+        # Lifetime rounds down; rent below one atom still counts.
+        self.assertEqual(indexed_rent_lifetime(6157, 1 << 32), 6157)
+        self.assertEqual(indexed_rent_lifetime(10, (3 << 32) + 1), 3)
+        self.assertEqual(indexed_rent_lifetime(1, 1 << 22), 1024)
+        with self.assertRaises(ValueError):
+            indexed_rent_lifetime(1, 0)
         # What the fee would be does not bind a block: paying nothing is valid.
-        self.assertEqual(self.launch(tip, transactions=(OrdinaryTx(7, 7, 300, 0, 0),)).total_fees, 0)
+        fixed = MonetaryState(0, 200, 9, 4)
+        self.assertEqual(self.launch(fixed, transactions=(OrdinaryTx(7, 7, 300, 0, 0),)).total_fees, 0)
         with self.assertRaises(ValueError):
-            indexed_fee_rate(P, tip, 9, 200)  # no index tail, no relay price
-        for bad in (0, U128 + 1):
-            with self.assertRaises(ValueError):
-                indexed_fee_rate(INDEXED, tip, bad, 200)
-        for bad in (0, U64 + 1):
-            with self.assertRaises(ValueError):
-                indexed_fee_rate(INDEXED, tip, 9, bad)
+            indexed_fee_rate(P, fixed)  # no index tail, no relay price
         with self.assertRaises(ValueError):
-            relay_fee(INDEXED, U64 + 1, 1000, 0)
+            indexed_fee_rate(INDEXED, fixed)  # no moving reference, no index
         with self.assertRaises(ValueError):
-            relay_fee(INDEXED, 1000, 0, 0)
+            indexed_amount(moving, tip(), U128 + 1, up=True)
+        with self.assertRaises(ValueError):
+            relay_fee(INDEXED, U64 + 1, 1000, 0, 0, 3)
+        with self.assertRaises(ValueError):
+            relay_fee(INDEXED, 1000, 0, 0, 0, 3)
 
 
 if __name__ == "__main__":

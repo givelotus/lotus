@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from lotus_v2_reference import resources as r
 from lotus_v2_reference.monetary import (
-    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, transaction_cost,
+    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, block_cost,
 )
 
 
@@ -18,14 +18,13 @@ class ShapeArithmetic(unittest.TestCase):
     def test_development_profile_numbers_are_reproduced(self):
         # development-profile.md section 2: the 103-byte coinbase has L = 5,454
         # (its output's Coin includes the 17-byte lifespan suffix), envelope 993
-        # and, at knee 18, C_block = 6,560 under conservative-block-cost-1.
+        # and C_block = 6,447 under conservative-block-cost-1.
         cb = r.coinbase(1)
         self.assertEqual(cb.wire, 103)
         self.assertEqual(r.dev_linear_cost(cb), 5_454)
         self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
-        self.assertEqual(r.DEV.knee, 18)
-        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_560)
-        self.assertEqual(r.DEV.required(6_560, 65_536), 0)
+        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_447)
+        self.assertEqual(r.DEV.required(6_447, 65_536), 0)
         self.assertEqual(r.DEV.required(6_560, U64), 6_559)
 
     def test_wire_sizes_match_the_grammar(self):
@@ -43,7 +42,7 @@ class ShapeArithmetic(unittest.TestCase):
     def test_burn_formulas_agree_with_monetary_module(self):
         profile = Profile(20, 18, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
-            self.assertEqual(r.REC_100K.tx_cost(lin), transaction_cost(lin, profile))
+            self.assertEqual(r.REC_100K.tx_cost(lin), block_cost(0, (lin,), profile))
         # The calibration model is the approved fixed rule: the P05 rule at the
         # calibration point (S = T_g, W = W_g) for blocks up to E_min, where the
         # subsidy branch of Q is zero.
@@ -169,12 +168,12 @@ class ApprovedPrices(unittest.TestCase):
         tx = r.payment()
         self.assertEqual((tx.wire, tx.invocation), (251, 246))
         self.assertEqual(r.launch_linear_cost(tx), 2 * 251 + 246)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(748), 750)
-        # The knee examples: a 2-in/2-out payment and a 100-input consolidation.
-        self.assertEqual(r.APPROVED_BURN.tx_cost(r.launch_linear_cost(r.payment(2, 2))), 1_290)
+        # That is the whole cost: nothing is added for a transaction's size.
+        self.assertEqual(r.APPROVED_BURN.tx_cost(748), 748)
+        self.assertEqual(r.launch_linear_cost(r.payment(2, 2)), 1_284)
         consolidation = r.launch_linear_cost(r.payment(100, 1))
         self.assertEqual(consolidation, 53_722)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 64_731)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 53_722)
         # The coins a transaction spends do not enter: a token coin is longer
         # than a native one and the cost is the same.
         token = r.TxShape("token spend", (r.bare_key_spend(r.TOKEN),), (r.NATIVE,) * 2)
@@ -207,7 +206,7 @@ class ApprovedPrices(unittest.TestCase):
         tx = r.payment(template="keyhash")
         self.assertEqual(tx.wire, 287)
         self.assertEqual(r.launch_linear_cost(tx), 2 * 287 + 256)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(830), 832)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(830), 830)
         self.assertEqual(r.payment().wire, 251)  # the default stays the bare key
 
     def test_envelope_is_not_charged(self):
@@ -222,8 +221,8 @@ class ApprovedPrices(unittest.TestCase):
 
     def test_approved_shifts(self):
         b = r.APPROVED_BURN
-        self.assertEqual((b.knee, b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
-                         (18, 10, 1 << 34, 1 << 34, 32, 32))
+        self.assertEqual((b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
+                         (10, 1 << 34, 1 << 34, 32, 32))
 
     def test_g3_threshold_under_the_moving_reference(self):
         # Formula version 2 pays T_g = 2,400,000 XPI at steady work of any size and has no
@@ -279,7 +278,7 @@ class IntegerSafety(unittest.TestCase):
 
     def test_transaction_cost_above_u64_is_rejected(self):
         with self.assertRaises(ValueError):
-            r.REC_100K.tx_cost(1 << 41)
+            r.REC_100K.tx_cost(1 << 64)
 
     def test_ema_never_exceeds_the_largest_block_cost(self):
         # P05: E' <= max(E, C), so E < 2^64 whatever is issued.
@@ -306,7 +305,7 @@ class ResourceBudgets(unittest.TestCase):
         design = r.block_cost_at(r.DESIGN_TPS, r.REC_100K)
         per_block = r.ENVELOPE.cu_per_second * r.BLOCK_SECONDS
         # 2.98 in the calibration note, before the Coin lifespan suffix was counted.
-        self.assertAlmostEqual(design / per_block, 3.02, places=2)
+        self.assertAlmostEqual(design / per_block, 3.01, places=2)
 
     def test_single_resource_worst_cases(self):
         c = r.max_block_for_budget(r.REC_100K, r.SET_A.launch)

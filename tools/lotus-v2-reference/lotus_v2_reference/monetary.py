@@ -219,9 +219,8 @@ class FeeIndex:
     """P05 subsidy index of one block: I_sub = subsidy * A / (T_idx * work).
 
     `subsidy` is the block's S = B + T and `work` its parent's per-block work.
-    A is the network's relay index anchor (`RELAY_INDEX_ANCHOR`) for the relay
-    fee rate; the frozen development rule below uses the profile's genesis
-    work in its place.
+    That form belongs to the frozen development rule below, where A is the
+    profile's genesis work. The launch networks use `indexed_amount`.
     """
 
     subsidy: int
@@ -319,15 +318,13 @@ def asset_total(total: int, amount: int, what: str) -> int:
     return total
 
 
-def transaction_cost(linear_cost: int, profile: Profile) -> int:
-    linear_cost = uint(linear_cost, U64, "linear_cost")
-    product = uint(linear_cost * linear_cost, U128, "transaction square")
-    return uint(linear_cost + (product >> profile.tx_knee_shift), U64, "transaction cost")
-
-
 def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Profile) -> int:
+    """The envelope cost plus the cost L(tx) of each transaction. A transaction's
+    cost is L(tx) and nothing more: there is no surcharge that grows with its
+    size. (`profile.tx_knee_shift`, once the shift of such a surcharge, is
+    unused; it stays in the profile because the profile digest encodes it.)"""
     return checked_sum((uint(envelope_cost, U128, "envelope_cost"),
-                        *(transaction_cost(v, profile) for v in tx_linear_costs)),
+                        *(uint(v, U64, "linear_cost") for v in tx_linear_costs)),
                        U128, "block_cost")
 
 
@@ -402,28 +399,89 @@ class OrdinaryTx:
         return fee, token_burn
 
 
-# The relay index of a tip is I = S * A / (S_ref * W): the subsidy the next
-# block pays per unit of the tip's work, relative to a reference subsidy S_ref
-# per anchor work A. It reads 1 at launch conditions. Both constants are relay
-# policy and deliberately not fields of `Profile`: no block rule and no profile
-# digest reads them. The profile's `index_tail` does not price relay.
+# The index. Three amounts follow it: the relay fee rate, the rent a coin pays
+# for each block it stays in the set, and the dust limit. Each is a constant,
+# set at launch, times one factor read from the parent block's committed
+# monetary state:
+#
+#     factor = sqrt( (S / S_ref) * (R / W) )
+#
+# S is the subsidy the next block pays and W the parent's own work
+# (`subsidy_index`). R is the reference work, the average of per-block work
+# carried over 2^k_ref blocks (`ref_work_acc >> k_ref`): the same reference the
+# tail subsidy is paid against, T = T_g * sqrt(W / R). S_ref is
+# `index_reference_subsidy`. S / W is XPI issued per unit of work. The chain
+# cannot know the energy of a unit of work, so it measures against its own
+# recent past: S_ref / R is what the same ratio would be at the launch subsidy
+# and the average work. At genesis S = S_ref and R = W, so the factor is 1 and
+# every indexed amount is its launch constant. Because R follows W, a lasting
+# change in work per block moves the factor only until the average catches up.
+# Every input is the profile or the parent's state, so rent and the dust limit
+# can be consensus rules.
 
-# Relay index anchor A of each network: the per-block work the index is
-# measured against.
-RELAY_INDEX_ANCHOR = {
-    # Per-block work of the mainnet genesis target 0x1a280830.
-    "mainnet": 1_800_000_641_450_944,
-    # Per-block work of the testnet proof-of-work limit 0x1e7fffff, the
-    # target testnet blocks are mined at.
-    "testnet": 131_072,
-    # Per-block work of the regtest target 0x207fffff (launch rules on regtest).
-    "regtest-launch": 2,
-}
+# The bootstrap reserve every launch network starts with: 42 trillion XPI.
+LAUNCH_BOOTSTRAP_RESERVE = 42_000_000_000_000 * 10**6
+# Rent at factor 1: atoms one output pays for each block of lifetime.
+RENT_ATOMS_PER_BLOCK = 1
+# Rent is carried in atoms times 2^INDEXED_RENT_SHIFT, so it keeps 32 bits
+# below one atom and does not round to zero as the index falls.
+INDEXED_RENT_SHIFT = 32
 
-# Relay reference subsidy S_ref: the subsidy of a launch network's first
-# block, the first bootstrap payment (42 trillion XPI >> 22) plus the genesis
-# tail of 2,400,000 XPI. The same on mainnet, testnet and regtest launch.
-RELAY_REFERENCE_SUBSIDY = 12_413_580_322_265
+
+def index_reference_subsidy(profile: Profile) -> int:
+    """S_ref: the subsidy of a launch network's first block, the first
+    bootstrap payment plus the genesis tail. 12,413,580.322265 XPI on the
+    launch profiles."""
+    if not isinstance(profile, Profile) or not profile.index_tail:
+        raise ValueError("the index needs a profile with an index tail")
+    return uint(bootstrap_payment(LAUNCH_BOOTSTRAP_RESERVE, profile) + profile.genesis_tail,
+                U64, "reference subsidy")
+
+
+def indexed_amount(profile: Profile, parent: MonetaryState, amount: int, *, up: bool) -> int:
+    """`amount` times the factor, as one exact integer expression:
+
+        N      = floor(floor(amount^2 * S * R / W) / S_ref)
+        result = isqrt(N), or with `up` the least integer whose square is >= N
+
+    `amount` carries whatever fixed-point scale the caller wants in the
+    result, and is at most 2^128. The only place the index is computed."""
+    reference_subsidy = index_reference_subsidy(profile)
+    if not profile.ref_shift:
+        raise ValueError("the index needs a moving reference")
+    if not isinstance(parent, MonetaryState):
+        raise ValueError("parent monetary state required")
+    amount = uint(amount, U128, "indexed amount")
+    index = subsidy_index(parent, profile)
+    reference = parent.ref_work_acc >> profile.ref_shift
+    if reference == 0:
+        raise ValueError("zero reference work")
+    radicand = amount * amount * index.subsidy * reference // index.work // reference_subsidy
+    root = isqrt(radicand)
+    return root + (up and root * root < radicand)
+
+
+def indexed_dust_limit(profile: Profile, parent: MonetaryState) -> int:
+    """The dust limit, in atoms, for outputs of the block built on `parent`:
+    max(1, indexed_amount(DUST_LIMIT, up)). 546 at launch."""
+    return max(1, uint(indexed_amount(profile, parent, profile.dust_limit, up=True),
+                       U64, "indexed dust limit"))
+
+
+def indexed_rent_per_block(profile: Profile, parent: MonetaryState) -> int:
+    """What one output created in the block built on `parent` pays for each
+    block of lifetime, in atoms times 2^INDEXED_RENT_SHIFT, rounded up and
+    never zero. 2^32 (1 atom per block) at launch."""
+    return max(1, indexed_amount(profile, parent,
+                                 RENT_ATOMS_PER_BLOCK << INDEXED_RENT_SHIFT, up=True))
+
+
+def indexed_rent_lifetime(atoms: int, rent_per_block: int) -> int:
+    """Blocks of lifetime `atoms` buy one output at that rent, rounded down."""
+    if atoms < 0 or rent_per_block <= 0:
+        raise ValueError("rent lifetime range")
+    return (atoms << INDEXED_RENT_SHIFT) // rent_per_block
+
 
 # A node that submits a transaction for a caller who names no maximum accepts
 # a fee up to this many times `relay_fee` and refuses a larger one.
@@ -431,59 +489,53 @@ BROADCAST_FEE_CAP_MULTIPLE = 100
 
 
 # The rate's scale. At launch conditions (E = E_min = 2^34, S_linear = 32,
-# I = 1) the rate is RELAY_RATE_SCALE * 4 atoms per 1,000 cost units: 14,800,
+# factor 1) the rate is RELAY_RATE_SCALE * 4 atoms per 1,000 cost units: 14,800,
 # which prices the standard 287-byte payment (832 cost units) at 12,314 atoms,
 # about 0.0123 XPI. Relay policy, not consensus.
 RELAY_RATE_SCALE = 3700
 
 
-def indexed_fee_rate(profile: Profile, tip: MonetaryState, anchor: int,
-                     reference_subsidy: int = RELAY_REFERENCE_SUBSIDY) -> int:
+def indexed_fee_rate(profile: Profile, tip: MonetaryState) -> int:
     """Relay fee rate, in atoms per 1,000 cost units, for a transaction
     entering the block built on `tip`. One integer per chain tip:
 
         K    = RELAY_RATE_SCALE * max(E, E_min)
-        N    = floor(floor(K^2 * S * A / W) / S_ref)
-        rate = max(1, ceil(ceil_isqrt(N) / 2^S_linear))
+        rate = max(1, ceil(indexed_amount(tip, K, up) / 2^S_linear))
 
-    E is the tip state's EMA of block cost, S and W are `subsidy_index` of the
-    tip (the subsidy of the next block and the tip's own work), A is `anchor`,
-    the network's `RELAY_INDEX_ANCHOR`, and S_ref is `reference_subsidy`. At
-    E = E_min, S = S_ref and W = A the rate is 14,800 (14.8 atoms per cost unit).
-    Relay policy, not consensus."""
+    E is the tip state's EMA of block cost. At E = E_min and factor 1 the rate
+    is 14,800 (14.8 atoms per cost unit). Relay policy, not consensus."""
     if not isinstance(profile, Profile) or not profile.index_tail:
         raise ValueError("the indexed fee rate needs a profile with an index tail")
     if not isinstance(tip, MonetaryState):
         raise ValueError("tip monetary state required")
-    anchor = uint(anchor, U128, "relay index anchor")
-    if anchor == 0:
-        raise ValueError("relay index anchor must be positive")
-    reference_subsidy = uint(reference_subsidy, U64, "relay reference subsidy")
-    if reference_subsidy == 0:
-        raise ValueError("relay reference subsidy must be positive")
-    index = subsidy_index(tip, profile)
     scale = RELAY_RATE_SCALE * max(uint(tip.ema_block_cost, U64, "ema_block_cost"), profile.ema_min)
-    numerator = uint(scale * scale * index.subsidy * anchor, U384, "index numerator")
-    radicand = numerator // index.work // reference_subsidy
-    root = isqrt(radicand)
-    root += root * root < radicand
+    root = indexed_amount(profile, tip, scale, up=True)
     return max(1, uint(-(-root // (1 << profile.linear_shift)), U64, "indexed fee rate"))
 
 
-def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int) -> int:
+def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int,
+              coins_spent: int, dust_limit: int) -> int:
     """The fee a node asks before it accepts or relays a transaction:
 
-        fee = 2 * DUST_LIMIT * token_outputs + ceil(C_tx * rate / 1000)
+        fee = 2 * DUST_LIMIT * token_outputs
+              + max(0, ceil(C_tx * rate / 1000) - dust_limit * coins_spent)
 
     `transaction_cost` is C_tx and `rate` the node's published
-    `indexed_fee_rate`. Relay policy, not consensus: no block is invalid for
-    what its transactions paid."""
+    `indexed_fee_rate`. `coins_spent` is the number of inputs that spend a
+    coin (a coinbase input and a mint input spend none): each takes
+    `dust_limit` off what the transaction owes for its cost, never below
+    zero, so a transaction that removes coins from the set pays less.
+    `dust_limit` is `indexed_dust_limit` of the tip the rate was read from,
+    and this is the only place it enters the fee. The token burn is a
+    consensus rule on the profile's fixed DUST_LIMIT and is not discounted. Relay policy, not
+    consensus: no block is invalid for what its transactions paid."""
     cost = uint(transaction_cost, U64, "transaction cost")
     rate = uint(rate, U64, "indexed fee rate")
     if rate == 0:
         raise ValueError("the indexed fee rate is at least 1")
     token_burn = 2 * profile.dust_limit * uint(token_outputs, U64, "token_outputs")
-    return token_burn + -(-cost * rate // 1000)
+    discount = uint(dust_limit, U64, "dust limit") * uint(coins_spent, U64, "coins_spent")
+    return token_burn + max(0, -(-cost * rate // 1000) - discount)
 
 
 @dataclass(frozen=True)
