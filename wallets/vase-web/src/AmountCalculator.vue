@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   DEFAULT_ORACLE_ORIGIN,
   convertAtomsToAvu,
@@ -114,13 +114,94 @@ watch(activeRate, () => {
   }
 });
 
+function isEditableElement(el) {
+  if (!el || typeof el !== 'object') return false;
+  const tag = String(el.tagName ?? '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+}
+
+function onWindowKeydown(event) {
+  if (props.disabled || event.defaultPrevented) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+
+  const key = event.key;
+  if (key >= '0' && key <= '9') {
+    event.preventDefault();
+    onDigit(key);
+    return;
+  }
+  if (key === '.') {
+    event.preventDefault();
+    onDigit('.');
+    return;
+  }
+  if (key === '+') {
+    event.preventDefault();
+    onOp('+');
+    return;
+  }
+  if (key === '-') {
+    event.preventDefault();
+    onOp('−');
+    return;
+  }
+  if (key === '*' || key === 'x' || key === 'X') {
+    event.preventDefault();
+    onOp('×');
+    return;
+  }
+  if (key === '/') {
+    event.preventDefault();
+    onOp('÷');
+    return;
+  }
+  if (key === 'Backspace' || key === 'Delete') {
+    event.preventDefault();
+    onBackspace();
+    return;
+  }
+  if (key === 'Escape' || key === 'c' || key === 'C') {
+    event.preventDefault();
+    onClear();
+    return;
+  }
+  if (key === '=' || (key === 'Enter' && evaluated.value.isExpression)) {
+    event.preventDefault();
+    onEquals();
+  }
+}
+
+function onWindowPaste(event) {
+  if (props.disabled || event.defaultPrevented) return;
+  if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+  const text = event.clipboardData?.getData('text/plain')?.trim().replace(/,/g, '') ?? '';
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    event.preventDefault();
+    commit(setCalcValue(text));
+  }
+}
+
+function focusCalculatorDisplay() {
+  if (document.activeElement && isEditableElement(document.activeElement)) {
+    document.activeElement.blur?.();
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onWindowKeydown);
+  window.addEventListener('paste', onWindowPaste);
   if (props.oracleRate || !props.autoFetchRate) return;
   try {
     fetchedRate.value = await fetchOracleRates(props.oracleOrigin);
   } catch {
     // Graceful offline fallback: calculator remains usable in XPI without blocking.
   }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown);
+  window.removeEventListener('paste', onWindowPaste);
 });
 
 function commit(next) {
@@ -186,7 +267,7 @@ function onCycleUnit() {
 
 <template>
   <section class="calc-keypad" aria-label="Amount calculator">
-    <div class="calc-display">
+    <div class="calc-display" tabindex="0" @click="focusCalculatorDisplay">
       <div class="calc-hero" data-testid="calculator-result" aria-live="polite">
         {{ heroDisplay }}
       </div>
