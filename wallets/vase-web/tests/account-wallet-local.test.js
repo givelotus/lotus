@@ -390,3 +390,52 @@ test('remote recovery retains an existing distinct previous-write witness as wel
   assert.equal(inspectPreviousAccountWallet(cp), null);
   assert.equal(inspectAccountWallet(cp).revision, 3);
 });
+
+// A backup bound to the network, not to one chain instance. The local copy
+// still lives in the slot of the chain this browser is on.
+const anyChain = '0'.repeat(64);
+const networkBinding = { ...network, ProfileID: 'lotus-testnet', Genesis: anyChain, Checkpoint: anyChain };
+const networkScope = { ...networkBinding, WalletID: await deriveAccountWalletId(networkBinding, seed) };
+const beforeReset = '55'.repeat(32);
+const afterReset = '66'.repeat(32);
+
+test('a network-bound wallet restores into a reset chain and leaves the old chain copy stored', async () => {
+  const envelope = await createWalletEnvelope(networkScope, seed, opaque);
+  clear(await saveAccountWallet(networkScope, envelope, opaque, { slot: beforeReset }));
+  const old = inspectAccountWallet(beforeReset);
+  assert.deepEqual(old.scope, networkScope);
+  const remoteDigest = await assertRemoteWalletRevision(old, networkScope, envelope, 1);
+  clear(await saveAccountWallet(networkScope, envelope, opaque, { expected: old, revision: 1, synced: true, slot: beforeReset }));
+  const oldRaw = storage.get('vase-account-vault:1:' + beforeReset);
+
+  // After the reset this browser is on a new chain. Nothing from the old
+  // chain is shown as current.
+  assert.equal(inspectAccountWallet(afterReset), null);
+  // The same server backup restores the same wallet; no service change.
+  const restored = await saveAccountWallet(networkScope, envelope, opaque, { expected: null, revision: 1, synced: true, slot: afterReset });
+  assert.deepEqual(restored.seed, seed);
+  clear(restored);
+  assert.equal(inspectAccountWallet(afterReset).remoteDigest, remoteDigest);
+  assert.equal(inspectAccountWallet(afterReset).scope.WalletID, networkScope.WalletID);
+  const unlocked = await unlockAccountWallet(afterReset, opaque, inspectAccountWallet(afterReset));
+  assert.deepEqual(unlocked.seed, seed);
+  clear(unlocked);
+  // The old chain's copy is untouched, not destroyed.
+  assert.equal(storage.get('vase-account-vault:1:' + beforeReset), oldRaw);
+});
+
+test('a network-bound wallet is never stored without naming the chain slot', async () => {
+  const envelope = await createWalletEnvelope(networkScope, seed, opaque);
+  await assert.rejects(saveAccountWallet(networkScope, envelope, opaque), /invalid or unsupported/);
+  await assert.rejects(saveAccountWallet(networkScope, envelope, opaque, { slot: anyChain }), /invalid or unsupported/);
+  assert.throws(() => inspectAccountWallet(anyChain), /invalid or unsupported/);
+  assert.equal(storage.size, 0);
+});
+
+test('a chain-bound wallet still cannot be stored in another chain slot', async () => {
+  const envelope = await createWalletEnvelope(scope, seed, opaque);
+  await assert.rejects(saveAccountWallet(scope, envelope, opaque, { slot: afterReset }), /invalid or unsupported/);
+  storage.set('vase-account-vault:1:' + afterReset, JSON.stringify({ version: 1, scope, envelope, revision: 0,
+    remoteDigest: null, deleted: false, passkeyCredentials: [] }));
+  assert.throws(() => inspectAccountWallet(afterReset), /invalid or unsupported/);
+});

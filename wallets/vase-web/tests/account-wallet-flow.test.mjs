@@ -8,7 +8,18 @@ import {createServer} from 'vite';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 const profileId=registry.active_profiles.testnet;
 const profile=registry.profiles[profileId];
-const chain={ProfileID:profileId,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
+// Every scenario runs twice. A network-bound backup names the network only and
+// is kept locally in the slot of whichever chain is being served: here a reset
+// testnet whose block 1 no registry records. A chain-bound backup is the older
+// form, stored in the slot of the one chain it names.
+const anyChain='0'.repeat(64);
+const variants=[
+  {name:'network-bound backup on a reset chain',slot:'42'+'8b'.repeat(29)+'0000',
+    chain:{ProfileID:'lotus-testnet',ChainID:profile.signing_chain_id_hex,Genesis:anyChain,Checkpoint:anyChain}},
+  {name:'chain-bound backup',slot:profile.block_1_rpc_hex,
+    chain:{ProfileID:profileId,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex}},
+];
+for(const {name,chain,slot} of variants){
 const accountId='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const oldId='11111111-1111-4111-a111-111111111111';
 const newId='22222222-2222-4222-a222-222222222222';
@@ -18,7 +29,7 @@ function localStorageFixture(){
  const all=new Map();
  return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear(),keys:()=>[...all.keys()]};
 }
-test('wallet backup, clean-device restoration and staged rotation preserve identity',async t=>{
+test(name+': wallet backup, clean-device restoration and staged rotation preserve identity',async t=>{
  const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
@@ -123,7 +134,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const flow=await server.ssrLoadModule('/src/account-wallet-flow.js');
   const local=await server.ssrLoadModule('/src/account-wallet-local.js');
   const credential=flow.walletCredential(auth,'opaque-export');
-  const base={auth,credential,authority,chain,checkpoint:chain.Checkpoint,ensureCurrent:()=>{}};
+  const base={auth,credential,authority,chain,checkpoint:slot,ensureCurrent:()=>{}};
   const rotate=async options=>{
     // Independent user attempts start after nonrotation time; avoid
     // relying on a reset of rate bucket within any one rotation.
@@ -138,14 +149,14 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const opened=await flow.openAccountWallet({...base,action:'create'});
   const seed=opened.seed.slice();
   flow.clearUnlocked(opened);
-  const first=local.inspectAccountWallet(chain.Checkpoint);
+  const first=local.inspectAccountWallet(slot);
   assert.equal(first.revision,0);
   assert.equal(records.size,0,'new wallets are not backed up without consent');
   await assert.rejects(flow.manageAccountWallet({...base,action:'backup',seed}),/Choose to back up/);
   assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),1);
-  const backed=local.inspectAccountWallet(chain.Checkpoint);
+  const backed=local.inspectAccountWallet(slot);
   assert.equal(backed.revision,1);
-  const legacySeedKey='vase-regtest-disposable-seed:'+chain.Checkpoint;
+  const legacySeedKey='vase-regtest-disposable-seed:'+slot;
   globalThis.localStorage.setItem(legacySeedKey,Buffer.from(seed).toString('hex'));
   const resumed=await flow.openAccountWallet({...base,action:'unlock'});
   assert.deepEqual(resumed.seed,seed);flow.clearUnlocked(resumed);
@@ -154,7 +165,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const restored=await flow.openAccountWallet({...base,action:'restore',selected:records.get(first.scope.WalletID)});
   assert.deepEqual(restored.seed,seed);
   flow.clearUnlocked(restored);
-  assert.equal(local.inspectAccountWallet(chain.Checkpoint).scope.WalletID,first.scope.WalletID);
+  assert.equal(local.inspectAccountWallet(slot).scope.WalletID,first.scope.WalletID);
 
   const envelopeModule=await server.ssrLoadModule('/src/account-wallet-envelope.js');
   const secondSeed=new Uint8Array(32).fill(19);
@@ -183,7 +194,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   await assert.rejects(rotate({}),/unavailable/);
   assert.equal(activated,false);
   assert.equal(cancellations,1);
-  assert.ok(local.inspectAccountWallet(chain.Checkpoint).envelope.Wraps.some(w=>w.CredentialID===oldId));
+  assert.ok(local.inspectAccountWallet(slot).envelope.Wraps.some(w=>w.CredentialID===oldId));
   failWrite=false;
   forceTimeout=true;
   await assert.rejects(rotate({rotationClock:()=>rotationClock}),/timed out/);
@@ -210,28 +221,28 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const otherRecord=records.get(secondScope.WalletID);
   const otherRestore=await envelopeModule.unlockWalletEnvelope(secondScope,otherRecord.envelope,flow.walletCredential(future,'opaque-export'));
   assert.deepEqual(otherRestore.seed,secondSeed);flow.clearUnlocked(otherRestore);secondSeed.fill(0);
-  const current=local.inspectAccountWallet(chain.Checkpoint);
+  const current=local.inspectAccountWallet(slot);
   const newerBase={...base,auth:future,credential:flow.walletCredential(future,'opaque-export')};
   // A stale local device with only the old wrapper cannot silently unlock
   // with the new credential, but may explicitly retrieve the verified latest
   // encrypted backup for the exact wallet without replacing an unrelated key.
   const updatedLocal=beforeLocalSnapshot();
   const otherDevice=localStorageFixture();
-  otherDevice.setItem('vase-account-vault:1:'+chain.Checkpoint,JSON.stringify(backed));
+  otherDevice.setItem('vase-account-vault:1:'+slot,JSON.stringify(backed));
   const activeLocal=globalThis.localStorage;
   globalThis.localStorage=otherDevice;
   await assert.rejects(flow.openAccountWallet({...newerBase,action:'unlock'}));
   const refreshed=await flow.openAccountWallet({...newerBase,action:'restore-current',confirm:true});
   assert.deepEqual(refreshed.seed,seed);flow.clearUnlocked(refreshed);
   globalThis.localStorage=activeLocal;
-  function beforeLocalSnapshot(){return local.inspectAccountWallet(chain.Checkpoint);}
+  function beforeLocalSnapshot(){return local.inspectAccountWallet(slot);}
   assert.equal(updatedLocal.scope.WalletID,first.scope.WalletID);
-  const beforeUnsupported=JSON.stringify(local.inspectAccountWallet(chain.Checkpoint));
+  const beforeUnsupported=JSON.stringify(local.inspectAccountWallet(slot));
   assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/sign-in only/);
-  assert.equal(JSON.stringify(local.inspectAccountWallet(chain.Checkpoint)),beforeUnsupported);
+  assert.equal(JSON.stringify(local.inspectAccountWallet(slot)),beforeUnsupported);
   passkeySupported=true;
   assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/unlock is set up/);
-  assert.equal(local.inspectAccountWallet(chain.Checkpoint).passkeyCredentials[0].credentialId,passkeyId);
+  assert.equal(local.inspectAccountWallet(slot).passkeyCredentials[0].credentialId,passkeyId);
   const passkeyAuth={accountId,credentialEpoch:2,credentialId:passkeyId,keyEpoch:1,prfKey:passkeySecret.slice()};
   const passkeyOpened=await flow.openAccountWallet({...base,auth:passkeyAuth,credential:flow.walletCredential(passkeyAuth,'webauthn-prf'),action:'unlock'});
   assert.deepEqual(passkeyOpened.seed,seed);flow.clearUnlocked(passkeyOpened);
@@ -240,9 +251,9 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===oldId),false,'retired OPAQUE wrappers are not re-uploaded');
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
 
-  globalThis.localStorage.setItem('vase-account-vault-previous:1:'+chain.Checkpoint,JSON.stringify(local.inspectAccountWallet(chain.Checkpoint)));
-  globalThis.localStorage.setItem('vase-account-vault:1:'+chain.Checkpoint,'corrupt-active-fixture');
-  const previous=local.inspectPreviousAccountWallet(chain.Checkpoint);
+  globalThis.localStorage.setItem('vase-account-vault-previous:1:'+slot,JSON.stringify(local.inspectAccountWallet(slot)));
+  globalThis.localStorage.setItem('vase-account-vault:1:'+slot,'corrupt-active-fixture');
+  const previous=local.inspectPreviousAccountWallet(slot);
   assert.ok(previous,'verified local previous copy exists');
   await assert.rejects(flow.openAccountWallet({...newerBase,action:'recover-previous'}),/Confirm/);
   const recoveredPrevious=await flow.openAccountWallet({...newerBase,action:'recover-previous',confirm:true});
@@ -256,13 +267,13 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   // local revision must reconcile the latest exact server copy, not try to
   // refresh it using the inaccessible old credential or stale CAS.
   const recoveryModule=await server.ssrLoadModule('/src/recovery-code.js');
-  const recoveryCode=recoveryModule.encodeRecoveryCode(seed,chain.Checkpoint);
+  const recoveryCode=recoveryModule.encodeRecoveryCode(seed,slot);
   const resetId='44444444-4444-4444-a444-444444444444';
   const resetAuth={accountId,credentialId:resetId,keyEpoch:1,credentialEpoch:3,exportKey:new Uint8Array(64).fill(3)};
   epoch=3;currentCredential=resetId;sessionId='ffffffff-ffff-4fff-ffff-ffffffffffff';passkeySupported=false;
   const resetBase={...base,auth:resetAuth,credential:flow.walletCredential(resetAuth,'opaque-export'),recoveryCode};
   globalThis.localStorage=localStorageFixture();
-  globalThis.localStorage.setItem('vase-account-vault:1:'+chain.Checkpoint,JSON.stringify(backed));
+  globalThis.localStorage.setItem('vase-account-vault:1:'+slot,JSON.stringify(backed));
   await assert.rejects(flow.openAccountWallet({...resetBase,action:'restore-current',confirm:true}));
   await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server'}),/Confirm/);
   assert.equal(records.get(first.scope.WalletID).revision,latest.revision);
@@ -274,7 +285,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   assert.deepEqual(locallyRecovered.seed,seed);flow.clearUnlocked(locallyRecovered);
   const resolved=await flow.openAccountWallet({...resetBase,action:'recover-account-server',confirm:true});
   assert.deepEqual(resolved.seed,seed);flow.clearUnlocked(resolved);
-  const syncedAfterReset=local.inspectAccountWallet(chain.Checkpoint);
+  const syncedAfterReset=local.inspectAccountWallet(slot);
   assert.equal(syncedAfterReset.revision,latest.revision+2);
   assert.equal(records.get(first.scope.WalletID).revision,syncedAfterReset.revision);
   const restoredRemote=await envelopeModule.unlockWalletEnvelope(first.scope,records.get(first.scope.WalletID).envelope,resetBase.credential);
@@ -298,7 +309,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   globalThis.localStorage=localStorageFixture();
   await assert.rejects(flow.openAccountWallet({...resetBase,action:'recover-account-server',selected:selectedCorrupt,confirm:true}),/explicitly confirm deletion/);
   assert.equal(deleteCount,0);
-  const wrongCode=recoveryModule.encodeRecoveryCode(new Uint8Array(32).fill(77),chain.Checkpoint);
+  const wrongCode=recoveryModule.encodeRecoveryCode(new Uint8Array(32).fill(77),slot);
   await assert.rejects(flow.openAccountWallet({...resetBase,recoveryCode:wrongCode,action:'recover-account-server',
     selected:selectedCorrupt,confirm:true,allowUnreadableReplacement:true}),/different wallet/);
   assert.equal(deleteCount,0);
@@ -327,7 +338,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const tombstone=records.get(first.scope.WalletID);
   assert.equal(tombstone.deleted,true);
   assert.equal(tombstone.revision,last.revision+1);
-  const retainedLocal=local.inspectAccountWallet(chain.Checkpoint);
+  const retainedLocal=local.inspectAccountWallet(slot);
   assert.equal(retainedLocal.revision,tombstone.revision);
   assert.equal(retainedLocal.deleted,true);
   const retainedUnlock=await flow.openAccountWallet({...resetBase,action:'unlock'});
@@ -339,8 +350,8 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
   const beforeTombstoneWrites=writeAttempts;
   const deletedRecovery=await flow.openAccountWallet({...resetBase,action:'recover-account-server',selected:tombstone,confirm:true});
   assert.deepEqual(deletedRecovery.seed,seed);flow.clearUnlocked(deletedRecovery);
-  assert.equal(local.inspectAccountWallet(chain.Checkpoint).revision,tombstone.revision);
-  assert.equal(local.inspectAccountWallet(chain.Checkpoint).deleted,true);
+  assert.equal(local.inspectAccountWallet(slot).revision,tombstone.revision);
+  assert.equal(local.inspectAccountWallet(slot).deleted,true);
   assert.equal(records.get(first.scope.WalletID).deleted,true);
   assert.equal(writeAttempts,beforeTombstoneWrites);
   seed.fill(0);
@@ -352,7 +363,7 @@ test('wallet backup, clean-device restoration and staged rotation preserve ident
  }
 });
 
-test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and StateCiphertext round-trip/tamper fail closed',async ()=>{
+test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and StateCiphertext round-trip/tamper fail closed',async ()=>{
  const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
@@ -399,7 +410,7 @@ test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and S
   const pairingModule=await server.ssrLoadModule('/src/device-pairing.js');
 
   const credential=flow.walletCredential(auth,'opaque-export');
-  const base={auth,credential,authority,chain,checkpoint:chain.Checkpoint,ensureCurrent:()=>{}};
+  const base={auth,credential,authority,chain,checkpoint:slot,ensureCurrent:()=>{}};
 
   // 1. Create wallet, enroll passkey, attach full WalletStateBundle in StateCiphertext, and back up at rev 1
   const created=await flow.openAccountWallet({...base,action:'create'});
@@ -407,23 +418,23 @@ test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and S
   const txid='fe'.repeat(32);
   const giftTxid='dc'.repeat(32);
   const stateBundleBytes=pairingModule.buildVaseStateBundleBytes({
-    checkpoint:chain.Checkpoint,
+    checkpoint:slot,
     contactRecords:[{id:'xpi1qalice',name:'Alice',addresses:['xpi1qalice'],notes:'VIP',updatedAtUnixMs:1765300100000}],
     txNotes:[{txid,note:'Coffee',tags:['Food'],updatedAtUnixMs:1765300101000}],
     pendingGifts:[{claimId:`${giftTxid}:0`,txid:giftTxid,vout:0,amountAtoms:1000000n,refundHeight:12345,note:'Hi',createdAtUnixMs:1765300102000}],
     blockedSenders:['txpi1spam00000000000000000000000000000000000000000000000000'],
-    preferences:{activeNetwork:chain.Checkpoint,displayUnit:'XPI',customServerUrl:'https://custom.wallet.example'},
+    preferences:{activeNetwork:slot,displayUnit:'XPI',customServerUrl:'https://custom.wallet.example'},
     exportedAtMs:1765300103000,
   });
-  const localBeforeState=local.inspectAccountWallet(chain.Checkpoint);
+  const localBeforeState=local.inspectAccountWallet(slot);
   const envWithState=await envelopeModule.updateWalletEnvelopeState(localBeforeState.scope,localBeforeState.envelope,created,stateBundleBytes);
-  const savedWithState=await local.saveAccountWallet(localBeforeState.scope,envWithState,credential,{expected:localBeforeState,revision:0,synced:false});
+  const savedWithState=await local.saveAccountWallet(localBeforeState.scope,envWithState,credential,{expected:localBeforeState,revision:0,synced:false,slot});
   flow.clearUnlocked(created);
   flow.clearUnlocked(savedWithState);
 
   assert.match(await flow.manageAccountWallet({...base,action:'enroll-passkey',seed}),/unlock is set up/);
   assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),1);
-  const walletId=local.inspectAccountWallet(chain.Checkpoint).scope.WalletID;
+  const walletId=local.inspectAccountWallet(slot).scope.WalletID;
 
   // 2. Wrong OPAQUE export key and wrong WebAuthn PRF output fail closed without mutating localStorage
   const beforeWrongAuth=snapshotStorage(globalThis.localStorage);
@@ -436,7 +447,7 @@ test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and S
   // 3. CAS 409 Conflict: newer server revision 2 must NOT be overwritten by stale local revision 1
   const serverRecordRev1=records.get(walletId);
   const newerStateBytes=pairingModule.buildVaseStateBundleBytes({
-    checkpoint:chain.Checkpoint,
+    checkpoint:slot,
     contactRecords:[{id:'xpi1qbob',name:'Bob Newer Device',addresses:['xpi1qbob'],notes:'Rev2',updatedAtUnixMs:1765300200000}],
     exportedAtMs:1765300200000,
   });
@@ -477,7 +488,7 @@ test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and S
   records.set(walletId,validRev2);
   const restored=await flow.openAccountWallet({...base,action:'restore',selected:validRev2});
   assert.deepEqual(restored.seed,seed);
-  const parsedRestored=pairingModule.parseVaseStateBundleBytes(restored.stateBundle,chain.Checkpoint);
+  const parsedRestored=pairingModule.parseVaseStateBundleBytes(restored.stateBundle,slot);
   assert.equal(parsedRestored.contactRecords.length,1);
   assert.equal(parsedRestored.contactRecords[0].name,'Bob Newer Device');
   assert.equal(parsedRestored.contactRecords[0].notes,'Rev2');
@@ -490,3 +501,4 @@ test('adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and S
   await server.close();
  }
 });
+}

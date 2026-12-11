@@ -5,7 +5,7 @@ import { inspectRecoveryInput } from './recovery-code.js';
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
-const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
+const props=defineProps({record:Object,chain:Object,checkpoint:String,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
 const emit=defineEmits(['busy-change','signout','close','switch-signin']);
 const expanded=ref(Boolean(props.record || props.startExpanded || props.signupOnly));
 const email=ref('');
@@ -53,7 +53,7 @@ const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
-const recoveryStatus=computed(()=>inspectRecoveryInput(recoveryCode.value, props.chain?.Checkpoint ?? ''));
+const recoveryStatus=computed(()=>inspectRecoveryInput(recoveryCode.value, props.checkpoint ?? ''));
 const canPasskey=supportsPasskey();
 
 function clearCredentials() {
