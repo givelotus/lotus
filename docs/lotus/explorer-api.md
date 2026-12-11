@@ -41,11 +41,24 @@ Every data route accepts optional `snapshot_token` to pin multi-request views to
 
 `blocks`, `transactions`, `transaction_wire`, `outputs`, `assets`, `asset_events`, `branches`, `accepted_pool`, `detached_history`, `finality`, `stats`, `pool_telemetry`, `price_oracle`.
 
+### Block size limit (`/status`)
+
+`block_size_limit` (field 13 of the status message) gives the consensus size limit of the block that follows the tip (C25):
+
+| Field | Meaning |
+| --- | --- |
+| `limit` | Largest size in bytes the next block may declare: 4 times `median`, at least 32,000,000. |
+| `median` | Median, in bytes, of the 5,040 sizes the limit is computed from: the declared sizes of the last 5,040 blocks, with 0 for each one a chain younger than 5,040 blocks lacks. |
+| `window` | How many of those 5,040 sizes are sizes of blocks: 5,040, or the chain's length while it is shorter. |
+| `height` | Height of the tip the limit was computed on. |
+
+It is absent when the node has no chain tip. The node's RPCs report the same numbers: `getblockchaininfo` and `getmininginfo` as `block_size_limit`, `block_size_median` and `block_size_window`, and `getblocktemplate` as `sizelimit` (with `sigchecklimit`, one check per 141 bytes of it). A wallet does not need the limit to build a payment: a node relays a transaction of at most 100,000 bytes, far below the floor of the limit, so any transaction a node relays fits a block.
+
 ## Core chain routes
 
 | Route | Query / Body | Description |
 | --- | --- | --- |
-| `GET /status` | none | Readiness, anchors, binding, coverage, capabilities, limits. |
+| `GET /status` | none | Readiness, anchors, binding, coverage, capabilities, limits, the relay fee rate (`fee_rate`) and the size limit of the next block (`block_size_limit`). |
 | `GET /blocks` | `before_height`, `page_size`, `cursor` | Descending canonical block summaries. |
 | `GET /blocks/by-height/:height` | none | Canonical block detail at height. |
 | `GET /blocks/:block_id` | none | Canonical block detail by block ID. |
