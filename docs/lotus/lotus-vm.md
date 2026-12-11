@@ -83,7 +83,7 @@ Lotus provides first-class covenant and state primitives directly in the VM with
 Because loops are statically bounded (`<= 256` iterations, nesting depth `<= 2`), the node computes an exact static Cost Unit (`cu`) upper bound in one pass over the decoded AST before execution. There is no runtime "out of gas" revert that forfeits fees.
 
 - **Core limits (candidate profile):** script size `<= 8,192` bytes, `<= 256` inputs/outputs, `<= 16` branches and `<= 16` paths per output, `<= 64` Merkle proof siblings, element and stack-byte caps enforced before every push or concatenation.
-- **Cost accounting:** Each transaction's linear cost $L(\text{tx})$ sums wire bytes (2 cu/byte) and each invocation's static VM charge (`static_size_cost` + 1 cu/script byte), feeding the parabolic fee-burn curve $C_{\text{tx}} = L + \lfloor L^2 / 2^{18} \rfloor$ defined in [P05: Resources and parameters](decisions/resources-and-parameters.md).
+- **Cost accounting:** Each transaction's linear cost $L(\text{tx})$ sums wire bytes (2 cu/byte) and each invocation's static VM charge (`static_size_cost` + 1 cu/script byte), both read from the transaction alone (`UTXOPATH` and `UTXOOUTPUT` are charged at the maximum element size, so the charge never depends on the spent coin), feeding the parabolic fee-burn curve $C_{\text{tx}} = L + \lfloor L^2 / 2^{18} \rfloor$ defined in [P05: Resources and parameters](decisions/resources-and-parameters.md).
 
 ## Extension points
 

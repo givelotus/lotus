@@ -304,6 +304,7 @@
 
     <article>
       <h1 id="lotus-v2-indexed-dust-and-wallet-sweep-pricing">Lotus V2 indexed dust and wallet sweep pricing</h1>
+<p><strong>Superseded for launch (2026-12-11).</strong> The launch rule for a transaction's cost and relay fee is now the one in <a href="../../decisions/resources-and-parameters.html">resources and parameters</a>. The cost schedule this note uses, and the amounts computed from it, are superseded.</p>
 <p>Status: research for the pre-genesis specification. Amounts are native atoms. The <a href="../../../../tools/lotus-v2-reference/research/sweep/sweep_pricing.py">pricing model</a> uses the <a href="../../decisions/resources-and-parameters.html">resource schedule and fee rule</a> and checks the current rules against the shared fee vectors.</p>
 <h2 id="indexed-dust">Indexed dust</h2>
 <p>Set the ordinary native-output minimum to the quiet-chain fee quote for a transaction spending one standard keyhash coin and creating one standard keyhash output. Calculate the quote at the same maturity-lagged subsidy-per-work index used for the byte floor. Keep the fee quote's fixed minimum EMA, empty block base, zero token burn and existing integer rounding. This makes the floor respond to long-run price changes without imposing a higher minimum output amount on every payment when the chain is temporarily busy.</p>

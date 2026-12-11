@@ -1,5 +1,7 @@
 # Lotus V2 indexed dust and wallet sweep pricing
 
+**Superseded for launch (2026-12-11).** The launch rule for a transaction's cost and relay fee is now the one in [resources and parameters](../../decisions/resources-and-parameters.md). The cost schedule this note uses, and the amounts computed from it, are superseded.
+
 Status: research for the pre-genesis specification. Amounts are native atoms. The [pricing model](../../../../tools/lotus-v2-reference/research/sweep/sweep_pricing.py) uses the [resource schedule and fee rule](../../decisions/resources-and-parameters.md) and checks the current rules against the shared fee vectors.
 
 ## Indexed dust
