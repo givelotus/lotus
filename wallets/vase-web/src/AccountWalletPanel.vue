@@ -398,7 +398,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
       <p v-if="error" role="alert" class="error">{{error}}</p>
     </template>
     <template v-else>
-    <p class="muted">Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
+    <p v-if="!hideHeading" class="muted">Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
     <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
