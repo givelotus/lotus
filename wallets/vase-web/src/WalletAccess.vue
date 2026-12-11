@@ -189,7 +189,11 @@ let release;
 let timer;
 let generation = 0;
 let deadline = 0;
-const timeout = 5 * 60 * 1000;
+const timeout = 30 * 60 * 1000;
+function onMiningActive(active) {
+  miningBusy.value = Boolean(active);
+  resetTimer();
+}
 
 function refreshLocalPasskeys() {
   localPasskeys.value = checkpoint.value && !accountRecord.value
@@ -697,7 +701,13 @@ async function resetActiveWallet() {
   }
 }
 function onVisible() {
-  if (!document.hidden && seed.value && Date.now() >= deadline && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) lock();
+  if (!document.hidden && seed.value) {
+    if (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) {
+      resetTimer();
+    } else if (Date.now() >= deadline) {
+      lock();
+    }
+  }
 }
 function onPageHide() {
   submittedId.value = submittedReceipt(location.hash);
@@ -806,7 +816,7 @@ onBeforeUnmount(() => {
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
-      @mining-active="miningBusy = $event"
+      @mining-active="onMiningActive"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="pendingClaimEntry = null" @lock-wallet="lock">
       <template #settings-backup>
         <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
