@@ -296,9 +296,10 @@ export function evaluateCalcState(state) {
       value: previewFraction ? formatFraction(previewFraction) : '0',
       expression,
       isExpression: true,
+      incomplete: true,
       atoms: null,
       numericValue: previewFraction ? fractionToNumber(previewFraction) : null,
-      error: 'Complete the expression.',
+      error: '',
     };
   }
 
