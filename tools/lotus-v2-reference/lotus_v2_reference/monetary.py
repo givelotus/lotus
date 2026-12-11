@@ -318,15 +318,13 @@ def asset_total(total: int, amount: int, what: str) -> int:
     return total
 
 
-def transaction_cost(linear_cost: int, profile: Profile) -> int:
-    linear_cost = uint(linear_cost, U64, "linear_cost")
-    product = uint(linear_cost * linear_cost, U128, "transaction square")
-    return uint(linear_cost + (product >> profile.tx_knee_shift), U64, "transaction cost")
-
-
 def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Profile) -> int:
+    """The envelope cost plus the cost L(tx) of each transaction. A transaction's
+    cost is L(tx) and nothing more: there is no surcharge that grows with its
+    size. (`profile.tx_knee_shift`, once the shift of such a surcharge, is
+    unused; it stays in the profile because the profile digest encodes it.)"""
     return checked_sum((uint(envelope_cost, U128, "envelope_cost"),
-                        *(transaction_cost(v, profile) for v in tx_linear_costs)),
+                        *(uint(v, U64, "linear_cost") for v in tx_linear_costs)),
                        U128, "block_cost")
 
 

@@ -92,7 +92,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/5"
+SCHEMA = "lotus/fee-vectors/6"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -280,7 +280,7 @@ def plans() -> dict[str, Plan]:
              "3 XPI paid to key 2, change to key 4 (bare-key scripts).",
              [Spend("legacy", None, 4, "legacy")], [native(3 * XPI, k2), native(0, bare_key(4))],
              template="legacy-p2pkh"),
-        Plan("batch-256in-256out", "Past the knee: 256 bare-key coins of 10 XPI into 255 payments "
+        Plan("batch-256in-256out", "A large batch: 256 bare-key coins of 10 XPI into 255 payments "
              "of 1 XPI and change, the C06 maximum counts (L > 2^18).",
              _bare_key_spends("batch", 256, 10 * XPI, 1),
              [native(XPI, k2)] * 255 + [native(0, k1)]),
@@ -649,8 +649,7 @@ def price(plan: Plan, scenario: str) -> dict:
             assert charge == expected[item.kind], (plan.name, charge)
     size = len(encode_transaction(draft, TX_PROFILE))
     linear = linear_cost(draft, charges)
-    cost = m.transaction_cost(linear, PROFILE)
-    surcharge = (linear * linear) >> PROFILE.tx_knee_shift
+    cost = linear  # a transaction's cost is its linear cost
 
     tokens = _token_outputs(draft)
     token_burn = 2 * PROFILE.dust_limit * tokens
@@ -668,7 +667,7 @@ def price(plan: Plan, scenario: str) -> dict:
     cb_draft = coinbase(0)
     cb_size = len(encode_transaction(cb_draft, TX_PROFILE))
     cb_linear = coinbase_linear_cost(cb_draft)
-    cb_cost = m.transaction_cost(cb_linear, PROFILE)
+    cb_cost = cb_linear
     frames = len(encode_compact_size(cb_size)) + len(encode_compact_size(size))
     # Block cost is the sum of the transactions' costs, coinbase included; no
     # header, count, frame or tree work is charged. It feeds the EMA only.
@@ -730,10 +729,7 @@ def price(plan: Plan, scenario: str) -> dict:
             "invocation_charges_cu": charges,
             "invocation_charges_derived": True,
             "linear_cost_cu": linear,
-            "knee_shift": PROFILE.tx_knee_shift,
-            "quadratic_surcharge_cu": surcharge,
             "transaction_cost_cu": cost,
-            "past_knee": linear > 1 << PROFILE.tx_knee_shift,
         },
         "network": network,
         "inputs": {
@@ -926,7 +922,6 @@ def build() -> dict:
         ],
         "profile": {
             "wire_byte_cu": r.WIRE_BYTE,
-            "tx_knee_shift": PROFILE.tx_knee_shift,
             "ema_shift": PROFILE.ema_shift,
             "ema_min": _s(E_MIN),
             "linear_shift": PROFILE.linear_shift,
@@ -948,7 +943,7 @@ def build() -> dict:
         "formulas": {
             "linear_cost_cu": "L = wire_byte_cu * size_bytes + sum(invocation_charges_cu), read from "
                               "the transaction alone (approved_cost.transaction_linear_cost)",
-            "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
+            "transaction_cost_cu": "C_tx = L: a transaction's cost is its linear cost",
             "fee_index": "I = subsidy * reference_work / (reference_subsidy * tip_work), of the "
                          "chain tip's state: the subsidy of the next block, the tip's work and "
                          "reference_work = ref_work_acc >> ref_shift, the average the tail is paid against",

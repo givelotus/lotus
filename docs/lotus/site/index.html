@@ -411,7 +411,7 @@
 <ul>
 <li><strong>Exact Integer Recurrences (<a href="decisions/resources-and-parameters.html"><code>P05</code></a>, <a href="decisions/issuance-and-time.html"><code>P06</code></a>, <a href="consensus.html"><code>C16</code>/<code>C25</code></a>):</strong></li>
 <li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 22)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> against the carried two-year average of work <span class="math-inline">$A_n$</span> (P06), with no floor or clip and a built-in ceiling of <span class="math-inline">$724\,T_g$</span>.</li>
-<li>Prices a transaction for relay by a parabolic cost curve <span class="math-inline">$C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$</span> and the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.</li>
+<li>Prices a transaction for relay by its cost <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span> (bytes plus scripts) and the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.</li>
 </ul>
 </div>
 </div>
@@ -468,7 +468,7 @@
 </tr>
 <tr>
 <td><strong><a href="decisions/resources-and-parameters.html">P05: Resources &amp; Parameters (<code>decisions/resources-and-parameters.md</code>)</a></strong></td>
-<td>Unified Cost Units (<code>cu</code>), linear static upper-bound pass, parabolic transaction cost <span class="math-inline">$C_{\text{tx}}$</span>, rolling <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, the fee burn and the relay fee policy.</td>
+<td>Unified Cost Units (<code>cu</code>), linear static upper-bound pass, transaction cost <span class="math-inline">$C_{\text{tx}}$</span>, rolling <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, the fee burn and the relay fee policy.</td>
 </tr>
 <tr>
 <td><strong><a href="decisions/issuance-and-time.html">P06: Issuance &amp; Time (<code>decisions/issuance-and-time.md</code>)</a></strong></td>

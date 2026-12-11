@@ -10,7 +10,7 @@ read from the chain tip's monetary state, with R the reference work the tail
 subsidy is paid against (the average of work over 2^19 blocks). This script
 steps the launch issuance rules block by block from mainnet genesis with the
 reference model's own integer functions and prints, for four histories of
-work per block, the fee of the standard payment (832 cost units), the rent of
+work per block, the fee of the standard payment (830 cost units), the rent of
 one output for a year, and the dust limit. For comparison it prints the same
 amounts under the rule this one replaced, which measured work against the
 fixed work of the genesis target (R = W_g for ever).
@@ -32,7 +32,7 @@ W_G = PROFILE.genesis_work
 E_MIN = PROFILE.ema_min
 S_REF = m.index_reference_subsidy(PROFILE)
 BLOCKS_PER_YEAR = 365 * 720
-PAYMENT_CU = 832
+PAYMENT_CU = 830
 SAMPLES = (("at once", 1), ("1 month", 21_900), ("6 months", 131_400),
            ("2 years", 2 * BLOCKS_PER_YEAR), ("5 years", 5 * BLOCKS_PER_YEAR))
 HISTORIES = (("steady work", 1, 1), ("work x 100", 100, 1), ("work x 10", 10, 1),
@@ -78,7 +78,7 @@ def main() -> None:
                                    tail_subsidy=PROFILE.genesis_tail, genesis_work=W_G,
                                    ema_block_cost=E_MIN)
     fee, rent, dust = amounts(genesis, True)
-    assert (fee, rent, dust) == amounts(genesis, False) == (12_314, BLOCKS_PER_YEAR, 546)
+    assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 546)
     print(f"At genesis: payment {fee} atoms, rent {rent:,.0f} atoms per output-year, "
           f"dust {dust} atoms (1 XPI = 1,000,000 atoms).\n")
     for name, numerator, denominator in HISTORIES:

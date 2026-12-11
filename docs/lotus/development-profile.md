@@ -37,7 +37,7 @@ All values below are atoms unless specified; `1 XPI = 1,000,000 atoms`. These ar
 | Tail bounds | None (P06). The maximum target is the genesis target, so work never falls below `W_g = 2` and the tail never falls below 1,000,000 atoms; it rises as `isqrt(T_g² · W / W_g)` with work |
 | Initial previous work | `W_-1 = 2`, derived from genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu` |
-| Transaction knee / EMA shift | `S_tx_knee = 18`, `w = 10` |
+| EMA shift | `w = 10` (the stream's `tx_knee_shift = 18` is encoded and unused: a transaction's cost is its linear cost) |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32` |
 | Minimum byte fee | `1000 atoms / 1000 bytes` |
 | Dust parameter | `DUST_LIMIT = 546`: the minimum spendable native output (C14c) and, doubled, the mandatory burn of `1092 atoms` per token-bearing output (C14a) |
@@ -48,10 +48,10 @@ C14a token burn and the ordinary byte-fee floor apply independently to the same 
 
 The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is **2,000,000 atoms**. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.
 
-The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives `L=5,454` (its output's Coin includes the 17-byte lifespan suffix), envelope cost `993`, and, at knee 18, `C_block=6,560`. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:
+The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives `L=5,454` (its output's Coin includes the 17-byte lifespan suffix), envelope cost `993`, and `C_block=6,447`. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:
 
 ```text
-R = L_own + L_tx + Q = ((6,560 * 65,536) >> 64) + 0 + max((6,560^2) >> 32, 0) = 0
+R = L_own + L_tx + Q = ((6,447 * 65,536) >> 64) + 0 + max((6,447^2) >> 32, 0) = 0
 K = 103 + 134 + 4 + 1 = 242 atoms
 U_required = max(K, R) = 242 atoms
 payout = 2,000,000 - 242 = 1,999,758 atoms
@@ -104,7 +104,7 @@ For clarity, the model's complete accounting recipe is:
 - For each spending input, add encoded coin bytes for resolution, `h(c(output_len)+output_len)`, `h(core_len+c(output_len)+output_len)`, 256 comparison units, and one state-key charge. Each mint adds `h(0)` for its empty coin entry. Coinbase adds no coin-resolution/signing-coin charge.
 - Add indexed-tree allowance `(A*max(I,1)+2*max(O,1))*h(66)`, with A=4 for coinbase and 6 otherwise. For every output add `h(c(output_len)+output_len)` and, for a spendable output, one state-key charge. Burn outputs create no state key.
 - A state-key charge for a coin of serialized length n is `h(36)+h(33+c(n)+n)+27*h(67)`. It reserves 27 collapsed sparse levels rather than charging a cache-dependent or typical path. The value of the outpoint hash does not change the charge.
-- Add `(r*r+r+S)` comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, then apply the existing knee formula with checked u128 square.
+- Add `(r*r+r+S)` comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, which is the transaction's cost; no size surcharge is applied.
 - For N block transactions and total frame-prefix bytes F, `C_envelope=138+F+(N*N+N)+(2*N-1)*h(65)+h(37)+h(130)+h(116)+h(50)+h(64)`. This includes bounded duplicate-ID comparison work, transaction-root hashing, state envelope and recursive header hashing. Accumulate block costs in checked u128.
 
 This model intentionally overcounts some tree work and reserves quadratic comparisons. The model does not price reference-oracle view copying/rebuilding or redundant authenticated-history verification; those implementation bookkeeping costs still need measurement and bounded integration. It is a concrete candidate for development conformance, not a declaration that the open mainnet P05 cost schedule is calibrated or frozen. A revised model requires a revised parameter/profile artifact. All semantic cost inputs are derived from parsed transactions and authenticated coins; callers cannot supply free-form per-block charges to authorize acceptance.
@@ -300,7 +300,7 @@ Expected artifact identifiers and measurements from that run:
 - `first_nonce`: `0`
 - `linear_cost`: `5454`
 - `envelope_cost`: `993`
-- `block_cost`: `6560`
+- `block_cost`: `6447`
 - `burn_floor`: `0`
 - `payout`: `1999758`
 - `initial_state`: `00000024f400000040420f000000000002000000000000000000000000000000000000000000000000000000000000000000010000000000`
@@ -332,7 +332,7 @@ Regtest is the node's local test network. It is not the devnet above, which is s
 | Tail | **Fixed, for testing only.** Regtest does not use P06's work-responsive tail: its tail rule is the constant `T = 5,000,000,000` atoms (5,000 XPI) in every block, whatever the work, the amount regtest blocks have always paid. This is a separate regtest tail rule, not a floor or cap on P06's formula, and no other network may select it |
 | Initial previous work | `W_-1 = 2`, from the genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu`, as above |
-| Transaction knee / EMA shift | `S_tx_knee = 18`, `w = 10`, as above |
+| EMA shift | `w = 10`, as above |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32`, as above |
 | Minimum byte fee | `1000 atoms / 1000 bytes`, as above |
 | Dust parameter | `DUST_LIMIT = 546`, as above; the token-output burn is `1092 atoms` |

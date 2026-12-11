@@ -739,7 +739,6 @@ def dev_invocation_bare_key() -> int:
 @dataclass(frozen=True)
 class Burn:
     name: str
-    knee: int = 18
     w: int = 10
     e_min: int = 1 << 34
     e0: int = 1 << 34
@@ -747,12 +746,10 @@ class Burn:
     s_quad: int = 32
 
     def tx_cost(self, linear: int) -> int:
+        """A transaction's cost is its linear cost; no size surcharge."""
         if not 0 <= linear <= U64:
             raise ValueError("L out of range")
-        c = linear + ((linear * linear) >> self.knee)
-        if c > U64:
-            raise ValueError("C_tx exceeds u64")
-        return c
+        return linear
 
     def required(self, block_cost: int, ema: int) -> int:
         return ((block_cost * max(ema, self.e_min)) >> self.s_lin) + ((block_cost * block_cost) >> self.s_quad)
@@ -765,10 +762,10 @@ class Burn:
 
 
 REC_100K = Burn("recommended")
-APPROVED_BURN = REC_100K  # knee 18, w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
+APPROVED_BURN = REC_100K  # w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
 REC_1K = Burn("case C: E_min 2^28 for the 1,000 atoms/kB floor", e_min=1 << 28, e0=1 << 28)
-DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 18, 10, 65_536, 65_536, 64, 32)
-TOY = Burn("lotusd toy values (32, 60), w 2, E_min 4", 16, 2, 4, 4, 32, 60)
+DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 10, 65_536, 65_536, 64, 32)
+TOY = Burn("lotusd toy values (32, 60), w 2, E_min 4", 2, 4, 4, 32, 60)
 CASES = (
     ("A: recommended, MIN_FEE_PER_KB 100,000", None, 100_000),
     ("B: recommended shifts, MIN_FEE_PER_KB 1,000", None, 1_000),
@@ -1379,7 +1376,7 @@ def report() -> str:
     p("\nOpcode fit: case | cu needed (margin x measured) | scheduled | covered")
     for name, need, sched, ok in fit_opcodes():
         p(f"  {name:34s} {need:>8,} {sched:>8,} {'yes' if ok else 'NO'}")
-    p(f"\nTransaction shapes: name | wire bytes | L | C_tx (knee {REC_100K.knee}) | stand-in L")
+    p(f"\nTransaction shapes: name | wire bytes | L | C_tx | stand-in L")
     for row in shape_rows():
         p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,} {row[4]:>9,}")
     pay = payment()
@@ -1390,14 +1387,6 @@ def report() -> str:
           f"{envelope_cost(n, 3 * n, replace(RECOMMENDED, wire_byte=WIRE_BYTE)):,}, as launched "
           f"0 (not charged), development "
           f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")
-    p("\nKnee: share of L added by the quadratic term")
-    for knee in (16, 17, 18, 19):
-        b = replace(REC_100K, knee=knee)
-        cells = []
-        for t in (payment(), payment(10, 1), payment(100, 1), payment(256, 1)):
-            lin = linear_cost(t)
-            cells.append(f"{100 * (b.tx_cost(lin) - lin) / lin:.1f}%")
-        p(f"  knee {knee}: payment {cells[0]}, 10-in {cells[1]}, 100-in {cells[2]}, 256-in {cells[3]}")
     for label, burn, fee_kb in cases():
         p(f"\nBlocks, {label} (S_lin {burn.s_lin}, S_quad {burn.s_quad}, E_min 2^{burn.e_min.bit_length() - 1})")
         for tps in (0, 1, 100, 1_000, 10_000, 100_000, 200_000):

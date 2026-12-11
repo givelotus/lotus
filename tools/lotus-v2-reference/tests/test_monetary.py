@@ -9,7 +9,7 @@ from lotus_v2_reference.monetary import (
     moving_tail,
     Profile, advance, block_cost, byte_fee, concentration, fee_index_ancestor_height,
     indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
-    required_block_burn, subsidy_index, transaction_cost,
+    required_block_burn, subsidy_index,
 )
 
 
@@ -120,9 +120,8 @@ class MonetaryTests(unittest.TestCase):
             step(MonetaryState(9, 200, 9, 4), work=U256)
 
     def test_costs_ema_and_extension_state_invariance(self):
-        self.assertEqual(transaction_cost(3, P), 4)
-        self.assertEqual(transaction_cost(4, P), 6)
-        self.assertEqual(block_cost(5, (3, 4), P), 15)
+        # A transaction's cost is its linear cost: no size surcharge.
+        self.assertEqual(block_cost(5, (3, 4), P), 12)
         # Unindexed (own) cost 8 at E = 4: 8*4/8 + Q(8) = 4 + max(64/32, 200*4^2/4^2).
         self.assertEqual(required_block_burn(8, 8, 4, CALIBRATION, P), 204)
         # S = 1200 (bootstrap 1000), I = 6; the parent's own index prices the floor.
@@ -218,7 +217,7 @@ class MonetaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step(MonetaryState(0, 2001, 1, 0))
         with self.assertRaises(ValueError):
-            transaction_cost(U64, P)
+            block_cost(0, (U64 + 1,), P)
         with self.assertRaises(ValueError):
             block_cost(U128, (1,), P)
         with self.assertRaises(ValueError):
@@ -234,8 +233,6 @@ class MonetaryTests(unittest.TestCase):
             step(MonetaryState(0, 66, 1, 0),
                  transactions=(OrdinaryTx(U128, 0, 1, 0, 0),
                                OrdinaryTx(U128, 0, 1, 0, 0)))
-        self.assertEqual(transaction_cost(1, Profile(2, 10000, 2, 4, 3,
-                                                    10000, 3, 1000, 200, 9)), 1)
         with self.assertRaises(ValueError):
             step(MonetaryState(0, 4, 1, 0), work=0)
 

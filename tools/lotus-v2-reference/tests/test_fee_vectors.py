@@ -107,23 +107,22 @@ class FeeVectors(unittest.TestCase):
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         cost = lambda name: (vectors[name]["cost"]["linear_cost_cu"],  # noqa: E731
                              vectors[name]["cost"]["transaction_cost_cu"])
-        self.assertEqual(cost("payment-1in-2out"), (748, 750))
-        self.assertEqual(cost("payment-2in-2out")[1], 1_290)
-        self.assertEqual(cost("consolidation-100in-1out"), (53_722, 64_731))
+        self.assertEqual(cost("payment-1in-2out"), (748, 748))
+        self.assertEqual(cost("payment-2in-2out")[1], 1_284)
+        self.assertEqual(cost("consolidation-100in-1out"), (53_722, 53_722))
         self.assertEqual(vectors["payment-1in-2out"]["size_bytes"], 251)
         self.assertEqual(vectors["payment-1in-2out"]["template"], "bare-key")
 
     def test_keyhash_standard_payment(self):
         # addresses.md type 1, P05's headline payment: 287 bytes, L 830
-        # (2 * 287 + 256), C_tx 832 and a relay fee of 6,656 atoms at I = 1,
-        # E = E_min.
+        # (2 * 287 + 256), which is its whole cost: there is no size surcharge.
         vectors = {v["name"]: v for v in json.loads(self.text)["vectors"]}
         pay = vectors["keyhash-payment-1in-2out"]
         self.assertEqual(pay["template"], "keyhash")
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
-                          pay["cost"]["transaction_cost_cu"]), (287, 830, 832))
+                          pay["cost"]["transaction_cost_cu"]), (287, 830, 830))
         self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "11768"))
+        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "11738"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4,E=E_min",
@@ -138,16 +137,16 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady,E=E_min"]["relay_fee_atoms"],
-                         "5174")
+                         "5161")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4,E=E_min"]["relay_fee_atoms"],
-                         "23536")
+                         "23476")
         # Its reference work starts 32,768 times above the work it is mined at.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1914240")
+                         "1909425")
 
     def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/5")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/6")
         self.assertIn("NOT consensus", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):

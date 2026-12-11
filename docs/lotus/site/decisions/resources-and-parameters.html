@@ -312,7 +312,7 @@
 
     <article>
       <h1 id="resource-soundness-and-parameter-selection">Resource soundness and parameter selection</h1>
-<p>Decision packet P05. <strong>Candidate cost algebra and parabolic cost curve specified for D08</strong> (unified Cost Units <code>cu</code>, parabolic transaction cost <span class="math-inline">$C_{\text{tx}}$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, and a relay fee priced from them); <strong>the <code>cu</code> unit, primitive weights and shift constants (<span class="math-inline">$S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>) are approved (<a href="#cost-schedule">cost schedule</a>); a transaction's cost is its bytes and its scripts and nothing else (<a href="#unified-cost-units-cu-and-transaction-linear-base-cost-ltexttx">linear base cost</a>); fees are a mempool matter (owner decision 2026-12-06): consensus burns half of a block's fees (<a href="../consensus.html">C16</a>) and enforces the token burn (C14a), and the price of a transaction's cost, indexed by the square root of the subsidy per unit of work (<a href="#3-the-subsidy-index">subsidy index</a>), is <a href="#4-relay-and-wallet-fee-policy-not-consensus">relay policy</a>, with no block burn floor; the weights still need a ratio cross-check on a second machine before genesis freeze</strong>. The cost schedule, the structural limits and the <code>ema_block_cost</code> update are consensus, even where their motivation is protection of a daemon, and no post-genesis vote or hardware benchmark may change them implicitly. The fee a node asks for relay is not consensus, and this packet says which is which wherever both appear.</p>
+<p>Decision packet P05. <strong>Candidate cost algebra specified for D08</strong> (unified Cost Units <code>cu</code>, transaction cost <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span>, rolling integer <code>ema_block_cost</code> <span class="math-inline">$E_n$</span>, and a relay fee priced from them); <strong>the <code>cu</code> unit, primitive weights and shift constants (<span class="math-inline">$w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>) are approved (<a href="#cost-schedule">cost schedule</a>); a transaction's cost is its bytes and its scripts and nothing else (<a href="#unified-cost-units-cu-and-transaction-linear-base-cost-ltexttx">linear base cost</a>); fees are a mempool matter (owner decision 2026-12-06): consensus burns half of a block's fees (<a href="../consensus.html">C16</a>) and enforces the token burn (C14a), and the price of a transaction's cost, indexed by the square root of the subsidy per unit of work (<a href="#3-the-subsidy-index">subsidy index</a>), is <a href="#4-relay-and-wallet-fee-policy-not-consensus">relay policy</a>, with no block burn floor; the weights still need a ratio cross-check on a second machine before genesis freeze</strong>. The cost schedule, the structural limits and the <code>ema_block_cost</code> update are consensus, even where their motivation is protection of a daemon, and no post-genesis vote or hardware benchmark may change them implicitly. The fee a node asks for relay is not consensus, and this packet says which is which wherever both appear.</p>
 <p>Monetary index convention: issuance step <code>n &gt;= 0</code> means block height <code>n + 1</code>; genesis commits the initial state without advancing any recurrence. See P02's genesis/indexing rule.</p>
 <h2 id="static-cost-algebra">Static cost algebra</h2>
 <p>Apply P03's bounded instruction-boundary success scan first. An invocation containing an unassigned OP_SUCCESS_N pays a structural charge covering its complete script bytes and scan, and the transaction pays for its wire bytes as any other does; its suffix need not form an AST and no ordinary VM instructions run. The algebra and size pass below apply only when the scan finds no unassigned success opcode. Future assignments preserve the frozen accounting view and add execution restrictions as specified below.</p>
@@ -326,7 +326,7 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <p>Decode/charge syntax once per invocation, not once per expanded iteration. Nested I×O loops remain legal; I identical invocations still charge I²O inner work. No optimization discounts. Runtime memory/stack/range checks remain necessary even when static cost fits.</p>
 <h2 id="extension-safe-accounting-and-enforcement">Extension-safe accounting and enforcement</h2>
 <p>Freeze two views at genesis. <code>C_account</code> is the monetary accounting cost: evaluate the genesis opcode allocation, instruction-boundary success scan and cost schedule forever, even after assigning a success byte. An invocation that encounters a genesis-success byte keeps its genesis structural accounting charge for its complete script and outer work. This immutable view defines <code>L</code>, <code>C_tx</code>, <code>C_block</code> and the EMA committed in <code>MonetaryState</code>.</p>
-<p><code>C_enforce</code> is the current validation charge. Initially it equals <code>C_account</code>. After an extension activates, statically charge its actual execution under the activated rules, at least the genesis accounting charge for that invocation; retain all outer charges and apply the same parabolic aggregation. Enforce invocation limits using <code>C_enforce &gt;= C_account</code>, but <strong>update the EMA only from <code>C_account</code></strong>. No burn is required of a block for either cost (the development profile's frozen burn floor is the one rule that still reads <code>C_enforce</code>), so genesis-rule nodes and upgraded nodes accept the same coinbase claim and state root. New checks may reject more blocks; they must not change state transitions for blocks they accept. Each later activation must preserve all previous restrictions and must not lower the prior enforcement charge for an accepted invocation; comparison only to the genesis baseline is insufficient across multiple upgrades.</p>
+<p><code>C_enforce</code> is the current validation charge. Initially it equals <code>C_account</code>. After an extension activates, statically charge its actual execution under the activated rules, at least the genesis accounting charge for that invocation; retain all outer charges and sum them the same way. Enforce invocation limits using <code>C_enforce &gt;= C_account</code>, but <strong>update the EMA only from <code>C_account</code></strong>. No burn is required of a block for either cost (the development profile's frozen burn floor is the one rule that still reads <code>C_enforce</code>), so genesis-rule nodes and upgraded nodes accept the same coinbase claim and state root. New checks may reject more blocks; they must not change state transitions for blocks they accept. Each later activation must preserve all previous restrictions and must not lower the prior enforcement charge for an accepted invocation; comparison only to the genesis baseline is insufficient across multiple upgrades.</p>
 <p>The genesis scan used for accounting is distinct from the activated execution scan: newly assigned instructions may execute, but remain success bytes in the immutable accounting view. Prefix/suffix execution costs, proof/wire work, the fixed size-pass algorithm and block-overhead costs must be covered. Future assignments cannot reinterpret transaction bytes, monetary recurrence inputs or output/state effects. Differential upgrade vectors must compare whole-block acceptance and exact post-state roots, not only script success. Increased enforcement cost is a restriction, never a new monetary-state value.</p>
 <h2 id="size-bounded-charging">Size-bounded charging</h2>
 <p>MAX_ELEMENT_BYTES has a working value of 8192, chosen so that a post-quantum signature or key (for example SLH-DSA at about 7.9 KB) fits in one stack item. A large limit must not raise the price of scripts that only handle small items, so size-dependent charges use a bound computed per operand, before execution, by one traversal of the decoded script.</p>
@@ -480,10 +480,6 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <td><strong>0</strong>: not charged (owner decision 2026-12-05; it was 286 + 2F + 7N)</td>
 </tr>
 <tr>
-<td><span class="math-inline">$S_{\text{tx\_knee}}$</span></td>
-<td><strong>18</strong></td>
-</tr>
-<tr>
 <td><span class="math-inline">$w$</span></td>
 <td><strong>10</strong></td>
 </tr>
@@ -498,7 +494,7 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 </tbody></table></div>
 <p>For an opcode with per-KiB coefficients, sum the weighted operand and result byte bounds, take one ceiling after division by 1,024, then add the base charge. For <code>CHECKDATASIG</code>, a selector literal from 0 through 3 pushed by the immediately preceding instruction in the same sequence selects the corresponding cost in the table. Charge 49,400 cu when the selector cannot be established this way. A proven selector still applies when the operand sizes require their fallback.</p>
 <p>Each <code>MERKLEROOT_SORTED</code> or <code>MERKLEROOT_INDEXED</code> costs 3 cu plus 2 cu per proof step for selectors 0 through 2, or 4 cu per step for selector 3 or an unproven selector. Bound the maximum number of steps by the proof byte bound divided by 32 and rounded down, capped at 64 sorted steps or 256 indexed steps. Use <code>MAX_ELEMENT_BYTES</code> as the proof byte bound when its size is unknown.</p>
-<p>With these values the standard 1-in/2-out payment, spending and paying the type-1 keyhash address (<a href="../addresses.html">addresses</a>: <code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code>, arguments signature and x-only key, a script charge of 256 <code>cu</code>), is 287 bytes with <span class="math-inline">$L = 2 \cdot 287 + 256 = 830$</span> <code>cu</code> and <span class="math-inline">$C_{\text{tx}} = 832$</span>, and a block holding only a four-output coinbase costs 476 <code>cu</code>, twice that coinbase's 238 bytes. A bare-key script (<code>PUSH32(key) CHECKSIG</code>, not an address type; script charge 246 <code>cu</code>) gives 251 bytes, <span class="math-inline">$L = 748$</span> and <span class="math-inline">$C_{\text{tx}} = 750$</span>. On a quiet chain at <span class="math-inline">$I = 1$</span> the relay fee prices a <code>cu</code> at 14.8 atoms (<a href="#4-relay-and-wallet-fee-policy-not-consensus">section 4</a>), half of which is burned.</p>
+<p>With these values the standard 1-in/2-out payment, spending and paying the type-1 keyhash address (<a href="../addresses.html">addresses</a>: <code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code>, arguments signature and x-only key, a script charge of 256 <code>cu</code>), is 287 bytes and costs <span class="math-inline">$L = 2 \cdot 287 + 256 = 830$</span> <code>cu</code>, and a block holding only a four-output coinbase costs 476 <code>cu</code>, twice that coinbase's 238 bytes. A bare-key script (<code>PUSH32(key) CHECKSIG</code>, not an address type; script charge 246 <code>cu</code>) gives 251 bytes and <span class="math-inline">$L = 748$</span>. On a quiet chain at <span class="math-inline">$I = 1$</span> the relay fee prices a <code>cu</code> at 14.8 atoms (<a href="#4-relay-and-wallet-fee-policy-not-consensus">section 4</a>), half of which is burned.</p>
 <p>Before freeze: repeat the ratio measurements on a second machine of any architecture.</p>
 <h3 id="how-lotusd-applies-the-schedule">How lotusd applies the schedule</h3>
 <p>The launch profiles (mainnet, testnet, and regtest with <code>-regtestlaunchissuance</code>) charge every transaction <code>L(tx)</code> under this schedule. The development profile keeps its stand-ins (<a href="../development-profile.html">development profile</a>). The points below are what the node does where this packet leaves a choice. <code>L(tx)</code> is consensus on those networks in two ways: it decides whether a transaction has a cost at all (the invocation limit), and it sums to the block cost that the committed <code>ema_block_cost</code> follows. What a transaction must pay for that cost is relay policy.</p>
@@ -524,16 +520,12 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <p>There is no required underclaim: <code>U_required = 0</code>. The coinbase has no fee-paying inputs and pays nothing for itself; the miner is not billed for the coinbase, the header, the transaction count, the transaction-frame prefixes, the transaction tree, the state root or the header hashes (owner decision 2026-12-05), and no burn follows the block's cost (owner decision 2026-12-06). A miner may claim less than the entitlement, and whatever it leaves is burned. Explicit burn outputs are counted separately. Coinbase payout distribution, including Avalanche-selected payouts, divides the claim and never increases it. Genesis is a fixed manifest block with zero native issuance and is exempt from recurring fee/EMA rules; P02 defines that initialization boundary.</p>
 <p>The earlier rules are retired on every profile that uses the subsidy index. They were a per-transaction byte-fee floor of one atom per serialized byte checked in the block, a coinbase byte charge <code>K</code> of one atom per byte of <code>len(coinbase) + 134 + 4 + frame prefixes</code>, and a required underclaim <code>U_required = max(K, max(0, R - BurnedFees))</code> against the block burn floor <code>R</code> of <a href="#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block">section 2</a>. The development profile is frozen with them (<a href="../development-profile.html">development profile</a>).</p>
-<h2 id="parabolic-transaction-cost-block-cost-and-what-bounds-a-block">Parabolic transaction cost, block cost and what bounds a block</h2>
-<p>Structural framing bounds (C06's 256 inputs and 256 outputs, <code>MAX_OUTPUT_BRANCHES = 16</code>, <code>MAX_OUTPUT_PATHS = 16</code>, <code>MAX_ELEMENT_BYTES = 8192</code>, <code>MAX_SCRIPT_BYTES</code>, <code>MAX_ARGUMENTS</code>, <code>MAX_STACK_ITEMS</code>, etc.) are enforced before allocation so parsers never allocate unbounded buffers. A transaction's size is priced, for relay, by a smooth <strong>parabolic integer cost curve</strong>. A block is not priced by consensus at all: it is bounded by the maximum block size and the structural limits (<a href="#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block">section 2</a>), and its cost only feeds the rolling average that relay policy reads.</p>
-<h3 id="1-parabolic-transaction-effective-cost-c-text-tx">1. Parabolic transaction effective cost <span class="math-inline">$C_{\text{tx}}$</span></h3>
-<p>Given a transaction's linear base cost <span class="math-inline">$L = L(\text{tx})$</span> (<code>u64</code> Cost Units), its <strong>parabolic effective cost</strong> <span class="math-inline">$C_{\text{tx}}$</span> (<code>u64</code>, computed with checked <code>u128</code> intermediates) is:</p>
-<div class="math-block">$$C_{\text{tx}} = L(\text{tx}) + \big((L(\text{tx}) \cdot L(\text{tx})) \gg S_{\text{tx\_knee}}\big)$$</div>
-<p>with knee shift <span class="math-inline">$S_{\text{tx\_knee}} = 18$</span> (<span class="math-inline">$2^{18} = 262{,}144\text{ cu}$</span>):</p>
-<ul>
-<li><strong>Flat linear regime for normal payments and consolidations (<span class="math-inline">$L \ll 2^{18}$</span>):</strong> The standard 1-in/2-out keyhash payment (<span class="math-inline">$L = 830\text{ cu}$</span>) pays a quadratic surcharge of <span class="math-inline">$(830^2) \gg 18 = 2\text{ cu}$</span> (<span class="math-inline">$0.2\%$</span>; <span class="math-inline">$C_{\text{tx}} = 832$</span>), a 2-in/2-out keyhash payment has <span class="math-inline">$C_{\text{tx}} = 1{,}455$</span>, and a 100-input keyhash consolidation (<span class="math-inline">$L = 61{,}922\text{ cu}$</span>) pays <span class="math-inline">$(61{,}922^2) \gg 18 = 14{,}626\text{ cu}$</span> (<span class="math-inline">$\approx 1.24\times$</span> linear; <span class="math-inline">$C_{\text{tx}} = 76{,}548$</span>), so ordinary users and wallet consolidations never hit a cliff. With bare-key scripts the same three are <span class="math-inline">$C_{\text{tx}} = 750$</span>, <span class="math-inline">$1{,}290$</span> and <span class="math-inline">$64{,}731$</span> (<span class="math-inline">$L = 53{,}722$</span>).</li>
-<li><strong>Super-additive quadratic deterrent against mega-transactions (<span class="math-inline">$L \gg 2^{18}$</span>):</strong> Because <span class="math-inline">$(L_1 + L_2)^2 &gt; L_1^2 + L_2^2$</span> for positive <span class="math-inline">$L_1, L_2$</span>, combining two large batches into one mega-transaction is strictly more expensive than splitting them into normal-sized transactions. Wallets and exchanges are naturally incentivized to keep individual transactions below the knee, and the mempool ranks and filters all transactions uniformly by <span class="math-inline">$\text{fee} / C_{\text{tx}}$</span>. The surcharge reaches a transaction through the relay fee; it is not a block rule.</li>
-</ul>
+<h2 id="transaction-cost-block-cost-and-what-bounds-a-block">Transaction cost, block cost and what bounds a block</h2>
+<p>Structural framing bounds (C06's 256 inputs and 256 outputs, <code>MAX_OUTPUT_BRANCHES = 16</code>, <code>MAX_OUTPUT_PATHS = 16</code>, <code>MAX_ELEMENT_BYTES = 8192</code>, <code>MAX_SCRIPT_BYTES</code>, <code>MAX_ARGUMENTS</code>, <code>MAX_STACK_ITEMS</code>, etc.) are enforced before allocation so parsers never allocate unbounded buffers. A transaction's size is priced, for relay, by its cost, which grows in proportion to its bytes and scripts. A block is not priced by consensus at all: it is bounded by the maximum block size and the structural limits (<a href="#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block">section 2</a>), and its cost only feeds the rolling average that relay policy reads.</p>
+<h3 id="1-transaction-cost-c-text-tx">1. Transaction cost <span class="math-inline">$C_{\text{tx}}$</span></h3>
+<p>A transaction's cost is its linear cost and nothing more:</p>
+<div class="math-block">$$C_{\text{tx}} = L(\text{tx}) = 2 \cdot \text{bytes}(\text{tx}) + \text{the static charge of every script it reveals}$$</div>
+<p>There is no surcharge that grows with a transaction's size (owner decision 2026-12-11). An earlier form added <span class="math-inline">$(L \cdot L) \gg S_{\text{tx\_knee}}$</span> with <span class="math-inline">$S_{\text{tx\_knee}} = 18$</span>, which was 2 <code>cu</code> on a standard payment and 14,626 <code>cu</code> (24%) on a 100-input keyhash consolidation; it charged a consolidation, which shrinks the coin set, more than the same inputs spent one by one. Examples: the standard 1-in/2-out keyhash payment costs 830 <code>cu</code>, a 2-in/2-out keyhash payment 1,448, and a 100-input keyhash consolidation 61,922; with bare-key scripts 748, 1,284 and 53,722. Each further keyhash input adds 618 <code>cu</code>. The profile record keeps a <code>tx_knee_shift</code> field, unused, because the profile digest encodes it.</p>
 <h3 id="2-rolling-integer-ema-block-cost-e-n-and-what-bounds-a-block">2. Rolling integer <code>ema_block_cost</code> (<span class="math-inline">$E_n$</span>) and what bounds a block</h3>
 <p>Let <span class="math-inline">$C_{\text{block}}$</span> be the sum of <span class="math-inline">$C_{\text{tx}}$</span> over <strong>all transactions, including coinbase</strong>, at post-genesis step <span class="math-inline">$n$</span> (no block-envelope work is charged), accumulated in checked <code>u128</code> arithmetic:</p>
 <div class="math-block">$$C_{\text{block}} = \sum_{\text{tx} \in \text{block}} C_{\text{tx}}$$</div>
@@ -602,65 +594,65 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <tr>
 <td>Steady work</td>
 <td>either</td>
-<td>12,314 / 262,800 / 546</td>
-<td>12,288 / 262,247 / 545</td>
-<td>12,160 / 259,510 / 540</td>
-<td>11,715 / 250,004 / 520</td>
-<td>10,897 / 232,551 / 484</td>
+<td>12,284 / 262,800 / 546</td>
+<td>12,259 / 262,247 / 545</td>
+<td>12,131 / 259,510 / 540</td>
+<td>11,687 / 250,004 / 520</td>
+<td>10,871 / 232,551 / 484</td>
 </tr>
 <tr>
 <td>Work × 100</td>
 <td>moving</td>
-<td>2,039 / 43,504 / 91</td>
-<td>3,569 / 76,155 / 159</td>
-<td>6,423 / 137,062 / 285</td>
-<td>9,598 / 204,814 / 426</td>
-<td>10,504 / 224,144 / 466</td>
+<td>2,034 / 43,504 / 91</td>
+<td>3,560 / 76,155 / 159</td>
+<td>6,407 / 137,062 / 285</td>
+<td>9,575 / 204,814 / 426</td>
+<td>10,478 / 224,144 / 466</td>
 </tr>
 <tr>
 <td></td>
 <td>fixed (deleted)</td>
-<td>2,039 / 43,500 / 91</td>
-<td>1,589 / 33,888 / 71</td>
-<td>1,342 / 28,612 / 60</td>
-<td>1,204 / 25,668 / 54</td>
-<td>1,096 / 23,378 / 49</td>
+<td>2,034 / 43,500 / 91</td>
+<td>1,585 / 33,888 / 71</td>
+<td>1,338 / 28,612 / 60</td>
+<td>1,201 / 25,668 / 54</td>
+<td>1,094 / 23,378 / 49</td>
 </tr>
 <tr>
 <td>Work × 10</td>
 <td>moving</td>
-<td>4,638 / 98,963 / 206</td>
-<td>5,244 / 111,900 / 233</td>
-<td>7,181 / 153,230 / 319</td>
-<td>9,812 / 209,391 / 436</td>
-<td>10,539 / 224,923 / 468</td>
+<td>4,627 / 98,963 / 206</td>
+<td>5,231 / 111,900 / 233</td>
+<td>7,163 / 153,230 / 319</td>
+<td>9,789 / 209,391 / 436</td>
+<td>10,514 / 224,923 / 468</td>
 </tr>
 <tr>
 <td></td>
 <td>fixed (deleted)</td>
-<td>4,638 / 98,962 / 206</td>
-<td>4,483 / 95,666 / 199</td>
-<td>4,150 / 88,539 / 184</td>
-<td>3,792 / 80,911 / 169</td>
-<td>3,463 / 73,891 / 154</td>
+<td>4,627 / 98,962 / 206</td>
+<td>4,473 / 95,666 / 199</td>
+<td>4,140 / 88,539 / 184</td>
+<td>3,783 / 80,911 / 169</td>
+<td>3,455 / 73,891 / 154</td>
 </tr>
 <tr>
 <td>Work ÷ 10</td>
 <td>moving</td>
-<td>36,275 / 774,168 / 1,609</td>
-<td>35,539 / 758,449 / 1,576</td>
-<td>32,122 / 685,553 / 1,425</td>
-<td>22,915 / 489,050 / 1,017</td>
-<td>13,917 / 297,004 / 618</td>
+<td>36,188 / 774,168 / 1,609</td>
+<td>35,453 / 758,449 / 1,576</td>
+<td>32,045 / 685,553 / 1,425</td>
+<td>22,860 / 489,050 / 1,017</td>
+<td>13,884 / 297,004 / 618</td>
 </tr>
 <tr>
 <td></td>
 <td>fixed (deleted)</td>
-<td>36,275 / 774,169 / 1,609</td>
-<td>36,212 / 772,810 / 1,606</td>
-<td>35,904 / 766,240 / 1,592</td>
-<td>34,935 / 745,566 / 1,550</td>
-<td>33,419 / 713,211 / 1,482</td>
+<td>36,188 / 774,169 / 1,609</td>
+<td>36,125 / 772,810 / 1,606</td>
+<td>35,817 / 766,240 / 1,592</td>
+<td>34,851 / 745,566 / 1,550</td>
+<td>33,338 / 713,211 / 1,482</td>
 </tr>
 </tbody></table></div>
 <p>The slow fall under steady work is the bootstrap decaying, the same under both forms.</p>
@@ -679,7 +671,7 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <td>no (liveness)</td>
 </tr>
 <tr>
-<td><span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$E_n$</span>, the knee, the shifts, the <code>cu</code> schedule</td>
+<td><span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$E_n$</span>, the shifts, the <code>cu</code> schedule</td>
 <td>no (they measure capacity, not price)</td>
 </tr>
 <tr>
@@ -694,7 +686,7 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <p><strong>Ordinary-output dust.</strong> The minimum must follow the cost to spend a coin. The <a href="../research/plans/lotus-v2-dust-and-sweep-pricing.html">sweep pricing study</a> models one derivation using the indexed fee for a standard spend. The current output rule stays at its fixed threshold until a derivation is specified and implemented. Coinbase dust stays fixed. Indexing token burn, lifespan rent or the cleaning-crew bounty remains open.</p>
 <p><strong>Design goals.</strong> With these rules:</p>
 <ul>
-<li><strong>G1, ordinary use stays cheap, stated in <code>cu</code>.</strong> A transaction pays for its cost and nothing else. On a quiet chain the rate is <span class="math-inline">$14{,}800\sqrt{I}$</span> atoms per 1,000 <code>cu</code>, so the standard 1-in/2-out keyhash payment (<span class="math-inline">$C_{\text{tx}} = 832$</span>, 287 bytes) pays <span class="math-inline">$12{,}314\sqrt{I}$</span> atoms: 12,314 atoms (0.012314 XPI) in mainnet block 1, where <span class="math-inline">$I = 1$</span>, 5,415 atoms at steady work once the bootstrap is spent, and 11,068 atoms on the public testnet at height 115 (<code>fee_vectors.json</code>). A bare-key payment (<span class="math-inline">$C_{\text{tx}} = 750$</span>, 251 bytes) pays <span class="math-inline">$11{,}100\sqrt{I}$</span>. The fee does not depend on how full the block is. Sustained load moves it only through <span class="math-inline">$E_n$</span>, and only once the average block costs more than <span class="math-inline">$E_{\min} = 2^{34}$</span> <code>cu</code>, the cost of about 20.6 million standard payments. A 32 MiB block of standard payments holds about 116,900 of them and costs <span class="math-inline">$9.7 \times 10^7$</span> <code>cu</code>, about 0.6% of <span class="math-inline">$E_{\min}$</span>, so the congestion premium does not engage at 32 MB.</li>
+<li><strong>G1, ordinary use stays cheap, stated in <code>cu</code>.</strong> A transaction pays for its cost and nothing else. On a quiet chain the rate is <span class="math-inline">$14{,}800\sqrt{I}$</span> atoms per 1,000 <code>cu</code>, so the standard 1-in/2-out keyhash payment (830 <code>cu</code>, 287 bytes) pays <span class="math-inline">$12{,}284\sqrt{I}$</span> atoms: 12,284 atoms (0.012284 XPI) in mainnet block 1, where <span class="math-inline">$I = 1$</span>, and 5,402 atoms at steady work once the bootstrap is spent (<code>fee_vectors.json</code>, before any discount for coins spent). A bare-key payment (748 <code>cu</code>, 251 bytes) pays <span class="math-inline">$11{,}071\sqrt{I}$</span>. The fee does not depend on how full the block is. Sustained load moves it only through <span class="math-inline">$E_n$</span>, and only once the average block costs more than <span class="math-inline">$E_{\min} = 2^{34}$</span> <code>cu</code>, the cost of about 20.7 million standard payments. A 32 MiB block of standard payments holds about 116,900 of them and costs <span class="math-inline">$9.7 \times 10^7$</span> <code>cu</code>, about 0.6% of <span class="math-inline">$E_{\min}$</span>, so the congestion premium does not engage at 32 MB.</li>
 <li><strong>G2, no fee rises with the size of a block.</strong> The earlier goal, that a large block should cost more than it is worth, was the concentration term <span class="math-inline">$Q$</span> and is withdrawn with it. A block is bounded by its maximum size, not by a price, and a transaction's fee is the same whether it lands in an empty block or a full one.</li>
 <li><strong>G3, no block owes a burn.</strong> A coinbase-only block burns nothing, and so does any other block beyond half of the fees its transactions happened to pay. A valid coinbase therefore always exists, at any tail and any <code>ema_block_cost</code>: liveness no longer depends on the tail being large enough to fund a floor. Indexing the coinbase dust limit would break liveness at low work, which is why it stays fixed.</li>
 <li><strong>Atom constants are not rescaled.</strong> The tenfold issuance scale of 2026-12-05 leaves <code>MIN_FEE_PER_KB</code>, <code>DUST_LIMIT</code>, <span class="math-inline">$E_{\min}$</span>, the price shifts and the stake minimums as they were. They were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts already mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the relay reference subsidy, so that a payment costs about 0.012 XPI at launch (<a href="#3-the-subsidy-index">above</a>), and the earlier question of a 700 or a 7,000 XPI <code>index_tail</code> no longer bears on what a payment costs.</li>
@@ -704,7 +696,7 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <p><strong>The fee.</strong> A transaction owes its token burn plus its cost at the node's current rate, in exact integers, rounded up once:</p>
 <pre><code class="language-text">T_tok = 2 × DUST_LIMIT × n                    n = token outputs created (C14a)
 fee   = T_tok + ceil(C_tx · rate / 1000)</code></pre>
-<p><span class="math-inline">$C_{\text{tx}} = L + ((L \cdot L) \gg S_{\text{tx\_knee}})$</span> is the transaction's parabolic cost under the frozen schedule and the size pass above. <code>rate</code> is in atoms per 1,000 <code>cu</code>. <code>T_tok</code> is burned in full, outside C16's 50% split, so the cost is paid from the rest of the fee: hence the sum. A node refuses a transaction that pays one atom less, and the fee does not depend on the other transactions in the mempool or in the block.</p>
+<p><span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span> is the transaction's cost under the frozen schedule and the size pass above. <code>rate</code> is in atoms per 1,000 <code>cu</code>. <code>T_tok</code> is burned in full, outside C16's 50% split, so the cost is paid from the rest of the fee: hence the sum. A node refuses a transaction that pays one atom less, and the fee does not depend on the other transactions in the mempool or in the block.</p>
 <p><strong>The rate.</strong> One integer per chain tip. With <span class="math-inline">$E$</span> the tip's <code>ema_block_cost</code>, <span class="math-inline">$S$</span> the subsidy of the next block <span class="math-inline">$W$</span> the tip's own work and <span class="math-inline">$\bar W$</span> the tip's reference work (all read from the tip's <code>MonetaryState</code>), and <span class="math-inline">$S_{\text{ref}}$</span> the <a href="#3-the-subsidy-index">reference subsidy</a>:</p>
 <pre><code class="language-text">K    = 3700 · max(E, E_min)
 N    = floor( floor(K² · S · W̄ / W) / S_ref )         exact, u384
@@ -725,8 +717,8 @@ rate = max(1, ceil(root / 2^S_linear))</code></pre>
 <p>The owner intends a third term in what a transaction pays: a reward for transactions that reduce the number of coins. The form of that reward has not been chosen. Two variants are on the table, and neither is the rule today; until one is chosen the fee is the two-part form of <a href="#4-relay-and-wallet-fee-policy-not-consensus">section 4</a>.</p>
 <p><strong>Variant A, a smaller relay fee.</strong> The cost part of the relay fee is reduced by the dust limit for every coin the transaction spends, never below zero:</p>
 <pre><code class="language-text">fee = 2 × DUST_LIMIT × token_outputs + max(0, ceil(C_tx · rate / 1000) − dust × coins_spent)</code></pre>
-<p><code>dust</code> is the <a href="#3-the-subsidy-index">indexed dust limit</a> of the tip the rate is read from (546 atoms at launch; the launch value is to be raised, level undecided), passed to the fee function as one parameter. The token burn keeps the profile's fixed <code>DUST_LIMIT</code>. At the launch rate a further ordinary input adds about 9,220 atoms of fee, so a dust limit at or above about 9,200 atoms would make added inputs free.</p>
-<p>Under it, at launch conditions, the standard payment would owe 11,768 atoms instead of 12,314, and the 100-input keyhash consolidation 1,078,311 instead of 1,132,911. The node carries this variant as a separate change that can be dropped without touching anything else.</p>
+<p><code>dust</code> is the <a href="#3-the-subsidy-index">indexed dust limit</a> of the tip the rate is read from (546 atoms at launch; the launch value is to be raised, level undecided), passed to the fee function as one parameter. The token burn keeps the profile's fixed <code>DUST_LIMIT</code>. At the launch rate a further keyhash input adds 9,147 atoms of fee, so a dust limit at or above that makes added inputs free.</p>
+<p>Under it, at launch conditions, the standard payment would owe 11,738 atoms instead of 12,284, and the 100-input keyhash consolidation 861,846 instead of 916,446. The node carries this variant as a separate change that can be dropped without touching anything else.</p>
 <p><strong>Variant B, no change to the fee.</strong> The discount is simply that the value locked in a coin, including the minimum the dust rule forces into it, comes back to the spender when the coin is spent. This is already how the node behaves: a spent coin's whole value funds the transaction's outputs and fee, and nothing is withheld. Two things do not come back. The extension of a coin's lifespan beyond the minimum 131,400 blocks was bought by the fee of the transaction that created the coin, at 1 atom per block, and is not refunded. And a coin that expires unspent is swept: its value is burned, and the miner earns a bounty of 2,000 atoms per swept coin, capped by the block's fees (<a href="../consensus.html#expiry-sweep">C16</a>).</p>
 <h2 id="parameter-manifest-to-freeze">Parameter manifest to freeze</h2>
 <div class="table-wrap"><table><thead><tr>
@@ -746,8 +738,8 @@ rate = max(1, ceil(root / 2^S_linear))</code></pre>
 <td><code>MAX_SCRIPT_BYTES</code>, <code>MAX_ARGUMENTS</code>, <code>MAX_ELEMENT_BYTES</code> (working value 8192), <code>MAX_STACK_ITEMS</code>, <code>MAX_ALTSTACK_ITEMS</code>, <code>MAX_VM_BYTES</code>, <code>MAX_AST_DEPTH</code>; loop depth=2 and generic bound=256</td>
 </tr>
 <tr>
-<td>Cost &amp; parabolic curves</td>
-<td>Frozen accounting schedule and extension enforcement schedule (<a href="#cost-schedule">cost schedule</a>: 1 <code>cu</code> = one reference hash, 2 <code>cu</code> per wire byte), <code>MIN_FEE_PER_KB = 1000</code> atoms per 1000 bytes (relay policy; indexed by <span class="math-inline">$\sqrt{I}$</span> for ordinary transactions, read <code>COINBASE_MATURITY</code> blocks back), <code>MAX_INVOCATION_COST</code>, shift parameters (<span class="math-inline">$S_{\text{tx\_knee}} = 18$</span>, <span class="math-inline">$w = 10$</span>, <span class="math-inline">$E_{\min} = 2^{34}$</span>, <span class="math-inline">$S_{\text{linear}} = 32$</span>, <span class="math-inline">$S_{\text{quad}} = 32$</span>) and initial <span class="math-inline">$E_0 = 2^{34}$</span></td>
+<td>Cost</td>
+<td>Frozen accounting schedule and extension enforcement schedule (<a href="#cost-schedule">cost schedule</a>: 1 <code>cu</code> = one reference hash, 2 <code>cu</code> per wire byte), <code>MIN_FEE_PER_KB = 1000</code> atoms per 1000 bytes (relay policy; indexed by <span class="math-inline">$\sqrt{I}$</span> for ordinary transactions, read <code>COINBASE_MATURITY</code> blocks back), <code>MAX_INVOCATION_COST</code>, shift parameters (<span class="math-inline">$w = 10$</span>, <span class="math-inline">$E_{\min} = 2^{34}$</span>, <span class="math-inline">$S_{\text{linear}} = 32$</span>, <span class="math-inline">$S_{\text{quad}} = 32$</span>) and initial <span class="math-inline">$E_0 = 2^{34}$</span></td>
 </tr>
 <tr>
 <td>Time/chain</td>
@@ -763,9 +755,9 @@ rate = max(1, ceil(root / 2^S_linear))</code></pre>
 </tr>
 </tbody></table></div>
 <p>Represent constants in a versioned machine-readable manifest, not scattered daemon defaults. Its byte grammar and digest must be fixed before freezing; a JSON file with unspecified number/string canonicalization is not yet a consensus hash preimage. An outer release manifest can hash the exact canonical parameter-file bytes without making its own digest part of those bytes.</p>
-<p>Feasibility constraints matter as much as maxima: a standard payment must sit comfortably in the flat linear region (<span class="math-inline">$L(\text{tx}) \ll 2^{S_{\text{tx\_knee}}}$</span>); a useful two-level covenant must fit its invocation budget; every valid <code>Output</code> (<span class="math-inline">$\le 844\text{ bytes}$</span>) fits well inside <code>MAX_ELEMENT_BYTES</code> (8192) for <code>UTXOOUTPUT</code> / <code>OUTPUTRECORD</code> introspection; total stack memory must cover legal individual elements; and bounded parser allocations must prevent out-of-memory conditions on rejected inputs before block validation runs.</p>
+<p>Feasibility constraints matter as much as maxima: a useful two-level covenant must fit its invocation budget; every valid <code>Output</code> (<span class="math-inline">$\le 844\text{ bytes}$</span>) fits well inside <code>MAX_ELEMENT_BYTES</code> (8192) for <code>UTXOOUTPUT</code> / <code>OUTPUTRECORD</code> introspection; total stack memory must cover legal individual elements; and bounded parser allocations must prevent out-of-memory conditions on rejected inputs before block validation runs.</p>
 <h2 id="calibration-procedure">Calibration procedure</h2>
-<p>Before freezing the numerical mainnet shift constants (<span class="math-inline">$S_{\text{tx\_knee}}, w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>) and primitive <code>cu</code> schedule, measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, as ratios to the reference hash. Fit integer weights by the rule in the <a href="#cost-schedule">cost schedule</a>, and validate the parabolic transaction cost and the relay price shifts against economic and hardware stress simulations. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.</p>
+<p>Before freezing the numerical mainnet shift constants (<span class="math-inline">$w, E_{\min}, S_{\text{linear}}, S_{\text{quad}}$</span>) and primitive <code>cu</code> schedule, measure scalar worst permitted operands, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, as ratios to the reference hash. Fit integer weights by the rule in the <a href="#cost-schedule">cost schedule</a>, and validate the relay price shifts against economic and hardware stress simulations. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.</p>
 <p>The measurements are in <a href="../research/plans/lotus-v2-resource-calibration.html">Lotus resource calibration</a>; the approved values, restated in the reference-hash unit, are in <a href="../research/plans/lotus-v2-resource-pricing-research.html">Lotus resource pricing</a>.</p>
 <p>A separate named development profile may choose smaller values for fixtures. Its name and ChainID must differ from production, and passing it must not be represented as mainnet capacity qualification. No development value is adopted by this packet merely to make the checklist green.</p>
 <p>Implementation can begin on the parameterized parser/evaluator, unified <code>cu</code> cost algebra, and the fee burn and relay fee before final constant calibration. Mainnet readiness cannot. This separates a real implementation dependency from a launch dependency without pretending either is complete.</p>

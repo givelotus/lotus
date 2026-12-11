@@ -47,7 +47,7 @@ Open specification point for the implementation owner: P01 says to check additio
 
 `lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
 `MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
+bootstrap integer recurrence and absolute genesis-anchored tail, transaction and block cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
@@ -177,7 +177,7 @@ fits u128 once blocks of 2^64 cu or more are rejected.
 The launch cost of a transaction is `launch_linear_cost`: `WIRE_BYTE = 2` cu per
 wire byte plus the static charge of each script it reveals, read from the
 transaction alone (`approved_cost.transaction_linear_cost`). The other approved
-values are `APPROVED_BURN` (knee 18, `w` 10, `E_0 = E_min = 2^34`,
+values are `APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`,
 `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
 (1 cu = one two-compression tagged BLAKE3 hash, weights ⌈1.5 × ratio⌉).
 `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule
