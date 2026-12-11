@@ -498,7 +498,7 @@
     "heading": "Unduhan",
     "lead": "Ambil biner terverifikasi untuk node testnet Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node",
       "titlePrefix": "Node Lotus (",
       "titleSuffix": ")",
       "body": "Node testnet penuh dengan pengindeksan Chronik tertanam dan peering WebSocket. Tarball siap pakai ditujukan untuk Linux x86-64. Di macOS atau ARM64, kompilasi langsung dari kode sumber di bawah.",
