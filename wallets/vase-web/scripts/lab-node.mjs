@@ -10,22 +10,28 @@ export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CH
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 const fetchNode = hostedTestnet ? fetchLoopbackNode : fetch;
-const relayAddress = process.env.VASE_NODE_RELAY_ORIGIN;
+const directChronikOrigin = process.env.VASE_CHRONIK_ORIGIN
+  ? new URL(process.env.VASE_CHRONIK_ORIGIN).origin
+  : null;
+const relayAddress = directChronikOrigin ? null : process.env.VASE_NODE_RELAY_ORIGIN;
 if (relayAddress && !hostedTestnet) throw new Error('The private relay requires hosted testnet.');
 const relay = relayAddress
   ? await configuredNodeRelay(relayAddress, process.env.VASE_NODE_RELAY_SECRET_FILE)
   : null;
-export const hasNodeRelay = Boolean(relay);
-export const chronikWsUpstreamUrl = relay ? new URL(relayAddress).origin : chronikUrl;
+export const hasNodeRelay = Boolean(directChronikOrigin || relay);
+export const chronikWsUpstreamUrl = directChronikOrigin ?? (relay ? new URL(relayAddress).origin : chronikUrl);
 
 export function fetchChronik(path, options) {
+  if (directChronikOrigin) {
+    return fetch(directChronikOrigin + path, { ...options, redirect: 'error' });
+  }
   return relay ? relay(path, options) : fetchNode(chronikUrl + path, options);
 }
 const baseTestnetProfile = hostedTestnet || testnetProfileId
   ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT) : null;
 const cookiePath = baseTestnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
 export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
-if ((!relay && !cookiePath) || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
+if (!directChronikOrigin && ((!relay && !cookiePath) || !/^[0-9a-f]{64}$/.test(checkpoint ?? ''))) {
   throw new Error('Set the isolated node cookie path and expected block-1 hash.');
 }
 const testnetProfile = baseTestnetProfile ? {
@@ -139,6 +145,47 @@ async function readNativeCheckpoints() {
 }
 
 export async function checkIdentity(request = rpc) {
+  if (directChronikOrigin) {
+    const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
+    const explorer = toExplorerStatusView(status);
+    if (!status.ready || !status.binding || !status.indexedAnchor) {
+      throw new Error('Chronik is not ready.');
+    }
+    const nativeCheckpoints = await readNativeCheckpoints();
+    const genesisId = nativeCheckpoints[0]?.blockId ?? status.binding.genesis;
+    const blockOneId = nativeCheckpoints[1]?.blockId;
+    if (!blockOneId) {
+      throw new Error('Chronik block-1 checkpoint unavailable.');
+    }
+    const height = Number(status.indexedAnchor.height);
+    const tip = {
+      chain: testnetProfile?.rpc_network ?? 'test',
+      blocks: height,
+      bestblockhash: status.indexedAnchor.blockId,
+    };
+    return {
+      configVersion: 1,
+      chain: {
+        family: 'bitcoin',
+        kind: 'lotus-v2',
+        network: testnetProfile?.rpc_network ?? 'test',
+        identifier: `lotus-v2-${testnetProfile?.rpc_network ?? 'test'}:${genesisId}`,
+        genesis: genesisId,
+        chainid: status.binding.chainId,
+      },
+      addressHrp: testnetProfile?.native_address_hrp ?? 'txpi',
+      networkActive: true,
+      peerCount: 1,
+      ...(testnetProfile && { profileId: testnetProfileId }),
+      rpcBefore: tip,
+      rpcAfter: tip,
+      rpcGenesis: genesisId,
+      checkpoint: { height: 1, hash: blockOneId },
+      expectedCheckpoint: checkpoint || blockOneId,
+      explorer,
+      nativeCheckpoints,
+    };
+  }
   const rpcBefore = await request('getblockchaininfo');
   const [configuration, network, genesis, blockOne] =
     await Promise.all([
