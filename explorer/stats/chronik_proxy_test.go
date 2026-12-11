@@ -313,6 +313,13 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
 		}
 
+		// The earlier public path reaches the same route and gives the same reply.
+		earlier, earlierBody := do(http.MethodGet, "/v1/explorer/status", "", nil)
+		expectCall(http.MethodGet, "/status", "")
+		if earlier.Code != rec.Code || !reflect.DeepEqual(earlierBody, body) {
+			t.Fatalf("mount %q: /v1/explorer/status differs from /api/v1/explorer/status: %d %s", mount, earlier.Code, earlier.Body.String())
+		}
+
 		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks?page_size=1&before_height=2", "", nil)
 		expectCall(http.MethodGet, "/explorer/blocks", "page_size=1&before_height=2")
 		data, _ := body["data"].(map[string]any)
