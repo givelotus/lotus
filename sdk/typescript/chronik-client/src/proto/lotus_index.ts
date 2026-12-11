@@ -110,6 +110,29 @@ export interface LotusFeeRate {
   height: bigint;
 }
 
+/**
+ * How long coins live on this network, and what a wallet needs to turn an
+ * expiry height into a time. A coin that is not a coinbase lives min_blocks
+ * plus one block for every rent_atoms_per_block atoms of its fee share, up
+ * to max_blocks; its fee share is its creating transaction's fee divided by
+ * the number of coins that transaction created. A coinbase coin lives
+ * max_blocks. Until its expiry height (LotusOutputRecord.expiry_height) only
+ * a coin's own script can spend it; from that height on, anyone may. A
+ * wallet keeps its coins by spending them to itself before then.
+ */
+export interface LotusCoinLifespan {
+  /** Height of the node's tip when this was read. */
+  height: bigint;
+  /** Seconds the network aims to leave between blocks. */
+  targetBlockIntervalSeconds: number;
+  /** Blocks every coin lives, whatever fee its transaction paid. */
+  minBlocks: bigint;
+  /** The most blocks a coin can live; also what a coinbase coin lives. */
+  maxBlocks: bigint;
+  /** Atoms of fee share that buy one more block of life. */
+  rentAtomsPerBlock: bigint;
+}
+
 /** Response for GET /status. */
 export interface LotusStatusResponse {
   ready: boolean;
@@ -129,7 +152,11 @@ export interface LotusStatusResponse {
     | LotusLimits
     | undefined;
   /** Absent when the node cannot price. */
-  feeRate?: LotusFeeRate | undefined;
+  feeRate?:
+    | LotusFeeRate
+    | undefined;
+  /** Absent when the node has no coin expiry rule to report. */
+  coinLifespan?: LotusCoinLifespan | undefined;
 }
 
 /** Canonical transaction location in a confirmed block. */
@@ -148,6 +175,12 @@ export interface LotusTxLocation {
 export interface LotusSpendInfo {
   transaction: LotusTxLocation | undefined;
   inputIndex: number;
+  /**
+   * True when the spending input took the coin under the expiry rule,
+   * without satisfying the coin's script: someone claimed it after its
+   * expiry height. False for every spend that satisfied the script.
+   */
+  expired: boolean;
 }
 
 /** One branch path (sequence of branch indices). */
@@ -178,7 +211,16 @@ export interface LotusOutputRecord {
     | LotusTxLocation
     | undefined;
   /** Present iff the output has been spent in a confirmed block. */
-  spend: LotusSpendInfo | undefined;
+  spend:
+    | LotusSpendInfo
+    | undefined;
+  /**
+   * Expiry height of this coin, from the node's record of the coin. Until
+   * this height only the coin's own script can spend it; from a block at
+   * this height on, anyone may. Present only for a coin the node holds
+   * unspent; absent for spent outputs and burns.
+   */
+  expiryHeight?: bigint | undefined;
 }
 
 /** Byte range within a serialized transaction wire frame. */
@@ -364,7 +406,10 @@ export interface LotusResolvedCoin {
 export interface LotusTxInputRecord {
   inputIndex: number;
   flags: number;
-  /** "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint". */
+  /**
+   * "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint", and
+   * "expired_spend" for an input that took a coin under the expiry rule.
+   */
   kind: string;
   /** 32-byte previous txid. */
   prevTxid: Uint8Array;
@@ -1292,6 +1337,108 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
   },
 };
 
+function createBaseLotusCoinLifespan(): LotusCoinLifespan {
+  return { height: 0n, targetBlockIntervalSeconds: 0, minBlocks: 0n, maxBlocks: 0n, rentAtomsPerBlock: 0n };
+}
+
+export const LotusCoinLifespan: MessageFns<LotusCoinLifespan> = {
+  encode(message: LotusCoinLifespan, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.height !== 0n) {
+      if (BigInt.asUintN(64, message.height) !== message.height) {
+        throw new globalThis.Error("value provided for field message.height of type uint64 too large");
+      }
+      writer.uint32(8).uint64(message.height);
+    }
+    if (message.targetBlockIntervalSeconds !== 0) {
+      writer.uint32(16).uint32(message.targetBlockIntervalSeconds);
+    }
+    if (message.minBlocks !== 0n) {
+      if (BigInt.asUintN(64, message.minBlocks) !== message.minBlocks) {
+        throw new globalThis.Error("value provided for field message.minBlocks of type uint64 too large");
+      }
+      writer.uint32(24).uint64(message.minBlocks);
+    }
+    if (message.maxBlocks !== 0n) {
+      if (BigInt.asUintN(64, message.maxBlocks) !== message.maxBlocks) {
+        throw new globalThis.Error("value provided for field message.maxBlocks of type uint64 too large");
+      }
+      writer.uint32(32).uint64(message.maxBlocks);
+    }
+    if (message.rentAtomsPerBlock !== 0n) {
+      if (BigInt.asUintN(64, message.rentAtomsPerBlock) !== message.rentAtomsPerBlock) {
+        throw new globalThis.Error("value provided for field message.rentAtomsPerBlock of type uint64 too large");
+      }
+      writer.uint32(40).uint64(message.rentAtomsPerBlock);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): LotusCoinLifespan {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseLotusCoinLifespan();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
+              break;
+            }
+
+            message.height = reader.uint64() as bigint;
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.targetBlockIntervalSeconds = reader.uint32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.minBlocks = reader.uint64() as bigint;
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.maxBlocks = reader.uint64() as bigint;
+            continue;
+          }
+          case 5: {
+            if (tag !== 40) {
+              break;
+            }
+
+            message.rentAtomsPerBlock = reader.uint64() as bigint;
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+};
+
 function createBaseLotusStatusResponse(): LotusStatusResponse {
   return {
     ready: false,
@@ -1305,6 +1452,7 @@ function createBaseLotusStatusResponse(): LotusStatusResponse {
     capabilities: undefined,
     limits: undefined,
     feeRate: undefined,
+    coinLifespan: undefined,
   };
 }
 
@@ -1345,6 +1493,9 @@ export const LotusStatusResponse: MessageFns<LotusStatusResponse> = {
     }
     if (message.feeRate !== undefined) {
       LotusFeeRate.encode(message.feeRate, writer.uint32(90).fork()).join();
+    }
+    if (message.coinLifespan !== undefined) {
+      LotusCoinLifespan.encode(message.coinLifespan, writer.uint32(98).fork()).join();
     }
     return writer;
   },
@@ -1448,6 +1599,14 @@ export const LotusStatusResponse: MessageFns<LotusStatusResponse> = {
             }
 
             message.feeRate = LotusFeeRate.decode(reader, reader.uint32());
+            continue;
+          }
+          case 12: {
+            if (tag !== 98) {
+              break;
+            }
+
+            message.coinLifespan = LotusCoinLifespan.decode(reader, reader.uint32());
             continue;
           }
         }
@@ -1557,7 +1716,7 @@ export const LotusTxLocation: MessageFns<LotusTxLocation> = {
 };
 
 function createBaseLotusSpendInfo(): LotusSpendInfo {
-  return { transaction: undefined, inputIndex: 0 };
+  return { transaction: undefined, inputIndex: 0, expired: false };
 }
 
 export const LotusSpendInfo: MessageFns<LotusSpendInfo> = {
@@ -1567,6 +1726,9 @@ export const LotusSpendInfo: MessageFns<LotusSpendInfo> = {
     }
     if (message.inputIndex !== 0) {
       writer.uint32(16).uint32(message.inputIndex);
+    }
+    if (message.expired !== false) {
+      writer.uint32(24).bool(message.expired);
     }
     return writer;
   },
@@ -1598,6 +1760,14 @@ export const LotusSpendInfo: MessageFns<LotusSpendInfo> = {
             }
 
             message.inputIndex = reader.uint32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.expired = reader.bool();
             continue;
           }
         }
@@ -1690,6 +1860,7 @@ function createBaseLotusOutputRecord(): LotusOutputRecord {
     legacyScript: new Uint8Array(0),
     creation: undefined,
     spend: undefined,
+    expiryHeight: undefined,
   };
 }
 
@@ -1742,6 +1913,12 @@ export const LotusOutputRecord: MessageFns<LotusOutputRecord> = {
     }
     if (message.spend !== undefined) {
       LotusSpendInfo.encode(message.spend, writer.uint32(122).fork()).join();
+    }
+    if (message.expiryHeight !== undefined) {
+      if (BigInt.asUintN(64, message.expiryHeight) !== message.expiryHeight) {
+        throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
+      }
+      writer.uint32(128).uint64(message.expiryHeight);
     }
     return writer;
   },
@@ -1877,6 +2054,14 @@ export const LotusOutputRecord: MessageFns<LotusOutputRecord> = {
             }
 
             message.spend = LotusSpendInfo.decode(reader, reader.uint32());
+            continue;
+          }
+          case 16: {
+            if (tag !== 128) {
+              break;
+            }
+
+            message.expiryHeight = reader.uint64() as bigint;
             continue;
           }
         }

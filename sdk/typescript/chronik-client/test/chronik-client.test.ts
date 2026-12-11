@@ -586,6 +586,79 @@ describe('All Lotus confirmed-index & explorer routes', () => {
   })
 })
 
+describe('Coin expiry', () => {
+  const client = (bytes: Uint8Array) =>
+    new ChronikClient({ baseUrl: 'https://n1.example', fetch: async () => pbResponse(bytes) })
+  const base = { ready: true, reason: 'ready', serviceEpoch: fromHex('11'.repeat(16)) }
+
+  test('status() exposes coin_lifespan (field 12) and leaves it absent on a node without one', async () => {
+    const lifespan = {
+      height: 5_000n,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 262_980n,
+      maxBlocks: 21_024_000n,
+      rentAtomsPerBlock: 1n,
+    }
+    const status = await client(
+      LotusProto.LotusStatusResponse.encode({ ...base, coinLifespan: lifespan }).finish(),
+    ).status()
+    assert.deepEqual(status.coinLifespan, lifespan)
+    const old = await client(LotusProto.LotusStatusResponse.encode(base).finish()).status()
+    assert.equal('coinLifespan' in old, false)
+  })
+
+  test('coin_lifespan is field 12 with its five fields numbered 1 to 5 on the wire', async () => {
+    // ready = true, then field 12 (tag 0x62), length 10:
+    // 08 07 (height 7), 10 78 (120 s), 18 02 (min 2), 20 09 (max 9), 28 01 (rent 1).
+    const wire = Uint8Array.from([
+      0x08, 0x01, 0x62, 0x0a, 0x08, 0x07, 0x10, 0x78, 0x18, 0x02, 0x20, 0x09, 0x28, 0x01,
+    ])
+    const status = await client(wire).status()
+    assert.deepEqual(status.coinLifespan, {
+      height: 7n,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 2n,
+      maxBlocks: 9n,
+      rentAtomsPerBlock: 1n,
+    })
+  })
+
+  test('an output record carries expiry_height (field 16) only when the node sent one', async () => {
+    const respond = (record: LotusProto.LotusOutputRecord) =>
+      client(
+        LotusProto.LotusOutputResponse.encode({ snapshotToken: 't', output: record }).finish(),
+      ).output(TXID_1, 0)
+    const unspent = await respond({ ...makeOutputRecord(), expiryHeight: 263_081n })
+    assert.equal(unspent.output?.expiryHeight, 263_081n)
+    const bare = await respond(makeOutputRecord())
+    assert.equal('expiryHeight' in bare.output!, false)
+    // Field 16 varint: tag 0x80 0x01.
+    const encoded = LotusProto.LotusOutputRecord.encode({ ...makeOutputRecord(), expiryHeight: 5n }).finish()
+    assert.deepEqual([...encoded.slice(-3)], [0x80, 0x01, 0x05])
+  })
+
+  test('a spend says whether it took the coin under the expiry rule (field 3)', async () => {
+    const location = {
+      blockId: fromHex(TIP_A),
+      height: 9n,
+      txIndex: 1,
+      txid: fromHex(TXID_1),
+      txhash: fromHex(TXID_1),
+    }
+    const spent = async (expired: boolean) =>
+      (
+        await client(
+          LotusProto.LotusOutputResponse.encode({
+            snapshotToken: 't',
+            output: { ...makeOutputRecord(), spend: { transaction: location, inputIndex: 0, expired } },
+          }).finish(),
+        ).output(TXID_1, 0)
+      ).output?.spend?.expired
+    assert.equal(await spent(true), true)
+    assert.equal(await spent(false), false)
+  })
+})
+
 describe('Relay fee rate and fee refusals', () => {
   const statusClient = (bytes: Uint8Array) =>
     new ChronikClient({

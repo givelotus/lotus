@@ -233,6 +233,7 @@ function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
@@ -256,6 +257,7 @@ export function convertUtxo(p: CoreProto.Utxo): Utxo {
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
@@ -344,6 +346,17 @@ export function convertStatusResponse(
     ...(p.feeRate
       ? { feeRate: { atomsPerKcu: p.feeRate.atomsPerKcu, height: p.feeRate.height } }
       : {}),
+    ...(p.coinLifespan
+      ? {
+          coinLifespan: {
+            height: p.coinLifespan.height,
+            targetBlockIntervalSeconds: p.coinLifespan.targetBlockIntervalSeconds,
+            minBlocks: p.coinLifespan.minBlocks,
+            maxBlocks: p.coinLifespan.maxBlocks,
+            rentAtomsPerBlock: p.coinLifespan.rentAtomsPerBlock,
+          },
+        }
+      : {}),
     nodeUrl,
   }
 }
@@ -365,6 +378,7 @@ function convertSpendInfo(p: LotusProto.LotusSpendInfo): LotusSpendInfo {
   return {
     transaction: convertTxLocation(p.transaction),
     inputIndex: p.inputIndex,
+    expired: p.expired,
   }
 }
 
@@ -385,6 +399,7 @@ export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutpu
     legacyScript: toHex(p.legacyScript),
     ...(p.creation ? { creation: convertTxLocation(p.creation) } : {}),
     ...(p.spend ? { spend: convertSpendInfo(p.spend) } : {}),
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
