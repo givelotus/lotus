@@ -30,7 +30,6 @@ const CLIENT_IP_HEADER = 'X-Lotus-Client-Ip'
 const EDGE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const HOSTNAME_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const IPV4_PATTERN = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
-const IPV6_PATTERN = /^[0-9a-f:]{2,45}$/i
 
 const ALLOWED_NO_QUERY_ROUTES = new Set([
   // Auth & mailbox enrollment
@@ -145,11 +144,14 @@ function parseExactHttpsOrigin(value) {
   }
 }
 
-function isValidClientIp(value) {
-  if (typeof value !== 'string' || value.length < 2 || value.length > 45) return false
-  if (value.includes('%') || value.includes(',') || /\s/.test(value)) return false
-  if (IPV4_PATTERN.test(value)) return true
-  return value.includes(':') && IPV6_PATTERN.test(value)
+// Account routes work when the Citizens origin and the shared edge secret are
+// both configured, and cannot work when either is missing. Nothing else turns
+// them on or off.
+function citizensUpstream(env, siteOrigin) {
+  const origin = parseExactHttpsOrigin(env.LOTUS_CITIZENS_ORIGIN)
+  const secret = env.LOTUS_CITIZENS_EDGE_SECRET
+  if (!origin || origin === siteOrigin || !EDGE_SECRET_PATTERN.test(secret ?? '')) return null
+  return { origin, secret }
 }
 
 function mediaType(contentType) {
@@ -649,17 +651,13 @@ function matchAllowedRoute(url, method, env) {
     return { kind: 'browser', route }
   }
 
-  if (
-    env.LOTUS_MEMBER_RESEND_WEBHOOK_ENABLED === '1'
-    && route === 'POST /api/member/webhooks/resend'
-  ) {
+  // The account service accepts a webhook only when its signing secret is set
+  // and the signature verifies, so these routes need no switch here.
+  if (route === 'POST /api/member/webhooks/resend') {
     return { kind: 'resend-webhook', route }
   }
 
-  if (
-    env.LOTUS_MEMBER_SPONSORSHIP_WEBHOOK_ENABLED === '1'
-    && route === 'POST /api/member/sponsorship/webhook'
-  ) {
+  if (route === 'POST /api/member/sponsorship/webhook') {
     return { kind: 'stripe-webhook', route }
   }
 
@@ -864,18 +862,12 @@ async function handleCitizensPage(request, env, url) {
     }
 
     const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
-    const citizensOrigin = parseExactHttpsOrigin(env.LOTUS_CITIZENS_ORIGIN)
-    const edgeSecret = env.LOTUS_CITIZENS_EDGE_SECRET
+    const upstream = citizensUpstream(env, siteOrigin)
     const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
 
     if (
-      env.LOTUS_MEMBER_EDGE_ENABLED !== '1'
-      || !siteOrigin
+      !upstream
       || url.origin !== siteOrigin
-      || !citizensOrigin
-      || citizensOrigin === siteOrigin
-      || !EDGE_SECRET_PATTERN.test(edgeSecret ?? '')
-      || !isValidClientIp(clientIp)
       || asset.status !== 200
       || mediaType(asset.headers.get('content-type')) !== 'text/html'
     ) {
@@ -884,7 +876,7 @@ async function handleCitizensPage(request, env, url) {
 
     const handle = profileMatch[1].toLowerCase()
     const ogHeaders = new Headers({
-      [EDGE_SECRET_HEADER]: edgeSecret,
+      [EDGE_SECRET_HEADER]: upstream.secret,
       [CLIENT_IP_HEADER]: clientIp,
       accept: 'application/json',
     })
@@ -899,7 +891,7 @@ async function handleCitizensPage(request, env, url) {
     headers.delete('etag')
 
     try {
-      const ogUrl = new URL('/api/citizens/profile', citizensOrigin)
+      const ogUrl = new URL('/api/citizens/profile', upstream.origin)
       ogUrl.searchParams.set('handle', handle)
       ogUrl.searchParams.set('og', '1')
 
@@ -934,7 +926,7 @@ async function handleCitizensPage(request, env, url) {
     return new Response(asset.body, { status: asset.status, headers })
   }
   const asset = await env.ASSETS.fetch(request)
-  if (env.LOTUS_MEMBER_EDGE_ENABLED !== '1') {
+  if (!citizensUpstream(env, parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN))) {
     return asset
   }
   if (
@@ -997,14 +989,8 @@ export default {
       return jsonError(404, 'Account route unavailable.')
     }
 
-    const citizensOrigin = parseExactHttpsOrigin(env.LOTUS_CITIZENS_ORIGIN)
-    const edgeSecret = env.LOTUS_CITIZENS_EDGE_SECRET
-    if (
-      env.LOTUS_MEMBER_EDGE_ENABLED !== '1'
-      || !citizensOrigin
-      || citizensOrigin === siteOrigin
-      || !EDGE_SECRET_PATTERN.test(edgeSecret ?? '')
-    ) {
+    const upstream = citizensUpstream(env, siteOrigin)
+    if (!upstream) {
       return jsonError(503, 'The account service is temporarily unavailable.')
     }
 
@@ -1049,22 +1035,19 @@ export default {
     }
 
     const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
-    if (!isValidClientIp(clientIp)) {
-      return jsonError(503, 'The account service is temporarily unavailable.')
-    }
 
-    const target = new URL(citizensOrigin)
+    const target = new URL(upstream.origin)
     target.pathname = url.pathname
     target.search = url.search
 
     try {
-      const upstream = await fetch(target, {
+      const response = await fetch(target, {
         method: request.method,
         headers: buildUpstreamHeaders(request, env, matched, clientIp),
         redirect: 'manual',
         body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
       })
-      return buildApiResponse(upstream, url, siteOrigin, matched)
+      return buildApiResponse(response, url, siteOrigin, matched)
     } catch {
       return jsonError(502, 'The account service is temporarily unavailable.')
     }
