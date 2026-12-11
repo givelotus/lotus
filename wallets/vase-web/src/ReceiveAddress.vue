@@ -1,6 +1,6 @@
 <script setup>
 import QRCode from 'qrcode';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import { createUniversalPaymentLink, splitBillAmount } from './request-link.js';
@@ -214,11 +214,23 @@ watch([qrValue, showQr], async ([payload, visible], _, onCleanup) => {
   }
 }, { immediate: true });
 
+const copied = ref(false);
+let copiedTimer;
+
+onBeforeUnmount(() => {
+  if (copiedTimer) clearTimeout(copiedTimer);
+});
+
 async function copyAddress() {
   if (!activeAddress.value) return;
   try {
     await navigator.clipboard.writeText(activeAddress.value);
     copyStatus.value = `${activeItemName.value[0].toUpperCase()}${activeItemName.value.slice(1)} copied.`;
+    copied.value = true;
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      copied.value = false;
+    }, 1800);
   } catch {
     showFull.value = true;
     await nextTick();
@@ -283,7 +295,7 @@ async function copyAddress() {
 
       <div class="address-details">
         <p class="address-label">{{ activeLabel }}</p>
-        <div class="address-value" @click="!showFull && copyAddress()">
+        <div class="address-value" :class="{ 'is-expanded': showFull }" @click="!showFull && copyAddress()">
           <CompactAddress v-if="!showFull" :address="activeAddress" :leading-chars="10" :trailing-chars="8" />
           <textarea
             v-else
@@ -295,11 +307,26 @@ async function copyAddress() {
             :aria-label="activeFullLabel"
             @focus="$event.target.select()"
           ></textarea>
+          <button
+            type="button"
+            class="address-copy-btn"
+            :class="{ 'is-copied': copied }"
+            :aria-label="`Copy ${activeItemName}`"
+            :title="copied ? 'Copied' : `Copy ${activeItemName}`"
+            @click.stop="copyAddress"
+          >
+            <svg v-if="copied" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+          </button>
         </div>
         <p v-if="copyStatus" role="status" aria-live="polite" class="small receive-status">{{ copyStatus }}</p>
 
         <div class="actions">
-          <button type="button" @click="copyAddress">Copy {{ activeItemName }}</button>
           <button type="button" class="secondary" :disabled="!qrValue || Boolean(requestError)" @click="shareRequest">
             Share link
           </button>
@@ -430,15 +457,55 @@ async function copyAddress() {
 }
 .address-value {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  gap: .35rem;
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: 2.55rem;
-  padding: .5rem .75rem;
+  min-block-size: 2.75rem;
+  padding: .15rem .2rem .15rem .75rem;
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+}
+.address-value.is-expanded {
+  align-items: start;
+  padding: .45rem .3rem .45rem .55rem;
+  cursor: default;
+}
+.address-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.address-copy-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+.address-copy-btn:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  transform: none;
+  box-shadow: none;
+}
+.address-copy-btn.is-copied,
+.address-copy-btn.is-copied:hover:not(:disabled) {
+  color: var(--status-ok);
 }
 .address-label { margin: 0 0 .35rem; font-size: .88rem; color: var(--text-secondary); }
 .receive-address textarea { resize: none; block-size: 4.5rem; }
