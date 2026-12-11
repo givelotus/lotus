@@ -190,3 +190,51 @@ test('token coins, token outputs and burns change the keyhash shape', () => {
   const kept = keyhashPaymentCost(1, [{ bytes: 45 }, { bytes: 43 }]);
   assert.ok(burn < kept);
 });
+
+test('the SDK and the compiler return the same cost and fee for the same transactions', async () => {
+  // The arithmetic lives in @givelotus/compiler/fees; this package only calls it. The two must
+  // agree on every shared vector transaction and on the standard payment, at several rates.
+  const compiler = await import('@givelotus/compiler/fees');
+  const { APPROVED_COST_SCHEDULE: schedule, SPEC_FEE_PARAMETERS: parameters } = compiler;
+  const rates = [1n, 999n, 1_000n, 1_001n, 8_000n, 123_456_789_012n];
+  const same = (name, shape) => {
+    const tokenOutputs = shape.tokenOutputs ?? 0;
+    const linear = compiler.linearCost(shape, schedule);
+    const cost = compiler.transactionCost(linear, schedule);
+    assert.equal(linearCost(shape), linear, `${name}: L`);
+    assert.equal(transactionCost(shape), cost, `${name}: C_tx`);
+    assert.equal(compiler.relayCost(shape), cost, `${name}: C_tx (shape entry)`);
+    assert.equal(tokenOutputBurn(tokenOutputs), compiler.tokenOutputBurn(tokenOutputs, parameters), `${name}: burn`);
+    for (const rate of rates) {
+      const planned = compiler.feeRequirement(shape, tokenOutputs, { parameters, atomsPerKcu: rate });
+      assert.equal(planned.rule, 'published-rate');
+      assert.equal(feeFor(shape, rate), planned.requiredFeeAtoms, `${name}: fee at ${rate}`);
+      assert.equal(feeFor(shape, rate), compiler.relayFee(shape, rate, tokenOutputs), `${name}: fee at ${rate}`);
+      assert.equal(feeForCost(cost, rate, tokenOutputs), planned.requiredFeeAtoms, `${name}: fee from cost at ${rate}`);
+    }
+    return { linear, cost };
+  };
+
+  let priced = 0;
+  for (const vector of shared.vectors) {
+    if (!vector.transaction_hex || vector.cost?.linear_cost_cu === undefined) continue;
+    let shape;
+    try {
+      shape = shapeOf(vector);
+    } catch {
+      continue; // a transaction form the minimal reader above does not parse
+    }
+    const { linear, cost } = same(vector.name, shape);
+    assert.equal(linear, BigInt(vector.cost.linear_cost_cu), `${vector.name}: L against the vector`);
+    assert.equal(cost, BigInt(vector.cost.transaction_cost_cu), `${vector.name}: C_tx against the vector`);
+    priced += 1;
+  }
+  assert.ok(priced >= 10, `only ${priced} vector transactions were priced`);
+
+  // The pinned standard payment: 287 bytes, L 1,529, C_tx 1,537, 12,296 atoms at rate 8,000.
+  const standard = keyhashPaymentShape(1, 2);
+  assert.equal(standard.wireBytes, 287);
+  assert.deepEqual(same('standard keyhash payment', standard), { linear: 1_529n, cost: 1_537n });
+  assert.equal(compiler.relayFee(standard, 8_000n), 12_296n);
+  assert.equal(keyhashPaymentFee(1, 2, 8_000n), 12_296n);
+});

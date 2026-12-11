@@ -61,6 +61,7 @@
     "@noble/hashes": "1.8.0"
   },
   "peerDependencies": {
+    "@givelotus/compiler": "^0.3.0",
     "@givelotus/wallet-core": "^0.2.0"
   },
   "peerDependenciesMeta": {
@@ -69,6 +70,7 @@
     }
   },
   "devDependencies": {
+    "@givelotus/compiler": "file:../../../tools/lotus-compiler",
     "@givelotus/wallet-core": "file:../wallet-core",
     "typescript": "5.9.3"
   },

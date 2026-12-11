@@ -1,5 +1,5 @@
 /**
- * The relay fee a Lotus node asks for an ordinary transaction, and the cost it is priced on.
+ * The relay fee a Lotus node asks for an ordinary payment.
  *
  *   fee = tokenBurn + ceil(C_tx * rate / 1000)
  *
@@ -11,165 +11,63 @@
  *   spends as well as on the transaction, so a fee cannot be computed from wire bytes alone.
  * - `tokenBurn = 2 * 546 * tokenOutputs`, for every token-bearing output the transaction creates.
  *
- * This module has no imports, so a wallet can price a payment without the contract compiler.
- * The compiler's `fees.ts` implements the same cost schedule; both are checked against
- * tools/lotus-v2-reference/vectors/fee_vectors.json.
+ * The arithmetic is not implemented here. `@givelotus/compiler/fees` is its one implementation
+ * (linear cost, `C_tx`, token burn and the fee at a published rate), and every function below
+ * calls it. This module adds the shape of the standard keyhash payment, so a wallet can price a
+ * candidate inside its coin-selection loop, and keeps the names wallets already import.
  */
+import {
+  APPROVED_COST_SCHEDULE,
+  FEE_RATE_COST_UNITS,
+  SPEC_FEE_PARAMETERS,
+  linearCost as compilerLinearCost,
+  relayCost,
+  relayFee,
+  relayFeeForCost,
+  tokenOutputBurn as compilerTokenOutputBurn,
+  type CostShape,
+  type CostShapeInput,
+  type CostShapeOutput,
+  type CostShapeWitness,
+} from '@givelotus/compiler/fees';
 
 /** The published rate is in atoms per this many cost units. */
-export const FEE_RATE_COST_UNITS = 1000n;
-/** Atoms burned for each token-bearing output a transaction creates (2 * DUST_LIMIT). */
-export const TOKEN_OUTPUT_BURN_ATOMS = 2n * 546n;
+export { FEE_RATE_COST_UNITS };
 
-const U64 = (1n << 64n) - 1n;
-const WIRE_BYTE_CU = 2n;
-const TX_KNEE_SHIFT = 18n;
-// Outer (non-VM) weights of the approved cost schedule.
-const HASH_BLOCK = 1n;
-const INVOCATION_BASE = 6n;
-const COIN_READ = 64n;
-const COIN_BYTE = 1n;
-const KEY_READ = 64n;
-const KEY_LEVELS = 27n;
-const PATH_MATCH = 2n;
-const ASSET_RECORD = 1n;
-const MINT_LOOKUP = 2n;
-
-/** One branch witness of an input. */
-export interface FeeShapeWitness {
-  /** Length of the revealed branch script. */
-  readonly scriptBytes: number;
-  /** Number of 32-byte proof siblings. */
-  readonly siblings: number;
-  /** The witness charge: the invocation's VM cost in cost units, including 1 per script byte. */
-  readonly vmCu: bigint;
-}
-
-export type FeeShapeInput =
-  | {
-      readonly kind: 'spend';
-      /** Serialized input without witness argument vectors. */
-      readonly coreBytes: number;
-      /** Serialized input as it appears on the wire. */
-      readonly fullBytes: number;
-      /** Stored size of the spent output: the length of its serialized output. */
-      readonly coinOutputBytes: number;
-      readonly witnesses: readonly FeeShapeWitness[];
-    }
-  | {
-      readonly kind: 'mint';
-      readonly coreBytes: number;
-      readonly fullBytes: number;
-      readonly witnesses: readonly FeeShapeWitness[];
-    };
-
-export interface FeeShapeOutput {
-  /** Length of the serialized output. */
-  readonly bytes: number;
-  /** An IS_BURN output creates no coin, so it carries no state-key charge. */
-  readonly burn?: boolean;
-}
+/** One branch witness of an input: script length, proof siblings and the invocation's VM charge. */
+export type FeeShapeWitness = CostShapeWitness;
+/** A spend input (with the stored size of the output it spends) or a mint input. */
+export type FeeShapeInput = CostShapeInput;
+/** An output's serialized length; an IS_BURN output creates no coin. */
+export type FeeShapeOutput = CostShapeOutput;
 
 /** Everything the fee depends on. It is known before signing, because signatures have a fixed length. */
-export interface TransactionShape {
-  /** Length of the complete serialized transaction, witnesses included. */
-  readonly wireBytes: number;
-  readonly inputs: readonly FeeShapeInput[];
-  readonly outputs: readonly FeeShapeOutput[];
+export interface TransactionShape extends CostShape {
   /** Token-bearing outputs created, change and burns included. Defaults to 0. */
   readonly tokenOutputs?: number;
 }
 
-function count(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative integer`);
-  }
-  return value;
-}
-function compactSize(n: number): number {
-  return n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9;
-}
-/** Hash charge for `n` bytes of input. */
-function hashCost(n: number): bigint {
-  return HASH_BLOCK * BigInt(Math.ceil((n + 64) / 64));
-}
-/** Length of the stored coin record for an output of `n` bytes. */
-function coinRecordBytes(n: number): number {
-  return 32 + 4 + compactSize(n) + n + 8 + 8 + 1 + 1 + 8 + 8;
-}
-function stateKeyCost(coinBytes: number): bigint {
-  return hashCost(36) + hashCost(33 + compactSize(coinBytes) + coinBytes) + KEY_LEVELS * hashCost(67) + KEY_READ;
-}
-
 /** `L`, the linear cost of an ordinary transaction, in cost units. */
 export function linearCost(shape: TransactionShape): bigint {
-  let total = WIRE_BYTE_CU * BigInt(count(shape.wireBytes, 'wireBytes')) + 2n * hashCost(112);
-  let spends = 0;
-  for (const input of shape.inputs) {
-    const core = count(input.coreBytes, 'coreBytes');
-    total += hashCost(core) + hashCost(count(input.fullBytes, 'fullBytes'));
-    for (const witness of input.witnesses) {
-      if (typeof witness.vmCu !== 'bigint' || witness.vmCu < 0n) {
-        throw new RangeError('vmCu must be a non-negative bigint');
-      }
-      const script = count(witness.scriptBytes, 'scriptBytes');
-      total +=
-        witness.vmCu +
-        INVOCATION_BASE +
-        hashCost(1 + compactSize(script) + script) +
-        BigInt(count(witness.siblings, 'siblings')) * hashCost(65);
-    }
-    if (input.kind === 'spend') {
-      spends += 1;
-      const n = count(input.coinOutputBytes, 'coinOutputBytes');
-      const coin = coinRecordBytes(n);
-      total += COIN_READ + COIN_BYTE * BigInt(coin);
-      total += hashCost(compactSize(n) + n) + hashCost(core + compactSize(n) + n);
-      total += PATH_MATCH + stateKeyCost(coin);
-    } else {
-      total += hashCost(0) + MINT_LOOKUP;
-    }
-  }
-  total +=
-    (6n * BigInt(Math.max(shape.inputs.length, 1)) + 2n * BigInt(Math.max(shape.outputs.length, 1))) *
-    hashCost(66);
-  for (const output of shape.outputs) {
-    const n = count(output.bytes, 'output bytes');
-    total += hashCost(compactSize(n) + n);
-    if (!output.burn) total += stateKeyCost(coinRecordBytes(n));
-  }
-  total += ASSET_RECORD * BigInt(shape.inputs.length + shape.outputs.length + spends);
-  if (total > U64) throw new RangeError('transaction linear cost exceeds u64');
-  return total;
+  return compilerLinearCost(shape, APPROVED_COST_SCHEDULE);
 }
 
 /** `C_tx = L + ((L * L) >> 18)`, the cost the fee is charged on, in cost units. */
 export function transactionCost(shape: TransactionShape): bigint {
-  const linear = linearCost(shape);
-  const cost = linear + ((linear * linear) >> TX_KNEE_SHIFT);
-  if (cost > U64) throw new RangeError('transaction cost exceeds u64');
-  return cost;
+  return relayCost(shape);
 }
 
 /** The burn for `tokenOutputs` token-bearing outputs, in atoms. */
 export function tokenOutputBurn(tokenOutputs: number): bigint {
-  return TOKEN_OUTPUT_BURN_ATOMS * BigInt(count(tokenOutputs, 'tokenOutputs'));
+  return compilerTokenOutputBurn(tokenOutputs, SPEC_FEE_PARAMETERS);
 }
 
-function checkedRate(rate: bigint): bigint {
-  if (typeof rate !== 'bigint' || rate <= 0n) {
-    throw new RangeError('fee rate must be a positive bigint (atoms per 1,000 cost units)');
-  }
-  return rate;
-}
+/** Atoms burned for each token-bearing output a transaction creates (2 * DUST_LIMIT). */
+export const TOKEN_OUTPUT_BURN_ATOMS = tokenOutputBurn(1);
 
 /** The fee for a transaction of cost `costCu`: `tokenBurn + ceil(costCu * rate / 1000)` atoms. */
 export function feeForCost(costCu: bigint, rate: bigint, tokenOutputs = 0): bigint {
-  if (typeof costCu !== 'bigint' || costCu < 0n) throw new RangeError('cost must be a non-negative bigint');
-  return (
-    tokenOutputBurn(tokenOutputs) +
-    (costCu * checkedRate(rate) + FEE_RATE_COST_UNITS - 1n) / FEE_RATE_COST_UNITS
-  );
+  return relayFeeForCost(costCu, rate, tokenOutputs);
 }
 
 /**
@@ -177,7 +75,7 @@ export function feeForCost(costCu: bigint, rate: bigint, tokenOutputs = 0): bigi
  * `tokenBurn + ceil(C_tx * rate / 1000)` atoms.
  */
 export function feeFor(shape: TransactionShape, rate: bigint): bigint {
-  return feeForCost(transactionCost(shape), rate, shape.tokenOutputs ?? 0);
+  return relayFee(shape, rate, shape.tokenOutputs ?? 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +122,13 @@ export interface KeyhashFeeOutput {
 }
 
 const NATIVE_OUTPUT_BYTES = spendableOutputBytes();
+
+function count(value: number, name: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${name} must be a non-negative integer`);
+  }
+  return value;
+}
 
 /**
  * The shape of a keyhash payment before it is signed. `inputs` and `outputs` are either counts

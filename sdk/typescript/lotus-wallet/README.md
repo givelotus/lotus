@@ -5,15 +5,16 @@ Chronik client adapter (compatible with both `@givelotus/chronik` and protobuf
 `@givelotus/chronik-client`), failure diagnostics (`./wallet-failure`), and
 `ChainWalletAdapter` conformance (`@givelotus/wallet-core`).
 
-Depends only on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`. Ships dual ESM (`dist/`) + CJS (`dist/cjs/`).
+Depends on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`, and on `@givelotus/compiler` as a peer for its fee arithmetic (only the dependency-free `@givelotus/compiler/fees` entry is loaded). Ships dual ESM (`dist/`) + CJS (`dist/cjs/`); the CJS build loads that entry with `require`, which needs Node 20.19 or 22.12 and later.
 
 ## Fees
 
 A Lotus node asks a fee of `tokenBurn + ceil(C_tx * rate / 1000)` atoms, where `rate` is the fee
 rate it publishes (atoms per 1,000 cost units; Chronik `GET /status`, `fee_rate`) and `C_tx` is
 the transaction's cost. The cost depends on the outputs a transaction spends as well as on its
-bytes, so a fee cannot be derived from a byte count. `@givelotus/lotus-wallet/fees` (also
-re-exported from the package root) computes it and has no dependencies:
+bytes, so a fee cannot be derived from a byte count. The arithmetic has one implementation,
+`@givelotus/compiler/fees`. `@givelotus/lotus-wallet/fees` (also re-exported from the package
+root) calls it and adds the shape of the standard keyhash payment:
 
 ```ts
 import { feeFor, keyhashPaymentFee, transactionCost } from '@givelotus/lotus-wallet/fees';
