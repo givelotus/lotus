@@ -1,66 +1,45 @@
-const SEQUENTIAL_RUNS = [
-  'abcdefghijklmnopqrstuvwxyz',
-  'zyxwvutsrqponmlkjihgfedcba',
-  '01234567890',
-  '09876543210',
-  'qwertyuiop',
-  'asdfghjkl',
-  'zxcvbnm',
-];
+import { ZxcvbnFactory } from '@zxcvbn-ts/core';
+import * as zxcvbnCommon from '@zxcvbn-ts/language-common';
+import * as zxcvbnEn from '@zxcvbn-ts/language-en';
 
-const COMMON_WEAK_SUBSTRINGS = [
-  'password',
-  'passphrase',
-  'lotus',
-  'wallet',
-  '123456',
-  'qwerty',
-  'letmein',
-  'welcome',
-  'admin',
-];
+const LOG2_10 = Math.log2(10);
+const BITS_PER_DICEWARE_WORD = 12.925;
+const MAX_DISPLAY_BITS = 128;
 
-function effectiveLength(password) {
-  const chars = [...password];
-  let score = 0;
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    if (i > 0 && ch === chars[i - 1]) {
-      score += 0.25;
-    } else if (i > 1 && ch === chars[i - 2]) {
-      score += 0.5;
+const estimator = new ZxcvbnFactory({
+  graphs: zxcvbnCommon.adjacencyGraphs,
+  dictionary: {
+    ...zxcvbnCommon.dictionary,
+    ...zxcvbnEn.dictionary,
+    userInputs: ['lotus', 'vase', 'xpi', 'rapture', 'snowstorm'],
+  },
+});
+
+function passphraseEntropyCap(password) {
+  const parts = password.trim().split(/[\s\-_.]+/).filter(Boolean);
+  if (parts.length < 3) return Infinity;
+  let wordParts = 0;
+  let extraBits = 0;
+  for (const part of parts) {
+    if (/^[a-zA-Z]{2,}$/.test(part)) {
+      wordParts += 1;
+    } else if (/^[a-zA-Z]{2,}[0-9]{1,4}$/.test(part) || /^[0-9]{1,4}[a-zA-Z]{2,}$/.test(part)) {
+      wordParts += 1;
+      const digits = part.replace(/[^0-9]/g, '').length;
+      extraBits += digits * Math.log2(10);
+    } else if (/^[0-9]{1,4}$/.test(part)) {
+      extraBits += part.length * Math.log2(10);
     } else {
-      score += 1;
+      return Infinity;
     }
   }
-  const lower = password.toLowerCase();
-  for (const run of SEQUENTIAL_RUNS) {
-    for (let i = 0; i <= lower.length - 4; i++) {
-      if (run.includes(lower.slice(i, i + 4))) {
-        score -= 1.25;
-      }
-    }
-  }
-  for (const word of COMMON_WEAK_SUBSTRINGS) {
-    if (lower.includes(word)) {
-      score -= Math.min(word.length * 0.65, 4);
-    }
-  }
-  const uniqueRatio = new Set(chars).size / Math.max(chars.length, 1);
-  if (uniqueRatio < 0.45) {
-    score *= uniqueRatio / 0.45;
-  }
-  return Math.max(0, score);
+  if (wordParts < 3) return Infinity;
+  return Math.round(wordParts * BITS_PER_DICEWARE_WORD + extraBits);
 }
 
-function characterPoolSize(password) {
-  let pool = 0;
-  if (/[a-z]/.test(password)) pool += 26;
-  if (/[A-Z]/.test(password)) pool += 26;
-  if (/[0-9]/.test(password)) pool += 10;
-  if (/[\x20-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/.test(password)) pool += 33;
-  if (/[^\x20-\x7E]/.test(password)) pool += 64;
-  return pool;
+function formatBits(bits) {
+  if (bits >= MAX_DISPLAY_BITS) return `${MAX_DISPLAY_BITS}+ bits`;
+  return `~${bits} bits`;
 }
 
 export function estimatePasswordStrength(password, minLength = 12) {
@@ -76,9 +55,12 @@ export function estimatePasswordStrength(password, minLength = 12) {
       label: `At least ${minLength} characters`,
     };
   }
-  const pool = characterPoolSize(value);
-  const effLen = effectiveLength(value);
-  const bits = pool > 1 ? Math.max(1, Math.round(effLen * Math.log2(pool))) : 0;
+
+  const analyzed = estimator.check(value);
+  const zxcvbnBits = Math.max(0, Math.round(analyzed.guessesLog10 * LOG2_10));
+  const cap = passphraseEntropyCap(value);
+  const bits = Number.isFinite(cap) ? Math.min(zxcvbnBits, cap) : zxcvbnBits;
+  const formatted = formatBits(bits);
 
   if (length < minLength) {
     return {
@@ -87,7 +69,7 @@ export function estimatePasswordStrength(password, minLength = 12) {
       bits,
       level: 1,
       tier: 'short',
-      label: `Too short · ${length}/${minLength} chars (~${bits} bits)`,
+      label: `${length}/${minLength} chars · ${formatted}`,
     };
   }
   if (bits < 48) {
@@ -97,7 +79,7 @@ export function estimatePasswordStrength(password, minLength = 12) {
       bits,
       level: 1,
       tier: 'weak',
-      label: `Weak · ~${bits} bits — add length or variety`,
+      label: formatted,
     };
   }
   if (bits < 70) {
@@ -107,7 +89,7 @@ export function estimatePasswordStrength(password, minLength = 12) {
       bits,
       level: 2,
       tier: 'fair',
-      label: `Fair · ~${bits} bits`,
+      label: formatted,
     };
   }
   if (bits < 90) {
@@ -117,7 +99,7 @@ export function estimatePasswordStrength(password, minLength = 12) {
       bits,
       level: 3,
       tier: 'good',
-      label: `Good · ~${bits} bits`,
+      label: formatted,
     };
   }
   return {
@@ -126,6 +108,6 @@ export function estimatePasswordStrength(password, minLength = 12) {
     bits,
     level: 4,
     tier: 'strong',
-    label: `Strong · ~${bits} bits`,
+    label: formatted,
   };
 }

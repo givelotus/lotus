@@ -1147,12 +1147,20 @@ onBeforeUnmount(() => {
         <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
       </div>
       <div v-if="['create','migrate','recover'].includes(mode)" class="field">
-        <label for="vase-password-confirmation">Confirm password</label>
+        <div class="field-label-row">
+          <label for="vase-password-confirmation">Confirm password</label>
+          <span
+            v-if="confirmation.length > 0"
+            class="pw-match"
+            :class="password === confirmation ? 'is-match' : 'is-mismatch'"
+            data-testid="password-match-status"
+          >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+        </div>
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
       </div>
       <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
-        <button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+        <button :disabled="busy || applying || accountBusy || (['create','migrate','recover'].includes(mode) ? (password.length < 12 || password !== confirmation) : !password.length)">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       </div>
     </form>
     <AccountWalletPanel
@@ -1326,6 +1334,22 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: .9rem;
   font-weight: 600;
+}
+.wallet-access .field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.wallet-access .pw-match {
+  font-size: .8rem;
+  font-weight: 600;
+}
+.wallet-access .pw-match.is-match {
+  color: var(--status-ok, #34d399);
+}
+.wallet-access .pw-match.is-mismatch {
+  color: #fca5a5;
 }
 .wallet-access input:not([type=checkbox]):not([type=file]) {
   font-size: 1rem;
