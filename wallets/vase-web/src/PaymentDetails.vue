@@ -40,7 +40,7 @@ watch(() => props.payment?.recipient, () => {
       </button>
     </div>
     <div><dt>You send</dt><dd>{{ formatXpi(payment.amountAtoms) }}</dd></div>
-    <div><dt>Network fee (fixed)</dt><dd>{{ formatXpi(payment.feeAtoms) }}</dd></div>
+    <div><dt>Network fee</dt><dd>{{ formatXpi(payment.feeAtoms) }}</dd></div>
     <div class="total"><dt>Total debit</dt><dd>{{ formatXpi(payment.totalAtoms) }}</dd></div>
   </dl>
 </template>

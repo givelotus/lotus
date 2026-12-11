@@ -2,7 +2,8 @@ import { constants, openSync, closeSync, fstatSync, readSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { chronikLotusIndexer } from '../src/lotus-wallet/chronik.ts';
 import { LOTUS_COINBASE_MATURITY } from '../src/lotus-wallet/wallet.ts';
-import { bindLotusPaymentCodec, keyhashPaymentSize, lotusXOnlyKey } from '../src/lotus-wallet/network.ts';
+import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
+import { bindLotusPaymentCodec, lotusXOnlyKey } from '../src/lotus-wallet/network.ts';
 import { qualifiedHostedPaymentChain } from '../src/payment-chain.js';
 import { hostedPayoutInspector } from './issue-payout-wire.mjs';
 import { handlePayout } from '../../../web/lotus-net/hosting/members/citizens-test-funds-store.mjs';
@@ -79,9 +80,13 @@ async function perform(action, limits) {
             payout: input => handlePayout({ ...input, profile: payoutProfile, node, inspector }),
             maxGrant: limits.grant, fundingAddress: funding.address,
             async sign(address, value) {
+                // Price the payout at the rate the node publishes now; without one, pay nothing out.
+                const rate = await indexer.feeRate();
+                if (!rate) throw new Error('The node does not report a fee rate.');
                 const reader = await indexer.readSnapshot({ height: 1, hash: checkpoint });
                 return signStarterFunds({ reader, codec, key, funding, address, value,
-                    maturity: LOTUS_COINBASE_MATURITY, maxFee: limits.fee, paymentSize: keyhashPaymentSize });
+                    maturity: LOTUS_COINBASE_MATURITY, maxFee: limits.fee,
+                    paymentFee: (inputs, outputs) => keyhashPaymentFee(inputs, outputs, rate.atomsPerKcu) });
             },
         });
         console.log(JSON.stringify({ state: result.state, requestId: result.requestId, txid: result.txid }));

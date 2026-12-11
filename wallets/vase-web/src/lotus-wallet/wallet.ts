@@ -12,7 +12,12 @@
  *   public payment-code derivation metadata (never private keys).
  */
 import { schnorr } from "@noble/curves/secp256k1";
-import { LOTUS_ACCOUNT_PATH } from "@givelotus/lotus-wallet";
+import {
+  LOTUS_ACCOUNT_PATH,
+  LotusFeeChangedError,
+  LotusFeeRateUnavailableError,
+  LotusInsufficientFundsError,
+} from "@givelotus/lotus-wallet";
 import {
   deriveHdPath,
   deriveHdPrivate,
@@ -63,13 +68,13 @@ import {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type LotusCoinReader,
+  type LotusFeeRate,
   type LotusIndexer,
 } from "./chronik";
 import {
   bindLotusPaymentCodec,
   fromHex,
-  keyhashPaymentSize,
-  keyhashTransactionSize,
+  keyhashTransactionFee,
   lotusChain,
   lotusTestnetDescriptor,
   LotusUnsupportedNetworkError,
@@ -79,9 +84,16 @@ import {
   type LotusNetwork,
 } from "./network";
 
-export { LOTUS_ACCOUNT_PATH };
-/** Atoms per byte of the complete signed transaction: the node's minimum relay fee. */
-export const LOTUS_FEE_PER_BYTE = 1n;
+export {
+  LOTUS_ACCOUNT_PATH,
+  LotusFeeChangedError,
+  LotusFeeRateUnavailableError,
+  LotusInsufficientFundsError,
+};
+/** How long a fee rate read from the node is reused before it is read again. */
+export const LOTUS_FEE_RATE_MAX_AGE_MS = 5_000;
+/** A reviewed fee is still paid as reviewed while it is at most this many times what the node asks. */
+const REVIEWED_FEE_MAX_MULTIPLE = 10n;
 /** No output below this is made (the node's candidate dust limit). */
 export const LOTUS_DUST_ATOMS = 546n;
 const ADDRESS_GAP = 20;
@@ -329,13 +341,6 @@ export interface LotusSendPlan {
   readonly tokenChanges?: Readonly<Record<string, bigint>>;
 }
 
-export class LotusFeeChangedError extends Error {
-  constructor(readonly actualFee: bigint) {
-    super("The network fee changed before signing");
-    this.name = "LotusFeeChangedError";
-  }
-}
-
 const DUMMY_CHANGE_OUTPUT: LotusOutputSpec = {
   kind: "spendable",
   value: 0n,
@@ -364,10 +369,35 @@ function normalizeCommitmentHex(commitmentHex?: string): string {
   return commitmentHex.toLowerCase();
 }
 
-/** Largest coins first until arbitrary outputs (native XPI, native tokens, and/or IS_BURN) and fee are covered. */
+/**
+ * The fee a candidate pays. It is the fee the node asks for that exact transaction at `rate`,
+ * unless the user reviewed a fee that still covers it: then the reviewed fee is paid, so a rate
+ * that eased between review and signing does not send the user back to review.
+ */
+function candidateFee(required: bigint, reviewedFee?: bigint): bigint {
+  return reviewedFee !== undefined &&
+    reviewedFee >= required &&
+    reviewedFee <= required * REVIEWED_FEE_MAX_MULTIPLE
+    ? reviewedFee
+    : required;
+}
+
+function insufficientFunds(amount: bigint, fee: bigint, available: bigint): Error {
+  return recordWalletFailure(new LotusInsufficientFundsError(amount, fee, available), {
+    diagnosis: "insufficient-funds",
+  });
+}
+
+/**
+ * Largest coins first until arbitrary outputs (native XPI, native tokens, and/or IS_BURN) and
+ * fee are covered. `rate` is the node's published fee rate in atoms per 1,000 cost units; each
+ * candidate is priced at the fee the node asks for it, token burn included.
+ */
 export function planLotusOutputs(
   coins: readonly LotusCoin[],
-  outputs: readonly LotusOutputSpec[]
+  outputs: readonly LotusOutputSpec[],
+  rate: bigint,
+  reviewedFee?: bigint
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
   let nativeTarget = 0n;
@@ -424,14 +454,22 @@ export function planLotusOutputs(
     .filter((coin) => coin.state === "unspent" && !coin.tokenId)
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
   const nativeInputs: LotusCoin[] = [];
+  const outputsWithChange = [...plannedOutputs, DUMMY_CHANGE_OUTPUT];
   let total = 0n;
+  // Reported when the coins do not cover the payment: the fee of its smallest form.
+  let feeWithout = keyhashTransactionFee(
+    [...tokenInputs, ...(candidates.length > 0 ? candidates.slice(0, 1) : [{}])],
+    plannedOutputs,
+    rate
+  );
   for (const coin of candidates) {
     nativeInputs.push(coin);
     total += coin.value;
     const allInputs = [...tokenInputs, ...nativeInputs];
-    const feeWithChange =
-      BigInt(keyhashTransactionSize(allInputs.length, [...plannedOutputs, DUMMY_CHANGE_OUTPUT])) *
-      LOTUS_FEE_PER_BYTE;
+    const feeWithChange = candidateFee(
+      keyhashTransactionFee(allInputs, outputsWithChange, rate),
+      reviewedFee
+    );
     if (total >= nativeTarget + feeWithChange + LOTUS_DUST_ATOMS) {
       return {
         inputs: allInputs,
@@ -440,8 +478,7 @@ export function planLotusOutputs(
         ...(hasTokenChanges ? { tokenChanges } : {}),
       };
     }
-    const feeWithout =
-      BigInt(keyhashTransactionSize(allInputs.length, plannedOutputs)) * LOTUS_FEE_PER_BYTE;
+    feeWithout = keyhashTransactionFee(allInputs, plannedOutputs, rate);
     if (total >= nativeTarget + feeWithout) {
       return {
         inputs: allInputs,
@@ -450,32 +487,47 @@ export function planLotusOutputs(
       };
     }
   }
-  throw recordWalletFailure(new Error("Insufficient funds for this amount and its network fee"), {
-    diagnosis: "insufficient-funds",
-  });
+  throw insufficientFunds(nativeTarget, feeWithout, total);
 }
 
-/** Largest coins first until value and fee are covered. Only `unspent` native XPI coins are considered. */
-export function planLotusSend(coins: readonly LotusCoin[], value: bigint): LotusSendPlan {
+/**
+ * Largest coins first until value and fee are covered. Only `unspent` native XPI coins are
+ * considered. `rate` is the node's published fee rate in atoms per 1,000 cost units.
+ */
+export function planLotusSend(
+  coins: readonly LotusCoin[],
+  value: bigint,
+  rate: bigint,
+  reviewedFee?: bigint
+): LotusSendPlan {
   if (value < LOTUS_DUST_ATOMS)
     throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
+  return planLotusOutputs(coins, [{ kind: "spendable", value, root: ZERO_BURN_COMMITMENT }], rate, reviewedFee);
+}
+
+/**
+ * The most a wallet can send in one payment at `rate`, and the fee of that payment: the best
+ * of spending the largest coin, the two largest, and so on, each priced as a payment with no
+ * change. A coin worth less than the fee it adds is left out. `undefined` when no payment of
+ * at least the network minimum is affordable.
+ */
+export function planLotusMax(
+  coins: readonly LotusCoin[],
+  rate: bigint
+): { readonly value: bigint; readonly fee: bigint } | undefined {
   const candidates = coins
     .filter((coin) => coin.state === "unspent" && !coin.tokenId)
     .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  const inputs: LotusCoin[] = [];
+  const payment: LotusOutputSpec[] = [{ kind: "spendable", value: 0n, root: ZERO_BURN_COMMITMENT }];
   let total = 0n;
-  for (const coin of candidates) {
-    inputs.push(coin);
-    total += coin.value;
-    const feeWithChange = BigInt(keyhashPaymentSize(inputs.length, 2)) * LOTUS_FEE_PER_BYTE;
-    if (total >= value + feeWithChange + LOTUS_DUST_ATOMS)
-      return { inputs, fee: feeWithChange, change: total - value - feeWithChange };
-    const feeWithout = BigInt(keyhashPaymentSize(inputs.length, 1)) * LOTUS_FEE_PER_BYTE;
-    if (total >= value + feeWithout) return { inputs, fee: total - value };
+  let best: { value: bigint; fee: bigint } | undefined;
+  for (let count = 1; count <= candidates.length; count += 1) {
+    total += candidates[count - 1]!.value;
+    const fee = keyhashTransactionFee(candidates.slice(0, count), payment, rate);
+    const value = total - fee;
+    if (value >= LOTUS_DUST_ATOMS && (best === undefined || value > best.value)) best = { value, fee };
   }
-  throw recordWalletFailure(new Error("Insufficient funds for this amount and its network fee"), {
-    diagnosis: "insufficient-funds",
-  });
+  return best;
 }
 
 interface LotusWalletAccess {
@@ -501,6 +553,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private paymentCodeScanKey: string | undefined;
   private unresolved: NativeTransactionSubmissionError | undefined;
+  private feeRateReading?: { readonly rate: LotusFeeRate; readonly readAt: number };
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
   private readonly inFlight = new Set<string>();
   private discovered = false;
@@ -963,17 +1016,50 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return (await this.planSend(params)).fee;
   }
 
+  /**
+   * The fee rate the node asks now, in atoms per 1,000 cost units. Every plan and every send
+   * reads it from the node; a reading is reused only for {@link LOTUS_FEE_RATE_MAX_AGE_MS}, so
+   * the steps of one action agree. Throws {@link LotusFeeRateUnavailableError} when the node
+   * publishes none: the wallet never guesses a fee.
+   */
+  async currentFeeRate(): Promise<LotusFeeRate> {
+    const reading = this.feeRateReading;
+    if (reading && Date.now() - reading.readAt < LOTUS_FEE_RATE_MAX_AGE_MS) return reading.rate;
+    const rate = await this.indexer.feeRate?.();
+    if (!rate || rate.atomsPerKcu <= 0n) {
+      this.feeRateReading = undefined;
+      throw new LotusFeeRateUnavailableError();
+    }
+    this.feeRateReading = { rate, readAt: Date.now() };
+    return rate;
+  }
+
+  private async sendRate(): Promise<bigint> {
+    return (await this.currentFeeRate()).atomsPerKcu;
+  }
+
   /** The plan a send of `value` would use now: its fee and the coins it spends. */
   async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
+    const rate = await this.sendRate();
     await this.sync();
     if (parsed.paymentCode) {
       return planLotusOutputs(
         this.coinList,
-        this.paymentCodeOutputSpecs(parsed.paymentCode, params.value)
+        this.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
+        rate
       );
     }
-    return planLotusSend(this.coinList, params.value);
+    return planLotusSend(this.coinList, params.value, rate);
+  }
+
+  /**
+   * The largest single payment this wallet can make to a Lotus address at the current fee rate,
+   * with the fee it pays, from the coins it last read. `undefined` when the balance does not
+   * cover a payment and its fee.
+   */
+  async planMaxSend(): Promise<{ readonly value: bigint; readonly fee: bigint } | undefined> {
+    return planLotusMax(this.coinList, await this.sendRate());
   }
 
   /** `confirmed`/`pending` from the node; `unknown` while it lacks the transaction. */
@@ -988,9 +1074,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
-   * One payment. `maxFee` allows a lower fee. `expectedFee` requires an exact
-   * match against the final locked plan before signing or recording this
-   * payment. Type-2 payment-code recipients route to {@link sendPaymentCode}.
+   * One payment, priced at the fee rate the node publishes now. `maxFee` allows a lower fee.
+   * `expectedFee` is the fee the user reviewed: the payment pays exactly that fee while it
+   * still covers what the node asks, and otherwise fails with {@link LotusFeeChangedError}
+   * before anything is signed or recorded. A payment the node refuses for its fee is removed
+   * and fails with the same error, carrying the new fee. Type-2 payment-code recipients route
+   * to {@link sendPaymentCode}.
    */
   async sendNative(params: {
     recipient: ChainAddress;
@@ -1016,10 +1105,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       });
     }
     const recipientRoot = parsed.root!;
+    const rate = await this.sendRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusSend(this.coinList, params.value);
+      const plan = planLotusSend(this.coinList, params.value, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1060,7 +1150,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.broadcast === false) {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
-    return this.broadcastSigned(signed, params.onSigned);
+    return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
+      planLotusSend(this.coinList, params.value, refusedRate).fee
+    );
   }
 
   /** Send atomically to a Lotus payment code: indexed notification burn + one-time keyhash output. */
@@ -1082,10 +1174,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     } finally {
       ephemeral.fill(0);
     }
+    const rate = await this.sendRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, paymentOutputs);
+      const plan = planLotusOutputs(this.coinList, paymentOutputs, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1127,7 +1220,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.broadcast === false) {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
-    return this.broadcastSigned(signed, params.onSigned);
+    return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
+      planLotusOutputs(this.coinList, paymentOutputs, refusedRate).fee
+    );
   }
 
   /** Plan a native LRC-20 token payment (token outputs + XPI fee). */
@@ -1142,10 +1237,13 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (!parsed.root) {
       throw new Error("Native token payments require a direct Lotus address");
     }
+    const rate = await this.sendRate();
     await this.sync();
-    return planLotusOutputs(this.coinList, [
-      { kind: "spendable", value: params.value, root: parsed.root, tokenId },
-    ]);
+    return planLotusOutputs(
+      this.coinList,
+      [{ kind: "spendable", value: params.value, root: parsed.root, tokenId }],
+      rate
+    );
   }
 
   /**
@@ -1174,10 +1272,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       root: parsed.root,
       tokenId,
     };
+    const rate = await this.sendRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, [tokenOutput]);
+      const plan = planLotusOutputs(this.coinList, [tokenOutput], rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1235,7 +1334,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.broadcast === false) {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
-    return this.broadcastSigned(signed, params.onSigned);
+    return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
+      planLotusOutputs(this.coinList, [tokenOutput], refusedRate).fee
+    );
   }
 
   /** Plan a native Lotus `IS_BURN` output (XPI or LRC-20 token, with optional 32-byte commitment). */
@@ -1260,8 +1361,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       branches: [branch],
       ...(tokenId ? { tokenId } : {}),
     };
+    const rate = await this.sendRate();
     await this.sync();
-    return planLotusOutputs(this.coinList, [burnOutput]);
+    return planLotusOutputs(this.coinList, [burnOutput], rate);
   }
 
   /**
@@ -1294,10 +1396,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       branches: [branch],
       ...(tokenId ? { tokenId } : {}),
     };
+    const rate = await this.sendRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, [burnOutput]);
+      const plan = planLotusOutputs(this.coinList, [burnOutput], rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1355,7 +1458,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.broadcast === false) {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
-    return this.broadcastSigned(signed, params.onSigned);
+    return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
+      planLotusOutputs(this.coinList, [burnOutput], refusedRate).fee
+    );
   }
 
   /** 32-byte lowercase hex chain ID for this wallet's Lotus network. */
@@ -1420,8 +1525,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (outputs.length === 0) {
       throw new RangeError("At least one output is required");
     }
+    const rate = await this.sendRate();
     await this.sync();
-    return planLotusOutputs(this.coinList, outputs);
+    return planLotusOutputs(this.coinList, outputs, rate);
   }
 
   /** Construct, sign, and optionally broadcast a transaction funding arbitrary Lotus outputs. */
@@ -1436,10 +1542,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.outputs.length === 0) {
       throw new RangeError("At least one output is required");
     }
+    const rate = await this.sendRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, params.outputs);
+      const plan = planLotusOutputs(this.coinList, params.outputs, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1503,7 +1610,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.broadcast === false) {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
-    return this.broadcastSigned(signed, params.onSigned);
+    return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
+      planLotusOutputs(this.coinList, params.outputs, refusedRate).fee
+    );
   }
 
   /** Broadcast (or return unbroadcast) an already-finalized P01 contract transaction. */
@@ -1551,9 +1660,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return transaction;
   }
 
+  /**
+   * Hand a recorded payment to the node. When the node refuses it for its fee, the payment is
+   * not in any mempool: its record and its claim on the coins are removed at once, and the same
+   * payment is priced again with `requote` at the rate the node refused it with. The caller gets
+   * a {@link LotusFeeChangedError} carrying that fee, to show and confirm before sending again.
+   */
   private async broadcastSigned(
     signed: { readonly txid: string; readonly raw: string },
-    onSigned?: (signed: ChainTransaction) => Promise<void>
+    onSigned: ((signed: ChainTransaction) => Promise<void>) | undefined,
+    requote: (rate: bigint) => bigint
   ): Promise<ChainTransaction> {
     const transaction: ChainTransaction = {
       txHash: signed.txid,
@@ -1569,6 +1685,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if (!(reason instanceof LotusBroadcastRefused)) {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
         throw this.unresolved;
+      }
+      if (reason.feeTooLow) {
+        const refusedRate = reason.feeTooLow.rate;
+        this.feeRateReading = undefined;
+        const fee = await this.exclusive(async () => {
+          this.dropPending(signed.txid, false);
+          return requote(refusedRate);
+        });
+        throw recordWalletFailure(new LotusFeeChangedError(fee, true), {
+          diagnosis: "admission-conflict",
+        });
       }
       let state: "confirmed" | "pending" | "unknown";
       try {
@@ -1833,7 +1960,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           await this.indexer.broadcast(send.raw);
         } catch (reason) {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
-          if ((await this.transactionState(send.txid)) === "unknown")
+          // A payment refused for its fee is in no mempool; any other refusal is checked first.
+          if (reason.feeTooLow || (await this.transactionState(send.txid)) === "unknown")
             await this.exclusive(async () => this.dropPending(send.txid, false));
         }
       } catch (reason) {

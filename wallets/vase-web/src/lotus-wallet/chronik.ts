@@ -20,6 +20,7 @@ import {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type LotusCoinReader,
+  type LotusFeeRate,
   type LotusIndexedCoin as BaseLotusIndexedCoin,
   type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
@@ -36,6 +37,7 @@ export {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type LotusCoinReader,
+  type LotusFeeRate,
 };
 
 export interface LotusIndexer extends LotusCoinReader {
@@ -50,6 +52,11 @@ export interface LotusIndexer extends LotusCoinReader {
   broadcast(rawHex: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
+  /**
+   * The fee rate the node asks of a transaction entering the next block, from `GET /status`.
+   * `undefined` when the node publishes none; the wallet cannot price a payment then.
+   */
+  feeRate?(): Promise<LotusFeeRate | undefined>;
   /** Snapshot-pinned Lotus Chronik API used for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -483,6 +490,11 @@ export function chronikLotusIndexer(params: {
         return rpcBlockHash(summary.blockId);
       }
       return (await chronik.block(height)).blockInfo.hash;
+    },
+    async feeRate() {
+      const rate = (await chronik.status()).feeRate;
+      if (!rate || rate.atomsPerKcu <= 0n) return undefined;
+      return { atomsPerKcu: rate.atomsPerKcu, height: safeHeight(rate.height) };
     },
     async tipHeight() {
       const status = await chronik.status();

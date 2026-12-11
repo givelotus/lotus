@@ -1,8 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
-import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
-import { LOTUS_DUST_ATOMS, LOTUS_FEE_PER_BYTE, LotusFeeChangedError } from '#frank-lotus-wallet/wallet.ts';
+import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
+import { LOTUS_DUST_ATOMS, LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
@@ -464,6 +464,11 @@ const externalRequest = ref(false);
 const paymentIntent = ref(null);
 const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
+/** What the payment needs, fee included, shown with the insufficient-balance notice. */
+const insufficientDetail = ref('');
+watch(insufficientBalanceHint, (shown) => {
+  if (!shown) insufficientDetail.value = '';
+});
 const busy = ref(false);
 const syncing = ref(false);
 const walletReady = ref(false);
@@ -766,6 +771,16 @@ async function show(next) {
   title.value?.focus();
 }
 
+/** What a payment that the balance cannot cover needs: the amount, the network fee, and the balance. */
+function shortfallMessage(failure) {
+  return `This payment needs ${formatXpi(failure.amount + failure.fee)}: ${formatXpi(failure.amount)} plus a network fee of ${formatXpi(failure.fee)}. You have ${formatXpi(failure.available)} to spend.`;
+}
+
+function failureMessage(failure) {
+  if (failure instanceof LotusInsufficientFundsError) return `Not enough balance. ${shortfallMessage(failure)}`;
+  return failure.message;
+}
+
 async function update(action) {
   if (chainBusy.value || props.externalBusy || !mounted) return;
   busy.value = true;
@@ -775,7 +790,7 @@ async function update(action) {
     await action();
   } catch (failure) {
     if (mounted) {
-      error.value = failure.message;
+      error.value = failureMessage(failure);
     }
   } finally {
     busy.value = false;
@@ -934,7 +949,10 @@ async function applyPaymentRequest(request) {
   } catch (failure) {
     if (!mounted) return;
     await show('send');
-    if (/insufficient/i.test(failure.message)) {
+    if (failure instanceof LotusInsufficientFundsError) {
+      insufficientBalanceHint.value = true;
+      insufficientDetail.value = shortfallMessage(failure);
+    } else if (/insufficient/i.test(failure.message)) {
       insufficientBalanceHint.value = true;
     } else {
       error.value = failure.message;
@@ -1116,26 +1134,24 @@ function home() {
   show('home');
 }
 
-function fillMaxAmount() {
+async function fillMaxAmount() {
   if (!wallet || chainBusy.value || !balanceFresh.value || balance.value === undefined || balance.value <= 0n) return;
   error.value = '';
   insufficientBalanceHint.value = false;
-  const candidates = wallet.coins()
-    .filter((coin) => coin.state === 'unspent')
-    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  let total = 0n;
-  let best = 0n;
-  for (let i = 0; i < candidates.length; i++) {
-    total += candidates[i].value;
-    const fee = BigInt(keyhashPaymentSize(i + 1, 1)) * LOTUS_FEE_PER_BYTE;
-    const net = total - fee;
-    if (net >= LOTUS_DUST_ATOMS && net > best) best = net;
+  let max;
+  try {
+    // Priced at the network's current fee: the most that can be sent once the fee is paid.
+    max = await wallet.planMaxSend();
+  } catch (failure) {
+    if (mounted) error.value = failureMessage(failure);
+    return;
   }
-  if (best <= 0n) {
+  if (!mounted) return;
+  if (!max) {
     error.value = 'Balance is too small to cover the network fee.';
     return;
   }
-  amount.value = formatAtomsInput(best);
+  amount.value = formatAtomsInput(max.value);
 }
 
 function requestFor({ recipient: address, amountAtoms }) {
@@ -1218,7 +1234,24 @@ async function send(event) {
     const sentNote = paymentNote.value.trim();
     const activeIntent = paymentIntent.value;
     const returnTo = activeIntent?.returnTo;
+    const balanceWasFresh = balanceFresh.value;
     let signedId;
+    // The network turned the payment down, so nothing left this wallet: take back the receipt
+    // shown while it was being sent and return to the review screen.
+    const backToReview = async (feeAtoms) => {
+      if (signedId) {
+        if (sentNote) {
+          savePaymentNote(props.checkpoint, signedId, '');
+          paymentNote.value = sentNote;
+        }
+        unresolved.value = '';
+        receipt.value = undefined;
+        balanceFresh.value = balanceWasFresh;
+        paymentIntent.value = activeIntent;
+      }
+      payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, feeAtoms);
+      await show('review');
+    };
     try {
       const result = await client.sendNative({
         ...requestFor(quoted),
@@ -1295,9 +1328,15 @@ async function send(event) {
         await show(paymentIntent.value ? 'intent' : 'send');
         throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
       }
-      if (!signedId && mounted && failure instanceof LotusFeeChangedError) {
-        payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, failure.actualFee);
-        throw new Error('The fee changed. Review the updated total before sending.');
+      if (mounted && failure instanceof LotusFeeChangedError) {
+        await backToReview(failure.actualFee);
+        throw new Error(failure.refused
+          ? 'The network fee went up, so this payment was not sent. Review the new total, then send again.'
+          : 'The fee changed. Review the updated total before sending.');
+      }
+      if (mounted && failure instanceof NativeTransactionRefusedError) {
+        await backToReview(quoted.feeAtoms);
+        throw new Error('The network refused this payment, so it was not sent and your balance is unchanged. Review it and try again.');
       }
       if (signedId && mounted) await readReceipt(signedId).catch(() => {});
       throw failure;
@@ -1842,7 +1881,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
-          Insufficient balance.
+          Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
         <div v-if="savedContacts.length && !recipient.trim()" class="saved-contacts" role="region" aria-label="Saved contacts">
