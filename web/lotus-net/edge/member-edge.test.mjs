@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-import worker from './member-edge.mjs'
+import worker, { matchHomepageLocale, serializeJsonForScript } from './member-edge.mjs'
 
 const VALID_SECRET = 'A'.repeat(43)
 const SITE_ORIGIN = 'https://lotus.net'
@@ -45,10 +45,18 @@ async function withMockFetch(handler, fn) {
   }
 }
 
-test('_routes.json only intercepts /api and /citizens routes', async () => {
+test('_routes.json only intercepts homepages, /api, and /citizens routes', async () => {
   const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url), 'utf8'))
+  const locales = ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']
   assert.equal(routes.version, 1)
-  assert.deepEqual(routes.include, ['/api', '/api/*', '/citizens', '/citizens/*'])
+  assert.deepEqual(routes.include, [
+    '/',
+    ...locales.flatMap(code => [`/${code}`, `/${code}/`]),
+    '/api',
+    '/api/*',
+    '/citizens',
+    '/citizens/*',
+  ])
   assert.deepEqual(routes.exclude, [])
 })
 
@@ -1179,5 +1187,298 @@ test('GET /api/network-pulse always returns 200 graceful { live: false } fallbac
     assert.equal(body.live, false)
     assert.equal(body.height, null)
     assert.equal(upstreamCalled, false)
+  })
+})
+
+function decodeHtmlAttr(value) {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
+function escapeHtmlText(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+class MockHTMLRewriter {
+  constructor() {
+    this.handlers = []
+  }
+
+  on(selector, handler) {
+    this.handlers.push({ selector, handler })
+    return this
+  }
+
+  transform(response) {
+    const handlers = this.handlers
+    const headers = new Headers(response.headers)
+    return new Response(
+      new ReadableStream({
+        async start(controller) {
+          let html = await response.text()
+          for (const { selector, handler } of handlers) {
+            if (selector === 'head') {
+              const appended = []
+              handler.element({
+                append(content) {
+                  appended.push(content)
+                },
+              })
+              if (appended.length) {
+                html = html.replace(/<\/head>/i, () => `${appended.join('')}</head>`)
+              }
+              continue
+            }
+
+            const attrMatch = selector.match(/^\[([a-z0-9-]+)\]$/i)
+            if (!attrMatch) continue
+            const targetAttr = attrMatch[1]
+            const tagRegex = new RegExp(
+              `(<([a-z0-9-]+)([^>]*\\b${targetAttr}(?:="[^"]*"|='[^']*')?[^>]*)>)([\\s\\S]*?)(<\\/\\2>)`,
+              'gi',
+            )
+            html = html.replace(tagRegex, (_full, _openTag, tagName, rawAttrs, inner, closeTag) => {
+              let attrs = rawAttrs
+              let nextInner = inner
+              handler.element({
+                getAttribute(name) {
+                  const m = attrs.match(new RegExp(`\\b${name}="([^"]*)"`, 'i'))
+                  return m ? decodeHtmlAttr(m[1]) : null
+                },
+                setAttribute(name, value) {
+                  const escaped = String(value).replace(/"/g, '&quot;')
+                  const attrRe = new RegExp(`\\b${name}="[^"]*"`, 'i')
+                  if (attrRe.test(attrs)) {
+                    attrs = attrs.replace(attrRe, `${name}="${escaped}"`)
+                  } else {
+                    attrs = `${attrs} ${name}="${escaped}"`
+                  }
+                },
+                setInnerContent(value, opts) {
+                  nextInner = opts?.html ? String(value) : escapeHtmlText(value)
+                },
+              })
+              return `<${tagName}${attrs}>${nextInner}${closeTag}`
+            })
+          }
+          controller.enqueue(new TextEncoder().encode(html))
+          controller.close()
+        },
+      }),
+      { status: response.status, statusText: response.statusText, headers },
+    )
+  }
+}
+
+async function withMockHTMLRewriter(RewriterClass, fn) {
+  const original = globalThis.HTMLRewriter
+  if (RewriterClass === undefined) {
+    delete globalThis.HTMLRewriter
+  } else {
+    globalThis.HTMLRewriter = RewriterClass
+  }
+  try {
+    return await fn()
+  } finally {
+    if (original === undefined) {
+      delete globalThis.HTMLRewriter
+    } else {
+      globalThis.HTMLRewriter = original
+    }
+  }
+}
+
+async function withMockEdgeCache(fn) {
+  const store = new Map()
+  const originalCaches = globalThis.caches
+  globalThis.caches = {
+    default: {
+      async match(req) {
+        const hit = store.get(req.url)
+        return hit ? hit.clone() : undefined
+      },
+      async put(req, res) {
+        store.set(req.url, res.clone())
+      },
+    },
+  }
+  try {
+    return await fn(store)
+  } finally {
+    if (originalCaches === undefined) {
+      delete globalThis.caches
+    } else {
+      globalThis.caches = originalCaches
+    }
+  }
+}
+
+function homepageHtml({ locale = 'en', liveLabel = 'Live testnet', fallbackLabel = 'Verified protocol', heightTemplate = '#{height}' } = {}) {
+  return `<!DOCTYPE html><html lang="${locale}"><head><title>Lotus</title></head><body><section class="network-pulse"><div class="pulse-status" data-pulse-status aria-live="polite"><span class="pulse-dot"></span><span class="pulse-status-text" data-pulse-status-text data-live-label="${liveLabel}">${fallbackLabel}</span></div><dl class="pulse-metrics"><dd class="lotus-tabular" data-pulse-height data-height-template="${heightTemplate}">PoW chain</dd><dd class="lotus-tabular" data-pulse-finality>&lt;1s</dd></dl></section></body></html>`
+}
+
+test('matchHomepageLocale and serializeJsonForScript enforce locale allowlist and XSS-safe script escaping', () => {
+  assert.equal(matchHomepageLocale('/'), 'en')
+  for (const code of ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']) {
+    assert.equal(matchHomepageLocale(`/${code}`), code)
+    assert.equal(matchHomepageLocale(`/${code}/`), code)
+  }
+  assert.equal(matchHomepageLocale('/xx/'), null)
+  assert.equal(matchHomepageLocale('/tour/'), null)
+  assert.equal(matchHomepageLocale('/es/tour/'), null)
+  assert.equal(matchHomepageLocale('/api/network-pulse'), null)
+
+  const escaped = serializeJsonForScript({ evil: '</script><img src=x>&\u2028\u2029' })
+  assert.equal(escaped.includes('</script>'), false)
+  assert.equal(escaped.includes('<'), false)
+  assert.equal(escaped.includes('>'), false)
+  assert.equal(escaped.includes('&'), false)
+  assert.ok(escaped.includes('\\u003c/script\\u003e'))
+  assert.deepEqual(JSON.parse(escaped), { evil: '</script><img src=x>&\u2028\u2029' })
+})
+
+test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares edge cache with /api/network-pulse', async () => {
+  let upstreamCalls = 0
+  let waitUntilCalls = 0
+  const pendingWaitUntils = []
+
+  await withMockHTMLRewriter(MockHTMLRewriter, async () => {
+    await withMockEdgeCache(async () => {
+      await withMockFetch(async () => {
+        upstreamCalls += 1
+        return Response.json({
+          api_version: '1',
+          ready: true,
+          indexed_anchor: { block_id: 'b'.repeat(64), height: '1189' },
+        })
+      }, async () => {
+        const assetsEnv = {
+          ASSETS: {
+            async fetch(request) {
+              const { pathname } = new URL(request.url)
+              const html = pathname.startsWith('/de')
+                ? homepageHtml({ locale: 'de', liveLabel: 'Testnet live', fallbackLabel: 'Verifiziertes Protokoll' })
+                : pathname.startsWith('/ja')
+                  ? homepageHtml({ locale: 'ja', liveLabel: 'ライブテストネット', fallbackLabel: '検証済みプロトコル' })
+                  : homepageHtml()
+              return new Response(html, {
+                status: 200,
+                headers: {
+                  'content-type': 'text/html; charset=utf-8',
+                  'cache-control': 'public, max-age=0, must-revalidate',
+                  etag: '"static-v1"',
+                  'content-length': String(Buffer.byteLength(html)),
+                },
+              })
+            },
+          },
+        }
+        const ctx = {
+          waitUntil(promise) {
+            waitUntilCalls += 1
+            pendingWaitUntils.push(promise)
+          },
+        }
+
+        const enRes = await worker.fetch(new Request(`${SITE_ORIGIN}/`), assetsEnv, ctx)
+        await Promise.all(pendingWaitUntils)
+        assert.equal(enRes.status, 200)
+        assert.equal(enRes.headers.get('etag'), null)
+        assert.equal(enRes.headers.get('content-length'), null)
+        assert.equal(enRes.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
+        const enHtml = await enRes.text()
+        assert.match(enHtml, /<script>window\.__LOTUS_PULSE__=\{"live":true,"height":1189,"finalityLabel":"\\u003c1s","headerBytes":134,"updatedAt":"[^"]+"\};<\/script><\/head>/)
+        assert.match(enHtml, /class="pulse-status is-live"/)
+        assert.match(enHtml, /data-pulse-status-text[^>]*>Live testnet<\/span>/)
+        assert.match(enHtml, /data-pulse-height[^>]*>#1,189<\/dd>/)
+        assert.match(enHtml, /data-pulse-finality[^>]*>&lt;1s<\/dd>/)
+        assert.equal(upstreamCalls, 1)
+        assert.equal(waitUntilCalls, 1)
+
+        // Localized German homepage hits edge cache (0 extra upstream calls) and formats #1.189
+        const deRes = await worker.fetch(new Request(`${SITE_ORIGIN}/de/`), assetsEnv, ctx)
+        const deHtml = await deRes.text()
+        assert.equal(upstreamCalls, 1)
+        assert.match(deHtml, /class="pulse-status is-live"/)
+        assert.match(deHtml, /data-pulse-status-text[^>]*>Testnet live<\/span>/)
+        assert.match(deHtml, /data-pulse-height[^>]*>#1\.189<\/dd>/)
+
+        // Localized Japanese homepage also hits edge cache
+        const jaRes = await worker.fetch(new Request(`${SITE_ORIGIN}/ja/`), assetsEnv, ctx)
+        const jaHtml = await jaRes.text()
+        assert.equal(upstreamCalls, 1)
+        assert.match(jaHtml, /data-pulse-status-text[^>]*>ライブテストネット<\/span>/)
+        assert.match(jaHtml, /data-pulse-height[^>]*>#1,189<\/dd>/)
+
+        // /api/network-pulse also reuses the same edge cache
+        const apiRes = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), assetsEnv, ctx)
+        const apiBody = await apiRes.json()
+        assert.equal(upstreamCalls, 1)
+        assert.equal(apiBody.live, true)
+        assert.equal(apiBody.height, 1189)
+      })
+    })
+  })
+})
+
+test('homepage edge SSR fails open on upstream error, non-GET, non-homepage, or missing HTMLRewriter', async () => {
+  const staticHtml = homepageHtml()
+  const assetsEnv = {
+    ASSETS: {
+      async fetch() {
+        return new Response(staticHtml, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'public, max-age=300',
+            etag: '"static-etag"',
+          },
+        })
+      },
+    },
+  }
+
+  // Upstream timeout/error fails open with untouched static asset
+  await withMockHTMLRewriter(MockHTMLRewriter, async () => {
+    await withMockFetch(async () => {
+      throw new DOMException('Timed out', 'TimeoutError')
+    }, async () => {
+      const res = await worker.fetch(new Request(`${SITE_ORIGIN}/`), assetsEnv)
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('etag'), '"static-etag"')
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=300')
+      const body = await res.text()
+      assert.equal(body, staticHtml)
+      assert.equal(body.includes('window.__LOTUS_PULSE__'), false)
+    })
+  })
+
+  // Non-GET, non-homepage, and missing HTMLRewriter do not call upstream
+  let upstreamCalled = false
+  await withMockFetch(async () => {
+    upstreamCalled = true
+    return Response.json({ ready: true, indexed_anchor: { height: '500' } })
+  }, async () => {
+    await withMockHTMLRewriter(MockHTMLRewriter, async () => {
+      const headRes = await worker.fetch(new Request(`${SITE_ORIGIN}/`, { method: 'HEAD' }), assetsEnv)
+      assert.equal(headRes.status, 200)
+      const tourRes = await worker.fetch(new Request(`${SITE_ORIGIN}/tour/`), assetsEnv)
+      assert.equal(tourRes.status, 200)
+      assert.equal(upstreamCalled, false)
+    })
+
+    await withMockHTMLRewriter(undefined, async () => {
+      const res = await worker.fetch(new Request(`${SITE_ORIGIN}/`), assetsEnv)
+      assert.equal(res.status, 200)
+      assert.equal(await res.text(), staticHtml)
+      assert.equal(upstreamCalled, false)
+    })
   })
 })

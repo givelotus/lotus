@@ -9,17 +9,55 @@ interface NetworkPulsePayload {
   updatedAt: string | null
 }
 
-const { t, locale } = useI18n({ useScope: 'global' })
-const config = useRuntimeConfig().public
-const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
+declare global {
+  interface Window {
+    __LOTUS_PULSE__?: Partial<NetworkPulsePayload>
+  }
+}
 
-const pulse = ref<NetworkPulsePayload>({
+const POLL_INTERVAL_MS = 30_000
+const VISIBILITY_STALE_MS = 15_000
+const FETCH_TIMEOUT_MS = 3_000
+
+const DEFAULT_PULSE: NetworkPulsePayload = {
   live: false,
   height: null,
   finalityLabel: '<1s',
   headerBytes: 134,
   updatedAt: null,
-})
+}
+
+function normalizePulsePayload(data: unknown): NetworkPulsePayload | null {
+  if (!data || typeof data !== 'object') return null
+  const raw = data as Record<string, unknown>
+  return {
+    live: raw.live === true,
+    height: typeof raw.height === 'number' && Number.isSafeInteger(raw.height) && raw.height >= 0
+      ? raw.height
+      : null,
+    finalityLabel: typeof raw.finalityLabel === 'string' && raw.finalityLabel.trim()
+      ? raw.finalityLabel.trim()
+      : '<1s',
+    headerBytes: typeof raw.headerBytes === 'number' && Number.isSafeInteger(raw.headerBytes) && raw.headerBytes > 0
+      ? raw.headerBytes
+      : 134,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
+  }
+}
+
+function readSeededPulse(): NetworkPulsePayload | null {
+  if (typeof window === 'undefined') return null
+  return normalizePulsePayload(window.__LOTUS_PULSE__)
+}
+
+const { t, locale } = useI18n({ useScope: 'global' })
+const config = useRuntimeConfig().public
+const explorerUrl = computed(() => config.publicExplorer || 'https://explorer.lotus.net/')
+
+const seededPulse = readSeededPulse()
+const pulse = ref<NetworkPulsePayload>(seededPulse ?? { ...DEFAULT_PULSE })
+
+const heightTemplate = computed(() => t('pulse.heightValue', { height: '{height}' }))
 
 const formattedHeight = computed(() => {
   if (!pulse.value.live || pulse.value.height === null) return ''
@@ -32,12 +70,18 @@ const formattedHeight = computed(() => {
 
 let activeController: AbortController | null = null
 let activeTimer: ReturnType<typeof setTimeout> | null = null
+let pollInterval: ReturnType<typeof setInterval> | null = null
+let inFlight = false
+let lastUpdatedAt = seededPulse?.live && seededPulse.height !== null ? Date.now() : 0
 
-onMounted(async () => {
+async function fetchPulse() {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return
+  if (inFlight) return
+
+  inFlight = true
   const controller = new AbortController()
   activeController = controller
-  activeTimer = setTimeout(() => controller.abort(), 3000)
+  activeTimer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
 
   try {
     const res = await fetch('/api/network-pulse', {
@@ -49,25 +93,15 @@ onMounted(async () => {
     const contentType = res.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
     if (contentType !== 'application/json') return
 
-    const data = await res.json()
-    if (!data || typeof data !== 'object') return
+    const normalized = normalizePulsePayload(await res.json())
+    if (!normalized) return
 
-    pulse.value = {
-      live: data.live === true,
-      height: typeof data.height === 'number' && Number.isSafeInteger(data.height) && data.height >= 0
-        ? data.height
-        : null,
-      finalityLabel: typeof data.finalityLabel === 'string' && data.finalityLabel.trim()
-        ? data.finalityLabel.trim()
-        : '<1s',
-      headerBytes: typeof data.headerBytes === 'number' && Number.isSafeInteger(data.headerBytes) && data.headerBytes > 0
-        ? data.headerBytes
-        : 134,
-      updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
-    }
+    pulse.value = normalized
+    lastUpdatedAt = Date.now()
   } catch {
     // Preserve verified protocol fallback silently on offline/static previews.
   } finally {
+    inFlight = false
     if (activeTimer !== null) {
       clearTimeout(activeTimer)
       activeTimer = null
@@ -76,23 +110,70 @@ onMounted(async () => {
       activeController = null
     }
   }
+}
+
+function handleVisibilityChange() {
+  if (typeof document === 'undefined') return
+  if (document.visibilityState === 'visible' && Date.now() - lastUpdatedAt > VISIBILITY_STALE_MS) {
+    void fetchPulse()
+  }
+}
+
+onMounted(() => {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return
+
+  const lateSeed = readSeededPulse()
+  if (lateSeed && lateSeed.live && lateSeed.height !== null && !pulse.value.live) {
+    pulse.value = lateSeed
+    lastUpdatedAt = Date.now()
+  }
+
+  if (!pulse.value.live || pulse.value.height === null) {
+    void fetchPulse()
+  }
+
+  pollInterval = setInterval(() => {
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+    void fetchPulse()
+  }, POLL_INTERVAL_MS)
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
 })
 
 onBeforeUnmount(() => {
+  if (pollInterval !== null) {
+    clearInterval(pollInterval)
+    pollInterval = null
+  }
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
   if (activeTimer !== null) {
     clearTimeout(activeTimer)
     activeTimer = null
   }
   activeController?.abort()
   activeController = null
+  inFlight = false
 })
 </script>
 
 <template>
   <section class="network-pulse" :aria-label="t('pulse.ariaLabel')">
-    <div class="pulse-status" :class="{ 'is-live': pulse.live }" aria-live="polite">
+    <div
+      class="pulse-status"
+      :class="{ 'is-live': pulse.live }"
+      data-pulse-status
+      aria-live="polite"
+    >
       <span class="pulse-dot" aria-hidden="true" />
-      <span class="pulse-status-text">
+      <span
+        class="pulse-status-text"
+        data-pulse-status-text
+        :data-live-label="t('pulse.liveLabel')"
+      >
         {{ pulse.live ? t('pulse.liveLabel') : t('pulse.fallbackLabel') }}
       </span>
     </div>
@@ -100,13 +181,17 @@ onBeforeUnmount(() => {
     <dl class="pulse-metrics">
       <div class="pulse-metric pulse-metric--height">
         <dt>{{ t('pulse.heightLabel') }}</dt>
-        <dd class="lotus-tabular">
+        <dd
+          class="lotus-tabular"
+          data-pulse-height
+          :data-height-template="heightTemplate"
+        >
           {{ formattedHeight ? t('pulse.heightValue', { height: formattedHeight }) : t('pulse.heightFallback') }}
         </dd>
       </div>
       <div class="pulse-metric">
         <dt>{{ t('pulse.finalityLabel') }}</dt>
-        <dd class="lotus-tabular">{{ pulse.finalityLabel || t('pulse.finalityValue') }}</dd>
+        <dd class="lotus-tabular" data-pulse-finality>{{ pulse.finalityLabel || t('pulse.finalityValue') }}</dd>
       </div>
       <div class="pulse-metric">
         <dt>{{ t('pulse.headerLabel') }}</dt>

@@ -1,8 +1,26 @@
 const DEFAULT_SITE_ORIGIN = 'https://lotus.net'
 const DEFAULT_EXPLORER_ORIGIN = 'https://explorer.lotus.net'
 const NETWORK_PULSE_TIMEOUT_MS = 2500
+const NETWORK_PULSE_SSR_TIMEOUT_MS = 1200
+const NETWORK_PULSE_CACHE_SECONDS = 20
 const NETWORK_PULSE_HEADER_BYTES = 134
 const NETWORK_PULSE_FINALITY_LABEL = '<1s'
+const SUPPORTED_HOMEPAGE_LOCALES = new Set([
+  'en',
+  'es',
+  'vi',
+  'th',
+  'tl',
+  'zh',
+  'ja',
+  'ko',
+  'id',
+  'pt',
+  'ru',
+  'fr',
+  'de',
+  'hi',
+])
 const SESSION_COOKIE_NAME = '__Host-lotus.citizens_session'
 const PASSKEY_COOKIE_NAME = '__Host-lotus.passkey_ceremony'
 const VASE_POLL_COOKIE_NAME = '__Host-lotus.vase_poll'
@@ -201,45 +219,84 @@ function extractExplorerHeight(payload) {
   return null
 }
 
-function networkPulseResponse(live, height) {
+function buildNetworkPulsePayload(live, height) {
+  return {
+    live: Boolean(live),
+    height: parseNonNegativeSafeInt(height),
+    finalityLabel: NETWORK_PULSE_FINALITY_LABEL,
+    headerBytes: NETWORK_PULSE_HEADER_BYTES,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+function networkPulseResponse(payload) {
   const headers = new Headers({
     'cache-control': 'public, max-age=15, s-maxage=30',
     'referrer-policy': 'no-referrer',
     'x-content-type-options': 'nosniff',
   })
-  return Response.json(
-    {
-      live: Boolean(live),
-      height: parseNonNegativeSafeInt(height),
-      finalityLabel: NETWORK_PULSE_FINALITY_LABEL,
-      headerBytes: NETWORK_PULSE_HEADER_BYTES,
-      updatedAt: new Date().toISOString(),
-    },
-    { status: 200, headers },
-  )
+  return Response.json(payload, { status: 200, headers })
 }
 
-async function handleNetworkPulse(request, env, url) {
-  if (request.method !== 'GET') {
-    const headers = apiHeaders()
-    headers.set('allow', 'GET')
-    return Response.json({ error: 'Method not allowed.' }, { status: 405, headers })
-  }
+export function matchHomepageLocale(pathname) {
+  if (pathname === '/') return 'en'
+  const match = pathname.match(/^\/([a-z]{2})\/?$/i)
+  if (!match) return null
+  const code = match[1].toLowerCase()
+  return SUPPORTED_HOMEPAGE_LOCALES.has(code) ? code : null
+}
 
-  if (url.search) {
-    return jsonError(404, 'Route unavailable.')
-  }
+export function serializeJsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
 
+function formatPulseHeight(height, locale) {
+  try {
+    return new Intl.NumberFormat(locale || 'en').format(height)
+  } catch {
+    return String(height)
+  }
+}
+
+async function fetchNetworkPulsePayload(env, ctx, { timeoutMs = NETWORK_PULSE_TIMEOUT_MS } = {}) {
   const rawExplorerOrigin = typeof env.LOTUS_EXPLORER_ORIGIN === 'string'
     ? env.LOTUS_EXPLORER_ORIGIN.replace(/\/+$/, '')
     : DEFAULT_EXPLORER_ORIGIN
   const explorerOrigin = parseExactHttpsOrigin(rawExplorerOrigin)
   if (!explorerOrigin) {
-    return networkPulseResponse(false, null)
+    return buildNetworkPulsePayload(false, null)
   }
 
+  const cache = typeof caches !== 'undefined' ? caches?.default : null
+  const cacheKey = cache
+    ? new Request(
+      `https://lotus.net/__internal/network-pulse?origin=${encodeURIComponent(explorerOrigin)}`,
+      { method: 'GET' },
+    )
+    : null
+
+  if (cache && cacheKey) {
+    try {
+      const cached = await cache.match(cacheKey)
+      if (cached) {
+        const data = await cached.json()
+        if (data && typeof data === 'object' && typeof data.live === 'boolean') {
+          return data
+        }
+      }
+    } catch {
+      // Ignore cache read failures and fall through to upstream fetch.
+    }
+  }
+
+  let payload = buildNetworkPulsePayload(false, null)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), NETWORK_PULSE_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const upstreamHeaders = new Headers({ accept: 'application/json' })
     let upstream = await fetch(new URL('/v1/explorer/status', explorerOrigin), {
@@ -256,25 +313,136 @@ async function handleNetworkPulse(request, env, url) {
         signal: controller.signal,
       })
     }
-    if (!upstream.ok) {
-      return networkPulseResponse(false, null)
-    }
-
-    const type = mediaType(upstream.headers.get('content-type'))
-    if (type === 'application/json' || type === 'text/json') {
-      const data = await upstream.json()
-      if (data && typeof data === 'object' && data.ready === false) {
-        return networkPulseResponse(false, null)
+    if (upstream.ok) {
+      const type = mediaType(upstream.headers.get('content-type'))
+      if (type === 'application/json' || type === 'text/json') {
+        const data = await upstream.json()
+        if (!data || typeof data !== 'object' || data.ready !== false) {
+          payload = buildNetworkPulsePayload(true, extractExplorerHeight(data))
+        }
+      } else {
+        const text = await upstream.text()
+        payload = buildNetworkPulsePayload(true, extractExplorerHeight(text))
       }
-      return networkPulseResponse(true, extractExplorerHeight(data))
     }
-
-    const text = await upstream.text()
-    return networkPulseResponse(true, extractExplorerHeight(text))
   } catch {
-    return networkPulseResponse(false, null)
+    payload = buildNetworkPulsePayload(false, null)
   } finally {
     clearTimeout(timer)
+  }
+
+  if (cache && cacheKey) {
+    const cacheResponse = Response.json(payload, {
+      status: 200,
+      headers: {
+        'cache-control': `public, max-age=${NETWORK_PULSE_CACHE_SECONDS}`,
+      },
+    })
+    const putPromise = cache.put(cacheKey, cacheResponse).catch(() => {})
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(putPromise)
+    } else {
+      await putPromise
+    }
+  }
+
+  return payload
+}
+
+async function handleNetworkPulse(request, env, url, ctx) {
+  if (request.method !== 'GET') {
+    const headers = apiHeaders()
+    headers.set('allow', 'GET')
+    return Response.json({ error: 'Method not allowed.' }, { status: 405, headers })
+  }
+
+  if (url.search) {
+    return jsonError(404, 'Route unavailable.')
+  }
+
+  const payload = await fetchNetworkPulsePayload(env, ctx, {
+    timeoutMs: NETWORK_PULSE_TIMEOUT_MS,
+  })
+  return networkPulseResponse(payload)
+}
+
+async function handleHomepagePulseSsr(request, env, ctx, locale) {
+  const asset = await env.ASSETS.fetch(request)
+  if (
+    asset.status !== 200
+    || mediaType(asset.headers.get('content-type')) !== 'text/html'
+    || typeof HTMLRewriter !== 'function'
+  ) {
+    return asset
+  }
+
+  try {
+    const pulse = await fetchNetworkPulsePayload(env, ctx, {
+      timeoutMs: NETWORK_PULSE_SSR_TIMEOUT_MS,
+    })
+    if (
+      pulse.live !== true
+      || typeof pulse.height !== 'number'
+      || !Number.isSafeInteger(pulse.height)
+      || pulse.height < 0
+    ) {
+      return asset
+    }
+
+    const formattedHeight = formatPulseHeight(pulse.height, locale)
+    const serializedPulse = serializeJsonForScript(pulse)
+    const rewriter = new HTMLRewriter()
+      .on('head', {
+        element(el) {
+          el.append(`<script>window.__LOTUS_PULSE__=${serializedPulse};</script>`, { html: true })
+        },
+      })
+      .on('[data-pulse-status]', {
+        element(el) {
+          const current = el.getAttribute('class') ?? ''
+          const classes = current.split(/\s+/).filter(Boolean)
+          if (!classes.includes('is-live')) {
+            classes.push('is-live')
+            el.setAttribute('class', classes.join(' '))
+          }
+        },
+      })
+      .on('[data-pulse-status-text]', {
+        element(el) {
+          const liveLabel = el.getAttribute('data-live-label')
+          if (liveLabel) {
+            el.setInnerContent(liveLabel)
+          }
+        },
+      })
+      .on('[data-pulse-height]', {
+        element(el) {
+          const template = el.getAttribute('data-height-template') || '#{height}'
+          el.setInnerContent(template.replace('{height}', () => formattedHeight))
+        },
+      })
+      .on('[data-pulse-finality]', {
+        element(el) {
+          if (typeof pulse.finalityLabel === 'string' && pulse.finalityLabel.trim()) {
+            el.setInnerContent(pulse.finalityLabel.trim())
+          }
+        },
+      })
+
+    const headers = new Headers(asset.headers)
+    headers.set('cache-control', 'public, max-age=15, s-maxage=30')
+    headers.delete('content-length')
+    headers.delete('etag')
+
+    return rewriter.transform(
+      new Response(asset.body, {
+        status: asset.status,
+        statusText: asset.statusText,
+        headers,
+      }),
+    )
+  } catch {
+    return asset
   }
 }
 
@@ -800,7 +968,7 @@ async function handleCitizensPage(request, env, url) {
 }
 
 export default {
-  async fetch(request, env = {}) {
+  async fetch(request, env = {}, ctx = null) {
     const url = new URL(request.url)
 
     if (url.pathname === '/citizens' || url.pathname.startsWith('/citizens/')) {
@@ -808,6 +976,10 @@ export default {
     }
 
     if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
+      const homepageLocale = matchHomepageLocale(url.pathname)
+      if (homepageLocale && request.method === 'GET') {
+        return handleHomepagePulseSsr(request, env, ctx, homepageLocale)
+      }
       return env.ASSETS.fetch(request)
     }
 
@@ -817,7 +989,7 @@ export default {
     }
 
     if (url.pathname === '/api/network-pulse') {
-      return handleNetworkPulse(request, env, url)
+      return handleNetworkPulse(request, env, url, ctx)
     }
 
     const matched = matchAllowedRoute(url, request.method, env)
