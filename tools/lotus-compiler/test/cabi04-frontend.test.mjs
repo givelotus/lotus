@@ -50,7 +50,12 @@ test('owner continuation preserves paths and other policy branches',signedVmTest
  // Additional unexecuted data branch must remain untouched; only path [[0]] executes.
  const base={script:m.scriptHex,proof:m.proof,args:['00'.repeat(64)],coin:coin([a.policy.root,other]),outputs:[coin([a.policy.root,other])]};
  check('owner preserve data branch',s,a,signed(base,3),'accepted');
- for(const [name,mutate] of Object.entries({policy:c=>c.outputs[0].branches[1]=asset,paths:c=>c.outputs[0].paths=[[0,1]],asset:c=>c.outputs[0].token_id=other,value:c=>c.outputs[0].value++,missing:c=>c.outputs=[],duplicate:c=>c.outputs.push(structuredClone(c.outputs[0]))})){const c=structuredClone(base);mutate(c);check(`owner ${name}`,s,a,signed(c,3),'rejected');}
+ for(const [name,mutate] of Object.entries({policy:c=>c.outputs[0].branches[1]=asset,paths:c=>c.outputs[0].paths=[[0,1]],asset:c=>c.outputs[0].token_id=other,value:c=>c.outputs[0].value++,missing:c=>c.outputs=[],duplicate:c=>c.outputs.push(structuredClone(c.outputs[0]))})){
+  const c=structuredClone(base);mutate(c);
+  // C06: a transaction with no outputs has no signing message, so there is nothing to sign.
+  if(name==='missing'){const request=run({...c,prepare:true});assert.equal(request.status,'rejected',JSON.stringify(request));assert.equal(request.error,'transaction header');check(`owner ${name}`,s,a,c,'rejected');continue;}
+  check(`owner ${name}`,s,a,signed(c,3),'rejected');
+ }
  check('owner wrong signer',s,a,signed(base,4),'rejected');
 });
 test('new primitives enforce argument types and receiver types',()=>{
