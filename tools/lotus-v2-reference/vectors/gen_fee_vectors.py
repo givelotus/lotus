@@ -2,7 +2,12 @@
 
 These vectors are NOT consensus. They give the fee a node asks before it
 accepts or relays a transaction, and the fee a wallet should therefore pay
-(P05 "Relay and wallet fee policy"). No block is invalid for what its
+(P05 "Relay and wallet fee policy"):
+
+    fee = 2 * DUST_LIMIT * token_outputs + ceil(C_tx * rate / 1000)
+
+with `rate` the one integer a node publishes per chain tip
+(`monetary.indexed_fee_rate`, atoms per 1,000 cost units). No block is invalid for what its
 transactions paid: consensus burns half of a block's fees and enforces the
 token burn, and nothing else about fees (owner decision 2026-12-06).
 
@@ -17,7 +22,7 @@ file to be unchanged.
 Every transaction is built with the reference's own encoder, signed with
 BIP340 (fixed keys, zero auxiliary randomness), and every script invocation
 is run in the reference VM; a vector is written only if each invocation
-succeeds. Each transaction pays exactly the recommended fee for its
+succeeds. Each transaction pays exactly the relay fee for its
 scenario, so its hex (change value and signatures) differs per scenario.
 Each vector's one-transaction block is then run through the consensus step
 `monetary.advance`, which burns half of the fee after the token burn and
@@ -28,11 +33,18 @@ Rules and values come from the reference unchanged:
 - L(tx): `resources.linear_cost(shape, resources.APPROVED)`. The shape is
   read from the actual transaction and resolved coins, and the generator
   asserts its wire, input-core/full and Coin lengths equal the real encodings.
-- C_tx, the indexed byte fee and the recommended fee: `monetary`
-  (`transaction_cost`, `byte_fee`, `indexed_byte_fee`, `recommended_fee`),
-  with the approved P05/P06 profile `calibration.RECOMMENDED.profile()`.
+- C_tx, the rate and the fee: `monetary` (`transaction_cost`,
+  `indexed_fee_rate`, `relay_fee`), with the approved P05/P06 profile
+  `calibration.RECOMMENDED.profile()` and the relay index anchors
+  `monetary.RELAY_INDEX_ANCHOR`.
 - The block check: `monetary.advance`.
-- The subsidy index: `monetary.subsidy_index` of a real parent `MonetaryState`.
+- The subsidy index: `monetary.subsidy_index` of a real tip `MonetaryState`.
+
+Besides the signed transactions the file carries two tables that pin the
+integer rule on its own: `rate_vectors` (tip state and anchor to rate, for the
+mainnet, testnet and regtest anchors) and `fee_rule_vectors` (cost, rate and
+token outputs to fee, including costs where rounding twice, as the rule this
+one replaced did, gives a different fee).
 
 Derived here, because the reference has no function for them (each is marked
 `"derived": true` in the output):
@@ -51,6 +63,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from math import isqrt
 from pathlib import Path
@@ -79,7 +92,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus-v2/fee-vectors/2"
+SCHEMA = "lotus/fee-vectors/3"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 SCHEDULE = r.APPROVED  # 2 cu per wire byte
@@ -191,7 +204,7 @@ def outpoint(label: str) -> bytes:
 #
 # A plan names its spends (coin, signer, kind) and mints, and its outputs. The
 # last native output is the change: its value is set so that the transaction
-# pays exactly the recommended fee.
+# pays exactly the relay fee.
 
 
 class Spend:
@@ -407,58 +420,103 @@ def coinbase_linear_cost(cb: Transaction) -> int:
 
 
 # --------------------------------------------------------------------------
-# Scenarios: the parent MonetaryState gives E and the subsidy index I
+# Scenarios: the tip MonetaryState gives E and the subsidy index I
 # --------------------------------------------------------------------------
 
-# T_G is the tail anchor of the subsidy index (7,000 XPI at W_g), which P05 keeps apart
+# T_G is the profile's index tail (7,000 XPI), which no longer prices relay; P05 keeps it apart
 # from the base tail of P06 (PROFILE.genesis_tail, 2,400,000 XPI).
 T_G, W_G, E_MIN = PROFILE.fee_index_tail, PROFILE.genesis_work, PROFILE.ema_min
 BASE_TAIL, K_REF = PROFILE.genesis_tail, PROFILE.ref_shift
 R_0 = cal.RECOMMENDED.reserve0
 
+# The issuance profile of each network differs only in its genesis work. The
+# relay index anchor is not part of it.
+TESTNET_GENESIS_WORK = 4_295_032_833  # the testnet genesis target 0x1d00ffff
+PROFILES = {
+    "mainnet": PROFILE,
+    "testnet": replace(PROFILE, genesis_work=TESTNET_GENESIS_WORK),
+    "regtest-launch": replace(PROFILE, genesis_work=2),
+}
+ANCHORS = m.RELAY_INDEX_ANCHOR
+assert set(ANCHORS) == set(PROFILES) and ANCHORS["mainnet"] == W_G
+# The testnet anchor is the work of its proof-of-work limit, 0x1e7fffff.
+TESTNET_POW_LIMIT_WORK = (1 << 256) // ((0x7FFFFF << (8 * (0x1E - 3))) + 1)
+assert ANCHORS["testnet"] == TESTNET_POW_LIMIT_WORK == 131_072
+
 
 def parent_state(work: int, ema: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
-    """A parent state with the given work. `tail` None is steady work (the carried average
-    equals the work, the tail is the base tail); otherwise the average is the one at which
-    the version 2 formula pays exactly `tail`."""
+    """A mainnet tip state with the given work. `tail` None is steady work (the carried
+    average equals the work, the tail is the base tail); otherwise the average is the one at
+    which the version 2 formula pays exactly `tail`."""
     average = work if tail is None else BASE_TAIL * BASE_TAIL * work // (tail * tail)
     state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, ema, average << K_REF)
     assert m.state_tail(PROFILE, state) == state.tail_subsidy
     return state
 
 
+def genesis_state(network: str) -> m.MonetaryState:
+    profile = PROFILES[network]
+    return m.initialize_genesis(profile, bootstrap_reserve=R_0, tail_subsidy=profile.genesis_tail,
+                                genesis_work=profile.genesis_work, ema_block_cost=E_MIN)
+
+
+def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
+    """The state after `blocks` coinbase-only blocks of the given work on the genesis state,
+    each claiming its whole subsidy."""
+    profile, state = PROFILES[network], genesis_state(network)
+    for _ in range(blocks):
+        subsidy = m.subsidy_index(state, profile).subsidy
+        state = m.advance(profile, state, work=work, transactions=(),
+                          coinbase_native_outputs=subsidy, coinbase_native_burn=0,
+                          coinbase_bytes=103, tx_frame_prefix_bytes=1, account_block_cost=389,
+                          enforce_block_cost=389).state
+    return state
+
+
 LAUNCH = parent_state(W_G, E_MIN, R_0)
-ONE = parent_state(W_G, E_MIN, tail=T_G)
+assert LAUNCH == genesis_state("mainnet")
+# The relay reference subsidy is what block 1 of every launch network pays.
+S_REF = m.RELAY_REFERENCE_SUBSIDY
+assert S_REF == (R_0 >> PROFILE.boot_shift) + BASE_TAIL
+for _network in PROFILES:
+    assert m.subsidy_index(genesis_state(_network), PROFILES[_network]).subsidy == S_REF
+# The public testnet after 115 blocks at its proof-of-work limit.
+TESTNET_115 = mined_state("testnet", 115, TESTNET_POW_LIMIT_WORK)
+
+
+def launch_at(work: int, ema: int) -> m.MonetaryState:
+    """Launch subsidy (full bootstrap reserve, steady work) at the given tip work, so the
+    relay index is W_g / work."""
+    return parent_state(work, ema, R_0)
 
 
 SCENARIOS = {
-    # name: (description, parent state)
-    "I=1,E=E_min": ("Index calibration point: bootstrap spent, parent work W_g, work far enough "
-                    "below its average that the tail is the index anchor of 7,000 XPI, so I = 1; "
-                    "E = E_min.", ONE),
-    "I=1/4,E=E_min": ("Parent work 16 W_g, tail 28,000 XPI: I = 1/4, sqrt(I) = 1/2.",
-                      parent_state(16 * W_G, E_MIN, tail=4 * T_G)),
-    "I=1/2,E=E_min": ("Parent work 4 W_g, tail 14,000 XPI: I = 1/2, sqrt(I) irrational.",
-                      parent_state(4 * W_G, E_MIN, tail=2 * T_G)),
-    "I=2,E=E_min": ("Parent work W_g / 4, tail 3,500 XPI: I = 2, sqrt(I) irrational.",
-                    parent_state(W_G // 4, E_MIN, tail=T_G // 2)),
-    "I=launch,E=E_min": ("Block 1: full bootstrap reserve R_0 = 42 trillion XPI, parent work W_g, "
-                         "steady average, S = 10,013,580.322265 + 2,400,000 XPI, "
-                         "I = S / 7,000 XPI.", LAUNCH),
+    # name: (description, tip state[, network])
+    "I=1,E=E_min": ("Mainnet block 1, the calibration point: full bootstrap reserve "
+                    "R_0 = 42 trillion XPI, tip work W_g, steady average, so "
+                    "S = 10,013,580.322265 + 2,400,000 XPI = S_ref and I = 1; E = E_min. "
+                    "The rate is 8,000.", LAUNCH),
+    "I=1/4,E=E_min": ("Launch subsidy at tip work 4 W_g: I = 1/4, sqrt(I) = 1/2.",
+                      launch_at(4 * W_G, E_MIN)),
+    "I=1/2,E=E_min": ("Launch subsidy at tip work 2 W_g: I = 1/2, sqrt(I) irrational.",
+                      launch_at(2 * W_G, E_MIN)),
+    "I=2,E=E_min": ("Launch subsidy at tip work W_g / 2: I = 2, sqrt(I) irrational.",
+                    launch_at(W_G // 2, E_MIN)),
+    "I=4,E=E_min": ("Launch subsidy at tip work W_g / 4: I = 4, sqrt(I) = 2.",
+                    launch_at(W_G // 4, E_MIN)),
     "I=steady,E=E_min": ("Maturity: bootstrap spent, steady work W_g, so S is the base tail of "
-                         "2,400,000 XPI and I = 2400000/7000.", parent_state(W_G, E_MIN)),
+                         "2,400,000 XPI and I = 2,400,000 / 12,413,580.322265.",
+                         parent_state(W_G, E_MIN)),
     "I=1,E=E_min/2": ("I = 1, E = E_min / 2 (a quiet chain's EMA decays below E_min): "
-                      "the price uses max(E, E_min) = E_min.", parent_state(W_G, E_MIN // 2, tail=T_G)),
-    "I=1,E=4E_min": ("I = 1, E = 4 E_min (sustained load).", parent_state(W_G, 4 * E_MIN, tail=T_G)),
-    "I=launch,E=4E_min": ("Block-1 index with E = 4 E_min.", parent_state(W_G, 4 * E_MIN, R_0)),
-    "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", parent_state(4 * W_G, 4 * E_MIN, tail=2 * T_G)),
-    "byte I=launch,cu I=1/2": ("Two indices: the byte fee reads the block-1 index "
-                               "(COINBASE_MATURITY blocks back), the cu share the index of the "
-                               "block the transaction is priced for, at parent work 4 W_g "
-                               "(I = 1/2).",
-                               parent_state(4 * W_G, E_MIN, tail=2 * T_G), LAUNCH),
-    "byte I=1,cu I=2": ("Two indices: byte-fee index 1, the priced block's index 2 "
-                        "(parent work W_g / 4).", parent_state(W_G // 4, E_MIN, tail=T_G // 2), ONE),
+                      "the rate uses max(E, E_min) = E_min.", launch_at(W_G, E_MIN // 2)),
+    "I=1,E=4E_min": ("I = 1, E = 4 E_min (sustained load).", launch_at(W_G, 4 * E_MIN)),
+    "I=4,E=4E_min": ("I = 4 with E = 4 E_min.", launch_at(W_G // 4, 4 * E_MIN)),
+    "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", launch_at(2 * W_G, 4 * E_MIN)),
+    "testnet,h=115": ("The public testnet 115 blocks after genesis, every block mined at the "
+                      "proof-of-work limit 0x1e7fffff (work 131,072, the testnet relay index "
+                      "anchor), so I = S / S_ref, a little below 1 as the bootstrap decays "
+                      "and the tail follows the fall in work from the genesis target.",
+                      TESTNET_115, "testnet"),
 }
 assert W_G % 4 == 0
 
@@ -471,7 +529,7 @@ VECTORS = (
     ("keyhash-payment-1in-2out", "I=1/4,E=E_min"),
     ("keyhash-payment-1in-2out", "I=1/2,E=E_min"),
     ("keyhash-payment-1in-2out", "I=2,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=launch,E=E_min"),
+    ("keyhash-payment-1in-2out", "I=4,E=E_min"),
     ("keyhash-payment-1in-2out", "I=1,E=E_min/2"),
     ("keyhash-payment-1in-2out", "I=1,E=4E_min"),
     ("payment-1in-2out", "I=1,E=E_min"),
@@ -486,32 +544,23 @@ VECTORS = (
     ("payment-1in-2out", "I=1/4,E=E_min"),
     ("payment-1in-2out", "I=1/2,E=E_min"),
     ("payment-1in-2out", "I=2,E=E_min"),
-    ("payment-1in-2out", "I=launch,E=E_min"),
+    ("payment-1in-2out", "I=4,E=E_min"),
     ("payment-1in-2out", "I=1,E=E_min/2"),
     ("payment-1in-2out", "I=1,E=4E_min"),
     ("keyhash-payment-1in-2out", "I=steady,E=E_min"),
     ("payment-1in-2out", "I=steady,E=E_min"),
-    ("token-transfer", "I=launch,E=4E_min"),
-    ("token-mint", "I=launch,E=E_min"),
+    ("token-transfer", "I=4,E=4E_min"),
+    ("token-mint", "I=4,E=E_min"),
     ("consolidation-100in-1out", "I=1/2,E=4E_min"),
     ("htlc-claim", "I=2,E=E_min"),
-    ("payment-1in-2out", "byte I=launch,cu I=1/2"),
-    ("token-transfer", "byte I=1,cu I=2"),
     ("token-mint", "I=1,E=4E_min"),
+    ("keyhash-payment-1in-2out", "testnet,h=115"),
+    ("token-transfer", "testnet,h=115"),
 )
 
 
 def _s(value: int) -> str:
     return str(value)
-
-
-def _ceil_v_sqrt(v: int, index: Fraction) -> int:
-    """ceil(v * sqrt(I)) exactly, for comparison with the floored radicand."""
-    target = v * v * index.numerator
-    k = isqrt(target // index.denominator)
-    while k * k * index.denominator < target:
-        k += 1
-    return k
 
 
 def _native_sum(items) -> int:
@@ -522,28 +571,57 @@ def _token_outputs(tx: Transaction) -> int:
     return sum(1 for o in tx.outputs if o.flags & 1)
 
 
-def _index_json(state: m.MonetaryState, index: m.FeeIndex) -> dict:
-    ratio = Fraction(index.subsidy * W_G, T_G * index.work)
+def _ceil_isqrt(value: int) -> int:
+    root = isqrt(value)
+    return root + (root * root < value)
+
+
+def _rate_terms(profile: m.Profile, state: m.MonetaryState, anchor: int) -> dict:
+    """The integer terms of `monetary.indexed_fee_rate`, recomputed step by step."""
+    index = m.subsidy_index(state, profile)
+    scale = 2000 * max(state.ema_block_cost, profile.ema_min)
+    radicand = scale * scale * index.subsidy * anchor // index.work // S_REF
+    root = _ceil_isqrt(radicand)
+    rate = max(1, -(-root // (1 << profile.linear_shift)))
+    assert rate == m.indexed_fee_rate(profile, state, anchor, S_REF)
+    assert rate == m.indexed_fee_rate(profile, state, anchor)
+    ratio = Fraction(index.subsidy * anchor, S_REF * index.work)
     return {
         "monetary_state_hex": state.to_bytes().hex(),
+        "ema_block_cost": _s(state.ema_block_cost),
         "subsidy": _s(index.subsidy),
-        "parent_work": _s(index.work),
-        "numerator": _s(index.subsidy * W_G),
-        "denominator": _s(T_G * index.work),
-        "reduced": f"{ratio.numerator}/{ratio.denominator}",
-        "approx": f"{float(ratio):.9f}",
-        "sqrt_approx": f"{float(ratio) ** 0.5:.9f}",
+        "tip_work": _s(index.work),
+        "relay_index_anchor": _s(anchor),
+        "relay_reference_subsidy": _s(S_REF),
+        "index_reduced": f"{ratio.numerator}/{ratio.denominator}",
+        "index_approx": f"{float(ratio):.9f}",
+        "k": _s(scale),
+        "radicand": _s(radicand),
+        "ceil_isqrt": _s(root),
+        "rate_per_kcu": _s(rate),
     }
+
+
+def _two_step_fee(profile: m.Profile, state: m.MonetaryState, anchor: int, cost: int,
+                  tokens: int) -> int:
+    """The cost term of the rule this one replaced, which rounded twice:
+    token burn + 2 * ceil_isqrt(floor(floor(X^2 * S * A / W) / S_ref)),
+    X = ceil(C_tx * max(E, E_min) / 2^S_linear). Informative only."""
+    index = m.subsidy_index(state, profile)
+    x_up = -(-cost * max(state.ema_block_cost, profile.ema_min) // (1 << profile.linear_shift))
+    radicand = x_up * x_up * index.subsidy * anchor // index.work // S_REF
+    return 2 * profile.dust_limit * tokens + 2 * _ceil_isqrt(radicand)
 
 
 def price(plan: Plan, scenario: str) -> dict:
     description, parent, *rest = SCENARIOS[scenario]
-    ancestor = rest[0] if rest else parent
-    index = m.subsidy_index(parent, PROFILE)  # cu index: the block the transaction is priced for
-    byte_index = m.subsidy_index(ancestor, PROFILE)  # byte-fee index, COINBASE_MATURITY back
-    byte_ratio = Fraction(byte_index.subsidy * W_G, T_G * byte_index.work)
+    network = rest[0] if rest else "mainnet"
+    profile, anchor = PROFILES[network], ANCHORS[network]
+    index = m.subsidy_index(parent, profile)
     ema = parent.ema_block_cost
     price_cu = max(ema, E_MIN)
+    rate_terms = _rate_terms(profile, parent, anchor)
+    rate = int(rate_terms["rate_per_kcu"])
 
     # Costs do not depend on amounts (fixed-width fields), so price a draft
     # first, then set the change so the transaction pays the recommended fee.
@@ -560,19 +638,14 @@ def price(plan: Plan, scenario: str) -> dict:
     cost = m.transaction_cost(linear, PROFILE)
     surcharge = (linear * linear) >> PROFILE.tx_knee_shift
 
-    v = m.byte_fee(size, PROFILE)
-    radicand = v * v * byte_index.subsidy * W_G // byte_index.work // T_G
-    byte_fee = m.indexed_byte_fee(size, byte_index, PROFILE)
     tokens = _token_outputs(draft)
     token_burn = 2 * PROFILE.dust_limit * tokens
 
     # The relay fee (policy): the reference's own function, the one the node's
-    # RecommendedFee is checked against.
-    quote = m.recommended_fee(PROFILE, cost, ema, index, byte_index, size, tokens)
-    assert (quote.byte_fee, quote.token_burn) == (byte_fee, token_burn)
-    assert quote.cu_share == 2 * quote.linear
-    recommended = quote.fee
-    assert recommended == max(byte_fee, token_burn + quote.cu_share) >= token_burn
+    # mempool admission is checked against.
+    recommended = m.relay_fee(profile, cost, rate, tokens)
+    cost_fee = -(-cost * rate // 1000)
+    assert recommended == token_burn + cost_fee
 
     # The one-transaction block: coinbase plus this transaction.
     cb_draft = coinbase(0)
@@ -608,7 +681,7 @@ def price(plan: Plan, scenario: str) -> dict:
     cb = coinbase(payout)
     assert len(encode_transaction(cb, TX_PROFILE)) == cb_size
     transition = m.advance(
-        PROFILE, parent, work=parent.prev_work,
+        profile, parent, work=parent.prev_work,
         transactions=(m.OrdinaryTx(native_in, _native_sum(tx.outputs), size, tokens, 0),),
         coinbase_native_outputs=payout, coinbase_native_burn=0, coinbase_bytes=cb_size,
         tx_frame_prefix_bytes=frames, account_block_cost=block, enforce_block_cost=block)
@@ -645,28 +718,17 @@ def price(plan: Plan, scenario: str) -> dict:
             "transaction_cost_cu": cost,
             "past_knee": linear > 1 << PROFILE.tx_knee_shift,
         },
+        "network": network,
         "inputs": {
-            "ema_block_cost": _s(ema),
             "ema_min": _s(E_MIN),
             "price_cu_m": _s(price_cu),
-            "cu_index": _index_json(parent, index),
-            "byte_fee_index": _index_json(ancestor, byte_index),
+            **rate_terms,
         },
-        "byte_fee": {
-            "v": _s(v),
-            "radicand": _s(radicand),
-            "byte_fee_atoms": _s(byte_fee),
-            "ceil_v_sqrt_i": _s(_ceil_v_sqrt(v, byte_ratio)),
-        },
-        "cu_share": {
-            "x_up_cu": _s(quote.x_up),
-            "radicand": _s(quote.radicand),
-            "linear_atoms": _s(quote.linear),
-            "cu_share_atoms": _s(quote.cu_share),
-        },
+        "rate_per_kcu": _s(rate),
+        "cost_fee_atoms": _s(cost_fee),
         "token_outputs": tokens,
         "token_burn_atoms": _s(token_burn),
-        "recommended_fee_atoms": _s(recommended),
+        "relay_fee_atoms": _s(recommended),
         "fee_paid_atoms": _s(fee),
         "consensus_block_alone": {
             "coinbase_hex": encode_transaction(cb, TX_PROFILE).hex(),
@@ -682,11 +744,117 @@ def price(plan: Plan, scenario: str) -> dict:
     }
 
 
+def rate_vectors() -> list[dict]:
+    """Tip state and relay index anchor to rate, for every network's anchor."""
+    regtest = PROFILES["regtest-launch"]
+    rows = [
+        ("mainnet-block-1", "mainnet", LAUNCH,
+         "Mainnet genesis state: the rate for a transaction entering block 1. The "
+         "calibration point: S = S_ref at the anchor's work, rate 8,000."),
+        ("mainnet-I=1/2", "mainnet", launch_at(2 * W_G, E_MIN),
+         "sqrt(I) irrational: the ceiling square root and the ceiling division both round."),
+        ("mainnet-I=2", "mainnet", launch_at(W_G // 2, E_MIN), "I = 2."),
+        ("mainnet-I=4", "mainnet", launch_at(W_G // 4, E_MIN), "I = 4: the rate doubles."),
+        ("mainnet-steady", "mainnet", parent_state(W_G, E_MIN),
+         "Bootstrap spent, steady work W_g: S is the base tail."),
+        ("mainnet-E=E_min/2", "mainnet", launch_at(W_G, E_MIN // 2),
+         "E below E_min prices at E_min."),
+        ("mainnet-E=4E_min", "mainnet", launch_at(W_G, 4 * E_MIN),
+         "E above E_min: the rate is linear in E."),
+        ("mainnet-E=E_min+1", "mainnet", launch_at(W_G, E_MIN + 1),
+         "E one above E_min: the rate rounds up to 8,001."),
+        ("mainnet-load-E=3E_min", "mainnet", launch_at(W_G, 3 * E_MIN),
+         "Block-1 index under load."),
+        ("mainnet-work-x1e6", "mainnet", parent_state(10**6 * W_G, E_MIN),
+         "Tip work a million times W_g, steady."),
+        ("mainnet-work-x1e12", "mainnet", parent_state(10**12 * W_G, E_MIN),
+         "Tip work 10^12 W_g: the root is below 2^32 and the ceiling division gives 1."),
+        ("mainnet-floor", "mainnet", parent_state(10**30 * W_G, E_MIN),
+         "Tip work 10^30 W_g: the radicand is 0 and the rate is the floor of 1."),
+        ("testnet-genesis", "testnet", genesis_state("testnet"),
+         "Testnet genesis state: the tip work is the genesis target's, 32,768 times the "
+         "anchor, so the rate is low until a block at the proof-of-work limit connects."),
+        ("testnet-h=1", "testnet", mined_state("testnet", 1, TESTNET_POW_LIMIT_WORK),
+         "Testnet after one block at the proof-of-work limit."),
+        ("testnet-h=115", "testnet", TESTNET_115,
+         "Testnet after 115 blocks at the proof-of-work limit."),
+        ("testnet-h=115-E=2E_min", "testnet",
+         replace(TESTNET_115, ema_block_cost=2 * E_MIN), "The same tip under load."),
+        ("regtest-launch-genesis", "regtest-launch", genesis_state("regtest-launch"),
+         "Launch rules on regtest, genesis state."),
+        ("regtest-launch-h=101", "regtest-launch", mined_state("regtest-launch", 101, 2),
+         "Launch rules on regtest after 101 blocks at the regtest target."),
+    ]
+    assert m.state_tail(regtest, rows[-1][2]) == rows[-1][2].tail_subsidy
+    out = []
+    for name, network, state, description in rows:
+        terms = _rate_terms(PROFILES[network], state, ANCHORS[network])
+        out.append({"name": name, "network": network, "description": description,
+                    "genesis_work": _s(PROFILES[network].genesis_work), **terms})
+    names = [row["name"] for row in out]
+    assert len(set(names)) == len(names)
+    by_name = {row["name"]: row for row in out}
+    assert by_name["mainnet-block-1"]["rate_per_kcu"] == "8000"
+    assert by_name["mainnet-I=4"]["rate_per_kcu"] == "16000"
+    assert by_name["regtest-launch-genesis"]["rate_per_kcu"] == "8000"
+    assert by_name["mainnet-E=E_min/2"]["rate_per_kcu"] == "8000"
+    assert by_name["mainnet-E=4E_min"]["rate_per_kcu"] == "32000"
+    assert by_name["mainnet-E=E_min+1"]["rate_per_kcu"] == "8001"
+    assert by_name["mainnet-work-x1e12"]["rate_per_kcu"] == "1"
+    assert (by_name["mainnet-floor"]["radicand"], by_name["mainnet-floor"]["rate_per_kcu"]) == ("0", "1")
+    return out
+
+
+def fee_rule_vectors(rates: list[dict]) -> list[dict]:
+    """Cost, rate and token outputs to fee: ceil(C_tx * rate / 1000) plus the token burn.
+
+    The costs include the first ones, at each rate, where the rule this one
+    replaced (two roundings, `two_step_fee_atoms`) asked a different fee."""
+    by_name = {row["name"]: row for row in rates}
+    fixed = (
+        # (C_tx, token outputs)
+        (0, 0), (1, 0), (1, 1), (101, 0), (389, 0), (999, 0), (1_000, 0), (1_001, 0),
+        (1_454, 0), (1_537, 0), (1_537, 1), (2_377, 0), (2_441, 2), (2_441, 3),
+        (122_908, 0), (122_908, 255), ((1 << 18) + (1 << 18), 0), (544_871, 256),
+        ((1 << 32) - 1, 0), ((1 << 64) - 1, 65_535),
+    )
+    out = []
+    for name in ("mainnet-block-1", "mainnet-I=1/2", "mainnet-I=2", "mainnet-steady",
+                 "mainnet-E=E_min+1", "mainnet-load-E=3E_min", "mainnet-floor",
+                 "testnet-genesis", "testnet-h=115", "testnet-h=115-E=2E_min",
+                 "regtest-launch-h=101"):
+        row = by_name[name]
+        network, rate = row["network"], int(row["rate_per_kcu"])
+        profile, anchor = PROFILES[network], ANCHORS[network]
+        state = m.MonetaryState.from_bytes(bytes.fromhex(row["monetary_state_hex"]))
+        differing = []
+        for cost in range(1, 50_000):
+            if _two_step_fee(profile, state, anchor, cost, 0) != -(-cost * rate // 1000):
+                differing.append((cost, 0))
+                if len(differing) == 3:
+                    break
+        for cost, tokens in sorted(set(fixed + tuple(differing))):
+            fee = m.relay_fee(profile, cost, rate, tokens)
+            assert fee == 2 * profile.dust_limit * tokens + (cost * rate + 999) // 1000
+            out.append({
+                "rate_vector": name,
+                "rate_per_kcu": _s(rate),
+                "transaction_cost_cu": _s(cost),
+                "token_outputs": tokens,
+                "token_burn_atoms": _s(2 * profile.dust_limit * tokens),
+                "fee_atoms": _s(fee),
+                "two_step_fee_atoms": _s(_two_step_fee(profile, state, anchor, cost, tokens)),
+            })
+    assert any(row["fee_atoms"] != row["two_step_fee_atoms"] for row in out)
+    return out
+
+
 def build() -> dict:
     all_plans = plans()
     vectors = [price(all_plans[name], scenario) for name, scenario in VECTORS]
     names = [v["name"] for v in vectors]
     assert len(set(names)) == len(names)
+    rates = rate_vectors()
     return {
         "schema": SCHEMA,
         "generator": "tools/lotus-v2-reference/vectors/gen_fee_vectors.py",
@@ -695,16 +863,23 @@ def build() -> dict:
                   "Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
         "rules": "docs/lotus decisions/resources-and-parameters.md (P05, relay and wallet "
                  "fee policy); consensus.md C14a, C14b, C16, C24",
+        "rule": "fee = token_burn + ceil(C_tx * rate / 1000); rate = one integer per chain "
+                "tip, atoms per 1,000 cost units, published by the node (RPC getfeerateinfo "
+                "indexed_feerate_per_kcu, Chronik GET /status fee_rate)",
         "conventions": [
             "Amounts, costs above 2^53, E, work and index terms are decimal strings; "
             "sizes, counts and per-transaction cu are JSON numbers.",
-            "Every transaction pays exactly recommended_fee_atoms, so its change value and "
+            "Every transaction pays exactly relay_fee_atoms, so its change value and "
             "signatures differ per scenario. Signatures are BIP340 with zero auxiliary "
             "randomness by secret keys 1, 2, 3 and 4 (big-endian scalars).",
-            "Two indices: inputs.byte_fee_index prices the byte fee (the state "
-            "COINBASE_MATURITY blocks back) and inputs.cu_index the cu share (the index of the "
-            "block the transaction is priced for, from that block's parent state). They differ "
-            "only in the scenarios named 'byte I=..., cu I=...'.",
+            "inputs holds the tip state the rate is computed on (monetary_state_hex), the "
+            "network's relay index anchor and every integer term of the rate. The fee needs "
+            "only rate_per_kcu, cost.transaction_cost_cu and token_outputs.",
+            "rate_vectors pins the rate on its own (network names: mainnet, testnet, "
+            "regtest-launch; genesis_work is that network's issuance anchor, which the relay "
+            "index anchor is independent of). fee_rule_vectors pins the fee on its own; "
+            "two_step_fee_atoms is what the replaced rule, which rounded twice, asked for the "
+            "same cost and tip, and is informative only.",
             "consensus_block_alone is the block holding the transaction and a coinbase that "
             "claims its whole entitlement: the subsidy plus the unburned half of the fee. "
             "required_underclaim_atoms is 0 in every vector, because consensus requires no "
@@ -728,20 +903,20 @@ def build() -> dict:
             "boot_shift": PROFILE.boot_shift,
             "chain_id": CHAIN_ID.hex(),
         },
+        "relay_index_anchors": {name: _s(value) for name, value in ANCHORS.items()},
+        "relay_reference_subsidy": _s(S_REF),
+        "broadcast_fee_cap_multiple": m.BROADCAST_FEE_CAP_MULTIPLE,
         "formulas": {
             "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
-            "fee_index": "I = subsidy * genesis_work / (index_tail * parent_work); "
-                         "cu_index uses the parent state of the block the transaction is priced "
-                         "for, byte_fee_index the state COINBASE_MATURITY blocks back",
-            "byte_fee_atoms": "v = ceil(min_fee_per_kb * size / 1000); "
-                              "N = floor(floor(v^2 * subsidy * genesis_work / parent_work) / index_tail); "
-                              "r = isqrt(N); byte_fee = r + (r^2 < N)",
-            "cu_share_atoms": "relay policy: X = ceil(C_tx * max(E, E_min) / 2^linear_shift); "
-                              "N = floor(floor(X^2 * subsidy * genesis_work / parent_work) / index_tail); "
-                              "linear = r + (r^2 < N), r = isqrt(N); cuShare = 2 * linear, cu_index",
+            "fee_index": "I = subsidy * relay_index_anchor / (relay_reference_subsidy * tip_work), of the "
+                         "chain tip's state: the subsidy of the next block and the tip's work",
+            "rate_per_kcu": "K = 2000 * max(E, E_min); "
+                            "N = floor(floor(K^2 * subsidy * relay_index_anchor / tip_work) / relay_reference_subsidy); "
+                            "r = isqrt(N); root = r + (r^2 < N); "
+                            "rate = max(1, ceil(root / 2^linear_shift)) (monetary.indexed_fee_rate)",
             "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
-            "recommended_fee_atoms": "max(byte_fee, token_burn + cuShare) (relay policy; "
-                                     "monetary.recommended_fee)",
+            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) (relay policy; "
+                               "monetary.relay_fee)",
             "burned_fees_atoms": "ceil((fee - token_burn) / 2) (C16, consensus)",
             "coinbase_payout_atoms": "subsidy + floor((fee - token_burn) / 2) (C16, consensus)",
         },
@@ -750,6 +925,8 @@ def build() -> dict:
             "here; the legacy-bridge P2PKH spend is charged one BIP340 check (SIG_BIP340), since "
             "P05 prices no bridge verification.",
         ],
+        "rate_vectors": rates,
+        "fee_rule_vectors": fee_rule_vectors(rates),
         "vectors": vectors,
     }
 

@@ -70,13 +70,18 @@ therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
 and the block functions' `fee_index_state` are still accepted and are ignored
 there.
 
-The prices are relay policy, what a node asks before it accepts or relays a
-transaction: `indexed_byte_fee` (P05's subsidy index
-`I_sub = S * W_g / (T_idx * W)`, `FeeIndex`, `subsidy_index`, read
-`COINBASE_MATURITY` blocks back, `fee_index_ancestor_height`) and
-`recommended_fee`, `max(indexed byte fee, token burn + 2 * linear)` with no
-share of any block-level term. `vectors/fee_vectors.json` holds relay-policy
-vectors, labelled as such, and the node's `RecommendedFee` and
+The relay fee is policy, what a node asks before it accepts or relays a
+transaction. A node derives one rate per chain tip, `indexed_fee_rate`, in
+atoms per 1,000 cost units, from the tip's state (the relay index
+`I = S * A / (S_ref * W)`, `FeeIndex`, `subsidy_index`), the network's relay
+index anchor `A` (`RELAY_INDEX_ANCHOR`) and the relay reference subsidy
+`S_ref` (`RELAY_REFERENCE_SUBSIDY`, the subsidy of block 1, so that the index
+reads 1 at launch). Both are relay constants outside `Profile`, whose
+`index_tail` does not price relay. The node asks `relay_fee = token burn + ceil(C_tx * rate / 1000)`, with
+no byte-fee term and no share of any block-level term.
+`vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
+transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
+and rate to fee). The node's `IndexedFeeRatePerKcu`, `IndexedRelayFee` and
 `AdvanceMonetary` are checked row for row against these functions.
 
 A profile without an index tail (the development profile) is frozen with its
