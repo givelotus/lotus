@@ -1346,7 +1346,7 @@ watch([() => props.externalBusy, chainBusy], maybeInitialSync);
 
 async function refreshPriceReference() {
   try {
-    const price = await fetchXpiReferencePrice(explorerOrigin);
+    const price = await fetchXpiReferencePrice();
     if (mounted) priceReference.value = price;
   } catch {
     if (mounted) priceReference.value = null;

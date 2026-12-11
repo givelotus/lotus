@@ -76,8 +76,10 @@ const formattedHashRate = computed(() => {
   return `${Math.round(rate)} H/s`;
 });
 
+const activePayoutAddress = ref('');
+const displayAddress = computed(() => activePayoutAddress.value || props.address);
 const compactAddress = computed(() => {
-  const addr = props.address;
+  const addr = displayAddress.value;
   if (!addr || addr.length <= 24) return addr;
   return `${addr.slice(0, 14)}…${addr.slice(-10)}`;
 });
@@ -198,9 +200,14 @@ function stopMining(status = 'Mining stopped.') {
   if (reserving.value) canceling.value = true;
   running.value = false;
   poolBusy.value = false;
+  activePayoutAddress.value = '';
   hashRate.value = 0;
   estimateAtoms.value = null;
   poolStatus.value = status;
+  if (props.address && gpu.value && reviewed.value?.address && reviewed.value.address !== props.address) {
+    reviewed.value = null;
+    void loadPoolTerms();
+  }
 }
 
 async function stopFromControl() {
@@ -246,7 +253,9 @@ async function loadPoolTerms() {
 
 watch(() => props.address, (nextAddress, prevAddress) => {
   if (nextAddress !== prevAddress) {
-    if (running.value || poolBusy.value) stopMining('');
+    // Keep an active mining session running on its pinned HD address when a
+    // mined block or incoming payment rotates the wallet's next receive address.
+    if (running.value || poolBusy.value) return;
     reviewed.value = null;
     termsError.value = '';
     if (nextAddress && gpu.value) void loadPoolTerms();
@@ -286,6 +295,7 @@ async function startMining(event) {
   const attempt = ++epoch;
   const hadFocus = document.activeElement === event.currentTarget;
   poolBusy.value = true;
+  activePayoutAddress.value = reviewed.value.address ?? props.address;
   poolError.value = '';
   poolStatus.value = 'Requesting a mining session…';
   hashRate.value = 0;
@@ -442,7 +452,7 @@ onBeforeUnmount(() => {
 
       <div class="mining-payout-box">
         <span class="mining-meta-label">Payout address</span>
-        <code class="mining-address" :title="address">{{ compactAddress || 'Waiting for wallet address…' }}</code>
+        <code class="mining-address" :title="displayAddress">{{ compactAddress || 'Waiting for wallet address…' }}</code>
       </div>
 
       <p v-if="!gpu" role="status" class="mining-notice">
