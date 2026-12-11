@@ -46,6 +46,12 @@ how `-s ours` bridges work.
 - Always run `npm --prefix web/lotus-net run test:i18n` before committing (also enforced automatically during `npm run generate` / `npm run build` via `prepare:site`).
 - Keep protocol and product brand names (`Lotus`, `XPI`, `Vase`, `Rapture`, `Explorer`, `Snowstorm`, `Lotusia`) untranslated, write natural idiomatic copy, and never introduce `V2` / `v2` prefixes in localized text. See `web/lotus-net/AGENTS.md` for details.
 
+## Deployment, Configuration & Release Hygiene
+
+- **Single source of truth — do not hardcode chain identity or release pins across services.** Never duplicate testnet genesis hashes, block-1 checkpoints, profile registry SHA-256s, or build-time `<meta>` marker assertions across multiple services, systemd units, Dockerfiles, or CI scripts (`explorer`, `vase-web`, `mining-worker`, relays, TeamCity). Services on testnet should read chain identity dynamically from the node/Chronik or a single runtime env/ConfigMap — never require multi-repo edits and Docker rebuilds just to reset testnet.
+- **No ceremonial CI/release locks.** Release pipelines must trigger automatically on matching release tags (e.g. `lotus-v*`) without requiring manual `settings.kts` tag/SHA pin edits, "re-type the tag name" confirmation parameters, or cross-daemon coupling (`lotusd` releases must never be blocked by `ecashd`).
+- **Keep health checks local.** Kubernetes `readinessProbe`, `livenessProbe`, and GKE `HealthCheckPolicy` endpoints (`/healthz`, `/live.html`) MUST only verify local process/asset health — never probe upstream nodes or databases in a way that causes cascading 503s or crashloops during node restarts or chain resets.
+
 ## Frontend Standardization Policy (`web/lotus-ui` / `@lotus/ui`)
 
 - All Lotus web applications MUST use **Nuxt 4 + Vue 3.5 + Reka UI (`@lotus/ui`)**, extending the canonical Nuxt 4 layer at `web/lotus-ui/` (or importing `@lotus/ui`) and consuming its shared design tokens (`tokens.css` / `tokens.json`).
