@@ -1958,8 +1958,7 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
-        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
-        <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
+        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" />
         <div class="venmo-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
@@ -2015,7 +2014,7 @@ onBeforeUnmount(() => {
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
         <div class="send-note-row">
-          <label for="live-payment-note" class="sr-only">Optional private note</label>
+          <label for="live-payment-note" class="sr-only">Optional payment note</label>
           <input
             id="live-payment-note"
             v-model="paymentNote"
@@ -2023,12 +2022,13 @@ onBeforeUnmount(() => {
             class="send-note-input"
             :maxlength="NOTE_MAX_LENGTH"
             autocomplete="off"
-            placeholder="Add a private note (optional)"
+            :placeholder="isPaymentCodeAddress(recipient.trim()) ? 'Add an encrypted note for recipient (optional)' : 'Add a private note (optional)'"
             :disabled="busy"
           >
         </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="venmo-actions">
+          <button type="button" class="secondary venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
           <button
             v-if="!recipient.trim()"
             type="button"
@@ -2044,7 +2044,6 @@ onBeforeUnmount(() => {
             :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim()"
             data-testid="send-primary-btn"
           >{{ busy ? 'Checking fee…' : 'Send' }}</button>
-          <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
 
@@ -4470,22 +4469,23 @@ onBeforeUnmount(() => {
   padding-bottom: .35rem;
 }
 .venmo-actions {
-  display: grid;
-  gap: .3rem;
-  margin-top: .15rem;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin-top: .2rem;
 }
 .venmo-pay-btn {
-  width: 100%;
-  min-height: 46px;
+  flex: 1 1 auto;
+  min-height: 44px;
   border-radius: 999px;
-  font-size: .98rem;
+  font-size: .96rem;
   font-weight: 750;
 }
 .venmo-cancel-btn {
-  width: 100%;
-  min-height: 36px;
-  border: 0;
-  color: var(--text-secondary);
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 999px;
 }
 .header-inbox-pill {
   position: relative;
