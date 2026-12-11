@@ -343,7 +343,6 @@ async function copyAddress() {
         <div v-if="amountEditorOpen" class="amount-editor-card">
           <div class="amount-editor-header">
             <label for="request-amount-xpi">Request amount (XPI)</label>
-            <button type="button" class="text-button" @click="closeAmountEditor">Done</button>
           </div>
           <input
             id="request-amount-xpi"
@@ -362,6 +361,9 @@ async function copyAddress() {
           </div>
           <p v-if="splitStatus" class="small muted request-feedback" role="status">{{ splitStatus }}</p>
           <p v-if="requestError" class="error request-feedback" role="alert">{{ requestError }}</p>
+          <div class="amount-editor-footer">
+            <button type="button" class="secondary" @click="closeAmountEditor">Done</button>
+          </div>
         </div>
 
         <p v-if="activeMode === 'payment-code'" class="small muted payment-code-hint">
@@ -406,16 +408,19 @@ async function copyAddress() {
   align-items: center;
 }
 .amount-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
   min-height: 34px;
   min-width: 0;
-  padding: .3rem .85rem;
+  padding: 0 .85rem;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-label, inherit);
   font-size: .84rem;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1;
   box-shadow: none;
   cursor: pointer;
 }
@@ -429,8 +434,9 @@ async function copyAddress() {
 .amount-active-chip {
   display: inline-flex;
   align-items: center;
+  height: 34px;
   gap: .15rem;
-  padding: .15rem .25rem .15rem .75rem;
+  padding: 0 .2rem 0 .75rem;
   border-radius: 999px;
   border: 1px solid rgba(244, 114, 182, 0.55);
   background: rgba(232, 93, 153, 0.16);
@@ -554,6 +560,12 @@ async function copyAddress() {
   margin: 0;
   font-size: .88rem;
   font-weight: 600;
+}
+.amount-editor-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-top: .25rem;
 }
 .split-helper { display: flex; align-items: end; flex-wrap: wrap; gap: .45rem; }
 .split-helper label { width: 100%; }
