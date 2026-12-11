@@ -31,6 +31,14 @@ export interface NativeTransferRecord {
   readonly timestamp?: number;
   readonly maturing?: boolean;
   readonly valueKind?: 'net-wallet-debit';
+  /**
+   * Set on rows that are not payments.
+   * - `coin-renewal`: the wallet spent its own ageing coins back to itself so that they do
+   *   not expire. `value` is the amount kept and `fee` what it cost.
+   * - `expired-claim`: coins of this wallet passed their expiry height and someone else
+   *   spent them. `value` is what was taken.
+   */
+  readonly purpose?: 'coin-renewal' | 'expired-claim';
 }
 
 export class NativeTransactionSubmissionError extends Error {

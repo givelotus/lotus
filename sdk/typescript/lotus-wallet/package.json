@@ -35,6 +35,16 @@
         "default": "./dist/cjs/fees.js"
       }
     },
+    "./expiry": {
+      "import": {
+        "types": "./dist/expiry.d.ts",
+        "default": "./dist/expiry.js"
+      },
+      "require": {
+        "types": "./dist/cjs/expiry.d.ts",
+        "default": "./dist/cjs/expiry.js"
+      }
+    },
     "./chronik": {
       "import": {
         "types": "./dist/chronik.d.ts",

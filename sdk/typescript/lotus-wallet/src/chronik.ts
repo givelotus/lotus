@@ -15,8 +15,18 @@ export interface LotusIndexedCoin {
   readonly height: number;
   /** True when created by a block's coinbase transaction (spendable only once mature). */
   readonly coinbase: boolean;
-  /** Confirmed spending transaction in this snapshot, when native read routes are used. */
-  readonly spentBy?: { readonly txid: string; readonly height: number };
+  /**
+   * Confirmed spending transaction in this snapshot, when native read routes are used.
+   * `expired` is true when that transaction took the coin under the expiry rule, without the
+   * owner's key: someone else claimed it after its expiry height.
+   */
+  readonly spentBy?: { readonly txid: string; readonly height: number; readonly expired?: boolean };
+  /**
+   * The coin's expiry height, from the node's record of it. Until this height only the owner
+   * can spend the coin; from a block at this height on, anyone may. Absent when the node sent
+   * none; see `./expiry` for what a wallet does with it.
+   */
+  readonly expiryHeight?: number;
 }
 
 export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
@@ -28,6 +38,9 @@ export interface LotusFeeRate {
   /** Height of the tip the rate was computed on. */
   readonly height: number;
 }
+
+export type { CoinLifespan as LotusCoinLifespan } from './expiry.js';
+import type { CoinLifespan } from './expiry.js';
 
 /** What the node said when it refused a transaction for paying less than its fee floor. */
 export interface LotusFeeTooLow {
@@ -111,6 +124,12 @@ export interface LotusChronikClient extends LotusCoinReader {
    * cannot price a payment then, and must not guess.
    */
   feeRate?(): Promise<LotusFeeRate | undefined>;
+  /**
+   * The network's coin lifespan rule and the node's tip height, from `GET /status`
+   * (`coin_lifespan`). `undefined` when the node publishes none; a wallet cannot tell when its
+   * coins expire then.
+   */
+  coinLifespan?(): Promise<CoinLifespan | undefined>;
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -125,6 +144,42 @@ export function reverseHex32(hex: string): string {
     out += hex.slice(i, i + 2);
   }
   return out;
+}
+
+/** `coin_lifespan` as `@givelotus/chronik-client` decodes it from `GET /status`. */
+export interface StatusCoinLifespan {
+  readonly height: bigint | number;
+  readonly targetBlockIntervalSeconds: number;
+  readonly minBlocks: bigint | number;
+  readonly maxBlocks: bigint | number;
+  readonly rentAtomsPerBlock: bigint | number;
+}
+
+/**
+ * The published coin lifespan as the wallet uses it, or `undefined` when the node sent none or
+ * sent values no chain could have.
+ */
+export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined): CoinLifespan | undefined {
+  if (!published) return undefined;
+  const lifespan: CoinLifespan = {
+    height: Number(published.height),
+    targetBlockIntervalSeconds: published.targetBlockIntervalSeconds,
+    minBlocks: Number(published.minBlocks),
+    maxBlocks: Number(published.maxBlocks),
+    rentAtomsPerBlock: BigInt(published.rentAtomsPerBlock),
+  };
+  const whole = (value: number) => Number.isSafeInteger(value) && value >= 0;
+  if (
+    !whole(lifespan.height) ||
+    !whole(lifespan.minBlocks) ||
+    !whole(lifespan.maxBlocks) ||
+    lifespan.minBlocks < 1 ||
+    lifespan.maxBlocks < lifespan.minBlocks ||
+    !(lifespan.targetBlockIntervalSeconds > 0) ||
+    lifespan.rentAtomsPerBlock < 1n
+  )
+    return undefined;
+  return lifespan;
 }
 
 /**
@@ -142,6 +197,7 @@ export interface OptionBChronikClientLike {
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   status?(): Promise<{
     readonly feeRate?: { readonly atomsPerKcu: bigint; readonly height: bigint | number };
+    readonly coinLifespan?: StatusCoinLifespan;
   }>;
 }
 
@@ -239,6 +295,14 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       }
       if (!rate || rate.atomsPerKcu <= 0n) return undefined;
       return { atomsPerKcu: rate.atomsPerKcu, height: Number(rate.height) };
+    },
+    async coinLifespan(): Promise<CoinLifespan | undefined> {
+      if (!client.status) return undefined;
+      try {
+        return coinLifespanFromStatus((await client.status()).coinLifespan);
+      } catch (err) {
+        return rethrowMapped(err);
+      }
     },
   };
 }
