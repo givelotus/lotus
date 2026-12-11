@@ -431,10 +431,20 @@ describe('Credit-Money ABM', () => {
     assert.equal(y0.purchasingPower, 100);
     assert.equal(y0.lotus.purchasingPower, 100);
 
-    // Year 30 Credit-Money: ~47% PP, Top 10% 65–68%, Long-Term Planners drops strictly below Year 0 (32–44%)
+    // Year 30 Credit-Money: ~47% PP, Top 10% 65–68%, Top 1% rises above 1995 start (29–38%) and exceeds Lotus, Long-Term Planners drops strictly below Year 0 (32–44%)
     assert.ok(
       y30.top10SharePct >= 64.5 && y30.top10SharePct <= 68.5,
       `expected Fiat Y30 Top 10% in [64.5, 68.5], got ${y30.top10SharePct}%`,
+    );
+    assert.ok(
+      y30.top1SharePct > y0.top1SharePct &&
+        y30.top1SharePct >= 29 &&
+        y30.top1SharePct <= 38,
+      `expected Fiat Y30 Top 1% in [29, 38] and > Y0 (${y0.top1SharePct}%), got ${y30.top1SharePct}%`,
+    );
+    assert.ok(
+      y30.top1SharePct > y30.lotus.top1SharePct,
+      `expected Fiat Y30 Top 1% (${y30.top1SharePct}%) > Lotus Y30 Top 1% (${y30.lotus.top1SharePct}%)`,
     );
     assert.ok(
       y30.longHorizonPct < y0.longHorizonPct &&
