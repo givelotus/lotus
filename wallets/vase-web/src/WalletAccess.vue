@@ -16,6 +16,7 @@ import { matchWalletChain } from './account-backup-client.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
+import { forgetExpiry, lockedExpiryPrompt } from './coin-expiry.js';
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import {
   RECOVERY_SHARE_PRESETS,
@@ -46,6 +47,9 @@ import {
 } from './local-passkey.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
+// A locked wallet holds no keys and cannot refresh funds that are about to expire; it can
+// only say so. The dates were left by the last unlocked session.
+const lockedFundsPrompt = lockedExpiryPrompt();
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
   loader: loadWallet,
@@ -689,6 +693,7 @@ async function resetActiveWallet() {
     await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
       archiveVault(checkpoint.value);
+      forgetExpiry();
       clearLocalPasskeys(checkpoint.value);
       await clearSignInGrants(checkpoint.value, grantWalletId.value);
     });
@@ -1069,6 +1074,7 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
     <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
+    <p v-if="(mode === 'unlock' || mode === 'account-unlock') && lockedFundsPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-funds-expiry">{{ lockedFundsPrompt }}</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
         :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">
@@ -1570,4 +1576,10 @@ onBeforeUnmount(() => {
   .wallet-access .actions.unlock-actions button { width: 100%; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.locked-funds-expiry {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  color: var(--warning, #92400e);
+}
 </style>

@@ -1,9 +1,9 @@
 // Internal read API shared by the browser app and its extension. Copy only display fields.
 export function readActivity(records) {
   return records.map(({
-    txid, direction, value, valueKind, state, fee, recipient, height, recordedAt, timestamp, maturing,
+    txid, direction, value, valueKind, state, fee, recipient, height, recordedAt, timestamp, maturing, purpose,
   }) => ({
-    txid, direction, value, valueKind, state, fee, recipient, height, recordedAt, timestamp, maturing,
+    txid, direction, value, valueKind, state, fee, recipient, height, recordedAt, timestamp, maturing, purpose,
   })).sort((a, b) => {
     if (a.state !== b.state) {
       if (a.state === 'pending') return -1;

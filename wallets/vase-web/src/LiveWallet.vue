@@ -66,6 +66,7 @@ import {
 } from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
+import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
@@ -474,6 +475,9 @@ const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
+// What the wallet did, or could not do, about funds that expire. Kept until the next result
+// that has something to say, so a line shown after a refresh does not vanish on the next block.
+const fundsExpiryNotices = ref([]);
 const chainBusy = computed(() => busy.value || syncing.value);
 const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
 let wallet;
@@ -863,6 +867,8 @@ async function sync({ background = false } = {}) {
       await updateHistory();
     });
     if (!mounted) return;
+    await refreshExpiringFunds(client);
+    if (!mounted) return;
     refreshed = true;
     if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
@@ -879,6 +885,34 @@ async function sync({ background = false } = {}) {
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+/**
+ * Refresh funds that are getting close to their expiry date. The wallet holds its keys only
+ * while it is open and unlocked, so this runs after every successful sync. Nothing here is the
+ * person's to decide or confirm; they are told what happened.
+ */
+async function refreshExpiringFunds(client) {
+  if (typeof client.renewCoins !== 'function' || unresolved.value) return;
+  let outcome;
+  try {
+    outcome = await client.renewCoins();
+  } catch {
+    // A refresh that could not be sent is tried again after the next block.
+    return;
+  }
+  if (!mounted) return;
+  rememberExpiry(outcome);
+  const notices = expiryNotices(outcome);
+  if (notices.length > 0) fundsExpiryNotices.value = notices;
+  if (outcome.renewed.length > 0) {
+    try {
+      balance.value = await client.getBalance();
+      await updateHistory();
+    } catch {
+      // The next sync shows the refreshed funds.
+    }
   }
 }
 
@@ -1185,7 +1219,7 @@ async function readReceipt(txid) {
     await updateHistory();
     const record = history.value?.find((item) => item.txid === txid);
     if (record) {
-      const details = record.direction === 'sent' ? receiptDetails(record) : undefined;
+      const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
       receipt.value = { ...receipt.value, record, payment: details };
       if (details?.recipient && !receiptNickname.value) {
         receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
@@ -1197,7 +1231,7 @@ async function readReceipt(txid) {
 async function openReceipt(txid) {
   if (busy.value) return;
   const record = history.value?.find((item) => item.txid === txid);
-  const details = record?.direction === 'sent' ? receiptDetails(record) : undefined;
+  const details = record?.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
   receipt.value = { txid, status: 'checking', record, payment: details };
   receiptNote.value = getPaymentNote(props.checkpoint, txid);
   noteStatus.value = '';
@@ -1769,6 +1803,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
+          class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
+          :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
@@ -2474,7 +2511,7 @@ onBeforeUnmount(() => {
         <p v-else-if="receiptTime.full" class="small muted receipt-time">
           Date: <time :datetime="receiptTime.iso">{{ receiptTime.full }}</time>
         </p>
-        <form v-if="receipt.record?.direction === 'sent'" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
+        <form v-if="receipt.record?.direction === 'sent' && !receipt.record?.purpose" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
           <label for="receipt-note">Private note <span class="muted">(only in this browser)</span></label>
           <div class="receipt-contact-row"><input id="receipt-note" v-model="receiptNote" type="text" :maxlength="NOTE_MAX_LENGTH" placeholder="Dinner" :disabled="busy">
             <button type="submit" class="secondary" :disabled="busy">Save note</button></div>
@@ -2557,6 +2594,11 @@ onBeforeUnmount(() => {
           </form>
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
         </div>
+        <p v-else-if="receipt.record?.purpose === 'coin-renewal'" data-testid="receipt-funds-refreshed">{{ refreshedLine(receipt.record.fee ?? 0n) }}</p>
+        <template v-else-if="receipt.record?.purpose === 'expired-claim'">
+          <p>{{ activityCopy.claimedTitle }}: {{ formatXpi(receipt.record.value) }}</p>
+          <p class="small muted">{{ activityCopy.claimedDetail }}</p>
+        </template>
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
           <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
@@ -4618,4 +4660,14 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 }
+.funds-expiry-notice { margin: 0.5rem 0 0; }
+.funds-expiry-notice--quiet { color: var(--muted, #6b7280); }
+.funds-expiry-notice--warning,
+.funds-expiry-notice--loss {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+}
+.funds-expiry-notice--warning { color: var(--warning, #92400e); }
+.funds-expiry-notice--loss { color: var(--danger, #b91c1c); }
 </style>

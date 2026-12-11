@@ -1,4 +1,5 @@
 <script setup>
+import { activityCopy } from './coin-expiry.js';
 import { computed, ref } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
@@ -136,6 +137,8 @@ function statusClass(record) {
 }
 
 function rowTitle(record) {
+  if (record.purpose === 'coin-renewal') return activityCopy.renewalTitle;
+  if (record.purpose === 'expired-claim') return activityCopy.claimedTitle;
   const contact = contactFor(record.recipient);
   if (contact) {
     return record.direction === 'sent' ? `Sent to ${contact}` : contact;
@@ -150,6 +153,8 @@ function formattedTime(record) {
 }
 
 function signedAmount(record) {
+  // A refresh moves nothing out of the wallet; what it cost is the fee.
+  if (record.purpose === 'coin-renewal') return `\u2212${formatWholeXpi(record.fee ?? 0n)}`;
   const sign = record.direction === 'sent' ? '\u2212' : '+';
   return `${sign}${formatWholeXpi(record.value)}`;
 }
@@ -201,14 +206,14 @@ function signedAmount(record) {
                 <span class="private-note">{{ annotationFor(record.txid).note }}</span>
               </template>
             </span>
-            <CompactAddress v-if="record.recipient && !contactFor(record.recipient)" :address="record.recipient" />
+            <CompactAddress v-if="record.recipient && !record.purpose && !contactFor(record.recipient)" :address="record.recipient" />
           </span>
 
           <span class="payment-amount-col">
             <strong
               class="payment-amount"
               :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
-              :title="formatGroupedExactXpi(record.value)"
+              :title="formatGroupedExactXpi(record.purpose === 'coin-renewal' ? (record.fee ?? 0n) : record.value)"
             >{{ signedAmount(record) }}</strong>
             <span class="row-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -218,7 +223,7 @@ function signedAmount(record) {
 
         <div class="row-actions">
           <button
-            v-if="record.direction === 'sent' && record.recipient && record.valueKind !== 'net-wallet-debit'"
+            v-if="record.direction === 'sent' && record.recipient && !record.purpose && record.valueKind !== 'net-wallet-debit'"
             type="button"
             class="text-button pay-again"
             :disabled="disabled"

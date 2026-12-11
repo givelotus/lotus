@@ -17,8 +17,10 @@ import {
   type LotusSnapshot,
 } from "@givelotus/chronik-client";
 import {
+  coinLifespanFromStatus,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
+  type CoinLifespan,
   type LotusCoinReader,
   type LotusFeeRate,
   type LotusIndexedCoin as BaseLotusIndexedCoin,
@@ -57,6 +59,11 @@ export interface LotusIndexer extends LotusCoinReader {
    * `undefined` when the node publishes none; the wallet cannot price a payment then.
    */
   feeRate?(): Promise<LotusFeeRate | undefined>;
+  /**
+   * The network's coin lifespan rule and the node's tip height, from `GET /status`.
+   * `undefined` when the node publishes none; the wallet cannot tell when coins expire then.
+   */
+  coinLifespan?(): Promise<CoinLifespan | undefined>;
   /** Snapshot-pinned Lotus Chronik API used for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -252,8 +259,17 @@ export function chronikLotusIndexer(params: {
       ) {
         throw new Error("Lotus Chronik returned an invalid wallet spend");
       }
-      spentBy = { txid: spending.txid, height: safeHeight(spending.height) };
+      spentBy = {
+        txid: spending.txid,
+        height: safeHeight(spending.height),
+        ...(record.spend.expired ? { expired: true } : {}),
+      };
     }
+    // The node's record of the coin says when it expires; nothing here computes it.
+    const expiryHeight =
+      record.expiryHeight !== undefined && record.expiryHeight <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(record.expiryHeight)
+        : undefined;
     return {
       txid: record.txid,
       outIdx: record.outIdx,
@@ -262,6 +278,7 @@ export function chronikLotusIndexer(params: {
       coinbase: record.creation.txIndex === 0,
       ...(isNativeToken ? { tokenId: record.tokenId } : {}),
       ...(spentBy && { spentBy }),
+      ...(expiryHeight !== undefined && !spentBy ? { expiryHeight } : {}),
     };
   };
 
@@ -495,6 +512,9 @@ export function chronikLotusIndexer(params: {
       const rate = (await chronik.status()).feeRate;
       if (!rate || rate.atomsPerKcu <= 0n) return undefined;
       return { atomsPerKcu: rate.atomsPerKcu, height: safeHeight(rate.height) };
+    },
+    async coinLifespan() {
+      return coinLifespanFromStatus((await chronik.status()).coinLifespan);
     },
     async tipHeight() {
       const status = await chronik.status();

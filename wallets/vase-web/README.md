@@ -252,3 +252,23 @@ Vase interoperability requires agreement on payload and derivation plus
 verification that export and import recover the same wallet on each client.
 
 The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)
+
+## Funds that expire
+
+Every coin on Lotus has an expiry date. After it, anyone can claim the coin. The wallet keeps its
+keys only while it is open and unlocked, so that is when it acts: after each sync it asks
+`planCoinRenewal` (`@givelotus/lotus-wallet/expiry`, the one place the rule lives) which coins are
+ageing and sends them back to a new address of its own, as one coin. Nothing is asked of the
+person. They are told what happened: a quiet line after a routine refresh, a warning when funds
+were close to or past their date, and a plain statement when funds are gone, are too small to be
+worth refreshing, or are tokens, which the wallet does not refresh. The locked screen says when
+funds need refreshing and asks for an unlock; it stores two dates and nothing else.
+
+All of that wording is in `src/coin-expiry.js`. This wallet has no translation catalogue, so the
+sentences are English only, like the rest of its interface.
+
+`npm test` covers the wallet's part with a stub node (`tests/coin-renewal.test.js`).
+`npm run test:coin-renewal` runs the wallet engine against a disposable regtest node, where coins
+live 1,000 blocks: set `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` and `VASE_REGTEST_COOKIE` as for the
+live lab.
+
