@@ -135,6 +135,7 @@ const submittedId = ref(submittedReceipt(location.hash));
 const pendingMineIntent = ref(location.hash === '#mine');
 const backupError = ref('');
 const error = ref('');
+const offlineNotice = ref('');
 const busy = ref(false);
 const walletBusy = ref(false);
 const miningBusy = ref(false);
@@ -344,21 +345,33 @@ function startAuthBridge() {
   }
 }
 async function init() {
+  offlineNotice.value = '';
   try {
-    try {checkpoint.value = (await walletCheckpoint()).hash;}
-    catch(failure) {
-      // Only an existing account wallet may use the checkpoint this browser
-      // last saw verified when offline. No new binding or payment capability is inferred.
-      const known=lastVerifiedCheckpoint();
-      if(navigator.onLine!==false||!sharedAccountWallet||!known||!inspectAccountWallet(known))throw failure;
-      checkpoint.value=known;
+    try {
+      checkpoint.value = (await walletCheckpoint()).hash;
+    } catch (failure) {
+      // Allow unlocking any existing wallet in this browser (local or account-backed)
+      // using its last verified checkpoint when the network/node is unreachable,
+      // so users can always access their Recovery Code or download a backup.
+      const known = lastVerifiedCheckpoint();
+      if (!known) throw failure;
+      const hasLocalWallet = ['unlock', 'migrate'].includes(vaultStatus(known));
+      const hasAccountWallet = Boolean(
+        sharedAccountWallet && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
+      );
+      if (!hasLocalWallet && !hasAccountWallet) throw failure;
+      checkpoint.value = known;
+      offlineNotice.value = 'Network unreachable — you can still unlock your wallet to view your Recovery Code or download a backup.';
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
     void refreshSignedInSites();
     startAuthBridge();
     error.value = '';
-  } catch { mode.value=''; error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.'; }
+  } catch {
+    mode.value = '';
+    error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
+  }
 }
 function lock() {
   const pendingApproval = pendingApprovalResolve;
@@ -1157,9 +1170,15 @@ onBeforeUnmount(() => {
       @signout="lock"
       @close="returnToCreate"
     />
+    <p v-if="offlineNotice" role="status" class="offline-notice small">
+      <span>{{ offlineNotice }}</span>
+      <button type="button" class="text-button offline-retry-btn" :disabled="busy" @click="init">Retry</button>
+    </p>
     <p v-if="mode.startsWith('account-')&&!sharedAccountWallet" role="alert">This wallet requires an account-capable Vase release. Nothing has been replaced.</p>
     <p role="alert" class="error">{{ error }}</p>
-    <button v-if="!mode && error" @click="init">Retry</button>
+    <div v-if="!mode && error" class="actions">
+      <button type="button" @click="init">Retry</button>
+    </div>
     <details v-if="mode === 'unlock'" class="unlock-help" @toggle="!$event.target.open && (eraseConfirm = '', backupError = '')">
       <summary>Switch or reset wallet in this browser</summary>
       <div class="unlock-help-body">
@@ -1275,6 +1294,28 @@ onBeforeUnmount(() => {
 }
 .access-primary-actions > button {
   width: 100%;
+}
+.wallet-access > .error {
+  margin: .75rem 0 0;
+}
+.offline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  margin: .65rem 0 0;
+  padding: .55rem .8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+  line-height: 1.35;
+}
+.offline-retry-btn {
+  flex: none;
+  min-height: 32px;
+  padding: .2rem .65rem;
+  font-size: .82rem;
 }
 .onboarding-sliders {
   display: grid;
