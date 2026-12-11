@@ -14,7 +14,6 @@ const DEFAULT_UPSTREAM_TIMEOUT_MS = 4_000;
 const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 240;
 const SESSION_TTL_MS = 15 * 60 * 1000;
-const MAX_SESSIONS = 10_000;
 const MAX_RATE_BUCKETS = 50_000;
 const ALLOWED_UPSTREAM_STATUS = new Set([200, 400, 409, 413, 503]);
 
@@ -118,6 +117,31 @@ export function canonicalLotusAddress(input, expectedHrp) {
     if (error instanceof XpiAddrError) return null;
     throw error;
   }
+}
+
+// The session header a wallet receives from Start and returns with every later
+// request. It carries what the gateway needs to address the worker again, under
+// a MAC keyed from the worker secret, so any gateway replica can serve the
+// session and none of them keeps a session table.
+function sessionMac(runtime, sessionId, expires, address, scope) {
+  const key = createHmac('sha256', Buffer.from(runtime.secret, 'base64url')).update('lotus-vase-mining-session/v1').digest();
+  return createHmac('sha256', key).update(`${sessionId}\x00${expires}\x00${address}\x00${scope}`).digest('base64url');
+}
+
+export function issueMiningSession(runtime, { sessionId, address, scope }, currentTime) {
+  const expires = currentTime + SESSION_TTL_MS;
+  return `${expires}.${address}.${scope}.${sessionMac(runtime, sessionId, expires, address, scope)}`;
+}
+
+export function readMiningSession(runtime, sessionId, header, currentTime) {
+  if (typeof header !== 'string' || header.length > 512) return null;
+  const parts = header.split('.');
+  if (parts.length !== 4) return null;
+  const [expiresText, address, scope, mac] = parts;
+  const expires = Number(expiresText);
+  if (!/^[1-9][0-9]{0,15}$/.test(expiresText) || !safeEqualString(mac, sessionMac(runtime, sessionId, expires, address, scope))
+      || expires <= currentTime) return null;
+  return { address, scope };
 }
 
 export async function miningRuntime(env, { profileId = 'regtest', checkpoint = '', addressHrp = 'rxpi' } = {}) {
@@ -326,19 +350,6 @@ export function createMiningProxyHandler(runtime, {
   now = Date.now,
 } = {}) {
   const rateBuckets = new Map();
-  const sessions = new Map();
-
-  function pruneSessions(currentTime) {
-    for (const [id, entry] of sessions) {
-      if (currentTime - entry.lastSeen > SESSION_TTL_MS) {
-        sessions.delete(id);
-      }
-    }
-    while (sessions.size >= MAX_SESSIONS) {
-      const oldest = sessions.keys().next().value;
-      sessions.delete(oldest);
-    }
-  }
 
   function checkRateLimit(clientIp, currentTime) {
     const cutoff = currentTime - rateLimitWindowMs;
@@ -499,21 +510,17 @@ export function createMiningProxyHandler(runtime, {
       epoch = walletEpoch({ account, profile: runtime.profileId, checkpoint: runtime.checkpoint, generation: '1', revision: 1 });
       scope = walletLinkScope({ profile: runtime.profileId, checkpoint: runtime.checkpoint, account, generation: '1', revision: 1, digest: sessionDigest });
     } else {
-      const bound = sessions.get(validated.sessionId);
-      const suppliedScope = request.headers[MINING_SCOPE_HEADER];
-      const expired = !bound || currentTime - bound.lastSeen > SESSION_TTL_MS;
-      const hasValidScope = bound && typeof suppliedScope === 'string' && safeEqualString(suppliedScope, bound.scope);
-      const wrongClient = bound && (suppliedScope !== undefined ? !hasValidScope : bound.ip !== clientIp);
-      if (expired || wrongClient) {
-        if (bound && expired) sessions.delete(validated.sessionId);
+      const session = readMiningSession(runtime, validated.sessionId, request.headers[MINING_SCOPE_HEADER], currentTime);
+      if (!session) {
         sendJson(response, 409, {
           code: 'mining-scope-changed',
           error: 'Mining session expired or belongs to another client. Start mining again.',
         });
         return true;
       }
-      bound.lastSeen = currentTime;
-      ({ account, scope, epoch, address } = bound);
+      ({ address, scope } = session);
+      account = deriveDirectMiningAccount(address);
+      epoch = walletEpoch({ account, profile: runtime.profileId, checkpoint: runtime.checkpoint, generation: '1', revision: 1 });
     }
 
     const envelope = {
@@ -538,19 +545,7 @@ export function createMiningProxyHandler(runtime, {
     if (action === 'start' && upstream.status === 200
         && typeof upstream.parsed?.sessionId === 'string'
         && upstream.parsed.sessionId.length > 0 && upstream.parsed.sessionId.length <= 128) {
-      pruneSessions(currentTime);
-      sessions.set(upstream.parsed.sessionId, {
-        ip: clientIp,
-        account,
-        scope,
-        epoch,
-        address,
-        createdAt: currentTime,
-        lastSeen: currentTime,
-      });
-      extraHeaders[MINING_SCOPE_HEADER] = scope;
-    } else if (action === 'stop' && upstream.status === 200) {
-      sessions.delete(validated.sessionId);
+      extraHeaders[MINING_SCOPE_HEADER] = issueMiningSession(runtime, { sessionId: upstream.parsed.sessionId, address, scope }, currentTime);
     }
 
     response.writeHead(upstream.status, {
