@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="small muted mining-intro">
-        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs.
+        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Mined coinbase outputs mature after 100 block confirmations and appear automatically in your Balance and History.
       </p>
 
       <div class="mining-payout-box">
@@ -468,17 +468,21 @@ onBeforeUnmount(() => {
           <p class="small muted mining-intensity-hint">Lower intensity leaves more GPU capacity for other apps.</p>
         </div>
 
-        <p v-if="reviewed" class="small muted mining-terms">
-          Pool fee {{ reviewed.terms.feeBps / 100 }}% · PPLNS window {{ reviewed.terms.window }} shares.
-        </p>
-        <p v-else-if="termsLoading" role="status" class="small muted">Loading pool terms…</p>
-        <p v-if="termsError" role="alert" class="mining-error">{{ termsError }}</p>
+        <div class="mining-status-slot">
+          <p v-if="termsError" role="alert" class="mining-error">{{ termsError }}</p>
+          <p v-else-if="poolError" ref="errorElement" tabindex="-1" role="alert" class="mining-error">{{ poolError }}</p>
+          <p v-else-if="poolStatus" ref="statusElement" tabindex="-1" role="status" class="small mining-status-text">{{ poolStatus }}</p>
+          <p v-else-if="reviewed" class="small muted mining-terms">
+            Pool fee {{ reviewed.terms.feeBps / 100 }}% · PPLNS window {{ reviewed.terms.window }} shares.
+          </p>
+          <p v-else-if="termsLoading" role="status" class="small muted mining-terms">Loading pool terms…</p>
+        </div>
 
         <div class="mining-actions">
           <button
             v-if="termsError && !serverUnavailable"
             type="button"
-            class="secondary"
+            class="secondary mining-retry-btn"
             :disabled="termsLoading"
             @click="loadPoolTerms"
           >
@@ -505,20 +509,12 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <p v-if="poolStatus" ref="statusElement" tabindex="-1" role="status" class="small mining-status-text">
-          {{ poolStatus }}
-        </p>
-
         <div v-if="releaseState === 'failed'" class="mining-release-warning" role="alert">
           <p class="small">Mining stopped locally, but the pool did not confirm session release.</p>
           <button ref="retryControl" type="button" class="secondary" @click="retryRelease">
             Retry releasing session
           </button>
         </div>
-
-        <p v-if="poolError" ref="errorElement" tabindex="-1" role="alert" class="mining-error">
-          {{ poolError }}
-        </p>
 
         <dl class="mining-stats" aria-label="Mining telemetry">
           <div class="mining-stat">
@@ -559,10 +555,6 @@ onBeforeUnmount(() => {
           <code v-else class="mining-txid">{{ payout.txid }}</code>
         </div>
       </template>
-
-      <p class="small muted mining-maturity-note">
-        Mined coinbase outputs mature after 100 block confirmations and appear automatically in your Balance and History.
-      </p>
     </div>
   </section>
 </template>
@@ -574,9 +566,9 @@ onBeforeUnmount(() => {
 
 .mining-card {
   display: grid;
-  gap: 1rem;
-  padding: 1.15rem;
-  border-radius: 1rem;
+  gap: .75rem;
+  padding: .95rem;
+  border-radius: .9rem;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-subtle);
 }
@@ -647,16 +639,21 @@ onBeforeUnmount(() => {
 .mining-intro,
 .mining-terms,
 .mining-status-text,
-.mining-intensity-hint,
-.mining-maturity-note {
+.mining-intensity-hint {
   margin: 0;
+}
+
+.mining-status-slot {
+  min-block-size: 1.35rem;
+  display: flex;
+  align-items: center;
 }
 
 .mining-payout-box {
   display: grid;
-  gap: .25rem;
-  padding: .75rem .85rem;
-  border-radius: .75rem;
+  gap: .15rem;
+  padding: .55rem .75rem;
+  border-radius: .65rem;
   background: rgba(12, 16, 24, 0.6);
   border: 1px solid var(--border-subtle);
 }
@@ -688,7 +685,7 @@ onBeforeUnmount(() => {
 
 .mining-intensity {
   display: grid;
-  gap: .4rem;
+  gap: .25rem;
 }
 
 .mining-intensity-head {
@@ -696,6 +693,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   gap: .5rem;
+  font-size: .9rem;
   font-weight: 650;
 }
 
@@ -706,7 +704,7 @@ onBeforeUnmount(() => {
 
 .mining-intensity input[type='range'] {
   inline-size: 100%;
-  min-block-size: 36px;
+  min-block-size: 28px;
   margin: 0;
   accent-color: #e85d99;
 }
@@ -714,13 +712,20 @@ onBeforeUnmount(() => {
 .mining-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .6rem;
+  gap: .5rem;
+}
+
+.mining-retry-btn {
+  min-block-size: 38px;
+  padding: .45rem .95rem;
+  font-size: .88rem;
 }
 
 .mining-start-btn {
-  min-block-size: 44px;
-  padding: .65rem 1.25rem;
+  min-block-size: 38px;
+  padding: .45rem 1.05rem;
   border-radius: 999px;
+  font-size: .9rem;
   font-weight: 700;
   background: #e85d99;
   border: 1px solid rgba(244, 114, 182, 0.5);
@@ -732,9 +737,10 @@ onBeforeUnmount(() => {
 }
 
 .mining-stop-btn {
-  min-block-size: 44px;
-  padding: .65rem 1.25rem;
+  min-block-size: 38px;
+  padding: .45rem 1.05rem;
   border-radius: 999px;
+  font-size: .9rem;
   font-weight: 700;
   background: rgba(239, 68, 68, 0.18);
   border: 1px solid rgba(248, 113, 113, 0.45);
@@ -768,27 +774,28 @@ onBeforeUnmount(() => {
 .mining-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .6rem;
+  gap: .5rem;
   margin: 0;
 }
 
 .mining-stat {
-  padding: .75rem .85rem;
-  border-radius: .75rem;
+  padding: .6rem .75rem;
+  border-radius: .65rem;
   background: rgba(12, 16, 24, 0.55);
   border: 1px solid var(--border-subtle);
 }
 
 .mining-stat dt {
-  font-size: .75rem;
+  font-size: .74rem;
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: .2rem;
+  margin-bottom: .15rem;
 }
 
 .mining-stat dd {
   margin: 0;
-  font-size: 1rem;
+  min-block-size: 1.35rem;
+  font-size: .95rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -815,10 +822,5 @@ onBeforeUnmount(() => {
 
 .mining-explorer-link:hover {
   text-decoration: underline;
-}
-
-.mining-maturity-note {
-  padding-top: .5rem;
-  border-top: 1px solid var(--border-subtle);
 }
 </style>
