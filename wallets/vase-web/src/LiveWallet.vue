@@ -1439,7 +1439,23 @@ function navigatePrimaryTab(tab) {
 function toggleAddContactForm() {
   showAddContactForm.value = !showAddContactForm.value;
   contactFormError.value = '';
-  if (showAddContactForm.value) contactFormStatus.value = '';
+  if (!showAddContactForm.value) {
+    newContactAddress.value = '';
+    newContactLabel.value = '';
+  } else {
+    contactFormStatus.value = '';
+  }
+}
+
+function openAddContactForAddress(address) {
+  const trimmed = String(address ?? '').trim();
+  if (!trimmed) return;
+  contactFormError.value = '';
+  contactFormStatus.value = '';
+  newContactLabel.value = '';
+  newContactAddress.value = trimmed;
+  showAddContactForm.value = true;
+  void show('contacts');
 }
 
 function addContactFromTab(draft, { payAfter = false } = {}) {
@@ -1880,17 +1896,19 @@ onBeforeUnmount(() => {
         </ul>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
-        <details class="send-optional" :open="scannedContactHint || Boolean(contactNickname || paymentNote)">
-          <summary>+ Add note or save contact</summary>
-          <div class="send-optional-fields">
-            <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
-            <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
-              autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
-            <label for="live-payment-note">Private payment note <span class="muted">(only in this browser)</span></label>
-            <input id="live-payment-note" v-model="paymentNote" type="text" :maxlength="NOTE_MAX_LENGTH"
-              autocomplete="off" placeholder="Dinner" :disabled="busy">
-          </div>
-        </details>
+        <div class="send-note-row">
+          <label for="live-payment-note" class="sr-only">Optional private note</label>
+          <input
+            id="live-payment-note"
+            v-model="paymentNote"
+            type="text"
+            class="send-note-input"
+            :maxlength="NOTE_MAX_LENGTH"
+            autocomplete="off"
+            placeholder="Add a private note (optional)"
+            :disabled="busy"
+          >
+        </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="venmo-actions">
           <button
@@ -1936,6 +1954,7 @@ onBeforeUnmount(() => {
 
         <ContactEditor
           v-if="showAddContactForm"
+          :initial-address="newContactAddress"
           :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
           :error-message="contactFormError"
           :can-pay="walletReady && !busy && !unresolved"
@@ -2499,8 +2518,13 @@ onBeforeUnmount(() => {
         <div v-if="receipt.payment?.recipient" class="receipt-contact-section">
           <div v-if="!showReceiptContactForm && !receiptContactLabel" class="receipt-save-contact-banner">
             <span class="small muted">Recipient not in Contacts</span>
-            <button type="button" class="secondary receipt-save-contact-btn" :disabled="busy" @click="openReceiptContactForm">
-              Save as contact
+            <button
+              type="button"
+              class="secondary receipt-save-contact-btn"
+              :disabled="busy"
+              @click="openAddContactForAddress(receipt.payment.recipient)"
+            >
+              Add contact
             </button>
           </div>
           <div v-else-if="!showReceiptContactForm && receiptContactLabel" class="receipt-save-contact-banner">
