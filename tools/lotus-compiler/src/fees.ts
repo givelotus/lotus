@@ -9,7 +9,13 @@
  * `GET /status` `fee_rate`, RPC `getfeerateinfo`), `C_tx = L + ((L * L) >> 18)` is the
  * transaction's cost and the token burn is C14a's `2 * DUST_LIMIT` per token-bearing output.
  * A wallet passes the published rate as `FeePolicy.atomsPerKcu` and is charged exactly that
- * expression. `transactionCost`, `linearCost` and `tokenOutputBurn` are its parts.
+ * expression. `transactionCost`, `linearCost` and `tokenOutputBurn` are its parts, and
+ * `relayCost`, `relayFeeForCost` and `relayFee` apply them to a transaction's shape under the
+ * approved schedule.
+ *
+ * This is the one implementation of that arithmetic. It imports nothing but constants and the
+ * static VM cost table, so `@givelotus/compiler/fees` can be bundled into a wallet without the
+ * compiler; `@givelotus/lotus-wallet` prices payments by calling it.
  *
  * Without a published rate the planner falls back to the earlier model, which derives a fee
  * from an explicit `FeeParameters` object (a subsidy index, the EMA and a per-byte floor):
@@ -19,7 +25,7 @@
  * (both subsidy indices 1, a quiet chain). Nothing here is a chain default.
  */
 
-import { MAX_MONEY } from './runtime.js';
+import { MAX_MONEY } from './limits.js';
 export { MAX_MONEY };
 const U64 = (1n << 64n) - 1n;
 
@@ -164,7 +170,8 @@ export function indexedByteFee(size: number | bigint, p: FeeParameters): bigint 
   return ceilSqrt(radicand(byteFee(size, p), p.byteIndexSubsidy, p.byteIndexWork, p));
 }
 /** C14a: 2 * DUST_LIMIT per token-bearing output created. */
-export function tokenOutputBurn(tokenOutputs: number, p: FeeParameters): bigint {
+export function tokenOutputBurn(tokenOutputs: number, p: Pick<FeeParameters, 'dustLimitAtoms'>): bigint {
+  count(tokenOutputs, 'tokenOutputs');
   return 2n * p.dustLimitAtoms * BigInt(tokenOutputs);
 }
 /** C_tx = L + ((L * L) >> S_tx_knee). */
@@ -174,10 +181,14 @@ export function transactionCost(linear: bigint, p: CostSchedule): bigint {
   if (c > U64) throw new Error('transaction cost exceeds u64');
   return c;
 }
+/** A published fee rate is in atoms per this many cost units. */
+export const FEE_RATE_COST_UNITS = 1000n;
 /** The relay fee for cost `costCu` at a published rate: ceil(costCu * atomsPerKcu / 1000), without the token burn. */
 export function publishedRateFee(costCu: bigint, atomsPerKcu: bigint): bigint {
-  if (costCu < 0n || atomsPerKcu <= 0n) throw new Error('cost must be nonnegative and the fee rate positive');
-  return (costCu * atomsPerKcu + 999n) / 1000n;
+  if (typeof costCu !== 'bigint' || costCu < 0n) throw new RangeError('cost must be a nonnegative bigint');
+  if (typeof atomsPerKcu !== 'bigint' || atomsPerKcu <= 0n)
+    throw new RangeError('fee rate must be a positive bigint (atoms per 1,000 cost units)');
+  return (costCu * atomsPerKcu + FEE_RATE_COST_UNITS - 1n) / FEE_RATE_COST_UNITS;
 }
 /**
  * The transaction's cu share in atoms: twice what it must burn, because C16 burns half
@@ -216,11 +227,19 @@ export const APPROVED_OUTER_WEIGHTS = Object.freeze({
   pathMatch: 2n, assetRecord: 1n, mintLookup: 2n,
 });
 export type CostShapeInput =
-  | { kind: 'spend'; coreBytes: number; fullBytes: number; coinOutputBytes: number; witnesses: CostShapeWitness[] }
-  | { kind: 'mint'; coreBytes: number; fullBytes: number; witnesses: [CostShapeWitness] };
+  | { readonly kind: 'spend'; readonly coreBytes: number; readonly fullBytes: number; readonly coinOutputBytes: number; readonly witnesses: readonly CostShapeWitness[] }
+  | { readonly kind: 'mint'; readonly coreBytes: number; readonly fullBytes: number; readonly witnesses: readonly CostShapeWitness[] };
 /** `vmCu` is the invocation's static VM charge, including 1 cu per script byte. */
-export type CostShapeWitness = { scriptBytes: number; siblings: number; vmCu: bigint };
-export type CostShape = { wireBytes: number; inputs: CostShapeInput[]; outputs: { bytes: number; burn: boolean }[] };
+export type CostShapeWitness = { readonly scriptBytes: number; readonly siblings: number; readonly vmCu: bigint };
+/** An output's serialized length; an IS_BURN output creates no coin, so it carries no state-key charge. */
+export type CostShapeOutput = { readonly bytes: number; readonly burn?: boolean };
+/** Everything the cost depends on. It is known before signing, because signatures have a fixed length. */
+export type CostShape = { readonly wireBytes: number; readonly inputs: readonly CostShapeInput[]; readonly outputs: readonly CostShapeOutput[] };
+
+function count(value: number, name: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${name} must be a non-negative integer`);
+  return value;
+}
 
 function cs(n: number): number { return n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9; }
 function h(n: number): bigint { return APPROVED_OUTER_WEIGHTS.hashBlock * BigInt(Math.ceil((n + 64) / 64)); }
@@ -233,15 +252,18 @@ function stateKey(coin: number): bigint {
 /** L(tx) for an ordinary transaction. */
 export function linearCost(shape: CostShape, p: CostSchedule): bigint {
   const w = APPROVED_OUTER_WEIGHTS;
-  let total = p.wireByteCu * BigInt(shape.wireBytes) + 2n * h(112);
+  let total = p.wireByteCu * BigInt(count(shape.wireBytes, 'wireBytes')) + 2n * h(112);
   let spends = 0;
   for (const input of shape.inputs) {
-    total += h(input.coreBytes) + h(input.fullBytes);
-    for (const witness of input.witnesses)
-      total += witness.vmCu + w.invocationBase + h(1 + cs(witness.scriptBytes) + witness.scriptBytes) + BigInt(witness.siblings) * h(65);
+    total += h(count(input.coreBytes, 'coreBytes')) + h(count(input.fullBytes, 'fullBytes'));
+    for (const witness of input.witnesses) {
+      if (typeof witness.vmCu !== 'bigint' || witness.vmCu < 0n) throw new RangeError('vmCu must be a non-negative bigint');
+      const script = count(witness.scriptBytes, 'scriptBytes');
+      total += witness.vmCu + w.invocationBase + h(1 + cs(script) + script) + BigInt(count(witness.siblings, 'siblings')) * h(65);
+    }
     if (input.kind === 'spend') {
       spends++;
-      const n = input.coinOutputBytes, coin = coinLength(n);
+      const n = count(input.coinOutputBytes, 'coinOutputBytes'), coin = coinLength(n);
       total += w.coinRead + w.coinByte * BigInt(coin);
       total += h(cs(n) + n) + h(input.coreBytes + cs(n) + n);
       total += w.pathMatch + stateKey(coin);
@@ -249,8 +271,9 @@ export function linearCost(shape: CostShape, p: CostSchedule): bigint {
   }
   total += (6n * BigInt(Math.max(shape.inputs.length, 1)) + 2n * BigInt(Math.max(shape.outputs.length, 1))) * h(66);
   for (const output of shape.outputs) {
-    total += h(cs(output.bytes) + output.bytes);
-    if (!output.burn) total += stateKey(coinLength(output.bytes));
+    const n = count(output.bytes, 'output bytes');
+    total += h(cs(n) + n);
+    if (!output.burn) total += stateKey(coinLength(n));
   }
   total += w.assetRecord * BigInt(shape.inputs.length + shape.outputs.length + spends);
   if (total > U64) throw new Error('transaction linear cost exceeds u64');
@@ -258,6 +281,25 @@ export function linearCost(shape: CostShape, p: CostSchedule): bigint {
 }
 
 export { staticInvocationCu, type FieldSizes } from './vm-cost.js';
+
+// ---------------------------------------------------------------------------
+// The relay fee of a transaction shape at a published rate, under the approved schedule.
+
+/** `C_tx` of `shape`: `L + ((L * L) >> 18)` with `L = linearCost(shape)`, in cost units. */
+export function relayCost(shape: CostShape): bigint {
+  return transactionCost(linearCost(shape, APPROVED_COST_SCHEDULE), APPROVED_COST_SCHEDULE);
+}
+/**
+ * The fee a node asks for a transaction of cost `costCu` that creates `tokenOutputs`
+ * token-bearing outputs, at its published rate: token burn + ceil(costCu * atomsPerKcu / 1000).
+ */
+export function relayFeeForCost(costCu: bigint, atomsPerKcu: bigint, tokenOutputs = 0): bigint {
+  return tokenOutputBurn(tokenOutputs, SPEC_FEE_PARAMETERS) + publishedRateFee(costCu, atomsPerKcu);
+}
+/** The fee a node asks for `shape` at its published rate: token burn + ceil(C_tx * atomsPerKcu / 1000). */
+export function relayFee(shape: CostShape, atomsPerKcu: bigint, tokenOutputs = 0): bigint {
+  return relayFeeForCost(relayCost(shape), atomsPerKcu, tokenOutputs);
+}
 
 // ---------------------------------------------------------------------------
 

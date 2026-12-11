@@ -1,5 +1,6 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex, type PaymentArtifact } from './compiler.js';
+import { MAX_MONEY } from './limits.js';
 
 export type PaymentOutput = { value: bigint; branches: string[]; paths: number[][]; flags?: 0 };
 export type PaymentCoin = PaymentOutput & { flags?: 0 };
@@ -8,8 +9,7 @@ export type PaymentPlan = { artifact: PaymentArtifact; context: PaymentContext; 
 export type PaymentFinal = { wire: Uint8Array; txid: string; txhash: string; message: string; signature: string; stages: { assembly: 'passed'; framing: 'passed'; signature: 'passed'; invocation: 'unavailable'; contextual: 'unavailable'; block: 'unavailable' } };
 
 function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new Error('u32 range'); return uint(BigInt(n), 4); }
-/** C16a: MAX_MONEY = 2^62 atoms bounds every amount, native or token. */
-export const MAX_MONEY = 1n << 62n;
+export { MAX_MONEY };
 export function assertMoneyRange(value: bigint, what: string): void {
   if (typeof value !== 'bigint' || value < 0n || value > MAX_MONEY) throw new Error(`${what} ${value} is outside MoneyRange 0..2^62 (C16a)`);
 }
