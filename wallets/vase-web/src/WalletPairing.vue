@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import Scanner from './Scanner.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import {
   collectLocalWalletState,
   formatDisplayPin,
@@ -362,43 +363,18 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="wallet-pairing" :aria-label="activeMode === 'send' ? 'Send wallet to another device' : 'Receive wallet from another device'">
-    <div
+    <SegmentedToggle
       v-if="canToggleMode"
-      class="pairing-segmented-pill"
-      role="tablist"
+      :model-value="activeMode"
       aria-label="Pairing direction"
       data-testid="pairing-mode-toggle"
-    >
-      <span
-        class="pairing-segmented-thumb"
-        :class="{ 'pairing-segmented-thumb--right': activeMode === 'receive' }"
-        aria-hidden="true"
-      />
-      <button
-        type="button"
-        role="tab"
-        class="pairing-segmented-btn"
-        :class="{ 'is-active': activeMode === 'send' }"
-        :aria-selected="activeMode === 'send'"
-        :disabled="isRunning"
-        data-testid="pairing-mode-send"
-        @click="selectMode('send')"
-      >
-        Send Wallet
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="pairing-segmented-btn"
-        :class="{ 'is-active': activeMode === 'receive' }"
-        :aria-selected="activeMode === 'receive'"
-        :disabled="isRunning"
-        data-testid="pairing-mode-receive"
-        @click="selectMode('receive')"
-      >
-        Receive Wallet
-      </button>
-    </div>
+      :disabled="isRunning"
+      :options="[
+        { value: 'send', label: 'Send Wallet', testId: 'pairing-mode-send' },
+        { value: 'receive', label: 'Receive Wallet', testId: 'pairing-mode-receive' },
+      ]"
+      @update:model-value="selectMode"
+    />
 
     <template v-if="activeMode === 'send'">
       <p class="small muted">
@@ -635,45 +611,6 @@ onBeforeUnmount(() => {
 .wallet-pairing {
   display: grid;
   gap: .85rem;
-}
-.pairing-segmented-pill {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--bg-surface-elevated, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
-}
-.pairing-segmented-thumb {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc(50% - 4px);
-  border-radius: 999px;
-  background: var(--accent, #ff69b4);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.pairing-segmented-thumb--right {
-  transform: translateX(100%);
-}
-.pairing-segmented-btn {
-  position: relative;
-  z-index: 1;
-  border: 0;
-  background: transparent;
-  color: var(--text-muted, #9ca3af);
-  font-weight: 600;
-  font-size: 0.9rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: color 0.18s ease;
-}
-.pairing-segmented-btn.is-active {
-  color: var(--ink-on-accent, #111827);
 }
 .pairing-overwrite-warning {
   display: grid;
