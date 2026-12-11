@@ -17,7 +17,7 @@ type hostedCitizens struct {
 	mail             *resendAccountMail
 	queue            *accountMailQueue
 	resendWebhook    *svix.Webhook
-	walletProfile    *walletLinkProfile
+	walletChain      *walletChain
 	payoutIndex      *miningPayoutIndex
 	miningWorker     *miningActionWorker
 	patreon          *patreonOAuthConfig
@@ -69,7 +69,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 			return nil, err
 		}
 	}
-	walletProfile, err := walletLinkFromEnvironment()
+	network, err := walletNetworkFromEnvironment()
 	if err != nil {
 		return nil, err
 	}
@@ -77,14 +77,23 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if testFunds != "" && testFunds != "0" && testFunds != "1" {
 		return nil, errors.New("LOTUS_CITIZENS_TEST_FUNDS must be 0 or 1")
 	}
-	if testFunds == "1" && walletProfile == nil {
-		return nil, errors.New("Citizens test funds require a verified testnet wallet profile")
-	}
-	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), walletProfile)
+	payoutIndex, err := newMiningPayoutIndex(os.Getenv("LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN"), network)
 	if err != nil {
 		return nil, err
 	}
-	miningWorker, err := miningWorkerFromEnvironment(walletProfile)
+	// Wallet links belong to the chain the node is on, so linking needs both
+	// the network setting and the node's index.
+	var chain *walletChain
+	if network != nil {
+		if payoutIndex == nil {
+			return nil, errors.New("LOTUS_CITIZENS_NETWORK requires LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN: Citizens reads the chain from that node")
+		}
+		chain = payoutIndex.chain
+	}
+	if testFunds == "1" && chain == nil {
+		return nil, errors.New("Citizens test funds require LOTUS_CITIZENS_NETWORK=testnet")
+	}
+	miningWorker, err := miningWorkerFromEnvironment(chain)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +101,11 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletProfile: walletProfile, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletChain: chain, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
-	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletProfile != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletChain != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
 	service.registerSessions(mux)
 	service.registerVaseAuth(mux)
 	if c.sharedAuth != nil {
@@ -107,10 +116,10 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
 	service.registerCardOrders(mux)
-	if c.walletProfile != nil {
-		service.registerWalletLink(mux, *c.walletProfile, c.payoutIndex != nil, c.miningWorker)
+	if c.walletChain != nil {
+		service.registerWalletLink(mux, c.walletChain, c.payoutIndex != nil, c.miningWorker)
 		if c.testFundsEnabled {
-			service.registerTestFunds(mux, *c.walletProfile)
+			service.registerTestFunds(mux, c.walletChain)
 		}
 		if c.payoutIndex != nil {
 			c.payoutIndex.register(mux, service)

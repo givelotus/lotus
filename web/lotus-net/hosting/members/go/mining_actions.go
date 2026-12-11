@@ -24,22 +24,34 @@ const miningActionsPath = "/api/member/mining/pool"
 const miningScopeHeader = "X-Lotus-Mining-Session"
 
 type miningActionWorker struct {
+	// profile is set by on, for one request.
 	profile walletLinkProfile
+	chain   *walletChain
 	url     string
 	secret  string
 	client  *http.Client
 }
 
-func miningWorkerFromEnvironment(profile *walletLinkProfile) (*miningActionWorker, error) {
+// on returns the worker bound to the chain a request is served on.
+func (worker *miningActionWorker) on(profile walletLinkProfile) *miningActionWorker {
+	if worker == nil {
+		return nil
+	}
+	bound := *worker
+	bound.profile = profile
+	return &bound
+}
+
+func miningWorkerFromEnvironment(chain *walletChain) (*miningActionWorker, error) {
 	origin := os.Getenv("LOTUS_CITIZENS_MINING_WORKER_ORIGIN")
 	secret := os.Getenv("LOTUS_CITIZENS_MINING_WORKER_SECRET")
 	if origin == "" && secret == "" {
 		return nil, nil
 	}
 	address, err := url.Parse(origin)
-	if err != nil || profile == nil || address.Hostname() == "" || origin != address.Scheme+"://"+address.Host ||
+	if err != nil || chain == nil || address.Hostname() == "" || origin != address.Scheme+"://"+address.Host ||
 		(address.Scheme != "https" && !(address.Scheme == "http" && net.ParseIP(address.Hostname()).IsLoopback())) {
-		return nil, errors.New("Citizens mining requires a qualified wallet registry and a private worker origin")
+		return nil, errors.New("Citizens mining requires LOTUS_CITIZENS_NETWORK, a Chronik origin and a private worker origin")
 	}
 	decoded, err := tokenEncoding.Strict().DecodeString(secret)
 	if err != nil || len(decoded) != 32 || len(secret) != 43 {
@@ -50,7 +62,7 @@ func miningWorkerFromEnvironment(profile *walletLinkProfile) (*miningActionWorke
 		return nil, err
 	}
 	return &miningActionWorker{
-		profile: *profile, url: origin + "/internal/mining/v1", secret: secret,
+		chain: chain, url: origin + "/internal/mining/v1", secret: secret,
 		client: &http.Client{
 			Transport:     transport,
 			Timeout:       4 * time.Second,
@@ -193,8 +205,13 @@ func (worker *miningActionWorker) call(ctx context.Context, link miningPayoutLin
 var errMiningScope = errors.New("Citizens mining scope changed")
 var errMiningAddress = errors.New("Citizens mining has no linked address")
 
-func (worker *miningActionWorker) register(mux *http.ServeMux, service *signup, control *pgxpool.Pool) {
+func (configured *miningActionWorker) register(mux *http.ServeMux, service *signup, control *pgxpool.Pool) {
 	mux.HandleFunc("POST "+miningActionsPath, service.protect(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
+		profile, known := configured.chain.forRequest(w, r)
+		if !known {
+			return
+		}
+		worker := configured.on(profile)
 		digest, ok := service.sessionDigest(r)
 		scopes := r.Header.Values(miningScopeHeader)
 		if !ok || len(scopes) != 1 || len(scopes[0]) != 43 {
