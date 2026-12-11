@@ -13,10 +13,7 @@ const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
 if (hostedTestnet || testnetReview) {
-  selectVaseTestnetProfile(profileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT);
-}
-if (testnetReview && !/^[a-f0-9]{64}$/.test(process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT ?? '')) {
-  throw new Error('Set the checkpoint recorded for this private testnet preview.');
+  selectVaseTestnetProfile(profileId, hostedTestnet);
 }
 
 export default defineConfig({

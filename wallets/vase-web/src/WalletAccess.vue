@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, expectedCheckpoint } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -346,10 +346,11 @@ async function init() {
   try {
     try {checkpoint.value = (await walletCheckpoint()).hash;}
     catch(failure) {
-      // Only an existing account wallet may use the release-pinned checkpoint
-      // when offline. No new binding or payment capability is inferred.
-      if(navigator.onLine!==false||!sharedAccountWallet||!expectedCheckpoint||!inspectAccountWallet(expectedCheckpoint))throw failure;
-      checkpoint.value=expectedCheckpoint;
+      // Only an existing account wallet may use the checkpoint this browser
+      // last saw verified when offline. No new binding or payment capability is inferred.
+      const known=lastVerifiedCheckpoint();
+      if(navigator.onLine!==false||!sharedAccountWallet||!known||!inspectAccountWallet(known))throw failure;
+      checkpoint.value=known;
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
