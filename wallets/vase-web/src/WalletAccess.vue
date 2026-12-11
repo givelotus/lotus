@@ -824,7 +824,7 @@ onBeforeUnmount(() => {
           </ul>
           <div class="local-passkey-enroll">
             <label for="vase-local-passkey-label">Passkey label (optional)</label>
-            <input id="vase-local-passkey-label" v-model="localPasskeyLabel" type="text" maxlength="60"
+            <input id="vase-local-passkey-label" v-model="localPasskeyLabel" type="text" maxlength="60" data-lpignore="true" data-1p-ignore="true"
               autocomplete="off" placeholder="e.g. MacBook Touch ID"
               :disabled="walletBusy || accountBusy || localPasskeyBusy">
             <button type="button" class="secondary" data-testid="local-passkey-enroll"
@@ -1123,14 +1123,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" @submit.prevent="submit">
+    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create'" class="muted">Keys stay encrypted only in this browser. No email or server backup — save your Recovery Code.</p>
       <p v-else-if="mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
       <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases… or one Recovery Share per line"></textarea></label>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="ms10vases… or one Recovery Share per line"></textarea></label>
       <p
         v-if="mode === 'recover' && onboardingRecoveryStatus.state !== 'empty'"
         role="status"
@@ -1177,7 +1177,7 @@ onBeforeUnmount(() => {
         <p v-if="backupError" role="alert" class="error">{{ backupError }}</p>
         <div class="unlock-reset">
           <label for="vase-erase-confirm">Type ERASE to confirm</label>
-          <input id="vase-erase-confirm" v-model="eraseConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ERASE" :disabled="busy">
+          <input id="vase-erase-confirm" v-model="eraseConfirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="ERASE" :disabled="busy">
           <button type="button" class="danger" :disabled="busy || eraseConfirm !== 'ERASE'" @click="resetActiveWallet">Reset active wallet</button>
         </div>
       </div>
