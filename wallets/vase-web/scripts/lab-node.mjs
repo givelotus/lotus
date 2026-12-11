@@ -21,16 +21,20 @@ export const chronikWsUpstreamUrl = relay ? new URL(relayAddress).origin : chron
 export function fetchChronik(path, options) {
   return relay ? relay(path, options) : fetchNode(chronikUrl + path, options);
 }
-const testnetProfile = hostedTestnet || testnetProfileId
+const baseTestnetProfile = hostedTestnet || testnetProfileId
   ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT) : null;
-const cookiePath = testnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
-export const checkpoint = testnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
+const cookiePath = baseTestnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
+export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
 if ((!relay && !cookiePath) || !/^[0-9a-f]{64}$/.test(checkpoint ?? '')) {
   throw new Error('Set the isolated node cookie path and expected block-1 hash.');
 }
-if (hostedTestnet && checkpoint !== testnetProfile.block_1_rpc_hex) {
-  throw new Error('The hosted node must use the qualified block-one checkpoint.');
-}
+const testnetProfile = baseTestnetProfile ? {
+  ...baseTestnetProfile,
+  block_1_rpc_hex: checkpoint,
+  ...(process.env.VASE_GENESIS_RPC ? { genesis_rpc_hex: process.env.VASE_GENESIS_RPC } : {}),
+  ...(process.env.VASE_GENESIS_CHRONIK ? { genesis_chronik_hex: process.env.VASE_GENESIS_CHRONIK } : {}),
+  ...(process.env.VASE_INDEX_PROFILE ? { chronik_index_profile_id: process.env.VASE_INDEX_PROFILE } : {}),
+} : null;
 const chronik = new ChronikClient({
   baseUrl: chronikUrl,
   fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),

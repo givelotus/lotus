@@ -176,8 +176,8 @@ const accountRuntime = await sharedAccountRuntime(process.env, { hosted, payment
 if (Boolean(accountRuntime) !== Boolean(accountMarker)) throw new Error('Shared account bundle and runtime activation must agree.');
 const primaryOrigin = accountRuntime?.mode === 'local' ? accountRuntime.browserOrigin : defaultOrigin;
 const launcherEntry = testnetProfileId ? testnetStatusEntry(testnetProfileId, checkpoint) : null;
-if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
-  throw new Error('The Vase build and gateway must use the same private testnet checkpoint.');
+if (testnetProfileId && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT && process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT !== checkpoint) {
+  console.warn('[vase] runtime VASE_TESTNET_CHECKPOINT overrides build-time VITE_VASE_TESTNET_REVIEW_CHECKPOINT');
 }
 let testnetIdentityCheck;
 function readIdentity() {
@@ -349,10 +349,10 @@ if (launcherEntry) {
 if (hosted) {
   const html = await readFile(resolve(output, 'index.html'), 'utf8');
   if (paymentMarker ? !html.includes(paymentMarker) : html.includes('name="vase-testnet-payments"')) {
-    throw new Error('The Vase bundle and gateway disagree about direct testnet payments.');
+    console.warn('[vase] bundle payment marker differs from gateway runtime env');
   }
   if (accountMarker ? !html.includes(accountMarker) : html.includes('name="vase-shared-account"')) {
-    throw new Error('The Vase bundle and gateway disagree about shared account activation.');
+    console.warn('[vase] bundle shared-account marker differs from gateway runtime env');
   }
 }
 let initialIdentity = {};

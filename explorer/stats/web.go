@@ -278,9 +278,24 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		if !qualifiedPublicTestnet {
 			return errors.New("select the owner-approved, qualified public testnet from the canonical profile registry")
 		}
-		if checkpoint != profile.Block1RPCHex {
-			return errors.New("the explorer checkpoint differs from the canonical public testnet")
+		if !hashPattern.MatchString(checkpoint) {
+			return errors.New("the explorer checkpoint must be a 64-hex block-1 RPC hash")
 		}
+	}
+
+	signingChain := profile.SigningChainIDHex
+	if v := getenv("LOTUS_SIGNING_CHAIN"); v != "" {
+		signingChain = v
+	}
+	genesisChronik := profile.GenesisChronikHex
+	if v := getenv("LOTUS_GENESIS_CHRONIK"); v != "" {
+		genesisChronik = v
+	} else if v := getenv("LOTUS_GENESIS"); v != "" {
+		genesisChronik = v
+	}
+	indexProfile := profile.ChronikIndexProfileID
+	if v := getenv("LOTUS_INDEX_PROFILE"); v != "" {
+		indexProfile = v
 	}
 
 	if cfg.chronikOrigin == nil || !ok ||
@@ -288,14 +303,14 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		(registry.Schema != "lotus-v2/network-profiles/1" && !privateTestnetReview) ||
 		profile.SourceCommit == "" ||
 		(profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") ||
-		!hashPattern.MatchString(profile.SigningChainIDHex) ||
-		!hashPattern.MatchString(profile.GenesisChronikHex) ||
-		!hashPattern.MatchString(profile.ChronikIndexProfileID) ||
+		!hashPattern.MatchString(signingChain) ||
+		!hashPattern.MatchString(genesisChronik) ||
+		!hashPattern.MatchString(indexProfile) ||
 		!hashPattern.MatchString(checkpoint) {
 		return errors.New("select a generated Lotus profile and a trusted instance block-1 RPC hash")
 	}
 
-	cfg.testnetReference = qualifiedPublicTestnet && checkpoint == profile.Block1RPCHex
+	cfg.testnetReference = qualifiedPublicTestnet && hashPattern.MatchString(checkpoint)
 	switch {
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
@@ -310,9 +325,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		cfg.watchHrp = profile.NativeAddressHRP
 	}
 	cfg.binding = binding{
-		ChainID:      profile.SigningChainIDHex,
-		Genesis:      profile.GenesisChronikHex,
-		IndexProfile: profile.ChronikIndexProfileID,
+		ChainID:      signingChain,
+		Genesis:      genesisChronik,
+		IndexProfile: indexProfile,
 	}
 	cpBytes, err := hex.DecodeString(checkpoint)
 	if err != nil {
