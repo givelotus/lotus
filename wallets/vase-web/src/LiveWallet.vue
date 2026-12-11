@@ -1763,12 +1763,29 @@ onBeforeUnmount(() => {
           <span class="nav-label">More</span>
         </button>
       </nav>
-      <div v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value" class="vase-rail-footer">
-        <button type="button" class="nav-item rail-install-btn" @click="pwaInstall.promptInstall()">
+      <div class="vase-rail-footer">
+        <button
+          v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value"
+          type="button"
+          class="nav-item rail-install-btn"
+          @click="pwaInstall.promptInstall()"
+        >
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           </span>
           <span class="nav-label">Install app</span>
+        </button>
+        <button
+          type="button"
+          class="nav-item rail-install-btn rail-lock-btn"
+          :disabled="busy || externalBusy"
+          aria-label="Lock wallet"
+          @click="emit('lock-wallet')"
+        >
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <span class="nav-label">Lock</span>
         </button>
       </div>
     </aside>
@@ -3576,6 +3593,7 @@ onBeforeUnmount(() => {
   .vase-rail-footer {
     display: flex;
     flex-direction: column;
+    gap: .25rem;
     width: 100%;
     margin-top: auto;
     padding-top: .65rem;
@@ -3605,6 +3623,10 @@ onBeforeUnmount(() => {
     color: var(--text-primary);
     transform: none;
     box-shadow: none;
+  }
+  .vase-rail-footer .rail-lock-btn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
   }
   .vase-rail-footer .rail-install-btn .nav-icon {
     display: inline-grid;

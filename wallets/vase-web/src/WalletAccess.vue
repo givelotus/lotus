@@ -702,13 +702,22 @@ async function resetActiveWallet() {
     error.value = failure.message;
   }
 }
+function isMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
+}
 function onVisible() {
-  if (!document.hidden && seed.value) {
-    if (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) {
-      resetTimer();
-    } else if (Date.now() >= deadline) {
+  if (!seed.value) return;
+  if (document.hidden) {
+    if (isMobileViewport() && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) {
       lock();
     }
+    return;
+  }
+  if (walletBusy.value || accountBusy.value || miningBusy.value || localPasskeyBusy.value) {
+    resetTimer();
+  } else if (Date.now() >= deadline) {
+    lock();
   }
 }
 function onPageHide() {
