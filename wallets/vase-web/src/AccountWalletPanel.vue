@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
 import { inspectRecoveryInput } from './recovery-code.js';
+import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
 const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
@@ -375,6 +376,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <input id="lotus-signup-verified-email" data-testid="lotus-signup-verified-email" type="email" name="username" :value="enrollEmail" autocomplete="username" readonly class="readonly-email-input">
         <label for="lotus-signup-password">Lotus account password</label>
         <input id="lotus-signup-password" v-model="signupPassword" name="password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+        <PasswordStrengthMeter :password="signupPassword" />
         <label for="lotus-signup-confirm">Confirm password</label>
         <input id="lotus-signup-confirm" v-model="signupConfirm" name="password-confirmation" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
         <div class="actions account-signin-actions">
@@ -476,6 +478,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               </template>
               <label for="lotus-new-password">New account password</label>
               <input id="lotus-new-password" v-model="newPassword" name="password" type="password" minlength="12" required autocomplete="new-password">
+              <PasswordStrengthMeter :password="newPassword" />
               <label for="lotus-confirm-new-password">Confirm new account password</label>
               <input id="lotus-confirm-new-password" v-model="newPasswordConfirmation" name="password-confirmation" type="password" minlength="12" required autocomplete="new-password">
               <label class="backup-consent"><input v-model="confirmPasswordChange" type="checkbox"> I have saved my private recovery code and want to change my account password.</label>

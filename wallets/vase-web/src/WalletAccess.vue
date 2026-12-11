@@ -16,6 +16,7 @@ import { matchWalletChain } from './account-backup-client.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
+import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import {
   RECOVERY_SHARE_PRESETS,
   encodeRecoveryCode,
@@ -1142,6 +1143,7 @@ onBeforeUnmount(() => {
       <label for="vase-password">Wallet password</label>
       <input id="vase-password" v-model="password" name="password" type="password" required
         :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
+      <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
       <template v-if="['create','migrate','recover'].includes(mode)">
         <label for="vase-password-confirmation">Confirm password</label>
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
