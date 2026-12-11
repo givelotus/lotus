@@ -1,0 +1,77 @@
+#!/bin/sh
+# Checks the kernel's form: its files exist and the legacy skill is absent.
+# Never checks wording.
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+DEFAULT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
+case $# in
+    0) ROOT=$DEFAULT_ROOT ;;
+    1) ROOT=$1 ;;
+    *) printf 'ERROR: usage: %s [repository-root]\n' "$0" >&2; exit 2 ;;
+esac
+
+SKILLS="$ROOT/.agents/skills"
+checks=0 failures=0
+
+pass() { checks=$((checks + 1)); printf 'ok %s - %s\n' "$checks" "$1"; }
+fail() { checks=$((checks + 1)); failures=$((failures + 1)); printf 'not ok %s - %s\n' "$checks" "$1" >&2; }
+require_file() { test -f "$2" && pass "$1" || fail "$1: missing $2"; }
+
+for path in \
+    .agents/skills/ticket-creation/SKILL.md \
+    .agents/skills/backlog-grooming/SKILL.md \
+    .agents/skills/backlog-loop/SKILL.md \
+    .agents/skills/implement/SKILL.md \
+    .agents/skills/coordinate/SKILL.md \
+    .agents/skills/review/SKILL.md \
+    .agents/skills/codebase-audit/SKILL.md \
+    .agents/references/review-protocol.md \
+    .agents/references/solution-contract.md \
+    .agents/references/issue-readiness.md \
+    .agents/references/execution-efficiency.md \
+    .agents/references/task-packet.md \
+    .agents/references/work-claims.md \
+    .agents/references/engineering-judgment.md \
+    .agents/references/factory-rationale.md \
+    .agents/references/load-binding.md \
+    .agents/references/queue.md \
+    .agents/references/parallel-coordination.md \
+    .agents/references/boundary-load.md \
+    .agents/references/live-mutations.md \
+    .agents/references/execution-evidence.md \
+    .agents/references/lifecycle-handoffs.md \
+    .agents/binding \
+    .agents/bindings/github.md \
+    .agents/bindings/pyramid.md \
+    .agents/bindings/linear.md \
+    .agents/harnesses/claude-code.md \
+    .agents/harnesses/codex.md \
+    .agents/harnesses/grok-build.md \
+    .agents/harnesses/antigravity.md \
+    .agents/harnesses/capabilities.md \
+    .agents/schemas/subsystem-manifest.v1.schema.json \
+    .agents/schemas/boundary-load-evidence.v1.schema.json \
+    .agents/scripts/boundary_load.py \
+    .agents/scripts/boundary_path_hook.py \
+    .agents/scripts/codex_boundary_hook.py \
+    .agents/schemas/execution-evidence.v1.schema.json \
+    .agents/schemas/lifecycle-handoff.v1.schema.json \
+    .agents/scripts/execution_evidence.py \
+    .agents/scripts/lane_audit.py \
+    .agents/scripts/codex_execution_observation.py \
+    .agents/scripts/lifecycle_queue.py \
+    .agents/scripts/ticket_poset.py \
+    .agents/scripts/ticket_triage.py
+do
+    require_file "required process file exists: $path" "$ROOT/$path"
+done
+
+if test -d "$SKILLS/implement-ticket" || test -f "$SKILLS/backlog/SKILL.md"; then
+    fail "legacy all-in-one backlog skill must not be present"
+else
+    pass "legacy all-in-one backlog skill is absent"
+fi
+
+test "$failures" -eq 0 || { printf 'FAILED: %s of %s kernel file checks failed\n' "$failures" "$checks" >&2; exit 1; }
+printf 'PASS: %s kernel file checks\n' "$checks"
