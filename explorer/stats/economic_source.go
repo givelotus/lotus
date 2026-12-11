@@ -24,6 +24,8 @@ const (
 	// unknown unless every output in a safely bounded traversal was verified.
 	maxBurnTransactions = 16
 	maxBurnOutputs      = 512
+	// Consensus script size limit; a longer legacy script is not a valid record.
+	maxLegacyScript = 10000
 )
 
 // All values are exact decimal integers; nil means not known, not zero.
@@ -177,9 +179,15 @@ func validCoinbaseInput(b block, i *chronikpb.LotusTxInputRecord) bool {
 		i.GetWitnessCount() == 0 && i.GetResolvedCoin().GetAvailability() == "not_applicable"
 }
 
-func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutputRecord) (int64, int64, error) {
+// readNativeOutput qualifies one indexed output and returns its native flags and
+// amount. A legacy output is not a native coin: it has a script instead of
+// branches and paths and can carry no token, state or burn flag. It is
+// reported with legacy=true so that its value is never counted as a native
+// payout or as an explicit native burn.
+func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutputRecord) (flags, amount int64, legacy bool, err error) {
+	invalid := errors.New("invalid pinned native output")
 	if o == nil || o.GetCreation() == nil {
-		return 0, 0, errors.New("invalid pinned native output")
+		return 0, 0, false, invalid
 	}
 	outTxID, ok1 := pbHash(o.GetTxid())
 	creTxID, ok2 := pbHash(o.GetCreation().GetTxid())
@@ -187,35 +195,54 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 	creBlock, ok4 := pbHash(o.GetCreation().GetBlockId())
 	tokenID, ok5 := pbHash(o.GetTokenId())
 	stateRoot, ok6 := pbHash(o.GetStateRoot())
-	flags := o.GetFlags()
-	amount := o.GetValue()
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || flags > 5 || amount > 1<<62 ||
+	if o.GetIsLegacy() {
+		// The index sends no token ID or state root with a legacy output.
+		if len(o.GetTokenId()) == 0 {
+			tokenID, ok5 = zeroHash, true
+		}
+		if len(o.GetStateRoot()) == 0 {
+			stateRoot, ok6 = zeroHash, true
+		}
+	}
+	rawFlags := o.GetFlags()
+	rawAmount := o.GetValue()
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || rawFlags > 5 || rawAmount > 1<<62 ||
 		outTxID != tx.id || int(o.GetOutIdx()) != index || creTxID != tx.id || creTxHash != tx.hash ||
 		creBlock != b.hash || int64(o.GetCreation().GetHeight()) != b.height || int(o.GetCreation().GetTxIndex()) != tx.index ||
-		o.GetHasToken() != (flags&1 != 0) || o.GetIsBurn() != (flags&2 != 0) || o.GetHasState() != (flags&4 != 0) ||
-		(tokenID != zeroHash) != o.GetHasToken() || (stateRoot != zeroHash) != o.GetHasState() ||
+		o.GetHasToken() != (rawFlags&1 != 0) || o.GetIsBurn() != (rawFlags&2 != 0) || o.GetHasState() != (rawFlags&4 != 0) ||
+		(tokenID != zeroHash) != o.GetHasToken() || (stateRoot != zeroHash) != o.GetHasState() {
+		return 0, 0, false, invalid
+	}
+	if o.GetIsLegacy() {
+		if rawFlags != 0 || len(o.GetBranches()) != 0 || len(o.GetPaths()) != 0 ||
+			len(o.GetLegacyScript()) == 0 || len(o.GetLegacyScript()) > maxLegacyScript {
+			return 0, 0, false, invalid
+		}
+		return 0, int64(rawAmount), true, nil
+	}
+	if len(o.GetLegacyScript()) != 0 ||
 		len(o.GetBranches()) < 1 || len(o.GetBranches()) > 16 || len(o.GetPaths()) > 16 || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
-		return 0, 0, errors.New("invalid pinned native output")
+		return 0, 0, false, invalid
 	}
 	for _, branch := range o.GetBranches() {
 		if _, ok := pbHash(branch); !ok {
-			return 0, 0, errors.New("invalid native output branch")
+			return 0, 0, false, errors.New("invalid native output branch")
 		}
 	}
 	for _, path := range o.GetPaths() {
 		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > 16 {
-			return 0, 0, errors.New("invalid native output path")
+			return 0, 0, false, errors.New("invalid native output path")
 		}
 		previous := int64(-1)
 		for _, entry := range path.GetIndices() {
 			pos := int64(entry)
 			if pos >= int64(len(o.GetBranches())) || pos <= previous {
-				return 0, 0, errors.New("invalid native output path order")
+				return 0, 0, false, errors.New("invalid native output path order")
 			}
 			previous = pos
 		}
 	}
-	return int64(flags), int64(amount), nil
+	return int64(rawFlags), int64(rawAmount), false, nil
 }
 
 // All output pages are pinned to one observation; a partially read transaction
@@ -252,11 +279,17 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 		seen[cursor] = true
 		for _, o := range page.GetItems() {
 			var flags, amount int64
-			flags, amount, err = readNativeOutput(b, tx, offset, o)
+			var legacy bool
+			flags, amount, legacy, err = readNativeOutput(b, tx, offset, o)
 			if err != nil {
 				return
 			}
 			offset++
+			if legacy {
+				// Not a native coin: neither a plain native payout nor a native burn.
+				plain = false
+				continue
+			}
 			if flags == 0 {
 				payout.Add(payout, big.NewInt(amount))
 			} else {

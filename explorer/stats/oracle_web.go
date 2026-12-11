@@ -1420,7 +1420,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 }
 
 func validateDurableSeries(s economicSeries, id identity, snap snapshot, from, to, interval string, limit int) bool {
-	if s.Profile != id.Profile || s.Genesis != id.Binding.Genesis ||
+	if s.Genesis != id.Binding.Genesis ||
 		s.SigningChain != id.Binding.ChainID || s.IndexProfile != id.Binding.IndexProfile ||
 		s.BlockOne != id.BlockOne ||
 		s.AsOf.Hash != snap.Tip || s.AsOf.Height != snap.Height ||
