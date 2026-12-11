@@ -273,6 +273,12 @@ export function createAccountClient({
   return {
     account: async () => account(await request('account')),
     loginOpaque, registerOpaque, prepareOpaqueRegistration, migrateLegacy,
+    startEnrollment: email => request('start-enrollment', { email: String(email ?? '').trim() }),
+    enrollmentDetails: async token => {
+      const result = await request('enrollment-details', { token: String(token ?? '').trim() })
+      if (typeof result?.email !== 'string' || !result.email) throw new TypeError('Invalid enrollment response')
+      return { email: result.email }
+    },
     logout: () => request('sign-out', {}),
     startEmailChange: email => request('email-change/start', { email }),
     finishEmailChange: async token => emailIdentity(await request('email-change/finish', { token })),

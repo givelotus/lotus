@@ -153,6 +153,19 @@ const canRememberApproval = computed(() => (
 const accountNotice = ref('');
 const accountPrevious = ref(false);
 const accountChain = shallowRef(null);
+const onboardingTab = ref('new');
+const newWalletType = ref('lotus');
+const initialEnrollToken = ref('');
+if (typeof globalThis.location?.hash === 'string' && globalThis.location.hash.includes('enroll=')) {
+  const hashParams = new URLSearchParams(globalThis.location.hash.replace(/^#/, ''));
+  const token = hashParams.get('enroll');
+  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
+    initialEnrollToken.value = token;
+    onboardingTab.value = 'new';
+    newWalletType.value = 'lotus';
+    try { globalThis.history?.replaceState?.(null, '', globalThis.location.pathname + globalThis.location.search); } catch {}
+  }
+}
 const canLocalPasskey = supportsPasskey();
 const isExtensionRuntime = detectExtensionRuntime();
 const localPasskeys = ref([]);
@@ -474,7 +487,9 @@ function selectOnboardingMode(nextMode) {
   file.value = undefined;
 }
 function returnToCreate() {
+  const fromRestoreSub = ['restore', 'recover', 'pair'].includes(mode.value);
   selectOnboardingMode('create');
+  if (fromRestoreSub) onboardingTab.value = 'restore';
 }
 async function completePairedImport(payload) {
   if (busy.value || accountBusy.value || applying.value || accountRecord.value) return;
@@ -983,7 +998,60 @@ onBeforeUnmount(() => {
     >
       <span aria-hidden="true">←</span> Back
     </button>
-    <h1>{{ { unlock: 'Unlock your wallet', create: 'Create your wallet', migrate: 'Protect your existing wallet', restore: 'Restore your wallet', recover: 'Import recovery code', pair: 'Pair with another device', account: 'Lotus account', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet' }}</h1>
+    <h1>{{ mode === 'create' ? (onboardingTab === 'new' ? 'Create your wallet' : 'Restore your wallet') : ({ unlock: 'Unlock your wallet', migrate: 'Protect your existing wallet', restore: 'Restore from backup', recover: 'Import recovery code', pair: 'Pair with another device', account: 'Lotus account', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet') }}</h1>
+    <div v-if="mode === 'create'" class="onboarding-sliders">
+      <div class="segmented-pill" role="tablist" aria-label="Wallet setup mode">
+        <span class="segmented-pill-thumb" :class="{ 'is-right': onboardingTab === 'restore' }" aria-hidden="true"></span>
+        <button
+          type="button"
+          role="tab"
+          data-testid="onboarding-tab-new"
+          class="segmented-pill-btn"
+          :class="{ active: onboardingTab === 'new' }"
+          :aria-selected="onboardingTab === 'new'"
+          :disabled="busy || applying || accountBusy"
+          @click="onboardingTab = 'new'; error = ''"
+        >New wallet</button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="onboarding-tab-restore"
+          class="segmented-pill-btn"
+          :class="{ active: onboardingTab === 'restore' }"
+          :aria-selected="onboardingTab === 'restore'"
+          :disabled="busy || applying || accountBusy"
+          @click="onboardingTab = 'restore'; error = ''"
+        >Restore wallet</button>
+      </div>
+      <div
+        v-if="onboardingTab === 'new' && sharedAccountWallet && accountChain"
+        class="segmented-pill is-sub"
+        role="tablist"
+        aria-label="New wallet storage"
+      >
+        <span class="segmented-pill-thumb" :class="{ 'is-right': newWalletType === 'local' }" aria-hidden="true"></span>
+        <button
+          type="button"
+          role="tab"
+          data-testid="onboarding-new-lotus"
+          class="segmented-pill-btn"
+          :class="{ active: newWalletType === 'lotus' }"
+          :aria-selected="newWalletType === 'lotus'"
+          :disabled="busy || applying || accountBusy"
+          @click="newWalletType = 'lotus'; error = ''"
+        >Lotus account</button>
+        <button
+          type="button"
+          role="tab"
+          data-testid="onboarding-new-local"
+          class="segmented-pill-btn"
+          :class="{ active: newWalletType === 'local' }"
+          :aria-selected="newWalletType === 'local'"
+          :disabled="busy || applying || accountBusy"
+          @click="newWalletType = 'local'; error = ''"
+        >Local only</button>
+      </div>
+    </div>
     <p v-if="pendingPaymentRequest?.source === 'intent' || pendingPaymentRequest?.source === 'universal-link'" class="muted">
       Open your wallet to review this payment<template v-if="pendingPaymentRequest.memo"> ({{ pendingPaymentRequest.memo }})</template><template v-if="pendingPaymentRequest.origin"> from <strong dir="ltr">{{ pendingPaymentRequest.origin }}</strong></template>.
     </p>
@@ -1005,43 +1073,34 @@ onBeforeUnmount(() => {
       @paired="completePairedImport"
       @cancel="returnToCreate"
     />
-    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" @submit.prevent="submit">
-      <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
-      <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
-      <p v-else-if="mode === 'create' || mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
-      <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
-      <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
-      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases… or one Recovery Share per line"></textarea></label>
-      <p
-        v-if="mode === 'recover' && onboardingRecoveryStatus.state !== 'empty'"
-        role="status"
-        data-testid="onboarding-recovery-status"
-        class="recovery-status"
-        :class="'is-' + onboardingRecoveryStatus.state"
-      >{{ onboardingRecoveryStatus.message }}</p>
-      <input type="text" name="username" autocomplete="username" value="Vase Wallet" readonly tabindex="-1" aria-hidden="true" class="sr-only">
-      <label for="vase-password">Wallet password</label>
-      <input id="vase-password" v-model="password" name="password" type="password" required
-        :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
-      <template v-if="['create','migrate','recover'].includes(mode)">
-        <label for="vase-password-confirmation">Confirm password</label>
-        <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
-          type="password" required autocomplete="new-password">
-      </template>
-      <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
-        <button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create:'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
-      </div>
-      <div v-if="mode === 'create'" class="onboarding-alt">
-        <p class="passkey-divider" aria-hidden="true"><span>or restore an existing wallet</span></p>
-        <div class="onboarding-options" :class="{ 'is-three': !(sharedAccountWallet && accountChain) }">
-          <button
-            v-if="sharedAccountWallet && accountChain"
-            type="button"
-            class="secondary onboarding-option"
-            data-testid="lotus-account-open"
-            :disabled="busy || applying || accountBusy"
-            @click="selectOnboardingMode('account')"
-          >Use Lotus account</button>
+    <AccountWalletPanel
+      v-else-if="mode === 'create' && onboardingTab === 'new' && sharedAccountWallet && accountChain && newWalletType === 'lotus'"
+      :signup-only="true"
+      :initial-enroll-token="initialEnrollToken"
+      :record="accountRecord"
+      :chain="accountChain"
+      :busy="busy || applying"
+      :perform="performAccount"
+      @busy-change="setAccountBusy"
+      @signout="lock"
+      @switch-signin="onboardingTab = 'restore'; error = ''"
+    />
+    <div v-else-if="mode === 'create' && onboardingTab === 'restore'" class="onboarding-restore-hub">
+      <AccountWalletPanel
+        v-if="sharedAccountWallet && accountChain"
+        :record="accountRecord"
+        :chain="accountChain"
+        :previous="accountPrevious"
+        :start-expanded="true"
+        :hide-heading="true"
+        :busy="busy || applying"
+        :perform="performAccount"
+        @busy-change="setAccountBusy"
+        @signout="lock"
+      />
+      <div class="onboarding-alt">
+        <p v-if="sharedAccountWallet && accountChain" class="passkey-divider" aria-hidden="true"><span>or restore another way</span></p>
+        <div class="onboarding-options is-three">
           <button
             type="button"
             class="secondary onboarding-option"
@@ -1062,6 +1121,34 @@ onBeforeUnmount(() => {
             @click="selectOnboardingMode('restore')"
           >Use a backup</button>
         </div>
+      </div>
+    </div>
+    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" @submit.prevent="submit">
+      <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
+      <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
+      <p v-else-if="mode === 'create'" class="muted">Keys stay encrypted only in this browser. No email or server backup — save your Recovery Code.</p>
+      <p v-else-if="mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
+      <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
+      <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
+      <label v-if="mode === 'recover'">Vase recovery code<textarea v-model="recoveryCode" required rows="4" maxlength="1629" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ms10vases… or one Recovery Share per line"></textarea></label>
+      <p
+        v-if="mode === 'recover' && onboardingRecoveryStatus.state !== 'empty'"
+        role="status"
+        data-testid="onboarding-recovery-status"
+        class="recovery-status"
+        :class="'is-' + onboardingRecoveryStatus.state"
+      >{{ onboardingRecoveryStatus.message }}</p>
+      <input type="text" name="username" autocomplete="username" value="Vase Wallet" readonly tabindex="-1" aria-hidden="true" class="sr-only">
+      <label for="vase-password">Wallet password</label>
+      <input id="vase-password" v-model="password" name="password" type="password" required
+        :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
+      <template v-if="['create','migrate','recover'].includes(mode)">
+        <label for="vase-password-confirmation">Confirm password</label>
+        <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
+          type="password" required autocomplete="new-password">
+      </template>
+      <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
+        <button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       </div>
     </form>
     <AccountWalletPanel
@@ -1195,6 +1282,34 @@ onBeforeUnmount(() => {
 }
 .access-primary-actions > button {
   width: 100%;
+}
+.onboarding-sliders {
+  display: grid;
+  gap: .5rem;
+}
+.segmented-pill.is-sub {
+  padding: 3px;
+  background: var(--bg-surface-elevated);
+}
+.segmented-pill.is-sub .segmented-pill-thumb {
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+.segmented-pill.is-sub .segmented-pill-btn {
+  min-height: 32px;
+  font-size: .84rem;
+}
+.segmented-pill.is-sub .segmented-pill-btn.active,
+.segmented-pill.is-sub .segmented-pill-btn.active:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+.onboarding-restore-hub {
+  display: grid;
+  gap: .85rem;
 }
 .onboarding-alt {
   display: grid;
