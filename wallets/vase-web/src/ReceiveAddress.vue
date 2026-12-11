@@ -2,6 +2,7 @@
 import QRCode from 'qrcode';
 import { computed, nextTick, ref, watch } from 'vue';
 import CompactAddress from './CompactAddress.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import { createUniversalPaymentLink, splitBillAmount } from './request-link.js';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
 
@@ -230,33 +231,16 @@ async function copyAddress() {
 <template>
   <section class="receive-address" aria-label="Receive Lotus XPI">
     <div v-if="showToggle" class="receive-mode-bar">
-      <div class="segmented-slider" role="tablist" aria-label="Receive format">
-        <span
-          class="segmented-thumb"
-          :class="{ 'segmented-thumb--right': activeMode === 'address' }"
-          aria-hidden="true"
-        ></span>
-        <button
-          type="button"
-          role="tab"
-          class="segmented-option"
-          :class="{ 'segmented-option--active': activeMode === 'payment-code' }"
-          :aria-selected="activeMode === 'payment-code'"
-          @click="selectMode('payment-code')"
-        >
-          Payment code
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="segmented-option"
-          :class="{ 'segmented-option--active': activeMode === 'address' }"
-          :aria-selected="activeMode === 'address'"
-          @click="selectMode('address')"
-        >
-          Address
-        </button>
-      </div>
+      <SegmentedToggle
+        class="receive-mode-toggle"
+        :model-value="activeMode"
+        aria-label="Receive format"
+        :options="[
+          { value: 'payment-code', label: 'Payment code' },
+          { value: 'address', label: 'Address' },
+        ]"
+        @update:model-value="selectMode"
+      />
     </div>
 
     <div class="receive-layout">
@@ -372,46 +356,8 @@ async function copyAddress() {
   display: flex;
   justify-content: center;
 }
-.segmented-slider {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
+.receive-mode-toggle {
   inline-size: min(100%, 19rem);
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.04);
-}
-.segmented-thumb {
-  position: absolute;
-  inset-block: 3px;
-  inset-inline-start: 3px;
-  inline-size: calc(50% - 3px);
-  border-radius: 999px;
-  background: var(--accent, #e84393);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.segmented-thumb--right {
-  transform: translateX(100%);
-}
-.segmented-option {
-  position: relative;
-  z-index: 1;
-  min-block-size: 2.25rem;
-  padding: .35rem .85rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: .88rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-.segmented-option--active {
-  color: #fff;
 }
 .receive-layout {
   display: grid;

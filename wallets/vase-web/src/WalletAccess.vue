@@ -17,6 +17,7 @@ import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wa
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
+import SegmentedToggle from './SegmentedToggle.vue';
 import {
   RECOVERY_SHARE_PRESETS,
   encodeRecoveryCode,
@@ -859,27 +860,16 @@ onBeforeUnmount(() => {
 
           <details class="recovery-options" @toggle="!$event.target.open && clearSettings()">
             <summary>Recovery code</summary>
-            <div class="segmented-pill" role="tablist" aria-label="Recovery mode" data-testid="recovery-mode-pill">
-              <span class="segmented-pill-thumb" :class="{ 'is-right': recoveryTab === 'restore' }" aria-hidden="true"></span>
-              <button
-                type="button"
-                role="tab"
-                class="segmented-pill-btn"
-                :class="{ active: recoveryTab === 'code' }"
-                :aria-selected="recoveryTab === 'code'"
-                data-testid="recovery-tab-code"
-                @click="setRecoveryTab('code')"
-              >Recovery Code</button>
-              <button
-                type="button"
-                role="tab"
-                class="segmented-pill-btn"
-                :class="{ active: recoveryTab === 'restore' }"
-                :aria-selected="recoveryTab === 'restore'"
-                data-testid="recovery-tab-restore"
-                @click="setRecoveryTab('restore')"
-              >Restore</button>
-            </div>
+            <SegmentedToggle
+              :model-value="recoveryTab"
+              aria-label="Recovery mode"
+              data-testid="recovery-mode-pill"
+              :options="[
+                { value: 'code', label: 'Recovery Code', testId: 'recovery-tab-code' },
+                { value: 'restore', label: 'Restore', testId: 'recovery-tab-restore' },
+              ]"
+              @update:model-value="setRecoveryTab"
+            />
 
             <div v-if="recoveryTab === 'code'" class="recovery-panel" role="tabpanel">
               <div class="recovery-card">
@@ -1012,57 +1002,28 @@ onBeforeUnmount(() => {
     </button>
     <h1>{{ mode === 'create' ? (onboardingTab === 'new' ? 'Create your wallet' : 'Restore your wallet') : ({ unlock: 'Unlock your wallet', migrate: 'Protect your existing wallet', restore: 'Restore from backup', recover: 'Import recovery code', pair: 'Pair with another device', account: 'Lotus account', 'account-unlock': 'Unlock your account wallet', 'account-recover-previous': 'Recover your encrypted wallet' }[mode] || 'Opening wallet') }}</h1>
     <div v-if="mode === 'create'" class="onboarding-sliders">
-      <div class="segmented-pill" role="tablist" aria-label="Wallet setup mode">
-        <span class="segmented-pill-thumb" :class="{ 'is-right': onboardingTab === 'restore' }" aria-hidden="true"></span>
-        <button
-          type="button"
-          role="tab"
-          data-testid="onboarding-tab-new"
-          class="segmented-pill-btn"
-          :class="{ active: onboardingTab === 'new' }"
-          :aria-selected="onboardingTab === 'new'"
-          :disabled="busy || applying || accountBusy"
-          @click="onboardingTab = 'new'; error = ''"
-        >New wallet</button>
-        <button
-          type="button"
-          role="tab"
-          data-testid="onboarding-tab-restore"
-          class="segmented-pill-btn"
-          :class="{ active: onboardingTab === 'restore' }"
-          :aria-selected="onboardingTab === 'restore'"
-          :disabled="busy || applying || accountBusy"
-          @click="onboardingTab = 'restore'; error = ''"
-        >Restore wallet</button>
-      </div>
-      <div
+      <SegmentedToggle
+        :model-value="onboardingTab"
+        aria-label="Wallet setup mode"
+        :disabled="busy || applying || accountBusy"
+        :options="[
+          { value: 'new', label: 'New wallet', testId: 'onboarding-tab-new' },
+          { value: 'restore', label: 'Restore wallet', testId: 'onboarding-tab-restore' },
+        ]"
+        @update:model-value="(val) => { onboardingTab = val; error = ''; }"
+      />
+      <SegmentedToggle
         v-if="onboardingTab === 'new' && sharedAccountWallet && accountChain"
-        class="segmented-pill is-sub"
-        role="tablist"
+        :model-value="newWalletType"
+        variant="sub"
         aria-label="New wallet storage"
-      >
-        <span class="segmented-pill-thumb" :class="{ 'is-right': newWalletType === 'local' }" aria-hidden="true"></span>
-        <button
-          type="button"
-          role="tab"
-          data-testid="onboarding-new-lotus"
-          class="segmented-pill-btn"
-          :class="{ active: newWalletType === 'lotus' }"
-          :aria-selected="newWalletType === 'lotus'"
-          :disabled="busy || applying || accountBusy"
-          @click="newWalletType = 'lotus'; error = ''"
-        >Lotus account</button>
-        <button
-          type="button"
-          role="tab"
-          data-testid="onboarding-new-local"
-          class="segmented-pill-btn"
-          :class="{ active: newWalletType === 'local' }"
-          :aria-selected="newWalletType === 'local'"
-          :disabled="busy || applying || accountBusy"
-          @click="newWalletType = 'local'; error = ''"
-        >Local only</button>
-      </div>
+        :disabled="busy || applying || accountBusy"
+        :options="[
+          { value: 'lotus', label: 'Lotus account', testId: 'onboarding-new-lotus' },
+          { value: 'local', label: 'Local only', testId: 'onboarding-new-local' },
+        ]"
+        @update:model-value="(val) => { newWalletType = val; error = ''; }"
+      />
     </div>
     <p v-if="pendingPaymentRequest?.source === 'intent' || pendingPaymentRequest?.source === 'universal-link'" class="muted">
       Open your wallet to review this payment<template v-if="pendingPaymentRequest.memo"> ({{ pendingPaymentRequest.memo }})</template><template v-if="pendingPaymentRequest.origin"> from <strong dir="ltr">{{ pendingPaymentRequest.origin }}</strong></template>.
@@ -1310,26 +1271,6 @@ onBeforeUnmount(() => {
   display: grid;
   gap: .5rem;
 }
-.segmented-pill.is-sub {
-  padding: 3px;
-  background: var(--bg-surface-elevated);
-}
-.segmented-pill.is-sub .segmented-pill-thumb {
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 3px);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-}
-.segmented-pill.is-sub .segmented-pill-btn {
-  min-height: 32px;
-  font-size: .84rem;
-}
-.segmented-pill.is-sub .segmented-pill-btn.active,
-.segmented-pill.is-sub .segmented-pill-btn.active:hover:not(:disabled) {
-  color: var(--text-primary);
-}
 .onboarding-restore-hub {
   display: grid;
   gap: .65rem;
@@ -1427,48 +1368,6 @@ onBeforeUnmount(() => {
 .local-passkey-enroll label { margin: 0; }
 .recovery-options { margin-top: .75rem; display: grid; gap: .75rem; }
 .recovery-code textarea { resize: none; }
-.segmented-pill {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-}
-.segmented-pill-thumb {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc(50% - 4px);
-  border-radius: 999px;
-  background: var(--accent);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.segmented-pill-thumb.is-right { transform: translateX(100%); }
-.segmented-pill-btn {
-  position: relative;
-  z-index: 1;
-  min-height: 38px;
-  padding: .4rem .75rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: .9rem;
-  font-weight: 650;
-  box-shadow: none;
-}
-.segmented-pill-btn:hover:not(:disabled) {
-  background: transparent;
-  transform: none;
-  box-shadow: none;
-  color: var(--text-primary);
-}
-.segmented-pill-btn.active { color: #0b0e14; }
-.segmented-pill-btn.active:hover:not(:disabled) { color: #0b0e14; }
 .recovery-panel { display: grid; gap: .75rem; }
 .recovery-card {
   display: grid;
