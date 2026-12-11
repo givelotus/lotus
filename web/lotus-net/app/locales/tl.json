@@ -498,7 +498,7 @@
     "heading": "Mga Download",
     "lead": "Kumuha ng mga beripikadong binary para sa Lotus testnet node, i-install ang contract compiler, buksan ang Vase sa iyong browser, o suriin ang sarili mong client laban sa aming mga inilathalang test vector.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
       "body": "Buong testnet node na may naka-embed na Chronik indexing at WebSocket peering. Nakalaan ang mga prebuilt tarball para sa Linux x86-64. Sa macOS o ARM64, direktang mag-build mula sa source sa ibaba.",

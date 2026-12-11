@@ -1,23 +1,6 @@
 {
   "products": {
-    "node": {
-      "tag": "lotus-v2-0.34.1-testnet.1",
-      "name": "Lotus V2 Temporary Testnet 1",
-      "repository": "givelotus/lotusd",
-      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v2-0.34.1-testnet.1",
-      "published": "2026-11-29",
-      "prerelease": true,
-      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v2-0.34.1-testnet.1/SHA256SUMS",
-      "files": [
-        {
-          "name": "lotus-v2-0.34.1-testnet.1-linux-amd64.tar.gz",
-          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v2-0.34.1-testnet.1/lotus-v2-0.34.1-testnet.1-linux-amd64.tar.gz",
-          "size": 15966636,
-          "sha256": "97301244ff44e14d9d21f74f8da661951f3e735306cba5585276adfb5809ebbb",
-          "platform": "Linux x86-64"
-        }
-      ]
-    },
+    "node": null,
     "legacy": {
       "tag": "v12.8.2",
       "name": "Lotus v12.8.2",
