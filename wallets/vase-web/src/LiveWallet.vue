@@ -2316,25 +2316,51 @@ onBeforeUnmount(() => {
 
       <section v-else-if="screen === 'more-shipping'" class="exact-balance-card shipping-profile-card" aria-label="Shipping and contact details">
         <p class="small">Stored encrypted in your local Vase vault. Shared only off-chain when you approve a checkout.</p>
-        <form class="shipping-profile-form" @submit.prevent="saveShippingProfile">
-          <label for="settings-shipping-name">Full name</label>
-          <input id="settings-shipping-name" v-model="shippingName" type="text" autocomplete="name" :disabled="shippingBusy">
-          <label for="settings-shipping-email">Email</label>
-          <input id="settings-shipping-email" v-model="shippingEmail" type="email" autocomplete="email" :disabled="shippingBusy">
-          <label for="settings-shipping-phone">Phone</label>
-          <input id="settings-shipping-phone" v-model="shippingPhone" type="tel" autocomplete="tel" :disabled="shippingBusy">
-          <label for="settings-shipping-line1">Street address</label>
-          <input id="settings-shipping-line1" v-model="shippingLine1" type="text" autocomplete="address-line1" :disabled="shippingBusy">
-          <label for="settings-shipping-line2">Apt, suite (optional)</label>
-          <input id="settings-shipping-line2" v-model="shippingLine2" type="text" autocomplete="address-line2" :disabled="shippingBusy">
-          <label for="settings-shipping-city">City</label>
-          <input id="settings-shipping-city" v-model="shippingCity" type="text" autocomplete="address-level2" :disabled="shippingBusy">
-          <label for="settings-shipping-region">State / Region</label>
-          <input id="settings-shipping-region" v-model="shippingRegion" type="text" autocomplete="address-level1" :disabled="shippingBusy">
-          <label for="settings-shipping-postal">Postal code</label>
-          <input id="settings-shipping-postal" v-model="shippingPostalCode" type="text" autocomplete="postal-code" :disabled="shippingBusy">
-          <label for="settings-shipping-country">Country (2-letter code, e.g. US)</label>
-          <input id="settings-shipping-country" v-model="shippingCountry" type="text" maxlength="2" autocomplete="country" :disabled="shippingBusy">
+        <form class="shipping-profile-form" autocomplete="on" @submit.prevent="saveShippingProfile">
+          <div class="shipping-field">
+            <label for="settings-shipping-name">Full name</label>
+            <input id="settings-shipping-name" v-model="shippingName" type="text" autocomplete="name" placeholder="Jane Doe" :disabled="shippingBusy">
+          </div>
+          <div class="shipping-row shipping-row-contact">
+            <div class="shipping-field">
+              <label for="settings-shipping-email">Email</label>
+              <input id="settings-shipping-email" v-model="shippingEmail" type="email" autocomplete="email" placeholder="you@example.com" :disabled="shippingBusy">
+            </div>
+            <div class="shipping-field">
+              <label for="settings-shipping-phone">Phone</label>
+              <input id="settings-shipping-phone" v-model="shippingPhone" type="tel" autocomplete="tel" placeholder="+1 555 0100" :disabled="shippingBusy">
+            </div>
+          </div>
+          <div class="shipping-row shipping-row-street">
+            <div class="shipping-field">
+              <label for="settings-shipping-line1">Street address</label>
+              <input id="settings-shipping-line1" v-model="shippingLine1" type="text" autocomplete="address-line1" placeholder="123 Main St" :disabled="shippingBusy">
+            </div>
+            <div class="shipping-field">
+              <label for="settings-shipping-line2">Apt / Suite</label>
+              <input id="settings-shipping-line2" v-model="shippingLine2" type="text" autocomplete="address-line2" placeholder="Optional" :disabled="shippingBusy">
+            </div>
+          </div>
+          <div class="shipping-row shipping-row-locality">
+            <div class="shipping-field">
+              <label for="settings-shipping-city">City</label>
+              <input id="settings-shipping-city" v-model="shippingCity" type="text" autocomplete="address-level2" :disabled="shippingBusy">
+            </div>
+            <div class="shipping-field">
+              <label for="settings-shipping-region">State / Region</label>
+              <input id="settings-shipping-region" v-model="shippingRegion" type="text" autocomplete="address-level1" :disabled="shippingBusy">
+            </div>
+            <div class="shipping-field">
+              <label for="settings-shipping-postal">Postal code</label>
+              <input id="settings-shipping-postal" v-model="shippingPostalCode" type="text" autocomplete="postal-code" :disabled="shippingBusy">
+            </div>
+          </div>
+          <div class="shipping-row shipping-row-country">
+            <div class="shipping-field">
+              <label for="settings-shipping-country">Country</label>
+              <input id="settings-shipping-country" v-model="shippingCountry" type="text" maxlength="2" autocomplete="country" placeholder="US" :disabled="shippingBusy">
+            </div>
+          </div>
           <p v-if="shippingError" role="alert" class="error small">{{ shippingError }}</p>
           <p v-if="shippingStatus" role="status" class="small muted">{{ shippingStatus }}</p>
           <div class="actions">
@@ -4506,5 +4532,51 @@ onBeforeUnmount(() => {
   display: flex;
   gap: .5rem;
   margin-top: .2rem;
+}
+.shipping-profile-form {
+  display: grid;
+  gap: .65rem;
+}
+.shipping-field {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+.shipping-field label {
+  margin: 0;
+  font-size: .86rem;
+  font-weight: 600;
+  color: var(--text-label, var(--text-primary));
+}
+.shipping-field input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 1rem;
+  padding: .5rem .7rem;
+}
+.shipping-row {
+  display: grid;
+  gap: .6rem;
+}
+.shipping-row-contact {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.shipping-row-street {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.shipping-row-locality {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .9fr);
+}
+.shipping-row-country {
+  grid-template-columns: minmax(0, 12rem);
+}
+@media (max-width: 520px) {
+  .shipping-row-contact,
+  .shipping-row-street,
+  .shipping-row-locality,
+  .shipping-row-country {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
