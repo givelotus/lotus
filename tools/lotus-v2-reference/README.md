@@ -170,12 +170,12 @@ a coinbase-only block stays affordable at the smallest tail while the decayed
 burn is below P05's `D*` (G3, relative to the tail), and that the burn floor
 fits u128 once blocks of 2^64 cu or more are rejected.
 
-The P05 values approved on 2026-11-18 are `APPROVED` (2 cu per wire byte,
-`C_envelope = 286 + 2F + 7N`), `APPROVED_BURN` (knee 18, `w` 10,
-`E_0 = E_min = 2^34`, `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and
-`REFERENCE_HASH_UNIT` (1 cu = one two-compression tagged BLAKE3 hash, weights
-⌈1.5 × ratio⌉). `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration
-note's 1-cu-per-byte figures so most of its tables still reproduce. Three
-outputs moved: the liveness table is now the relative G3, the byte-margin
-rows also charge the envelope's bytes at the margin, and the Ed25519 attack
-shape uses 49,400. The 151 cu state key is a placeholder pending measurement.
+The launch cost of a transaction is `launch_linear_cost`: `WIRE_BYTE = 2` cu per
+wire byte plus the static charge of each script it reveals, read from the
+transaction alone (`approved_cost.transaction_linear_cost`). The other approved
+values are `APPROVED_BURN` (knee 18, `w` 10, `E_0 = E_min = 2^34`,
+`S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
+(1 cu = one two-compression tagged BLAKE3 hash, weights ⌈1.5 × ratio⌉).
+`RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule
+and its 1-cu-per-byte figures so its tables still reproduce; they are the
+record of the measurements, not the launch rule.
