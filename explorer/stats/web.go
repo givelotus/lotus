@@ -601,7 +601,6 @@ func (s *explorerServer) handleDailyStats(w http.ResponseWriter, r *http.Request
 	}
 	var series dailySeries
 	if json.Unmarshal(raw, &series) != nil ||
-		series.Profile != s.cfg.statsIdentity.Profile ||
 		series.Genesis != s.cfg.statsIdentity.Binding.Genesis ||
 		series.SigningChain != s.cfg.statsIdentity.Binding.ChainID ||
 		series.IndexProfile != s.cfg.statsIdentity.Binding.IndexProfile ||

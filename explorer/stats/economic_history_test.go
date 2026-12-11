@@ -256,6 +256,19 @@ func TestEconomicNativeFacts(t *testing.T) {
 }
 
 func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
+	// Real captures of blocks 0 and 1. The reset chain's genesis block carries
+	// a second, legacy transaction whose only output is a legacy script output.
+	for _, c := range []struct{ file, blockOne, genesisTxs, payoutOne, workOne string }{
+		{"testdata/public-testnet-blocks-0-1.json", "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000", "1", "5000000000", "131072"},
+		{"testdata/public-testnet-reset-blocks-0-1.json", "4256490bb814558c2a5ecea8aa9aeca3840ad9183cd524b400a4ee8b70350000", "2", "12413580322265", "131072"},
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			pinnedPublicTestnetEconomicFacts(t, c.file, c.blockOne, c.genesisTxs, c.payoutOne, c.workOne)
+		})
+	}
+}
+
+func pinnedPublicTestnetEconomicFacts(t *testing.T, file, blockOne, genesisTxs, payoutOne, workOne string) {
 	var fixture struct {
 		Seed struct {
 			Token    string   `json:"snapshot_token"`
@@ -272,11 +285,11 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 		} `json:"seed"`
 		Records map[string]json.RawMessage `json:"records"`
 	}
-	data, err := os.ReadFile("testdata/public-testnet-blocks-0-1.json")
+	data, err := os.ReadFile(file)
 	if err != nil || json.Unmarshal(data, &fixture) != nil {
 		t.Fatalf("fixture unreadable: %v", err)
 	}
-	id := identity{"lotus-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
+	id := identity{"lotus-public-testnet-2", fixture.Seed.Snapshot.binding, blockOne}
 	obs := observation{snapshot: fixture.Seed.Snapshot, token: fixture.Seed.Token, economic: true}
 	obs.height, _ = strconv.ParseInt(obs.snapshot.Height, 10, 64)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -305,13 +318,61 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		if b.height == 0 {
+			if record.Txs != genesisTxs || record.Hash != id.Binding.Genesis {
+				t.Fatalf("fixture genesis has %s transactions at %s", record.Txs, record.Hash)
+			}
 			assertDecimal(t, fact.work, "")
 			assertDecimal(t, fact.payout, "")
 		} else {
-			assertDecimal(t, fact.payout, "5000000000")
-			assertDecimal(t, fact.work, "131072")
+			if record.Hash != blockOne {
+				t.Fatalf("fixture block one is %s", record.Hash)
+			}
+			assertDecimal(t, fact.payout, payoutOne)
+			assertDecimal(t, fact.work, workOne)
 		}
+		// A legacy output is not a native burn; every output was qualified.
 		assertDecimal(t, fact.explicitBurn, "0")
+	}
+}
+
+func TestLegacyOutputIsNeitherPayoutNorBurn(t *testing.T) {
+	b := block{7, 1, 1, digest(1), digest(2)}
+	tx := validatedTx{id: digest(3), hash: digest(4), index: 0, outputs: 1}
+	legacy := func() *chronikpb.LotusOutputRecord {
+		return &chronikpb.LotusOutputRecord{
+			Txid: mustHex(tx.id), Value: 5000000000, TokenId: mustHex(zeroHash), StateRoot: mustHex(zeroHash),
+			IsLegacy: true, LegacyScript: []byte{0x51},
+			Creation: &chronikpb.LotusTxLocation{BlockId: mustHex(b.hash), Height: 7, Txid: mustHex(tx.id), Txhash: mustHex(tx.hash)},
+		}
+	}
+	flags, amount, isLegacy, err := readNativeOutput(b, tx, 0, legacy())
+	if err != nil || !isLegacy || flags != 0 || amount != 5000000000 {
+		t.Fatalf("legacy output: flags=%d amount=%d legacy=%v err=%v", flags, amount, isLegacy, err)
+	}
+	for name, mutate := range map[string]func(*chronikpb.LotusOutputRecord){
+		"branches":     func(o *chronikpb.LotusOutputRecord) { o.Branches = [][]byte{mustHex(digest(5))} },
+		"paths":        func(o *chronikpb.LotusOutputRecord) { o.Paths = []*chronikpb.LotusBranchPath{{Indices: []uint32{0}}} },
+		"burn flag":    func(o *chronikpb.LotusOutputRecord) { o.Flags, o.IsBurn = 2, true },
+		"token flag":   func(o *chronikpb.LotusOutputRecord) { o.Flags, o.HasToken, o.TokenId = 1, true, mustHex(digest(6)) },
+		"empty script": func(o *chronikpb.LotusOutputRecord) { o.LegacyScript = nil },
+		"long script":  func(o *chronikpb.LotusOutputRecord) { o.LegacyScript = make([]byte, maxLegacyScript+1) },
+		"other tx":     func(o *chronikpb.LotusOutputRecord) { o.Txid = mustHex(digest(7)) },
+	} {
+		o := legacy()
+		mutate(o)
+		if _, _, _, err := readNativeOutput(b, tx, 0, o); err == nil {
+			t.Fatalf("legacy output with %s was accepted", name)
+		}
+	}
+	// A native output cannot also carry a legacy script.
+	native := legacy()
+	native.IsLegacy, native.Branches, native.Paths = false, [][]byte{mustHex(digest(5))}, []*chronikpb.LotusBranchPath{{Indices: []uint32{0}}}
+	if _, _, _, err := readNativeOutput(b, tx, 0, native); err == nil {
+		t.Fatal("native output with a legacy script was accepted")
+	}
+	native.LegacyScript = nil
+	if _, _, isLegacy, err := readNativeOutput(b, tx, 0, native); err != nil || isLegacy {
+		t.Fatalf("plain native output: legacy=%v err=%v", isLegacy, err)
 	}
 }
 
