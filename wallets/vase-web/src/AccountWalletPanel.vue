@@ -4,9 +4,9 @@ import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredent
 import { inspectRecoveryInput } from './recovery-code.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
-const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function});
-const emit=defineEmits(['busy-change','signout']);
-const expanded=ref(Boolean(props.record));
+const props=defineProps({record:Object,chain:Object,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean});
+const emit=defineEmits(['busy-change','signout','close']);
+const expanded=ref(Boolean(props.record || props.startExpanded));
 const email=ref('');
 const password=ref('');
 const legacyPassword=ref('');
@@ -263,14 +263,15 @@ function cancel() {
   dispose();
   expanded.value=localWallet.value;
   status.value='';
+  if (props.startExpanded) emit('close');
 }
 watch(()=>props.unlocked,()=>dispose());
 onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 </script>
 <template>
-  <section class="wallet-setting account-wallet-panel" aria-labelledby="lotus-account-heading">
-    <h2 id="lotus-account-heading">Lotus account and wallet backups</h2>
-    <p>Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
+  <section class="wallet-setting account-wallet-panel" :class="{ 'is-standalone': hideHeading }" :aria-labelledby="hideHeading ? undefined : 'lotus-account-heading'">
+    <h2 v-if="!hideHeading" id="lotus-account-heading">Lotus account and wallet backups</h2>
+    <p class="muted">Recover the wallet on another device with an encrypted account backup. Your encryption keys stay on your device. A paid membership is not required.</p>
     <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
@@ -280,7 +281,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <input id="lotus-wallet-email" v-model="email" name="lotus-account-email" type="email" required autocomplete="username" :disabled="pending||busy">
         <label for="lotus-wallet-account-password">Lotus account password</label>
         <input id="lotus-wallet-account-password" v-model="password" name="lotus-account-password" type="password" required autocomplete="current-password" :disabled="pending||busy">
-        <div class="actions">
+        <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">Sign in to Lotus</button>
           <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
         </div>
@@ -421,20 +422,26 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
       <p v-if="pending" role="status">Checking account and wallet…</p>
       <p v-if="status" role="status" data-testid="lotus-wallet-status">{{status}}</p>
       <p v-if="error" role="alert" class="error">{{error}}</p>
-      <div class="actions">
+      <div class="actions account-footer-actions">
         <button v-if="!unlocked&&record&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRefreshLocked">{{ refreshingLocked ? 'Return to normal unlock' : 'Use latest account backup to unlock' }}</button>
-        <button v-if="!unlocked&&!previous" type="button" class="text-button" :disabled="pending||busy" @click="toggleRecovery">{{ recovering ? 'Return to normal unlock' : 'Recover with Recovery Code after account reset' }}</button>
-        <button v-if="expanded&&!record" type="button" class="secondary" :disabled="pending||busy" @click="cancel">Close account options</button>
+        <button v-if="!unlocked&&!previous&&(auth||record)" type="button" class="text-button" :disabled="pending||busy" @click="toggleRecovery">{{ recovering ? 'Return to normal unlock' : 'Recover with Recovery Code after account reset' }}</button>
+        <button v-if="expanded&&!record&&!hideHeading" type="button" class="secondary" :disabled="pending||busy" @click="cancel">Close account options</button>
         <button v-if="auth" type="button" class="secondary" :disabled="pending||busy" @click="clearCredentials">Authenticate again</button>
-        <button type="button" class="text-button" :disabled="pending||busy" @click="switchAccount">Sign out of Lotus account</button>
+        <button v-if="auth||record" type="button" class="text-button" :disabled="pending||busy" @click="switchAccount">Sign out of Lotus account</button>
       </div>
     </template>
   </section>
 </template>
 <style scoped>
 .account-wallet-panel {display:grid; gap:.75rem;}
-.account-wallet-panel form,.account-wallet-panel details {display:grid;gap:.6rem}
+.account-wallet-panel.is-standalone {border:0; padding:0; margin:0; background:transparent;}
+.account-wallet-panel.is-standalone > p:first-child {margin:0;}
+.account-wallet-panel form,.account-wallet-panel details {display:grid;gap:.65rem}
 .account-wallet-panel input:not([type=checkbox]),.account-wallet-panel select {width:100%;max-width:100%;box-sizing:border-box}
+.account-signin-actions {display:grid; gap:.55rem; margin-top:.25rem;}
+.account-signin-actions button {width:100%;}
+.account-footer-actions {display:flex; flex-wrap:wrap; gap:.45rem;}
+.account-footer-actions:empty {display:none;}
 .backup-consent {display:flex;align-items:start;gap:.5rem}
 .backup-consent input {flex:none}
 .account-wallet-panel a {overflow-wrap:anywhere}
