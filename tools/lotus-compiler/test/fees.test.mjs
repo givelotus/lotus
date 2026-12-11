@@ -55,9 +55,78 @@ const required = (fee) => {
 const sign = (plan) => Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret, new Uint8Array(32))]));
 
 const sharedFees = JSON.parse(readFileSync(new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url)));
+// The shared vectors exist in two formats. Both pin the cost of every transaction (L, C_tx)
+// and its token burn. They differ in the relay fee they record:
+//   - "published-rate": fee = token burn + ceil(C_tx * rate / 1000), with the node's rate
+//     in each vector (rate_per_kcu) and the rule alone in fee_rule_vectors;
+//   - "indexed-floor": the rule that preceded it, max(indexed byte fee, token burn + cu share),
+//     computed from a subsidy index and the EMA. fees.ts keeps it as the fallback for planning
+//     without a published rate.
+const VECTOR_FORMATS = { "lotus/fee-vectors/3": "published-rate", "lotus-v2/fee-vectors/2": "indexed-floor" };
+const vectorFormat = VECTOR_FORMATS[sharedFees.schema];
+
+/** The priced shape of a vector's signed transaction, read from its wire bytes. */
+function shapeOf(vector) {
+  const raw = Buffer.from(vector.transaction_hex, "hex");
+  let at = 12; // version (4) and lock (8)
+  // `skip(n)` rather than `at += n`: a varint read as the operand moves `at` itself.
+  const skip = (bytes) => { at += bytes; };
+  const varint = () => {
+    const first = raw[at++];
+    if (first < 253) return first;
+    const width = first === 253 ? 2 : first === 254 ? 4 : 8;
+    const value = raw.readUIntLE(at, Math.min(width, 6));
+    skip(width);
+    return value;
+  };
+  const inputCount = raw.readUInt16LE(at), outputCount = raw.readUInt16LE(at + 2);
+  at += 4;
+  const charges = vector.cost.invocation_charges_cu;
+  const inputs = [];
+  let invocation = 0;
+  for (let i = 0; i < inputCount; i++) {
+    const start = at;
+    at += 40; // outpoint (or mint pseudo-outpoint) and sequence
+    const kind = raw[at++];
+    assert.ok(kind === 1 || kind === 3, `${vector.name}: input ${i} has kind ${kind}`);
+    let witnessCount = 1;
+    if (kind === 1) { varint(); witnessCount = varint(); } // path index, witness count
+    const witnesses = [];
+    let argumentBytes = 0;
+    for (let j = 0; j < witnessCount; j++) {
+      const scriptBytes = varint();
+      skip(scriptBytes);
+      const siblings = varint();
+      skip(32 * siblings);
+      const argumentsStart = at;
+      for (let k = varint(); k > 0; k--) skip(varint());
+      argumentBytes += at - argumentsStart;
+      witnesses.push({ scriptBytes, siblings, vmCu: BigInt(charges[invocation++]) });
+    }
+    const fullBytes = at - start, coreBytes = fullBytes - argumentBytes;
+    if (kind === 3) { inputs.push({ kind: "mint", coreBytes, fullBytes, witnesses }); continue; }
+    const coin = vector.spent_coins.find((spent) => spent.input === i);
+    assert.ok(coin, `${vector.name}: no spent coin for input ${i}`);
+    inputs.push({ kind: "spend", coreBytes, fullBytes, coinOutputBytes: coin.coin_output_hex.length / 2, witnesses });
+  }
+  const outputs = [];
+  let tokenOutputs = 0;
+  for (let j = 0; j < outputCount; j++) {
+    const start = at, flags = raw[at];
+    at += 9 + (flags & 1 ? 32 : 0) + (flags & 4 ? 32 : 0);
+    skip(32 * varint()); // branches
+    for (let paths = varint(); paths > 0; paths--) for (let length = varint(); length > 0; length--) varint();
+    if (flags & 1) tokenOutputs += 1;
+    outputs.push({ bytes: at - start, burn: (flags & 2) !== 0 });
+  }
+  assert.equal(at, raw.length, `${vector.name}: trailing bytes`);
+  assert.equal(invocation, charges.length, `${vector.name}: invocation count`);
+  return { shape: { wireBytes: raw.length, inputs, outputs }, tokenOutputs };
+}
 
 test("fee schedule matches the shared reference profile", () => {
   const p = SPEC_FEE_PARAMETERS, profile = sharedFees.profile;
+  assert.ok(vectorFormat, `unknown fee vector schema ${sharedFees.schema}`);
   assert.equal(p.wireByteCu, BigInt(profile.wire_byte_cu));
   assert.equal(p.txKneeShift, BigInt(profile.tx_knee_shift));
   assert.equal(p.emaMin, BigInt(profile.ema_min));
@@ -70,31 +139,94 @@ test("fee schedule matches the shared reference profile", () => {
 
 for (const vector of sharedFees.vectors) {
   test(`reference fee vector: ${vector.name}`, () => {
+    const p = SPEC_FEE_PARAMETERS;
+    // Cost: C_tx from L, in both formats.
+    const linear = BigInt(vector.cost.linear_cost_cu);
+    const cost = transactionCost(linear, p);
+    assert.equal(cost, BigInt(vector.cost.transaction_cost_cu));
+    assert.equal(cost - linear, BigInt(vector.cost.quadratic_surcharge_cu));
+    assert.equal(p.txKneeShift, BigInt(vector.cost.knee_shift));
+    const burn = tokenOutputBurn(vector.token_outputs, p);
+    assert.equal(burn, BigInt(vector.token_burn_atoms));
+    // L from the signed transaction and the coins it spends. A legacy-bridge coin is priced
+    // by another rule and is not a spend the planner builds, so that row is pinned from its L.
+    const legacy = vector.spent_coins.some((coin) => coin.kind === "legacy");
+    const priced = legacy ? undefined : shapeOf(vector);
+    if (priced) {
+      assert.equal(priced.shape.wireBytes, vector.size_bytes);
+      assert.equal(priced.tokenOutputs, vector.token_outputs);
+      assert.equal(linearCost(priced.shape, p), linear);
+    }
+
+    if (vectorFormat === "published-rate") {
+      const rate = BigInt(vector.rate_per_kcu);
+      assert.equal(rate, BigInt(vector.inputs.rate_per_kcu));
+      assert.equal(publishedRateFee(cost, rate), BigInt(vector.cost_fee_atoms));
+      assert.equal(burn + publishedRateFee(cost, rate), BigInt(vector.relay_fee_atoms));
+      assert.equal(vector.fee_paid_atoms, vector.relay_fee_atoms);
+      if (priced) {
+        const need = feeRequirement(priced.shape, priced.tokenOutputs, { parameters: p, atomsPerKcu: rate });
+        assert.equal(need.rule, "published-rate");
+        assert.equal(need.transactionCostCu, cost);
+        assert.equal(need.tokenOutputBurnAtoms, burn);
+        assert.equal(need.requiredFeeAtoms, BigInt(vector.relay_fee_atoms));
+      }
+      return;
+    }
+
+    assert.equal(vectorFormat, "indexed-floor");
     const { byte_fee_index: byteIndex, cu_index: cuIndex } = vector.inputs;
+    // The index is I = S * W_g / (T_idx * W): the tail anchor is the profile's index_tail.
     const parameters = {
-      ...SPEC_FEE_PARAMETERS,
-      genesisTail: BigInt(sharedFees.profile.genesis_tail),
+      ...p,
+      genesisTail: BigInt(sharedFees.profile.index_tail),
       genesisWork: BigInt(sharedFees.profile.genesis_work),
       ema: BigInt(vector.inputs.ema_block_cost),
       byteIndexSubsidy: BigInt(byteIndex.subsidy),
       byteIndexWork: BigInt(byteIndex.parent_work),
       blockSubsidy: BigInt(cuIndex.subsidy),
       parentWork: BigInt(cuIndex.parent_work),
-      blockCostCu: BigInt(vector.base_cost_cu),
     };
-    const cost = transactionCost(BigInt(vector.cost.linear_cost_cu), parameters);
     const byte = indexedByteFee(vector.size_bytes, parameters);
-    const share = cuShareAtoms(cost, parameters);
-    const burn = tokenOutputBurn(vector.token_outputs, parameters);
-    assert.equal(cost, BigInt(vector.cost.transaction_cost_cu));
     assert.equal(byte, BigInt(vector.byte_fee.byte_fee_atoms));
+    // cuShareAtoms is twice (the indexed linear burn + the transaction's share of the block
+    // concentration term Q). These vectors are relay policy, which has no block-level term,
+    // so their cu share is the linear part alone: 2 * linear_atoms. Q's share for a
+    // transaction alone in a block below E_min is ceil(C_tx^2 / 2^quad_shift).
+    assert.ok(cost < p.emaMin);
+    const concentrationShare = (cost * cost + (1n << p.quadShift) - 1n) >> p.quadShift;
+    const share = cuShareAtoms(cost, parameters) - 2n * concentrationShare;
+    assert.equal(share, 2n * BigInt(vector.cu_share.linear_atoms));
     assert.equal(share, BigInt(vector.cu_share.cu_share_atoms));
-    assert.equal(burn, BigInt(vector.token_burn_atoms));
     const recommended = byte > burn + share ? byte : burn + share;
     assert.equal(recommended, BigInt(vector.recommended_fee_atoms));
-    assert.equal(recommended, BigInt(vector.fee_paid_atoms));
+    assert.equal(vector.fee_paid_atoms, vector.recommended_fee_atoms);
+    if (priced) {
+      const need = feeRequirement(priced.shape, priced.tokenOutputs, { parameters });
+      assert.equal(need.rule, "cu-share");
+      assert.equal(need.transactionCostCu, cost);
+      assert.equal(need.byteFeeAtoms, byte);
+      assert.equal(need.tokenOutputBurnAtoms, burn);
+      assert.equal(need.cuShareAtoms, share + 2n * concentrationShare);
+    }
   });
 }
+
+test("the published-rate rule matches the shared fee rule vectors", (t) => {
+  if (vectorFormat !== "published-rate") {
+    // The indexed-floor vectors carry no rate; the rule is pinned by the next test alone.
+    assert.equal(sharedFees.fee_rule_vectors, undefined);
+    assert.equal(sharedFees.vectors.some((vector) => "rate_per_kcu" in vector), false);
+    return;
+  }
+  assert.ok(sharedFees.fee_rule_vectors.length > 0);
+  for (const row of sharedFees.fee_rule_vectors) {
+    const burn = tokenOutputBurn(row.token_outputs, SPEC_FEE_PARAMETERS);
+    assert.equal(burn, BigInt(row.token_burn_atoms), row.rate_vector);
+    assert.equal(burn + publishedRateFee(BigInt(row.transaction_cost_cu), BigInt(row.rate_per_kcu)), BigInt(row.fee_atoms),
+      `${row.rate_vector}: cost ${row.transaction_cost_cu} at ${row.rate_per_kcu}`);
+  }
+});
 
 test("a published rate prices a transaction at its token burn plus ceil(C_tx * rate / 1000)", () => {
   // The standard keyhash payment: one 45-byte coin in, two 45-byte outputs, 287 bytes signed.
