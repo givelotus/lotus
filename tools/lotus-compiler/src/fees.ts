@@ -1,18 +1,22 @@
 /**
- * Fee floors for planned transactions (C14a, C14b, C14c and P05).
+ * Fees for planned transactions (C14a, C14b and P05).
  *
- * Nothing here is a chain default. Every value that depends on the chain (the
- * byte-fee rate, the dust limit, the subsidy index and the EMA) comes from an
- * explicit `FeeParameters` object. `SPEC_FEE_PARAMETERS` holds the spec values
- * at the calibration point (both subsidy indices 1, a quiet chain) for tests and examples.
+ * The fee a node asks of an ordinary transaction is relay policy, not consensus:
  *
- * Two floors exist:
- * - the consensus floor: C14b's indexed byte fee and C14a's token-output burn;
- * - the cu share (P05 "Relay and wallet fee policy"): the transaction's share
- *   of the block burn floor R, 2 * ((C_tx * max(E, E_min)) >> S_linear) * sqrt(I),
- *   plus its share of the concentration term Q. This is what relay and wallet
- *   fee estimation charge; a transaction paying only the consensus floor is
- *   valid but leaves the miner to burn its share out of the subsidy.
+ *   fee = token burn + ceil(C_tx * rate / 1000)
+ *
+ * where `rate` is the node's published fee rate in atoms per 1,000 cost units (Chronik
+ * `GET /status` `fee_rate`, RPC `getfeerateinfo`), `C_tx = L + ((L * L) >> 18)` is the
+ * transaction's cost and the token burn is C14a's `2 * DUST_LIMIT` per token-bearing output.
+ * A wallet passes the published rate as `FeePolicy.atomsPerKcu` and is charged exactly that
+ * expression. `transactionCost`, `linearCost` and `tokenOutputBurn` are its parts.
+ *
+ * Without a published rate the planner falls back to the earlier model, which derives a fee
+ * from an explicit `FeeParameters` object (a subsidy index, the EMA and a per-byte floor):
+ * `indexedByteFee`, `cuShareAtoms` and the `cu-share` and `consensus` rules. The node no longer
+ * enforces the separate indexed byte fee; that model remains for the reference vectors and for
+ * planning without a node, and `SPEC_FEE_PARAMETERS` holds its values at the calibration point
+ * (both subsidy indices 1, a quiet chain). Nothing here is a chain default.
  */
 
 import { MAX_MONEY } from './runtime.js';
@@ -85,16 +89,20 @@ export const SPEC_FEE_PARAMETERS: Readonly<FeeParameters> = Object.freeze({
   ema: 0n,
 });
 
-/** How the required fee is computed. */
-export type FeeRule = 'cu-share' | 'consensus';
+/** How the required fee is computed. `published-rate` is reported when `atomsPerKcu` is set. */
+export type FeeRule = 'cu-share' | 'consensus' | 'published-rate';
 /**
- * `rule` defaults to `cu-share`. `consensus` pays only the per-transaction consensus
- * minimum, for vectors and tests. The fee may not exceed `maxFeeAtoms`, which defaults
- * to DEFAULT_MAX_FEE_MULTIPLE times the required fee; set it to pay more.
+ * With `atomsPerKcu`, the node's published fee rate in atoms per 1,000 cost units, the
+ * required fee is the token burn plus ceil(C_tx * atomsPerKcu / 1000): what the node asks.
+ * Otherwise `rule` applies and defaults to `cu-share`; `consensus` pays only the
+ * per-transaction consensus minimum, for vectors and tests. The fee may not exceed
+ * `maxFeeAtoms`, which defaults to DEFAULT_MAX_FEE_MULTIPLE times the required fee; set it
+ * to pay more.
  */
 export type FeePolicy = {
   parameters: FeeParameters;
-  rule?: FeeRule;
+  rule?: 'cu-share' | 'consensus';
+  atomsPerKcu?: bigint;
   maxFeeAtoms?: bigint;
   /**
    * Measured VM charges keyed `input:witness`, such as testv2transaction's
@@ -120,9 +128,11 @@ export function assertFeeParameters(p: FeeParameters): void {
     if (p[name] > 255n) throw new Error(`fee parameter ${name} is not a shift`);
 }
 export function assertFeePolicy(policy: FeePolicy): void {
-  if (!policy || typeof policy !== 'object') throw new Error('fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? }');
+  if (!policy || typeof policy !== 'object') throw new Error('fee policy required: { parameters, atomsPerKcu?, rule?, maxFeeAtoms?, invocationCu? }');
   assertFeeParameters(policy.parameters);
   if (policy.rule !== undefined && policy.rule !== 'cu-share' && policy.rule !== 'consensus') throw new Error('fee rule must be cu-share or consensus');
+  if (policy.atomsPerKcu !== undefined && (typeof policy.atomsPerKcu !== 'bigint' || policy.atomsPerKcu <= 0n))
+    throw new Error('fee rate atomsPerKcu must be a positive bigint (atoms per 1,000 cost units)');
   for (const [key, value] of Object.entries(policy.invocationCu ?? {})) {
     if (!/^(0|[1-9][0-9]*):(0|[1-9][0-9]*)$/.test(key)) throw new Error(`invocationCu key ${key} is not input:witness`);
     nonnegative(value, `invocationCu[${key}]`);
@@ -163,6 +173,11 @@ export function transactionCost(linear: bigint, p: CostSchedule): bigint {
   const c = linear + ((linear * linear) >> p.txKneeShift);
   if (c > U64) throw new Error('transaction cost exceeds u64');
   return c;
+}
+/** The relay fee for cost `costCu` at a published rate: ceil(costCu * atomsPerKcu / 1000), without the token burn. */
+export function publishedRateFee(costCu: bigint, atomsPerKcu: bigint): bigint {
+  if (costCu < 0n || atomsPerKcu <= 0n) throw new Error('cost must be nonnegative and the fee rate positive');
+  return (costCu * atomsPerKcu + 999n) / 1000n;
 }
 /**
  * The transaction's cu share in atoms: twice what it must burn, because C16 burns half
@@ -255,7 +270,7 @@ export type FeeRequirement = {
   /** C14a. */
   tokenOutputBurnAtoms: bigint;
   cuShareAtoms: bigint;
-  /** The consensus floor: max(byte fee, token burn). */
+  /** The earlier model's per-transaction floor: max(byte fee, token burn). */
   minimumFeeAtoms: bigint;
   /** The floor the policy requires. */
   requiredFeeAtoms: bigint;
@@ -264,14 +279,16 @@ export type FeeRequirement = {
 };
 export function feeRequirement(shape: CostShape, tokenOutputs: number, policy: FeePolicy): FeeRequirement {
   assertFeePolicy(policy);
-  const p = policy.parameters, rule = policy.rule ?? 'cu-share';
+  const p = policy.parameters;
+  const rule: FeeRule = policy.atomsPerKcu !== undefined ? 'published-rate' : policy.rule ?? 'cu-share';
   const linearCostCu = linearCost(shape, p), transactionCostCu = transactionCost(linearCostCu, p);
   const byte = indexedByteFee(shape.wireBytes, p), burn = tokenOutputBurn(tokenOutputs, p);
   const share = cuShareAtoms(transactionCostCu, p);
   const minimumFeeAtoms = byte > burn ? byte : burn;
   // The token burn is burned on its own and does not count toward R (C16: G = F - T_tok).
   const withShare = burn + share;
-  const requiredFeeAtoms = rule === 'consensus' ? minimumFeeAtoms : withShare > minimumFeeAtoms ? withShare : minimumFeeAtoms;
+  const requiredFeeAtoms = policy.atomsPerKcu !== undefined ? burn + publishedRateFee(transactionCostCu, policy.atomsPerKcu)
+    : rule === 'consensus' ? minimumFeeAtoms : withShare > minimumFeeAtoms ? withShare : minimumFeeAtoms;
   const maxFeeAtoms = policy.maxFeeAtoms ?? DEFAULT_MAX_FEE_MULTIPLE * requiredFeeAtoms;
   return { wireBytes: shape.wireBytes, linearCostCu, transactionCostCu, byteFeeAtoms: byte, tokenOutputBurnAtoms: burn,
     cuShareAtoms: share, minimumFeeAtoms, requiredFeeAtoms, maxFeeAtoms, rule };

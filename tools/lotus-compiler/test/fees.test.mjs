@@ -19,7 +19,7 @@ import {
   finalizeTransactionCall,
   prepareTransactionCall,
 } from "../dist/transaction-runtime.js";
-import { tokenOutputBurn } from "../dist/fees.js";
+import { linearCost, publishedRateFee, tokenOutputBurn } from "../dist/fees.js";
 import { pythonWith, referencePath, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -95,6 +95,43 @@ for (const vector of sharedFees.vectors) {
     assert.equal(recommended, BigInt(vector.fee_paid_atoms));
   });
 }
+
+test("a published rate prices a transaction at its token burn plus ceil(C_tx * rate / 1000)", () => {
+  // The standard keyhash payment: one 45-byte coin in, two 45-byte outputs, 287 bytes signed.
+  const keyhash = {
+    wireBytes: 287,
+    inputs: [{ kind: "spend", coreBytes: 82, fullBytes: 181, coinOutputBytes: 45, witnesses: [{ scriptBytes: 37, siblings: 0, vmCu: 256n }] }],
+    outputs: [{ bytes: 45, burn: false }, { bytes: 45, burn: false }],
+  };
+  assert.equal(linearCost(keyhash, SPEC_FEE_PARAMETERS), 1529n);
+  assert.equal(transactionCost(1529n, SPEC_FEE_PARAMETERS), 1537n);
+  // The bare-key payment of the shared vectors.
+  assert.equal(transactionCost(1447n, SPEC_FEE_PARAMETERS), 1454n);
+  assert.equal(publishedRateFee(1537n, 8000n), 12296n);
+  assert.equal(publishedRateFee(1537n, 1n), 2n);
+  assert.equal(publishedRateFee(101n, 302584n), 30561n);
+
+  const at = (atomsPerKcu, tokenOutputs = 0) => feeRequirement(keyhash, tokenOutputs, { parameters: SPEC_FEE_PARAMETERS, atomsPerKcu });
+  assert.equal(at(8000n).requiredFeeAtoms, 12296n);
+  assert.equal(at(8000n).rule, "published-rate");
+  assert.equal(at(8000n).maxFeeAtoms, 122960n);
+  assert.equal(at(1000n).requiredFeeAtoms, 1537n);
+  assert.equal(at(1001n).requiredFeeAtoms, 1539n);
+  // A rate below one atom per byte is honored: no separate byte floor is added.
+  assert.equal(at(100n).requiredFeeAtoms, 154n);
+  // Token outputs add the burn on top.
+  assert.equal(at(8000n, 2).requiredFeeAtoms, 2184n + 12296n);
+  assert.throws(() => at(0n), /atomsPerKcu must be a positive bigint/);
+  assert.throws(() => at(8000), /atomsPerKcu must be a positive bigint/);
+
+  // The planner applies it to the transaction it builds.
+  const fee = { parameters: SPEC_FEE_PARAMETERS, atomsPerKcu: 8000n };
+  const need = required(fee);
+  const plan = prepareTransactionCall(base(fee, [out(wallet, 1_000_000n - need)]));
+  assert.equal(plan.feeRequirement.rule, "published-rate");
+  assert.equal(need, publishedRateFee(plan.feeRequirement.transactionCostCu, 8000n));
+  assert.equal(required({ ...fee, atomsPerKcu: 16000n }), publishedRateFee(plan.feeRequirement.transactionCostCu, 16000n));
+});
 
 test("C14b byte fee is indexed and uses MIN_FEE_PER_KB from the parameters", () => {
   const p = SPEC_FEE_PARAMETERS;
