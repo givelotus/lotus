@@ -386,11 +386,19 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <PasswordStrengthMeter :password="signupPassword" />
         </div>
         <div class="field">
-          <label for="lotus-signup-confirm">Confirm password</label>
+          <div class="field-label-row">
+            <label for="lotus-signup-confirm">Confirm password</label>
+            <span
+              v-if="signupConfirm.length > 0"
+              class="pw-match"
+              :class="signupPassword === signupConfirm ? 'is-match' : 'is-mismatch'"
+              data-testid="signup-password-match-status"
+            >{{ signupPassword === signupConfirm ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+          </div>
           <input id="lotus-signup-confirm" v-model="signupConfirm" name="password-confirmation" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
         </div>
         <div class="actions account-signin-actions">
-          <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy">Create Lotus account &amp; wallet</button>
+          <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy||signupPassword.length<12||signupPassword!==signupConfirm">Create Lotus account &amp; wallet</button>
         </div>
       </form>
       <p v-if="pending" role="status">Working…</p>
@@ -494,7 +502,14 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               <label for="lotus-new-password">New account password</label>
               <input id="lotus-new-password" v-model="newPassword" name="password" type="password" minlength="12" required autocomplete="new-password">
               <PasswordStrengthMeter :password="newPassword" />
-              <label for="lotus-confirm-new-password">Confirm new account password</label>
+              <div class="field-label-row">
+                <label for="lotus-confirm-new-password">Confirm new account password</label>
+                <span
+                  v-if="newPasswordConfirmation.length > 0"
+                  class="pw-match"
+                  :class="newPassword === newPasswordConfirmation ? 'is-match' : 'is-mismatch'"
+                >{{ newPassword === newPasswordConfirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+              </div>
               <input id="lotus-confirm-new-password" v-model="newPasswordConfirmation" name="password-confirmation" type="password" minlength="12" required autocomplete="new-password">
               <label class="backup-consent"><input v-model="confirmPasswordChange" type="checkbox"> I have saved my private recovery code and want to change my account password.</label>
               <button type="submit" data-testid="lotus-wallet-password-change" :disabled="busy||!confirmPasswordChange||newPassword.length<12||newPassword!==newPasswordConfirmation">Change account password and preserve wallet</button>
@@ -579,6 +594,10 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 .account-wallet-panel form,.account-wallet-panel details {display:grid; gap:.6rem;}
 .account-wallet-panel .field {display:grid; gap:.25rem;}
 .account-wallet-panel label {margin:0; font-size:.9rem; font-weight:600; color:var(--text-label, var(--text-primary));}
+.account-wallet-panel .field-label-row {display:flex; align-items:baseline; justify-content:space-between; gap:.5rem;}
+.account-wallet-panel .pw-match {font-size:.8rem; font-weight:600;}
+.account-wallet-panel .pw-match.is-match {color:var(--status-ok, #34d399);}
+.account-wallet-panel .pw-match.is-mismatch {color:#fca5a5;}
 .account-wallet-panel input:not([type=checkbox]),.account-wallet-panel select {width:100%; max-width:100%; box-sizing:border-box; font-size:1rem; padding:.6rem .75rem;}
 .restore-note {margin:0; font-size:.82rem; line-height:1.35;}
 .account-signin-actions {display:grid; gap:.55rem; margin-top:.25rem;}
