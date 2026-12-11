@@ -144,7 +144,26 @@ There is no `MAX_TX_BYTES`; a block's size and script budget bound what a transa
 
 **No block burn floor (owner decision 2026-12-06).** Consensus compares a block's cost with nothing. The earlier rule required $\text{BurnedFees}_n + U \ge R_n = L_{\text{tx}} + Q$, a linear term on the ordinary transactions' cost and a concentration term $Q$ that grew with the square of the block's cost above $E_{\min}$. It is removed on every profile that uses the subsidy index (mainnet, testnet and the launch rules on regtest), together with the per-transaction byte-fee floor as a block rule (C14b). The reason is liveness: the floor was a property of the whole block, so transactions that had each paid the relay fee could together owe more burn than the block's entitlement, no coinbase made such a block valid, block templates failed and mining stopped. Fees are a mempool matter; consensus only forces the burn of half of them (C16). There is therefore no required underclaim, no "insufficient entitlement" failure, no fee that rises with a block's size, and no dependence of block validation on the state `COINBASE_MATURITY` blocks back.
 
-What bounds a block is its size and the structural limits above, not a price. A block is at most the node's maximum block size: a header whose declared `size` (P04) exceeds it is rejected. That limit is the one the node inherits, 32,000,000 bytes by default, and the node's inherited signature-check limits apply with it. So does a budget for scripts: the scripts of one block may be charged in total at most 2 `cu` for each byte of the maximum block size (64,000,000 `cu` at 32,000,000 bytes), checked from the transactions before any script runs (P05). The maximum block size is a node setting today (`excessiveblocksize`; by default the node's adaptive setting can raise it, to at most 1,000,000,000 bytes), not yet a named constant of this document: **open**, it must be frozen as a consensus parameter before genesis, because two nodes with different settings disagree on validity. $E_n$ still records load, and relay policy prices a transaction by it (section 8, P05).
+What bounds a block is its size and the structural limits above, not a price.
+
+**Block size limit.** A block may declare at most
+
+$$\text{limit} = \max(32{,}000{,}000,\ 4 \times \text{median})$$
+
+bytes, where `median` is the median of 5,040 values: the sizes declared by the headers of the previous 5,040 blocks on the block's own chain. Stated exactly:
+
+- The window of the block at height $h$ always has 5,040 slots, for heights $h - 5040$ to $h - 1$ on its own chain. A slot for a height below 0, before the genesis block, counts as size 0. So the limit of the genesis block is 32,000,000, and while $h \le 2520$ more than half of the slots are before the genesis block, the median is 0 and the limit is 32,000,000 however large the blocks are. The limit can first rise at height 2,521, where the median is the smallest of the 2,521 blocks there are. Without this, the first miner of a chain could multiply the limit by 4 with the first block, and again at heights 3, 7, 15 and so on.
+- The median of the 5,040 values sorted ascending is the one at index $\lfloor (5040 - 1) / 2 \rfloor = 2519$, counting from zero: the lower of the two middle ones. In general, for a window of $n$ slots it is the value at index $\lfloor (n - 1) / 2 \rfloor$: the middle one when $n$ is odd, the lower of the two middle ones when $n$ is even. No average is taken, so the arithmetic is exact.
+- The product saturates at $2^{64} - 1$, the largest size a header can declare. There is no other ceiling.
+- The floor, the multiplier and the window are parameters of the chain (32,000,000, 4 and 5,040 on mainnet and testnet). They are not node settings: no option of a node changes what it accepts.
+
+The rule reads headers only, and only those before the block, so a block's limit is the same on every node, whatever that node's tip is, and the same after a reorganisation or a restart. A header whose declared `size` (P04) is over the limit is invalid (`bad-blk-size`) and is refused before any of the block is fetched; a block must have exactly the size its header declares. One function gives the limit to everything that uses it: the header check, the signature-check limit (one check per 141 bytes of the limit, whatever the block's own size), the script budget, block templates and what the node reports.
+
+**Script budget.** The scripts of one block may be charged in total at most 2 `cu` for each byte of that block's size limit (64,000,000 `cu` at 32,000,000 bytes), checked from the transactions before any script runs (P05).
+
+A block holds at most 33,554,432 transactions (`MAX_BLOCK_TXS`); a block that counts more cannot be decoded. $E_n$ still records load, and relay policy prices a transaction by it (section 8, P05).
+
+The limit moves only when more than half of the window does. To multiply it by 4, at least 2,521 of the last 5,040 blocks must be larger than a quarter of the new limit: 2,521 blocks (3.5 days) if every block is full, about 4,950 blocks (6.9 days) if 51% are. From 32 MB, blocks of 3.4 GB (12,000,000 payments) need four such steps: 14 days with every block full, 27.5 days at 51%. Blocks that are full less than half the time never move it. It falls the same way: once more than half of the window is small again, the limit is 4 times the new median. Consensus puts no price on block space, so a miner can fill its blocks with its own transactions at no cost; what protects the limit is that it takes a majority of blocks to move it.
 
 ## 7. Blocks, time and genesis blockers
 
@@ -158,7 +177,7 @@ After an opcode extension, invocation limits use `C_enforce`, while the EMA alwa
 
 | Required parameter or algorithm family | Status |
 | --- | --- |
-| Versions/byte grammar/ranges; structural count and framing limits | P01 candidate; mainnet limits and vectors pending (no `MAX_TX_BYTES`: $C_{\text{tx}}$ of P05 prices transaction size for relay; a block is bounded by the node's maximum block size, C25, whose value is still to be frozen) |
+| Versions/byte grammar/ranges; structural count and framing limits | P01 candidate; mainnet limits and vectors pending (no `MAX_TX_BYTES`: $C_{\text{tx}}$ of P05 prices transaction size for relay; a block is bounded by the block size limit, C25: 4 times the median size of the previous 5,040 blocks, at least 32,000,000 bytes) |
 | Opcode map, conversions, arithmetic, shifts, fixed-point math, crypto profiles | P03 candidate (`226` assigned opcodes / `30` `OP_SUCCESS_N` bytes); independent vectors/review/costs pending |
 | Signature domain and sighash preimage | P01 exact candidate; independent vectors/acceptance pending |
 | `TxID`-keyed Merklix `SubtreeA`, state map, hash domains, `MonetaryState` (100B core + 32B `history_root`) | P02/P04 candidates; vectors/acceptance pending |
