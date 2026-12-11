@@ -555,34 +555,117 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 </ul>
 <p><span class="math-inline">$S_{\text{quad}}$</span> no longer enters any rule of these profiles; it remains in the profile record and in the development profile's frozen floor. After an opcode extension the EMA still uses the frozen <code>C_account</code>.</p>
 <h3 id="3-the-subsidy-index">3. The subsidy index</h3>
-<div class="math-block">$$I_n = \frac{S_n \cdot A}{S_{\text{ref}} \cdot W_{n-1}}$$</div>
-<p>is the subsidy a block pays per unit of parent work, relative to a reference subsidy <span class="math-inline">$S_{\text{ref}}$</span> per <span class="math-inline">$A$</span> of work. It needs no new <code>MonetaryState</code> field: <span class="math-inline">$S_n$</span> and <span class="math-inline">$W_{n-1}$</span> are already in the parent record, which for the next block is the state of the chain tip. The index prices relay; no consensus rule reads it. Fees miners keep are not counted: there is no fee EMA and no clamp.</p>
-<p><strong>The index reads 1 at launch</strong> (owner decision). <span class="math-inline">$S_{\text{ref}}$</span> is the <strong>relay reference subsidy</strong>, the subsidy of a network's first block under launch conditions: the first bootstrap payment <span class="math-inline">$R_0 \gg k_{\text{boot}} = 10{,}013{,}580.322265$</span> XPI plus the genesis tail <span class="math-inline">$T_g = 2{,}400{,}000$</span> XPI, that is <span class="math-inline">$12{,}413{,}580.322265$</span> XPI or 12,413,580,322,265 atoms. It is derived from those constants, not stored, and is the same on mainnet, testnet and the launch rules on regtest. <span class="math-inline">$A$</span> is the <strong>relay index anchor</strong>, the per-block work the index is measured against. At <span class="math-inline">$S = S_{\text{ref}}$</span> and <span class="math-inline">$W = A$</span> the index is exactly 1. <strong>Provisional on mainnet:</strong> the mainnet anchor and the resulting price of a payment at launch (about 0.012 XPI) stand until the issuance simulations confirm them, and may change before launch; because both values are relay policy, changing them alters no block rule and no profile digest.</p>
+<div class="math-block">$$I_n = \frac{S_n}{S_{\text{ref}}} \cdot \frac{\bar W_{n-1}}{W_{n-1}}$$</div>
+<p>is the subsidy a block pays per unit of parent work, relative to the reference subsidy <span class="math-inline">$S_{\text{ref}}$</span> per unit of <strong>reference work</strong> <span class="math-inline">$\bar W$</span>. Amounts in atoms are scaled by <span class="math-inline">$\sqrt{I_n}$</span>. It needs no new <code>MonetaryState</code> field: <span class="math-inline">$S_n$</span>, <span class="math-inline">$W_{n-1}$</span> and <span class="math-inline">$\bar W_{n-1}$</span> are all in the parent record, which for the next block is the state of the chain tip. Fees miners keep are not counted: there is no fee EMA and no clamp.</p>
+<p><strong>The reference work moves</strong> (owner decision 2026-12-11). <span class="math-inline">$\bar W_{n-1} = \texttt{ref\_work\_acc} \gg k_{\text{ref}}$</span> is the carried average of per-block work over about <span class="math-inline">$2^{k_{\text{ref}}}$</span> blocks (two years), the same number the tail is paid against. The tail is <span class="math-inline">$T = T_g\sqrt{W/\bar W}$</span>; the index contains the inverse ratio, <span class="math-inline">$\sqrt{\bar W/W}$</span>. When work jumps, the tail rises and indexed amounts fall by the same factor, and both return to their resting values as the average catches up. An earlier form measured work against a constant fixed at genesis; under it a permanent rise in mining efficiency lowered every indexed amount permanently, and nothing brought it back. The fixed anchor and the per-network anchor table are deleted.</p>
+<p><strong>The index reads 1 at launch.</strong> <span class="math-inline">$S_{\text{ref}}$</span> is the subsidy of a network's first block under launch conditions: the first bootstrap payment <span class="math-inline">$R_0 \gg k_{\text{boot}} = 10{,}013{,}580.322265$</span> XPI plus the genesis tail <span class="math-inline">$T_g = 2{,}400{,}000$</span> XPI, that is <span class="math-inline">$12{,}413{,}580.322265$</span> XPI or 12,413,580,322,265 atoms. It is derived from those constants, not stored. At genesis <span class="math-inline">$\bar W = W_g$</span>, so in block 1 of a chain mined at <span class="math-inline">$W_g$</span> the index is exactly 1.</p>
+<p><strong>One function.</strong> With <code>x</code> an amount in atoms at launch:</p>
+<pre><code class="language-text">indexed(x, round) = isqrt or ceil_isqrt( floor( floor(x² · S · W̄ / W) / S_ref ) )      exact, u384</code></pre>
+<p>Three amounts are read through it, each from one named launch constant:</p>
 <div class="table-wrap"><table><thead><tr>
-<th>Network</th>
-<th>Relay index anchor <span class="math-inline">$A$</span></th>
-<th>What it is</th>
+<th>Amount</th>
+<th>Launch value</th>
+<th>Rounding</th>
+<th>Function</th>
 </tr></thead><tbody>
 <tr>
-<td>Mainnet</td>
-<td>1,800,000,641,450,944</td>
-<td><span class="math-inline">$W_g$</span>, the work of target bits <code>0x1a280830</code></td>
+<td>Relay fee rate</td>
+<td>14,800 atoms per 1,000 <code>cu</code> at <span class="math-inline">$E = E_{\min}$</span></td>
+<td>up, never 0</td>
+<td><code>indexed_fee_rate</code> / <code>IndexedFeeRatePerKcu</code></td>
 </tr>
 <tr>
-<td>Testnet</td>
-<td>131,072</td>
-<td>the work of its proof-of-work limit, bits <code>0x1e7fffff</code></td>
+<td>Dust limit</td>
+<td>546 atoms (<code>DUST_LIMIT</code>)</td>
+<td>up, never 0</td>
+<td><code>indexed_dust_limit</code> / <code>IndexedDustLimit</code></td>
 </tr>
 <tr>
-<td>Regtest on the launch rules</td>
-<td>2</td>
-<td>the work of its target, bits <code>0x207fffff</code></td>
+<td>Coin rent per block per output</td>
+<td>1 atom (<code>RENT_ATOMS_PER_BLOCK</code>)</td>
+<td>up, never 0</td>
+<td><code>indexed_rent_per_block</code> / <code>IndexedRentPerBlock</code></td>
 </tr>
 </tbody></table></div>
-<p>Both are constants of relay policy and deliberately not fields of the monetary profile: no block rule, no issuance step and no profile digest reads them, so two nodes with different values still agree on every block.</p>
-<p><strong><code>index_tail</code> no longer prices relay.</strong> The profile constant <span class="math-inline">$T_{\text{idx}} = 7{,}000$</span> XPI (<code>index_tail</code>) was the divisor of the index. It made the index about 1,773 in mainnet block 1 (<span class="math-inline">$\sqrt{I} \approx 42$</span>), so a standard payment cost 0.52 XPI at launch. With <span class="math-inline">$S_{\text{ref}}$</span> in its place the same payment costs 0.012 XPI at launch. <code>index_tail</code> stays in the profile, unchanged, where it selects the rule set (a profile with an index tail has no block burn floor and prices relay by the index) and is part of the profile's identity; its value enters no relay price.</p>
-<p>On mainnet <span class="math-inline">$A = W_g$</span>, so block 1 is the calibration point: <span class="math-inline">$I = 1$</span>. The index then falls as the bootstrap decays and as XPI comes to buy more hashing. After the bootstrap, steady work pays <span class="math-inline">$T_g$</span>, so <span class="math-inline">$I_n \approx 0.193\,W_g / W_{n-1}$</span> and <span class="math-inline">$\sqrt{I_n} \approx 0.44\sqrt{W_g / W_{n-1}}$</span>.</p>
-<p>The testnet anchor is the work of the blocks the testnet actually mines. The testnet keeps mainnet's issuance constants, including the genesis work <span class="math-inline">$W_g$</span> that the tail is measured against, but its blocks are mined at the proof-of-work limit, about <span class="math-inline">$1.4 \times 10^{10}$</span> times less work. Indexed against <span class="math-inline">$W_g$</span> and <span class="math-inline">$T_{\text{idx}}$</span>, the testnet's relay fee for a payment came to tens of thousands of XPI, more than a faucet can hand out, and nobody could send a payment. With the anchor at the work of its own blocks, the testnet's index at height 115 is about 0.81 (its subsidy, about 10,026,565 XPI, over <span class="math-inline">$S_{\text{ref}}$</span>), the rate is 13,302 and a standard payment costs 11,068 atoms, about 0.011 XPI. The anchor is not <code>genesis_work</code>: changing that would change the tail every testnet block pays, and the profile's identity with mainnet's.</p>
+<p>Rent is carried as atoms times <span class="math-inline">$2^{32}$</span> so that it does not round to zero or move in whole-atom steps when the index is below 1. The number of blocks an amount pays for is <code>floor(atoms · 2^32 / rent)</code>, rounded down (<code>indexed_rent_lifetime</code> / <code>IndexedRentLifetime</code>). Only the fee rate is wired into a rule on this branch; the dust limit and rent functions are provided for the rules that will call them.</p>
+<p><strong>Range.</strong> The carried average includes the tip's own work, so <span class="math-inline">$\bar W / W \ge 2^{-k_{\text{ref}}}$</span> and the tail is at most <span class="math-inline">$T_g \cdot 2^{k_{\text{ref}}/2}$</span>. With the bootstrap spent the index factor is therefore never below about 0.016 on mainnet: the rate never falls under 242, the dust limit never under 9 atoms.</p>
+<p><strong>What a change in work does</strong> (mainnet constants, quiet chain; fee of the standard payment / rent per output per year / dust limit, in atoms; <code>docs/lotus/tools/index_sim.py</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Scenario</th>
+<th>Reference</th>
+<th>At once</th>
+<th>1 month</th>
+<th>6 months</th>
+<th>2 years</th>
+<th>5 years</th>
+</tr></thead><tbody>
+<tr>
+<td>Steady work</td>
+<td>either</td>
+<td>12,314 / 262,800 / 546</td>
+<td>12,288 / 262,247 / 545</td>
+<td>12,160 / 259,510 / 540</td>
+<td>11,715 / 250,004 / 520</td>
+<td>10,897 / 232,551 / 484</td>
+</tr>
+<tr>
+<td>Work × 100</td>
+<td>moving</td>
+<td>2,039 / 43,504 / 91</td>
+<td>3,569 / 76,155 / 159</td>
+<td>6,423 / 137,062 / 285</td>
+<td>9,598 / 204,814 / 426</td>
+<td>10,504 / 224,144 / 466</td>
+</tr>
+<tr>
+<td></td>
+<td>fixed (deleted)</td>
+<td>2,039 / 43,500 / 91</td>
+<td>1,589 / 33,888 / 71</td>
+<td>1,342 / 28,612 / 60</td>
+<td>1,204 / 25,668 / 54</td>
+<td>1,096 / 23,378 / 49</td>
+</tr>
+<tr>
+<td>Work × 10</td>
+<td>moving</td>
+<td>4,638 / 98,963 / 206</td>
+<td>5,244 / 111,900 / 233</td>
+<td>7,181 / 153,230 / 319</td>
+<td>9,812 / 209,391 / 436</td>
+<td>10,539 / 224,923 / 468</td>
+</tr>
+<tr>
+<td></td>
+<td>fixed (deleted)</td>
+<td>4,638 / 98,962 / 206</td>
+<td>4,483 / 95,666 / 199</td>
+<td>4,150 / 88,539 / 184</td>
+<td>3,792 / 80,911 / 169</td>
+<td>3,463 / 73,891 / 154</td>
+</tr>
+<tr>
+<td>Work ÷ 10</td>
+<td>moving</td>
+<td>36,275 / 774,168 / 1,609</td>
+<td>35,539 / 758,449 / 1,576</td>
+<td>32,122 / 685,553 / 1,425</td>
+<td>22,915 / 489,050 / 1,017</td>
+<td>13,917 / 297,004 / 618</td>
+</tr>
+<tr>
+<td></td>
+<td>fixed (deleted)</td>
+<td>36,275 / 774,169 / 1,609</td>
+<td>36,212 / 772,810 / 1,606</td>
+<td>35,904 / 766,240 / 1,592</td>
+<td>34,935 / 745,566 / 1,550</td>
+<td>33,419 / 713,211 / 1,482</td>
+</tr>
+</tbody></table></div>
+<p>The slow fall under steady work is the bootstrap decaying, the same under both forms.</p>
+<p><strong><code>index_tail</code> prices nothing.</strong> The profile constant <span class="math-inline">$T_{\text{idx}} = 7{,}000$</span> XPI (<code>index_tail</code>) was once the divisor of the index. It stays in the profile, unchanged, where it selects the rule set and is part of the profile's identity; its value enters no price.</p>
+<p><strong>Testnet (open).</strong> The testnet profile keeps mainnet's <span class="math-inline">$W_g$</span> (4,295,032,833 for its genesis target) but its blocks are mined at the proof-of-work limit, 131,072. The moving reference starts at <span class="math-inline">$W_g$</span>, so <span class="math-inline">$\bar W / W \approx 32{,}768$</span> at the start: the tail is far below <span class="math-inline">$T_g$</span> and indexed amounts are about 160 times their launch values (rate 2,407,521, a standard payment about 2 XPI, dust 88,818 atoms at height 115) until the two-year average comes down. Setting the testnet profile's <code>genesis_work</code> to the work its blocks are mined at removes this; it changes the testnet profile digest and is not done here.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Item</th>
 <th>Indexed</th>
@@ -622,22 +705,22 @@ U  = S + floor(G/2) + Bounty - C        the underclaim, burned</code></pre>
 <pre><code class="language-text">T_tok = 2 × DUST_LIMIT × n                    n = token outputs created (C14a)
 fee   = T_tok + ceil(C_tx · rate / 1000)</code></pre>
 <p><span class="math-inline">$C_{\text{tx}} = L + ((L \cdot L) \gg S_{\text{tx\_knee}})$</span> is the transaction's parabolic cost under the frozen schedule and the size pass above. <code>rate</code> is in atoms per 1,000 <code>cu</code>. <code>T_tok</code> is burned in full, outside C16's 50% split, so the cost is paid from the rest of the fee: hence the sum. A node refuses a transaction that pays one atom less, and the fee does not depend on the other transactions in the mempool or in the block.</p>
-<p><strong>The rate.</strong> One integer per chain tip. With <span class="math-inline">$E$</span> the tip's <code>ema_block_cost</code>, <span class="math-inline">$S$</span> the subsidy of the next block and <span class="math-inline">$W$</span> the tip's own work (both read from the tip's <code>MonetaryState</code>), and <span class="math-inline">$A$</span> and <span class="math-inline">$S_{\text{ref}}$</span> the network's <a href="#3-the-subsidy-index">relay index anchor and reference subsidy</a>:</p>
+<p><strong>The rate.</strong> One integer per chain tip. With <span class="math-inline">$E$</span> the tip's <code>ema_block_cost</code>, <span class="math-inline">$S$</span> the subsidy of the next block <span class="math-inline">$W$</span> the tip's own work and <span class="math-inline">$\bar W$</span> the tip's reference work (all read from the tip's <code>MonetaryState</code>), and <span class="math-inline">$S_{\text{ref}}$</span> the <a href="#3-the-subsidy-index">reference subsidy</a>:</p>
 <pre><code class="language-text">K    = 3700 · max(E, E_min)
-N    = floor( floor(K² · S · A / W) / S_ref )         exact, u384
+N    = floor( floor(K² · S · W̄ / W) / S_ref )         exact, u384
 root = r + (r² &lt; N ? 1 : 0),   r = isqrt(N)
 rate = max(1, ceil(root / 2^S_linear))</code></pre>
 <p>This is <span class="math-inline">$3700 \cdot \max(E, E_{\min}) \cdot \sqrt{I} / 2^{S_{\text{linear}}}$</span> rounded up: at <span class="math-inline">$E = E_{\min}$</span> and <span class="math-inline">$I = 1$</span> it is exactly 14,800, that is 14.8 atoms per <code>cu</code>, of which the burned half of the fee comes to 7.4. The constant 3,700 is chosen so that the standard payment costs about 0.0123 XPI at launch. The rate is never 0. Every transaction entering the next block is priced at the same rate, and the rate changes only when the tip does.</p>
 <p>The rate replaces a rule that priced each transaction with its own square root, <span class="math-inline">$2 \lceil\sqrt{\lfloor X^2 I \rfloor}\rceil$</span> with <span class="math-inline">$X = \lceil C_{\text{tx}} \max(E, E_{\min}) / 2^{S_{\text{linear}}} \rceil$</span>. At the same index that rule gave the same fee to within rounding, but a wallet could compute it only with 384-bit arithmetic and the monetary state of the tip. With one published rate a wallet multiplies, divides by 1,000 and rounds up.</p>
 <p><strong>Publication.</strong> A node publishes the rate with the height of the tip it was computed on:</p>
 <ul>
-<li>RPC <code>getfeerateinfo</code>: <code>indexed_feerate_per_kcu</code> and <code>indexed_feerate_height</code>.</li>
+<li>RPC <code>getfeerateinfo</code>: <code>indexed_feerate_per_kcu</code> and <code>indexed_feerate_height</code>. These are the only fee rates the RPC reports: the separate fee schedule once applied to RPC submissions (an admission rate, a lower peer rate and a recommended rate) is deleted, and a transaction is held to the same fee whether it arrives from a peer, by RPC, from the wallet or through Chronik.</li>
 <li>Chronik <code>GET /status</code>: <code>fee_rate { atoms_per_kcu, height }</code>, absent when the node cannot price.</li>
 </ul>
 <p>A wallet reads the rate, computes the fee and pays exactly that. If the tip changes before the transaction arrives, the rate may have moved by a few parts in a million; a node that asks more refuses with <code>indexed-fee-too-low</code> and the debug text <code>required=&lt;atoms&gt; paid=&lt;atoms&gt; rate=&lt;atoms per 1,000 cu&gt;</code>, which is everything the wallet needs to pay the right fee.</p>
 <p><strong>The cap on a broadcast.</strong> A node that submits a transaction on a caller's behalf (Chronik <code>/broadcast-tx</code> and <code>/broadcast-txs</code>, RPC <code>sendrawtransaction</code> and <code>submitrawtxbatch</code> when the caller names no maximum, and the node wallet's own funding) accepts a fee up to 100 times the fee the node requires for that transaction and refuses a larger one as <code>max-fee-exceeded</code>. The earlier caps were fixed amounts per kilobyte, sized for a fixed fee of one atom per byte, and were below the indexed fee of a payment. A caller that names its own maximum is held to it.</p>
 <p>The shared vectors in <code>tools/lotus-v2-reference/vectors/fee_vectors.json</code> pin the rate and the fee, including rows where the earlier two-step rounding differed by an atom, and are labelled as relay policy; the reference model's <code>indexed_fee_rate</code> and <code>relay_fee</code> and the node's <code>IndexedFeeRatePerKcu</code> and <code>IndexedRelayFee</code> are checked against each other row for row.</p>
-<p><strong>Residuals.</strong> Consensus puts no price on block space. A miner can fill a block, up to the maximum block size, with transactions that pay nothing, its own included, and what stops other people's cheap transactions is only that nodes will not relay them. The size limit and the structural limits are therefore the whole of the protection against large blocks, which is why the maximum block size has to be frozen as a consensus constant. A block's cost still raises <span class="math-inline">$E_n$</span>, so a miner that stuffs blocks raises the relay fee everyone is asked for about the averaging period (1,024 blocks), without paying for it. A step in mining efficiency lowers <span class="math-inline">$I$</span> and so the relay price in real terms, permanently; nothing in this rule re-anchors it.</p>
+<p><strong>Residuals.</strong> Consensus puts no price on block space. A miner can fill a block, up to the maximum block size, with transactions that pay nothing, its own included, and what stops other people's cheap transactions is only that nodes will not relay them. The size limit and the structural limits are therefore the whole of the protection against large blocks, which is why the maximum block size has to be frozen as a consensus constant. A block's cost still raises <span class="math-inline">$E_n$</span>, so a miner that stuffs blocks raises the relay fee everyone is asked for about the averaging period (1,024 blocks), without paying for it. A step in mining efficiency lowers <span class="math-inline">$I$</span> and so every indexed amount, by up to the square root of the step, and the moving reference brings them back over about two years.</p>
 <h3 id="5-discount-for-spending-coins-awaiting-decision">5. Discount for spending coins (awaiting decision)</h3>
 <p>The owner intends a third term in what a transaction pays: a reward for transactions that reduce the number of coins. The form of that reward has not been chosen. Two variants are on the table, and neither is the rule today; until one is chosen the fee is the two-part form of <a href="#4-relay-and-wallet-fee-policy-not-consensus">section 4</a>.</p>
 <p><strong>Variant A, a smaller relay fee.</strong> The cost part of the relay fee is reduced by the dust limit (546 atoms) for every coin the transaction spends, never below zero:</p>

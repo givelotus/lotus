@@ -72,12 +72,14 @@ there.
 
 The relay fee is policy, what a node asks before it accepts or relays a
 transaction. A node derives one rate per chain tip, `indexed_fee_rate`, in
-atoms per 1,000 cost units, from the tip's state (the relay index
-`I = S * A / (S_ref * W)`, `FeeIndex`, `subsidy_index`), the network's relay
-index anchor `A` (`RELAY_INDEX_ANCHOR`) and the relay reference subsidy
-`S_ref` (`RELAY_REFERENCE_SUBSIDY`, the subsidy of block 1, so that the index
-reads 1 at launch). Both are relay constants outside `Profile`, whose
-`index_tail` does not price relay. The node asks `relay_fee = token burn + ceil(C_tx * rate / 1000)`, with
+atoms per 1,000 cost units, from the tip's state alone: the index
+`I = (S / S_ref) * (W_ref / W)` with `S` the next subsidy, `W` the tip's work,
+`W_ref = ref_work_acc >> k_ref` the moving reference the tail is paid against
+and `S_ref` the subsidy of block 1 (`index_reference_subsidy`), so that the
+index reads 1 at launch. `indexed_amount` scales any atom amount by its square
+root; `indexed_dust_limit`, `indexed_rent_per_block` and
+`indexed_rent_lifetime` read the dust limit and coin rent through it. The
+profile's `index_tail` prices nothing. The node asks `relay_fee = token burn + ceil(C_tx * rate / 1000)`, with
 no byte-fee term and no share of any block-level term.
 `vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
 transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
