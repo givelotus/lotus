@@ -845,6 +845,9 @@ async function sync({ background = false } = {}) {
       immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
       balanceFresh.value = true;
       if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
+    });
+    if (!mounted) return;
+    await runWithSnapshotRetry(async () => {
       await updateHistory();
     });
     if (!mounted) return;
