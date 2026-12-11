@@ -1140,15 +1140,17 @@ onBeforeUnmount(() => {
         :class="'is-' + onboardingRecoveryStatus.state"
       >{{ onboardingRecoveryStatus.message }}</p>
       <input type="text" name="username" autocomplete="username" value="Vase Wallet" readonly tabindex="-1" aria-hidden="true" class="sr-only">
-      <label for="vase-password">Wallet password</label>
-      <input id="vase-password" v-model="password" name="password" type="password" required
-        :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
-      <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
-      <template v-if="['create','migrate','recover'].includes(mode)">
+      <div class="field">
+        <label for="vase-password">Wallet password</label>
+        <input id="vase-password" v-model="password" name="password" type="password" required
+          :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
+        <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
+      </div>
+      <div v-if="['create','migrate','recover'].includes(mode)" class="field">
         <label for="vase-password-confirmation">Confirm password</label>
         <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
           type="password" required autocomplete="new-password">
-      </template>
+      </div>
       <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
         <button :disabled="busy || applying || accountBusy">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       </div>
@@ -1311,7 +1313,32 @@ onBeforeUnmount(() => {
 }
 .onboarding-restore-hub {
   display: grid;
-  gap: .85rem;
+  gap: .65rem;
+}
+.wallet-access form {
+  gap: .6rem;
+}
+.wallet-access .field {
+  display: grid;
+  gap: .25rem;
+}
+.wallet-access .field label {
+  margin: 0;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.wallet-access input:not([type=checkbox]):not([type=file]) {
+  font-size: 1rem;
+  padding: .6rem .75rem;
+}
+@media (max-width: 520px) {
+  .wallet-access {
+    padding: 1.15rem 1rem;
+    gap: .65rem;
+  }
+  .wallet-access h1 {
+    font-size: 1.35rem;
+  }
 }
 .onboarding-alt {
   display: grid;

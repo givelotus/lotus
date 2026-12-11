@@ -350,8 +350,10 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
     <template v-if="signupOnly">
       <p class="muted">Encrypted cloud backup &amp; multi-device sync. Your encryption keys stay on your device — free, no membership required.</p>
       <form v-if="signupStep === 'email'" method="post" name="lotus-account-signup-email" @submit.prevent="startAccountSignup" autocomplete="on">
-        <label for="lotus-signup-email">Email address</label>
-        <input id="lotus-signup-email" v-model="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" :disabled="pending||busy">
+        <div class="field">
+          <label for="lotus-signup-email">Email address</label>
+          <input id="lotus-signup-email" v-model="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" :disabled="pending||busy">
+        </div>
         <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-signup-send" :disabled="pending||busy">Send verification link</button>
         </div>
@@ -361,8 +363,10 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         </div>
       </form>
       <form v-else-if="signupStep === 'verify'" name="lotus-account-signup-verify" @submit.prevent="verifyEnrollmentToken()" autocomplete="off">
-        <label for="lotus-signup-token">Verification link or code</label>
-        <input id="lotus-signup-token" v-model="signupTokenInput" data-testid="lotus-signup-token" type="text" required autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Paste the link or code from your email" :disabled="pending||busy">
+        <div class="field">
+          <label for="lotus-signup-token">Verification link or code</label>
+          <input id="lotus-signup-token" v-model="signupTokenInput" data-testid="lotus-signup-token" type="text" required autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Paste the link or code from your email" :disabled="pending||busy">
+        </div>
         <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-signup-verify-btn" :disabled="pending||busy">Continue</button>
         </div>
@@ -372,13 +376,19 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         </div>
       </form>
       <form v-else method="post" name="lotus-account-signup-password" @submit.prevent="finishAccountSignup" autocomplete="on">
-        <label for="lotus-signup-verified-email">Lotus account email</label>
-        <input id="lotus-signup-verified-email" data-testid="lotus-signup-verified-email" type="email" name="username" :value="enrollEmail" autocomplete="username" readonly class="readonly-email-input">
-        <label for="lotus-signup-password">Lotus account password</label>
-        <input id="lotus-signup-password" v-model="signupPassword" name="password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
-        <PasswordStrengthMeter :password="signupPassword" />
-        <label for="lotus-signup-confirm">Confirm password</label>
-        <input id="lotus-signup-confirm" v-model="signupConfirm" name="password-confirmation" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+        <div class="field">
+          <label for="lotus-signup-verified-email">Lotus account email</label>
+          <input id="lotus-signup-verified-email" data-testid="lotus-signup-verified-email" type="email" name="username" :value="enrollEmail" autocomplete="username" readonly class="readonly-email-input">
+        </div>
+        <div class="field">
+          <label for="lotus-signup-password">Lotus account password</label>
+          <input id="lotus-signup-password" v-model="signupPassword" name="password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+          <PasswordStrengthMeter :password="signupPassword" />
+        </div>
+        <div class="field">
+          <label for="lotus-signup-confirm">Confirm password</label>
+          <input id="lotus-signup-confirm" v-model="signupConfirm" name="password-confirmation" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+        </div>
         <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy">Create Lotus account &amp; wallet</button>
         </div>
@@ -394,20 +404,25 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
     <template v-else>
       <p v-if="record" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
       <form v-if="!auth" method="post" name="lotus-account-signin" @submit.prevent="authenticate('password')" autocomplete="on">
-        <label for="lotus-wallet-email">Lotus account email</label>
-        <input id="lotus-wallet-email" v-model="email" name="username" type="email" required autocomplete="username" :disabled="pending||busy">
-        <label for="lotus-wallet-account-password">Lotus account password</label>
-        <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
+        <div class="field">
+          <label for="lotus-wallet-email">Lotus account email</label>
+          <input id="lotus-wallet-email" v-model="email" name="username" type="email" required autocomplete="username" placeholder="you@example.com" :disabled="pending||busy">
+        </div>
+        <div class="field">
+          <label for="lotus-wallet-account-password">Lotus account password</label>
+          <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
+        </div>
         <div class="actions account-signin-actions">
-          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">Sign in to Lotus</button>
-          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
+          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">{{ hideHeading && !record ? 'Restore with Lotus account' : 'Sign in to Lotus' }}</button>
+          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">{{ hideHeading && !record ? 'Restore with passkey' : 'Sign in with passkey' }}</button>
         </div>
         <template v-if="!unlocked && record && canPasskey && !previous && !refreshingLocked && !recovering && record.passkeyCredentials.length">
           <p class="small muted">Use a locally enrolled wallet passkey without signing in to Lotus. This only opens the encrypted local key and cannot authorize account backup actions.</p>
           <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
             :disabled="pending||busy" @click="offlineUnlock(mapping)">Unlock locally with passkey {{index+1}}</button>
         </template>
-        <p class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. An account password reset by itself cannot recover your wallet.</p>
+        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. An account password reset by itself cannot recover your wallet.</p>
+        <p v-else class="small muted restore-note">An account password reset by itself cannot recover your wallet.</p>
       </form>
       <template v-if="auth && !pending">
         <template v-if="walletKeyAvailable&&previous&&!unlocked">
@@ -558,11 +573,14 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
   </section>
 </template>
 <style scoped>
-.account-wallet-panel {display:grid; gap:.75rem;}
+.account-wallet-panel {display:grid; gap:.55rem;}
 .account-wallet-panel.is-standalone {border:0; padding:0; margin:0; background:transparent;}
-.account-wallet-panel.is-standalone > p:first-child {margin:0;}
-.account-wallet-panel form,.account-wallet-panel details {display:grid;gap:.65rem}
-.account-wallet-panel input:not([type=checkbox]),.account-wallet-panel select {width:100%;max-width:100%;box-sizing:border-box}
+.account-wallet-panel.is-standalone > p:first-child {margin:0; font-size:.9rem; line-height:1.4;}
+.account-wallet-panel form,.account-wallet-panel details {display:grid; gap:.6rem;}
+.account-wallet-panel .field {display:grid; gap:.25rem;}
+.account-wallet-panel label {margin:0; font-size:.9rem; font-weight:600; color:var(--text-label, var(--text-primary));}
+.account-wallet-panel input:not([type=checkbox]),.account-wallet-panel select {width:100%; max-width:100%; box-sizing:border-box; font-size:1rem; padding:.6rem .75rem;}
+.restore-note {margin:0; font-size:.82rem; line-height:1.35;}
 .account-signin-actions {display:grid; gap:.55rem; margin-top:.25rem;}
 .account-signin-actions button {width:100%;}
 .account-footer-actions {display:flex; flex-wrap:wrap; gap:.45rem;}
