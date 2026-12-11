@@ -204,7 +204,7 @@ watch([qrValue, showQr], async ([payload, visible], _, onCleanup) => {
     return;
   }
   try {
-    const rendered = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', width: 256 });
+    const rendered = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', width: 256, margin: 1 });
     if (current) qr.value = rendered;
   } catch {
     if (current) {
@@ -406,43 +406,63 @@ async function copyAddress() {
   align-items: center;
 }
 .amount-pill-btn {
-  min-block-size: 2.1rem;
+  min-height: 34px;
+  min-width: 0;
   padding: .3rem .85rem;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-label, inherit);
-  font-size: .85rem;
+  font-size: .84rem;
   font-weight: 600;
+  line-height: 1.2;
+  box-shadow: none;
   cursor: pointer;
 }
-.amount-pill-btn:hover {
+.amount-pill-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
 }
 .amount-active-chip {
   display: inline-flex;
   align-items: center;
-  gap: .25rem;
-  padding: .15rem .35rem .15rem .75rem;
+  gap: .15rem;
+  padding: .15rem .25rem .15rem .75rem;
   border-radius: 999px;
-  border: 1px solid var(--accent, #e84393);
-  background: rgba(232, 67, 147, 0.14);
+  border: 1px solid rgba(244, 114, 182, 0.55);
+  background: rgba(232, 93, 153, 0.16);
+  color: #fbcfe8;
 }
 .amount-chip-edit {
-  min-block-size: 1.9rem;
-  padding: 0;
+  min-height: 30px;
+  min-width: 0;
+  padding: .15rem .25rem .15rem 0;
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: inherit;
-  font-size: .85rem;
+  font-size: .84rem;
   font-weight: 600;
+  line-height: 1.2;
+  box-shadow: none;
   cursor: pointer;
+}
+.amount-chip-edit:hover:not(:disabled) {
+  background: transparent;
+  color: #ffffff;
+  transform: none;
+  box-shadow: none;
 }
 .amount-chip-clear {
   display: inline-grid;
   place-items: center;
-  inline-size: 1.65rem;
-  block-size: 1.65rem;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -450,10 +470,14 @@ async function copyAddress() {
   color: inherit;
   font-size: 1rem;
   line-height: 1;
+  box-shadow: none;
   cursor: pointer;
 }
-.amount-chip-clear:hover {
+.amount-chip-clear:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  transform: none;
+  box-shadow: none;
 }
 .address-value {
   display: grid;
@@ -551,7 +575,7 @@ async function copyAddress() {
   text-align: center;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
-.qr-frame .qr { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; margin: 0; }
+.qr-frame .qr { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; margin: 0; padding: 0; border-radius: 0; }
 .qr-frame p { margin: .5rem; }
 @media (min-width: 52rem) {
   :global(.live-wallet .receive-layout) {
