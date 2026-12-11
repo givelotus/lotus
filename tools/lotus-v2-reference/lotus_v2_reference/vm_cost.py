@@ -105,20 +105,17 @@ def _output_size(output: Output, context: InvocationContext) -> int:
 
 
 def derive_field_sizes(context: InvocationContext) -> dict[int, tuple[int, ...]]:
-    """Serialized sizes for UTXOPATH, UTXOOUTPUT, OUTPUTPATH and OUTPUTRECORD.
+    """Serialized sizes for OUTPUTPATH and OUTPUTRECORD, from the transaction's
+    own outputs.
 
-    Path slots are ``1 + len(path)``, the bytes those opcodes push. An input
-    with no resolved coin contributes 0. Empty path vectors mean no path exists.
+    Path slots are ``1 + len(path)``, the bytes that opcode pushes. Empty path
+    vectors mean no path exists. The fields of a spent coin (UTXOPATH,
+    UTXOOUTPUT) are never derived: a script is charged before the coin it
+    spends is looked up, so those two reads keep MAX_ELEMENT_BYTES.
     """
     if not isinstance(context, InvocationContext):
         raise TypeError("field sizes require an invocation context")
-    coins = tuple(item.coin for item in context.inputs if item.coin is not None)
-    coin_sizes = []
-    for item in context.inputs:
-        coin_sizes.append(0 if item.coin is None else _output_size(item.coin, context))
     return {
-        0xdb: _path_sizes(coins),
-        0xdc: tuple(coin_sizes),
         0xe6: _path_sizes(context.outputs),
         0xe7: tuple(_output_size(output, context) for output in context.outputs),
     }
@@ -157,7 +154,9 @@ def bind_authenticated_field_sizes(
         if not hint or op == 0xf0:
             continue
         if op in (0xe7, 0xdc):
-            expected = derived[op]
+            expected = (derived[op] if op == 0xe7 else tuple(
+                0 if item.coin is None else _output_size(item.coin, context)
+                for item in context.inputs))
             if len(hint) != len(expected):
                 raise VMError("field-size hint count")
             if any(got < need for got, need in zip(hint, expected)):

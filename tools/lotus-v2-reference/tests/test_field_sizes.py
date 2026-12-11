@@ -41,9 +41,11 @@ class DerivedFieldSizeTests(unittest.TestCase):
         self.assertEqual(len(encode_output(self.output, OUTPUT_PROFILE)), 45)
         sizes = derive_field_sizes(self.ctx)
         self.assertEqual(sizes[0xe7], (45,))
-        self.assertEqual(sizes[0xdc], (45,))
         self.assertEqual(sizes[0xe6], (2,))
-        self.assertEqual(sizes[0xdb], (2,))
+        # A spent coin's fields are never derived: a script is charged
+        # before its coin is looked up, so they keep the element limit.
+        self.assertNotIn(0xdc, sizes)
+        self.assertNotIn(0xdb, sizes)
         self.assertLess(45, self.vm.max_element_bytes)
         bound = bind_authenticated_field_sizes(None, self.ctx,
                                                max_element_bytes=self.vm.max_element_bytes)
@@ -120,7 +122,25 @@ class DerivedFieldSizeTests(unittest.TestCase):
         mint = InvocationContext(
             (InputView(1, self.coin), InputView(3, mint_token_id=b"\x02" * 32)),
             (self.output,), "spend", 0, self.coin.branches[0], OUTPUT_PROFILE, 0, 0, None)
-        self.assertEqual(derive_field_sizes(mint)[0xdc], (45, 0))
+        self.assertNotIn(0xdc, derive_field_sizes(mint))
+
+    def test_coin_reads_are_charged_at_the_element_limit(self):
+        bound = bind_authenticated_field_sizes(None, self.ctx,
+                                               max_element_bytes=self.vm.max_element_bytes)
+        for script, initial in (("00dc", ()), ("00db", (16,))):
+            with_coin = static_size_cost(decode(bytes.fromhex(script), self.vm), self.vm,
+                                         initial_sizes=initial, script_length=2,
+                                         input_count=1, output_count=1, field_sizes=bound)
+            without = static_size_cost(decode(bytes.fromhex(script), self.vm), self.vm,
+                                       initial_sizes=initial, script_length=2,
+                                       input_count=1, output_count=1)
+            self.assertEqual(with_coin.cost, without.cost)
+            self.assertEqual(with_coin.state.main, (self.vm.max_element_bytes,))
+        # A caller hint may still lower the bound, never below the coin.
+        hinted = bind_authenticated_field_sizes({0xdc: (45,)}, self.ctx)
+        self.assertEqual(hinted[0xdc], (45,))
+        with self.assertRaisesRegex(VMError, "field-size hint below authenticated field"):
+            bind_authenticated_field_sizes({0xdc: (44,)}, self.ctx)
 
 
 if __name__ == "__main__":

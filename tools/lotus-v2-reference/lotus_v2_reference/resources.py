@@ -15,9 +15,15 @@ The block burn floor this module calibrated (section 4: `Burn.required`,
 `block_outcome`, the G3 threshold and the precheck) was removed from the
 launch profiles on 2026-12-06: fees are relay policy there, and consensus only
 burns half of them. Those functions are kept as the record of the calibration
-and for the development profile, whose floor is frozen. The cost schedule,
-L(tx), C_tx and the EMA are unchanged and still current; the price they imply
-is now the relay fee (`monetary.relay_fee` at `monetary.indexed_fee_rate`).
+and for the development profile, whose floor is frozen.
+
+The outer schedule this module calibrated (`Schedule`, `linear_cost`: hashes,
+coin reads, coin bytes, state keys) was replaced on 2026-12-11. The launch
+rule is `launch_linear_cost`: 2 cu per wire byte plus the static charge of the
+scripts a transaction reveals, and nothing else. The opcode charges, C_tx and
+the EMA are unchanged; the price they imply is the relay fee
+(`monetary.relay_fee` at `monetary.indexed_fee_rate`). `Schedule` and its
+tables are kept as the record of the calibration.
 
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
@@ -562,7 +568,7 @@ class Schedule:
     asset_record: int = 1  # per input/output asset record, sorted model
     mint_lookup: int = 2
     envelope_tx: int = 1  # per transaction: CTOR order and duplicate-ID check
-    wire_byte: int = 1  # cu per wire byte: 1 in the calibration note, 2 as approved (APPROVED below)
+    wire_byte: int = 1  # cu per wire byte in the calibration note; the launch rule charges WIRE_BYTE
     # Whether a block is charged C_envelope, and whether its coinbase pays the
     # byte fee K for the header, the coinbase and the frame prefixes. Both
     # were in the calibration note; the approved launch rule has neither.
@@ -579,20 +585,6 @@ class Schedule:
 
 
 RECOMMENDED = Schedule("mainnet candidate (this note)")
-# P05 as approved on 2026-11-18 (resource pricing research note): the same
-# weights with 2 cu per wire byte for every transaction byte, the coinbase
-# included. Resolved coin bytes stay at 1 cu. The state key (151 cu for a
-# 99-byte coin) is a placeholder until the node's tree is measured.
-# Owner decision 2026-12-05: the block envelope is not charged (C_envelope = 0;
-# it was 286 + 2F + 7N), and the miner pays no byte fee K for the header,
-# coinbase or frame bytes. A block's cost is the sum of its transactions'
-# costs, and the coinbase's own cost counts in it without a linear charge.
-APPROVED = Schedule("approved: 2 cu per wire byte, no envelope, no miner byte fee",
-                    wire_byte=2, envelope=False, miner_byte_fee=False)
-# The approved weights with the envelope and K of the calibration note, for
-# comparison with the numbers that note derived.
-APPROVED_WITH_ENVELOPE = replace(APPROVED, name="approved weights, envelope and K charged",
-                                 envelope=True, miner_byte_fee=True)
 RAM_UTXO = replace(RECOMMENDED, name="UTXO set in RAM (no storage reads)", coin_read=0, key_read=0)
 SLOW_STORAGE = replace(RECOMMENDED, name="slow storage (4x the reads)", coin_read=256, key_read=256)
 
@@ -626,6 +618,27 @@ def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
     if total > U64:
         raise ValueError("transaction linear cost exceeds u64")
     return total
+
+
+# The launch rule (owner decision 2026-12-11), the whole of it: L(tx) is 2 cu
+# for each wire byte, the coinbase's included, plus the static charge of the
+# scripts the transaction reveals. Nothing else is charged: no hashes, coin
+# reads, coin bytes or state keys, so L(tx) is read from the transaction alone.
+# A block has no envelope cost and its miner pays no byte fee K (owner decision
+# 2026-12-05). The schedules above are the calibration note's record.
+WIRE_BYTE = 2
+
+
+def launch_linear_cost(tx: TxShape) -> int:
+    total = WIRE_BYTE * tx.wire + tx.invocation
+    if total > U64:
+        raise ValueError("transaction linear cost exceeds u64")
+    return total
+
+
+def _linear(tx: TxShape, s: "Schedule | None") -> int:
+    """L(tx) under calibration schedule `s`, or under the launch rule for None."""
+    return launch_linear_cost(tx) if s is None else linear_cost(tx, s)
 
 
 def outer_hash_charge(tx: TxShape, s: "Schedule | None" = None) -> int:
@@ -813,21 +826,23 @@ class BlockOutcome:
 
 def block_outcome(tps: float, burn: Burn, fee_per_kb: int, subsidy: int,
                   ema: int | None = None, tx: TxShape | None = None,
-                  s: Schedule = RECOMMENDED, cb: TxShape | None = None) -> BlockOutcome:
+                  s: "Schedule | None" = RECOMMENDED, cb: TxShape | None = None) -> BlockOutcome:
     """One block of payments at `tps`. With ema=None the EMA is at its steady
-    state for that load (E = C_block)."""
+    state for that load (E = C_block). `s` is a calibration schedule, or None
+    for the launch rule, which has no envelope and no miner byte fee."""
     tx = payment() if tx is None else tx
     cb = coinbase(4) if cb is None else cb
     n = int(round(tps * BLOCK_SECONDS))
-    c_tx = burn.tx_cost(linear_cost(tx, s))
+    c_tx = burn.tx_cost(_linear(tx, s))
     frames = cs(cb.wire) + n * cs(tx.wire)
-    cost = envelope_cost(n + 1, frames, s) + burn.tx_cost(linear_cost(cb, s)) + n * c_tx
+    envelope = 0 if s is None else envelope_cost(n + 1, frames, s)
+    cost = envelope + burn.tx_cost(_linear(cb, s)) + n * c_tx
     e = cost if ema is None else ema
     r = burn.required(cost, e)
     fee = byte_fee(tx.wire, fee_per_kb)
     g = n * fee
     burned = g - g // 2
-    k = miner_byte_fee(cb.wire, frames, fee_per_kb, s)
+    k = 0 if s is None else miner_byte_fee(cb.wire, frames, fee_per_kb, s)
     payout_min = subsidy + g // 2 - max(k, max(0, r - burned))
     fee_needed = fee
     if n and r > burned:
@@ -935,16 +950,19 @@ def g3_threshold(burn: Burn, tail: int, block_cost: int, k: int) -> int:
 
 
 def coinbase_only_block(burn: Burn, fee_per_kb: int = 100_000, cb: TxShape | None = None,
-                        s: Schedule = APPROVED) -> tuple[int, int]:
-    """(C_block, K) for a block holding only a coinbase."""
+                        s: "Schedule | None" = None) -> tuple[int, int]:
+    """(C_block, K) for a block holding only a coinbase: under the launch rule
+    by default, or under calibration schedule `s`."""
     cb = coinbase(4) if cb is None else cb
+    if s is None:
+        return burn.tx_cost(launch_linear_cost(cb)), 0
     cost = envelope_cost(1, cs(cb.wire), s) + burn.tx_cost(linear_cost(cb, s))
     return cost, miner_byte_fee(cb.wire, cs(cb.wire), fee_per_kb, s)
 
 
 def liveness(burn: Burn, tail: int = DEPRESSED_TAIL, decayed_burn: int = 0,
              fee_per_kb: int = 100_000, cb: TxShape | None = None,
-             s: Schedule = APPROVED, issuance: Issuance = SET_A) -> dict[str, int | bool]:
+             s: "Schedule | None" = None, issuance: Issuance = SET_A) -> dict[str, int | bool]:
     """G3 relative to the tail (P05): a coinbase-only block stays affordable
     from tail T at every EMA consistent with decayed burn D, and D*(T)."""
     cost, k = coinbase_only_block(burn, fee_per_kb, cb, s)
@@ -1369,8 +1387,8 @@ def report() -> str:
       f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_bare_key())):,}")
     for n in (1, 120, 12_000_000):
         p(f"  envelope N={n:,}: calibration note {envelope_cost(n, 3 * n):,}, approved weights "
-          f"{envelope_cost(n, 3 * n, APPROVED_WITH_ENVELOPE):,}, as launched "
-          f"{envelope_cost(n, 3 * n, APPROVED):,} (not charged), development "
+          f"{envelope_cost(n, 3 * n, replace(RECOMMENDED, wire_byte=WIRE_BYTE)):,}, as launched "
+          f"0 (not charged), development "
           f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")
     p("\nKnee: share of L added by the quadratic term")
     for knee in (16, 17, 18, 19):

@@ -30,9 +30,10 @@ requires no underclaim.
 
 Rules and values come from the reference unchanged:
 
-- L(tx): `resources.linear_cost(shape, resources.APPROVED)`. The shape is
-  read from the actual transaction and resolved coins, and the generator
-  asserts its wire, input-core/full and Coin lengths equal the real encodings.
+- L(tx): `approved_cost.transaction_linear_cost`, 2 cu per encoded byte plus
+  the static charge of each script, read from the transaction alone. The
+  generator asserts that the static charge equals what the reference VM
+  charges when it runs each script against the coin it spends.
 - C_tx, the rate and the fee: `monetary` (`transaction_cost`,
   `indexed_fee_rate`, `relay_fee`), with the approved P05/P06 profile
   `calibration.RECOMMENDED.profile()` and the relay index anchors
@@ -54,8 +55,8 @@ Derived here, because the reference has no function for them (each is marked
   `VMProfile`; no `VMProfile` carrying the approved charges exists. It is
   built below, and is checked to give resources.bare_key_invocation() and
   resources.keyhash_invocation() for those two scripts.
-- The legacy-bridge P2PKH invocation charge. P05 prices no legacy-bridge
-  verification; it is taken as one BIP340 check (`SIG_BIP340`).
+- The legacy-bridge P2PKH invocation charge: a spend witness with an empty
+  script is charged one signature check (`approved_cost.EMPTY_SCRIPT_CHARGE`).
 """
 
 from __future__ import annotations
@@ -79,7 +80,7 @@ from lotus_v2_reference import calibration as cal  # noqa: E402
 from lotus_v2_reference import monetary as m  # noqa: E402
 from lotus_v2_reference import resources as r  # noqa: E402
 from lotus_v2_reference.approved_cost import (  # noqa: E402
-    approved_vm_profile, coin_length as _coin_length, sized, transaction_shape,
+    EMPTY_SCRIPT_CHARGE, approved_vm_profile, static_invocation_charges, transaction_linear_cost,
 )
 from lotus_v2_reference.coin import CoinRecord  # noqa: E402
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile, encode_compact_size  # noqa: E402
@@ -92,10 +93,9 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/3"
+SCHEMA = "lotus/fee-vectors/4"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
-SCHEDULE = r.APPROVED  # 2 cu per wire byte
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
 OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
 CHAIN_ID = hashlib.sha256(b"lotus-v2-fee-vectors/chain-id").digest()
@@ -374,7 +374,7 @@ def run_scripts(plan: Plan, tx: Transaction) -> list[int]:
             check_bridge_input(tx, index, item.coin)
             key = _secret(item.key).public_key_xonly
             assert key.verify(witness.arguments[0], message)
-            charges.append(r.SIG_BIP340)
+            charges.append(EMPTY_SCRIPT_CHARGE)
             continue
         if len(views) != len(tx.inputs):
             raise ValueError("a VM invocation beside a legacy input is not modelled")
@@ -400,12 +400,11 @@ def run_scripts(plan: Plan, tx: Transaction) -> list[int]:
 # --------------------------------------------------------------------------
 
 
-def _sized(output):
-    return sized(output)
-
-
-def shape(tx: Transaction, resolved: tuple, charges: list[int]) -> r.TxShape:
-    return transaction_shape(tx, TX_PROFILE, resolved, charges)
+def linear_cost(tx: Transaction, charges: list[int]) -> int:
+    """L(tx) from the transaction alone; `charges` are what running its
+    scripts against their coins charged, which must be the same numbers."""
+    assert static_invocation_charges(tx, VM, OUTPUT_PROFILE) == charges
+    return transaction_linear_cost(tx, TX_PROFILE, charges)
 
 
 def coinbase(value: int) -> Transaction:
@@ -414,9 +413,7 @@ def coinbase(value: int) -> Transaction:
 
 
 def coinbase_linear_cost(cb: Transaction) -> int:
-    s = r.TxShape("coinbase", (r.InputShape(2),), tuple(_sized(o) for o in cb.outputs))
-    assert s.wire == len(encode_transaction(cb, TX_PROFILE))
-    return r.linear_cost(s, SCHEDULE)
+    return linear_cost(cb, [0])
 
 
 # --------------------------------------------------------------------------
@@ -632,9 +629,8 @@ def price(plan: Plan, scenario: str) -> dict:
     for (kind, item), charge in zip(_layout(plan), charges):
         if kind == "spend" and item.kind in expected:
             assert charge == expected[item.kind], (plan.name, charge)
-    tx_shape = shape(draft, resolved, charges)
-    size = tx_shape.wire
-    linear = r.linear_cost(tx_shape, SCHEDULE)
+    size = len(encode_transaction(draft, TX_PROFILE))
+    linear = linear_cost(draft, charges)
     cost = m.transaction_cost(linear, PROFILE)
     surcharge = (linear * linear) >> PROFILE.tx_knee_shift
 
@@ -668,7 +664,7 @@ def price(plan: Plan, scenario: str) -> dict:
     tx = build_signed(plan, outputs)
     wire = encode_transaction(tx, TX_PROFILE)
     assert run_scripts(plan, tx) == charges
-    assert r.linear_cost(shape(tx, resolved, charges), SCHEDULE) == linear
+    assert linear_cost(tx, charges) == linear
     fee = native_in - _native_sum(tx.outputs)
     assert fee == recommended
 
@@ -695,7 +691,7 @@ def price(plan: Plan, scenario: str) -> dict:
         return {"input": position, "kind": kind, "outpoint_txid": tx.inputs[position].prev_txid.hex(),
                 "outpoint_index": tx.inputs[position].prev_index,
                 "coin_output_hex": encode_coin_output(coin).hex(),
-                "coin_record_bytes": _coin_length(coin), "value": _s(coin.value),
+                "value": _s(coin.value),
                 "is_token": isinstance(coin, Output) and bool(coin.flags & 1)}
 
     return {
@@ -887,7 +883,7 @@ def build() -> dict:
             "Vectors with no `@` in their name use the scenario I=1,E=E_min.",
         ],
         "profile": {
-            "wire_byte_cu": SCHEDULE.wire_byte,
+            "wire_byte_cu": r.WIRE_BYTE,
             "tx_knee_shift": PROFILE.tx_knee_shift,
             "ema_shift": PROFILE.ema_shift,
             "ema_min": _s(E_MIN),
@@ -907,6 +903,8 @@ def build() -> dict:
         "relay_reference_subsidy": _s(S_REF),
         "broadcast_fee_cap_multiple": m.BROADCAST_FEE_CAP_MULTIPLE,
         "formulas": {
+            "linear_cost_cu": "L = wire_byte_cu * size_bytes + sum(invocation_charges_cu), read from "
+                              "the transaction alone (approved_cost.transaction_linear_cost)",
             "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
             "fee_index": "I = subsidy * relay_index_anchor / (relay_reference_subsidy * tip_work), of the "
                          "chain tip's state: the subsidy of the next block and the tip's work",
@@ -922,8 +920,8 @@ def build() -> dict:
         },
         "derived": [
             "invocation_charges_cu: the approved opcode charges of resources bound into a VMProfile "
-            "here; the legacy-bridge P2PKH spend is charged one BIP340 check (SIG_BIP340), since "
-            "P05 prices no bridge verification.",
+            "here; a spend witness with an empty script (the legacy-bridge P2PKH spend) is "
+            "charged one signature check.",
         ],
         "rate_vectors": rates,
         "fee_rule_vectors": fee_rule_vectors(rates),
