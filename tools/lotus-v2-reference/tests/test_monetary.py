@@ -4,10 +4,10 @@ import unittest
 from dataclasses import replace
 
 from lotus_v2_reference.monetary import (
-    absolute_tail, U64, U128, U256, FeeIndex, FeeQuote, MonetaryState, OrdinaryTx, Profile,
-    advance, block_cost, byte_fee, concentration, fee_index_ancestor_height, indexed_byte_fee,
-    indexed_linear, initialize_genesis, recommended_fee, required_block_burn, subsidy_index,
-    transaction_cost,
+    absolute_tail, RELAY_INDEX_ANCHOR, RELAY_REFERENCE_SUBSIDY, U64, U128, U256, FeeIndex, MonetaryState, OrdinaryTx,
+    Profile, advance, block_cost, byte_fee, concentration, fee_index_ancestor_height,
+    indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
+    required_block_burn, subsidy_index, transaction_cost,
 )
 
 
@@ -411,26 +411,50 @@ class LaunchProfileFeeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fee index"):
             OrdinaryTx(10, 5, 1, 0, 0).accounting(P)
 
-    def test_recommended_fee_is_policy_with_no_block_share(self):
-        one = FeeIndex(200, 9)  # I = 1
-        # C_tx 1000 at E_min 4: X = ceil(1000 * 4 / 8) = 500, linear 500.
-        quote = recommended_fee(INDEXED, 1000, 0, one, one, 300, 0)
-        self.assertEqual(quote, FeeQuote(500, 250_000, 500, 1000, 300, 0, 1000))
-        # The lagged byte fee binds when it is the larger; a token burn adds.
-        self.assertEqual(recommended_fee(INDEXED, 1000, 0, one, FeeIndex(3200, 9), 300, 0).fee, 1200)
-        self.assertEqual(recommended_fee(INDEXED, 1000, 0, one, one, 300, 2).fee, 1012)
-        # I = 2 on the cu index only: ceil(sqrt(floor(500^2 * 2))) = 708.
-        two = recommended_fee(INDEXED, 1000, 0, FeeIndex(400, 9), one, 300, 0)
-        self.assertEqual((two.radicand, two.linear, two.cu_share, two.byte_fee), (500_000, 708, 1416, 300))
-        # E above E_min raises the price; rounding is up on X.
-        self.assertEqual(recommended_fee(INDEXED, 3, 5, one, one, 0, 0).x_up, 2)  # ceil(15 / 8)
+    def test_relay_fee_is_one_rate_per_tip_times_cost(self):
+        tip = MonetaryState(0, 200, 9, 4)  # S = 200 and W = 9, E = E_min
+        # S = S_ref and A = W: K = 2000 * 4, N = K^2, rate = ceil(8000 / 2^3) = 1000.
+        rate = indexed_fee_rate(INDEXED, tip, 9, 200)
+        self.assertEqual(rate, 1000)
+        # fee = token burn + ceil(C_tx * rate / 1000); a token burn adds 2 * dust each.
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0), 1000)
+        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2), 1012)
+        self.assertEqual(relay_fee(INDEXED, 0, rate, 1), 6)
+        # A = 2 W doubles the index, and so does half the reference subsidy:
+        # ceil_isqrt(128,000,000) = 11,314 and ceil(11,314 / 8) = 1,415. The fee
+        # rounds up once, on the product.
+        doubled = indexed_fee_rate(INDEXED, tip, 18, 200)
+        self.assertEqual(doubled, 1415)
+        self.assertEqual(indexed_fee_rate(INDEXED, tip, 9, 100), 1415)
+        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0), 1417)  # ceil(1416.415)
+        # The divisor is the reference subsidy, whatever the profile's index tail.
+        self.assertEqual(indexed_fee_rate(replace(INDEXED, index_tail=7), tip, 9, 200), 1000)
+        # E below E_min prices at E_min; E above it raises the rate.
+        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 0), 9, 200), 1000)
+        self.assertEqual(indexed_fee_rate(INDEXED, MonetaryState(0, 200, 9, 5), 9, 200), 1250)
+        # The rate never falls below 1.
+        self.assertEqual(indexed_fee_rate(INDEXED, tip, 1, U64), 1)
+        self.assertEqual(relay_fee(INDEXED, 1, 1, 0), 1)
+        # The anchors and the reference subsidy are relay policy outside the profile.
+        self.assertEqual(RELAY_INDEX_ANCHOR, {"mainnet": 1_800_000_641_450_944,
+                                              "testnet": 131_072, "regtest-launch": 2})
+        self.assertEqual(RELAY_INDEX_ANCHOR["testnet"], (1 << 256) // ((0x7fffff << 216) + 1))
+        self.assertEqual(RELAY_REFERENCE_SUBSIDY,
+                         (42_000_000_000_000 * 10**6 >> 22) + 2_400_000 * 10**6)
         # What the fee would be does not bind a block: paying nothing is valid.
-        parent = MonetaryState(0, 200, 9, 4)
-        self.assertEqual(self.launch(parent, transactions=(OrdinaryTx(7, 7, 300, 0, 0),)).total_fees, 0)
+        self.assertEqual(self.launch(tip, transactions=(OrdinaryTx(7, 7, 300, 0, 0),)).total_fees, 0)
         with self.assertRaises(ValueError):
-            recommended_fee(P, 1000, 0, one, one, 300, 0)  # no index tail, no relay price
+            indexed_fee_rate(P, tip, 9, 200)  # no index tail, no relay price
+        for bad in (0, U128 + 1):
+            with self.assertRaises(ValueError):
+                indexed_fee_rate(INDEXED, tip, bad, 200)
+        for bad in (0, U64 + 1):
+            with self.assertRaises(ValueError):
+                indexed_fee_rate(INDEXED, tip, 9, bad)
         with self.assertRaises(ValueError):
-            recommended_fee(INDEXED, U64 + 1, 0, one, one, 300, 0)
+            relay_fee(INDEXED, U64 + 1, 1000, 0)
+        with self.assertRaises(ValueError):
+            relay_fee(INDEXED, 1000, 0, 0)
 
 
 if __name__ == "__main__":
