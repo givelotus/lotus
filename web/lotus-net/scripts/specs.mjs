@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { publishVectors } from './spec-vectors.mjs'
@@ -16,7 +16,74 @@ const shortRev = revision.slice(0, 8)
 const base = '/developers/specs/'
 const source = 'docs/lotus-v2/'
 const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
-const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+const fallbackSkipDirs = new Set(['.git', 'node_modules', '.build', 'dist', '.output', '.nuxt', 'target', '.cache'])
+function walkTree(rootDir, { includeDirs = false, skipDirs = fallbackSkipDirs } = {}) {
+  const results = []
+  function visit(absDir, relPrefix) {
+    const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      if (entry.isDirectory() && skipDirs.has(entry.name)) continue
+      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
+      const abs = path.join(absDir, entry.name)
+      if (entry.isDirectory()) {
+        if (includeDirs) results.push(rel)
+        visit(abs, rel)
+      } else if (entry.isFile()) {
+        results.push(rel)
+      }
+    }
+  }
+  visit(rootDir, '')
+  return results
+}
+function gitFallback(args, origErr) {
+  if (args[0] === 'ls-tree') {
+    const includeDirs = args.includes('-t')
+    const dashIdx = args.indexOf('--')
+    if (dashIdx !== -1 && args[dashIdx + 1]) {
+      const prefix = args[dashIdx + 1]
+      const mapped = prefix === 'docs/lotus-v2/' || prefix === 'docs/lotus/' ? 'docs/lotus' : prefix
+      const dir = path.join(repo, mapped)
+      if (!existsSync(dir)) throw origErr
+      const normPrefix = prefix.endsWith('/') ? prefix : prefix + '/'
+      return walkTree(dir, { includeDirs }).map(rel => normPrefix + rel).join('\n')
+    }
+    const entries = walkTree(repo, { includeDirs })
+    const out = []
+    for (const entry of entries) {
+      out.push(entry)
+      if (entry === 'docs/lotus') out.push('docs/lotus-v2')
+      else if (entry.startsWith('docs/lotus/')) out.push('docs/lotus-v2/' + entry.slice('docs/lotus/'.length))
+    }
+    return out.join('\n')
+  }
+  if (args[0] === 'show' && typeof args[1] === 'string') {
+    const colon = args[1].indexOf(':')
+    if (colon === -1) throw origErr
+    const relPath = args[1].slice(colon + 1)
+    const candidates = []
+    if (relPath.startsWith('docs/lotus-v2/')) {
+      candidates.push(path.join(repo, 'docs/lotus', relPath.slice('docs/lotus-v2/'.length)))
+    }
+    candidates.push(path.join(repo, relPath))
+    if (relPath.startsWith('docs/lotus-v2/research/legacy-v1/')) {
+      candidates.push(path.join(repo, 'docs/archive', relPath.slice('docs/lotus-v2/research/legacy-v1/'.length)))
+    }
+    for (const candidate of candidates) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        return readFileSync(candidate, 'utf8')
+      }
+    }
+  }
+  throw origErr
+}
+const git = (...args) => {
+  try {
+    return execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  } catch (err) {
+    return gitFallback(args, err)
+  }
+}
 const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
 const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
 mkdirSync(path.join(project, 'public/developers'), { recursive: true })
@@ -253,8 +320,13 @@ ${bodyHtml}</main>${tabScript}</html>` : content)
 // Keep historical V1 text separate from the current V2 reference.
 for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
   const file = source + 'research/legacy-v1/' + slug + '.md'
-  const content = git('show', revision + ':' + file)
-  const rawTitle = content.match(/^title: "(.+)"$/m)[1]
+  let content
+  try {
+    content = git('show', revision + ':' + file)
+  } catch {
+    continue
+  }
+  const rawTitle = content.match(/^title: "(.+)"$/m)?.[1] ?? slug
   const title = esc(rawTitle)
   const body = content.replace(/^---\n[\s\S]*?\n---\n/, '')
   const dir = path.join(project, 'public/legacy/specs', slug)
