@@ -1,6 +1,8 @@
 import { liveConnectOrigin, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
+import { matchWalletChain } from './account-backup-client.js';
 
 export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
   globalThis.location?.protocol ?? '',
@@ -78,19 +80,19 @@ async function verifiedCheckpoint(response) {
   return identity.checkpoint;
 }
 
-// Account wallet operations require the same qualified network identity as
-// actual hosted payments. A local record may still be opened by a compatible
-// account-capable release when network availability changes.
-export function qualifiedAccountWalletChain(checkpoint) {
+// Account wallet operations require the same verified network as hosted
+// payments. The backup itself belongs to the network, not to one chain
+// instance, so a testnet reset changes nothing here.
+//
+// A wallet that this browser connected to an account before backups became
+// per network carries the identity of the chain it was made on. While that
+// chain is still the one being served it keeps opening under that identity.
+export function qualifiedAccountWalletChain(checkpoint, record = null) {
   if (!sharedAccountWallet || !verifiedProfile || checkpoint !== verifiedProfile.block_1_rpc_hex
       || !walletOrigin || location.origin !== walletOrigin
       || !selectWalletAccountRealm(import.meta.env.VITE_LOTUS_ACCOUNT_REALMS, location.origin)) {
     throw new Error('This wallet network is not qualified for shared account backups.');
   }
-  return {
-    ProfileID: profileId,
-    ChainID: verifiedProfile.signing_chain_id_hex,
-    Genesis: verifiedProfile.genesis_chronik_hex,
-    Checkpoint: checkpoint,
-  };
+  const chainBound = chainBoundBackupChain(profileId, verifiedProfile);
+  return record && matchWalletChain(record.scope, chainBound) ? chainBound : networkBackupChain(verifiedProfile);
 }
