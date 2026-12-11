@@ -9,7 +9,7 @@
     "pretest": "node scripts/ensure-compiler.mjs",
     "test": "node --test tests/profile.test.js tests/nakamoto-parity.test.js tests/connect-identity.test.js tests/sign-in.test.js tests/extension-packaging.test.js tests/intent-fulfillment.test.js tests/session-allowance.test.js tests/issue-payout-wire.test.js tests/starter-funds-cycle.test.js tests/pay-request.test.js tests/contacts.test.js tests/sidebar-resize.test.js tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js tests/local-passkey.test.js tests/coin-cache.test.js tests/notes.test.js tests/request-link.test.js tests/handle-resolution.test.js tests/price-reference.test.js tests/history-pagination.test.js tests/branch-query.test.js tests/chronik-ws-proxy.test.js tests/chronik-ws-client.test.js tests/immature-balance.test.js tests/wallet-nav.test.js tests/pwa-install.test.js tests/payment-time.test.js tests/sync-retry.test.js tests/device-pairing.test.js tests/password-vault.test.js tests/server-config.test.js tests/push-client.test.js tests/rain.test.js tests/gift-claim.test.js tests/live-downloads.test.js tests/password-strength.test.js",
     "test:browser": "node tests/browser.mjs",
-    "test:account-flow": "node --test tests/account-backup-client.test.js tests/account-wallet-flow.test.mjs tests/account-realm.test.js",
+    "test:account-flow": "node --test tests/account-backup-client.test.js tests/account-wallet-flow.test.mjs tests/account-realm.test.js tests/networks.test.js",
     "prebuild": "node scripts/ensure-compiler.mjs && node --test tests/nakamoto-parity.test.js",
     "prebuild:live": "node scripts/ensure-compiler.mjs",
     "build:live": "vite build --config vite.live.config.js && node scripts/package-live.mjs",

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -999,6 +999,11 @@ onBeforeUnmount(() => {
     <header class="access-header">
       <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
+      <label v-if="networkChoiceVisible" class="network-choice">Network
+        <select :value="network.id" :disabled="busy || accountBusy" @change="chooseNetwork($event.target.value)">
+          <option v-for="item in networkChoices" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
     </header>
     <button
       v-if="['restore', 'recover', 'pair', 'account'].includes(mode)"
