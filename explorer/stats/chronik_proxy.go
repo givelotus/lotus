@@ -11,9 +11,13 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -29,8 +33,11 @@ var (
 	errNativeReadQueueFull   = errors.New("native read queue is full")
 	errUpstreamResponseLimit = errors.New("upstream response limit")
 
+	// Paths under which this server offers the Explorer API to browsers.
 	explorerAPIPrefixes = []string{"/v1/explorer", "/v2/explorer/v1"}
-	branchQueryRoutes   = map[string]bool{
+	// Where the node's Chronik API may be mounted behind a reverse proxy.
+	chronikMountPrefixes = map[string]bool{"": true, "/chronik": true}
+	branchQueryRoutes    = map[string]bool{
 		"/branches/outputs": true,
 		"/branches/utxos":   true,
 	}
@@ -180,9 +187,27 @@ type sourceStatus struct {
 	} `json:"capabilities"`
 }
 
+// statusFromPB reads a status reply into the fields the proxy and the oracle
+// compare. A missing or malformed part stays zero and so never equals a
+// configured or previously verified value.
+func statusFromPB(s *chronikpb.LotusStatusResponse) sourceStatus {
+	out := sourceStatus{Version: "1", Ready: s.GetReady(), Reason: s.GetReason()}
+	out.Indexed, _ = pbAnchor(s.GetIndexedAnchor())
+	out.Authority, _ = pbAnchor(s.GetAuthoritativeAnchor())
+	out.Epoch, _ = pbEpoch(s.GetServiceEpoch())
+	if s.Generation != nil {
+		out.Generation = strconv.FormatUint(s.GetGeneration(), 10)
+	}
+	out.Binding, _ = pbBinding(s.GetBinding())
+	out.Coverage, _ = pbCoverage(s.GetCoverage())
+	out.Caps.Blocks = s.GetCapabilities().GetBlocks()
+	out.Caps.Transactions = s.GetCapabilities().GetTransactions()
+	out.Caps.Outputs = s.GetCapabilities().GetOutputs()
+	return out
+}
+
 type readyResult struct {
-	state  sourceStatus
-	prefix string
+	state sourceStatus
 }
 
 type chronikProxy struct {
@@ -194,10 +219,7 @@ type chronikProxy struct {
 	testnetReference bool
 	binding          binding
 	checkpointWire   string
-	configuredPrefix string
-
-	prefixMu     sync.RWMutex
-	activePrefix string
+	mountPrefix      string
 
 	oracle *oracleService
 }
@@ -211,10 +233,6 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 			return errors.New("redirects are disabled")
 		},
 	}
-	activePrefix := cfg.chronikAPIPrefix
-	if activePrefix == "" {
-		activePrefix = explorerAPIPrefixes[0]
-	}
 	p := &chronikProxy{
 		origin:           cfg.chronikOrigin,
 		client:           client,
@@ -224,22 +242,22 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		testnetReference: cfg.testnetReference,
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
-		configuredPrefix: cfg.chronikAPIPrefix,
-		activePrefix:     activePrefix,
+		mountPrefix:      cfg.chronikAPIPrefix,
 	}
 	if cfg.pinned && cfg.chronikOrigin != nil {
 		p.oracle = newOracleService(
 			cfg.statsIdentity,
 			cfg.testnetReference,
 			func(ctx context.Context, route string) ([]byte, error) {
-				resp, err := p.readUpstream(ctx, p.getActivePrefix()+route, http.MethodGet, nil)
+				routePath, rawQuery, _ := strings.Cut(route, "?")
+				status, reply, err := p.readChronik(ctx, routePath, rawQuery, http.MethodGet, nil)
 				if err != nil {
 					return nil, err
 				}
-				if resp.status != http.StatusOK {
-					return nil, fmt.Errorf("native oracle source unavailable (HTTP %d)", resp.status)
+				if status != http.StatusOK {
+					return nil, fmt.Errorf("native oracle source unavailable (HTTP %d)", status)
 				}
-				return resp.bytes, nil
+				return json.Marshal(reply.body)
 			},
 			statsRead,
 			func(ctx context.Context, snap snapshot) bool {
@@ -255,18 +273,6 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 	return p
 }
 
-func (p *chronikProxy) getActivePrefix() string {
-	p.prefixMu.RLock()
-	defer p.prefixMu.RUnlock()
-	return p.activePrefix
-}
-
-func (p *chronikProxy) setActivePrefix(prefix string) {
-	p.prefixMu.Lock()
-	p.activePrefix = prefix
-	p.prefixMu.Unlock()
-}
-
 func readBoundedHTTP(ctx context.Context, client *http.Client, origin *url.URL, pathAndQuery, method string, body []byte, maxBytes int64) (upstreamResponse, error) {
 	u := *origin
 	if p, q, ok := strings.Cut(pathAndQuery, "?"); ok {
@@ -278,10 +284,10 @@ func readBoundedHTTP(ctx context.Context, client *http.Client, origin *url.URL, 
 	}
 	u.RawPath = ""
 	u.Fragment = ""
-	return readBoundedURL(ctx, client, &u, method, body, maxBytes)
+	return readBoundedURL(ctx, client, &u, method, body, maxBytes, nil)
 }
 
-func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, method string, body []byte, maxBytes int64) (upstreamResponse, error) {
+func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, method string, body []byte, maxBytes int64, header http.Header) (upstreamResponse, error) {
 	var bodyReader io.Reader
 	if method == http.MethodPost && body != nil {
 		bodyReader = bytes.NewReader(body)
@@ -290,8 +296,8 @@ func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, m
 	if err != nil {
 		return upstreamResponse{}, err
 	}
-	if method == http.MethodPost {
-		req.Header.Set("Content-Type", "application/json")
+	for name, values := range header {
+		req.Header[name] = values
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -308,74 +314,58 @@ func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, m
 	return upstreamResponse{status: resp.StatusCode, bytes: data}, nil
 }
 
-func (p *chronikProxy) readUpstreamURL(ctx context.Context, upstreamPath, rawQuery, method string, body []byte) (upstreamResponse, error) {
+// mapUpstreamPath places a browser route on the node: status, branch queries
+// and single outputs are served at the root of the Chronik API, everything
+// else under its /explorer tree.
+func mapUpstreamPath(mountPrefix, routePath string) string {
+	if routePath == "/status" || strings.HasPrefix(routePath, "/branches/") || strings.HasPrefix(routePath, "/outputs/") {
+		return mountPrefix + routePath
+	}
+	return mountPrefix + "/explorer" + routePath
+}
+
+// readUpstream fetches one route from the node as binary protobuf.
+func (p *chronikProxy) readUpstream(ctx context.Context, routePath, rawQuery, method string, body []byte) (upstreamResponse, error) {
 	u := *p.origin
-	u.Path = upstreamPath
+	u.Path = mapUpstreamPath(p.mountPrefix, routePath)
 	u.RawPath = ""
 	u.RawQuery = rawQuery
 	u.Fragment = ""
+	header := http.Header{"Accept": {"application/x-protobuf"}}
+	if method == http.MethodPost {
+		header.Set("Content-Type", "application/x-protobuf")
+	}
 	if !p.pinned {
-		return readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes)
+		return readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
 	}
 	var out upstreamResponse
 	err := p.gate.run(ctx, func() error {
 		var readErr error
-		out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes)
+		out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
 		return readErr
 	})
 	return out, err
 }
 
-func (p *chronikProxy) readUpstream(ctx context.Context, path, method string, body []byte) (upstreamResponse, error) {
-	if !p.pinned {
-		return readBoundedHTTP(ctx, p.client, p.origin, path, method, body, proxyMaxResponseBytes)
+// readChronik fetches one route and decodes its reply, or the node's error
+// for any status other than 200, into the browser's JSON.
+func (p *chronikProxy) readChronik(ctx context.Context, routePath, rawQuery, method string, body []byte) (int, chronikReply, error) {
+	remote, err := p.readUpstream(ctx, routePath, rawQuery, method, body)
+	if err != nil {
+		return 0, chronikReply{}, err
 	}
-	var out upstreamResponse
-	err := p.gate.run(ctx, func() error {
-		var readErr error
-		out, readErr = readBoundedHTTP(ctx, p.client, p.origin, path, method, body, proxyMaxResponseBytes)
-		return readErr
-	})
-	return out, err
-}
-
-func (p *chronikProxy) readStatusWithPrefix(ctx context.Context) (string, upstreamResponse, error) {
-	var candidates []string
-	if p.configuredPrefix != "" {
-		candidates = []string{p.configuredPrefix}
+	var reply chronikReply
+	if remote.status == http.StatusOK {
+		reply, err = decodeRouteResponse(routePath, remote.bytes)
 	} else {
-		cur := p.getActivePrefix()
-		candidates = []string{cur}
-		for _, prefix := range explorerAPIPrefixes {
-			if prefix != cur {
-				candidates = append(candidates, prefix)
-			}
-		}
+		reply, err = decodeLotusError(remote.bytes)
 	}
-	lastPrefix := candidates[0]
-	lastResp := upstreamResponse{status: http.StatusNotFound}
-	for _, prefix := range candidates {
-		resp, err := p.readUpstream(ctx, prefix+"/status", http.MethodGet, nil)
-		if err != nil {
-			return prefix, upstreamResponse{}, err
-		}
-		if resp.status != http.StatusNotFound {
-			p.setActivePrefix(prefix)
-			return prefix, resp, nil
-		}
-		lastPrefix = prefix
-		lastResp = resp
-	}
-	return lastPrefix, lastResp, nil
+	return remote.status, reply, err
 }
 
-type blockOneEnvelope struct {
-	Version  string   `json:"api_version"`
-	Snapshot snapshot `json:"snapshot"`
-	Data     struct {
-		Height  string `json:"height"`
-		BlockID string `json:"block_id"`
-	} `json:"data"`
+func (p *chronikProxy) readProto(ctx context.Context, routePath string, out proto.Message) bool {
+	remote, err := p.readUpstream(ctx, routePath, "", http.MethodGet, nil)
+	return err == nil && remote.status == http.StatusOK && proto.Unmarshal(remote.bytes, out) == nil
 }
 
 func (p *chronikProxy) ready(ctx context.Context) (readyResult, bool) {
@@ -385,38 +375,31 @@ func (p *chronikProxy) ready(ctx context.Context) (readyResult, bool) {
 	readyCtx, cancel := context.WithTimeout(ctx, readyCheckDeadline)
 	defer cancel()
 
-	prefix, statusResp, err := p.readStatusWithPrefix(readyCtx)
-	if err != nil || statusResp.status != http.StatusOK {
+	var status chronikpb.LotusStatusResponse
+	var blockOne chronikpb.LotusBlockResponse
+	if !p.readProto(readyCtx, "/status", &status) || !p.readProto(readyCtx, "/blocks/by-height/1", &blockOne) {
 		return readyResult{}, false
 	}
-	blockResp, err := p.readUpstream(readyCtx, prefix+"/blocks/by-height/1", http.MethodGet, nil)
-	if err != nil || blockResp.status != http.StatusOK {
-		return readyResult{}, false
-	}
-	var state sourceStatus
-	var anchorEnv blockOneEnvelope
-	if json.Unmarshal(statusResp.bytes, &state) != nil || json.Unmarshal(blockResp.bytes, &anchorEnv) != nil {
-		return readyResult{}, false
-	}
-	valid := state.Version == "1" && state.Ready && anchorEnv.Version == "1" &&
-		anchorEnv.Data.Height == "1" && anchorEnv.Data.BlockID == p.checkpointWire &&
-		state.Binding == p.binding && anchorEnv.Snapshot.binding == p.binding &&
-		state.Epoch != "" && state.Epoch == anchorEnv.Snapshot.Epoch &&
-		state.Generation != "" && state.Generation == anchorEnv.Snapshot.Generation
+	state := statusFromPB(&status)
+	// A snapshot that converts has a 32-byte tip and a non-empty epoch.
+	snap, snapOK := pbSnapshot(blockOne.GetSnapshot())
+	summary := blockOne.GetBlock().GetSummary()
+	blockID, _ := pbHash(summary.GetBlockId())
+	valid := state.Ready && snapOK &&
+		summary.GetHeight() == 1 && blockID == p.checkpointWire &&
+		state.Binding == p.binding && snap.binding == p.binding &&
+		state.Epoch != "" && state.Epoch == snap.Epoch &&
+		state.Generation != "" && state.Generation == snap.Generation
 	if !valid {
 		return readyResult{}, false
 	}
 	if p.canonicalHost {
-		if state.Indexed.Hash != anchorEnv.Snapshot.Tip ||
-			state.Indexed.Height != anchorEnv.Snapshot.Height ||
-			state.Authority.Hash != anchorEnv.Snapshot.Tip ||
-			state.Authority.Height != anchorEnv.Snapshot.Height ||
-			!hashPattern.MatchString(anchorEnv.Snapshot.Tip) ||
-			!digits.MatchString(anchorEnv.Snapshot.Height) {
+		tip := anchor{Hash: snap.Tip, Height: snap.Height}
+		if state.Indexed != tip || state.Authority != tip {
 			return readyResult{}, false
 		}
 	}
-	return readyResult{state: state, prefix: prefix}, true
+	return readyResult{state: state}, true
 }
 
 func isAllowedCanonicalRoute(routePath string) bool {
@@ -428,12 +411,9 @@ func isAllowedCanonicalRoute(routePath string) bool {
 	return false
 }
 
-func writeUnavailableJSON(w http.ResponseWriter, meaning, code string) {
-	if code == "" {
-		code = "index_unavailable"
-	}
+func writeErrorJSON(w http.ResponseWriter, status int, code, meaning string) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusServiceUnavailable)
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"api_version": "1",
 		"error": map[string]string{
@@ -443,6 +423,13 @@ func writeUnavailableJSON(w http.ResponseWriter, meaning, code string) {
 		"snapshot": nil,
 		"coverage": nil,
 	})
+}
+
+func writeUnavailableJSON(w http.ResponseWriter, meaning, code string) {
+	if code == "" {
+		code = "index_unavailable"
+	}
+	writeErrorJSON(w, http.StatusServiceUnavailable, code, meaning)
 }
 
 func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, routePath string) {
@@ -488,6 +475,16 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 		}
 		reqBody = data
 	}
+	// Browsers post branch queries as JSON; the node reads protobuf.
+	if r.Method == http.MethodPost &&
+		!strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/x-protobuf") {
+		encoded, err := encodeBranchQueryRequest(reqBody)
+		if err != nil {
+			writeErrorJSON(w, http.StatusBadRequest, "invalid_request", "Malformed branch query request")
+			return
+		}
+		reqBody = encoded
+	}
 
 	upstreamCtx, cancel := context.WithTimeout(r.Context(), proxyRequestDeadline)
 	defer cancel()
@@ -500,92 +497,71 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 		return
 	}
 
-	upstreamPrefix := p.getActivePrefix()
-	if p.pinned && readyState.prefix != "" {
-		upstreamPrefix = readyState.prefix
-	}
-
-	remote, err := p.readUpstreamURL(upstreamCtx, upstreamPrefix+routePath, r.URL.RawQuery, r.Method, reqBody)
+	status, reply, err := p.readChronik(upstreamCtx, routePath, r.URL.RawQuery, r.Method, reqBody)
 	if err != nil {
 		writeUnavailableJSON(w, "Explorer proxy unavailable", "index_unavailable")
 		return
 	}
-	if !p.pinned && p.configuredPrefix == "" && remote.status == http.StatusNotFound {
-		resolvedPrefix, resolvedStatus, resolveErr := p.readStatusWithPrefix(upstreamCtx)
-		if resolveErr == nil && resolvedStatus.status == http.StatusOK && resolvedPrefix != upstreamPrefix {
-			remote, err = p.readUpstreamURL(upstreamCtx, resolvedPrefix+routePath, r.URL.RawQuery, r.Method, reqBody)
-			if err != nil {
-				writeUnavailableJSON(w, "Explorer proxy unavailable", "index_unavailable")
-				return
-			}
-		}
-	}
 
-	if p.pinned && (remote.status == http.StatusOK || (p.canonicalHost && remote.status == http.StatusNotFound)) {
-		if !p.verifyPinnedResponse(routePath, remote.bytes, readyState.state) {
+	// A 404 from the node claims absence from one covered chain snapshot.
+	if p.pinned && (status == http.StatusOK || (p.canonicalHost && status == http.StatusNotFound)) {
+		if !p.verifyPinnedResponse(reply, readyState.state) {
 			writeUnavailableJSON(w, "Chronik changed identity or publication while serving the request", "index_unavailable")
 			return
 		}
 	}
 
-	if p.oracle != nil && routePath == "/status" && remote.status == http.StatusOK {
-		if patched, ok := injectStatusCapabilities(remote.bytes, p.testnetReference); ok {
-			remote.bytes = patched
-		}
+	if p.oracle != nil && reply.status != nil && status == http.StatusOK {
+		injectStatusCapabilities(reply.body, p.testnetReference)
 	}
 
+	out, err := json.Marshal(reply.body)
+	if err != nil {
+		writeUnavailableJSON(w, "Explorer proxy unavailable", "index_unavailable")
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(remote.status)
-	_, _ = w.Write(remote.bytes)
+	w.WriteHeader(status)
+	_, _ = w.Write(out)
 }
 
-func (p *chronikProxy) verifyPinnedResponse(routePath string, body []byte, verified sourceStatus) bool {
-	if routePath == "/status" {
-		var result sourceStatus
-		if json.Unmarshal(body, &result) != nil {
-			return false
-		}
+// verifyPinnedResponse checks that a reply still describes the network and
+// service instance the readiness check verified, and on the canonical host
+// also the same publication.
+func (p *chronikProxy) verifyPinnedResponse(reply chronikReply, verified sourceStatus) bool {
+	if reply.status != nil {
+		result := statusFromPB(reply.status)
 		if !result.Ready || result.Epoch != verified.Epoch || result.Binding != p.binding {
 			return false
 		}
 		if p.canonicalHost {
 			tip := verified.Indexed
-			if result.Version != "1" || result.Generation != verified.Generation ||
-				result.Indexed != tip || result.Authority != tip {
+			if result.Generation != verified.Generation || result.Indexed != tip || result.Authority != tip {
 				return false
 			}
 		}
 		return true
 	}
 
-	var env struct {
-		Version  string   `json:"api_version"`
-		Snapshot snapshot `json:"snapshot"`
-	}
-	if json.Unmarshal(body, &env) != nil {
-		return false
-	}
-	if env.Snapshot.Epoch != verified.Epoch || env.Snapshot.binding != p.binding {
+	snap, ok := pbSnapshot(reply.snapshot)
+	if !ok || snap.Epoch != verified.Epoch || snap.binding != p.binding {
 		return false
 	}
 	if p.canonicalHost {
 		tip := verified.Indexed
-		if env.Version != "1" || env.Snapshot.Generation != verified.Generation ||
-			env.Snapshot.Tip != tip.Hash || env.Snapshot.Height != tip.Height {
+		if snap.Generation != verified.Generation || snap.Tip != tip.Hash || snap.Height != tip.Height {
 			return false
 		}
 	}
 	return true
 }
 
-func injectStatusCapabilities(raw []byte, testnetReference bool) ([]byte, bool) {
-	var state map[string]any
-	if json.Unmarshal(raw, &state) != nil {
-		return nil, false
-	}
-	caps, _ := state["capabilities"].(map[string]any)
+// injectStatusCapabilities advertises the metrics this server derives from
+// the node's blocks, transactions and outputs.
+func injectStatusCapabilities(state jsonObject, testnetReference bool) {
+	caps, _ := state["capabilities"].(jsonObject)
 	if caps == nil {
-		caps = make(map[string]any)
+		caps = jsonObject{}
 	}
 	blocks, _ := caps["blocks"].(bool)
 	txs, _ := caps["transactions"].(bool)
@@ -594,9 +570,4 @@ func injectStatusCapabilities(raw []byte, testnetReference bool) ([]byte, bool) 
 	caps["stats"] = nativeMetrics
 	caps["price_oracle"] = nativeMetrics && testnetReference
 	state["capabilities"] = caps
-	out, err := json.Marshal(state)
-	if err != nil {
-		return nil, false
-	}
-	return out, true
 }

@@ -16,6 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 )
 
 func TestOriginValidation(t *testing.T) {
@@ -217,132 +219,86 @@ func testBindingAndHeader(t *testing.T) (identity, string, string) {
 	return id, hex.EncodeToString(wire), strings.Repeat("55", 32)
 }
 
+// makeSyntheticChronik serves the node's confirmed-index API the way the
+// daemon does: binary protobuf, with status and branch queries at the root
+// and block and transaction reads under /explorer. Old JSON paths get 404.
 func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) *httptest.Server {
 	t.Helper()
-	snap := map[string]any{
-		"chain_id":      id.Binding.ChainID,
-		"genesis":       id.Binding.Genesis,
-		"profile_id":    id.Binding.IndexProfile,
-		"tip":           id.BlockOne,
-		"height":        "1",
-		"service_epoch": "epoch-1",
-		"generation":    "7",
+	snap := toPBSnapshot(snapshot{id.Binding, id.BlockOne, "1", "epoch-1", "7"})
+	cov := toPBCoverage(coverage{"0", "1", true, "canonical_confirmed"})
+	tip := toPBAnchor(anchor{id.BlockOne, "1"})
+	generation := uint64(7)
+	block1 := map[string]any{
+		"block_id":          id.BlockOne,
+		"prev_id":           id.Binding.Genesis,
+		"height":            "1",
+		"time":              "1764000000",
+		"size":              "250",
+		"tx_count":          "1",
+		"status":            "confirmed",
+		"confirmations":     "1",
+		"body_availability": "complete",
+		"header_wire":       headerWire,
+		"header": map[string]string{
+			"prev_id": id.Binding.Genesis,
+			"bits":    "486604799", // 0x1d00ffff
+			"time":    "1764000000",
+			"version": "2",
+			"size":    "250",
+			"height":  "1",
+		},
 	}
-	cov := map[string]any{
-		"from_height":    "0",
-		"through_height": "1",
-		"complete":       true,
-		"scope":          "canonical_confirmed",
-	}
-	env := func(data any) map[string]any {
-		return map[string]any{
-			"api_version":    "1",
-			"snapshot_token": "tok-1",
-			"snapshot":       snap,
-			"coverage":       cov,
-			"data":           data,
-		}
-	}
-	block1Summary := map[string]any{
-		"block_id":      id.BlockOne,
-		"prev_id":       id.Binding.Genesis,
-		"height":        "1",
-		"time":          "1764000000",
-		"size":          "250",
-		"tx_count":      "1",
-		"status":        "confirmed",
-		"confirmations": "1",
-	}
+	blockOne := &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(block1)}
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Accept") != "application/x-protobuf" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
 		switch r.URL.Path {
-		case "/v1/explorer/status":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"api_version":          "1",
-				"ready":                true,
-				"reason":               "ready",
-				"service_epoch":        "epoch-1",
-				"generation":           "7",
-				"binding":              id.Binding,
-				"indexed_anchor":       map[string]string{"block_id": id.BlockOne, "height": "1"},
-				"authoritative_anchor": map[string]string{"block_id": id.BlockOne, "height": "1"},
-				"coverage":             cov,
-				"capabilities":         map[string]bool{"blocks": true, "transactions": true, "outputs": true},
+		case "/status":
+			writeProto(w, &chronikpb.LotusStatusResponse{
+				Ready: true, Reason: "ready", ServiceEpoch: snap.GetServiceEpoch(), Generation: &generation,
+				Binding: toPBBinding(id.Binding), IndexedAnchor: tip, AuthoritativeAnchor: tip, Coverage: cov,
+				Capabilities: &chronikpb.LotusCapabilities{Blocks: true, Transactions: true, Outputs: true},
 			})
-		case "/v1/explorer/blocks/by-height/1":
-			_ = json.NewEncoder(w).Encode(env(block1Summary))
-		case "/v1/explorer/blocks":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items":       []any{block1Summary},
-				"exhausted":   false,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/blocks/" + id.BlockOne:
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"block_id":          id.BlockOne,
-				"prev_id":           id.Binding.Genesis,
-				"height":            "1",
-				"time":              "1764000000",
-				"size":              "250",
-				"tx_count":          "1",
-				"status":            "confirmed",
-				"confirmations":     "1",
-				"body_availability": "complete",
-				"header_wire":       headerWire,
-				"header": map[string]string{
-					"prev_id": id.Binding.Genesis,
-					"bits":    "486604799", // 0x1d00ffff
-					"time":    "1764000000",
-					"version": "2",
-					"size":    "250",
-					"height":  "1",
-				},
-			}))
-		case "/v1/explorer/blocks/" + id.BlockOne + "/transactions":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
+		case "/explorer/blocks/by-height/1", "/explorer/blocks/" + id.BlockOne:
+			writeProto(w, blockOne)
+		case "/explorer/blocks":
+			writeProto(w, &chronikpb.LotusBlocksResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov,
+				Items: []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1)},
+			})
+		case "/explorer/blocks/" + id.BlockOne + "/transactions":
+			writeProto(w, &chronikpb.LotusBlockTxsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
 					"txid":         cbTxID,
 					"txhash":       cbTxID,
 					"input_count":  "1",
 					"output_count": "1",
-					"location": map[string]string{
-						"block_id": id.BlockOne,
-						"height":   "1",
-						"tx_index": "0",
-					},
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/transactions/by-id/" + cbTxID + "/inputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
-					"input_index": "0",
-					"kind":        "coinbase",
-					"flags":       "2",
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/transactions/by-id/" + cbTxID + "/outputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
-					"txid":      cbTxID,
-					"out_idx":   "0",
-					"value":     "260000000",
-					"flags":     "0",
-					"has_token": false,
-					"is_burn":   false,
-					"has_state": false,
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/branches/outputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{"items": []any{}, "exhausted": true}))
+					"location":     map[string]string{"block_id": id.BlockOne, "height": "1", "tx_index": "0"},
+				})},
+			})
+		case "/explorer/transactions/by-id/" + cbTxID + "/inputs":
+			writeProto(w, &chronikpb.LotusTxInputsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusTxInputRecord{{Kind: "coinbase", Flags: 2}},
+			})
+		case "/explorer/transactions/by-id/" + cbTxID + "/outputs":
+			writeProto(w, &chronikpb.LotusTxOutputsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusOutputRecord{{Txid: mustHex(cbTxID), Value: 260000000}},
+			})
+		case "/branches/outputs":
+			if r.Method == http.MethodPost && r.Header.Get("Content-Type") != "application/x-protobuf" {
+				w.WriteHeader(http.StatusUnsupportedMediaType)
+				return
+			}
+			writeProto(w, &chronikpb.BranchQueryResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
+			writeProto(w, &chronikpb.LotusError{Code: "not_in_covered_chain", Message: "Not in the covered chain", Snapshot: snap, Coverage: cov})
 		}
 	}))
 }

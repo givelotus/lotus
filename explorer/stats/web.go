@@ -197,8 +197,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	if cfg.chronikAPIPrefix == "" {
 		cfg.chronikAPIPrefix = getenv("CHRONIK_API_PREFIX")
 	}
-	if cfg.chronikAPIPrefix != "" && cfg.chronikAPIPrefix != "/v1/explorer" && cfg.chronikAPIPrefix != "/v2/explorer/v1" {
-		return cfg, errors.New("CHRONIK_API_PREFIX must be /v1/explorer or /v2/explorer/v1")
+	if !chronikMountPrefixes[cfg.chronikAPIPrefix] {
+		return cfg, errors.New("CHRONIK_API_PREFIX must be empty or /chronik")
 	}
 
 	if statsStr == "" {
