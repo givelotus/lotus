@@ -471,10 +471,14 @@ const error = ref('');
 const syncError = ref('');
 const chainBusy = computed(() => busy.value || syncing.value);
 const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
+const BACKGROUND_POLL_MS = 12_000;
 let wallet;
 let immatureTracker;
 let blockSubscription;
 let blockSyncTimer;
+let backgroundPollTimer;
+let syncInFlight = false;
+let pendingBlockSync = false;
 let cacheIdentity;
 let mounted = true;
 let didMount = false;
@@ -785,24 +789,37 @@ async function update(action) {
 
 function scheduleBlockSync() {
   if (!mounted || !walletReady.value) return;
-  if (blockSyncTimer !== undefined) clearTimeout(blockSyncTimer);
+  if (syncInFlight) {
+    pendingBlockSync = true;
+    return;
+  }
+  if (blockSyncTimer !== undefined) return;
   blockSyncTimer = setTimeout(() => {
     blockSyncTimer = undefined;
-    if (!mounted || chainBusy.value || props.externalBusy) return;
+    if (!mounted || busy.value || props.externalBusy) return;
     void sync({ background: true });
   }, BLOCK_SYNC_DEBOUNCE_MS);
 }
 
 function startBlockSubscription() {
-  if (blockSubscription || !mounted || !walletOrigin) return;
-  try {
-    blockSubscription = subscribeChronikBlocks({
-      origin: walletOrigin,
-      onBlock: scheduleBlockSync,
-      onReconnect: scheduleBlockSync,
-    });
-  } catch {
-    // Fail gracefully when WebSocket push is unavailable; manual refresh still works.
+  if (!mounted) return;
+  if (!blockSubscription && walletOrigin) {
+    try {
+      blockSubscription = subscribeChronikBlocks({
+        origin: walletOrigin,
+        onBlock: scheduleBlockSync,
+        onReconnect: scheduleBlockSync,
+      });
+    } catch {
+      // Fail gracefully when WebSocket push is unavailable; periodic poll + manual refresh still work.
+    }
+  }
+  if (backgroundPollTimer === undefined && typeof setInterval === 'function') {
+    backgroundPollTimer = setInterval(() => {
+      if (!mounted || !walletReady.value || syncInFlight || busy.value || props.externalBusy) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void sync({ background: true });
+    }, BACKGROUND_POLL_MS);
   }
 }
 
@@ -811,14 +828,27 @@ function stopBlockSubscription() {
     clearTimeout(blockSyncTimer);
     blockSyncTimer = undefined;
   }
+  if (backgroundPollTimer !== undefined) {
+    clearInterval(backgroundPollTimer);
+    backgroundPollTimer = undefined;
+  }
+  pendingBlockSync = false;
   blockSubscription?.close();
   blockSubscription = undefined;
 }
 
+watch(balance, (next, prev) => {
+  if (typeof next === 'bigint' && (typeof prev !== 'bigint' || next > prev)) {
+    insufficientBalanceHint.value = false;
+  }
+});
+
 async function sync({ background = false } = {}) {
-  if (chainBusy.value || props.externalBusy || !mounted) return;
+  if (syncInFlight || busy.value || props.externalBusy || !mounted) return;
   initialSyncStarted = true;
-  syncing.value = true;
+  syncInFlight = true;
+  const foreground = !background || !balanceFresh.value;
+  if (foreground) syncing.value = true;
   if (!background) error.value = '';
   syncError.value = '';
   let refreshed = false;
@@ -863,7 +893,12 @@ async function sync({ background = false } = {}) {
       }
     }
   } finally {
-    syncing.value = false;
+    syncInFlight = false;
+    if (foreground) syncing.value = false;
+    if (pendingBlockSync && mounted && walletReady.value) {
+      pendingBlockSync = false;
+      scheduleBlockSync();
+    }
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
