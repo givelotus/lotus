@@ -155,6 +155,8 @@ function canonicalStatusKey(status: LotusStatusResponse): string {
     authoritativeAnchor: status.authoritativeAnchor ?? null,
     binding: status.binding ?? null,
     coverage: status.coverage ?? null,
+    // The rate is a function of the tip, so nodes on the same tip publish the same one.
+    feeRate: status.feeRate ?? null,
   })
 }
 

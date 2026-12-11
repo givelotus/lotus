@@ -28,6 +28,8 @@ export {
   ChronikHttpError,
   ChronikQuorumError,
   ChronikStaleSnapshotError,
+  parseIndexedFeeTooLow,
+  type IndexedFeeTooLow,
   type QuorumNodeOutcome,
 } from './errors.js'
 
