@@ -79,6 +79,21 @@ const expressionDisplay = computed(() => {
   return evaluated.value.expression;
 });
 
+const conversionError = computed(() => {
+  if (evaluated.value.error) return evaluated.value.error;
+  if (unit.value === 'XPI') return '';
+  if (evaluated.value.atoms === null) return '';
+  const numeric = evaluated.value.numericValue;
+  if (typeof numeric !== 'number' || !Number.isFinite(numeric) || numeric <= 0) return '';
+  const rate = activeRate.value;
+  if (!rate || rate.xpiAvailable === false) return '';
+  const xpiAtoms = convertCalcDisplayToXpiAtoms(evaluated.value, unit.value, rate);
+  if (xpiAtoms === null) {
+    return 'Amount exceeds maximum XPI — switch to XPI to enter directly.';
+  }
+  return '';
+});
+
 function formatConvertedForInput(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0';
   return value.toFixed(6).replace(/\.?0+$/, '') || '0';
@@ -310,13 +325,13 @@ function onCycleUnit() {
       </div>
       <div
         class="calc-expression"
-        :class="{ 'calc-expression--error': Boolean(evaluated.error) }"
-        :role="evaluated.error ? 'alert' : 'status'"
+        :class="{ 'calc-expression--error': Boolean(conversionError) }"
+        :role="conversionError ? 'alert' : 'status'"
         data-testid="calculator-expression"
         aria-label="Calculator expression"
         aria-live="polite"
       >
-        <span class="calc-expression-text">{{ evaluated.error || expressionDisplay || '\u00A0' }}</span>
+        <span class="calc-expression-text">{{ conversionError || expressionDisplay || '\u00A0' }}</span>
       </div>
       <div
         class="calc-secondary"
