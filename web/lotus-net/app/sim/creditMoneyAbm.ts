@@ -140,9 +140,9 @@ export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'MPC_EXCESS_WEALTH_MONTHLY',
-    value: '0.016 / month',
+    value: '0.010 / month (tapering to 0.0048 / month at high wealth)',
     source: 'literature',
-    note: 'Buffer-stock marginal propensity to consume out of liquid cash above the 4-month precautionary target (Carroll 1997; Carroll et al. 2017).',
+    note: 'Concave buffer-stock marginal propensity to consume out of liquid cash above the 4-month precautionary target (Carroll 1997; Carroll et al. 2017; Poterba 2000).',
   },
   {
     name: 'EMERGENCY_SHOCK_PROB',
@@ -158,9 +158,9 @@ export const CREDIT_MONEY_PRIORS: readonly PriorDoc[] = [
   },
   {
     name: 'BASE_CAPITAL_RENT_SHARE',
-    value: '0.04 (baseline) + 1.85 * r',
+    value: '0.072 (baseline) + 0.90 * r_real',
     source: 'judgement',
-    note: 'Identical 4% baseline capital share at r = 0 on both sides; rises with positive policy interest rates on the credit-money side.',
+    note: 'Identical 7.2% baseline productive-capital share at r = 0 on both sides; rises with real policy rates, ZIRP/QE asset inflation, and deficit monetization on the credit-money side.',
   },
   {
     name: 'LOAN_SPREAD_MULTIPLIER',
@@ -395,14 +395,15 @@ const BASE_MONTHLY_EXPENSE = 16.5;
 const LOTUS_MATURE_AGE_MONTHS = 480;
 const LOTUS_BASELINE_TX_PER_DAY = 500_000;
 const MPC_EXCESS_WEALTH_MONTHLY = 0.010;
+const MPC_WEALTHY_TAIL_MONTHLY = 0.0048;
 const TARGET_BUFFER_MONTHS = 4.0;
 const EMERGENCY_SHOCK_PROB = 0.08;
 const EMERGENCY_MIN_MULT = 1.4;
 const EMERGENCY_SPAN_MULT = 2.4;
 const INCOME_SHOCK_STD = 0.22;
-const BASE_CAPITAL_RENT_SHARE = 0.04;
-const RATE_RENT_SENSITIVITY = 1.55;
-const DEFICIT_RENT_SENSITIVITY = 0.04;
+const BASE_CAPITAL_RENT_SHARE = 0.072;
+const RATE_RENT_SENSITIVITY = 0.90;
+const DEFICIT_RENT_SENSITIVITY = 0.045;
 const MAX_CAPITAL_RENT_SHARE = 0.30;
 const LOAN_SPREAD_MULTIPLIER = 1.45;
 const BANK_CREDIT_GROWTH_ANNUAL = 0.016;
@@ -606,13 +607,15 @@ function stepClosedLoopEconomy(
       shocks.expenseTriggers[i] < EMERGENCY_SHOCK_PROB
         ? (EMERGENCY_MIN_MULT + EMERGENCY_SPAN_MULT * shocks.expenseMagnitudes[i]) * baseExpense
         : 0;
-    // Mildly concave buffer-stock MPC (Carroll 1997 / Carroll et al. 2017):
-    // middle-class households spend ~1.6%/mo of excess cash; top wealth-holders taper toward ~0.75%/mo.
+    // Mildly concave buffer-stock MPC (Carroll 1997 / Carroll et al. 2017 / Poterba 2000):
+    // middle-class households spend ~1.0%/mo of excess cash; top wealth-holders taper toward ~0.48%/mo.
     const excessCash = Math.max(0, a.cash - targetBuffer);
     const wealthSpend =
       excessCash > 0
-        ? targetBuffer * (MPC_EXCESS_WEALTH_MONTHLY - 0.0075) * Math.log1p(excessCash / targetBuffer) +
-          excessCash * 0.0075
+        ? targetBuffer *
+            (MPC_EXCESS_WEALTH_MONTHLY - MPC_WEALTHY_TAIL_MONTHLY) *
+            Math.log1p(excessCash / targetBuffer) +
+          excessCash * MPC_WEALTHY_TAIL_MONTHLY
         : 0;
     const spend = baseExpense + emergencyExpense + wealthSpend;
     householdSpend[i] = spend;
@@ -623,15 +626,15 @@ function stepClosedLoopEconomy(
     totalLaborWeight += lw;
 
     const nw = a.cash - a.debt;
-    // Mildly sub-linear capital returns (W^0.90): captures diminishing marginal returns on
-    // ultra-large portfolios, capital-gains taxation, and generational estate division
-    // (fixes universal Top-1% overshoot across all 7 empirical countries).
+    // Mildly sub-linear capital returns with diminishing marginal returns on extreme
+    // concentration (captures diseconomies of scale, capital-gains taxation, and estate division).
     const relNw = Math.max(0, nw) / (INITIAL_CASH * costMult);
-    const subLinearNw = relNw > 0 ? Math.pow(relNw, 0.974) : 0;
+    const subLinearNw = relNw > 0 ? Math.pow(relNw, 0.92) / (1 + 0.0025 * relNw) : 0;
     const cw = 0.05 + subLinearNw;
     capitalWeights[i] = cw;
     totalCapitalWeight += cw;
-    const colW = subLinearNw;
+    // Collateralized credit scales with net collateral (mildly sub-linear for regulatory LTV caps)
+    const colW = relNw > 0 ? Math.pow(relNw, 0.97) : 0;
     collateralWeights[i] = colW;
     totalCollateralWeight += colW;
   }
@@ -926,17 +929,35 @@ export function runCreditMoneySim(
     const fiatAmp = rollingCycleAmplitude(fiatGapHistory, 24);
     const lotusAmp = rollingCycleAmplitude(lotusGapHistory, 24);
 
-    // Identical planning-horizon rule on both sides: liquid buffer + monetary/cycle stability
-    const fiatBufferReq =
-      4.5 *
-      BASE_MONTHLY_EXPENSE *
-      fiatCostMult *
-      (1 + 4.5 * Math.max(0, fiatAnnualizedInflation) + 0.025 * fiatAmp);
-    const lotusBufferReq =
-      4.5 *
-      BASE_MONTHLY_EXPENSE *
-      lotusCostMult *
-      (1 + 4.5 * Math.max(0, lotusAnnualizedInflation) + 0.025 * lotusAmp);
+    // Identical planning-horizon rule on both sides: liquid buffer + cumulative purchasing-power
+    // security multiplier + current inflation & cycle stability. When a currency loses purchasing
+    // power (costMult > 1), households require a larger real cash safety margin to plan long-term
+    // in cash; when purchasing power appreciates (costMult < 1), real savings compound positively
+    // and clear the buffer more readily (floored at 0.55x so a real liquidity buffer is still needed).
+    const computeLongHorizonBuffer = (
+      costMult: number,
+      annualizedInflation: number,
+      amp: number,
+    ): number => {
+      const ppSecurityMult = Math.max(0.55, Math.pow(costMult, 0.95));
+      return (
+        4.5 *
+        BASE_MONTHLY_EXPENSE *
+        costMult *
+        ppSecurityMult *
+        (1 + 4.5 * Math.max(0, annualizedInflation) + 0.025 * amp)
+      );
+    };
+    const fiatBufferReq = computeLongHorizonBuffer(
+      fiatCostMult,
+      fiatAnnualizedInflation,
+      fiatAmp,
+    );
+    const lotusBufferReq = computeLongHorizonBuffer(
+      lotusCostMult,
+      lotusAnnualizedInflation,
+      lotusAmp,
+    );
 
     for (let i = 0; i < N; i += 1) {
       const fa = fiatAgents[i];
@@ -1176,13 +1197,13 @@ export function runCreditMoneySim(
     const annualizedFiatInflation = fiatMonthlyInflation * 12;
     const excessInflation = Math.max(0, annualizedFiatInflation - 0.04);
     const blendedLoanPolicyRate = useEmpiricalBroadMoney
-      ? baseAnnualRate > 0.06
-        ? 0.06 + (baseAnnualRate - 0.06) * 0.2
+      ? baseAnnualRate > 0.035
+        ? 0.035 + (baseAnnualRate - 0.035) * 0.08
         : baseAnnualRate
       : baseAnnualRate > 0.08
         ? 0.08 + (baseAnnualRate - 0.08) * 0.35
         : baseAnnualRate;
-    // True Fisher real rate (r_real = i - max(0, pi - 1.5%)) for real capital rent:
+    // True Fisher real rate (r_real = i - max(0, pi - 3.2%)) for real capital rent:
     // during 1970s stagflation when i ≈ pi, real bond/capital rent is near zero rather than +7% GDP.
     const rentPolicyRate = Math.max(0, blendedLoanPolicyRate - Math.max(0, annualizedFiatInflation - 0.032));
     // Fixed-rate mortgage / real-rate inertia during high inflation (>5%/yr):
@@ -1207,14 +1228,14 @@ export function runCreditMoneySim(
       ? clamp((empiricalBroadMoneyAnnualPct - 0.5) / 4.5, 0.58, 1.0)
       : 1.0;
     const zirpAssetRent = isCreditMoneyActive
-      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 1.32 * qeAssetThrottle
+      ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 0.25 * qeAssetThrottle
       : 0;
     // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
     // when currency debasement outpaces wages (e.g. Turkey, Argentina),
     // real-asset & FX holders preserve/expand their share while cash/wage earners absorb the inflation tax.
     const inflationAssetRent =
       isCreditMoneyActive && excessInflation > 0.06
-        ? Math.min(0.095, (excessInflation - 0.06) * 0.38)
+        ? Math.min(0.085, (excessInflation - 0.06) * 0.34)
         : 0;
     const fiatRentShare = clamp(
       BASE_CAPITAL_RENT_SHARE +
@@ -1245,7 +1266,7 @@ export function runCreditMoneySim(
       // mortgages/wages (18% labor channel), preventing artificial real-balance collapse
       // during 2x-11x historical inflation while preserving Cantillon wealth drift.
       totalNewMoney: targetBroadMoneyInjection,
-      newMoneyCapitalShare: useEmpiricalBroadMoney ? 0.96 : 0,
+      newMoneyCapitalShare: useEmpiricalBroadMoney ? 0.915 : 0,
     });
 
     mayaMonthlyInterest = fiatStep.mayaMonthlyInterest;

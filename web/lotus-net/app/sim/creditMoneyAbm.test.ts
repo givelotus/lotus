@@ -416,4 +416,45 @@ describe('Credit-Money ABM', () => {
       `expected Lotus monopoly to organically decentralize (<45% Top 1% after 30yr), got ${mono.latest.lotus.top1SharePct}%`,
     );
   });
+
+  it('10. tour calibration regression (us_1995_2025, N=200): Lotus Top 10% stabilizes in 50–57% and Fiat Long-Term Planners drops under cumulative PP erosion', () => {
+    const snap = runCreditMoneySim(
+      { ...CREDIT_MONEY_PRESETS.us_1995_2025.params, householdCount: 200 },
+      360,
+    );
+    const y0 = snap.history[0]!;
+    const y30 = snap.latest;
+
+    // Year 0 parity
+    assert.equal(y0.top10SharePct, y0.lotus.top10SharePct);
+    assert.equal(y0.longHorizonPct, y0.lotus.longHorizonPct);
+    assert.equal(y0.purchasingPower, 100);
+    assert.equal(y0.lotus.purchasingPower, 100);
+
+    // Year 30 Credit-Money: ~47% PP, Top 10% 65–68%, Long-Term Planners drops strictly below Year 0 (32–44%)
+    assert.ok(
+      y30.top10SharePct >= 64.5 && y30.top10SharePct <= 68.5,
+      `expected Fiat Y30 Top 10% in [64.5, 68.5], got ${y30.top10SharePct}%`,
+    );
+    assert.ok(
+      y30.longHorizonPct < y0.longHorizonPct &&
+        y30.longHorizonPct >= 32 &&
+        y30.longHorizonPct <= 44,
+      `expected Fiat Y30 longHorizonPct in [32, 44] and < Y0 (${y0.longHorizonPct}%), got ${y30.longHorizonPct}%`,
+    );
+
+    // Year 30 Lotus: ~155–165% PP, Top 10% stabilizes/modestly eases in 50–57%, Long-Term Planners climbs (72–85%)
+    assert.ok(
+      y30.lotus.purchasingPower >= 155 && y30.lotus.purchasingPower <= 165,
+      `expected Lotus Y30 purchasingPower in [155, 165], got ${y30.lotus.purchasingPower}`,
+    );
+    assert.ok(
+      y30.lotus.top10SharePct >= 50 && y30.lotus.top10SharePct <= 57,
+      `expected Lotus Y30 Top 10% in [50, 57], got ${y30.lotus.top10SharePct}%`,
+    );
+    assert.ok(
+      y30.lotus.longHorizonPct >= 72 && y30.lotus.longHorizonPct <= 85,
+      `expected Lotus Y30 longHorizonPct in [72, 85], got ${y30.lotus.longHorizonPct}%`,
+    );
+  });
 });
