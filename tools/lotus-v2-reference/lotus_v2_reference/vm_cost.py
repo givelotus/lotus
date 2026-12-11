@@ -407,7 +407,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     if quad > 1:
                         operands.append((quad - 1) * 16)
                 if op == 0xa0:
-                    push(16 if a <= 16 and b <= 16 else min(MAX_MUL_BYTES, clamped_a + clamped_b))
+                    # A product is as wide as it needs to be, up to the sum of
+                    # its operands' widths; later instructions are charged by it.
+                    push(min(MAX_MUL_BYTES, clamped_a + clamped_b))
                 elif op == 0xa3:
                     push(clamped_a)
                 elif op in (0x9e, 0x9f, 0xa1, 0xa2, 0xad, 0xae):
@@ -546,7 +548,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                         target = entries[-depth]
                         exit_state = after if _same_height(after, target) else UNKNOWN
                         exits[depth] = _merge(exits.get(depth), exit_state)
-                    depth_size = 16 if starting.main is not None else limit
+                    # The depth is charged at the bound of the entry it is popped from.
+                    depth_size = starting.main[-1] if starting.main else limit
                     if node.opcode == 0x6b:
                         part = charge(node.opcode, (depth_size,), ())
                         current = None
