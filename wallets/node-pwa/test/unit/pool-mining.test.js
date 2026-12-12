@@ -5,19 +5,22 @@ import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
-import { bytesToHex, setHeaderNonce, v2BlockHash } from '../../src/lib/mining-hashes.js';
+import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
+import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 const descriptor = { version: 1, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
 const address = encode('rxpi', new Uint8Array(32).fill(3));
 const workerId = `${address}.browser`;
 const info = { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
 const terms = poolTerms(info);
+const parentDigest = hexToBytes('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
 function fixture({ prefix = 0xffffff, target = 'bf' + 'ff'.repeat(31) } = {}) {
   let header = new Uint8Array(134);
+  header.set(parentDigest);
   new DataView(header.buffer).setUint32(32, 0x207fffff, true);
   header = setHeaderNonce(header, BigInt(prefix) << 40n);
   return { protocol: 'v2', worker_id: workerId, job_id: '18446744073709551615', chain_id: descriptor.chainid,
-    header_hex: bytesToHex(header), prev_block_hash: '00'.repeat(32), nonce_prefix: prefix,
+    header_hex: bytesToHex(header), prev_block_hash: encodeLotusRpcHash(parentDigest, descriptor.algorithm), nonce_prefix: prefix,
     share_target: target, network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
     worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
     coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }] };
@@ -40,6 +43,8 @@ test('native worker destination validates network and excludes symbolic fallback
 test('native jobs validate layout, chain, terms, target, identity and unsigned nonce bounds', () => {
   const raw = fixture(); const work = decodePoolJob(raw, descriptor, workerId, terms);
   assert.equal(work.nonceStart, 0xffffff0000000000n); assert.equal(work.nonceEnd, 1n << 64n);
+  const wrongOrder = bytesToHex(hexToBytes(raw.prev_block_hash).reverse());
+  assert.throws(() => decodePoolJob({ ...raw, prev_block_hash: wrongOrder }, descriptor, workerId, terms), /header parent differs/);
   assert.equal(work.payout.worker_reward_sats, '9007199254740993');
   assert.equal(work.payout.operator_commission_sats, '125');
   assert.deepEqual(work.payout.coinbase_outputs, raw.coinbase_outputs);
@@ -68,7 +73,7 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
 test('reset jobs require the integer protocol and validate work with the reset hash domains', () => {
   const reset = { ...descriptor, algorithm: 'lotus-blockid' };
   const establishedJob = fixture();
-  const resetJob = { ...establishedJob, protocol: 1 };
+  const resetJob = { ...establishedJob, protocol: 1, prev_block_hash: encodeLotusRpcHash(parentDigest, reset.algorithm) };
   assert.throws(() => decodePoolJob(establishedJob, reset, workerId, terms), /Unsupported pool proof-of-work protocol/);
   assert.throws(() => decodePoolJob(resetJob, descriptor, workerId, terms), /Unsupported pool proof-of-work protocol/);
   assert.throws(() => decodePoolJob({ ...resetJob, protocol: '1' }, reset, workerId, terms), /Unsupported pool proof-of-work protocol/);
@@ -141,12 +146,13 @@ test('a pool win must identify the accepted block candidate in the pool reply', 
   const work = decodePoolJob(fixture(), descriptor, workerId, terms);
   const ordinaryNonce = solve(work, false);
   const blockNonce = solve(work, true);
-  const displayHash = nonce => bytesToHex(validatePoolCandidate(work, nonce).digest.slice().reverse());
+  const displayHash = nonce => encodeLotusRpcHash(validatePoolCandidate(work, nonce).digest, descriptor.algorithm);
   const blockHash = displayHash(blockNonce);
+  const wrongOrder = bytesToHex(hexToBytes(blockHash).reverse());
   for (const [name, nonce, reportedHash, accepted, win] of [
     ['ordinary share reported as a win', ordinaryNonce, displayHash(ordinaryNonce), true, false],
     ['different block hash reported for the winning share', blockNonce, displayHash(ordinaryNonce), true, false],
-    ['block hash reported in wire byte order', blockNonce, bytesToHex(validatePoolCandidate(work, blockNonce).digest), true, false],
+    ['block hash reported in the wrong byte order', blockNonce, wrongOrder, true, false],
     ['rejected share reported as a win', blockNonce, blockHash, false, false],
     ['accepted block candidate with its matching hash', blockNonce, blockHash, true, true],
   ]) {

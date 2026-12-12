@@ -1,5 +1,6 @@
 import { currentMiningTarget, decodeMiningWork, validateCandidate } from './mining-work.js';
-import { bytesToHex, meetsTarget } from './mining-hashes.js';
+import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
+import { meetsTarget } from './mining-hashes.js';
 
 // Lifecycle owner for one explicitly started mining session. No persistence,
 // automatic start, or automatic resume after hidden tabs/device failures.
@@ -60,7 +61,7 @@ export class BrowserMiner {
     if (generation !== this.generation) return;
     if (result !== null) throw new Error(`Node rejected candidate: ${String(result)}`);
     if (work.chainid) {
-      const hash = bytesToHex(candidate.digest.slice().reverse());
+      const hash = encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm);
       const block = await this.call('getblockheader', [hash]);
       if (generation !== this.generation) return;
       if (block?.hash === hash && Number.isSafeInteger(block.confirmations) && block.confirmations > 0) this.onBlock();

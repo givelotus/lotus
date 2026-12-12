@@ -2,6 +2,7 @@
 // connection; never exposes credentials to a worker or a public pool route.
 import { validateMiningDescriptor } from './chainconfig.js';
 import { compactTarget } from './mining-work.js';
+import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes, LOTUS_MINING_ALGORITHM, setHeaderNonce, v2BlockHash, meetsTarget } from './mining-hashes.js';
 import { decodeTyped } from './xpiaddr.js';
 import { Decimal } from './json.js';
@@ -109,7 +110,7 @@ export function decodePoolJob(raw, descriptor, workerId, terms) {
   const header = hexToBytes(raw.header_hex);
   const networkTarget = target(raw.network_target, 'network target');
   if (bytesToHex(networkTarget) !== bytesToHex(compactTarget(new DataView(header.buffer).getUint32(32, true)))) throw new Error('Pool network target differs from header.');
-  const parent = bytesToHex(header.slice(0, 32).reverse());
+  const parent = encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm);
   if (raw.prev_block_hash !== parent) throw new Error('Pool header parent differs from job.');
   const nonceStart = BigInt(raw.nonce_prefix) << 40n;
   const nonceEnd = nonceStart + (1n << 40n);

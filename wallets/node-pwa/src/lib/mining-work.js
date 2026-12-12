@@ -1,6 +1,7 @@
 // Template ownership stays in the daemon. The browser changes only the nonce
 // in an otherwise byte-identical serialized candidate block.
 import { validateMiningDescriptor } from './chainconfig.js';
+import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes, setHeaderNonce, sha256d, v2BlockHash, meetsTarget } from './mining-hashes.js';
 
 export const MAX_BROWSER_BLOCK_BYTES = 32 * 1024 * 1024;
@@ -34,8 +35,9 @@ export function decodeMiningWork(raw, descriptor, expectedParent) {
   const block = bytes(raw.blockhex, null, 'block candidate');
   if (block.length <= pow.headerbytes) throw new Error('Incomplete block candidate.');
   const header = block.slice(0, pow.headerbytes);
-  const parentOffset = pow.algorithm === 'sha256d' ? 4 : 0;
-  const parent = bytesToHex(header.slice(parentOffset, parentOffset + 32).reverse());
+  const parent = pow.algorithm === 'sha256d'
+    ? bytesToHex(header.slice(4, 36).reverse())
+    : encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm);
   if (!/^[0-9a-f]{64}$/i.test(expectedParent) || parent !== expectedParent.toLowerCase()) throw new Error('Mining template changed parent; retry.');
   const bitsOffset = pow.algorithm === 'sha256d' ? 72 : 32;
   const fields = new DataView(header.buffer);

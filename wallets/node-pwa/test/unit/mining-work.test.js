@@ -1,19 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compactTarget, currentMiningTarget, decodeMiningWork, validateCandidate } from '../../src/lib/mining-work.js';
-import { bytesToHex, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '../../src/lib/mining-hashes.js';
+import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
+import { bytesToHex, hexToBytes, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { BrowserMiner } from '../../src/lib/browser-miner.js';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 const descriptor = { version: 1, algorithm: 'sha256d', headerbytes: 80, nonceoffset: 76, noncebytes: 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
 const nativeDescriptor = chainDiscovery({ native: true, reset: true }).mining.pow;
-const parent = 'ab'.repeat(32);
+const parentDigest = hexToBytes('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
+const ecashParent = bytesToHex(parentDigest.slice().reverse());
+const parent = encodeLotusRpcHash(parentDigest, nativeDescriptor.algorithm);
 function fixture() {
-  const header = new Uint8Array(80); header.fill(0xab, 4, 36);
+  const header = new Uint8Array(80); header.set(parentDigest, 4);
   new DataView(header.buffer).setUint32(72, 0x207fffff, true);
   return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).slice().reverse()) };
 }
 function nativeFixture(height = 18n) {
-  const header = new Uint8Array(134); header.fill(0xab, 0, 32);
+  const header = new Uint8Array(134); header.set(parentDigest);
   const fields = new DataView(header.buffer);
   fields.setUint32(32, 0x207fffff, true);
   fields.setBigUint64(62, height, true);
@@ -28,23 +31,24 @@ function solution(work) {
   throw new Error('test solution not found');
 }
 test('work target and parent must match the exact node candidate; only nonce changes', () => {
-  const raw = fixture(); const work = decodeMiningWork(raw, descriptor, parent);
+  const raw = fixture(); const work = decodeMiningWork(raw, descriptor, ecashParent);
   const out = validateCandidate(work, solution(work));
   assert.equal(out.blockhex.slice(160), raw.blockhex.slice(160));
   assert.equal(out.blockhex.slice(0, 152), raw.blockhex.slice(0, 152));
   assert.throws(() => decodeMiningWork(raw, descriptor, 'cc'.repeat(32)), /changed parent/);
-  assert.throws(() => decodeMiningWork({ ...raw, target: 'ff'.repeat(32) }, descriptor, parent), /differs/);
+  assert.throws(() => decodeMiningWork(raw, descriptor, bytesToHex(parentDigest)), /changed parent/);
+  assert.throws(() => decodeMiningWork({ ...raw, target: 'ff'.repeat(32) }, descriptor, ecashParent), /differs/);
   assert.throws(() => validateCandidate(work, 1n << 32n), /invalid nonce/);
   assert.throws(() => compactTarget(0), /Invalid/);
   assert.throws(() => compactTarget(0x2300ffff), /out of range/);
 });
-function fake({ changed = false, reject = null, raw = fixture(), template, confirmations = 1 } = {}) {
+function fake({ changed = false, reject = null, raw = fixture(), tip = ecashParent, template, confirmations = 1 } = {}) {
   const calls = []; const workers = []; const states = [];
   let accepted = 0;
   const miner = new BrowserMiner({
     rpc: { async call(method, params) {
       calls.push({ method, params });
-      if (method === 'getbestblockhash') return changed && calls.filter((c) => c.method === method).length > 1 ? 'cc'.repeat(32) : parent;
+      if (method === 'getbestblockhash') return changed && calls.filter((c) => c.method === method).length > 1 ? 'cc'.repeat(32) : tip;
       if (method === 'getrawunsolvedblock') return raw;
       if (method === 'getblocktemplate') return template;
       if (method === 'submitblock') return reject;
@@ -58,7 +62,7 @@ function fake({ changed = false, reject = null, raw = fixture(), template, confi
 test('mining never starts implicitly and Stop ignores late worker candidates', async () => {
   const f = fake(); assert.equal(f.workers.length, 0);
   await f.miner.start('address', descriptor); const worker = f.workers[0];
-  const work = decodeMiningWork(fixture(), descriptor, parent);
+  const work = decodeMiningWork(fixture(), descriptor, ecashParent);
   f.miner.stop();
   await worker.onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
   assert.equal(f.calls.filter((c) => c.method === 'submitblock').length, 0);
@@ -66,7 +70,7 @@ test('mining never starts implicitly and Stop ignores late worker candidates', a
 });
 test('CPU-verified current candidate submits unchanged block body; rejection stops', async () => {
   const f = fake({ reject: 'bad-candidate' }); await f.miner.start('address', descriptor);
-  const work = decodeMiningWork(fixture(), descriptor, parent);
+  const work = decodeMiningWork(fixture(), descriptor, ecashParent);
   await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
   const submitted = f.calls.find((c) => c.method === 'submitblock').params[0];
   assert.equal(submitted.slice(160), fixture().blockhex.slice(160));
@@ -76,7 +80,7 @@ test('CPU-verified current candidate submits unchanged block body; rejection sto
 });
 test('stale tip prevents candidate submission and malformed GPU output stops', async () => {
   const f = fake({ changed: true }); await f.miner.start('address', descriptor);
-  const work = decodeMiningWork(fixture(), descriptor, parent);
+  const work = decodeMiningWork(fixture(), descriptor, ecashParent);
   await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
   assert.equal(f.calls.filter((c) => c.method === 'submitblock').length, 0);
   f.miner.stop();
@@ -88,6 +92,8 @@ test('stale tip prevents candidate submission and malformed GPU output stops', a
 
 test('real-time targets are bound to the same chain and candidate parent', () => {
   const work = decodeMiningWork(nativeFixture(), nativeDescriptor, parent);
+  const wrongOrder = bytesToHex(hexToBytes(parent).reverse());
+  assert.throws(() => decodeMiningWork(nativeFixture(), nativeDescriptor, wrongOrder), /changed parent/);
   const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent };
   assert.deepEqual(currentMiningTarget(work, template), work.target);
   assert.equal(currentMiningTarget(work, { ...template, previousblockhash: 'cd'.repeat(32) }), null);
@@ -98,7 +104,7 @@ test('real-time targets are bound to the same chain and candidate parent', () =>
 
 test('the GPU uses the stricter real-time target advertised for its raw candidate', async () => {
   const raw = { ...nativeFixture(), rtt: { nexttarget: '2000ffff' } };
-  const f = fake({ raw });
+  const f = fake({ raw, tip: parent });
   await f.miner.start('address', nativeDescriptor);
   try {
     assert.deepEqual(f.workers[0].work.target, compactTarget(0x2000ffff));
@@ -114,7 +120,7 @@ test('a valid native candidate waits for the real-time target before submission'
   const raw = nativeFixture();
   const work = decodeMiningWork(raw, nativeDescriptor, parent);
   const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent, rtt: { nexttarget: '01010000' } };
-  const f = fake({ raw, template });
+  const f = fake({ raw, tip: parent, template });
   await f.miner.start('address', nativeDescriptor);
   try {
     const nonce = solution(work);
@@ -125,7 +131,7 @@ test('a valid native candidate waits for the real-time target before submission'
     template.rtt.nexttarget = '207fffff';
     await new Promise(resolve => setTimeout(resolve, 1100));
     assert.deepEqual(f.calls.find(call => call.method === 'submitblock').params, [candidate.blockhex]);
-    assert.deepEqual(f.calls.find(call => call.method === 'getblockheader').params, [bytesToHex(candidate.digest.slice().reverse())]);
+    assert.deepEqual(f.calls.find(call => call.method === 'getblockheader').params, [encodeLotusRpcHash(candidate.digest, nativeDescriptor.algorithm)]);
     assert.equal(f.accepted, 1);
   } finally {
     f.miner.stop();
@@ -136,7 +142,7 @@ test('a native block outside the active chain does not report a reward', async (
   const raw = nativeFixture();
   const work = decodeMiningWork(raw, nativeDescriptor, parent);
   const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent };
-  const f = fake({ raw, template, confirmations: -1 });
+  const f = fake({ raw, tip: parent, template, confirmations: -1 });
   await f.miner.start('address', nativeDescriptor);
   try {
     await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
@@ -150,7 +156,7 @@ test('a native block outside the active chain does not report a reward', async (
 test('solo mining can build the first native block while the node is bootstrapping', async () => {
   const raw = nativeFixture(1n);
   const work = decodeMiningWork(raw, nativeDescriptor, parent);
-  const f = fake({ raw });
+  const f = fake({ raw, tip: parent });
   await f.miner.start('address', nativeDescriptor);
   try {
     await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
