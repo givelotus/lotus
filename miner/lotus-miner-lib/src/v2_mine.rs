@@ -149,6 +149,17 @@ pub async fn run(
                         job.height
                     ));
                     refetch = true;
+                } else if result.accepted && is_block {
+                    // The pool reports block_found only when this share's
+                    // block joined the chain during the call. A block found
+                    // too soon for the real-time target is held by the pool
+                    // and released later (getpoolinfo block_held and
+                    // blocks_found show it), so it is not counted here.
+                    log.info(format!(
+                        "share at height {} meets the network target; the pool holds it or the chain moved",
+                        job.height
+                    ));
+                    refetch = true;
                 } else if !result.accepted {
                     log.error(format!(
                         "daemon rejected nonce {nonce:#018x} for height {}: {}",
@@ -222,8 +233,8 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
     })
 }
 
-/// End-to-end tests against a running phase6-legacy regtest daemon started
-/// with `-regtest -pooladdress=<native regtest address>`. Configure with
+/// End-to-end tests against a running regtest node of the testnet reset
+/// started with `-regtest -pooladdress=<native regtest address>`. Configure with
 /// LOTUS_V2_REGTEST_RPC_URL, _RPC_USER, _RPC_PASSWORD and _ADDRESS.
 #[cfg(test)]
 mod regtest {
@@ -283,7 +294,7 @@ mod regtest {
     }
 
     #[tokio::test]
-    #[ignore = "requires a phase6-legacy regtest daemon; see module docs"]
+    #[ignore = "requires a regtest node; see module docs"]
     async fn wrong_byte_order_is_rejected() {
         let (rpc, profile) = setup().await;
         let before = height(&rpc).await;
@@ -345,7 +356,7 @@ mod regtest {
     }
 
     #[tokio::test]
-    #[ignore = "requires a phase6-legacy regtest daemon; see module docs"]
+    #[ignore = "requires a regtest node; see module docs"]
     async fn mines_accepted_blocks_in_pool_and_solo_modes() {
         let (rpc, _) = setup().await;
         let log = Log::new();
