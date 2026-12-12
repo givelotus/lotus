@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
+import { compactTarget } from '../../wallets/node-pwa/src/lib/mining-work.js';
 import { encode } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 import { freePort, startNode } from '../../wallets/node-pwa/test/smoke/regtest.mjs';
 
@@ -16,6 +17,8 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ID_BYTES = 32;
 const HEADER_BYTES = 134;
 const COINBASE_MAX_BYTES = 10_000;
+const MONETARY_RECORD_BYTES = 92;
+const HEADER_HISTORY_TAG = 'Lotus/header/history';
 const MOCK_TIME_OFFSET = 120;
 const execFileAsync = promisify(execFile);
 const profileRenderer = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
@@ -146,15 +149,33 @@ function readUtxoRoot(state) {
   return hex(state.utxo_root, ID_BYTES, 'getblockmonetarystate.utxo_root (requires the coinbase pipeline)');
 }
 
-function verifyStateOpening(state, utxoRoot, chainId, header) {
+export function blockOneHistoryRoot(chainId, genesis) {
+  const targetBytes = Buffer.from(compactTarget(Number.parseInt(genesis.bits_hex, 16)));
+  const target = BigInt(`0x${targetBytes.reverse().toString('hex')}`);
+  const work = (1n << 256n) / (target + 1n);
+  const workBytes = Buffer.from(work.toString(16).padStart(64, '0'), 'hex').reverse();
+  const genesisLeaf = taggedBlake3(HEADER_HISTORY_TAG, Buffer.concat([
+    chainId, Buffer.alloc(9), Buffer.from(genesis.block_id_hex, 'hex'),
+  ]));
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64LE(1n);
+  const mtp = Buffer.alloc(8);
+  mtp.writeBigUInt64LE(BigInt(genesis.unix_time));
+  return Buffer.from(taggedBlake3(HEADER_HISTORY_TAG, Buffer.concat([
+    chainId, Buffer.from([2]), count, genesisLeaf, workBytes, mtp,
+  ]))).toString('hex');
+}
+
+function verifyStateOpening(state, utxoRoot, chainId, header, expectedHistory) {
+  requireEqual(state.height, header.height, 'Monetary state height');
   const history = hex(state.history_root, ID_BYTES, 'getblockmonetarystate.history_root');
-  const core = Buffer.from(hex(state.core, undefined, 'monetary state record'), 'hex');
-  const committed = hex(state.committed, undefined, 'committed monetary state');
-  requireEqual(committed, core.toString('hex') + history, 'Monetary state record and history opening');
-  if (core.length >= 253) throw new Error('Unsupported monetary state record size');
+  requireEqual(history, expectedHistory, 'Monetary state history root');
+  const record = hex(state.core, MONETARY_RECORD_BYTES, 'monetary state record');
+  const committed = hex(state.committed, MONETARY_RECORD_BYTES + ID_BYTES, 'committed monetary state');
+  requireEqual(committed, record + history, 'Monetary state record and history opening');
   // The state commitment exposes the history root separately from the coin tree and monetary record.
   const stateCore = taggedBlake3('Lotus/state', Buffer.concat([
-    Buffer.from([1]), Buffer.from(utxoRoot, 'hex'), Buffer.from([core.length]), core,
+    Buffer.from([1]), Buffer.from(utxoRoot, 'hex'), Buffer.from([MONETARY_RECORD_BYTES]), Buffer.from(record, 'hex'),
   ]));
   const height = Buffer.alloc(8);
   height.writeBigUInt64LE(BigInt(header.height));
@@ -216,6 +237,9 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
   const genesis = await captureHeader(rpc, genesisId, chainId, 0);
   const genesisState = await rpc('getblockmonetarystate', [genesisId]);
   const genesisUtxo = readUtxoRoot(genesisState);
+  const emptyUtxo = Buffer.from(taggedBlake3('Lotus/utxo', Buffer.from([2]))).toString('hex');
+  requireEqual(genesisUtxo, emptyUtxo, 'Genesis UTXO root');
+  const genesisOpening = verifyStateOpening(genesisState, genesisUtxo, chainId, genesis.evidence, '00'.repeat(ID_BYTES));
   const mockTime = genesis.evidence.unix_time + MOCK_TIME_OFFSET;
   const address = encode(config.address.nativehrp, new Uint8Array(ID_BYTES).fill(1));
   await rpc('setmocktime', [mockTime]);
@@ -230,10 +254,10 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
   requireEqual(blockOne.evidence.unix_time, mockTime, 'Mocked block-one timestamp');
 
   const state = await rpc('getblockmonetarystate', [blockId]);
-  requireEqual(state.height, 1, 'Monetary state height');
   const utxoRoot = readUtxoRoot(state);
   requireEqual(utxoRoot, genesisUtxo, 'Block-one and genesis UTXO roots');
-  const opening = verifyStateOpening(state, utxoRoot, chainId, blockOne.evidence);
+  const history = blockOneHistoryRoot(chainId, genesis.evidence);
+  const opening = verifyStateOpening(state, utxoRoot, chainId, blockOne.evidence, history);
   const pivot = await captureBlockOne(rpc, blockOne.evidence, blockOne.order, chainId);
 
   const status = await statusAtHeightOne();
@@ -257,7 +281,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
       native_address_hrp: config.address.nativehrp,
       native_transaction_version: 7,
     },
-    genesis: genesis.evidence,
+    genesis: { ...genesis.evidence, ...genesisOpening },
     block_one: { ...blockOne.evidence, ...opening, ...pivot },
     mining_inputs: { block_time: mockTime, native_address: address },
   };

@@ -5,32 +5,31 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { LOTUS_MINING_ALGORITHM, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
-import { captureRegtestCheckpoint, renderCandidateBindings } from './capture_regtest_checkpoint.mjs';
+import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
+import { blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings } from './capture_regtest_checkpoint.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
 const GENESIS_TIME = 1296688602;
 const MOCK_TIME = GENESIS_TIME + 120;
-const UTXO_ROOT = '12'.repeat(32);
+const UTXO_ROOT = Buffer.from(taggedBlake3('Lotus/utxo', Buffer.from([2]))).toString('hex');
 const INDEX_PROFILE = '13'.repeat(32);
-const HISTORY_ROOT = '14'.repeat(32);
 const MONETARY_CORE = '15'.repeat(92);
-const STATE_ROOT = '5379dbfb4f687539a9731aebfb09915daadd401bbd60f1e0420eda903ae0797e';
 const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
 const PROFILE_RENDERER = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
+const HEADER_HISTORY_VECTORS = new URL('../../tools/lotus-v2-reference/vectors/header_history_vectors.json', import.meta.url);
 const execFileAsync = promisify(execFile);
 
-// Derived with the Rust SDK's native transaction codec and staged commitments.
+// Derived with Nakamoto's native transaction codec and reset commitments.
 const coinbaseDigests = {
   1: {
-    txid: '9ae221133c101aec01858e5a21e3955646fde19d40d9b45d77ad51511f12bed8',
-    txhash: '65d47a1f4c5479b1149a95488e9be6b9dfd20f6bcaa2084d8edc32768063b196',
-    root: '15312b4302e6b58ecf8afe27b95960b6d356efcef50ec05fa94d3e5cef5b80c7',
+    txid: '0eb6b0f2e83efe988e4d24b86daadb78558db896bb211fda17f4ea59aaaa48bf',
+    txhash: 'c85d042e0de3d14bdff4915a4129b50f98273fcacbcd818a457079e28208547f',
+    root: 'fcb01fce00bc154409c2fdc3d57ddace02588230e812574f9db518f2683f7116',
   },
   5: {
-    txid: '04cacc7d741bf1b0ea2a9e0778e16b3ff5702f0f22c9ffe367e1f779a30b7253',
-    txhash: '02396df1b698f25a21b2198a7594fd5b3eb4478586e1491511b0b5d89c2f8f09',
-    root: 'fe6611f17a5bf2ac43c223c7cfcda5b2bb52a542a4c38a82203db4621fc6bcff',
+    txid: '1a8e66721b330713930c6514d78da35eb2ced9e78e96cd0935004f20aba1c74d',
+    txhash: '9ac89b43013458c71b2555574bc6e7f34dd71d391bf929750ef01bf731c721a2',
+    root: 'bc4838364ad4e9ac18fae159ec48e634795944792bd9388cd90799c160b32f9c',
   },
 };
 
@@ -61,7 +60,20 @@ function mockNode(order, options = {}) {
   const rpcDigest = digest => order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
   const outputCount = options.multiplePayouts ? 5 : 1;
   const digests = coinbaseDigests[outputCount];
-  const describe = (height, previous, blockSize = 0) => {
+  const utxo = options.unrelatedGenesisUtxo ? '12'.repeat(32) : UTXO_ROOT;
+  const core = options.wrongRecordSize ? MONETARY_CORE + '00' : MONETARY_CORE;
+  const stateRoot = (height, history) => {
+    const record = Buffer.from(height === 0 ? MONETARY_CORE : core, 'hex');
+    const root = Buffer.from(height === 0 ? UTXO_ROOT : utxo, 'hex');
+    const stateCore = taggedBlake3('Lotus/state', Buffer.concat([Buffer.from([1]), root, Buffer.from([record.length]), record]));
+    const heightBytes = Buffer.alloc(8);
+    heightBytes.writeBigUInt64LE(BigInt(height));
+    const preimage = Buffer.concat([
+      Buffer.from(`00${CHAIN_ID}`, 'hex'), heightBytes, stateCore, Buffer.from(history, 'hex'),
+    ]);
+    return Buffer.from(taggedBlake3('Lotus/state', preimage)).toString('hex');
+  };
+  const describe = (height, previous, history, blockSize = 0) => {
     const raw = Buffer.alloc(134);
     raw.write(previous, 0, 'hex');
     raw.writeUInt32LE(0x207fffff, 32);
@@ -73,8 +85,8 @@ function mockNode(order, options = {}) {
       raw[70] = 1;
     } else {
       raw.write(digests.root, 70, 'hex');
-      raw.write(STATE_ROOT, 102, 'hex');
     }
+    raw.write(stateRoot(height, history), 102, 'hex');
     const id = Buffer.from(hashLotusHeader(raw, Buffer.from(CHAIN_ID, 'hex'), LOTUS_MINING_ALGORITHM)).toString('hex');
     return {
       id,
@@ -86,7 +98,15 @@ function mockNode(order, options = {}) {
       },
     };
   };
-  const genesis = describe(0, '00'.repeat(32));
+  const emptyHistory = '00'.repeat(32);
+  const genesis = describe(0, emptyHistory, emptyHistory);
+  const leaf = taggedBlake3('Lotus/header/history', Buffer.from(`${CHAIN_ID}00${'00'.repeat(8)}${genesis.id}`, 'hex'));
+  const work = Buffer.alloc(32, 0);
+  work[0] = 2;
+  const medianTime = Buffer.alloc(8);
+  medianTime.writeBigUInt64LE(BigInt(GENESIS_TIME));
+  const rootPreimage = Buffer.concat([Buffer.from(`${CHAIN_ID}0201${'00'.repeat(7)}`, 'hex'), leaf, work, medianTime]);
+  const history = options.unrelatedHistory ? '14'.repeat(32) : Buffer.from(taggedBlake3('Lotus/header/history', rootPreimage)).toString('hex');
   const coinbase = mockCoinbase(genesis.id, outputCount);
   const wideFrame = coinbase.length >= 253 || options.badFrame === 'non-minimal';
   const frame = wideFrame
@@ -97,7 +117,7 @@ function mockNode(order, options = {}) {
   if (options.badCoinbase === 'version') coinbase[0] = 2;
   if (options.badCoinbase === 'commitment') coinbase[62] ^= 1;
   const body = Buffer.concat([count, frame, coinbase, trailing]);
-  const blockOne = describe(1, genesis.id, 134 + body.length);
+  const blockOne = describe(1, genesis.id, history, 134 + body.length);
   const rawBlock = Buffer.concat([Buffer.from(blockOne.raw, 'hex'), body]);
   if (options.badRawHeader) rawBlock[0] ^= 1;
   const headers = new Map([[genesis.verbose.hash, genesis], [blockOne.verbose.hash, blockOne]]);
@@ -135,10 +155,12 @@ function mockNode(order, options = {}) {
         return [blockOne.verbose.hash];
       case 'getblockmonetarystate': {
         assert.equal(first, height === 0 ? genesis.verbose.hash : blockOne.verbose.hash);
-        const history = options.badOpening ? '16'.repeat(32) : HISTORY_ROOT;
+        const reportedHistory = height === 0 ? emptyHistory : history;
+        const wrongCore = height === 0 ? options.badGenesisOpening : options.badOpening;
+        const reportedCore = wrongCore ? '16'.repeat(92) : height === 0 ? MONETARY_CORE : core;
         return {
-          height, utxo_root: options.omitUtxoRoot ? undefined : UTXO_ROOT,
-          history_root: history, core: MONETARY_CORE, committed: MONETARY_CORE + history,
+          height, utxo_root: options.omitUtxoRoot ? undefined : utxo,
+          history_root: reportedHistory, core: reportedCore, committed: reportedCore + reportedHistory,
         };
       }
       case 'getblock':
@@ -177,6 +199,8 @@ for (const order of ['native', 'reverse-native']) {
     assert.equal(result.profile_pins.genesis_chronik_hex, mock.genesis.id);
     assert.equal(result.profile_pins.caip2, `bip122:${mock.genesis.verbose.hash.slice(0, 32)}`);
     assert.equal(result.profile_pins.chronik_index_profile_id, INDEX_PROFILE);
+    assert.equal(result.genesis.utxo_root_rpc_hex, UTXO_ROOT);
+    assert.equal(result.genesis.history_root_rpc_hex, '00'.repeat(32));
     assert.equal(result.block_one.raw_header_hex, mock.blockOne.raw);
     assert.equal(result.block_one.block_id_hex, mock.blockOne.id);
     assert.equal(result.block_one.state_root_rpc_hex, mock.blockOne.verbose.stateroot);
@@ -190,6 +214,17 @@ for (const order of ['native', 'reverse-native']) {
     assert.deepEqual(result, await captureRegtestCheckpoint(replay.rpc, replay.status));
   });
 }
+
+test('derives the genesis-only history root from the shared vectors', async () => {
+  const vectors = JSON.parse(await readFile(HEADER_HISTORY_VECTORS, 'utf8'));
+  const genesis = vectors.leaves[0];
+  const root = blockOneHistoryRoot(Buffer.from(vectors.chain_id, 'hex'), {
+    block_id_hex: genesis.block_id,
+    bits_hex: genesis.bits.toString(16),
+    unix_time: genesis.mtp,
+  });
+  assert.equal(root, vectors.trees.find(tree => tree.count === 1).root);
+});
 
 test('captures a canonical wide transaction frame with multiple payouts and an empty burn', async () => {
   const mock = mockNode('native', { multiplePayouts: true });
@@ -229,6 +264,18 @@ test('rejects monetary state bytes that do not open the raw header commitment', 
   const mock = mockNode('native', { badOpening: true });
   await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Monetary state opening and raw header disagrees/);
 });
+
+for (const [description, options, error] of [
+  ['a state opening that disagrees with the raw genesis header', { badGenesisOpening: true }, /Monetary state opening and raw header disagrees/],
+  ['matching but nonempty coin trees at genesis and block one', { unrelatedGenesisUtxo: true }, /Genesis UTXO root disagrees/],
+  ['a block-one header committing to unrelated history', { unrelatedHistory: true }, /Monetary state history root disagrees/],
+  ['a self-consistent monetary record outside the launch size', { wrongRecordSize: true }, /Missing or invalid monetary state record/],
+]) {
+  test(`rejects ${description}`, async () => {
+    const mock = mockNode('native', options);
+    await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), error);
+  });
+}
 
 test('rejects a different Chronik block-one anchor', async () => {
   const mock = mockNode('native', { badIndex: true });
