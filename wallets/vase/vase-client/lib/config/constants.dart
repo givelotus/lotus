@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
-import 'package:lotus_dart/v2.dart' show V2Network;
+import 'package:lotus_dart/v2.dart'
+    show LotusCommitmentDomain, LotusWalletProfile, V2Network, v2TxVersion;
 
 const walletNetworkSelector = String.fromEnvironment(
   'LOTUS_NETWORK',
@@ -171,6 +175,94 @@ ChronikV2Client? configuredChronik({
   } on FormatException {
     return null;
   }
+}
+
+/// Resolve the wallet's startup connection before opening its storage.
+Future<ChronikV2Client?> openConfiguredChronik({
+  V2Network network = v2Network,
+  String url = const String.fromEnvironment('CHRONIK_URL'),
+  String checkpoint = const String.fromEnvironment('LOTUS_REGTEST_BLOCK_ONE'),
+  bool regtestUsesBranchGroup = const bool.fromEnvironment(
+    'LOTUS_REGTEST_BRANCH_GROUP',
+  ),
+  String? resetProfile = const bool.hasEnvironment('LOTUS_REGTEST_PROFILE')
+      ? const String.fromEnvironment('LOTUS_REGTEST_PROFILE')
+      : null,
+}) async {
+  if (resetProfile == null) {
+    return configuredChronik(
+      network: network,
+      url: url,
+      checkpoint: checkpoint,
+      regtestUsesBranchGroup: regtestUsesBranchGroup,
+    );
+  }
+  if (network != V2Network.regtest) {
+    throw UnsupportedError('The local reset profile requires Lotus regtest');
+  }
+  if (checkpoint.isNotEmpty) {
+    throw const FormatException(
+      'Use only the block-one pin in the reset profile',
+    );
+  }
+
+  final candidate = jsonDecode(resetProfile);
+  if (candidate case {
+    'profile_pins': {
+      'rpc_network': 'regtest',
+      'native_address_hrp': final String hrp,
+      'native_transaction_version': final int transactionVersion,
+      'rpc_genesis_byte_order': final String order,
+      'genesis_rpc_hex': final String rpcGenesis,
+      'genesis_chronik_hex': final String genesis,
+      'caip2': final String caip2,
+      'signing_chain_id_hex': final String chainId,
+      'chronik_index_profile_id': final String indexProfile,
+    },
+    'block_one': {
+      'height': final int height,
+      'block_id_hex': final String blockOne,
+      'rpc_block_id_hex': final String rpcBlockOne,
+    },
+  }) {
+    final hashOrder = switch (order) {
+      'native' => LotusNodeHashOrder.digest,
+      'reverse-native' => LotusNodeHashOrder.reverseDigest,
+      _ => throw const FormatException('Unknown reset profile hash order'),
+    };
+    final hashFormat = RegExp(r'^[a-f0-9]{64}$');
+    if (hrp != network.hrp ||
+        transactionVersion != v2TxVersion ||
+        height != 1 ||
+        ![
+          genesis,
+          blockOne,
+          chainId,
+          indexProfile,
+        ].every((hash) => hashFormat.hasMatch(hash) && hash != '0' * 64) ||
+        rpcGenesis != hashOrder.formatDigest(HEX.decode(genesis)) ||
+        rpcBlockOne != hashOrder.formatDigest(HEX.decode(blockOne)) ||
+        genesis == blockOne ||
+        caip2 != 'bip122:${rpcGenesis.substring(0, 32)}') {
+      throw const FormatException('Inconsistent Lotus reset profile pins');
+    }
+    return ChronikV2Client.openPinnedRegtest(
+      url,
+      profile: ChronikRegtestProfile(
+        wallet: LotusWalletProfile.explicit(
+          network: network,
+          chainId: HEX.decode(chainId),
+          commitments: LotusCommitmentDomain.reset,
+        ),
+        genesis: genesis,
+        indexProfile: indexProfile,
+        blockOne: blockOne,
+      ),
+      nodeHashOrder: hashOrder,
+      branchSubscriptions: ChronikBranchSubscriptionType.branch,
+    );
+  }
+  throw const FormatException('Expected a Lotus regtest checkpoint capture');
 }
 
 const defaultNumberOfChildKeys = 10;

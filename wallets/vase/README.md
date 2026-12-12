@@ -157,6 +157,7 @@ local Lotus node (the simulator shares the Mac's loopback network):
 
 ```sh
 tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
+  --dart-define=LOTUS_NETWORK=regtest \
   --dart-define=CHRONIK_URL=http://127.0.0.1:42458 \
   --dart-define=LOTUS_REGTEST_BLOCK_ONE="$lotus_regtest_checkpoint"
 ```
@@ -168,6 +169,22 @@ For the funded Dart end-to-end test, pass `LOTUS_CLI` (the isolated Compose CLI 
 The preview displays a backend balance error separately from a storage error.
 The iOS simulator has no physical camera, so scanner availability must be tested
 on an actual device.
+
+For a reset regtest node on a dedicated simulator, use the `candidate.json`
+written by `sdk/tools/capture_regtest_checkpoint.mjs` for that node. Pass its
+contents as `LOTUS_REGTEST_PROFILE` in place of `LOTUS_REGTEST_BLOCK_ONE`:
+
+```sh
+tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
+  --dart-define=LOTUS_NETWORK=regtest \
+  --dart-define=CHRONIK_URL=http://127.0.0.1:42458 \
+  --dart-define="LOTUS_REGTEST_PROFILE=$(cat "$lotus_regtest_candidate")"
+```
+
+Vase verifies the signing chain, genesis, Chronik index profile and block one
+against the loopback node before opening wallet storage. A malformed or
+mismatched capture stops startup. Use the capture from the same regtest data
+directory as the node serving Chronik.
 
 ### Isolated funded wallet tests
 

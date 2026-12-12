@@ -40,7 +40,7 @@ Future<void> main() async {
   } on PlatformException {
     // Listen for the native stream even if cold-link lookup is unavailable.
   }
-  final chronik = configuredChronik();
+  final chronik = await openConfiguredChronik();
   final biometricLock = BiometricLockService();
   await biometricLock.load();
   runApp(
