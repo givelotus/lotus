@@ -19,9 +19,9 @@
             }
           ],
           "scriptHex": "654e",
-          "leaf": "7642c64dc0073e74ae02b860e4dcd6d67b5a8b9e0c5544ef7bbd9d4a125471af",
+          "leaf": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
           "proof": [],
-          "root": "7642c64dc0073e74ae02b860e4dcd6d67b5a8b9e0c5544ef7bbd9d4a125471af",
+          "root": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
           "sourceMap": [
             {
               "source": {
@@ -53,14 +53,14 @@
       ],
       "policy": {
         "branches": [
-          "7642c64dc0073e74ae02b860e4dcd6d67b5a8b9e0c5544ef7bbd9d4a125471af"
+          "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342"
         ],
         "paths": [
           [
             0
           ]
         ],
-        "root": "7642c64dc0073e74ae02b860e4dcd6d67b5a8b9e0c5544ef7bbd9d4a125471af",
+        "root": "6364ef7ce3bb136b2a0be1123c44c1546223283cb552594bdc8479c47259f342",
         "treeRecipe": "sorted-leaves-largest-power-split-v1"
       }
     }
@@ -81,9 +81,9 @@
           "mintAmountParam": "delta",
           "args": [],
           "scriptHex": "00aa654e",
-          "leaf": "37fb168c142a4a01cdd515928a541ab72ddbd23efd0bc522ede8539421afeebe",
+          "leaf": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
           "proof": [],
-          "root": "37fb168c142a4a01cdd515928a541ab72ddbd23efd0bc522ede8539421afeebe",
+          "root": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
           "sourceMap": [
             {
               "source": {
@@ -133,14 +133,14 @@
       ],
       "policy": {
         "branches": [
-          "37fb168c142a4a01cdd515928a541ab72ddbd23efd0bc522ede8539421afeebe"
+          "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189"
         ],
         "paths": [
           [
             0
           ]
         ],
-        "root": "37fb168c142a4a01cdd515928a541ab72ddbd23efd0bc522ede8539421afeebe",
+        "root": "2e97ad8c936337e6dce8cdde33347be496e4ee15e7f245e64aa977efedcb5189",
         "treeRecipe": "sorted-leaves-largest-power-split-v1"
       }
     }
