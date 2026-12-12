@@ -15,7 +15,7 @@ export function convertNodeHash(value, useDigestOrder = nodeUsesDigestOrder) {
   return bytes.toString('hex');
 }
 
-function wireBytes(wireHex) {
+export function wireBytes(wireHex) {
   if (typeof wireHex !== 'string' || !wireHex || wireHex.length % 2 || /[^0-9a-f]/i.test(wireHex)) {
     throw new Error('Expected complete hexadecimal wire bytes');
   }

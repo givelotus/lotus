@@ -9,9 +9,9 @@ import test from 'node:test';
 import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
-import { Block, BlockInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BroadcastTxRequest, BroadcastTxResponse } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
-import { LOTUS_REGTEST, decodeLotusAddress, encodeLotusKeyhashAddress } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, lotusTransactionIdentities } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
@@ -46,10 +46,14 @@ async function startWorkbench(t, node) {
   return baseUrl;
 }
 
-async function readJsonBody(req) {
+async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  return JSON.parse(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(req) {
+  return JSON.parse(await readBody(req));
 }
 
 test('overview shows the published treasury and staking shares in exact atoms', async (t) => {
@@ -174,10 +178,14 @@ test('workbench distinguishes a refused wallet payment from a missing record', {
   assert.deepEqual(await missing.json(), { ok: false, error: { code: 'not_found', message: 'Block not found' } });
 });
 
-test('workbench can read confirmed token transactions when the verbose block fee fails', { timeout: 10_000 }, async (t) => {
-  const vectors = JSON.parse(readFileSync(new URL(
+function readFeeVectors() {
+  return JSON.parse(readFileSync(new URL(
     '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
   ), 'utf8'));
+}
+
+test('workbench can read confirmed token transactions when the verbose block fee fails', { timeout: 10_000 }, async (t) => {
+  const vectors = readFeeVectors();
   const mint = vectors.vectors.find(vector => vector.name === 'token-mint');
   assert.ok(mint);
   const txid = convertNodeHash(mint.txid);
@@ -276,9 +284,7 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
     return info;
   };
   let discovery = discoveryFor(false);
-  const vectors = JSON.parse(readFileSync(new URL(
-    '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
-  ), 'utf8'));
+  const vectors = readFeeVectors();
   assert.equal(vectors.schema, 'lotus/fee-vectors/9');
   const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-genesis');
   const bytes = hex => Buffer.from(hex, 'hex');
@@ -374,6 +380,97 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   assert.deepEqual(walletMethods, Array(3).fill(['getnewaddress', 'walletcreatefundednativepsbt']).flat());
   assert.notEqual(fundingAddresses[0], fundingAddresses[1]);
   assert.equal(fundingAddresses[0], fundingAddresses[2]);
+});
+
+test('the token demo stops on a different funding or broadcast ID', { timeout: 10_000 }, async (t) => {
+  const vectors = readFeeVectors();
+  const funding = vectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out');
+  const quote = vectors.rate_vectors.find(row => row.name === 'regtest-launch-genesis');
+  const chainId = vectors.profile.chain_id;
+  const genesis = '01' + 'ab'.repeat(30) + '02';
+  const bytes = hex => Uint8Array.from(Buffer.from(hex, 'hex'));
+  const status = {
+    ready: true,
+    reason: 'ready',
+    serviceEpoch: bytes('45'.repeat(16)),
+    binding: { chainId: bytes(chainId), genesis: bytes(convertNodeHash(genesis)), profileId: bytes('34'.repeat(32)) },
+    authoritativeAnchor: { blockId: bytes(convertNodeHash(genesis)), height: 0n },
+    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
+    dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+  };
+  let reset = false;
+  let failAt = 'mint';
+  const methods = [];
+  const broadcasts = [];
+  const chain = () => ({
+    ...LOTUS_REGTEST, chainId,
+    hash: reset ? { ...LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' } : LOTUS_REGTEST.hash,
+  });
+  const digestId = wire => lotusTransactionIdentities(chain(), decodeLotusTransaction(chain(), Uint8Array.from(wire))).txid;
+
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method, params } = await readJsonBody(req);
+    methods.push(method);
+    const discovery = chainDiscovery({ native: true, reset, genesis });
+    discovery.chain.chainid = discovery.mining.pow.chainid = chainId;
+    const results = {
+      getchainconfig: discovery,
+      getblockhash: genesis,
+      walletcreatefundednativepsbt: { psbt: 'funded', changepos: 1 },
+      walletprocesspsbt: { psbt: 'signed', complete: true },
+      finalizepsbt: { hex: funding.transaction_hex, complete: true },
+      sendrawtransaction: failAt === 'funding' ? '56'.repeat(32) : convertNodeHash(digestId(bytes(funding.transaction_hex))),
+      getnewaddress: encodeLotusKeyhashAddress(chain(), bytes('45'.repeat(32))),
+    };
+    assert.ok(Object.hasOwn(results, method), method);
+    if (method === 'sendrawtransaction') assert.deepEqual(params, [funding.transaction_hex]);
+    res.end(JSON.stringify({ result: results[method] }));
+  });
+  const chronikPort = await listen(t, async (req, res) => {
+    res.setHeader('Content-Type', 'application/x-protobuf');
+    if (req.url === '/status') return res.end(LotusStatusResponse.encode(status).finish());
+    assert.equal(req.url, '/broadcast-tx');
+    const { rawTx } = BroadcastTxRequest.decode(await readBody(req));
+    broadcasts.push(rawTx);
+    const txid = failAt === 'mint' ? bytes('78'.repeat(32)) : digestId(rawTx);
+    res.end(BroadcastTxResponse.encode({ txid }).finish());
+  });
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const runDemo = () => fetch(new URL('api/send-tx', baseUrl), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'v2_token_mint_transfer' }),
+  });
+
+  for (const [stage, sent, error] of [
+    ['mint', 1, /different transaction ID.*demo spend/],
+    ['funding', 0, /different transaction ID.*funding transaction/],
+  ]) {
+    failAt = stage;
+    methods.length = broadcasts.length = 0;
+    const response = await runDemo();
+    assert.equal(response.status, 500, stage);
+    assert.match((await response.json()).error, error);
+    assert.equal(broadcasts.length, sent, stage);
+    assert.ok(!methods.includes('getnewaddress'), stage);
+  }
+
+  failAt = null;
+  for (const selectedProfile of [false, true]) {
+    reset = selectedProfile;
+    broadcasts.length = 0;
+    const response = await runDemo();
+    const result = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(result));
+    assert.equal(broadcasts.length, 2);
+    assert.equal(result.fundingTxid, convertNodeHash(digestId(bytes(funding.transaction_hex))));
+    if (reset) assert.equal(result.fundingTxid, convertNodeHash(funding.txid));
+    const mintDigest = digestId(broadcasts[0]);
+    const transfer = decodeLotusTransaction(chain(), Uint8Array.from(broadcasts[1]));
+    assert.ok(transfer.inputs.every(input => Buffer.from(input.prevTxid).equals(mintDigest)));
+    assert.equal(result.mintTxid, convertNodeHash(mintDigest));
+    assert.equal(result.transferTxid, convertNodeHash(digestId(broadcasts[1])));
+    assert.equal(result.txid, result.transferTxid);
+  }
 });
 
 test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {

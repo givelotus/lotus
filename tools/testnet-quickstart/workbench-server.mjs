@@ -43,6 +43,7 @@ import {
   inspectNativeOutput,
   inspectNativeTransaction,
   transactionOutputAtoms,
+  wireBytes,
 } from './workbench-wire.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -292,9 +293,12 @@ async function fundDemoContract(node, { sdk, chain }, root, value) {
   if (!signed.complete) throw new Error('The demo wallet could not sign the funding transaction');
   const final = await rpcCall(node, 'finalizepsbt', [signed.psbt]);
   if (!final.complete || !final.hex) throw new Error('The demo funding transaction could not be finalized');
+  const transaction = sdk.decodeLotusTransaction(chain, wireBytes(final.hex));
+  const expectedTxid = convertNodeHash(sdk.lotusTransactionIdentities(chain, transaction).txid);
   const txid = await rpcCall(node, 'sendrawtransaction', [final.hex]);
+  if (txid !== expectedTxid) throw new Error('The node returned a different transaction ID for the demo funding transaction');
   const vout = funded.changepos === 0 ? 1 : 0;
-  return { txid, vout, coin: demoPolicy(root, value) };
+  return { txid: expectedTxid, vout, coin: demoPolicy(root, value) };
 }
 
 function demoPolicy(root, value = 0n) {
@@ -335,10 +339,18 @@ function buildDemoSpend({ runtime, chainId, fee, commitmentProfile }, artifact, 
   return {
     wire: spend.wire,
     txid: convertNodeHash(spend.txid),
+    txidDigest: spend.txid,
     txhash: convertNodeHash(spend.txhash),
     vout: plan.changeIndex,
     coin: plan.intent.outputs[plan.changeIndex],
   };
+}
+
+async function broadcastDemoSpend(chronik, spend) {
+  const expectedTxid = chronik.coreHashFromDigest(spend.txidDigest);
+  const { txid } = await chronik.broadcastTx(spend.wire);
+  if (txid !== expectedTxid) throw new Error('The index returned a different transaction ID for the demo spend');
+  return spend.txid;
 }
 
 const demoHolder = 'contract DemoHolder { function spend() { require(true); } }';
@@ -887,7 +899,7 @@ async function handleSendTx(body) {
     const args = wideMathArguments();
     const inputs = [first, second].map(funding => demoInput(tools.sdk, funding, artifact, args));
     const spend = buildDemoSpend(tools, artifact, inputs, change);
-    const { txid } = await tools.chronik.broadcastTx(spend.wire);
+    const txid = await broadcastDemoSpend(tools.chronik, spend);
 
     return {
       ok: true,
@@ -921,13 +933,13 @@ async function handleSendTx(body) {
       demoInput(tools.sdk, fund, holder),
       { kind: 'mint', artifact: mint, methodName: mint.methods[0].name, args: {} },
     ], holding, [tokenOutput(1_000_000n)]);
-    await tools.chronik.broadcastTx(minted.wire);
+    await broadcastDemoSpend(tools.chronik, minted);
 
     const transferred = buildDemoSpend(tools, holder, [
       demoInput(tools.sdk, { txid: minted.txid, vout: 0, coin: tokenOutput(1_000_000n) }, holder),
       demoInput(tools.sdk, minted, holder),
     ], await demoWalletChange(primary, tools), [tokenOutput(650_000n), tokenOutput(350_000n)]);
-    const { txid } = await tools.chronik.broadcastTx(transferred.wire);
+    const txid = await broadcastDemoSpend(tools.chronik, transferred);
 
     return {
       ok: true,
@@ -959,7 +971,7 @@ async function handleSendTx(body) {
     const spend = buildDemoSpend(tools, artifact, [
       demoInput(tools.sdk, fund, artifact, { preimage }),
     ], change);
-    const { txid } = await tools.chronik.broadcastTx(spend.wire);
+    const txid = await broadcastDemoSpend(tools.chronik, spend);
 
     return {
       ok: true,
