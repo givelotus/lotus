@@ -162,6 +162,8 @@ export interface LotusCoin {
   readonly branch?: 0 | 1;
   readonly index?: number;
   readonly height?: number;
+  /** The first block at which anyone may claim this coin, when reported by Chronik. */
+  readonly expiryHeight?: number;
   readonly confirmed: boolean;
   readonly external?: ExternalCoinRecord;
 }
@@ -557,6 +559,7 @@ export class LotusWallet implements LotusWalletAdapter {
             branch,
             index: i,
             height: u.height,
+            ...(u.expiryHeight !== undefined && { expiryHeight: u.expiryHeight }),
             confirmed: true,
           });
         }

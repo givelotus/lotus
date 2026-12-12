@@ -643,6 +643,9 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
   assert.equal((await wallet.balance()).confirmed, record.value);
   assert.equal(opens, 1);
   assert.ok(queries > 1, 'receive and change branches share the same session');
+  const [owned] = await wallet.listSpendableCoins();
+  assert.equal(owned.txid, record.txid);
+  assert.equal(owned.expiryHeight, 1000, 'renewal planners need the pinned expiry of the wallet coin');
   assert.deepEqual(await chronik.listUnspent(lead.root), [{
     txid: record.txid, outIdx: 0, value: record.value, height: 10, coinbase: false, expiryHeight: 1000,
   }]);
