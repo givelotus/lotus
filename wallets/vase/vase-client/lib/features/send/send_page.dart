@@ -69,6 +69,9 @@ class SendPage extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final sendModel = context.watch<SendModel>();
+    final supportsGiftLinks = context.select<WalletModel, bool>(
+      (model) => model.supportsGiftLinks,
+    );
     final amountCtrl = useTextEditingController();
     final addressCtrl = useTextEditingController();
     final noteCtrl = useTextEditingController();
@@ -98,6 +101,7 @@ class SendPage extends HookWidget {
         ? formatAmount(amount: sendModel.amount)
         : '';
     addressCtrl.text = sendModel.address;
+    final hasAddress = addressCtrl.text.trim().isNotEmpty;
     final isHandle = sendModel.address.trim().startsWith('@');
     useEffect(() {
       if (!isHandle ||
@@ -468,7 +472,9 @@ class SendPage extends HookWidget {
           ],
         ),
       ),
-      floatingActionButton: addressCtrl.text.trim().isEmpty
+      floatingActionButton: !supportsGiftLinks && !hasAddress
+          ? null
+          : !hasAddress
           ? FloatingActionButton.extended(
               tooltip: 'Generate Payment Link',
               backgroundColor: sendModel.amount > BigInt.zero

@@ -83,6 +83,11 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
   }
 
   Future<void> _loadLink() async {
+    if (!context.read<WalletModel>().supportsGiftLinks) {
+      _loading = false;
+      _error = giftLinksUnavailableMessage;
+      return;
+    }
     try {
       final parsed = parseGiftClaimLink(widget.rawLink);
       _parsed = parsed;
@@ -119,6 +124,10 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
 
   Future<void> _claim() async {
     final walletModel = context.read<WalletModel>();
+    if (!walletModel.supportsGiftLinks) {
+      setState(() => _error = giftLinksUnavailableMessage);
+      return;
+    }
     final wallet = walletModel.wallet;
     if (wallet == null) {
       setState(() => _error = 'Wallet is not ready yet.');

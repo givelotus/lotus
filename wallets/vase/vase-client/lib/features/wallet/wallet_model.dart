@@ -232,6 +232,10 @@ class WalletModel with ChangeNotifier {
 
   Wallet? get wallet => _wallet;
 
+  /// Uses the configured connection even before the wallet finishes opening.
+  bool get supportsGiftLinks =>
+      chronik?.regtestProfile == null && (_wallet?.supportsGiftLinks ?? true);
+
   set wallet(Wallet? newValue) {
     _wallet = newValue;
     notifyListeners();

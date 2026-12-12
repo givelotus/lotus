@@ -28,6 +28,8 @@ import 'package:vase/wallet/storage/secure_storage.dart';
 import 'package:vase/wallet/wallet.dart';
 
 const String pendingGiftsStorageKey = 'vase_pending_gifts_v1';
+const String giftLinksUnavailableMessage =
+    'Payment links are unavailable for this wallet.';
 
 /// Thrown when a Gift / Claim outpoint has already been claimed or refunded.
 class GiftAlreadyClaimedException implements Exception {
@@ -551,7 +553,7 @@ Future<CreatedGiftResult> createAndFundGift({
   Random? random,
 }) async {
   if (!wallet.supportsGiftLinks) {
-    throw StateError('Payment links are unavailable for this wallet.');
+    throw StateError(giftLinksUnavailableMessage);
   }
   if (!pendingGiftsStore.loaded) await pendingGiftsStore.load();
   final chronik = wallet.chronik;
@@ -763,7 +765,7 @@ Future<GiftSweepResult> sweepGiftClaim({
   Uint8List? auxRand,
 }) async {
   if (!wallet.supportsGiftLinks) {
-    throw StateError('Payment links are unavailable for this wallet.');
+    throw StateError(giftLinksUnavailableMessage);
   }
   assertGiftClaimNetwork(network, v2NetworkName(wallet.network));
   final chronik = wallet.chronik;

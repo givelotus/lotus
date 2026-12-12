@@ -19,6 +19,7 @@ import 'package:vase/config/constants.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/gift/gift_claim_crypto.dart';
 import 'package:vase/features/gift/gift_claim_service.dart';
+import 'package:vase/features/gift/gift_claim_sheet.dart';
 import 'package:vase/features/payreq/payreq_client.dart';
 import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -29,6 +30,49 @@ import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 
 import 'support/fake_chronik.dart';
+
+Future<ChronikV2Client> _pinnedGiftChronik() async {
+  final profile = ChronikRegtestProfile(
+    wallet: LotusWalletProfile.explicit(
+      network: V2Network.regtest,
+      chainId: HEX.decode('11' * 32),
+      commitments: LotusCommitmentDomain.reset,
+    ),
+    genesis: '22' * 32,
+    indexProfile: '33' * 32,
+    blockOne: '44' * 32,
+  );
+  final transport = MockClient((request) async {
+    final bytes = switch (request.url.path) {
+      '/status' => LotusStatusResponse(
+        ready: true,
+        binding: LotusBinding(
+          chainId: profile.wallet.chainId,
+          genesis: HEX.decode(profile.genesis),
+          profileId: HEX.decode(profile.indexProfile),
+        ),
+      ).writeToBuffer(),
+      '/block/0' => Block(
+        blockInfo: BlockInfo(hash: HEX.decode(profile.genesis)),
+      ).writeToBuffer(),
+      '/block/1' => Block(
+        blockInfo: BlockInfo(height: 1, hash: HEX.decode(profile.blockOne)),
+      ).writeToBuffer(),
+      _ => throw StateError('Unexpected local request'),
+    };
+    return http.Response.bytes(bytes, 200);
+  });
+  addTearDown(transport.close);
+  final chronik = await ChronikV2Client.openPinnedRegtest(
+    'http://127.0.0.1:9999',
+    profile: profile,
+    nodeHashOrder: LotusNodeHashOrder.reverseDigest,
+    branchSubscriptions: ChronikBranchSubscriptionType.branch,
+    client: transport,
+  );
+  addTearDown(chronik.close);
+  return chronik;
+}
 
 class _InMemorySecureStorage extends FlutterSecureStorage {
   _InMemorySecureStorage();
@@ -527,6 +571,34 @@ void main() {
   });
 
   group('Unified SendPage widget test', () {
+    testWidgets('pinned wallet offers address sends without payment links', (
+      tester,
+    ) async {
+      final chronik = (await tester.runAsync(_pinnedGiftChronik))!;
+      final walletModel = WalletModel(
+        chronik,
+        network: V2Network.regtest,
+        initialize: false,
+      );
+      final sendModel = SendModel()..setAmount(BigInt.from(5000000));
+      addTearDown(walletModel.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: walletModel),
+            ChangeNotifierProvider.value(value: sendModel),
+          ],
+          child: const MaterialApp(home: SendPage()),
+        ),
+      );
+      expect(find.text('Generate Payment Link'), findsNothing);
+      sendModel.setAddress(
+        'rxpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
+      );
+      await tester.pump();
+      expect(find.byTooltip('Review payment'), findsOneWidget);
+    });
+
     testWidgets('shows Generate Payment Link when destination empty, switches to Send when filled', (
       tester,
     ) async {
@@ -552,5 +624,53 @@ void main() {
       expect(find.text('Generate Payment Link'), findsNothing);
       expect(find.byIcon(Icons.check), findsOneWidget);
     });
+  });
+
+  testWidgets('pinned startup refuses a short link before hosted preview', (
+    tester,
+  ) async {
+    final chronik = (await tester.runAsync(_pinnedGiftChronik))!;
+    final walletModel = WalletModel(
+      chronik,
+      network: V2Network.regtest,
+      initialize: false,
+    );
+    addTearDown(walletModel.dispose);
+    var requests = 0;
+    final hosted = MockClient((_) async {
+      requests++;
+      return http.Response('not found', 404);
+    });
+    addTearDown(hosted.close);
+    final claimClient = ClaimBlobClient(
+      httpClient: hosted,
+      endpoints: const UnifiedBackendEndpoints(
+        walletOrigin: 'https://gift.invalid',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: walletModel,
+        child: MaterialApp(
+          home: Scaffold(
+            body: GiftClaimSheet(
+              rawLink: buildShortGiftClaimUrl(
+                id: 'ShortId99',
+                urlSecretBytes: Uint8List(16),
+              ),
+              claimBlobClient: claimClient,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+    expect(
+      find.text('Payment links are unavailable for this wallet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Claim XPI'), findsNothing);
   });
 }
