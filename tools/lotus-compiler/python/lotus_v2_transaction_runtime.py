@@ -6,6 +6,7 @@ import json
 from typing import Any
 from lotus_v2_call_runtime import (
     TARGET,
+    check_transaction_wire_size,
     cs,
     encode_value,
     hx,
@@ -223,6 +224,8 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
     )
     core = [_input_bytes(item, values[i], False) for i, item in enumerate(inputs)]
     full = [_input_bytes(item, values[i], True) for i, item in enumerate(inputs)]
+    wire_parts = [header, *full, *outputs]
+    check_transaction_wire_size(wire_parts)
     outputs_root = indexed_root([tagged("output", sized(o)) for o in outputs])
     chain = hx(intent["chainId"], 32)
     txid = tagged(
@@ -253,7 +256,7 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]]) -> dict:
         ]
     )
     return {
-        "wire": header + b"".join(full) + b"".join(outputs),
+        "wire": b"".join(wire_parts),
         "core": core,
         "full": full,
         "outputs": outputs,

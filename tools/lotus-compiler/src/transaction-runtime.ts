@@ -1,6 +1,7 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, concat, cs, hex, tagged, uint, unhex } from "./compiler.js";
 import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
+import { checkTransactionWireSize } from "./limits.js";
 import {
   assertContractArtifact,
   encodeCallValue,
@@ -350,8 +351,10 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
   );
   const core = intent.inputs.map((x, i) => inputBytes(x, values[i]!, false));
   const full = intent.inputs.map((x, i) => inputBytes(x, values[i]!, true));
-  const outputs = intent.outputs.map(encodeAssetOutput),
-    outRoot = indexedRoot(outputs.map((x) => tagged("output", bytes(x))));
+  const outputs = intent.outputs.map(encodeAssetOutput);
+  const wireParts = [header, ...full, ...outputs];
+  checkTransactionWireSize(wireParts);
+  const outRoot = indexedRoot(outputs.map((x) => tagged("output", bytes(x))));
   const chain = unhex(intent.chainId, 32);
   const id = tagged(
     "txid",
@@ -380,7 +383,7 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
     ),
   );
   return {
-    wire: concat(header, ...full, ...outputs),
+    wire: concat(...wireParts),
     core,
     full,
     outputs,

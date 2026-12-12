@@ -1,6 +1,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
+import { checkTransactionWireSize } from './limits.js';
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
 export { instantiateContractArtifact } from './template.js';
@@ -142,13 +143,18 @@ function core(c: CallContext, m: ContractArtifact['methods'][number]): Uint8Arra
 function header(c: CallContext): Uint8Array { return concat(u32(7), uint(c.lock ?? 0n, 8), uint(1n, 2), uint(BigInt(c.outputs.length), 2)); }
 function full(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): Uint8Array { return concat(core(c, m), cs(values.length), ...values.map(bytes)); }
 function hashes(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): { txid: string; txhash: string; message: string; wire: Uint8Array } {
-  const h = header(c); const outputBytes = c.outputs.map(encodeOutput); const outRoot = indexedRoot(outputBytes.map(x => tagged('output', bytes(x))));
+  const h = header(c);
+  const inputFull = full(c, m, values);
+  const outputBytes = c.outputs.map(encodeOutput);
+  const wireParts = [h, inputFull, ...outputBytes];
+  checkTransactionWireSize(wireParts);
+  const outRoot = indexedRoot(outputBytes.map(x => tagged('output', bytes(x))));
   const id = tagged('txid', concat(unhex(c.chainId, 32), h, indexedRoot([tagged('inputcore', core(c, m))]), outRoot));
-  const th = tagged('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([tagged('inputfull', full(c, m, values))]), outRoot));
+  const th = tagged('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([tagged('inputfull', inputFull)]), outRoot));
   const coinRoot = indexedRoot([tagged('coinentry', bytes(encodeOutput(c.coin)))]);
   const selector = concat(Uint8Array.of(1), u32(0), u32(0), unhex(m.leaf, 32));
   const message = tagged('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
-  return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(h, full(c, m, values), ...outputBytes) };
+  return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(...wireParts) };
 }
 function encodedArgs(m: ContractArtifact['methods'][number], args: Record<string, CallValue>, signatures?: Record<string, Uint8Array>): Uint8Array[] {
   if (Object.keys(args).sort().join(',') !== m.args.map(x => x.name).sort().join(',')) throw new Error('argument names mismatch');

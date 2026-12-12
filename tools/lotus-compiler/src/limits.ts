@@ -2,3 +2,11 @@
 
 /** C16a: MAX_MONEY = 2^62 atoms bounds every amount, native or token. */
 export const MAX_MONEY = 1n << 62n;
+
+export const MAX_TRANSACTION_BYTES = 33_554_432;
+
+export function checkTransactionWireSize(parts: readonly Uint8Array[]): void {
+  if (parts.reduce((length, part) => length + part.length, 0) > MAX_TRANSACTION_BYTES) {
+    throw new RangeError('transaction exceeds the maximum wire size');
+  }
+}

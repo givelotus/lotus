@@ -85,6 +85,12 @@ def valid_type(kind: str) -> bool:
 
 
 MAX_MONEY = 1 << 62
+MAX_TRANSACTION_BYTES = 33_554_432
+
+
+def check_transaction_wire_size(parts: list[bytes]) -> None:
+    if sum(map(len, parts)) > MAX_TRANSACTION_BYTES:
+        raise ValueError('transaction exceeds the maximum wire size')
 
 
 def money_range(value: int, what: str) -> None:
@@ -206,6 +212,8 @@ def hashes(context: dict, method: dict, values: list[bytes]) -> dict:
     input_core = core(context, method)
     input_full = input_core + cs(len(values)) + b''.join(sized(x) for x in values)
     outputs = [encode_output(x) for x in context['outputs']]
+    wire_parts = [header, input_full, *outputs]
+    check_transaction_wire_size(wire_parts)
     out_root = indexed_root([tagged('output', sized(x)) for x in outputs])
     chain = hx(context['chainId'], 32)
     txid = tagged('txid', chain + header + indexed_root([tagged('inputcore', input_core)]) + out_root)
@@ -213,7 +221,7 @@ def hashes(context: dict, method: dict, values: list[bytes]) -> dict:
     coin_root = indexed_root([tagged('coinentry', sized(encode_output(context['coin'])))])
     selector = b'\x01' + ui(0, 4) + ui(0, 4) + hx(method['leaf'], 32)
     message = tagged('sighash', chain + b'\x00' + txid + coin_root + selector)
-    return {'wire': header + input_full + b''.join(outputs), 'txid': txid.hex(), 'txhash': txhash.hex(), 'message': message.hex()}
+    return {'wire': b''.join(wire_parts), 'txid': txid.hex(), 'txhash': txhash.hex(), 'message': message.hex()}
 
 
 @dataclass(frozen=True)

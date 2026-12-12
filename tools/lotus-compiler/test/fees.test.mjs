@@ -17,6 +17,7 @@ import {
   prepareTransactionCall,
 } from "../dist/transaction-runtime.js";
 import { DEFAULT_MAX_FEE_MULTIPLE, feeRequirement } from "../dist/fees.js";
+import { checkTransactionWireSize, MAX_TRANSACTION_BYTES } from "../dist/limits.js";
 import { pythonWith, referencePath, referencePython } from "./support.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,12 @@ const rates = (row) => ({
   dustLimitAtoms: BigInt(row.dust_limit_atoms),
 });
 const launchRates = rates(vectors.rate_vectors.find((row) => row.name === "mainnet-block-1"));
+
+test("the planner's wire parts cannot exceed the transaction size limit", () => {
+  const payload = new Uint8Array(MAX_TRANSACTION_BYTES);
+  assert.doesNotThrow(() => checkTransactionWireSize([payload]));
+  assert.throws(() => checkTransactionWireSize([payload, Uint8Array.of(0)]), /maximum wire size/);
+});
 
 test("shared relay fee vectors", () => {
   assert.ok(vectors.fee_rule_vectors.length > 0);
