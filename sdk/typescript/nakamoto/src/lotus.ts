@@ -100,21 +100,25 @@ export type {
   LotusPaymentCodeNetworkBinding,
 } from './lotus/payment-code.js'
 export {
+  LOTUS_INPUT_FLAGS,
   LOTUS_MAX_COINBASE_DATA,
   LOTUS_MAX_INPUTS,
   LOTUS_MAX_OUTPUTS,
   LOTUS_MAX_OUTPUT_BRANCHES,
   LOTUS_MAX_OUTPUT_PATHS,
+  LOTUS_MAX_TRANSACTION_BYTES,
   LOTUS_MAX_MONEY,
   LOTUS_NO_LOCK,
   LOTUS_SEQUENCE_FINAL,
   LotusFormatError,
   decodeLotusOutput,
   decodeLotusTransaction,
+  decodeLotusTransactionWithRanges,
   encodeLotusInput,
   encodeLotusOutput,
   encodeLotusTransaction,
   lotusMoneyRange,
+  lotusOutputFlags,
   lotusOutputLeaf,
   lotusTransactionIdentities,
   validateLotusOutput,
@@ -123,9 +127,12 @@ export type {
   LotusBranchWitness,
   LotusIdentities,
   LotusInput,
+  LotusInputWireRanges,
   LotusLock,
   LotusOutput,
   LotusTransaction,
+  LotusWireRange,
+  LotusWitnessWireRanges,
 } from './lotus/transaction.js'
 export {
   LotusScriptError,
@@ -188,5 +195,9 @@ export type {
   LotusPaymentUriResult,
   LotusPaymentUriScheme,
 } from './lotus/payment-uri.js'
-export { decodeLotusBlock } from './lotus/block.js'
-export type { LotusBlock, LotusBlockTransaction } from './lotus/block.js'
+export { decodeLotusBlock, decodeLotusBlockHeader } from './lotus/block.js'
+export type {
+  LotusBlock,
+  LotusBlockHeader,
+  LotusBlockTransaction,
+} from './lotus/block.js'

@@ -29,6 +29,7 @@ import {
   LOTUS_CHAINS,
   LOTUS_NO_LOCK,
   LOTUS_MAX_MONEY,
+  LOTUS_MAX_TRANSACTION_BYTES,
   lotusMoneyRange,
   type LotusCoin,
   type LotusLegacyCoin,
@@ -41,9 +42,11 @@ import {
   LotusUnsupportedError,
   decodeLotusAddress,
   decodeLotusBlock,
+  decodeLotusBlockHeader,
   encodeLotusInput,
   decodeLotusOutput,
   decodeLotusTransaction,
+  decodeLotusTransactionWithRanges,
   encodeLotusAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
@@ -170,7 +173,10 @@ describe('Lotus addresses', () => {
   }
   const vectors = JSON.parse(
     readFileSync(
-      join(__dirname, '../../../fixtures/vase-v2-regtest/lotus_v2_address.json'),
+      join(
+        __dirname,
+        '../../../fixtures/vase-v2-regtest/lotus_v2_address.json',
+      ),
       'utf8',
     ),
   ) as Vectors
@@ -1383,6 +1389,9 @@ test('decodes an expired claim within an exact block transaction frame', () => {
   expect(frame?.offset).toBe(139)
   expect(frame?.length).toBe(raw.length)
   expect(frame?.transaction.inputs).toEqual([input])
+  expect(
+    decodeLotusTransactionWithRanges(LOTUS_REGTEST, raw).inputRanges,
+  ).toEqual([{ witnesses: [] }])
 
   block[139 + 16 + 36] = 0
   expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow(
@@ -1421,4 +1430,59 @@ test('round-trips the shared payment vector inside a block frame', () => {
   expect(frame.offset).toBe(offset)
   expect(frame.length).toBe(raw.length)
   expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(raw)
+
+  const { transaction, inputRanges } = decodeLotusTransactionWithRanges(
+    LOTUS_REGTEST,
+    raw,
+  )
+  const input = transaction.inputs[0]
+  if (input?.kind !== 'spend') throw new Error('Expected a payment spend')
+  const witness = input.witnesses[0]!
+  const range = inputRanges[0]!.witnesses[0]!
+  const slice = ({ offset, length }: { offset: number; length: number }) =>
+    raw.slice(offset, offset + length)
+  expect(slice(range.script)).toEqual(witness.script)
+  expect(slice(range.siblings)[0]).toBe(witness.siblings.length)
+  expect(slice(range.arguments)[0]).toBe(witness.arguments.length)
+  expect(range.argumentItems.map(slice)).toEqual(witness.arguments)
+})
+
+test('reads the headers recorded by Explorer without rounding their integers', () => {
+  const path = join(
+    __dirname,
+    '../../../../explorer/stats/testdata/public-testnet-blocks-0-1.json',
+  )
+  const { records } = JSON.parse(readFileSync(path, 'utf8')) as {
+    records: Record<
+      string,
+      {
+        data: { header_wire?: string; header?: Record<string, string> }
+      }
+    >
+  }
+  let checked = 0
+  for (const { data } of Object.values(records)) {
+    if (!data.header_wire || !data.header) continue
+    const header = decodeLotusBlockHeader(bytes(data.header_wire))
+    expect({
+      bits: String(header.bits),
+      height: String(header.height),
+      nonce: String(header.nonce),
+      prev_id: hex(header.prevId),
+      size: String(header.size),
+      state_root: hex(header.stateRoot),
+      time: String(header.time),
+      tx_root: hex(header.txRoot),
+      version: String(header.version),
+    }).toEqual(data.header)
+    checked += 1
+  }
+  expect(checked).toBeGreaterThan(0)
+})
+
+test('rejects a transaction beyond the consensus wire limit before parsing', () => {
+  const oversized = new Uint8Array(LOTUS_MAX_TRANSACTION_BYTES + 1)
+  expect(() => decodeLotusTransaction(LOTUS_REGTEST, oversized)).toThrow(
+    /transaction size/,
+  )
 })
