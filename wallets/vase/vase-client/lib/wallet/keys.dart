@@ -74,14 +74,12 @@ List<KeyInfo> constructChildKeys({
 
 // Seed stretching (PBKDF2) is slow, so keys are derived in a worker isolate.
 Keys _constructKeys(
-  (String, String?, V2Network, LotusCommitmentDomain, bool) credentials,
+  (String, String?, V2Network, LotusCommitmentDomain) credentials,
 ) {
-  final (seed, password, network, commitments, paymentCodes) = credentials;
+  final (seed, password, network, commitments) = credentials;
   final seedBytes = walletSeedBytes(seed, password ?? '');
   final seedHex = HEX.encode(seedBytes);
-  final paymentCodeKeys = paymentCodes
-      ? deriveLotusPaymentCodeKeys(seedBytes)
-      : null;
+  final paymentCodeKeys = deriveLotusPaymentCodeKeys(seedBytes);
   seedBytes.fillRange(0, seedBytes.length, 0);
   final rootKey = HDPrivateKey.fromSeed(seedHex, NetworkType.MAIN);
   return Keys(
@@ -150,7 +148,7 @@ class Keys {
     if (seed == null) throw StateError('Key derivation failed');
     return compute(
       _constructKeys,
-      (seed, password, network, LotusCommitmentDomain.commissioned, true),
+      (seed, password, network, LotusCommitmentDomain.commissioned),
     );
   }
 
@@ -160,6 +158,6 @@ class Keys {
     LotusWalletProfile profile,
   ) => compute(
     _constructKeys,
-    (seed, password, profile.network, profile.commitments, false),
+    (seed, password, profile.network, profile.commitments),
   );
 }

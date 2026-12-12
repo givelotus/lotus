@@ -8,7 +8,10 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../chronik_v2.dart' show ChronikRegtestProfile, ChronikV2Client;
 import '../chronik/lotus_index.pb.dart' as li;
+import '../v2/address.dart' show keyHashProgram, nativeKeyHash;
+import '../v2/hash.dart' show LotusCommitmentDomain, branchLeaf;
 import '../v2/public_testnet.dart'
     show publicTestnetChainId, publicTestnetGenesis;
 import '../v2/regtest.g.dart' show regtestGenesisChronik, regtestSigningDomain;
@@ -48,6 +51,7 @@ class LotusPaymentCodeNetwork {
   final String genesisHash;
   final String hrp;
   final String checksumConstantHex;
+  final LotusCommitmentDomain commitments;
   BigInt get checksumConstant => BigInt.parse(checksumConstantHex, radix: 16);
   const LotusPaymentCodeNetwork({
     required this.protocolId,
@@ -55,7 +59,21 @@ class LotusPaymentCodeNetwork {
     required this.genesisHash,
     required this.hrp,
     required this.checksumConstantHex,
+    this.commitments = LotusCommitmentDomain.commissioned,
   });
+
+  factory LotusPaymentCodeNetwork.forRegtestProfile(
+    ChronikRegtestProfile profile,
+  ) => LotusPaymentCodeNetwork(
+    protocolId: 'lotus-regtest',
+    chainId: _hex(profile.wallet.chainId),
+    genesisHash: profile.genesis,
+    hrp: profile.wallet.network.hrp,
+    checksumConstantHex: profile.wallet.network.checksumConstant
+        .toRadixString(16)
+        .padLeft(10, '0'),
+    commitments: profile.wallet.commitments,
+  );
   static const regtest = LotusPaymentCodeNetwork(
     protocolId: 'lotus-v2-regtest',
     chainId: regtestSigningDomain,
@@ -75,9 +93,18 @@ class LotusPaymentCodeNetwork {
 class LotusPaymentCodeBinding {
   final String chainId;
   final String genesis;
-  const LotusPaymentCodeBinding({required this.chainId, required this.genesis});
+  final LotusCommitmentDomain commitments;
+  const LotusPaymentCodeBinding({
+    required this.chainId,
+    required this.genesis,
+    this.commitments = LotusCommitmentDomain.commissioned,
+  });
   factory LotusPaymentCodeBinding.forNetwork(LotusPaymentCodeNetwork n) =>
-      LotusPaymentCodeBinding(chainId: n.chainId, genesis: n.genesisHash);
+      LotusPaymentCodeBinding(
+        chainId: n.chainId,
+        genesis: n.genesisHash,
+        commitments: n.commitments,
+      );
 }
 
 /// Two public x-only secp256k1 keys. This value cannot be used as an output.
@@ -322,7 +349,7 @@ LotusPaymentCodeTarget createLotusPaymentCodePayment(
     ephemeralPublicKey: ephemeral,
     recognitionTag: tag,
     destinationKey: destination,
-    destinationRoot: _branchLeaf(destination),
+    destinationRoot: _branchLeaf(destination, binding.commitments),
     destinationAddress: _encodeKeyhashAddress(chain, destination),
   );
 }
@@ -360,7 +387,7 @@ LotusPaymentCodeTarget? recoverLotusPaymentCodeNotification(
       ephemeralPublicKey: ephemeralXOnly,
       recognitionTag: expected,
       destinationKey: publicX,
-      destinationRoot: _branchLeaf(publicX),
+      destinationRoot: _branchLeaf(publicX, binding.commitments),
       destinationAddress: _encodeKeyhashAddress(chain, publicX),
       destinationSecret: destination,
     );
@@ -387,6 +414,9 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   List<String> knownNotificationOutpoints = const [],
 }) async {
   _validateBinding(chain, binding);
+  if (chain.commitments != LotusCommitmentDomain.commissioned) {
+    throw ArgumentError('Reset payment codes require a pinned Chronik client');
+  }
   _validatePaymentCodeKeys(keys);
   final ownsClient = client == null;
   final httpClient = client ?? http.Client();
@@ -415,28 +445,81 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
     } catch (_) {
       throw FormatException('Chronik status must be a valid protobuf message');
     }
-    if (!status.ready ||
-        !status.hasBinding() ||
-        !status.hasCapabilities() ||
-        !status.capabilities.branches ||
-        !status.capabilities.outputs ||
-        _hex(Uint8List.fromList(status.binding.chainId)) != binding.chainId ||
-        _hex(Uint8List.fromList(status.binding.genesis)) != binding.genesis) {
-      throw FormatException(
-        'Chronik belongs to a different Lotus chain or lacks indexed branch history',
-      );
-    }
-
-    final outputsUri = base.resolve('branches/outputs');
-    final markerBytes = lotusPaymentCodeNotificationMarker(binding);
-    final notificationHistory = await _fetchPaymentCodeHistory(
-      httpClient,
-      outputsUri,
-      [markerBytes],
-      includeBurn: true,
-      timeout: timeout,
+    return await _recoverPaymentCodeHistory(
+      chain,
+      binding,
+      keys,
+      status,
+      (query, token) => _readPaymentCodeHistoryPage(
+        httpClient,
+        base.resolve('branches/outputs'),
+        query,
+        token,
+        timeout,
+      ),
+      knownNotificationOutpoints,
     );
-    final targets = <LotusPaymentCodeTarget>[];
+  } finally {
+    if (ownsClient) httpClient.close();
+  }
+}
+
+/// Recovers payment-code branches through an explicitly pinned regtest client.
+Future<LotusPaymentCodeRecovery> fetchPinnedLotusPaymentCodeRecovery(
+  ChronikV2Client chronik,
+  LotusPaymentCodeKeys keys, {
+  List<String> knownNotificationOutpoints = const [],
+}) async {
+  final profile = chronik.regtestProfile;
+  if (profile == null) {
+    throw ArgumentError('Expected a pinned Chronik regtest profile');
+  }
+  final chain = LotusPaymentCodeNetwork.forRegtestProfile(profile);
+  final binding = LotusPaymentCodeBinding.forNetwork(chain);
+  _validateBinding(chain, binding);
+  _validatePaymentCodeKeys(keys);
+  return _recoverPaymentCodeHistory(
+    chain,
+    binding,
+    keys,
+    await chronik.status(),
+    (query, token) => chronik.pinnedBranchOutputs(query, snapshotToken: token),
+    knownNotificationOutpoints,
+  );
+}
+
+typedef _ReadPaymentCodePage =
+    Future<li.BranchQueryResponse> Function(
+      li.BranchQueryRequest query,
+      String? snapshotToken,
+    );
+
+Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
+  LotusPaymentCodeNetwork chain,
+  LotusPaymentCodeBinding binding,
+  LotusPaymentCodeKeys keys,
+  li.LotusStatusResponse status,
+  _ReadPaymentCodePage readPage,
+  List<String> knownNotificationOutpoints,
+) async {
+  if (!status.ready ||
+      !status.hasBinding() ||
+      !status.hasCapabilities() ||
+      !status.capabilities.branches ||
+      !status.capabilities.outputs ||
+      _hex(Uint8List.fromList(status.binding.chainId)) != binding.chainId ||
+      _hex(Uint8List.fromList(status.binding.genesis)) != binding.genesis) {
+    throw FormatException(
+      'Chronik belongs to a different Lotus chain or lacks indexed branch history',
+    );
+  }
+
+  final markerBytes = lotusPaymentCodeNotificationMarker(binding);
+  final notificationHistory = await _fetchPaymentCodeHistory(readPage, [
+    markerBytes,
+  ], includeBurn: true);
+  final targets = <LotusPaymentCodeTarget>[];
+  try {
     final notifications = <Map<String, Object?>>[];
     final seenEphemeral = <String>{};
     final known = knownNotificationOutpoints
@@ -511,12 +594,10 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       final end = (start + 32).clamp(0, rootsToFetch.length);
       final roots = rootsToFetch.sublist(start, end);
       final history = await _fetchPaymentCodeHistory(
-        httpClient,
-        outputsUri,
+        readPage,
         [for (final root in roots) _fromHex(root)],
         snapshotToken: notificationHistory.snapshotToken,
         includeBurn: false,
-        timeout: timeout,
       );
       final rootSet = roots.toSet();
       for (final item in history.items) {
@@ -537,8 +618,11 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
       snapshotToken: notificationHistory.snapshotToken,
       activeNotificationOutpoints: active.toList()..sort(),
     );
-  } finally {
-    if (ownsClient) httpClient.close();
+  } catch (_) {
+    for (final target in targets) {
+      target.destroy();
+    }
+    rethrow;
   }
 }
 
@@ -549,12 +633,10 @@ class _PaymentCodeHistoryPage {
 }
 
 Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
-  http.Client client,
-  Uri uri,
+  _ReadPaymentCodePage readPage,
   List<Uint8List> branches, {
   String? snapshotToken,
   required bool includeBurn,
-  required Duration timeout,
 }) async {
   if (branches.isEmpty) throw ArgumentError('At least one branch is required');
   String? cursor;
@@ -562,41 +644,15 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   String? pinnedToken = snapshotToken;
   final items = <li.BranchMatch>[];
   do {
-    final requestUri = pinnedToken == null
-        ? uri
-        : uri.replace(
-            queryParameters: {
-              ...uri.queryParameters,
-              'snapshot_token': pinnedToken,
-            },
-          );
-    final reqBody = li.BranchQueryRequest(
-      anyBranch: branches,
-      pageSize: 100,
-      includeBurn: includeBurn,
-      cursor: cursor ?? '',
-    ).writeToBuffer();
-    final response = await client
-        .post(
-          requestUri,
-          headers: const {
-            'accept': 'application/x-protobuf',
-            'content-type': 'application/x-protobuf',
-          },
-          body: reqBody,
-        )
-        .timeout(timeout);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError(
-        'Chronik payment-code scan failed: HTTP ${response.statusCode}',
-      );
-    }
-    final li.BranchQueryResponse page;
-    try {
-      page = li.BranchQueryResponse.fromBuffer(response.bodyBytes);
-    } catch (_) {
-      throw FormatException('Chronik returned an invalid branch-history page');
-    }
+    final page = await readPage(
+      li.BranchQueryRequest(
+        anyBranch: branches,
+        pageSize: 100,
+        includeBurn: includeBurn,
+        cursor: cursor ?? '',
+      ),
+      pinnedToken,
+    );
     final responseToken = page.snapshotToken;
     if (responseToken.isEmpty ||
         (pinnedToken != null && responseToken != pinnedToken)) {
@@ -619,6 +675,45 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   return _PaymentCodeHistoryPage(items, pinnedToken);
 }
 
+Future<li.BranchQueryResponse> _readPaymentCodeHistoryPage(
+  http.Client client,
+  Uri uri,
+  li.BranchQueryRequest request,
+  String? pinnedToken,
+  Duration timeout,
+) async {
+  final requestUri = pinnedToken == null
+      ? uri
+      : uri.replace(
+          queryParameters: {
+            ...uri.queryParameters,
+            'snapshot_token': pinnedToken,
+          },
+        );
+  final response = await client
+      .post(
+        requestUri,
+        headers: const {
+          'accept': 'application/x-protobuf',
+          'content-type': 'application/x-protobuf',
+        },
+        body: request.writeToBuffer(),
+      )
+      .timeout(timeout);
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw StateError(
+      'Chronik payment-code scan failed: HTTP ${response.statusCode}',
+    );
+  }
+  final li.BranchQueryResponse page;
+  try {
+    page = li.BranchQueryResponse.fromBuffer(response.bodyBytes);
+  } catch (_) {
+    throw FormatException('Chronik returned an invalid branch-history page');
+  }
+  return page;
+}
+
 Map<String, Object?> _branchMatchToMap(li.BranchMatch item) {
   final r = item.record;
   final txidHex = _hex(Uint8List.fromList(r.txid));
@@ -633,9 +728,7 @@ Map<String, Object?> _branchMatchToMap(li.BranchMatch item) {
       'token_id': _hex(Uint8List.fromList(r.tokenId)),
       'is_burn': r.isBurn,
       'has_state': r.hasState,
-      'branches': [
-        for (final b in r.branches) _hex(Uint8List.fromList(b)),
-      ],
+      'branches': [for (final b in r.branches) _hex(Uint8List.fromList(b))],
     },
   };
 }
@@ -666,24 +759,8 @@ Uint8List _tweak(LotusPaymentCodeBinding binding, Uint8List shared) {
   throw StateError('Unable to derive a nonzero payment-code tweak');
 }
 
-Uint8List _branchLeaf(Uint8List xOnly) {
-  final keyhash = blake3Hash(xOnly);
-  final program = Uint8List.fromList([
-    0x7a,
-    0xba,
-    0x20,
-    ...keyhash,
-    0x92,
-    0xbb,
-  ]);
-  return blake3Hash(
-    _concat([
-      _ascii('Lotus/v2/branch\x00'),
-      Uint8List.fromList([0, program.length]),
-      program,
-    ]),
-  );
-}
+Uint8List _branchLeaf(Uint8List xOnly, LotusCommitmentDomain commitments) =>
+    branchLeaf(keyHashProgram(nativeKeyHash(xOnly)), commitments: commitments);
 
 String _encodeKeyhashAddress(LotusPaymentCodeNetwork chain, Uint8List xOnly) {
   final hash = blake3Hash(xOnly);
@@ -721,7 +798,8 @@ void _validateBinding(
   LotusPaymentCodeNetwork network,
   LotusPaymentCodeBinding binding,
 ) {
-  if (network.chainId != binding.chainId ||
+  if (network.commitments != binding.commitments ||
+      network.chainId != binding.chainId ||
       network.genesisHash != binding.genesis) {
     throw FormatException(
       'Payment-code binding does not match the chain descriptor',

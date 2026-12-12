@@ -350,9 +350,18 @@ V2BuiltTransaction buildV2PaymentForProfile({
   required int tipHeight,
   required Uint8List Function() auxRand,
   required V2FeePolicy policy,
+  List<V2Output> paymentCodeNotifications = const [],
 }) {
   if (recipients.any((r) => r.address.type != V2AddressType.keyHash)) {
     throw const V2PaymentException('Payment requires a keyhash address.');
+  }
+  if (paymentCodeNotifications.any(
+    (output) =>
+        output.flags != V2OutputFlags.isBurn ||
+        output.value != BigInt.zero ||
+        output.branches.length != 3,
+  )) {
+    throw const V2PaymentException('Invalid payment code notification.');
   }
   return _buildV2Payment(
     profile: profile,
@@ -361,7 +370,7 @@ V2BuiltTransaction buildV2PaymentForProfile({
     changeBranchRoot: changeKey.branchRootFor(profile.commitments),
     tipHeight: tipHeight,
     auxRand: auxRand,
-    extraOutputs: const [],
+    extraOutputs: paymentCodeNotifications,
     policy: policy,
   );
 }

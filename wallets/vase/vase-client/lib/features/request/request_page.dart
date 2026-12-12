@@ -30,7 +30,6 @@ class RequestPage extends HookWidget {
     final walletModel = context.watch<WalletModel>();
     final receive = walletModel.wallet?.keys.receiveKey;
     final paymentCodeAddress = useMemoized(() {
-      if (!walletModel.supportsPaymentCodes) return null;
       final fromWallet = walletModel.paymentCodeAddress;
       if (fromWallet != null && fromWallet.isNotEmpty) return fromWallet;
       final material = walletModel.seed;
@@ -49,7 +48,6 @@ class RequestPage extends HookWidget {
         seed.fillRange(0, seed.length, 0);
       }
     }, [
-      walletModel.supportsPaymentCodes,
       walletModel.paymentCodeAddress,
       walletModel.seed,
       walletModel.password,

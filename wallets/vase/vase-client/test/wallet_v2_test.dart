@@ -325,222 +325,283 @@ void main() {
     expect(wallet.balanceSatoshis(), xpi * BigInt.two);
   });
 
-  test(
-    'a pinned local wallet recovers and spends reset-domain coins',
-    () async {
-      const seed =
-          'abandon abandon abandon abandon abandon abandon abandon '
-          'abandon abandon abandon abandon about';
-      const domain = LotusCommitmentDomain.reset;
-      final pins = ChronikRegtestProfile(
-        wallet: LotusWalletProfile.explicit(
-          network: V2Network.regtest,
-          chainId: HEX.decode('11' * 32),
-          commitments: domain,
-        ),
-        genesis: '22' * 32,
-        indexProfile: '33' * 32,
-        blockOne: '44' * 32,
-      );
-      final restored = await Keys.constructForProfile(
-        seed,
-        null,
-        pins.wallet,
-      );
-      final receive = restored.receiveKey;
-      final oldRoot = HEX.encode(receive.key.branchRoot);
-      final receiveRoot = HEX.encode(receive.branchRoot);
-      expect(receiveRoot, isNot(oldRoot));
-      final funding = V2Output.payment(xpi * BigInt.two, receive.branchRoot);
-      final paths = <String>[];
-      final broadcasts = <List<int>>[];
-      var blockOne = pins.blockOne;
-      V2BuiltTransaction? confirmed;
-      final transport = MockClient((request) async {
-        final path = request.url.path;
-        paths.add(path);
-        final tipHeight = confirmed == null ? 200 : 201;
-        final tip = _txid(confirmed == null ? 99 : 100);
-        if (path.startsWith('/tx/')) {
-          final payment = confirmed!;
-          expect(path, '/tx/${HEX.encode(payment.txid.reversed.toList())}');
-          return http.Response.bytes(
-            FakeChronik.pbTx(payment.txid, payment.tx.outputs, [
-              V2Outpoint(_txid(1), 0),
-            ], height: tipHeight).writeToBuffer(),
-            200,
-          );
-        }
-        final data = switch (path) {
-          '/status' => LotusStatusResponse(
-            ready: true,
-            binding: LotusBinding(
-              chainId: pins.wallet.chainId,
-              genesis: HEX.decode(pins.genesis),
-              profileId: HEX.decode(pins.indexProfile),
-            ),
-            authoritativeAnchor: LotusAnchor(
-              blockId: tip,
-              height: Int64(tipHeight),
-            ),
-            feeRate: LotusFeeRate(
-              height: Int64(tipHeight),
-              atomsPerKcu: Int64(14800),
-              floorAtomsPerKcu: Int64(3700),
-            ),
-            dustLimitAtoms: Int64(10000),
-          ).writeToBuffer(),
-          '/block/0' => Block(
-            blockInfo: BlockInfo(height: 0, hash: HEX.decode(pins.genesis)),
-          ).writeToBuffer(),
-          '/block/1' => Block(
-            blockInfo: BlockInfo(height: 1, hash: HEX.decode(blockOne)),
-          ).writeToBuffer(),
-          '/branches/utxos' => () {
-            final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
-            final roots = query.anyBranch.map(HEX.encode).toSet();
-            expect(roots, restored.branchRoots.map(HEX.encode).toSet());
-            expect(roots, isNot(contains(oldRoot)));
-            final payment = confirmed;
-            final output = payment?.change ?? funding;
-            return BranchQueryResponse(
-              snapshot: LotusSnapshot(
-                chainId: pins.wallet.chainId,
-                genesis: HEX.decode(pins.genesis),
-                profileId: HEX.decode(pins.indexProfile),
-                tip: tip,
-                height: Int64(tipHeight),
-              ),
-              items: [
-                BranchMatch(
-                  record: LotusOutputRecord(
-                    txid: payment?.txid ?? _txid(1),
-                    outIdx: payment == null ? 0 : payment.tx.outputs.length - 1,
-                    value: Int64.parseInt(output.value.toString()),
-                    branches: output.branches,
-                    paths: [
-                      LotusBranchPath(indices: [0]),
-                    ],
-                    creation: LotusTxLocation(
-                      blockId: _txid(2),
-                      height: Int64(payment == null ? 42 : tipHeight),
-                      txIndex: 1,
-                    ),
-                  ),
-                ),
-              ],
-              exhausted: true,
-            ).writeToBuffer();
-          }(),
-          '/broadcast-tx' => () {
-            final wire = BroadcastTxRequest.fromBuffer(request.bodyBytes).rawTx;
-            broadcasts.add(wire);
-            final tx = V2Transaction.decode(Uint8List.fromList(wire));
-            return BroadcastTxResponse(
-              txid: tx
-                  .identities(pins.wallet.chainId, commitments: domain)
-                  .txid,
-            ).writeToBuffer();
-          }(),
-          _ => throw StateError('Unexpected request: $path'),
-        };
-        return http.Response.bytes(data, 200);
-      });
-      addTearDown(transport.close);
-      final client = await ChronikV2Client.openPinnedRegtest(
-        'http://127.0.0.1',
-        profile: pins,
-        nodeHashOrder: LotusNodeHashOrder.reverseDigest,
-        branchSubscriptions: ChronikBranchSubscriptionType.branch,
-        client: transport,
-      );
-      final storage = _MemoryPaymentStorage();
-      final balanceReady = Completer<void>();
-      final local = Wallet(
-        restored,
-        chronik: client,
-        paymentStorage: storage,
-        socketFactory: (_) async => fail('Pinned wallet opened a WebSocket'),
-        balanceUpdateHandler: (balance) {
-          if (balance.balance == funding.value && !balanceReady.isCompleted) {
-            balanceReady.complete();
-          }
-        },
-      );
-      addTearDown(local.close);
-
-      expect(local.supportsPaymentCodes, isFalse);
-      expect(local.supportsGiftLinks, isFalse);
-      expect(restored.paymentCodeKeys, isNull);
-      final unsupportedCode = deriveLotusPaymentCodeKeys(_txid(11));
-      addTearDown(unsupportedCode.destroy);
-      paths.clear();
-      await expectLater(
-        () => local.sendPaymentCodeTransaction(
-          unsupportedCode.code,
-          xpi,
-        ),
-        throwsA(isA<V2PaymentException>()),
-      );
-      await expectLater(
-        local.sendTransaction(
-          V2Address.root(local.network, receive.branchRoot),
-          xpi,
-        ),
-        throwsA(isA<V2PaymentException>()),
-      );
-      final gifts = PendingGiftsStore(storage: storage);
-      addTearDown(gifts.dispose);
-      await expectLater(
-        createAndFundGift(
-          wallet: local,
-          giftAtoms: xpi,
-          pendingGiftsStore: gifts,
-        ),
-        throwsStateError,
-      );
-      expect(paths, isEmpty);
-
-      blockOne = '55' * 32;
-      await expectLater(local.updateUtxosChronik(), throwsStateError);
-      expect(paths, ['/status', '/block/0', '/block/1']);
-      blockOne = pins.blockOne;
-      paths.clear();
-      local.initialize();
-      await balanceReady.future.timeout(const Duration(seconds: 5));
-      expect(local.balanceSatoshis(), funding.value);
-      expect(paths, ['/status', '/block/0', '/block/1', '/branches/utxos']);
-
-      final recipient = fixtureKey(7).address(local.network);
-      final built = await local.sendTransaction(recipient, xpi);
-      expect(broadcasts.single, built.wire);
-      expect(
-        built.tx.outputs.first.branches.single,
-        recipient.branchRootFor(domain),
-      );
-      expect(built.change!.branches.single, restored.changeKey(0).branchRoot);
-      expect(local.balanceSatoshis(), built.change!.value);
-      final message = v2SignatureMessage(
-        tx: built.tx,
-        chainId: pins.wallet.chainId,
-        coins: [funding],
-        inputIndex: 0,
-        witnessIndex: 0,
+  test('pinned regtest wallets send and recover a payment to a code', () async {
+    const seed =
+        'abandon abandon abandon abandon abandon abandon abandon '
+        'abandon abandon abandon abandon about';
+    const domain = LotusCommitmentDomain.reset;
+    final pins = ChronikRegtestProfile(
+      wallet: LotusWalletProfile.explicit(
+        network: V2Network.regtest,
+        chainId: HEX.decode('11' * 32),
         commitments: domain,
+      ),
+      genesis: '22' * 32,
+      indexProfile: '33' * 32,
+      blockOne: '44' * 32,
+    );
+    final senderKeys = await Keys.constructForProfile(seed, null, pins.wallet);
+    final receiverKeys = await Keys.constructForProfile(
+      seed,
+      'receiver',
+      pins.wallet,
+    );
+    final fundingRoot = senderKeys.receiveKey.branchRoot;
+    final oldFundingRoot = HEX.encode(senderKeys.receiveKey.key.branchRoot);
+    expect(HEX.encode(fundingRoot), isNot(oldFundingRoot));
+    final funding = V2Output.payment(xpi * BigInt.two, fundingRoot);
+    final descriptor = LotusPaymentCodeNetwork.forRegtestProfile(pins);
+    final marker = lotusPaymentCodeNotificationMarker(
+      LotusPaymentCodeBinding.forNetwork(descriptor),
+    );
+    expect(
+      marker,
+      isNot(
+        lotusPaymentCodeNotificationMarker(
+          LotusPaymentCodeBinding.forNetwork(LotusPaymentCodeNetwork.regtest),
+        ),
+      ),
+    );
+
+    final paths = <String>[];
+    final broadcasts = <List<int>>[];
+    final destinationQueries = <List<int>>[];
+    var blockOne = pins.blockOne;
+    V2BuiltTransaction? confirmed;
+
+    BranchMatch record(
+      List<int> txid,
+      int outIndex,
+      V2Output output,
+      int height,
+    ) => BranchMatch(
+      record: LotusOutputRecord(
+        txid: txid,
+        outIdx: outIndex,
+        flags: output.flags,
+        isBurn: output.isBurn,
+        value: Int64.parseInt(output.value.toString()),
+        branches: output.branches,
+        paths: [
+          for (final path in output.paths) LotusBranchPath(indices: path),
+        ],
+        creation: LotusTxLocation(
+          blockId: _txid(2),
+          height: Int64(height),
+          txIndex: 1,
+        ),
+      ),
+    );
+
+    final transport = MockClient((request) async {
+      final path = request.url.path;
+      paths.add(path);
+      expect(request.followRedirects, isFalse);
+      final payment = confirmed;
+      final tipHeight = payment == null ? 200 : 201;
+      final tip = _txid(payment == null ? 99 : 100);
+      LotusSnapshot snapshot() => LotusSnapshot(
+        chainId: pins.wallet.chainId,
+        genesis: HEX.decode(pins.genesis),
+        profileId: HEX.decode(pins.indexProfile),
+        tip: tip,
+        height: Int64(tipHeight),
       );
-      final signature = built.tx.inputs.single.witnesses.single.arguments.first;
-      expect(
-        verifyV2Signature(signature, message, receive.key.xOnlyPublicKey),
-        isTrue,
-      );
-      confirmed = built;
-      await local.updateUtxosChronik();
-      local.refreshBalanceLocal();
-      expect(local.balanceSatoshis(), built.change!.value);
-      expect(local.spendableCoins.single.txid, built.txid);
-      expect(local.spendableCoins.single.height, 201);
-    },
-  );
+      if (path.startsWith('/tx/')) {
+        final confirmedPayment = payment!;
+        expect(
+          path,
+          '/tx/${HEX.encode(confirmedPayment.txid.reversed.toList())}',
+        );
+        return http.Response.bytes(
+          FakeChronik.pbTx(confirmedPayment.txid, confirmedPayment.tx.outputs, [
+            V2Outpoint(_txid(1), 0),
+          ], height: tipHeight).writeToBuffer(),
+          200,
+        );
+      }
+      final data = switch (path) {
+        '/status' => LotusStatusResponse(
+          ready: true,
+          binding: LotusBinding(
+            chainId: pins.wallet.chainId,
+            genesis: HEX.decode(pins.genesis),
+            profileId: HEX.decode(pins.indexProfile),
+          ),
+          capabilities: LotusCapabilities(branches: true, outputs: true),
+          authoritativeAnchor: LotusAnchor(
+            blockId: tip,
+            height: Int64(tipHeight),
+          ),
+          feeRate: LotusFeeRate(
+            height: Int64(tipHeight),
+            atomsPerKcu: Int64(14800),
+            floorAtomsPerKcu: Int64(3700),
+          ),
+          dustLimitAtoms: Int64(10000),
+        ).writeToBuffer(),
+        '/block/0' => Block(
+          blockInfo: BlockInfo(height: 0, hash: HEX.decode(pins.genesis)),
+        ).writeToBuffer(),
+        '/block/1' => Block(
+          blockInfo: BlockInfo(height: 1, hash: HEX.decode(blockOne)),
+        ).writeToBuffer(),
+        '/branches/outputs' => () {
+          final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+          final items = <BranchMatch>[];
+          if (query.includeBurn) {
+            expect(query.anyBranch.single, marker);
+            if (payment != null) {
+              items.add(
+                record(payment.txid, 1, payment.tx.outputs[1], tipHeight),
+              );
+            }
+          } else {
+            final destination = payment!.tx.outputs.first;
+            expect(request.url.queryParameters['snapshot_token'], 'aabb');
+            expect(query.anyBranch.single, destination.branches.single);
+            destinationQueries.add(query.anyBranch.single);
+            items.add(record(payment.txid, 0, destination, tipHeight));
+          }
+          return BranchQueryResponse(
+            snapshot: snapshot(),
+            snapshotToken: 'aabb',
+            items: items,
+            exhausted: true,
+          ).writeToBuffer();
+        }(),
+        '/branches/utxos' => () {
+          final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+          final roots = query.anyBranch.map(HEX.encode).toSet();
+          expect(roots, isNot(contains(oldFundingRoot)));
+          expect(request.url.queryParameters['snapshot_token'], 'aabb');
+          return BranchQueryResponse(
+            snapshot: snapshot(),
+            snapshotToken: 'aabb',
+            items: [
+              if (payment == null && roots.contains(HEX.encode(fundingRoot)))
+                record(_txid(1), 0, funding, 42),
+              if (payment != null)
+                for (var i = 0; i < payment.tx.outputs.length; i++)
+                  if (!payment.tx.outputs[i].isBurn &&
+                      roots.contains(
+                        HEX.encode(payment.tx.outputs[i].branches.single),
+                      ))
+                    record(payment.txid, i, payment.tx.outputs[i], tipHeight),
+            ],
+            exhausted: true,
+          ).writeToBuffer();
+        }(),
+        '/broadcast-tx' => () {
+          final wire = BroadcastTxRequest.fromBuffer(request.bodyBytes).rawTx;
+          broadcasts.add(wire);
+          final tx = V2Transaction.decode(Uint8List.fromList(wire));
+          return BroadcastTxResponse(
+            txid: tx.identities(pins.wallet.chainId, commitments: domain).txid,
+          ).writeToBuffer();
+        }(),
+        _ => throw StateError('Unexpected request: $path'),
+      };
+      return http.Response.bytes(data, 200);
+    });
+    addTearDown(transport.close);
+    final client = await ChronikV2Client.openPinnedRegtest(
+      'http://127.0.0.1',
+      profile: pins,
+      nodeHashOrder: LotusNodeHashOrder.reverseDigest,
+      branchSubscriptions: ChronikBranchSubscriptionType.branch,
+      client: transport,
+    );
+    final storage = _MemoryPaymentStorage();
+    final balanceReady = Completer<void>();
+    final sender = Wallet(
+      senderKeys,
+      chronik: client,
+      paymentStorage: storage,
+      socketFactory: (_) async => fail('Pinned wallet opened a WebSocket'),
+      balanceUpdateHandler: (balance) {
+        if (balance.balance == funding.value && !balanceReady.isCompleted) {
+          balanceReady.complete();
+        }
+      },
+    );
+    addTearDown(sender.close);
+
+    expect(sender.supportsGiftLinks, isFalse);
+    paths.clear();
+    await expectLater(
+      sender.sendTransaction(V2Address.root(sender.network, fundingRoot), xpi),
+      throwsA(isA<V2PaymentException>()),
+    );
+    final gifts = PendingGiftsStore(storage: storage);
+    addTearDown(gifts.dispose);
+    await expectLater(
+      createAndFundGift(
+        wallet: sender,
+        giftAtoms: xpi,
+        pendingGiftsStore: gifts,
+      ),
+      throwsStateError,
+    );
+    expect(paths, isEmpty);
+
+    blockOne = '55' * 32;
+    await expectLater(sender.updateUtxosChronik(), throwsStateError);
+    expect(paths, ['/status', '/status', '/block/0', '/block/1']);
+    blockOne = pins.blockOne;
+    paths.clear();
+    sender.initialize();
+    await balanceReady.future.timeout(const Duration(seconds: 5));
+    expect(sender.balanceSatoshis(), funding.value);
+    expect(paths.where((path) => path.startsWith('/branches/')), [
+      '/branches/outputs',
+      '/branches/utxos',
+    ]);
+
+    final built = await sender.sendPaymentCodeTransaction(
+      receiverKeys.paymentCodeKeys!.code,
+      xpi,
+    );
+    expect(broadcasts.single, built.wire);
+    expect(built.tx.outputs[1].isBurn, isTrue);
+    expect(built.tx.outputs[1].value, BigInt.zero);
+    expect(built.tx.outputs[1].branches.first, marker);
+    expect(built.change!.branches.single, senderKeys.changeKey(0).branchRoot);
+    confirmed = built;
+    await sender.updateUtxosChronik();
+    sender.refreshBalanceLocal();
+    expect(sender.spendableCoins.single.height, 201);
+    expect(sender.balanceSatoshis(), built.change!.value);
+
+    final receiver = Wallet(
+      receiverKeys,
+      chronik: client,
+      paymentStorage: _MemoryPaymentStorage(),
+    );
+    addTearDown(receiver.close);
+    await receiver.updateUtxosChronik();
+    receiver.refreshBalanceLocal();
+    expect(destinationQueries.single, built.tx.outputs.first.branches.single);
+    expect(receiver.balanceSatoshis(), xpi);
+    expect(receiver.spendableCoins.single.txid, built.txid);
+
+    final recovered = await receiver.sendTransaction(
+      fixtureKey(7).address(receiver.network),
+      xpi ~/ BigInt.two,
+    );
+    expect(broadcasts.last, recovered.wire);
+    expect(recovered.spent.single.txid, built.txid);
+    final message = v2SignatureMessage(
+      tx: recovered.tx,
+      chainId: pins.wallet.chainId,
+      coins: [built.tx.outputs.first],
+      inputIndex: 0,
+      witnessIndex: 0,
+      commitments: domain,
+    );
+    final args = recovered.tx.inputs.single.witnesses.single.arguments;
+    expect(verifyV2Signature(args.first, message, args.last), isTrue);
+  });
 
   test(
     'payment-code send includes one-time payment and recognition burn',

@@ -174,17 +174,17 @@ class WalletModel with ChangeNotifier {
   String? get password => _password;
 
   /// Active BIP-47 / ACN Payment Code network descriptor for this wallet.
-  LotusPaymentCodeNetwork get paymentCodeNetwork =>
-      network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
-
-  bool get supportsPaymentCodes =>
-      _wallet?.supportsPaymentCodes ?? (chronik?.regtestProfile == null);
+  LotusPaymentCodeNetwork get paymentCodeNetwork {
+    if (chronik?.regtestProfile case final profile?) {
+      return LotusPaymentCodeNetwork.forRegtestProfile(profile);
+    }
+    return network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+  }
 
   /// Reusable private Lotus Payment Code (`xpi1...` / `txpi1...` / `rxpi1...`).
   String? get paymentCodeAddress {
-    if (!supportsPaymentCodes) return null;
     final paymentKeys = _wallet?.keys.paymentCodeKeys;
     if (paymentKeys == null) return null;
     return encodeLotusPaymentCodeAddress(paymentCodeNetwork, paymentKeys.code);
@@ -192,7 +192,7 @@ class WalletModel with ChangeNotifier {
 
   /// Hex-encoded 32-byte ACN notification marker for the active network.
   String? get acnNotificationMarkerHex {
-    if (!supportsPaymentCodes || _wallet?.keys.paymentCodeKeys == null) {
+    if (_wallet?.keys.paymentCodeKeys == null) {
       return null;
     }
     final marker = lotusPaymentCodeNotificationMarker(

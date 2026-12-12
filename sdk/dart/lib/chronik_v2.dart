@@ -608,6 +608,33 @@ class ChronikV2Client {
     }
   }
 
+  /// Reads branch history through the explicitly pinned regtest transport.
+  Future<li.BranchQueryResponse> pinnedBranchOutputs(
+    li.BranchQueryRequest query, {
+    String? snapshotToken,
+  }) async {
+    if (regtestProfile == null) {
+      throw StateError('A pinned regtest profile is required');
+    }
+    if (snapshotToken != null && !_snapshotHex.hasMatch(snapshotToken)) {
+      throw ArgumentError('Invalid branch snapshot token');
+    }
+    await verifyIdentity();
+    final path = snapshotToken == null
+        ? 'branches/outputs'
+        : 'branches/outputs?snapshot_token=$snapshotToken';
+    final page = li.BranchQueryResponse.fromBuffer(
+      await _protobuf(path, body: query.writeToBuffer()),
+    );
+    if (!page.hasSnapshot() ||
+        !_matchesRegtestSnapshot(page.snapshot) ||
+        !_snapshotHex.hasMatch(page.snapshotToken) ||
+        (snapshotToken != null && page.snapshotToken != snapshotToken)) {
+      throw StateError('Chronik branch history belongs to another view');
+    }
+    return page;
+  }
+
   /// Queries spendable UTXOs at a caller-selected snapshot. Used when
   /// a multi-step discovery flow must read notifications and destinations from
   /// the same canonical view.

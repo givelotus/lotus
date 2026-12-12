@@ -209,10 +209,6 @@ Future<RainResult> executeLotusRain({
   BigInt? dustLimitAtoms,
   Random? random,
 }) async {
-  if (!wallet.supportsPaymentCodes &&
-      recipients.any((recipient) => recipient.paymentCode != null)) {
-    throw StateError('Payment codes are unavailable for this wallet.');
-  }
   final chronik = wallet.chronik;
   if (chronik == null) throw StateError('Payment fees are unavailable.');
   await chronik.verifyIdentity();
@@ -224,9 +220,7 @@ Future<RainResult> executeLotusRain({
   );
   final rng = random ?? Random.secure();
   final network = wallet.network;
-  final pcNetwork = network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
+  final pcNetwork = wallet.paymentCodeNetwork;
   final pcBinding = LotusPaymentCodeBinding.forNetwork(pcNetwork);
 
   final v2Recipients = <V2Recipient>[];
