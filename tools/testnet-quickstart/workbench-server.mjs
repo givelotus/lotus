@@ -102,6 +102,7 @@ async function rpcCall(node, method, params = [], walletName = null) {
   if (json.error) {
     const err = new Error(json.error.message || JSON.stringify(json.error));
     err.code = json.error.code;
+    err.rpcMethod = method;
     throw err;
   }
   return json.result;
@@ -1708,6 +1709,10 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 404, { error: `Unknown route: ${pathname}` });
   } catch (err) {
+    if (err.rpcMethod === 'sendtoaddress' && [-3, -5, -6, -8, -26].includes(err.code)) {
+      sendJson(res, 422, { ok: false, error: err.message, rpcCode: err.code });
+      return;
+    }
     if (isRpcNotFoundError(err)) {
       sendJson(res, 404, {
         ok: false,

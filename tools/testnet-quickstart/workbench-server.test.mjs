@@ -78,6 +78,40 @@ test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000
   assert.equal(requests.length, 4);
 });
 
+test('workbench distinguishes a refused wallet payment from a missing record', { timeout: 10_000 }, async (t) => {
+  let refusal;
+  const requests = [];
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method } = await readJsonBody(req);
+    requests.push(method);
+    const error = method === 'sendtoaddress' ? refusal : { code: -5, message: 'Block not found' };
+    res.end(JSON.stringify({ error }));
+  });
+  const baseUrl = await startWorkbench(t, { rpcPort });
+
+  for (const error of [
+    { code: -3, message: 'Invalid amount' },
+    { code: -5, message: 'This address uses an inherited form' },
+    { code: -6, message: 'Insufficient funds' },
+    { code: -8, message: 'Invalid parameter' },
+    { code: -26, message: 'Indexed fee is too low' },
+  ]) {
+    refusal = error;
+    const response = await fetch(new URL('api/send-tx', baseUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: 'recipient', amount: '1' }),
+    });
+    assert.equal(response.status, 422);
+    assert.deepEqual(await response.json(), { ok: false, error: error.message, rpcCode: error.code });
+  }
+  assert.deepEqual(requests, Array(5).fill('sendtoaddress'));
+
+  const missing = await fetch(new URL('api/block/' + 'ff'.repeat(32), baseUrl));
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { ok: false, error: { code: 'not_found', message: 'Block not found' } });
+});
+
 test('contract demo checks the live regtest identity and quote before wallet calls', { timeout: 10_000 }, async (t) => {
   const genesis = '01' + 'ab'.repeat(30) + '02';
   const discovery = chainDiscovery({ native: true, genesis });
