@@ -64,7 +64,7 @@ func miningRewardBranch(address string, profile walletLinkProfile) (string, bool
 		return "", false
 	}
 	payload := canonical[len(profile.AddressHRP)+2 : len(canonical)-8]
-	program := []byte("Lotus/v2/branch\x00\x00\x25\x7a\xba\x20")
+	program := []byte("Lotus/branch\x00\x00\x25\x7a\xba\x20")
 	var accumulator uint16
 	var bits uint
 	for i := range len(payload) {

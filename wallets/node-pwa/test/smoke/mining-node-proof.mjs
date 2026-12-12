@@ -42,7 +42,7 @@ try {
     if (genesis.length === 160 && bytesToHex(sha256d(hexToBytes(genesis)).reverse()) === chain.bestblockhash) {
       algorithm = 'sha256d'; headerbytes = 80; nonceoffset = 76; noncebytes = 4;
     } else if (genesis.length === 268 && bytesToHex(v2BlockHash(hexToBytes(genesis), new Uint8Array(32)).reverse()) === chain.bestblockhash) {
-      algorithm = 'lotus-v2-blockid'; headerbytes = 134; nonceoffset = 42; noncebytes = 8; chainid = '00'.repeat(32);
+      algorithm = 'lotus-blockid'; headerbytes = 134; nonceoffset = 42; noncebytes = 8; chainid = '00'.repeat(32);
     } else throw new Error('Audited regtest proof-of-work identity did not match actual node genesis.');
     descriptor = { version: 1, algorithm, headerbytes, nonceoffset, noncebytes, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', ...(chainid ? { chainid } : {}), template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
     receipt.descriptor_provenance = 'Reference artifact only: audited SHA256D/V2-zero-chain-id regtest descriptor independently verified against actual genesis. Public UI requires getchainconfig; no new descriptor RPC, combined stack, or clean new-build validation.';

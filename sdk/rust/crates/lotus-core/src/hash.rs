@@ -14,7 +14,7 @@ pub const ZERO32: Hash32 = [0u8; 32];
 /// Exact P02 domain-separation tags (wire-frozen ASCII strings).
 macro_rules! lotus_domain {
     ($name:literal) => {
-        concat!("Lotus/v2/", $name)
+        concat!("Lotus/", $name)
     };
 }
 

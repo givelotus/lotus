@@ -177,9 +177,9 @@ export async function checkIdentity(request = rpc) {
       configVersion: 1,
       chain: {
         family: 'bitcoin',
-        kind: 'lotus-v2',
+        kind: 'lotus',
         network: testnetProfile?.rpc_network ?? 'test',
-        identifier: `lotus-v2-${testnetProfile?.rpc_network ?? 'test'}:${genesisId}`,
+        identifier: `lotus-${testnetProfile?.rpc_network ?? 'test'}:${genesisId}`,
         genesis: genesisId,
         chainid: status.binding.chainId,
       },

@@ -70,18 +70,15 @@ try {
     return {
       stored,
       open: () => LotusWallet.create({
-        chainIdentifier: 'lotus-regtest', seed, checkpoint, indexer: indexer(),
+        chainIdentifier: 'lotus-regtest', seed, checkpoint, signingChain, indexer: indexer(),
         storeFor: () => ({ load: () => stored.text || undefined, save: (text) => { stored.text = text; } }),
       }),
     };
   };
-  const indexer = () => {
-    // Payment-code recovery is covered separately and requires the pinned wallet genesis.
-    const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({
-      url: chronikUrl, nativeRead: { chainId, genesis, indexProfile: profileId, rpcOrder },
-    });
-    return indexer;
-  };
+  const indexer = () => chronikLotusIndexer({
+    url: chronikUrl,
+    nativeRead: { chainId, genesis, indexProfile: profileId, rpcOrder },
+  });
   // Three people. The first keeps the wallet open; the other two are paid and then stay away.
   const [regular, late, tooLate] = [person(), person(), person()];
   const exactBlockTotals = async () => {

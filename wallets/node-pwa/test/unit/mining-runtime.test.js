@@ -15,8 +15,8 @@ test('actual browser worker dispatches both shaders and CPU-validates winning no
     const page = await browser.newPage();
     await page.route('**/wallet/test.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' }));
     await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
-    for (const algorithm of ['sha256d', 'lotus-v2-blockid']) {
-      const native = algorithm === 'lotus-v2-blockid';
+    for (const algorithm of ['sha256d', 'lotus-blockid']) {
+      const native = algorithm === 'lotus-blockid';
       const header = new Uint8Array(native ? 134 : 80);
       new DataView(header.buffer).setUint32(native ? 32 : 72, 0x207fffff, true);
       const target = compactTarget(0x207fffff);
@@ -57,7 +57,7 @@ test('GPU workers honor exact target equality, nonce boundaries and final partia
       for (const [start, end] of ranges) {
         const header = new Uint8Array(native ? 134 : 80), chainid = native ? new Uint8Array(32).fill(0x17) : undefined;
         const hash = native ? (candidate) => v2BlockHash(candidate, chainid) : (candidate) => new Uint8Array(createHash('sha256').update(createHash('sha256').update(candidate).digest()).digest());
-        const descriptor = { version: 1, algorithm: native ? 'lotus-v2-blockid' : 'sha256d', headerbytes: header.length, nonceoffset: native ? 42 : 76, noncebytes: native ? 8 : 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', ...(native ? { chainid: '17'.repeat(32) } : {}) };
+        const descriptor = { version: 1, algorithm: native ? 'lotus-blockid' : 'sha256d', headerbytes: header.length, nonceoffset: native ? 42 : 76, noncebytes: native ? 8 : 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', ...(native ? { chainid: '17'.repeat(32) } : {}) };
         // Choose a target equal to the last lane (after native u32 carry or
         // at the final uint32/uint64 nonce), exercising more than lane zero.
         let expected, target;

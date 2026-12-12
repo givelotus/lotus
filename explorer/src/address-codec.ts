@@ -10,7 +10,7 @@ export function nativeAddress(value: string, hrp: string): { address: string; ro
     program.set([0x7a, 0xba, 0x20]);
     program.set(decoded.payload, 3);
     program.set([0x92, 0xbb], 35);
-    const domain = new TextEncoder().encode('Lotus/v2/branch\0\0');
+    const domain = new TextEncoder().encode('Lotus/branch\0\0');
     const preimage = new Uint8Array(domain.length + 1 + program.length);
     preimage.set(domain);
     preimage[domain.length] = program.length;

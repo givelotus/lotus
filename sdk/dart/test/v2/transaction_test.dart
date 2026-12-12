@@ -102,11 +102,15 @@ void main() {
   );
 
   final d =
+      jsonDecode(File('../fixtures/lotus-commitments.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final payment =
       jsonDecode(
-            File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),
+            File(
+              '../../tools/lotus-compiler/fixtures/reference-signed-payment-v1.json',
+            ).readAsStringSync(),
           )
           as Map<String, dynamic>;
-  final payment = d['payment'] as Map<String, dynamic>;
   final c = d['commitment'] as Map<String, dynamic>;
 
   group('daemon commitment vectors', () {
@@ -142,13 +146,13 @@ void main() {
   group('daemon PaymentFixture (test_signing.cpp)', () {
     final chainId = _hex(payment['chain_id']);
     final wire = _hex(payment['wire']);
-    late final coin = V2Output.decode(_hex(payment['coin']));
+    late final coin = V2Output.decode(_hex(payment['resolved_coin']));
 
     test('decodes and re-encodes byte for byte', () {
       final tx = V2Transaction.decode(wire);
       expect(tx.inputs.single.witnesses.single.arguments.single.length, 64);
       expect(_h(tx.encode()), payment['wire']);
-      expect(_h(coin.encode()), payment['coin']);
+      expect(_h(coin.encode()), payment['resolved_coin']);
     });
 
     test('TxID and TxHash', () {
@@ -165,7 +169,9 @@ void main() {
 
     test('signature messages for modes 0, 1 and 2', () {
       final tx = V2Transaction.decode(wire);
-      final expected = (payment['signing_messages'] as List).cast<String>();
+      final expected = [
+        for (var mode = 0; mode < 3; mode++) payment['signing_message_0$mode'],
+      ];
       for (var mode = 0; mode < 3; mode++) {
         final m = v2SignatureMessage(
           tx: tx,
@@ -229,7 +235,7 @@ void main() {
         );
         final sig = signV2Message(
           m,
-          _hex(payment['secret_key']),
+          Uint8List(32)..[31] = 3,
           auxRand: Uint8List(32),
         );
         tx.inputs[0].witnesses[0].arguments.add(sig);

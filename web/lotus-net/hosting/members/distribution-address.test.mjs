@@ -104,7 +104,7 @@ test('a hosted receiving address is scoped to the active qualified testnet insta
   const identity = {
     configVersion: 1, profileId: id, expectedCheckpoint: hostedCheckpoint, rpcGenesis: genesis, addressHrp: 'txpi',
     checkpoint: { height: 1, hash: hostedCheckpoint }, rpcBefore: rpc, rpcAfter: rpc, networkActive: true, peerCount: 1,
-    chain: { family: 'bitcoin', kind: 'lotus-v2', genesis, chainid: chain_id, network: 'test', identifier: 'lotus-v2-test:' + genesis },
+    chain: { family: 'bitcoin', kind: 'lotus', genesis, chainid: chain_id, network: 'test', identifier: 'lotus-test:' + genesis },
     explorer: { api_version: '1', ready: true, binding, indexed_anchor: anchor, authoritative_anchor: anchor,
       generation: snapshot.generation, service_epoch: snapshot.service_epoch },
     nativeCheckpoints: [genesis, hostedCheckpoint].map((blockId, height) => ({

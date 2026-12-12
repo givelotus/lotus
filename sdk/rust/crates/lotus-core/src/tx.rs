@@ -1075,7 +1075,7 @@ mod tests {
             "00",
             "4054890000000000",
             "01",
-            "a88cef369f758aec3e594eaa4e8d08c9f12ef3f11bea972ec53a416a148f0605",
+            "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e",
             "01",
             "01",
             "00"
@@ -1088,7 +1088,7 @@ mod tests {
         let txid = tx.txid(&chain_id).unwrap();
         assert_eq!(
             hex::encode(txid),
-            "3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657"
+            "01b629e248aa7bfddd4a2137396c09d3e97aefd8322ddcc6cbb6704f013c9b88"
         );
 
         let spk = hex::decode("76a914751e76e8199196d454941c45d1b3a323f1433bd688ac").unwrap();
@@ -1105,19 +1105,19 @@ mod tests {
         let bridge_leaf = legacy_bridge_leaf(&spk, &[]);
         assert_eq!(
             hex::encode(bridge_leaf),
-            "943ec67e1dd394da454208d43d3957b77b23ea6a70ff6e61707347efbb12b45e"
+            "f0ae8a72b988791ff47d001ef977dd115241496c21bf9d0f9740c221bc22dbfa"
         );
 
         assert_eq!(
             hex::encode(coin_leaf(Some(&legacy_coin_bytes))),
-            "a881470d5e29d864e07d2094e0fe8a7195d68be36f32e470ff0e2fe2ec7e5d99"
+            "47ca48f488a36059886ecd5863a05a7e6539e7555fe1382ef3dfba397b5b017d"
         );
 
         let mut input_core = Vec::new();
         tx.inputs[0].encode_core(&mut input_core);
         assert_eq!(
             hex::encode(own_input_hash(&input_core, &legacy_coin_bytes)),
-            "8b3978b64ccd6e14070ffed671e151eaa363ebc46ca6e48a2e5abc119a160e09"
+            "4f801d144487b8000e1cd64ccd5677702eec5bf0142a79c1e4549a4782b3ff9b"
         );
 
         let resolved = vec![Some(legacy_coin)];
@@ -1126,7 +1126,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m0),
-            "584dbc9bbbba009203e8233f89f17518c9ea121844249f3ad2cdfab291e5b78c"
+            "6944a252b8941638f6ea283056bc6feab423f293e803891958c6efd5c1345d95"
         );
         let m1 = tx
             .signature_message(
@@ -1140,7 +1140,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m1),
-            "abffe6f725ee8914b5c97c53ceead472073600598d70055c91b16150347e955a"
+            "d0c3f557f52a4ecb47de996a596802f677448e1595056266734fd323477ad2af"
         );
         let m2 = tx
             .signature_message(
@@ -1154,7 +1154,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m2),
-            "c61e5af8cd8ab6a6fcae5c39105990312cd2f45580bbbcbccc0d17a082d6791b"
+            "0cb2bfd8287e9794fe3df571ac80fe6b8e0e841dc9017aed519754fc6857619f"
         );
     }
 

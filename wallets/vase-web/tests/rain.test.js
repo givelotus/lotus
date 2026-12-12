@@ -121,7 +121,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
     };
 
     const senderWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed: bytes(11),
       indexer,
       checkpoint,
@@ -145,7 +145,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
 
     // Recipient 3: Direct address (no Payment Code inbox)
     const directWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed: bytes(44),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,

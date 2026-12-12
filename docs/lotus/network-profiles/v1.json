@@ -2,7 +2,7 @@
   "schema": "lotus-v2/network-profiles/1",
   "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
   "active_profiles": {
-    "regtest": "lotus-v2-regtest-0464de78",
+    "regtest": "lotus-regtest-40c4d549",
     "testnet": "lotus-public-testnet-2"
   },
   "profiles": {
@@ -23,7 +23,8 @@
     },
     "lotus-regtest-40c4d549": {
       "status": "implemented-regtest",
-      "source_commit": null,
+      "source_commit": "c13ccc317b4834f86912dec03481700d808da30e",
+      "source_tree": "4229eabbe4ce18ef6343ab379fb907cd243aa863",
       "rpc_network": "regtest",
       "genesis_rpc_hex": "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5",
       "genesis_chronik_hex": "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
@@ -33,6 +34,8 @@
       "extension_signing_enabled": false,
       "native_address_hrp": "rxpi",
       "native_transaction_version": 7,
+      "chronik_index_profile_id": "68b338066ff9f3937f02eda0c89b6e45635898d8a3a06c56dc7e7ba8ab834e74",
+      "coinbase_maturity_blocks": 100,
       "rules": "the launch rules of mainnet and testnet",
       "genesis": {
         "bits_hex": "207fffff",
@@ -62,6 +65,23 @@
       "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",
       "chronik_index_profile_id": "7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4",
       "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
+    },
+    "lotus-testnet-00000003": {
+      "status": "provisional-daemon",
+      "owner_approved": false,
+      "release_eligible": false,
+      "source_commit": "c13ccc317b4834f86912dec03481700d808da30e",
+      "source_tree": "4229eabbe4ce18ef6343ab379fb907cd243aa863",
+      "rpc_network": "test",
+      "native_address_hrp": "txpi",
+      "native_transaction_version": 7,
+      "genesis_rpc_hex": "00000003bcd153666757a5cfe795200bf7655bc6a97a8b42c05a27855a554150",
+      "genesis_chronik_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "signing_chain_id_hex": "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806",
+      "caip2": "bip122:00000003bcd153666757a5cfe795200b",
+      "rpc_genesis_byte_order": "reverse-native",
+      "extension_signing_enabled": false,
+      "chronik_index_profile_id": "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87"
     }
   }
 }

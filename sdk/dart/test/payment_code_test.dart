@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:lotus_dart/chronik_v2.dart';
@@ -285,12 +287,26 @@ void main() {
   );
 
   test(
-    'matches the cross-language notification and one-time output vector',
+    'matches the cross-language notification and one-time output vector on its original profile',
     () {
-      final chain = LotusPaymentCodeNetwork.regtest;
-      final binding = LotusPaymentCodeBinding.forNetwork(
-        LotusPaymentCodeNetwork.regtest,
+      final registry = jsonDecode(
+        File('../../docs/lotus/network-profiles/v1.json').readAsStringSync(),
       );
+      final profiles = registry['profiles'] as Map;
+      final archived = profiles.values.singleWhere(
+        (p) =>
+            p['rpc_network'] == 'regtest' &&
+            p['signing_chain_id_hex'] == '00' * 32,
+      );
+      final chain = LotusPaymentCodeNetwork(
+        protocolId: LotusPaymentCodeNetwork.regtest.protocolId,
+        chainId: archived['signing_chain_id_hex'],
+        genesisHash: archived['genesis_chronik_hex'],
+        hrp: LotusPaymentCodeNetwork.regtest.hrp,
+        checksumConstantHex:
+            LotusPaymentCodeNetwork.regtest.checksumConstantHex,
+      );
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
       final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
       final sender = createLotusPaymentCodePayment(
         chain,
@@ -316,7 +332,7 @@ void main() {
       );
       expect(
         hex(sender.destinationRoot),
-        '27769988261862e865fda444269a1a5365b29197a478215ae880f69886592f14',
+        'db5404874b4d8f87055d3f752f5706abf6e6da61049881be700acf4cfb71c41d',
       );
       expect(
         sender.destinationAddress,

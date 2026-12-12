@@ -6,7 +6,7 @@ import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash, meetsTarget } from
 import { decodeTyped } from './xpiaddr.js';
 import { Decimal } from './json.js';
 
-const POOL_JOB_PROTOCOL = 'v2';
+const POOL_JOB_PROTOCOL = 1;
 
 const payoutFields = Object.freeze({
   eligible: 'paid_next_block',

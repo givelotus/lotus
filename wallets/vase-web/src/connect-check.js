@@ -59,11 +59,11 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
   const binding = explorer.binding;
   const nativeGenesis = rpcHashToNative(identity.rpcGenesis, profile);
   const nativeCheckpoint = rpcHashToNative(checkpoint.hash, profile);
-  if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus-v2'
+  if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus'
       || chain.network !== profile.rpc_network || rpcBefore.chain !== profile.rpc_network
       || rpcAfter.chain !== profile.rpc_network || identity.networkActive !== peerEnabled
       || (peerEnabled && (!Number.isSafeInteger(identity.peerCount) || identity.peerCount < 1))
-      || chain.identifier !== `lotus-v2-${profile.rpc_network}:${profile.genesis_rpc_hex}`
+      || chain.identifier !== `lotus-${profile.rpc_network}:${profile.genesis_rpc_hex}`
       || chain.genesis !== profile.genesis_rpc_hex || identity.rpcGenesis !== profile.genesis_rpc_hex
       || !nativeGenesis || nativeGenesis !== profile.genesis_chronik_hex
       || profile.caip2 !== `bip122:${identity.rpcGenesis.slice(0, 32)}`

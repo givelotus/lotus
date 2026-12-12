@@ -13,8 +13,8 @@ export function fixtureIdentity() {
   const anchor = { height: '2', block_id: wireTip };
   return {
     configVersion: 1,
-    chain: { family: 'bitcoin', kind: 'lotus-v2', network: 'regtest',
-      identifier: `lotus-v2-regtest:${genesis}`, genesis, chainid: chainId },
+    chain: { family: 'bitcoin', kind: 'lotus', network: 'regtest',
+      identifier: `lotus-regtest:${genesis}`, genesis, chainid: chainId },
     addressHrp: nativeHrp,
     networkActive: false,
     rpcBefore: { ...rpcTip },

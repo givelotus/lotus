@@ -44,9 +44,13 @@ const withChainId = (chainId: string): LotusChainDescriptor =>
   ({ ...LOTUS_REGTEST, chainId } as LotusChainDescriptor)
 
 const SECRET_ONE = fromHex('00'.repeat(31) + '01')
-const PUBLISHED_MESSAGE = '  Lotus message\nwith whitespace\t'
-const PUBLISHED_SIGNATURE =
-  'IP7/Qe4Hwq9jlGfz3Gm0ADQN7fPip/HUDoSvozREAZ4bP2qZWMaD8HPLXthcQS5SPn9j59HTAEBdSsFTX3186ZM='
+const published = vectors.cases.find(
+  c => c.name === 'Published renamed regtest whitespace',
+)
+if (!published?.signature) throw new Error('Missing launch regtest signature')
+const PUBLISHED_MESSAGE = published.message
+const PUBLISHED_SIGNATURE = published.signature
+const PUBLISHED_DIGEST = published.digest
 const SCALAR_ONE_REGTEST =
   'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u'
 
@@ -101,9 +105,7 @@ describe('Lotus compact message proof', () => {
   test('independent ECDSA verification of r,s over the published digest', () => {
     const bytes = Uint8Array.from(Buffer.from(PUBLISHED_SIGNATURE, 'base64'))
     const digest = lotusMessageDigest(LOTUS_REGTEST, PUBLISHED_MESSAGE)
-    expect(hex(digest)).toBe(
-      '7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7',
-    )
+    expect(hex(digest)).toBe(PUBLISHED_DIGEST)
     const publicKey = secp256k1.getPublicKey(SECRET_ONE, true)
     expect(
       secp256k1.verify(bytes.slice(1), digest, publicKey, { lowS: true }),

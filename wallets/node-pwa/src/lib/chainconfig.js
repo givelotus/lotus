@@ -5,7 +5,7 @@ import { HRP_FOR_CHAIN } from './xpiaddr.js';
 
 const ALGOS = Object.freeze({
   sha256d: Object.freeze({ headerbytes: 80, nonceoffset: 76, noncebytes: 4 }),
-  'lotus-v2-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
+  'lotus-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
 });
 
 /** @typedef {keyof typeof ALGOS} MiningAlgorithm */
@@ -63,7 +63,7 @@ export class ChainConfig {
     const genesis = text(chain.genesis, 'genesis hash', /^[0-9a-f]{64}$/);
     const identifier = text(chain.identifier, 'chain identifier');
     if (identifier !== `${chain.kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
-    const native = chain.kind === 'lotus-v2';
+    const native = chain.kind === 'lotus';
     if (chain.family !== 'bitcoin' || (!native && chain.kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const chainid = native ? text(chain.chainid, 'native chain identifier', /^[0-9a-f]{64}$/) : null;
     const money = object(raw.currency, 'currency');

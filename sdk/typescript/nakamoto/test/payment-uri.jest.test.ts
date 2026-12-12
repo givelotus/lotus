@@ -70,7 +70,10 @@ const TYPE1_VECTORS = type1Fixture.vectors
 describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () => {
   const addressFixture = JSON.parse(
     readFileSync(
-      join(__dirname, '../../../fixtures/vase-v2-regtest/lotus_v2_address.json'),
+      join(
+        __dirname,
+        '../../../fixtures/vase-v2-regtest/lotus_v2_address.json',
+      ),
       'utf8',
     ),
   ) as {
@@ -134,7 +137,9 @@ describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () 
       const expectedRoot = lotusBranchLeaf(LOTUS_REGTEST, expectedProgram)
       expect(decoded.value.destination.program).toEqual(expectedProgram)
       expect(decoded.value.destination.root).toEqual(expectedRoot)
-      expect(hex(decoded.value.destination.root)).toBe(type1Fixture.branch_roots[v.payload])
+      expect(hex(decoded.value.destination.root)).toBe(
+        type1Fixture.branch_roots[v.payload],
+      )
     }
     const firstVector = TYPE1_VECTORS[0]
     if (!firstVector) throw new Error('missing vector')
@@ -187,6 +192,9 @@ describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () 
     ).toThrow(/distinct Lotus testnet/)
     expect(() =>
       lotusTestnetDescriptor('lotus-testnet-x', '00'.repeat(32)),
+    ).toThrow(/distinct Lotus testnet/)
+    expect(() =>
+      lotusTestnetDescriptor('lotus-testnet-x', LOTUS_REGTEST.chainId),
     ).toThrow(/distinct Lotus testnet/)
   })
 

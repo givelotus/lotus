@@ -11,69 +11,71 @@ String _h(List<int> b) => HEX.encode(b);
 final _zeroAux = Uint8List(32);
 
 void main() {
-  final fixture =
+  final feeVectors =
       jsonDecode(
             File(
-              '../fixtures/vase-v2-regtest/v2_transactions.json',
+              '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
             ).readAsStringSync(),
           )
           as Map<String, dynamic>;
-  final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
+  final cases = (feeVectors['vectors'] as List).cast<Map<String, dynamic>>();
+  final profile = feeVectors['profile'] as Map<String, dynamic>;
+  final chainId = _hex(profile['chain_id']);
+  final standardPayments = {
+    'keyhash-payment-1in-2out',
+    'keyhash-payment-2in-2out',
+  };
 
-  group('compiler transaction-runtime vectors', () {
-    for (final s in scenarios) {
-      test(s['name'], () {
-        final chainId = s['name'].endsWith(', regtest') == true
-            ? V2Network.regtest.chainId
-            : _hex(s['chain_id']);
-        expect(HEX.encode(chainId), s['chain_id']);
-        final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
-        final keys = [
-          for (final i in ins) V2KeyPair.fromSecret(_hex(i['secret'])),
+  group('shared payment vectors', () {
+    test('uses fee vector schema 9', () {
+      expect(feeVectors['schema'], 'lotus/fee-vectors/9');
+    });
+
+    for (final name in standardPayments) {
+      test(name, () {
+        final scenario = cases.firstWhere(
+          (row) => row['name'] == name && row['scenario'] == 'I=1',
+        );
+        final wire = _hex(scenario['transaction_hex']);
+        final expected = V2Transaction.decode(wire);
+        expect(_h(expected.encode()), scenario['transaction_hex']);
+        expect(wire.length, scenario['size_bytes']);
+        final spent = (scenario['spent_coins'] as List)
+            .cast<Map<String, dynamic>>();
+        final coins = [
+          for (final coin in spent)
+            V2Output.decode(_hex(coin['coin_output_hex'])),
         ];
-        for (var n = 0; n < ins.length; n++) {
-          expect(_h(keys[n].xOnlyPublicKey), ins[n]['xonly']);
-          expect(_h(keys[n].branchRoot), ins[n]['coin_root']);
-        }
+        // The reference generator uses public test scalar 1 for these inputs.
+        final key = V2KeyPair.fromSecret(Uint8List(32)..[31] = 1);
         final tx = V2Transaction(
-          lock: BigInt.parse(s['lock']),
+          lock: expected.lock,
           inputs: [
-            for (var n = 0; n < ins.length; n++)
+            for (final coin in spent)
               V2Input.spend(
-                prevTxid: _hex(ins[n]['prev_txid']),
-                prevIndex: ins[n]['prev_index'],
-                witnesses: [keys[n].unsignedWitness()],
+                prevTxid: _hex(coin['outpoint_txid']),
+                prevIndex: coin['outpoint_index'],
+                witnesses: [key.unsignedWitness()],
               ),
           ],
-          outputs: [
-            for (final o in (s['outputs'] as List).cast<Map<String, dynamic>>())
-              V2Output.payment(BigInt.parse(o['value']), _hex(o['root'])),
-          ],
+          outputs: expected.outputs,
         );
-        expect(_h(tx.encode()), s['unsigned_wire']);
-        final coins = [
-          for (var n = 0; n < ins.length; n++)
-            V2Output.payment(BigInt.parse(ins[n]['value']), keys[n].branchRoot),
-        ];
-        final digests = (s['digests'] as List).cast<String>();
-        for (var n = 0; n < ins.length; n++) {
-          final m = v2SignatureMessage(
+        for (var n = 0; n < coins.length; n++) {
+          expect(_h(key.branchRoot), _h(coins[n].branches.single));
+          final message = v2SignatureMessage(
             tx: tx,
             chainId: chainId,
             coins: coins,
             inputIndex: n,
             witnessIndex: 0,
           );
-          expect(_h(m), digests[n]);
-          tx.inputs[n].witnesses[0].arguments[0] = keys[n].sign(
-            m,
+          tx.inputs[n].witnesses[0].arguments[0] = key.sign(
+            message,
             auxRand: _zeroAux,
           );
         }
-        expect(_h(tx.encode()), s['wire']);
-        final ids = tx.identities(chainId);
-        expect(_h(ids.txid), s['txid']);
-        expect(_h(ids.txhash), s['txhash']);
+        expect(_h(tx.encode()), scenario['transaction_hex']);
+        expect(_h(tx.identities(chainId).txid), scenario['txid']);
       });
     }
   });
@@ -102,17 +104,10 @@ void main() {
       expect(v2EstimateKeyHashPaymentSize(2, 1), 16 + 2 * 181 + 45);
     });
     test('the indexed standard payment fee matches the shared vector', () {
-      final vectors =
-          jsonDecode(
-                File(
-                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
-                ).readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      final payment = (vectors['vectors'] as List)
-          .cast<Map<String, dynamic>>()
-          .firstWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
-      final fee = (vectors['fee_rule_vectors'] as List)
+      final payment = cases.firstWhere(
+        (row) => row['name'] == 'keyhash-payment-1in-2out',
+      );
+      final fee = (feeVectors['fee_rule_vectors'] as List)
           .cast<Map<String, dynamic>>()
           .firstWhere(
             (row) =>
@@ -140,17 +135,15 @@ void main() {
   });
 
   group('buildV2Payment', () {
-    final s = scenarios.first;
-    final input = (s['inputs'] as List).first as Map<String, dynamic>;
-    late final key = V2KeyPair.fromSecret(_hex(input['secret']));
+    late final key = V2KeyPair.fromSecret(Uint8List(32)..[31] = 1);
     late final recipient = V2KeyPair.fromSecret(
       _hex('${'0' * 63}2'),
     ).address(V2Network.regtest);
     late final change = V2KeyPair.fromSecret(_hex('${'0' * 63}3'));
     late final coin = V2SpendableCoin(
-      txid: _hex(input['prev_txid']),
+      txid: Uint8List.fromList(List.filled(32, 0xaa)),
       outIndex: 0,
-      output: V2Output.payment(BigInt.parse(input['value']), key.branchRoot),
+      output: V2Output.payment(BigInt.from(5000000000), key.branchRoot),
       key: key,
       height: 1,
       isCoinbase: true,

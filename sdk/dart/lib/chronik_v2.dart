@@ -3,7 +3,7 @@
 /// Uses the daemon's unified bare-root binary Protobuf routes (`/status`,
 /// `/branches/utxos`, `/branches/outputs`, `/explorer/blocks/by-height/:height`,
 /// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions
-/// (`v2-branch`) for change notifications. Browser safe; no `dart:io`.
+/// (`branch`) for change notifications. Browser safe; no `dart:io`.
 ///
 /// Byte order: protobuf byte fields and every `Uint8List` here are wire order.
 /// Only the `/tx/:txid` path uses the reversed RPC hex.
@@ -848,7 +848,7 @@ class ChronikV2Client {
   }
 }
 
-const _branchSubscriptionType = 'v2-branch';
+const _branchSubscriptionType = 'branch';
 
 /// WebSocket subscription to a branch root (both receives and spends).
 Uint8List v2BranchSubscription(

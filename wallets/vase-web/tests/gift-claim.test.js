@@ -178,7 +178,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     const seed = bytes(55);
     const senderWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed,
       indexer,
       checkpoint,
@@ -236,7 +236,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     // Recipient claims
     const recipientWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed: bytes(66),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,
@@ -371,7 +371,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
 
     const seed = bytes(77);
     const senderWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed,
       indexer,
       checkpoint,
@@ -419,7 +419,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
     ]);
 
     const recipientWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed: bytes(99),
       indexer: { ...indexer, listUnspent: async () => [] },
       checkpoint,
@@ -497,7 +497,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
 
     const seed = bytes(61);
     const senderWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: LOTUS_REGTEST.protocolId,
       seed,
       indexer,
       checkpoint,

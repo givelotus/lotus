@@ -11,7 +11,7 @@ test('mining algorithm descriptor uses exact compiled layout and cannot inject a
   assert.throws(() => validateMiningDescriptor({ ...pow, nonceoffset: 42 }), /layout/);
   assert.throws(() => validateMiningDescriptor({ ...pow, hashbyteorder: 'big' }), /byte order/);
   assert.throws(() => validateMiningDescriptor({ ...pow, template_rpc: 'evalcode' }), /RPC contract/);
-  assert.throws(() => validateMiningDescriptor({ ...pow, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8 }), /chain identifier/);
+  assert.throws(() => validateMiningDescriptor({ ...pow, algorithm: 'lotus-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8 }), /chain identifier/);
 });
 
 test('native wallet receiving is explicit, validated and immutable', async () => {

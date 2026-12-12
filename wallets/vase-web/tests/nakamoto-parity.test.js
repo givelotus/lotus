@@ -5,10 +5,11 @@ import { test } from 'node:test';
 import { privateKeyFromSecretBytes, signingKey } from '@givelotus/nakamoto';
 import {
   LOTUS_MAX_MONEY, LOTUS_REGTEST,
+  decodeLotusOutput,
   decodeLotusTransaction,
   encodeLotusTransaction,
   lotusKeyhashTemplate,
-  lotusSignatureMessage,
+  verifyLotusSignature,
   lotusTemplatePaymentSize,
   signLotusTransaction,
 } from '@givelotus/nakamoto/lotus';
@@ -36,53 +37,55 @@ test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
   assert.equal(LOTUS_REGTEST.address.hrp, p.native_address_hrp);
 });
 
-const file = new URL('../../../sdk/fixtures/vase-v2-regtest/v2_transactions.json', import.meta.url);
-const data = await readFile(file);
-assert.equal(createHash('sha256').update(data).digest('hex'), profile.fixtures.payments.sha256);
+test('the archived practice payment vectors match the profile', async () => {
+  const file = new URL('../../../sdk/fixtures/vase-v2-regtest/v2_transactions.json', import.meta.url);
+  const data = await readFile(file);
+  assert.equal(createHash('sha256').update(data).digest('hex'), profile.fixtures.payments.sha256);
+});
 
-function output(value, root) {
-  return { value: BigInt(value), branches: [hexToBytes(root)], paths: [[0]] };
-}
+const feeVectors = JSON.parse(await readFile(
+  new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
+  'utf8',
+));
+assert.equal(feeVectors.schema, 'lotus/fee-vectors/9');
+const chain = { ...LOTUS_REGTEST, chainId: feeVectors.profile.chain_id };
 
-for (const vector of JSON.parse(data).scenarios) {
-  test(`Nakamoto signing reproduces the Dart fixture for ${vector.name}`, () => {
-    // The non-regtest vector overrides the descriptor solely to test domain separation.
-    const chain = vector.name.endsWith(', regtest') ? LOTUS_REGTEST : { ...LOTUS_REGTEST, chainId: vector.chain_id };
-    assert.equal(chain.chainId, vector.chain_id);
-    const lockWord = BigInt(vector.lock);
-    const inputs = vector.inputs.map((input) => {
-      const key = privateKeyFromSecretBytes(hexToBytes(input.secret), true);
-      assert.equal(key.ok, true);
-      const signer = signingKey('schnorr', { key: key.value, aux: new Uint8Array(32) });
-      assert.equal(signer.ok, true);
-      assert.equal(bytesToHex(signer.value.publicKey), input.xonly);
-      return {
-        prevTxid: hexToBytes(input.prev_txid),
-        prevIndex: input.prev_index,
-        coin: output(input.value, input.coin_root),
-        template: lotusKeyhashTemplate(signer.value.publicKey),
-        signer: signer.value,
-      };
-    });
-    const outputs = vector.outputs.map((item) => output(item.value, item.root));
+for (const name of ['keyhash-payment-1in-2out', 'keyhash-payment-2in-2out']) {
+  test(`Nakamoto signing reproduces the shared vector for ${name}`, () => {
+    const vector = feeVectors.vectors.find(row => row.name === name && row.scenario === 'I=1');
+    assert.ok(vector);
+    const reference = decodeLotusTransaction(chain, hexToBytes(vector.transaction_hex));
+    // The reference generator uses public test scalar 1 for these inputs.
+    const secret = new Uint8Array(32);
+    secret[31] = 1;
+    const key = privateKeyFromSecretBytes(secret, true);
+    assert.equal(key.ok, true);
+    const signer = signingKey('schnorr', { key: key.value, aux: new Uint8Array(32) });
+    assert.equal(signer.ok, true);
+    const template = lotusKeyhashTemplate(signer.value.publicKey);
+    const inputs = vector.spent_coins.map(item => ({
+      prevTxid: hexToBytes(item.outpoint_txid),
+      prevIndex: item.outpoint_index,
+      coin: decodeLotusOutput(hexToBytes(item.coin_output_hex)),
+      template,
+      signer: signer.value,
+    }));
     const signed = signLotusTransaction({
-      chain, inputs, outputs, lock: { kind: Number(lockWord & 255n), value: lockWord >> 8n },
+      chain, inputs, outputs: reference.outputs, lock: reference.lock,
     });
     const coins = inputs.map(({ coin }) => coin);
-    const digests = inputs.map((_, inputIndex) => bytesToHex(lotusSignatureMessage(
-      chain, signed.transaction, coins, { inputIndex, witnessIndex: 0, mode: 0 },
-    )));
-    assert.deepEqual(digests, vector.digests);
-    assert.equal(bytesToHex(signed.raw), vector.wire);
-    assert.equal(bytesToHex(signed.txid), vector.txid);
-    assert.equal(bytesToHex(signed.txhash), vector.txhash);
-    assert.equal(bytesToHex(encodeLotusTransaction(chain, decodeLotusTransaction(chain, signed.raw))), vector.wire);
-    assert.equal(lotusTemplatePaymentSize(inputs[0].template, inputs.length, outputs.length), signed.raw.length);
-    if (chain.chainId === LOTUS_REGTEST.chainId) {
-      assert.equal(signed.raw.length, profile.observed_payment.bytes);
+    for (const [inputIndex, input] of reference.inputs.entries()) {
+      const arguments_ = input.witnesses[0].arguments;
+      assert.ok(verifyLotusSignature(chain, signed.transaction, coins, {
+        inputIndex, witnessIndex: 0,
+      }, arguments_[0], arguments_[1]));
     }
+    assert.equal(bytesToHex(signed.raw), vector.transaction_hex);
+    assert.equal(bytesToHex(signed.txid), vector.txid);
+    assert.equal(bytesToHex(encodeLotusTransaction(chain, reference)), vector.transaction_hex);
+    assert.equal(lotusTemplatePaymentSize(template, inputs.length, reference.outputs.length), vector.size_bytes);
     const valueIn = coins.reduce((sum, coin) => sum + coin.value, 0n);
-    const valueOut = outputs.reduce((sum, item) => sum + item.value, 0n);
-    assert.equal(valueIn - valueOut, BigInt(vector.fee));
+    const valueOut = reference.outputs.reduce((sum, item) => sum + item.value, 0n);
+    assert.equal(valueIn - valueOut, BigInt(vector.relay_fee_atoms));
   });
 }

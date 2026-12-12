@@ -8,7 +8,7 @@ import { regtestProfile } from './connect-check.js';
 
 const chain = LOTUS_REGTEST;
 if (chain.network !== regtestProfile.rpc_network || chain.address.hrp !== regtestProfile.native_address_hrp
-    || chain.chainId !== regtestProfile.signing_chain_id_hex) {
+    || chain.chainId !== regtestProfile.signing_chain_id_hex || chain.genesisHash !== regtestProfile.genesis_chronik_hex) {
   throw new Error('Nakamoto regtest metadata differs from the generated Lotus profile.');
 }
 

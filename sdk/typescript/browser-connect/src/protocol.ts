@@ -4,6 +4,7 @@
 import { sha256 } from '@noble/hashes/sha256.js'
 import { LOTUS_TESTNET_CAIP2 } from './lotus-testnet.generated.js'
 
+import { LOTUS_REGTEST_CAIP2 } from './lotus-regtest.generated.js'
 import {
   assertExactObject,
   assertPlainRecord,
@@ -18,7 +19,7 @@ export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 
 export const LOTUS_MAINNET_CAIP2 = 'bip122:000000000abc0cde58ee7e919d3d4de1' as const
 export { LOTUS_TESTNET_CAIP2 }
-export const LOTUS_REGTEST_CAIP2 = 'bip122:b585aa892e1c53863bcb5810074a187f' as const
+export { LOTUS_REGTEST_CAIP2 }
 
 export const CAIP2_CHAINS = Object.freeze({
   LOTUS_MAINNET: LOTUS_MAINNET_CAIP2,

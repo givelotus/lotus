@@ -633,9 +633,15 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     params: LotusWalletAccess &
       LotusWalletNode & {
         readonly chainIdentifier: string;
+        readonly signingChain?: LotusChainDescriptor;
       }
   ): Promise<LotusWallet> {
-    return this.open(lotusChain(lotusNetworkOf(params.chainIdentifier)), params);
+    const network = lotusNetworkOf(params.chainIdentifier);
+    const chain = params.signingChain ?? lotusChain(network);
+    if (chain.network !== network || chain.protocolId !== params.chainIdentifier) {
+      throw new Error("The signing profile does not match the selected network");
+    }
+    return this.open(chain, params);
   }
 
   /** The host must select these pins from its qualified, approved registry. */

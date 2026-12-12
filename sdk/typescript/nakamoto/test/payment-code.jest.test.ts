@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   LOTUS_REGTEST,
   createLotusPaymentCodePayment,
@@ -75,11 +77,37 @@ describe('Lotus payment-code prototype', () => {
     ).toThrow()
   })
 
-  test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
+  test('reproduces the payment-code vector on its original regtest profile', () => {
+    const { profiles } = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../docs/lotus/network-profiles/v1.json'),
+        'utf8',
+      ),
+    ) as {
+      profiles: Record<
+        string,
+        {
+          rpc_network: string
+          signing_chain_id_hex: string
+          genesis_chronik_hex: string
+        }
+      >
+    }
+    const profile = Object.values(profiles).find(
+      p =>
+        p.rpc_network === 'regtest' &&
+        p.signing_chain_id_hex === '00'.repeat(32),
+    )
+    if (!profile) throw new Error('Missing original payment-code profile')
+    const chain = {
+      ...LOTUS_REGTEST,
+      chainId: profile.signing_chain_id_hex,
+      genesisHash: profile.genesis_chronik_hex,
+    }
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_REGTEST,
-      binding,
+      chain,
+      { chainId: chain.chainId, genesis: chain.genesisHash },
       keys.code,
       key(7),
     )
@@ -96,10 +124,20 @@ describe('Lotus payment-code prototype', () => {
       '94d424ea793de0b39cd2d781d85b990146a68200ae9cef62a3ca18be51a4d1f6',
     )
     expect(hex(sent.destinationRoot)).toBe(
-      '27769988261862e865fda444269a1a5365b29197a478215ae880f69886592f14',
+      'db5404874b4d8f87055d3f752f5706abf6e6da61049881be700acf4cfb71c41d',
     )
     expect(sent.destinationAddress).toBe(
       'rxpi1p06aruz95a6xznk4xvqxe2e3s6zyrnescgsnjar7xj68wh3l0q5asl24ag3t6',
+    )
+  })
+
+  test('sender and seed-recovered receiver derive exactly the same one-time key on launch regtest', () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_REGTEST,
+      binding,
+      keys.code,
+      key(7),
     )
     const recovered = recoverLotusPaymentCodeKey(
       LOTUS_REGTEST,

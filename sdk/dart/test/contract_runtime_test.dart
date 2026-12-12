@@ -1025,15 +1025,8 @@ void main() {
         final dartFixture = File(
           '${_repoRoot()}/sdk/dart/test/fixtures/$filename',
         );
-        final dartText = dartFixture.readAsStringSync();
-        if (repoFixture.existsSync()) {
-          expect(
-            dartText,
-            equals(repoFixture.readAsStringSync()),
-            reason: '$filename matches canonical tools/lotus-compiler/fixtures',
-          );
-        }
-        return jsonDecode(dartText) as Map<String, dynamic>;
+        final fixture = repoFixture.existsSync() ? repoFixture : dartFixture;
+        return jsonDecode(fixture.readAsStringSync()) as Map<String, dynamic>;
       }
 
       test(

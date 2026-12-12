@@ -6,13 +6,13 @@ const header = hexToBytes('202122232425262728292a2b2c2d2e2f303132333435363738393
 const chain = Uint8Array.from({length:32},(_,i)=>i);
 // Source: lotus_v2/test_header.cpp; independently generated with Python blake3
 // 1.0.11, rather than the C++ vendored BLAKE3 or this JS implementation.
-test('V2 body/work/block ID match independent Python consensus vectors', () => {
+test('Lotus body/work/block ID match independent Python consensus vectors', () => {
   const hashes = v2HeaderHashes(header,chain);
-  assert.equal(bytesToHex(hashes.bodyHash),'1704e11edcbc47eb829d210ac1affb606dd4021c82305e07a028962456efec3d');
-  assert.equal(bytesToHex(hashes.workHash),'56c49269bcb4709b42d48312a382badc0906162e5bd6e49aac48a7096288ffd1');
-  assert.equal(bytesToHex(hashes.blockHash),'fbe9243579627fc3a41043c80395d33a8a01b91a9b86b6c6e629530595c83370');
-  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header,0x08090a0b0c0d0e10n),chain)),'8a967f4522d06f683830cf003b9f456001e045f617bf4d4336754a91c75f5824');
-  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header,0xffffffffffffffffn),chain)),'ce606e015b769cf60502917d0bac3597048e25668c7df323f817b53969aab371');
+  assert.equal(bytesToHex(hashes.bodyHash),'8ee4abc42bca870a3b99433d251a1bf430fb6f979a094002db90ecf5f8f9bd7f');
+  assert.equal(bytesToHex(hashes.workHash),'7fd992ed7a2a1230110fbc1bbdc651f93167e7d3eea4d5a6bb589dbf1292182e');
+  assert.equal(bytesToHex(hashes.blockHash),'b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2');
+  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header,0x08090a0b0c0d0e10n),chain)),'942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4');
+  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header,0xffffffffffffffffn),chain)),'59c2741d12eb41daaaed721bee67bd0ddddc37e02f0820b77e02258bb56c2cb8');
   const altered = chain.slice(); altered[0]++;
   assert.notDeepEqual(v2HeaderHashes(header,altered).bodyHash,hashes.bodyHash);
 });

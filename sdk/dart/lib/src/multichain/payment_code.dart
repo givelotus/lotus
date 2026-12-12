@@ -57,14 +57,14 @@ class LotusPaymentCodeNetwork {
     required this.checksumConstantHex,
   });
   static const regtest = LotusPaymentCodeNetwork(
-    protocolId: 'lotus-v2-regtest',
+    protocolId: 'lotus-regtest',
     chainId: regtestSigningDomain,
     genesisHash: regtestGenesisChronik,
     hrp: 'rxpi',
     checksumConstantHex: '8172b45d63',
   );
   static const testnet = LotusPaymentCodeNetwork(
-    protocolId: 'lotus-v2-testnet',
+    protocolId: 'lotus-testnet',
     chainId: publicTestnetChainId,
     genesisHash: publicTestnetGenesis,
     hrp: 'txpi',
@@ -678,7 +678,7 @@ Uint8List _branchLeaf(Uint8List xOnly) {
   ]);
   return blake3Hash(
     _concat([
-      _ascii('Lotus/v2/branch\x00'),
+      _ascii('Lotus/branch\x00'),
       Uint8List.fromList([0, program.length]),
       program,
     ]),

@@ -99,7 +99,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getpoolworker: () => ({ accepted_shares: 2, rejected_shares: 0,
         unpaid_weight: '9007199254740995', paid_next_block: true, expected_payment_sats: '9007199254740993' }),
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
-      getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
+      getminingjob: () => ({ ...terms, protocol: 1, header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
         coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
         worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: jobParent }),

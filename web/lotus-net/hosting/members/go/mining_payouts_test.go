@@ -16,10 +16,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Matched validateaddress and the native Chronik record of a browser-mined
-// testnet reward on the isolated 3249a74ce93f Linux candidate.
+// The testnet reward address remains stable and the branch is from
+// validateaddress on the isolated rename preview.
 const minedTestAddress = "txpi1py3ne5vhyr8ffdyemxeag3yzmgc26ada4ja8um2lsg2u7nk6yj7vq3zgpmcvy"
-const minedTestBranch = "1512f44495c940c04bc0874789a76c3d0f99b5f5a2d67d3b5edea772001f21d9"
+const minedTestBranch = "48bb0a687528dbf682830954b340d66ba890a4497039bea9637039142232afe2"
 
 func mustDecodeHex(t *testing.T, s string) []byte {
 	t.Helper()

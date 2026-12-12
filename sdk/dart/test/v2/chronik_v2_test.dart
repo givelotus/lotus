@@ -558,9 +558,9 @@ void main() {
     expect(tx.isConfirmed, isFalse);
   });
 
-  test('WebSocket subscription bytes for a V2 branch', () {
+  test('WebSocket subscription bytes for a native branch', () {
     final sub = WsSub.fromBuffer(v2BranchSubscription(Uint8List(32)..[0] = 1));
-    expect(sub.script.scriptType, 'v2-branch');
+    expect(sub.script.scriptType, 'branch');
     expect(sub.script.payload.first, 1);
     expect(sub.isUnsub, isFalse);
     expect(

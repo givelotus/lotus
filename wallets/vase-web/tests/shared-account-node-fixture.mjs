@@ -58,7 +58,7 @@ export async function startSyntheticWalletReads(profile, cookiePath) {
       else if (method === 'getnetworkinfo' && params.length === 0) result = { networkactive: true, connections: 1 };
       else if (method === 'getblockhash' && params.length === 1 && [0, 1].includes(params[0])) result = params[0] ? tip : profile.genesis_rpc_hex;
       else if (method === 'getchainconfig' && params.length === 0) result = {
-        version: 1, chain: { family: 'bitcoin', kind: 'lotus-v2', network: profile.rpc_network,
+        version: 1, chain: { family: 'bitcoin', kind: 'lotus', network: profile.rpc_network,
           identifier: `lotus-v2-${profile.rpc_network}:${profile.genesis_rpc_hex}`, genesis: profile.genesis_rpc_hex,
           chainid: profile.signing_chain_id_hex }, address: { nativehrp: profile.native_address_hrp },
       };

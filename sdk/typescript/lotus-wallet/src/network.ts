@@ -70,10 +70,10 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   network: 'regtest',
   chainIdentifier: 'lotus-regtest',
-  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  caip2: `bip122:${bytesToHex(hexToBytes(NAKAMOTO_REGTEST.genesisHash).reverse()).slice(0, 32)}`,
   hrp: 'rxpi',
-  chainId: '0000000000000000000000000000000000000000000000000000000000000000',
-  genesisHash: 'b585aa892e1c53863bcb5810074a187f00000000000000000000000000000000',
+  chainId: NAKAMOTO_REGTEST.chainId,
+  genesisHash: NAKAMOTO_REGTEST.genesisHash,
   symbol: 'rXPI',
   decimals: 6,
 });

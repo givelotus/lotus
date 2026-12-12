@@ -27,7 +27,7 @@ test('LotusWallet.sendNative with broadcast: false returns rawTx and reserves in
     const txidIn = 'ab'.repeat(32);
 
     const recipientWallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: 'lotus-regtest',
       seed: new Uint8Array(32).fill(0x99),
       indexer: {
         listUnspent: async () => [],
@@ -61,7 +61,7 @@ test('LotusWallet.sendNative with broadcast: false returns rawTx and reserves in
     };
 
     const wallet = await LotusWallet.create({
-      chainIdentifier: 'lotus-v2-regtest',
+      chainIdentifier: 'lotus-regtest',
       seed: new Uint8Array(32).fill(0x55),
       indexer,
       checkpoint,

@@ -477,6 +477,16 @@ test('the wallet makes coinbase funds available when the next block can spend th
   wallet.dispose();
 });
 
+test('the regtest spending descriptor agrees with the launch registry', () => {
+  const registry = JSON.parse(readFileSync(new URL('../../../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'));
+  const profile = registry.profiles[registry.active_profiles.regtest];
+  assert.equal(LOTUS_REGTEST.chainId, profile.signing_chain_id_hex);
+  assert.equal(LOTUS_REGTEST.genesisHash, profile.genesis_chronik_hex);
+  assert.equal(LOTUS_REGTEST.caip2, profile.caip2);
+  assert.equal(NAKAMOTO_REGTEST.chainId, profile.signing_chain_id_hex);
+  assert.equal(NAKAMOTO_REGTEST.genesisHash, profile.genesis_chronik_hex);
+});
+
 test('the protobuf adapter reads a single confirmed inventory across wallet branches', async () => {
   const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash, profileId: 'bc'.repeat(32) };

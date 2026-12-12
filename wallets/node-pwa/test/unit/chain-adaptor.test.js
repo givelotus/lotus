@@ -11,7 +11,7 @@ test('one authoritative call creates one immutable config per connection even wi
   const [a, b] = await Promise.all([adaptor.discover(), adaptor.discover()]);
   assert.strictEqual(a, b); assert.strictEqual(await adaptor.discover(), a);
   assert.deepEqual(calls, ['getchainconfig']);
-  assert.equal(a.network.kind, 'lotus-v2'); assert.equal(a.currency.rpcDecimals, 6); assert.equal(a.currency.displayDecimals, 2);
+  assert.equal(a.network.kind, 'lotus'); assert.equal(a.currency.rpcDecimals, 6); assert.equal(a.currency.displayDecimals, 2);
   assert.equal(a.addressFormat, 'cashaddr');
   assert.ok(Object.isFrozen(a.address.acceptedFormats)); assert.ok(Object.isFrozen(a.network));
 });

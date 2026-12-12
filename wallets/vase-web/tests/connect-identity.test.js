@@ -211,17 +211,22 @@ test('a qualified reversed-RPC profile admits only matching native Chronik check
   assert.throws(() => qualifiedHostedVaseProfile(registry, id, reverse(checkpoint)), /checkpoint differs/);
 });
 
-test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
-  assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
-  assert.equal(regtestProfile.source_commit, vaseFixture.daemon);
-  assert.equal(regtestProfile.source_tree, vaseFixture.daemon_tree);
+test('the archived Vase fixture retains its own regtest identity', () => {
+  const archived = Object.values(profiles.profiles).find(profile => profile.source_commit === vaseFixture.daemon);
+  assert.ok(archived);
+  assert.equal(archived.source_tree, vaseFixture.daemon_tree);
+  assert.equal(archived.genesis_rpc_hex, vaseFixture.genesis_rpc_hex);
+  assert.equal(archived.signing_chain_id_hex, vaseFixture.signing_chain_id_hex);
+  assert.equal(archived.native_address_hrp, vaseFixture.address_hrp);
+  assert(!supportedHandshake({ requestedChains: [archived.caip2] }));
+});
+
+test('the wallet handshake uses the active launch regtest profile', () => {
+  assert.deepEqual(regtestProfile, profiles.profiles[profiles.active_profiles.regtest]);
   assert.equal(regtestProfile.native_transaction_version, 7);
-  assert.equal(regtestProfile.genesis_rpc_hex, vaseFixture.genesis_rpc_hex);
-  assert.equal(regtestProfile.signing_chain_id_hex, vaseFixture.signing_chain_id_hex);
-  assert.equal(regtestProfile.native_address_hrp, vaseFixture.address_hrp);
-  assert.equal(caip2, `bip122:${vaseFixture.genesis_rpc_hex.slice(0, 32)}`);
+  assert.equal(caip2, `bip122:${regtestProfile.genesis_rpc_hex.slice(0, 32)}`);
   assert.equal(regtestProfile.extension_signing_enabled, false);
-  assert.equal(chainId, vaseFixture.signing_chain_id_hex);
+  assert.equal(chainId, regtestProfile.signing_chain_id_hex);
   assert(supportedHandshake({ requestedChains: [caip2] }));
   assert(!supportedHandshake({ requestedChains: [foreignCaip2] }));
   assert(!supportedHandshake({ requestedChains: [caip2, foreignCaip2] }));
@@ -295,7 +300,7 @@ test('private testnet review requires its exact network and a connected peer', (
   const profile = selectTestnetReviewProfile('lotus-v2-testnet-placeholder-5e8fa08f');
   const observation = fixtureIdentity();
   Object.assign(observation, { networkActive: true, peerCount: 1, addressHrp: hrp, rpcGenesis: genesis });
-  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-v2-test:' + genesis });
+  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-test:' + genesis });
   observation.rpcBefore.chain = observation.rpcAfter.chain = 'test';
   Object.assign(observation.explorer.binding, { chain_id: signing, genesis: wire, profile_id: index });
   addNativeCheckpoints(observation, wire, Buffer.from(observation.checkpoint.hash, 'hex').reverse().toString('hex'));
@@ -319,7 +324,7 @@ test('native-order peer RPC checks the native Chronik snapshot alone', () => {
     networkActive: true, peerCount: 1, addressHrp: profile.native_address_hrp,
     rpcGenesis: genesis,
   });
-  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-v2-test:' + genesis });
+  Object.assign(observation.chain, { genesis, chainid: signing, network: 'test', identifier: 'lotus-test:' + genesis });
   observation.rpcBefore.chain = observation.rpcAfter.chain = 'test';
   const tip = observation.rpcAfter.bestblockhash;
   Object.assign(observation.explorer.binding, { chain_id: signing, genesis, profile_id: index });

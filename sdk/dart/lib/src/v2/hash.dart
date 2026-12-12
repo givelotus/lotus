@@ -10,7 +10,7 @@ import 'bytes.dart';
 
 /// Hash-domain tags. `H_name(x) = BLAKE3(ASCII(tag) || 00 || x)`.
 abstract final class V2Tag {
-  static const _prefix = 'Lotus/v2/';
+  static const _prefix = 'Lotus/';
   static const branch = '${_prefix}branch';
   static const inputCore = '${_prefix}inputcore';
   static const inputFull = '${_prefix}inputfull';

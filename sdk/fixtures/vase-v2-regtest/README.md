@@ -3,9 +3,8 @@
 The [network registry](../../../docs/lotus/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Browser packages and mobile builds need package-local bindings at compile time. Regenerate them from the repository root after updating the registry.
 
 ```sh
-python3 docs/lotus/tools/generate_network_profiles.py --check
-python3 sdk/tools/generate_profile_bindings.py --frank /path/to/frank
-python3 sdk/tools/generate_profile_bindings.py --check --frank /path/to/frank
+python3 sdk/tools/generate_profile_bindings.py
+python3 sdk/tools/generate_profile_bindings.py --check
 ```
 
 The private Nakamoto revision and git bundle prerequisite are in the [Vase build instructions](../../../wallets/vase-web/README.md). Future SDK pins should include regenerated bindings. The profile checker exits on a byte mismatch. The standalone Rust core exposes the admitted profile and typed address encoder at `bitcoinsuite_core::lotus_v2`. Dart exposes `V2Network.regtest`. Nakamoto exposes `LOTUS_V2_REGTEST` and `LOTUS_V2_REGTEST_PROFILE`. Operator checkpoints are specific to a running instance.

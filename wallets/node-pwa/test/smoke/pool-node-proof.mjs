@@ -32,7 +32,7 @@ try {
   receipt.node_args = extraArgs;
   receipt.backend_discovery = await node.rpc('getchainconfig');
   const actualConfig = new ChainConfig(receipt.backend_discovery);
-  assert.equal(actualConfig.network.kind, 'lotus-v2'); assert.equal(actualConfig.address.nativeHrp, 'rxpi'); assert.equal(actualConfig.wallet.nativeReceiving, true);
+  assert.equal(actualConfig.network.kind, 'lotus'); assert.equal(actualConfig.address.nativeHrp, 'rxpi'); assert.equal(actualConfig.wallet.nativeReceiving, true);
   receipt.pool_before_start = await node.rpc('getpoolinfo');
   assert.equal(receipt.pool_before_start.operator_fee_bps, 125); assert.equal(receipt.pool_before_start.payout_ready, true);
   const initial = await node.rpc('getblockchaininfo'); assert.equal(initial.chain, 'regtest'); assert.equal(initial.blocks, 0);

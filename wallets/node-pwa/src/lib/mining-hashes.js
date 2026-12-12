@@ -99,7 +99,7 @@ export function taggedBlake3(tag, payload) {
   return blake3SingleChunk(taggedInput(tag, payload));
 }
 
-const HEADER_DOMAIN_PREFIX = 'Lotus/v2/';
+const HEADER_DOMAIN_PREFIX = 'Lotus/';
 const BODY_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/body`;
 const WORK_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/work`;
 const BLOCK_DOMAIN = `${HEADER_DOMAIN_PREFIX}blockid`;

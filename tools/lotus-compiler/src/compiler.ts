@@ -67,7 +67,7 @@ export function uint(n: bigint, bytes: number): Uint8Array {
   return result;
 }
 export function bytes(x: Uint8Array): Uint8Array { return concat(cs(x.length), x); }
-export function tagged(name: string, payload: Uint8Array): Uint8Array { return blake3(concat(new TextEncoder().encode(`Lotus/v2/${name}\0`), payload)); }
+export function tagged(name: string, payload: Uint8Array): Uint8Array { return blake3(concat(new TextEncoder().encode(`Lotus/${name}\0`), payload)); }
 
 function tokenize(source: string): Token[] {
   const out: Token[] = [];

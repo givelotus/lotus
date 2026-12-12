@@ -18,7 +18,7 @@ preimage.set(Buffer.from('lotus gallery', 'utf8'));
 const digest = Buffer.from((await import('node:crypto')).createHash('sha256').update(preimage).digest()).toString('hex');
 const read = name => readFileSync(join(here, `${name}.lotus`), 'utf8');
 const hex = data => Buffer.from(data).toString('hex');
-const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`Lotus/v2/${name}\0`), data]));
+const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`Lotus/${name}\0`), data]));
 const compactSize = n => n < 253 ? Buffer.from([n]) : n <= 65535 ? Buffer.from([253, n & 255, n >> 8]) : (() => { throw new Error('gallery script too large'); })();
 function compareLE(a, b) { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }
 function checkMethod(method, root) {

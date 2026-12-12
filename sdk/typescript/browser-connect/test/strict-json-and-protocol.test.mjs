@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
+import profiles from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 
 import {
   BROWSER_CONNECT_PROTOCOL,
@@ -102,6 +103,10 @@ describe('strict JSON parser & object allowlists (C3)', () => {
 })
 
 describe('protocol invariants (C1, C7)', () => {
+  it('uses the launch regtest identity from the network profile', () => {
+    assert.equal(CAIP2_CHAINS.LOTUS_REGTEST, profiles.profiles[profiles.active_profiles.regtest].caip2)
+  })
+
   it('enforces canonical CAIP-2 and rejects deprecated bip122:lotus shorthand', () => {
     assert.equal(LOTUS_MAINNET_CAIP2, 'bip122:000000000abc0cde58ee7e919d3d4de1')
     assert.equal(CAIP2_CHAINS.LOTUS_MAINNET, LOTUS_MAINNET_CAIP2)

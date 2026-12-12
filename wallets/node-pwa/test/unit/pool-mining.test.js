@@ -7,7 +7,7 @@ import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
 import { bytesToHex, setHeaderNonce } from '../../src/lib/mining-hashes.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
-const descriptor = { version: 1, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
+const descriptor = { version: 1, algorithm: 'lotus-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
 const address = encode('rxpi', new Uint8Array(32).fill(3));
 const workerId = `${address}.browser`;
 const info = { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
@@ -16,7 +16,7 @@ function fixture({ prefix = 0xffffff, target = 'bf' + 'ff'.repeat(31) } = {}) {
   let header = new Uint8Array(134);
   new DataView(header.buffer).setUint32(32, 0x207fffff, true);
   header = setHeaderNonce(header, BigInt(prefix) << 40n);
-  return { protocol: 'v2', worker_id: workerId, job_id: '18446744073709551615', chain_id: descriptor.chainid,
+  return { protocol: 1, worker_id: workerId, job_id: '18446744073709551615', chain_id: descriptor.chainid,
     header_hex: bytesToHex(header), prev_block_hash: '00'.repeat(32), nonce_prefix: prefix,
     share_target: target, network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
     worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
