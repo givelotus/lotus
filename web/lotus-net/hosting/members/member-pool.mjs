@@ -97,7 +97,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
     const networkReady = peerTestnet
       ? network?.networkactive === true && Number.isInteger(network.connections) && network.connections > 0
       : network?.networkactive === false
-    if (profile.id !== selected.id || config.network.kind !== 'lotus-v2'
+    if (profile.id !== selected.id || !config.features.nativeTransactions || !config.mining.supported
         || config.network.chain !== selected.network || config.network.genesis !== selected.genesis
         || genesis !== selected.genesis || config.network.chainid !== selected.signingChainId
         || config.address.nativeHrp !== selected.addressHrp || firstBlock !== checkpoint

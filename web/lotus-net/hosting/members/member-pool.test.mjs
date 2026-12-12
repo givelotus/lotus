@@ -36,7 +36,10 @@ test('pool configuration is disabled by default and rejects incomplete configura
   assert.throws(() => openMemberPool({ env: { LOTUS_MEMBER_POOL_RPC_PORT: '8332' } }), /requires a loopback/)
 })
 
-test('hosted pool uses the qualified native testnet and rejects a different Chronik view before submitting', async t => {
+test('hosted pool verifies the established native testnet', t => verifyHostedPool(t, false))
+test('hosted pool accepts staged work and refuses a different signing identity', t => verifyHostedPool(t, true))
+
+async function verifyHostedPool(t, reset) {
   const id = 'lotus-v2-public-testnet-1'
   const genesis = 'ab' + 'cd'.repeat(31)
   const checkpoint = 'a1' + 'b2'.repeat(31)
@@ -56,7 +59,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   }
   const selected = selectMiningProfile(id, { hosted: true, checkpoint, profiles })
   const address = encodeTyped('txpi', new Uint8Array(32).fill(2), 1)
-  const config = chainDiscovery({ native: true, network: 'test', genesis })
+  const config = chainDiscovery({ native: true, reset, nativeMessageSigning: reset, network: 'test', genesis })
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
     operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2 }
@@ -99,7 +102,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getpoolworker: () => ({ accepted_shares: 2, rejected_shares: 0,
         unpaid_weight: '9007199254740995', paid_next_block: true, expected_payment_sats: '9007199254740993' }),
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
-      getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
+      getminingjob: () => ({ ...terms, protocol: reset ? 1 : 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
         coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
         worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: jobParent }),
@@ -108,7 +111,8 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
         if (heldShare) return { accepted: true, block_found: false, block_hash: null }
         const minedHeader = Buffer.from(header)
         minedHeader.writeBigUInt64LE(BigInt(alternateNonce ?? params[2]), 42)
-        const hash = Buffer.from(v2BlockHash(minedHeader, Buffer.from(chainId, 'hex'))).toString('hex')
+        const digest = v2BlockHash(minedHeader, Buffer.from(chainId, 'hex'), config.mining.pow.algorithm)
+        const hash = Buffer.from(digest).toString('hex')
         reportedBlock = { hash, header: minedHeader.toString('hex') }
         return { accepted: true, block_found: true, block_hash: hash }
       },
@@ -149,6 +153,9 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   assert.equal(openMemberPool({ ...options, env: { ...env, LOTUS_MEMBER_POOL_HOSTED: '' } }), null)
   const pool = openMemberPool(options)
   const review = await pool.review('member')
+  config.chain.chainid = config.mining.pow.chainid = 'ef'.repeat(32)
+  await assert.rejects(pool.review('member'), /no longer matches this private chain/)
+  config.chain.chainid = config.mining.pow.chainid = chainId
   const firstSession = await pool.change('member', { action: 'start', ...review }, 'old-account-scope')
   await assert.rejects(pool.change('member', { action: 'start', ...review }, 'old-account-scope'), /already active/)
   await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId }, 'new-account-scope'),
@@ -193,6 +200,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   retryNextJob = true
   await assert.rejects(getJob(), error => error.status === 503 && error.code === POOL_JOB_RETRY)
   const job = await getJob()
+  assert.equal(job.protocol, reset ? 1 : 'v2')
   const poolInfo = await pool.change('member', { action: 'getpoolinfo', sessionId: session.sessionId }, 'new-account-scope')
   assert.equal(poolInfo.block_held, true)
   assert.equal(poolInfo.blocks_found, 2)
@@ -236,7 +244,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   assert.equal(result.payout.txid, receipt)
   assert.equal(result.payout.rpcTxid, receipt)
   assert.equal(result.payout.atoms, '1')
-})
+}
 
 test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node', { skip: !binary }, async (t) => {
   const operator = encode(profile.addressHrp, new Uint8Array(32).fill(1))
