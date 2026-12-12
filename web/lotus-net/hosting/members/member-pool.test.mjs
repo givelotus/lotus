@@ -82,6 +82,8 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getnetworkinfo: () => ({ networkactive: true, connections: 1 }),
       getblockchaininfo: () => ({ blocks: 1, bestblockhash: checkpoint }),
       getpoolinfo: () => terms,
+      getpoolworker: () => ({ accepted_shares: 2, rejected_shares: 0,
+        in_payout_window: true, expected_payment_sats: '9007199254740993' }),
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
       getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
@@ -90,13 +92,16 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getblock: () => ({ hash: block, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
         vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }),
     }[method]()
-    response.end(JSON.stringify({ id, result }))
+    const json = JSON.stringify({ id, result })
+    response.end(method === 'getpoolworker' ? json.replace('"9007199254740993"', '9007199254740993') : json)
   }).listen(0, '127.0.0.1')
   const chronik = createServer((_request, response) => {
-    response.end(JSON.stringify({ api_version: '1', snapshot_token: 'token',
-      snapshot: { genesis, chain_id: chainId, profile_id: indexId, height: '1', tip: indexedTip },
+    const base64 = hex => Buffer.from(hex, 'hex').toString('base64')
+    response.end(JSON.stringify({ snapshot_token: 'token',
+      snapshot: { genesis: base64(genesis), chain_id: base64(chainId), profile_id: base64(indexId),
+        height: '1', tip: base64(indexedTip) },
       coverage: { complete: true, scope: 'canonical_confirmed', from_height: '0', through_height: '1' },
-      data: { status: 'confirmed', block_id: checkpoint, height: '1' },
+      block: { summary: { status: 'confirmed', block_id: base64(checkpoint), height: '1' } },
     }))
   }).listen(0, '127.0.0.1')
   t.after(() => { rpc.close(); chronik.close() })
@@ -152,6 +157,9 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   jobParent = checkpoint
   header.write(checkpoint, 'hex')
   const job = await getJob()
+  const stats = await pool.change('member', { action: 'getpoolworker', sessionId: session.sessionId }, 'new-account-scope')
+  assert.equal(stats.in_payout_window, true)
+  assert.equal(stats.expected_payment_sats, '9007199254740993')
   assert.equal(job.prev_block_hash, 'b2'.repeat(31) + 'a1')
   indexedTip = block
   await assert.rejects(submit(job), /payout index does not match/)
