@@ -16,7 +16,7 @@ const source = name => readFileSync(join(here, name), 'utf8');
 const keys = [3n,4n,5n].map(x => { const b = Buffer.alloc(32); b[31] = Number(x); return { secret:b, public:h(schnorr.getPublicKey(b)) }; });
 const sign = (digest, i) => schnorr.sign(Buffer.from(digest,'hex'), keys[i].secret, new Uint8Array(32));
 const artifacts = {}, cases = [], diagnostics = [];
-const tag = payload => blake3(Buffer.concat([Buffer.from('Lotus/v2/branch\0'),payload]));
+const tag = payload => blake3(Buffer.concat([Buffer.from('Lotus/branch\0'),payload]));
 function compact(n) {if(n<253)return Buffer.from([n]);const b=Buffer.alloc(3);b[0]=253;b.writeUInt16LE(n,1);return b;}
 function compareLE(a,b){for(let i=31;i>=0;i--){if(a[i]!==b[i])return a[i]-b[i];}return 0;}
 const compile = (name, file, contract, bindings) => {

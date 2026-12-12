@@ -21,14 +21,14 @@
       "extension_signing_enabled": false,
       "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"
     },
-    "lotus-regtest-43e1c389": {
+    "lotus-regtest-40c4d549": {
       "status": "implemented-regtest",
       "source_commit": null,
       "rpc_network": "regtest",
-      "genesis_rpc_hex": "43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5",
-      "genesis_chronik_hex": "d523bf22beefb01906870a4a8cf16d0fd4bb30145a755ba47270a1ec89c3e143",
-      "signing_chain_id_hex": "0000000000000000000000000000000000000000000000000000000000000000",
-      "caip2": "bip122:43e1c389eca17072a45b755a1430bbd4",
+      "genesis_rpc_hex": "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5",
+      "genesis_chronik_hex": "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
+      "signing_chain_id_hex": "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
+      "caip2": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
       "rpc_genesis_byte_order": "reverse-native",
       "extension_signing_enabled": false,
       "native_address_hrp": "rxpi",
@@ -36,12 +36,12 @@
       "rules": "the launch rules of mainnet and testnet",
       "genesis": {
         "bits_hex": "207fffff",
-        "nonce": 2,
+        "nonce": 1,
         "unix_time": 1296688602,
         "block_work": 2,
         "retargeting": false,
-        "state_root_rpc_hex": "2150b2f2c1bde560d34a935dac4d05da44f7c8a0b1f24e658912b04156b5e85b",
-        "merkle_root_rpc_hex": "fafb74318254d6147a3738625954363f4a979eb6eb56a80116666c53657d2cbb"
+        "state_root_rpc_hex": "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4",
+        "merkle_root_rpc_hex": "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4"
       }
     },
     "lotus-public-testnet-2": {

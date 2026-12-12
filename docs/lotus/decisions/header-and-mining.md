@@ -45,7 +45,7 @@ WorkHash = H_headerwork(Work)
 BlockID = H_blockid(prev_id:h32 || WorkHash:h32)
 ```
 
-P02's registry includes `headerbody = Lotus/v2/header/body` and `headerwork = Lotus/v2/header/work`. `BlockID` is the PoW digest as well as chain identity, using **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) so that BLAKE3 is the single consensus hash primitive across the entire Lotus protocol (headers, PoW, `TxID`, `TxHash`, `UtxoRoot`, `StateRoot`, and branch MASTs). Each layer uses the P02 application hash definition (`BLAKE3(ASCII(tag) || 0x00 || payload)`); do not substitute raw, double, keyed or derive-key BLAKE3.
+P02's registry includes `headerbody = Lotus/header/body` and `headerwork = Lotus/header/work`. `BlockID` is the PoW digest as well as chain identity, using **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) so that BLAKE3 is the single consensus hash primitive across the entire Lotus protocol (headers, PoW, `TxID`, `TxHash`, `UtxoRoot`, `StateRoot`, and branch MASTs). Each layer uses the P02 application hash definition (`BLAKE3(ASCII(tag) || 0x00 || payload)`); do not substitute raw, double, keyed or derive-key BLAKE3.
 
 ### Why pure BLAKE3 PoW was chosen over memory-hard / GPU-specific PoW algorithms
 
