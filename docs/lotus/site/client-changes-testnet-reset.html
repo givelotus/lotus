@@ -302,18 +302,18 @@
     <article>
       <h1 id="client-changes-for-the-testnet-reset">Client changes for the testnet reset</h1>
 <p>Status: working list for the teams that build against the node: the explorer, the TypeScript, Rust, Python and Dart SDKs, the Vase wallet, Chronik clients, mining pool software and the services that run on top of them. Mainnet's genesis block is timed 2026-12-21T20:50:00Z. Every item says what changed, the old and the new value, where the node defines it, and how to check a client against it.</p>
-<p>The node described here is <code>givelotus/lotusd</code> at <code>staging/testnet-reset</code>, commit <code>9ae439e524</code>. Every "Node" line names a file and a function of that commit. The page was audited at <code>ae219ef293</code>; the four commits since (the removal of <code>getblocktemplate</code> <code>v2target</code>, the relay of expired-spend-only transactions, its test, and corrected help text) are applied here. What is still outside the commit is listed in section 0.1, and those items are the only reason a value on this page can change again.</p>
+<p>The node described here is <code>givelotus/lotusd</code> at <code>staging/testnet-reset</code>, commit <code>e0de511545</code>. Every "Node" line names a file and a function of that commit. The page was audited at <code>ae219ef293</code>; the commits since (the removal of <code>getblocktemplate</code> <code>v2target</code>, the relay of expired-spend-only transactions, corrected help text, and <code>CHECKMULTISIG</code>) are applied here. What is still outside the commit is listed in section 0.1, and those items are the only reason a value on this page can change again.</p>
 <p>The rules themselves are in the specification (<a href="consensus.html">consensus</a>, <a href="decisions/resources-and-parameters.html">P05</a> for cost and fees, <a href="decisions/commitments-and-state.html">P02</a> for state, <a href="decisions/header-and-mining.html">P04</a>, <a href="decisions/issuance-and-time.html">P06</a>, <a href="peering.html">peering</a>). This page does not restate them; it lists what a client has to do about them.</p>
 <h2 id="0-read-this-first">0. Read this first</h2>
 <h3 id="0-1-what-is-still-going-to-change-before-the-reset">0.1 What is still going to change before the reset</h3>
-<p>Eight things are not in <code>9ae439e524</code>. The first four change values a client can see; the last four change interfaces and names. Keep those values in one replaceable place, or read them from the node.</p>
+<p>Eight things are not in <code>e0de511545</code>. The first four change values a client can see; the last four change interfaces, names and one named rule. Keep those values in one replaceable place, or read them from the node.</p>
 <ol>
 <li><strong>The prefix-compressed coin tree, with batched writes.</strong> It replaces the tree behind the coin root, so every non-empty coin root changes, and with it every state root, every block hash and every genesis hash on every network. Membership proofs of a coin change shape (section 12.3).</li>
 <li><strong>The single rule set.</strong> It removes the development profile and that profile's genesis block. Regtest then runs the launch rules that testnet and mainnet run. Today regtest runs the development profile unless it is started with <code>-regtestlaunchissuance</code> (<code>src/chainparams.cpp</code>, <code>src/kernel/chainparams.cpp</code> <code>CRegTestParams</code>), so every regtest fixture built on the default profile is replaced: the regtest genesis hash and header, the 5,000 XPI regtest coinbase, the <code>ema_block_cost</code> field of <code>getblockmonetarystate</code>, and the switch itself. The specification and the reference model already describe the one rule set; 2.5 lists the client files it touches.</li>
 <li><strong>The rename of hash labels and chain ids to <code>Lotus/…</code> names.</strong> The tag strings of the tagged hashes (the table of <code>TagView</code> in <code>src/lotus_v2/tagged_hash.cpp</code>) and the two chain ids (<code>V2_MAINNET_CHAIN_ID</code>, <code>V2_TESTNET_CHAIN_ID</code>, <code>src/kernel/chainparams.cpp</code>, each the SHA-256 of a network name string) get new values. Every hash that takes a tag or a chain id changes: transaction ids, block ids, sighashes, state roots, history roots. The client-visible names that follow from the rename are not decided yet.</li>
 <li><strong>The mainnet genesis nonce.</strong> <code>MAINNET_GENESIS_NONCE</code> is 0 and <code>MAINNET_GENESIS_ID</code> is empty in <code>src/kernel/chainparams.cpp</code>. The nonce is found last, after everything the block commits to is final. Until then the node refuses to start on mainnet ("Lotus mainnet has not launched, so this node does not start on it. Not yet set: the genesis block's nonce and id.", <code>test/functional/feature_network_startup.py</code>).</li>
-<li><strong>The built-in pool's payout.</strong> It is being rebuilt to retain unpaid shares and pay each share once. <code>getpoolworker</code> <code>in_payout_window</code> and <code>expected_payment_sats</code> (8.7) will be replaced; the final field names are to follow. Do not build a display or an accounting on those two fields.</li>
-<li><strong><code>CHECKMULTISIG</code>.</strong> The opcode is specified and built: byte <code>c4</code>, 210 <code>cu</code> for each signature, compiler builtin <code>checkmultisig</code>. It is on node branch <code>feat/checkmultisig</code>, which is cut from <code>9ae439e524</code> and not yet merged into <code>staging/testnet-reset</code>. Everything a client needs is in 4.5.</li>
+<li><strong>The built-in pool keeps unpaid shares</strong> (node branch <code>feat/pool-unpaid-shares</code>, merging). The design is built and its fields are final; 8.7 describes it. Only the merge is outstanding.</li>
+<li><strong>A named rule for the maximum transaction size</strong> (pending): a serialized transaction is at most 33,554,432 bytes. The value is the one the block reader already enforces (4.3); the reject reason is to follow.</li>
 <li><strong>Client-visible names that carry the old product version.</strong> The approved table is 0.5. Until that rename lands, the running node's names stay in force.</li>
 <li><strong>The node wallet's version 7 sends</strong> (node branch <code>feat/wallet-version7-sends</code>, merging): 9.5.</li>
 </ol>
@@ -348,13 +348,13 @@
 </tr>
 </tbody></table></div>
 <p>Values that do not depend on those four, and that a client can build on now: every wire layout, field number, RPC field name and type on this page, the fee and cost arithmetic, the dust limit rule, the expiry rule, the address format, network magic and ports.</p>
-<h3 id="0-2-what-the-node-has-at-9ae439e524">0.2 What the node has at <code>9ae439e524</code></h3>
+<h3 id="0-2-what-the-node-has-at-e0de511545">0.2 What the node has at <code>e0de511545</code></h3>
 <p>Nothing on this page is "unmerged". The earlier text named eight branches; all of the following are in the one commit:</p>
 <ul>
 <li>one XPI of 1,000,000 atoms, single amounts up to <code>2^62</code>, and sums of amounts reported exactly as strings (section 1);</li>
 <li>the new genesis blocks, native addresses, the fund address (section 2);</li>
 <li>the 28-byte message header with a 64-bit length, the 2 MiB rule for unsolicited messages, the framed block format with a u32 transaction count of at most 33,554,432, the block size limit of four times the median, 64-bit positions (section 3);</li>
-<li>version 7 transactions only on mainnet and testnet, the expired spend, no transaction size ceiling (section 4);</li>
+<li>version 7 transactions only on mainnet and testnet, the expired spend, no 1,000,000-byte transaction limit, and <code>CHECKMULTISIG</code>, opcode <code>c4</code> (section 4);</li>
 <li>transaction cost without the size surcharge, the relay fee from the published relay rate, floor rate and dust limit, the removal discount, the consensus fee floor, fee vectors schema 9 (section 5);</li>
 <li>the indexed dust limit, 10,000 atoms at launch, and the token burn of twice the dust limit (section 6);</li>
 <li>coin expiry, rent, <code>expiryheight</code> in RPC and <code>expiry_height</code> in Chronik (section 7);</li>
@@ -398,7 +398,7 @@
 <td>schema <code>lotus/fee-vectors/3</code></td>
 </tr>
 </tbody></table></div>
-<p>Its fee and renewal arithmetic is stale against the node at <code>9ae439e524</code>:</p>
+<p>Its fee and renewal arithmetic is stale against the node at <code>e0de511545</code>:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>On <code>feat/wallet-coin-expiry</code></th>
 <th>The node now</th>
@@ -445,9 +445,9 @@
 <li><strong>Not verified:</strong> the byte constants of the key-hash payment shape in <code>lotus-wallet/src/fees.ts</code> (<code>KEYHASH_INPUT_FULL_BYTES</code> 181, <code>KEYHASH_WITNESS_CU</code> 256 and the others) were not checked against the node. The schema 9 vectors check them.</li>
 </ul>
 <h3 id="0-4-how-to-read-an-item">0.4 How to read an item</h3>
-<p>Each item has four parts. <strong>Changed</strong> says what is different. <strong>Old → new</strong> gives the values, field names and byte layouts. <strong>Node</strong> names the file and function at <code>9ae439e524</code>. <strong>Test</strong> says how a client checks itself, with a node test or a shared vector where one exists. A value marked <em>changes again</em> is one of those in 0.1.</p>
+<p>Each item has four parts. <strong>Changed</strong> says what is different. <strong>Old → new</strong> gives the values, field names and byte layouts. <strong>Node</strong> names the file and function at <code>e0de511545</code>. <strong>Test</strong> says how a client checks itself, with a node test or a shared vector where one exists. A value marked <em>changes again</em> is one of those in 0.1.</p>
 <h3 id="0-5-names-that-will-change">0.5 Names that will change</h3>
-<p>Approved, not yet applied in the node: each identifier below is what a client matches on today at <code>9ae439e524</code>, and what it becomes. Keep each in one place. The left column quotes the node's current strings exactly.</p>
+<p>Approved, not yet applied in the node: each identifier below is what a client matches on today at <code>e0de511545</code>, and what it becomes. Keep each in one place. The left column quotes the node's current strings exactly.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Where</th>
 <th>Today</th>
@@ -554,7 +554,7 @@
 <td></td>
 </tr>
 </tbody></table></div>
-<p>The <code>getblocktemplate</code> field <code>v2target</code> is not in this table: it is deleted, not renamed, and is already gone at <code>9ae439e524</code> (8.2). No P2P message name, service flag, user agent, address prefix, URI scheme, pool HTTP path, Chronik proto package, message, field or route, metric name or installed binary name changes. Help, error and log wording also changes; no client should match on it.</p>
+<p>The <code>getblocktemplate</code> field <code>v2target</code> is not in this table: it is deleted, not renamed, and is already gone at <code>e0de511545</code> (8.2). No P2P message name, service flag, user agent, address prefix, URI scheme, pool HTTP path, Chronik proto package, message, field or route, metric name or installed binary name changes. Help, error and log wording also changes; no client should match on it.</p>
 <h2 id="1-units-and-amounts">1. Units and amounts</h2>
 <h3 id="1-1-one-xpi-is-1-000-000-atoms">1.1 One XPI is 1,000,000 atoms</h3>
 <ul>
@@ -660,6 +660,11 @@
 <td>built-in pool (<code>src/node/mining_pool.cpp</code>)</td>
 <td><code>value_sats</code>, <code>operator_commission_sats</code>, <code>worker_reward_sats</code>, <code>expected_payment_sats</code></td>
 <td>integer atoms number</td>
+</tr>
+<tr>
+<td>built-in pool, on <code>feat/pool-unpaid-shares</code> (8.7)</td>
+<td><code>unpaid_weight</code></td>
+<td>not a number: a decimal string, below <code>2^62</code> (not an amount; listed here because it passes <code>2^53</code>)</td>
 </tr>
 <tr>
 <td>v2vm RPCs (<code>src/rpc/v2vm.cpp</code>)</td>
@@ -820,14 +825,14 @@
 <h3 id="2-1-genesis-blocks">2.1 Genesis blocks</h3>
 <ul>
 <li><strong>Changed:</strong> every network has a new genesis block, built one way: no previous block, height 0, and one version 7 coinbase that carries the network's message as its coinbase data and claims nothing; its one output is an empty burn. Genesis is never connected, so it creates no coins. The first coins are block 1's.</li>
-<li><strong>Old → new.</strong> The node at <code>9ae439e524</code> has these. <strong>Every hash in this table changes again</strong> (0.1: the coin tree, the single rule set, the rename), and the testnet nonce with them.</li>
+<li><strong>Old → new.</strong> The node at <code>e0de511545</code> has these. <strong>Every hash in this table changes again</strong> (0.1: the coin tree, the single rule set, the rename), and the testnet nonce with them.</li>
 </ul>
 <div class="table-wrap"><table><thead><tr>
 <th>Network</th>
 <th>Time</th>
 <th>Bits</th>
 <th>Nonce</th>
-<th>Genesis hash at <code>9ae439e524</code></th>
+<th>Genesis hash at <code>e0de511545</code></th>
 <th>Before the reset</th>
 </tr></thead><tbody>
 <tr>
@@ -871,8 +876,8 @@
 </ul>
 <h3 id="2-2-what-does-not-change">2.2 What does not change</h3>
 <ul>
-<li>Network magic (mainnet <code>ce ae de 98</code>, testnet <code>c2 b6 f0 cf</code>, regtest <code>9e bd fd c5</code>), default P2P ports (10605, 11605, 12605), the 120-second block interval and the protocol version numbers (<code>PROTOCOL_VERSION</code> 70017, <code>MIN_PEER_PROTO_VERSION</code> 70016). These are the same on the pre-reset <code>main</code> and at <code>9ae439e524</code>.</li>
-<li><strong>Chain ids, same today, changing with the rename.</strong> Mainnet <code>960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597</code>, testnet <code>5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b</code>, regtest 32 zero bytes. They are the same on the pre-reset <code>main</code> and at <code>9ae439e524</code>. The first two are each the SHA-256 of a network name string, and the rename of 0.1 replaces those strings, so both values <em>change again</em>. Read the chain id from the node (<code>getblocktemplate</code> <code>chainid</code>, Chronik <code>/status</code> <code>binding.chain_id</code>).</li>
+<li>Network magic (mainnet <code>ce ae de 98</code>, testnet <code>c2 b6 f0 cf</code>, regtest <code>9e bd fd c5</code>), default P2P ports (10605, 11605, 12605), the 120-second block interval and the protocol version numbers (<code>PROTOCOL_VERSION</code> 70017, <code>MIN_PEER_PROTO_VERSION</code> 70016). These are the same on the pre-reset <code>main</code> and at <code>e0de511545</code>.</li>
+<li><strong>Chain ids, same today, changing with the rename.</strong> Mainnet <code>960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597</code>, testnet <code>5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b</code>, regtest 32 zero bytes. They are the same on the pre-reset <code>main</code> and at <code>e0de511545</code>. The first two are each the SHA-256 of a network name string, and the rename of 0.1 replaces those strings, so both values <em>change again</em>. Read the chain id from the node (<code>getblocktemplate</code> <code>chainid</code>, Chronik <code>/status</code> <code>binding.chain_id</code>).</li>
 <li><strong>Consequence:</strong> an old client that connects to a new node is not turned away by a version check. It fails when it parses the first message header (3.1). Tell old and new apart by the genesis hash, not by magic or version.</li>
 <li><strong>Node:</strong> <code>netMagic</code>, <code>nDefaultPort</code>, <code>nPowTargetSpacing</code>, <code>V2_MAINNET_CHAIN_ID</code>, <code>V2_TESTNET_CHAIN_ID</code>, <code>V2_REGTEST_CHAIN_ID</code>, <code>src/kernel/chainparams.cpp</code>; <code>src/node/protocol_version.h</code>.</li>
 </ul>
@@ -893,7 +898,7 @@
 </ul>
 <h3 id="2-5-regtest-today-and-one-set-of-rules-after">2.5 Regtest today, and one set of rules after</h3>
 <ul>
-<li><strong>Changed:</strong> regtest has two rule sets at <code>9ae439e524</code>, and will have one.</li>
+<li><strong>Changed:</strong> regtest has two rule sets at <code>e0de511545</code>, and will have one.</li>
 <li><strong>Old → new:</strong> today regtest runs the development profile by default: legacy transactions allowed, a null state root allowed, staking rewards and treasury off, a short coin lifespan (<code>REGTEST_UTXO_LIFESPAN</code>), minimum-difficulty blocks and no retargeting. Started with <code>-regtestlaunchissuance</code> it pays and charges by the launch rules (<code>MonetaryNetwork::RegtestLaunch</code>) and has a different genesis block. The switch is refused on other networks ("-regtestlaunchissuance applies to regtest only."). After the single rule set (0.1) the development profile and its genesis are gone and regtest runs the launch rules.</li>
 <li><strong>Node:</strong> <code>CRegTestParams</code>, <code>src/kernel/chainparams.cpp</code>; <code>-regtestlaunchissuance</code>, <code>src/init.cpp</code> and <code>src/chainparams.cpp</code>; <code>MonetaryNetwork</code>, <code>src/lotus_v2/monetary.h</code>.</li>
 <li><strong>Test:</strong> a client's regtest suite should already run with <code>-regtestlaunchissuance</code>, as <code>test/functional/chronik_coin_expiry.py</code> and <code>chronik_indexed_fee.py</code> do, and should read the genesis hash from the node. A fixture recorded on the default profile will not survive.</li>
@@ -901,7 +906,7 @@
 </ul>
 <div class="table-wrap"><table><thead><tr>
 <th>What, on regtest</th>
-<th>Development profile (default at <code>9ae439e524</code>)</th>
+<th>Development profile (default at <code>e0de511545</code>)</th>
 <th>After the single rule set</th>
 </tr></thead><tbody>
 <tr>
@@ -1086,6 +1091,7 @@
 <h3 id="4-3-transaction-size-the-1-000-000-byte-rule-is-gone-32-mib-remains">4.3 Transaction size: the 1,000,000-byte rule is gone, 32 MiB remains</h3>
 <ul>
 <li><strong>Changed:</strong> the 1,000,000-byte limit is removed.</li>
+<li><strong>Pending:</strong> the node is getting a consensus rule with a name for this: a serialized transaction is at most 33,554,432 bytes. The value is the same as the implicit bound below, so nothing a client builds changes; a transaction over it will be refused with a reject reason of its own, to follow, instead of a block that fails to decode.</li>
 <li><strong>Old → new:</strong> <code>bad-txns-oversize</code> above 1,000,000 bytes → no check named for transaction size, but two bounds remain. <strong>In a block:</strong> each transaction's frame length (3.3) is read as a CompactSize with the default range check, so a frame of more than <code>MAX_SIZE</code> = 33,554,432 bytes (32 MiB) fails decoding and the block cannot be read on any node. That is the real upper bound on a transaction's size today, whatever the block size limit grows to. It is being made an explicit, named rule in the node; the number is not expected to change. <strong>In relay:</strong> a <code>tx</code> message is unsolicited, so a transaction of more than 2 MiB (3.2) cannot be sent to a peer; between 2 MiB and 32 MiB it reaches a block only through the miner's own node. A transaction is also bounded by its block, by 256 inputs and 256 outputs (<code>MAX_TX_INPUTS</code>, <code>MAX_TX_OUTPUTS</code>: <code>bad-txns-v2-too-many-inputs</code>, <code>bad-txns-v2-too-many-outputs</code>), by the witness caps of <code>DefaultTxProfile</code> (script 10,000 bytes, 65,535 arguments of at most 8,192 bytes, 64 siblings) and by coinbase data of at most 8,192 bytes. The reject reason <code>bad-txns-oversize</code> no longer exists in the node. <code>MAX_TX_SIZE</code> remains in <code>src/consensus/consensus.h</code> only to size buffers. The lower bound is unchanged: a transaction under 100 bytes is refused (<code>bad-txns-undersize</code>).</li>
 <li><strong>Node:</strong> <code>BlockTransactionsFormatter::Unser</code>, <code>src/primitives/block.h</code>; <code>ReadCompactSize</code> and <code>MAX_SIZE</code>, <code>src/serialize.h</code>; <code>MAX_PROTOCOL_MESSAGE_LENGTH</code>, <code>src/protocol.h</code>; <code>src/consensus/consensus.h</code>; <code>MAX_TX_INPUTS</code>, <code>MAX_TX_OUTPUTS</code>, <code>DefaultTxProfile</code>, <code>src/lotus_v2/transaction.h</code>; <code>src/consensus/tx_check.cpp</code> (commit <code>1e765df68a</code>).</li>
 <li><strong>Test:</strong> remove any client-side 1,000,000-byte check that is presented as a consensus rule. Chronik's legacy <code>Tx.size</code> is <code>uint32</code>.</li>
@@ -1101,6 +1107,7 @@
 <li><strong>Test:</strong> a builder that writes <code>fffffffe</code>, or any value with bit 31 set other than <code>ffffffff</code>, produces a transaction that does not decode; a builder that writes <code>00000000</code> produces a relative lock of zero blocks, not "no lock". Check that the client writes <code>ffffffff</code> wherever it wants no relative lock. <code>src/lotus_v2/test_transaction.cpp</code>.</li>
 </ul>
 <h3 id="4-5-checkmultisig-opcode-c4">4.5 <code>CHECKMULTISIG</code>, opcode <code>c4</code></h3>
+<p>In the node at <code>e0de511545</code>.</p>
 <ul>
 <li><strong>Changed:</strong> the new script engine has a multisignature opcode. Byte <code>c4</code> was an unassigned success byte (<code>OP_SUCCESS_196</code>): a script containing it used to succeed without running, and no standard transaction could contain it. It now runs. 227 opcode bytes are assigned and 29 are success bytes (were 226 and 30).</li>
 <li><strong>Old → new:</strong> none → <code>bitfield sig_1 … sig_m key_1 … key_n N(m) N(n) CHECKMULTISIG → Boolean</code>, with <code>1 ≤ m ≤ n ≤ 64</code>. The rule in full is <a href="decisions/vm-semantics.html#checkmultisig">P03</a>.</li>
@@ -1114,11 +1121,11 @@
 <li><code>docs/lotus/tools/opcodes.json</code>, the registry: done. Its SHA-256 is now <code>2312264073aa234ddf9ac09da2fe38b3e6a57381580f216200615d3f674d2c86</code>; a client that pins the hash updates it.</li>
 <li><code>tools/lotus-compiler/src/opcodes.ts</code> and <code>src/vm-cost.ts</code>: done.</li>
 <li><code>tools/lotus-v2-reference</code> (<code>vm.py</code>, <code>vm_cost.py</code>, <code>approved_cost.py</code>): done.</li>
-<li><code>sdk/dart/lib/src/v2/vm_cost.dart</code>, the Dart SDK's copy of the static charge: <strong>to do.</strong> It has no entry for <code>c4</code>, so it prices a <code>CHECKMULTISIG</code> at the default 2 instead of <code>210 · m</code>, and a fee computed from it is too low. It needs the count rule above, which reads the two instructions before the opcode; the file tracks only one.</li>
+<li><code>sdk/dart/lib/src/v2/vm_cost.dart</code>, the Dart SDK's copy of the static charge: <strong>to do.</strong> It has no entry for <code>c4</code>, so it prices a <code>CHECKMULTISIG</code> at the default 2 instead of <code>210 · m</code>. It also tracks one preceding instruction, where the count rule above reads the two instructions before the opcode. As it stands it underprices every <code>CHECKMULTISIG</code> script, and a fee computed from it is too low and is refused.</li>
 <li><code>sdk/typescript/nakamoto/src/lotus/template.ts</code>: holds the fixed key and key-hash templates only, with no general opcode table. Nothing breaks; a multisig template is an addition if the wallet wants one.</li>
 <li>The TypeScript, Rust and Python SDKs have no script-charge calculator of their own and no table of the new engine's opcodes. The opcode tables in <code>sdk/typescript/nakamoto/src/script.ts</code>, <code>sdk/dart/lib/script/opcodes.dart</code> and <code>sdk/rust/legacy-v1</code> are for the inherited script and other chains; they do not change.</li>
 <li>The explorer shows scripts as hex and takes costs from the node; it has no table to update.</li>
-<li><strong>Node:</strong> <code>case 0xc4</code> and <code>CheckTransactionSignature</code> in <code>Machine::Execute</code>, <code>GenesisAssigned</code>, <code>ApprovedVmCostProfile</code>, <code>src/lotus_v2/vm.cpp</code>; <code>MultisigCounts</code> and <code>PriceSelector</code>, <code>src/lotus_v2/vm_cost.inc</code>; <code>VM_OPCODE_REGISTRY_SHA256</code>, <code>src/lotus_v2/vm.h</code> (branch <code>feat/checkmultisig</code>). RPC <code>getv2vmprofile</code> lists <code>c4</code> as assigned.</li>
+<li><strong>Node:</strong> <code>case 0xc4</code> and <code>CheckTransactionSignature</code> in <code>Machine::Execute</code>, <code>GenesisAssigned</code>, <code>ApprovedVmCostProfile</code>, <code>src/lotus_v2/vm.cpp</code>; <code>MultisigCounts</code> and <code>PriceSelector</code>, <code>src/lotus_v2/vm_cost.inc</code>; <code>VM_OPCODE_REGISTRY_SHA256</code>, <code>src/lotus_v2/vm.h</code> (merged into staging as <code>5e775f558c</code>). RPC <code>getv2vmprofile</code> lists <code>c4</code> as assigned.</li>
 <li><strong>Test:</strong> <code>tools/lotus-v2-reference/vectors/checkmultisig_vectors.json</code> (the node's copy is <code>src/test/data/checkmultisig_vectors.json</code>): 71 signed spends, each with the transaction, the coin, the three signing messages, <code>valid</code> and <code>static_cost</code>. A client that executes scripts checks <code>valid</code>; one that prices them checks <code>static_cost</code>; one that signs checks <code>messages</code>. Node tests: <code>src/test/vm_checkmultisig_tests.cpp</code>, <code>test/functional/feature_checkmultisig.py</code>.</li>
 </ul>
 <h2 id="5-cost-and-fees">5. Cost and fees</h2>
@@ -1272,7 +1279,7 @@
 </ul>
 <h3 id="5-6-fee-vectors">5.6 Fee vectors</h3>
 <ul>
-<li><strong>Where:</strong> one shared file, <code>tools/lotus-v2-reference/vectors/fee_vectors.json</code>, written by <code>tools/lotus-v2-reference/vectors/gen_fee_vectors.py</code>. The node's copy is <code>src/test/data/fee_vectors.json</code>. The two are byte-identical at this commit: the node's copy at <code>9ae439e524</code>, the shared file as committed and the shared file in the working tree all have SHA-256 <code>7b7664ecc388b7cdef79326d15e5eece04ba343d7bc2e50914f4101cb78ea4e0</code>. Clients read the shared file; none keeps a private copy.</li>
+<li><strong>Where:</strong> one shared file, <code>tools/lotus-v2-reference/vectors/fee_vectors.json</code>, written by <code>tools/lotus-v2-reference/vectors/gen_fee_vectors.py</code>. The node's copy is <code>src/test/data/fee_vectors.json</code>. The two are byte-identical at this commit: the node's copy at <code>e0de511545</code>, the shared file as committed and the shared file in the working tree all have SHA-256 <code>7b7664ecc388b7cdef79326d15e5eece04ba343d7bc2e50914f4101cb78ea4e0</code>. Clients read the shared file; none keeps a private copy.</li>
 <li><strong>Schema:</strong> the top-level <code>schema</code> string is <code>lotus/fee-vectors/9</code>. The node's readers require exactly that string (<code>src/test/indexed_fee_tests.cpp</code>, <code>src/lotus_v2/monetary_test/check_reference.py</code>). Amounts, costs above <code>2^53</code>, work and index terms are decimal strings; sizes, counts and per-transaction cost units are JSON numbers.</li>
 <li><strong>Top-level members:</strong></li>
 <li><code>schema</code>, <code>generator</code>, <code>status</code>, <code>rules</code>, <code>rule</code>, <code>conventions</code>, <code>formulas</code>, <code>derived</code>: text. <code>formulas</code> states every formula the rows are computed with.</li>
@@ -1552,7 +1559,7 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> <code>test/functional/chronik_coin_expiry.py</code>; <code>test/functional/feature_expired_spend.py</code> (regtest: coins live 1,000 blocks plus one block per atom of fee share at the flat rate); the <code>rent_per_block_q32</code> values of the fee vectors' <code>rate_vectors</code> for a client that computes the rate.</li>
 </ul>
 <h2 id="8-mining-and-the-coinbase">8. Mining and the coinbase</h2>
-<p>All of this section describes the node at <code>9ae439e524</code>. Amounts named <code>*_sats</code> or documented "in satoshis" are atoms.</p>
+<p>All of this section describes the node at <code>e0de511545</code>. Amounts named <code>*_sats</code> or documented "in satoshis" are atoms.</p>
 <h3 id="8-1-coinbase-split">8.1 Coinbase split</h3>
 <ul>
 <li><strong>Changed:</strong> how a coinbase is divided, and who enforces it.</li>
@@ -1618,30 +1625,96 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Node:</strong> <code>MAX_COINBASE_BYTES</code>, <code>src/lotus_v2/monetary.h</code>; the check is in <code>AdvanceMonetary</code>, <code>src/lotus_v2/monetary.cpp</code> ("coinbase size"), mapped to <code>bad-cb-size</code> in <code>CheckV2BlockIssuance</code>, <code>src/validation.cpp</code>; <code>CheckCoinbase</code>, <code>src/consensus/tx_check.cpp</code> (<code>bad-cb-length</code>); <code>src/lotus_v2/transaction.cpp</code> ("coinbase data"); <code>BlockAssembler::CreateNewBlock</code>, <code>src/node/miner.cpp</code>; <code>V2PeerProtocolHandler::HandleSealedHeader</code>, <code>src/net/v2_protocol_handler.cpp</code>, and <code>MAX_SEALEDHEADER_OTHER_BYTES</code>, <code>src/net/v2_protocol_handler.h</code>.</li>
 <li><strong>Test:</strong> a coinbase of 10,000 bytes is accepted and one of 10,001 refused with <code>bad-cb-size</code>, and the 10,000-byte block reaches a second node from its announcement: <code>test/functional/feature_launch_fee_floor.py</code>. Unit tests: <code>src/test/indexed_fee_tests.cpp</code> (<code>MAX_COINBASE_BYTES</code>, <code>bad-cb-size</code>), <code>src/lotus_v2/test_monetary.cpp</code>, <code>src/test/v2_protocol_handler_tests.cpp</code> (oversized announcement falls back to headers), <code>src/lotus_v2/test_transaction.cpp</code> (8,192 bytes of coinbase data).</li>
 </ul>
-<h3 id="8-7-the-built-in-pool-pays-the-most-recent-shares">8.7 The built-in pool pays the most recent shares</h3>
-<p>This describes the pool at <code>9ae439e524</code>. It is being rebuilt to retain unpaid shares and pay each once, and the two <code>getpoolworker</code> fields below will be replaced (0.1).</p>
+<h3 id="8-7-the-built-in-pool-keeps-unpaid-shares-and-pays-each-once">8.7 The built-in pool keeps unpaid shares and pays each once</h3>
+<p>On the node branch <code>feat/pool-unpaid-shares</code> (<code>96766a1233</code>), merging; not in <code>e0de511545</code>. The node at <code>e0de511545</code> still has the earlier pool, which pays only the most recent shares and reports <code>in_payout_window</code>; build clients for what is described here.</p>
 <ul>
-<li><strong>Changed:</strong> how the node's built-in pool chooses whom a block pays. It does not carry payouts forward, and it does not fail when there are more workers than a coinbase has room for.</li>
-<li><strong>Old → new:</strong> every recipient of the PPLNS window was paid in each coinbase → the pool pays the most recent shares, as many recipients as fit in the coinbase.</li>
-<li><strong>No balances.</strong> The pool pays workers only in the coinbase of each block it finds. Nothing is owed and nothing is held: there is no carried balance, no ledger and nothing on disk. A block's whole worker reward goes to workers in that block.</li>
-<li><strong>Room.</strong> For each job the pool measures the coinbase with its required outputs only (the pool fee, the staking reward, each treasury output) and one worker output, and computes <code>max_worker_outputs = min(floor((10,000 − (base size + 2)) / worker output size), 256 − required outputs)</code>; the 2 bytes are the growth of the output count from one byte to three. With three required outputs the base is 198 bytes and a worker output 45 bytes, which gives <code>floor(9,800 / 45) = 217</code>. With no required output the figure is 220; a longer treasury slate or longer coinbase data gives fewer.</li>
-<li><strong>Recipients.</strong> A recipient is a payout address; all workers of one address are one recipient. The window is walked from its newest share backwards and the walk stops before the share that would add recipient <code>max_worker_outputs + 1</code>. The shares walked are the payout window. Before the first share, the window is the worker asking for the job.</li>
-<li><strong>Credit.</strong> Each recipient gets <code>floor(R × weight / total weight)</code>, where <code>R</code> is the worker reward (the miner's share less the pool fee) and a share's weight is its difficulty. A credit below the dust limit gets no output. Those atoms, and what the division leaves over, go to the recipient with the greatest weight (of equal weights, the lowest address root). The worker outputs sum to exactly <code>R</code>; each is at least the dust limit. When <code>R</code> itself is below the dust limit no worker is paid and the coinbase does not claim it.</li>
-<li><strong>A job is always created,</strong> however many workers there are, and its coinbase is never over the size or output limit. A job fails only for reasons that have nothing to do with the number of workers: the payout configuration of 8.3 is missing, or no template is available.</li>
-<li><strong>Consequence for a miner.</strong> With more recipients than outputs, a miner is paid by a block only if one of its shares is among the newest when the block is found, and is then paid a larger part of that block than its part of the pool's work. A miner that stops is paid by the blocks found while its last shares are still among the newest and by none after. A share that is never in a payout window when a block is found is never paid.</li>
-<li><strong><code>getpoolworker</code> (and <code>GET /pool/stats?worker=</code>)</strong> reports two fields for this:</li>
-<li><code>in_payout_window</code> (boolean): whether a block found now would pay the worker's payout address.</li>
-<li><code>expected_payment_sats</code> (integer atoms): how much that block would pay the address; 0 when the address is not in the payout window or its credit is below the dust limit. Both are computed by the payout rule on the window as it is now, on the terms of the last job the pool built (its worker reward, <code>max_worker_outputs</code> and dust limit), and both change with every share the pool accepts. Both are absent until the pool has built a job, and absent when the worker id names no payee. The other fields of the reply are <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code>, <code>pplns_window_shares</code>, <code>worker_id</code>, <code>nonce_prefix</code>, <code>nonce_prefix_hex</code> (known workers only), <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>pplns_weight</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>. No field reports a balance.</li>
+<li><strong>Changed:</strong> how the node's built-in pool chooses whom a block pays, and what it remembers.</li>
+<li><strong>Old → new:</strong> every recipient of a PPLNS window was paid in each coinbase → shares are kept until a block pays for them, each share is paid once, and each block the pool finds pays for the oldest eighth of the unpaid work.</li>
+<li><strong>No money held.</strong> The pool pays workers only in the coinbase of each block it finds. A block's whole worker reward goes to workers in that block. What the pool keeps is work: the shares it has not paid, by recipient and by round, as weights. A recipient is a payout address; all workers of one address are one recipient. A share's weight is its difficulty in units of 1/65536. A round is the work between two blocks of the pool.</li>
+<li><strong>Room.</strong> A coinbase is at most 10,000 bytes and 256 outputs (8.6), which leaves about 217 worker outputs beside the pool fee, the staking reward and the treasury.</li>
+<li><strong>Which work a block pays.</strong> One eighth of all the unpaid weight, oldest first. The recipients are those with the most unpaid weight until they hold the target weight between them, then, in every output left, those whose unpaid work is oldest; at least an eighth of the outputs go to the longest waiting. A recipient whose unpaid work would be worth less than the dust limit keeps its work and waits.</li>
+<li><strong>Payment.</strong> Each recipient gets <code>floor(R × weight / total)</code> by the weight of its work paid, where <code>R</code> is the worker reward (the miner's share less the pool fee). The few atoms the division leaves go to the recipient with the most work paid. The worker outputs sum to exactly <code>R</code> and each is at least the dust limit. When <code>R</code> is below the dust limit no worker is paid and the coinbase does not claim it. When the pool has no unpaid work that can be paid, the job pays the worker asking for it.</li>
+<li><strong>When work counts as paid.</strong> When the block is on the chain. A block that is reorganised out gives its work back. Jobs that found no block, and blocks found by others, change nothing.</li>
+<li><strong>What a miner sees.</strong> A share is paid about seven pool blocks after it is found (the node's simulations: mean 7, longest 11 to 20; mean 11 with 5,000 miners). A miner that stops is paid for all it did, as long as the pool goes on finding blocks. Unpaid shares are a claim on blocks the pool has yet to find: if the pool stops finding blocks they are never paid.</li>
+<li><strong>On disk.</strong> <code>pool_unpaid_shares.dat</code> in the data directory, written at each pool block, on shutdown and at most every 30 seconds; a crash can lose the last 30 seconds of shares. The pool does not start on a file it cannot read. Bounds: 16 rounds kept per recipient, at most 16,384 recipients, and work older than 128 pool blocks dropped if all its recipient has unpaid is still worth less than the dust limit.</li>
+<li><strong>Fields, <code>getpoolinfo</code> and <code>GET /pool/stats</code>:</strong></li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>unpaid_recipients</code></td>
+<td>number</td>
+<td>new: how many addresses have unpaid work</td>
+</tr>
+<tr>
+<td><code>unpaid_weight</code></td>
+<td>string, decimal integer (<code>&quot;0&quot;</code> for zero)</td>
+<td>new: the total unpaid weight, below <code>2^62</code></td>
+</tr>
+<tr>
+<td><code>payout_round</code></td>
+<td>number</td>
+<td>new: how many of the pool's blocks have paid</td>
+</tr>
+<tr>
+<td><code>pplns_window_shares</code>, <code>pplns_window_max</code></td>
+<td></td>
+<td>removed</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Fields, <code>getpoolworker</code> and <code>GET /pool/stats?worker=</code>:</strong></li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>unpaid_weight</code></td>
+<td>string, decimal integer (<code>&quot;0&quot;</code> for zero)</td>
+<td>the unpaid weight of the worker's payout address</td>
+</tr>
+<tr>
+<td><code>paid_next_block</code></td>
+<td>boolean</td>
+<td>whether a block found now would pay that address; replaces <code>in_payout_window</code></td>
+</tr>
+<tr>
+<td><code>expected_payment_sats</code></td>
+<td>number, integer atoms</td>
+<td>how much that block would pay the address, on the terms of the last job built</td>
+</tr>
+<tr>
+<td><code>unpaid_recipients</code></td>
+<td>number</td>
+<td>as in <code>getpoolinfo</code></td>
+</tr>
+<tr>
+<td><code>pplns_weight</code>, <code>pplns_window_shares</code>, <code>in_payout_window</code></td>
+<td></td>
+<td>removed</td>
+</tr>
+</tbody></table></div>
+<p><code>paid_next_block</code> and <code>expected_payment_sats</code> are present only once the pool has built a job; a client must accept a reply without them. All of these change with every share the pool accepts.</p>
+<ul>
+<li><strong><code>unpaid_weight</code> is a decimal string</strong> in <code>getpoolinfo</code>, <code>getpoolworker</code> and both <code>/pool/stats</code> forms; parse it as amounts are parsed (1.3). <code>unpaid_recipients</code>, <code>payout_round</code> and <code>expected_payment_sats</code> are numbers.</li>
+<li><strong>A job request can be refused when the chain moves.</strong> <code>getminingjob</code> and <code>/pool/jobs</code> fail with "Mining template snapshot unavailable" when a block arrived between taking the template and working out the job's payments: the job would be for a chain that has moved. It is not a fault. Retry the request.</li>
+<li><strong><code>-poolpplnswindow</code> is removed.</strong> A configuration that still sets it stops the node from starting (section 10).</li>
 <li><strong>What mining clients of the built-in pool must change:</strong></li>
-<li>Remove any display of a pending or carried balance: none exists. Show <code>in_payout_window</code> and <code>expected_payment_sats</code> instead, and treat both as a statement about a block found now, not a promise.</li>
-<li>Do not treat an unpaid block as an error. Expect payment in some blocks and not others when the pool has more than about 217 payout addresses.</li>
+<li>Remove any display of a balance in atoms: none exists. Show <code>unpaid_weight</code>, <code>paid_next_block</code> and <code>expected_payment_sats</code>, and treat the last two as a statement about a block found now, not a promise.</li>
+<li>Do not treat a block that does not pay the miner as an error: each share is paid once, some seven pool blocks later.</li>
+<li>Retry a job request refused with "Mining template snapshot unavailable".</li>
 <li>Read a job's <code>coinbase_outputs</code> (<code>value_sats</code>, <code>script_hex</code>, <code>branch_root</code>), <code>worker_reward_sats</code>, <code>operator_commission_sats</code>, <code>operator_fee_bps</code> and <code>operator_address</code> to see what the job pays before hashing it.</li>
-<li><strong>What other pool software must change:</strong> a pool that builds its own coinbase from <code>getblocktemplate</code> faces the same limits (8.6): at most 10,000 bytes and 256 outputs, of which the treasury outputs and the staking reward are required (8.1, 8.2). It cannot pay an unbounded number of workers in one coinbase. It either pays a bounded set per block, as the built-in pool does, or keeps its own accounts and pays by ordinary transactions; the node offers no help with the second.</li>
-<li><strong>Node:</strong> <code>PoolWorkerOutputCapacity</code>, <code>ComputePoolPayments</code>, <code>src/node/pool_payout.cpp</code> and <code>.h</code>; <code>MiningPoolManager::GetMiningJobJSON</code> (builds the job and records <code>m_last_job_terms</code>), <code>MiningPoolManager::PayoutWindowLocked</code>, <code>MiningPoolManager::GetWorkerStatsJSON</code> (<code>in_payout_window</code>, <code>expected_payment_sats</code>), <code>src/node/mining_pool.cpp</code>; <code>getpoolworker</code>, <code>getminingjob</code>, <code>getpoolinfo</code>, <code>submitminingshare</code>, <code>src/rpc/mining.cpp</code>; <code>/pool/jobs</code>, <code>/pool/submit</code>, <code>/pool/stats</code>, <code>src/httprpc.cpp</code>; <code>doc/mining-pool.md</code>.</li>
-<li><strong>Test:</strong> <code>test/functional/mining_pool_recent_shares.py</code> (230 workers: every job's coinbase is within 10,000 bytes and 256 outputs, and <code>getpoolworker</code> agrees with what each block pays); <code>src/test/mining_pool_tests.cpp</code>, cases <code>worker_output_capacity</code> (<code>PoolWorkerOutputCapacity(198, 3, 45) == 217</code>) and <code>more_workers_than_outputs_are_paid_by_turns</code>.</li>
+<li><strong>What other pool software must change:</strong> a pool that builds its own coinbase from <code>getblocktemplate</code> faces the same limits (8.6): at most 10,000 bytes and 256 outputs, of which the treasury outputs and the staking reward are required (8.1, 8.2). It cannot pay an unbounded number of workers in one coinbase. It either pays a bounded set per block, as the built-in pool does, or keeps its own accounts and pays by ordinary transactions.</li>
+<li><strong>Node (on the branch):</strong> <code>PoolUnpaid</code>, <code>POOL_PAYOUT_DIVISOR</code>, <code>POOL_UNPAID_MAX_WEIGHT</code>, <code>src/node/pool_payout.h</code>; <code>MiningPoolManager::GetMiningJobJSON</code>, <code>GetPoolInfoJSON</code> and <code>GetWorkerStatsJSON</code>, <code>ShareWeight</code>, <code>src/node/mining_pool.cpp</code>; <code>getpoolinfo</code>, <code>getpoolworker</code>, <code>getminingjob</code>, <code>src/rpc/mining.cpp</code>; <code>doc/mining-pool.md</code>, which has the rule in full and the simulation figures.</li>
+<li><strong>Test:</strong> <code>test/functional/mining_pool_unpaid_shares.py</code>; the simulations the node's <code>doc/mining-pool.md</code> cites as <code>pool_payout_tests</code>; <code>src/test/mining_pool_tests.cpp</code>.</li>
 </ul>
 <h2 id="9-rpc-changes">9. RPC changes</h2>
-<p>Every row was read from the RPC's result definition and its handler at <code>9ae439e524</code>. "Number" means a JSON number, "string" a JSON string. "Integer atoms" is a JSON integer counting atoms; "decimal XPI number" is the bare <code>&lt;integer&gt;.&lt;6 digits&gt;</code> number of 1.3; "decimal XPI string" is the same text inside a JSON string. Fields named <code>*_sats</code> count atoms.</p>
+<p>Every row was read from the RPC's result definition and its handler at <code>e0de511545</code>. "Number" means a JSON number, "string" a JSON string. "Integer atoms" is a JSON integer counting atoms; "decimal XPI number" is the bare <code>&lt;integer&gt;.&lt;6 digits&gt;</code> number of 1.3; "decimal XPI string" is the same text inside a JSON string. Fields named <code>*_sats</code> count atoms.</p>
 <h3 id="9-1-table">9.1 Table</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>RPC</th>
@@ -1713,7 +1786,7 @@ expiry     = H + lifespan</code></pre>
 <td><code>getexcessiveblock</code></td>
 <td>the RPC</td>
 <td>none. <code>setexcessiveblock</code> is not registered either</td>
-<td>not in any command table at <code>9ae439e524</code></td>
+<td>not in any command table at <code>e0de511545</code></td>
 </tr>
 <tr>
 <td><code>getblock</code>, <code>getblockheader</code></td>
@@ -1760,7 +1833,7 @@ expiry     = H + lifespan</code></pre>
 <tr>
 <td><code>getpoolworker</code></td>
 <td>none</td>
-<td><code>in_payout_window</code> (boolean) and <code>expected_payment_sats</code> (integer atoms), present once the pool has built a job (8.7). No balance field exists</td>
+<td>at <code>e0de511545</code>: <code>in_payout_window</code> (boolean) and <code>expected_payment_sats</code> (integer atoms), present once the pool has built a job. With the pool branch of 8.7: <code>unpaid_weight</code>, <code>paid_next_block</code>, <code>expected_payment_sats</code>, <code>unpaid_recipients</code>. No balance field exists</td>
 <td><code>src/rpc/mining.cpp</code>, <code>getpoolworker</code>; <code>MiningPoolManager::GetWorkerStatsJSON</code>, <code>src/node/mining_pool.cpp</code></td>
 </tr>
 <tr>
@@ -1951,7 +2024,7 @@ expiry     = H + lifespan</code></pre>
 <p>There is no <code>chain_work</code> field and the record holds none. <code>test/functional/feature_launch_issuance.py</code> asserts the 124 bytes.</p>
 <h3 id="9-4-gone-what-a-client-might-still-call">9.4 Gone: what a client might still call</h3>
 <ul>
-<li>RPCs: <code>getexcessiveblock</code> (and <code>setexcessiveblock</code>); <code>getzmqnotifications</code> (ZeroMQ is removed; the node's release notes point to Chronik's WebSocket). Comparing the command tables of <code>9ae439e524</code> with the earlier staging tip <code>7cf8264c5d</code>, <code>getexcessiveblock</code> is the only RPC that left.</li>
+<li>RPCs: <code>getexcessiveblock</code> (and <code>setexcessiveblock</code>); <code>getzmqnotifications</code> (ZeroMQ is removed; the node's release notes point to Chronik's WebSocket). Comparing the command tables of <code>e0de511545</code> with the earlier staging tip <code>7cf8264c5d</code>, <code>getexcessiveblock</code> is the only RPC that left.</li>
 <li><code>getblocktemplate</code>: <code>minerfund</code>; <code>v2target</code> (deleted in commit <code>fd45a8590a</code>: it was the target again with its bytes reversed; read <code>target</code>).</li>
 <li><code>getfeerateinfo</code>: every tier field (<code>consensus_floor_per_kcu</code>, <code>p2p_relay_feerate_per_kcu</code>, <code>rpc_admission_feerate_per_kcu</code>, <code>recommended_sdk_feerate_per_kcu</code>, <code>marginal_burn_feerate_per_kcu</code>, <code>hysteresis_window_ms</code>, <code>hysteresis_discount_permille</code>) and every adaptive block size field (<code>adaptive_history_available</code>, <code>ema_block_size_bytes</code>, <code>adaptive_target_block_size</code>, <code>adaptive_max_block_size</code>, <code>adaptive_max_generated_block_size</code>, <code>mempool_backlog_bytes</code>).</li>
 <li><code>getmempoolinfo</code>: <code>rpc_admission_feerate_sats_per_kb</code>, <code>recommended_feerate_sats_per_kb</code>, <code>p2p_relay_feerate_sats_per_kb</code>.</li>
@@ -1960,12 +2033,12 @@ expiry     = H + lifespan</code></pre>
 <li><code>gettxoutsetinfo</code>: <code>block_info.cleaning_bounty</code>, <code>block_info.unspendables.expired</code>.</li>
 <li><code>getblockmonetarystate</code>: <code>chain_work</code>; <code>ema_block_cost</code> on the launch rules.</li>
 <li>Numeric totals: code that reads <code>gettxoutsetinfo</code> amounts, <code>getblockstats</code> <code>total_out</code> and <code>totalfee</code>, or <code>scantxoutset</code> <code>total_amount</code> as JSON numbers now receives strings.</li>
-<li><code>getpoolworker</code>: any pending or carried balance (none exists, 8.7).</li>
+<li><code>getpoolworker</code>: any pending or carried balance (the pool holds no money; it keeps unpaid work, 8.7). With the pool branch of 8.7: <code>pplns_weight</code>, <code>pplns_window_shares</code>, <code>in_payout_window</code>; and in <code>getpoolinfo</code>, <code>pplns_window_shares</code> and <code>pplns_window_max</code>.</li>
 </ul>
-<p>Metrics: the gauges <code>block_size_limit_bytes</code> and <code>block_size_median_bytes</code> (under the node's metric prefix) follow the tip (<code>src/node/metrics.cpp</code>). No adaptive block size gauge is defined in <code>src/node/metrics.cpp</code> at <code>9ae439e524</code>.</p>
-<p><strong>How to test:</strong> call each RPC against a node at <code>9ae439e524</code> and fail on a missing field instead of defaulting it; fail on a number where this section says string. For the fee: compute it from <code>indexed_feerate_per_kcu</code> and compare with what <code>testmempoolaccept</code> accepts and refuses one atom lower. Node tests that pin these replies: <code>src/test/indexed_fee_tests.cpp</code> (the tier fields of <code>getfeerateinfo</code> are null; no <code>adaptive_max_block_size</code>), <code>test/functional/feature_launch_issuance.py</code> (<code>getblockmonetarystate</code>), <code>test/functional/rpc_blockchain.py</code> (<code>gettxoutsetinfo</code>, block size fields), <code>test/functional/feature_block_size_limit.py</code>, <code>test/functional/chronik_coin_expiry.py</code> (<code>expiryheight</code>), <code>test/functional/mining_pool_recent_shares.py</code> (<code>getpoolworker</code>).</p>
+<p>Metrics: the gauges <code>block_size_limit_bytes</code> and <code>block_size_median_bytes</code> (under the node's metric prefix) follow the tip (<code>src/node/metrics.cpp</code>). No adaptive block size gauge is defined in <code>src/node/metrics.cpp</code> at <code>e0de511545</code>.</p>
+<p><strong>How to test:</strong> call each RPC against a node at <code>e0de511545</code> and fail on a missing field instead of defaulting it; fail on a number where this section says string. For the fee: compute it from <code>indexed_feerate_per_kcu</code> and compare with what <code>testmempoolaccept</code> accepts and refuses one atom lower. Node tests that pin these replies: <code>src/test/indexed_fee_tests.cpp</code> (the tier fields of <code>getfeerateinfo</code> are null; no <code>adaptive_max_block_size</code>), <code>test/functional/feature_launch_issuance.py</code> (<code>getblockmonetarystate</code>), <code>test/functional/rpc_blockchain.py</code> (<code>gettxoutsetinfo</code>, block size fields), <code>test/functional/feature_block_size_limit.py</code>, <code>test/functional/chronik_coin_expiry.py</code> (<code>expiryheight</code>), <code>test/functional/mining_pool_recent_shares.py</code> (<code>getpoolworker</code>).</p>
 <h3 id="9-5-the-node-s-wallet-sends-version-7">9.5 The node's wallet sends version 7</h3>
-<p>On the node branch <code>feat/wallet-version7-sends</code>, merging; not in <code>9ae439e524</code>.</p>
+<p>On the node branch <code>feat/wallet-version7-sends</code>, merging; not in <code>e0de511545</code>.</p>
 <ul>
 <li><strong><code>sendtoaddress</code>, <code>sendmany</code>:</strong> build version 7 transactions and pay the fee the node's mempool asks (5.2). They refuse an inherited-form address; pay a native address (2.3).</li>
 <li><strong>A refused send is an error:</strong> when the mempool refuses the transaction, the RPC fails with an error. Before, the call could return a transaction id for a transaction that was never accepted. A client must treat the error as "not sent".</li>
@@ -1973,10 +2046,10 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Inherited format only:</strong> <code>send</code>, <code>fundrawtransaction</code>, <code>walletcreatefundedpsbt</code> and <code>createrawtransaction</code> build only the inherited transaction format, and refuse on mainnet and testnet, where that format is not valid (4.1). They remain for regtest's inherited tests. Build version 7 transactions with the SDKs or the native PSBT RPCs.</li>
 </ul>
 <h2 id="10-removed-and-changed-options">10. Removed and changed options</h2>
-<p>Every row was read from the option registration in <code>SetupServerArgs</code>, <code>src/init.cpp</code>, and from the code that reads the option, at <code>9ae439e524</code>.</p>
+<p>Every row was read from the option registration in <code>SetupServerArgs</code>, <code>src/init.cpp</code>, and from the code that reads the option, at <code>e0de511545</code>.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Option</th>
-<th>State at <code>9ae439e524</code></th>
+<th>State at <code>e0de511545</code></th>
 <th>Node (file, function)</th>
 </tr></thead><tbody>
 <tr>
@@ -2047,7 +2120,7 @@ expiry     = H + lifespan</code></pre>
 <tr>
 <td>`-miningpool=&lt;0</td>
 <td>1&gt;<code>, </code>-poolpplnswindow=&lt;n&gt;<code>, </code>-pooltargetspacing=&lt;sec&gt;`</td>
-<td>registered. The pool is on by default when <code>-server</code> is set (<code>DEFAULT_MINING_POOL_ENABLED = true</code>); the window defaults to 1,000 shares and the share spacing to 5 seconds</td>
+<td>registered. The pool is on by default when <code>-server</code> is set (<code>DEFAULT_MINING_POOL_ENABLED = true</code>); the window defaults to 1,000 shares and the share spacing to 5 seconds. <code>-poolpplnswindow</code> is removed on <code>feat/pool-unpaid-shares</code> (8.7): take it out of configurations before that merge</td>
 <td><code>src/init.cpp</code>; <code>src/node/mining_pool.h</code>; <code>StartMiningPool</code>, <code>src/node/mining_pool.cpp</code></td>
 </tr>
 <tr>
@@ -2083,7 +2156,7 @@ expiry     = H + lifespan</code></pre>
 </tbody></table></div>
 <p>An option that is not registered is refused: on the command line with "Invalid parameter &lt;option&gt;" (<code>src/common/args.cpp</code>) and in a configuration file with "Invalid configuration value &lt;option&gt;" (<code>src/common/configfile.cpp</code>), and the node does not start. The node's <code>doc/release-notes.md</code> says the same of <code>-excessiveblocksize</code> and <code>-adaptiveblocksize</code>. This was read from the code, not run. Remove these options from every configuration file, container image and service unit before upgrading.</p>
 <h3 id="10-1-the-development-profile-today">10.1 The development profile today</h3>
-<p>The node at <code>9ae439e524</code> has two rule sets for money and fees, chosen by <code>MonetaryNetwork</code> (<code>src/lotus_v2/monetary.h</code>):</p>
+<p>The node at <code>e0de511545</code> has two rule sets for money and fees, chosen by <code>MonetaryNetwork</code> (<code>src/lotus_v2/monetary.h</code>):</p>
 <ul>
 <li><strong>Launch rules</strong> (<code>LaunchMonetaryProfile</code>): mainnet (<code>Mainnet</code>), testnet (<code>Testnet</code>), and regtest started with <code>-regtestlaunchissuance</code> (<code>RegtestLaunch</code>). The three differ only in the work anchor, which is the work of each network's genesis target.</li>
 <li><strong>Development profile</strong> (<code>Development</code>, <code>kDevelopmentMonetaryProfile</code>): regtest by default, and the node's unit tests. It is not used by any public network.</li>
@@ -2141,7 +2214,7 @@ expiry     = H + lifespan</code></pre>
 </tr>
 </tbody></table></div>
 <p>Independent of the profile, regtest also keeps legacy transactions and legacy coinbases (<code>allowLegacyTransactions</code>), a null state root (<code>allowNullStateRoot</code>), minimum-difficulty blocks without retargeting, coins that live at least 1,000 blocks (<code>REGTEST_UTXO_LIFESPAN</code>), and the staking reward and treasury off by default.</p>
-<p>A client test that must match testnet or mainnet behaviour runs regtest with <code>-regtestlaunchissuance</code>. The development profile and its genesis are due to be removed by the single rule set, which is outside <code>9ae439e524</code> (section 0); this subsection describes only what that commit does.</p>
+<p>A client test that must match testnet or mainnet behaviour runs regtest with <code>-regtestlaunchissuance</code>. The development profile and its genesis are due to be removed by the single rule set, which is outside <code>e0de511545</code> (section 0); this subsection describes only what that commit does.</p>
 <ul>
 <li><strong>Node:</strong> <code>MonetaryNetwork</code>, <code>MonetaryProfileFor</code>, <code>InitialMonetaryStateFor</code>, <code>kDevelopmentMonetaryProfile</code>, <code>LaunchMonetaryProfile</code>, <code>src/lotus_v2/monetary.h</code> and <code>.cpp</code>; <code>UsesSubsidyIndex</code>, <code>src/lotus_v2/monetary.h</code>; <code>CRegTestParams</code>, <code>src/kernel/chainparams.cpp</code>; record sizes <code>FIXED_REFERENCE_MONETARY_BYTES = 56</code> and <code>MOVING_REFERENCE_MONETARY_BYTES = 92</code>, <code>src/lotus_v2/sparse_state.h</code>.</li>
 <li><strong>Test:</strong> <code>src/test/indexed_fee_tests.cpp</code>, case <code>fixed_floor_chain_reports_no_indexed_rate</code>; <code>test/functional/feature_launch_issuance.py</code> and the other <code>feature_launch_*.py</code> tests run with <code>-regtestlaunchissuance</code>.</li>
@@ -2155,7 +2228,7 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> start a testnet or <code>-regtestlaunchissuance</code> node with <code>-minrelaytxfee=0.00001</code> and expect the start-up error; remove the option from every deployed configuration.</li>
 </ul>
 <h2 id="11-chronik">11. Chronik</h2>
-<p>Everything in this section is in the node at <code>9ae439e524</code>. The two files a client generates from are <code>chronik/chronik-proto/proto/lotus_index.proto</code> and <code>chronik/chronik-proto/proto/chronik.proto</code>; both declare package <code>chronik</code>, proto3.</p>
+<p>Everything in this section is in the node at <code>e0de511545</code>. The two files a client generates from are <code>chronik/chronik-proto/proto/lotus_index.proto</code> and <code>chronik/chronik-proto/proto/chronik.proto</code>; both declare package <code>chronik</code>, proto3.</p>
 <h3 id="11-1-status-lotusstatusresponse-lotus-index-proto">11.1 <code>/status</code> (<code>LotusStatusResponse</code>, <code>lotus_index.proto</code>)</h3>
 <ul>
 <li><strong>Changed:</strong> <code>GET /status</code> carries five fields after <code>limits</code>. Fields 1 to 10 are unchanged.</li>
@@ -2279,7 +2352,7 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> <code>test/functional/chronik_coin_expiry.py</code>: the expiry height on <code>/outputs</code>, on the transaction's output list and on the script's UTXO list equals <code>gettxout</code> and <code>scantxoutset</code> <code>expiryheight</code>; a mempool UTXO has none; a spent record has none; a stranger's expired spend shows <code>spend.expired</code>, <code>kind</code> <code>&quot;expired_spend&quot;</code>, <code>flags</code> 6 and <code>TxInput.expired_spend</code>; a spend by the coin's own script shows <code>legacy_spend</code> and no <code>expired_spend</code>. <code>test/functional/chronik_script_utxos.py</code> and <code>chronik_scripthash.py</code> compare <code>ScriptUtxo.expiry_height</code> with <code>gettxout</code>. Unit test: <code>expired_spend_is_indexed_as_such</code>, <code>chronik/native/ext/lotus_v2/db/test/v2_branch_tests.cpp</code>.</li>
 </ul>
 <h3 id="11-3-generated-code-to-regenerate">11.3 Generated code to regenerate</h3>
-<p>Every generated client regenerates from the two proto files at <code>9ae439e524</code>: the TypeScript client, the Rust crate, the Dart client and the explorer's Go and JavaScript codecs. The messages that changed:</p>
+<p>Every generated client regenerates from the two proto files at <code>e0de511545</code>: the TypeScript client, the Rust crate, the Dart client and the explorer's Go and JavaScript codecs. The messages that changed:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>File</th>
 <th>Message</th>
@@ -2372,7 +2445,7 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> <code>lotus_v2_branch_tests</code> (<code>chronik/native/ext/lotus_v2/db/test/v2_branch_tests.cpp</code>) checks <code>Bounds::MAX_BLOCK_BYTES</code> is above <code>2^53</code> and that one more is refused.</li>
 </ul>
 <h3 id="11-5-the-node-s-chronik-functional-tests-for-this-section">11.5 The node's Chronik functional tests for this section</h3>
-<p>All in <code>test/functional/</code> at <code>9ae439e524</code>:</p>
+<p>All in <code>test/functional/</code> at <code>e0de511545</code>:</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Test</th>
 <th>Covers</th>
@@ -2396,7 +2469,7 @@ expiry     = H + lifespan</code></pre>
 </tbody></table></div>
 <p>No functional test reads <code>/status</code> <code>block_size_limit</code>; it is covered by the unit tests named in 11.1.</p>
 <h2 id="12-state-roots-and-proofs">12. State roots and proofs</h2>
-<p>12.1 and 12.2 describe the node at <code>9ae439e524</code>. 12.3 describes the coin tree that node has, which is not the final one: the prefix-compressed tree is still to come (section 0) and will change every state root again.</p>
+<p>12.1 and 12.2 describe the node at <code>e0de511545</code>. 12.3 describes the coin tree that node has, which is not the final one: the prefix-compressed tree is still to come (section 0) and will change every state root again.</p>
 <h3 id="12-1-state-root-two-steps-and-a-32-byte-opening">12.1 State root: two steps, and a 32-byte opening</h3>
 <ul>
 <li><strong>Changed:</strong> how a header's <code>state_root</code> is hashed, and the monetary record.</li>
@@ -2437,7 +2510,7 @@ expiry     = H + lifespan</code></pre>
 </tbody></table></div>
 <p>There is no <code>ema_block_cost</code> field and no <code>chain_work</code> field. Encoding a launch state with a non-zero average of block cost throws; decoding refuses a zero <code>prev_work</code> and a zero <code>ref_work_acc</code>.</p>
 <ul>
-<li>Record on the development profile (regtest by default, and the unit tests), which still exists at <code>9ae439e524</code>: 56 bytes, <code>len = 0x38</code>, <code>bootstrap_reserve:u64 || tail_subsidy:u64 || prev_work:u256 || ema_block_cost:u64</code>. A record's length names its layout: only 56 and 92 are accepted. The single rule set (section 0) removes this profile.</li>
+<li>Record on the development profile (regtest by default, and the unit tests), which still exists at <code>e0de511545</code>: 56 bytes, <code>len = 0x38</code>, <code>bootstrap_reserve:u64 || tail_subsidy:u64 || prev_work:u256 || ema_block_cost:u64</code>. A record's length names its layout: only 56 and 92 are accepted. The single rule set (section 0) removes this profile.</li>
 <li>Genesis: no exception. The genesis block commits <code>history_root</code> = 32 zero bytes, the root of the empty tree, in the same place every other block commits its tree. The node derives the root from the headers it holds and never takes it from a peer or a state file: a fast-sync state whose <code>history_root</code> differs from the derived one is refused, which also refuses a zero root above genesis.</li>
 <li>Opening the history root from a header: was the coin tree's root plus the whole record → the 32-byte <code>core</code> alone (<code>VerifyHistoryOpening</code>).</li>
 <li>Stored and sent form (<code>EncodeCommittedMonetaryState</code>): the record followed by the 32-byte history root, 124 bytes on the launch rules, always. On the development profile it is the 56-byte record alone while the root is zero and 88 bytes once it is not. The state root does not hash these bytes.</li>
@@ -2499,7 +2572,7 @@ expiry     = H + lifespan</code></pre>
 <li>Chain work has no field. The work of the chain through a block is the top node's sum in the tree it commits plus the work of its own bits (12.2).</li>
 <li><strong>Node:</strong> <code>EncodeMonetaryState</code>, <code>DecodeMonetaryState</code>, <code>EncodeCommittedMonetaryState</code>, <code>StateCore</code>, <code>StateRootFromCore</code>, <code>StateRoot</code>, <code>VerifyHistoryOpening</code>, and the constants <code>MOVING_REFERENCE_MONETARY_BYTES</code> (92) and <code>FIXED_REFERENCE_MONETARY_BYTES</code> (56), <code>src/lotus_v2/sparse_state.h</code> and <code>.cpp</code>; <code>MonetaryRecordBytes</code>, <code>src/lotus_v2/monetary.h</code>; <code>getblockmonetarystate</code>, <code>src/rpc/blockchain.cpp</code>. Commits <code>1a9a6eaeaa</code> (two steps), <code>b81b6e0178</code> (no cumulative work), <code>3cac5d9401</code> (no average of block cost in the launch record).</li>
 <li><strong>Affects:</strong> every state root, so every block hash; light clients, snapshot verifiers, anything that recomputes a state root or decodes <code>getblockmonetarystate</code>.</li>
-<li><strong>Test:</strong> the <code>state</code> object of the shared vectors (12.2): <code>utxo_root</code>, a 92-byte <code>record</code>, the 126-byte <code>core_preimage</code>, <code>core</code>, and under <code>roots</code> a block at height 5 and a genesis block (height 0, zero <code>history_root</code>), each with its 105-byte <code>preimage</code> and <code>state_root</code>. The <code>proofs.opening</code> object adds one more: height 37 with <code>utxo_root</code>, <code>record</code>, <code>core</code>, <code>history_root</code> and <code>state_root</code>. The node checks these in <code>reference_vectors</code>, <code>reference_proof_vectors</code> and <code>state_root_is_core_then_history</code>, <code>src/test/lotus_v2_header_history_tests.cpp</code>. The genesis state roots printed in the earlier edition of this page were not re-derived at <code>9ae439e524</code> and are removed; read a network's genesis state root from <code>getblockheader</code> on a node built from that commit.</li>
+<li><strong>Test:</strong> the <code>state</code> object of the shared vectors (12.2): <code>utxo_root</code>, a 92-byte <code>record</code>, the 126-byte <code>core_preimage</code>, <code>core</code>, and under <code>roots</code> a block at height 5 and a genesis block (height 0, zero <code>history_root</code>), each with its 105-byte <code>preimage</code> and <code>state_root</code>. The <code>proofs.opening</code> object adds one more: height 37 with <code>utxo_root</code>, <code>record</code>, <code>core</code>, <code>history_root</code> and <code>state_root</code>. The node checks these in <code>reference_vectors</code>, <code>reference_proof_vectors</code> and <code>state_root_is_core_then_history</code>, <code>src/test/lotus_v2_header_history_tests.cpp</code>. The genesis state roots printed in the earlier edition of this page were not re-derived at <code>e0de511545</code> and are removed; read a network's genesis state root from <code>getblockheader</code> on a node built from that commit.</li>
 </ul>
 <h3 id="12-2-header-history-tree-nodes-carry-work-and-time">12.2 Header history tree: nodes carry work and time</h3>
 <ul>
@@ -2520,7 +2593,7 @@ expiry     = H + lifespan</code></pre>
 <p>One sibling for each level from the leaf's own level up; <code>n</code> is the depth of the tree of <code>total_count</code> leaves, at most 64. The proof is <code>89 + 72n</code> bytes: 521 for the 37-leaf tree of the vectors, 1,529 at a million blocks. A verified proof also gives the work of the chain before the leaf (the sum of the left siblings) and the total work. A sibling where the tree is padded must be exactly the empty node, and no other sibling may be.</p>
 <ul>
 <li><strong>Other proof shapes in the library:</strong> a node proof (<code>HeaderNodeProof</code>: <code>level</code>, <code>index</code>, <code>total_count</code>, the node, and one sibling per level above it), the prefix check (<code>VerifyHistoryPrefix</code>: the tree block <code>h</code> itself committed is the left part of a later tree) and the window check (<code>VerifyHistoryWindow</code>: the exact work of a run of blocks before <code>h</code>). Only the inclusion proof and the frontier have a byte encoding in the node; a node proof is a structure, given field by field in the vectors.</li>
-<li><strong>Nothing serves proofs.</strong> At <code>9ae439e524</code> no RPC and no P2P message returns or checks a history proof: <code>src/rpc</code> and <code>src/net_processing.cpp</code> contain no use of the proof functions, and the only history value an RPC returns is <code>getblockmonetarystate</code> <code>history_root</code>. The node keeps the whole tree in memory (<code>Chainstate::m_header_history_tree</code>), but nothing reads proofs out of it. A client cannot fetch a proof from a node; it can build and check them from headers it already has.</li>
+<li><strong>Nothing serves proofs.</strong> At <code>e0de511545</code> no RPC and no P2P message returns or checks a history proof: <code>src/rpc</code> and <code>src/net_processing.cpp</code> contain no use of the proof functions, and the only history value an RPC returns is <code>getblockmonetarystate</code> <code>history_root</code>. The node keeps the whole tree in memory (<code>Chainstate::m_header_history_tree</code>), but nothing reads proofs out of it. A client cannot fetch a proof from a node; it can build and check them from headers it already has.</li>
 <li><strong>Node:</strong> <code>src/lotus_v2/header_history.h</code> and <code>.cpp</code>: <code>HeaderLeafNode</code>, <code>HeaderInternalNode</code>, <code>AppendHeaderToFrontier</code>, <code>HeaderHistoryTop</code>, <code>HeaderHistoryRoot</code>, <code>VerifyHeaderInclusionProof</code>, <code>VerifyHeaderNodeProof</code>, <code>VerifyHistoryPrefix</code>, <code>VerifyHistoryWindow</code>, <code>EncodeHeaderInclusionProof</code>, <code>HeaderHistoryTree</code>. Commit <code>febf42fdf3</code>.</li>
 <li><strong>Vectors:</strong> <code>src/test/data/header_history_vectors.json</code> in the node and <code>tools/lotus-v2-reference/vectors/header_history_vectors.json</code> are byte-identical (SHA-256 <code>231ad4b40e2b8670168e69cdbc7c0ba03d7d565f71e11fadcfa521f451dfd2f9</code>) and must stay so. The file has five top-level keys:</li>
 <li><code>chain_id</code>, and <code>leaves</code>: 8 leaves, each with <code>height</code>, <code>block_id</code>, <code>bits</code>, <code>preimage</code>, <code>hash</code>, <code>w</code>, <code>mtp</code>.</li>
@@ -2536,8 +2609,8 @@ expiry     = H + lifespan</code></pre>
 </ul>
 <h3 id="12-3-coin-tree">12.3 Coin tree</h3>
 <ul>
-<li><strong>Not changed yet.</strong> The prefix-compressed tree with batched writes is not in <code>9ae439e524</code>. It is still to come, and when it merges every non-empty <code>UtxoRoot</code> changes, so every state root and every block hash after the first coin changes again (section 0). Do not ship a coin-proof verifier against either shape as final.</li>
-<li><strong>What the node has at <code>9ae439e524</code>:</strong> a sparse binary tree over 256-bit keys with a node at every depth where two or more coins share the prefix, and a single coin collapsed to its leaf whatever its depth.</li>
+<li><strong>Not changed yet.</strong> The prefix-compressed tree with batched writes is not in <code>e0de511545</code>. It is still to come, and when it merges every non-empty <code>UtxoRoot</code> changes, so every state root and every block hash after the first coin changes again (section 0). Do not ship a coin-proof verifier against either shape as final.</li>
+<li><strong>What the node has at <code>e0de511545</code>:</strong> a sparse binary tree over 256-bit keys with a node at every depth where two or more coins share the prefix, and a single coin collapsed to its leaf whatever its depth.</li>
 </ul>
 <pre><code class="language-text">  key    = TxID, with bytes 28..31 XORed with the output index (u32, little-endian)
   bit d  = (key[d / 8] &gt;&gt; (d % 8)) &amp; 1; 0 goes left, 1 goes right
@@ -2546,9 +2619,9 @@ expiry     = H + lifespan</code></pre>
   empty  = H_utxo(02)</code></pre>
 <p>A subtree with no coin is <code>empty</code>, with one coin is that coin's <code>leaf</code>, and with more is <code>node(depth, left subtree, right subtree)</code>; one side of a node may be <code>empty</code>. The coin record is <code>TxID:32 || index:u32 || CompactSize(n) || output (n bytes) || creation_height:u64 || creation_parent_mtp:u64 || coinbase:u8 || version:u8 (2) || fee_per_output:u64 || expiration_height:u64</code>, at most 10,085 bytes.</p>
 <ul>
-<li><strong>Proof shape at <code>9ae439e524</code></strong> (<code>CoinProof</code>, a structure; the node defines no byte encoding for it in this file): <code>presence</code> (0 empty, 1 present, 2 another leaf on the query's path), the coin when <code>presence</code> is 1 or 2, a 256-bit <code>bitmap</code> whose bit <code>d</code> marks a non-empty sibling at depth <code>d</code>, and the <code>siblings</code>, one 32-byte hash per set bit, deepest first. No sibling may equal <code>empty</code>. There is no per-step depth or prefix: those belong to the compressed tree.</li>
-<li><strong>What the compressed tree will change:</strong> a node only where two keys part, with the shared prefix in the node's preimage, and a proof step that carries a depth and a prefix. <a href="decisions/commitments-and-state.html">P02</a> and the reference model in the parent repository (<code>tools/lotus-v2-reference/lotus_v2_reference/utxo_tree.py</code>, <code>tests/test_utxo_tree.py</code>, <code>tests/test_utxo_proof.py</code>) already describe that tree, so their non-empty roots do not match a node at <code>9ae439e524</code>. The empty root <code>H_utxo(02)</code> is the same in both, and a genesis block creates no coins, so genesis state roots do not depend on the tree's shape.</li>
-<li><strong>Nothing serves coin proofs.</strong> No RPC at <code>9ae439e524</code> returns a <code>CoinProof</code> (<code>src/rpc</code> has no use of it).</li>
+<li><strong>Proof shape at <code>e0de511545</code></strong> (<code>CoinProof</code>, a structure; the node defines no byte encoding for it in this file): <code>presence</code> (0 empty, 1 present, 2 another leaf on the query's path), the coin when <code>presence</code> is 1 or 2, a 256-bit <code>bitmap</code> whose bit <code>d</code> marks a non-empty sibling at depth <code>d</code>, and the <code>siblings</code>, one 32-byte hash per set bit, deepest first. No sibling may equal <code>empty</code>. There is no per-step depth or prefix: those belong to the compressed tree.</li>
+<li><strong>What the compressed tree will change:</strong> a node only where two keys part, with the shared prefix in the node's preimage, and a proof step that carries a depth and a prefix. <a href="decisions/commitments-and-state.html">P02</a> and the reference model in the parent repository (<code>tools/lotus-v2-reference/lotus_v2_reference/utxo_tree.py</code>, <code>tests/test_utxo_tree.py</code>, <code>tests/test_utxo_proof.py</code>) already describe that tree, so their non-empty roots do not match a node at <code>e0de511545</code>. The empty root <code>H_utxo(02)</code> is the same in both, and a genesis block creates no coins, so genesis state roots do not depend on the tree's shape.</li>
+<li><strong>Nothing serves coin proofs.</strong> No RPC at <code>e0de511545</code> returns a <code>CoinProof</code> (<code>src/rpc</code> has no use of it).</li>
 <li><strong>Node:</strong> <code>OutpointKey</code>, <code>UtxoLeaf</code>, <code>UtxoNode</code>, <code>EmptyUtxoRoot</code>, <code>EncodeCoin</code>, <code>CoinProof</code>, <code>VerifyCoinProof</code>, <code>UtxoSet</code> (the reference recursion), <code>src/lotus_v2/sparse_state.h</code> and <code>.cpp</code>; <code>IncrementalUtxoSet</code>, <code>src/lotus_v2/incremental_utxo.h</code>; the on-disk store that computes the same hashes, <code>src/lotus_v2/disk_state.cpp</code>.</li>
 <li><strong>Test:</strong> <code>src/lotus_v2/test_sparse_state.cpp</code> and <code>src/lotus_v2/test_incremental_utxo.cpp</code> in the node. No shared vector file for the coin tree was checked for this page.</li>
 </ul>
@@ -2633,11 +2706,11 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> <code>test/functional/abc_feature_resync_follows_quorum.py</code> (finality is kept across a restart; with no quorum yet the rejected chain stays parked at three times the work; the operator can still release it), <code>abc_rpc_getblockchaininfo_avalanche_finalized.py</code> (<code>getblockchaininfo</code> <code>finalized_blockhash</code>). An explorer reads <code>finalized_blockhash</code> after a node restart instead of assuming finality was lost.</li>
 </ul>
 <h2 id="14-not-yet-in-the-node">14. Not yet in the node</h2>
-<p>These are absent from <code>staging/testnet-reset</code> at <code>9ae439e524</code>. Everything else on this page is in that commit. The first four change values a client sees (0.1); build for them by keeping those values replaceable, and do not ship them as constants.</p>
+<p>These are absent from <code>staging/testnet-reset</code> at <code>e0de511545</code>. Everything else on this page is in that commit. The first four change values a client sees (0.1); build for them by keeping those values replaceable, and do not ship them as constants.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Item</th>
 <th>Decided</th>
-<th>Node at <code>9ae439e524</code></th>
+<th>Node at <code>e0de511545</code></th>
 <th>What a client does now</th>
 </tr></thead><tbody>
 <tr>
@@ -2659,12 +2732,6 @@ expiry     = H + lifespan</code></pre>
 <td>keep tag strings and chain ids in one table; read the chain id from the node (2.2)</td>
 </tr>
 <tr>
-<td><code>CHECKMULTISIG</code>, opcode <code>c4</code> (4.5)</td>
-<td>m signatures against m of n keys named by a bitfield; 210 <code>cu</code> for each signature</td>
-<td>not present: <code>c4</code> is a success byte at <code>9ae439e524</code>. The work is on the node branch <code>feat/checkmultisig</code>, not merged</td>
-<td>add <code>c4</code> to opcode and cost tables; do not fund <code>CHECKMULTISIG</code> outputs on a network whose nodes lack it, where the script would succeed without running and anyone could spend the coin</td>
-</tr>
-<tr>
 <td>Mainnet genesis nonce and id</td>
 <td>the lowest id found by the launch deadline</td>
 <td><code>MAINNET_GENESIS_NONCE = 0</code>, <code>MAINNET_GENESIS_ID</code> empty; the node refuses to start on mainnet (2.1)</td>
@@ -2677,18 +2744,18 @@ expiry     = H + lifespan</code></pre>
 <td>build and check proofs from headers already held; test against the proofs in <code>header_history_vectors.json</code></td>
 </tr>
 </tbody></table></div>
-<p>Rows of the earlier list that are now in the node, with where this page describes them: the 10,000-atom launch dust limit and the token burn of twice the dust limit (6.1; <code>IndexedDustLimit</code>, <code>TokenOutputBurn</code>, <code>src/lotus_v2/monetary.h</code>); the removal discount and the fee at the floor rate as minimum (5.2; <code>IndexedRelayFee</code>); the consensus fee floor (5.7; <code>FeeFloorFor</code>); the maximum coinbase size (8.6; <code>MAX_COINBASE_BYTES</code>); the floor rate in Chronik <code>/status</code> (11.1; <code>LotusFeeRate.floor_atoms_per_kcu</code>, field 3); the summed history tree and the two-step state root (section 12); no minimum-difficulty exception on testnet (8.4; <code>fPowAllowMinDifficultyBlocks = false</code> in <code>CTestNetParams</code>); the transaction-count bound with the u32 count (3.3; <code>MAX_BLOCK_TRANSACTIONS</code>, <code>BlockTransactionsFormatter</code>, <code>src/primitives/block.h</code>).</p>
+<p>Rows of the earlier list that are now in the node, with where this page describes them: <code>CHECKMULTISIG</code>, opcode <code>c4</code> (4.5; do not fund such outputs on a network whose nodes are older than <code>e0de511545</code>, where <code>c4</code> is a success byte and anyone could spend the coin); the 10,000-atom launch dust limit and the token burn of twice the dust limit (6.1; <code>IndexedDustLimit</code>, <code>TokenOutputBurn</code>, <code>src/lotus_v2/monetary.h</code>); the removal discount and the fee at the floor rate as minimum (5.2; <code>IndexedRelayFee</code>); the consensus fee floor (5.7; <code>FeeFloorFor</code>); the maximum coinbase size (8.6; <code>MAX_COINBASE_BYTES</code>); the floor rate in Chronik <code>/status</code> (11.1; <code>LotusFeeRate.floor_atoms_per_kcu</code>, field 3); the summed history tree and the two-step state root (section 12); no minimum-difficulty exception on testnet (8.4; <code>fPowAllowMinDifficultyBlocks = false</code> in <code>CTestNetParams</code>); the transaction-count bound with the u32 count (3.3; <code>MAX_BLOCK_TRANSACTIONS</code>, <code>BlockTransactionsFormatter</code>, <code>src/primitives/block.h</code>).</p>
 <p>Finality across a restart is also in the node: the finalized block is recorded with the block index and restored at start-up (<code>BlockManager::SetFinalizedBlock</code>, <code>src/node/blockstorage.cpp</code>; <code>Chainstate::RestoreAvalancheFinalizedBlock</code>, <code>src/validation.cpp</code>; <code>f775933be7</code>, <code>6c53b70afb</code>). What is not kept across a restart is a vote for a block that was not yet on the active chain (<code>m_avalanchePendingFinalizedBlockIndex</code>, <code>src/validation.h</code>); that is how the node is meant to behave, not a pending item. Whether the quorum itself is kept across a restart was not verified.</p>
 <h2 id="15-checklist-by-client">15. Checklist by client</h2>
-<p>Everything below is in the node at <code>9ae439e524</code> and can be tested against one binary. The values of 0.1 are the exception: keep them replaceable.</p>
+<p>Everything below is in the node at <code>e0de511545</code> and can be tested against one binary. The values of 0.1 are the exception: keep them replaceable.</p>
 <ul>
 <li><strong>Every client:</strong> genesis hash and chain id from the node, not constants (0.1, 2.1, 2.2); hash tag strings in one table (0.1); amounts as strings or big integers (1.3); totals parsed from strings, in wide integers (1.4); accept input kind 04 (4.2); cost <code>C_tx = L</code> with no surcharge (5.1); fee from the three published numbers, relay rate, floor rate and dust limit, with the removal discount and the floor fee as minimum (5.2); dust limit from the node, 10,000 atoms at launch, and the token burn of twice that (6.1); regtest suites on <code>-regtestlaunchissuance</code> (2.5); opcode <code>c4</code> in any opcode or script-cost table (4.5).</li>
 <li><strong>TypeScript SDK and Vase:</strong> start from <code>docs/testnet-reset</code> and bring the fee and renewal work over (0.3); regenerate Chronik codecs from the node's two proto files (11.3), which gives <code>/status</code> fields 11 to 15, <code>expiry_height</code>, the <code>expired</code> flag and the string block sums; remove the surcharge and every <code>546</code> (5.1, 6.1); add the floor rate and the removal discount to the fee (5.2); make <code>planCoinRenewal</code> use the rent of <code>/status</code> field 15, a Q32 decimal string, not a flat field (7.3); fee vectors schema 9 (5.6); build and decode expired spends (4.2).</li>
 <li><strong>Rust and Dart SDKs:</strong> <code>CHECKMULTISIG</code> in the Dart SDK's static charge, <code>sdk/dart/lib/src/v2/vm_cost.dart</code> (4.5); regenerate Chronik protobufs (11.3); block format (3.3), where a raw-block decoder reports each transaction's position as its first byte, after the frame length; input kind 04 (4.2); a fee-vector reader for schema 9 (5.6).</li>
-<li><strong>Python reference users:</strong> <code>tools/lotus-v2-reference</code> on <code>docs/testnet-reset</code> has the expired spend, the indexed dust limit, the fee floor, the relay fee with the removal discount, the coinbase entitlement and the two-step state root; its <code>vectors/fee_vectors.json</code> and <code>vectors/header_history_vectors.json</code> are byte-identical to the node's <code>src/test/data</code> copies at <code>9ae439e524</code>.</li>
+<li><strong>Python reference users:</strong> <code>tools/lotus-v2-reference</code> on <code>docs/testnet-reset</code> has the expired spend, the indexed dust limit, the fee floor, the relay fee with the removal discount, the coinbase entitlement and the two-step state root; its <code>vectors/fee_vectors.json</code> and <code>vectors/header_history_vectors.json</code> are byte-identical to the node's <code>src/test/data</code> copies at <code>e0de511545</code>.</li>
 <li><strong>Explorer:</strong> nothing to do for the block format: the explorer reads the node's native records and ranges relative to a transaction (<code>explorer/stats/chronik_json.go</code>), not offsets into a raw block; <code>expiry_height</code> and expired spends (11.2); <code>BlockInfo</code> sums as decimal atom strings at fields 15 to 18 (1.4); RPC totals as XPI strings (1.4); supply in wide integers (1.4); block size limit (3.4); removed <code>gettxoutsetinfo</code> fields (7.1).</li>
 <li><strong>Chronik clients:</strong> <code>/status</code> fields 11 to 15 (11.1); never <code>Number()</code> a 64-bit JSON string (1.3); read the four block sums as strings, since an old codec decodes them as zero without an error (1.4).</li>
-<li><strong>Mining pools:</strong> 28-byte header and the 2 MiB rule (3.1, 3.2); block format (3.3); <code>getblocktemplate</code> changes and the split (8.1, 8.2); <code>treasuryrewards</code> and the fund address (2.4); version 7 coinbase (4.1); no minimum-difficulty path on testnet (8.4); script budget (8.5); the fee floor when selecting transactions (5.7); coinbase at most 10,000 bytes, coinbase data at most 8,192 (8.6); remove deleted options (section 10).</li>
+<li><strong>Mining pools:</strong> 28-byte header and the 2 MiB rule (3.1, 3.2); block format (3.3); <code>getblocktemplate</code> changes and the split (8.1, 8.2); <code>treasuryrewards</code> and the fund address (2.4); version 7 coinbase (4.1); no minimum-difficulty path on testnet (8.4); script budget (8.5); the fee floor when selecting transactions (5.7); coinbase at most 10,000 bytes, coinbase data at most 8,192 (8.6); clients of the built-in pool: the unpaid-share fields and the retry on a refused job (8.7); remove deleted options (section 10).</li>
 <li><strong>Node operators and services:</strong> remove deleted options (section 10); rebuild a <code>-coinstatsindex</code> database with <code>-reindex</code> (1.4); expect to resynchronise data directories when the coin tree of 0.1 lands (12.3); do not push blocks over 2 MiB by P2P (3.2); mainnet does not start until its genesis nonce is set (2.1).</li>
 </ul>
     </article>
