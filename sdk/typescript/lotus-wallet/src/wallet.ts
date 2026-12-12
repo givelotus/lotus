@@ -541,7 +541,7 @@ export class LotusWallet implements LotusWalletAdapter {
         key.secret.fill(0);
         const utxos: readonly LotusIndexedCoin[] = await reader.listUnspent(key.root);
         for (const u of utxos) {
-          if (u.coinbase && tipHeight - u.height < LOTUS_COINBASE_MATURITY) {
+          if (u.coinbase && tipHeight - u.height + 1 < LOTUS_COINBASE_MATURITY) {
             continue;
           }
           const op = outpointKey(u.txid, u.outIdx);

@@ -459,6 +459,24 @@ test('a fee-too-low refusal releases the payment and re-quotes it at the refusin
   wallet.dispose();
 });
 
+test('the wallet makes coinbase funds available when the next block can spend them', async () => {
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const mined = { txid: '55'.repeat(32), outIdx: 0, value: 1_000_000n, height: 101, coinbase: true };
+  let tip = 199;
+  const chronik = {
+    ...makeMockChronik({ [lead.root]: [mined] }),
+    async tipHeight() { return tip; },
+  };
+  const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+  assert.equal((await wallet.balance()).confirmed, 0n);
+  tip = 200;
+  assert.equal((await wallet.balance()).confirmed, mined.value);
+  const sent = await wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n });
+  assert.ok(sent.fee > 0n);
+  assert.equal(chronik.broadcasts.length, 1);
+  wallet.dispose();
+});
+
 test('the protobuf adapter reads a single confirmed inventory across wallet branches', async () => {
   const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const binding = { chainId: LOTUS_REGTEST.chainId, genesis: 'ab'.repeat(32), profileId: 'bc'.repeat(32) };
