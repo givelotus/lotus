@@ -607,7 +607,8 @@ export class LotusWallet implements LotusWalletAdapter {
 
   /** Read the relay rate, floor rate, and dust limit for the same chain tip. */
   async currentFeeRate(): Promise<LotusFeeRate> {
-    const rate = await this.chronik.feeRate?.();
+    const { chainId, genesisHash } = this.descriptor;
+    const rate = await this.chronik.feeRate?.(chainId, genesisHash);
     if (!rate || rate.relayAtomsPerKcu <= 0n || rate.floorAtomsPerKcu <= 0n || rate.dustLimitAtoms <= 0n) {
       throw new LotusFeeRateUnavailableError();
     }

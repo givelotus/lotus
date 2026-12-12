@@ -45,12 +45,15 @@ interface FeeStatus {
     readonly height: bigint | number;
   };
   readonly authoritativeAnchor?: { readonly blockId: string; readonly height: bigint | number };
+  readonly binding?: Pick<NativeBinding, 'chainId' | 'genesis'>;
   readonly dustLimitAtoms?: bigint;
 }
 
-/** Read a fee quote only when it belongs to the authoritative tip in the same reply. */
-export function feeRateFromStatus(status: FeeStatus): LotusFeeRate | undefined {
-  const { feeRate: rate, authoritativeAnchor: tip, dustLimitAtoms } = status;
+/** Read a fee quote for the authoritative tip and the expected chain in the same reply. */
+export function feeRateFromStatus(status: FeeStatus, chainId?: string, genesisHash?: string): LotusFeeRate | undefined {
+  const { feeRate: rate, authoritativeAnchor: tip, binding, dustLimitAtoms } = status;
+  if ((chainId !== undefined && binding?.chainId !== chainId) ||
+      (genesisHash !== undefined && binding?.genesis !== genesisHash)) return undefined;
   if (!rate || !tip || typeof tip.blockId !== 'string' || !/^[a-f0-9]{64}$/i.test(tip.blockId)) return undefined;
   if (!dustLimitAtoms || dustLimitAtoms <= 0n ||
       !rate.atomsPerKcu || !rate.floorAtomsPerKcu ||
@@ -162,18 +165,18 @@ export interface LotusChronikClient extends LotusCoinReader {
   broadcast(rawHex: string): Promise<void>;
   blockHash(height: number): Promise<string>;
   /**
-   * The node's current relay fee rate. `undefined` when the node does not publish one; a wallet
-   * cannot price a payment then, and must not guess.
+   * The node's current relay fee rate. A wallet supplies its chain identity to price a payment.
+   * Returns `undefined` when the quote or its expected binding is unavailable.
    */
-  feeRate?(): Promise<LotusFeeRate | undefined>;
+  feeRate?(chainId?: string, genesisHash?: string): Promise<LotusFeeRate | undefined>;
   /**
    * The network's coin lifespan rule and the node's tip height, from `GET /status`
    * (`coin_lifespan`). `undefined` when the node publishes none; a wallet cannot tell when its
    * coins expire then.
    */
-  coinLifespan?(): Promise<CoinLifespan | undefined>;
+  coinLifespan?(chainId?: string, genesisHash?: string): Promise<CoinLifespan | undefined>;
   /** Fee and lifespan from the same reply, for planning a renewal. */
-  coinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
+  coinRenewalStatus?(chainId?: string, genesisHash?: string): Promise<LotusCoinRenewalStatus | undefined>;
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -231,8 +234,12 @@ interface RenewalStatus extends FeeStatus {
 }
 
 /** Read renewal parameters only when the quote and lifespan refer to the same tip. */
-export function coinRenewalStatusFromStatus(status: RenewalStatus): LotusCoinRenewalStatus | undefined {
-  const rates = feeRateFromStatus(status);
+export function coinRenewalStatusFromStatus(
+  status: RenewalStatus,
+  chainId?: string,
+  genesisHash?: string,
+): LotusCoinRenewalStatus | undefined {
+  const rates = feeRateFromStatus(status, chainId, genesisHash);
   if (!rates) return undefined;
   const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
   return lifespan?.height === rates.height ? { rates, lifespan } : undefined;
@@ -392,10 +399,10 @@ async function readNativeCoinSnapshot(
  * `ChronikStaleSnapshotError` -> {@link LotusSnapshotExpired}.
  */
 export function fromOptionBChronikClient(client: OptionBChronikClientLike | NativeChronikClient): LotusChronikClient {
-  const coinRenewalStatus = async (): Promise<LotusCoinRenewalStatus | undefined> => {
+  const coinRenewalStatus = async (chainId?: string, genesisHash?: string): Promise<LotusCoinRenewalStatus | undefined> => {
     if (!client.status) return undefined;
     try {
-      return coinRenewalStatusFromStatus(await client.status());
+      return coinRenewalStatusFromStatus(await client.status(), chainId, genesisHash);
     } catch (err) {
       return rethrowMapped(err);
     }
@@ -472,7 +479,7 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
         return rethrowMapped(err);
       }
     },
-    async feeRate(): Promise<LotusFeeRate | undefined> {
+    async feeRate(chainId, genesisHash): Promise<LotusFeeRate | undefined> {
       if (!client.status) return undefined;
       let status;
       try {
@@ -480,10 +487,10 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
       } catch (err) {
         return rethrowMapped(err);
       }
-      return feeRateFromStatus(status);
+      return feeRateFromStatus(status, chainId, genesisHash);
     },
-    async coinLifespan(): Promise<CoinLifespan | undefined> {
-      return (await coinRenewalStatus())?.lifespan;
+    async coinLifespan(chainId, genesisHash): Promise<CoinLifespan | undefined> {
+      return (await coinRenewalStatus(chainId, genesisHash))?.lifespan;
     },
     coinRenewalStatus,
   };

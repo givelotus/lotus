@@ -580,6 +580,26 @@ test('fromOptionBChronikClient uses fee and rent only at a complete authoritativ
     maxBlocks: 1000,
     rentAtomsPerBlockQ32: BigInt(row.rent_per_block_q32),
   };
+  const { chainId, genesisHash } = LOTUS_REGTEST;
+  const binding = { chainId, genesis: genesisHash };
+  for (const quotedBinding of [
+    undefined,
+    { ...binding, chainId: 'ff'.repeat(32) },
+    { ...binding, genesis: 'ff'.repeat(32) },
+  ]) {
+    const chronik = withStatus({ ...status, binding: quotedBinding });
+    const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+    await assert.rejects(() => wallet.currentFeeRate(), LotusFeeRateUnavailableError);
+    assert.equal(await chronik.coinRenewalStatus(chainId, genesisHash), undefined);
+    wallet.dispose();
+  }
+  const boundChronik = withStatus({ ...status, binding });
+  const boundWallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik: boundChronik });
+  assert.deepEqual(await boundWallet.currentFeeRate(), expectedRates);
+  assert.deepEqual(await boundChronik.coinRenewalStatus(chainId, genesisHash), {
+    rates: expectedRates, lifespan: expectedLifespan,
+  });
+  boundWallet.dispose();
   let reads = 0;
   const advancingTip = fromOptionBChronikClient({
     ...base,
