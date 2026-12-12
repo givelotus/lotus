@@ -83,6 +83,7 @@ class _FakeGiftChronik extends ChronikV2Client {
   int tipHeight;
   V2ChronikUtxo? liveGiftUtxo;
   final List<Uint8List> broadcasted = [];
+  bool reverseBroadcastTxid = false;
 
   @override
   Future<void> verifyIdentity() async {}
@@ -124,6 +125,7 @@ class _FakeGiftChronik extends ChronikV2Client {
     broadcasted.add(rawTransaction);
     final tx = V2Transaction.decode(rawTransaction);
     final txid = tx.identities(V2Network.regtest.chainId).txid;
+    if (reverseBroadcastTxid) return Uint8List.fromList(txid.reversed.toList());
     if (liveGiftUtxo == null) {
       liveGiftUtxo = V2ChronikUtxo(
         txid,
@@ -456,7 +458,7 @@ void main() {
         ),
       );
 
-      final claimed = await sweepGiftClaim(
+      Future<GiftSweepResult> claimGift() => sweepGiftClaim(
         wallet: wallet,
         network: inner.network,
         claimPubkeyHex: inner.claimPubkeyHex,
@@ -476,6 +478,19 @@ void main() {
         notesStore: notesStore,
       );
 
+      final savedBeforeClaim = Map.of(storage.data);
+      chronik.reverseBroadcastTxid = true;
+      await expectLater(
+        claimGift(),
+        throwsA(isA<BroadcastConfirmationException>()),
+      );
+      expect(storage.data, savedBeforeClaim);
+      expect(contactsModel.contacts, isEmpty);
+      expect(inboxPayloads, isEmpty);
+      expect(chronik.broadcasted, hasLength(2));
+
+      chronik.reverseBroadcastTxid = false;
+      final claimed = await claimGift();
       expect(claimed.receivedAtoms, equals(BigInt.from(2000000) - claimed.feeAtoms));
       expect(claimed.senderPaired, isTrue);
       expect(contactsModel.contacts.any((c) => c.address == senderPc), isTrue);

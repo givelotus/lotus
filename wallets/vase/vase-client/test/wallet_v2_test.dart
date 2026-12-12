@@ -813,6 +813,22 @@ void main() {
     expect(chronik.broadcasts, hasLength(1));
   });
 
+  test('a wrong broadcast ID keeps the original payment pending', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(5)));
+    await refresh();
+    chronik.reverseBroadcastTxid = true;
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(isA<PendingPaymentException>()),
+    );
+    final accepted = chronik.mempool.values.single;
+    expect(
+      await wallet.checkPendingPayment(),
+      wallet.receiptTransactionId(accepted.txid),
+    );
+    expect(chronik.broadcasts, hasLength(1));
+  });
+
   test(
     'testnet displays digest-order payment IDs and reconciles core Chronik lookups',
     () async {

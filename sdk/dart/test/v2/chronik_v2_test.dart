@@ -214,6 +214,49 @@ void main() {
         '/broadcast-tx',
       ]);
     });
+
+    test(
+      'broadcast confirmation uses digest bytes with ${order.name} RPC',
+      () async {
+        final digest = HEX.decode('01${'02' * 31}');
+        final wire = Uint8List.fromList([7, 0, 0, 0]);
+        var reported = <int>[];
+        var requests = 0;
+        final client = ChronikV2Client(
+          'http://h',
+          nodeHashOrder: order,
+          client: MockClient((request) async {
+            requests++;
+            expect(request.method, 'POST');
+            expect(request.url.path, '/broadcast-tx');
+            expect(
+              BroadcastTxRequest.fromBuffer(request.bodyBytes).rawTx,
+              wire,
+            );
+            return http.Response.bytes(
+              BroadcastTxResponse(txid: reported).writeToBuffer(),
+              200,
+            );
+          }),
+        );
+        await expectLater(
+          client.broadcastVerified(wire, []),
+          throwsArgumentError,
+        );
+        expect(requests, 0);
+
+        for (final unexpected in [const <int>[], digest.reversed.toList()]) {
+          reported = unexpected;
+          await expectLater(
+            client.broadcastVerified(wire, digest),
+            throwsA(isA<BroadcastConfirmationException>()),
+          );
+        }
+        reported = digest;
+        expect(await client.broadcastVerified(wire, digest), digest);
+        expect(requests, 3);
+      },
+    );
   }
 
   test(
@@ -688,7 +731,10 @@ void main() {
       ),
     );
     expect(
-      () => ChronikV2Client('http://h', client: client).broadcast(Uint8List(1)),
+      () => ChronikV2Client(
+        'http://h',
+        client: client,
+      ).broadcastVerified(Uint8List(1), Uint8List(32)),
       throwsA(
         isA<ChronikV2Exception>().having(
           (e) => e.message,

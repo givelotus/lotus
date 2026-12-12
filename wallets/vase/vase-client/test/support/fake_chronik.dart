@@ -51,6 +51,7 @@ class FakeChronik {
   bool omitFeeQuote = false;
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
+  bool reverseBroadcastTxid = false;
 
   late final client = ChronikV2Client(
     'http://chronik.invalid',
@@ -213,7 +214,9 @@ class FakeChronik {
         return http.Response('Unavailable after accepting', 503);
       }
       return http.Response.bytes(
-        BroadcastTxResponse(txid: txid).writeToBuffer(),
+        BroadcastTxResponse(
+          txid: reverseBroadcastTxid ? txid.reversed.toList() : txid,
+        ).writeToBuffer(),
         200,
       );
     }

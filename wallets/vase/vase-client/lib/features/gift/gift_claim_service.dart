@@ -850,7 +850,10 @@ Future<GiftSweepResult> sweepGiftClaim({
     );
   }
   final finalized = finalizeTransactionCall(plan, sigs);
-  final broadcastTxid = await chronik.broadcast(finalized.wire);
+  final broadcastTxid = await chronik.broadcastVerified(
+    finalized.wire,
+    unhexLower(finalized.txid, 32),
+  );
   final receiptTxid = wallet.receiptTransactionId(broadcastTxid);
   final receivedAtoms = plan.intent.outputs.single.value;
 

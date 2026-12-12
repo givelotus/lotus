@@ -41,6 +41,15 @@ class ChronikV2Exception implements Exception {
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
 }
 
+/// The broadcast reply did not confirm the locally signed transaction.
+class BroadcastConfirmationException implements Exception {
+  const BroadcastConfirmationException();
+
+  @override
+  String toString() =>
+      'The wallet could not confirm that the payment was sent.';
+}
+
 /// A confirmed, unspent V2 output from `/branches/utxos`.
 class V2ChronikUtxo {
   final Uint8List txid;
@@ -997,8 +1006,9 @@ class ChronikV2Client {
     ], t.hasBlock() ? t.block.height : null);
   }
 
-  /// `POST /broadcast-tx`. Returns the wire-order TxID. Never retried here:
-  /// a timeout does not prove the transaction was not accepted.
+  /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.
+  /// Use [VerifiedChronikBroadcast.broadcastVerified] when signing a payment.
+  /// Never retried here: a timeout does not prove the transaction was rejected.
   Future<Uint8List> broadcast(Uint8List wire) async {
     final r = pb.BroadcastTxResponse.fromBuffer(
       await _protobuf(
@@ -1011,6 +1021,26 @@ class ChronikV2Client {
 
   void close() {
     if (_ownsHttp) _http.close();
+  }
+}
+
+extension VerifiedChronikBroadcast on ChronikV2Client {
+  /// Submits once and checks the returned TxID against the ID of [wire].
+  /// [expectedTxid] comes from the signed transaction in protobuf digest order.
+  /// A mismatched reply leaves acceptance unknown.
+  Future<Uint8List> broadcastVerified(
+    Uint8List wire,
+    List<int> expectedTxid,
+  ) async {
+    if (expectedTxid.length != 32) {
+      throw ArgumentError('Expected a 32-byte transaction ID');
+    }
+    final expected = HEX.encode(expectedTxid);
+    final reported = await broadcast(wire);
+    if (HEX.encode(reported) != expected) {
+      throw const BroadcastConfirmationException();
+    }
+    return reported;
   }
 }
 

@@ -976,10 +976,7 @@ class Wallet {
           txidHex: _PaymentReservation(spent, accepted: false),
         });
         try {
-          final txid = await client.broadcast(built.wire);
-          if (HEX.encode(txid) != txidHex) {
-            throw const PendingPaymentException();
-          }
+          await client.broadcastVerified(built.wire, built.txid);
         } on ChronikV2Exception catch (error) {
           // The node's explicit pre-acceptance rejection is the only response
           // that permits a new attempt. Ambiguous or already-known responses
