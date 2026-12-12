@@ -8,7 +8,6 @@ import ts from 'typescript';
 import { generateContractTypeScript, generateContractPython } from '../dist/bindings.js';
 import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
-import { compilePackage } from '../dist/packages.js';
 import { assertContractArtifact, finalizeContractCall, prepareContractCall } from '../dist/call-runtime.js';
 import { prepareTransactionCall } from '../dist/transaction-runtime.js';
 
@@ -49,12 +48,6 @@ test('one compiler and call runtime reproduce the commissioned and reset signed 
   assert.throws(() => prepareContractCall(reset.artifact, 'spend', contextFromFixture(commissioned), { signature: null }), /commitment profile/);
   assert.throws(() => prepareContractCall(commissioned.artifact, 'spend', contextFromFixture(reset), { signature: null }), /commitment profile/);
   assert.throws(() => assertContractArtifact({ ...commissioned.artifact, commitmentProfile: 'reset' }), /proof or root/);
-});
-
-test('reset package requests fail before compilation', async () => {
-  const source = reset.artifact.source;
-  const options = { contract: reset.artifact.contract, bindings: source.bindings, commitmentProfile: 'reset' };
-  await assert.rejects(compilePackage('unused', options), /not supported for packages/);
 });
 
 test('generated TypeScript wrapper prepares and finalizes signed schema 2 Payment', async () => {

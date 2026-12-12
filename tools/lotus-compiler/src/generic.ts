@@ -2241,10 +2241,39 @@ export function compileContractTemplate(
 function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
   return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
 }
+
+function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[], roots: ReturnType<Compiler['computedRoots']>): void {
+  const build = artifact.build;
+  if (!build || build.schema !== 'lotus/build-graph/1' || build.target !== artifact.target ||
+      !Array.isArray(build.packages) || !Array.isArray(build.modules) || build.instances?.length ||
+      !build.modules.some(module => module.id === build.root?.module && module.package === build.root.package) ||
+      !build.packages.some(pkg => pkg.id === build.root?.package)) {
+    throw new Error('reset linked artifact requires a package build graph');
+  }
+  const { digest, ...graph } = build;
+  const hash = commitmentHasher(artifact.commitmentProfile);
+  if (hex(hash('build-graph', new TextEncoder().encode(JSON.stringify(graph)))) !== digest) {
+    throw new Error('artifact does not match its source: build graph digest');
+  }
+  const links = [];
+  for (const root of roots) {
+    if (root.name === artifact.contract) continue;
+    const contract = contracts.find(row => row.name === root.name);
+    const module = build.modules.find(row => row.id === contract?.span.module);
+    const pkg = build.packages.find(row => row.id === module?.package);
+    if (!contract || !module || !pkg) throw new Error(`artifact does not match its source: link package ${root.name}`);
+    if (pkg.id === build.root.package) continue;
+    const { name, root: branchRoot, methods } = root;
+    links.push({ name, kind: contract.kind, package: pkg.id, module: module.id, packageDigest: pkg.treeDigest, root: branchRoot, methods });
+  }
+  if (JSON.stringify(artifact.links) !== JSON.stringify(links.length ? links : undefined)) {
+    throw new Error('artifact does not match its source: links and package identities');
+  }
+}
+
 /**
- * Recompile a single-file artifact from its embedded source and options and require the
- * result to equal it, so the ABI, bindings and every other field a reader relies on match
- * the scripts. Package artifacts carry no single-file source and are rejected here.
+ * Recompile an artifact from its embedded source or linked program. The resulting scripts
+ * must match the artifact's ABI, bindings and commitments.
  */
 export function verifyArtifactSource(artifact: ContractArtifact): void {
   const s = artifact.source;
@@ -2256,8 +2285,12 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
   if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
     throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
   const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
-  if (artifact.commitmentProfile === 'reset' && (!text || artifact.build || artifact.links?.length)) {
-    throw new Error('reset commitments require a single-file artifact');
+  if (artifact.commitmentProfile === 'reset') {
+    if (linked) {
+      if (includeTemplateSlots) throw new Error('reset commitments are not supported for linked templates');
+    } else if (artifact.build || artifact.links?.length) {
+      throw new Error('reset package commitments require a linked program');
+    }
   }
   const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
     ...(artifact.commitmentProfile === undefined ? {} : { commitmentProfile: artifact.commitmentProfile }),
@@ -2281,6 +2314,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
     }
   } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
   if ('program' in s) {
+    if (artifact.commitmentProfile === 'reset') verifyResetBuildGraph(artifact, s.program.contracts, roots);
     // Links name roots this program computed; their package digests are build metadata.
     for (const link of artifact.links ?? []) {
       const root = roots.find(r => r.name === link.name);
@@ -2313,7 +2347,6 @@ export function parseModuleSource(source: string, requireContract: boolean, file
 export async function compileLinkedProgramAsync(program: Program, options: CompileOptions, onEvent?: (event: SchedulerEvent) => void, sources?: SourceManager): Promise<{ artifact: ContractArtifact; roots: { name: string; root: string; methods: { name: string; leaf: string }[] }[] }> {
   const bag = new DiagnosticBag(sources ?? new SourceManager(), '<source>');
   requireOptions(options, bag);
-  if (options.commitmentProfile === 'reset') bag.raise('E0601', 'reset commitments are not supported for linked programs');
   const compiler = new Compiler(program, options, bag);
   const artifact = await compiler.compileAsync(onEvent);
   return { artifact, roots: compiler.computedRoots() };
