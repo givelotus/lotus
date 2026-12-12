@@ -1,3 +1,4 @@
+import type { FeeParameters } from './fees.js';
 /**
  * Unified Chronik adapter contract for `@givelotus/lotus-wallet`.
  *
@@ -32,9 +33,7 @@ export interface LotusIndexedCoin {
 export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
 
 /** The node's published relay fee rate, from Chronik `GET /status` (`fee_rate`). */
-export interface LotusFeeRate {
-  /** Atoms per 1,000 cost units, for a transaction entering the next block. */
-  readonly atomsPerKcu: bigint;
+export interface LotusFeeRate extends FeeParameters {
   /** Height of the tip the rate was computed on. */
   readonly height: number;
 }
@@ -152,21 +151,20 @@ export interface StatusCoinLifespan {
   readonly targetBlockIntervalSeconds: number;
   readonly minBlocks: bigint | number;
   readonly maxBlocks: bigint | number;
-  readonly rentAtomsPerBlock: bigint | number;
 }
 
 /**
  * The published coin lifespan as the wallet uses it, or `undefined` when the node sent none or
  * sent values no chain could have.
  */
-export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined): CoinLifespan | undefined {
-  if (!published) return undefined;
+export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined, rentQ32: string | undefined): CoinLifespan | undefined {
+  if (!published || rentQ32 === undefined || !/^[0-9]+$/.test(rentQ32)) return undefined;
   const lifespan: CoinLifespan = {
     height: Number(published.height),
     targetBlockIntervalSeconds: published.targetBlockIntervalSeconds,
     minBlocks: Number(published.minBlocks),
     maxBlocks: Number(published.maxBlocks),
-    rentAtomsPerBlock: BigInt(published.rentAtomsPerBlock),
+    rentAtomsPerBlockQ32: BigInt(rentQ32),
   };
   const whole = (value: number) => Number.isSafeInteger(value) && value >= 0;
   if (
@@ -176,7 +174,7 @@ export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined
     lifespan.minBlocks < 1 ||
     lifespan.maxBlocks < lifespan.minBlocks ||
     !(lifespan.targetBlockIntervalSeconds > 0) ||
-    lifespan.rentAtomsPerBlock < 1n
+    lifespan.rentAtomsPerBlockQ32 < 1n
   )
     return undefined;
   return lifespan;
@@ -196,8 +194,10 @@ export interface OptionBChronikClientLike {
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   status?(): Promise<{
-    readonly feeRate?: { readonly atomsPerKcu: bigint; readonly height: bigint | number };
+    readonly feeRate?: { readonly atomsPerKcu: bigint; readonly floorAtomsPerKcu: bigint; readonly height: bigint | number };
     readonly coinLifespan?: StatusCoinLifespan;
+    readonly dustLimitAtoms?: bigint;
+    readonly rentAtomsPerBlockQ32?: string;
   }>;
 }
 
@@ -287,19 +287,22 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
     },
     async feeRate(): Promise<LotusFeeRate | undefined> {
       if (!client.status) return undefined;
-      let rate;
+      let status;
       try {
-        rate = (await client.status()).feeRate;
+        status = await client.status();
       } catch (err) {
         return rethrowMapped(err);
       }
-      if (!rate || rate.atomsPerKcu <= 0n) return undefined;
-      return { atomsPerKcu: rate.atomsPerKcu, height: Number(rate.height) };
+      const { feeRate: rate, dustLimitAtoms } = status;
+      if (!rate || !dustLimitAtoms || rate.atomsPerKcu <= 0n || !rate.floorAtomsPerKcu) return undefined;
+      return { relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu,
+        dustLimitAtoms, height: Number(rate.height) };
     },
     async coinLifespan(): Promise<CoinLifespan | undefined> {
       if (!client.status) return undefined;
       try {
-        return coinLifespanFromStatus((await client.status()).coinLifespan);
+        const status = await client.status();
+        return coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
       } catch (err) {
         return rethrowMapped(err);
       }

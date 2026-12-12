@@ -6,7 +6,7 @@
  * each coin back to itself before its expiry height, which makes a new coin with a new life.
  *
  * A coin's life is set by the transaction that creates it: `minBlocks`, plus one block for
- * every `rentAtomsPerBlock` atoms of its fee share (the transaction's fee divided by the number
+ * its indexed rent in atoms per additional block, paid from its fee share (the transaction's fee divided by the number
  * of coins it creates), up to `maxBlocks`. The three numbers and the block interval are the
  * network's; they are read from Chronik `GET /status` (`coin_lifespan`) and never assumed here.
  * A coin's own expiry height is read from Chronik too (`expiry_height` on every unspent coin),
@@ -16,7 +16,7 @@
  * renewing and by when, which transactions renew them, what each costs and how long the new
  * coin will live. Fees are priced by `./fees`, the shared fee function, at the published rate.
  */
-import { keyhashPaymentFee } from './fees.js';
+import { dustMargin, keyhashPaymentFee, type FeeParameters } from './fees.js';
 
 /** The network's coin lifespan rule, with what turns a height into a time. */
 export interface CoinLifespan {
@@ -28,8 +28,8 @@ export interface CoinLifespan {
   readonly minBlocks: number;
   /** The most blocks a coin can live. */
   readonly maxBlocks: number;
-  /** Atoms of fee share that buy one more block of life. */
-  readonly rentAtomsPerBlock: bigint;
+  /** Rent in atoms per block, scaled by 2^32. */
+  readonly rentAtomsPerBlockQ32: bigint;
 }
 
 /** What the planner needs to know about a coin. */
@@ -74,8 +74,6 @@ export interface CoinRenewalPolicy {
   readonly maxFeeMultipleOfRequired: bigint;
   /** The most coins one renewal spends; more coins take more transactions. */
   readonly maxInputs: number;
-  /** No coin smaller than this is made. */
-  readonly dustAtoms: bigint;
 }
 
 const YEAR_SECONDS = 31_557_600; // 365.25 days
@@ -85,15 +83,13 @@ const YEAR_SECONDS = 31_557_600; // 365.25 days
  *
  * - Renew at half the minimum lifespan remaining (six months, with a one-year minimum).
  * - Urgent at one twenty-fourth remaining (about fifteen days).
- * - Aim for a five-year life. Beyond the minimum, life costs `rentAtomsPerBlock` per block:
+ * - Aim for a five-year life. Beyond the minimum, life costs the published rent per block:
  *   at 1 atom per block and 120-second blocks that is 262,980 atoms (0.26298 XPI) a year, so
  *   five years on a one-year minimum costs 1,051,920 atoms (1.05192 XPI) for one coin.
  * - Never pay more than 2% of the value renewed, so the full five years is bought only when
  *   at least 52.596 XPI is renewed at once; less value buys proportionally less extra life.
  * - Never pay more than 90 times the fee the node asks, because the node refuses fees far above
- *   its own. At a rate of 8,000 atoms per 1,000 cost units a one-coin renewal is asked about
- *   10,274 atoms, so it can pay at most about 0.92 XPI and buy about 4.5 years; renewals of
- *   several coins are asked more and reach the full five.
+ *   its own. The maximum depends on the current relay quote.
  * - Spend at most 50 coins in one transaction.
  */
 export const COIN_RENEWAL_POLICY: CoinRenewalPolicy = Object.freeze({
@@ -103,7 +99,6 @@ export const COIN_RENEWAL_POLICY: CoinRenewalPolicy = Object.freeze({
   maxFeeDivisor: 50n,
   maxFeeMultipleOfRequired: 90n,
   maxInputs: 50,
-  dustAtoms: 546n,
 });
 
 /**
@@ -167,7 +162,7 @@ export function coinExpiry(
  */
 export function coinLifeBlocks(fee: bigint, coinCount: number, lifespan: CoinLifespan): number {
   if (coinCount < 1) return 0;
-  const extra = fee / BigInt(coinCount) / lifespan.rentAtomsPerBlock;
+  const extra = ((fee / BigInt(coinCount)) << 32n) / lifespan.rentAtomsPerBlockQ32;
   const room = BigInt(lifespan.maxBlocks - lifespan.minBlocks);
   return lifespan.minBlocks + Number(extra > room ? room : extra);
 }
@@ -220,7 +215,7 @@ export interface CoinRenewalPlan<C extends RenewableCoin> {
  * Which coins need renewing and by when, and the transactions that renew them.
  *
  * `coins` are the wallet's spendable confirmed coins; coins without an expiry height are
- * ignored. `rate` is the node's published fee rate, in atoms per 1,000 cost units. Each
+ * ignored. `rates` holds the node's fee parameters from the same tip. Each
  * transaction spends up to `policy.maxInputs` due coins into one new coin, so renewing also
  * leaves the wallet with fewer coins. The coins are assumed to be ordinary keyhash coins, which
  * is what every wallet address receives.
@@ -228,13 +223,13 @@ export interface CoinRenewalPlan<C extends RenewableCoin> {
 export function planCoinRenewal<C extends RenewableCoin>(params: {
   readonly coins: readonly C[];
   readonly lifespan: CoinLifespan;
-  readonly rate: bigint;
+  readonly rates: FeeParameters;
   readonly policy?: CoinRenewalPolicy;
 }): CoinRenewalPlan<C> {
-  const { coins, lifespan, rate } = params;
+  const { coins, lifespan, rates } = params;
   const policy = params.policy ?? COIN_RENEWAL_POLICY;
   if (policy.maxInputs < 1) throw new RangeError('A renewal spends at least one coin');
-  if (lifespan.minBlocks < 1 || lifespan.maxBlocks < lifespan.minBlocks || lifespan.rentAtomsPerBlock < 1n)
+  if (lifespan.minBlocks < 1 || lifespan.maxBlocks < lifespan.minBlocks || lifespan.rentAtomsPerBlockQ32 < 1n)
     throw new RangeError('Coin lifespan parameters are out of range');
 
   const due: { coin: C; expiry: CoinExpiry }[] = [];
@@ -262,16 +257,19 @@ export function planCoinRenewal<C extends RenewableCoin>(params: {
     lifespan.maxBlocks,
     Math.max(lifespan.minBlocks, Math.floor(policy.targetLifeSeconds / lifespan.targetBlockIntervalSeconds)),
   );
-  const targetFee = BigInt(targetBlocks - lifespan.minBlocks) * lifespan.rentAtomsPerBlock;
+  const targetFee = (BigInt(targetBlocks - lifespan.minBlocks) * lifespan.rentAtomsPerBlockQ32 + (1n << 32n) - 1n) >> 32n;
+  const minimumOutput = rates.dustLimitAtoms + dustMargin(rates.dustLimitAtoms);
   const rank = { expired: 0, urgent: 1, due: 2 } as const;
   const transactions: CoinRenewalTransaction<C>[] = [];
   const tooSmall: { coin: C; expiry: CoinExpiry }[] = [];
   for (let at = 0; at < byValue.length; at += policy.maxInputs) {
     const group = byValue.slice(at, at + policy.maxInputs);
     const value = group.reduce((sum, row) => sum + row.coin.value, 0n);
-    const requiredFee = keyhashPaymentFee(group.length, 1, rate);
-    const maxFee = value / policy.maxFeeDivisor;
-    if (requiredFee > maxFee || value - requiredFee < policy.dustAtoms) {
+    const requiredFee = keyhashPaymentFee(group.length, 1, rates);
+    const policyLimit = value / policy.maxFeeDivisor;
+    const outputLimit = value - minimumOutput;
+    const maxFee = policyLimit < outputLimit ? policyLimit : outputLimit;
+    if (requiredFee > maxFee) {
       tooSmall.push(...group);
       continue;
     }
