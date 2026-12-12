@@ -22,6 +22,7 @@ import 'package:lotus_dart/v2.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'keys.dart';
+import 'pinned_chronik_socket.dart';
 
 class WalletBalance {
   BigInt? balance;
@@ -124,6 +125,7 @@ class Wallet {
     http.Client? paymentCodeHttpClient,
     Uint8List Function()? auxRand,
     this.reconnectDelay = const Duration(seconds: 5),
+    this.pollingInterval = const Duration(seconds: 30),
   }) : _socketFactory = socketFactory ?? connectWalletSocket,
        _auxRand = auxRand ?? _secureAux,
        _paymentStorage = paymentStorage,
@@ -150,6 +152,7 @@ class Wallet {
   BalanceUpdateHandler? balanceUpdateHandler;
   final V2FeePolicy? policy;
   final Duration reconnectDelay;
+  final Duration pollingInterval;
   final WalletSocketFactory _socketFactory;
   final Uint8List Function() _auxRand;
   final FlutterSecureStorage? _paymentStorage;
@@ -318,7 +321,9 @@ class Wallet {
 
   WalletSocket? _socket;
   StreamSubscription<List<int>>? _socketSubscription;
+  Completer<void>? _socketHandshakeAbort;
   Timer? _reconnect;
+  Timer? _polling;
   bool _closed = false;
   bool _started = false;
 
@@ -338,7 +343,8 @@ class Wallet {
   /// Starts balance updates and the first refresh. Errors are reported through
   /// [balanceUpdateHandler]; the previous coin set is kept.
   void initialize() {
-    if (chronik == null) {
+    final client = chronik;
+    if (client == null) {
       updateBalance(
         WalletBalance(error: StateError('No Lotus index is configured')),
       );
@@ -347,11 +353,9 @@ class Wallet {
     if (_closed) return;
     if (!_started) {
       _started = true;
-      if (chronik!.isPublicTestnet || _explicitProfile != null) {
-        // The explicit local profile uses the pinned HTTP transport for roots.
-        _reconnect = Timer.periodic(const Duration(seconds: 30), (_) {
-          unawaited(_refreshFromNotification());
-        });
+      if (client.isPublicTestnet ||
+          (_explicitProfile != null && !client.webSocketUri.isScheme('ws'))) {
+        _startPolling();
       } else {
         unawaited(_connect());
       }
@@ -362,6 +366,9 @@ class Wallet {
   Future<void> close() async {
     _closed = true;
     _reconnect?.cancel();
+    _stopPolling();
+    final abort = _socketHandshakeAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
     await _socketSubscription?.cancel();
     await _socket?.close();
     await _stateQueue;
@@ -372,18 +379,53 @@ class Wallet {
     keys.paymentCodeKeys?.destroy();
   }
 
+  void _startPolling() {
+    _polling ??= Timer.periodic(pollingInterval, (_) {
+      unawaited(_refreshFromNotification());
+    });
+  }
+
+  void _stopPolling() {
+    _polling?.cancel();
+    _polling = null;
+  }
+
+  Future<WalletSocket> _openPinnedSocket(ChronikV2Client client) async {
+    final abort = Completer<void>();
+    _socketHandshakeAbort = abort;
+    try {
+      return _ChannelSocket(
+        await connectPinnedChronikSocket(
+          client.webSocketUri,
+          timeout: client.timeout,
+          abortTrigger: abort.future,
+        ),
+      );
+    } finally {
+      _socketHandshakeAbort = null;
+    }
+  }
+
   Future<void> _connect() async {
     if (_closed) return;
     try {
       final client = _requireChronik();
+      final pinned = _explicitProfile != null;
       await client.verifyIdentity();
       if (_closed) return;
-      final socket = await _socketFactory(client.webSocketUri);
+      final socket = pinned
+          ? await _openPinnedSocket(client)
+          : await _socketFactory(client.webSocketUri);
       if (_closed) {
         await socket.close();
         return;
       }
       _socket = socket;
+      if (pinned) {
+        // A local endpoint can change between the identity check and upgrade.
+        await client.verifyIdentity();
+        if (_closed) return;
+      }
       for (final root in keys.branchRoots) {
         socket.send(client.branchSubscription(root));
       }
@@ -398,9 +440,14 @@ class Wallet {
       socket.send(v2BlocksSubscription());
       _socketSubscription = socket.messages.listen(
         (bytes) => unawaited(handleSocketMessage(bytes)),
-        onError: (Object error) => _scheduleReconnect(error),
-        onDone: () => _scheduleReconnect(null),
+        onError: (Object error) {
+          if (identical(_socket, socket)) _scheduleReconnect(error);
+        },
+        onDone: () {
+          if (identical(_socket, socket)) _scheduleReconnect(null);
+        },
       );
+      _stopPolling();
       unawaited(_refreshFromNotification());
     } catch (error) {
       _scheduleReconnect(error);
@@ -408,9 +455,16 @@ class Wallet {
   }
 
   void _scheduleReconnect(Object? error) {
-    if (error != null) updateBalance(WalletBalance(error: error));
-    _socket = null;
     if (_closed) return;
+    final socket = _socket;
+    final subscription = _socketSubscription;
+    _socket = null;
+    _socketSubscription = null;
+    subscription?.cancel().ignore();
+    socket?.close().ignore();
+    if (error != null) updateBalance(WalletBalance(error: error));
+    if (_closed) return;
+    if (_explicitProfile != null) _startPolling();
     _reconnect?.cancel();
     _reconnect = Timer(reconnectDelay, () => unawaited(_connect()));
   }

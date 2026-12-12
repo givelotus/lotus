@@ -506,7 +506,7 @@ void main() {
     });
     addTearDown(transport.close);
     final client = await ChronikV2Client.openPinnedRegtest(
-      'http://127.0.0.1',
+      'https://127.0.0.1',
       profile: pins,
       nodeHashOrder: LotusNodeHashOrder.reverseDigest,
       branchSubscriptions: ChronikBranchSubscriptionType.branch,
@@ -518,7 +518,7 @@ void main() {
       senderKeys,
       chronik: client,
       paymentStorage: storage,
-      socketFactory: (_) async => fail('Pinned wallet opened a WebSocket'),
+      socketFactory: (_) async => fail('Pinned HTTPS wallet opened a socket'),
       balanceUpdateHandler: (balance) {
         if (balance.balance == funding.value && !balanceReady.isCompleted) {
           balanceReady.complete();
