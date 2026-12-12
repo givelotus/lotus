@@ -121,6 +121,9 @@ pub enum ChronikError {
     /// The decoded block is missing the requested height or a complete hash.
     #[error("block response must identify requested height {height} with a 32-byte hash")]
     InvalidBlockResponse { height: u64 },
+    /// The decoded transaction does not identify the requested digest.
+    #[error("transaction response does not identify the requested ID")]
+    InvalidTransactionResponse,
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -177,8 +180,16 @@ impl ChronikClient {
     }
 
     /// `GET /tx/:txid` with the caller supplying the route's hexadecimal text.
+    /// The decoded transaction ID must match that selector.
     pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
-        self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await
+        let tx: proto::Tx = self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await?;
+        if !NODE_HASH_TEXT_ORDER
+            .parse(txid_rpc_hex)
+            .is_ok_and(|requested| tx.txid.as_slice() == requested)
+        {
+            return Err(ChronikError::InvalidTransactionResponse);
+        }
+        Ok(tx)
     }
 
     /// `GET /tx/:txid` with a transaction ID in digest order.
@@ -639,6 +650,35 @@ mod tests {
             .transaction_by_id(&digest_hex, None)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn core_tx_rejects_a_different_digest_in_a_successful_reply() {
+        let requested = std::array::from_fn(|index| index as u8);
+        let route_hex = NODE_HASH_TEXT_ORDER.format(&requested);
+        let uppercase = route_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{route_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let body = proto::Tx {
+            txid: requested.iter().rev().copied().collect(),
+            version: 7,
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(req.first_line == core_path || req.first_line == raw_path);
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert!(matches!(
+            client.core_tx_by_digest(&requested).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+        assert!(matches!(
+            client.core_tx(&uppercase).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
     }
 
     #[tokio::test]
