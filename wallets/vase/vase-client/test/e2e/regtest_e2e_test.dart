@@ -1,7 +1,8 @@
-// Current-Lotus payment proof against an isolated regtest Compose node.
+// Current-Lotus payment proof against an isolated regtest node.
 // LOTUS_CLI names a CLI or Compose CLI wrapper. CHRONIK_URL must be loopback,
 // and LOTUS_REGTEST_BLOCK_ONE is the previously measured RPC hash of block 1.
 // If using a standalone CLI, LOTUS_DATADIR names its disposable data directory.
+// LOTUS_RPC_PORT selects the RPC port when the node uses a nondefault port.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -21,6 +22,7 @@ Future<String> cli(List<String> args) async {
   final r = await Process.run(_env['LOTUS_CLI']!, [
     '-regtest',
     if (_env['LOTUS_DATADIR'] case final dir?) '-datadir=$dir',
+    if (_env['LOTUS_RPC_PORT'] case final port?) '-rpcport=$port',
     ...args,
   ]);
   if (r.exitCode != 0) throw StateError('lotus-cli rejected ${args.first}');
@@ -97,6 +99,44 @@ void main() {
       final amount = payment.amount!;
       expect(amount, BigInt.from(1000001));
 
+      final fixture = File(
+        '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+      );
+      final fees =
+          jsonDecode(fixture.readAsStringSync()) as Map<String, dynamic>;
+      expect(fees['schema'], 'lotus/fee-vectors/9');
+      final vector = (fees['vectors'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere(
+            (v) =>
+                v['name'] == 'keyhash-payment-1in-2out' &&
+                v['scenario'] == 'I=1',
+          );
+      final cost = BigInt.from(vector['cost']['transaction_cost_cu'] as int);
+      final rpcQuote =
+          jsonDecode(await cli(['getfeerateinfo'])) as Map<String, dynamic>;
+      final quote = await chronik.feeParameters();
+      expect(
+        quote.relayAtomsPerKcu,
+        BigInt.parse(rpcQuote['indexed_feerate_per_kcu'].toString()),
+      );
+      expect(
+        quote.floorAtomsPerKcu,
+        BigInt.parse(rpcQuote['floor_feerate_per_kcu'].toString()),
+      );
+      expect(
+        quote.dustLimitAtoms,
+        BigInt.parse(rpcQuote['dust_limit'].toString()),
+      );
+      expect(vector['coins_removed'], 0);
+      final kcu = BigInt.from(1000);
+      final paymentFee =
+          (cost * quote.relayAtomsPerKcu + kcu - BigInt.one) ~/ kcu;
+      if (quote.relayAtomsPerKcu ==
+          BigInt.parse(vector['rate_per_kcu'] as String)) {
+        expect(paymentFee, BigInt.parse(vector['relay_fee_atoms'] as String));
+      }
+
       final first = await wallet.sendTransaction(payment.address, amount);
       final firstRpc = txidToRpcHex(first.txid);
       final pool = jsonDecode(await cli(['getrawmempool'])) as List;
@@ -104,6 +144,17 @@ void main() {
       expect(balance, mined - amount - first.fee);
 
       final second = await wallet.sendTransaction(recipient, amount);
+      for (final payment in [first, second]) {
+        expect(payment.wire, hasLength(vector['size_bytes'] as int));
+        expect(payment.tx.inputs, hasLength(vector['coins_spent'] as int));
+        expect(payment.tx.outputs, hasLength(vector['coins_created'] as int));
+        expect(payment.spent.every((coin) => coin.output.isNativeCoin), isTrue);
+        expect(
+          payment.tx.outputs.every((output) => output.isNativeCoin),
+          isTrue,
+        );
+        expect(payment.fee, paymentFee);
+      }
       expect(
         jsonDecode(await cli(['getrawmempool'])) as List,
         containsAll([firstRpc, txidToRpcHex(second.txid)]),

@@ -2,6 +2,10 @@
 # Usage: sh checkpoint.sh /path/to/lotus [/path/to/lotusd /path/to/lotus-cli]
 set -eu
 profile_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ "${1:-}" = --launch ]; then
+    shift
+    exec node "$profile_dir/launch-checkpoint.mjs" "$@"
+fi
 repo=$(CDPATH= cd -- "${1:?Pass the canonical Lotus repository path}" && pwd)
 daemon=${2:-"$repo/daemon/.build/v2-p2c/src/lotusd"}
 cli=${3:-"$repo/daemon/.build/v2-p2c/src/lotus-cli"}
