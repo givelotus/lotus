@@ -383,6 +383,75 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 	}))
 }
 
+func TestOracleCoinbasePayoutAmountRange(t *testing.T) {
+	var fixture struct {
+		Totals  map[string]string
+		Invalid []string
+	}
+	raw, err := os.ReadFile("../../sdk/fixtures/chronik-block-totals.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+
+	id, _, txID := testBindingAndHeader(t)
+	txPath := "/transactions/by-id/" + txID
+	check := func(t *testing.T, amounts []string, expected string) {
+		t.Helper()
+		outputs := make([]jsonObject, len(amounts))
+		for i, amount := range amounts {
+			outputs[i] = jsonObject{"txid": txID, "out_idx": dec64(uint64(i)), "flags": "0", "value": amount}
+		}
+		pinnedGet := func(path string, _ url.Values) (json.RawMessage, error) {
+			switch path {
+			case "/blocks/" + id.BlockOne + "/transactions":
+				return mustJSON(t, jsonObject{"items": []jsonObject{{
+					"txid": txID, "input_count": "1", "output_count": dec64(uint64(len(outputs))),
+					"location": jsonObject{"block_id": id.BlockOne, "tx_index": "0"},
+				}}}), nil
+			case txPath + "/inputs":
+				return mustJSON(t, jsonObject{"items": []jsonObject{{"kind": "coinbase", "flags": "2", "input_index": "0"}}}), nil
+			case txPath + "/outputs":
+				return mustJSON(t, jsonObject{"items": outputs, "exhausted": true}), nil
+			default:
+				t.Fatalf("unexpected payout lookup %q", path)
+				return nil, nil
+			}
+		}
+		payout, single, err := collectOracleCoinbase(pinnedGet, id.BlockOne, id.Binding.Genesis, 1)
+		if expected == "" {
+			if err == nil || payout != nil || single {
+				t.Fatalf("accepted malformed payout %q: payout=%v single=%t err=%v", amounts, payout, single, err)
+			}
+			return
+		}
+		if err != nil || payout == nil || payout.String() != expected || single != (len(amounts) == 1) {
+			t.Fatalf("payout for %q: payout=%v single=%t err=%v, want %s", amounts, payout, single, err, expected)
+		}
+	}
+
+	const max = "4611686018427387904"
+	for _, tc := range []struct {
+		name     string
+		amounts  []string
+		expected string
+	}{
+		{"exact amount above JavaScript safe integer", []string{fixture.Totals["sent_atoms"]}, fixture.Totals["sent_atoms"]},
+		{"maximum single output", []string{max}, max},
+		{"maximum split payout", []string{"4611686018427387903", "1"}, max},
+		{"output above maximum", []string{"4611686018427387905"}, ""},
+		{"split payout above maximum", []string{max, "1"}, ""},
+		{"split payout above signed range", []string{max, max}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) { check(t, tc.amounts, tc.expected) })
+	}
+	for _, amount := range fixture.Invalid {
+		t.Run("malformed="+amount, func(t *testing.T) { check(t, []string{amount}, "") })
+	}
+}
+
 func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	id, headerWire, cbTxID := testBindingAndHeader(t)
 	chronik := makeSyntheticChronik(t, id, headerWire, cbTxID)

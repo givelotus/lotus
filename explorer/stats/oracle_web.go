@@ -503,7 +503,9 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	_ = prevID
 	_ = height
 
-	total := big.NewInt(0)
+	// The node applies MAX_MONEY to each native output and their sum.
+	const maxCoinbasePayoutAtoms = 1 << 62
+	var total int64
 	qualified := true
 	var index uint64
 	cursor := ""
@@ -542,11 +544,14 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 			}
 			index++
 			if out.Flags == "0" && !out.HasToken && !out.IsBurn && !out.HasState {
-				amt, ok := new(big.Int).SetString(out.Value, 10)
-				if !ok || amt.Sign() < 0 {
+				amt, ok := unsigned(out.Value, maxCoinbasePayoutAtoms)
+				if !ok {
 					return nil, false, errors.New("invalid coinbase output amount")
 				}
-				total.Add(total, amt)
+				if amt > maxCoinbasePayoutAtoms-total {
+					return nil, false, errors.New("native gross payout overflow")
+				}
+				total += amt
 			} else {
 				qualified = false
 			}
@@ -561,7 +566,7 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	if !qualified {
 		return nil, false, nil
 	}
-	return total, outCount == 1, nil
+	return big.NewInt(total), outCount == 1, nil
 }
 
 type oracleDataset struct {
