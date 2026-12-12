@@ -155,6 +155,7 @@ class TransactionChange {
 
 class TransactionIntent {
   final String profile;
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final BigInt lock;
   final FeePolicy fee;
@@ -164,6 +165,7 @@ class TransactionIntent {
 
   TransactionIntent({
     this.profile = contractRuntimeProfile,
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     BigInt? lock,
     required this.fee,
@@ -345,8 +347,9 @@ Object? _jsonValue(Object? v) {
   if (v is Uint8List) return hexLower(v);
   if (v is SigningMode) return v.wireName;
   if (v is List) return [for (final x in v) _jsonValue(x)];
-  if (v is Map)
+  if (v is Map) {
     return {for (final e in v.entries) '${e.key}': _jsonValue(e.value)};
+  }
   return v.toString();
 }
 
@@ -390,6 +393,8 @@ String _snapshotIntent(TransactionIntent intent) {
 
   return jsonEncode({
     'profile': intent.profile,
+    if (intent.commitments != LotusCommitmentDomain.commissioned)
+      'commitmentProfile': intent.commitments.name,
     'chainId': intent.chainId,
     'lock': intent.lock.toString(),
     'fee': feeJson(intent.fee),
@@ -487,9 +492,17 @@ List<SelectedWitness> _witnessesOf(PlannedInput input) => switch (input) {
   SpendInput() => input.witnesses,
 };
 
-ContractMethod _validateSelected(SelectedWitness w, String root, String kind) {
-  assertContractArtifact(w.artifact);
+ContractMethod _validateSelected(
+  SelectedWitness w,
+  String root,
+  String kind,
+  LotusCommitmentDomain commitments,
+) {
   final a = w.artifact;
+  if (a.commitments != commitments) {
+    throw ArgumentError('artifact commitment profile does not match intent');
+  }
+  assertContractArtifact(a);
   final m = a.methodByName(w.methodName);
   if (m == null) throw ArgumentError('unknown method');
   if (kind == 'mint'
@@ -654,6 +667,8 @@ _HashParts _hashParts(
   TransactionIntent intent,
   List<List<List<Uint8List>>> values,
 ) {
+  final commitments = intent.commitments;
+  final hash = commitments.hash;
   final header =
       (V2Writer()
             ..u32(7)
@@ -672,31 +687,35 @@ _HashParts _hashParts(
   final outputs = [for (final o in intent.outputs) encodeAssetOutput(o)];
   final outRoot = indexedTreeRoot([
     for (final x in outputs)
-      taggedHash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
-  ]);
+      hash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
+  ], commitments: commitments);
   final chain = unhexLower(intent.chainId, 32);
-  final id = taggedHash(V2Tag.txid, [
+  final id = hash(V2Tag.txid, [
     ...chain,
     ...header,
-    ...indexedTreeRoot([for (final x in core) taggedHash(V2Tag.inputCore, x)]),
+    ...indexedTreeRoot([
+      for (final x in core) hash(V2Tag.inputCore, x),
+    ], commitments: commitments),
     ...outRoot,
   ]);
-  final txhash = taggedHash(V2Tag.txhash, [
+  final txhash = hash(V2Tag.txhash, [
     ...chain,
     ...header,
-    ...indexedTreeRoot([for (final x in full) taggedHash(V2Tag.inputFull, x)]),
+    ...indexedTreeRoot([
+      for (final x in full) hash(V2Tag.inputFull, x),
+    ], commitments: commitments),
     ...outRoot,
   ]);
   final coinsRoot = indexedTreeRoot([
     for (final input in intent.inputs)
-      taggedHash(
+      hash(
         V2Tag.coinEntry,
         input is MintInput
             ? const [0]
             : (V2Writer()..bytes(encodeAssetOutput((input as SpendInput).coin)))
                   .toBytes(),
       ),
-  ]);
+  ], commitments: commitments);
   final wireWriter = V2Writer()..raw(header);
   for (final x in full) {
     wireWriter.raw(x);
@@ -889,6 +908,7 @@ TransactionPlan _prepareExact(
           ),
           id,
           'mint',
+          intent.commitments,
         );
         final key = '$id:0';
         if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
@@ -919,6 +939,7 @@ TransactionPlan _prepareExact(
             input.witnesses[j],
             input.coin.branches[path[j]],
             'spend',
+            intent.commitments,
           );
         }
     }
@@ -1000,7 +1021,7 @@ TransactionPlan _prepareExact(
       String message(int mode) {
         if (mode == 0) {
           return hexLower(
-            taggedHash(V2Tag.sighash, [
+            intent.commitments.hash(V2Tag.sighash, [
               ...chainBytes,
               0,
               ...txidBytes,
@@ -1019,7 +1040,7 @@ TransactionPlan _prepareExact(
             'input $i signs mode 02 but the transaction has no output $i',
           );
         }
-        final own = taggedHash(
+        final own = intent.commitments.hash(
           V2Tag.ownInput,
           (V2Writer()
                 ..raw(initial.core[i])
@@ -1028,7 +1049,7 @@ TransactionPlan _prepareExact(
         );
         final outputsCommit = mode == 1
             ? initial.outputsRoot
-            : taggedHash(
+            : intent.commitments.hash(
                 V2Tag.output,
                 (V2Writer()..bytes(initial.outputs[i])).toBytes(),
               );
@@ -1042,7 +1063,7 @@ TransactionPlan _prepareExact(
                   ..raw(outputsCommit)
                   ..raw(selector))
                 .toBytes();
-        return hexLower(taggedHash(V2Tag.sighash, pre));
+        return hexLower(intent.commitments.hash(V2Tag.sighash, pre));
       }
 
       for (final arg in m.args) {
@@ -1112,6 +1133,7 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
 
   final rest = TransactionIntent(
     profile: intent.profile,
+    commitments: intent.commitments,
     chainId: intent.chainId,
     lock: intent.lock,
     fee: intent.fee,
@@ -1131,6 +1153,7 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
 
   TransactionIntent placed(BigInt value) => TransactionIntent(
     profile: rest.profile,
+    commitments: rest.commitments,
     chainId: rest.chainId,
     lock: rest.lock,
     fee: rest.fee,
@@ -1181,6 +1204,7 @@ FeeRequirement estimateTransactionCuAndFee(TransactionIntent intent) {
   return _prepareExact(
     TransactionIntent(
       profile: intent.profile,
+      commitments: intent.commitments,
       chainId: intent.chainId,
       lock: intent.lock,
       fee: intent.fee,
@@ -1224,6 +1248,7 @@ FeeSimulationResult simulateFeeAndAdjustChange(
   ];
   final placed = TransactionIntent(
     profile: intent.profile,
+    commitments: intent.commitments,
     chainId: intent.chainId,
     lock: intent.lock,
     fee: intent.fee,
@@ -1315,6 +1340,7 @@ TransactionFinal finalizeTransactionCall(
 // High-level contract spend/mint intent helpers (matching transaction-runtime.ts)
 
 class ContractSpendContext {
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final String prevTxid;
   final int prevIndex;
@@ -1330,6 +1356,7 @@ class ContractSpendContext {
   final FeePolicy fee;
 
   const ContractSpendContext({
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     required this.prevTxid,
     required this.prevIndex,
@@ -1347,6 +1374,7 @@ class ContractSpendContext {
 }
 
 class ContractMintContext {
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final List<PlannedInput> inputs;
   final int? inputIndex;
@@ -1356,6 +1384,7 @@ class ContractMintContext {
   final FeePolicy fee;
 
   const ContractMintContext({
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     required this.inputs,
     this.inputIndex,
@@ -1424,6 +1453,7 @@ TransactionIntent contractSpendIntent(
   );
   return TransactionIntent(
     profile: artifact.target,
+    commitments: context.commitments,
     chainId: context.chainId,
     lock: context.lock,
     fee: context.fee,
@@ -1446,6 +1476,7 @@ TransactionIntent contractMintIntent(
   );
   return TransactionIntent(
     profile: artifact.target,
+    commitments: context.commitments,
     chainId: context.chainId,
     lock: context.lock,
     fee: context.fee,
@@ -1465,6 +1496,7 @@ bool planInvokes(
   ContractArtifact artifact,
   String methodName,
 ) {
+  if (plan.intent.commitments != artifact.commitments) return false;
   for (final input in plan.intent.inputs) {
     switch (input) {
       case MintInput():

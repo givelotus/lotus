@@ -1015,34 +1015,48 @@ void main() {
     },
   );
 
-  group(
-    'GiftClaim template instantiation & runtime parity (gift-claim-runtime.json)',
-    () {
-      Map<String, dynamic> loadGiftFixture(String filename) {
-        final repoFixture = File(
-          '${_repoRoot()}/tools/lotus-compiler/fixtures/$filename',
+  group('GiftClaim template instantiation and runtime parity', () {
+    Map<String, dynamic> loadGiftFixture(String filename) {
+      final repoFixture = File(
+        '${_repoRoot()}/tools/lotus-compiler/fixtures/$filename',
+      );
+      final dartFixture = File(
+        '${_repoRoot()}/sdk/dart/test/fixtures/$filename',
+      );
+      final dartText = dartFixture.readAsStringSync();
+      if (repoFixture.existsSync()) {
+        expect(
+          dartText,
+          equals(repoFixture.readAsStringSync()),
+          reason: '$filename matches canonical tools/lotus-compiler/fixtures',
         );
-        final dartFixture = File(
-          '${_repoRoot()}/sdk/dart/test/fixtures/$filename',
-        );
-        final dartText = dartFixture.readAsStringSync();
-        if (repoFixture.existsSync()) {
-          expect(
-            dartText,
-            equals(repoFixture.readAsStringSync()),
-            reason: '$filename matches canonical tools/lotus-compiler/fixtures',
-          );
-        }
-        return jsonDecode(dartText) as Map<String, dynamic>;
       }
+      return jsonDecode(dartText) as Map<String, dynamic>;
+    }
 
-      test(
-        'instantiateContractArtifact matches TS/Python for instance & secondInstance',
-        () {
-          final templateJson = loadGiftFixture('gift-claim-template.json');
-          final runtimeJson = loadGiftFixture('gift-claim-runtime.json');
-          final template = ContractArtifact.fromJson(templateJson);
+    Map<String, dynamic> loadTemplate(LotusCommitmentDomain commitments) =>
+        commitments == LotusCommitmentDomain.reset
+        ? _readJson('sdk/dart/test/fixtures/gift-claim-reset-template.json')
+        : loadGiftFixture('gift-claim-template.json');
+
+    Map<String, dynamic> loadRuntime(LotusCommitmentDomain commitments) =>
+        commitments == LotusCommitmentDomain.reset
+        ? _readJson('tools/lotus-compiler/test/fixtures/reset-gift-claim.json')
+        : loadGiftFixture('gift-claim-runtime.json');
+
+    test(
+      'instantiateContractArtifact matches TS/Python for instance & secondInstance',
+      () {
+        for (final commitments in LotusCommitmentDomain.values) {
+          final template = ContractArtifact.fromJson(
+            loadTemplate(commitments),
+            commitments: commitments,
+          );
+          final runtimeJson = loadRuntime(commitments);
           assertContractArtifact(template);
+          if (commitments == LotusCommitmentDomain.reset) {
+            expect(template.policy.root, runtimeJson['templateRoot']);
+          }
 
           for (final key in const ['instance', 'secondInstance']) {
             final instJson = runtimeJson[key] as Map<String, dynamic>;
@@ -1053,17 +1067,22 @@ void main() {
               template,
               bindings,
             );
+            final roundTrip = ContractArtifact.fromJson(
+              instantiated.toJson(),
+              commitments: commitments,
+            );
+            assertContractArtifact(roundTrip);
             expect(
-              instantiated.policy.root,
+              roundTrip.policy.root,
               equals(instJson['policyRoot']),
               reason: '$key policyRoot',
             );
 
             final wantMethods = instJson['methods'] as List<dynamic>;
-            expect(instantiated.methods, hasLength(wantMethods.length));
+            expect(roundTrip.methods, hasLength(wantMethods.length));
             for (var i = 0; i < wantMethods.length; i++) {
               final want = wantMethods[i] as Map<String, dynamic>;
-              final got = instantiated.methods[i];
+              final got = roundTrip.methods[i];
               expect(got.name, equals(want['name']));
               expect(got.scriptHex, equals(want['scriptHex']));
               expect(got.leaf, equals(want['leaf']));
@@ -1071,35 +1090,45 @@ void main() {
               expect(got.root, equals(want['root']));
             }
           }
+        }
 
-          // Rejects missing / unexpected bindings and invalid BIP340 pubkey.
-          expect(
-            () => instantiateContractArtifact(template, const {
-              'claim_key':
-                  '774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb',
-            }),
-            throwsA(isA<ArgumentError>()),
-          );
-          expect(
-            () => instantiateContractArtifact(template, const {
-              'claim_key':
-                  'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-              'refund_key':
-                  '421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fc',
-              'refund_height': '850000',
-            }),
-            throwsA(isA<ArgumentError>()),
-          );
-        },
-      );
+        // Rejects missing / unexpected bindings and invalid BIP340 pubkey.
+        final template = ContractArtifact.fromJson(
+          loadTemplate(LotusCommitmentDomain.commissioned),
+        );
+        expect(
+          () => instantiateContractArtifact(template, const {
+            'claim_key':
+                '774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb',
+          }),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          () => instantiateContractArtifact(template, const {
+            'claim_key':
+                'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+            'refund_key':
+                '421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fc',
+            'refund_height': '850000',
+          }),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
 
-      test(
-        'GiftClaim claim and refund match gift-claim-runtime.json byte-for-byte',
-        () {
+    test(
+      'commissioned and reset claim and refund match both fixtures exactly',
+      () {
+        void verifyDomain(LotusCommitmentDomain commitments) {
           final template = ContractArtifact.fromJson(
-            loadGiftFixture('gift-claim-template.json'),
+            loadTemplate(commitments),
+            commitments: commitments,
           );
-          final runtimeJson = loadGiftFixture('gift-claim-runtime.json');
+          final runtimeJson = loadRuntime(commitments);
+          final otherDomain = commitments == LotusCommitmentDomain.reset
+              ? LotusCommitmentDomain.commissioned
+              : LotusCommitmentDomain.reset;
+          final otherRuntime = loadRuntime(otherDomain);
           final instJson = runtimeJson['instance'] as Map<String, dynamic>;
           final giftArtifact = template.instantiate(
             Map<String, Object?>.from(
@@ -1140,34 +1169,55 @@ void main() {
               ],
             );
 
-            final intent = contractSpendIntent(
-              giftArtifact,
-              methodName,
-              ContractSpendContext(
-                chainId: chainId,
-                prevTxid: vec['prevTxid'] as String,
-                prevIndex: (vec['prevIndex'] as num).toInt(),
-                sequence: (vec['sequence'] as num).toInt(),
-                coin: coin,
-                outputs: const [],
-                change: TransactionChange(
-                  output: AssetOutput(
-                    flags: 0,
-                    value: BigInt.zero,
-                    branches: [recipientRoot],
-                    paths: const [
-                      [0],
-                    ],
+            TransactionIntent intentFor(LotusCommitmentDomain domain) =>
+                contractSpendIntent(
+                  giftArtifact,
+                  methodName,
+                  ContractSpendContext(
+                    commitments: domain,
+                    chainId: chainId,
+                    prevTxid: vec['prevTxid'] as String,
+                    prevIndex: (vec['prevIndex'] as num).toInt(),
+                    sequence: (vec['sequence'] as num).toInt(),
+                    coin: coin,
+                    outputs: const [],
+                    change: TransactionChange(
+                      output: AssetOutput(
+                        flags: 0,
+                        value: BigInt.zero,
+                        branches: [recipientRoot],
+                        paths: const [
+                          [0],
+                        ],
+                      ),
+                    ),
+                    lock: lock,
+                    fee: feePolicy,
                   ),
-                ),
-                lock: lock,
-                fee: feePolicy,
-              ),
-              const {'signature': null},
-            );
+                  const {'signature': null},
+                );
 
+            final intent = intentFor(commitments);
+            expect(
+              () => prepareTransactionCall(intentFor(otherDomain)),
+              throwsA(
+                isA<ArgumentError>().having(
+                  (error) => error.message,
+                  'message',
+                  contains('artifact commitment profile'),
+                ),
+              ),
+            );
             final plan = prepareTransactionCall(intent);
             final wantFeeReq = vec['feeRequirement'] as Map<String, dynamic>;
+            expect(
+              estimateTransactionCuAndFee(intent).requiredFeeAtoms,
+              equals(plan.requiredFeeAtoms),
+            );
+            expect(
+              simulateFeeAndAdjustChange(plan.intent).feeAtoms,
+              equals(plan.feeAtoms),
+            );
             expect(plan.projectedFullBytes, equals(vec['projectedFullBytes']));
             expect(
               plan.feeAtoms,
@@ -1211,6 +1261,24 @@ void main() {
             );
 
             final sig = unhexLower(vec['signatureHex'] as String, 64);
+            final bindings = instJson['bindings'] as Map<String, dynamic>;
+            final pubKey = unhexLower(
+              bindings['${methodName}_key'] as String,
+              32,
+            );
+            expect(
+              verifySchnorrBip340(sig, unhexLower(req.digest, 32), pubKey),
+              isTrue,
+            );
+            final otherRequest = otherRuntime[methodName]['request'] as Map;
+            expect(
+              verifySchnorrBip340(
+                sig,
+                unhexLower(otherRequest['digest'] as String, 32),
+                pubKey,
+              ),
+              isFalse,
+            );
             final finalized = finalizeTransactionCall(plan, {req.key: sig});
             expect(finalized.txid, equals(vec['txid']));
             expect(finalized.txhash, equals(vec['txhash']));
@@ -1223,8 +1291,34 @@ void main() {
 
           verifyFlow('claim', runtimeJson['claim'] as Map<String, dynamic>);
           verifyFlow('refund', runtimeJson['refund'] as Map<String, dynamic>);
-        },
+        }
+
+        verifyDomain(LotusCommitmentDomain.commissioned);
+        verifyDomain(LotusCommitmentDomain.reset);
+        verifyDomain(LotusCommitmentDomain.commissioned);
+      },
+    );
+
+    test('refuses GiftClaim templates from the other commitment domain', () {
+      const commissioned = LotusCommitmentDomain.commissioned;
+      const reset = LotusCommitmentDomain.reset;
+      final template = loadTemplate(reset);
+      final bindings = Map<String, Object?>.from(
+        loadRuntime(reset)['instance']['bindings'] as Map<String, dynamic>,
       );
-    },
-  );
+      expect(() => ContractArtifact.fromJson(template), throwsArgumentError);
+      final unstamped = Map.of(template)..remove('commitmentProfile');
+      expect(
+        () => ContractArtifact.fromJson(unstamped).instantiate(bindings),
+        throwsArgumentError,
+      );
+      expect(
+        () => ContractArtifact.fromJson(
+          loadTemplate(commissioned),
+          commitments: reset,
+        ).instantiate(bindings),
+        throwsArgumentError,
+      );
+    });
+  });
 }

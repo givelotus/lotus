@@ -14,5 +14,6 @@ library;
 
 export 'src/v2/contract_artifact.dart';
 export 'src/v2/fees.dart';
+export 'src/v2/hash.dart' show LotusCommitmentDomain;
 export 'src/v2/transaction_runtime.dart';
 export 'src/v2/vm_cost.dart';

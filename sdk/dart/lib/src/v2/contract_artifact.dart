@@ -81,11 +81,15 @@ int _compareLittleEndian32(Uint8List a, Uint8List b) {
 }
 
 /// Computes the MAST root for a method's [scriptHex] and Merkle [proof].
-String methodRoot(String scriptHex, List<String> proof) {
+String methodRoot(
+  String scriptHex,
+  List<String> proof, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) {
   if (proof.length > 64) throw ArgumentError('proof depth');
-  final leaf = branchLeaf(unhexLower(scriptHex));
+  final leaf = branchLeaf(unhexLower(scriptHex), commitments: commitments);
   final siblings = [for (final s in proof) unhexLower(s, 32)];
-  return hexLower(branchProofRoot(leaf, siblings));
+  return hexLower(branchProofRoot(leaf, siblings, commitments: commitments));
 }
 
 /// Encodes a signed 128-bit integer as 16-byte little-endian two's complement.
@@ -139,10 +143,8 @@ class ContractParam {
 
   const ContractParam({required this.name, required this.type});
 
-  factory ContractParam.fromJson(Map<String, dynamic> json) => ContractParam(
-    name: json['name'] as String,
-    type: json['type'] as String,
-  );
+  factory ContractParam.fromJson(Map<String, dynamic> json) =>
+      ContractParam(name: json['name'] as String, type: json['type'] as String);
 
   Map<String, dynamic> toJson() => {'name': name, 'type': type};
 }
@@ -150,6 +152,7 @@ class ContractParam {
 class ContractBinding {
   final String name;
   final String type;
+
   /// `bool` for `Bool`, canonical decimal string for `Int`/`Amount`,
   /// lowercase hex string for byte types.
   final Object value;
@@ -331,6 +334,7 @@ class ContractPolicy {
 class ContractArtifact {
   final String schema;
   final String target;
+  final LotusCommitmentDomain commitments;
   final String contract;
   final String kind; // 'contract' | 'token'
   final List<ContractParam> constructorParams;
@@ -341,6 +345,7 @@ class ContractArtifact {
   ContractArtifact({
     required this.schema,
     required this.target,
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.contract,
     this.kind = 'contract',
     required List<ContractParam> constructorParams,
@@ -351,10 +356,20 @@ class ContractArtifact {
        bindings = List<ContractBinding>.unmodifiable(bindings),
        methods = List<ContractMethod>.unmodifiable(methods);
 
-  factory ContractArtifact.fromJson(Map<String, dynamic> json) {
+  /// Selects the locally admitted commitment domain. A serialized profile, if
+  /// present, must agree with that selection.
+  factory ContractArtifact.fromJson(
+    Map<String, dynamic> json, {
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  }) {
+    if (json.containsKey('commitmentProfile') &&
+        json['commitmentProfile'] != commitments.name) {
+      throw ArgumentError('artifact commitment profile mismatch');
+    }
     final artifact = ContractArtifact(
       schema: json['schema'] as String,
       target: json['target'] as String,
+      commitments: commitments,
       contract: json['contract'] as String,
       kind: (json['kind'] as String?) ?? 'contract',
       constructorParams: [
@@ -389,6 +404,8 @@ class ContractArtifact {
   Map<String, dynamic> toJson() => {
     'schema': schema,
     'target': target,
+    if (commitments != LotusCommitmentDomain.commissioned)
+      'commitmentProfile': commitments.name,
     'contract': contract,
     'kind': kind,
     'constructor': [for (final c in constructorParams) c.toJson()],
@@ -503,9 +520,10 @@ void assertContractArtifact(ContractArtifact a) {
     if (script.isEmpty || script.length > 8192) {
       throw ArgumentError('script width');
     }
-    final leaf = branchLeaf(script);
+    final leaf = branchLeaf(script, commitments: a.commitments);
     if (m.leaf != hexLower(leaf) ||
-        methodRoot(m.scriptHex, m.proof) != m.root ||
+        methodRoot(m.scriptHex, m.proof, commitments: a.commitments) !=
+            m.root ||
         m.root != a.policy.root) {
       throw ArgumentError('method proof or root mismatch');
     }
@@ -529,6 +547,7 @@ void assertContractArtifact(ContractArtifact a) {
     return branchNode(
       buildTree(items.sublist(0, k)),
       buildTree(items.sublist(k)),
+      commitments: a.commitments,
     );
   }
 
@@ -589,6 +608,7 @@ void assertContractArtifact(ContractArtifact a) {
 
 ({Uint8List root, Map<String, List<Uint8List>> proofs}) _buildMethodTree(
   List<({String name, Uint8List hash})> leaves,
+  LotusCommitmentDomain commitments,
 ) {
   if (leaves.isEmpty) throw ArgumentError('empty method tree');
   final sorted = List<({String name, Uint8List hash})>.of(leaves)
@@ -618,7 +638,10 @@ void assertContractArtifact(ContractArtifact a) {
     for (final e in right.proofs.entries) {
       proofs[e.key] = [...e.value, left.root];
     }
-    return (root: branchNode(left.root, right.root), proofs: proofs);
+    return (
+      root: branchNode(left.root, right.root, commitments: commitments),
+      proofs: proofs,
+    );
   }
 
   return build(sorted);
@@ -635,10 +658,7 @@ ContractArtifact instantiateContractArtifact(
   ContractArtifact template,
   Map<String, Object?> bindings,
 ) {
-  if (template.schema != contractArtifactSchema ||
-      template.target != contractRuntimeProfile) {
-    throw ArgumentError('unsupported artifact template');
-  }
+  assertContractArtifact(template);
 
   final ctorByName = <String, String>{};
   final encodedBindings =
@@ -742,7 +762,7 @@ ContractArtifact instantiateContractArtifact(
         'instantiated script for ${method.name} exceeds MAX_SCRIPT_BYTES (8192)',
       );
     }
-    final leaf = branchLeaf(newScript);
+    final leaf = branchLeaf(newScript, commitments: template.commitments);
     final updatedMethod = ContractMethod(
       name: method.name,
       invocation: method.invocation,
@@ -759,7 +779,7 @@ ContractArtifact instantiateContractArtifact(
 
   final built = _buildMethodTree([
     for (final p in patched) (name: p.method.name, hash: p.leaf),
-  ]);
+  ], template.commitments);
   final rootHex = hexLower(built.root);
   final nextMethods = [
     for (final p in patched)
@@ -779,6 +799,7 @@ ContractArtifact instantiateContractArtifact(
   final result = ContractArtifact(
     schema: template.schema,
     target: template.target,
+    commitments: template.commitments,
     contract: template.contract,
     kind: template.kind,
     constructorParams: template.constructorParams,
