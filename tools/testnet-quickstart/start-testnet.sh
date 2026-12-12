@@ -2,6 +2,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "${1:-}" == --single-node ]]; then
+  shift
+  exec node "${SCRIPT_DIR}/start-single-node.mjs" "$@"
+fi
+
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BIN_DIR="${LOTUS_BIN_DIR:-}"
 if [[ -z "${BIN_DIR}" ]]; then

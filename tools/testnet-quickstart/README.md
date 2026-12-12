@@ -31,6 +31,23 @@ What `start-testnet.sh` does automatically:
 5. Starts the **Explorer V2 Server (`explorer/server.mjs`)** on **`http://127.0.0.1:32181`**.
 6. Runs a wallet payment, a wide-integer contract spend, a Hashlock spend, and a token mint and transfer. It mines a block to confirm the transactions.
 
+### Private single-node regtest
+
+With a prebuilt, approved `lotusd` copy and an existing scratch directory you own:
+
+```bash
+LOTUS_BIN_DIR=/path/to/copied-binary-directory \
+  ./tools/testnet-quickstart/start-testnet.sh --single-node /path/to/scratch
+```
+
+This starts one local regtest node with Chronik, standard transactions, and
+peer networking disabled. It mines 115 blocks for the scratch wallet and prints
+the Workbench URL and `WORKBENCH_PORT` once Chronik has indexed the chain.
+Use the printed port with the companion scripts.
+
+Press Ctrl+C to stop the node and Workbench. The data and logs stay in the
+printed run directory.
+
 ---
 
 ## 3. Web Interfaces
