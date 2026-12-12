@@ -374,6 +374,9 @@ class OrdinaryTx:
     serialized_bytes: int
     token_outputs: int  # includes token IS_BURN outputs
     explicit_native_burn: int  # subset of native_outputs
+    # L(tx) in cost units: 2 for each byte plus the static script charge.
+    # What the fee floor is charged on.
+    cost: int = 0
 
     def accounting(self, profile: Profile, fee_index: FeeIndex | None = None,
                    dust_limit: int | None = None) -> tuple[int, int]:
@@ -384,9 +387,10 @@ class OrdinaryTx:
         what a profile without an index tail always uses. The token burn is
         twice it for each token output.
 
-        On a profile with an index tail the only fee floor in a block is the
-        C14a token burn: any fee from zero up is valid, and `fee_index` is
-        ignored. The development profile also requires its byte fee, priced
+        On a profile with an index tail this checks the C14a token burn; the
+        fee floor on the transaction's cost depends on the whole block and is
+        checked by `advance`. `fee_index` is ignored there. The development
+        profile also requires its byte fee, priced
         by `fee_index`."""
         incoming = uint(self.native_inputs, U128, "native_inputs")
         outgoing = uint(self.native_outputs, U128, "native_outputs")
@@ -506,46 +510,129 @@ def indexed_rent_lifetime(atoms: int, rent_per_block: int) -> int:
 BROADCAST_FEE_CAP_MULTIPLE = 100
 
 
-# The rate's scale. At launch conditions (E = E_min = 2^34, S_linear = 32,
-# factor 1) the rate is RELAY_RATE_SCALE * 4 atoms per 1,000 cost units: 14,800,
-# which prices the standard 287-byte payment (830 cost units) at 12,284 atoms,
-# about 0.0123 XPI, before any discount for coins spent. Relay policy, not
-# consensus.
-RELAY_RATE_SCALE = 3700
+# ---- The fee floor (consensus) and the relay fee built on it ----------------
+
+FEE_FLOOR_EXPONENT = 10
+# The base rate of the floor at the launch index, in atoms per 1,000 cost
+# units: 0.0037 XPI. It follows the index like the dust limit and rent.
+FEE_FLOOR_BASE_PER_KCU = 3_700
+# What a node asks before it relays, as a multiple of the floor.
+RELAY_FLOOR_MULTIPLE = 4
+# Consensus. The largest coinbase transaction, in serialized bytes. A coinbase
+# pays no fee and its bytes are not part of the block's cost.
+MAX_COINBASE_BYTES = 10_000
 
 
-def indexed_fee_rate(profile: Profile, tip: MonetaryState) -> int:
-    """Relay fee rate, in atoms per 1,000 cost units, for a transaction
-    entering the block built on `tip`. One integer per chain tip:
-
-        K    = RELAY_RATE_SCALE * max(E, E_min)
-        rate = max(1, ceil(indexed_amount(tip, K, up) / 2^S_linear))
-
-    E is the tip state's EMA of block cost. At E = E_min and factor 1 the rate
-    is 14,800 (14.8 atoms per cost unit). Relay policy, not consensus."""
+def fee_floor_base_rate(profile: Profile, parent: MonetaryState) -> int:
+    """max(1, indexed_amount(parent, FEE_FLOOR_BASE_PER_KCU, up)), in atoms
+    per 1,000 cost units. A profile without a moving reference to measure the
+    index against has the constant."""
     if not isinstance(profile, Profile) or not profile.index_tail:
-        raise ValueError("the indexed fee rate needs a profile with an index tail")
-    if not isinstance(tip, MonetaryState):
-        raise ValueError("tip monetary state required")
-    scale = RELAY_RATE_SCALE * max(uint(tip.ema_block_cost, U64, "ema_block_cost"), profile.ema_min)
-    root = indexed_amount(profile, tip, scale, up=True)
-    return max(1, uint(-(-root // (1 << profile.linear_shift)), U64, "indexed fee rate"))
+        raise ValueError("the fee floor needs a profile with an index tail")
+    if not profile.ref_shift:
+        return FEE_FLOOR_BASE_PER_KCU
+    return max(1, uint(indexed_amount(profile, parent, FEE_FLOOR_BASE_PER_KCU, up=True),
+                       U64, "fee floor base rate"))
 
 
-# The least a transaction owes for its cost, whatever discount it earns, is
-# the undiscounted fee divided by this. It is written here and nowhere else:
-# a fee floor that blocks enforce is to replace `relay_floor_fee`.
-RELAY_FLOOR_DIVISOR = 4
+# The block transitions of this package run without a chain of headers, so
+# they have no window of declared sizes: they use the least limit the block
+# size rule gives (block_size.BlockSizeParams.floor).
+STANDALONE_BLOCK_SIZE_LIMIT = 32_000_000
 
 
-def relay_floor_fee(transaction_cost: int, rate: int) -> int:
-    """ceil(C_tx * rate / (1000 * RELAY_FLOOR_DIVISOR)): a quarter of the
-    undiscounted cost fee, rounded up."""
+@dataclass(frozen=True)
+class FeeFloor:
+    """The fee floor of one block as the exact ratio M / D, in atoms per cost
+    unit. A transaction of cost c owes ceil(c * M / D) beyond its token burn."""
+    numerator: int
+    denominator: int
+
+    def fee(self, cost: int) -> int:
+        return -(-uint(cost, U64, "transaction cost") * self.numerator // self.denominator)
+
+    def meets(self, cost: int, fee: int) -> bool:
+        return fee * self.denominator >= uint(cost, U64, "transaction cost") * self.numerator
+
+    @property
+    def rate_per_kcu(self) -> int:
+        """ceil(1000 * M / D): atoms per 1,000 cost units, rounded up."""
+        return -(-1000 * self.numerator // self.denominator)
+
+
+def fee_floor(profile: Profile, parent: MonetaryState, block_size_limit: int,
+              block_cost: int) -> FeeFloor:
+    """Consensus. The fee floor of the block built on `parent` whose size
+    limit is `block_size_limit` bytes and whose cost is `block_cost`:
+
+        K       = 2 * block_size_limit         capacity, in cost units
+        C       = block_cost: the sum of L(tx) over the block's transactions
+                  other than the coinbase (header, coinbase and framing are
+                  not counted)
+        rate    = base + (2 * S / K) * (C / K)^9       atoms per cost unit
+
+    with S the subsidy the block pays and base `fee_floor_base_rate`. As
+    integers, with base in atoms per 1,000 cost units:
+
+        M = base * K^10 + 2000 * S * C^9
+        D = 1000 * K^10
+
+    The rate is M / D exactly; nothing is rounded until a transaction's fee
+    is, upward. M does not decrease as C grows and D does not depend on C, so
+    adding a transaction never lowers what any transaction of the block owes.
+    Summed over the block the floor is base * C + 2 * S * (C / K)^10. C may
+    exceed K when scripts are costly; the same expression holds."""
+    limit = uint(block_size_limit, U64, "block size limit")
+    if limit == 0:
+        raise ValueError("zero block size limit")
+    cost = uint(block_cost, U128, "block cost")
+    base = fee_floor_base_rate(profile, parent)
+    subsidy = subsidy_index(parent, profile).subsidy
+    capacity = 2 * limit
+    return FeeFloor(base * capacity ** FEE_FLOOR_EXPONENT
+                    + 2000 * subsidy * cost ** (FEE_FLOOR_EXPONENT - 1),
+                    1000 * capacity ** FEE_FLOOR_EXPONENT)
+
+
+def indexed_fee_rate(profile: Profile, tip: MonetaryState, block_size_limit: int,
+                     recent_block_cost: int) -> int:
+    """Relay fee rate, in atoms per 1,000 cost units, for a transaction
+    entering the block built on `tip`: RELAY_FLOOR_MULTIPLE times the fee
+    floor's rate at the size limit of that block and at `recent_block_cost`,
+
+        rate = max(1, floor(RELAY_FLOOR_MULTIPLE * 1000 * M / D))
+
+    with M / D the floor of `fee_floor`. `recent_block_cost` is the node's
+    measure of how full recent blocks were, as a block cost: twice the mean
+    declared size of the last 8 blocks ending at the tip, blocks before the
+    genesis block counting as empty. On a quiet chain at the launch index the
+    rate is 14,800. Relay policy, so it is rounded down; the floor it is a
+    multiple of is `relay_floor_rate`, rounded up."""
+    floor = fee_floor(profile, tip, block_size_limit, recent_block_cost)
+    return max(1, uint(RELAY_FLOOR_MULTIPLE * 1000 * floor.numerator // floor.denominator,
+                       U64, "indexed fee rate"))
+
+
+def relay_floor_rate(profile: Profile, tip: MonetaryState, block_size_limit: int,
+                     recent_block_cost: int) -> int:
+    """The fee floor's rate at the same block size limit and recent block
+    cost as `indexed_fee_rate`, in atoms per 1,000 cost units, rounded up:
+    `fee_floor(...).rate_per_kcu`. 3,700 at the launch index when recent
+    blocks were empty, 3,701 when they held anything."""
+    return uint(fee_floor(profile, tip, block_size_limit, recent_block_cost).rate_per_kcu,
+                U64, "relay floor rate")
+
+
+def relay_floor_fee(transaction_cost: int, floor_rate: int) -> int:
+    """ceil(C_tx * floor_rate / 1000): the least a transaction owes for its
+    cost before a node relays it, whatever discount it earns. `floor_rate` is
+    `relay_floor_rate`, so this is at least what the fee floor asks of the
+    transaction in a block as full as recent blocks were."""
     cost = uint(transaction_cost, U64, "transaction cost")
-    rate = uint(rate, U64, "indexed fee rate")
-    if rate == 0:
-        raise ValueError("the indexed fee rate is at least 1")
-    return -(-cost * rate // (1000 * RELAY_FLOOR_DIVISOR))
+    floor_rate = uint(floor_rate, U64, "relay floor rate")
+    if floor_rate == 0:
+        raise ValueError("the relay floor rate is at least 1")
+    return -(-cost * floor_rate // 1000)
 
 
 def coins_removed(coins_spent: int, coins_created: int) -> int:
@@ -557,26 +644,28 @@ def coins_removed(coins_spent: int, coins_created: int) -> int:
     return max(0, uint(coins_spent, U64, "coins_spent") - uint(coins_created, U64, "coins_created"))
 
 
-def relay_fee(transaction_cost: int, rate: int, token_burn: int,
+def relay_fee(transaction_cost: int, rate: int, floor_rate: int, token_burn: int,
               coins_removed: int, dust_limit: int) -> int:
     """The fee a node asks before it accepts or relays a transaction:
 
         fee = token_burn
-              + max(relay_floor_fee(C_tx, rate),
+              + max(relay_floor_fee(C_tx, floor_rate),
                     ceil(C_tx * rate / 1000) - dust_limit * coins_removed)
 
-    `transaction_cost` is C_tx and `rate` the node's published
-    `indexed_fee_rate`. `token_burn` is `token_output_burn` for the block the
-    transaction is to enter, a consensus amount that is not discounted.
-    `coins_removed` is the count `coins_removed()` gives: each coin the
-    transaction removes from the set takes `dust_limit` off what it owes for
-    its cost, down to the floor and no further, so a transaction that shrinks
-    the set pays less and one that does not pays in full. `dust_limit` is
-    `indexed_dust_limit` of the tip the rate was read from. Apart from the
-    token burn this is relay policy, not consensus: no block is invalid for
-    what its transactions paid above their token burns."""
-    floor = relay_floor_fee(transaction_cost, rate)
+    `transaction_cost` is C_tx, `rate` the node's published `indexed_fee_rate`
+    and `floor_rate` its published `relay_floor_rate`. `token_burn` is
+    `token_output_burn` for the block the transaction is to enter, a consensus
+    amount that is not discounted. `coins_removed` is the count
+    `coins_removed()` gives: each coin the transaction removes from the set
+    takes `dust_limit` off what it owes for its cost, down to the floor and no
+    further. `dust_limit` is `indexed_dust_limit` of the tip the rate was read
+    from. This is relay policy. What a block requires of the transaction is
+    its token burn and the fee floor of that block (`advance`)."""
+    floor = relay_floor_fee(transaction_cost, floor_rate)
     cost = uint(transaction_cost, U64, "transaction cost")
+    rate = uint(rate, U64, "indexed fee rate")
+    if rate == 0:
+        raise ValueError("the indexed fee rate is at least 1")
     discount = uint(dust_limit, U64, "dust limit") * uint(coins_removed, U64, "coins_removed")
     return uint(token_burn, U128, "token burn") + max(floor, -(-cost * rate // 1000) - discount)
 
@@ -617,16 +706,20 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
             transactions: tuple[OrdinaryTx, ...], coinbase_native_outputs: int,
             coinbase_native_burn: int, coinbase_bytes: int, tx_frame_prefix_bytes: int,
             account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int = 0,
-            fee_index: FeeIndex | None = None) -> Transition:
+            fee_index: FeeIndex | None = None, block_size_limit: int = 0) -> Transition:
     """One non-genesis issuance step. Caller supplies independently checked costs/bytes.
 
-    On a profile with an index tail (the launch profiles) consensus burns half
-    of the block's fees after the token burn (`coinbase_entitlement`) and
-    asks nothing more: a transaction may pay any fee from its token burn up,
-    zero included, no burn follows the block's cost, and
-    `required_underclaim` is 0. `account_block_cost` still updates the EMA and
-    `enforce_block_cost` is only range-checked. `enforce_own_cost` and
-    `fee_index` are accepted for older callers and ignored.
+    On a profile with an index tail (the launch profiles) every transaction
+    pays, beyond its token burn, at least the block's fee floor for its cost
+    (`fee_floor` at `block_size_limit` and the sum of the transactions'
+    `cost`); half of the fees after the token burns burn
+    (`coinbase_entitlement`); the coinbase is at most MAX_COINBASE_BYTES; and
+    `required_underclaim` is 0. A block with no transaction but its coinbase
+    owes nothing. `block_size_limit` has no usable default: a block with
+    transactions is refused without it. `account_block_cost` still updates
+    the EMA and `enforce_block_cost` is only range-checked.
+    `enforce_own_cost` and `fee_index` are accepted for older callers and
+    ignored.
 
     A profile without an index tail (the development profile) is frozen with
     its earlier rule and needs both: `enforce_own_cost` is the enforcement
@@ -657,6 +750,14 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     # The block's dust limit, the unit of its token burns.
     dust_limit = indexed_dust_limit(profile, parent)
     fees_and_tokens = tuple(tx.accounting(profile, fee_index, dust_limit) for tx in transactions)
+    if indexed and transactions:
+        floor = fee_floor(profile, parent, block_size_limit,
+                          sum(uint(tx.cost, U64, "transaction cost") for tx in transactions))
+        for tx, (fee, burn) in zip(transactions, fees_and_tokens):
+            if not floor.meets(tx.cost, fee - burn):
+                raise ValueError("transaction fee below the floor")
+    if indexed and coinbase_bytes > MAX_COINBASE_BYTES:
+        raise ValueError("coinbase size")
     fees = checked_sum((pair[0] for pair in fees_and_tokens), U128, "total fees")
     token_burn = checked_sum((pair[1] for pair in fees_and_tokens), U128, "token burn")
     remaining = fees - token_burn
@@ -671,9 +772,8 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     charged_bytes = checked_sum((coinbase_bytes, 138, tx_frame_prefix_bytes),
                                 U64, "coinbase charged bytes")
     if indexed:
-        # No charge on the coinbase, header or framing, and no floor that
-        # follows the block's cost: a block is never invalid for what its
-        # transactions cost or paid.
+        # No charge on the coinbase, header or framing: the fee floor above
+        # is on the transactions.
         required = 0
     else:
         # Frozen development rule: the burn floor on the enforcement cost,

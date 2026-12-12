@@ -96,16 +96,24 @@ launch rules on regtest) `advance` burns half of a block's fees after the token
 burn and requires nothing else. The coinbase may claim
 `coinbase_entitlement = subsidy + floor((fees - token burn) / 2)`, where a
 transaction's fee is its native inputs less all of its native outputs, burn
-outputs included, so burned value is not a fee. A transaction in a
-block may pay any fee from its C14a token burn up, zero included, no burn
-follows the block's cost, and `required_underclaim` is 0. Block validation
-therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
+outputs included, so burned value is not a fee. Every transaction of a
+block other than the coinbase pays, beyond its C14a token burn, at least its
+cost at the block's fee floor: `fee_floor(profile, parent, block_size_limit,
+block_cost)` gives the integers `M` and `D`, and a transaction of cost `c`
+owes `ceil(c * M / D)` (P05 section 5). `advance` takes the block size limit
+and each `OrdinaryTx` its cost, and a block with a transaction below the floor
+fails with "transaction fee below the floor". A coinbase is at most
+`MAX_COINBASE_BYTES` (10,000). No burn follows the block's cost, and
+`required_underclaim` is 0. Block validation reads nothing but the parent
+state and the block's size limit. `enforce_own_cost`, `fee_index`
 and the block functions' `fee_index_state` are still accepted and are ignored
 there.
 
 The relay fee is policy, what a node asks before it accepts or relays a
-transaction. A node derives one rate per chain tip, `indexed_fee_rate`, in
-atoms per 1,000 cost units, from the tip's state alone: the index
+transaction. A node derives two rates per chain tip, in atoms per 1,000 cost
+units: `relay_floor_rate`, the fee floor at the cost of recent blocks, and
+`indexed_fee_rate`, four times it. The floor's base rate
+(`fee_floor_base_rate`) follows the index
 `I = (S / S_ref) * (W_ref / W)` with `S` the next subsidy, `W` the tip's work,
 `W_ref = ref_work_acc >> k_ref` the moving reference the tail is paid against
 and `S_ref` the subsidy of block 1 (`index_reference_subsidy`), so that the
@@ -113,16 +121,19 @@ index reads 1 at launch. `indexed_amount` scales any atom amount by its square
 root; `indexed_dust_limit`, `indexed_rent_per_block` and
 `indexed_rent_lifetime` read the dust limit and coin rent through it. The
 profile's `index_tail` prices nothing. The node asks
-`relay_fee = token burn + max(ceil(C_tx * rate / 4000), ceil(C_tx * rate / 1000) - dust * coins_removed)`,
-with no byte-fee term and no share of any block-level term. The token burn is
+`relay_fee = token burn + max(ceil(C_tx * floor_rate / 1000), ceil(C_tx * rate / 1000) - dust * coins_removed)`,
+with no byte-fee term. The token burn is
 `token_output_burn`: twice the dust limit of the block for each token output.
 `coins_removed` is the coins spent beyond the coins created; each takes the
 indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part,
-down to a quarter of it (`relay_floor_fee`).
-`vectors/fee_vectors.json` holds relay-policy vectors, labelled as such: signed
-transactions, `rate_vectors` (tip state to rate) and `fee_rule_vectors` (cost
-and rate to fee). The node's `IndexedFeeRatePerKcu`, `IndexedRelayFee` and
-`AdvanceMonetary` are checked row for row against these functions.
+down to the fee at the floor rate (`relay_floor_fee`).
+`vectors/fee_vectors.json` (schema 8) labels which of its rows are consensus
+and which relay policy: signed transactions, `rate_vectors` (tip state and
+recent block cost to the two rates), `fee_rule_vectors` (cost and rates to
+fee) and `fee_floor_vectors` (the consensus floor at block size limits of
+32 MB, 1 GB and 3.4 GB). The node's `FeeFloorFor`, `IndexedRelayRates`,
+`IndexedRelayFee` and `AdvanceMonetary` are checked row for row against these
+functions.
 
 A profile without an index tail (the development profile) is frozen with its
 earlier rule: the byte-fee floor in a block, the coinbase byte charge `K` and
@@ -222,14 +233,9 @@ record of the measurements, not the launch rule.
 
 ## Not yet in the reference
 
-Decided for the node and not built there, so not modelled here and not in the
-shared vectors: a token burn of twice the indexed dust limit (the reference,
-like the node, burns twice the profile's constant); the relay discount of the
-dust limit times `max(0, coins spent - coins created)`, never below a quarter
-of the undiscounted fee (the reference, like the node, takes the dust limit
-off for every coin spent, down to zero); a dust limit of 10,000 atoms at
-launch (the launch profile here and in the node holds 546); the consensus
-per-transaction fee floor and the maximum coinbase size.
+The block assembler's choice of transactions under the fee floor (the node's
+`SelectAtFeeFloor`) has no counterpart here. The reference checks a block; it
+does not build one.
 
 ## Header history tree and the state root
 

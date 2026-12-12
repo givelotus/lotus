@@ -125,29 +125,29 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "12284"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
-                     "keyhash-payment-1in-2out@I=1/4,E=E_min",
-                     "keyhash-payment-1in-2out@I=4,E=E_min",
-                     "keyhash-payment-1in-2out@I=steady,E=E_min",
-                     "keyhash-payment-1in-2out@I=1,E=E_min/2",
-                     "keyhash-payment-1in-2out@I=1,E=4E_min",
+                     "keyhash-payment-1in-2out@I=1/4",
+                     "keyhash-payment-1in-2out@I=4",
+                     "keyhash-payment-1in-2out@I=steady",
+                     "keyhash-payment-1in-2out@I=1,F=1/4",
+                     "keyhash-payment-1in-2out@I=1,F=1/2",
                      "keyhash-payment-1in-2out@testnet,h=115"):
             self.assertIn(name, vectors)
         # Mainnet block 1 is the calibration point: the default scenario.
         self.assertIn("Mainnet block 1", pay["scenario_description"])
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
-        self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady,E=E_min"]["relay_fee_atoms"],
+        self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady"]["relay_fee_atoms"],
                          "5402")
-        self.assertEqual(vectors["keyhash-payment-1in-2out@I=4,E=E_min"]["relay_fee_atoms"],
+        self.assertEqual(vectors["keyhash-payment-1in-2out@I=4"]["relay_fee_atoms"],
                          "24568")
         # Its reference work starts 32,768 times above the work it is mined at.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1998243")
+                         "1998245")
 
-    def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
+    def test_vectors_label_what_is_consensus_and_pay_the_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/7")
-        self.assertIn("NOT consensus", data["status"])
+        self.assertEqual(data["schema"], "lotus/fee-vectors/8")
+        self.assertIn("Consensus: token_burn_atoms", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):
                 self.assertNotIn("block_alone", vector)
@@ -160,7 +160,9 @@ class FeeVectors(unittest.TestCase):
                 self.assertEqual(int(vector["cost_fee_atoms"]), (cost * rate + 999) // 1000)
                 dust = int(vector["inputs"]["dust_limit_atoms"])
                 self.assertEqual(int(vector["token_burn_atoms"]), 2 * dust * vector["token_outputs"])
-                self.assertEqual(int(vector["floor_fee_atoms"]), (cost * rate + 3999) // 4000)
+                floor_rate = int(vector["floor_rate_per_kcu"])
+                self.assertEqual(vector["inputs"]["floor_rate_per_kcu"], vector["floor_rate_per_kcu"])
+                self.assertEqual(int(vector["floor_fee_atoms"]), (cost * floor_rate + 999) // 1000)
                 self.assertEqual(vector["coins_removed"],
                                  max(0, vector["coins_spent"] - vector["coins_created"]))
                 discount = min(int(vector["cost_fee_atoms"]) - int(vector["floor_fee_atoms"]),
@@ -171,8 +173,17 @@ class FeeVectors(unittest.TestCase):
                                  int(vector["token_burn_atoms"]) + int(vector["cost_fee_atoms"])
                                  - discount)
                 self.assertEqual(vector["fee_paid_atoms"], vector["relay_fee_atoms"])
-                # Consensus asks nothing of the block beyond the fee split.
+                # Consensus asks the fee floor of the block the transaction
+                # is alone in, recomputed here from the printed integers, and
+                # the relay fee covers it.
                 block = vector["consensus_block_alone"]
+                capacity = 2 * int(block["block_size_limit"])
+                numerator = (int(vector["inputs"]["floor_base_per_kcu"]) * capacity**10
+                             + 2000 * int(vector["inputs"]["subsidy"]) * cost**9)
+                owed = -(-cost * numerator // (1000 * capacity**10))
+                self.assertEqual(int(block["fee_floor_atoms"]), owed)
+                self.assertGreaterEqual(int(vector["fee_paid_atoms"])
+                                        - int(vector["token_burn_atoms"]), owed)
                 self.assertEqual(block["required_underclaim_atoms"], "0")
                 self.assertEqual(set(block) & {"r_atoms", "q_atoms", "l_tx_atoms", "k_atoms"}, set())
 
@@ -205,10 +216,14 @@ class FeeVectors(unittest.TestCase):
                 self.assertEqual(int(row["reference_work"]),
                                  state.ref_work_acc >> data["profile"]["ref_shift"])
                 self.assertEqual(row["reference_subsidy"], data["reference_subsidy"])
-                radicand, root = indexed(row, int(row["k"]))
-                self.assertEqual(int(row["radicand"]), radicand)
-                self.assertEqual(int(row["ceil_isqrt"]), root)
-                self.assertEqual(int(row["rate_per_kcu"]), max(1, -(-root // (1 << 32))))
+                base = max(1, indexed(row, data["profile"]["fee_floor_base_per_kcu"])[1])
+                self.assertEqual(int(row["floor_base_per_kcu"]), base)
+                capacity = 2 * int(row["block_size_limit"])
+                numerator = (base * capacity**10
+                             + 2000 * int(row["subsidy"]) * int(row["recent_block_cost"])**9)
+                denominator = 1000 * capacity**10
+                self.assertEqual(int(row["rate_per_kcu"]), max(1, 4000 * numerator // denominator))
+                self.assertEqual(int(row["floor_rate_per_kcu"]), -(-1000 * numerator // denominator))
                 self.assertEqual(int(row["dust_limit_atoms"]),
                                  max(1, indexed(row, data["profile"]["dust_limit"])[1]))
                 self.assertEqual(int(row["rent_per_block_q32"]), max(1, indexed(row, 1 << 32)[1]))
@@ -217,32 +232,37 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(rates["regtest-launch-genesis"]["rate_per_kcu"], "14800")
         self.assertEqual(rates["mainnet-I=4"]["rate_per_kcu"], "29600")
         self.assertEqual(rates["mainnet-steady"]["rate_per_kcu"], "6508")
+        self.assertEqual(rates["mainnet-steady"]["floor_rate_per_kcu"], "1627")
         self.assertEqual(rates["testnet-genesis"]["rate_per_kcu"], "14800")
-        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407521")
-        self.assertEqual(rates["mainnet-E=4E_min"]["rate_per_kcu"], "59200")
-        # Load moves the rate and neither the dust limit nor rent.
-        self.assertEqual(rates["mainnet-E=4E_min"]["dust_limit_atoms"], "10000")
-        self.assertEqual(rates["mainnet-E=4E_min"]["rent_per_block_q32"], str(1 << 32))
+        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407524")
+        # Recent blocks half full: 4 * (3,700 + 1000 * 2 S / K / 2^9), and the
+        # floor rate a quarter of it, rounded up.
+        self.assertEqual((rates["mainnet-F=1/2"]["rate_per_kcu"],
+                          rates["mainnet-F=1/2"]["floor_rate_per_kcu"]), ("3045459", "761365"))
+        self.assertEqual((rates["mainnet-F=1/4"]["rate_per_kcu"],
+                          rates["mainnet-F=1/4"]["floor_rate_per_kcu"]), ("20719", "5180"))
+        # Fullness moves the rates and neither the dust limit nor rent.
+        self.assertEqual(rates["mainnet-F=1/2"]["dust_limit_atoms"], "10000")
+        self.assertEqual(rates["mainnet-F=1/2"]["rent_per_block_q32"], str(1 << 32))
         # Work a hundred times the reference, and the lowest a mainnet state reads.
         self.assertEqual((rates["mainnet-work-x100"]["rate_per_kcu"],
-                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2058", "1391"))
+                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2060", "1391"))
         self.assertEqual((rates["mainnet-work-max"]["rate_per_kcu"],
-                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("242", "164"))
+                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("244", "164"))
 
     def test_fee_rule_vectors_round_once(self):
         data = json.loads(self.text)
         rows = data["fee_rule_vectors"]
         for row in rows:
             cost, rate = int(row["transaction_cost_cu"]), int(row["rate_per_kcu"])
+            floor_rate = int(row["floor_rate_per_kcu"])
             cost_fee = (cost * rate + 999) // 1000
             dust = int(row["dust_limit_atoms"])
             self.assertEqual(row["coins_removed"], max(0, row["coins_spent"] - row["coins_created"]))
             self.assertEqual(int(row["fee_atoms"]),
                              2 * dust * row["token_outputs"]
-                             + max((cost * rate + 3999) // 4000, cost_fee - dust * row["coins_removed"]))
-        # The replaced rule rounded twice and could ask one atom more or less.
-        differing = [row for row in rows if row["fee_atoms"] != row["two_step_fee_atoms"]]
-        self.assertGreaterEqual(len(differing), 10)
+                             + max((cost * floor_rate + 999) // 1000,
+                                   cost_fee - dust * row["coins_removed"]))
         self.assertTrue(any(row["token_outputs"] for row in rows))
         # The discount for coins removed: none for a transaction that spends
         # no more coins than it creates, taken whole, and stopped by the floor.
@@ -255,7 +275,45 @@ class FeeVectors(unittest.TestCase):
                             and int(row["fee_atoms"]) == int(row["token_burn_atoms"]) + int(row["floor_fee_atoms"])
                             for row in rows))
         self.assertTrue({"mainnet-block-1", "testnet-h=115", "regtest-launch-h=101",
-                         "mainnet-load-E=3E_min"} <= {row["rate_vector"] for row in rows})
+                         "mainnet-F=3/4"} <= {row["rate_vector"] for row in rows})
+
+
+    def test_fee_floor_vectors_pin_the_consensus_rule(self):
+        data = json.loads(self.text)
+        rows = data["fee_floor_vectors"]
+        self.assertEqual({row["block_size_limit"] for row in rows},
+                         {"32000000", "1000000000", "3400000000"})
+        previous = {}
+        for row in rows:
+            capacity = 2 * int(row["block_size_limit"])
+            block_cost = int(row["block_cost_cu"])
+            numerator = (int(row["floor_base_per_kcu"]) * capacity**10
+                         + 2000 * int(row["subsidy"]) * block_cost**9)
+            denominator = 1000 * capacity**10
+            self.assertEqual((int(row["numerator"]), int(row["denominator"])),
+                             (numerator, denominator))
+            self.assertEqual(int(row["floor_rate_per_kcu"]), -(-1000 * numerator // denominator))
+            state = MonetaryState.from_bytes(bytes.fromhex(row["monetary_state_hex"]))
+            fees = []
+            for tx in row["transactions"]:
+                cost, fee = int(tx["transaction_cost_cu"]), int(tx["floor_fee_atoms"])
+                self.assertEqual(fee, -(-cost * numerator // denominator))
+                fees.append(fee)
+            self.assertEqual(state.to_bytes().hex(), row["monetary_state_hex"])
+            # Rows of one state and limit are in rising block cost: no
+            # transaction ever owes less in a fuller block.
+            key = (row["rate_vector"], row["block_size_limit"])
+            if key in previous:
+                self.assertTrue(all(a <= b for a, b in zip(previous[key], fees)))
+            previous[key] = fees
+        launch = {row["block_cost_cu"]: row for row in rows
+                  if row["rate_vector"] == "mainnet-block-1" and row["block_size_limit"] == "32000000"}
+        standard = lambda row: row["transactions"][3]
+        self.assertEqual(standard(launch["0"]), {"transaction_cost_cu": "830", "floor_fee_atoms": "3071"})
+        self.assertEqual(standard(launch["830"])["floor_fee_atoms"], "3072")
+        self.assertEqual(standard(launch["16000000"])["floor_fee_atoms"], "4300")
+        self.assertEqual(standard(launch["32000000"])["floor_fee_atoms"], "631933")
+        self.assertEqual(standard(launch["64000000"])["floor_fee_atoms"], "321980311")
 
 
 if __name__ == "__main__":

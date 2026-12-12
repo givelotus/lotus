@@ -169,7 +169,8 @@ class BlockTotalTests(unittest.TestCase):
         total = 5 * fee
         self.assertGreater(total, 1 << 64)
         common = dict(work=2, transactions=txs, coinbase_native_burn=0, coinbase_bytes=101,
-                      tx_frame_prefix_bytes=4, account_block_cost=0, enforce_block_cost=0)
+                      tx_frame_prefix_bytes=4, account_block_cost=0, enforce_block_cost=0,
+                      block_size_limit=32_000_000)
         transition = advance(profile, parent, coinbase_native_outputs=0, **common)
         self.assertEqual(transition.total_fees, total)
         self.assertEqual(transition.burned_fees, (total + 1) // 2)

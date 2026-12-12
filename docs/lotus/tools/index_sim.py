@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """What the indexed amounts do when the work per block changes.
 
-Three amounts follow one index (P05): the relay fee rate, the rent an output
-pays per block, and the dust limit. Each is its launch constant times
+Three amounts follow one index (P05): the base rate of the fee floor (the
+relay fee rate of a quiet chain is four times it), the rent an output pays per
+block, and the dust limit. Each is its launch constant times
 
     factor = sqrt( (S / S_ref) * (R / W) )
 
@@ -52,7 +53,8 @@ def amounts(state: m.MonetaryState, moving: bool) -> tuple[int, float, int]:
     def indexed(amount):
         return (m.indexed_amount(PROFILE, state, amount, up=True) if moving
                 else fixed_anchor(state, amount))
-    rate = max(1, -(-indexed(m.RELAY_RATE_SCALE * E_MIN) >> PROFILE.linear_shift))
+    # The relay rate of a quiet chain: four times the fee floor's base rate.
+    rate = m.RELAY_FLOOR_MULTIPLE * max(1, indexed(m.FEE_FLOOR_BASE_PER_KCU))
     rent = max(1, indexed(m.RENT_ATOMS_PER_BLOCK << m.INDEXED_RENT_SHIFT))
     dust = max(1, indexed(PROFILE.dust_limit))
     return (-(-PAYMENT_CU * rate // 1000), rent * BLOCKS_PER_YEAR / (1 << m.INDEXED_RENT_SHIFT),

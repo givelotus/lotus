@@ -21,8 +21,8 @@ The outer schedule this module calibrated (`Schedule`, `linear_cost`: hashes,
 coin reads, coin bytes, state keys) was replaced on 2026-12-11. The launch
 rule is `launch_linear_cost`: 2 cu per wire byte plus the static charge of the
 scripts a transaction reveals, and nothing else. The opcode charges, C_tx and
-the EMA are unchanged; the price they imply is the relay fee
-(`monetary.relay_fee` at `monetary.indexed_fee_rate`). `Schedule` and its
+the EMA are unchanged; the price of a cost unit is the consensus fee floor
+(`monetary.fee_floor`) and the relay fee built on it (`monetary.relay_fee`). `Schedule` and its
 tables are kept as the record of the calibration.
 
 Everything is computed from transaction *shapes*: byte lengths and counts.
