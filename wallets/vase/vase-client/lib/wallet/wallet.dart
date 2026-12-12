@@ -544,6 +544,7 @@ class Wallet {
           key: key,
           height: u.height,
           isCoinbase: u.isCoinbase,
+          expiryHeight: u.expiryHeight,
         );
       }
       final located = <String, _Pending>{};

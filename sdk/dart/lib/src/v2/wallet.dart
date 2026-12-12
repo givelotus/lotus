@@ -235,6 +235,9 @@ class V2SpendableCoin {
   final int? height;
   final bool isCoinbase;
 
+  /// First block in which anyone may claim the coin, if the node reports it.
+  final BigInt? expiryHeight;
+
   V2SpendableCoin({
     required List<int> txid,
     required this.outIndex,
@@ -242,6 +245,7 @@ class V2SpendableCoin {
     required this.key,
     this.height,
     this.isCoinbase = false,
+    this.expiryHeight,
   }) : txid = Uint8List.fromList(txid);
 
   /// Plain XPI that [key]'s keyhash template can spend.

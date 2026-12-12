@@ -18,6 +18,7 @@ LotusOutputRecord _record(
   String value, {
   int txIndex = 0,
   int height = 5,
+  Int64? expiryHeight,
 }) => LotusOutputRecord(
   txid: HEX.decode(txid),
   outIdx: idx,
@@ -28,6 +29,7 @@ LotusOutputRecord _record(
   paths: [
     LotusBranchPath(indices: [0]),
   ],
+  expiryHeight: expiryHeight,
   creation: LotusTxLocation(
     blockId: HEX.decode('bb' * 32),
     height: Int64(height),
@@ -158,6 +160,7 @@ void main() {
               root,
               first ? '5000000000' : '42',
               txIndex: first ? 0 : 2,
+              expiryHeight: first ? Int64(-1) : null,
             ),
             matchingPositions: [0],
           ),
@@ -180,13 +183,57 @@ void main() {
     expect(_h(u.txid), '01' * 32);
     expect(u.isCoinbase, isTrue);
     expect(u.height, 5);
+    expect(u.expiryHeight, (BigInt.one << 64) - BigInt.one);
     expect(
       u.output.encode(),
       V2Output.payment(BigInt.from(5000000000), HEX.decode(root)).encode(),
     );
     expect(page.utxos.last.isCoinbase, isFalse);
     expect(page.utxos.last.outIndex, 3);
+    expect(page.utxos.last.expiryHeight, isNull);
   });
+
+  test(
+    'pinned payment-code inventory preserves the coin expiry height',
+    () async {
+      final client = ChronikV2Client(
+        'http://localhost',
+        client: MockClient((request) async {
+          expect(request.url.queryParameters['snapshot_token'], 'aabb');
+          return http.Response.bytes(
+            BranchQueryResponse(
+              snapshotToken: 'aabb',
+              snapshot: LotusSnapshot(
+                chainId: HEX.decode(regtestSigningDomain),
+                genesis: HEX.decode(regtestGenesisChronik),
+                profileId: HEX.decode(regtestChronikIndexProfile),
+                tip: HEX.decode('dd' * 32),
+                height: Int64(9),
+              ),
+              items: [
+                BranchMatch(
+                  record: _record(
+                    '01' * 32,
+                    0,
+                    root,
+                    '50000',
+                    expiryHeight: Int64(1100),
+                  ),
+                  matchingPositions: [0],
+                ),
+              ],
+              exhausted: true,
+            ).writeToBuffer(),
+            200,
+          );
+        }),
+      );
+      final page = await client.branchUtxosAtSnapshot([
+        HEX.decode(root),
+      ], snapshotToken: 'aabb');
+      expect(page.utxos.single.expiryHeight, BigInt.from(1100));
+    },
+  );
 
   test('a stale cursor restarts the query once the tip moves', () async {
     var calls = 0;
@@ -372,7 +419,13 @@ void main() {
     final pbTx = Tx(
       txid: List.filled(32, 5),
       version: 7,
-      inputs: [TxInput(prevOut: OutPoint(txid: List.filled(32, 6), outIdx: 2))],
+      inputs: [
+        TxInput(prevOut: OutPoint(txid: List.filled(32, 6), outIdx: 2)),
+        TxInput(
+          prevOut: OutPoint(txid: List.filled(32, 7), outIdx: 3),
+          expiredSpend: true,
+        ),
+      ],
       outputs: [TxOutput(sats: Int64(1234), outputScript: out.encode())],
     );
     final client = MockClient((req) async {
@@ -385,8 +438,10 @@ void main() {
     ).tx(Uint8List.fromList(List.filled(32, 5)));
     expect(tx.version, 7);
     expect(tx.outputs.single!.encode(), out.encode());
-    expect(tx.spent.single.outIndex, 2);
-    expect(tx.spent.single.txid, List.filled(32, 6));
+    expect(tx.spent.map((item) => item.outIndex), [2, 3]);
+    expect(tx.spent.first.txid, List.filled(32, 6));
+    expect(tx.spent.last.txid, List.filled(32, 7));
+    expect(tx.spent.map((item) => item.isExpiredSpend), [false, true]);
     expect(tx.isConfirmed, isFalse);
   });
 

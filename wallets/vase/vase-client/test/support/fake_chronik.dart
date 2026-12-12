@@ -12,12 +12,20 @@ import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/wallet.dart';
 
 class FakeCoin {
-  FakeCoin(this.txid, this.outIndex, this.output, this.height, this.txIndex);
+  FakeCoin(
+    this.txid,
+    this.outIndex,
+    this.output,
+    this.height,
+    this.txIndex, {
+    this.expiryHeight,
+  });
   final Uint8List txid;
   final int outIndex;
   final V2Output output;
   final int height;
   final int txIndex;
+  final int? expiryHeight;
 }
 
 /// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
@@ -238,6 +246,7 @@ class FakeChronik {
     tokenId: List.filled(32, 0),
     branches: [for (final branch in c.output.branches) branch],
     paths: [for (final path in c.output.paths) LotusBranchPath(indices: path)],
+    expiryHeight: c.expiryHeight == null ? null : Int64(c.expiryHeight!),
     creation: LotusTxLocation(
       blockId: HEX.decode('bb' * 32),
       height: Int64(c.height),

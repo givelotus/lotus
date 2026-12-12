@@ -49,14 +49,18 @@ class V2ChronikUtxo {
   /// Position 0 in its block. Chronik reports no explicit coinbase flag.
   final bool isCoinbase;
 
+  /// First block in which anyone may claim this coin, if the node reports it.
+  final BigInt? expiryHeight;
+
   V2ChronikUtxo(
     this.txid,
     this.outIndex,
     this.output,
     this.height,
     this.blockId,
-    this.isCoinbase,
-  );
+    this.isCoinbase, {
+    this.expiryHeight,
+  });
 }
 
 class V2UtxoPage {
@@ -75,7 +79,11 @@ class V2UtxoPage {
 class V2Outpoint {
   final Uint8List txid;
   final int outIndex;
-  V2Outpoint(this.txid, this.outIndex);
+
+  /// Whether the transaction spent this outpoint under the expiry rule.
+  final bool isExpiredSpend;
+
+  V2Outpoint(this.txid, this.outIndex, {this.isExpiredSpend = false});
   String get key => '${HEX.encode(txid)}:$outIndex';
 }
 
@@ -644,6 +652,7 @@ class ChronikV2Client {
             // retain it once only if the full record agrees.
             if (isPublicTestnet ||
                 previous.height != coin.height ||
+                previous.expiryHeight != coin.expiryHeight ||
                 previous.isCoinbase != coin.isCoinbase ||
                 HEX.encode(previous.blockId) != HEX.encode(coin.blockId) ||
                 HEX.encode(previous.output.encode()) !=
@@ -723,6 +732,7 @@ class ChronikV2Client {
       height,
       Uint8List.fromList(creation.blockId),
       txIndex == 0,
+      expiryHeight: _coinExpiryHeight(record),
     );
   }
 
@@ -750,8 +760,14 @@ class ChronikV2Client {
       creation.height.toInt(),
       Uint8List.fromList(creation.blockId),
       creation.txIndex == 0,
+      expiryHeight: _coinExpiryHeight(record),
     );
   }
+
+  static BigInt? _coinExpiryHeight(li.LotusOutputRecord record) =>
+      record.hasExpiryHeight()
+      ? BigInt.parse(record.expiryHeight.toStringUnsigned())
+      : null;
 
   /// `GET /tx/:txid` for a wire-order [txid].
   Future<V2ChronikTx> tx(List<int> txid) async {
@@ -774,7 +790,11 @@ class ChronikV2Client {
     return V2ChronikTx(Uint8List.fromList(t.txid), t.version, outputs, [
       for (final i in t.inputs)
         if (i.hasPrevOut())
-          V2Outpoint(Uint8List.fromList(i.prevOut.txid), i.prevOut.outIdx),
+          V2Outpoint(
+            Uint8List.fromList(i.prevOut.txid),
+            i.prevOut.outIdx,
+            isExpiredSpend: i.expiredSpend,
+          ),
     ], t.hasBlock() ? t.block.height : null);
   }
 

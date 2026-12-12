@@ -133,19 +133,35 @@ void main() {
     final roots = {for (final k in keys.keys) HEX.encode(k.branchRoot)};
     expect(chronik.requestedRoots.last, roots);
     final subs = [for (final m in socket.sent) WsSub.fromBuffer(m)];
-    expect({
-      for (final s in subs)
-        if (s.hasScript()) HEX.encode(s.script.payload),
-    }, roots);
-    expect(subs.where((s) => s.script.scriptType == 'v2-branch').length, 2);
+    expect(subs.where((s) => s.hasScript()), hasLength(roots.length));
+    expect(
+      socket.sent.map(HEX.encode),
+      containsAll(
+        keys.keys.map((key) => HEX.encode(v2BranchSubscription(key.branchRoot))),
+      ),
+    );
     expect(subs.any((s) => s.hasBlocks()), isTrue);
     await wallet.close();
   });
 
-  test('confirmed coins set the balance; failed refresh keeps them', () async {
-    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+  test('confirmed balance and expiry survive a failed refresh', () async {
+    const expiryHeight = 262990;
+    chronik.confirmed.add(
+      FakeCoin(
+        _txid(1),
+        0,
+        V2Output.payment(xpi * BigInt.two, keys.receiveKey.branchRoot),
+        10,
+        1,
+        expiryHeight: expiryHeight,
+      ),
+    );
     await refresh();
     expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+    expect(
+      wallet.spendableCoins.single.expiryHeight,
+      BigInt.from(expiryHeight),
+    );
     chronik.failUtxos = true;
     await expectLater(
       wallet.updateUtxosChronik(),
@@ -153,6 +169,10 @@ void main() {
     );
     wallet.refreshBalanceLocal();
     expect(wallet.balanceSatoshis(), xpi * BigInt.two);
+    expect(
+      wallet.spendableCoins.single.expiryHeight,
+      BigInt.from(expiryHeight),
+    );
   });
 
   test('outputs to other branch roots are ignored', () async {
