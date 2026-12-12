@@ -1,7 +1,7 @@
 // Starts and stops a throwaway regtest lotusd for the smoke test: fresh
 // datadir, free ports, P2P listening disabled. Never touches other datadirs.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,21 @@ export function freePort() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export function launchRuleArgs(binary) {
+  const help = execFileSync(binary, ['-help-debug'], { encoding: 'utf8', timeout: 10_000 });
+  return /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ['-regtestlaunchissuance=1'] : [];
+}
+
+export async function requireLaunchRuleQuote(rpc) {
+  const quote = await rpc('getfeerateinfo');
+  const amounts = [quote?.indexed_feerate_per_kcu, quote?.floor_feerate_per_kcu, quote?.dust_limit];
+  if (amounts.some(amount => !Number.isSafeInteger(amount) || amount <= 0)) {
+    throw new Error('The test node did not publish the indexed launch-rule fee quote');
+  }
+}
+
 export async function startNode(binary, options = {}) {
+  const launchArgs = options.launchRules ? launchRuleArgs(binary) : [];
   const base = options.datadirBase ?? process.env.NODE_PWA_SMOKE_TMP ?? tmpdir();
   const datadir = mkdtempSync(join(base, 'node-pwa-regtest-'));
   const rpcPort = options.rpcPort ?? await freePort();
@@ -28,7 +42,7 @@ export async function startNode(binary, options = {}) {
   const args = ['-regtest', `-datadir=${datadir}`, `-rpcport=${rpcPort}`, `-port=${p2pPort}`, '-listen=0',
     '-server=1', '-rpcbind=127.0.0.1', '-rpcallowip=127.0.0.1', '-printtoconsole=0', '-discover=0', '-dnsseed=0', '-fixedseeds=0',
     // Encrypting a wallet encrypts its whole keypool, which is slow with the default 1000 keys.
-    '-keypool=5', ...(options.extraArgs ?? [])];
+    '-keypool=5', ...(options.extraArgs ?? []), ...launchArgs];
   let proc;
   let stderr = '';
   const launch = () => {
@@ -62,7 +76,7 @@ export async function startNode(binary, options = {}) {
     async restart() {
       await node.stop();
       launch();
-      await ready();
+      await waitForNode();
     },
   };
   async function ready() {
@@ -80,10 +94,18 @@ export async function startNode(binary, options = {}) {
       }
       await sleep(100);
     }
-    await node.stop();
     throw new Error('lotusd did not become ready');
   }
+  async function waitForNode() {
+    try {
+      await ready();
+      if (options.launchRules) await requireLaunchRuleQuote(node.rpc);
+    } catch (error) {
+      await node.stop();
+      throw error;
+    }
+  }
   launch();
-  await ready();
+  await waitForNode();
   return node;
 }

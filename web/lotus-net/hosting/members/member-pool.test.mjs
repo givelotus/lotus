@@ -188,7 +188,8 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const operator = encode(profile.addressHrp, new Uint8Array(32).fill(1))
   const chronik = await freePort()
   const node = await startNode(binary, {
-    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-regtestlaunchissuance=1', '-acceptnonstdtxn=0',
+    launchRules: true,
+    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-acceptnonstdtxn=0',
       '-poolfeepercent=1.25', '-pooladdress=' + operator, '-poolfeeaddress=' + operator,
       '-chronik=1', '-chronikbind=127.0.0.1:' + chronik],
   })
@@ -311,7 +312,8 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   // Capture both competing Chronik views with one running node at a time.
   const unrelatedChronik = await freePort()
   const unrelated = await startNode(binary, {
-    extraArgs: ['-networkactive=0', '-regtestlaunchissuance=1', '-acceptnonstdtxn=0',
+    launchRules: true,
+    extraArgs: ['-networkactive=0', '-acceptnonstdtxn=0',
       '-chronik=1', '-chronikbind=127.0.0.1:' + unrelatedChronik],
   })
   t.after(() => unrelated.stop())

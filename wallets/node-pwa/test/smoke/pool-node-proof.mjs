@@ -23,11 +23,11 @@ const calls = [], jobs = [], shares = [];
 try {
   const chronikPort = await freePort();
   const extraArgs = [
-    '-regtestlaunchissuance=1', '-acceptnonstdtxn=0', '-networkactive=0',
+    '-acceptnonstdtxn=0', '-networkactive=0',
     '-chronik=1', `-chronikbind=127.0.0.1:${chronikPort}`, '-gbtwithoutpeers=1',
     `-pooladdress=${operator}`, `-poolfeeaddress=${operator}`, '-poolfeepercent=1.25',
   ];
-  node = await startNode(binary, { datadirBase: out, extraArgs });
+  node = await startNode(binary, { datadirBase: out, launchRules: true, extraArgs });
   receipt.datadir = node.datadir; receipt.rpc_port = node.rpcPort; receipt.p2p_port = node.p2pPort;
   receipt.node_args = extraArgs;
   receipt.backend_discovery = await node.rpc('getchainconfig');

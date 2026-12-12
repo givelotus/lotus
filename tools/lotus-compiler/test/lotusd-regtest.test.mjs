@@ -7,6 +7,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { schnorr } from '@noble/curves/secp256k1';
+import { launchRuleArgs, requireLaunchRuleQuote } from '../../../wallets/node-pwa/test/smoke/regtest.mjs';
 import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
 import {
@@ -48,12 +49,13 @@ function rpcFor(port, datadir) {
 async function withRegtest(run) {
   assert.ok(isAbsolute(lotusd), 'LOTUS_V2_REGTEST_BIN must be an absolute path');
   assert.ok(scratch && isAbsolute(scratch), 'set LOTUS_V2_REGTEST_SCRATCH to an existing private scratch directory');
+  const launchArgs = launchRuleArgs(lotusd);
   const port = await freePort();
   const chronikPort = await freePort();
   const datadir = mkdtempSync(join(scratch, 'compiler-regtest-'));
   const log = openSync(join(datadir, 'lotusd.log'), 'w');
   const node = spawn(lotusd, ['-regtest', `-datadir=${datadir}`, '-server=1', '-listen=0',
-    '-networkactive=0', '-disablewallet=1', '-gbtwithoutpeers=1', '-regtestlaunchissuance=1',
+    '-networkactive=0', '-disablewallet=1', '-gbtwithoutpeers=1', ...launchArgs,
     '-acceptnonstdtxn=0', '-chronik=1', `-chronikbind=127.0.0.1:${chronikPort}`,
     '-rpcbind=127.0.0.1', `-rpcport=${port}`, '-printtoconsole=1'],
   { stdio: ['ignore', log, log] });
@@ -76,6 +78,7 @@ async function withRegtest(run) {
     }
     const { chain } = await rpc('getblockchaininfo');
     assert.equal(chain, 'regtest');
+    await requireLaunchRuleQuote(rpc);
     await run(rpc, `http://127.0.0.1:${chronikPort}`);
     passed = true;
   } catch (error) {
@@ -98,7 +101,10 @@ test('compiler transactions pass the real node script and fee checks and mine a 
       import('../../../sdk/typescript/chronik-client/dist/client.js'),
     ]);
     const chronik = new ChronikClient(chronikUrl);
-    const chain = sdk.LOTUS_REGTEST;
+    const { chain: config } = await rpc('getchainconfig');
+    assert.equal(config.network, 'regtest');
+    assert.match(config.chainid, /^[0-9a-f]{64}$/);
+    const chain = { ...sdk.LOTUS_REGTEST, chainId: config.chainid };
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
       { contract: 'Payment', bindings: { Payment: { owner: key } } },
