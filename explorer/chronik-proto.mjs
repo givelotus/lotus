@@ -325,7 +325,7 @@ function decodeBranchPath(buf) {
   return indices.map(String);
 }
 
-function decodeOutputRecord(buf, frozen = false) {
+function decodeOutputRecord(buf, frozen = false, outpoint) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), outIdx = 0, flags = 0, value = 0n;
   let hasToken = false, tokenId = new Uint8Array(0), isBurn = false;
@@ -352,6 +352,9 @@ function decodeOutputRecord(buf, frozen = false) {
     else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes());
     else if (field === 16 && wire === 0) expiryHeight = r.u64().toString();
     else r.skip(wire);
+  }
+  if (outpoint && (toHex(txid) !== outpoint[1] || String(outIdx) !== outpoint[2])) {
+    throw new Error('Output does not match the requested outpoint');
   }
   const out = {
     txid: toHex32(txid), out_idx: String(outIdx), flags: String(flags), value: value.toString(),
@@ -484,7 +487,7 @@ function decodeBlockTxLocation(buf) {
   return {block_id: toHex32(blockId), height: height.toString(), tx_index: String(txIndex)};
 }
 
-function decodeTxSummary(buf) {
+function decodeTxSummary(buf, selector) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), txhash = new Uint8Array(0), location = null;
   let status = '', confirmations = 0n, inputCount = 0, outputCount = 0, wireSize = 0n;
@@ -500,6 +503,12 @@ function decodeTxSummary(buf) {
     else if (field === 8 && wire === 0) wireSize = r.u64();
     else r.skip(wire);
   }
+  if (selector) {
+    const digest = selector[1] === 'id' ? txid : txhash;
+    if (txid.length !== 32 || txhash.length !== 32 || toHex(digest) !== selector[2]) {
+      throw new Error('Transaction does not match the requested selector');
+    }
+  }
   return {
     txid: toHex32(txid), txhash: toHex32(txhash), location, status,
     confirmations: confirmations.toString(), input_count: String(inputCount),
@@ -507,13 +516,13 @@ function decodeTxSummary(buf) {
   };
 }
 
-function decodeTxDetail(buf) {
+function decodeTxDetail(buf, selector) {
   const r = new Reader(buf);
-  let summary = {}, lock = 0n, coreAvailable = false, witnessAvailable = false;
+  let summary, lock = 0n, coreAvailable = false, witnessAvailable = false;
   let wireAvailable = false, finality = '', accountingAvailability = 'unknown';
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes());
+    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes(), selector);
     else if (field === 2 && wire === 0) lock = r.u64();
     else if (field === 3 && wire === 0) coreAvailable = r.bool();
     else if (field === 4 && wire === 0) witnessAvailable = r.bool();
@@ -522,6 +531,7 @@ function decodeTxDetail(buf) {
     else if (field === 7 && wire === 2) accountingAvailability = r.string();
     else r.skip(wire);
   }
+  if (!summary) throw new Error('Transaction detail is missing its summary');
   return {
     ...summary, lock: lock.toString(), core_available: coreAvailable,
     witness_available: witnessAvailable, wire_available: wireAvailable,
@@ -735,6 +745,12 @@ function decodeSingleEnvelope(buf, dataDecoder) {
   return {api_version: '1', snapshot_token: snapshotToken, snapshot, coverage, data};
 }
 
+function decodeRequiredSingleEnvelope(buf, dataDecoder) {
+  const reply = decodeSingleEnvelope(buf, dataDecoder);
+  if (!reply.data) throw new Error('Successful selector response is missing its record');
+  return reply;
+}
+
 function decodeTxWireResponse(buf) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null;
@@ -771,8 +787,9 @@ export function decodeRouteResponse(routePath, buf) {
     resp.data.work ??= '0';
     return resp;
   }
-  if (/^\/outputs\/[^/]+\/[^/]+$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, b => decodeOutputRecord(b, false));
+  const outpoint = /^\/outputs\/([0-9a-f]{64})\/([0-9]+)$/.exec(routePath);
+  if (outpoint) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeOutputRecord(b, false, outpoint));
   }
   if (routePath === '/blocks') return decodePagedEnvelope(buf, decodeBlockSummary);
   if (/^\/blocks\/[^/]+\/transactions$/.test(routePath)) {
@@ -781,8 +798,9 @@ export function decodeRouteResponse(routePath, buf) {
   if (/^\/blocks\/(?:by-height\/[^/]+|[^/]+)$/.test(routePath)) {
     return decodeSingleEnvelope(buf, decodeBlockDetail);
   }
-  if (/^\/transactions\/by-(?:id|hash)\/[^/]+$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, decodeTxDetail);
+  const selector = /^\/transactions\/by-(id|hash)\/([0-9a-f]{64})$/.exec(routePath);
+  if (selector) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeTxDetail(b, selector));
   }
   if (/^\/transactions\/by-id\/[^/]+\/inputs$/.test(routePath)) {
     return decodePagedEnvelope(buf, decodeTxInputRecord);

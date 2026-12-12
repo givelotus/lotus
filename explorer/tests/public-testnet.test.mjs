@@ -133,6 +133,13 @@ async function checkPublicReads(t, deployed, order) {
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
   const tip = {block_id: 'aa'.repeat(32), height: '5'};
+  const txid = '12' + 'ab'.repeat(31);
+  const transactionPath = '/transactions/by-id/' + txid;
+  const txSummary = Buffer.concat([
+    Buffer.from([0x0a, 32]), Buffer.from(txid, 'hex'),
+    Buffer.from([0x12, 32]), Buffer.from('34' + 'cd'.repeat(31), 'hex'),
+  ]);
+  const txDetail = Buffer.concat([Buffer.from([0x0a, txSummary.length]), txSummary]);
   let authoritative = tip;
   let reportedCheckpoint = checkpoint;
   let changeReadPublication = false;
@@ -173,6 +180,13 @@ async function checkPublicReads(t, deployed, order) {
       }));
       return;
     }
+    if (incoming.url === '/explorer' + transactionPath) {
+      response.end(Buffer.concat([
+        encodeLotusBlockResponse({snapshot: respSnap}),
+        Buffer.from([0x22, txDetail.length]), txDetail,
+      ]));
+      return;
+    }
     response.end(encodeEmptyPagedResponse({snapshot: respSnap}));
   });
   upstream.listen(0, '127.0.0.1');
@@ -206,7 +220,7 @@ async function checkPublicReads(t, deployed, order) {
   assert.deepEqual(icon.body, expectedIcon);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
-  const transaction = api + '/transactions/by-id/' + '12'.repeat(32);
+  const transaction = api + transactionPath;
   assert.equal(await status(port, transaction), 200);
   changeReadPublication = true;
   assert.equal(await status(port, transaction), 503);

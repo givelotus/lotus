@@ -22,10 +22,10 @@ import (
 type jsonObject = map[string]any
 
 var (
-	routeOutput        = regexp.MustCompile(`^/outputs/[^/]+/[^/]+$`)
+	routeOutput        = regexp.MustCompile(`^/outputs/([0-9a-f]{64})/([0-9]+)$`)
 	routeBlockTxs      = regexp.MustCompile(`^/blocks/[^/]+/transactions$`)
 	routeBlock         = regexp.MustCompile(`^/blocks/(?:by-height/[^/]+|[^/]+)$`)
-	routeTx            = regexp.MustCompile(`^/transactions/by-(?:id|hash)/[^/]+$`)
+	routeTx            = regexp.MustCompile(`^/transactions/by-(id|hash)/([0-9a-f]{64})$`)
 	routeTxInputs      = regexp.MustCompile(`^/transactions/by-id/[^/]+/inputs$`)
 	routeTxOutputs     = regexp.MustCompile(`^/transactions/by-id/[^/]+/outputs$`)
 	routeTxWitnesses   = regexp.MustCompile(`^/transactions/by-id/[^/]+/witnesses$`)
@@ -416,7 +416,16 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		return reply, err
 	case routeOutput.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusOutputResponse{}, (*chronikpb.LotusOutputResponse).GetOutput, liveOutputJSON)
+		var response chronikpb.LotusOutputResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		outpoint := routeOutput.FindStringSubmatch(routePath)
+		output := response.GetOutput()
+		if hex.EncodeToString(output.GetTxid()) != outpoint[1] || dec32(output.GetOutIdx()) != outpoint[2] {
+			return chronikReply{}, errors.New("output does not match the requested outpoint")
+		}
+		return envelopeReply(&response, liveOutputJSON(output)), nil
 	case routePath == "/blocks":
 		return decodePaged(raw, &chronikpb.LotusBlocksResponse{}, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
 	case routeBlockTxs.MatchString(routePath):
@@ -424,7 +433,22 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 	case routeBlock.MatchString(routePath):
 		return decodeSingle(raw, &chronikpb.LotusBlockResponse{}, (*chronikpb.LotusBlockResponse).GetBlock, blockDetailJSON)
 	case routeTx.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusTxResponse{}, (*chronikpb.LotusTxResponse).GetTx, txDetailJSON)
+		var response chronikpb.LotusTxResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		selector := routeTx.FindStringSubmatch(routePath)
+		tx := response.GetTx()
+		summary := tx.GetSummary()
+		txID, txHash := summary.GetTxid(), summary.GetTxhash()
+		digest := txID
+		if selector[1] == "hash" {
+			digest = txHash
+		}
+		if len(txID) != 32 || len(txHash) != 32 || hex.EncodeToString(digest) != selector[2] {
+			return chronikReply{}, errors.New("transaction does not match the requested selector")
+		}
+		return envelopeReply(&response, txDetailJSON(tx)), nil
 	case routeTxInputs.MatchString(routePath):
 		return decodePaged(raw, &chronikpb.LotusTxInputsResponse{}, (*chronikpb.LotusTxInputsResponse).GetItems, txInputJSON)
 	case routeTxOutputs.MatchString(routePath):

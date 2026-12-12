@@ -571,6 +571,49 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	set("", nil)
 	expect("/readyz", http.StatusOK, "ready")
 
+	// A coherent snapshot does not establish that the record is the requested one.
+	txID := "01" + strings.Repeat("ab", 30) + "02"
+	txHash := "03" + strings.Repeat("cd", 30) + "04"
+	outputPath := "/outputs/" + txID + "/7"
+	zeroOutputPath := "/outputs/" + zeroHash + "/0"
+	byIDPath := "/transactions/by-id/" + txID
+	byHashPath := "/transactions/by-hash/" + txHash
+	output := func(id []byte, index uint32) proto.Message {
+		return &chronikpb.LotusOutputResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Output: &chronikpb.LotusOutputRecord{Txid: id, OutIdx: index}}
+	}
+	transaction := func(id, hash string) proto.Message {
+		return &chronikpb.LotusTxResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Tx: &chronikpb.LotusTxDetail{Summary: &chronikpb.LotusTxSummary{Txid: mustHex(id), Txhash: mustHex(hash)}}}
+	}
+	for _, tc := range []struct {
+		name, path, upstreamPath string
+		msg                      proto.Message
+		status                   int
+	}{
+		{"matching output", outputPath, outputPath, output(mustHex(txID), 7), http.StatusOK},
+		{"wrong output txid", outputPath, outputPath, output(mustHex(txHash), 7), http.StatusServiceUnavailable},
+		{"wrong output index", outputPath, outputPath, output(mustHex(txID), 8), http.StatusServiceUnavailable},
+		{"zero output index", zeroOutputPath, zeroOutputPath, output(mustHex(zeroHash), 0), http.StatusOK},
+		{"missing output txid", zeroOutputPath, zeroOutputPath, output(nil, 0), http.StatusServiceUnavailable},
+		{"matching txid", byIDPath, "/explorer" + byIDPath, transaction(txID, txHash), http.StatusOK},
+		{"wrong txid", byIDPath, "/explorer" + byIDPath, transaction(txHash, txID), http.StatusServiceUnavailable},
+		{"matching txhash", byHashPath, "/explorer" + byHashPath, transaction(txID, txHash), http.StatusOK},
+		{"wrong txhash", byHashPath, "/explorer" + byHashPath, transaction(txHash, txID), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set(tc.upstreamPath, tc.msg)
+			want := `"snapshot_token":"opaque"`
+			if tc.status == http.StatusServiceUnavailable {
+				want = `"code":"index_unavailable"`
+			}
+			if code, body := get("/api/v1/explorer" + tc.path); code != tc.status || !strings.Contains(body, want) {
+				t.Fatalf("want %d containing %s, got %d %s", tc.status, want, code, body)
+			}
+		})
+	}
+	set("", nil)
+
 	// Liveness is local; readiness and reads follow the node.
 	chronik.Close()
 	expect("/healthz", http.StatusOK, "ok")

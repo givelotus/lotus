@@ -8,6 +8,7 @@ import {
   encodeBranchQueryRequest,
   encodeEmptyPagedResponse,
   encodeLotusBlockResponse,
+  encodeLotusError,
   encodeLotusStatusResponse,
 } from '../chronik-proto.mjs';
 
@@ -313,6 +314,18 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
   };
   const amountStrings = Object.values(totals);
   let totalsReply = blockTotalsWire(wire, 1, amountStrings);
+  const txid = '01' + 'ab'.repeat(30) + '02';
+  const txhash = '03' + 'cd'.repeat(30) + '04';
+  const outputPath = '/outputs/' + txid + '/7';
+  const zeroTxid = '00'.repeat(32);
+  const zeroOutputPath = '/outputs/' + zeroTxid + '/0';
+  const byIDPath = '/transactions/by-id/' + txid;
+  const byHashPath = '/transactions/by-hash/' + txhash;
+  const bytesField = (field, bytes) => Buffer.concat([Buffer.from([field * 8 + 2, bytes.length]), bytes]);
+  const idField = (field, id) => bytesField(field, Buffer.from(id, 'hex'));
+  const outputRecord = (id, index) => Buffer.concat([idField(1, id), Buffer.from([0x10, index])]);
+  const transaction = (id, hash) => bytesField(1, Buffer.concat([idField(1, id), idField(2, hash)]));
+  let record;
   const upstream = createServer((request, response) => {
     upstreamCalls.push(request.url);
     if (!request.url.startsWith('/chronik/')) {
@@ -324,6 +337,13 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     if (route === '/block/' + coreSelector) {
       response.writeHead(totalsReply ? 200 : 404, {'Content-Type': 'application/x-protobuf'});
       response.end(totalsReply);
+      return;
+    }
+    if (record?.path === route.replace(/^\/explorer\//, '/')) {
+      response.writeHead(record.status, {'Content-Type': 'application/x-protobuf'});
+      response.end(record.status === 200
+        ? Buffer.concat([encodeLotusBlockResponse({snapshot_token: 'opaque', snapshot}), bytesField(4, record.wire)])
+        : encodeLotusError({error: {code: 'stale_cursor', meaning: 'Snapshot expired'}, snapshot}));
       return;
     }
     response.writeHead(200, {'Content-Type': 'application/x-protobuf'});
@@ -363,6 +383,32 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     };
     assert.deepEqual((await readDetail()).totals, totals);
     assert.deepEqual((await readDetail(wire)).totals, totals);
+    for (const [name, path, responseWire, expectedStatus, field, value] of [
+      ['matching output', outputPath, outputRecord(txid, 7), 200, 'out_idx', '7'],
+      ['wrong output txid', outputPath, outputRecord(txhash, 7), 503],
+      ['wrong output index', outputPath, outputRecord(txid, 8), 503],
+      ['zero output index', zeroOutputPath, idField(1, zeroTxid), 200, 'out_idx', '0'],
+      ['missing output txid', zeroOutputPath, Buffer.alloc(0), 503],
+      ['matching txid', byIDPath, transaction(txid, txhash), 200, 'txid', txid],
+      ['wrong txid', byIDPath, transaction(txhash, txid), 503],
+      ['matching txhash', byHashPath, transaction(txid, txhash), 200, 'txhash', txhash],
+      ['wrong txhash', byHashPath, transaction(txhash, txid), 503],
+      ['stale cursor', byHashPath, null, 409],
+    ]) {
+      await t.test(name, async () => {
+        record = {path, wire: responseWire, status: responseWire ? 200 : 409};
+        const response = await fetch(url + '/api/v1/explorer' + path);
+        const json = await response.json();
+        assert.equal(response.status, expectedStatus);
+        if (expectedStatus === 200) {
+          assert.equal(json.data[field], value);
+          assert.equal(json.snapshot_token, 'opaque');
+        } else {
+          assert.equal(json.error.code, expectedStatus === 409 ? 'stale_cursor' : 'index_unavailable');
+        }
+      });
+    }
+    record = undefined;
     for (const reply of [
       blockTotalsWire('ff'.repeat(32), 1, amountStrings),
       blockTotalsWire(wire, 2, amountStrings),
