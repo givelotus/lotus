@@ -602,6 +602,233 @@ func (x *LotusLimits) GetKeyReads() uint64 {
 	return 0
 }
 
+// Relay fee rate for a transaction entering the next block.
+type LotusFeeRate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Atoms per 1,000 cost units.
+	AtomsPerKcu uint64 `protobuf:"varint,1,opt,name=atoms_per_kcu,json=atomsPerKcu,proto3" json:"atoms_per_kcu,omitempty"`
+	// Height of the tip the rate was computed on.
+	Height uint64 `protobuf:"varint,2,opt,name=height,proto3" json:"height,omitempty"`
+	// The floor rate of the same tip, in atoms per 1,000 cost units. A
+	// transaction's fee beyond its token burn is its cost at
+	// atoms_per_kcu, less the dust limit for each coin it removes, and
+	// never less than its cost at this rate. Both products round up.
+	FloorAtomsPerKcu uint64 `protobuf:"varint,3,opt,name=floor_atoms_per_kcu,json=floorAtomsPerKcu,proto3" json:"floor_atoms_per_kcu,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *LotusFeeRate) Reset() {
+	*x = LotusFeeRate{}
+	mi := &file_lotus_index_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LotusFeeRate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LotusFeeRate) ProtoMessage() {}
+
+func (x *LotusFeeRate) ProtoReflect() protoreflect.Message {
+	mi := &file_lotus_index_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LotusFeeRate.ProtoReflect.Descriptor instead.
+func (*LotusFeeRate) Descriptor() ([]byte, []int) {
+	return file_lotus_index_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *LotusFeeRate) GetAtomsPerKcu() uint64 {
+	if x != nil {
+		return x.AtomsPerKcu
+	}
+	return 0
+}
+
+func (x *LotusFeeRate) GetHeight() uint64 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
+func (x *LotusFeeRate) GetFloorAtomsPerKcu() uint64 {
+	if x != nil {
+		return x.FloorAtomsPerKcu
+	}
+	return 0
+}
+
+// How long coins live on this network, and what a wallet needs to turn an
+// expiry height into a time. A coin that is not a coinbase lives min_blocks
+// plus one block for each multiple of the rent its fee share covers, up to
+// max_blocks: its fee share is its creating transaction's fee divided by the
+// number of coins that transaction created, and the rent is
+// LotusStatusResponse.rent_atoms_per_block_q32 / 2^32 atoms for the block
+// that creates it. A coinbase coin lives max_blocks. Until its expiry height
+// (LotusOutputRecord.expiry_height) only a coin's own script can spend it;
+// from that height on, anyone may, with an expired-spend input. A wallet
+// keeps its coins by spending them to itself before then.
+type LotusCoinLifespan struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Height of the node's tip when this was read.
+	Height uint64 `protobuf:"varint,1,opt,name=height,proto3" json:"height,omitempty"`
+	// Seconds the network aims to leave between blocks.
+	TargetBlockIntervalSeconds uint32 `protobuf:"varint,2,opt,name=target_block_interval_seconds,json=targetBlockIntervalSeconds,proto3" json:"target_block_interval_seconds,omitempty"`
+	// Blocks every coin lives, whatever fee its transaction paid.
+	MinBlocks uint64 `protobuf:"varint,3,opt,name=min_blocks,json=minBlocks,proto3" json:"min_blocks,omitempty"`
+	// The most blocks a coin can live; also what a coinbase coin lives.
+	MaxBlocks     uint64 `protobuf:"varint,4,opt,name=max_blocks,json=maxBlocks,proto3" json:"max_blocks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LotusCoinLifespan) Reset() {
+	*x = LotusCoinLifespan{}
+	mi := &file_lotus_index_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LotusCoinLifespan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LotusCoinLifespan) ProtoMessage() {}
+
+func (x *LotusCoinLifespan) ProtoReflect() protoreflect.Message {
+	mi := &file_lotus_index_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LotusCoinLifespan.ProtoReflect.Descriptor instead.
+func (*LotusCoinLifespan) Descriptor() ([]byte, []int) {
+	return file_lotus_index_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *LotusCoinLifespan) GetHeight() uint64 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
+func (x *LotusCoinLifespan) GetTargetBlockIntervalSeconds() uint32 {
+	if x != nil {
+		return x.TargetBlockIntervalSeconds
+	}
+	return 0
+}
+
+func (x *LotusCoinLifespan) GetMinBlocks() uint64 {
+	if x != nil {
+		return x.MinBlocks
+	}
+	return 0
+}
+
+func (x *LotusCoinLifespan) GetMaxBlocks() uint64 {
+	if x != nil {
+		return x.MaxBlocks
+	}
+	return 0
+}
+
+// The consensus size limit of the next block: no block larger than `limit`
+// is valid on top of the tip at `height`.
+type LotusBlockSizeLimit struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Largest size in bytes the next block may declare: 4 times `median`,
+	// and never below 32,000,000.
+	Limit uint64 `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	// Median, in bytes, of the 5,040 sizes the limit is computed from: the
+	// declared sizes of the last 5,040 blocks, with 0 for each one a chain
+	// younger than 5,040 blocks lacks.
+	Median uint64 `protobuf:"varint,2,opt,name=median,proto3" json:"median,omitempty"`
+	// How many of those 5,040 sizes are sizes of blocks: 5,040, or the
+	// chain's length while it is shorter.
+	Window uint32 `protobuf:"varint,3,opt,name=window,proto3" json:"window,omitempty"`
+	// Height of the tip the limit was computed on.
+	Height        uint64 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LotusBlockSizeLimit) Reset() {
+	*x = LotusBlockSizeLimit{}
+	mi := &file_lotus_index_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LotusBlockSizeLimit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LotusBlockSizeLimit) ProtoMessage() {}
+
+func (x *LotusBlockSizeLimit) ProtoReflect() protoreflect.Message {
+	mi := &file_lotus_index_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LotusBlockSizeLimit.ProtoReflect.Descriptor instead.
+func (*LotusBlockSizeLimit) Descriptor() ([]byte, []int) {
+	return file_lotus_index_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *LotusBlockSizeLimit) GetLimit() uint64 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *LotusBlockSizeLimit) GetMedian() uint64 {
+	if x != nil {
+		return x.Median
+	}
+	return 0
+}
+
+func (x *LotusBlockSizeLimit) GetWindow() uint32 {
+	if x != nil {
+		return x.Window
+	}
+	return 0
+}
+
+func (x *LotusBlockSizeLimit) GetHeight() uint64 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
 // Response for GET /status.
 type LotusStatusResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -611,19 +838,34 @@ type LotusStatusResponse struct {
 	IndexedAnchor       *LotusAnchor `protobuf:"bytes,3,opt,name=indexed_anchor,json=indexedAnchor,proto3" json:"indexed_anchor,omitempty"`
 	AuthoritativeAnchor *LotusAnchor `protobuf:"bytes,4,opt,name=authoritative_anchor,json=authoritativeAnchor,proto3" json:"authoritative_anchor,omitempty"`
 	// 16-byte per-service-open entropy.
-	ServiceEpoch  []byte             `protobuf:"bytes,5,opt,name=service_epoch,json=serviceEpoch,proto3" json:"service_epoch,omitempty"`
-	Generation    *uint64            `protobuf:"varint,6,opt,name=generation,proto3,oneof" json:"generation,omitempty"`
-	Binding       *LotusBinding      `protobuf:"bytes,7,opt,name=binding,proto3" json:"binding,omitempty"`
-	Coverage      *LotusCoverage     `protobuf:"bytes,8,opt,name=coverage,proto3" json:"coverage,omitempty"`
-	Capabilities  *LotusCapabilities `protobuf:"bytes,9,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
-	Limits        *LotusLimits       `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ServiceEpoch []byte             `protobuf:"bytes,5,opt,name=service_epoch,json=serviceEpoch,proto3" json:"service_epoch,omitempty"`
+	Generation   *uint64            `protobuf:"varint,6,opt,name=generation,proto3,oneof" json:"generation,omitempty"`
+	Binding      *LotusBinding      `protobuf:"bytes,7,opt,name=binding,proto3" json:"binding,omitempty"`
+	Coverage     *LotusCoverage     `protobuf:"bytes,8,opt,name=coverage,proto3" json:"coverage,omitempty"`
+	Capabilities *LotusCapabilities `protobuf:"bytes,9,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	Limits       *LotusLimits       `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
+	// Absent when the node cannot price.
+	FeeRate *LotusFeeRate `protobuf:"bytes,11,opt,name=fee_rate,json=feeRate,proto3,oneof" json:"fee_rate,omitempty"`
+	// Absent when the node has no coin expiry rule to report.
+	CoinLifespan *LotusCoinLifespan `protobuf:"bytes,12,opt,name=coin_lifespan,json=coinLifespan,proto3,oneof" json:"coin_lifespan,omitempty"`
+	// Absent when the node has no chain tip.
+	BlockSizeLimit *LotusBlockSizeLimit `protobuf:"bytes,13,opt,name=block_size_limit,json=blockSizeLimit,proto3,oneof" json:"block_size_limit,omitempty"`
+	// The two consensus amounts that follow the same index as the fee rate,
+	// for the block built on the tip fee_rate.height names. Present when
+	// fee_rate is.
+	// Dust limit: the least a spendable native output of that block may
+	// hold, in atoms.
+	DustLimitAtoms *uint64 `protobuf:"varint,14,opt,name=dust_limit_atoms,json=dustLimitAtoms,proto3,oneof" json:"dust_limit_atoms,omitempty"`
+	// Rent: atoms a coin pays for each block of lifespan beyond the
+	// minimum, times 2^32, as a decimal integer.
+	RentAtomsPerBlockQ32 *string `protobuf:"bytes,15,opt,name=rent_atoms_per_block_q32,json=rentAtomsPerBlockQ32,proto3,oneof" json:"rent_atoms_per_block_q32,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *LotusStatusResponse) Reset() {
 	*x = LotusStatusResponse{}
-	mi := &file_lotus_index_proto_msgTypes[7]
+	mi := &file_lotus_index_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -635,7 +877,7 @@ func (x *LotusStatusResponse) String() string {
 func (*LotusStatusResponse) ProtoMessage() {}
 
 func (x *LotusStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[7]
+	mi := &file_lotus_index_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -648,7 +890,7 @@ func (x *LotusStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusStatusResponse.ProtoReflect.Descriptor instead.
 func (*LotusStatusResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{7}
+	return file_lotus_index_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *LotusStatusResponse) GetReady() bool {
@@ -721,6 +963,41 @@ func (x *LotusStatusResponse) GetLimits() *LotusLimits {
 	return nil
 }
 
+func (x *LotusStatusResponse) GetFeeRate() *LotusFeeRate {
+	if x != nil {
+		return x.FeeRate
+	}
+	return nil
+}
+
+func (x *LotusStatusResponse) GetCoinLifespan() *LotusCoinLifespan {
+	if x != nil {
+		return x.CoinLifespan
+	}
+	return nil
+}
+
+func (x *LotusStatusResponse) GetBlockSizeLimit() *LotusBlockSizeLimit {
+	if x != nil {
+		return x.BlockSizeLimit
+	}
+	return nil
+}
+
+func (x *LotusStatusResponse) GetDustLimitAtoms() uint64 {
+	if x != nil && x.DustLimitAtoms != nil {
+		return *x.DustLimitAtoms
+	}
+	return 0
+}
+
+func (x *LotusStatusResponse) GetRentAtomsPerBlockQ32() string {
+	if x != nil && x.RentAtomsPerBlockQ32 != nil {
+		return *x.RentAtomsPerBlockQ32
+	}
+	return ""
+}
+
 // Canonical transaction location in a confirmed block.
 type LotusTxLocation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -738,7 +1015,7 @@ type LotusTxLocation struct {
 
 func (x *LotusTxLocation) Reset() {
 	*x = LotusTxLocation{}
-	mi := &file_lotus_index_proto_msgTypes[8]
+	mi := &file_lotus_index_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -750,7 +1027,7 @@ func (x *LotusTxLocation) String() string {
 func (*LotusTxLocation) ProtoMessage() {}
 
 func (x *LotusTxLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[8]
+	mi := &file_lotus_index_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -763,7 +1040,7 @@ func (x *LotusTxLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxLocation.ProtoReflect.Descriptor instead.
 func (*LotusTxLocation) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{8}
+	return file_lotus_index_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *LotusTxLocation) GetBlockId() []byte {
@@ -803,16 +1080,20 @@ func (x *LotusTxLocation) GetTxhash() []byte {
 
 // Spending transaction reference for a spent output.
 type LotusSpendInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Transaction   *LotusTxLocation       `protobuf:"bytes,1,opt,name=transaction,proto3" json:"transaction,omitempty"`
-	InputIndex    uint32                 `protobuf:"varint,2,opt,name=input_index,json=inputIndex,proto3" json:"input_index,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Transaction *LotusTxLocation       `protobuf:"bytes,1,opt,name=transaction,proto3" json:"transaction,omitempty"`
+	InputIndex  uint32                 `protobuf:"varint,2,opt,name=input_index,json=inputIndex,proto3" json:"input_index,omitempty"`
+	// True when the spending input took the coin under the expiry rule,
+	// without satisfying the coin's script: someone claimed it after its
+	// expiry height. False for every spend that satisfied the script.
+	Expired       bool `protobuf:"varint,3,opt,name=expired,proto3" json:"expired,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LotusSpendInfo) Reset() {
 	*x = LotusSpendInfo{}
-	mi := &file_lotus_index_proto_msgTypes[9]
+	mi := &file_lotus_index_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -824,7 +1105,7 @@ func (x *LotusSpendInfo) String() string {
 func (*LotusSpendInfo) ProtoMessage() {}
 
 func (x *LotusSpendInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[9]
+	mi := &file_lotus_index_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -837,7 +1118,7 @@ func (x *LotusSpendInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusSpendInfo.ProtoReflect.Descriptor instead.
 func (*LotusSpendInfo) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{9}
+	return file_lotus_index_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *LotusSpendInfo) GetTransaction() *LotusTxLocation {
@@ -854,6 +1135,13 @@ func (x *LotusSpendInfo) GetInputIndex() uint32 {
 	return 0
 }
 
+func (x *LotusSpendInfo) GetExpired() bool {
+	if x != nil {
+		return x.Expired
+	}
+	return false
+}
+
 // One branch path (sequence of branch indices).
 type LotusBranchPath struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -864,7 +1152,7 @@ type LotusBranchPath struct {
 
 func (x *LotusBranchPath) Reset() {
 	*x = LotusBranchPath{}
-	mi := &file_lotus_index_proto_msgTypes[10]
+	mi := &file_lotus_index_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +1164,7 @@ func (x *LotusBranchPath) String() string {
 func (*LotusBranchPath) ProtoMessage() {}
 
 func (x *LotusBranchPath) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[10]
+	mi := &file_lotus_index_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +1177,7 @@ func (x *LotusBranchPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBranchPath.ProtoReflect.Descriptor instead.
 func (*LotusBranchPath) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{10}
+	return file_lotus_index_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *LotusBranchPath) GetIndices() []uint32 {
@@ -921,14 +1209,19 @@ type LotusOutputRecord struct {
 	LegacyScript []byte             `protobuf:"bytes,13,opt,name=legacy_script,json=legacyScript,proto3" json:"legacy_script,omitempty"`
 	Creation     *LotusTxLocation   `protobuf:"bytes,14,opt,name=creation,proto3" json:"creation,omitempty"`
 	// Present iff the output has been spent in a confirmed block.
-	Spend         *LotusSpendInfo `protobuf:"bytes,15,opt,name=spend,proto3" json:"spend,omitempty"`
+	Spend *LotusSpendInfo `protobuf:"bytes,15,opt,name=spend,proto3" json:"spend,omitempty"`
+	// Expiry height of this coin, from the node's record of the coin. Until
+	// this height only the coin's own script can spend it; from a block at
+	// this height on, anyone may. Present only for a coin the node holds
+	// unspent; absent for spent outputs and burns.
+	ExpiryHeight  *uint64 `protobuf:"varint,16,opt,name=expiry_height,json=expiryHeight,proto3,oneof" json:"expiry_height,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LotusOutputRecord) Reset() {
 	*x = LotusOutputRecord{}
-	mi := &file_lotus_index_proto_msgTypes[11]
+	mi := &file_lotus_index_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -940,7 +1233,7 @@ func (x *LotusOutputRecord) String() string {
 func (*LotusOutputRecord) ProtoMessage() {}
 
 func (x *LotusOutputRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[11]
+	mi := &file_lotus_index_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -953,7 +1246,7 @@ func (x *LotusOutputRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusOutputRecord.ProtoReflect.Descriptor instead.
 func (*LotusOutputRecord) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{11}
+	return file_lotus_index_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *LotusOutputRecord) GetTxid() []byte {
@@ -1061,6 +1354,13 @@ func (x *LotusOutputRecord) GetSpend() *LotusSpendInfo {
 	return nil
 }
 
+func (x *LotusOutputRecord) GetExpiryHeight() uint64 {
+	if x != nil && x.ExpiryHeight != nil {
+		return *x.ExpiryHeight
+	}
+	return 0
+}
+
 // Byte range within a serialized transaction wire frame.
 type LotusWireRange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1072,7 +1372,7 @@ type LotusWireRange struct {
 
 func (x *LotusWireRange) Reset() {
 	*x = LotusWireRange{}
-	mi := &file_lotus_index_proto_msgTypes[12]
+	mi := &file_lotus_index_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1084,7 +1384,7 @@ func (x *LotusWireRange) String() string {
 func (*LotusWireRange) ProtoMessage() {}
 
 func (x *LotusWireRange) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[12]
+	mi := &file_lotus_index_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1097,7 +1397,7 @@ func (x *LotusWireRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusWireRange.ProtoReflect.Descriptor instead.
 func (*LotusWireRange) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{12}
+	return file_lotus_index_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *LotusWireRange) GetOffset() uint64 {
@@ -1126,7 +1426,7 @@ type BranchPositionClause struct {
 
 func (x *BranchPositionClause) Reset() {
 	*x = BranchPositionClause{}
-	mi := &file_lotus_index_proto_msgTypes[13]
+	mi := &file_lotus_index_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1138,7 +1438,7 @@ func (x *BranchPositionClause) String() string {
 func (*BranchPositionClause) ProtoMessage() {}
 
 func (x *BranchPositionClause) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[13]
+	mi := &file_lotus_index_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1151,7 +1451,7 @@ func (x *BranchPositionClause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchPositionClause.ProtoReflect.Descriptor instead.
 func (*BranchPositionClause) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{13}
+	return file_lotus_index_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *BranchPositionClause) GetPosition() uint32 {
@@ -1186,7 +1486,7 @@ type BranchQueryRequest struct {
 
 func (x *BranchQueryRequest) Reset() {
 	*x = BranchQueryRequest{}
-	mi := &file_lotus_index_proto_msgTypes[14]
+	mi := &file_lotus_index_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1198,7 +1498,7 @@ func (x *BranchQueryRequest) String() string {
 func (*BranchQueryRequest) ProtoMessage() {}
 
 func (x *BranchQueryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[14]
+	mi := &file_lotus_index_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1211,7 +1511,7 @@ func (x *BranchQueryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchQueryRequest.ProtoReflect.Descriptor instead.
 func (*BranchQueryRequest) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{14}
+	return file_lotus_index_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *BranchQueryRequest) GetAnyBranch() [][]byte {
@@ -1260,7 +1560,7 @@ type BranchMatch struct {
 
 func (x *BranchMatch) Reset() {
 	*x = BranchMatch{}
-	mi := &file_lotus_index_proto_msgTypes[15]
+	mi := &file_lotus_index_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1272,7 +1572,7 @@ func (x *BranchMatch) String() string {
 func (*BranchMatch) ProtoMessage() {}
 
 func (x *BranchMatch) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[15]
+	mi := &file_lotus_index_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1285,7 +1585,7 @@ func (x *BranchMatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchMatch.ProtoReflect.Descriptor instead.
 func (*BranchMatch) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{15}
+	return file_lotus_index_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *BranchMatch) GetRecord() *LotusOutputRecord {
@@ -1319,7 +1619,7 @@ type BranchQueryResponse struct {
 
 func (x *BranchQueryResponse) Reset() {
 	*x = BranchQueryResponse{}
-	mi := &file_lotus_index_proto_msgTypes[16]
+	mi := &file_lotus_index_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1331,7 +1631,7 @@ func (x *BranchQueryResponse) String() string {
 func (*BranchQueryResponse) ProtoMessage() {}
 
 func (x *BranchQueryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[16]
+	mi := &file_lotus_index_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1344,7 +1644,7 @@ func (x *BranchQueryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BranchQueryResponse.ProtoReflect.Descriptor instead.
 func (*BranchQueryResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{16}
+	return file_lotus_index_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *BranchQueryResponse) GetSnapshotToken() string {
@@ -1416,7 +1716,7 @@ type LotusOutputResponse struct {
 
 func (x *LotusOutputResponse) Reset() {
 	*x = LotusOutputResponse{}
-	mi := &file_lotus_index_proto_msgTypes[17]
+	mi := &file_lotus_index_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1428,7 +1728,7 @@ func (x *LotusOutputResponse) String() string {
 func (*LotusOutputResponse) ProtoMessage() {}
 
 func (x *LotusOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[17]
+	mi := &file_lotus_index_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1441,7 +1741,7 @@ func (x *LotusOutputResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusOutputResponse.ProtoReflect.Descriptor instead.
 func (*LotusOutputResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{17}
+	return file_lotus_index_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LotusOutputResponse) GetSnapshotToken() string {
@@ -1493,7 +1793,7 @@ type LotusBlockHeader struct {
 
 func (x *LotusBlockHeader) Reset() {
 	*x = LotusBlockHeader{}
-	mi := &file_lotus_index_proto_msgTypes[18]
+	mi := &file_lotus_index_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1505,7 +1805,7 @@ func (x *LotusBlockHeader) String() string {
 func (*LotusBlockHeader) ProtoMessage() {}
 
 func (x *LotusBlockHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[18]
+	mi := &file_lotus_index_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1518,7 +1818,7 @@ func (x *LotusBlockHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockHeader.ProtoReflect.Descriptor instead.
 func (*LotusBlockHeader) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{18}
+	return file_lotus_index_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *LotusBlockHeader) GetPrevId() []byte {
@@ -1603,7 +1903,7 @@ type LotusBlockSummary struct {
 
 func (x *LotusBlockSummary) Reset() {
 	*x = LotusBlockSummary{}
-	mi := &file_lotus_index_proto_msgTypes[19]
+	mi := &file_lotus_index_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1615,7 +1915,7 @@ func (x *LotusBlockSummary) String() string {
 func (*LotusBlockSummary) ProtoMessage() {}
 
 func (x *LotusBlockSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[19]
+	mi := &file_lotus_index_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,7 +1928,7 @@ func (x *LotusBlockSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockSummary.ProtoReflect.Descriptor instead.
 func (*LotusBlockSummary) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{19}
+	return file_lotus_index_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *LotusBlockSummary) GetBlockId() []byte {
@@ -1702,7 +2002,7 @@ type LotusBlockDetail struct {
 
 func (x *LotusBlockDetail) Reset() {
 	*x = LotusBlockDetail{}
-	mi := &file_lotus_index_proto_msgTypes[20]
+	mi := &file_lotus_index_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1714,7 +2014,7 @@ func (x *LotusBlockDetail) String() string {
 func (*LotusBlockDetail) ProtoMessage() {}
 
 func (x *LotusBlockDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[20]
+	mi := &file_lotus_index_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1727,7 +2027,7 @@ func (x *LotusBlockDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockDetail.ProtoReflect.Descriptor instead.
 func (*LotusBlockDetail) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{20}
+	return file_lotus_index_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *LotusBlockDetail) GetSummary() *LotusBlockSummary {
@@ -1780,7 +2080,7 @@ type LotusBlocksResponse struct {
 
 func (x *LotusBlocksResponse) Reset() {
 	*x = LotusBlocksResponse{}
-	mi := &file_lotus_index_proto_msgTypes[21]
+	mi := &file_lotus_index_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1792,7 +2092,7 @@ func (x *LotusBlocksResponse) String() string {
 func (*LotusBlocksResponse) ProtoMessage() {}
 
 func (x *LotusBlocksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[21]
+	mi := &file_lotus_index_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1805,7 +2105,7 @@ func (x *LotusBlocksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlocksResponse.ProtoReflect.Descriptor instead.
 func (*LotusBlocksResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{21}
+	return file_lotus_index_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *LotusBlocksResponse) GetSnapshotToken() string {
@@ -1863,7 +2163,7 @@ type LotusBlockResponse struct {
 
 func (x *LotusBlockResponse) Reset() {
 	*x = LotusBlockResponse{}
-	mi := &file_lotus_index_proto_msgTypes[22]
+	mi := &file_lotus_index_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1875,7 +2175,7 @@ func (x *LotusBlockResponse) String() string {
 func (*LotusBlockResponse) ProtoMessage() {}
 
 func (x *LotusBlockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[22]
+	mi := &file_lotus_index_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1888,7 +2188,7 @@ func (x *LotusBlockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockResponse.ProtoReflect.Descriptor instead.
 func (*LotusBlockResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{22}
+	return file_lotus_index_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *LotusBlockResponse) GetSnapshotToken() string {
@@ -1932,7 +2232,7 @@ type LotusBlockTxLocation struct {
 
 func (x *LotusBlockTxLocation) Reset() {
 	*x = LotusBlockTxLocation{}
-	mi := &file_lotus_index_proto_msgTypes[23]
+	mi := &file_lotus_index_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1944,7 +2244,7 @@ func (x *LotusBlockTxLocation) String() string {
 func (*LotusBlockTxLocation) ProtoMessage() {}
 
 func (x *LotusBlockTxLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[23]
+	mi := &file_lotus_index_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1957,7 +2257,7 @@ func (x *LotusBlockTxLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockTxLocation.ProtoReflect.Descriptor instead.
 func (*LotusBlockTxLocation) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{23}
+	return file_lotus_index_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *LotusBlockTxLocation) GetBlockId() []byte {
@@ -2000,7 +2300,7 @@ type LotusTxSummary struct {
 
 func (x *LotusTxSummary) Reset() {
 	*x = LotusTxSummary{}
-	mi := &file_lotus_index_proto_msgTypes[24]
+	mi := &file_lotus_index_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2012,7 +2312,7 @@ func (x *LotusTxSummary) String() string {
 func (*LotusTxSummary) ProtoMessage() {}
 
 func (x *LotusTxSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[24]
+	mi := &file_lotus_index_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2025,7 +2325,7 @@ func (x *LotusTxSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxSummary.ProtoReflect.Descriptor instead.
 func (*LotusTxSummary) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{24}
+	return file_lotus_index_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *LotusTxSummary) GetTxid() []byte {
@@ -2100,7 +2400,7 @@ type LotusTxDetail struct {
 
 func (x *LotusTxDetail) Reset() {
 	*x = LotusTxDetail{}
-	mi := &file_lotus_index_proto_msgTypes[25]
+	mi := &file_lotus_index_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2112,7 +2412,7 @@ func (x *LotusTxDetail) String() string {
 func (*LotusTxDetail) ProtoMessage() {}
 
 func (x *LotusTxDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[25]
+	mi := &file_lotus_index_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2125,7 +2425,7 @@ func (x *LotusTxDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxDetail.ProtoReflect.Descriptor instead.
 func (*LotusTxDetail) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{25}
+	return file_lotus_index_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *LotusTxDetail) GetSummary() *LotusTxSummary {
@@ -2192,7 +2492,7 @@ type LotusBlockTxsResponse struct {
 
 func (x *LotusBlockTxsResponse) Reset() {
 	*x = LotusBlockTxsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[26]
+	mi := &file_lotus_index_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2204,7 +2504,7 @@ func (x *LotusBlockTxsResponse) String() string {
 func (*LotusBlockTxsResponse) ProtoMessage() {}
 
 func (x *LotusBlockTxsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[26]
+	mi := &file_lotus_index_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2217,7 +2517,7 @@ func (x *LotusBlockTxsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusBlockTxsResponse.ProtoReflect.Descriptor instead.
 func (*LotusBlockTxsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{26}
+	return file_lotus_index_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *LotusBlockTxsResponse) GetSnapshotToken() string {
@@ -2275,7 +2575,7 @@ type LotusTxResponse struct {
 
 func (x *LotusTxResponse) Reset() {
 	*x = LotusTxResponse{}
-	mi := &file_lotus_index_proto_msgTypes[27]
+	mi := &file_lotus_index_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2287,7 +2587,7 @@ func (x *LotusTxResponse) String() string {
 func (*LotusTxResponse) ProtoMessage() {}
 
 func (x *LotusTxResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[27]
+	mi := &file_lotus_index_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2300,7 +2600,7 @@ func (x *LotusTxResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxResponse.ProtoReflect.Descriptor instead.
 func (*LotusTxResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{27}
+	return file_lotus_index_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *LotusTxResponse) GetSnapshotToken() string {
@@ -2342,7 +2642,7 @@ type LotusCoinbaseData struct {
 
 func (x *LotusCoinbaseData) Reset() {
 	*x = LotusCoinbaseData{}
-	mi := &file_lotus_index_proto_msgTypes[28]
+	mi := &file_lotus_index_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2354,7 +2654,7 @@ func (x *LotusCoinbaseData) String() string {
 func (*LotusCoinbaseData) ProtoMessage() {}
 
 func (x *LotusCoinbaseData) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[28]
+	mi := &file_lotus_index_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2367,7 +2667,7 @@ func (x *LotusCoinbaseData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusCoinbaseData.ProtoReflect.Descriptor instead.
 func (*LotusCoinbaseData) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{28}
+	return file_lotus_index_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LotusCoinbaseData) GetPresent() bool {
@@ -2397,7 +2697,7 @@ type LotusResolvedCoin struct {
 
 func (x *LotusResolvedCoin) Reset() {
 	*x = LotusResolvedCoin{}
-	mi := &file_lotus_index_proto_msgTypes[29]
+	mi := &file_lotus_index_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2409,7 +2709,7 @@ func (x *LotusResolvedCoin) String() string {
 func (*LotusResolvedCoin) ProtoMessage() {}
 
 func (x *LotusResolvedCoin) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[29]
+	mi := &file_lotus_index_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,7 +2722,7 @@ func (x *LotusResolvedCoin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusResolvedCoin.ProtoReflect.Descriptor instead.
 func (*LotusResolvedCoin) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{29}
+	return file_lotus_index_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LotusResolvedCoin) GetAvailability() string {
@@ -2443,8 +2743,15 @@ func (x *LotusResolvedCoin) GetOutput() *LotusOutputRecord {
 type LotusTxInputRecord struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	InputIndex uint32                 `protobuf:"varint,1,opt,name=input_index,json=inputIndex,proto3" json:"input_index,omitempty"`
-	Flags      uint32                 `protobuf:"varint,2,opt,name=flags,proto3" json:"flags,omitempty"`
-	// "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint".
+	// The index's number for `kind`: 1 spend, 2 coinbase, 3 mint, 4
+	// legacy_spend, 5 legacy_coinbase, 6 expired_spend. It is not the input
+	// kind byte of the transaction, where an expired spend is 4.
+	Flags uint32 `protobuf:"varint,2,opt,name=flags,proto3" json:"flags,omitempty"`
+	// "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint", and
+	// "expired_spend" for an input that took a coin under the expiry rule:
+	// anyone may spend a coin from its expiry height on, with an input that
+	// names the coin and carries no witness. Its resolved_coin is the coin
+	// taken; the transaction that holds the input is who took it.
 	Kind string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	// 32-byte previous txid.
 	PrevTxid      []byte             `protobuf:"bytes,4,opt,name=prev_txid,json=prevTxid,proto3" json:"prev_txid,omitempty"`
@@ -2460,7 +2767,7 @@ type LotusTxInputRecord struct {
 
 func (x *LotusTxInputRecord) Reset() {
 	*x = LotusTxInputRecord{}
-	mi := &file_lotus_index_proto_msgTypes[30]
+	mi := &file_lotus_index_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2472,7 +2779,7 @@ func (x *LotusTxInputRecord) String() string {
 func (*LotusTxInputRecord) ProtoMessage() {}
 
 func (x *LotusTxInputRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[30]
+	mi := &file_lotus_index_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2485,7 +2792,7 @@ func (x *LotusTxInputRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxInputRecord.ProtoReflect.Descriptor instead.
 func (*LotusTxInputRecord) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{30}
+	return file_lotus_index_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *LotusTxInputRecord) GetInputIndex() uint32 {
@@ -2573,7 +2880,7 @@ type LotusTxInputsResponse struct {
 
 func (x *LotusTxInputsResponse) Reset() {
 	*x = LotusTxInputsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[31]
+	mi := &file_lotus_index_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2585,7 +2892,7 @@ func (x *LotusTxInputsResponse) String() string {
 func (*LotusTxInputsResponse) ProtoMessage() {}
 
 func (x *LotusTxInputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[31]
+	mi := &file_lotus_index_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2598,7 +2905,7 @@ func (x *LotusTxInputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxInputsResponse.ProtoReflect.Descriptor instead.
 func (*LotusTxInputsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{31}
+	return file_lotus_index_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *LotusTxInputsResponse) GetSnapshotToken() string {
@@ -2658,7 +2965,7 @@ type LotusTxOutputsResponse struct {
 
 func (x *LotusTxOutputsResponse) Reset() {
 	*x = LotusTxOutputsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[32]
+	mi := &file_lotus_index_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2670,7 +2977,7 @@ func (x *LotusTxOutputsResponse) String() string {
 func (*LotusTxOutputsResponse) ProtoMessage() {}
 
 func (x *LotusTxOutputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[32]
+	mi := &file_lotus_index_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2683,7 +2990,7 @@ func (x *LotusTxOutputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxOutputsResponse.ProtoReflect.Descriptor instead.
 func (*LotusTxOutputsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{32}
+	return file_lotus_index_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *LotusTxOutputsResponse) GetSnapshotToken() string {
@@ -2739,7 +3046,7 @@ type LotusWitnessTableRef struct {
 
 func (x *LotusWitnessTableRef) Reset() {
 	*x = LotusWitnessTableRef{}
-	mi := &file_lotus_index_proto_msgTypes[33]
+	mi := &file_lotus_index_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2751,7 +3058,7 @@ func (x *LotusWitnessTableRef) String() string {
 func (*LotusWitnessTableRef) ProtoMessage() {}
 
 func (x *LotusWitnessTableRef) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[33]
+	mi := &file_lotus_index_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2764,7 +3071,7 @@ func (x *LotusWitnessTableRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusWitnessTableRef.ProtoReflect.Descriptor instead.
 func (*LotusWitnessTableRef) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{33}
+	return file_lotus_index_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *LotusWitnessTableRef) GetCount() uint32 {
@@ -2794,7 +3101,7 @@ type LotusWitnessRecord struct {
 
 func (x *LotusWitnessRecord) Reset() {
 	*x = LotusWitnessRecord{}
-	mi := &file_lotus_index_proto_msgTypes[34]
+	mi := &file_lotus_index_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2806,7 +3113,7 @@ func (x *LotusWitnessRecord) String() string {
 func (*LotusWitnessRecord) ProtoMessage() {}
 
 func (x *LotusWitnessRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[34]
+	mi := &file_lotus_index_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2819,7 +3126,7 @@ func (x *LotusWitnessRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusWitnessRecord.ProtoReflect.Descriptor instead.
 func (*LotusWitnessRecord) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{34}
+	return file_lotus_index_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LotusWitnessRecord) GetWitnessIndex() uint32 {
@@ -2865,7 +3172,7 @@ type LotusTxWitnessesResponse struct {
 
 func (x *LotusTxWitnessesResponse) Reset() {
 	*x = LotusTxWitnessesResponse{}
-	mi := &file_lotus_index_proto_msgTypes[35]
+	mi := &file_lotus_index_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2877,7 +3184,7 @@ func (x *LotusTxWitnessesResponse) String() string {
 func (*LotusTxWitnessesResponse) ProtoMessage() {}
 
 func (x *LotusTxWitnessesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[35]
+	mi := &file_lotus_index_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2890,7 +3197,7 @@ func (x *LotusTxWitnessesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxWitnessesResponse.ProtoReflect.Descriptor instead.
 func (*LotusTxWitnessesResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{35}
+	return file_lotus_index_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *LotusTxWitnessesResponse) GetSnapshotToken() string {
@@ -2955,7 +3262,7 @@ type LotusTxWireResponse struct {
 
 func (x *LotusTxWireResponse) Reset() {
 	*x = LotusTxWireResponse{}
-	mi := &file_lotus_index_proto_msgTypes[36]
+	mi := &file_lotus_index_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2967,7 +3274,7 @@ func (x *LotusTxWireResponse) String() string {
 func (*LotusTxWireResponse) ProtoMessage() {}
 
 func (x *LotusTxWireResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[36]
+	mi := &file_lotus_index_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2980,7 +3287,7 @@ func (x *LotusTxWireResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusTxWireResponse.ProtoReflect.Descriptor instead.
 func (*LotusTxWireResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{36}
+	return file_lotus_index_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *LotusTxWireResponse) GetSnapshotToken() string {
@@ -3061,7 +3368,7 @@ type LotusAssetMetadata struct {
 
 func (x *LotusAssetMetadata) Reset() {
 	*x = LotusAssetMetadata{}
-	mi := &file_lotus_index_proto_msgTypes[37]
+	mi := &file_lotus_index_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3073,7 +3380,7 @@ func (x *LotusAssetMetadata) String() string {
 func (*LotusAssetMetadata) ProtoMessage() {}
 
 func (x *LotusAssetMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[37]
+	mi := &file_lotus_index_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3086,7 +3393,7 @@ func (x *LotusAssetMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetMetadata.ProtoReflect.Descriptor instead.
 func (*LotusAssetMetadata) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{37}
+	return file_lotus_index_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *LotusAssetMetadata) GetAvailability() string {
@@ -3141,7 +3448,7 @@ type LotusAssetSupply struct {
 
 func (x *LotusAssetSupply) Reset() {
 	*x = LotusAssetSupply{}
-	mi := &file_lotus_index_proto_msgTypes[38]
+	mi := &file_lotus_index_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3153,7 +3460,7 @@ func (x *LotusAssetSupply) String() string {
 func (*LotusAssetSupply) ProtoMessage() {}
 
 func (x *LotusAssetSupply) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[38]
+	mi := &file_lotus_index_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3166,7 +3473,7 @@ func (x *LotusAssetSupply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetSupply.ProtoReflect.Descriptor instead.
 func (*LotusAssetSupply) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{38}
+	return file_lotus_index_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *LotusAssetSupply) GetAvailability() string {
@@ -3192,7 +3499,7 @@ type LotusAssetSummary struct {
 
 func (x *LotusAssetSummary) Reset() {
 	*x = LotusAssetSummary{}
-	mi := &file_lotus_index_proto_msgTypes[39]
+	mi := &file_lotus_index_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3204,7 +3511,7 @@ func (x *LotusAssetSummary) String() string {
 func (*LotusAssetSummary) ProtoMessage() {}
 
 func (x *LotusAssetSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[39]
+	mi := &file_lotus_index_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3217,7 +3524,7 @@ func (x *LotusAssetSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetSummary.ProtoReflect.Descriptor instead.
 func (*LotusAssetSummary) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{39}
+	return file_lotus_index_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *LotusAssetSummary) GetTokenId() []byte {
@@ -3280,7 +3587,7 @@ type LotusAssetEvent struct {
 
 func (x *LotusAssetEvent) Reset() {
 	*x = LotusAssetEvent{}
-	mi := &file_lotus_index_proto_msgTypes[40]
+	mi := &file_lotus_index_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3292,7 +3599,7 @@ func (x *LotusAssetEvent) String() string {
 func (*LotusAssetEvent) ProtoMessage() {}
 
 func (x *LotusAssetEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[40]
+	mi := &file_lotus_index_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3305,7 +3612,7 @@ func (x *LotusAssetEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetEvent.ProtoReflect.Descriptor instead.
 func (*LotusAssetEvent) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{40}
+	return file_lotus_index_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *LotusAssetEvent) GetTokenId() []byte {
@@ -3379,7 +3686,7 @@ type LotusAssetsResponse struct {
 
 func (x *LotusAssetsResponse) Reset() {
 	*x = LotusAssetsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[41]
+	mi := &file_lotus_index_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3391,7 +3698,7 @@ func (x *LotusAssetsResponse) String() string {
 func (*LotusAssetsResponse) ProtoMessage() {}
 
 func (x *LotusAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[41]
+	mi := &file_lotus_index_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3404,7 +3711,7 @@ func (x *LotusAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetsResponse.ProtoReflect.Descriptor instead.
 func (*LotusAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{41}
+	return file_lotus_index_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *LotusAssetsResponse) GetSnapshotToken() string {
@@ -3462,7 +3769,7 @@ type LotusAssetResponse struct {
 
 func (x *LotusAssetResponse) Reset() {
 	*x = LotusAssetResponse{}
-	mi := &file_lotus_index_proto_msgTypes[42]
+	mi := &file_lotus_index_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3474,7 +3781,7 @@ func (x *LotusAssetResponse) String() string {
 func (*LotusAssetResponse) ProtoMessage() {}
 
 func (x *LotusAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[42]
+	mi := &file_lotus_index_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3487,7 +3794,7 @@ func (x *LotusAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetResponse.ProtoReflect.Descriptor instead.
 func (*LotusAssetResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{42}
+	return file_lotus_index_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *LotusAssetResponse) GetSnapshotToken() string {
@@ -3533,7 +3840,7 @@ type LotusAssetEventsResponse struct {
 
 func (x *LotusAssetEventsResponse) Reset() {
 	*x = LotusAssetEventsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[43]
+	mi := &file_lotus_index_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3545,7 +3852,7 @@ func (x *LotusAssetEventsResponse) String() string {
 func (*LotusAssetEventsResponse) ProtoMessage() {}
 
 func (x *LotusAssetEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[43]
+	mi := &file_lotus_index_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3558,7 +3865,7 @@ func (x *LotusAssetEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetEventsResponse.ProtoReflect.Descriptor instead.
 func (*LotusAssetEventsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{43}
+	return file_lotus_index_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *LotusAssetEventsResponse) GetSnapshotToken() string {
@@ -3618,7 +3925,7 @@ type LotusAssetOutputsResponse struct {
 
 func (x *LotusAssetOutputsResponse) Reset() {
 	*x = LotusAssetOutputsResponse{}
-	mi := &file_lotus_index_proto_msgTypes[44]
+	mi := &file_lotus_index_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3630,7 +3937,7 @@ func (x *LotusAssetOutputsResponse) String() string {
 func (*LotusAssetOutputsResponse) ProtoMessage() {}
 
 func (x *LotusAssetOutputsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_lotus_index_proto_msgTypes[44]
+	mi := &file_lotus_index_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3643,7 +3950,7 @@ func (x *LotusAssetOutputsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LotusAssetOutputsResponse.ProtoReflect.Descriptor instead.
 func (*LotusAssetOutputsResponse) Descriptor() ([]byte, []int) {
-	return file_lotus_index_proto_rawDescGZIP(), []int{44}
+	return file_lotus_index_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *LotusAssetOutputsResponse) GetSnapshotToken() string {
@@ -3743,7 +4050,23 @@ const file_lotus_index_proto_rawDesc = "" +
 	"\fcursor_bytes\x18\x04 \x01(\x04R\vcursorBytes\x12(\n" +
 	"\x10wire_chunk_bytes\x18\x05 \x01(\x04R\x0ewireChunkBytes\x12)\n" +
 	"\x10examined_records\x18\x06 \x01(\x04R\x0fexaminedRecords\x12\x1b\n" +
-	"\tkey_reads\x18\a \x01(\x04R\bkeyReads\"\xf5\x03\n" +
+	"\tkey_reads\x18\a \x01(\x04R\bkeyReads\"y\n" +
+	"\fLotusFeeRate\x12\"\n" +
+	"\ratoms_per_kcu\x18\x01 \x01(\x04R\vatomsPerKcu\x12\x16\n" +
+	"\x06height\x18\x02 \x01(\x04R\x06height\x12-\n" +
+	"\x13floor_atoms_per_kcu\x18\x03 \x01(\x04R\x10floorAtomsPerKcu\"\xac\x01\n" +
+	"\x11LotusCoinLifespan\x12\x16\n" +
+	"\x06height\x18\x01 \x01(\x04R\x06height\x12A\n" +
+	"\x1dtarget_block_interval_seconds\x18\x02 \x01(\rR\x1atargetBlockIntervalSeconds\x12\x1d\n" +
+	"\n" +
+	"min_blocks\x18\x03 \x01(\x04R\tminBlocks\x12\x1d\n" +
+	"\n" +
+	"max_blocks\x18\x04 \x01(\x04R\tmaxBlocks\"s\n" +
+	"\x13LotusBlockSizeLimit\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x04R\x05limit\x12\x16\n" +
+	"\x06median\x18\x02 \x01(\x04R\x06median\x12\x16\n" +
+	"\x06window\x18\x03 \x01(\rR\x06window\x12\x16\n" +
+	"\x06height\x18\x04 \x01(\x04R\x06height\"\x91\a\n" +
 	"\x13LotusStatusResponse\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12;\n" +
@@ -3757,20 +4080,31 @@ const file_lotus_index_proto_rawDesc = "" +
 	"\bcoverage\x18\b \x01(\v2\x16.chronik.LotusCoverageR\bcoverage\x12>\n" +
 	"\fcapabilities\x18\t \x01(\v2\x1a.chronik.LotusCapabilitiesR\fcapabilities\x12,\n" +
 	"\x06limits\x18\n" +
-	" \x01(\v2\x14.chronik.LotusLimitsR\x06limitsB\r\n" +
-	"\v_generation\"\x8b\x01\n" +
+	" \x01(\v2\x14.chronik.LotusLimitsR\x06limits\x125\n" +
+	"\bfee_rate\x18\v \x01(\v2\x15.chronik.LotusFeeRateH\x01R\afeeRate\x88\x01\x01\x12D\n" +
+	"\rcoin_lifespan\x18\f \x01(\v2\x1a.chronik.LotusCoinLifespanH\x02R\fcoinLifespan\x88\x01\x01\x12K\n" +
+	"\x10block_size_limit\x18\r \x01(\v2\x1c.chronik.LotusBlockSizeLimitH\x03R\x0eblockSizeLimit\x88\x01\x01\x12-\n" +
+	"\x10dust_limit_atoms\x18\x0e \x01(\x04H\x04R\x0edustLimitAtoms\x88\x01\x01\x12;\n" +
+	"\x18rent_atoms_per_block_q32\x18\x0f \x01(\tH\x05R\x14rentAtomsPerBlockQ32\x88\x01\x01B\r\n" +
+	"\v_generationB\v\n" +
+	"\t_fee_rateB\x10\n" +
+	"\x0e_coin_lifespanB\x13\n" +
+	"\x11_block_size_limitB\x13\n" +
+	"\x11_dust_limit_atomsB\x1b\n" +
+	"\x19_rent_atoms_per_block_q32\"\x8b\x01\n" +
 	"\x0fLotusTxLocation\x12\x19\n" +
 	"\bblock_id\x18\x01 \x01(\fR\ablockId\x12\x16\n" +
 	"\x06height\x18\x02 \x01(\x04R\x06height\x12\x19\n" +
 	"\btx_index\x18\x03 \x01(\rR\atxIndex\x12\x12\n" +
 	"\x04txid\x18\x04 \x01(\fR\x04txid\x12\x16\n" +
-	"\x06txhash\x18\x05 \x01(\fR\x06txhash\"m\n" +
+	"\x06txhash\x18\x05 \x01(\fR\x06txhash\"\x87\x01\n" +
 	"\x0eLotusSpendInfo\x12:\n" +
 	"\vtransaction\x18\x01 \x01(\v2\x18.chronik.LotusTxLocationR\vtransaction\x12\x1f\n" +
 	"\vinput_index\x18\x02 \x01(\rR\n" +
-	"inputIndex\"+\n" +
+	"inputIndex\x12\x18\n" +
+	"\aexpired\x18\x03 \x01(\bR\aexpired\"+\n" +
 	"\x0fLotusBranchPath\x12\x18\n" +
-	"\aindices\x18\x01 \x03(\rR\aindices\"\xec\x03\n" +
+	"\aindices\x18\x01 \x03(\rR\aindices\"\xa8\x04\n" +
 	"\x11LotusOutputRecord\x12\x12\n" +
 	"\x04txid\x18\x01 \x01(\fR\x04txid\x12\x17\n" +
 	"\aout_idx\x18\x02 \x01(\rR\x06outIdx\x12\x14\n" +
@@ -3788,7 +4122,9 @@ const file_lotus_index_proto_rawDesc = "" +
 	"\tis_legacy\x18\f \x01(\bR\bisLegacy\x12#\n" +
 	"\rlegacy_script\x18\r \x01(\fR\flegacyScript\x124\n" +
 	"\bcreation\x18\x0e \x01(\v2\x18.chronik.LotusTxLocationR\bcreation\x12-\n" +
-	"\x05spend\x18\x0f \x01(\v2\x17.chronik.LotusSpendInfoR\x05spend\"@\n" +
+	"\x05spend\x18\x0f \x01(\v2\x17.chronik.LotusSpendInfoR\x05spend\x12(\n" +
+	"\rexpiry_height\x18\x10 \x01(\x04H\x00R\fexpiryHeight\x88\x01\x01B\x10\n" +
+	"\x0e_expiry_height\"@\n" +
 	"\x0eLotusWireRange\x12\x16\n" +
 	"\x06offset\x18\x01 \x01(\x04R\x06offset\x12\x16\n" +
 	"\x06length\x18\x02 \x01(\x04R\x06length\"H\n" +
@@ -4041,7 +4377,7 @@ func file_lotus_index_proto_rawDescGZIP() []byte {
 	return file_lotus_index_proto_rawDescData
 }
 
-var file_lotus_index_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_lotus_index_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_lotus_index_proto_goTypes = []any{
 	(*LotusAnchor)(nil),               // 0: chronik.LotusAnchor
 	(*LotusBinding)(nil),              // 1: chronik.LotusBinding
@@ -4050,44 +4386,47 @@ var file_lotus_index_proto_goTypes = []any{
 	(*LotusError)(nil),                // 4: chronik.LotusError
 	(*LotusCapabilities)(nil),         // 5: chronik.LotusCapabilities
 	(*LotusLimits)(nil),               // 6: chronik.LotusLimits
-	(*LotusStatusResponse)(nil),       // 7: chronik.LotusStatusResponse
-	(*LotusTxLocation)(nil),           // 8: chronik.LotusTxLocation
-	(*LotusSpendInfo)(nil),            // 9: chronik.LotusSpendInfo
-	(*LotusBranchPath)(nil),           // 10: chronik.LotusBranchPath
-	(*LotusOutputRecord)(nil),         // 11: chronik.LotusOutputRecord
-	(*LotusWireRange)(nil),            // 12: chronik.LotusWireRange
-	(*BranchPositionClause)(nil),      // 13: chronik.BranchPositionClause
-	(*BranchQueryRequest)(nil),        // 14: chronik.BranchQueryRequest
-	(*BranchMatch)(nil),               // 15: chronik.BranchMatch
-	(*BranchQueryResponse)(nil),       // 16: chronik.BranchQueryResponse
-	(*LotusOutputResponse)(nil),       // 17: chronik.LotusOutputResponse
-	(*LotusBlockHeader)(nil),          // 18: chronik.LotusBlockHeader
-	(*LotusBlockSummary)(nil),         // 19: chronik.LotusBlockSummary
-	(*LotusBlockDetail)(nil),          // 20: chronik.LotusBlockDetail
-	(*LotusBlocksResponse)(nil),       // 21: chronik.LotusBlocksResponse
-	(*LotusBlockResponse)(nil),        // 22: chronik.LotusBlockResponse
-	(*LotusBlockTxLocation)(nil),      // 23: chronik.LotusBlockTxLocation
-	(*LotusTxSummary)(nil),            // 24: chronik.LotusTxSummary
-	(*LotusTxDetail)(nil),             // 25: chronik.LotusTxDetail
-	(*LotusBlockTxsResponse)(nil),     // 26: chronik.LotusBlockTxsResponse
-	(*LotusTxResponse)(nil),           // 27: chronik.LotusTxResponse
-	(*LotusCoinbaseData)(nil),         // 28: chronik.LotusCoinbaseData
-	(*LotusResolvedCoin)(nil),         // 29: chronik.LotusResolvedCoin
-	(*LotusTxInputRecord)(nil),        // 30: chronik.LotusTxInputRecord
-	(*LotusTxInputsResponse)(nil),     // 31: chronik.LotusTxInputsResponse
-	(*LotusTxOutputsResponse)(nil),    // 32: chronik.LotusTxOutputsResponse
-	(*LotusWitnessTableRef)(nil),      // 33: chronik.LotusWitnessTableRef
-	(*LotusWitnessRecord)(nil),        // 34: chronik.LotusWitnessRecord
-	(*LotusTxWitnessesResponse)(nil),  // 35: chronik.LotusTxWitnessesResponse
-	(*LotusTxWireResponse)(nil),       // 36: chronik.LotusTxWireResponse
-	(*LotusAssetMetadata)(nil),        // 37: chronik.LotusAssetMetadata
-	(*LotusAssetSupply)(nil),          // 38: chronik.LotusAssetSupply
-	(*LotusAssetSummary)(nil),         // 39: chronik.LotusAssetSummary
-	(*LotusAssetEvent)(nil),           // 40: chronik.LotusAssetEvent
-	(*LotusAssetsResponse)(nil),       // 41: chronik.LotusAssetsResponse
-	(*LotusAssetResponse)(nil),        // 42: chronik.LotusAssetResponse
-	(*LotusAssetEventsResponse)(nil),  // 43: chronik.LotusAssetEventsResponse
-	(*LotusAssetOutputsResponse)(nil), // 44: chronik.LotusAssetOutputsResponse
+	(*LotusFeeRate)(nil),              // 7: chronik.LotusFeeRate
+	(*LotusCoinLifespan)(nil),         // 8: chronik.LotusCoinLifespan
+	(*LotusBlockSizeLimit)(nil),       // 9: chronik.LotusBlockSizeLimit
+	(*LotusStatusResponse)(nil),       // 10: chronik.LotusStatusResponse
+	(*LotusTxLocation)(nil),           // 11: chronik.LotusTxLocation
+	(*LotusSpendInfo)(nil),            // 12: chronik.LotusSpendInfo
+	(*LotusBranchPath)(nil),           // 13: chronik.LotusBranchPath
+	(*LotusOutputRecord)(nil),         // 14: chronik.LotusOutputRecord
+	(*LotusWireRange)(nil),            // 15: chronik.LotusWireRange
+	(*BranchPositionClause)(nil),      // 16: chronik.BranchPositionClause
+	(*BranchQueryRequest)(nil),        // 17: chronik.BranchQueryRequest
+	(*BranchMatch)(nil),               // 18: chronik.BranchMatch
+	(*BranchQueryResponse)(nil),       // 19: chronik.BranchQueryResponse
+	(*LotusOutputResponse)(nil),       // 20: chronik.LotusOutputResponse
+	(*LotusBlockHeader)(nil),          // 21: chronik.LotusBlockHeader
+	(*LotusBlockSummary)(nil),         // 22: chronik.LotusBlockSummary
+	(*LotusBlockDetail)(nil),          // 23: chronik.LotusBlockDetail
+	(*LotusBlocksResponse)(nil),       // 24: chronik.LotusBlocksResponse
+	(*LotusBlockResponse)(nil),        // 25: chronik.LotusBlockResponse
+	(*LotusBlockTxLocation)(nil),      // 26: chronik.LotusBlockTxLocation
+	(*LotusTxSummary)(nil),            // 27: chronik.LotusTxSummary
+	(*LotusTxDetail)(nil),             // 28: chronik.LotusTxDetail
+	(*LotusBlockTxsResponse)(nil),     // 29: chronik.LotusBlockTxsResponse
+	(*LotusTxResponse)(nil),           // 30: chronik.LotusTxResponse
+	(*LotusCoinbaseData)(nil),         // 31: chronik.LotusCoinbaseData
+	(*LotusResolvedCoin)(nil),         // 32: chronik.LotusResolvedCoin
+	(*LotusTxInputRecord)(nil),        // 33: chronik.LotusTxInputRecord
+	(*LotusTxInputsResponse)(nil),     // 34: chronik.LotusTxInputsResponse
+	(*LotusTxOutputsResponse)(nil),    // 35: chronik.LotusTxOutputsResponse
+	(*LotusWitnessTableRef)(nil),      // 36: chronik.LotusWitnessTableRef
+	(*LotusWitnessRecord)(nil),        // 37: chronik.LotusWitnessRecord
+	(*LotusTxWitnessesResponse)(nil),  // 38: chronik.LotusTxWitnessesResponse
+	(*LotusTxWireResponse)(nil),       // 39: chronik.LotusTxWireResponse
+	(*LotusAssetMetadata)(nil),        // 40: chronik.LotusAssetMetadata
+	(*LotusAssetSupply)(nil),          // 41: chronik.LotusAssetSupply
+	(*LotusAssetSummary)(nil),         // 42: chronik.LotusAssetSummary
+	(*LotusAssetEvent)(nil),           // 43: chronik.LotusAssetEvent
+	(*LotusAssetsResponse)(nil),       // 44: chronik.LotusAssetsResponse
+	(*LotusAssetResponse)(nil),        // 45: chronik.LotusAssetResponse
+	(*LotusAssetEventsResponse)(nil),  // 46: chronik.LotusAssetEventsResponse
+	(*LotusAssetOutputsResponse)(nil), // 47: chronik.LotusAssetOutputsResponse
 }
 var file_lotus_index_proto_depIdxs = []int32{
 	2,  // 0: chronik.LotusError.snapshot:type_name -> chronik.LotusSnapshot
@@ -4098,74 +4437,77 @@ var file_lotus_index_proto_depIdxs = []int32{
 	3,  // 5: chronik.LotusStatusResponse.coverage:type_name -> chronik.LotusCoverage
 	5,  // 6: chronik.LotusStatusResponse.capabilities:type_name -> chronik.LotusCapabilities
 	6,  // 7: chronik.LotusStatusResponse.limits:type_name -> chronik.LotusLimits
-	8,  // 8: chronik.LotusSpendInfo.transaction:type_name -> chronik.LotusTxLocation
-	10, // 9: chronik.LotusOutputRecord.paths:type_name -> chronik.LotusBranchPath
-	8,  // 10: chronik.LotusOutputRecord.creation:type_name -> chronik.LotusTxLocation
-	9,  // 11: chronik.LotusOutputRecord.spend:type_name -> chronik.LotusSpendInfo
-	13, // 12: chronik.BranchQueryRequest.positions:type_name -> chronik.BranchPositionClause
-	11, // 13: chronik.BranchMatch.record:type_name -> chronik.LotusOutputRecord
-	2,  // 14: chronik.BranchQueryResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 15: chronik.BranchQueryResponse.coverage:type_name -> chronik.LotusCoverage
-	15, // 16: chronik.BranchQueryResponse.items:type_name -> chronik.BranchMatch
-	2,  // 17: chronik.LotusOutputResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 18: chronik.LotusOutputResponse.coverage:type_name -> chronik.LotusCoverage
-	11, // 19: chronik.LotusOutputResponse.output:type_name -> chronik.LotusOutputRecord
-	19, // 20: chronik.LotusBlockDetail.summary:type_name -> chronik.LotusBlockSummary
-	18, // 21: chronik.LotusBlockDetail.header:type_name -> chronik.LotusBlockHeader
-	2,  // 22: chronik.LotusBlocksResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 23: chronik.LotusBlocksResponse.coverage:type_name -> chronik.LotusCoverage
-	19, // 24: chronik.LotusBlocksResponse.items:type_name -> chronik.LotusBlockSummary
-	2,  // 25: chronik.LotusBlockResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 26: chronik.LotusBlockResponse.coverage:type_name -> chronik.LotusCoverage
-	20, // 27: chronik.LotusBlockResponse.block:type_name -> chronik.LotusBlockDetail
-	23, // 28: chronik.LotusTxSummary.location:type_name -> chronik.LotusBlockTxLocation
-	24, // 29: chronik.LotusTxDetail.summary:type_name -> chronik.LotusTxSummary
-	2,  // 30: chronik.LotusBlockTxsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 31: chronik.LotusBlockTxsResponse.coverage:type_name -> chronik.LotusCoverage
-	24, // 32: chronik.LotusBlockTxsResponse.items:type_name -> chronik.LotusTxSummary
-	2,  // 33: chronik.LotusTxResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 34: chronik.LotusTxResponse.coverage:type_name -> chronik.LotusCoverage
-	25, // 35: chronik.LotusTxResponse.tx:type_name -> chronik.LotusTxDetail
-	12, // 36: chronik.LotusCoinbaseData.wire_ref:type_name -> chronik.LotusWireRange
-	11, // 37: chronik.LotusResolvedCoin.output:type_name -> chronik.LotusOutputRecord
-	28, // 38: chronik.LotusTxInputRecord.coinbase_data:type_name -> chronik.LotusCoinbaseData
-	29, // 39: chronik.LotusTxInputRecord.resolved_coin:type_name -> chronik.LotusResolvedCoin
-	2,  // 40: chronik.LotusTxInputsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 41: chronik.LotusTxInputsResponse.coverage:type_name -> chronik.LotusCoverage
-	30, // 42: chronik.LotusTxInputsResponse.items:type_name -> chronik.LotusTxInputRecord
-	2,  // 43: chronik.LotusTxOutputsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 44: chronik.LotusTxOutputsResponse.coverage:type_name -> chronik.LotusCoverage
-	11, // 45: chronik.LotusTxOutputsResponse.items:type_name -> chronik.LotusOutputRecord
-	12, // 46: chronik.LotusWitnessTableRef.table_ref:type_name -> chronik.LotusWireRange
-	12, // 47: chronik.LotusWitnessRecord.script:type_name -> chronik.LotusWireRange
-	33, // 48: chronik.LotusWitnessRecord.siblings:type_name -> chronik.LotusWitnessTableRef
-	33, // 49: chronik.LotusWitnessRecord.arguments:type_name -> chronik.LotusWitnessTableRef
-	2,  // 50: chronik.LotusTxWitnessesResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 51: chronik.LotusTxWitnessesResponse.coverage:type_name -> chronik.LotusCoverage
-	34, // 52: chronik.LotusTxWitnessesResponse.items:type_name -> chronik.LotusWitnessRecord
-	2,  // 53: chronik.LotusTxWireResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 54: chronik.LotusTxWireResponse.coverage:type_name -> chronik.LotusCoverage
-	8,  // 55: chronik.LotusAssetSummary.first_seen:type_name -> chronik.LotusTxLocation
-	37, // 56: chronik.LotusAssetSummary.metadata:type_name -> chronik.LotusAssetMetadata
-	38, // 57: chronik.LotusAssetSummary.supply:type_name -> chronik.LotusAssetSupply
-	8,  // 58: chronik.LotusAssetEvent.location:type_name -> chronik.LotusTxLocation
-	2,  // 59: chronik.LotusAssetsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 60: chronik.LotusAssetsResponse.coverage:type_name -> chronik.LotusCoverage
-	39, // 61: chronik.LotusAssetsResponse.items:type_name -> chronik.LotusAssetSummary
-	2,  // 62: chronik.LotusAssetResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 63: chronik.LotusAssetResponse.coverage:type_name -> chronik.LotusCoverage
-	39, // 64: chronik.LotusAssetResponse.asset:type_name -> chronik.LotusAssetSummary
-	2,  // 65: chronik.LotusAssetEventsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 66: chronik.LotusAssetEventsResponse.coverage:type_name -> chronik.LotusCoverage
-	40, // 67: chronik.LotusAssetEventsResponse.items:type_name -> chronik.LotusAssetEvent
-	2,  // 68: chronik.LotusAssetOutputsResponse.snapshot:type_name -> chronik.LotusSnapshot
-	3,  // 69: chronik.LotusAssetOutputsResponse.coverage:type_name -> chronik.LotusCoverage
-	11, // 70: chronik.LotusAssetOutputsResponse.items:type_name -> chronik.LotusOutputRecord
-	71, // [71:71] is the sub-list for method output_type
-	71, // [71:71] is the sub-list for method input_type
-	71, // [71:71] is the sub-list for extension type_name
-	71, // [71:71] is the sub-list for extension extendee
-	0,  // [0:71] is the sub-list for field type_name
+	7,  // 8: chronik.LotusStatusResponse.fee_rate:type_name -> chronik.LotusFeeRate
+	8,  // 9: chronik.LotusStatusResponse.coin_lifespan:type_name -> chronik.LotusCoinLifespan
+	9,  // 10: chronik.LotusStatusResponse.block_size_limit:type_name -> chronik.LotusBlockSizeLimit
+	11, // 11: chronik.LotusSpendInfo.transaction:type_name -> chronik.LotusTxLocation
+	13, // 12: chronik.LotusOutputRecord.paths:type_name -> chronik.LotusBranchPath
+	11, // 13: chronik.LotusOutputRecord.creation:type_name -> chronik.LotusTxLocation
+	12, // 14: chronik.LotusOutputRecord.spend:type_name -> chronik.LotusSpendInfo
+	16, // 15: chronik.BranchQueryRequest.positions:type_name -> chronik.BranchPositionClause
+	14, // 16: chronik.BranchMatch.record:type_name -> chronik.LotusOutputRecord
+	2,  // 17: chronik.BranchQueryResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 18: chronik.BranchQueryResponse.coverage:type_name -> chronik.LotusCoverage
+	18, // 19: chronik.BranchQueryResponse.items:type_name -> chronik.BranchMatch
+	2,  // 20: chronik.LotusOutputResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 21: chronik.LotusOutputResponse.coverage:type_name -> chronik.LotusCoverage
+	14, // 22: chronik.LotusOutputResponse.output:type_name -> chronik.LotusOutputRecord
+	22, // 23: chronik.LotusBlockDetail.summary:type_name -> chronik.LotusBlockSummary
+	21, // 24: chronik.LotusBlockDetail.header:type_name -> chronik.LotusBlockHeader
+	2,  // 25: chronik.LotusBlocksResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 26: chronik.LotusBlocksResponse.coverage:type_name -> chronik.LotusCoverage
+	22, // 27: chronik.LotusBlocksResponse.items:type_name -> chronik.LotusBlockSummary
+	2,  // 28: chronik.LotusBlockResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 29: chronik.LotusBlockResponse.coverage:type_name -> chronik.LotusCoverage
+	23, // 30: chronik.LotusBlockResponse.block:type_name -> chronik.LotusBlockDetail
+	26, // 31: chronik.LotusTxSummary.location:type_name -> chronik.LotusBlockTxLocation
+	27, // 32: chronik.LotusTxDetail.summary:type_name -> chronik.LotusTxSummary
+	2,  // 33: chronik.LotusBlockTxsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 34: chronik.LotusBlockTxsResponse.coverage:type_name -> chronik.LotusCoverage
+	27, // 35: chronik.LotusBlockTxsResponse.items:type_name -> chronik.LotusTxSummary
+	2,  // 36: chronik.LotusTxResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 37: chronik.LotusTxResponse.coverage:type_name -> chronik.LotusCoverage
+	28, // 38: chronik.LotusTxResponse.tx:type_name -> chronik.LotusTxDetail
+	15, // 39: chronik.LotusCoinbaseData.wire_ref:type_name -> chronik.LotusWireRange
+	14, // 40: chronik.LotusResolvedCoin.output:type_name -> chronik.LotusOutputRecord
+	31, // 41: chronik.LotusTxInputRecord.coinbase_data:type_name -> chronik.LotusCoinbaseData
+	32, // 42: chronik.LotusTxInputRecord.resolved_coin:type_name -> chronik.LotusResolvedCoin
+	2,  // 43: chronik.LotusTxInputsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 44: chronik.LotusTxInputsResponse.coverage:type_name -> chronik.LotusCoverage
+	33, // 45: chronik.LotusTxInputsResponse.items:type_name -> chronik.LotusTxInputRecord
+	2,  // 46: chronik.LotusTxOutputsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 47: chronik.LotusTxOutputsResponse.coverage:type_name -> chronik.LotusCoverage
+	14, // 48: chronik.LotusTxOutputsResponse.items:type_name -> chronik.LotusOutputRecord
+	15, // 49: chronik.LotusWitnessTableRef.table_ref:type_name -> chronik.LotusWireRange
+	15, // 50: chronik.LotusWitnessRecord.script:type_name -> chronik.LotusWireRange
+	36, // 51: chronik.LotusWitnessRecord.siblings:type_name -> chronik.LotusWitnessTableRef
+	36, // 52: chronik.LotusWitnessRecord.arguments:type_name -> chronik.LotusWitnessTableRef
+	2,  // 53: chronik.LotusTxWitnessesResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 54: chronik.LotusTxWitnessesResponse.coverage:type_name -> chronik.LotusCoverage
+	37, // 55: chronik.LotusTxWitnessesResponse.items:type_name -> chronik.LotusWitnessRecord
+	2,  // 56: chronik.LotusTxWireResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 57: chronik.LotusTxWireResponse.coverage:type_name -> chronik.LotusCoverage
+	11, // 58: chronik.LotusAssetSummary.first_seen:type_name -> chronik.LotusTxLocation
+	40, // 59: chronik.LotusAssetSummary.metadata:type_name -> chronik.LotusAssetMetadata
+	41, // 60: chronik.LotusAssetSummary.supply:type_name -> chronik.LotusAssetSupply
+	11, // 61: chronik.LotusAssetEvent.location:type_name -> chronik.LotusTxLocation
+	2,  // 62: chronik.LotusAssetsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 63: chronik.LotusAssetsResponse.coverage:type_name -> chronik.LotusCoverage
+	42, // 64: chronik.LotusAssetsResponse.items:type_name -> chronik.LotusAssetSummary
+	2,  // 65: chronik.LotusAssetResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 66: chronik.LotusAssetResponse.coverage:type_name -> chronik.LotusCoverage
+	42, // 67: chronik.LotusAssetResponse.asset:type_name -> chronik.LotusAssetSummary
+	2,  // 68: chronik.LotusAssetEventsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 69: chronik.LotusAssetEventsResponse.coverage:type_name -> chronik.LotusCoverage
+	43, // 70: chronik.LotusAssetEventsResponse.items:type_name -> chronik.LotusAssetEvent
+	2,  // 71: chronik.LotusAssetOutputsResponse.snapshot:type_name -> chronik.LotusSnapshot
+	3,  // 72: chronik.LotusAssetOutputsResponse.coverage:type_name -> chronik.LotusCoverage
+	14, // 73: chronik.LotusAssetOutputsResponse.items:type_name -> chronik.LotusOutputRecord
+	74, // [74:74] is the sub-list for method output_type
+	74, // [74:74] is the sub-list for method input_type
+	74, // [74:74] is the sub-list for extension type_name
+	74, // [74:74] is the sub-list for extension extendee
+	0,  // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_lotus_index_proto_init() }
@@ -4173,18 +4515,19 @@ func file_lotus_index_proto_init() {
 	if File_lotus_index_proto != nil {
 		return
 	}
-	file_lotus_index_proto_msgTypes[7].OneofWrappers = []any{}
+	file_lotus_index_proto_msgTypes[10].OneofWrappers = []any{}
 	file_lotus_index_proto_msgTypes[14].OneofWrappers = []any{}
-	file_lotus_index_proto_msgTypes[30].OneofWrappers = []any{}
-	file_lotus_index_proto_msgTypes[36].OneofWrappers = []any{}
-	file_lotus_index_proto_msgTypes[37].OneofWrappers = []any{}
+	file_lotus_index_proto_msgTypes[17].OneofWrappers = []any{}
+	file_lotus_index_proto_msgTypes[33].OneofWrappers = []any{}
+	file_lotus_index_proto_msgTypes[39].OneofWrappers = []any{}
+	file_lotus_index_proto_msgTypes[40].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lotus_index_proto_rawDesc), len(file_lotus_index_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   45,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

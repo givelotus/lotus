@@ -237,11 +237,24 @@ export function decodeLotusError(buf) {
   return {api_version: '1', error: {code, meaning: message}, snapshot, coverage};
 }
 
+function decodeStatusNumbers(buf, names) {
+  const reader = new Reader(buf);
+  const fields = Object.fromEntries(names.map(name => [name, '0']));
+  while (!reader.eof) {
+    const {field, wire} = reader.tag();
+    const name = names[field - 1];
+    if (name && wire === 0) fields[name] = reader.u64().toString();
+    else reader.skip(wire);
+  }
+  return fields;
+}
+
 export function decodeLotusStatusResponse(buf) {
   const r = new Reader(buf);
   let ready = false, reason = '', indexedAnchor = null, authoritativeAnchor = null;
   let serviceEpoch = new Uint8Array(0), generation = null;
   let binding = null, coverage = null, capabilities = null, limits = null;
+  const params = {};
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 0) ready = r.bool();
@@ -254,12 +267,17 @@ export function decodeLotusStatusResponse(buf) {
     else if (field === 8 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 9 && wire === 2) capabilities = decodeCapabilities(r.bytes());
     else if (field === 10 && wire === 2) limits = decodeLimits(r.bytes());
+    else if (field === 11 && wire === 2) params.fee_rate = decodeStatusNumbers(r.bytes(), ['atoms_per_kcu', 'height', 'floor_atoms_per_kcu']);
+    else if (field === 12 && wire === 2) params.coin_lifespan = decodeStatusNumbers(r.bytes(), ['height', 'target_block_interval_seconds', 'min_blocks', 'max_blocks']);
+    else if (field === 13 && wire === 2) params.block_size_limit = decodeStatusNumbers(r.bytes(), ['limit', 'median', 'window', 'height']);
+    else if (field === 14 && wire === 0) params.dust_limit_atoms = r.u64().toString();
+    else if (field === 15 && wire === 2) params.rent_atoms_per_block_q32 = r.string();
     else r.skip(wire);
   }
   return {
     api_version: '1', ready, reason, indexed_anchor: indexedAnchor,
     authoritative_anchor: authoritativeAnchor, service_epoch: toHex(serviceEpoch),
-    generation, binding, coverage, capabilities, limits,
+    generation, binding, coverage, capabilities, limits, ...params,
   };
 }
 
@@ -284,14 +302,15 @@ function decodeTxLocation(buf) {
 
 function decodeSpendInfo(buf) {
   const r = new Reader(buf);
-  let transaction = null, inputIndex = 0;
+  let transaction = null, inputIndex = 0, expired = false;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) transaction = decodeTxLocation(r.bytes());
     else if (field === 2 && wire === 0) inputIndex = r.u32();
+    else if (field === 3 && wire === 0) expired = r.bool();
     else r.skip(wire);
   }
-  return {transaction, input_index: String(inputIndex)};
+  return {transaction, input_index: String(inputIndex), ...(expired ? {expired} : {})};
 }
 
 function decodeBranchPath(buf) {
@@ -313,7 +332,7 @@ function decodeOutputRecord(buf, frozen = false) {
   let hasState = false, stateRoot = new Uint8Array(0);
   const branches = [], paths = [];
   let isLegacy = false, legacyScript = new Uint8Array(0);
-  let creation = null, spend = null;
+  let creation = null, spend = null, expiryHeight;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) txid = r.bytes();
@@ -331,6 +350,7 @@ function decodeOutputRecord(buf, frozen = false) {
     else if (field === 13 && wire === 2) legacyScript = r.bytes();
     else if (field === 14 && wire === 2) creation = decodeTxLocation(r.bytes());
     else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes());
+    else if (field === 16 && wire === 0) expiryHeight = r.u64().toString();
     else r.skip(wire);
   }
   const out = {
@@ -342,6 +362,7 @@ function decodeOutputRecord(buf, frozen = false) {
     out.is_legacy = true;
     out.legacy_script = toHex(legacyScript);
   }
+  if (expiryHeight !== undefined) out.expiry_height = expiryHeight;
   if (!frozen) out.spend = spend;
   return out;
 }

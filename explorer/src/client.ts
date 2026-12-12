@@ -160,13 +160,27 @@ function anchorValue(v:unknown){if(v===null)return null;const o=object(v);hash(o
 function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:U32,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');literal(o.finality,'unknown');const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');}}
 function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);literal(o.finality,'unknown');literal(object(o.accounting).availability,'unknown');}}
 function output(v:unknown,frozen=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}location(o.creation,true);
+ if('expiry_height' in o){u64(o.expiry_height);if(frozen||o.spend!==null||o.is_burn===true)throw new Error('Unexpected expiry on a spent or burned output');}
  if(frozen){if('spend' in o)throw new Error('Frozen creation cannot contain spend state');}
- else {requireFields(o,['spend']);if(o.spend!==null){const s=object(o.spend);location(s.transaction,true);decimal(s.input_index,U32);}}
+ else {requireFields(o,['spend']);if(o.spend!==null){const s=object(o.spend);location(s.transaction,true);decimal(s.input_index,U32);if('expired' in s)bool(s.expired);}}
  return o;
 }
 function byteRef(v:unknown){const o=object(v);u64(o.offset);u64(o.length);if(BigInt(String(o.offset))+BigInt(String(o.length))>U64)throw new Error('Byte range overflow');}
-function input(o:ObjectValue){fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});const expected={spend:'1',coinbase:'2',mint:'3'};if(typeof o.kind!=='string'||!(o.kind in expected)||o.flags!==expected[o.kind as keyof typeof expected])throw new Error('Contradictory input kind/flags');
- const resolved=object(o.resolved_coin);if(o.kind==='spend'){decimal(o.path_index,U8);literal(resolved.availability,'complete');const prior=output(resolved.output,true);if(prior.txid!==o.prev_txid||prior.out_idx!==o.prev_index)throw new Error('Resolved creation does not match spend');}else{literal(o.path_index,null);literal(resolved.availability,'not_applicable');if('output' in resolved)throw new Error('Non-spend has resolved coin');}
+function input(o:ObjectValue){
+ fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});
+ const kind=o.kind;
+ if(typeof kind!=='string'||!['spend','expired_spend','legacy_spend','coinbase','legacy_coinbase','mint'].includes(kind))throw new Error('Unknown input kind');
+ if(kind==='spend')decimal(o.path_index,U8);else literal(o.path_index,null);
+ if(kind==='expired_spend'){literal(o.sequence,'4294967295');literal(o.witness_count,'0');}
+ const resolved=object(o.resolved_coin);
+ if(kind==='spend'||kind==='legacy_spend'||kind==='expired_spend'){
+  literal(resolved.availability,'complete');
+  const prior=output(resolved.output,true);
+  if(prior.txid!==o.prev_txid||prior.out_idx!==o.prev_index)throw new Error('Resolved creation does not match spend');
+ }else{
+  literal(resolved.availability,'not_applicable');
+  if('output' in resolved)throw new Error('Non-spend has resolved coin');
+ }
  const data=object(o.coinbase_data);bool(data.present);if(data.present===true)byteRef(data.wire_ref);else literal(data.wire_ref,null);
 }
 function witness(o:ObjectValue){decimal(o.witness_index,U32);byteRef(o.script);for(const k of ['siblings','arguments']){const table=object(o[k]);decimal(table.count,U32);byteRef(table.table_ref);requireFields(table,['inline']);if(table.inline!==null){const entries=array(table.inline);if(BigInt(entries.length)!==BigInt(String(table.count)))throw new Error('Incomplete inline witness table');for(const entry of entries){if(k==='siblings')hash(entry);else byteRef(entry);}}}}
@@ -246,6 +260,11 @@ export function validateStatus(value:unknown):ObjectValue{
  for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history','finality'])literal(caps[k],false);
  for(const k of ['stats','pool_telemetry','price_oracle'])if(k in caps)bool(caps[k]);
  const limits=object(o.limits);for(const [k,max] of Object.entries({request_bytes:32768n,response_bytes:262144n,page_size:100n,cursor_bytes:2048n,wire_chunk_bytes:32768n,examined_records:1024n,key_reads:4096n})){decimal(limits[k],max);if(limits[k]==='0')throw new Error('Invalid zero service limit');}
+ if('fee_rate' in o)fields(object(o.fee_rate),[],{atoms_per_kcu:U64,floor_atoms_per_kcu:U64,height:U64});
+ if('coin_lifespan' in o)fields(object(o.coin_lifespan),[],{height:U64,target_block_interval_seconds:U32,min_blocks:U64,max_blocks:U64});
+ if('block_size_limit' in o)fields(object(o.block_size_limit),[],{limit:U64,median:U64,window:U32,height:U64});
+ if('dust_limit_atoms' in o)u64(o.dust_limit_atoms);
+ if('rent_atoms_per_block_q32' in o)decimal(o.rent_atoms_per_block_q32);
  if(o.ready){literal(o.reason,'ready');if(!indexed||!authority||!c||o.generation===null||indexed.block_id!==authority.block_id||indexed.height!==authority.height||c.through_height!==indexed.height||c.complete!==true)throw new Error('Contradictory ready observation');for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches'])literal(caps[k],true);}
  else if(o.reason==='ready'||c?.complete===true)throw new Error('Contradictory unavailable observation');return o;
 }

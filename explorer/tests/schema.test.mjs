@@ -52,3 +52,12 @@ test('coinbase input descriptors validate with and without coinbase_data wire_re
  validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:false,wire_ref:null}}]));
  validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:true,wire_ref:{offset:'0',length:'4'}}}]));
 });
+test('the index kind identifies expired spends irrespective of the numeric flag',()=>{
+ const route='/transactions/by-id/'+h+'/inputs';
+ const expired={...input,kind:'expired_spend',flags:'6',sequence:'4294967295',path_index:null,witness_count:'0'};
+ validateRoute(route,page([expired]));
+ validateRoute(route,page([{...expired,flags:'4'}]));
+ assert.throws(()=>validateRoute(route,page([{...expired,witness_count:'1'}])));
+ validateRoute('/outputs/'+h+'/0',{...out,expiry_height:'263081'});
+ validateRoute('/outputs/'+h+'/0',{...out,spend:{transaction:full,input_index:'0',expired:true}});
+});

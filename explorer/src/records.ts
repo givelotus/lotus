@@ -150,11 +150,12 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   const previous = String(record.prev_txid);
   const index = String(record.prev_index);
   let title = 'Block reward';
-  if (record.kind === 'spend') {
-    title = 'Spends a previous output';
+  if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
+    title = record.kind === 'expired_spend' ? 'Claims an expired coin' : 'Spends a previous output';
     const coin = object(object(record.resolved_coin).output);
     desc.push(['Previous output', link('/outputs/' + previous + '/' + index, previous + ':' + index)],
-      ['Value carried in', amount(coin)], ['Selected spending path', String(record.path_index)]);
+      ['Value carried in', amount(coin)]);
+    if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
@@ -164,7 +165,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
-  desc.push(['Public witnesses', String(record.witness_count)]);
+  if (record.kind !== 'expired_spend') desc.push(['Public witnesses', String(record.witness_count)]);
   card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
   const expanded = details('All input fields', raw);
   if (record.witness_count !== '0') card.append(witness);
@@ -183,6 +184,8 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     ['Spend status', record.is_burn ? 'Burned' : spend ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/') : 'Unspent in this snapshot'],
     ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
   ];
+  if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
+  if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
   if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
   if (record.has_state) rows.push(['State root', node('code', String(record.state_root))]);
   const branchList = node('ol');
@@ -338,7 +341,9 @@ export function indexStatusView(status: ObjectValue): HTMLElement[] {
   const capabilitiesCard = card('Capabilities', capRows);
 
   const limits = object(status.limits);
+  const blockLimit = status.block_size_limit ? object(status.block_size_limit) : null;
   const limitsCard = card('Service limits', [
+    ...(blockLimit ? [['Max next block size', formatCount(blockLimit.limit, 'bytes')] as [string, string]] : []),
     ['Max request size', formatCount(limits.request_bytes, 'bytes')],
     ['Max response size', formatCount(limits.response_bytes, 'bytes')],
     ['Max page size', formatCount(limits.page_size, 'records')],

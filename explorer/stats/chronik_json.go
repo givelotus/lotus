@@ -124,6 +124,22 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 			"key_reads": dec64(l.GetKeyReads()),
 		}
 	}
+	if f := s.GetFeeRate(); f != nil {
+		out["fee_rate"] = jsonObject{"atoms_per_kcu": dec64(f.GetAtomsPerKcu()), "floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()), "height": dec64(f.GetHeight())}
+	}
+	if l := s.GetCoinLifespan(); l != nil {
+		out["coin_lifespan"] = jsonObject{"height": dec64(l.GetHeight()), "target_block_interval_seconds": dec32(l.GetTargetBlockIntervalSeconds()),
+			"min_blocks": dec64(l.GetMinBlocks()), "max_blocks": dec64(l.GetMaxBlocks())}
+	}
+	if l := s.GetBlockSizeLimit(); l != nil {
+		out["block_size_limit"] = jsonObject{"limit": dec64(l.GetLimit()), "median": dec64(l.GetMedian()), "window": dec32(l.GetWindow()), "height": dec64(l.GetHeight())}
+	}
+	if s.DustLimitAtoms != nil {
+		out["dust_limit_atoms"] = dec64(s.GetDustLimitAtoms())
+	}
+	if s.RentAtomsPerBlockQ32 != nil {
+		out["rent_atoms_per_block_q32"] = s.GetRentAtomsPerBlockQ32()
+	}
 	return out
 }
 
@@ -154,12 +170,17 @@ func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
 		out["is_legacy"] = true
 		out["legacy_script"] = hex.EncodeToString(o.GetLegacyScript())
 	}
+	if o.ExpiryHeight != nil {
+		out["expiry_height"] = dec64(o.GetExpiryHeight())
+	}
 	if !frozen {
 		out["spend"] = nil
 		if s := o.GetSpend(); s != nil {
-			out["spend"] = jsonObject{
-				"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex()),
+			spend := jsonObject{"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex())}
+			if s.GetExpired() {
+				spend["expired"] = true
 			}
+			out["spend"] = spend
 		}
 	}
 	return out
