@@ -30,6 +30,9 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  let fail=0,stale=0;let visibleBlocks=[block];const calls=[];
  let pendingOutputs;
  let paymentOutput={...output,expiry_height:'9007199254740993'};
+ let transactionDetail=tx;
+ const initialWire={txid:h,txhash:x,total_bytes:'2',offset:'0',bytes_hex:'00ff',next_offset:null};
+ let transactionWire=()=>initialWire;
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/api/v1/explorer','');calls.push({path,url:String(url),options});
@@ -73,10 +76,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    reply.coverage.through_height='1';
    return Response.json(reply);
   }
-  if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
+  if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...transactionDetail,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
   if(path.endsWith('/witnesses'))return Response.json(env(page([{witness_index:'0',script:{offset:'0',length:'1'},siblings:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]},arguments:{count:'0',table_ref:{offset:'1',length:'1'},inline:[]}}])));
-  if(path.endsWith('/wire'))return Response.json(env({txid:h,txhash:x,total_bytes:'2',offset:'0',bytes_hex:'00ff',next_offset:null}));
+  if(path.endsWith('/wire'))return Response.json(env(transactionWire(u.searchParams.get('offset'))));
   if(path==='/assets')return Response.json(env(page([asset])));
   if(path==='/assets/'+token)return Response.json(env(asset));
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
@@ -197,7 +200,31 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
  await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Witnesses: input 0').click();await wait();assert.match(content.textContent,/Public witnesses/);
- [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
+ const clickWire=async label=>{[...content.querySelectorAll('button')].find(b=>b.textContent===label).click();await wait();};
+ const wireHeadings=()=>[...content.querySelectorAll('h3')].map(heading=>heading.textContent).filter(text=>text.startsWith('Exact wire bytes at '));
+ const wireNotice=win.document.querySelector('#notice');
+ await clickWire('Inspect exact transaction wire');
+ assert.match(content.textContent,/00ff/);
+ transactionWire=()=>({...initialWire,total_bytes:'3',bytes_hex:'00ffee'});
+ await clickWire('Inspect exact transaction wire');
+ assert.match(wireNotice.textContent,/conflicting wire details/);
+ assert.deepEqual(wireHeadings(),['Exact wire bytes at 0']);
+
+ transactionDetail={...tx,wire_size:'32769',finality:'finalized'};
+ const firstChunk={...initialWire,total_bytes:'32769',bytes_hex:'2a'.repeat(32768),next_offset:'32768'};
+ const lastChunk={...firstChunk,offset:'32768',bytes_hex:'5a',next_offset:null};
+ transactionWire=offset=>offset==='0'?firstChunk:{...lastChunk,txhash:token};
+ await go('/transactions/by-hash/'+x);
+ assert.match(content.textContent,/Block finalized/);
+ await clickWire('Inspect exact transaction wire');
+ await clickWire('Next wire chunk');
+ assert.match(wireNotice.textContent,/conflicting wire details/);
+ assert.deepEqual(wireHeadings(),['Exact wire bytes at 0']);
+ transactionWire=offset=>offset==='0'?firstChunk:lastChunk;
+ await clickWire('Next wire chunk');
+ assert.deepEqual(wireHeadings(),['Exact wire bytes at 0','Exact wire bytes at 32768']);
+ transactionDetail=tx;
+ transactionWire=()=>initialWire;
  for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);
  const outputLink=content.querySelector('a[href="#/outputs/'+h+'/0"]');assert.equal(outputLink?.textContent,'Output 0');
  assert.match(content.querySelector('.flow-card').textContent,/Expires at block9007199254740993/);

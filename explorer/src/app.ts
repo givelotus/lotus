@@ -115,13 +115,22 @@ async function section(title:string,route:string,payload?:ObjectValue,presentati
  }
  return env;
 }
-async function wire(id: string, offset: string, normalizedCoinbase: boolean) {
+function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) {
+ if (chunk.txid !== transaction.txid || chunk.txhash !== transaction.txhash || chunk.total_bytes !== transaction.wire_size) {
+  throw new Error('The node returned conflicting wire details for this transaction.');
+ }
+}
+async function wire(transaction: ObjectValue, offset: string, normalizedCoinbase: boolean) {
+ const id = hash(transaction.txid);
  const title = normalizedCoinbase ? 'Indexed wire bytes at ' : 'Exact wire bytes at ';
- const env = await section(title + offset, '/transactions/by-id/' + id + '/wire?offset=' + offset + '&length=32768');
+ const env = await section(title + offset, '/transactions/by-id/' + id + '/wire?offset=' + offset + '&length=32768', undefined, data => {
+  verifyWireDetails(transaction, data);
+  return [render(data)];
+ });
  if (env.data.next_offset !== null) {
   const next = decimal(env.data.next_offset);
   if (BigInt(next) <= BigInt(offset)) throw new Error('Nonadvancing wire offset');
-  results.append(button('Next wire chunk', () => void extra(() => wire(id, next, normalizedCoinbase))));
+  results.append(button('Next wire chunk', () => void extra(() => wire(transaction, next, normalizedCoinbase))));
  }
 }
 async function showMinerMessage(transactions: Envelope, pinned: PinnedView, target: ParentNode) {
@@ -143,8 +152,9 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView, targ
  if (offset + length > total) throw new Error('Miner message range outside coinbase wire');
  const wire = await pinned.get(route + '/wire?offset=' + offset + '&length=' + length);
  pinned.signal.throwIfAborted();
+ verifyWireDetails(coinbase, wire.data);
  const bytes = String(wire.data.bytes_hex);
- if (wire.data.txhash !== coinbase.txhash || wire.data.total_bytes !== coinbase.wire_size || BigInt(bytes.length / 2) !== length) {
+ if (BigInt(bytes.length / 2) !== length) {
   throw new Error('Inconsistent coinbase wire for miner message');
  }
  const message = decodeMinerMessage(bytes);
@@ -257,7 +267,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    ]);
    const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
    const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
-   pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(id,'0',normalizedCoinbase))));
+   pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
    pending.append(node('h2','Block'));
    const block=await load('Overview',route,undefined,blockSummary);
