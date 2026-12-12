@@ -808,11 +808,18 @@ export class ChronikClient {
     outIdx: number,
     options?: LotusQueryOptions,
   ): Promise<LotusOutputResponse> {
+    const expected = txid.toLowerCase()
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
       path: `/outputs/${encodeURIComponent(txid)}/${outIdx}${qs}`,
-      decode: (bytes, url) =>
-        convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url),
+      decode: (bytes, url) => {
+        const response = convertOutputResponse(LotusProto.LotusOutputResponse.decode(bytes), url)
+        const output = response.output
+        if (output?.txid !== expected || output.txid.length !== 64 || output.outIdx !== outIdx) {
+          throw new Error('Chronik reply does not match the requested outpoint')
+        }
+        return response
+      },
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.output ?? null),
       decodeError: decodeLotusError,
       options: {
@@ -919,31 +926,34 @@ export class ChronikClient {
     txid: string,
     options?: LotusQueryOptions,
   ): Promise<LotusTxResponse> {
-    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}${qs}`,
-      decode: (bytes, url) =>
-        convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url),
-      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.tx ?? null),
-      decodeError: decodeLotusError,
-      options: {
-        signal: options?.signal,
-        pinnedNodeUrl: options?.pinnedNodeUrl,
-        headers: options?.headers,
-      },
-    })
-    return value
+    return this.explorerTx('by-id', txid, options)
   }
 
   async explorerTxByHash(
     txhash: string,
     options?: LotusQueryOptions,
   ): Promise<LotusTxResponse> {
+    return this.explorerTx('by-hash', txhash, options)
+  }
+
+  private async explorerTx(
+    selector: 'by-id' | 'by-hash',
+    digest: string,
+    options?: LotusQueryOptions,
+  ): Promise<LotusTxResponse> {
+    const expected = digest.toLowerCase()
+    const field = selector === 'by-id' ? 'txid' : 'txhash'
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
-      path: `/explorer/transactions/by-hash/${encodeURIComponent(txhash)}${qs}`,
-      decode: (bytes, url) =>
-        convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url),
+      path: `/explorer/transactions/${selector}/${encodeURIComponent(digest)}${qs}`,
+      decode: (bytes, url) => {
+        const response = convertTxResponse(LotusProto.LotusTxResponse.decode(bytes), url)
+        const actual = response.tx?.summary[field]
+        if (actual !== expected || actual.length !== 64) {
+          throw new Error('Chronik reply does not match the requested transaction')
+        }
+        return response
+      },
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.tx ?? null),
       decodeError: decodeLotusError,
       options: {

@@ -240,6 +240,61 @@ function makeOutputRecord(value = 500_000n): LotusProto.LotusOutputRecord {
   }
 }
 
+test('native lookups bind outpoints, transaction IDs and full hashes in digest order', async () => {
+  const txid = '01' + '23'.repeat(30) + '45'
+  const txhash = '67' + '89'.repeat(30) + 'ab'
+  const outIdx = 3
+  const output = { ...makeOutputRecord(), txid: fromHex(txid), outIdx }
+  const summary = {
+    ...LotusProto.LotusTxSummary.decode(new Uint8Array()),
+    txid: fromHex(txid),
+    txhash: fromHex(txhash),
+  }
+  let returnedOutput: LotusProto.LotusOutputRecord | undefined = output
+  let returnedSummary: LotusProto.LotusTxSummary | undefined = summary
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    coreHashOrder: 'reverse-native',
+    fetch: async input => {
+      const path = new URL(input.toString()).pathname
+      if (path === `/outputs/${txid}/${outIdx}`) {
+        return pbResponse(LotusProto.LotusOutputResponse.encode({
+          snapshotToken: 'snapshot',
+          output: returnedOutput,
+        }).finish())
+      }
+      assert.ok(path === `/explorer/transactions/by-id/${txid}` ||
+        path === `/explorer/transactions/by-hash/${txhash}`)
+      return pbResponse(LotusProto.LotusTxResponse.encode({
+        snapshotToken: 'snapshot',
+        tx: returnedSummary ? {
+          ...LotusProto.LotusTxDetail.decode(new Uint8Array()),
+          summary: returnedSummary,
+        } : undefined,
+      }).finish())
+    },
+  })
+
+  assert.equal((await client.output(txid, outIdx)).output?.outIdx, outIdx)
+  for (const different of [
+    { ...output, txid: fromHex(txhash) },
+    { ...output, outIdx: outIdx + 1 },
+    undefined,
+  ]) {
+    returnedOutput = different
+    await assert.rejects(() => client.output(txid, outIdx), /requested outpoint/)
+  }
+
+  assert.equal((await client.explorerTxById(txid)).tx?.summary.txhash, txhash)
+  assert.equal((await client.explorerTxByHash(txhash)).tx?.summary.txid, txid)
+  returnedSummary = { ...summary, txid: fromHex(txhash) }
+  await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
+  returnedSummary = { ...summary, txhash: fromHex(txid) }
+  await assert.rejects(() => client.explorerTxByHash(txhash), /requested transaction/)
+  returnedSummary = undefined
+  await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
+})
+
 describe('URL normalization & WS derivation', () => {
   test('strips trailing slashes and deduplicates URLs', () => {
     assert.equal(normalizeBaseUrl('https://chronik.example///'), 'https://chronik.example')
