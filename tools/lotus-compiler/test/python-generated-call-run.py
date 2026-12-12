@@ -10,7 +10,7 @@ spec.loader.exec_module(module)
 with open(fixture_path, encoding='utf-8') as file:
     fixture = json.load(file)
 from dataclasses import replace
-from lotus_v2_fees import SPEC_FEE_PARAMETERS
+test_rates = {"relayAtomsPerKcu": 1000, "floorAtomsPerKcu": 250, "dustLimitAtoms": 546}
 
 source = fixture['context']
 output = lambda o: dict(flags=0, value=int(o['valueAtoms']), branches=o['branches'], paths=o['paths'])
@@ -18,13 +18,13 @@ output = lambda o: dict(flags=0, value=int(o['valueAtoms']), branches=o['branche
 context = {'chainId': source['chainId'], 'prevTxid': source['prevTxid'], 'prevIndex': source['prevIndex'],
            'sequence': source['sequence'], 'coin': output(source['coin']),
            'outputs': [output(o) for o in source['outputs']],
-           'fee': {'parameters': SPEC_FEE_PARAMETERS, 'rule': 'consensus'}}
+           'fee': {'parameters': test_rates}}
 client = module.Payment(fixture['artifact'])
 plan = client.prepareSpend(context, {'signature': None})
 signature = {plan.requests[0]['key']: bytes.fromhex(fixture['valid']['signature'])}
 result = client.finalizeSpend(plan, signature)
 try:
-    client.prepareSpend({**context, 'fee': {'parameters': SPEC_FEE_PARAMETERS}}, {'signature': None})
+    client.prepareSpend({**context, 'fee': {'parameters': test_rates}}, {'signature': None})
 except ValueError as error:
     if 'below the required' not in str(error):
         raise

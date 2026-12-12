@@ -345,31 +345,18 @@ Object? _jsonValue(Object? v) {
   if (v is Uint8List) return hexLower(v);
   if (v is SigningMode) return v.wireName;
   if (v is List) return [for (final x in v) _jsonValue(x)];
-  if (v is Map) return {for (final e in v.entries) '${e.key}': _jsonValue(e.value)};
+  if (v is Map)
+    return {for (final e in v.entries) '${e.key}': _jsonValue(e.value)};
   return v.toString();
 }
 
 String _snapshotIntent(TransactionIntent intent) {
   Map<String, dynamic> feeJson(FeePolicy f) => {
     'parameters': {
-      'wireByteCu': f.parameters.wireByteCu.toString(),
-      'txKneeShift': f.parameters.txKneeShift.toString(),
-      'emaMin': f.parameters.emaMin.toString(),
-      'linearShift': f.parameters.linearShift.toString(),
-      'quadShift': f.parameters.quadShift.toString(),
-      'minFeePerKb': f.parameters.minFeePerKb.toString(),
+      'relayAtomsPerKcu': f.parameters.relayAtomsPerKcu.toString(),
+      'floorAtomsPerKcu': f.parameters.floorAtomsPerKcu.toString(),
       'dustLimitAtoms': f.parameters.dustLimitAtoms.toString(),
-      'genesisTail': f.parameters.genesisTail.toString(),
-      'genesisWork': f.parameters.genesisWork.toString(),
-      'byteIndexSubsidy': f.parameters.byteIndexSubsidy.toString(),
-      'byteIndexWork': f.parameters.byteIndexWork.toString(),
-      'blockSubsidy': f.parameters.blockSubsidy.toString(),
-      'parentWork': f.parameters.parentWork.toString(),
-      'ema': f.parameters.ema.toString(),
-      if (f.parameters.blockCostCu != null)
-        'blockCostCu': f.parameters.blockCostCu.toString(),
     },
-    'rule': f.rule.wireName,
     if (f.maxFeeAtoms != null) 'maxFeeAtoms': f.maxFeeAtoms.toString(),
     if (f.invocationCu != null)
       'invocationCu': {
@@ -500,11 +487,7 @@ List<SelectedWitness> _witnessesOf(PlannedInput input) => switch (input) {
   SpendInput() => input.witnesses,
 };
 
-ContractMethod _validateSelected(
-  SelectedWitness w,
-  String root,
-  String kind,
-) {
+ContractMethod _validateSelected(SelectedWitness w, String root, String kind) {
   assertContractArtifact(w.artifact);
   final a = w.artifact;
   final m = a.methodByName(w.methodName);
@@ -671,12 +654,13 @@ _HashParts _hashParts(
   TransactionIntent intent,
   List<List<List<Uint8List>>> values,
 ) {
-  final header = (V2Writer()
-        ..u32(7)
-        ..u64(intent.lock)
-        ..u16(intent.inputs.length)
-        ..u16(intent.outputs.length))
-      .toBytes();
+  final header =
+      (V2Writer()
+            ..u32(7)
+            ..u64(intent.lock)
+            ..u16(intent.inputs.length)
+            ..u16(intent.outputs.length))
+          .toBytes();
   final core = [
     for (var i = 0; i < intent.inputs.length; i++)
       _inputBytes(intent.inputs[i], values[i], full: false),
@@ -687,7 +671,8 @@ _HashParts _hashParts(
   ];
   final outputs = [for (final o in intent.outputs) encodeAssetOutput(o)];
   final outRoot = indexedTreeRoot([
-    for (final x in outputs) taggedHash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
+    for (final x in outputs)
+      taggedHash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
   ]);
   final chain = unhexLower(intent.chainId, 32);
   final id = taggedHash(V2Tag.txid, [
@@ -731,11 +716,11 @@ _HashParts _hashParts(
   );
 }
 
-CostShape _costShape(
+Iterable<BigInt> _scriptCosts(
   TransactionIntent intent,
   _HashParts parts,
   List<List<List<Uint8List>>> values,
-) {
+) sync* {
   final inputCount = intent.inputs.length;
   final outputCount = intent.outputs.length;
 
@@ -753,74 +738,23 @@ CostShape _costShape(
     return widths;
   }
 
-  final coins = [
-    for (final input in intent.inputs)
-      if (input is SpendInput) input.coin,
-  ];
   final fields = <int, List<int>>{
-    0xdb: pathSizes(coins),
-    0xdc: [
-      for (final input in intent.inputs)
-        input is SpendInput ? encodeAssetOutput(input.coin).length : 0,
-    ],
     0xe6: pathSizes(intent.outputs),
-    0xe7: [for (final o in parts.outputs) o.length],
+    0xe7: [for (final output in parts.outputs) output.length],
   };
-
-  return CostShape(
-    wireBytes: parts.wire.length,
-    inputs: [
-      for (var i = 0; i < intent.inputs.length; i++)
-        () {
-          final input = intent.inputs[i];
-          final ws = _witnessesOf(input);
-          final shapeWitnesses = [
-            for (var j = 0; j < ws.length; j++)
-              () {
-                final w = ws[j];
-                final m = w.artifact.methodByName(w.methodName)!;
-                final script = unhexLower(m.scriptHex);
-                final argBytes = [for (final v in values[i][j]) v.length];
-                if (input is MintInput) argBytes.add(16);
-                final vmCu =
-                    intent.fee.invocationCu?['$i:$j'] ??
-                    staticInvocationCu(
-                      script,
-                      argBytes,
-                      inputCount,
-                      outputCount,
-                      fields,
-                    );
-                return CostShapeWitness(
-                  scriptBytes: script.length,
-                  siblings: m.proof.length,
-                  vmCu: vmCu,
-                );
-              }(),
-          ];
-          return switch (input) {
-            MintInput() => CostShapeMintInput(
-              coreBytes: parts.core[i].length,
-              fullBytes: parts.full[i].length,
-              witnesses: shapeWitnesses,
-            ),
-            SpendInput() => CostShapeSpendInput(
-              coreBytes: parts.core[i].length,
-              fullBytes: parts.full[i].length,
-              coinOutputBytes: encodeAssetOutput(input.coin).length,
-              witnesses: shapeWitnesses,
-            ),
-          };
-        }(),
-    ],
-    outputs: [
-      for (var j = 0; j < parts.outputs.length; j++)
-        CostShapeOutput(
-          bytes: parts.outputs[j].length,
-          burn: (intent.outputs[j].flags & 2) != 0,
-        ),
-    ],
-  );
+  for (var i = 0; i < inputCount; i++) {
+    final input = intent.inputs[i];
+    final witnesses = _witnessesOf(input);
+    for (var j = 0; j < witnesses.length; j++) {
+      final witness = witnesses[j];
+      final method = witness.artifact.methodByName(witness.methodName)!;
+      final script = unhexLower(method.scriptHex);
+      final argBytes = [for (final value in values[i][j]) value.length];
+      if (input is MintInput) argBytes.add(16);
+      yield intent.fee.invocationCu?['$i:$j'] ??
+          staticInvocationCu(script, argBytes, inputCount, outputCount, fields);
+    }
+  }
 }
 
 ({
@@ -911,7 +845,9 @@ TransactionPlan _prepareExact(
 
   final dust = intent.fee.parameters.dustLimitAtoms;
   if (dust.isNegative) {
-    throw ArgumentError('fee parameter dustLimitAtoms must be a nonnegative bigint');
+    throw ArgumentError(
+      'fee parameter dustLimitAtoms must be a nonnegative bigint',
+    );
   }
   if (intent.inputs.isEmpty ||
       intent.inputs.length > 256 ||
@@ -1009,17 +945,20 @@ TransactionPlan _prepareExact(
   final initial = _hashParts(intent, emptyValues);
   final predicted = _hashParts(intent, projectedValues);
   final fee = feeRequirement(
-    _costShape(intent, predicted, projectedValues),
-    totals.tokenOutputs,
-    intent.fee,
+    wireBytes: predicted.wire.length,
+    scriptCosts: _scriptCosts(intent, predicted, projectedValues),
+    tokenOutputs: totals.tokenOutputs,
+    coinsSpent: intent.inputs.whereType<SpendInput>().length,
+    coinsCreated: intent.outputs
+        .where((output) => output.flags & 2 == 0)
+        .length,
+    policy: intent.fee,
   );
 
   if (probe == null && totals.fee < fee.requiredFeeAtoms) {
     throw ArgumentError(
       'native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms '
-      '(${fee.rule.wireName} rule: byte fee ${fee.byteFeeAtoms}, '
-      'token-output burn ${fee.tokenOutputBurnAtoms}, '
-      'cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)',
+      '(${fee.transactionCostCu} cost units, token-output burn ${fee.tokenOutputBurnAtoms})',
     );
   }
   if (probe == null && totals.fee > fee.maxFeeAtoms) {
@@ -1093,15 +1032,16 @@ TransactionPlan _prepareExact(
                 V2Tag.output,
                 (V2Writer()..bytes(initial.outputs[i])).toBytes(),
               );
-        final pre = (V2Writer()
-              ..raw(chainBytes)
-              ..u8(mode)
-              ..u32(7)
-              ..u64(lock)
-              ..raw(own)
-              ..raw(outputsCommit)
-              ..raw(selector))
-            .toBytes();
+        final pre =
+            (V2Writer()
+                  ..raw(chainBytes)
+                  ..u8(mode)
+                  ..u32(7)
+                  ..u64(lock)
+                  ..raw(own)
+                  ..raw(outputsCommit)
+                  ..raw(selector))
+                .toBytes();
         return hexLower(taggedHash(V2Tag.sighash, pre));
       }
 
@@ -1165,7 +1105,9 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
   }
   final at = change.index ?? intent.outputs.length;
   if (at < 0 || at > intent.outputs.length) {
-    throw ArgumentError('change index $at is outside 0..${intent.outputs.length}');
+    throw ArgumentError(
+      'change index $at is outside 0..${intent.outputs.length}',
+    );
   }
 
   final rest = TransactionIntent(
@@ -1227,7 +1169,9 @@ FeeRequirement estimateTransactionCuAndFee(TransactionIntent intent) {
   if (change == null) return _prepareExact(intent, probe: -1).feeRequirement;
   final at = change.index ?? intent.outputs.length;
   if (at < 0 || at > intent.outputs.length) {
-    throw ArgumentError('change index $at is outside 0..${intent.outputs.length}');
+    throw ArgumentError(
+      'change index $at is outside 0..${intent.outputs.length}',
+    );
   }
   final outputs = [
     ...intent.outputs.sublist(0, at),
@@ -1450,11 +1394,7 @@ TransactionIntent contractSpendIntent(
     if (!own && context.coin.branches[branch] == artifact.policy.root) {
       own = true;
       witnesses.add(
-        SelectedWitness(
-          artifact: artifact,
-          methodName: methodName,
-          args: args,
-        ),
+        SelectedWitness(artifact: artifact, methodName: methodName, args: args),
       );
     } else {
       if (companions.isEmpty) {

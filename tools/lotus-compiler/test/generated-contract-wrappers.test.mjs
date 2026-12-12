@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -6,7 +7,6 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { generateContractTypeScript, generateContractPython } from '../dist/bindings.js';
 import { hex, unhex } from '../dist/compiler.js';
-import { SPEC_FEE_PARAMETERS } from '../dist/transaction-runtime.js';
 
 const fixtureUrl = new URL('../fixtures/generic-payment-v2.json', import.meta.url);
 const fixture = JSON.parse(readFileSync(fixtureUrl));
@@ -16,7 +16,7 @@ function contextFromFixture() {
   return { chainId: fixture.context.chainId,
     prevTxid: fixture.context.prevTxid, prevIndex: fixture.context.prevIndex, sequence: fixture.context.sequence,
     coin: output(fixture.context.coin), outputs: fixture.context.outputs.map(output),
-    fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'consensus' } };
+    fee: { parameters: testRates } };
 }
 
 test('generated TypeScript wrapper prepares and finalizes signed schema 2 Payment', async () => {
@@ -32,7 +32,7 @@ test('generated TypeScript wrapper prepares and finalizes signed schema 2 Paymen
     assert.equal(plan.requests[0].digest, fixture.valid.message);
     assert.equal(plan.requests[0].leaf, fixture.valid.leaf);
     assert.equal(plan.requests[0].feeAtoms.toString(), fixture.valid.feeAtoms);
-    assert.throws(() => client.prepareSpend({ ...contextFromFixture(), fee: { parameters: SPEC_FEE_PARAMETERS } }, { signature: null }), /below the required/);
+    assert.throws(() => client.prepareSpend({ ...contextFromFixture(), fee: { parameters: testRates } }, { signature: null }), /below the required/);
     const result = client.finalizeSpend(plan, { [plan.requests[0].key]: unhex(fixture.valid.signature) });
     assert.equal(hex(result.wire), fixture.valid.wire);
     assert.equal(result.txid, fixture.valid.txid);

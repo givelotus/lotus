@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +68,7 @@ const fixture = existsSync(fixturePath) ? JSON.parse(readFileSync(fixturePath, '
 const artifacts = { TokenWallet: fx.wallet, FungibleRules: fx.rules, FungibleToken: fx.mint };
 const transactions = {};
 if (fixture) {
-  const { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } = await import('../../dist/transaction-runtime.js');
+  const { encodeAssetOutput, prepareTransactionCall, finalizeTransactionCall, MAX_MONEY } = await import('../../dist/transaction-runtime.js');
   const fromOutput = o => ({ flags: o.flags, value: BigInt(o.valueAtoms),
     ...(o.tokenId === null ? {} : { tokenId: o.tokenId }), branches: o.branches, paths: o.paths });
   const fromWitness = w => ({ artifact: artifacts[w.artifact], methodName: w.methodName, args: w.args });
@@ -76,7 +77,7 @@ if (fixture) {
       { kind: 'mint', artifact: artifacts[input.artifact], methodName: input.methodName, args: input.args } :
       { kind: 'spend', prevTxid: input.prevTxid, prevIndex: input.prevIndex, sequence: input.sequence,
         coin: fromOutput(input.coin), pathIndex: input.pathIndex, witnesses: input.witnesses.map(fromWitness) });
-    const intent = { profile: tx.profile, chainId: tx.chainId, fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, rule: 'consensus', maxFeeAtoms: MAX_MONEY },
+    const intent = { profile: tx.profile, chainId: tx.chainId, fee: { parameters: { ...testRates, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, maxFeeAtoms: MAX_MONEY },
       inputs, outputs: tx.outputs.map(fromOutput) };
     const plan = prepareTransactionCall(intent);
     const signatures = Object.fromEntries(tx.requests.map(request => [request.key, Buffer.from(request.signature, 'hex')]));

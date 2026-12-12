@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -6,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { schnorr } from "@noble/curves/secp256k1";
 import { compileContract } from "../dist/generic.js";
 import { hex, unhex } from "../dist/compiler.js";
-import { SPEC_FEE_PARAMETERS, finalizeTransactionCall, prepareTransactionCall } from "../dist/transaction-runtime.js";
+import { finalizeTransactionCall, prepareTransactionCall } from "../dist/transaction-runtime.js";
 import { pythonWith, referencePython } from "./support.mjs";
 
 // P01: CHECKSIG takes a 64-byte signature (mode 00) or 64 bytes and a mode byte 01 or 02.
@@ -30,7 +31,7 @@ const wallet = compileContract(
 const coin = (a, value) => ({ flags: 0, value, branches: [a.policy.root], paths: [[0]] });
 const spend = (a, args, value, prevIndex = 0) => ({ kind: "spend", prevTxid: "11".repeat(32), prevIndex, sequence: 0xffffffff,
   coin: coin(a, value), pathIndex: 0, witnesses: [{ artifact: a, methodName: "spend", args }] });
-const fee = { parameters: SPEC_FEE_PARAMETERS, rule: "consensus", maxFeeAtoms: 1_000_000n };
+const fee = { parameters: testRates, maxFeeAtoms: 1_000_000n };
 const intent = (inputs, outputs) => ({ profile: wallet.target, chainId, fee, inputs, outputs });
 
 function reference(t, final, plan, run) {

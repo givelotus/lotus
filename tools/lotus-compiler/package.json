@@ -34,6 +34,7 @@
   "exports": {
     ".": "./dist/compiler.js",
     "./runtime": "./dist/runtime.js",
+    "./fees": "./dist/fees.js",
     "./fixtures": "./dist/fixtures.js",
     "./generic": "./dist/generic.js",
     "./policy": "./dist/policy.js",

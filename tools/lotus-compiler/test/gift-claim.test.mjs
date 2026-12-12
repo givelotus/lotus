@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,6 @@ import {
 import { assertContractArtifact } from '../dist/call-runtime.js';
 import { hex, unhex } from '../dist/compiler.js';
 import {
-  SPEC_FEE_PARAMETERS,
   estimateTransactionCuAndFee,
   finalizeTransactionCall,
   prepareTransactionCall,
@@ -123,7 +123,7 @@ test('instantiateContractArtifact handles variable-width Bytes(N) and rejects in
   );
 });
 
-test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digests, and cu-share fees in TS', () => {
+test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digests, and relay fees in TS', () => {
   const instance = instantiateContractArtifact(templateFixture, runtimeFixture.instance.bindings);
   assert.equal(instance.policy.root, runtimeFixture.instance.policyRoot);
   for (const expected of runtimeFixture.instance.methods) {
@@ -144,7 +144,7 @@ test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digest
       profile: runtimeFixture.profile,
       chainId: runtimeFixture.chainId,
       ...(vec.lock !== '0' ? { lock: BigInt(vec.lock) } : {}),
-      fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'cu-share' },
+      fee: { parameters: testRates },
       inputs: [
         {
           kind: 'spend',
@@ -198,7 +198,7 @@ test('Python runtime instantiates template without compiler and matches TS fixtu
   }
   const script = `
 import json, sys
-from lotus_v2_fees import SPEC_FEE_PARAMETERS
+test_rates = {"relayAtomsPerKcu": 1000, "floorAtomsPerKcu": 250, "dustLimitAtoms": 546}
 from lotus_v2_transaction_runtime import (
     finalize_transaction_call,
     instantiate_contract_artifact,
@@ -227,7 +227,7 @@ for method_name in ("claim", "refund"):
     intent = {
         "profile": fixture["profile"],
         "chainId": fixture["chainId"],
-        "fee": {"parameters": SPEC_FEE_PARAMETERS, "rule": "cu-share"},
+        "fee": {"parameters": test_rates},
         "inputs": [{
             "kind": "spend",
             "prevTxid": vec["prevTxid"],
