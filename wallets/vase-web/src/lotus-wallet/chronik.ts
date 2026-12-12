@@ -158,10 +158,12 @@ export function chronikLotusIndexer(params: {
     }
   };
 
+  const retryableSnapshot = (error: unknown) =>
+    error instanceof ChronikStaleSnapshotError ||
+    (error instanceof ChronikHttpError && error.status === 503 && error.code === "index_unavailable");
+
   const rethrowSnapshot = (error: unknown): never => {
-    if (error instanceof ChronikStaleSnapshotError) {
-      throw new LotusSnapshotExpired();
-    }
+    if (retryableSnapshot(error)) throw new LotusSnapshotExpired();
     throw error;
   };
 
@@ -357,7 +359,7 @@ export function chronikLotusIndexer(params: {
       const block = await chronik.block(height);
       return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
     } catch (error) {
-      if (error instanceof ChronikStaleSnapshotError) {
+      if (snapshot && retryableSnapshot(error)) {
         throw new LotusSnapshotExpired();
       }
       if (error instanceof LotusSnapshotExpired) throw error;
@@ -377,7 +379,7 @@ export function chronikLotusIndexer(params: {
   });
 
   const nativeBlock = async (height: number, signal?: AbortSignal) => {
-    const response = await chronik.explorerBlockByHeight(height, { signal });
+    const response = await chronik.explorerBlockByHeight(height, { signal }).catch(rethrowSnapshot);
     if (
       typeof response.snapshotToken !== "string" ||
       !response.snapshotToken ||
@@ -445,7 +447,7 @@ export function chronikLotusIndexer(params: {
       }
       return true;
     } catch (error) {
-      if (error instanceof ChronikStaleSnapshotError) {
+      if (retryableSnapshot(error)) {
         throw new LotusSnapshotExpired();
       }
       if (error instanceof ChronikHttpError && error.status === 404) {
@@ -464,11 +466,13 @@ export function chronikLotusIndexer(params: {
 
   const paymentCodeFetcher: typeof doFetch = async (input, init) => {
     const response = await doFetch(input, init);
-    if (response.status === 409) {
-      const body = (await response.json().catch(() => undefined)) as
+    if (response.status === 409 || response.status === 503) {
+      const body = (await response.clone().json().catch(() => undefined)) as
         | { error?: { code?: unknown }; code?: unknown }
         | undefined;
-      if (body?.error?.code === "stale_snapshot" || body?.code === "stale_snapshot") {
+      const code = body?.error?.code ?? body?.code;
+      if ((response.status === 409 && code === "stale_snapshot") ||
+          (response.status === 503 && code === "index_unavailable")) {
         throw new LotusSnapshotExpired("Lotus Chronik snapshot expired");
       }
     }

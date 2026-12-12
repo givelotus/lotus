@@ -2292,9 +2292,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     let readSignal = signal;
     for (let attempt = 1; ; attempt++) {
       readSignal?.throwIfAborted();
-      const reader = await this.coinReader(readSignal);
-      readSignal?.throwIfAborted();
+      let pinned = this.indexer.readSnapshot !== undefined;
       try {
+        const reader = await this.coinReader(readSignal);
+        pinned = reader.snapshotIdentity !== undefined;
+        readSignal?.throwIfAborted();
         const result = await read(reader, readSignal);
         readSignal?.throwIfAborted();
         return result;
@@ -2302,7 +2304,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         readSignal?.throwIfAborted();
         if (
           !(error instanceof LotusSnapshotExpired) ||
-          reader.snapshotIdentity === undefined ||
+          !pinned ||
           attempt >= SNAPSHOT_READ_ATTEMPTS
         )
           throw error;
@@ -2408,8 +2410,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
-  private async sync(snapshot?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
-    const reader = snapshot ?? (await this.coinReader(signal));
+  private async sync(reader?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
+    if (!reader) return this.readConfirmed((snapshot, readSignal) => this.sync(snapshot, readSignal), signal);
     await this.ensureDiscovered(reader, reader.snapshotIdentity !== undefined, signal);
     const tip = await reader.tipHeight();
     // A node that publishes a coin lifespan reports an expiry height for every coin it holds.

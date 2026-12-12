@@ -484,3 +484,54 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
     }
   });
 });
+
+test('confirmed wallet reads restart acquisition and discovery after an unavailable index', async () => {
+  await withViteModules(async ({ walletMod, chronikMod }) => {
+    const checkpoint = { height: 1, hash: '04'.repeat(32) };
+    const profile = { chainId: '01'.repeat(32), genesis: '02'.repeat(32), indexProfile: '03'.repeat(32), rpcOrder: 'native' };
+    const snapshot = { chainId: bytes(1), genesis: bytes(2), profileId: bytes(3), tip: bytes(4),
+      height: 1n, serviceEpoch: new Uint8Array(16).fill(5), generation: 1n };
+    const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+    const summary = { blockId: bytes(4), prevId: bytes(2), height: 1n, time: 1n, size: 134n,
+      txCount: 1, confirmations: 1n, status: 'confirmed' };
+    const proto = (body, status = 200) => new Response(Uint8Array.from(body), { status,
+      headers: { 'content-type': 'application/x-protobuf' } });
+    const busy = () => proto(LotusProto.LotusError.encode({ code: 'index_unavailable', message: 'Index busy' }).finish(), 503);
+    let watches = false;
+    let anchors = 0;
+    const discoveryTokens = [];
+    const indexer = chronikMod.chronikLotusIndexer({
+      url: 'https://node.example/', nativeRead: profile,
+      fetch: async (input) => {
+        const url = new URL(input);
+        const token = watches ? `snapshot-${anchors}` : 'initial';
+        if (url.pathname === '/explorer/blocks/by-height/1') {
+          if (watches && ++anchors === 1) return busy();
+          return proto(LotusProto.LotusBlockResponse.encode({
+            snapshot, coverage, snapshotToken: watches ? `snapshot-${anchors}` : 'initial',
+            block: { summary, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
+          }).finish());
+        }
+        assert.ok(['/branches/outputs', '/branches/utxos', '/status'].includes(url.pathname));
+        if (url.pathname === '/status') return proto(LotusProto.LotusStatusResponse.encode({
+          ready: true, reason: 'ready', serviceEpoch: snapshot.serviceEpoch,
+        }).finish());
+        assert.equal(url.searchParams.get('snapshot_token'), token);
+        if (watches && url.pathname === '/branches/outputs') {
+          discoveryTokens.push(token);
+          if (anchors === 2) return busy();
+        }
+        return proto(LotusProto.BranchQueryResponse.encode({
+          snapshot, coverage, snapshotToken: token, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+        }).finish());
+      },
+    });
+    const wallet = await walletMod.LotusWallet.create({ chainIdentifier: 'lotus-regtest', seed: bytes(17),
+      indexer: { ...indexer, paymentCodeApi: undefined }, checkpoint,
+      storeFor: () => walletMod.memoryLotusWalletStore() });
+    watches = true;
+    assert.match((await wallet.getReceiveAddress()).raw, /^rxpi1/);
+    assert.equal(anchors, 3);
+    assert.deepEqual([...new Set(discoveryTokens)], ['snapshot-2', 'snapshot-3']);
+  });
+});
