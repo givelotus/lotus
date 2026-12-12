@@ -340,6 +340,15 @@ V2BuiltTransaction buildV2Payment({
     }
     amount += r.amount;
   }
+  for (final output in extraOutputs) {
+    if (output.hasToken) continue;
+    if (!output.isBurn && output.value < policy.dustLimit) {
+      throw const V2PaymentException(
+        'Amount is below the Lotus payment minimum.',
+      );
+    }
+    amount += output.value;
+  }
   final candidates = coins.where((c) => c.isSpendableAt(tipHeight)).toList()
     ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
   final selected = <V2SpendableCoin>[];

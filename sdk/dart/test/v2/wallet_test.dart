@@ -19,6 +19,13 @@ void main() {
           )
           as Map<String, dynamic>;
   final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
+  late final sharedFees =
+      jsonDecode(
+            File(
+              '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
 
   group('compiler transaction-runtime vectors', () {
     for (final s in scenarios) {
@@ -102,17 +109,10 @@ void main() {
       expect(v2EstimateKeyHashPaymentSize(2, 1), 16 + 2 * 181 + 45);
     });
     test('the indexed standard payment fee matches the shared vector', () {
-      final vectors =
-          jsonDecode(
-                File(
-                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
-                ).readAsStringSync(),
-              )
-              as Map<String, dynamic>;
-      final payment = (vectors['vectors'] as List)
+      final payment = (sharedFees['vectors'] as List)
           .cast<Map<String, dynamic>>()
           .firstWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
-      final fee = (vectors['fee_rule_vectors'] as List)
+      final fee = (sharedFees['fee_rule_vectors'] as List)
           .cast<Map<String, dynamic>>()
           .firstWhere(
             (row) =>
@@ -155,6 +155,109 @@ void main() {
       height: 1,
       isCoinbase: true,
     );
+
+    group('indexed extra outputs', () {
+      late final feeRow = (sharedFees['fee_rule_vectors'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere(
+            (row) =>
+                row['rate_vector'] == 'regtest-launch-h=101' &&
+                row['transaction_cost_cu'] == '830' &&
+                row['coins_spent'] == 1 &&
+                row['coins_created'] == 2 &&
+                row['token_outputs'] == 0,
+          );
+      late final policy = V2FeePolicy.indexed(
+        FeeParameters(
+          relayAtomsPerKcu: BigInt.parse(feeRow['rate_per_kcu']),
+          floorAtomsPerKcu: BigInt.parse(feeRow['floor_rate_per_kcu']),
+          dustLimitAtoms: BigInt.parse(feeRow['dust_limit_atoms']),
+        ),
+      );
+      final recipientAmount = BigInt.from(1000000000);
+
+      V2BuiltTransaction build(List<V2Output> extras, BigInt inputAmount) =>
+          buildV2Payment(
+            policy: policy,
+            network: V2Network.regtest,
+            coins: [
+              V2SpendableCoin(
+                txid: coin.txid,
+                outIndex: coin.outIndex,
+                output: V2Output.payment(inputAmount, key.branchRoot),
+                key: key,
+                height: coin.height,
+                isCoinbase: coin.isCoinbase,
+              ),
+            ],
+            recipients: [V2Recipient(recipient, recipientAmount)],
+            extraOutputs: extras,
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 101,
+            auxRand: () => _zeroAux,
+          );
+
+      test('rejects a stateful native extra below the indexed dust limit', () {
+        final extra = V2Output(
+          flags: V2OutputFlags.hasState,
+          value: policy.dustLimit - BigInt.one,
+          stateRoot: Uint8List(32),
+          branches: [change.branchRoot],
+          paths: const [
+            [0],
+          ],
+        );
+        expect(
+          () => build([extra], coin.output.value),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'Amount is below the Lotus payment minimum.',
+            ),
+          ),
+        );
+      });
+
+      test('funds a native extra at the indexed dust limit', () {
+        final extra = V2Output.payment(policy.dustLimit, change.branchRoot);
+        final exactFee = BigInt.parse(feeRow['fee_atoms']);
+        final inputAmount = recipientAmount + extra.value + exactFee;
+        final built = build([extra], inputAmount);
+        expect(built.change, isNull);
+        expect(built.tx.outputs.map((output) => output.value), [
+          recipientAmount,
+          extra.value,
+        ]);
+        expect(built.fee, exactFee);
+        expect(
+          () => build([extra], inputAmount - BigInt.one),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (e) => e.reason,
+              'reason',
+              'insufficient funds',
+            ),
+          ),
+        );
+      });
+
+      test('deducts a native burn below dust before making change', () {
+        final burn = V2Output(
+          flags: V2OutputFlags.isBurn,
+          value: policy.dustLimit - BigInt.one,
+          branches: [change.branchRoot],
+          paths: const [],
+        );
+        final inputAmount = coin.output.value;
+        final built = build([burn], inputAmount);
+        expect(built.tx.outputs[1].value, burn.value);
+        expect(
+          built.change!.value,
+          inputAmount - recipientAmount - burn.value - built.fee,
+        );
+      });
+    });
 
     test('pays the recipient, returns change and pays the exact fee', () {
       final built = buildV2Payment(
