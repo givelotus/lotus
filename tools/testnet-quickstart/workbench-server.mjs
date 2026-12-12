@@ -229,12 +229,10 @@ async function getCompiler() {
   return compilerMod;
 }
 
-async function getDemoTools(node) {
-  const [sdk, { ChronikClient }, runtime, compiler] = await Promise.all([
+async function getLocalRegtest(node) {
+  const [sdk, { ChronikClient }] = await Promise.all([
     import(pathToFileURL(join(NAKAMOTO_DIST, 'lotus.js')).href),
     import(pathToFileURL(join(CHRONIK_DIST, 'client.js')).href),
-    import(pathToFileURL(join(COMPILER_DIST, 'transaction-runtime.js')).href),
-    import(pathToFileURL(join(COMPILER_DIST, 'compiler.js')).href),
   ]);
   const chronik = new ChronikClient(`http://127.0.0.1:${node.chronikPort}`);
   const [discovery, genesis, status] = await Promise.all([
@@ -248,12 +246,21 @@ async function getDemoTools(node) {
       status.binding.genesis !== convertNodeHash(genesis)) {
     throw new Error('The demonstration needs a local regtest node and its matching index');
   }
+  const commitmentProfile = network.kind === 'lotus' ? 'reset' : 'commissioned';
+  return { sdk, chronik, status, network, commitmentProfile };
+}
+
+async function getDemoTools(node) {
+  const [{ sdk, chronik, status, network, commitmentProfile }, runtime, compiler] = await Promise.all([
+    getLocalRegtest(node),
+    import(pathToFileURL(join(COMPILER_DIST, 'transaction-runtime.js')).href),
+    import(pathToFileURL(join(COMPILER_DIST, 'compiler.js')).href),
+  ]);
   const { authoritativeAnchor: tip, feeRate: rate, dustLimitAtoms } = status;
   if (!status.ready || !tip || !/^[a-f0-9]{64}$/.test(tip.blockId) || !rate || rate.height !== tip.height ||
       !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu > rate.atomsPerKcu || !dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }
-  const commitmentProfile = network.kind === 'lotus' ? 'reset' : 'commissioned';
   const chain = {
     ...sdk.LOTUS_REGTEST,
     chainId: network.chainid,
@@ -355,6 +362,7 @@ function wideMathArguments() {
   return { a: littleEndian(valueA), b: littleEndian(valueB), sum: littleEndian(valueA + valueB), maskA, maskB, maskXor };
 }
 
+const HASHLOCK_PREIMAGE = Buffer.alloc(32, 0x42);
 const PRESET_CONTRACTS = {
   payment: {
     title: 'Payment (Schnorr checksig)',
@@ -372,7 +380,7 @@ const PRESET_CONTRACTS = {
       : `contract Hashlock<digest: Bytes32> {\n    function reveal(preimage: Bytes32) {\n        require(sha256(preimage) == digest);\n    }\n}\n`,
     bindings: {
       Hashlock: {
-        digest: crypto.createHash('sha256').update(Buffer.alloc(32, 0x42)).digest('hex'),
+        digest: crypto.createHash('sha256').update(HASHLOCK_PREIMAGE).digest('hex'),
       },
     },
   },
@@ -797,15 +805,18 @@ async function handleCompile(body) {
   const optimize = body.optimize !== false;
 
   try {
+    const { commitmentProfile, status } = await getLocalRegtest(NODES[0]);
+    if (!status.ready) throw new Error('The contract studio needs a ready regtest index');
     const artifact = compileContract(source, {
       contract: contract || undefined,
       bindings,
       optimize,
+      commitmentProfile,
     });
     const enriched = {
       ...artifact,
       contractName: artifact.contract || contract || 'Contract',
-      profile: artifact.version || 'lotus-v2-cabi04',
+      profile: commitmentProfile,
       branches: (artifact.methods || []).map((m) => ({
         name: m.name,
         asm:
@@ -932,11 +943,11 @@ async function handleSendTx(body) {
   if (mode === 'compiled_hashlock' || mode === 'v2_contract_hashlock') {
     const { compileContract } = await getCompiler();
     const tools = await getDemoTools(primary);
-    const preimage = Buffer.alloc(32, 0x42);
-    const digest = crypto.createHash('sha256').update(preimage).digest('hex');
-    const artifact = compileContract(PRESET_CONTRACTS.hashlock.source, {
-      contract: 'Hashlock',
-      bindings: { Hashlock: { digest } },
+    const preimage = Buffer.from(HASHLOCK_PREIMAGE);
+    const { source, contract, bindings } = PRESET_CONTRACTS.hashlock;
+    const artifact = compileContract(source, {
+      contract,
+      bindings,
       commitmentProfile: tools.commitmentProfile,
     });
     const change = await demoWalletChange(primary, tools);

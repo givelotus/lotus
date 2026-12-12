@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -9,7 +10,7 @@ import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
-import { LOTUS_REGTEST, encodeLotusKeyhashAddress } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { LOTUS_REGTEST, decodeLotusAddress, encodeLotusKeyhashAddress } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
@@ -278,6 +279,17 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
     assert.equal(response.status, 500);
     return (await response.json()).error;
   };
+  const compileDemo = async () => {
+    const source = readFileSync(new URL('../lotus-compiler/examples/gallery/hashlock.lotus', import.meta.url), 'utf8');
+    const digest = createHash('sha256').update(Buffer.alloc(32, 0x42)).digest('hex');
+    const response = await fetch(new URL('api/compile', baseUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source, contract: 'Hashlock', bindings: { Hashlock: { digest } } }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
 
   for (const binding of [
     { ...ready.binding, chainId: bytes('56'.repeat(32)) },
@@ -286,6 +298,9 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   ]) {
     status = { ...ready, binding };
     assert.match(await runDemo(), /matching index/);
+    const compiled = await compileDemo();
+    assert.equal(compiled.ok, false);
+    assert.match(compiled.error, /matching index/);
   }
   for (const patch of [
     { feeRate: undefined },
@@ -306,6 +321,14 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   for (const reset of [false, true, false]) {
     discovery = discoveryFor(reset);
     assert.match(await runDemo(), /Fixture stopped before wallet operation/);
+    status = { ...ready, feeRate: undefined };
+    const compiled = await compileDemo();
+    assert.equal(compiled.ok, true);
+    assert.equal(compiled.artifact.profile, reset ? 'reset' : 'commissioned');
+    const funded = decodeLotusAddress(LOTUS_REGTEST, fundingAddresses.at(-1));
+    assert.equal(funded.ok, true);
+    assert.equal(compiled.artifact.commitments.rootHex, Buffer.from(funded.value.root).toString('hex'));
+    status = ready;
   }
   assert.deepEqual(walletMethods, Array(3).fill(['getnewaddress', 'walletcreatefundednativepsbt']).flat());
   assert.notEqual(fundingAddresses[0], fundingAddresses[1]);

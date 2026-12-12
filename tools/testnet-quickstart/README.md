@@ -37,7 +37,7 @@ What `start-testnet.sh` does automatically:
 
 | Interface | URL | Highlights |
 |---|---|---|
-| **Lotus V2 Workbench & Studio** | `http://127.0.0.1:32180` | Live 3-node cluster status, 134-byte V2 header inspector (`TxRoot`, `StateRoot`, `SubtreeA`), 50/25/25 coinbase split bar, 1-click Tx & Batch Burst sender, Block/Tx/UTXO inspector, and interactive `.lotus` Contract Compiler Studio |
+| **Lotus Workbench & Studio** | `http://127.0.0.1:32180` | Live cluster status, 134-byte header inspector, coinbase shares from the node's template, transaction sender, and interactive `.lotus` contract compiler |
 | **Explorer V2 (`explorer`)** | `http://127.0.0.1:32181` | Server-side rendered V2 block/tx/token/contract explorer backed by `/api/v1/explorer/*` envelopes |
 
 ---
@@ -59,7 +59,7 @@ Broadcasts:
 ```bash
 ./tools/testnet-quickstart/compile-and-deploy-contract.sh
 ```
-Compiles `Hashlock.lotus`, shows its script and branch hash, funds it from the first node's wallet, and spends it with the matching preimage. The contract demos use Chronik's quoted fees and the shared transaction planner.
+Compiles the workbench's `Hashlock.lotus` preset for the verified regtest profile, shows its script and branch hash, funds that branch, and spends it with the matching preimage. The contract demos use Chronik's quoted fees and the shared transaction planner.
 
 ---
 

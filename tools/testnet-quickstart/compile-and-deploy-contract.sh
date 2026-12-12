@@ -5,28 +5,26 @@ WORKBENCH_PORT="${WORKBENCH_PORT:-32180}"
 EXPLORER_PORT="${EXPLORER_PORT:-32181}"
 BASE_URL="http://127.0.0.1:${WORKBENCH_PORT}"
 
-if ! curl -sf "${BASE_URL}/api/overview" >/dev/null 2>&1; then
+if ! OVERVIEW="$(curl -sf "${BASE_URL}/api/overview")"; then
   echo "ERROR: Workbench server is not running at ${BASE_URL}." >&2
   echo "Run ./tools/testnet-quickstart/start-testnet.sh first." >&2
   exit 1
 fi
 
 echo "=================================================================="
-echo " Lotus V2 Contract Compiler -> On-Chain V2 v7 Deployment & Spend"
+echo " Lotus contract compilation, funding and spend"
 echo "=================================================================="
 
-CONTRACT_PAYLOAD='{
-  "contract": "Hashlock",
-  "source": "contract Hashlock<digest: Bytes32> {\n  function reveal(preimage: Bytes32) {\n    require(sha256(preimage) == digest);\n  }\n}",
-  "bindings": {
-    "Hashlock": {
-      "digest": "185f8db32271fe25f561a6fc938b2e264306ec304eda518007d1764826381969"
-    }
-  }
-}'
+CONTRACT_PAYLOAD="$(node -e '
+  const { presets } = JSON.parse(fs.readFileSync(0, "utf8"));
+  const preset = presets?.find(({ id }) => id === "hashlock");
+  if (!preset) throw new Error("The workbench did not publish its Hashlock preset.");
+  const { contract, source, bindings } = preset;
+  process.stdout.write(JSON.stringify({ contract, source, bindings }));
+' <<< "${OVERVIEW}")"
 
 echo "[1/3] Compiling Hashlock.lotus via tools/lotus-compiler..."
-curl -sf -X POST "${BASE_URL}/api/compile" \
+COMPILED_ROOT="$(curl -sf -X POST "${BASE_URL}/api/compile" \
   -H "Content-Type: application/json" \
   -d "${CONTRACT_PAYLOAD}" | node -e '
     const d = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -36,18 +34,18 @@ curl -sf -X POST "${BASE_URL}/api/compile" \
     }
     const art = d.artifact;
     const branch = art.branches[0];
-    console.log("  Contract Name    :", art.contractName);
-    console.log("  Profile          :", art.profile);
-    console.log("  Branch Name      :", branch.name);
-    console.log("  ASM              :", branch.asm.join(" "));
-    console.log("  Script Hex       :", branch.scriptHex);
-    console.log("  Leaf Hash        :", branch.leafHash);
-    console.log("  Root Commitment  :", art.commitments?.rootHex);
-    console.log("  Locking Script   : 5220" + art.commitments?.rootHex);
-  '
+    console.error("  Contract", art.contractName);
+    console.error("  Profile", art.profile);
+    console.error("  Branch", branch.name);
+    console.error("  ASM", branch.asm.join(" "));
+    console.error("  Script hex", branch.scriptHex);
+    console.error("  Leaf hash", branch.leafHash);
+    console.error("  Root commitment", art.commitments.rootHex);
+    process.stdout.write(art.commitments.rootHex);
+  ')"
 
 echo ""
-echo "[2/3] Funding compiled V2 contract output & broadcasting V2 v7 witness spend..."
+echo "[2/3] Funding the compiled output and broadcasting its spend..."
 SPEND_TXID="$(curl -sf -X POST "${BASE_URL}/api/send-tx" \
   -H "Content-Type: application/json" \
   -d '{"mode":"v2_contract_hashlock"}' | node -e '
@@ -56,11 +54,12 @@ SPEND_TXID="$(curl -sf -X POST "${BASE_URL}/api/send-tx" \
       console.error("Deploy/spend failed:", d);
       process.exit(1);
     }
-    console.error("  Funding Txid     :", d.fundTxid);
-    console.error("  V2 Spend Txid    :", d.spendTxid);
-    console.error("  Preimage         :", d.preimageAscii);
+    if (d.branchRoot !== process.argv[1]) throw new Error("The funded output did not use the compiled root.");
+    console.error("  Funding transaction", d.fundTxid);
+    console.error("  Spend transaction", d.spendTxid);
+    console.error("  Preimage", d.preimageAscii);
     process.stdout.write(d.spendTxid);
-  ')"
+  ' "${COMPILED_ROOT}")"
 
 echo ""
 echo "[3/3] Mining 1 block to confirm contract funding & spend on-chain..."
@@ -75,4 +74,4 @@ curl -sf -X POST "${BASE_URL}/api/mine" \
 echo ""
 echo "Contract transaction confirmed!"
 echo "  Workbench Tx API : ${BASE_URL}/api/tx/${SPEND_TXID}"
-echo "  Explorer V2 Tx   : http://127.0.0.1:${EXPLORER_PORT}/tx/${SPEND_TXID}"
+echo "  Explorer transaction http://127.0.0.1:${EXPLORER_PORT}/tx/${SPEND_TXID}"
