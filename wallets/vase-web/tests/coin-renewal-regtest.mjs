@@ -197,8 +197,14 @@ try {
   }
   // Use the SDK's expired-claim transaction and the wallet's Chronik broadcaster.
   wallet = await regular.open();
-  const expired = await pay(person(), 5_000_000n);
-  await mine(expired.expiryHeight - 1 - await rpc('getblockcount'));
+  const owner = person();
+  const expired = await pay(owner, 5_000_000n);
+  await mine(expired.expiryHeight - await rpc('getblockcount'));
+  const claimedWallet = await owner.open();
+  const claims = async () => (await claimedWallet.getNativeTransfers({ recoverConfirmedSends: true }))
+    .filter((entry) => entry.purpose === 'expired-claim');
+  assert.equal(await claimedWallet.getBalance(), expired.value);
+  assert.deepEqual(await claims(), []);
   const sweepTo = net.lotusAddressRoot('regtest', (await wallet.getReceiveAddress()).raw);
   const claim = { kind: 'expired_spend', prevTxid: net.fromHex(expired.txid, 32), prevIndex: expired.outIdx };
   const encode = value => encodeLotusTransaction(signingChain, {
@@ -209,8 +215,16 @@ try {
   const required = relayFee(BigInt(encode(expired.value).length) * 2n, 0, 1, 1, feeRates);
   const wire = encode(expired.value - required.minimumFeeAtoms);
   await indexer().broadcast(net.toHex(wire));
+  assert.equal(await claimedWallet.getBalance(), expired.value);
+  assert.deepEqual(await claims(), []);
   await mine(1);
   assert.equal(await rpc('gettxout', [rpcId(expired.txid), expired.outIdx]), null);
+  assert.equal(await claimedWallet.getBalance(), 0n);
+  const [claimRecord, ...otherClaims] = await claims();
+  assert.deepEqual(otherClaims, []);
+  assert.equal(claimRecord?.state, 'confirmed');
+  assert.equal(claimRecord?.height, expired.expiryHeight + 1);
+  assert.equal(claimRecord?.value, expired.value);
   const totals = await exactBlockTotals();
   assert.equal(totals.sumInputSats, expired.value);
   assert.equal(totals.sumNormalOutputSats, expired.value - required.minimumFeeAtoms);

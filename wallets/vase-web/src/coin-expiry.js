@@ -35,12 +35,12 @@ export function refreshedLine(fee) {
 export const activityCopy = {
   renewalTitle: 'Refreshed your funds',
   claimedTitle: 'Expired and claimed by someone else',
-  claimedDetail: 'These funds passed their expiry date before the wallet was opened, and someone else claimed them. They cannot be recovered.',
+  claimedDetail: 'Someone else claimed these funds after they reached their expiry date. They cannot be recovered.',
 };
 
 /**
  * The notices for one result of `wallet.renewCoins()`, most serious first. Each is
- * `{ id, tone, text }`; `tone` is `quiet`, `warning` or `loss`.
+ * `{ id, tone, text }`; `tone` is `quiet` or `warning`.
  */
 export function expiryNotices(outcome, now = Date.now()) {
   if (!outcome?.lifespan) return [];
@@ -48,16 +48,6 @@ export function expiryNotices(outcome, now = Date.now()) {
   const openEvery = plainDuration(
     renewalMarginBlocks(outcome.lifespan) * outcome.lifespan.targetBlockIntervalSeconds,
   );
-  if (outcome.lost) {
-    const what = outcome.lost.value > 0n ? formatXpi(outcome.lost.value) : 'Some of your tokens';
-    notices.push({
-      id: 'lost',
-      tone: 'loss',
-      text: `${what} in this wallet expired before it was refreshed and is gone. Funds that are not `
-        + `refreshed in time can be claimed by someone else. Open your wallet at least once every `
-        + `${openEvery} and it will refresh your funds for you.`,
-    });
-  }
   const rescued = outcome.renewed.filter(row => row.atRisk);
   if (rescued.length > 0) {
     const value = rescued.reduce((sum, row) => sum + row.value, 0n);

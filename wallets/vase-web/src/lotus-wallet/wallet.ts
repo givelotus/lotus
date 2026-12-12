@@ -369,11 +369,6 @@ export interface CoinRenewalOutcome {
   readonly tooSmall: { readonly value: bigint; readonly coins: number; readonly secondsLeft: number } | undefined;
   /** Token coins that need renewing; the wallet never renews those itself. */
   readonly tokens: { readonly coins: number; readonly secondsLeft: number } | undefined;
-  /**
-   * Coins the index still lists but the node no longer holds: they passed their expiry
-   * height and are gone.
-   */
-  readonly lost: { readonly value: bigint; readonly coins: number } | undefined;
   /** Seconds until the next coin that is safe today needs renewing; for a locked-wallet prompt. */
   readonly nextRenewalSeconds: number | undefined;
   /** Seconds until the first coin still held can be taken by someone else. */
@@ -597,8 +592,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
-  /** Coins the index lists as unspent but the node no longer holds. */
-  private lostCoins: { readonly value: bigint; readonly coins: number } | undefined;
   private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private paymentCodeScanKey: string | undefined;
   private unresolved: NativeTransactionSubmissionError | undefined;
@@ -1595,7 +1588,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         failed: 0n,
         tooSmall: undefined,
         tokens: undefined,
-        lost: undefined,
         nextRenewalSeconds: undefined,
         earliestExpirySeconds: undefined,
       };
@@ -1707,7 +1699,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           : undefined,
       tokens:
         first.tokens.length > 0 ? { coins: first.tokens.length, secondsLeft: seconds(first.tokens) } : undefined,
-      lost: this.lostCoins,
       nextRenewalSeconds:
         first.nextRenewalHeight !== undefined
           ? Math.max(0, first.nextRenewalHeight - lifespan.height) * lifespan.targetBlockIntervalSeconds
@@ -2414,10 +2405,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (!reader) return this.readConfirmed((snapshot, readSignal) => this.sync(snapshot, readSignal), signal);
     await this.ensureDiscovered(reader, reader.snapshotIdentity !== undefined, signal);
     const tip = await reader.tipHeight();
-    // A node that publishes a coin lifespan reports an expiry height for every coin it holds.
-    const expires = (await this.indexer.coinRenewalStatus?.()) !== undefined;
-    let lostValue = 0n;
-    let lostCount = 0;
     const coins: LotusCoin[] = [];
     let receiveIndex = this.state.receiveIndex;
     const changeIndex = this.state.changeIndex;
@@ -2428,13 +2415,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       const secret = this.secretAt(chain, index);
       for (const coin of found) {
         if (coin.coinbase && tip + 1 - coin.height < LOTUS_COINBASE_MATURITY) continue;
-        if (expires && coin.expiryHeight === undefined) {
-          // Listed by the index, not held by the node: it expired and is gone. It is not
-          // money the wallet can spend, so it is not counted.
-          if (!(coin as { tokenId?: string }).tokenId) lostValue += coin.value;
-          lostCount += 1;
-          continue;
-        }
         coins.push({
           txid: coin.txid,
           outIdx: coin.outIdx,
@@ -2467,7 +2447,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if (receiveIndex > this.state.receiveIndex)
         this.persist({ ...this.state, receiveIndex });
       this.coinList = coins;
-      this.lostCoins = lostCount > 0 ? { value: lostValue, coins: lostCount } : undefined;
       this.markClaims();
     });
   }

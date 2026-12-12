@@ -96,7 +96,6 @@ test('ageing coins are spent back to the wallet as one coin, once', async () => 
     assert.equal(renewal.coins, 2);
     assert.equal(renewal.atRisk, true);
     assert.equal(outcome.failed, 0n);
-    assert.equal(outcome.lost, undefined);
     // The coin that is safe is the one a locked wallet will next be reminded about.
     assert.equal(outcome.nextRenewalSeconds, (TIP + 200_000 - 131_490 - 1 - TIP) * 120);
     assert.equal(outcome.earliestExpirySeconds, (200_000 - 1) * 120);
@@ -167,23 +166,16 @@ test('a renewal refused because a coin is gone is dropped and reported, not retr
   });
 });
 
-test('coins the node no longer holds are not counted, and the person is told', async () => {
+test('unspent coins with an unknown expiry stay in the balance and are skipped by renewal', async () => {
   await withViteModules(async (mods) => {
-    const gone = chainCoin(1, 7n * XPI, undefined);
+    const undated = chainCoin(1, 7n * XPI, undefined);
     const fine = chainCoin(2, 100n * XPI, TIP + 250_000);
-    const { wallet, node } = await openWallet(mods, [gone, fine]);
-    assert.equal(await wallet.getBalance(), 100n * XPI);
+    const { wallet, node } = await openWallet(mods, [undated, fine]);
+    assert.equal(await wallet.getBalance(), 107n * XPI);
     const outcome = await wallet.renewCoins();
-    assert.deepEqual(outcome.lost, { value: 7n * XPI, coins: 1 });
     assert.equal(node.broadcasts.length, 0);
-    const [notice] = mods.copy.expiryNotices(outcome);
-    assert.equal(notice.tone, 'loss');
-    assert.equal(
-      notice.text,
-      '7.00 XPI in this wallet expired before it was refreshed and is gone. Funds that are not refreshed in time '
-        + 'can be claimed by someone else. Open your wallet at least once every 6 months and it will refresh '
-        + 'your funds for you.',
-    );
+    assert.deepEqual(mods.copy.expiryNotices(outcome), []);
+    assert.equal(await wallet.getBalance(), 107n * XPI);
   });
 });
 
@@ -206,7 +198,7 @@ test('what the person reads: the quiet line, small funds, tokens, and the locked
     assert.equal(plainDuration(131_490 * 120), '6 months');
     const now = Date.UTC(2027, 0, 1);
     const day = 86_400;
-    const base = { lifespan: LIFESPAN, renewed: [], failed: 0n, tooSmall: undefined, tokens: undefined, lost: undefined,
+    const base = { lifespan: LIFESPAN, renewed: [], failed: 0n, tooSmall: undefined, tokens: undefined,
       nextRenewalSeconds: 30 * day, earliestExpirySeconds: 200 * day };
 
     const routine = expiryNotices({ ...base, renewed: [{ txid: 'a', value: 5n * XPI, fee: 10_000n, coins: 3, lifeBlocks: 1, lifeSeconds: 1, atRisk: false }] }, now);

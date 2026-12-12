@@ -4663,12 +4663,10 @@ onBeforeUnmount(() => {
 }
 .funds-expiry-notice { margin: 0.5rem 0 0; }
 .funds-expiry-notice--quiet { color: var(--muted, #6b7280); }
-.funds-expiry-notice--warning,
-.funds-expiry-notice--loss {
+.funds-expiry-notice--warning {
   padding: 0.6rem 0.75rem;
   border-radius: 8px;
   border: 1px solid currentColor;
+  color: var(--warning, #92400e);
 }
-.funds-expiry-notice--warning { color: var(--warning, #92400e); }
-.funds-expiry-notice--loss { color: var(--danger, #b91c1c); }
 </style>
