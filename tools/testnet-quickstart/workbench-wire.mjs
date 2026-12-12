@@ -1,5 +1,6 @@
 import { parseTransaction, XPI_REGTEST } from '../../sdk/typescript/nakamoto/dist/index.js';
 import * as lotus from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { convertBlock } from '../../sdk/typescript/chronik-client/dist/convert.js';
 import { Block } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 
 const zeroHash = '00'.repeat(32);
@@ -146,15 +147,13 @@ export function transactionOutputAtoms(wireHex, native = inspectNativeTransactio
 export function inspectBlockTotals(response) {
   if (response?.status !== 200) return null;
   try {
-    const info = Block.decode(response.buffer).blockInfo;
-    if (!info) return null;
-    const totals = {
-      spent_atoms: info.sumInputSats,
-      reward_atoms: info.sumCoinbaseOutputSats,
-      sent_atoms: info.sumNormalOutputSats,
-      burned_atoms: info.sumBurnedSats,
+    const { blockInfo } = convertBlock(Block.decode(response.buffer), hex);
+    return {
+      spent_atoms: blockInfo.sumInputSats.toString(),
+      reward_atoms: blockInfo.sumCoinbaseOutputSats.toString(),
+      sent_atoms: blockInfo.sumNormalOutputSats.toString(),
+      burned_atoms: blockInfo.sumBurnedSats.toString(),
     };
-    return Object.values(totals).every(value => /^(?:0|[1-9]\d*)$/.test(value)) ? totals : null;
   } catch {
     return null;
   }

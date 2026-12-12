@@ -78,25 +78,35 @@ test('shows an expired spend and a state-bearing output with a large amount', ()
   assert.deepEqual(inspectNativeOutput('6a' + outputWire), record);
 });
 
-test('renders 64-bit header fields and wider Chronik totals as exact decimals', () => {
+test('renders 64-bit header fields as exact decimals', () => {
   const nonce = (1n << 61n) + 7n;
   const header = Buffer.alloc(134);
   header.writeBigUInt64LE(nonce, 42);
   assert.equal(inspectBlockHeader(header.toString('hex')).nonce, String(nonce));
+});
 
-  const total = String(10n * LOTUS_MAX_MONEY);
+test('qualifies exact Chronik totals against the shared vectors', () => {
+  const { totals, invalid } = JSON.parse(readFileSync(
+    new URL('../../sdk/fixtures/chronik-block-totals.json', import.meta.url),
+    'utf8',
+  ));
   const info = {
     ...BlockInfo.decode(new Uint8Array()),
-    sumInputSats: total,
-    sumCoinbaseOutputSats: '1',
-    sumNormalOutputSats: total,
-    sumBurnedSats: '0',
+    sumInputSats: totals.spent_atoms,
+    sumCoinbaseOutputSats: totals.reward_atoms,
+    sumNormalOutputSats: totals.sent_atoms,
+    sumBurnedSats: totals.burned_atoms,
   };
-  const wire = Block.encode({ blockInfo: info }).finish();
-  assert.deepEqual(inspectBlockTotals({ status: 200, buffer: wire }), {
-    spent_atoms: total,
-    reward_atoms: '1',
-    sent_atoms: total,
-    burned_atoms: '0',
+  const inspect = blockInfo => inspectBlockTotals({
+    status: 200,
+    buffer: Block.encode({ blockInfo }).finish(),
   });
+  assert.deepEqual(inspect(info), totals);
+  const max = '340282366920938463463374607431768211455';
+  assert.deepEqual(inspect({ ...info, sumInputSats: max }), { ...totals, spent_atoms: max });
+  for (const amount of invalid) {
+    for (const field of ['sumInputSats', 'sumCoinbaseOutputSats', 'sumNormalOutputSats', 'sumBurnedSats']) {
+      assert.equal(inspect({ ...info, [field]: amount }), null, field + ' accepted ' + JSON.stringify(amount));
+    }
+  }
 });
