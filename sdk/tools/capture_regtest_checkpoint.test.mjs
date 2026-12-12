@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { LOTUS_MINING_ALGORITHM, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
+import { captureRegtestCheckpoint } from './capture_regtest_checkpoint.mjs';
+
+const CHAIN_ID = '35'.repeat(32);
+const GENESIS_TIME = 1296688602;
+const MOCK_TIME = GENESIS_TIME + 120;
+const UTXO_ROOT = '12'.repeat(32);
+const INDEX_PROFILE = '13'.repeat(32);
+const HISTORY_ROOT = '14'.repeat(32);
+const MONETARY_CORE = '15'.repeat(92);
+const STATE_ROOT = '5379dbfb4f687539a9731aebfb09915daadd401bbd60f1e0420eda903ae0797e';
+
+function mockNode(order, options = {}) {
+  const rpcDigest = digest => order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
+  const describe = (height, previous) => {
+    const raw = Buffer.alloc(134);
+    raw.write(previous, 0, 'hex');
+    raw.writeUInt32LE(0x207fffff, 32);
+    raw.writeUIntLE(height === 0 ? GENESIS_TIME : MOCK_TIME, 36, 6);
+    raw.writeBigUInt64LE(1n, 42);
+    raw.writeBigUInt64LE(BigInt(height), 62);
+    raw[70] = 1 + height;
+    if (height === 1) raw.write(STATE_ROOT, 102, 'hex');
+    const id = Buffer.from(hashLotusHeader(raw, Buffer.from(CHAIN_ID, 'hex'), LOTUS_MINING_ALGORITHM)).toString('hex');
+    return {
+      id,
+      raw: raw.toString('hex'),
+      verbose: {
+        hash: rpcDigest(id), height, time: raw.readUIntLE(36, 6), bits: '207fffff',
+        previousblockhash: rpcDigest(previous), merkleroot: rpcDigest(raw.subarray(70, 102).toString('hex')),
+        stateroot: rpcDigest(raw.subarray(102).toString('hex')),
+      },
+    };
+  };
+  const genesis = describe(0, '00'.repeat(32));
+  const blockOne = describe(1, genesis.id);
+  const headers = new Map([[genesis.verbose.hash, genesis], [blockOne.verbose.hash, blockOne]]);
+  let height = 0;
+  let time;
+  let miningAddress;
+
+  async function rpc(method, [first, second] = []) {
+    switch (method) {
+      case 'getblockcount': return height;
+      case 'getchainconfig':
+        return {
+          version: 1, chain: { kind: 'lotus', network: 'regtest', chainid: CHAIN_ID, genesis: genesis.verbose.hash },
+          mining: { pow: { algorithm: LOTUS_MINING_ALGORITHM, chainid: CHAIN_ID, headerbytes: 134 } },
+          address: { nativehrp: 'rxpi' },
+        };
+      case 'getblockhash': return height >= first && (first === 0 ? genesis.verbose.hash : blockOne.verbose.hash);
+      case 'getblockheader': {
+        const record = headers.get(first);
+        assert.ok(record, 'RPC must use the correct block-ID byte order');
+        if (!second) return record.raw;
+        if (options.badStateRoot && first === blockOne.verbose.hash) {
+          return { ...record.verbose, stateroot: rpcDigest('a1'.repeat(32)) };
+        }
+        return record.verbose;
+      }
+      case 'setmocktime':
+        time = first;
+        return null;
+      case 'generatetoaddress':
+        assert.equal(first, 1);
+        assert.equal(time, MOCK_TIME);
+        miningAddress = second;
+        height = 1;
+        return [blockOne.verbose.hash];
+      case 'getblockmonetarystate': {
+        assert.equal(first, height === 0 ? genesis.verbose.hash : blockOne.verbose.hash);
+        const history = options.badOpening ? '16'.repeat(32) : HISTORY_ROOT;
+        return {
+          height, utxo_root: options.omitUtxoRoot ? undefined : UTXO_ROOT,
+          history_root: history, core: MONETARY_CORE, committed: MONETARY_CORE + history,
+        };
+      }
+      case 'getblock':
+        assert.equal(first, blockOne.verbose.hash);
+        assert.equal(second, 2);
+        return { tx: [{ version: 7 }] };
+      default: assert.fail(`Unexpected test RPC ${method}`);
+    }
+  }
+
+  function status() {
+    assert.equal(height, 1);
+    return {
+      ready: true,
+      binding: { chain_id: CHAIN_ID, genesis: genesis.id, profile_id: INDEX_PROFILE },
+      indexed_anchor: { height: '1', block_id: options.badIndex ? genesis.id : blockOne.id },
+      authoritative_anchor: { height: '1', block_id: blockOne.id },
+    };
+  }
+  return { rpc, status, genesis, blockOne, get address() { return miningAddress; } };
+}
+
+for (const order of ['native', 'reverse-native']) {
+  test(`captures the RPC ${order} order from the header and Chronik`, async () => {
+    const mock = mockNode(order);
+    const result = await captureRegtestCheckpoint(mock.rpc, mock.status);
+    assert.equal(result.profile_pins.rpc_genesis_byte_order, order);
+    assert.equal(result.profile_pins.genesis_rpc_hex, mock.genesis.verbose.hash);
+    assert.equal(result.profile_pins.genesis_chronik_hex, mock.genesis.id);
+    assert.equal(result.profile_pins.caip2, `bip122:${mock.genesis.verbose.hash.slice(0, 32)}`);
+    assert.equal(result.profile_pins.chronik_index_profile_id, INDEX_PROFILE);
+    assert.equal(result.block_one.raw_header_hex, mock.blockOne.raw);
+    assert.equal(result.block_one.block_id_hex, mock.blockOne.id);
+    assert.equal(result.block_one.state_root_rpc_hex, mock.blockOne.verbose.stateroot);
+    assert.equal(result.block_one.utxo_root_rpc_hex, UTXO_ROOT);
+    assert.equal(result.mining_inputs.block_time, MOCK_TIME);
+    assert.equal(result.mining_inputs.native_address, mock.address);
+    const replay = mockNode(order);
+    assert.deepEqual(result, await captureRegtestCheckpoint(replay.rpc, replay.status));
+  });
+}
+
+test('rejects node data without the post-coinbase-pipeline UTXO commitment', async () => {
+  const mock = mockNode('reverse-native', { omitUtxoRoot: true });
+  await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /getblockmonetarystate\.utxo_root/);
+});
+
+test('rejects an RPC state root that disagrees with the raw header', async () => {
+  const mock = mockNode('native', { badStateRoot: true });
+  await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /RPC state root disagrees/);
+});
+
+test('rejects monetary state bytes that do not open the raw header commitment', async () => {
+  const mock = mockNode('native', { badOpening: true });
+  await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Monetary state opening and raw header disagrees/);
+});
+
+test('rejects a different Chronik block-one anchor', async () => {
+  const mock = mockNode('native', { badIndex: true });
+  await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Chronik indexed_anchor and raw header disagrees/);
+});

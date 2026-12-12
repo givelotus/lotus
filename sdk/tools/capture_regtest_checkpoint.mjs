@@ -1,0 +1,223 @@
+#!/usr/bin/env node
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { chmod, copyFile, mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
+import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
+import { encode } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
+import { freePort, startNode } from '../../wallets/node-pwa/test/smoke/regtest.mjs';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const ID_BYTES = 32;
+const HEADER_BYTES = 134;
+const MOCK_TIME_OFFSET = 120;
+
+function hex(value, length, label) {
+  if (typeof value !== 'string' || !/^[0-9a-f]+$/.test(value) || value.length % 2 !== 0 ||
+      (length !== undefined && value.length !== 2 * length)) {
+    throw new Error(`Missing or invalid ${label}`);
+  }
+  return value;
+}
+
+function requireEqual(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label} disagrees (expected ${expected}, got ${actual})`);
+}
+
+function projectDigest(digest, order) {
+  return order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
+}
+
+function readUtxoRoot(state) {
+  return hex(state.utxo_root, ID_BYTES, 'getblockmonetarystate.utxo_root (requires the coinbase pipeline)');
+}
+
+function verifyStateOpening(state, utxoRoot, chainId, header) {
+  const history = hex(state.history_root, ID_BYTES, 'getblockmonetarystate.history_root');
+  const core = Buffer.from(hex(state.core, undefined, 'monetary state record'), 'hex');
+  const committed = hex(state.committed, undefined, 'committed monetary state');
+  requireEqual(committed, core.toString('hex') + history, 'Monetary state record and history opening');
+  if (core.length >= 253) throw new Error('Unsupported monetary state record size');
+  // The state commitment exposes the history root separately from the coin tree and monetary record.
+  const stateCore = taggedBlake3('Lotus/state', Buffer.concat([
+    Buffer.from([1]), Buffer.from(utxoRoot, 'hex'), Buffer.from([core.length]), core,
+  ]));
+  const height = Buffer.alloc(8);
+  height.writeBigUInt64LE(BigInt(header.height));
+  const stateRoot = taggedBlake3('Lotus/state', Buffer.concat([
+    Buffer.from([0]), chainId, height, stateCore, Buffer.from(history, 'hex'),
+  ]));
+  requireEqual(Buffer.from(stateRoot).toString('hex'), header.state_root_hex, 'Monetary state opening and raw header');
+  return { utxo_root_rpc_hex: utxoRoot, history_root_rpc_hex: history, committed_monetary_state_hex: committed };
+}
+
+async function captureHeader(rpc, rpcId, chainId, height) {
+  const [encoded, verbose] = await Promise.all([
+    rpc('getblockheader', [rpcId, false]),
+    rpc('getblockheader', [rpcId, true]),
+  ]);
+  const raw = Buffer.from(hex(encoded, HEADER_BYTES, 'raw block header'), 'hex');
+  const digest = Buffer.from(hashLotusHeader(raw, chainId, LOTUS_MINING_ALGORITHM)).toString('hex');
+  const order = digest === rpcId ? 'native' : 'reverse-native';
+  requireEqual(projectDigest(digest, order), rpcId, 'RPC block ID and raw header');
+  requireEqual(verbose.hash, rpcId, 'Verbose block ID');
+  requireEqual(verbose.height, height, 'Verbose block height');
+  requireEqual(raw.readBigUInt64LE(62), BigInt(height), 'Raw block height');
+  const time = raw.readUIntLE(36, 6);
+  requireEqual(verbose.time, time, 'Block timestamp');
+  const bits = raw.readUInt32LE(32).toString(16).padStart(8, '0');
+  requireEqual(verbose.bits, bits, 'Block difficulty bits');
+  const previous = raw.subarray(0, 32).toString('hex');
+  if (height > 0) requireEqual(verbose.previousblockhash, projectDigest(previous, order), 'RPC parent ID');
+  const merkle = raw.subarray(70, 102).toString('hex');
+  const state = raw.subarray(102).toString('hex');
+  requireEqual(verbose.merkleroot, projectDigest(merkle, order), 'RPC Merkle root');
+  requireEqual(verbose.stateroot, projectDigest(state, order), 'RPC state root');
+  return {
+    order, previous,
+    evidence: {
+      height, raw_header_hex: encoded, block_id_hex: digest, rpc_block_id_hex: rpcId,
+      bits_hex: bits, unix_time: time, nonce: raw.readBigUInt64LE(42).toString(),
+      merkle_root_hex: merkle, merkle_root_rpc_hex: verbose.merkleroot,
+      state_root_hex: state, state_root_rpc_hex: verbose.stateroot,
+    },
+  };
+}
+
+export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
+  requireEqual(await rpc('getblockcount'), 0, 'Initial regtest height');
+  const config = await rpc('getchainconfig');
+  requireEqual(config.version, 1, 'Chain configuration version');
+  requireEqual(config.chain.kind, 'lotus', 'Chain kind');
+  requireEqual(config.chain.network, 'regtest', 'Chain network');
+  requireEqual(config.mining.pow.algorithm, LOTUS_MINING_ALGORITHM, 'Mining algorithm');
+  requireEqual(config.mining.pow.headerbytes, HEADER_BYTES, 'Advertised header size');
+  requireEqual(config.address.nativehrp, 'rxpi', 'Regtest address prefix');
+  const signingId = hex(config.chain.chainid, ID_BYTES, 'signing chain ID');
+  requireEqual(config.mining.pow.chainid, signingId, 'Signing and mining chain IDs');
+  const chainId = Buffer.from(signingId, 'hex');
+
+  const genesisId = hex(await rpc('getblockhash', [0]), ID_BYTES, 'RPC genesis ID');
+  requireEqual(config.chain.genesis, genesisId, 'Configured genesis ID');
+  const genesis = await captureHeader(rpc, genesisId, chainId, 0);
+  const genesisState = await rpc('getblockmonetarystate', [genesisId]);
+  const genesisUtxo = readUtxoRoot(genesisState);
+  const mockTime = genesis.evidence.unix_time + MOCK_TIME_OFFSET;
+  const address = encode(config.address.nativehrp, new Uint8Array(ID_BYTES).fill(1));
+  await rpc('setmocktime', [mockTime]);
+  const generated = await rpc('generatetoaddress', [1, address]);
+  requireEqual(generated?.length, 1, 'Generated block count');
+  requireEqual(await rpc('getblockcount'), 1, 'Final regtest height');
+  const blockId = hex(await rpc('getblockhash', [1]), ID_BYTES, 'RPC block-one ID');
+  requireEqual(generated[0], blockId, 'Generated block ID');
+  const blockOne = await captureHeader(rpc, blockId, chainId, 1);
+  requireEqual(blockOne.order, genesis.order, 'RPC digest order across heights');
+  requireEqual(blockOne.previous, genesis.evidence.block_id_hex, 'Block-one parent');
+  requireEqual(blockOne.evidence.unix_time, mockTime, 'Mocked block-one timestamp');
+
+  const state = await rpc('getblockmonetarystate', [blockId]);
+  requireEqual(state.height, 1, 'Monetary state height');
+  const utxoRoot = readUtxoRoot(state);
+  requireEqual(utxoRoot, genesisUtxo, 'Block-one and genesis UTXO roots');
+  const opening = verifyStateOpening(state, utxoRoot, chainId, blockOne.evidence);
+  const block = await rpc('getblock', [blockId, 2]);
+  requireEqual(block.tx?.length, 1, 'Block-one transaction count');
+  const transactionVersion = block.tx?.[0]?.version;
+  requireEqual(transactionVersion, 7, 'Regtest native coinbase version');
+
+  const status = await statusAtHeightOne();
+  requireEqual(status.ready, true, 'Chronik readiness');
+  requireEqual(status.binding?.chain_id, signingId, 'Chronik signing chain ID');
+  requireEqual(status.binding?.genesis, genesis.evidence.block_id_hex, 'Chronik genesis and raw header');
+  for (const name of ['indexed_anchor', 'authoritative_anchor']) {
+    requireEqual(status[name]?.height, '1', `Chronik ${name} height`);
+    requireEqual(status[name]?.block_id, blockOne.evidence.block_id_hex, `Chronik ${name} and raw header`);
+  }
+
+  return {
+    profile_pins: {
+      rpc_network: config.chain.network,
+      genesis_rpc_hex: genesisId,
+      genesis_chronik_hex: genesis.evidence.block_id_hex,
+      rpc_genesis_byte_order: genesis.order,
+      caip2: `bip122:${genesisId.slice(0, 32)}`,
+      signing_chain_id_hex: signingId,
+      chronik_index_profile_id: hex(status.binding.profile_id, ID_BYTES, 'Chronik index profile ID'),
+      native_address_hrp: config.address.nativehrp,
+      native_transaction_version: transactionVersion,
+    },
+    genesis: genesis.evidence,
+    block_one: { ...blockOne.evidence, ...opening },
+    mining_inputs: { block_time: mockTime, native_address: address },
+  };
+}
+
+async function readChronikStatus(port) {
+  const deadline = Date.now() + 30_000;
+  const url = `http://127.0.0.1:${port}/status`;
+  do {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/x-protobuf' },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok) {
+      const status = decodeLotusStatusResponse(await response.arrayBuffer());
+      if (status.ready && status.indexed_anchor?.height === '1' && status.authoritative_anchor?.height === '1') return status;
+    } else if (response.status !== 503) {
+      throw new Error(`Chronik /status returned HTTP ${response.status}`);
+    }
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error('Chronik did not index regtest block one');
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { node: { type: 'string' }, help: { type: 'boolean' } } });
+  const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd';
+  if (values.help) {
+    console.log(`${usage}\nWrites a candidate checkpoint under .scratch/ in this worktree. Supply a node with the coinbase pipeline.`);
+    return;
+  }
+  if (!values.node) throw new Error(usage);
+  const binary = await realpath(values.node);
+  const scratchRoot = join(await realpath(ROOT), '.scratch');
+  await mkdir(scratchRoot, { recursive: true });
+  if (await realpath(scratchRoot) !== scratchRoot) throw new Error('.scratch must be local to this worktree');
+  const output = await mkdtemp(join(scratchRoot, 'regtest-checkpoint-'));
+  const daemon = join(output, 'lotusd');
+  await copyFile(binary, daemon);
+  await chmod(daemon, 0o700);
+  const fingerprint = createHash('sha256');
+  for await (const chunk of createReadStream(daemon)) fingerprint.update(chunk);
+  const daemonHash = fingerprint.digest('hex');
+
+  const chronikPort = await freePort();
+  const node = await startNode(daemon, {
+    datadirBase: output,
+    launchRules: true,
+    extraArgs: [
+      '-networkactive=0', '-acceptnonstdtxn=0', '-gbtwithoutpeers=1',
+      '-chronik=1', '-chronikpubliconrpcport=0', `-chronikbind=127.0.0.1:${chronikPort}`,
+    ],
+  });
+  let checkpoint;
+  try {
+    checkpoint = await captureRegtestCheckpoint(node.rpc, () => readChronikStatus(chronikPort));
+  } finally {
+    await node.stop();
+  }
+  const path = join(output, 'candidate.json');
+  await writeFile(path, `${JSON.stringify({ daemon_sha256: daemonHash, ...checkpoint }, null, 2)}\n`, { flag: 'wx' });
+  console.log(path);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
