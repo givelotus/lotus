@@ -249,7 +249,7 @@ Integers are little-endian. `H_state` is the `state` domain of the hash registry
 
 **Stored and sent form.** Where a node stores or sends the monetary state with its history root (state files, fast-sync messages, the RPC `getblockmonetarystate` field `committed`), the form is the record followed by the 32-byte root: 124 bytes, or 56 and then 88 on the development profile once the root is non-zero. `StateRoot` does not hash those bytes.
 
-**As built.** The node branch `feat/summed-history-tree` implements this section (`StateCore`, `StateRootFromCore`, `StateRoot`, `VerifyHistoryOpening` in `src/lotus_v2/sparse_state.{h,cpp}`) and the reference model's `block.state_root` computes the same function; the shared vectors hold a state root in both steps for a block and for a genesis block. `staging/testnet-reset` still has the earlier single hash over a record with a `chain_work` field, until that branch merges.
+**As built.** The node branch `staging/testnet-reset` implements this section (`StateCore`, `StateRootFromCore`, `StateRoot`, `VerifyHistoryOpening` in `src/lotus_v2/sparse_state.{h,cpp}`) and the reference model's `block.state_root` computes the same function; the shared vectors hold a state root in both steps for a block and for a genesis block, and the node's differential against the reference model checks state roots over random records. The 92-byte record without the average of block cost is on the node branch `feat/consensus-fee-floor`, not yet merged into staging, which still has the 100-byte record.
 
 The record retains the bootstrap continuation state and checked tail and work redundancy (D11 uses Avalanche coordination policy, so no faucet or treasury state exists):
 
