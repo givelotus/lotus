@@ -1299,6 +1299,89 @@ void main() {
       },
     );
 
+    test('reset contract plans enforce staged output topology', () {
+      const commitments = LotusCommitmentDomain.reset;
+      final fixture = loadRuntime(commitments);
+      final instance = fixture['instance'] as Map<String, dynamic>;
+      final artifact = ContractArtifact.fromJson(
+        loadTemplate(commitments),
+        commitments: commitments,
+      ).instantiate(Map<String, Object?>.from(instance['bindings'] as Map));
+      final feeParameters = fixture['feeParameters'] as Map<String, dynamic>;
+      BigInt rate(String field) => BigInt.parse(feeParameters[field] as String);
+
+      final roots = [artifact.policy.root, '11' * 32, '22' * 32, '33' * 32];
+      const paths = [
+        [0],
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [1],
+        [1, 2],
+      ];
+      final destination = AssetOutput(
+        flags: 0,
+        value: BigInt.from(100000),
+        branches: roots,
+        paths: paths,
+      );
+      final coin = destination.copyWith(
+        value: BigInt.from(200000),
+        branches: [artifact.policy.root],
+        paths: [
+          [0],
+        ],
+      );
+      TransactionPlan prepare(AssetOutput output, {AssetOutput? spending}) =>
+          prepareTransactionCall(
+            contractSpendIntent(
+              artifact,
+              'claim',
+              ContractSpendContext(
+                commitments: commitments,
+                chainId: fixture['chainId'] as String,
+                prevTxid: 'dd' * 32,
+                prevIndex: 0,
+                coin: spending ?? coin,
+                outputs: [output],
+                fee: FeePolicy(
+                  parameters: FeeParameters(
+                    relayAtomsPerKcu: rate('relayAtomsPerKcu'),
+                    floorAtomsPerKcu: rate('floorAtomsPerKcu'),
+                    dustLimitAtoms: rate('dustLimitAtoms'),
+                  ),
+                  maxFeeAtoms: BigInt.from(100000),
+                ),
+              ),
+              const {'signature': null},
+            ),
+          );
+
+      expect(prepare(destination).requests, hasLength(1));
+      expect(
+        () => prepare(destination.copyWith(branches: [...roots, '44' * 32])),
+        throwsArgumentError,
+      );
+      expect(
+        () => prepare(
+          destination.copyWith(
+            paths: [
+              ...paths,
+              [2],
+            ],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => prepare(
+          destination,
+          spending: coin.copyWith(branches: [...roots, '44' * 32]),
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('refuses GiftClaim templates from the other commitment domain', () {
       const commissioned = LotusCommitmentDomain.commissioned;
       const reset = LotusCommitmentDomain.reset;

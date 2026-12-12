@@ -10,6 +10,7 @@ import 'bytes.dart';
 import 'contract_artifact.dart';
 import 'fees.dart';
 import 'hash.dart';
+import 'reset_topology.dart';
 import 'vm_cost.dart';
 
 final BigInt _u128Max = (BigInt.one << 128) - BigInt.one;
@@ -481,6 +482,18 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   return w.toBytes();
 }
 
+void _validatePlannedOutput(AssetOutput output, bool reset) {
+  final encoded = encodeAssetOutput(output);
+  if (reset) {
+    final error = resetOutputTopologyError(
+      output.branches.length,
+      output.paths.length,
+      encoded.length,
+    );
+    if (error != null) throw ArgumentError(error);
+  }
+}
+
 List<SelectedWitness> _witnessesOf(PlannedInput input) => switch (input) {
   MintInput() => [
     SelectedWitness(
@@ -874,9 +887,10 @@ TransactionPlan _prepareExact(
     throw ArgumentError('input/output count exceeds the C06 cap of 256');
   }
 
+  final reset = intent.commitments == LotusCommitmentDomain.reset;
   for (var j = 0; j < intent.outputs.length; j++) {
     final o = intent.outputs[j];
-    encodeAssetOutput(o);
+    _validatePlannedOutput(o, reset);
     if ((o.flags & 3) == 0 && o.value < dust && j != probe) {
       throw ArgumentError(
         'native output $j holds ${o.value} atoms, below the dust limit of $dust (C14c)',
@@ -923,7 +937,14 @@ TransactionPlan _prepareExact(
         }
         final key = '${input.prevTxid}:${input.prevIndex}';
         if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
-        encodeAssetOutput(input.coin);
+        if (reset) {
+          final error = resetSpendTopologyError(
+            input.pathIndex,
+            input.witnesses.length,
+          );
+          if (error != null) throw ArgumentError(error);
+        }
+        _validatePlannedOutput(input.coin, reset);
         if ((input.coin.flags & 2) != 0) {
           throw ArgumentError('burn output cannot be spent');
         }

@@ -10,6 +10,123 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
+  test('reset signing enforces staged output and spend topology', () {
+    const reset = LotusCommitmentDomain.reset;
+    const commissioned = LotusCommitmentDomain.commissioned;
+    const sixPaths = [
+      [0, 1, 2],
+      [0, 1, 2, 3],
+      [0, 1, 3],
+      [0, 2, 3],
+      [1, 2],
+      [1, 2, 3],
+    ];
+    const sevenPaths = [
+      ...sixPaths,
+      [2, 3],
+    ];
+
+    V2Output output(
+      LotusCommitmentDomain commitments,
+      int branchCount,
+      List<List<int>> paths,
+    ) => V2Output(
+      flags: V2OutputFlags.hasToken | V2OutputFlags.hasState,
+      value: BigInt.from(10000),
+      tokenId: Uint8List(32)..[0] = 1,
+      stateRoot: Uint8List(32)..[0] = 2,
+      branches: [
+        for (var i = 0; i < branchCount; i++)
+          branchLeaf([0x51 + i], commitments: commitments),
+      ],
+      paths: paths,
+    );
+
+    Uint8List message(
+      LotusCommitmentDomain commitments,
+      int branchCount,
+      List<List<int>> coinPaths,
+      int pathIndex, {
+      V2Output? destination,
+    }) {
+      final coin = output(commitments, branchCount, coinPaths);
+      final tx = V2Transaction(
+        inputs: [
+          V2Input.spend(
+            prevTxid: Uint8List(32)..[0] = 3,
+            prevIndex: 0,
+            pathIndex: pathIndex,
+            witnesses: [
+              for (final branch in coinPaths[pathIndex])
+                V2Witness(script: [0x51 + branch]),
+            ],
+          ),
+        ],
+        outputs: [destination ?? coin],
+      );
+      final wire = tx.encode();
+      final decoded = V2Transaction.decode(wire);
+      expect(decoded.encode(), wire);
+      return v2SignatureMessage(
+        tx: decoded,
+        chainId: Uint8List(32),
+        coins: [coin],
+        inputIndex: 0,
+        witnessIndex: 0,
+        commitments: commitments,
+      );
+    }
+
+    expect(output(reset, 4, sixPaths).encode(), hasLength(227));
+    expect(message(reset, 4, sixPaths, 1), hasLength(32));
+    expect(message(reset, 4, sixPaths, 5), hasLength(32));
+
+    for (final (branches, paths, pathIndex, reason) in [
+      (
+        5,
+        const [
+          [0],
+        ],
+        0,
+        'reset output branch count',
+      ),
+      (4, sevenPaths, 0, 'reset output path count'),
+      (4, sevenPaths, 6, 'reset spend path index'),
+      (
+        5,
+        const [
+          [0, 1, 2, 3, 4],
+        ],
+        0,
+        'reset spend witness count',
+      ),
+    ]) {
+      expect(
+        () => message(reset, branches, paths, pathIndex),
+        throwsA(
+          isA<V2FormatException>().having(
+            (error) => error.reason,
+            'reason',
+            reason,
+          ),
+        ),
+      );
+      expect(message(commissioned, branches, paths, pathIndex), hasLength(32));
+    }
+    expect(
+      () => message(
+        reset,
+        4,
+        sixPaths,
+        1,
+        destination: output(reset, 5, [
+          [0],
+        ]),
+      ),
+      throwsA(isA<V2FormatException>()),
+    );
+  });
+
   test('rejects a transaction larger than a block can carry', () {
     expect(
       () => V2Transaction.decode(Uint8List(maxTransactionBytes + 1)),

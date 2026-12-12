@@ -8,6 +8,7 @@ import '../multichain/curve.dart'
     show signSchnorrBip340, verifySchnorrBip340, CurveException;
 import 'bytes.dart';
 import 'hash.dart';
+import 'reset_topology.dart';
 import 'transaction.dart';
 
 /// Signing modes. A 64-byte signature is [full]; the partial modes append a
@@ -37,6 +38,25 @@ void _checkCoins(V2Transaction tx, List<V2Output?> coins) {
     if (kind == V2InputFlags.coinbase) {
       throw ArgumentError('a coinbase has no signature message');
     }
+  }
+}
+
+void _checkResetTopology(V2Transaction tx, List<V2Output?> coins) {
+  for (final input in tx.inputs) {
+    if (input.flags != V2InputFlags.spend) continue;
+    final error = resetSpendTopologyError(
+      input.pathIndex,
+      input.witnesses.length,
+    );
+    if (error != null) throw V2FormatException(error);
+  }
+  for (final output in [...tx.outputs, ...coins.whereType<V2Output>()]) {
+    final error = resetOutputTopologyError(
+      output.branches.length,
+      output.paths.length,
+      output.encode().length,
+    );
+    if (error != null) throw V2FormatException(error);
   }
 }
 
@@ -85,6 +105,9 @@ Uint8List v2SignatureMessage({
 }) {
   if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
   _checkCoins(tx, coins);
+  if (commitments == LotusCommitmentDomain.reset) {
+    _checkResetTopology(tx, coins);
+  }
   if (inputIndex < 0 || inputIndex >= tx.inputs.length) {
     throw RangeError('input index');
   }
