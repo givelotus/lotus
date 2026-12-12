@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createServer } from 'vite';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
 
 const feeVectors = JSON.parse(readFileSync(new URL(
   '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
@@ -30,9 +32,10 @@ function makeMemoryStorage() {
   };
 }
 
-async function withViteModules(fn) {
+async function withViteModules(fn, define = {}) {
   const server = await createServer({
     configFile: 'vite.live.config.js',
+    define,
     server: { middlewareMode: true, watch: null, hmr: false },
     appType: 'custom',
   });
@@ -44,11 +47,67 @@ async function withViteModules(fn) {
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
     const notesMod = await server.ssrLoadModule('/src/notes.js');
-    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod, notesMod });
+    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod, notesMod, server });
   } finally {
     await server.close();
   }
 }
+
+test('captured regtest blocks payment links before wallet or indexer work', async () => {
+  const reset = JSON.parse(readFileSync(new URL(
+    '../../../tools/lotus-compiler/test/fixtures/reset-gift-claim.json', import.meta.url,
+  ), 'utf8'));
+  await withViteModules(async ({ giftMod, sdkMod, server }) => {
+    const { paymentChain } = await server.ssrLoadModule('/src/live-wallet.js');
+    const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
+
+    assert.equal(paymentChain.chainId, reset.chainId);
+    assert.equal(giftMod.chainNetworkName(paymentChain), 'regtest');
+    assert.equal(giftMod.supportsGiftClaim(paymentChain), false);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_REGTEST), true);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), true);
+
+    const unused = new Proxy({}, {
+      get: (_target, key) => assert.fail(`Payment link touched ${String(key)}`),
+    });
+    const expected = { message: giftMod.GIFT_CLAIM_UNAVAILABLE };
+    const parsedClaim = {
+      network: 'regtest',
+      encryptedClaimSecret: 'unused',
+      refundHeight: 850_000n,
+    };
+    await assert.rejects(() => giftMod.createAndFundGift({
+      chain: paymentChain, giftAtoms: 1_000_000n, wallet: unused,
+      randomBytesFn: () => assert.fail('Payment link generated a secret'),
+    }), expected);
+    await assert.rejects(() => giftMod.claimGift({
+      chain: paymentChain, indexer: unused, parsedLink: parsedClaim,
+    }), expected);
+    await assert.rejects(() => giftMod.refundGift({
+      chain: paymentChain, indexer: unused, giftRecord: parsedClaim,
+    }), expected);
+
+    const render = (chain, props) => renderToString(createSSRApp(GiftClaimView, {
+      chain, open: true, ...props,
+    }));
+    for (const claim of [parsedClaim, { isShortBlob: true }]) {
+      const html = await render(paymentChain, { mode: 'claim', parsedClaim: claim });
+      assert.ok(html.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+      assert.doesNotMatch(html, /data-testid="gift-claim-btn"/);
+    }
+    const createHtml = await render(paymentChain, { mode: 'create' });
+    assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+    assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    assert.match(
+      await render(sdkMod.LOTUS_REGTEST, { mode: 'claim', parsedClaim }),
+      /data-testid="gift-claim-btn"/,
+    );
+  }, {
+    __VASE_REGTEST_CAPTURE__: JSON.stringify({
+      profile: { signing_chain_id_hex: reset.chainId },
+    }),
+  });
+});
 
 test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim fee, and strips #k from location', async () => {
   await withViteModules(async ({ giftMod, sdkMod }) => {

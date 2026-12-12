@@ -14,6 +14,7 @@ import {
 } from '@givelotus/nakamoto';
 import {
   encodeLotusOutput,
+  lotusBranchLeaf,
   signLotusTransaction,
 } from '@givelotus/nakamoto/lotus';
 import { dustMargin, keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
@@ -45,7 +46,10 @@ export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'r
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
 export const GIFT_CLAIM_SHORT_TTL_SECONDS = 14 * 24 * 60 * 60;
+export const GIFT_CLAIM_UNAVAILABLE = 'Payment links are unavailable on this network.';
 const GIFT_QUOTE_DESTINATION_ROOT = '11'.repeat(32);
+const giftTemplateMethod = giftClaimTemplate.methods[0];
+const giftTemplateScript = fromHex(giftTemplateMethod.scriptHex);
 const GIFT_PIN_AAD = new TextEncoder().encode('lotus/gift-claim/ek/v1');
 const CLAIM_OUTER_INFO = new TextEncoder().encode('lotus/claim-outer/v1');
 const CLAIM_INNER_INFO = new TextEncoder().encode('lotus/claim-inner/v1');
@@ -463,6 +467,17 @@ export function assertGiftClaimNetwork(linkNetwork, activeNetwork) {
   }
 }
 
+/** The bundled template and sweep runtime use the commissioned transaction profile. */
+export function supportsGiftClaim(chain) {
+  return chain?.hash?.kind === 'blake3-tagged'
+    && chain.transactionProfile === undefined
+    && toHex(lotusBranchLeaf(chain, giftTemplateScript)) === giftTemplateMethod.leaf;
+}
+
+function assertGiftClaimSupported(chain) {
+  if (!supportsGiftClaim(chain)) throw new Error(GIFT_CLAIM_UNAVAILABLE);
+}
+
 /**
  * Instantiates `GiftClaim<claim_key, refund_key, refund_height>` into a `lotus/contract-artifact/2`
  * artifact using zero-compiler `@givelotus/compiler/template` + `gift-claim-template.json`.
@@ -629,6 +644,7 @@ function giftRefundIntent({
 export function quoteGiftFunding({
   chain, artifact, refundHeight, giftAtoms, destinationRootHex = GIFT_QUOTE_DESTINATION_ROOT, feeRate,
 }) {
+  assertGiftClaimSupported(chain);
   const claimFeeAtoms = estimateGiftClaimFeeAtoms({ chain, artifact, giftAtoms, destinationRootHex, feeRate });
   const amount = BigInt(giftAtoms);
   const valueAtoms = amount > feeRate.dustLimitAtoms ? amount : feeRate.dustLimitAtoms;
@@ -920,6 +936,7 @@ export async function createAndFundGift({
   origin = GIFT_CLAIM_ORIGIN,
   randomBytesFn = randomBytes,
 }) {
+  assertGiftClaimSupported(chain);
   const amount = BigInt(giftAtoms);
   const network = chainNetworkName(chain);
   const claimSecret = randomBytesFn(32);
@@ -1202,6 +1219,7 @@ export async function claimGift({
   feeRate: givenFeeRate,
 }) {
   assertGiftClaimNetwork(parsedLink.network, chainNetworkName(chain));
+  assertGiftClaimSupported(chain);
 
   let claimSecret = parsedLink.claimSecretBytes;
   if (!claimSecret && parsedLink.encryptedClaimSecret) {
@@ -1319,6 +1337,7 @@ export async function refundGift({
   storage,
 }) {
   assertGiftClaimNetwork(giftRecord.network, chainNetworkName(chain));
+  assertGiftClaimSupported(chain);
 
   const refundHeight = BigInt(giftRecord.refundHeight);
   const tipHeight = BigInt(await indexer.tipHeight());

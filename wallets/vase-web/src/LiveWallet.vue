@@ -30,7 +30,7 @@ import WalletPairing from './WalletPairing.vue';
 import WalletSettingsPanel from './WalletSettingsPanel.vue';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
-import { listPendingGifts, updatePendingGiftStatus } from './gift-claim.js';
+import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
@@ -261,6 +261,7 @@ const saveContactPromptStatus = ref('');
 const rainOpen = ref(false);
 const giftOpen = ref(Boolean(props.claimEntry));
 const giftMode = ref(props.claimEntry ? 'claim' : 'create');
+const paymentLinksAvailable = supportsGiftClaim(paymentChain);
 
 const payreqServerOrigin = computed(() => walletOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN);
 
@@ -2103,13 +2104,14 @@ onBeforeUnmount(() => {
           >
         </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
+        <p v-if="!recipient.trim() && !paymentLinksAvailable" class="small muted">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
         <div class="venmo-actions">
           <button type="button" class="secondary venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
           <button
             v-if="!recipient.trim()"
             type="button"
             class="venmo-pay-btn"
-            :disabled="!walletReady || busy || !!unresolved"
+            :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved"
             data-testid="send-primary-btn"
             @click="giftMode = 'create'; giftOpen = true"
           >Generate Payment Link</button>
