@@ -74,6 +74,7 @@ func TestBlindInboxE2EDropPushFanOutPullAndDelete(t *testing.T) {
 	dispatcher := &push.Dispatcher{
 		Store:       pushStore,
 		UnifiedPush: push.NewUnifiedPushDispatcher(push.UnifiedPushConfig{AllowPrivateEndpoints: true}),
+		Now:         func() time.Time { return now },
 	}
 
 	store := payreq.NewMemoryStore()
