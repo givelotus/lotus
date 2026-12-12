@@ -638,6 +638,61 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.open(lotusChain(lotusNetworkOf(params.chainIdentifier)), params);
   }
 
+  /** Open a local regtest wallet using pins and a commitment capability supplied by the caller. */
+  static async createForPinnedRegtest(
+    params: LotusWalletAccess & {
+      readonly chronikUrl: string;
+      readonly fetch?: typeof fetch;
+      readonly checkpoint: LotusWalletNode["checkpoint"];
+      readonly profile: Pick<LotusChainDescriptor, "chainId" | "genesisHash" | "hash"> & {
+        readonly indexProfile: string;
+        readonly rpcOrder: "native" | "reverse-native";
+      };
+    }
+  ): Promise<LotusWallet> {
+    const url = new URL(params.chronikUrl);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      !["127.0.0.1", "[::1]"].includes(url.hostname) ||
+      url.username || url.password
+    ) {
+      throw new Error("The pinned regtest wallet requires a loopback Chronik endpoint");
+    }
+    const { chainId, genesisHash, indexProfile, rpcOrder, hash } = params.profile;
+    const { height, hash: checkpointHash } = params.checkpoint;
+    const base = lotusChain("regtest");
+    if (
+      height !== 1 ||
+      typeof chainId !== "string" || !/^[0-9a-f]{64}$/.test(chainId) ||
+      ![genesisHash, indexProfile, checkpointHash].every(
+        (pin) => typeof pin === "string" && /^[0-9a-f]{64}$/.test(pin) && pin !== "0".repeat(64)
+      ) ||
+      (rpcOrder !== "native" && rpcOrder !== "reverse-native") ||
+      hash?.kind !== base.hash.kind ||
+      (hash.tagPrefix !== base.hash.tagPrefix && hash.tagPrefix !== "Lotus/")
+    ) {
+      throw new Error("Select a pinned Lotus regtest identity and commitment domain");
+    }
+    const chain = Object.freeze({
+      ...base,
+      chainId,
+      genesisHash,
+      hash: Object.freeze({ kind: hash.kind, tagPrefix: hash.tagPrefix }),
+    });
+    const doFetch = params.fetch ?? fetch;
+    const indexer = chronikLotusIndexer({
+      url: params.chronikUrl,
+      fetch: (input, init) => doFetch(input, { ...init, redirect: "error" }),
+      nativeRead: { chainId, genesis: genesisHash, indexProfile, rpcOrder },
+    });
+    return this.open(chain, {
+      seed: params.seed,
+      storeFor: params.storeFor,
+      indexer,
+      checkpoint: { height, hash: checkpointHash },
+    });
+  }
+
   /** The host must select these pins from its qualified, approved registry. */
   static async createForTestnet(
     params: LotusWalletAccess & {

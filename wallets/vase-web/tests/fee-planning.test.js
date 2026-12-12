@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { LotusProto, CoreProto } from '@givelotus/chronik-client';
-import { keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
+import {
+  deriveLotusLeadReceiveAddress,
+  keyhashPaymentFee,
+  keyhashPaymentShape,
+  LOTUS_REGTEST as WALLET_REGTEST,
+} from '@givelotus/lotus-wallet';
+import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
@@ -546,5 +552,130 @@ test('confirmed wallet reads restart acquisition and discovery after an unavaila
     assert.match((await wallet.getReceiveAddress()).raw, /^rxpi1/);
     assert.equal(anchors, 3);
     assert.deepEqual([...new Set(discoveryTokens)], ['snapshot-2', 'snapshot-3']);
+  });
+});
+
+test('a pinned local regtest opens and recovers the wallet in its own commitment domain', async () => {
+  await withViteModules(async ({ walletMod, sdkMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusAddress,
+      lotusTransactionIdentities, verifyLotusSignature } = sdkMod;
+    const stagePins = profiles.profiles['lotus-regtest-40c4d549'];
+    const seed = bytes(17);
+    const tipHeight = 101n;
+    const value = 100_000n;
+    const hex = b => Buffer.from(b).toString('hex');
+    const fromHex = s => Uint8Array.from(Buffer.from(s, 'hex'));
+    const tip = bytes(4);
+    const blockOne = Uint8Array.of(6, ...bytes(5).slice(1));
+    const serviceEpoch = bytes(7).slice(0, 16);
+    const indexProfile = hex(bytes(3));
+    const token = 'pinned-regtest';
+    const coverage = { fromHeight: 0n, throughHeight: tipHeight, complete: true, scope: 'canonical_confirmed' };
+    const checkpoint = { height: 1, hash: hex(blockOne.slice().reverse()) };
+    const quote = { atomsPerKcu: RATE.relayAtomsPerKcu, floorAtomsPerKcu: RATE.floorAtomsPerKcu, height: tipHeight };
+    const modes = [
+      LOTUS_REGTEST,
+      { ...LOTUS_REGTEST, chainId: stagePins.signing_chain_id_hex, genesisHash: stagePins.genesis_chronik_hex,
+        hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' } },
+    ];
+    const recoveredRoots = [];
+    for (const chain of modes) {
+      const profile = { chainId: chain.chainId, genesisHash: chain.genesisHash, indexProfile,
+        rpcOrder: 'reverse-native', hash: { ...chain.hash } };
+      const lead = deriveLotusLeadReceiveAddress({ ...WALLET_REGTEST, ...profile }, seed);
+      recoveredRoots.push(lead.root);
+      const branch = fromHex(lead.root);
+      const binding = { chainId: fromHex(profile.chainId), genesis: fromHex(profile.genesisHash),
+        profileId: fromHex(profile.indexProfile) };
+      const snapshot = { ...binding, tip, height: tipHeight, serviceEpoch, generation: 1n };
+      const summary = { blockId: blockOne, prevId: binding.genesis, height: 1n, time: 1n, size: 134n,
+        txCount: 1, confirmations: tipHeight, status: 'confirmed' };
+      const anchor = { blockId: tip, height: tipHeight };
+      const requests = [];
+      const roots = new Set();
+      const proto = bytes => new Response(Uint8Array.from(bytes), {
+        headers: { 'content-type': 'application/x-protobuf' },
+      });
+      const makeFetch = observedSnapshot => async (input, init) => {
+        const url = new URL(String(input));
+        requests.push(url.pathname);
+        assert.equal(init.redirect, 'error');
+        if (url.pathname === '/explorer/blocks/by-height/1') {
+          return proto(LotusProto.LotusBlockResponse.encode({
+            snapshot: observedSnapshot, coverage, snapshotToken: token,
+            block: { summary, headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
+          }).finish());
+        }
+        if (url.pathname === '/status') {
+          if (new Headers(init.headers).get('accept') === 'application/json') {
+            return Response.json({ ready: true, capabilities: { branches: true, outputs: true },
+              binding: { chain_id: profile.chainId, genesis: profile.genesisHash } });
+          }
+          return proto(LotusProto.LotusStatusResponse.encode({
+            ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+            ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor,
+            generation: snapshot.generation, serviceEpoch, feeRate: quote, dustLimitAtoms: RATE.dustLimitAtoms,
+          }).finish());
+        }
+        assert.ok(['/branches/outputs', '/branches/utxos'].includes(url.pathname));
+        const query = LotusProto.BranchQueryRequest.decode(init.body);
+        const [root] = query.anyBranch.map(hex);
+        roots.add(root);
+        const matches = root === lead.root;
+        const record = {
+          ...LotusProto.LotusOutputRecord.decode(new Uint8Array()),
+          txid: bytes(9), outIdx: 0, flags: 0, value, tokenId: bytes(0), branches: [branch],
+          paths: [{ indices: [0] }], creation: { blockId: blockOne, height: 1n, txIndex: 1,
+            txid: bytes(9), txhash: bytes(10) },
+        };
+        return proto(LotusProto.BranchQueryResponse.encode({
+          ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+          snapshot, coverage, snapshotToken: token, exhausted: true,
+          items: matches ? [{ record, matchingPositions: [0] }] : [],
+        }).finish());
+      };
+      const options = {
+        profile, seed, checkpoint, chronikUrl: 'http://127.0.0.1:18443',
+        storeFor: () => memoryLotusWalletStore(),
+      };
+      await assert.rejects(() => LotusWallet.createForPinnedRegtest({
+        ...options, chronikUrl: 'https://chronik.example', fetch: () => assert.fail('must stay local'),
+      }), /loopback Chronik endpoint/);
+      await assert.rejects(() => LotusWallet.createForPinnedRegtest({
+        ...options,
+        fetch: makeFetch({ ...snapshot, profileId: bytes(12) }),
+        storeFor: () => assert.fail('unbound wallet must not open storage'),
+      }), /unbound native snapshot/);
+      assert.deepEqual(requests, ['/explorer/blocks/by-height/1']);
+      await assert.rejects(() => LotusWallet.createForPinnedRegtest({
+        ...options, checkpoint: { ...checkpoint, hash: hex(blockOne) }, fetch: makeFetch(snapshot),
+      }), /not on the checkpoint chain/);
+      assert.deepEqual(requests, ['/explorer/blocks/by-height/1', '/explorer/blocks/by-height/1']);
+      assert.equal(roots.size, 0);
+
+      const opened = LotusWallet.createForPinnedRegtest({ ...options, fetch: makeFetch(snapshot) });
+      profile.hash.tagPrefix = LOTUS_REGTEST.hash.tagPrefix;
+      const wallet = await opened;
+      assert.equal(wallet.identity.address.raw, lead.address);
+      assert.equal(hex(decodeLotusAddress(chain, lead.address).value.root), lead.root);
+      assert.equal(await wallet.getBalance(), value);
+      assert.ok(roots.has(lead.root));
+
+      const recipient = encodeLotusAddress(chain, 1, bytes(14));
+      const result = await wallet.send({ to: recipient, amount: 30_000n, deferBroadcast: true });
+      assert.equal(result.broadcast, false);
+      const tx = decodeLotusTransaction(chain, fromHex(result.rawTxHex));
+      assert.equal(result.txid, hex(lotusTransactionIdentities(chain, tx).txid));
+      const [signature] = tx.inputs[0].witnesses[0].arguments;
+      const coins = [{ value, branches: [branch], paths: [[0]] }];
+      const target = { inputIndex: 0, witnessIndex: 0 };
+      assert.equal(verifyLotusSignature(chain, tx, coins, target, signature, lead.xOnlyPubkey), true);
+      if (chain !== LOTUS_REGTEST) {
+        const commissioned = { ...chain, hash: LOTUS_REGTEST.hash };
+        assert.equal(verifyLotusSignature(commissioned, tx, coins, target, signature, lead.xOnlyPubkey), false);
+      }
+    }
+    assert.notEqual(...recoveredRoots);
   });
 });
