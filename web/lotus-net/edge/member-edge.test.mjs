@@ -8,9 +8,8 @@ const VALID_SECRET = 'A'.repeat(43)
 const SITE_ORIGIN = 'https://lotus.net'
 const CITIZENS_ORIGIN = 'https://citizens-origin.lotus.net'
 
-function enabledEnv(overrides = {}) {
+function configuredEnv(overrides = {}) {
   return {
-    LOTUS_MEMBER_EDGE_ENABLED: '1',
     LOTUS_CITIZENS_ORIGIN: CITIZENS_ORIGIN,
     LOTUS_CITIZENS_EDGE_SECRET: VALID_SECRET,
     ASSETS: {
@@ -60,21 +59,20 @@ test('_routes.json only intercepts homepages, /api, and /citizens routes', async
   assert.deepEqual(routes.exclude, [])
 })
 
-test('disabled mode returns 503 no-store for /api/member and passes /citizens/ to ASSETS', async () => {
+test('without a Citizens origin and edge secret, /api/member returns 503 no-store and /citizens/ passes to ASSETS', async () => {
   let upstreamCalled = false
   await withMockFetch(async () => {
     upstreamCalled = true
     return Response.json({ ok: true })
   }, async () => {
-    const disabledVariants = [
-      enabledEnv({ LOTUS_MEMBER_EDGE_ENABLED: '0' }),
-      enabledEnv({ LOTUS_MEMBER_EDGE_ENABLED: undefined }),
-      enabledEnv({ LOTUS_CITIZENS_ORIGIN: undefined }),
-      enabledEnv({ LOTUS_CITIZENS_ORIGIN: SITE_ORIGIN }),
-      enabledEnv({ LOTUS_CITIZENS_EDGE_SECRET: 'too-short' }),
+    const unconfiguredVariants = [
+      configuredEnv({ LOTUS_CITIZENS_ORIGIN: undefined }),
+      configuredEnv({ LOTUS_CITIZENS_ORIGIN: SITE_ORIGIN }),
+      configuredEnv({ LOTUS_CITIZENS_EDGE_SECRET: undefined }),
+      configuredEnv({ LOTUS_CITIZENS_EDGE_SECRET: 'too-short' }),
     ]
 
-    for (const env of disabledVariants) {
+    for (const env of unconfiguredVariants) {
       const apiRes = await worker.fetch(
         new Request(`${SITE_ORIGIN}/api/member`, {
           headers: { 'cf-connecting-ip': '203.0.113.10' },
@@ -88,14 +86,20 @@ test('disabled mode returns 503 no-store for /api/member and passes /citizens/ t
       assert.equal(typeof body.error, 'string')
     }
 
-    const pageRes = await worker.fetch(
-      new Request(`${SITE_ORIGIN}/citizens/`),
-      enabledEnv({ LOTUS_MEMBER_EDGE_ENABLED: '0' }),
-    )
-    assert.equal(pageRes.status, 200)
-    const html = await pageRes.text()
-    assert.equal(html.includes('data-citizens-guest'), false)
-    assert.equal(pageRes.headers.get('cache-control'), 'public, max-age=300')
+    for (const env of unconfiguredVariants) {
+      const pageRes = await worker.fetch(new Request(`${SITE_ORIGIN}/citizens/`), env)
+      assert.equal(pageRes.status, 200)
+      const html = await pageRes.text()
+      assert.equal(html.includes('data-citizens-guest'), false)
+      assert.equal(pageRes.headers.get('cache-control'), 'public, max-age=300')
+
+      const profileRes = await worker.fetch(
+        new Request(`${SITE_ORIGIN}/citizens/@alice`, { headers: { 'cf-connecting-ip': '203.0.113.10' } }),
+        env,
+      )
+      assert.equal(profileRes.status, 200)
+      assert.equal((await profileRes.text()).includes('og:title'), false)
+    }
     assert.equal(upstreamCalled, false)
   })
 })
@@ -131,7 +135,7 @@ test('enabled mode strips spoofed IP headers, injects edge secret, enforces no-s
       body: JSON.stringify({ email: 'citizen@example.test', password: 'a-valid-test-password' }),
     })
 
-    const res = await worker.fetch(req, enabledEnv({
+    const res = await worker.fetch(req, configuredEnv({
       CF_ACCESS_CLIENT_ID: 'access-id-123',
       CF_ACCESS_CLIENT_SECRET: 'access-secret-456',
     }))
@@ -174,7 +178,7 @@ test('blocks unapproved /api/* paths and non-production origins with 404 no-stor
     ]
 
     for (const req of blockedRequests) {
-      const res = await worker.fetch(req, enabledEnv())
+      const res = await worker.fetch(req, configuredEnv())
       assert.equal(res.status, 404, `expected 404 for ${req.method} ${req.url}`)
       assert.equal(res.headers.get('cache-control'), 'no-store')
     }
@@ -182,11 +186,13 @@ test('blocks unapproved /api/* paths and non-production origins with 404 no-stor
   })
 })
 
-test('enforces Origin and Content-Type on mutations and fails closed without valid CF-Connecting-IP', async () => {
-  let upstreamCalled = false
-  await withMockFetch(async () => {
-    upstreamCalled = true
-    return Response.json({ ok: true })
+test('enforces Origin and Content-Type on mutations and never forwards a client-supplied visitor address', async () => {
+  let upstreamCalls = 0
+  let capturedInit = null
+  await withMockFetch(async (_url, init) => {
+    upstreamCalls += 1
+    capturedInit = init
+    return Response.json({ error: 'Use the member site to make this change.' }, { status: 403 })
   }, async () => {
     const badOrigin = await worker.fetch(
       new Request(`${SITE_ORIGIN}/api/auth/sign-out`, {
@@ -198,7 +204,7 @@ test('enforces Origin and Content-Type on mutations and fails closed without val
         },
         body: '{}',
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(badOrigin.status, 403)
     assert.equal(badOrigin.headers.get('cache-control'), 'no-store')
@@ -213,20 +219,24 @@ test('enforces Origin and Content-Type on mutations and fails closed without val
         },
         body: '{}',
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(badContentType.status, 403)
     assert.equal(badContentType.headers.get('cache-control'), 'no-store')
+    assert.equal(upstreamCalls, 0)
 
+    // Cloudflare sets CF-Connecting-IP on every request. The account service
+    // parses the visitor address itself and refuses a request without one.
     const missingIp = await worker.fetch(
       new Request(`${SITE_ORIGIN}/api/member`, {
         headers: { 'x-lotus-client-ip': '203.0.113.10' },
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
-    assert.equal(missingIp.status, 503)
+    assert.equal(missingIp.status, 403)
     assert.equal(missingIp.headers.get('cache-control'), 'no-store')
-    assert.equal(upstreamCalled, false)
+    assert.equal(upstreamCalls, 1)
+    assert.equal(capturedInit.headers.get('x-lotus-client-ip'), '')
   })
 })
 
@@ -247,7 +257,7 @@ test('supports approved mining payouts cursor, scope headers, and IPv6 client IP
           'x-lotus-updates-session': 'U'.repeat(43),
         },
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(res.status, 200)
     assert.equal(res.headers.get('cache-control'), 'no-store')
@@ -271,7 +281,7 @@ test('rejects non-JSON upstream responses and cross-origin redirects with 502 no
       new Request(`${SITE_ORIGIN}/api/member`, {
         headers: { 'cf-connecting-ip': '203.0.113.10' },
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(res.status, 502)
     assert.equal(res.headers.get('cache-control'), 'no-store')
@@ -287,7 +297,7 @@ test('rejects non-JSON upstream responses and cross-origin redirects with 502 no
       new Request(`${SITE_ORIGIN}/api/auth/verify-email?token=abc`, {
         headers: { 'cf-connecting-ip': '203.0.113.10' },
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(res.status, 502)
     assert.equal(res.headers.get('cache-control'), 'no-store')
@@ -303,7 +313,7 @@ test('rejects non-JSON upstream responses and cross-origin redirects with 502 no
       new Request(`${SITE_ORIGIN}/api/auth/verify-email?token=abc`, {
         headers: { 'cf-connecting-ip': '203.0.113.10' },
       }),
-      enabledEnv(),
+      configuredEnv(),
     )
     assert.equal(res.status, 302)
     assert.equal(res.headers.get('location'), `${SITE_ORIGIN}/citizens/?verified=1`)
@@ -312,7 +322,7 @@ test('rejects non-JSON upstream responses and cross-origin redirects with 502 no
 })
 
 test('anonymous /citizens/ HTML gets data-citizens-guest=""; authenticated /citizens/ does not', async () => {
-  const env = enabledEnv()
+  const env = configuredEnv()
 
   const anonRes = await worker.fetch(new Request(`${SITE_ORIGIN}/citizens/`), env)
   assert.equal(anonRes.status, 200)
@@ -342,24 +352,8 @@ test('anonymous /citizens/ HTML gets data-citizens-guest=""; authenticated /citi
   assert.equal(manifestRes.headers.get('content-type'), 'application/manifest+json')
 })
 
-test('Resend webhook route requires flag, forwards Svix headers, and accepts empty 200 and text/plain errors', async () => {
-  const disabledRes = await worker.fetch(
-    new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'cf-connecting-ip': '203.0.113.20',
-        'svix-id': 'msg_123',
-        'svix-timestamp': '1700000000',
-        'svix-signature': 'v1,abc',
-      },
-      body: '{"type":"contact.updated"}',
-    }),
-    enabledEnv(),
-  )
-  assert.equal(disabledRes.status, 404)
-
-  const env = enabledEnv({ LOTUS_MEMBER_RESEND_WEBHOOK_ENABLED: '1' })
+test('Resend webhook route forwards Svix headers, and accepts empty 200 and text/plain errors', async () => {
+  const env = configuredEnv()
 
   const missingHeadersRes = await worker.fetch(
     new Request(`${SITE_ORIGIN}/api/member/webhooks/resend`, {
@@ -457,22 +451,8 @@ test('Resend webhook route requires flag, forwards Svix headers, and accepts emp
   })
 })
 
-test('Sponsorship Stripe webhook route requires flag, forwards Stripe-Signature, and returns JSON no-store', async () => {
-  const disabledRes = await worker.fetch(
-    new Request(`${SITE_ORIGIN}/api/member/sponsorship/webhook`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'cf-connecting-ip': '203.0.113.21',
-        'stripe-signature': 't=1700000000,v1=sig',
-      },
-      body: '{"id":"evt_1"}',
-    }),
-    enabledEnv(),
-  )
-  assert.equal(disabledRes.status, 404)
-
-  const env = enabledEnv({ LOTUS_MEMBER_SPONSORSHIP_WEBHOOK_ENABLED: '1' })
+test('Sponsorship Stripe webhook route forwards Stripe-Signature, and returns JSON no-store', async () => {
+  const env = configuredEnv()
 
   const missingSigRes = await worker.fetch(
     new Request(`${SITE_ORIGIN}/api/member/sponsorship/webhook`, {
@@ -544,12 +524,12 @@ test('shared account routes stay exact-method, exact-origin, no-query JSON bound
         },
         ...(verb === 'POST' ? {body: '{}'} : {}),
       })
-      const ok = await worker.fetch(input(target, method), enabledEnv())
+      const ok = await worker.fetch(input(target, method), configuredEnv())
       assert.equal(ok.status, 200)
       assert.equal(ok.headers.get('cache-control'), 'no-store')
-      assert.equal((await worker.fetch(input(target + '?leak=1', method), enabledEnv())).status, 404)
-      assert.equal((await worker.fetch(input(target, method === 'GET' ? 'POST' : 'GET'), enabledEnv())).status, 404)
-      assert.equal((await worker.fetch(input(target, method, 'https://unrelated.example.test'), enabledEnv())).status, 403)
+      assert.equal((await worker.fetch(input(target + '?leak=1', method), configuredEnv())).status, 404)
+      assert.equal((await worker.fetch(input(target, method === 'GET' ? 'POST' : 'GET'), configuredEnv())).status, 404)
+      assert.equal((await worker.fetch(input(target, method, 'https://unrelated.example.test'), configuredEnv())).status, 403)
     }
   })
   assert.equal(calls, routes.length)
@@ -577,23 +557,23 @@ test('passkey ceremony cookies are host-only strict capabilities forwarded only 
       method: 'POST', body: '{}', headers: {'origin': SITE_ORIGIN, 'content-type':'application/json','cf-connecting-ip':'203.0.113.10',cookie},
     })
     for (const path of ['/api/auth/passkey/login/begin', '/api/auth/passkey/login/finish', '/api/auth/passkey/register/begin', '/api/auth/passkey/register/finish']) {
-      const response = await worker.fetch(request(path), enabledEnv())
+      const response = await worker.fetch(request(path), configuredEnv())
       assert.equal(response.status, 200)
       assert.deepEqual(response.headers.getSetCookie(), [validCookie])
       assert.equal(seen.at(-1), session + '; ' + ceremony)
     }
-    const unrelated = await worker.fetch(request('/api/auth/opaque/login/start'), enabledEnv())
+    const unrelated = await worker.fetch(request('/api/auth/opaque/login/start'), configuredEnv())
     assert.equal(unrelated.status, 200)
     assert.deepEqual(unrelated.headers.getSetCookie(), [])
     assert.equal(seen.at(-1), session)
-    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', ceremony + '; ' + ceremony), enabledEnv())).status, 403)
-    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', '__Host-lotus.passkey_ceremony=wrong'), enabledEnv())).status, 403)
+    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', ceremony + '; ' + ceremony), configuredEnv())).status, 403)
+    assert.equal((await worker.fetch(request('/api/auth/passkey/login/finish', '__Host-lotus.passkey_ceremony=wrong'), configuredEnv())).status, 403)
     assert.equal(seen.length, 5)
   })
 })
 
 test('forwards /api/member/patreon/callback with OAuth params and rejects unknown params', async () => {
-  const env = enabledEnv()
+  const env = configuredEnv()
   await withMockFetch(async () => new Response(null, {
     status: 303,
     headers: { location: 'https://lotus.net/citizens/?patreon=linked#membership' },
@@ -620,7 +600,7 @@ test('forwards /api/member/patreon/callback with OAuth params and rejects unknow
 
 test('rewrites /citizens/@handle to /citizens/profile/ and forwards valid /api/citizens/profile lookups', async () => {
   let assetPath = null
-  const env = enabledEnv({
+  const env = configuredEnv({
     ASSETS: {
       async fetch(req) {
         assetPath = new URL(req.url).pathname
@@ -632,9 +612,13 @@ test('rewrites /citizens/@handle to /citizens/profile/ and forwards valid /api/c
     },
   })
 
-  const pageRes = await worker.fetch(new Request(`${SITE_ORIGIN}/citizens/@shammah`), env)
-  assert.equal(pageRes.status, 200)
-  assert.equal(assetPath, '/citizens/profile/')
+  await withMockFetch(async () => {
+    throw new Error('account service unreachable')
+  }, async () => {
+    const pageRes = await worker.fetch(new Request(`${SITE_ORIGIN}/citizens/@shammah`), env)
+    assert.equal(pageRes.status, 200)
+    assert.equal(assetPath, '/citizens/profile/')
+  })
 
   const badHandleRes = await worker.fetch(
     new Request(`${SITE_ORIGIN}/api/citizens/profile?handle=../etc`, {
@@ -662,7 +646,7 @@ test('rewrites /citizens/@handle to /citizens/profile/ and forwards valid /api/c
 })
 
 test('allows GET /api/citizens/profile with optional og=1 and rejects unknown or invalid params', async () => {
-  const env = enabledEnv()
+  const env = configuredEnv()
   let capturedUrl = null
 
   await withMockFetch(async (url) => {
@@ -699,7 +683,7 @@ test('allows GET /api/citizens/profile with optional og=1 and rejects unknown or
 
 test('/citizens/@handle injects escaped OG tags, replaces title without duplication, and strips cookies/origin on sub-request', async () => {
   const profileShell = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Citizen Profile · Lotus</title></head><body>Profile</body></html>'
-  const env = enabledEnv({
+  const env = configuredEnv({
     CF_ACCESS_CLIENT_ID: 'og-access-id',
     CF_ACCESS_CLIENT_SECRET: 'og-access-secret',
     ASSETS: {
@@ -778,7 +762,7 @@ test('/citizens/@handle injects escaped OG tags, replaces title without duplicat
 
 test('/citizens/@handle fails open with no-store on 404 or upstream error/timeout', async () => {
   const profileShell = '<!DOCTYPE html><html lang="en"><head><title>Citizen Profile</title></head><body>Static Profile</body></html>'
-  const env = enabledEnv({
+  const env = configuredEnv({
     ASSETS: {
       async fetch() {
         return new Response(profileShell, {
@@ -827,7 +811,7 @@ test('/citizens/@handle fails open with no-store on 404 or upstream error/timeou
 
 test('HEAD /citizens/@handle returns empty body with no-store and no etag/content-length', async () => {
   let upstreamCalled = false
-  const env = enabledEnv({
+  const env = configuredEnv({
     ASSETS: {
       async fetch(req) {
         assert.equal(req.method, 'HEAD')
@@ -867,7 +851,7 @@ test('HEAD /citizens/@handle returns empty body with no-store and no etag/conten
 
 test('forwards blind pairing bouncer /api/v1/pair/* without cookies and preserves CORS headers', async () => {
   const sid = '0123456789abcdef0123456789abcdef'
-  const env = enabledEnv()
+  const env = configuredEnv()
 
   // Invalid session id or unknown query param rejected with 404
   for (const badPath of ['/api/v1/pair/not-hex', `/api/v1/pair/${sid}?bogus=1`]) {
@@ -914,7 +898,7 @@ test('forwards blind pairing bouncer /api/v1/pair/* without cookies and preserve
 })
 
 test('forwards GET /api/member/vase-auth/status with poll cookie and allows native phone POST /api/member/vase-auth/verify without Origin', async () => {
-  const env = enabledEnv()
+  const env = configuredEnv()
   const cid = '0123456789abcdef0123456789abcdef'
   const pollTok = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
 
@@ -1081,7 +1065,7 @@ test('GET /api/network-pulse parses Explorer status JSON, strips cookies/auth, a
           'x-lotus-citizens-edge': 'spoofed',
         },
       }),
-      { LOTUS_MEMBER_EDGE_ENABLED: '0' },
+      {},
     )
 
     assert.equal(capturedUrl, 'https://explorer.lotus.net/v1/explorer/status')

@@ -1,10 +1,19 @@
-//! Candidate P04 header hashing. This module has no V2 job or GPU integration.
+//! Candidate P04 header hashing and target encoding.
+
+use std::convert::TryInto;
 
 use eyre::{bail, Result};
 
 pub const HEADER_LEN: usize = 134;
 pub const NONCE_OFFSET: usize = 42;
 pub const BODY_OFFSET: usize = 50;
+
+/// The three header hash labels, as the node's `TagView`
+/// (`src/lotus_v2/tagged_hash.cpp`) names them. Each tagged hash is
+/// `BLAKE3(label || 00 || payload)`.
+pub const BODY_LABEL: &str = "Lotus/header/body";
+pub const WORK_LABEL: &str = "Lotus/header/work";
+pub const ID_LABEL: &str = "Lotus/blockid";
 
 fn tagged_hash(tag: &str, payload: &[u8]) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
@@ -23,23 +32,85 @@ pub fn hashes(header: &[u8], chain_id: &[u8; 32]) -> Result<([u8; 32], [u8; 32],
     let mut body_payload = [0u8; 116];
     body_payload[..32].copy_from_slice(chain_id);
     body_payload[32..].copy_from_slice(&header[BODY_OFFSET..]);
-    let body_hash = tagged_hash("Lotus/v2/header/body", &body_payload);
+    let body_hash = tagged_hash(BODY_LABEL, &body_payload);
 
     let mut work_payload = [0u8; 50];
     work_payload[..18].copy_from_slice(&header[32..BODY_OFFSET]);
     work_payload[18..].copy_from_slice(&body_hash);
-    let work_hash = tagged_hash("Lotus/v2/header/work", &work_payload);
+    let work_hash = tagged_hash(WORK_LABEL, &work_payload);
 
     let mut id_payload = [0u8; 64];
     id_payload[..32].copy_from_slice(&header[..32]);
     id_payload[32..].copy_from_slice(&work_hash);
-    let block_id = tagged_hash("Lotus/v2/blockid", &id_payload);
+    let block_id = tagged_hash(ID_LABEL, &id_payload);
     Ok((body_hash, work_hash, block_id))
 }
 
 /// Compare the raw 32-byte hashes as little-endian unsigned integers.
 pub fn meets_target(block_id: &[u8; 32], target: &[u8; 32]) -> bool {
     block_id.iter().rev().cmp(target.iter().rev()).is_le()
+}
+
+/// Offset of the compact target `bits:u32` in the header.
+pub const BITS_OFFSET: usize = 32;
+
+/// Decode P04 compact bits into a 32-byte little-endian target.
+///
+/// e is the high byte and m the low 23 bits; the sign bit (0x00800000) must be
+/// zero. T = m >> 8*(3-e) when e <= 3, else m << 8*(e-3). Zero and values
+/// wider than 256 bits are rejected. The POW_LIMIT check is the node's.
+pub fn decode_compact(bits: u32) -> Result<[u8; 32]> {
+    if bits & 0x0080_0000 != 0 {
+        bail!("compact target {bits:08x} has the sign bit set");
+    }
+    let exponent = (bits >> 24) as usize;
+    let mantissa = bits & 0x007f_ffff;
+    let mut target = [0u8; 32];
+    if exponent <= 3 {
+        let value = mantissa >> (8 * (3 - exponent));
+        target[..4].copy_from_slice(&value.to_le_bytes());
+    } else {
+        let shift = exponent - 3;
+        for (i, byte) in mantissa.to_le_bytes()[..3].iter().enumerate() {
+            if *byte == 0 {
+                continue;
+            }
+            if i + shift >= 32 {
+                bail!("compact target {bits:08x} overflows 256 bits");
+            }
+            target[i + shift] = *byte;
+        }
+    }
+    if target.iter().all(|byte| *byte == 0) {
+        bail!("compact target {bits:08x} decodes to zero");
+    }
+    Ok(target)
+}
+
+/// The compact bits stored in a header, read as little-endian u32.
+pub fn header_bits(header: &[u8; HEADER_LEN]) -> u32 {
+    u32::from_le_bytes(header[BITS_OFFSET..BITS_OFFSET + 4].try_into().unwrap())
+}
+
+/// Parse a 64-character RPC target string into raw little-endian bytes.
+///
+/// The daemon prints targets as a big-endian hexadecimal integer
+/// (`getchainconfig` reports `targetbyteorder: "big"`), the reverse of the
+/// raw bytes that P04 compares against BlockID.
+pub fn target_from_rpc_hex(text: &str) -> Result<[u8; 32]> {
+    if text.len() != 64 {
+        bail!("RPC target must be 64 hex characters, got {}", text.len());
+    }
+    let mut bytes: [u8; 32] = hex::decode(text)?.try_into().unwrap();
+    bytes.reverse();
+    Ok(bytes)
+}
+
+/// The inverse of [`target_from_rpc_hex`].
+pub fn target_to_rpc_hex(target: &[u8; 32]) -> String {
+    let mut bytes = *target;
+    bytes.reverse();
+    hex::encode(bytes)
 }
 
 #[cfg(test)]
@@ -88,26 +159,92 @@ mod tests {
         let first = hashes(&header, &chain_id).unwrap();
         assert_eq!(
             hex::encode(first.0),
-            "1704e11edcbc47eb829d210ac1affb606dd4021c82305e07a028962456efec3d"
+            "8ee4abc42bca870a3b99433d251a1bf430fb6f979a094002db90ecf5f8f9bd7f"
         );
         assert_eq!(
             hex::encode(first.1),
-            "56c49269bcb4709b42d48312a382badc0906162e5bd6e49aac48a7096288ffd1"
+            "7fd992ed7a2a1230110fbc1bbdc651f93167e7d3eea4d5a6bb589dbf1292182e"
         );
         assert_eq!(
             hex::encode(first.2),
-            "fbe9243579627fc3a41043c80395d33a8a01b91a9b86b6c6e629530595c83370"
+            "b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2"
         );
         header[NONCE_OFFSET] = 0x10;
         let second = hashes(&header, &chain_id).unwrap();
         assert_eq!(second.0, first.0);
         assert_eq!(
             hex::encode(second.1),
-            "3df1f29ca207e25132c7b3fdddfae0163b16d0c6bf7488e2810858e84f0673e5"
+            "ed69366386529aa6cfc11e2b667270cb0b69e306a4d42073c4e88f96e721fa72"
         );
         assert_eq!(
             hex::encode(second.2),
-            "8a967f4522d06f683830cf003b9f456001e045f617bf4d4336754a91c75f5824"
+            "942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4"
         );
+    }
+
+    /// The regtest genesis block of the reset node: its header from
+    /// `test/functional/test_framework/blocktools.py` and the chain id of
+    /// "Lotus regtest". The node prints the id byte-reversed
+    /// (`40c4d549...33a5`); the raw digest is its reverse.
+    #[test]
+    fn reset_regtest_genesis_block_id() {
+        let header = hex::decode(concat!(
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "ffff7f20dae5494d00000100000000000000020000",
+            "00fe000000000000000000000000000000",
+            "c4d11d3dea01f1f8504bd7eda30ef112c3c4ad928cc1fb0d908f559a33bc48b4",
+            "e4296fc83db7d7299f9a7a0f0c1b3db04b2932b6af2e818f321da0c0907ef638"
+        ))
+        .unwrap();
+        let chain_id: [u8; 32] =
+            hex::decode("244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let mut id = hashes(&header, &chain_id).unwrap().2;
+        id.reverse();
+        assert_eq!(
+            hex::encode(id),
+            "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5"
+        );
+    }
+
+    #[test]
+    fn compact_decoding_follows_p04() {
+        // Regtest powLimit 0x7fffff << 8*(0x20-3): top byte 0x7f.
+        let regtest = decode_compact(0x207f_ffff).unwrap();
+        assert_eq!(regtest[31], 0x7f);
+        assert_eq!(regtest[29..31], [0xff, 0xff]);
+        assert!(regtest[..29].iter().all(|b| *b == 0));
+        // Bitcoin genesis bits: 0xffff << 8*(0x1d-3) = 0x00000000ffff0000...
+        let genesis = decode_compact(0x1d00_ffff).unwrap();
+        assert_eq!(
+            target_to_rpc_hex(&genesis),
+            "00000000ffff0000000000000000000000000000000000000000000000000000"
+        );
+        assert_eq!(
+            decode_compact(0x0312_3456).unwrap()[..3],
+            [0x56, 0x34, 0x12]
+        );
+        assert_eq!(decode_compact(0x0212_3456).unwrap()[..2], [0x34, 0x12]);
+        assert!(decode_compact(0x0480_0001).is_err(), "sign bit");
+        assert!(decode_compact(0x2100_0001).is_ok());
+        assert!(decode_compact(0x2201_0000).is_err(), "overflow");
+        assert!(decode_compact(0x1d00_0000).is_err(), "zero");
+        assert!(decode_compact(0x0100_00ff).is_err(), "shifted to zero");
+    }
+
+    #[test]
+    fn rpc_target_hex_is_big_endian() {
+        let raw = decode_compact(0x207f_ffff).unwrap();
+        let text = target_to_rpc_hex(&raw);
+        assert!(text.starts_with("7fffff00"));
+        assert_eq!(target_from_rpc_hex(&text).unwrap(), raw);
+        // Reading the RPC string as raw bytes is the old miner's mistake: it
+        // yields a different number, here one far smaller than the target.
+        let misread: [u8; 32] = hex::decode(&text).unwrap().try_into().unwrap();
+        assert_ne!(misread, raw);
+        assert!(meets_target(&misread, &raw));
+        assert!(target_from_rpc_hex("00").is_err());
     }
 }

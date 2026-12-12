@@ -1,4 +1,4 @@
-//! Bounded P04 GPU hashing batches. Network mining stays disabled.
+//! P04 GPU hashing: a digest-returning parity kernel and a mining search kernel.
 
 use std::convert::TryInto;
 
@@ -6,6 +6,9 @@ use eyre::{bail, Result};
 use ocl::{Buffer, Context, Device, Kernel, Platform, Program, Queue};
 
 use crate::v2_header::{hashes, meets_target, HEADER_LEN, NONCE_OFFSET};
+use crate::v2_search::{
+    check_range, NonceSearcher, SearchJob, ID_LEN, ID_TAG, TEMPLATE_WORDS, WORK_LEN, WORK_TAG,
+};
 
 const MAX_BATCH: usize = 1_000_000;
 
@@ -67,15 +70,15 @@ impl V2GpuHasher {
     ) -> Result<Vec<GpuNonceResult>> {
         validate_batch(header, start_nonce, count)?;
         let (body_hash, _, _) = hashes(header, chain_id)?;
-        let mut work_template = b"Lotus/v2/header/work\0".to_vec();
+        let mut work_template = WORK_TAG.to_vec();
         work_template.extend_from_slice(&header[32..NONCE_OFFSET]);
         work_template.extend_from_slice(&[0; 8]);
         work_template.extend_from_slice(&body_hash);
-        let mut id_template = b"Lotus/v2/blockid\0".to_vec();
+        let mut id_template = ID_TAG.to_vec();
         id_template.extend_from_slice(&header[..32]);
         id_template.extend_from_slice(&[0; 32]);
-        debug_assert_eq!(work_template.len(), 71);
-        debug_assert_eq!(id_template.len(), 81);
+        debug_assert_eq!(work_template.len(), WORK_LEN);
+        debug_assert_eq!(id_template.len(), ID_LEN);
 
         let work_buffer = Buffer::<u8>::builder()
             .queue(self.queue.clone())
@@ -141,6 +144,175 @@ impl V2GpuHasher {
             });
         }
         Ok(results)
+    }
+}
+
+fn find_device(device_index: usize) -> Result<(Platform, Device)> {
+    let mut index = 0;
+    for platform in Platform::list() {
+        for device in Device::list_all(platform)? {
+            if index == device_index {
+                return Ok((platform, device));
+            }
+            index += 1;
+        }
+    }
+    bail!("OpenCL device {device_index} not found")
+}
+
+/// Names of all OpenCL devices, in `gpu_index` order.
+pub fn list_devices() -> Vec<String> {
+    let mut names = Vec::new();
+    for platform in Platform::list() {
+        if let Ok(devices) = Device::list_all(platform) {
+            for device in devices {
+                names.push(device.name().unwrap_or_else(|_| "unknown".to_string()));
+            }
+        }
+    }
+    names
+}
+
+/// Vendor, version, driver, compute units and clock of an OpenCL device.
+pub fn device_info(device_index: usize) -> Result<String> {
+    use ocl::enums::{DeviceInfo, DeviceInfoResult};
+    let (platform, device) = find_device(device_index)?;
+    let info = |kind| {
+        device
+            .info(kind)
+            .map(|r: DeviceInfoResult| r.to_string())
+            .unwrap_or_else(|_| "?".to_string())
+    };
+    Ok(format!(
+        "{} | platform {} | {} | driver {} | {} compute units | max clock {} MHz",
+        device.name()?,
+        platform.version().unwrap_or_default(),
+        info(DeviceInfo::Version),
+        info(DeviceInfo::DriverVersion),
+        info(DeviceInfo::MaxComputeUnits),
+        info(DeviceInfo::MaxClockFrequency),
+    ))
+}
+
+const MAX_HITS: usize = 64;
+
+/// Mining searcher using `kernels/lotus_v2_search.cl`. Only hit nonces are
+/// read back, at most 64 per batch; each is re-verified on the CPU.
+pub struct V2GpuSearcher {
+    device_name: String,
+    queue: Queue,
+    kernel: Kernel,
+    templates: Buffer<u32>,
+    hit_count: Buffer<u32>,
+    hits: Buffer<u64>,
+    global_size: usize,
+    iters: u32,
+    loaded: Option<SearchJob>,
+}
+
+impl V2GpuSearcher {
+    /// `global_size` work items each hash `iters` nonces per call.
+    pub fn setup(device_index: usize, global_size: usize, iters: u32) -> Result<Self> {
+        if global_size == 0 || iters == 0 {
+            bail!("V2 GPU global size and iterations must be nonzero");
+        }
+        let (platform, device) = find_device(device_index)?;
+        let context = Context::builder()
+            .platform(platform)
+            .devices(device)
+            .build()?;
+        let queue = Queue::new(&context, device, None)?;
+        let program = Program::builder()
+            .src(include_str!("../../kernels/lotus_v2_search.cl"))
+            .devices(device)
+            .build(&context)?;
+        let templates = Buffer::<u32>::builder()
+            .queue(queue.clone())
+            .flags(ocl::flags::MEM_READ_ONLY)
+            .len(TEMPLATE_WORDS)
+            .build()?;
+        let hit_count = Buffer::<u32>::builder()
+            .queue(queue.clone())
+            .len(1)
+            .build()?;
+        let hits = Buffer::<u64>::builder()
+            .queue(queue.clone())
+            .len(MAX_HITS)
+            .build()?;
+        let kernel = Kernel::builder()
+            .program(&program)
+            .name("search_nonces")
+            .queue(queue.clone())
+            .global_work_size(global_size)
+            .arg(&templates)
+            .arg(0u64)
+            .arg(iters)
+            .arg(&hit_count)
+            .arg(&hits)
+            .build()?;
+        Ok(Self {
+            device_name: device.name()?,
+            queue,
+            kernel,
+            templates,
+            hit_count,
+            hits,
+            global_size,
+            iters,
+            loaded: None,
+        })
+    }
+
+    pub fn batch_size(&self) -> u64 {
+        self.global_size as u64 * u64::from(self.iters)
+    }
+}
+
+impl NonceSearcher for V2GpuSearcher {
+    fn name(&self) -> String {
+        format!(
+            "OpenCL {} ({} items x {} nonces)",
+            self.device_name, self.global_size, self.iters
+        )
+    }
+
+    fn preferred_batch(&self) -> u64 {
+        self.batch_size()
+    }
+
+    /// `count` must equal the kernel batch size; the scheduler always asks
+    /// for `preferred_batch()`.
+    fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>> {
+        check_range(start, count)?;
+        if count != self.batch_size() {
+            bail!("V2 GPU batch must be exactly {} nonces", self.batch_size());
+        }
+        if self.loaded.as_ref() != Some(job) {
+            self.templates.write(&job.templates()[..]).enq()?;
+            self.loaded = Some(job.clone());
+        }
+        self.hit_count.write(&[0u32][..]).enq()?;
+        self.kernel.set_arg(1, start)?;
+        unsafe { self.kernel.enq()? };
+        let mut count_out = [0u32];
+        self.hit_count.read(&mut count_out[..]).enq()?;
+        // An easy target (regtest shares) can exceed the hit buffer; the
+        // first MAX_HITS recorded hits are still valid and are returned.
+        let found = (count_out[0] as usize).min(MAX_HITS);
+        let mut hits = vec![0u64; found];
+        if found > 0 {
+            self.hits.read(&mut hits[..]).len(found).enq()?;
+        }
+        self.queue.finish()?;
+        hits.sort_unstable();
+        for nonce in &hits {
+            if *nonce < start || *nonce - start >= count {
+                bail!("V2 GPU reported nonce {nonce:#x} outside its batch");
+            }
+            job.verify(*nonce)
+                .map_err(|err| eyre::eyre!("V2 GPU hit failed CPU verification: {err}"))?;
+        }
+        Ok(hits)
     }
 }
 
@@ -219,18 +391,18 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(vector[0].block_id),
-            "fbe9243579627fc3a41043c80395d33a8a01b91a9b86b6c6e629530595c83370"
+            "b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2"
         );
         assert_eq!(
             hex::encode(vector[1].block_id),
-            "8a967f4522d06f683830cf003b9f456001e045f617bf4d4336754a91c75f5824"
+            "942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4"
         );
         let last = gpu
             .hash_nonces(&vector_header, &chain_id, &[0xff; 32], u64::MAX, 1)
             .unwrap();
         assert_eq!(
             hex::encode(last[0].block_id),
-            "ce606e015b769cf60502917d0bac3597048e25668c7df323f817b53969aab371"
+            "59c2741d12eb41daaaed721bee67bd0ddddc37e02f0820b77e02258bb56c2cb8"
         );
     }
 
@@ -298,5 +470,63 @@ mod tests {
                     .meets_target
             );
         }
+    }
+
+    #[test]
+    #[ignore = "requires an installed OpenCL runtime and device"]
+    fn search_kernel_finds_exactly_the_cpu_hits() {
+        use crate::v2_search::tests::sample_job;
+        use crate::v2_search::CpuSearcher;
+        let mut gpu = V2GpuSearcher::setup(0, 256, 4).unwrap();
+        // About 1/64 of ids meet this target, so 1024 nonces give ~16 hits.
+        let mut target = [0xff; 32];
+        target[31] = 0x03;
+        let mut job = sample_job(target);
+        for &start in &[0u64, 0xffff_fe00, 0x00ff_ffff_ffff_ff00, u64::MAX - 1023] {
+            let gpu_hits = gpu.search(&job, start, 1024).unwrap();
+            let cpu_hits = CpuSearcher::new(2).search(&job, start, 1024).unwrap();
+            assert_eq!(gpu_hits, cpu_hits, "start {start:#x}");
+            assert!(!gpu_hits.is_empty());
+        }
+        // Inclusive boundary: the lowest id in the batch as the target gives
+        // exactly that nonce, and one below it gives none.
+        let best = (0..1024u64)
+            .min_by(|a, b| {
+                job.block_id(*a)
+                    .iter()
+                    .rev()
+                    .cmp(job.block_id(*b).iter().rev())
+            })
+            .unwrap();
+        let id = job.block_id(best);
+        job.target = id;
+        assert_eq!(gpu.search(&job, 0, 1024).unwrap(), vec![best]);
+        let mut lower = id;
+        for byte in &mut lower {
+            if *byte != 0 {
+                *byte -= 1;
+                break;
+            }
+            *byte = 0xff;
+        }
+        job.target = lower;
+        assert!(gpu.search(&job, 0, 1024).unwrap().is_empty());
+        // Every header field feeds the search.
+        job.target = target;
+        let base = gpu.search(&job, 0, 1024).unwrap();
+        for &offset in &[0, 32, 36, 50, 54, 62, 70, 102, 133] {
+            let mut changed = job.clone();
+            changed.header[offset] ^= 0x40;
+            assert_eq!(
+                gpu.search(&changed, 0, 1024).unwrap(),
+                CpuSearcher::new(2).search(&changed, 0, 1024).unwrap()
+            );
+            assert_ne!(gpu.search(&changed, 0, 1024).unwrap(), base);
+        }
+        assert!(gpu.search(&job, 0, 512).is_err());
+        // Every nonce meets an all-ones target; the buffer caps the hits.
+        job.target = [0xff; 32];
+        let capped = gpu.search(&job, 0, 1024).unwrap();
+        assert_eq!(capped.len(), MAX_HITS);
     }
 }

@@ -87,6 +87,9 @@ impl MinerApp {
             mine_to_address: user_settings.mine_to_address.clone(),
             kernel_size: user_settings.intensity.into(),
             gpu_index: user_settings.gpu_index,
+            // The GUI mines V1 and Dogecoin only; V2 is CLI-only for now.
+            protocol: settings::Protocol::V1,
+            v2: settings::V2Settings::default(),
         };
         MinerApp {
             user_settings,

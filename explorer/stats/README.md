@@ -11,7 +11,8 @@ Build with `go build -o /tmp/lotus-stats .`. Create a dedicated local
 PostgreSQL database for the service. Set these environment variables for all
 three modes using independently recorded network identity values.
 
-- `STATS_PROFILE` is the network profile name.
+- `STATS_PROFILE` is the network profile name. It is reported with each series
+  and is not part of the chain identity that the processes compare.
 - `STATS_SIGNING_CHAIN` is the 32-byte signing chain ID in lowercase hex.
 - `STATS_GENESIS` is the 32-byte genesis hash in native Chronik hex.
 - `STATS_INDEX_PROFILE` is the 32-byte Chronik index profile ID in lowercase hex.
@@ -99,7 +100,10 @@ included in chain statistics but excluded from both energy-reference work and
 payout sums. Gross payout is not gross subsidy, a miner allocation, circulating
 supply or guaranteed issuance. Only a native output with `flags=2` contributes
 to the explicit-burn category; token burns, fees, expiry and underclaim are not
-assigned to it. The active public testnet source does not establish the full
+assigned to it. A legacy output (a script, no branches or paths), such as the
+one in the second transaction of the reset testnet's genesis block, is not a
+native coin: it adds nothing to explicit burn, and a coinbase that pays one has
+an unknown plain-native payout. The active public testnet source does not establish the full
 monetary accounting or reward allocation: these broader metrics remain unknown.
 
 To qualify a block's explicit-burn total, every transaction/output must be

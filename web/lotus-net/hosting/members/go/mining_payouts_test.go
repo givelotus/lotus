@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -80,15 +81,17 @@ func TestMiningRewardBranchMatchesSharedAddressVectors(t *testing.T) {
 	}
 }
 
-func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
-	profile := walletLinkProfile{
-		ID: "testnet", Checkpoint: "34" + strings.Repeat("d5", 31), AddressHRP: "txpi",
-		checkpointWire: strings.Repeat("d5", 31) + "34",
-		genesis:        strings.Repeat("a", 64), chainID: strings.Repeat("b", 64),
-		indexID: strings.Repeat("c", 64), coinbaseMaturity: 100,
-	}
+// The page is read at one snapshot of whichever chain the node is on. Nothing
+// about that chain is configured: "valid" would pass with any genesis, chain
+// or index profile bytes. "chain-reset" is the node reporting a different
+// block one from the one the member's link was looked up under.
+func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
+	network := walletLinkProfile{ID: "testnet", AddressHRP: "txpi", coinbaseMaturity: 100}
+	profile := network
+	profile.Checkpoint = strings.Repeat("d5", 31) + "34"
+	reversedCheckpoint := "34" + strings.Repeat("d5", 31)
 	branchBytes := mustDecodeHex(t, minedTestBranch)
-	for _, name := range []string{"valid", "wrong-checkpoint", "different-generation", "redirect"} {
+	for _, name := range []string{"valid", "chain-reset", "different-generation", "redirect"} {
 		t.Run(name, func(t *testing.T) {
 			txid := strings.Repeat("f", 64)
 			txidBytes := mustDecodeHex(t, txid)
@@ -103,9 +106,9 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 					t.Errorf("expected Accept %q, got %q", miningProtobufContentType, r.Header.Get("Accept"))
 				}
 				snapshot := &chronikpb.LotusSnapshot{
-					Genesis:      mustDecodeHex(t, profile.genesis),
-					ChainId:      mustDecodeHex(t, profile.chainID),
-					ProfileId:    mustDecodeHex(t, profile.indexID),
+					Genesis:      mustDecodeHex(t, strings.Repeat("a", 64)),
+					ChainId:      mustDecodeHex(t, strings.Repeat("b", 64)),
+					ProfileId:    mustDecodeHex(t, strings.Repeat("c", 64)),
 					Tip:          mustDecodeHex(t, strings.Repeat("e", 64)),
 					Height:       2,
 					ServiceEpoch: []byte("0123456789abcdef"),
@@ -120,9 +123,9 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 				var msg proto.Message
 				isAnchor := r.Method == "GET" && r.URL.Path == "/explorer/blocks/by-height/1"
 				if isAnchor {
-					checkpoint := profile.checkpointWire
-					if name == "wrong-checkpoint" {
-						checkpoint = profile.Checkpoint
+					checkpoint := profile.Checkpoint
+					if name == "chain-reset" {
+						checkpoint = reversedCheckpoint
 					}
 					msg = &chronikpb.LotusBlockResponse{
 						SnapshotToken: "same-snapshot",
@@ -186,21 +189,29 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 				_, _ = w.Write(raw)
 			}))
 			defer server.Close()
-			index, err := newMiningPayoutIndex(server.URL, &profile)
+			index, err := newMiningPayoutIndex(server.URL, &network)
 			if err != nil {
 				t.Fatal(err)
 			}
-			page, err := index.page(t.Context(), minedTestBranch, "")
+			page, err := index.page(t.Context(), profile, minedTestBranch, "")
 			if name == "valid" {
 				if err != nil || len(page.Payouts) != 1 || page.Payouts[0].TxID != txid ||
 					page.Payouts[0].Wait == nil || *page.Payouts[0].Wait != 99 {
 					t.Fatalf("wrong payout: %+v (%v)", page, err)
 				}
 			} else if err == nil {
-				t.Fatal("accepted unpinned index read")
+				t.Fatal("accepted an inconsistent index read")
 			}
-			if (name == "wrong-checkpoint" || name == "redirect") && calls.Load() != 1 {
+			if (name == "chain-reset" || name == "different-generation") && !errors.Is(err, errMiningSnapshotChanged) {
+				t.Fatal("a changed chain was not reported as such:", err)
+			}
+			if (name == "chain-reset" || name == "redirect") && calls.Load() != 1 {
 				t.Fatal("made a follow-up request after failing initial admission")
+			}
+			// The chain the index reports is the one Citizens serves.
+			if served, err := index.chain.profile(t.Context()); name == "valid" &&
+				(err != nil || served.Checkpoint != profile.Checkpoint || served.ID != network.ID) {
+				t.Fatalf("chain not read from the node: %#v, %v", served, err)
 			}
 		})
 	}
