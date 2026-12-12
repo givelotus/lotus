@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
@@ -61,7 +62,7 @@ const tokenFixture = new URL('../fixtures/fungible-token-v2.json', import.meta.u
 if (existsSync(tokenFixture)) {
   const fixture = JSON.parse(readFileSync(tokenFixture));
   const transactions = fixture.transactions ?? {};
-  const { prepareTransactionCall, finalizeTransactionCall, SPEC_FEE_PARAMETERS, MAX_MONEY } = await import('../dist/transaction-runtime.js');
+  const { prepareTransactionCall, finalizeTransactionCall, MAX_MONEY } = await import('../dist/transaction-runtime.js');
   const { schnorr } = await import('@noble/curves/secp256k1');
   const { hex, unhex } = await import('../dist/compiler.js');
   const asOutput = output => ({ flags: output.flags, value: BigInt(output.valueAtoms),
@@ -104,7 +105,7 @@ if (existsSync(tokenFixture)) {
       if (!tokenOutput) throw new Error(`${name} token output missing`);
       const resigned = changed => {
         const intent = { profile: tx.profile, chainId: tx.chainId,
-          fee: { parameters: { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, rule: 'consensus', maxFeeAtoms: MAX_MONEY }, inputs: tx.inputs.map(asInput),
+          fee: { parameters: { ...testRates, dustLimitAtoms: BigInt(tx.dustLimitAtoms) }, maxFeeAtoms: MAX_MONEY }, inputs: tx.inputs.map(asInput),
           outputs: tx.outputs.map(output => asOutput(output === tokenOutput ? { ...output, ...changed } : output)) };
         const plan = prepareTransactionCall(intent);
         const secret = unhex('00'.repeat(31) + '03');

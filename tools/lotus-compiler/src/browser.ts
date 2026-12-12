@@ -120,7 +120,6 @@ export {
   type Severity,
 } from './diagnostics.js';
 export {
-  APPROVED_COST_SCHEDULE,
+  WIRE_BYTE_COST,
   staticInvocationCu,
-  type CostSchedule,
 } from './fees.js';

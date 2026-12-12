@@ -830,7 +830,7 @@
       "txid": "f219a6a3c0d788c45c6367440aa98e13842218ceeb65826b0570e2be80718f19",
       "txhash": "abda0e50079efc0e54af48952c2d793c87e089c9da03a2a000f71b64a413e51f",
       "feeAtoms": "3000",
-      "minimumFeeAtoms": "1000",
+      "minimumFeeAtoms": "1702",
       "projectedFullBytes": 548,
       "tokenDeltas": {
         "1e9564cf62e631a7b9551cf5822cf79d7520ae908fb5e2478c14b6a807829370": "1000"
@@ -986,7 +986,7 @@
       "txid": "a1d87a14e19926c761d45a4d877ade50e8da6e2b566a0f925c398ea477d47f52",
       "txhash": "67fb3d70801c3164f2076501e6251bf8f8b718c615c25df45a70ff0167dfb6a2",
       "feeAtoms": "3000",
-      "minimumFeeAtoms": "2000",
+      "minimumFeeAtoms": "2766",
       "projectedFullBytes": 629,
       "tokenDeltas": {},
       "tokenBurns": {
@@ -1164,7 +1164,7 @@
       "txid": "9ffe4b862979caec9ffc524f8b740fe46fe5db8a38af6f4ef6f620e5a308d8f7",
       "txhash": "dbc51edb57daf2af9f71e0ff3136200d32ec39fa4636a4f2f61948a964799b16",
       "feeAtoms": "1500",
-      "minimumFeeAtoms": "1000",
+      "minimumFeeAtoms": "1476",
       "projectedFullBytes": 721,
       "tokenDeltas": {},
       "tokenBurns": {},

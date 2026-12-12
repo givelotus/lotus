@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { schnorr } from "@noble/curves/secp256k1";
 import { compileContract } from "../dist/generic.js";
 import { assertContractArtifact } from "../dist/call-runtime.js";
 import { hex, unhex } from "../dist/compiler.js";
-import { SPEC_FEE_PARAMETERS, prepareTransactionCall } from "../dist/transaction-runtime.js";
+import { prepareTransactionCall } from "../dist/transaction-runtime.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const key = (n) => hex(schnorr.getPublicKey(unhex(n.toString(16).padStart(64, "0"))));
@@ -32,7 +33,7 @@ test("artifacts carry the source and options that reproduce them", () => {
 
 const plan = (artifact) => prepareTransactionCall({
   profile: "P01-P02-P03-candidate-2026-10-14", chainId: "44".repeat(32),
-  fee: { parameters: SPEC_FEE_PARAMETERS, rule: "consensus" },
+  fee: { parameters: testRates },
   inputs: [{ kind: "spend", prevTxid: "11".repeat(32), prevIndex: 0, sequence: 0xffffffff, pathIndex: 0,
     coin: { flags: 0, value: 100_000n, branches: [htlc.policy.root], paths: [[0]] },
     witnesses: [{ artifact, methodName: "claim", args: { signature: null, preimage: new Uint8Array(32) } }] }],

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 /**
  * Generate canonical cross-language fixtures for GiftClaim:
  *   - fixtures/gift-claim-template.json (lotus/contract-artifact/2 template with templateSlots)
@@ -11,7 +12,6 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { compileContractTemplate, instantiateContractArtifact } from '../../dist/generic.js';
 import { hex, unhex } from '../../dist/compiler.js';
 import {
-  SPEC_FEE_PARAMETERS,
   estimateTransactionCuAndFee,
   finalizeTransactionCall,
   prepareTransactionCall,
@@ -70,7 +70,7 @@ const profile = 'P01-P02-P03-candidate-2026-10-14';
 const claimIntent = {
   profile,
   chainId,
-  fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'cu-share' },
+  fee: { parameters: testRates },
   inputs: [
     {
       kind: 'spend',
@@ -115,7 +115,7 @@ const refundIntent = {
   profile,
   chainId,
   lock: refundLock,
-  fee: { parameters: SPEC_FEE_PARAMETERS, rule: 'cu-share' },
+  fee: { parameters: testRates },
   inputs: [
     {
       kind: 'spend',
@@ -158,7 +158,7 @@ const fixture = {
   schema: 'lotus/gift-claim-runtime-fixture/1',
   profile,
   chainId,
-  feeParameters: serializeBigInts(SPEC_FEE_PARAMETERS),
+  feeParameters: serializeBigInts(testRates),
   templatePath: 'fixtures/gift-claim-template.json',
   instance: {
     bindings: instanceBindings,

@@ -403,48 +403,25 @@ function costShape(
     for (const o of outputs) o.paths.forEach((path, slot) => { widths[slot] = Math.max(widths[slot] ?? 0, 1 + path.length); });
     return widths;
   };
-  const coins = intent.inputs.flatMap((x) => (x.kind === "spend" ? [x.coin] : []));
   const fields: FieldSizes = {
-    0xdb: pathSizes(coins),
-    0xdc: intent.inputs.map((x) => (x.kind === "spend" ? encodeAssetOutput(x.coin).length : 0)),
     0xe6: pathSizes(intent.outputs),
     0xe7: parts.outputs.map((o) => o.length),
   };
   return {
     wireBytes: parts.wire.length,
-    inputs: intent.inputs.map((input, i) => {
-      const ws = witnesses(input).map((w, j) => {
+    inputs: intent.inputs.map((input, i) => ({
+      kind: input.kind,
+      scriptCosts: witnesses(input).map((w, j) => {
         const m = w.artifact.methods.find((x) => x.name === w.methodName)!;
         const script = unhex(m.scriptHex);
         // Arguments are pushed in order; a mint's 16-byte delta goes on top.
         const argumentBytes = values[i]![j]!.map((v) => v.length);
         if (input.kind === "mint") argumentBytes.push(16);
-        return {
-          scriptBytes: script.length,
-          siblings: m.proof.length,
-          vmCu: intent.fee.invocationCu?.[`${i}:${j}`] ??
-            staticInvocationCu(script, argumentBytes, inputCount, outputCount, fields),
-        };
-      });
-      return input.kind === "mint"
-        ? {
-            kind: "mint" as const,
-            coreBytes: parts.core[i]!.length,
-            fullBytes: parts.full[i]!.length,
-            witnesses: [ws[0]!] as [(typeof ws)[number]],
-          }
-        : {
-            kind: "spend" as const,
-            coreBytes: parts.core[i]!.length,
-            fullBytes: parts.full[i]!.length,
-            coinOutputBytes: encodeAssetOutput(input.coin).length,
-            witnesses: ws,
-          };
-    }),
-    outputs: parts.outputs.map((bytes, j) => ({
-      bytes: bytes.length,
-      burn: !!(intent.outputs[j]!.flags & 2),
+        return intent.fee.invocationCu?.[`${i}:${j}`] ??
+          staticInvocationCu(script, argumentBytes, inputCount, outputCount, fields);
+      }),
     })),
+    outputs: intent.outputs.map(output => ({ burn: !!(output.flags & 2) })),
   };
 }
 function accounting(intent: TransactionIntent) {
@@ -605,8 +582,12 @@ function prepareExact(
     throw Error("invalid P01 lock");
   if (!intent.fee || typeof intent.fee !== "object")
     throw Error(
-      "fee policy required: { parameters, atomsPerKcu?, rule?, maxFeeAtoms?, invocationCu? } (see SPEC_FEE_PARAMETERS)",
+      "fee policy required: { parameters, maxFeeAtoms?, invocationCu? }",
     );
+  for (const key of Object.keys(intent.fee.invocationCu ?? {})) {
+    if (!/^(0|[1-9][0-9]*):(0|[1-9][0-9]*)$/.test(key))
+      throw Error(`invocationCu key ${key} is not input:witness`);
+  }
   const dust = intent.fee.parameters?.dustLimitAtoms;
   if (
     !intent.inputs.length ||
@@ -695,8 +676,7 @@ function prepareExact(
   if (probe === undefined && totals.fee < fee.requiredFeeAtoms)
     throw Error(
       `native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms ` +
-        `(${fee.rule} rule: byte fee ${fee.byteFeeAtoms}, token-output burn ${fee.tokenOutputBurnAtoms}, ` +
-        `cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)`,
+        `(${fee.transactionCostCu} cost units, token-output burn ${fee.tokenOutputBurnAtoms})`,
     );
   if (probe === undefined && totals.fee > fee.maxFeeAtoms)
     throw Error(
@@ -815,21 +795,15 @@ export function finalizeTransactionCall(
 }
 
 export {
-  APPROVED_COST_SCHEDULE,
   DEFAULT_MAX_FEE_MULTIPLE,
   MAX_MONEY,
-  SPEC_FEE_PARAMETERS,
-  byteFee,
-  cuShareAtoms,
+  WIRE_BYTE_COST,
+  feeFloor,
   feeRequirement,
-  indexedByteFee,
-  publishedRateFee,
+  relayFee,
   staticInvocationCu,
-  type FieldSizes,
-  linearCost,
   transactionCost,
-  type CostSchedule,
-  type FeeRule,
+  type FieldSizes,
   type FeeParameters,
   type FeePolicy,
   type FeeRequirement,

@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -13,7 +14,6 @@ import {
   encodeAssetOutput,
   finalizeTransactionCall,
   prepareTransactionCall,
-  SPEC_FEE_PARAMETERS,
 } from '../dist/transaction-runtime.js';
 
 const lotusd = process.env.LOTUS_V2_REGTEST_BIN;
@@ -114,7 +114,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const sign = plan => finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(request => [
       request.key, schnorr.sign(unhex(request.digest), scalar, new Uint8Array(32)),
     ])));
-    const common = { profile: payment.target, chainId, fee: { parameters: SPEC_FEE_PARAMETERS } };
+    const common = { profile: payment.target, chainId, fee: { parameters: testRates } };
     async function policy(final) {
       const wire = hex(final.wire);
       const vm = await rpc('testv2transaction', wire);
@@ -136,7 +136,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
       ...common,
       inputs: [input],
       outputs: [native(value - 1n)],
-      fee: { parameters: { ...SPEC_FEE_PARAMETERS, minFeePerKb: 0n }, rule: 'consensus', maxFeeAtoms: 1n },
+      fee: { parameters: { ...testRates, minFeePerKb: 0n }, maxFeeAtoms: 1n },
     }));
     const rejected = await policy(insufficient);
     assert.equal(rejected.allowed, false, JSON.stringify(rejected));

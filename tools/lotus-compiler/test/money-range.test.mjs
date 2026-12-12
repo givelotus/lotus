@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,7 +9,7 @@ import { compileContract } from "../dist/generic.js";
 import { hex, unhex, compilePayment, PAYMENT_SOURCE } from "../dist/compiler.js";
 import { prepareContractCall } from "../dist/call-runtime.js";
 import { preparePayment } from "../dist/runtime.js";
-import { MAX_MONEY, SPEC_FEE_PARAMETERS, prepareTransactionCall } from "../dist/transaction-runtime.js";
+import { MAX_MONEY, prepareTransactionCall } from "../dist/transaction-runtime.js";
 import { pythonWith } from "./support.mjs";
 
 // C16a: every amount, native or token, in an output, a spent coin or a mint, and every
@@ -28,7 +29,7 @@ const spend = (coin, prevIndex = 0) => ({ kind: "spend", prevTxid: "11".repeat(3
   witnesses: [{ artifact: wallet, methodName: "spend", args: { signature: null } }] });
 const mint = { kind: "mint", artifact: issuer, methodName: "issue", args: { signature: null } };
 const intent = (inputs, outputs) => ({ profile: "P01-P02-P03-candidate-2026-10-14", chainId: "44".repeat(32),
-  fee: { parameters: SPEC_FEE_PARAMETERS, rule: "consensus", maxFeeAtoms: MAX_MONEY + 1n }, inputs, outputs });
+  fee: { parameters: testRates, maxFeeAtoms: MAX_MONEY + 1n }, inputs, outputs });
 const big = MAX_MONEY + 1n;
 
 const cases = [

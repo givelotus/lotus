@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 400n, floorAtomsPerKcu: 100n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -47,7 +48,7 @@ test('fungible token gallery compiles separate mint/rules trees and a mandatory 
 import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
 import { hex, unhex } from '../dist/compiler.js';
-import { SPEC_FEE_PARAMETERS, finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
+import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 import { referencePython } from './support.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -64,7 +65,7 @@ function tokenScenario() {
   const id = token.policy.root, keyOf = { [alice.policy.root]: 3, [bob.policy.root]: 4, [funding.policy.root]: 5, [token.policy.root]: 2 };
   const held = (holder, value, extra = {}) => ({ flags: 1, value, tokenId: id, branches: [rules.policy.root, holder.policy.root], paths: [[0, 1]], ...extra });
   const native = value => ({ flags: 0, value, branches: [funding.policy.root], paths: [[0]] });
-  const fee = { parameters: SPEC_FEE_PARAMETERS, rule: 'consensus', maxFeeAtoms: 1_000_000n };
+  const fee = { parameters: testRates, maxFeeAtoms: 1_000_000n };
   const fundingSpend = (prevTxid, prevIndex, value) => ({ kind: 'spend', prevTxid, prevIndex, sequence: 0xffffffff, coin: native(value), pathIndex: 0,
     witnesses: [{ artifact: funding, methodName: 'spend', args: { signature: null } }] });
   const sign = plan => finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(r =>

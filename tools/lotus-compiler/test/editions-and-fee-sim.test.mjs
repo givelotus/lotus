@@ -1,3 +1,4 @@
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,14 +29,12 @@ import {
   updateLock,
 } from "../dist/packages.js";
 import {
-  APPROVED_COST_SCHEDULE,
+  WIRE_BYTE_COST,
   estimateTransactionCuAndFee,
   finalizeTransactionCall,
-  indexedByteFee,
+  relayFee,
   prepareTransactionCall,
   simulateFeeAndAdjustChange,
-  SPEC_FEE_PARAMETERS,
-  transactionCost,
 } from "../dist/transaction-runtime.js";
 
 const secret1 = unhex("00".repeat(31) + "01");
@@ -329,9 +328,7 @@ test("lotus.toml and lotus.lock pin compiler edition and optimizer version for p
 });
 
 test("the fee estimator and change adjuster use the approved fee rules", () => {
-  // P05/D08 as approved 2026-11-18: 2 cu per wire byte, S_tx_knee = 18.
-  assert.equal(APPROVED_COST_SCHEDULE.wireByteCu, 2n);
-  assert.equal(APPROVED_COST_SCHEDULE.txKneeShift, 18n);
+  assert.equal(WIRE_BYTE_COST, 2n);
 
   const wallet = compileContract(
     "contract Wallet<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }",
@@ -348,13 +345,12 @@ test("the fee estimator and change adjuster use the approved fee rules", () => {
   const baseIntent = {
     profile: "P01-P02-P03-candidate-2026-10-14",
     chainId: "44".repeat(32),
-    fee: { parameters: SPEC_FEE_PARAMETERS },
+    fee: { parameters: testRates },
     inputs: [spendInput(100_000n)],
     outputs: [nativeOut(12_000n), nativeOut(0n)],
   };
 
-  // The estimate is the planner's requirement for the final shape: the byte fee, the
-  // token-output burn and the cu share from the transaction's own cost.
+  // The estimate prices the final shape at the published rates.
   const sim = simulateFeeAndAdjustChange(baseIntent);
   assert.equal(sim.changeOutputIndex, 1);
   assert.equal(sim.totalNativeInputs, 100_000n);
@@ -362,30 +358,25 @@ test("the fee estimator and change adjuster use the approved fee rules", () => {
   const plan = prepareTransactionCall(sim.adjustedIntent);
   assert.deepEqual(sim.estimate, plan.feeRequirement);
   assert.deepEqual(estimateTransactionCuAndFee(sim.adjustedIntent), plan.feeRequirement);
-  assert.equal(sim.estimate.rule, "cu-share");
-  assert.equal(sim.estimate.transactionCostCu, transactionCost(sim.estimate.linearCostCu, SPEC_FEE_PARAMETERS));
-  assert.equal(sim.estimate.byteFeeAtoms, indexedByteFee(plan.projectedFullBytes, SPEC_FEE_PARAMETERS));
+  const quote = relayFee(sim.estimate.transactionCostCu, 0, 1, 2, testRates);
+  assert.equal(sim.estimate.minimumFeeAtoms, quote.minimumFeeAtoms);
   assert.equal(sim.requiredFeeAtoms, sim.estimate.requiredFeeAtoms);
   assert.equal(plan.feeAtoms, sim.requiredFeeAtoms);
   assert.equal(sim.changeValue, 100_000n - 12_000n - sim.requiredFeeAtoms);
   assert.equal(sim.adjustedOutputs[1].value, sim.changeValue);
   const finalTx = finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret1, new Uint8Array(32))])));
   assert.equal(finalTx.wire.length, sim.estimate.wireBytes);
-  // Under the consensus rule a one-input payment pays exactly its byte fee.
-  const floor = simulateFeeAndAdjustChange({ ...baseIntent, fee: { parameters: SPEC_FEE_PARAMETERS, rule: "consensus" } });
-  assert.equal(floor.requiredFeeAtoms, BigInt(floor.estimate.wireBytes));
-
   // A token mint where the C14a token-output burn dominates.
-  const parameters = { ...SPEC_FEE_PARAMETERS, dustLimitAtoms: 1_000n };
-  const tokenMintIntent = { ...baseIntent, fee: { parameters, rule: "consensus" },
+  const parameters = { ...testRates, dustLimitAtoms: 1_000n };
+  const tokenMintIntent = { ...baseIntent, fee: { parameters },
     inputs: [spendInput(50_000n, "22".repeat(32)), { kind: "mint", artifact: issuer, methodName: "issue", args: { signature: null } }],
     outputs: [tokenOut(500n), tokenOut(500n), nativeOut(10_000n), nativeOut(0n)] };
   const tokenSim = simulateFeeAndAdjustChange(tokenMintIntent);
   assert.equal(tokenSim.estimate.tokenOutputBurnAtoms, 4_000n); // 2 * 1000 * 2
-  assert.equal(tokenSim.requiredFeeAtoms, 4_000n);
+  assert.equal(tokenSim.requiredFeeAtoms, tokenSim.estimate.minimumFeeAtoms + 40n);
   assert.equal(tokenSim.changeOutputIndex, 3);
-  assert.equal(tokenSim.changeValue, 50_000n - 10_000n - 4_000n);
-  assert.equal(prepareTransactionCall(tokenSim.adjustedIntent).feeAtoms, 4_000n);
+  assert.equal(tokenSim.changeValue, 50_000n - 10_000n - tokenSim.requiredFeeAtoms);
+  assert.equal(prepareTransactionCall(tokenSim.adjustedIntent).feeAtoms, tokenSim.requiredFeeAtoms);
 
   assert.throws(() => simulateFeeAndAdjustChange({ ...baseIntent, outputs: [nativeOut(99_800n), nativeOut(0n)] }),
     /native inputs leave 200 atoms after the outputs, but the fee needs \d+ atoms/);

@@ -275,8 +275,6 @@ def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], poli
                 widths[slot] = max(widths[slot], 1 + len(path))
         return widths
     fields = {
-        0xDB: path_sizes([item["coin"] for item in inputs if item["kind"] == "spend"]),
-        0xDC: [len(encode_asset_output(item["coin"])) if item["kind"] == "spend" else 0 for item in inputs],
         0xE6: path_sizes(outputs),
         0xE7: [len(b) for b in parts["outputs"]],
     }
@@ -287,22 +285,14 @@ def _cost_shape(intent: dict, parts: dict, values: list[list[list[bytes]]], poli
             method = next(m for m in witness["artifact"]["methods"] if m["name"] == witness["methodName"])
             script = hx(method["scriptHex"])
             sizes = [len(v) for v in values[i][j]] + ([16] if item["kind"] == "mint" else [])
-            witnesses.append({
-                "scriptBytes": len(script),
-                "siblings": len(method["proof"]),
-                "vmCu": policy["invocationCu"].get(f"{i}:{j}")
-                if f"{i}:{j}" in policy["invocationCu"]
-                else static_invocation_cu(script, sizes, len(inputs), len(outputs), fields),
-            })
-        entry = {"kind": item["kind"], "coreBytes": len(parts["core"][i]), "fullBytes": len(parts["full"][i]),
-                 "witnesses": witnesses}
-        if item["kind"] == "spend":
-            entry["coinOutputBytes"] = len(encode_asset_output(item["coin"]))
-        shaped.append(entry)
+            key = f"{i}:{j}"
+            witnesses.append(policy["invocationCu"][key] if key in policy["invocationCu"]
+                             else static_invocation_cu(script, sizes, len(inputs), len(outputs), fields))
+        shaped.append({"kind": item["kind"], "scriptCosts": witnesses})
     return {
         "wireBytes": len(parts["wire"]),
         "inputs": shaped,
-        "outputs": [{"bytes": len(b), "burn": bool(outputs[j]["flags"] & 2)} for j, b in enumerate(parts["outputs"])],
+        "outputs": [{"burn": bool(output["flags"] & 2)} for output in outputs],
     }
 
 
@@ -483,8 +473,7 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
     if probe is None and fee < need["requiredFeeAtoms"]:
         raise ValueError(
             f"native fee {fee} is below the required {need['requiredFeeAtoms']} atoms "
-            f"({need['rule']} rule: byte fee {need['byteFeeAtoms']}, token-output burn "
-            f"{need['tokenOutputBurnAtoms']}, cu share {need['cuShareAtoms']} for {need['transactionCostCu']} cu)"
+            f"({need['transactionCostCu']} cost units, token-output burn {need['tokenOutputBurnAtoms']})"
         )
     if probe is None and fee > need["maxFeeAtoms"]:
         raise ValueError(
