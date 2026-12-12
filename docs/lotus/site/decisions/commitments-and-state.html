@@ -316,85 +316,111 @@
 <p>Decision packet P02. <strong>Recommended candidate</strong>, not frozen or implemented. Refines D02/D13 and the commitment part of D14. Defines separate branch, ordered-vector and keyed-map commitments rather than one ambiguous “Merklix” API.</p>
 <h2 id="hash-registry">Hash registry</h2>
 <p><code>B3</code> is unkeyed BLAKE3 with exactly 32 output bytes. <code>H_name(x)=B3(ASCII(tag) || 00 || x)</code>. All tags are case-sensitive ASCII strings below. Prefix bytes such as <code>00</code> in node encodings are bytes, not characters. Integer encodings are P01 little-endian; where two hashes are ordered they are read as unsigned little-endian integers. No hash function accepts arbitrary C++ struct memory.</p>
-<p>This table is the one place a hash tag is spelled out for the header history tree and the state root; the rest of the specification names a domain (<code>H_state</code>, <code>H_hh</code>) and not its string. <strong>Final names pending the rename commit:</strong> before the rules freeze one mechanical commit renames every tag below from <code>Lotus/v2/…</code> to <code>Lotus/…</code>, in the node, the reference model and this table together.</p>
+<p>This table is the one place a hash tag is spelled out for the header history tree and the state root; the rest of the specification names a domain (<code>H_state</code>, <code>H_hh</code>) and not its string. No tag names a version: there is one Lotus (the node, the reference model and this table changed together, node commit <code>d3bd0e7921</code>, 2026-12-12).</p>
 <div class="table-wrap"><table><thead><tr>
 <th>name</th>
 <th>Exact tag</th>
 </tr></thead><tbody>
 <tr>
 <td>branch</td>
-<td><code>Lotus/v2/branch</code></td>
+<td><code>Lotus/branch</code></td>
 </tr>
 <tr>
 <td>txid</td>
-<td><code>Lotus/v2/txid</code></td>
+<td><code>Lotus/txid</code></td>
 </tr>
 <tr>
 <td>txhash</td>
-<td><code>Lotus/v2/txhash</code></td>
+<td><code>Lotus/txhash</code></td>
 </tr>
 <tr>
 <td>sighash</td>
-<td><code>Lotus/v2/sighash</code></td>
+<td><code>Lotus/sighash</code></td>
 </tr>
 <tr>
 <td>inputcore</td>
-<td><code>Lotus/v2/inputcore</code></td>
+<td><code>Lotus/inputcore</code></td>
 </tr>
 <tr>
 <td>inputfull</td>
-<td><code>Lotus/v2/inputfull</code></td>
+<td><code>Lotus/inputfull</code></td>
 </tr>
 <tr>
 <td>coinentry</td>
-<td><code>Lotus/v2/coinentry</code></td>
+<td><code>Lotus/coinentry</code></td>
 </tr>
 <tr>
 <td>owninput</td>
-<td><code>Lotus/v2/owninput</code></td>
+<td><code>Lotus/owninput</code></td>
 </tr>
 <tr>
 <td>output</td>
-<td><code>Lotus/v2/output</code></td>
+<td><code>Lotus/output</code></td>
 </tr>
 <tr>
 <td>txroot</td>
-<td><code>Lotus/v2/txroot</code></td>
+<td><code>Lotus/txroot</code></td>
 </tr>
 <tr>
 <td>utxo</td>
-<td><code>Lotus/v2/utxo</code></td>
+<td><code>Lotus/utxo</code></td>
 </tr>
 <tr>
 <td>state (<code>H_state</code>)</td>
-<td><code>Lotus/v2/state</code></td>
+<td><code>Lotus/state</code></td>
 </tr>
 <tr>
 <td>contractstate</td>
-<td><code>Lotus/v2/contractstate</code></td>
+<td><code>Lotus/contractstate</code></td>
 </tr>
 <tr>
 <td>headerbody</td>
-<td><code>Lotus/v2/header/body</code></td>
+<td><code>Lotus/header/body</code></td>
 </tr>
 <tr>
 <td>headerwork</td>
-<td><code>Lotus/v2/header/work</code></td>
+<td><code>Lotus/header/work</code></td>
 </tr>
 <tr>
 <td>header/history (<code>H_hh</code>)</td>
-<td><code>Lotus/v2/header/history</code></td>
+<td><code>Lotus/header/history</code></td>
 </tr>
 <tr>
 <td>blockid</td>
-<td><code>Lotus/v2/blockid</code></td>
+<td><code>Lotus/blockid</code></td>
 </tr>
 <tr>
 <td>merkleidx</td>
-<td><code>Lotus/v2/merkleidx</code></td>
+<td><code>Lotus/merkleidx</code></td>
+</tr>
+<tr>
+<td>chain</td>
+<td><code>Lotus/chain</code></td>
 </tr>
 </tbody></table></div>
-<p>The BLAKE3 primitive follows its <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf">specification</a>; application tags and tree rules are Lotus choices. Because <code>H_name(x)</code> is ordinary unkeyed <code>BLAKE3</code> over the ASCII prefix <code>tag || 0x00 || x</code> (<code>C08</code>), any script can compute and verify any domain-tagged hash (<code>H_txid</code>, <code>H_inputcore</code>, <code>H_output</code>, <code>H_coinentry</code>, <code>H_merkleidx</code>, etc.) in three instructions (<code>&lt;&quot;Lotus/v2/...\x00&quot;&gt; SWAP CAT BLAKE3</code>) without needing a dedicated opcode per domain tag. <a href="header-and-mining.html">P04</a> specifies a recursive BlockID/PoW candidate and its additional headerbody/headerwork domains; final choice remains D12. Hash collision resistance is an assumption, not a theorem about these tags.</p>
+<p><strong>ChainID.</strong> A network's chain id is the tagged hash of its name: <code>ChainID = H_chain(ASCII(name))</code>, that is <code>B3(&quot;Lotus/chain&quot; || 00 || ASCII(name))</code>. Every network uses this rule, regtest included.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>network</th>
+<th>name</th>
+<th>ChainID (raw byte order)</th>
+</tr></thead><tbody>
+<tr>
+<td>mainnet</td>
+<td><code>Lotus mainnet</code></td>
+<td><code>36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab</code></td>
+</tr>
+<tr>
+<td>testnet</td>
+<td><code>Lotus testnet</code></td>
+<td><code>351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806</code></td>
+</tr>
+<tr>
+<td>regtest</td>
+<td><code>Lotus regtest</code></td>
+<td><code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code></td>
+</tr>
+</tbody></table></div>
+<p>The BLAKE3 primitive follows its <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf">specification</a>; application tags and tree rules are Lotus choices. Because <code>H_name(x)</code> is ordinary unkeyed <code>BLAKE3</code> over the ASCII prefix <code>tag || 0x00 || x</code> (<code>C08</code>), any script can compute and verify any domain-tagged hash (<code>H_txid</code>, <code>H_inputcore</code>, <code>H_output</code>, <code>H_coinentry</code>, <code>H_merkleidx</code>, etc.) in three instructions (<code>&lt;&quot;Lotus/...\x00&quot;&gt; SWAP CAT BLAKE3</code>) without needing a dedicated opcode per domain tag. <a href="header-and-mining.html">P04</a> specifies a recursive BlockID/PoW candidate and its additional headerbody/headerwork domains; final choice remains D12. Hash collision resistance is an assumption, not a theorem about these tags.</p>
 <h2 id="branch-mast-unordered-membership">Branch MAST: unordered membership</h2>
 <pre><code class="language-text">Leaf(script) = H_branch(00 || Bytes(script))
 BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))
@@ -474,7 +500,7 @@ EmptyRoot = H_utxo(02)</code></pre>
 <pre><code class="language-text">000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 05000000
 2d 00e803000000000000 01 1111111111111111111111111111111111111111111111111111111111111111 01 01 00
 0700000000000000 d204000000000000 00 02 90d0030000000000 dfd1050000000000
-UtxoLeaf = 2fd68aeaeea74d4a0be91d2efc702dcf69e0a008e358c04a635ca19115f144b3</code></pre>
+UtxoLeaf = 23cd8b29d699ebecf800575cea629a7e68a050244b6c2c424b68e78a9bcda635</code></pre>
 <p>Preserving the first 28 bytes (224 bits) of <code>txid</code> and XORing the trailing 32-bit little-endian word <code>txid[28..32]</code> with <code>output_index</code> keeps all outputs of a single transaction co-located under the same 224-bit prefix in <code>UtxoRoot</code>, on the same horizontal shard as <code>txid</code> in <code>Subtree A</code>, and adjacent in B+Tree storage (<code>dbi_coins</code> and <code>dbi_smt_nodes</code>), while guaranteeing distinct 256-bit keys for distinct <code>output_index</code> values of the same <code>txid</code>. Under prefix compression this co-location costs nothing: the outputs of one transaction share their 224-bit prefix without a hashed node at each of its levels.</p>
 <p>Key bit <code>d</code> is <code>bit(key, d) = (key[d//8] &gt;&gt; (d%8)) &amp; 1</code>: bit <code>d</code> of the key read as an unsigned little-endian 256-bit integer, least significant bit first, in keeping with the byte-order convention used everywhere else. <code>prefix(key, d)</code> is the 32-byte value whose bits <code>0 .. d - 1</code> are those of <code>key</code> and whose bits <code>d .. 255</code> are zero. For a set of distinct <code>(key, coin)</code> entries, the subtree root <code>smt(entries)</code> is:</p>
 <ul>

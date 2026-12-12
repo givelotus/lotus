@@ -310,7 +310,7 @@
            || 0x01 || ChainID[32]
            || CompactSize(len(message)) || message
 digest = SHA256(SHA256(preimage))</code></pre>
-<p>CompactSize uses shortest-form Bitcoin length encoding. ChainID bytes are in the chain's defined raw digest order, not a displayed/reversed hex string. The application version byte is 1; another interpretation requires another version. The distinct prefix prevents transaction-signature reuse, and the chain ID prevents cross-network/replay between chains with distinct IDs. Regtest uses its explicitly defined all-zero chain ID. Nothing here silently changes an actual chain ID or genesis.</p>
+<p>CompactSize uses shortest-form Bitcoin length encoding. ChainID bytes are in the chain's defined raw digest order, not a displayed/reversed hex string. The application version byte is 1; another interpretation requires another version. The distinct prefix prevents transaction-signature reuse, and the chain ID prevents cross-network/replay between chains with distinct IDs. Every network's chain ID is the tagged hash of its name (<a href="decisions/commitments-and-state.html">P02</a>); regtest's is no longer zero. Nothing here silently changes an actual chain ID or genesis.</p>
 <h2 id="signature-envelope">Signature envelope</h2>
 <p>The display value is canonical padded RFC 4648 Base64 of exactly 65 bytes:</p>
 <pre><code>header[1] || r[32 unsigned big-endian] || s[32 unsigned big-endian]
@@ -332,11 +332,11 @@ header = 27 + recovery_id + 4</code></pre>
 <p>After both this feature and <code>getchainconfig</code> are integrated, the V2 discovery adapter reports <code>features.message_signing</code> as <code>lotus-chain-bound-compact-ecdsa-v1</code>, and <code>features.native_keyhash_message_signing</code> as true. Its <code>message_address</code> object identifies <code>format: xpiaddr</code>, the current network HRP, <code>types: [1]</code>, and <code>keyhash: blake3-xonly32</code>. This describes message RPC support only. It must not change the separate global receive/send address capabilities until native wallet destination and spending support is actually integrated. The PWA's strict ChainConfig validator must adopt this scheme at the same integration point, so it never mislabels a Lotus proof as eCash-compatible. Origin-bound web session challenges (<code>wallet_signMessage</code>) and per-origin persona isolation over W3C <code>MessagePort</code> channels are specified in <a href="browser-connect.html">browser-connect.md</a>.</p>
 <p><strong>When to use <code>message-signing.md</code> vs <code>browser-connect.md</code> (<code>browser-connect-auth/1</code>):</strong> Use <code>lotus-chain-bound-compact-ecdsa-v1</code> (this document) when you need a chain- and address-bound proof of control over a specific Lotus Type-1 address on a specific <code>ChainID</code> (e.g., RPC <code>signmessage</code>/<code>verifymessage</code> or <code>wallet_signMessage</code>). Use <code>wallet_authenticate</code> (<code>browser-connect-auth/1</code>) in <a href="browser-connect.html">browser-connect.md</a> for chain-agnostic, origin-bound website login and passwordless identity authentication that does not disclose any on-chain address or balance.</p>
 <h2 id="independent-digest-vector-and-validation-gates">Independent digest vector and validation gates</h2>
-<pre><code>network = regtest; ChainID = 32 zero bytes
+<pre><code>network = regtest; ChainID = 244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a
 message (escaped) = &quot;  Lotus message\nwith whitespace\t&quot;
-digest (raw order) = 7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7
+digest (raw order) = 1180861576413a4c43b9722323aa65ada5c77c4ec307ba4e3bc94f0cff84f583
 secret scalar = 1 (public test vector only)
-compact signature = IP7/Qe4Hwq9jlGfz3Gm0ADQN7fPip/HUDoSvozREAZ4bP2qZWMaD8HPLXthcQS5SPn9j59HTAEBdSsFTX3186ZM=</code></pre>
+compact signature = H0ucTgHG3yWQQgBcx3/IZbHdVojDWSUaZdRCW0wGJbZaENsGdUPs4fBQ1iQ/17FWEh4LmrVRAAqTDwTp4vPmtcg=</code></pre>
 <p>This digest is independently generated with Python <code>hashlib.sha256</code> over the specified bytes. The matching keyhash/address vector is in addresses.md. Candidate tests must include independent ECDSA verification of the compact r,s against this digest, both key-manager types, encrypted/watch-only cases, restart, wrong message/key/network/type, malformed Base64/header/scalars, high-S malleation and whitespace preservation. Existing eCash vectors are a byte-for-byte compatibility control, not evidence of native wallet spend support. Record actual build/runtime results separately; documentation or a round-trip alone is insufficient validation.</p>
 <hr/>
 <h2 id="references">References</h2>
