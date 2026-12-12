@@ -7,8 +7,20 @@ treasury address, and spending from it.
 
 ## What the treasury address is
 
-Lotus has no CHECKMULTISIG opcode. A native m-of-n address uses the wallet
-convention **xpimulti/1**:
+Lotus has two ways to write an m-of-n policy, and both are valid:
+
+- **One leaf per signer set**, the wallet convention **xpimulti/1** described
+  here. It needs no multisignature opcode. The treasury wallet and
+  `createmultisig` use it, and this guide follows it.
+- **The `CHECKMULTISIG` opcode** (byte `c4`): one script,
+  `<key 1> ... <key n> <m> <n> CHECKMULTISIG`, checks m signatures against the
+  m keys a bitfield names. The rule is in
+  [P03](../decisions/vm-semantics.md#checkmultisig). The node wallet does not
+  build this form yet; a wallet or the compiler's `checkmultisig` builtin can.
+
+[Which is cheaper](#which-form-is-cheaper) is at the end of this section.
+
+A native m-of-n address under **xpimulti/1**:
 
 - Every signer contributes one compressed public key. The wallet uses only its
   32-byte x-only part. Keys are sorted in ascending order, so the order in which
@@ -28,6 +40,34 @@ treasury the count is tiny (3 or 10 leaves).
 of the TxID. Before you create a spend, decide which `m` signers will sign it, and
 pass their x-only keys as `native_signers`. If you leave them out, the wallet uses
 the `m` lowest keys.
+
+### Which form is cheaper
+
+The two cost about the same to spend. Per input, in bytes of witness and in cost
+units (`2 · bytes + script charge`), with the proof depth of the best and the
+worst leaf:
+
+| Policy | xpimulti/1 leaves | xpimulti/1 witness | xpimulti/1 cost | `CHECKMULTISIG` witness | `CHECKMULTISIG` cost |
+| --- | --- | --- | --- | --- | --- |
+| 2-of-3 | 3 | 233 to 265 B | 958 to 1,022 `cu` | 237 B | 1,006 `cu` |
+| 3-of-5 | 10 | 364 to 428 B | 1,466 to 1,594 `cu` | 368 B | 1,548 `cu` |
+| 11-of-15 | 1,365 | 1,254 to 1,446 B | 5,214 to 5,598 `cu` | 1,221 B | 5,284 `cu` |
+
+- xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys
+  that did not sign. It is cheaper when few keys are left out and the tree is
+  shallow, and it reveals only the keys that signed. The signer set is fixed
+  when the transaction is created, and the policy is limited to 16 keys and
+  12,870 leaves.
+- `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and
+  has no proof. It is cheaper when the tree would be deep, costs the same
+  whichever keys sign, allows up to 64 keys, and lets any m of the n sign after
+  the transaction is built, because the bitfield and the signatures are not
+  part of the TxID. Every spend reveals all n keys.
+
+For a 2-of-3 or 3-of-5 treasury the difference is a few dozen cost units either
+way. Choose by whether the signers should be free to change after the
+transaction is drafted (`CHECKMULTISIG`) or the unused keys should stay
+private (xpimulti/1).
 
 ## 1. Each signer creates a key (on their own machine)
 
@@ -140,6 +180,10 @@ before the first payment, or run `rescanblockchain`.
   public internet only if it syncs from a node the signer trusts.
 - **Only confirmed coins can be spent through a PSBT.** The trusted lookup reads
   the confirmed state at the tip, not the mempool.
+- **The wallet builds xpimulti/1 addresses only.** `createmultisig ... native`
+  and the watch-only wallet do not produce a `CHECKMULTISIG` script. Coins at an
+  xpimulti/1 address are unaffected by the opcode and stay spendable as described
+  here.
 - **Signatures are mode 0 (FULL) only.** The wallet never makes partial-scope
   signatures on its own.
 - **Payout destinations.** How miners, staking and the treasury payout choose native
