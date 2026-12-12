@@ -33,6 +33,23 @@ export function decodeMiningWork(raw, descriptor, expectedParent) {
   return { descriptor: pow, header, target, block, parent,
     chainid: pow.chainid ? hexToBytes(pow.chainid) : undefined };
 }
+
+/** The stricter target for this candidate, or null if the tip changed. */
+export function currentMiningTarget(work, template) {
+  if (template?.chainid !== work.descriptor.chainid ||
+      typeof template.previousblockhash !== 'string' || !/^[0-9a-f]{64}$/.test(template.previousblockhash)) {
+    throw new Error('The mining target could not be verified against this network.');
+  }
+  if (template.previousblockhash !== work.parent) return null;
+  if (template.rtt === undefined) return work.target;
+  const compact = template.rtt?.nexttarget;
+  if (typeof compact !== 'string' || !/^[0-9a-f]{8}$/.test(compact)) {
+    throw new Error('The node returned an invalid real-time mining target.');
+  }
+  const realTimeTarget = compactTarget(Number.parseInt(compact, 16));
+  return meetsTarget(realTimeTarget, work.target) ? realTimeTarget : work.target;
+}
+
 export function validateCandidate(work, nonce) {
   const maxNonce = (1n << BigInt(work.descriptor.noncebytes * 8)) - 1n;
   if (typeof nonce !== 'bigint' || nonce < 0n || nonce > maxNonce) throw new Error('GPU returned an invalid nonce.');

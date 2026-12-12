@@ -1,4 +1,5 @@
-import { decodeMiningWork, validateCandidate } from './mining-work.js';
+import { currentMiningTarget, decodeMiningWork, validateCandidate } from './mining-work.js';
+import { bytesToHex, meetsTarget } from './mining-hashes.js';
 
 // Lifecycle owner for one explicitly started mining session. No persistence,
 // automatic start, or automatic resume after hidden tabs/device failures.
@@ -32,6 +33,40 @@ export class BrowserMiner {
     this.onState({ running: true, status: 'Hashing with WebGPU', hashes: this.totalHashes,
       hashRate: this.totalHashes / Math.max(0.001, (performance.now() - this.started) / 1000) });
   }
+  async submitCandidate(work, candidate, generation) {
+    if (generation !== this.generation) return;
+    const current = await this.call('getbestblockhash');
+    if (generation !== this.generation) return;
+    if (current !== work.parent) return this.next(generation);
+
+    if (work.chainid) {
+      const template = await this.call('getblocktemplate', [{ mode: 'compact_template' }]);
+      if (generation !== this.generation) return;
+      const target = currentMiningTarget(work, template);
+      if (!target) return this.next(generation);
+      if (!meetsTarget(candidate.digest, target)) {
+        this.onState({ running: true, status: 'Holding a block until the network can accept it…' });
+        this.timer = setTimeout(() => this.submitCandidate(work, candidate, generation).catch(error => {
+          if (generation === this.generation) this.stop(error.message);
+        }), 1000);
+        return;
+      }
+    }
+
+    this.onState({ running: true, status: 'Submitting CPU-verified candidate…' });
+    const result = await this.call(this.descriptor.submit_rpc, [candidate.blockhex]);
+    if (generation !== this.generation) return;
+    if (result !== null) throw new Error(`Node rejected candidate: ${String(result)}`);
+    if (work.chainid) {
+      const hash = bytesToHex(candidate.digest.slice().reverse());
+      const block = await this.call('getblockheader', [hash]);
+      if (generation !== this.generation) return;
+      if (block?.hash === hash && Number.isSafeInteger(block.confirmations) && block.confirmations > 0) this.onBlock();
+    } else {
+      this.onBlock();
+    }
+    await this.next(generation);
+  }
   async next(generation) {
     if (generation !== this.generation) return;
     this.worker?.terminate(); clearTimeout(this.timer);
@@ -51,16 +86,9 @@ export class BrowserMiner {
         if (data.type === 'progress') return;
         worker.terminate(); this.worker = null;
         if (data.type === 'candidate') {
-          const candidate = validateCandidate(work, BigInt(data.nonce));
-          const current = await this.call('getbestblockhash');
-          if (generation !== this.generation) return;
-          if (current === work.parent) {
-            this.onState({ running: true, status: 'Submitting CPU-verified candidate…' });
-            const result = await this.call(this.descriptor.submit_rpc, [candidate.blockhex]);
-            if (generation !== this.generation) return;
-            if (result !== null) throw new Error(`Node rejected candidate: ${String(result)}`);
-            this.onBlock();
-          }
+          clearTimeout(this.timer);
+          await this.submitCandidate(work, validateCandidate(work, BigInt(data.nonce)), generation);
+          return;
         }
         await this.next(generation);
       } catch (error) { if (generation === this.generation) this.stop(error.message); }

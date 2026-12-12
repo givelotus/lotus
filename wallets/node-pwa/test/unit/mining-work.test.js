@@ -1,17 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactTarget, decodeMiningWork, validateCandidate } from '../../src/lib/mining-work.js';
-import { bytesToHex, meetsTarget, setHeaderNonce, sha256d } from '../../src/lib/mining-hashes.js';
+import { compactTarget, currentMiningTarget, decodeMiningWork, validateCandidate } from '../../src/lib/mining-work.js';
+import { bytesToHex, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { BrowserMiner } from '../../src/lib/browser-miner.js';
+import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 const descriptor = { version: 1, algorithm: 'sha256d', headerbytes: 80, nonceoffset: 76, noncebytes: 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
+const nativeDescriptor = chainDiscovery({ native: true }).mining.pow;
 const parent = 'ab'.repeat(32);
 function fixture() {
   const header = new Uint8Array(80); header.fill(0xab, 4, 36);
   new DataView(header.buffer).setUint32(72, 0x207fffff, true);
   return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).slice().reverse()) };
 }
+function nativeFixture() {
+  const header = new Uint8Array(134); header.fill(0xab, 0, 32);
+  new DataView(header.buffer).setUint32(32, 0x207fffff, true);
+  return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).reverse()) };
+}
 function solution(work) {
-  for (let n = 0n; n < 1000n; ++n) if (meetsTarget(sha256d(setHeaderNonce(work.header, n)), work.target)) return n;
+  for (let n = 0n; n < 1000n; ++n) {
+    const header = setHeaderNonce(work.header, n);
+    const digest = work.chainid ? v2BlockHash(header, work.chainid) : sha256d(header);
+    if (meetsTarget(digest, work.target)) return n;
+  }
   throw new Error('test solution not found');
 }
 test('work target and parent must match the exact node candidate; only nonce changes', () => {
@@ -25,15 +36,17 @@ test('work target and parent must match the exact node candidate; only nonce cha
   assert.throws(() => compactTarget(0), /Invalid/);
   assert.throws(() => compactTarget(0x2300ffff), /out of range/);
 });
-function fake({ changed = false, reject = null } = {}) {
+function fake({ changed = false, reject = null, raw = fixture(), template, confirmations = 1 } = {}) {
   const calls = []; const workers = []; const states = [];
   let accepted = 0;
   const miner = new BrowserMiner({
     rpc: { async call(method, params) {
       calls.push({ method, params });
       if (method === 'getbestblockhash') return changed && calls.filter((c) => c.method === method).length > 1 ? 'cc'.repeat(32) : parent;
-      if (method === 'getrawunsolvedblock') return fixture();
+      if (method === 'getrawunsolvedblock') return raw;
+      if (method === 'getblocktemplate') return template;
       if (method === 'submitblock') return reject;
+      if (method === 'getblockheader') return { hash: params[0], confirmations };
     } },
     createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; },
     onState(s) { states.push(s); }, onBlock() { accepted++; },
@@ -69,4 +82,51 @@ test('stale tip prevents candidate submission and malformed GPU output stops', a
   await g.workers[0].onmessage({ data: { type: 'candidate', nonce: '-1', hashes: 1024 } });
   assert.match(g.states.at(-1).status, /invalid nonce/);
   assert.equal(g.calls.filter((c) => c.method === 'submitblock').length, 0);
+});
+
+test('real-time targets are bound to the same chain and candidate parent', () => {
+  const work = decodeMiningWork(nativeFixture(), nativeDescriptor, parent);
+  const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent };
+  assert.deepEqual(currentMiningTarget(work, template), work.target);
+  assert.equal(currentMiningTarget(work, { ...template, previousblockhash: 'cd'.repeat(32) }), null);
+  assert.throws(() => currentMiningTarget(work, { ...template, chainid: 'ff'.repeat(32) }), /verified against this network/);
+  assert.throws(() => currentMiningTarget(work, { ...template, rtt: { nexttarget: 'xyz' } }), /invalid real-time/);
+  assert.deepEqual(currentMiningTarget(work, { ...template, rtt: { nexttarget: '2000ffff' } }), compactTarget(0x2000ffff));
+});
+
+test('a valid native candidate waits for the real-time target before submission', async () => {
+  const raw = nativeFixture();
+  const work = decodeMiningWork(raw, nativeDescriptor, parent);
+  const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent, rtt: { nexttarget: '01010000' } };
+  const f = fake({ raw, template });
+  await f.miner.start('address', nativeDescriptor);
+  try {
+    const nonce = solution(work);
+    const candidate = validateCandidate(work, nonce);
+    await f.workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
+    assert.match(f.states.at(-1).status, /Holding a block/);
+    assert.equal(f.calls.some(call => call.method === 'submitblock'), false);
+    template.rtt.nexttarget = '207fffff';
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    assert.deepEqual(f.calls.find(call => call.method === 'submitblock').params, [candidate.blockhex]);
+    assert.deepEqual(f.calls.find(call => call.method === 'getblockheader').params, [bytesToHex(candidate.digest.slice().reverse())]);
+    assert.equal(f.accepted, 1);
+  } finally {
+    f.miner.stop();
+  }
+});
+
+test('a native block outside the active chain does not report a reward', async () => {
+  const raw = nativeFixture();
+  const work = decodeMiningWork(raw, nativeDescriptor, parent);
+  const template = { chainid: nativeDescriptor.chainid, previousblockhash: parent };
+  const f = fake({ raw, template, confirmations: -1 });
+  await f.miner.start('address', nativeDescriptor);
+  try {
+    await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
+    assert.equal(f.calls.some(call => call.method === 'submitblock'), true);
+    assert.equal(f.accepted, 0);
+  } finally {
+    f.miner.stop();
+  }
 });
