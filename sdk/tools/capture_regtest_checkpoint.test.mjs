@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { LOTUS_MINING_ALGORITHM, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
-import { captureRegtestCheckpoint } from './capture_regtest_checkpoint.mjs';
+import { captureRegtestCheckpoint, renderCandidateBindings } from './capture_regtest_checkpoint.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
 const GENESIS_TIME = 1296688602;
@@ -11,6 +16,9 @@ const INDEX_PROFILE = '13'.repeat(32);
 const HISTORY_ROOT = '14'.repeat(32);
 const MONETARY_CORE = '15'.repeat(92);
 const STATE_ROOT = '5379dbfb4f687539a9731aebfb09915daadd401bbd60f1e0420eda903ae0797e';
+const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
+const PROFILE_RENDERER = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
+const execFileAsync = promisify(execFile);
 
 function mockNode(order, options = {}) {
   const rpcDigest = digest => order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
@@ -135,4 +143,43 @@ test('rejects monetary state bytes that do not open the raw header commitment', 
 test('rejects a different Chronik block-one anchor', async () => {
   const mock = mockNode('native', { badIndex: true });
   await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), /Chronik indexed_anchor and raw header disagrees/);
+});
+
+async function mockCandidate(t, order) {
+  await mkdir(SCRATCH, { recursive: true });
+  const dir = await mkdtemp(join(SCRATCH, 'regtest-bindings-test-'));
+  t.after(() => rm(dir, { recursive: true }));
+  const mock = mockNode(order);
+  const checkpoint = await captureRegtestCheckpoint(mock.rpc, mock.status);
+  const candidate = join(dir, 'candidate.json');
+  await writeFile(candidate, JSON.stringify(checkpoint), { flag: 'wx' });
+  return { dir, candidate, pins: checkpoint.profile_pins };
+}
+
+for (const order of ['native', 'reverse-native']) {
+  test(`renders candidate Dart and TypeScript bindings from ${order} RPC data`, async t => {
+    const { dir, candidate, pins } = await mockCandidate(t, order);
+    await renderCandidateBindings(candidate);
+    const output = join(dir, 'bindings');
+    const dart = await readFile(join(output, 'sdk/dart/lib/src/v2/regtest.g.dart'), 'utf8');
+    const nakamoto = await readFile(join(output, 'sdk/typescript/nakamoto/src/chain/lotus-regtest.generated.ts'), 'utf8');
+    const browser = await readFile(join(output, 'sdk/typescript/browser-connect/src/lotus-regtest.generated.ts'), 'utf8');
+    assert.ok(dart.includes(`'lotus-regtest-${pins.genesis_rpc_hex.slice(0, 8)}'`));
+    assert.ok(dart.includes(`regtestGenesisRpc =\n    '${pins.genesis_rpc_hex}'`));
+    assert.ok(dart.includes(`regtestGenesisChronik =\n    '${pins.genesis_chronik_hex}'`));
+    assert.ok(dart.includes(`regtestChronikIndexProfile =\n    '${pins.chronik_index_profile_id}'`));
+    assert.ok(nakamoto.includes(`regtestGenesisHash =\n  '${pins.genesis_chronik_hex}'`));
+    assert.ok(nakamoto.includes(`regtestChainId =\n  '${pins.signing_chain_id_hex}'`));
+    assert.ok(browser.includes(`LOTUS_REGTEST_CAIP2 = '${pins.caip2}'`));
+    await assert.rejects(renderCandidateBindings(candidate), /File exists/);
+  });
+}
+
+test('requires explicit candidate input and restricts output to worktree scratch', async t => {
+  const { dir, candidate } = await mockCandidate(t, 'native');
+  await assert.rejects(execFileAsync('python3', [PROFILE_RENDERER]), /use --check or specify both --candidate and --output/);
+  await assert.rejects(execFileAsync('python3', [PROFILE_RENDERER, '--candidate', candidate]), /specify both --candidate and --output/);
+  const sourceDir = fileURLToPath(new URL('.', import.meta.url));
+  await assert.rejects(execFileAsync('python3', [PROFILE_RENDERER, '--candidate', candidate, '--output', sourceDir]), /must be written below this worktree/);
+  await assert.rejects(readFile(join(dir, 'bindings', 'sdk/dart/lib/src/v2/regtest.g.dart')), { code: 'ENOENT' });
 });

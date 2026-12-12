@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, copyFile, mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import { encode } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
@@ -15,6 +16,8 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ID_BYTES = 32;
 const HEADER_BYTES = 134;
 const MOCK_TIME_OFFSET = 120;
+const execFileAsync = promisify(execFile);
+const profileRenderer = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
 
 function hex(value, length, label) {
   if (typeof value !== 'string' || !/^[0-9a-f]+$/.test(value) || value.length % 2 !== 0 ||
@@ -175,11 +178,15 @@ async function readChronikStatus(port) {
   throw new Error('Chronik did not index regtest block one');
 }
 
+export async function renderCandidateBindings(candidate) {
+  await execFileAsync('python3', [profileRenderer, '--candidate', candidate, '--output', join(dirname(candidate), 'bindings')]);
+}
+
 async function main() {
   const { values } = parseArgs({ options: { node: { type: 'string' }, help: { type: 'boolean' } } });
   const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd';
   if (values.help) {
-    console.log(`${usage}\nWrites a candidate checkpoint under .scratch/ in this worktree. Supply a node with the coinbase pipeline.`);
+    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.`);
     return;
   }
   if (!values.node) throw new Error(usage);
@@ -212,6 +219,7 @@ async function main() {
   }
   const path = join(output, 'candidate.json');
   await writeFile(path, `${JSON.stringify({ daemon_sha256: daemonHash, ...checkpoint }, null, 2)}\n`, { flag: 'wx' });
+  await renderCandidateBindings(path);
   console.log(path);
 }
 
