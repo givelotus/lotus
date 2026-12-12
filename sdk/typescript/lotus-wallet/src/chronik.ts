@@ -152,7 +152,7 @@ export interface LotusWalletSnapshot extends LotusCoinReader {
  */
 export interface LotusChronikClient extends LotusCoinReader {
   /** One confirmed view for reading the wallet's receive and change branches. */
-  readCoinSnapshot?(chainId?: string): Promise<LotusCoinReader>;
+  readCoinSnapshot?(chainId?: string, genesisHash?: string): Promise<LotusCoinReader>;
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
     signal?: AbortSignal,
@@ -337,7 +337,11 @@ function nativeWalletCoin(record: NativeOutputRecord, root: string, tipHeight: b
   };
 }
 
-async function readNativeCoinSnapshot(client: NativeChronikClient, chainId?: string): Promise<LotusCoinReader> {
+async function readNativeCoinSnapshot(
+  client: NativeChronikClient,
+  chainId?: string,
+  genesisHash?: string,
+): Promise<LotusCoinReader> {
   const status = await client.status().catch(rethrowMapped);
   const { binding, indexedAnchor: tip, authoritativeAnchor, serviceEpoch, generation, coverage } = status;
   if (!status.ready || !tip || !HEX_32.test(tip.blockId) || tip.height < 0n || !Number.isSafeInteger(Number(tip.height)) ||
@@ -347,7 +351,8 @@ async function readNativeCoinSnapshot(client: NativeChronikClient, chainId?: str
       !coverage?.complete || coverage.fromHeight !== 0n || coverage.throughHeight !== tip.height) {
     throw new Error('The Lotus confirmed index is not ready');
   }
-  if (chainId !== undefined && binding.chainId !== chainId) {
+  if ((chainId !== undefined && binding.chainId !== chainId) ||
+      (genesisHash !== undefined && binding.genesis !== genesisHash)) {
     throw new Error('The Lotus index is on a different chain');
   }
   const session = client.openSnapshot({ nodeUrl: status.nodeUrl });
@@ -397,7 +402,7 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
   };
 
   const inventory = 'openSnapshot' in client ? {
-    readCoinSnapshot: (chainId?: string) => readNativeCoinSnapshot(client, chainId),
+    readCoinSnapshot: (chainId?: string, genesisHash?: string) => readNativeCoinSnapshot(client, chainId, genesisHash),
     async listUnspent(root: string) { return (await this.readCoinSnapshot()).listUnspent(root); },
     async listOutputs(root: string) { return (await this.readCoinSnapshot()).listOutputs(root); },
     async hasHistory(root: string) { return (await this.readCoinSnapshot()).hasHistory(root); },

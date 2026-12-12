@@ -13,9 +13,10 @@ Loading the compiler's fee entry from CommonJS requires Node 20.19 or 22.12 and 
 ## Connect to Chronik
 
 Pass a protobuf `ChronikClient` to `fromOptionBChronikClient` and use the resulting adapter
-as the wallet's `chronik` option. The wallet checks the index's signing chain against its
-descriptor and reads all receive and change branches through one confirmed snapshot. If that
-snapshot expires while the scan is in progress, the read rejects with `LotusSnapshotExpired`.
+as the wallet's `chronik` option. Configure the descriptor with the network's verified signing
+chain ID and genesis hash. `genesisHash` uses the byte order of Chronik's `binding.genesis`.
+The wallet checks both values before reading its receive and change branches from one confirmed
+snapshot. If the snapshot expires during the scan, the read rejects with `LotusSnapshotExpired`.
 
 ## Fees
 

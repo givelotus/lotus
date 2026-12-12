@@ -39,6 +39,7 @@ export interface LotusChainDescriptor {
   readonly caip2: string;
   readonly hrp: 'xpi' | 'txpi' | 'rxpi';
   readonly chainId: string;
+  /** Genesis block hash in the digest order returned by Chronik's confirmed index. */
   readonly genesisHash: string;
   readonly symbol: string;
   readonly decimals: number;

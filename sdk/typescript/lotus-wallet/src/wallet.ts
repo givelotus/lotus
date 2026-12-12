@@ -528,7 +528,8 @@ export class LotusWallet implements LotusWalletAdapter {
 
   async listSpendableCoins(): Promise<readonly LotusCoin[]> {
     await this.ensureLoaded();
-    const reader = await this.chronik.readCoinSnapshot?.(this.descriptor.chainId) ?? this.chronik;
+    const { chainId, genesisHash } = this.descriptor;
+    const reader = await this.chronik.readCoinSnapshot?.(chainId, genesisHash) ?? this.chronik;
     const tipHeight = await reader.tipHeight();
     const reserved = this.reservedOutpoints();
     const seen = new Set<string>();

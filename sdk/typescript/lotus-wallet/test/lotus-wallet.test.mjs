@@ -479,7 +479,7 @@ test('the wallet makes coinbase funds available when the next block can spend th
 
 test('the protobuf adapter reads a single confirmed inventory across wallet branches', async () => {
   const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
-  const binding = { chainId: LOTUS_REGTEST.chainId, genesis: 'ab'.repeat(32), profileId: 'bc'.repeat(32) };
+  const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash, profileId: 'bc'.repeat(32) };
   const snapshot = { ...binding, tip: '21'.repeat(32), height: 200n, serviceEpoch: 'ec'.repeat(16), generation: 8n };
   const anchor = { blockId: snapshot.tip, height: snapshot.height };
   const status = {
@@ -535,6 +535,11 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
   status.coverage.complete = true;
   status.binding = { ...binding, chainId: 'ff'.repeat(32) };
   await assert.rejects(() => wallet.balance(), /different chain/);
+  status.binding = { ...binding, genesis: 'ff'.repeat(32) };
+  pageSnapshot = { ...snapshot, genesis: status.binding.genesis };
+  const calls = queries;
+  await assert.rejects(() => wallet.balance(), /different chain/);
+  assert.equal(queries, calls, 'a matching signing ID is insufficient to query a different genesis');
   wallet.dispose();
 });
 
