@@ -148,7 +148,13 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const rpcGenesis = await rpc('getblockhash', 0);
     const { coreHashOrder, vmMethod } = identifyRegtestRpc(config, rpcGenesis, binding);
     const chronik = new ChronikClient({ baseUrl: chronikUrl, coreHashOrder });
-    const chain = { ...sdk.LOTUS_REGTEST, chainId: config.chainid };
+    const chain = {
+      ...sdk.LOTUS_REGTEST,
+      chainId: config.chainid,
+      hash: config.kind === 'lotus'
+        ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' }
+        : sdk.LOTUS_REGTEST.hash,
+    };
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
       { contract: 'Payment', bindings: { Payment: { owner: key } } },
@@ -159,10 +165,14 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     assert.equal(decoded.isvalid, true);
     assert.equal(decoded.scriptPubKey, hex(encodeAssetOutput(native(0n))));
     const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
-    const blockBytes = unhex(await rpc('getblock', firstBlock, 0));
+    const [blockHex, block] = await Promise.all([
+      rpc('getblock', firstBlock, 0), rpc('getblock', firstBlock),
+    ]);
+    const blockBytes = unhex(blockHex);
     const [{ transaction: coinbase }] = sdk.decodeLotusBlock(chain, blockBytes).transactions;
     const value = coinbase.outputs[0].value;
     const { txid: coinbaseId } = sdk.lotusTransactionIdentities(chain, coinbase);
+    assert.equal(chronik.coreHashFromDigest(hex(coinbaseId)), block.tx[0], 'Coinbase ID disagrees with the node');
     const spend = (prevTxid, prevIndex, coin) => ({
       kind: 'spend', prevTxid, prevIndex, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0,
       witnesses: [{ artifact: payment, methodName: 'spend', args: { signature: null } }],
