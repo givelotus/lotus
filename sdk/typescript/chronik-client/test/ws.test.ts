@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ChronikClient,
   CoreProto,
+  fromHex,
   fromReversedHex,
   type WebSocketLike,
   type WsMsgClient,
@@ -119,6 +120,48 @@ describe('ChronikWsEndpoint', () => {
     sock2.emitOpen()
     assert.equal(sock2.sent.length, 2)
     ws.close()
+  })
+
+  test('shares the core HTTP identifier order with WebSocket notifications and subscriptions', async () => {
+    const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
+    const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
+    const blockHash = fromHex(digest)
+
+    for (const [coreHashOrder, expected] of [[undefined, display], ['native', digest]] as const) {
+      FakeWebSocket.instances = []
+      const client = new ChronikClient({
+        baseUrl: 'https://n1.example',
+        ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+        WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      })
+      const received: WsMsgClient[] = []
+      const ws = client.ws({ autoReconnect: false, onMessage: message => received.push(message) })
+      const sock = FakeWebSocket.instances[0]!
+      try {
+        sock.emitOpen()
+        ws.subscribeToTxid(client.coreHashFromDigest(digest))
+        assert.equal(CoreProto.WsSub.decode(sock.sent[0]!).txid?.txid, expected)
+
+        sock.emitBinary(CoreProto.WsMsg.encode({
+          block: {
+            msgType: CoreProto.BlockMsgType.BLK_CONNECTED,
+            blockHash,
+            blockHeight: 7,
+            blockTimestamp: 8n,
+          },
+        }).finish())
+        sock.emitBinary(CoreProto.WsMsg.encode({
+          tx: { msgType: CoreProto.TxMsgType.TX_ADDED_TO_MEMPOOL, txid: blockHash },
+        }).finish())
+        await Promise.resolve()
+        assert.deepEqual(received, [
+          { type: 'Block', msgType: 'BLK_CONNECTED', blockHash: expected, blockHeight: 7, blockTimestamp: 8n },
+          { type: 'Tx', msgType: 'TX_ADDED_TO_MEMPOOL', txid: expected },
+        ])
+      } finally {
+        ws.close()
+      }
+    }
   })
 
   test('crossCheckBlocks drops spoofed BLK_CONNECTED notifications when peer disagrees', async () => {

@@ -403,7 +403,7 @@ export function chronikLotusIndexer(params: {
 
   const legacyTransactionState: LotusIndexer["transactionState"] = async (txid) => {
     try {
-      const tx = await chronik.tx(legacyChronikTxid(txid));
+      const tx = await chronik.tx(chronik.coreHashFromDigest(txid));
       return tx.block === undefined ? "pending" : "confirmed";
     } catch (error) {
       if (error instanceof ChronikHttpError && error.status === 404) return "unknown";

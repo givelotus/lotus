@@ -1,6 +1,6 @@
 import type * as CoreProto from './proto/chronik.js'
 import type * as LotusProto from './proto/lotus_index.js'
-import { fromHex, toHex, toReversedHex } from './hex.js'
+import { fromHex, toHex } from './hex.js'
 import type {
   Block,
   BlockHeader,
@@ -72,9 +72,14 @@ function toBytes32(input: string | Uint8Array): Uint8Array {
 
 // --- Core Chronik Conversions ---
 
-export function convertBlockchainInfo(p: CoreProto.BlockchainInfo): BlockchainInfo {
+type EncodeCoreHash = (digest: Uint8Array) => string
+
+export function convertBlockchainInfo(
+  p: CoreProto.BlockchainInfo,
+  encodeHash: EncodeCoreHash,
+): BlockchainInfo {
   return {
-    tipHash: toReversedHex(p.tipHash),
+    tipHash: encodeHash(p.tipHash),
     tipHeight: p.tipHeight,
   }
 }
@@ -88,10 +93,13 @@ function decimalAmount(text: string): bigint {
   return value
 }
 
-export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
+export function convertBlockInfo(
+  p: CoreProto.BlockInfo,
+  encodeHash: EncodeCoreHash,
+): BlockInfo {
   return {
-    hash: toReversedHex(p.hash),
-    prevHash: toReversedHex(p.prevHash),
+    hash: encodeHash(p.hash),
+    prevHash: encodeHash(p.prevHash),
     height: p.height,
     nBits: p.nBits,
     timestamp: p.timestamp,
@@ -107,25 +115,34 @@ export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
   }
 }
 
-export function convertBlock(p: CoreProto.Block): Block {
+export function convertBlock(
+  p: CoreProto.Block,
+  encodeHash: EncodeCoreHash,
+): Block {
   if (!p.blockInfo) {
     throw new Error('Chronik Block response missing blockInfo')
   }
-  return { blockInfo: convertBlockInfo(p.blockInfo) }
+  return { blockInfo: convertBlockInfo(p.blockInfo, encodeHash) }
 }
 
-export function convertBlockHeader(p: CoreProto.BlockHeader): BlockHeader {
+export function convertBlockHeader(
+  p: CoreProto.BlockHeader,
+  encodeHash: EncodeCoreHash,
+): BlockHeader {
   return {
     rawHeader: toHex(p.rawHeader),
-    root: toReversedHex(p.root),
-    branch: p.branch.map(toReversedHex),
+    root: encodeHash(p.root),
+    branch: p.branch.map(encodeHash),
   }
 }
 
-function convertBlockMetadata(p: CoreProto.BlockMetadata): BlockMetadata {
+function convertBlockMetadata(
+  p: CoreProto.BlockMetadata,
+  encodeHash: EncodeCoreHash,
+): BlockMetadata {
   return {
     height: p.height,
-    hash: toReversedHex(p.hash),
+    hash: encodeHash(p.hash),
     timestamp: p.timestamp,
     isFinal: p.isFinal,
   }
@@ -151,7 +168,10 @@ function convertToken(p: CoreProto.Token): Token {
   }
 }
 
-export function convertTokenInfo(p: CoreProto.TokenInfo): TokenInfo {
+export function convertTokenInfo(
+  p: CoreProto.TokenInfo,
+  encodeHash: EncodeCoreHash,
+): TokenInfo {
   return {
     tokenId: p.tokenId,
     tokenType: convertTokenType(p.tokenType),
@@ -169,15 +189,18 @@ export function convertTokenInfo(p: CoreProto.TokenInfo): TokenInfo {
           },
         }
       : {}),
-    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    ...(p.block ? { block: convertBlockMetadata(p.block, encodeHash) } : {}),
     timeFirstSeen: p.timeFirstSeen,
   }
 }
 
-function convertTxInput(p: CoreProto.TxInput): TxInput {
+function convertTxInput(
+  p: CoreProto.TxInput,
+  encodeHash: EncodeCoreHash,
+): TxInput {
   return {
     prevOut: {
-      txid: p.prevOut ? toReversedHex(p.prevOut.txid) : '',
+      txid: p.prevOut ? encodeHash(p.prevOut.txid) : '',
       outIdx: p.prevOut?.outIdx ?? 0,
     },
     inputScript: toHex(p.inputScript),
@@ -189,14 +212,17 @@ function convertTxInput(p: CoreProto.TxInput): TxInput {
   }
 }
 
-function convertTxOutput(p: CoreProto.TxOutput): TxOutput {
+function convertTxOutput(
+  p: CoreProto.TxOutput,
+  encodeHash: EncodeCoreHash,
+): TxOutput {
   return {
     sats: p.sats,
     outputScript: toHex(p.outputScript),
     ...(p.spentBy
       ? {
           spentBy: {
-            txid: toReversedHex(p.spentBy.txid),
+            txid: encodeHash(p.spentBy.txid),
             inputIdx: p.spentBy.inputIdx,
           },
         }
@@ -207,14 +233,17 @@ function convertTxOutput(p: CoreProto.TxOutput): TxOutput {
   }
 }
 
-export function convertTx(p: CoreProto.Tx): Tx {
+export function convertTx(
+  p: CoreProto.Tx,
+  encodeHash: EncodeCoreHash,
+): Tx {
   return {
-    txid: toReversedHex(p.txid),
+    txid: encodeHash(p.txid),
     version: p.version,
-    inputs: p.inputs.map(convertTxInput),
-    outputs: p.outputs.map(convertTxOutput),
+    inputs: p.inputs.map(i => convertTxInput(i, encodeHash)),
+    outputs: p.outputs.map(o => convertTxOutput(o, encodeHash)),
     lockTime: p.lockTime,
-    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    ...(p.block ? { block: convertBlockMetadata(p.block, encodeHash) } : {}),
     timeFirstSeen: p.timeFirstSeen,
     size: p.size,
     isCoinbase: p.isCoinbase,
@@ -222,18 +251,24 @@ export function convertTx(p: CoreProto.Tx): Tx {
   }
 }
 
-export function convertTxHistoryPage(p: CoreProto.TxHistoryPage): TxHistoryPage {
+export function convertTxHistoryPage(
+  p: CoreProto.TxHistoryPage,
+  encodeHash: EncodeCoreHash,
+): TxHistoryPage {
   return {
-    txs: p.txs.map(convertTx),
+    txs: p.txs.map(tx => convertTx(tx, encodeHash)),
     numPages: p.numPages,
     numTxs: p.numTxs,
   }
 }
 
-function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
+function convertScriptUtxo(
+  p: CoreProto.ScriptUtxo,
+  encodeHash: EncodeCoreHash,
+): ScriptUtxo {
   return {
     outpoint: {
-      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      txid: p.outpoint ? encodeHash(p.outpoint.txid) : '',
       outIdx: p.outpoint?.outIdx ?? 0,
     },
     blockHeight: p.blockHeight,
@@ -246,17 +281,23 @@ function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
   }
 }
 
-export function convertScriptUtxos(p: CoreProto.ScriptUtxos): ScriptUtxos {
+export function convertScriptUtxos(
+  p: CoreProto.ScriptUtxos,
+  encodeHash: EncodeCoreHash,
+): ScriptUtxos {
   return {
     script: toHex(p.script),
-    utxos: p.utxos.map(convertScriptUtxo),
+    utxos: p.utxos.map(utxo => convertScriptUtxo(utxo, encodeHash)),
   }
 }
 
-export function convertUtxo(p: CoreProto.Utxo): Utxo {
+export function convertUtxo(
+  p: CoreProto.Utxo,
+  encodeHash: EncodeCoreHash,
+): Utxo {
   return {
     outpoint: {
-      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      txid: p.outpoint ? encodeHash(p.outpoint.txid) : '',
       outIdx: p.outpoint?.outIdx ?? 0,
     },
     blockHeight: p.blockHeight,

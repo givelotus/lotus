@@ -5,7 +5,7 @@ import {
   WsMsg as ProtoWsMsg,
   WsSub as ProtoWsSub,
 } from './proto/chronik.js'
-import { fromHex, toHex, toReversedHex } from './hex.js'
+import { coreHashHex, fromHex, toHex, type ChronikCoreHashOrder } from './hex.js'
 import { deriveWsUrl } from './transport.js'
 
 export type WsScriptType = 'p2pkh' | 'p2sh' | 'p2pk' | 'other'
@@ -39,6 +39,8 @@ export type WsMsgClient =
     }
 
 export interface WsEndpointConfig {
+  /** Order for core WebSocket hashes. Set by ChronikClient when using client.ws(). */
+  readonly coreHashOrder?: ChronikCoreHashOrder
   /** Called for every decoded Chronik WebSocket message. */
   readonly onMessage?: (msg: WsMsgClient) => void
   /** Called when a connection is established (including reconnects). */
@@ -170,7 +172,7 @@ function mapTxMsgType(
   }
 }
 
-export function decodeWsMsg(bytes: Uint8Array): WsMsgClient {
+export function decodeWsMsg(bytes: Uint8Array, hashOrder?: ChronikCoreHashOrder): WsMsgClient {
   const decoded = ProtoWsMsg.decode(bytes)
   if (decoded.error) {
     return { type: 'Error', msg: decoded.error.msg }
@@ -179,7 +181,7 @@ export function decodeWsMsg(bytes: Uint8Array): WsMsgClient {
     return {
       type: 'Block',
       msgType: mapBlockMsgType(decoded.block.msgType),
-      blockHash: toReversedHex(decoded.block.blockHash),
+      blockHash: coreHashHex(decoded.block.blockHash, hashOrder),
       blockHeight: decoded.block.blockHeight,
       blockTimestamp: decoded.block.blockTimestamp,
     }
@@ -194,7 +196,7 @@ export function decodeWsMsg(bytes: Uint8Array): WsMsgClient {
     return {
       type: 'Tx',
       msgType: mapTxMsgType(decoded.tx.msgType),
-      txid: toReversedHex(decoded.tx.txid),
+      txid: coreHashHex(decoded.tx.txid, hashOrder),
       ...(reason ? { finalizationReason: reason } : {}),
     }
   }
@@ -375,7 +377,7 @@ export class ChronikWsEndpoint {
       if (this.ws !== socket || this.manuallyClosed) return
       try {
         const raw = await toUint8Array(ev.data)
-        const msg = decodeWsMsg(raw)
+        const msg = decodeWsMsg(raw, this.config.coreHashOrder)
         if (
           msg.type === 'Block' &&
           msg.msgType === 'BLK_CONNECTED' &&

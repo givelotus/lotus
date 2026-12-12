@@ -49,6 +49,61 @@ test('block totals retain amounts above 64 bits and require canonical decimal st
   }
 })
 
+test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
+  const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
+  const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
+  const bytes = fromHex(digest)
+  const tx = CoreProto.Tx.decode(new Uint8Array())
+  tx.txid = bytes
+  tx.inputs = [{
+    ...CoreProto.TxInput.decode(new Uint8Array()),
+    prevOut: { txid: bytes, outIdx: 2 },
+  }]
+  tx.outputs = [{
+    ...CoreProto.TxOutput.decode(new Uint8Array()),
+    spentBy: { txid: bytes, inputIdx: 3 },
+    stateRoot: bytes,
+  }]
+  tx.block = { hash: bytes, height: 7, timestamp: 8n, isFinal: false }
+
+  for (const [coreHashOrder, expected] of [[undefined, display], ['native', digest]] as const) {
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      fetch: async input => {
+        const path = new URL(String(input)).pathname
+        if (path === '/blockchain-info') {
+          return pbResponse(CoreProto.BlockchainInfo.encode({ tipHash: bytes, tipHeight: 7 }).finish())
+        }
+        if (path === '/tx/' + expected) {
+          return pbResponse(CoreProto.Tx.encode(tx).finish())
+        }
+        if (path === '/broadcast-tx') {
+          return pbResponse(CoreProto.BroadcastTxResponse.encode({ txid: bytes }).finish())
+        }
+        if (path === '/status') {
+          return pbResponse(LotusProto.LotusStatusResponse.encode({
+            ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+            indexedAnchor: { blockId: bytes, height: 7n },
+          }).finish())
+        }
+        throw new Error(`Unexpected HTTP path: ${path}`)
+      },
+    })
+
+    assert.equal(client.coreHashFromDigest(digest), expected)
+    assert.equal((await client.blockchainInfo()).tipHash, expected)
+    const found = await client.tx(client.coreHashFromDigest(digest))
+    assert.equal(found.txid, expected)
+    assert.equal(found.inputs[0]?.prevOut.txid, expected)
+    assert.equal(found.outputs[0]?.spentBy?.txid, expected)
+    assert.equal(found.outputs[0]?.stateRoot, digest)
+    assert.equal(found.block?.hash, expected)
+    assert.equal((await client.broadcastTx('00')).txid, expected)
+    assert.equal((await client.status()).indexedAnchor?.blockId, digest)
+  }
+})
+
 const CHAIN_ID = '11'.repeat(32)
 const GENESIS = '22'.repeat(32)
 const PROFILE_ID = '33'.repeat(32)

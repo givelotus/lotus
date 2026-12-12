@@ -318,6 +318,24 @@ test('ExternalCoinRecord + ExternalInputKeyResolver + storageExtension + Option-
   wallet2.dispose();
 });
 
+test('transaction lookup uses the client hash order and supports older display-order clients', async () => {
+  const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+  const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100';
+  const calls = [];
+  const client = {
+    async tx(hash) {
+      calls.push(hash);
+      return { block: { height: 10 } };
+    },
+  };
+  const displayClient = fromOptionBChronikClient(client);
+  const digestClient = fromOptionBChronikClient({ ...client, coreHashFromDigest: hash => hash });
+
+  assert.equal(await displayClient.transactionState(digest), 'confirmed');
+  assert.equal(await digestClient.transactionState(digest), 'confirmed');
+  assert.deepEqual(calls, [display, digest]);
+});
+
 const coin = (n, value) => ({
   txid: n.toString(16).padStart(2, '0').repeat(32),
   outIdx: 0,

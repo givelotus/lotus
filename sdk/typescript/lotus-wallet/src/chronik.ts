@@ -246,6 +246,8 @@ export function coinRenewalStatusFromStatus(
 }
 
 interface ChronikRequests {
+  /** Convert wallet digests to core Chronik identifiers. Older clients use display order. */
+  coreHashFromDigest?(digest: string): string;
   broadcastTx(rawTx: string | Uint8Array): Promise<unknown>;
   tx(txid: string): Promise<{ readonly block?: { readonly height?: number } }>;
   block(height: number): Promise<{
@@ -466,7 +468,8 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
     },
     async transactionState(txid: string): Promise<LotusTransactionState> {
       try {
-        const tx = await client.tx(reverseHex32(txid));
+        const hash = client.coreHashFromDigest?.(txid) ?? reverseHex32(txid);
+        const tx = await client.tx(hash);
         return tx.block ? 'confirmed' : 'pending';
       } catch {
         return 'unknown';

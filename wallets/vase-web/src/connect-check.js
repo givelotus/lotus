@@ -1,3 +1,4 @@
+import { coreHashHex, fromHex } from '@givelotus/chronik-client';
 import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const livePort = import.meta.env ? import.meta.env.VITE_VASE_LIVE_PORT : process.env.VITE_VASE_LIVE_PORT;
@@ -15,14 +16,10 @@ const mismatch = {
   error: 'The loopback node and Chronik do not match the pinned Lotus regtest profile.',
 };
 
-function reverseHash(hash) {
-  return isHash(hash) ? hash.match(/../g).reverse().join('') : undefined;
-}
-
 export function rpcHashToNative(hash, profile) {
   if (!isHash(hash)) return undefined;
   if (profile.rpc_genesis_byte_order === 'native') return hash;
-  if (profile.rpc_genesis_byte_order === 'reverse-native') return reverseHash(hash);
+  if (profile.rpc_genesis_byte_order === 'reverse-native') return coreHashHex(fromHex(hash), 'reverse-native');
   return undefined;
 }
 
@@ -75,8 +72,8 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
       || !nativeCheckpoint
       || (!peerEnabled && (snapshot.version !== 2 || snapshot.snapshot.chain_id !== profile.signing_chain_id_hex
         || snapshot.snapshot.profile_id !== profile.chronik_index_profile_id
-        || identity.chronikGenesis !== reverseHash(nativeGenesis)
-        || identity.chronikCheckpoint !== reverseHash(nativeCheckpoint)))) {
+        || identity.chronikGenesis !== coreHashHex(fromHex(nativeGenesis))
+        || identity.chronikCheckpoint !== coreHashHex(fromHex(nativeCheckpoint))))) {
     return {
       ...mismatch,
       ...(peerEnabled ? { error: 'The connected node and Chronik do not match the pinned Lotus testnet.' } : {}),

@@ -32,7 +32,12 @@ import {
   ChronikBroadcastRefusedError,
   ChronikError,
 } from './errors.js'
-import { fromHex, toReversedHex } from './hex.js'
+import {
+  coreHashHex,
+  DEFAULT_CORE_HASH_ORDER,
+  fromHex,
+  type ChronikCoreHashOrder,
+} from './hex.js'
 import {
   ChronikTransport,
   PROTOBUF_CONTENT_TYPE,
@@ -212,6 +217,7 @@ export interface CollectBranchOptions {
 
 export class ChronikClient {
   readonly transport: ChronikTransport
+  private readonly coreHashOrder: ChronikCoreHashOrder
 
   constructor(config: string | readonly string[] | ChronikClientConfig) {
     const normalizedConfig: ChronikClientConfig =
@@ -221,6 +227,7 @@ export class ChronikClient {
         ? { urls: config }
         : (config as ChronikClientConfig)
     this.transport = new ChronikTransport(normalizedConfig)
+    this.coreHashOrder = normalizedConfig.coreHashOrder ?? DEFAULT_CORE_HASH_ORDER
   }
 
   get urls(): readonly string[] {
@@ -231,6 +238,17 @@ export class ChronikClient {
     return this.transport.urls[0]!
   }
 
+  private readonly encodeCoreHash = (digest: Uint8Array): string =>
+    coreHashHex(digest, this.coreHashOrder)
+
+  /** Convert a digest to the identifier expected by the core HTTP and WebSocket routes. */
+  coreHashFromDigest(digest: string): string {
+    if (!/^[0-9a-f]{64}$/.test(digest)) {
+      throw new Error('Expected 32-byte lowercase hex string')
+    }
+    return this.encodeCoreHash(fromHex(digest))
+  }
+
   // =========================================================================
   // Core Chronik HTTP Methods (chronik.proto)
   // =========================================================================
@@ -238,7 +256,8 @@ export class ChronikClient {
   async blockchainInfo(options?: RequestOptions): Promise<BlockchainInfo> {
     const { value } = await this.transport.read({
       path: '/blockchain-info',
-      decode: bytes => convertBlockchainInfo(CoreProto.BlockchainInfo.decode(bytes)),
+      decode: bytes =>
+        convertBlockchainInfo(CoreProto.BlockchainInfo.decode(bytes), this.encodeCoreHash),
       canonicalKey: info => stableCanonicalKey({ tipHash: info.tipHash, tipHeight: info.tipHeight }),
       decodeError: decodeCoreError,
       options,
@@ -260,7 +279,8 @@ export class ChronikClient {
   async block(hashOrHeight: string | number, options?: RequestOptions): Promise<Block> {
     const { value } = await this.transport.read({
       path: `/block/${encodeURIComponent(String(hashOrHeight))}`,
-      decode: bytes => convertBlock(CoreProto.Block.decode(bytes)),
+      decode: bytes =>
+        convertBlock(CoreProto.Block.decode(bytes), this.encodeCoreHash),
       canonicalKey: b => stableCanonicalKey(b.blockInfo),
       decodeError: decodeCoreError,
       options,
@@ -276,7 +296,8 @@ export class ChronikClient {
     const qs = buildQuery({ checkpoint_height: checkpointHeight })
     const { value } = await this.transport.read({
       path: `/block-header/${encodeURIComponent(String(hashOrHeight))}${qs}`,
-      decode: bytes => convertBlockHeader(CoreProto.BlockHeader.decode(bytes)),
+      decode: bytes =>
+        convertBlockHeader(CoreProto.BlockHeader.decode(bytes), this.encodeCoreHash),
       canonicalKey: h => stableCanonicalKey(h),
       decodeError: decodeCoreError,
       options,
@@ -293,7 +314,8 @@ export class ChronikClient {
     const qs = buildQuery({ page, page_size: pageSize })
     const { value } = await this.transport.read({
       path: `/block-txs/${encodeURIComponent(String(hashOrHeight))}${qs}`,
-      decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+      decode: bytes =>
+        convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
       canonicalKey: p => stableCanonicalKey(p),
       decodeError: decodeCoreError,
       options,
@@ -310,7 +332,7 @@ export class ChronikClient {
       path: `/blocks/${startHeight}/${endHeight}`,
       decode: bytes =>
         CoreProto.Blocks.decode(bytes).blocks.map(b =>
-          convertBlock({ blockInfo: b }).blockInfo,
+          convertBlock({ blockInfo: b }, this.encodeCoreHash).blockInfo,
         ),
       canonicalKey: blocks => stableCanonicalKey(blocks),
       decodeError: decodeCoreError,
@@ -329,7 +351,9 @@ export class ChronikClient {
     const { value } = await this.transport.read({
       path: `/block-headers/${startHeight}/${endHeight}${qs}`,
       decode: bytes =>
-        CoreProto.BlockHeaders.decode(bytes).headers.map(convertBlockHeader),
+        CoreProto.BlockHeaders.decode(bytes).headers.map(header =>
+          convertBlockHeader(header, this.encodeCoreHash),
+        ),
       canonicalKey: headers => stableCanonicalKey(headers),
       decodeError: decodeCoreError,
       options,
@@ -340,7 +364,8 @@ export class ChronikClient {
   async unconfirmedTxs(options?: RequestOptions): Promise<TxHistoryPage> {
     const { value } = await this.transport.read({
       path: '/unconfirmed-txs',
-      decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+      decode: bytes =>
+        convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
       canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
       decodeError: decodeCoreError,
       options,
@@ -351,7 +376,8 @@ export class ChronikClient {
   async tx(txid: string, options?: RequestOptions): Promise<Tx> {
     const { value } = await this.transport.read({
       path: `/tx/${encodeURIComponent(txid)}`,
-      decode: bytes => convertTx(CoreProto.Tx.decode(bytes)),
+      decode: bytes =>
+        convertTx(CoreProto.Tx.decode(bytes), this.encodeCoreHash),
       canonicalKey: t =>
         stableCanonicalKey({
           txid: t.txid,
@@ -386,7 +412,8 @@ export class ChronikClient {
   async token(tokenId: string, options?: RequestOptions): Promise<TokenInfo> {
     const { value } = await this.transport.read({
       path: `/token/${encodeURIComponent(tokenId)}`,
-      decode: bytes => convertTokenInfo(CoreProto.TokenInfo.decode(bytes)),
+      decode: bytes =>
+        convertTokenInfo(CoreProto.TokenInfo.decode(bytes), this.encodeCoreHash),
       canonicalKey: t =>
         stableCanonicalKey({
           tokenId: t.tokenId,
@@ -406,7 +433,8 @@ export class ChronikClient {
       utxos: async (options?: RequestOptions): Promise<ScriptUtxos> => {
         const { value } = await this.transport.read({
           path: `${prefix}/utxos`,
-          decode: bytes => convertScriptUtxos(CoreProto.ScriptUtxos.decode(bytes)),
+          decode: bytes =>
+            convertScriptUtxos(CoreProto.ScriptUtxos.decode(bytes), this.encodeCoreHash),
           canonicalKey: u => stableCanonicalKey(u),
           decodeError: decodeCoreError,
           options,
@@ -421,7 +449,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/history${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -436,7 +465,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/confirmed-txs${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -446,7 +476,8 @@ export class ChronikClient {
       unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
         const { value } = await this.transport.read({
           path: `${prefix}/unconfirmed-txs`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
           decodeError: decodeCoreError,
           options,
@@ -462,7 +493,10 @@ export class ChronikClient {
       utxos: async (options?: RequestOptions): Promise<readonly Utxo[]> => {
         const { value } = await this.transport.read({
           path: `${prefix}/utxos`,
-          decode: bytes => CoreProto.Utxos.decode(bytes).utxos.map(convertUtxo),
+          decode: bytes =>
+            CoreProto.Utxos.decode(bytes).utxos.map(utxo =>
+              convertUtxo(utxo, this.encodeCoreHash),
+            ),
           canonicalKey: u => stableCanonicalKey(u),
           decodeError: decodeCoreError,
           options,
@@ -477,7 +511,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/history${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -492,7 +527,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/confirmed-txs${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -502,7 +538,8 @@ export class ChronikClient {
       unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
         const { value } = await this.transport.read({
           path: `${prefix}/unconfirmed-txs`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
           decodeError: decodeCoreError,
           options,
@@ -523,7 +560,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/history${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -538,7 +576,8 @@ export class ChronikClient {
         const qs = buildQuery({ page, page_size: pageSize })
         const { value } = await this.transport.read({
           path: `${prefix}/confirmed-txs${qs}`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid)),
           decodeError: decodeCoreError,
           options,
@@ -548,7 +587,8 @@ export class ChronikClient {
       unconfirmedTxs: async (options?: RequestOptions): Promise<TxHistoryPage> => {
         const { value } = await this.transport.read({
           path: `${prefix}/unconfirmed-txs`,
-          decode: bytes => convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes)),
+          decode: bytes =>
+            convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
           canonicalKey: p => stableCanonicalKey(p.txs.map(t => t.txid).sort()),
           decodeError: decodeCoreError,
           options,
@@ -574,7 +614,7 @@ export class ChronikClient {
         path: '/broadcast-tx',
         body,
         decode: bytes => ({
-          txid: toReversedHex(CoreProto.BroadcastTxResponse.decode(bytes).txid),
+          txid: this.encodeCoreHash(CoreProto.BroadcastTxResponse.decode(bytes).txid),
         }),
         decodeError: resp => {
           const decoded = decodeCoreError(resp)
@@ -611,7 +651,7 @@ export class ChronikClient {
       path: '/broadcast-txs',
       body,
       decode: bytes => ({
-        txids: CoreProto.BroadcastTxsResponse.decode(bytes).txids.map(toReversedHex),
+        txids: CoreProto.BroadcastTxsResponse.decode(bytes).txids.map(this.encodeCoreHash),
       }),
       decodeError: resp => {
         const decoded = decodeCoreError(resp)
@@ -639,7 +679,8 @@ export class ChronikClient {
       path: '/validate-tx',
       method: 'POST',
       body,
-      decode: bytes => convertTx(CoreProto.Tx.decode(bytes)),
+      decode: bytes =>
+        convertTx(CoreProto.Tx.decode(bytes), this.encodeCoreHash),
       canonicalKey: t => stableCanonicalKey(t),
       decodeError: decodeCoreError,
       options,
@@ -647,7 +688,9 @@ export class ChronikClient {
     return value
   }
 
-  ws(config: WsEndpointConfig & { readonly crossCheckBlocks?: boolean } = {}): ChronikWsEndpoint {
+  ws(
+    config: Omit<WsEndpointConfig, 'coreHashOrder'> & { readonly crossCheckBlocks?: boolean } = {},
+  ): ChronikWsEndpoint {
     const wsImpl = this.transport.wsImpl
     if (!wsImpl) {
       throw new ChronikError('No WebSocket implementation available')
@@ -673,6 +716,7 @@ export class ChronikClient {
         : undefined)
     return new ChronikWsEndpoint(this.urls, wsImpl, {
       ...config,
+      coreHashOrder: this.coreHashOrder,
       ...(crossCheckBlock ? { crossCheckBlock } : {}),
     })
   }
