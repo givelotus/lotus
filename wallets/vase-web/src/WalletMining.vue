@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { BrowserPoolMiner, RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
+import { poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 
 const props = defineProps({
   address: { type: String, required: true },
@@ -367,9 +368,9 @@ async function startMining(event) {
           acceptedShares.value = state.acceptedShares;
         }
         if (state.workerStats) {
-          const { in_payout_window, expected_payment_sats } = state.workerStats;
-          inPayoutWindow.value = typeof in_payout_window === 'boolean' ? in_payout_window : null;
-          estimateAtoms.value = /^[0-9]+$/.test(expected_payment_sats ?? '') ? expected_payment_sats : null;
+          const payout = poolWorkerPayout(state.workerStats);
+          inPayoutWindow.value = payout?.eligible ?? null;
+          estimateAtoms.value = payout?.atoms ?? null;
         }
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {

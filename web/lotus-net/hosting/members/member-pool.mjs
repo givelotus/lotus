@@ -5,7 +5,7 @@ import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
-import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const hashPattern = /^[a-f0-9]{64}$/
@@ -71,8 +71,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       })
       if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
       const body = method === 'getpoolworker'
-        ? JSON.parse(await response.text(), (key, value, context) =>
-            key === 'expected_payment_sats' && typeof value === 'number' ? context.source : value)
+        ? decodePoolWorkerReply(await response.text())
         : await response.json()
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result
@@ -393,15 +392,8 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
           return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
             'operator_fee_bps', 'pplns_window_max'].map((key) => [key, raw[key]]))
         }
-        case 'getpoolworker': {
-          const stats = await request('getpoolworker', [session.workerId])
-          const { accepted_shares, rejected_shares, in_payout_window, expected_payment_sats } = stats
-          return {
-            accepted_shares, rejected_shares,
-            ...(typeof in_payout_window === 'boolean' && /^[0-9]+$/.test(expected_payment_sats ?? '')
-              ? { in_payout_window, expected_payment_sats } : {}),
-          }
-        }
+        case 'getpoolworker':
+          return memberPoolWorkerStats(await request('getpoolworker', [session.workerId]))
         case 'getminingjob': {
           if (session.working || session.submitting) throw new MemberPoolError(409, 'The previous mining request is still active.')
           session.working = true

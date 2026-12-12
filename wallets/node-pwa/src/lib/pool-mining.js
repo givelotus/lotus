@@ -7,6 +7,35 @@ import { decodeTyped } from './xpiaddr.js';
 
 const POOL_JOB_PROTOCOL = 'v2';
 
+const payoutFields = Object.freeze({
+  eligible: 'in_payout_window',
+  atoms: 'expected_payment_sats',
+});
+
+export function decodePoolWorkerReply(json) {
+  return JSON.parse(json, (key, value, context) =>
+    key === payoutFields.atoms && typeof value === 'number' ? context.source : value);
+}
+
+/** The estimate for the pool's next block, if the node has reported one. */
+export function poolWorkerPayout(stats) {
+  const eligible = stats?.[payoutFields.eligible];
+  const atoms = stats?.[payoutFields.atoms];
+  if (typeof eligible !== 'boolean' || typeof atoms !== 'string' || !/^[0-9]+$/.test(atoms)) {
+    return null;
+  }
+  return { eligible, atoms };
+}
+
+export function memberPoolWorkerStats(stats) {
+  const { accepted_shares, rejected_shares } = stats;
+  const payout = poolWorkerPayout(stats);
+  return {
+    accepted_shares, rejected_shares,
+    ...(payout ? { [payoutFields.eligible]: payout.eligible, [payoutFields.atoms]: payout.atoms } : {}),
+  };
+}
+
 function target(hex, label) {
   if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex) || BigInt(`0x${hex}`) === 0n) throw new Error(`Invalid pool ${label}.`);
   return hexToBytes(hex).reverse();
