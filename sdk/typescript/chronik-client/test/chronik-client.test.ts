@@ -104,6 +104,37 @@ test('uses the selected identifier order for core HTTP while keeping native hash
   }
 })
 
+test('raw-tx preserves the native transaction bytes in either hash text order', async () => {
+  const fixtureUrl = new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)
+  const fixture = JSON.parse(readFileSync(fixtureUrl, 'utf8')) as {
+    schema: string
+    vectors: { name: string; txid: string; transaction_hex: string }[]
+  }
+  assert.equal(fixture.schema, 'lotus/fee-vectors/9')
+  const payment = fixture.vectors.find(vector => vector.name === 'keyhash-payment-1in-2out')
+  assert.ok(payment)
+  const rawTx = fromHex(payment.transaction_hex)
+  const response = CoreProto.RawTx.encode({ rawTx }).finish()
+  const reversedTxid = Buffer.from(payment.txid, 'hex').reverse().toString('hex')
+
+  for (const [coreHashOrder, expectedTxid] of [[undefined, reversedTxid], ['native', payment.txid]] as const) {
+    const paths: string[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
+      fetch: async input => {
+        const path = new URL(String(input)).pathname
+        paths.push(path)
+        assert.equal(path, `/raw-tx/${expectedTxid}`)
+        return pbResponse(response)
+      },
+    })
+
+    assert.equal((await client.rawTx(client.coreHashFromDigest(payment.txid))).rawTx, payment.transaction_hex)
+    assert.deepEqual(paths, [`/raw-tx/${expectedTxid}`])
+  }
+})
+
 const CHAIN_ID = '11'.repeat(32)
 const GENESIS = '22'.repeat(32)
 const PROFILE_ID = '33'.repeat(32)
