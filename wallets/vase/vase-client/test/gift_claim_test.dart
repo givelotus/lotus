@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -120,10 +121,14 @@ class _InMemorySecureStorage extends FlutterSecureStorage {
 }
 
 class _FakeGiftChronik extends ChronikV2Client {
-  _FakeGiftChronik({required this.seedUtxo, required this.tipHeight})
-    : super('http://127.0.0.1:9999', regtestCheckpointRpc: '00' * 32);
+  _FakeGiftChronik({
+    required this.seedUtxo,
+    required this.tipHeight,
+    required this.quote,
+  }) : super('http://127.0.0.1:9999', regtestCheckpointRpc: '00' * 32);
 
   final V2ChronikUtxo seedUtxo;
+  FeeParameters quote;
   int tipHeight;
   V2ChronikUtxo? liveGiftUtxo;
   final List<Uint8List> broadcasted = [];
@@ -133,11 +138,7 @@ class _FakeGiftChronik extends ChronikV2Client {
   Future<void> verifyIdentity() async {}
 
   @override
-  Future<FeeParameters> feeParameters() async => FeeParameters(
-    relayAtomsPerKcu: BigInt.from(14800),
-    floorAtomsPerKcu: BigInt.from(3701),
-    dustLimitAtoms: BigInt.from(10000),
-  );
+  Future<FeeParameters> feeParameters() async => quote;
 
   @override
   Future<V2UtxoPage> branchUtxos(
@@ -370,6 +371,25 @@ void main() {
 
   group('End-to-end GiftClaim fund -> blind upload -> claim / already-claimed / refund', () {
     test('createAndFundGift uploads blind envelope, persists PendingGift, and sweeps via claim & refund', () async {
+      final vector = jsonDecode(
+        File('../../../tools/lotus-v2-reference/vectors/fee_vectors.json')
+            .readAsStringSync(),
+      ) as Map<String, dynamic>;
+      expect(vector['schema'], 'lotus/fee-vectors/9');
+      FeeParameters feeQuote(String name) {
+        final row = (vector['rate_vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == name);
+        return FeeParameters(
+          relayAtomsPerKcu: BigInt.parse(row['rate_per_kcu'] as String),
+          floorAtomsPerKcu: BigInt.parse(row['floor_rate_per_kcu'] as String),
+          dustLimitAtoms: BigInt.parse(row['dust_limit_atoms'] as String),
+        );
+      }
+
+      final quote = feeQuote('regtest-launch-h=101');
+      final oldMinimum = BigInt.from(20760);
+      final giftAtoms = BigInt.from(21840);
       final keys = await Keys.constructForNetwork(
         _testMnemonic,
         null,
@@ -398,6 +418,7 @@ void main() {
           false,
         ),
         tipHeight: 1000,
+        quote: quote,
       );
       final wallet = Wallet(
         keys,
@@ -437,9 +458,9 @@ void main() {
         senderPcKeys.code,
       );
 
-      final created = await createAndFundGift(
+      Future<CreatedGiftResult> fundGift(BigInt amount) => createAndFundGift(
         wallet: wallet,
-        giftAtoms: BigInt.from(2000000),
+        giftAtoms: amount,
         pendingGiftsStore: pendingStore,
         refundHeight: 2000,
         note: 'Birthday gift!',
@@ -451,26 +472,50 @@ void main() {
         notesStore: notesStore,
         random: Random(99),
       );
+      for (final amount in [oldMinimum, giftAtoms - BigInt.one]) {
+        await expectLater(
+          fundGift(amount),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => error.message,
+              'message',
+              contains('at least 0.02184 XPI'),
+            ),
+          ),
+        );
+      }
+      expect(chronik.broadcasted, isEmpty);
+      expect(pendingStore.records, isEmpty);
+      expect(uploadedBlob, isNull);
+
+      final created = await fundGift(giftAtoms);
 
       expect(created.usedShortLink, isTrue);
       expect(created.record.shareUrl, startsWith('https://xpi.cash/c/ShortId99#'));
       expect(pendingStore.records, hasLength(1));
       expect(uploadedBlob, isNotNull);
+      final fundedCoin = chronik.liveGiftUtxo!;
+      expect(fundedCoin.output.value, giftAtoms);
+      expect(created.claimRequiredFeeAtoms + quote.dustLimitAtoms, oldMinimum);
 
       // Refund fails when tipHeight (1000) < refundHeight (2000)!
       final refundKey = deriveGiftRefundKey(wallet, created.record.refundKeyIndex);
+      Future<GiftSweepResult> refundGift(
+        PendingGiftRecord record, {
+        Uint8List? signingSecret,
+      }) => sweepGiftClaim(
+        wallet: wallet,
+        network: record.network,
+        claimPubkeyHex: record.claimPubkeyHex,
+        refundPubkeyHex: record.refundPubkeyHex,
+        refundHeight: record.refundHeight,
+        txid: record.txid,
+        vout: record.vout,
+        signingSecretKey: signingSecret ?? refundKey.secret,
+        methodName: 'refund',
+      );
       await expectLater(
-        sweepGiftClaim(
-          wallet: wallet,
-          network: 'regtest',
-          claimPubkeyHex: created.record.claimPubkeyHex,
-          refundPubkeyHex: created.record.refundPubkeyHex,
-          refundHeight: created.record.refundHeight,
-          txid: created.record.txid,
-          vout: created.record.vout,
-          signingSecretKey: refundKey.secret,
-          methodName: 'refund',
-        ),
+        refundGift(created.record),
         throwsA(isA<StateError>()),
       );
 
@@ -483,7 +528,7 @@ void main() {
         urlSecretBytes: parsed.urlSecretBytes,
       );
       expect(outer.theme, equals('celebration'));
-      expect(outer.amountAtoms, equals(BigInt.from(2000000)));
+      expect(outer.amountAtoms, giftAtoms);
       final inner = decryptTwoLayerClaimInner(
         blob: fetchedBlob,
         urlSecretBytes: parsed.urlSecretBytes,
@@ -535,7 +580,8 @@ void main() {
 
       chronik.reverseBroadcastTxid = false;
       final claimed = await claimGift();
-      expect(claimed.receivedAtoms, equals(BigInt.from(2000000) - claimed.feeAtoms));
+      expect(claimed.feeAtoms, created.claimRequiredFeeAtoms);
+      expect(claimed.receivedAtoms, giftAtoms - claimed.feeAtoms);
       expect(claimed.senderPaired, isTrue);
       expect(contactsModel.contacts.any((c) => c.address == senderPc), isTrue);
 
@@ -565,6 +611,39 @@ void main() {
         ),
         throwsA(isA<GiftAlreadyClaimedException>()),
       );
+
+      chronik.liveGiftUtxo = fundedCoin;
+      chronik.tipHeight = 2000;
+      final beforeRefund = chronik.broadcasted.length;
+      final savedPending = storage.data[pendingGiftsStorageKey];
+      chronik.quote = feeQuote('mainnet-I=2');
+      // An invalid key would fail if the underfunded reclaim attempted signing.
+      await expectLater(
+        refundGift(created.record, signingSecret: Uint8List(0)),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'This payment link is too small to reclaim at the current network fee.',
+          ),
+        ),
+      );
+      expect(chronik.broadcasted, hasLength(beforeRefund));
+      expect(chronik.liveGiftUtxo, fundedCoin);
+      expect(storage.data[pendingGiftsStorageKey], savedPending);
+      final restored = PendingGiftsStore(storage: storage);
+      await restored.load();
+      expect(restored.records.single.id, created.record.id);
+      expect(restored.records.single.status, 'pending');
+
+      chronik.quote = quote;
+      final refunded = await refundGift(restored.records.single);
+      expect(chronik.broadcasted, hasLength(beforeRefund + 1));
+      final refundTx = V2Transaction.decode(chronik.broadcasted.last);
+      expect(refundTx.lock, (BigInt.from(2000) << 8) + BigInt.one);
+      expect(refundTx.outputs.single.value, quote.dustLimitAtoms);
+      expect(refunded.receivedAtoms, quote.dustLimitAtoms);
+      expect(refunded.receivedAtoms + refunded.feeAtoms, giftAtoms);
 
       await wallet.close();
     });

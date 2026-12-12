@@ -99,54 +99,96 @@ BigInt estimateGiftClaimFeeAtoms({
   required BigInt giftAtoms,
   required FeeParameters feeParameters,
   String? destinationRootHex,
-}) {
-  final dummyOut = giftAtoms > BigInt.zero ? giftAtoms : BigInt.from(1000);
-  final destRoot =
-      (destinationRootHex != null &&
-          RegExp(r'^[0-9a-f]{64}$').hasMatch(destinationRootHex))
-      ? destinationRootHex
-      : '11' * 32;
+}) => _estimateGiftSweepFeeAtoms(
+  chainIdHex: chainIdHex,
+  artifact: artifact,
+  giftAtoms: giftAtoms,
+  feeParameters: feeParameters,
+  destinationRootHex: destinationRootHex,
+  methodName: 'claim',
+  lock: BigInt.zero,
+);
 
-  final intent = contractSpendIntent(
-    artifact,
-    'claim',
-    ContractSpendContext(
-      chainId: chainIdHex,
-      prevTxid: '00' * 32,
-      prevIndex: 0,
-      sequence: 0xffffffff,
-      coin: AssetOutput(
-        flags: 0,
-        value: dummyOut,
-        branches: artifact.policy.branches,
-        paths: artifact.policy.paths,
-      ),
-      outputs: [
-        AssetOutput(
-          flags: 0,
-          value: dummyOut,
-          branches: [destRoot],
-          paths: const [
-            [0],
-          ],
-        ),
-      ],
-      fee: FeePolicy(parameters: feeParameters),
-    ),
-    const {'signature': SigningMode.full},
+BigInt _estimateGiftSweepFeeAtoms({
+  required String chainIdHex,
+  required ContractArtifact artifact,
+  required BigInt giftAtoms,
+  required FeeParameters feeParameters,
+  String? destinationRootHex,
+  required String methodName,
+  required BigInt lock,
+}) {
+  final intent = _giftSweepIntent(
+    chainIdHex: chainIdHex,
+    artifact: artifact,
+    giftAtoms: giftAtoms.isNegative ? BigInt.zero : giftAtoms,
+    feeParameters: feeParameters,
+    destinationRootHex:
+        destinationRootHex != null &&
+            RegExp(r'^[0-9a-f]{64}$').hasMatch(destinationRootHex)
+        ? destinationRootHex
+        : '11' * 32,
+    methodName: methodName,
+    lock: lock,
+    txid: '00' * 32,
+    vout: 0,
   );
   return estimateTransactionCuAndFee(intent).requiredFeeAtoms;
 }
 
-/// Enforces `giftAtoms >= dustLimitAtoms + claimRequiredFeeAtoms`.
+TransactionIntent _giftSweepIntent({
+  required String chainIdHex,
+  required ContractArtifact artifact,
+  required BigInt giftAtoms,
+  required FeeParameters feeParameters,
+  required String destinationRootHex,
+  required String methodName,
+  required BigInt lock,
+  required String txid,
+  required int vout,
+}) => contractSpendIntent(
+  artifact,
+  methodName,
+  ContractSpendContext(
+    chainId: chainIdHex,
+    prevTxid: txid,
+    prevIndex: vout,
+    sequence: 0xffffffff,
+    coin: AssetOutput(
+      flags: 0,
+      value: giftAtoms,
+      branches: artifact.policy.branches,
+      paths: artifact.policy.paths,
+    ),
+    outputs: const [],
+    change: TransactionChange(
+      output: AssetOutput(
+        flags: 0,
+        value: BigInt.zero,
+        branches: [destinationRootHex],
+        paths: const [
+          [0],
+        ],
+      ),
+    ),
+    lock: lock,
+    fee: FeePolicy(parameters: feeParameters),
+  ),
+  const {'signature': SigningMode.full},
+);
+
+/// Requires the gift to leave at least the current dust limit after the fee.
 void assertGiftFundingAmount(
   BigInt giftAtoms,
-  BigInt claimRequiredFeeAtoms, {
+  BigInt requiredFeeAtoms, {
   required BigInt dustLimitAtoms,
 }) {
-  final minRequired = dustLimitAtoms + claimRequiredFeeAtoms;
+  final minRequired = dustLimitAtoms + requiredFeeAtoms;
   if (giftAtoms < minRequired) {
-    throw ArgumentError('Gift amount is too small to cover the claim fee.');
+    throw ArgumentError(
+      'Gift amount must be at least ${atomsToXpi(minRequired)} XPI '
+      'to cover the fee to claim or reclaim it.',
+    );
   }
 }
 
@@ -588,9 +630,17 @@ Future<CreatedGiftResult> createAndFundGift({
       giftAtoms: giftAtoms,
       feeParameters: rates,
     );
+    final refundFee = _estimateGiftSweepFeeAtoms(
+      chainIdHex: chainIdHex,
+      artifact: artifact,
+      giftAtoms: giftAtoms,
+      feeParameters: rates,
+      methodName: 'refund',
+      lock: encodeP01HeightLock(targetRefundHeight.toInt()),
+    );
     assertGiftFundingAmount(
       giftAtoms,
-      claimFee,
+      claimFee > refundFee ? claimFee : refundFee,
       dustLimitAtoms: rates.dustLimitAtoms,
     );
 
@@ -808,38 +858,27 @@ Future<GiftSweepResult> sweepGiftClaim({
       ? encodeP01HeightLock(refundHeight.toInt())
       : BigInt.zero;
 
-  final intent = contractSpendIntent(
-    artifact,
-    methodName,
-    ContractSpendContext(
-      chainId: chainIdHex,
-      prevTxid: cleanTxid,
-      prevIndex: vout,
-      sequence: 0xffffffff,
-      coin: AssetOutput(
-        flags: 0,
-        value: matched.output.value,
-        branches: artifact.policy.branches,
-        paths: artifact.policy.paths,
-      ),
-      outputs: const [],
-      change: TransactionChange(
-        output: AssetOutput(
-          flags: 0,
-          value: BigInt.zero,
-          branches: [destBranchRoot],
-          paths: const [
-            [0],
-          ],
-        ),
-      ),
-      lock: lock,
-      fee: FeePolicy(parameters: rates),
-    ),
-    const {'signature': SigningMode.full},
+  final intent = _giftSweepIntent(
+    chainIdHex: chainIdHex,
+    artifact: artifact,
+    giftAtoms: matched.output.value,
+    feeParameters: rates,
+    destinationRootHex: destBranchRoot,
+    methodName: methodName,
+    lock: lock,
+    txid: cleanTxid,
+    vout: vout,
   );
 
   final plan = prepareTransactionCall(intent);
+  // The change planner can drop a below-dust payout. A gift sweep must pay out.
+  if (plan.intent.outputs.isEmpty) {
+    final action = methodName == 'refund' ? 'reclaim' : 'claim';
+    throw StateError(
+      'This payment link is too small to $action at the current network fee.',
+    );
+  }
+  final receivedAtoms = plan.intent.outputs.single.value;
   final rng = Random.secure();
   final sigs = <String, Uint8List>{};
   for (final req in plan.requests) {
@@ -857,7 +896,6 @@ Future<GiftSweepResult> sweepGiftClaim({
     unhexLower(finalized.txid, 32),
   );
   final receiptTxid = wallet.receiptTransactionId(broadcastTxid);
-  final receivedAtoms = plan.intent.outputs.single.value;
 
   if (notesStore != null) {
     try {
