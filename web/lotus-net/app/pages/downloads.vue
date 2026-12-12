@@ -25,22 +25,23 @@ const releaseSections = [
 ].map(section => ({ ...section, release: releaseData.products[section.id] }))
 const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
 const repository = 'https://github.com/givelotus/lotusd/releases'
-const testnetVersion = 'lotus-v2-0.34.1-testnet.1'
-const testnetRelease = repository + '/tag/' + testnetVersion
-const testnetAssets = repository + '/download/' + testnetVersion
-const testnetArchiveName = testnetVersion + '-linux-amd64.tar.gz'
-const testnetArchive = testnetAssets + '/' + testnetArchiveName
-const linuxDirectory = 'lotusd-5808431583dd-linux-amd64'
+// The node card and the Linux steps follow the newest published node release,
+// so a site build after a release needs no edit here. Until one is published
+// the card links to the release list instead of to files that do not exist.
+const nodeRelease = releaseData.products.node
+const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64') || null : null
+// Each archive unpacks to a directory named after its source revision.
+const linuxDirectory = 'lotusd-*-linux-amd64'
 
-const linuxStart = [
+const linuxStart = nodeLinux ? [
   'sudo apt-get update &&',
   'sudo apt-get install --no-install-recommends libprotobuf32t64 libssl3t64 libzstd1 zlib1g libstdc++6 &&',
   'sha256sum --ignore-missing --check SHA256SUMS &&',
-  'tar -xzf ' + testnetArchiveName + ' &&',
+  'tar -xzf ' + nodeLinux.name + ' &&',
   'cd ' + linuxDirectory + ' &&',
   'mkdir -p testnet-data &&',
   './lotusd -testnet -datadir="$PWD/testnet-data"',
-].join('\n')
+].join('\n') : ''
 
 const linuxCheck = [
   './lotus-cli -testnet -datadir="$PWD/testnet-data" getpeerinfo',
@@ -55,7 +56,7 @@ const buildFromSource = [
 ].join('\n')
 
 const compilerRepo = 'https://github.com/givelotus/lotus/releases'
-const compilerVersion = 'lotus-compiler-v0.2.0'
+const compilerVersion = 'lotus-compiler-v0.1.0'
 const compilerRelease = compilerRepo + '/tag/' + compilerVersion
 const compilerAssets = compilerRepo + '/download/' + compilerVersion
 const compilerArchiveName = compilerVersion + '.tar.gz'
@@ -91,14 +92,18 @@ const compilerBuild = [
 
     <div class="download-grid">
       <LotusCard tone="tinted" class="dl-card">
-        <p class="dl-tag">{{ t('downloads.node.tag') }}</p>
+        <p class="dl-tag">{{ t('downloads.node.tag') }}<template v-if="nodeRelease"> · {{ nodeRelease.tag }}</template></p>
         <h2>{{ t('downloads.node.titlePrefix') }}<code>lotusd</code>{{ t('downloads.node.titleSuffix') }}</h2>
         <p>{{ t('downloads.node.body') }}</p>
-        <div class="dl-actions">
-          <LotusButton :href="testnetArchive" variant="primary">{{ t('downloads.node.ctaArchive') }}</LotusButton>
-          <a :href="testnetAssets + '/SHA256SUMS'">{{ t('downloads.node.ctaChecksums') }}</a>
-          <a :href="testnetRelease">{{ t('downloads.node.ctaReleaseNotes') }}</a>
+        <div v-if="nodeLinux" class="dl-actions">
+          <LotusButton :href="nodeLinux.url" variant="primary">{{ t('downloads.node.ctaArchive') }}</LotusButton>
+          <a v-if="nodeRelease.checksums" :href="nodeRelease.checksums">{{ t('downloads.node.ctaChecksums') }}</a>
+          <a :href="nodeRelease.url">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
+        <p v-else>
+          {{ t('downloads.releases.none') }}
+          <a :href="repository">{{ t('downloads.releases.all') }}</a>
+        </p>
         <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
       </LotusCard>
 
@@ -147,7 +152,11 @@ const compilerBuild = [
       Place the archive and <code>SHA256SUMS</code> in the same directory on Ubuntu 24.04 x86-64
       (or compatible Linux), verify the checksum, unpack, and launch <code>lotusd</code>:
     </p>
-    <pre class="testnet-command" tabindex="0" aria-label="Verify, unpack and start the Lotus testnet node"><code>{{ linuxStart }}</code></pre>
+    <pre v-if="nodeLinux" class="testnet-command" tabindex="0" aria-label="Verify, unpack and start the Lotus testnet node"><code>{{ linuxStart }}</code></pre>
+    <p v-else class="note">
+      {{ t('downloads.releases.none') }}
+      <a :href="repository">{{ t('downloads.releases.all') }}</a>
+    </p>
     <p>
       In a second terminal inside <code>{{ linuxDirectory }}</code>, verify WebSocket peering
       (<code>wss://testnet.lotus.net:11605/p2p/ws</code>) and block sync:

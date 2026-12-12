@@ -102,7 +102,9 @@ SELECT profile, genesis, signing_chain, index_profile, block_one, revision, atte
 	err := tx.QueryRow(ctx, query).Scan(&id.Profile, &id.Binding.Genesis, &id.Binding.ChainID, &id.Binding.IndexProfile,
 		&id.BlockOne, &v.revision, &v.attempt, &v.tipHeight, &v.tipHash, &v.sourceHeight, &v.sourceHash, &v.observed, &v.validated, &v.freshness,
 		&v.activeSlot, &v.rebuildPhase, &v.retiredPending, &v.stagedHeight, &v.stagedHash, &v.economicVersion, &v.stagedEconomicVersion)
-	if err == nil && id != s.id {
+	// The chain is identified by its binding and block one. The profile is a
+	// name for that chain and is reported, not compared.
+	if err == nil && (id.Binding != s.id.Binding || id.BlockOne != s.id.BlockOne) {
 		return state{}, errors.New("statistics database belongs to a different source identity")
 	}
 	return v, err

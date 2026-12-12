@@ -498,7 +498,7 @@
     "heading": "다운로드",
     "lead": "검증된 Lotus 테스트넷 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
     "node": {
-      "tag": "노드 · 0.34.1-testnet.1",
+      "tag": "노드",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
       "body": "내장 Chronik 인덱싱과 WebSocket 피어링을 갖춘 풀 테스트넷 노드. 사전 빌드된 tarball은 Linux x86-64 대상이며, macOS나 ARM64에서는 아래 안내에 따라 소스에서 직접 빌드하세요.",

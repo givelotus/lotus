@@ -1,70 +1,78 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const typedTestnetAddress = "txpi1pqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurskah8uj7m"
 
-func testWalletRegistry() map[string]any {
-	genesis := strings.Repeat("a", 64)
-	return map[string]any{
-		"schema":          "lotus-v2/network-profiles/1",
-		"active_profiles": map[string]string{"testnet": "wallet-fixture"},
-		"profiles": map[string]map[string]any{"wallet-fixture": {
-			"status": "implemented-testnet", "owner_approved": true, "release_eligible": true,
-			"extension_signing_enabled": true, "rpc_network": "test", "native_address_hrp": "txpi",
-			"native_transaction_version": 7, "rpc_genesis_byte_order": "native", "genesis_rpc_hex": genesis,
-			"genesis_chronik_hex": genesis, "signing_chain_id_hex": strings.Repeat("b", 64),
-			"chronik_index_profile_id": strings.Repeat("c", 64), "block_1_rpc_hex": strings.Repeat("d", 64),
-			"daemon_sha256": strings.Repeat("e", 64), "source_commit": strings.Repeat("1", 40),
-			"source_tree": strings.Repeat("2", 40), "caip2": "bip122:" + genesis[:32],
-		}},
-	}
+// fixedWalletChain serves profile as though a node had reported its block one.
+func fixedWalletChain(profile walletLinkProfile) *walletChain {
+	network := profile
+	network.Checkpoint = ""
+	return newWalletChain(network, func(context.Context) (string, error) { return profile.Checkpoint, nil })
 }
 
-func encodeWalletRegistry(t *testing.T, registry map[string]any) ([]byte, string) {
-	t.Helper()
-	raw, err := json.Marshal(registry)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := sha256.Sum256(raw)
-	return raw, hex.EncodeToString(hash[:])
-}
-
-func TestQualifiedWalletLinkProfile(t *testing.T) {
-	registry := testWalletRegistry()
-	entry := registry["profiles"].(map[string]map[string]any)["wallet-fixture"]
-	checkpoint := entry["block_1_rpc_hex"].(string)
-	raw, digest := encodeWalletRegistry(t, registry)
-	profile, err := qualifiedWalletLinkProfile(raw, digest, checkpoint)
-	if err != nil || profile.ID != "wallet-fixture" || profile.Checkpoint != checkpoint || profile.AddressHRP != "txpi" {
-		t.Fatalf("fixture profile not recognized: %#v, %v", profile, err)
-	}
-	bad := func(raw []byte, digest, checkpoint string) {
-		t.Helper()
-		if _, err := qualifiedWalletLinkProfile(raw, digest, checkpoint); err == nil {
-			t.Fatal("invalid registry or pin was accepted")
+func TestWalletNetworkSetting(t *testing.T) {
+	for value, want := range map[string]string{"": "", "mainnet": "", "testnet": "txpi"} {
+		t.Setenv("LOTUS_CITIZENS_NETWORK", value)
+		network, err := walletNetworkFromEnvironment()
+		if err != nil || (want == "") != (network == nil) || (network != nil && (network.AddressHRP != want || network.Checkpoint != "")) {
+			t.Fatalf("%q: %#v, %v", value, network, err)
 		}
 	}
-	bad(raw, strings.Repeat("0", 64), checkpoint)
-	bad(raw, digest, strings.Repeat("f", 64))
-	for field, invalid := range map[string]any{"owner_approved": false, "release_eligible": false,
-		"status": "provisional-daemon", "extension_signing_enabled": false, "rpc_genesis_byte_order": "reverse-native"} {
-		formal := entry[field]
-		entry[field] = invalid
-		raw, digest = encodeWalletRegistry(t, registry)
-		bad(raw, digest, checkpoint)
-		entry[field] = formal
+	t.Setenv("LOTUS_CITIZENS_NETWORK", "regtest")
+	if _, err := walletNetworkFromEnvironment(); err == nil {
+		t.Fatal("an unknown network was accepted")
 	}
-	registry["profiles"].(map[string]map[string]any)["other"] = map[string]any{"signing_chain_id_hex": entry["signing_chain_id_hex"]}
-	raw, digest = encodeWalletRegistry(t, registry)
-	bad(raw, digest, checkpoint)
+}
+
+// Block one is the node's answer: it is not compared with anything, it is
+// re-read after the interval, and a reset testnet simply reports another one.
+func TestWalletChainFollowsTheNode(t *testing.T) {
+	first, second := strings.Repeat("1", 64), strings.Repeat("2", 64)
+	answer, failure, reads := "", errors.New("node unreachable"), 0
+	clock := time.Unix(1_800_000_000, 0)
+	chain := newWalletChain(walletNetworks["testnet"], func(context.Context) (string, error) {
+		reads++
+		if answer == "" {
+			return "", failure
+		}
+		return answer, nil
+	})
+	chain.now = func() time.Time { return clock }
+	expect := func(step, want string, wantReads int) {
+		t.Helper()
+		profile, err := chain.profile(t.Context())
+		if (want == "") != (err != nil) || profile.Checkpoint != want || reads != wantReads ||
+			(err == nil && (profile.ID != "lotus-public-testnet-2" || profile.AddressHRP != "txpi" || profile.Network != "test")) {
+			t.Fatalf("%s: %#v, %v after %d reads", step, profile, err, reads)
+		}
+	}
+	expect("node not reachable yet", "", 1)
+	recorder := httptest.NewRecorder()
+	if _, ok := chain.forRequest(recorder, httptest.NewRequest("GET", walletLinkPath, nil)); ok || recorder.Code != http.StatusServiceUnavailable {
+		t.Fatal("a request was served before the chain was known:", recorder.Code)
+	}
+	answer = first
+	expect("first answer", first, 3)
+	expect("answer reused inside the interval", first, 3)
+	clock = clock.Add(walletChainMaxAge)
+	answer = ""
+	expect("last answer kept while the node is unreachable", first, 4)
+	expect("a failed read waits out the interval", first, 4)
+	clock = clock.Add(walletChainMaxAge)
+	answer = "not a block hash"
+	expect("malformed answer ignored", first, 5)
+	clock = clock.Add(walletChainMaxAge)
+	answer = second
+	expect("testnet reset", second, 6)
 }
 
 func TestWalletLinkNativeAddress(t *testing.T) {

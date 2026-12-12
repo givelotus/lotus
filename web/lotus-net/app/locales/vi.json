@@ -498,7 +498,7 @@
     "heading": "Tải xuống",
     "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
-      "tag": "Nút mạng · 0.34.1-testnet.1",
+      "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
       "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",

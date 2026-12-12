@@ -498,7 +498,7 @@
     "heading": "ダウンロード",
     "lead": "検証済みの Lotus テストネットノードバイナリを入手し、コントラクトコンパイラを導入し、ブラウザで Vase を開くか、公開テストベクターで自作クライアントを検証できます。",
     "node": {
-      "tag": "ノード · 0.34.1-testnet.1",
+      "tag": "ノード",
       "titlePrefix": "Lotus ノード（",
       "titleSuffix": "）",
       "body": "組み込み Chronik インデクシングと WebSocket ピアリングを備えたフルテストネットノード。ビルド済み tarball は Linux x86-64 向けです。macOS や ARM64 では下のソースから直接ビルドしてください。",

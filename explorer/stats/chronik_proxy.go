@@ -33,8 +33,11 @@ var (
 	errNativeReadQueueFull   = errors.New("native read queue is full")
 	errUpstreamResponseLimit = errors.New("upstream response limit")
 
-	// Paths under which this server offers the Explorer API to browsers.
-	explorerAPIPrefixes = []string{"/api/v1/explorer"}
+	// Paths under which this server offers the Explorer API. The page and the
+	// documentation use /api/v1/explorer. /v1/explorer is the path this server
+	// offered before and services outside this repository still call it, so
+	// both answer alike.
+	explorerAPIPrefixes = []string{"/api/v1/explorer", "/v1/explorer"}
 	// Where the node's Chronik API may be mounted behind a reverse proxy.
 	chronikMountPrefixes = map[string]bool{"": true, "/chronik": true}
 	branchQueryRoutes    = map[string]bool{
