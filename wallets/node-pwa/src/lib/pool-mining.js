@@ -1,16 +1,18 @@
-// Built-in Lotus V2 pool RPC contract. Uses the existing authenticated node
+// Built-in Lotus pool RPC contract. Uses the existing authenticated node
 // connection; never exposes credentials to a worker or a public pool route.
 import { validateMiningDescriptor } from './chainconfig.js';
 import { compactTarget } from './mining-work.js';
 import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash, meetsTarget } from './mining-hashes.js';
 import { decodeTyped } from './xpiaddr.js';
 
+const POOL_JOB_PROTOCOL = 'v2';
+
 function target(hex, label) {
   if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex) || BigInt(`0x${hex}`) === 0n) throw new Error(`Invalid pool ${label}.`);
   return hexToBytes(hex).reverse();
 }
 export function poolWorkerId(address, label, config) {
-  if (config.network.kind !== 'lotus-v2') throw new Error('Built-in pooled mining requires Lotus V2.');
+  if (!config.features.nativeTransactions) throw new Error('Built-in pooled mining requires a Lotus node.');
   if (!config.address?.nativeHrp || !config.address.acceptedFormats?.includes('xpiaddr')) throw new Error('This node does not advertise a supported native payout address codec.');
   decodeTyped(address, config.address.nativeHrp);
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(label)) throw new Error('Worker name must contain 1–32 letters, numbers, underscores or hyphens.');
@@ -28,7 +30,7 @@ export function assertPoolTerms(raw, terms) {
 }
 export function decodePoolJob(raw, descriptor, workerId, terms) {
   const pow = validateMiningDescriptor(descriptor);
-  if (pow.algorithm !== 'lotus-v2-blockid' || raw?.protocol !== 'v2') throw new Error('Unsupported pool proof-of-work protocol.');
+  if (!pow.chainid || raw?.protocol !== POOL_JOB_PROTOCOL) throw new Error('Unsupported pool proof-of-work protocol.');
   if (raw.worker_id !== workerId || typeof raw.job_id !== 'string' || !/^[1-9][0-9]*$/.test(raw.job_id) || BigInt(raw.job_id) >= 1n << 64n) throw new Error('Invalid pool worker or job identifier.');
   if (typeof raw.header_hex !== 'string' || !/^[0-9a-f]{268}$/i.test(raw.header_hex) || raw.chain_id?.toLowerCase() !== pow.chainid) throw new Error('Invalid pool header or chain identifier.');
   if (!Number.isInteger(raw.nonce_prefix) || raw.nonce_prefix <= 0 || raw.nonce_prefix > 0xffffff) throw new Error('Invalid pool nonce prefix.');

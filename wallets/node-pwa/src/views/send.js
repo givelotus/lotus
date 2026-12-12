@@ -111,7 +111,7 @@ export function SendView({ app, state }) {
     const { errors: errs, outputs } = checkRecipients(recipients, reviewed, p.decimals);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    const native = p.network.kind === 'lotus-v2';
+    const native = p.features.nativeTransactions;
     if (native && !p.wallet.nativeSending) throw new Error('This node does not advertise native wallet sending. Upgrade Lotusd before sending native funds.');
     // The native path reviews a funded PSBT and signs that exact document.
     // Legacy fee preview is best-effort and keeps the existing sendmany path.

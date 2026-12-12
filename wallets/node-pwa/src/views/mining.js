@@ -76,7 +76,7 @@ export function MiningView({ app, state }) {
     finally { setBusy(false); }
   };
   const stop = () => { ++uiEpoch.current; miner.current.stop(); poolMiner.current.stop(); };
-  const poolSupported = config.network.kind === 'lotus-v2' && Boolean(config.address.nativeHrp);
+  const poolSupported = config.features.nativeTransactions && Boolean(config.address.nativeHrp);
   const newAddress = async () => {
     setBusy(true); setError(null);
     try { setAddress(await app.walletCall('getnewaddress', receivingAddressParams(config, 'Mining'))); }

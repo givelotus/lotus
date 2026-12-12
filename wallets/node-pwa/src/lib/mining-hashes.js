@@ -91,14 +91,16 @@ export function taggedBlake3(tag, payload) {
   const prefix = new TextEncoder().encode(tag), input = new Uint8Array(prefix.length+1+payload.length);
   input.set(prefix); input.set(payload,prefix.length+1); return blake3SingleChunk(input);
 }
+const HEADER_DOMAIN_PREFIX = 'Lotus/v2/';
+
 export function v2HeaderHashes(header, chainId) {
   bytes(header,134); bytes(chainId,32);
   const body = new Uint8Array(116); body.set(chainId); body.set(header.subarray(50),32);
-  const bodyHash = taggedBlake3('Lotus/v2/header/body',body);
+  const bodyHash = taggedBlake3(`${HEADER_DOMAIN_PREFIX}header/body`,body);
   const work = new Uint8Array(50); work.set(header.subarray(32,50)); work.set(bodyHash,18);
-  const workHash = taggedBlake3('Lotus/v2/header/work',work);
+  const workHash = taggedBlake3(`${HEADER_DOMAIN_PREFIX}header/work`,work);
   const id = new Uint8Array(64); id.set(header.subarray(0,32)); id.set(workHash,32);
-  return { bodyHash, workHash, blockHash: taggedBlake3('Lotus/v2/blockid',id) };
+  return { bodyHash, workHash, blockHash: taggedBlake3(`${HEADER_DOMAIN_PREFIX}blockid`,id) };
 }
 export function v2BlockHash(header,chainId) { return v2HeaderHashes(header,chainId).blockHash; }
 export function setHeaderNonce(header, nonce) {

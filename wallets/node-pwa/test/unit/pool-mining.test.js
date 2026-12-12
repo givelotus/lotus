@@ -25,10 +25,10 @@ function solve(work) {
   throw new Error('No test nonce found');
 }
 test('native worker destination validates network and excludes symbolic fallback', () => {
-  assert.equal(poolWorkerId(address, 'browser', { network: { kind: 'lotus-v2', chain: 'regtest' }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), workerId);
-  assert.throws(() => poolWorkerId(address, 'browser', { network: { kind: 'lotus-v2', chain: 'main' }, address: { nativeHrp: 'xpi', acceptedFormats: ['xpiaddr'] } }), /wrong network/);
-  assert.throws(() => poolWorkerId(address, 'sub:operator', { network: { kind: 'lotus-v2', chain: 'regtest' }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), /Worker name/);
-  assert.throws(() => poolWorkerId('alice', 'browser', { network: { kind: 'lotus-v2', chain: 'regtest' }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }));
+  assert.equal(poolWorkerId(address, 'browser', { features: { nativeTransactions: true }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), workerId);
+  assert.throws(() => poolWorkerId(address, 'browser', { features: { nativeTransactions: true }, address: { nativeHrp: 'xpi', acceptedFormats: ['xpiaddr'] } }), /wrong network/);
+  assert.throws(() => poolWorkerId(address, 'sub:operator', { features: { nativeTransactions: true }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), /Worker name/);
+  assert.throws(() => poolWorkerId('alice', 'browser', { features: { nativeTransactions: true }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }));
 });
 test('native jobs validate layout, chain, terms, target, identity and unsigned nonce bounds', () => {
   const raw = fixture(); const work = decodePoolJob(raw, descriptor, workerId, terms);
@@ -98,5 +98,5 @@ test('explicit restart does not replay a completed nonce batch for the same work
 
 test('pool payout accepts genuine type1 backend keyhash addresses without treating payload as a branch root', () => {
   const native = 'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u';
-  assert.equal(poolWorkerId(native, 'wallet', { network: { kind: 'lotus-v2' }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), `${native}.wallet`);
+  assert.equal(poolWorkerId(native, 'wallet', { features: { nativeTransactions: true }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), `${native}.wallet`);
 });

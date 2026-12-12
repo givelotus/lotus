@@ -5,7 +5,7 @@ const ALGOS = Object.freeze({
   'lotus-v2-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
 });
 
-/** @typedef {'sha256d'|'lotus-v2-blockid'} MiningAlgorithm */
+/** @typedef {keyof typeof ALGOS} MiningAlgorithm */
 /** @typedef {{algorithm: MiningAlgorithm, headerbytes: number, nonceoffset: number, noncebytes: number, chainid?: string}} MiningDescriptor */
 export function validateMiningDescriptor(value) {
   if (!value || value.version !== 1) throw new Error('This node does not advertise a supported mining descriptor.');
@@ -16,10 +16,11 @@ export function validateMiningDescriptor(value) {
   }
   if (value.noncebyteorder !== 'little' || value.hashbyteorder !== 'little' || value.targetbyteorder !== 'big') throw new Error('Unsupported mining byte order.');
   if (value.template_rpc !== 'getrawunsolvedblock' || value.submit_rpc !== 'submitblock') throw new Error('Unsupported mining RPC contract.');
-  if (value.algorithm === 'lotus-v2-blockid' && !/^[0-9a-f]{64}$/i.test(value.chainid ?? '')) throw new Error('Missing or invalid mining chain identifier.');
+  const native = value.algorithm !== 'sha256d';
+  if (native && !/^[0-9a-f]{64}$/i.test(value.chainid ?? '')) throw new Error('Missing or invalid mining chain identifier.');
   return Object.freeze({ version: 1, algorithm: value.algorithm, ...expected,
     noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big',
-    ...(value.algorithm === 'lotus-v2-blockid' ? { chainid: value.chainid.toLowerCase() } : {}),
+    ...(native ? { chainid: value.chainid.toLowerCase() } : {}),
     template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' });
 }
 
@@ -56,11 +57,11 @@ export class ChainConfig {
     object(raw, 'chain discovery');
     if (raw.version !== 1) throw new Error('Unsupported getchainconfig schema version.');
     const chain = object(raw.chain, 'chain identity');
-    if (chain.family !== 'bitcoin' || !['ecash', 'lotus-v2'].includes(chain.kind) || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const genesis = text(chain.genesis, 'genesis hash', /^[0-9a-f]{64}$/);
     const identifier = text(chain.identifier, 'chain identifier');
     if (identifier !== `${chain.kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
     const native = chain.kind === 'lotus-v2';
+    if (chain.family !== 'bitcoin' || (!native && chain.kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const chainid = native ? text(chain.chainid, 'native chain identifier', /^[0-9a-f]{64}$/) : null;
     const money = object(raw.currency, 'currency');
     const rpcDecimals = integer(money.rpcdecimals, 'RPC precision', 18);
@@ -81,7 +82,7 @@ export class ChainConfig {
     const scripthash = text(prefixes.scripthash, 'Base58 script prefix', /^(?:[0-9a-f]{2})+$/);
     const mining = object(raw.mining, 'mining capabilities');
     const pow = validateMiningDescriptor(mining.pow);
-    if (pow.algorithm !== (native ? 'lotus-v2-blockid' : 'sha256d') || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
+    if (native !== (pow.chainid !== undefined) || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
     const testGeneration = bool(mining.testgeneration, 'test block generation');
     if (testGeneration && chain.network !== 'regtest') throw new Error('Test block generation advertised outside regtest.');
     const features = object(raw.features, 'protocol features');
@@ -128,6 +129,6 @@ export class ChainConfig {
  * Never silently produce an unusable legacy payout on a native-only wallet. */
 export function receivingAddressParams(config, label) {
   if (config.wallet?.nativeReceiving) return [label, 'native'];
-  if (config.network?.kind === 'lotus-v2') throw new Error('This node does not advertise native wallet receiving.');
+  if (config.features?.nativeTransactions) throw new Error('This node does not advertise native wallet receiving.');
   return [label];
 }

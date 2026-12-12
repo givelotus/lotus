@@ -48,8 +48,7 @@ self.onmessage = async ({ data }) => {
     const descriptor = validateMiningDescriptor(data.work.descriptor);
     if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !(target instanceof Uint8Array) || target.length !== 32 || (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) throw new Error('Invalid mining work buffers.');
     const file = descriptor.algorithm === 'sha256d' ? new URL('./sha256d.wgsl', import.meta.url)
-      : descriptor.algorithm === 'lotus-v2-blockid' ? new URL('./blake3.wgsl', import.meta.url) : null;
-    if (!file) throw new Error('Unsupported mining algorithm.');
+      : new URL('./blake3.wgsl', import.meta.url);
     const response = await fetch(file);
     if (!response.ok) throw new Error('Could not load the local mining shader.');
     const module = device.createShaderModule({ code: await response.text() });

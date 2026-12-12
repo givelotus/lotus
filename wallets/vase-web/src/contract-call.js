@@ -1,4 +1,5 @@
 import { blake3 } from '@noble/hashes/blake3';
+import { LOTUS_REGTEST, lotusTaggedHash } from '@givelotus/nakamoto/lotus';
 import { sha256 } from '@noble/hashes/sha256';
 import {
   assertContractArtifact,
@@ -67,10 +68,6 @@ function encodeCompactSize(n) {
   if (n < 253) return Uint8Array.of(n);
   if (n <= 0xffff) return Uint8Array.of(253, n & 0xff, (n >> 8) & 0xff);
   return Uint8Array.of(254, n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff);
-}
-
-function taggedHash(name, payload) {
-  return blake3(concatBytes(new TextEncoder().encode(`Lotus/v2/${name}\0`), payload));
 }
 
 function encodeInt128(n) {
@@ -506,7 +503,7 @@ export function evaluateP03WalletCheck(scriptHex, initialStack, txContext) {
         case 0xba: push(blake3(pop())); break; // BLAKE3
         case 0xbe: { // LEAFHASH
           const payload = pop();
-          push(taggedHash('branch', concatBytes(Uint8Array.of(0), encodeCompactSize(payload.length), payload)));
+          push(lotusTaggedHash(LOTUS_REGTEST, 'branch', concatBytes(Uint8Array.of(0), encodeCompactSize(payload.length), payload)));
           break;
         }
         case 0xbf: { // NODEHASH
@@ -515,7 +512,7 @@ export function evaluateP03WalletCheck(scriptHex, initialStack, txContext) {
           for (let i = 31; i >= 0; i--) {
             if (a[i] !== b[i]) { cmp = a[i] - b[i]; break; }
           }
-          push(taggedHash('branch', concatBytes(Uint8Array.of(1), ...(cmp <= 0 ? [a, b] : [b, a]))));
+          push(lotusTaggedHash(LOTUS_REGTEST, 'branch', concatBytes(Uint8Array.of(1), ...(cmp <= 0 ? [a, b] : [b, a]))));
           break;
         }
         // Transaction introspection
