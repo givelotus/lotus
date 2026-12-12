@@ -397,8 +397,15 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
   await withViteModules(async ({ chronikMod }) => {
     const pb = (bytes, status = 200) =>
       new Response(Uint8Array.from(bytes), { status, headers: { 'content-type': 'application/x-protobuf' } });
-    const status = { ready: true, reason: 'ready', serviceEpoch: new Uint8Array(16), generation: 1n };
-    let statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 321n }, dustLimitAtoms: 546n }).finish();
+    const status = {
+      ready: true,
+      reason: 'ready',
+      serviceEpoch: new Uint8Array(16),
+      generation: 1n,
+      authoritativeAnchor: { blockId: bytes(4), height: 321n },
+    };
+    const pricedStatus = { ...status, feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 321n }, dustLimitAtoms: 546n };
+    let statusBody = LotusProto.LotusStatusResponse.encode(pricedStatus).finish();
     let refusal = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
     const requests = [];
     const indexer = chronikMod.chronikLotusIndexer({
@@ -414,6 +421,12 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
 
     assert.deepEqual(await indexer.feeRate(), { ...RATE, height: 321 });
     assert.equal(requests[0], 'GET https://node.example/status');
+
+    statusBody = LotusProto.LotusStatusResponse.encode({
+      ...pricedStatus,
+      authoritativeAnchor: { ...status.authoritativeAnchor, height: 322n },
+    }).finish();
+    assert.equal(await indexer.feeRate(), undefined);
 
     // A node that cannot price, or predates the field, publishes nothing.
     statusBody = LotusProto.LotusStatusResponse.encode(status).finish();

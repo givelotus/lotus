@@ -51,8 +51,9 @@ impl LotusStatusResponse {
     pub fn fee_quote(&self) -> Option<FeeQuote> {
         let rate = self.fee_rate.as_ref()?;
         let dust_limit_atoms = self.dust_limit_atoms?;
-        let tip_height = self.authoritative_anchor.as_ref()?.height;
-        if rate.height != tip_height
+        let tip = self.authoritative_anchor.as_ref()?;
+        if tip.block_id.len() != 32
+            || rate.height != tip.height
             || rate.floor_atoms_per_kcu == 0
             || rate.floor_atoms_per_kcu > rate.atoms_per_kcu
             || dust_limit_atoms == 0
@@ -60,7 +61,7 @@ impl LotusStatusResponse {
             return None;
         }
         Some(FeeQuote {
-            tip_height,
+            tip_height: tip.height,
             rates: FeeRates {
                 relay_atoms_per_kcu: rate.atoms_per_kcu,
                 floor_atoms_per_kcu: rate.floor_atoms_per_kcu,
@@ -622,6 +623,9 @@ mod tests {
             u128::from(decimal("fee_atoms")),
         );
 
+        decoded.authoritative_anchor.as_mut().unwrap().block_id.truncate(31);
+        assert!(decoded.fee_quote().is_none());
+        decoded.authoritative_anchor = status.authoritative_anchor.clone();
         decoded.authoritative_anchor.as_mut().unwrap().height += 1;
         assert!(decoded.fee_quote().is_none());
         decoded.authoritative_anchor = status.authoritative_anchor;

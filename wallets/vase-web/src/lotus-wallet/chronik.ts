@@ -119,11 +119,8 @@ export function chronikLotusIndexer(params: {
     return anchor;
   };
 
-  const quotedRate = (status: LotusStatusResponse) => {
-    const rates = feeRateFromStatus(status);
-    if (!rates || !profile) return rates;
-    return readyTip(status)?.height === BigInt(rates.height) ? rates : undefined;
-  };
+  const quotedRate = (status: LotusStatusResponse) =>
+    !profile || readyTip(status) ? feeRateFromStatus(status) : undefined;
 
   const validateObservation = (
     view?: LotusSnapshot,

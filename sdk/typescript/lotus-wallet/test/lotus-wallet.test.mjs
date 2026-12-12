@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   assertValidWalletAdapter,
   isLotusWalletAdapter,
@@ -447,18 +448,46 @@ test('a fee-too-low refusal releases the payment and re-quotes it at the refusin
   wallet.dispose();
 });
 
-test('fromOptionBChronikClient exposes the status fee rate', async () => {
+test('fromOptionBChronikClient uses fee and rent only at a complete authoritative tip', async () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  const row = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
+  const feeRate = {
+    atomsPerKcu: BigInt(row.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+    height: 101n,
+  };
+  const status = {
+    feeRate,
+    dustLimitAtoms: BigInt(row.dust_limit_atoms),
+    authoritativeAnchor: { blockId: 'ab'.repeat(32), height: 101n },
+    coinLifespan: { height: 101n, targetBlockIntervalSeconds: 120, minBlocks: 10n, maxBlocks: 1000n },
+    rentAtomsPerBlockQ32: row.rent_per_block_q32,
+  };
   const base = {
     broadcastTx: async () => undefined,
     tx: async () => ({}),
     block: async () => ({ blockInfo: { hash: '00'.repeat(32) } }),
     blockchainInfo: async () => ({ tipHeight: 1, tipHash: '00'.repeat(32) }),
   };
-  const priced = fromOptionBChronikClient({
-    ...base,
-    status: async () => ({ feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 7n }, dustLimitAtoms: 546n }),
+  const withStatus = (reply) => fromOptionBChronikClient({ ...base, status: async () => reply });
+  assert.deepEqual(await withStatus(status).feeRate(), {
+    relayAtomsPerKcu: feeRate.atomsPerKcu,
+    floorAtomsPerKcu: feeRate.floorAtomsPerKcu,
+    dustLimitAtoms: status.dustLimitAtoms,
+    height: 101,
   });
-  assert.deepEqual(await priced.feeRate(), { ...rates(8_000n), height: 7 });
-  assert.equal(await fromOptionBChronikClient({ ...base, status: async () => ({}) }).feeRate(), undefined);
+  assert.equal((await withStatus(status).coinLifespan()).rentAtomsPerBlockQ32, BigInt(row.rent_per_block_q32));
+  for (const reply of [
+    { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, height: 102n } },
+    { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, blockId: 'ab'.repeat(31) } },
+    { ...status, authoritativeAnchor: undefined },
+    { ...status, feeRate: { ...feeRate, floorAtomsPerKcu: feeRate.atomsPerKcu + 1n } },
+  ]) {
+    assert.equal(await withStatus(reply).feeRate(), undefined);
+    assert.equal(await withStatus(reply).coinLifespan(), undefined);
+  }
+  assert.equal(await withStatus({ ...status, coinLifespan: { ...status.coinLifespan, height: 102n } }).coinLifespan(), undefined);
+  assert.equal(await withStatus({}).feeRate(), undefined);
   assert.equal(await fromOptionBChronikClient(base).feeRate(), undefined);
 });

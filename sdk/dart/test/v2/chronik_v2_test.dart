@@ -134,56 +134,70 @@ void main() {
     },
   );
 
-  test('private fee quotes use the pinned genesis and matching tip', () async {
-    final vectors =
-        jsonDecode(
-              File(
-                '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
-              ).readAsStringSync(),
-            )
-            as Map<String, dynamic>;
-    expect(vectors['schema'], 'lotus/fee-vectors/9');
-    final row = (vectors['rate_vectors'] as List)
-        .cast<Map<String, dynamic>>()
-        .singleWhere((row) => row['name'] == 'regtest-launch-h=101');
-    Int64 fee(String key) => Int64.parseInt(row[key] as String);
-    final reply = LotusStatusResponse(
-      ready: true,
-      binding: LotusBinding(
-        chainId: HEX.decode(regtestSigningDomain),
-        genesis: HEX.decode(regtestGenesisChronik),
-        profileId: HEX.decode(regtestChronikIndexProfile),
-      ),
-      authoritativeAnchor: LotusAnchor(height: Int64(101)),
-      feeRate: LotusFeeRate(
-        atomsPerKcu: fee('rate_per_kcu'),
-        floorAtomsPerKcu: fee('floor_rate_per_kcu'),
-        height: Int64(101),
-      ),
-      dustLimitAtoms: fee('dust_limit_atoms'),
-    );
-    final client = ChronikV2Client(
-      'http://localhost',
-      regtestCheckpointRpc: 'bb' * 32,
-      client: MockClient((request) async {
+  test(
+    'fee quotes use a complete tip and, when pinned, the matching genesis',
+    () async {
+      final vectors =
+          jsonDecode(
+                File(
+                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(vectors['schema'], 'lotus/fee-vectors/9');
+      final row = (vectors['rate_vectors'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((row) => row['name'] == 'regtest-launch-h=101');
+      Int64 fee(String key) => Int64.parseInt(row[key] as String);
+      final reply = LotusStatusResponse(
+        ready: true,
+        binding: LotusBinding(
+          chainId: HEX.decode(regtestSigningDomain),
+          genesis: HEX.decode(regtestGenesisChronik),
+          profileId: HEX.decode(regtestChronikIndexProfile),
+        ),
+        authoritativeAnchor: LotusAnchor(
+          blockId: HEX.decode('dd' * 32),
+          height: Int64(101),
+        ),
+        feeRate: LotusFeeRate(
+          atomsPerKcu: fee('rate_per_kcu'),
+          floorAtomsPerKcu: fee('floor_rate_per_kcu'),
+          height: Int64(101),
+        ),
+        dustLimitAtoms: fee('dust_limit_atoms'),
+      );
+      final transport = MockClient((request) async {
         expect(request.url.path, '/status');
         return http.Response.bytes(reply.writeToBuffer(), 200);
-      }),
-    );
-    final quote = await client.feeParameters();
-    expect(quote.relayAtomsPerKcu.toString(), row['rate_per_kcu']);
-    expect(quote.floorAtomsPerKcu.toString(), row['floor_rate_per_kcu']);
-    expect(quote.dustLimitAtoms.toString(), row['dust_limit_atoms']);
+      });
+      final unpinned = ChronikV2Client('http://localhost', client: transport);
+      final pinned = ChronikV2Client(
+        'http://localhost',
+        regtestCheckpointRpc: 'bb' * 32,
+        client: transport,
+      );
+      for (final client in [unpinned, pinned]) {
+        final quote = await client.feeParameters();
+        expect(quote.relayAtomsPerKcu.toString(), row['rate_per_kcu']);
+        expect(quote.floorAtomsPerKcu.toString(), row['floor_rate_per_kcu']);
+        expect(quote.dustLimitAtoms.toString(), row['dust_limit_atoms']);
+      }
 
-    reply.binding.genesis = HEX.decode('aa' * 32);
-    await expectLater(client.feeParameters(), throwsStateError);
-    reply.binding.genesis = HEX.decode(regtestGenesisChronik);
-    reply.authoritativeAnchor.height = Int64(102);
-    await expectLater(client.feeParameters(), throwsStateError);
-    reply.authoritativeAnchor.height = Int64(101);
-    reply.clearDustLimitAtoms();
-    await expectLater(client.feeParameters(), throwsFormatException);
-  });
+      reply.binding.genesis = HEX.decode('aa' * 32);
+      await expectLater(pinned.feeParameters(), throwsStateError);
+      reply.binding.genesis = HEX.decode(regtestGenesisChronik);
+      reply.authoritativeAnchor.height = Int64(102);
+      await expectLater(unpinned.feeParameters(), throwsStateError);
+      await expectLater(pinned.feeParameters(), throwsStateError);
+      reply.authoritativeAnchor.height = Int64(101);
+      reply.authoritativeAnchor.blockId = HEX.decode('dd' * 31);
+      await expectLater(unpinned.feeParameters(), throwsStateError);
+      reply.authoritativeAnchor.blockId = HEX.decode('dd' * 32);
+      reply.clearDustLimitAtoms();
+      await expectLater(pinned.feeParameters(), throwsFormatException);
+    },
+  );
 
   test('private wallet inventory rejects a different genesis', () async {
     final snapshot = LotusSnapshot(

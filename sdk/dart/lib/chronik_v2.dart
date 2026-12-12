@@ -346,7 +346,8 @@ class ChronikV2Client {
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
   /// Read the relay rate, floor and dust limit from one status response.
-  /// Pinned connections also check the response's chain binding and quote tip.
+  /// The quote must match the authoritative tip.
+  /// Pinned connections also check the chain binding.
   Future<FeeParameters> feeParameters() async {
     final reply = await status();
     final rate = reply.feeRate;
@@ -363,13 +364,16 @@ class ChronikV2Client {
         'The payment fee is unavailable. Try again in a moment.',
       );
     }
+    if (!reply.hasAuthoritativeAnchor() ||
+        reply.authoritativeAnchor.blockId.length != 32 ||
+        reply.authoritativeAnchor.height != rate.height) {
+      throw StateError('The payment fee does not match the connected network');
+    }
     if (isPublicTestnet || regtestCheckpointRpc != null) {
       final matchesBinding = isPublicTestnet
           ? _matchesPublicBinding(reply.binding)
           : _matchesRegtestBinding(reply.binding);
-      if (!matchesBinding ||
-          !reply.hasAuthoritativeAnchor() ||
-          reply.authoritativeAnchor.height != rate.height) {
+      if (!matchesBinding) {
         throw StateError(
           'The payment fee does not match the connected network',
         );

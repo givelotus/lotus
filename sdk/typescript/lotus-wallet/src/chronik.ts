@@ -38,19 +38,25 @@ export interface LotusFeeRate extends FeeParameters {
   readonly height: number;
 }
 
-export function feeRateFromStatus(status: {
+interface FeeStatus {
   readonly feeRate?: {
     readonly atomsPerKcu: bigint;
     readonly floorAtomsPerKcu: bigint;
     readonly height: bigint | number;
   };
+  readonly authoritativeAnchor?: { readonly blockId: string; readonly height: bigint | number };
   readonly dustLimitAtoms?: bigint;
-}): LotusFeeRate | undefined {
-  const { feeRate: rate, dustLimitAtoms } = status;
-  if (!rate || !dustLimitAtoms || dustLimitAtoms <= 0n ||
-      rate.atomsPerKcu <= 0n || !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu <= 0n) return undefined;
+}
+
+/** Read a fee quote only when it belongs to the authoritative tip in the same reply. */
+export function feeRateFromStatus(status: FeeStatus): LotusFeeRate | undefined {
+  const { feeRate: rate, authoritativeAnchor: tip, dustLimitAtoms } = status;
+  if (!rate || !tip || typeof tip.blockId !== 'string' || !/^[a-f0-9]{64}$/i.test(tip.blockId)) return undefined;
+  if (!dustLimitAtoms || dustLimitAtoms <= 0n ||
+      !rate.atomsPerKcu || !rate.floorAtomsPerKcu ||
+      rate.floorAtomsPerKcu <= 0n || rate.floorAtomsPerKcu > rate.atomsPerKcu) return undefined;
   const height = Number(rate.height);
-  if (!Number.isSafeInteger(height) || height < 0) return undefined;
+  if (!Number.isSafeInteger(height) || height < 0 || (tip.height !== height && tip.height !== BigInt(height))) return undefined;
   return { relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu, dustLimitAtoms, height };
 }
 
@@ -209,10 +215,8 @@ export interface OptionBChronikClientLike {
   blockchainInfo(): Promise<{ readonly tipHeight: number; readonly tipHash: string }>;
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
-  status?(): Promise<{
-    readonly feeRate?: { readonly atomsPerKcu: bigint; readonly floorAtomsPerKcu: bigint; readonly height: bigint | number };
+  status?(): Promise<FeeStatus & {
     readonly coinLifespan?: StatusCoinLifespan;
-    readonly dustLimitAtoms?: bigint;
     readonly rentAtomsPerBlockQ32?: string;
   }>;
 }
@@ -315,7 +319,10 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       if (!client.status) return undefined;
       try {
         const status = await client.status();
-        return coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
+        const quote = feeRateFromStatus(status);
+        if (!quote) return undefined;
+        const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
+        return lifespan?.height === quote.height ? lifespan : undefined;
       } catch (err) {
         return rethrowMapped(err);
       }

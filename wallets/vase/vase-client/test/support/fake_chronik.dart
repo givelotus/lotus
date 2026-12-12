@@ -71,6 +71,10 @@ class FakeChronik {
           profileId: HEX.decode(_regtestProfileId),
         ),
         capabilities: LotusCapabilities(branches: true, outputs: true),
+        authoritativeAnchor: LotusAnchor(
+          blockId: HEX.decode('dd' * 32),
+          height: Int64(tipHeight),
+        ),
         feeRate: omitFeeQuote
             ? null
             : LotusFeeRate(
