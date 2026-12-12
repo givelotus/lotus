@@ -40,6 +40,7 @@ import {
   convertNodeHash,
   inspectBlockHeader,
   inspectBlockTotals,
+  inspectNativeBlockTotals,
   inspectNativeOutput,
   inspectNativeTransaction,
   transactionOutputAtoms,
@@ -694,7 +695,11 @@ async function handleBlockDetail(idOrHeight) {
     };
   });
 
-  const totals = inspectBlockTotals(chronikBlk, { blockId: convertNodeHash(bhash), height: block.height });
+  const blockIdentity = { blockId: convertNodeHash(bhash), height: block.height };
+  const nativeTotals = block.hash === bhash.toLowerCase() && block.nTx === decodedTxs.length
+    ? inspectNativeBlockTotals(chronikTxs, { ...blockIdentity, transactions: decodedTxs })
+    : null;
+  const totals = nativeTotals ?? inspectBlockTotals(chronikBlk, blockIdentity);
   const cbTx = block.tx?.[0];
   const cbAmounts = cbTx && transactionOutputAtoms(cbTx.hex, decodedTxs[0]?.v7Details);
   const coinbaseAtoms = cbAmounts?.reduce((sum, value) => sum + value, 0n);
@@ -731,10 +736,8 @@ async function handleBlockDetail(idOrHeight) {
       chainwork: block.chainwork,
       nTx: block.nTx,
       tx: decodedTxs,
-      ...(totals && {
-        totals,
-        totals_note: 'Index totals can include both XPI atoms and token units.',
-      }),
+      ...(totals && { totals }),
+      ...(totals && !nativeTotals && { totals_note: 'Index totals can include both XPI atoms and token units.' }),
       previousblockhash: block.previousblockhash || null,
       nextblockhash: block.nextblockhash || null,
     },

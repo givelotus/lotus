@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Block, BlockInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BlockMetadata, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import {
   encodeLotusOutput,
   encodeLotusTransaction,
@@ -14,6 +14,7 @@ import {
   convertNodeHash,
   inspectBlockHeader,
   inspectBlockTotals,
+  inspectNativeBlockTotals,
   inspectNativeOutput,
   inspectNativeTransaction,
 } from './workbench-wire.mjs';
@@ -27,6 +28,55 @@ test('converts asymmetric hashes at the node boundary in both modes', () => {
   assert.equal(convertNodeHash(bytes, true), digest);
   assert.equal(convertNodeHash(digest, true), digest);
   assert.equal(bytes.toString('hex'), digest);
+});
+
+test('native totals exclude token amounts and retain explicit native burns', () => {
+  const { vectors } = JSON.parse(readFileSync(
+    new URL('../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8',
+  ));
+  const transfer = vectors.find(vector => vector.name === 'token-transfer');
+  const blockId = 'ab'.repeat(32);
+  const height = 117;
+  const block = { ...BlockMetadata.decode(new Uint8Array()), hash: Buffer.from(blockId, 'hex'), height };
+  const emptyTx = Tx.decode(new Uint8Array());
+  const emptyInput = TxInput.decode(new Uint8Array());
+  const coinbaseId = '01'.repeat(32);
+  const coinbase = encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK,
+    inputs: [{ kind: 'coinbase', prevTxid: new Uint8Array(32), prevIndex: height, sequence: LOTUS_SEQUENCE_FINAL }],
+    outputs: [{ value: 123n, burn: true, branches: [new Uint8Array(32).fill(1)], paths: [] }],
+  });
+  const transactions = [
+    { txid: coinbaseId, isCoinbase: true, v7Details: inspectNativeTransaction(Buffer.from(coinbase).toString('hex')) },
+    { txid: convertNodeHash(transfer.txid), isCoinbase: false, v7Details: inspectNativeTransaction(transfer.transaction_hex) },
+  ];
+  const [token, native] = transfer.spent_coins;
+  assert.equal(token.is_token, true);
+  assert.equal(native.is_token, false);
+  const resolved = [native, token].map(coin => ({
+    ...emptyInput,
+    prevOut: { txid: Buffer.from(coin.outpoint_txid, 'hex'), outIdx: coin.outpoint_index },
+    outputScript: Buffer.from(coin.coin_output_hex, 'hex'),
+    sats: BigInt(coin.value),
+  }));
+  const page = {
+    numPages: 1, numTxs: 2,
+    txs: [
+      { ...emptyTx, txid: Buffer.from(coinbaseId, 'hex'), block },
+      { ...emptyTx, txid: Buffer.from(transfer.txid, 'hex'), block, inputs: resolved },
+    ],
+  };
+  const inspect = () => inspectNativeBlockTotals({
+    status: 200, buffer: TxHistoryPage.encode(page).finish(),
+  }, { blockId, height, transactions });
+  assert.deepEqual(inspect(), {
+    spent_atoms: native.value,
+    reward_atoms: '123',
+    sent_atoms: (BigInt(native.value) - BigInt(transfer.fee_paid_atoms)).toString(),
+    burned_atoms: '123',
+  });
+  resolved[0] = resolved[1];
+  assert.equal(inspect(), null);
 });
 
 test('renders the shared payment and mint vectors with exact witness slices', () => {

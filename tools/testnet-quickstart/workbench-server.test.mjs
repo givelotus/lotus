@@ -9,9 +9,9 @@ import test from 'node:test';
 import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
-import { Block, BlockInfo, BroadcastTxRequest, BroadcastTxResponse } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
-import { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, lotusTransactionIdentities } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { LOTUS_NO_LOCK, LOTUS_REGTEST, LOTUS_SEQUENCE_FINAL, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, encodeLotusTransaction, lotusTransactionIdentities } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
@@ -191,8 +191,14 @@ test('workbench can read confirmed token transactions when the verbose block fee
   const txid = convertNodeHash(mint.txid);
   const blockHash = '12' + 'ab'.repeat(30) + '34';
   const coinbaseId = 'ef'.repeat(32);
+  const coinbaseValue = (1n << 53n) + 1n;
+  const coinbaseWire = encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK,
+    inputs: [{ kind: 'coinbase', prevTxid: new Uint8Array(32).fill(1), prevIndex: 117, sequence: LOTUS_SEQUENCE_FINAL }],
+    outputs: [{ value: coinbaseValue, branches: [new Uint8Array(32).fill(2)], paths: [[0]] }],
+  });
   const block = { hash: blockHash, height: 117, nTx: 2, confirmations: 1 };
-  const coinbase = { txid: coinbaseId, blockhash: blockHash, version: 7 };
+  const coinbase = { txid: coinbaseId, blockhash: blockHash, version: 7, hex: Buffer.from(coinbaseWire).toString('hex') };
   const token = { txid, blockhash: blockHash, version: 7, hex: mint.transaction_hex, vout: [{ n: 0 }] };
   let verboseError = { code: -1, message: 'Internal bug detected: "MoneyRange(fee)"\nsrc/core_write.cpp:320 (TxToUniv)' };
   let indexedToken = token;
@@ -224,7 +230,12 @@ test('workbench can read confirmed token transactions when the verbose block fee
     sumBurnedSats: totals.burned_atoms,
   };
   let indexedBlock = blockInfo;
+  let transactionPage;
   const chronikPort = await listen(t, (req, res) => {
+    if (req.url === '/block-txs/' + blockHash && transactionPage) {
+      res.setHeader('Content-Type', 'application/x-protobuf');
+      return res.end(TxHistoryPage.encode(transactionPage).finish());
+    }
     if (req.url !== '/block/' + blockHash) return res.writeHead(404).end();
     res.setHeader('Content-Type', 'application/x-protobuf');
     res.end(Block.encode({ blockInfo: indexedBlock }).finish());
@@ -273,6 +284,45 @@ test('workbench can read confirmed token transactions when the verbose block fee
   }
   assert.deepEqual(details.block.totals, totals);
   assert.match(details.block.totals_note, /XPI atoms and token units/);
+
+  indexedBlock = blockInfo;
+  const [spent] = mint.spent_coins;
+  const metadata = { ...BlockMetadata.decode(new Uint8Array()), hash: blockInfo.hash, height: block.height };
+  const emptyTx = Tx.decode(new Uint8Array());
+  const emptyInput = TxInput.decode(new Uint8Array());
+  const inputs = [
+    {
+      ...emptyInput,
+      prevOut: { txid: Buffer.from(spent.outpoint_txid, 'hex'), outIdx: spent.outpoint_index },
+      outputScript: Buffer.from(spent.coin_output_hex, 'hex'),
+      sats: BigInt(spent.value),
+    },
+  ];
+  const indexedMint = { ...emptyTx, txid: Buffer.from(mint.txid, 'hex'), block: metadata, inputs };
+  transactionPage = {
+    numTxs: 2, numPages: 1,
+    txs: [indexedMint, { ...emptyTx, txid: Buffer.from(coinbaseId, 'hex'), block: metadata }],
+  };
+  let qualified = (await (await read()).json()).block;
+  const amountOut = BigInt(spent.value) - BigInt(mint.fee_paid_atoms);
+  assert.deepEqual(qualified.totals, {
+    spent_atoms: spent.value,
+    reward_atoms: coinbaseValue.toString(),
+    sent_atoms: amountOut.toString(),
+    burned_atoms: '0',
+  });
+  assert.equal(qualified.totals_note, undefined);
+  for (const replacement of [
+    { ...transactionPage, numPages: 2 },
+    { ...transactionPage, txs: [{ ...indexedMint, block: { ...metadata, height: 118 } }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], outputScript: new Uint8Array() }] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], prevOut: { ...inputs[0].prevOut, outIdx: 1 } }] }, transactionPage.txs[1]] },
+  ]) {
+    transactionPage = replacement;
+    qualified = (await (await read()).json()).block;
+    assert.deepEqual(qualified.totals, totals);
+    assert.match(qualified.totals_note, /XPI atoms and token units/);
+  }
 });
 
 test('contract demo checks the regtest identity, quote and commitment rules before wallet calls', { timeout: 10_000 }, async (t) => {

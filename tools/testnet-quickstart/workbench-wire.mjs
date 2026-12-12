@@ -1,7 +1,7 @@
 import { parseTransaction, XPI_REGTEST } from '../../sdk/typescript/nakamoto/dist/index.js';
 import * as lotus from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { convertBlock } from '../../sdk/typescript/chronik-client/dist/convert.js';
-import { Block } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
@@ -142,6 +142,59 @@ export function transactionOutputAtoms(wireHex, native = inspectNativeTransactio
   return parsed.ok && parsed.value.version !== lotus.LOTUS_REGTEST.transactionVersion
     ? parsed.value.outputs.map(output => output.value)
     : null;
+}
+
+/** Derive native totals when the index page resolves every input in the requested block. */
+export function inspectNativeBlockTotals(response, { blockId, height, transactions }) {
+  if (response?.status !== 200 || transactions.length === 0) return null;
+  let page;
+  try {
+    page = TxHistoryPage.decode(response.buffer);
+  } catch {
+    return null;
+  }
+  if (page.numPages !== 1 || page.numTxs !== transactions.length || page.txs.length !== transactions.length) {
+    return null;
+  }
+  const indexedTransactions = new Map(page.txs.map(tx => [hex(tx.txid), tx]));
+  const totals = { spent_atoms: 0n, reward_atoms: 0n, sent_atoms: 0n, burned_atoms: 0n };
+  for (const tx of transactions) {
+    const txid = convertNodeHash(tx.txid);
+    const indexed = indexedTransactions.get(txid);
+    const native = tx.v7Details;
+    if (!indexed?.block || indexed.block.height !== height || hex(indexed.block.hash) !== blockId || !native ||
+      tx.isCoinbase !== (native.inputs[0]?.kind === 'coinbase')) return null;
+    indexedTransactions.delete(txid);
+
+    if (!tx.isCoinbase) {
+      // Chronik leaves mint inputs out. Match resolved coins by outpoint.
+      const spent = native.inputs.filter(input => input.kind !== 'mint');
+      if (indexed.inputs.length !== spent.length || indexed.inputs.some(input => !input.prevOut)) return null;
+      const coins = new Map(indexed.inputs.map(input => [`${hex(input.prevOut.txid)}:${input.prevOut.outIdx}`, input]));
+      for (const input of spent) {
+        const outpoint = `${input.prev_txid_wire}:${input.prev_index}`;
+        const coin = coins.get(outpoint);
+        if (!coin) return null;
+        coins.delete(outpoint);
+        if (coin.isLegacy) {
+          if (coin.sats < 0n || coin.sats > lotus.LOTUS_MAX_MONEY) return null;
+          totals.spent_atoms += coin.sats;
+          continue;
+        }
+        const output = inspectNativeOutput(hex(coin.outputScript));
+        if (!output || BigInt(output.value) !== coin.sats) return null;
+        if (!output.has_token) totals.spent_atoms += coin.sats;
+      }
+    }
+
+    for (const output of native.outputs) {
+      if (output.has_token) continue;
+      const atoms = BigInt(output.value);
+      totals[tx.isCoinbase ? 'reward_atoms' : 'sent_atoms'] += atoms;
+      if (output.is_burn) totals.burned_atoms += atoms;
+    }
+  }
+  return Object.fromEntries(Object.entries(totals).map(([name, atoms]) => [name, atoms.toString()]));
 }
 
 export function inspectBlockTotals(response, { blockId, height }) {
