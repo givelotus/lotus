@@ -9,9 +9,20 @@
 
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha256';
 import { sha512 } from '@noble/hashes/sha512';
 import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
+import {
+  decodeLotusAddress,
+  encodeLotusKeyhashAddress,
+  LOTUS_ADDRESS_PREFIXES,
+  LOTUS_REGTEST as NAKAMOTO_REGTEST,
+  lotusBranchLeaf,
+  lotusKeyhash,
+  lotusKeyhashTemplate,
+  signLotusTransaction,
+  type LotusChainDescriptor as NakamotoLotusChain,
+  type LotusOutput,
+} from '@givelotus/nakamoto/lotus';
 
 import {
   burnOutputBytes,
@@ -101,6 +112,31 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
     throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
   }
   return descriptor;
+}
+
+function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
+  return {
+    ...NAKAMOTO_REGTEST,
+    network: descriptor.network,
+    protocolId: descriptor.chainIdentifier,
+    chainId: descriptor.chainId,
+    genesisHash: descriptor.genesisHash,
+    address: {
+      ...NAKAMOTO_REGTEST.address,
+      hrp: descriptor.hrp,
+      checksumConstant: LOTUS_ADDRESS_PREFIXES[descriptor.hrp].checksumConstant,
+    },
+  };
+}
+
+export function lotusRecipientRoot(descriptor: LotusChainDescriptor, address: string): string {
+  const input = address.trim();
+  if (/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
+  const decoded = decodeLotusAddress(nativeChain(descriptor), input);
+  if (!decoded.ok || decoded.value.type === 2) {
+    throw new Error(`Invalid Lotus recipient address for ${descriptor.chainIdentifier}`);
+  }
+  return bytesToHex(decoded.value.root);
 }
 
 /** A native spendable output: one 32-byte branch root (lowercase hex), path `[[0]]`. */
@@ -239,7 +275,7 @@ export function deriveLotusKey(
   index: number,
   encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string,
 ): DerivedLotusKey {
-  const valid = validateChainDescriptor(descriptor);
+  const chain = nativeChain(validateChainDescriptor(descriptor));
   const master = deriveMasterNode(masterSeed);
   const n44 = deriveChildNode(master, 44, true);
   const nCoin = deriveChildNode(n44, 10605, true);
@@ -248,11 +284,8 @@ export function deriveLotusKey(
   const leaf = deriveChildNode(nBranch, index, false);
 
   const xOnlyPubkey = schnorr.getPublicKey(leaf.privkey);
-  const rootBytes = sha256(
-    concatBytes(utf8ToBytes('lotus/v2/keyhash'), hexToBytes(valid.chainId), xOnlyPubkey),
-  );
-  const root = bytesToHex(rootBytes);
-  const address = encodeAddress ? encodeAddress(xOnlyPubkey, root) : `${valid.hrp}1${root}`;
+  const root = bytesToHex(lotusBranchLeaf(chain, lotusKeyhashTemplate(xOnlyPubkey).script));
+  const address = encodeAddress ? encodeAddress(xOnlyPubkey, root) : encodeLotusKeyhashAddress(chain, lotusKeyhash(xOnlyPubkey));
 
   // Zero intermediate key material.
   master.privkey.fill(0);
@@ -340,10 +373,11 @@ export function keyhashTransactionSize(
   return keyhashPaymentShape(inputCount, keyhashFeeOutputs(outputs)).wireBytes;
 }
 
-/**
- * Default pure-TS BIP-340 Schnorr transaction signer producing deterministic
- * `txid` / `txhash` / `raw` bytes when callers do not inject a custom nakamoto signer.
- */
+function nativeSpendableOutput(value: bigint, root: Uint8Array): LotusOutput {
+  return { value, branches: [root], paths: [[0]] };
+}
+
+/** Sign native wallet outputs with Nakamoto's wire and signature rules. */
 export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
   descriptor,
   inputs,
@@ -358,44 +392,36 @@ export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
     throw new Error('Outputs exceed inputs');
   }
 
-  const bodyChunks: Uint8Array[] = [
-    utf8ToBytes('lotus-v7'),
-    hexToBytes(descriptor.chainId),
-    u32be(inputs.length),
-    u32be(outputs.length),
-  ];
-  for (const inp of inputs) {
-    bodyChunks.push(hexToBytes(inp.txid), u32be(inp.outIdx));
-  }
-  for (const out of outputs) {
-    const valBuf = new Uint8Array(8);
-    new DataView(valBuf.buffer).setBigUint64(0, out.value, true);
-    if (out.kind === 'burn') {
-      bodyChunks.push(new Uint8Array([0x02]), valBuf, ...out.branches.map((b) => hexToBytes(b)));
-    } else {
-      bodyChunks.push(new Uint8Array([0x00]), valBuf, hexToBytes(out.root));
-    }
-  }
-  const body = concatBytes(...bodyChunks);
-  const txidBytes = sha256(body);
-
+  const chain = nativeChain(descriptor);
+  const nativeOutputs = outputs.map(output => output.kind === 'burn'
+    ? { value: output.value, burn: true, branches: output.branches.map(hexToBytes), paths: [] }
+    : nativeSpendableOutput(output.value, hexToBytes(output.root)));
   const aux = randomBytes(32);
-  const sigChunks: Uint8Array[] = [];
   try {
-    for (const inp of inputs) {
-      sigChunks.push(schnorr.sign(txidBytes, inp.secret, aux));
+    const spends = inputs.map(input => {
+      const publicKey = schnorr.getPublicKey(input.secret);
+      const template = lotusKeyhashTemplate(publicKey);
+      return {
+        prevTxid: hexToBytes(input.txid),
+        prevIndex: input.outIdx,
+        coin: nativeSpendableOutput(input.value, lotusBranchLeaf(chain, template.script)),
+        template,
+        signer: { publicKey, sign: (digest: Uint8Array) => schnorr.sign(digest, input.secret, aux) },
+      };
+    });
+    const signed = signLotusTransaction({ chain, inputs: spends, outputs: nativeOutputs });
+    const expectedSize = keyhashTransactionSize(inputs.length, outputs);
+    if (signed.raw.length !== expectedSize) {
+      throw new Error(`Unexpected native transaction size (${signed.raw.length} instead of ${expectedSize})`);
     }
+    return {
+      txid: bytesToHex(signed.txid),
+      txhash: bytesToHex(signed.txhash),
+      raw: bytesToHex(signed.raw),
+      rawBytes: signed.raw,
+      size: signed.raw.length,
+    };
   } finally {
     aux.fill(0);
   }
-  const rawBytes = concatBytes(body, ...sigChunks);
-  const txhashBytes = sha256(rawBytes);
-
-  return {
-    txid: bytesToHex(txidBytes),
-    txhash: bytesToHex(txhashBytes),
-    raw: bytesToHex(rawBytes),
-    rawBytes,
-    size: keyhashTransactionSize(inputs.length, outputs),
-  };
 };

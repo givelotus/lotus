@@ -55,6 +55,7 @@ import {
   deriveLotusLeadReceiveAddress,
   keyhashFeeOutputs,
   keyhashTransactionSize,
+  lotusRecipientRoot,
   validateChainDescriptor,
   type KeyhashSpend,
   type LotusOutputSpec,
@@ -369,19 +370,7 @@ export class LotusWallet implements LotusWalletAdapter {
     this.lockPrefix = options.lockPrefix ?? DEFAULT_NATIVE_LOCK_PREFIX;
     this.gapLimit = options.gapLimit ?? 5;
 
-    this.addressToRoot =
-      options.addressToRoot ??
-      ((addr: string) => {
-        const prefix = `${this.descriptor.hrp}1`;
-        const lower = addr.trim().toLowerCase();
-        if (lower.startsWith(prefix) && /^[0-9a-f]{64}$/.test(lower.slice(prefix.length))) {
-          return lower.slice(prefix.length);
-        }
-        if (/^[0-9a-f]{64}$/.test(lower)) {
-          return lower;
-        }
-        throw new Error(`Invalid Lotus recipient address for ${this.descriptor.chainIdentifier}`);
-      });
+    this.addressToRoot = options.addressToRoot ?? ((address) => lotusRecipientRoot(this.descriptor, address));
 
     const lead = deriveLotusLeadReceiveAddress(
       this.descriptor,

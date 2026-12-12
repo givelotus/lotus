@@ -5,7 +5,10 @@ Chronik client adapter (compatible with both `@givelotus/chronik` and protobuf
 `@givelotus/chronik-client`), failure diagnostics (`./wallet-failure`), and
 `ChainWalletAdapter` conformance (`@givelotus/wallet-core`).
 
-Depends on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`, and on `@givelotus/compiler` as a peer for its fee arithmetic (only the dependency-free `@givelotus/compiler/fees` entry is loaded). Ships dual ESM (`dist/`) + CJS (`dist/cjs/`); the CJS build loads that entry with `require`, which needs Node 20.19 or 22.12 and later.
+Depends on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`. Its peer packages provide fee arithmetic
+through `@givelotus/compiler/fees` and native addresses and transactions through
+`@givelotus/nakamoto/lotus`. It ships ESM (`dist/`) and CommonJS (`dist/cjs/`) builds.
+Loading the compiler's fee entry from CommonJS requires Node 20.19 or 22.12 and later.
 
 ## Connect to Chronik
 

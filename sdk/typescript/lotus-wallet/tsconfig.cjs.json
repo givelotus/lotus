@@ -5,7 +5,8 @@
     "moduleResolution": "node",
     "outDir": "dist/cjs",
     "paths": {
-      "@givelotus/compiler/fees": ["./node_modules/@givelotus/compiler/dist/fees.d.ts"]
+      "@givelotus/compiler/fees": ["./node_modules/@givelotus/compiler/dist/fees.d.ts"],
+      "@givelotus/nakamoto/lotus": ["./node_modules/@givelotus/nakamoto/dist/lotus.d.ts"]
     }
   }
 }

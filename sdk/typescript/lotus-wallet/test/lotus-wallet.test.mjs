@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { decodeLotusTransaction, encodeLotusAddress, LOTUS_REGTEST as NAKAMOTO_REGTEST } from '@givelotus/nakamoto/lotus';
 import {
   assertValidWalletAdapter,
   isLotusWalletAdapter,
@@ -16,6 +17,7 @@ import {
   LOTUS_TESTNET,
   lotusCommitmentOutput,
   lotusPaymentOutputs,
+  lotusRecipientRoot,
   keyhashPaymentFee,
   LotusBroadcastRefused,
   LotusFeeChangedError,
@@ -35,7 +37,7 @@ const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relay
 
 const SEED = new Uint8Array(32).map((_, i) => (i + 1) & 0xff);
 const RECIPIENT_ROOT = 'ab'.repeat(32);
-const RECIPIENT_ADDR = `rxpi1${RECIPIENT_ROOT}`;
+const RECIPIENT_ADDR = encodeLotusAddress(NAKAMOTO_REGTEST, 0, Uint8Array.from(Buffer.from(RECIPIENT_ROOT, 'hex')));
 
 function makeMockChronik(initialUtxosByRoot = {}) {
   const utxosByRoot = new Map(Object.entries(initialUtxosByRoot));
@@ -115,6 +117,10 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.ok(leadMain.address.startsWith('xpi1'));
   assert.ok(leadTest.address.startsWith('txpi1'));
   assert.ok(leadReg.address.startsWith('rxpi1'));
+  assert.equal(lotusRecipientRoot(LOTUS_MAINNET, leadMain.address), leadMain.root);
+  assert.equal(lotusRecipientRoot(LOTUS_TESTNET, leadTest.address), leadTest.root);
+  assert.equal(lotusRecipientRoot(LOTUS_REGTEST, leadReg.address), leadReg.root);
+  assert.throws(() => lotusRecipientRoot(LOTUS_TESTNET, leadReg.address), /Invalid Lotus recipient address/);
 
   const chronik = makeMockChronik();
   const wallet = new LotusWallet({
@@ -383,6 +389,11 @@ test('the wallet reads the rate from the node, for each quote and refuses to gue
   assert.equal(estimate.estimatedSize, 287);
   const sent = await wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n });
   assert.equal(sent.fee, 6_640n);
+  const raw = Uint8Array.from(Buffer.from(chronik.broadcasts[0], 'hex'));
+  const transaction = decodeLotusTransaction(NAKAMOTO_REGTEST, raw);
+  assert.equal(raw.length, estimate.estimatedSize);
+  assert.equal(transaction.outputs[0].value, 100_000n);
+  assert.deepEqual(transaction.outputs[0].branches[0], Uint8Array.from(Buffer.from(RECIPIENT_ROOT, 'hex')));
   assert.equal(chronik.fee.reads, 2, 'estimate and send each read the published fees');
 
   // No rate published: nothing is planned, signed or reserved.

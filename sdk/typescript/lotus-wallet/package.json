@@ -72,6 +72,7 @@
   },
   "peerDependencies": {
     "@givelotus/compiler": "^0.3.0",
+    "@givelotus/nakamoto": "^0.2.0",
     "@givelotus/wallet-core": "^0.2.0"
   },
   "peerDependenciesMeta": {
@@ -81,6 +82,7 @@
   },
   "devDependencies": {
     "@givelotus/compiler": "file:../../../tools/lotus-compiler",
+    "@givelotus/nakamoto": "file:../nakamoto",
     "@givelotus/wallet-core": "file:../wallet-core",
     "typescript": "5.9.3"
   },
