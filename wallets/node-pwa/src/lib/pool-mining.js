@@ -68,6 +68,35 @@ export function poolTerms(raw) {
 export function assertPoolTerms(raw, terms) {
   if ((Object.hasOwn(raw, 'pool_address') && raw.pool_address !== terms.poolAddress) || raw.operator_fee_bps !== terms.feeBps || raw.operator_address !== terms.operatorAddress) throw new Error('Pool commission changed. Review the pool terms and press Start again.');
 }
+
+function poolJobAmount(value) {
+  const atoms = Number.isSafeInteger(value) || value instanceof Decimal ? String(value) : value;
+  if (typeof atoms !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(atoms) || BigInt(atoms) >= (1n << 63n)) {
+    throw new Error('Invalid amount in the pool job.');
+  }
+  return atoms;
+}
+
+function poolJobPayout(raw) {
+  if (!Array.isArray(raw.coinbase_outputs) || raw.coinbase_outputs.length === 0 || raw.coinbase_outputs.length > 256) {
+    throw new Error('Invalid payout list in the pool job.');
+  }
+  const coinbase_outputs = raw.coinbase_outputs.map(output => {
+    if (typeof output?.script_hex !== 'string' || !/^(?:[0-9a-f]{2}){0,10000}$/.test(output.script_hex) ||
+        typeof output.branch_root !== 'string' || !/^[0-9a-f]{64}$/.test(output.branch_root)) {
+      throw new Error('Invalid payout destination in the pool job.');
+    }
+    return { value_sats: poolJobAmount(output.value_sats), script_hex: output.script_hex, branch_root: output.branch_root };
+  });
+  const worker_reward_sats = poolJobAmount(raw.worker_reward_sats);
+  const operator_commission_sats = poolJobAmount(raw.operator_commission_sats);
+  const total = coinbase_outputs.reduce((sum, output) => sum + BigInt(output.value_sats), 0n);
+  if (BigInt(worker_reward_sats) + BigInt(operator_commission_sats) > total) {
+    throw new Error('The pool job lists more rewards than it pays.');
+  }
+  return { coinbase_outputs, worker_reward_sats, operator_commission_sats };
+}
+
 export function decodePoolJob(raw, descriptor, workerId, terms) {
   const pow = validateMiningDescriptor(descriptor);
   if (!pow.chainid || raw?.protocol !== POOL_JOB_PROTOCOL) throw new Error('Unsupported pool proof-of-work protocol.');
@@ -75,6 +104,7 @@ export function decodePoolJob(raw, descriptor, workerId, terms) {
   if (typeof raw.header_hex !== 'string' || !/^[0-9a-f]{268}$/i.test(raw.header_hex) || raw.chain_id?.toLowerCase() !== pow.chainid) throw new Error('Invalid pool header or chain identifier.');
   if (!Number.isInteger(raw.nonce_prefix) || raw.nonce_prefix <= 0 || raw.nonce_prefix > 0xffffff) throw new Error('Invalid pool nonce prefix.');
   assertPoolTerms(raw, terms);
+  const payout = poolJobPayout(raw);
   const header = hexToBytes(raw.header_hex);
   const networkTarget = target(raw.network_target, 'network target');
   if (bytesToHex(networkTarget) !== bytesToHex(compactTarget(new DataView(header.buffer).getUint32(32, true)))) throw new Error('Pool network target differs from header.');
@@ -85,7 +115,7 @@ export function decodePoolJob(raw, descriptor, workerId, terms) {
   const headerNonce = new DataView(header.buffer).getBigUint64(42, true);
   if (headerNonce >> 40n !== BigInt(raw.nonce_prefix)) throw new Error('Pool header nonce prefix differs from job.');
   return { descriptor: pow, header, chainid: hexToBytes(pow.chainid), target: target(raw.share_target, 'share target'), networkTarget,
-    parent, jobId: raw.job_id, workerId, nonceStart, nonceEnd, raw };
+    parent, jobId: raw.job_id, workerId, nonceStart, nonceEnd, payout, raw };
 }
 export function validatePoolCandidate(work, nonce) {
   if (typeof nonce !== 'bigint' || nonce < work.nonceStart || nonce >= work.nonceEnd) throw new Error('GPU candidate escaped the assigned pool nonce range.');

@@ -156,6 +156,10 @@ export function MiningView({ app, state }) {
         <dt>Worker estimated hash rate</dt><dd>${String(mining.workerStats?.estimated_hashrate ?? '–')}</dd>
         <dt>Unpaid work for this address</dt><dd>${poolUnpaidWeight(mining.workerStats) ?? '–'}</dd>
         <dt>Estimated payment if the pool finds a block now</dt><dd>${nextPayout ? html`<${Amount} units=${BigInt(nextPayout.atoms)} profile=${config} />` : '–'}</dd>
+        ${mining.running && mining.poolJobPayout ? html`
+          <dt>Total miner rewards in this job</dt><dd><${Amount} units=${BigInt(mining.poolJobPayout.worker_reward_sats)} profile=${config} /></dd>
+          <dt>Pool fee in this job</dt><dd><${Amount} units=${BigInt(mining.poolJobPayout.operator_commission_sats)} profile=${config} /></dd>
+        ` : null}
         <dt>Pool blocks found</dt><dd>${String(mining.poolInfo?.blocks_found ?? poolReview?.info.blocks_found ?? 0)}</dd></dl>` : null}
       <p class="muted">Counts include completed GPU dispatches only. Session rate includes setup, template refresh and submission time.</p>
     </section>

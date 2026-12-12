@@ -95,13 +95,14 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
       getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
-        coinbase_outputs: [], prev_block_hash: jobParent }),
+        coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
+        worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: jobParent }),
       submitminingshare: () => { submissions++; return { accepted: true, block_found: true, block_hash: block } },
       getblock: () => ({ hash: block, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
         vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }),
     }[method]()
     const json = JSON.stringify({ id, result })
-    response.end(method === 'getpoolworker' ? json.replace('"9007199254740993"', '9007199254740993') : json)
+    response.end(json.replaceAll('"9007199254740993"', '9007199254740993'))
   }).listen(0, '127.0.0.1')
   const chronik = createServer((_request, response) => {
     const base64 = hex => Buffer.from(hex, 'hex').toString('base64')
@@ -167,6 +168,9 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   retryNextJob = true
   await assert.rejects(getJob(), error => error.status === 503 && error.code === POOL_JOB_RETRY)
   const job = await getJob()
+  assert.equal(job.worker_reward_sats, '9007199254740993')
+  assert.equal(job.operator_commission_sats, '0')
+  assert.equal(job.coinbase_outputs[0].value_sats, '9007199254740993')
   const stats = await pool.change('member', { action: 'getpoolworker', sessionId: session.sessionId }, 'new-account-scope')
   assert.equal(stats.unpaid_weight, '9007199254740995')
   assert.equal(stats.paid_next_block, true)

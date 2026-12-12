@@ -18,7 +18,9 @@ function fixture({ prefix = 0xffffff, target = 'bf' + 'ff'.repeat(31) } = {}) {
   header = setHeaderNonce(header, BigInt(prefix) << 40n);
   return { protocol: 'v2', worker_id: workerId, job_id: '18446744073709551615', chain_id: descriptor.chainid,
     header_hex: bytesToHex(header), prev_block_hash: '00'.repeat(32), nonce_prefix: prefix,
-    share_target: target, network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address };
+    share_target: target, network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
+    worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
+    coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }] };
 }
 function solve(work) {
   for (let nonce = work.nonceStart; nonce < work.nonceStart + 100n; nonce++) {
@@ -35,6 +37,11 @@ test('native worker destination validates network and excludes symbolic fallback
 test('native jobs validate layout, chain, terms, target, identity and unsigned nonce bounds', () => {
   const raw = fixture(); const work = decodePoolJob(raw, descriptor, workerId, terms);
   assert.equal(work.nonceStart, 0xffffff0000000000n); assert.equal(work.nonceEnd, 1n << 64n);
+  assert.equal(work.payout.worker_reward_sats, '9007199254740993');
+  assert.equal(work.payout.operator_commission_sats, '125');
+  assert.deepEqual(work.payout.coinbase_outputs, raw.coinbase_outputs);
+  assert.throws(() => decodePoolJob({ ...raw, coinbase_outputs: [] }, descriptor, workerId, terms), /Invalid payout list/);
+  assert.throws(() => decodePoolJob({ ...raw, worker_reward_sats: '9007199254740994' }, descriptor, workerId, terms), /more rewards/);
   assert.doesNotThrow(() => validatePoolCandidate(work, solve(work)));
   assert.throws(() => validatePoolCandidate(work, work.nonceStart - 1n), /range/);
   assert.throws(() => validatePoolCandidate(work, work.nonceEnd), /range/);
@@ -55,7 +62,7 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
   assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
     { eligible: false, atoms: '0' });
 });
-function fake({ reject = false, changedTerms = false, unavailableOnce = false } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const miner = new BrowserPoolMiner({ rpc: { async call(method, params) {
     calls.push({ method, params });
@@ -66,7 +73,9 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false } 
         unavailableOnce = false;
         throw new RpcError(RPC_IN_WARMUP, 'Mining template snapshot unavailable', method);
       }
-      return { ...fixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined }), job_id: String(job) };
+      const work = fixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined });
+      if (invalidPayout) work.coinbase_outputs = [];
+      return { ...work, job_id: String(job) };
     }
     if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31) };
     throw new Error(method);
@@ -79,6 +88,13 @@ test('reviewed terms precede registration; changed commission never dispatches G
   assert.equal(f.workers.length, 0); assert.equal(f.states.at(-1).running, false);
   assert.match(f.states.at(-1).status, /commission changed/);
 });
+test('a job with invalid payout data never dispatches the GPU worker', async () => {
+  const run = fake({ invalidPayout: true });
+  await run.miner.start(workerId, descriptor, terms);
+  assert.equal(run.workers.length, 0);
+  assert.equal(run.states.at(-1).running, false);
+  assert.match(run.states.at(-1).status, /Invalid payout list/);
+});
 test('a temporarily unavailable template is retried before reading the worker estimate', async () => {
   const run = fake({ unavailableOnce: true });
   try {
@@ -87,6 +103,7 @@ test('a temporarily unavailable template is retried before reading the worker es
     const calls = run.calls.map(({ method }) => method);
     assert.equal(calls.filter(method => method === 'getminingjob').length, 2);
     assert.ok(calls.indexOf('getpoolworker') > calls.lastIndexOf('getminingjob'));
+    assert.equal(run.states.at(-1).poolJobPayout.worker_reward_sats, '9007199254740993');
   } finally {
     run.miner.stop();
   }

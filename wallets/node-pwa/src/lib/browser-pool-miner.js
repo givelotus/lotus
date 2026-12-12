@@ -44,7 +44,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.shareRetryCount = 0;
     this.controller = new AbortController();
     const generation = this.generation;
-    this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0, acceptedShares: 0, rejectedShares: 0 });
+    this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0, acceptedShares: 0, rejectedShares: 0, poolJobPayout: null });
     try {
       const raw = await this.retryWork(generation, () => this.call('getpoolinfo'));
       if (generation !== this.generation) return;
@@ -96,7 +96,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.lastHashes = 0;
     const worker = this.createWorker(); this.worker = worker;
     const current = () => generation === this.generation && jobGeneration === this.jobGeneration && worker === this.worker;
-    this.onState({ running: true, status: 'Hashing pool shares with WebGPU', poolJob: raw });
+    this.onState({ running: true, status: 'Hashing pool shares with WebGPU', poolJobPayout: work.payout });
     worker.onmessage = async ({ data }) => {
       if (!current()) return;
       try {

@@ -36,6 +36,7 @@ const acceptedShares = ref(null);
 const estimateAtoms = ref(null);
 const paidNextBlock = ref(null);
 const unpaidWeight = ref(null);
+const poolJobPayout = ref(null);
 const payout = ref(null);
 const payoutStatus = ref(null);
 const atomicUnits = ref('1000000');
@@ -208,6 +209,7 @@ function stopMining(status = 'Mining stopped.') {
   estimateAtoms.value = null;
   paidNextBlock.value = null;
   unpaidWeight.value = null;
+  poolJobPayout.value = null;
   poolStatus.value = status;
   if (props.address && gpu.value && reviewed.value?.address && reviewed.value.address !== props.address) {
     reviewed.value = null;
@@ -308,6 +310,7 @@ async function startMining(event) {
   estimateAtoms.value = null;
   paidNextBlock.value = null;
   unpaidWeight.value = null;
+  poolJobPayout.value = null;
   payout.value = null;
   payoutStatus.value = null;
   try {
@@ -376,6 +379,7 @@ async function startMining(event) {
           paidNextBlock.value = payout?.eligible ?? null;
           estimateAtoms.value = payout?.atoms ?? null;
         }
+        if (state.poolJobPayout) poolJobPayout.value = state.poolJobPayout;
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
             payout.value = state.shareResult.payout;
@@ -556,6 +560,14 @@ onBeforeUnmount(() => {
               <template v-else-if="paidNextBlock === false">No payment estimated for the next block</template>
               <template v-else>Estimate unavailable</template>
             </dd>
+          </div>
+          <div v-if="running && poolJobPayout" class="mining-stat">
+            <dt>Total miner rewards in this job</dt>
+            <dd>{{ formatAmount(poolJobPayout.worker_reward_sats) }} XPI</dd>
+          </div>
+          <div v-if="running && poolJobPayout" class="mining-stat">
+            <dt>Pool fee in this job</dt>
+            <dd>{{ formatAmount(poolJobPayout.operator_commission_sats) }} XPI</dd>
           </div>
           <div class="mining-stat">
             <dt>Latest payout</dt>

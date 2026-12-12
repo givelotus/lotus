@@ -7,6 +7,7 @@ import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' wit
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
 import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
+import { parse } from '../../../../wallets/node-pwa/src/lib/json.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const hashPattern = /^[a-f0-9]{64}$/
@@ -73,7 +74,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
       const body = method === 'getpoolworker'
         ? decodePoolWorkerReply(await response.text())
-        : await response.json()
+        : method === 'getminingjob' ? parse(await response.text()) : await response.json()
       if (body.id === 'member-pool' && method === 'getminingjob' && body.error?.code === RPC_IN_WARMUP) {
         throw new MemberPoolError(503, 'The private mining node could not answer.', POOL_JOB_RETRY)
       }
@@ -414,13 +415,13 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
             // The browser pool-job format compares the parent in display order.
             const job = selected.rpcHashOrder === 'native' && hashPattern.test(raw?.prev_block_hash)
               ? { ...raw, prev_block_hash: reverseHash(raw.prev_block_hash) } : raw
-            decodePoolJob(job, session.descriptor, session.workerId, terms)
+            const { payout } = decodePoolJob(job, session.descriptor, session.workerId, terms)
             current(userId, session)
             session.job = job
             const work = Object.fromEntries(['protocol', 'worker_id', 'job_id', 'header_hex', 'chain_id',
               'nonce_prefix', 'operator_fee_bps', 'operator_address', 'network_target', 'share_target',
               'prev_block_hash'].map((key) => [key, job[key]]))
-            return work
+            return { ...work, ...payout }
           } finally {
             session.working = false
           }
