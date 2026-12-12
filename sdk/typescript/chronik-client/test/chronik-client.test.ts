@@ -716,6 +716,26 @@ describe('Coin expiry', () => {
     assert.deepEqual([...encoded.slice(-3)], [0x80, 0x01, 0x05])
   })
 
+  test('core transaction and history responses expose inputs spent under the expiry rule', async () => {
+    const tx = Uint8Array.from([
+      0x1a, 0x02, 0x58, 0x01, // Tx.inputs (3), expired_spend (11) true
+      0x1a, 0x02, 0x58, 0x00, // Ordinary spend with an explicit false
+      0x1a, 0x02, 0x50, 0x01, // Inherited spend with is_legacy (10) and no expired_spend
+    ])
+    const history = Uint8Array.of(0x0a, tx.length, ...tx) // TxHistoryPage.txs (1)
+    const direct = await client(tx).tx(TXID_1)
+    const page = await client(history).unconfirmedTxs()
+    assert.equal(page.txs.length, 1)
+    for (const { inputs } of [direct, page.txs[0]!]) {
+      const [expired, ordinary, inherited] = inputs
+      assert.equal(expired?.expiredSpend, true)
+      assert.equal(ordinary?.isLegacy, false)
+      assert.equal(inherited?.isLegacy, true)
+      assert.equal(Object.hasOwn(ordinary!, 'expiredSpend'), false)
+      assert.equal(Object.hasOwn(inherited!, 'expiredSpend'), false)
+    }
+  })
+
   test('a spend says whether it took the coin under the expiry rule (field 3)', async () => {
     const location = {
       blockId: fromHex(TIP_A),

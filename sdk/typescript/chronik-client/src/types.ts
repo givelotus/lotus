@@ -89,6 +89,8 @@ export interface TxInput {
   readonly sequenceNo: number
   readonly token?: Token
   readonly isLegacy: boolean
+  /** Present when the input took a coin under the expiry rule. */
+  readonly expiredSpend?: boolean
 }
 
 export interface TxOutput {

@@ -209,6 +209,7 @@ function convertTxInput(
     sequenceNo: p.sequenceNo,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    ...(p.expiredSpend ? { expiredSpend: true } : {}),
   }
 }
 
