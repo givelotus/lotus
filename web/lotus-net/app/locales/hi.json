@@ -1771,7 +1771,6 @@
       "heading": "प्रोटोकॉल स्पेसिफिकेशन",
       "chapters": {
         "consensus": "कंसेंसस नियम",
-        "developmentProfile": "डेवलपमेंट नेटवर्क प्रोफ़ाइल",
         "lotusVm": "Lotus VM स्पेसिफिकेशन",
         "lotusLanguage": "Lotus भाषा और कंपाइलर",
         "vmSemantics": "VM सिमेंटिक्स और ऑपकोड्स",

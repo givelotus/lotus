@@ -1771,7 +1771,6 @@
       "heading": "プロトコル仕様",
       "chapters": {
         "consensus": "コンセンサス規則",
-        "developmentProfile": "開発ネットワークプロファイル",
         "lotusVm": "Lotus VM 仕様",
         "lotusLanguage": "Lotus 言語とコンパイラ",
         "vmSemantics": "VM セマンティクスとオペコード",

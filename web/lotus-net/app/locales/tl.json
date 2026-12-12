@@ -1771,7 +1771,6 @@
       "heading": "Mga espesipikasyon ng protocol",
       "chapters": {
         "consensus": "Mga panuntunan ng consensus",
-        "developmentProfile": "Profile ng development network",
         "lotusVm": "Espesipikasyon ng Lotus VM",
         "lotusLanguage": "Wika at compiler ng Lotus",
         "vmSemantics": "Semantika at mga opcode ng VM",

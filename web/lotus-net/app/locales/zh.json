@@ -1771,7 +1771,6 @@
       "heading": "协议规范",
       "chapters": {
         "consensus": "共识规则",
-        "developmentProfile": "开发网络配置",
         "lotusVm": "Lotus 虚拟机规范",
         "lotusLanguage": "Lotus 语言与编译器",
         "vmSemantics": "虚拟机语义与操作码",

@@ -1771,7 +1771,6 @@
       "heading": "Spécifications du protocole",
       "chapters": {
         "consensus": "Règles de consensus",
-        "developmentProfile": "Profil du réseau de développement",
         "lotusVm": "Spécification Lotus VM",
         "lotusLanguage": "Langage Lotus et compilateur",
         "vmSemantics": "Sémantique VM et opcodes",

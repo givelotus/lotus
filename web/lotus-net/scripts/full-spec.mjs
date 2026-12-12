@@ -12,7 +12,7 @@ const groups = [
     'decisions/resources-and-parameters', 'header-history-tree', 'validation',
   ]],
   ['Scripts and spending', ['lotus-vm', 'lotus-language', 'decisions/vm-semantics', 'deferred-checks', 'script-abi', 'addresses', 'psbt', 'message-signing']],
-  ['Network and wallet integration', ['development-profile', 'peering', 'mempool-reconciliation', 'snowstorm', 'browser-connect']],
+  ['Network and wallet integration', ['peering', 'mempool-reconciliation', 'snowstorm', 'browser-connect']],
   ['Decisions', ['decisions', 'decisions/history']],
 ]
 

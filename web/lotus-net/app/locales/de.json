@@ -1771,7 +1771,6 @@
       "heading": "Protokollspezifikationen",
       "chapters": {
         "consensus": "Konsensregeln",
-        "developmentProfile": "Entwicklungsnetzwerk-Profil",
         "lotusVm": "Lotus-VM-Spezifikation",
         "lotusLanguage": "Lotus-Sprache und Compiler",
         "vmSemantics": "VM-Semantik und Opcodes",

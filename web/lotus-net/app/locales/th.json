@@ -1771,7 +1771,6 @@
       "heading": "ข้อกำหนดโปรโตคอล",
       "chapters": {
         "consensus": "กฎฉันทามติ",
-        "developmentProfile": "โปรไฟล์เครือข่ายการพัฒนา",
         "lotusVm": "ข้อกำหนด Lotus VM",
         "lotusLanguage": "ภาษา Lotus และคอมไพเลอร์",
         "vmSemantics": "ความหมายการทำงานและ opcodes ของ VM",

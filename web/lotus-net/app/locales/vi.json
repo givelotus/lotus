@@ -1771,7 +1771,6 @@
       "heading": "Đặc tả giao thức",
       "chapters": {
         "consensus": "Quy tắc đồng thuận",
-        "developmentProfile": "Hồ sơ mạng phát triển",
         "lotusVm": "Đặc tả Lotus VM",
         "lotusLanguage": "Ngôn ngữ và trình biên dịch Lotus",
         "vmSemantics": "Ngữ nghĩa VM và các opcode",

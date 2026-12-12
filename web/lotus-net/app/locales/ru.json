@@ -1771,7 +1771,6 @@
       "heading": "Спецификации протокола",
       "chapters": {
         "consensus": "Правила консенсуса",
-        "developmentProfile": "Профиль сети разработки",
         "lotusVm": "Спецификация Lotus VM",
         "lotusLanguage": "Язык и компилятор Lotus",
         "vmSemantics": "Семантика VM и опкоды",

@@ -1771,7 +1771,6 @@
       "heading": "프로토콜 명세",
       "chapters": {
         "consensus": "합의 규칙",
-        "developmentProfile": "개발 네트워크 프로필",
         "lotusVm": "Lotus VM 명세",
         "lotusLanguage": "Lotus 언어 및 컴파일러",
         "vmSemantics": "VM 시맨틱 및 옵코드",

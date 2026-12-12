@@ -1771,7 +1771,6 @@
       "heading": "Spesifikasi protokol",
       "chapters": {
         "consensus": "Aturan konsensus",
-        "developmentProfile": "Profil jaringan pengembangan",
         "lotusVm": "Spesifikasi Lotus VM",
         "lotusLanguage": "Bahasa dan kompiler Lotus",
         "vmSemantics": "Semantik dan opcode VM",
