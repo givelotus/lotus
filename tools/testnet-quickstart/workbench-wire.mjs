@@ -4,7 +4,15 @@ import { Block } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js
 
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
-const displayHash = bytes => Buffer.from(bytes).reverse().toString('hex');
+// RPC and the core Chronik selectors still spell hashes in reverse digest order.
+const nodeUsesDigestOrder = false;
+
+// The same conversion handles node strings and digests in either direction.
+export function convertNodeHash(value, useDigestOrder = nodeUsesDigestOrder) {
+  const bytes = typeof value === 'string' ? Buffer.from(value, 'hex') : Buffer.from(value);
+  if (!useDigestOrder) bytes.reverse();
+  return bytes.toString('hex');
+}
 
 function wireBytes(wireHex) {
   if (typeof wireHex !== 'string' || !wireHex || wireHex.length % 2 || /[^0-9a-f]/i.test(wireHex)) {
@@ -20,7 +28,7 @@ export function inspectBlockHeader(wireHex) {
     return {
       raw_hex: wireHex,
       byte_length: bytes.length,
-      prev_block_hash_display: displayHash(header.prevId),
+      prev_block_hash_display: convertNodeHash(header.prevId),
       prev_id_wire: hex(header.prevId),
       bits_u32: String(header.bits),
       bits_hex: header.bits.toString(16).padStart(8, '0'),
@@ -29,9 +37,9 @@ export function inspectBlockHeader(wireHex) {
       version: String(header.version),
       size: String(header.size),
       height: String(header.height),
-      tx_root_display: displayHash(header.txRoot),
+      tx_root_display: convertNodeHash(header.txRoot),
       tx_root_wire: hex(header.txRoot),
-      state_root_display: displayHash(header.stateRoot),
+      state_root_display: convertNodeHash(header.stateRoot),
       state_root_wire: hex(header.stateRoot),
     };
   } catch {
@@ -97,7 +105,7 @@ function inputRecord(input, ranges, index) {
     flags: String(lotus.LOTUS_INPUT_FLAGS[input.kind]),
     kind: input.kind,
     prev_txid_wire: hex(prevTxid),
-    prev_txid_display: displayHash(prevTxid),
+    prev_txid_display: convertNodeHash(prevTxid),
     prev_index: String(mint ? 0 : input.prevIndex),
     sequence: String(input.sequence ?? lotus.LOTUS_SEQUENCE_FINAL),
     path_index: input.kind === 'spend' ? String(input.pathIndex) : null,

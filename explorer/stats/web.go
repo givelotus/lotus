@@ -225,7 +225,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	return cfg, nil
 }
 
-func rpcHashToWire(hash, order string) string {
+// convertNodeHash maps between digest hex and a node hash field in either direction.
+func convertNodeHash(hash, order string) string {
 	if !hashPattern.MatchString(hash) {
 		return ""
 	}
@@ -286,7 +287,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		profile.Status == "implemented-testnet" && profile.OwnerApproved &&
 		profile.ReleaseEligible && profile.RPCNetwork == "test" &&
 		profile.NativeAddressHRP == "txpi" && hashPattern.MatchString(profile.GenesisChronikHex) &&
-		rpcHashToWire(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex &&
+		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex &&
 		sha1HexPattern.MatchString(profile.SourceCommit) &&
 		sha1HexPattern.MatchString(profile.SourceTree) &&
 		hashPattern.MatchString(profile.DaemonSHA256)
@@ -322,7 +323,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	if cfg.publicTestnet && !matchesRegistry {
 		return errors.New("the explorer chain binding differs from the canonical public testnet")
 	}
-	checkpointWire := rpcHashToWire(checkpoint, profile.RPCGenesisByteOrder)
+	checkpointWire := convertNodeHash(checkpoint, profile.RPCGenesisByteOrder)
 
 	if cfg.chronikOrigin == nil || !ok ||
 		(cfg.hostedReview && !privateTestnetReview) ||

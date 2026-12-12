@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
@@ -127,8 +128,8 @@ test('contract demo checks the live regtest identity and quote before wallet cal
     ready: true,
     reason: 'ready',
     serviceEpoch: bytes('45'.repeat(16)),
-    binding: { chainId: bytes(chainId), genesis: bytes(genesis).reverse(), profileId: bytes('34'.repeat(32)) },
-    authoritativeAnchor: { blockId: bytes(genesis).reverse(), height: 0n },
+    binding: { chainId: bytes(chainId), genesis: bytes(convertNodeHash(genesis)), profileId: bytes('34'.repeat(32)) },
+    authoritativeAnchor: { blockId: bytes(convertNodeHash(genesis)), height: 0n },
     feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
     dustLimitAtoms: BigInt(quote.dust_limit_atoms),
   };

@@ -6,7 +6,6 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,9 +53,9 @@ func nativeRegtestProfile(t *testing.T, archived bool) (string, networkProfile) 
 		}
 	}
 	profile, ok := registry.Profiles[name]
-	if !ok || profile.RPCNetwork != "regtest" || profile.RPCGenesisByteOrder != "reverse-native" ||
+	if !ok || profile.RPCNetwork != "regtest" || !hashPattern.MatchString(profile.GenesisChronikHex) ||
 		!hashPattern.MatchString(profile.SigningChainIDHex) || !hashPattern.MatchString(profile.ChronikIndexProfileID) ||
-		nativeBlockHash(t, profile.GenesisRPCHex) != profile.GenesisChronikHex {
+		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) != profile.GenesisChronikHex {
 		t.Fatalf("invalid registered regtest profile %q", name)
 	}
 	return name, profile
@@ -335,7 +334,7 @@ func TestNativeRegtestFork(t *testing.T) {
 		rpc("generatetoaddress", "1", nativePayout)
 	}
 	mine(firstDay + 60)
-	checkpoint := nativeBlockHash(t, rpc("getblockhash", "1"))
+	checkpoint := nativeBlockHash(t, rpc("getblockhash", "1"), profile.RPCGenesisByteOrder)
 	mine(firstDay + 86390)
 	mine(firstDay + 86430)
 
@@ -388,9 +387,9 @@ func TestNativeRegtestFork(t *testing.T) {
 			}
 			parent := zeroHash
 			if b.height > 0 {
-				parent = nativeBlockHash(t, header.Parent)
+				parent = nativeBlockHash(t, header.Parent, profile.RPCGenesisByteOrder)
 			}
-			if b.hash != nativeBlockHash(t, rpcHash) || b.parent != parent ||
+			if b.hash != nativeBlockHash(t, rpcHash, profile.RPCGenesisByteOrder) || b.parent != parent ||
 				b.timestamp != header.Time || b.txs != 1 || header.Count != 1 || len(header.Tx) != 1 {
 				t.Fatalf("pinned native record disagrees with RPC at height %d: %+v != %+v", b.height, b, header)
 			}
@@ -631,12 +630,11 @@ func TestNativeRegtestFork(t *testing.T) {
 	}
 }
 
-func nativeBlockHash(t *testing.T, rpc string) string {
+func nativeBlockHash(t *testing.T, rpc, order string) string {
 	t.Helper()
-	digest, err := hex.DecodeString(rpc)
-	if err != nil || len(digest) != 32 {
-		t.Fatalf("invalid RPC block hash %q: %v", rpc, err)
+	digest := convertNodeHash(rpc, order)
+	if digest == "" {
+		t.Fatalf("invalid RPC block hash %q for byte order %q", rpc, order)
 	}
-	slices.Reverse(digest)
-	return hex.EncodeToString(digest)
+	return digest
 }

@@ -11,11 +11,23 @@ import {
   LOTUS_SEQUENCE_FINAL,
 } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import {
+  convertNodeHash,
   inspectBlockHeader,
   inspectBlockTotals,
   inspectNativeOutput,
   inspectNativeTransaction,
 } from './workbench-wire.mjs';
+
+test('converts asymmetric hashes at the node boundary in both modes', () => {
+  const digest = '12' + 'ab'.repeat(30) + '00';
+  const reversed = '00' + 'ab'.repeat(30) + '12';
+  const bytes = Buffer.from(digest, 'hex');
+  assert.equal(convertNodeHash(bytes, false), reversed);
+  assert.equal(convertNodeHash(reversed, false), digest);
+  assert.equal(convertNodeHash(bytes, true), digest);
+  assert.equal(convertNodeHash(digest, true), digest);
+  assert.equal(bytes.toString('hex'), digest);
+});
 
 test('renders the shared payment and mint vectors with exact witness slices', () => {
   const { vectors } = JSON.parse(readFileSync(

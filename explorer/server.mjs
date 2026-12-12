@@ -4,6 +4,7 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
+import {convertNodeHash, coreChronikHashOrder} from './node-hash.mjs';
 import {decodeBlockTotals, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
@@ -48,12 +49,6 @@ let watchHrp;
 let checkpointWire;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
-function rpcHashToWire(hash, order) {
-  if (!isHash(hash)) return undefined;
-  if (order === 'native') return hash;
-  if (order === 'reverse-native') return Buffer.from(hash, 'hex').reverse().toString('hex');
-  return undefined;
-}
 if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
@@ -75,7 +70,7 @@ if (pinned) {
     profile.owner_approved === true && profile.release_eligible === true &&
     profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
     isHash(profile.genesis_chronik_hex) &&
-    rpcHashToWire(profile.genesis_rpc_hex, profile.rpc_genesis_byte_order) === profile.genesis_chronik_hex &&
+    convertNodeHash(profile.genesis_rpc_hex, profile.rpc_genesis_byte_order) === profile.genesis_chronik_hex &&
     /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
     /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') && isHash(profile.daemon_sha256);
   if (publicTestnet && !qualifiedPublicTestnet) {
@@ -97,7 +92,7 @@ if (pinned) {
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
-  checkpointWire = rpcHashToWire(checkpoint, profile.rpc_genesis_byte_order);
+  checkpointWire = convertNodeHash(checkpoint, profile.rpc_genesis_byte_order);
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
@@ -205,12 +200,11 @@ async function readChronik(routePath, search, options) {
 }
 
 async function addBlockTotals(data, signal) {
-  if (!/^[0-9a-f]{64}$/.test(data?.block_id ?? '')) return;
-  // The root route takes a display-order hash and returns native-order bytes.
-  const displayId = Buffer.from(data.block_id, 'hex').reverse().toString('hex');
+  const queryId = convertNodeHash(data?.block_id, coreChronikHashOrder);
+  if (!queryId) return;
   const totalsSignal = AbortSignal.any([signal, AbortSignal.timeout(1500)]);
   try {
-    const response = await readUpstream(upstreamMountPrefix + '/block/' + displayId, {
+    const response = await readUpstream(upstreamMountPrefix + '/block/' + queryId, {
       headers: {Accept: 'application/x-protobuf'}, signal: totalsSignal,
     });
     if (response.status !== 200) return;

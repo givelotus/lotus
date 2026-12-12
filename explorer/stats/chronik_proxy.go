@@ -23,6 +23,9 @@ import (
 )
 
 const (
+	// The core selector still uses reversed display hex. Native Explorer routes and protobuf fields use digest hex.
+	coreChronikHashOrder = "reverse-native"
+
 	defaultNativeGateMaxWaiting = 64
 	proxyMaxRequestBodyBytes    = 32768
 	proxyMaxResponseBytes       = 262144
@@ -539,19 +542,16 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 // Block totals are keyed by the same block the explorer already verified.
 func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
 	idHex, _ := data["block_id"].(string)
-	id, _ := hex.DecodeString(idHex)
-	if len(id) != 32 {
+	queryID := convertNodeHash(idHex, coreChronikHashOrder)
+	if queryID == "" {
 		return
 	}
-	// The query takes a display-order hash and returns the native-order bytes.
-	queryID := slices.Clone(id)
-	slices.Reverse(queryID)
 	var block chronikpb.Block
-	if !p.readProto(ctx, "/block/"+hex.EncodeToString(queryID), &block) {
+	if !p.readProto(ctx, "/block/"+queryID, &block) {
 		return
 	}
 	info := block.GetBlockInfo()
-	if !bytes.Equal(info.GetHash(), id) || strconv.FormatInt(int64(info.GetHeight()), 10) != data["height"] {
+	if hex.EncodeToString(info.GetHash()) != idHex || strconv.FormatInt(int64(info.GetHeight()), 10) != data["height"] {
 		return
 	}
 	totals := map[string]string{

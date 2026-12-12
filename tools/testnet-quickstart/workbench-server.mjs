@@ -37,6 +37,7 @@ import { ChainConfig } from '../../wallets/node-pwa/src/lib/chainconfig.js';
 import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
 import { decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest } from '../../explorer/chronik-proto.mjs';
 import {
+  convertNodeHash,
   inspectBlockHeader,
   inspectBlockTotals,
   inspectNativeOutput,
@@ -76,10 +77,6 @@ const NODES = JSON.parse(
       ]),
   ),
 );
-
-function reverseHex(hexStr) {
-  return Buffer.from(hexStr, 'hex').reverse().toString('hex');
-}
 
 // =============================================================================
 // JSON-RPC & Chronik HTTP Clients
@@ -128,7 +125,7 @@ async function getGenesisBlock(primary) {
 
 async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id', tipHeight = null) {
   const isHex64 = /^[0-9a-f]{64}$/i.test(param);
-  const candidates = isHex64 ? [reverseHex(param.toLowerCase()), param.toLowerCase()] : [param];
+  const candidates = isHex64 ? [convertNodeHash(param.toLowerCase()), param.toLowerCase()] : [param];
   let lastErr = null;
   for (const txDisplay of candidates) {
     try {
@@ -143,7 +140,7 @@ async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id'
   if (isRpcNotFoundError(lastErr)) {
     const genesisBlk = await getGenesisBlock(primary);
     const paramLower = param.toLowerCase();
-    const paramRev = isHex64 ? reverseHex(paramLower) : null;
+    const paramRev = isHex64 ? convertNodeHash(paramLower) : null;
     const txs = genesisBlk.tx || [];
     const txIdx = txs.findIndex((tx) => {
       if (kind === 'hash') {
@@ -192,7 +189,7 @@ async function chronikFetch(node, path) {
 
 function decodeChronikBlockchainInfo(bytes) {
   const { tipHash, tipHeight } = BlockchainInfo.decode(bytes);
-  return { tipHashHex: Buffer.from(tipHash).reverse().toString('hex'), tipHeight };
+  return { tipHashHex: convertNodeHash(tipHash), tipHeight };
 }
 
 // =============================================================================
@@ -224,7 +221,7 @@ async function getDemoTools(node) {
   const { network, features } = new ChainConfig(discovery);
   if (!features.nativeTransactions || network.chain !== sdk.LOTUS_REGTEST.network ||
       network.genesis !== genesis || status.binding?.chainId !== network.chainid ||
-      status.binding.genesis !== reverseHex(genesis)) {
+      status.binding.genesis !== convertNodeHash(genesis)) {
     throw new Error('The demonstration needs a local regtest node and its matching index');
   }
   const { authoritativeAnchor: tip, feeRate: rate, dustLimitAtoms } = status;
@@ -269,7 +266,7 @@ async function demoWalletChange(node, sdk) {
 function demoInput(sdk, { txid, vout, coin }, artifact, args = {}) {
   return {
     kind: 'spend',
-    prevTxid: reverseHex(txid),
+    prevTxid: convertNodeHash(txid),
     prevIndex: vout,
     sequence: sdk.LOTUS_SEQUENCE_FINAL,
     coin,
@@ -291,8 +288,8 @@ function buildDemoSpend({ runtime, chainId, fee }, artifact, inputs, change, out
   const spend = runtime.finalizeTransactionCall(plan, {});
   return {
     wire: spend.wire,
-    txid: reverseHex(spend.txid),
-    txhash: reverseHex(spend.txhash),
+    txid: convertNodeHash(spend.txid),
+    txhash: convertNodeHash(spend.txhash),
     vout: plan.changeIndex,
     coin: plan.intent.outputs[plan.changeIndex],
   };
@@ -1051,12 +1048,12 @@ async function buildExplorerSnapshot(primary) {
   if (statusResponse.status !== 200 || !Number.isSafeInteger(chainInfo?.blocks) || chainInfo.blocks < 0 ||
       !hash.test(chainInfo.bestblockhash) || !hash.test(config?.chain?.genesis) ||
       !hash.test(binding?.chain_id) || binding.chain_id !== config.chain.chainid ||
-      binding.genesis !== reverseHex(config.chain.genesis) || !hash.test(binding.profile_id) ||
+      binding.genesis !== convertNodeHash(config.chain.genesis) || !hash.test(binding.profile_id) ||
       !/^[0-9a-f]{32}$/.test(status.service_epoch) ||
       typeof status.generation !== 'string' || !/^(0|[1-9]\d*)$/.test(status.generation)) return null;
 
   const heightStr = String(chainInfo.blocks);
-  const tipWire = reverseHex(chainInfo.bestblockhash);
+  const tipWire = convertNodeHash(chainInfo.bestblockhash);
   if (!statusMatchesTip(status, tipWire, heightStr)) return null;
 
   const snapshot = {
@@ -1085,9 +1082,9 @@ function wrapEnvelope(ctx, data) {
 function buildExplorerTxOutputRecord(
   tx, blockHashDisplay, blockHeight, txIndex, outIdx, v7 = inspectNativeTransaction(tx.hex),
 ) {
-  const blockIdWire = reverseHex(blockHashDisplay);
-  const txidWire = reverseHex(tx.txid);
-  const txhashWire = reverseHex(tx.hash);
+  const blockIdWire = convertNodeHash(blockHashDisplay);
+  const txidWire = convertNodeHash(tx.txid);
+  const txhashWire = convertNodeHash(tx.hash);
   const vo = tx.vout?.[outIdx];
   const spkHex = vo?.scriptPubKey?.hex || '';
   let output = v7?.outputs?.[outIdx] ?? inspectNativeOutput(spkHex);
@@ -1259,8 +1256,8 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       const bhash = await rpcCall(primary, 'getblockhash', [h]);
       const hdr = await rpcCall(primary, 'getblockheader', [bhash, true]);
       items.push({
-        block_id: reverseHex(bhash),
-        prev_id: hdr.previousblockhash ? reverseHex(hdr.previousblockhash) : '00'.repeat(32),
+        block_id: convertNodeHash(bhash),
+        prev_id: hdr.previousblockhash ? convertNodeHash(hdr.previousblockhash) : '00'.repeat(32),
         height: String(hdr.height),
         time: String(hdr.time),
         size: String(hdr.size),
@@ -1282,8 +1279,8 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     } else {
       // Try both wire-order and display-order block hash
       try {
-        await rpcCall(primary, 'getblockheader', [reverseHex(param), true]);
-        bhashDisplay = reverseHex(param);
+        await rpcCall(primary, 'getblockheader', [convertNodeHash(param), true]);
+        bhashDisplay = convertNodeHash(param);
       } catch {
         bhashDisplay = param;
       }
@@ -1295,7 +1292,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     ]);
     const v2Hdr = inspectBlockHeader(hdrHex);
     const totals = inspectBlockTotals(indexed);
-    const blockIdReply = isByHeight ? reverseHex(bhashDisplay) : param;
+    const blockIdReply = isByHeight ? convertNodeHash(bhashDisplay) : param;
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
@@ -1330,15 +1327,15 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     const param = match[1];
     let bhashDisplay;
     try {
-      await rpcCall(primary, 'getblockheader', [reverseHex(param), true]);
-      bhashDisplay = reverseHex(param);
+      await rpcCall(primary, 'getblockheader', [convertNodeHash(param), true]);
+      bhashDisplay = convertNodeHash(param);
     } catch {
       bhashDisplay = param;
     }
     const blk = await rpcCall(primary, 'getblock', [bhashDisplay, 2]);
     const items = (blk.tx || []).map((tx, idx) => ({
-      txid: reverseHex(tx.txid),
-      txhash: reverseHex(tx.hash),
+      txid: convertNodeHash(tx.txid),
+      txhash: convertNodeHash(tx.hash),
       location: {
         block_id: param,
         height: String(blk.height),
@@ -1366,10 +1363,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
-        txid: kind === 'id' ? param : reverseHex(rawTx.txid),
-        txhash: kind === 'hash' ? param : reverseHex(rawTx.hash),
+        txid: kind === 'id' ? param : convertNodeHash(rawTx.txid),
+        txhash: kind === 'hash' ? param : convertNodeHash(rawTx.hash),
         location: {
-          block_id: reverseHex(rawTx.blockhash),
+          block_id: convertNodeHash(rawTx.blockhash),
           height: String(blk.height),
           tx_index: String(txIdx),
         },
@@ -1410,7 +1407,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         status: 200,
         json: wrapEnvelope(ctx, {
           txid: param,
-          txhash: reverseHex(rawTx.hash),
+          txhash: convertNodeHash(rawTx.hash),
           total_bytes: String(totalBytes),
           offset: String(offset),
           bytes_hex: sliceHex,

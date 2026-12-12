@@ -3,12 +3,22 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
+import {convertNodeHash, coreChronikHashOrder} from '../node-hash.mjs';
 import {
   encodeBranchQueryRequest,
   encodeEmptyPagedResponse,
   encodeLotusBlockResponse,
   encodeLotusStatusResponse,
 } from '../chronik-proto.mjs';
+
+test('converts asymmetric hashes in either node byte order', () => {
+  const digest = '12' + 'ab'.repeat(30) + '00';
+  const reversed = '00' + 'ab'.repeat(30) + '12';
+  assert.equal(convertNodeHash(digest, 'native'), digest);
+  assert.equal(convertNodeHash(digest, 'reverse-native'), reversed);
+  assert.equal(convertNodeHash(reversed, 'reverse-native'), digest);
+  assert.equal(convertNodeHash(digest.slice(2), 'native'), undefined);
+});
 
 test('private static server binds explicit loopback ephemeral port and denies unknown files', async () => {
   const child = spawn(process.execPath, ['server.mjs', '--port', '0'], {stdio: ['ignore', 'pipe', 'pipe']});
@@ -286,6 +296,7 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     profile_id: profile.chronik_index_profile_id};
   const checkpoint = '12' + 'ab'.repeat(31);
   const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
+  const coreSelector = coreChronikHashOrder === 'native' ? wire : checkpoint;
   const epochHex = 'cc'.repeat(16);
   const upstreamCalls = [];
   const {totals, invalid} = JSON.parse(await readFile(new URL('../../sdk/fixtures/chronik-block-totals.json', import.meta.url), 'utf8'));
@@ -310,7 +321,7 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     }
     const snapshot = {...binding, generation: '1', service_epoch: epochHex};
     const route = request.url.slice('/chronik'.length);
-    if (route === '/block/' + checkpoint) {
+    if (route === '/block/' + coreSelector) {
       response.writeHead(totalsReply ? 200 : 404, {'Content-Type': 'application/x-protobuf'});
       response.end(totalsReply);
       return;
@@ -366,7 +377,7 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     assert.equal((await fetch(url + '/api/v1/explorer/broadcast-tx', {method: 'POST'})).status, 405);
     assert.ok(upstreamCalls.includes('/chronik/status'));
     assert.ok(upstreamCalls.includes('/chronik/explorer/blocks/by-height/1'));
-    assert.ok(upstreamCalls.includes('/chronik/block/' + checkpoint));
+    assert.ok(upstreamCalls.includes('/chronik/block/' + coreSelector));
   } finally {
     child.kill();
     await once(child, 'exit');

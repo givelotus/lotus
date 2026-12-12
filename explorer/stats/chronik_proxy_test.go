@@ -274,6 +274,20 @@ func recordUpstream(inner http.Handler) (*httptest.Server, func() []upstreamCall
 	}
 }
 
+func TestConvertNodeHash(t *testing.T) {
+	digest := "12" + strings.Repeat("ab", 30) + "00"
+	reversed := "00" + strings.Repeat("ab", 30) + "12"
+	if got := convertNodeHash(digest, "native"); got != digest {
+		t.Errorf("digest order: got %q, want %q", got, digest)
+	}
+	if got := convertNodeHash(digest, "reverse-native"); got != reversed {
+		t.Errorf("display order: got %q, want %q", got, reversed)
+	}
+	if got := convertNodeHash(reversed, "reverse-native"); got != digest {
+		t.Errorf("digest from display order: got %q, want %q", got, digest)
+	}
+}
+
 func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
 	var fixture struct {
 		Totals  map[string]string
@@ -287,12 +301,17 @@ func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, headerWire, cbTxID := testBindingAndHeader(t)
+	id.BlockOne = "12" + strings.Repeat("ab", 30) + "00"
+	totalsPath := "/block/00" + strings.Repeat("ab", 30) + "12"
+	if coreChronikHashOrder == "native" {
+		totalsPath = "/block/" + id.BlockOne
+	}
 	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
 	defer inner.Close()
 	read := func(t *testing.T, spent string) map[string]any {
 		t.Helper()
 		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !strings.HasPrefix(r.URL.Path, "/block/") {
+			if r.URL.Path != totalsPath {
 				inner.Config.Handler.ServeHTTP(w, r)
 				return
 			}
