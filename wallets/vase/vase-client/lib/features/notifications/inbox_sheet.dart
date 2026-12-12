@@ -209,9 +209,11 @@ class _InboxSheetBody extends StatelessWidget {
                                       ? () => _handlePay(context, item)
                                       : null,
                                   onSaveContact:
-                                      item.kind ==
+                                      (item.kind ==
                                                   InboxItemKind
-                                                      .paymentReceipt &&
+                                                      .paymentReceipt ||
+                                              item.kind ==
+                                                  InboxItemKind.giftClaimed) &&
                                               ((item.senderPaymentCode ??
                                                           item.destination)
                                                       ?.trim()
@@ -230,7 +232,9 @@ class _InboxSheetBody extends StatelessWidget {
                                                       .paymentRequest ||
                                               item.kind ==
                                                   InboxItemKind
-                                                      .paymentReceipt) &&
+                                                      .paymentReceipt ||
+                                              item.kind ==
+                                                  InboxItemKind.giftClaimed) &&
                                               ((item.senderPaymentCode ??
                                                           item.destination)
                                                       ?.trim()
@@ -353,19 +357,20 @@ class _NeedsActionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPayment = item.kind == InboxItemKind.paymentRequest;
     final isReceipt = item.kind == InboxItemKind.paymentReceipt;
+    final isGiftClaimed = item.kind == InboxItemKind.giftClaimed;
     final accent = isPayment
         ? LotusTokens.darkAccentPrimary
-        : isReceipt
+        : (isReceipt || isGiftClaimed)
         ? LotusTokens.darkSemanticSuccess
         : LotusTokens.darkSemanticWarning;
     final accentBg = isPayment
         ? LotusTokens.darkAccentBg
-        : isReceipt
+        : (isReceipt || isGiftClaimed)
         ? LotusTokens.darkSemanticSuccessBg
         : LotusTokens.darkSemanticWarningBg;
     final borderColor = isPayment
         ? LotusTokens.darkAccentBorder
-        : isReceipt
+        : (isReceipt || isGiftClaimed)
         ? LotusTokens.darkSemanticSuccessBorder
         : LotusTokens.darkSemanticWarningBorder;
     final amountText = item.amountSats != null && item.amountSats! > BigInt.zero
@@ -396,6 +401,8 @@ class _NeedsActionCard extends StatelessWidget {
                 child: Icon(
                   isPayment
                       ? Icons.request_quote_rounded
+                      : isGiftClaimed
+                      ? Icons.card_giftcard_rounded
                       : isReceipt
                       ? Icons.call_received_rounded
                       : Icons.shield_outlined,

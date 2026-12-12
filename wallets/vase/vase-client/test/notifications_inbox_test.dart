@@ -4,6 +4,8 @@ import 'package:lotus_dart/chronik_v2.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/features/home/home_page.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
+import 'package:vase/features/notifications/inbox_sheet.dart';
+import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/features/wallet/wallet_view.dart';
@@ -271,6 +273,89 @@ void main() {
           find.byKey(const ValueKey('history-pending-requests-banner')),
           findsNothing,
         );
+      },
+    );
+  });
+
+  group('Gift claimed notifications', () {
+    test(
+      'ingests gift_claimed envelope into Needs Action with claimer name, contact code, and remote delete on dismiss',
+      () async {
+        final remotelyDeleted = <String>[];
+        final controller = InboxController(
+          onRemoteDeletePaymentRequest: (item) async {
+            remotelyDeleted.add(item.id);
+          },
+        );
+        addTearDown(controller.dispose);
+
+        final envelope = PayreqEnvelope.giftClaimed(
+          id: 'gift-claim-1',
+          claimTxid: 'a' * 64,
+          recipientPaymentCode: 'txpi1zclaimerpaymentcode',
+          recipientName: 'Alice',
+          createdAt: DateTime.utc(2026, 6, 15, 14, 0),
+        );
+
+        final item = await controller.ingestEncryptedEnvelope(envelope);
+        expect(item, isNotNull);
+        expect(item!.kind, InboxItemKind.giftClaimed);
+        expect(item.isNeedsAction, isTrue);
+        expect(item.title, 'Alice claimed your link');
+        expect(item.senderName, 'Alice');
+        expect(item.senderPaymentCode, 'txpi1zclaimerpaymentcode');
+        expect(item.txid, 'a' * 64);
+        expect(controller.unreadCount, 1);
+
+        await controller.dismissItem(item.id);
+        expect(remotelyDeleted, ['gift-claim-1']);
+        expect(controller.items, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'renders giftClaimed card in InboxSheet with Add to Contacts action',
+      (tester) async {
+        final controller = InboxController(
+          initialItems: [
+            InboxItem(
+              id: 'gift-claim-2',
+              kind: InboxItemKind.giftClaimed,
+              title: 'Alice claimed your link',
+              body:
+                  'Alice claimed your payment link. Add them to Contacts for private repeat payments.',
+              createdAt: DateTime.utc(2026, 6, 15, 14, 5),
+              senderName: 'Alice',
+              senderPaymentCode: 'txpi1zclaimerpaymentcode',
+              destination: 'txpi1zclaimerpaymentcode',
+              senderVerified: true,
+            ),
+          ],
+        );
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showInboxSheet(
+                    context,
+                    controller: controller,
+                  ),
+                  child: const Text('Open Inbox'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Inbox'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Alice claimed your link'), findsOneWidget);
+        expect(find.text('Add to Contacts'), findsOneWidget);
+        expect(find.byIcon(Icons.card_giftcard_rounded), findsOneWidget);
       },
     );
   });
