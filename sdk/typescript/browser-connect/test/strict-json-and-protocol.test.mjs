@@ -6,6 +6,7 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
   LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
   LOTUS_TESTNET_CAIP2,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
   SESSION_ALLOWANCE_MAX_TTL_MS,
@@ -47,6 +48,11 @@ it('advertises the canonical active Lotus testnet identity', () => {
   const profile = registry.profiles[registry.active_profiles.testnet]
   assert.equal(LOTUS_TESTNET_CAIP2, profile.caip2)
   assert.equal(CAIP2_CHAINS.LOTUS_TESTNET, profile.caip2)
+})
+
+it('keeps the documented browser regtest identifier', () => {
+  assert.equal(LOTUS_REGTEST_CAIP2, 'bip122:b585aa892e1c53863bcb5810074a187f')
+  assert.equal(CAIP2_CHAINS.LOTUS_REGTEST, LOTUS_REGTEST_CAIP2)
 })
 
 describe('strict JSON parser & object allowlists (C3)', () => {

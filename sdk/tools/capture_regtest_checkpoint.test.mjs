@@ -190,6 +190,10 @@ function mockNode(order, options = {}) {
   return { rpc, status, genesis, blockOne, rawBlock, get address() { return miningAddress; } };
 }
 
+test('checks the active SDK bindings against the profile registry', async () => {
+  await execFileAsync('python3', [PROFILE_RENDERER, '--check']);
+});
+
 for (const order of ['native', 'reverse-native']) {
   test(`captures the RPC ${order} order from the header and Chronik`, async () => {
     const mock = mockNode(order);

@@ -3,6 +3,10 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { reverseBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from './types.js'
 import {
+  regtestChainId,
+  regtestGenesisHash,
+} from './lotus-regtest.generated.js'
+import {
   testnetBlockOneDigest,
   testnetChainId,
   testnetGenesisHash,
@@ -33,9 +37,8 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
     }),
   ]),
   network: 'regtest' as const,
-  chainId: '00'.repeat(32),
-  genesisHash:
-    'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
+  chainId: regtestChainId,
+  genesisHash: regtestGenesisHash,
   transactionVersion: 7 as const,
   hash: Object.freeze({
     kind: 'blake3-tagged' as const,
@@ -57,7 +60,7 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   }),
   sources: Object.freeze([
     SPEC,
-    'Regtest ChainID is 32 zero bytes: addresses.md "Adding a network" (regtest chain_id 00..00) and lotusd kernel/chainparams.cpp V2_REGTEST_CHAIN_ID{}',
+    'Regtest signing domain is pinned in docs/lotus/network-profiles/v1.json as signing_chain_id_hex.',
     'Regtest genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
     'Checksum constant K["rxpi"] = 0x8172b45d63: addresses.md "Checksum"',
   ]),
