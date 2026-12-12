@@ -230,13 +230,17 @@ async function getDemoTools(node) {
       !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu > rate.atomsPerKcu || !dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }
+  const commitmentProfile = network.kind === 'lotus' ? 'reset' : 'commissioned';
   const chain = {
     ...sdk.LOTUS_REGTEST,
     chainId: network.chainid,
-    hash: network.kind === 'lotus' ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' } : sdk.LOTUS_REGTEST.hash,
+    hash: commitmentProfile === 'reset'
+      ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' }
+      : sdk.LOTUS_REGTEST.hash,
   };
   const probe = Uint8Array.of(0x51);
-  const compilerLeaf = compiler.tagged('branch', compiler.concat(Uint8Array.of(0), compiler.bytes(probe)));
+  const hash = compiler.commitmentHasher(commitmentProfile);
+  const compilerLeaf = hash('branch', compiler.concat(Uint8Array.of(0), compiler.bytes(probe)));
   if (!Buffer.from(compilerLeaf).equals(sdk.lotusBranchLeaf(chain, probe))) {
     throw new Error('The compiler and local regtest node use different commitment rules');
   }
@@ -247,7 +251,7 @@ async function getDemoTools(node) {
       dustLimitAtoms,
     },
   };
-  return { sdk, chain, chronik, runtime, fee, chainId: network.chainid };
+  return { sdk, chain, chronik, runtime, fee, chainId: network.chainid, commitmentProfile };
 }
 
 async function fundDemoContract(node, { sdk, chain }, root, value) {
@@ -286,9 +290,10 @@ function demoInput(sdk, { txid, vout, coin }, artifact, args = {}) {
   };
 }
 
-function buildDemoSpend({ runtime, chainId, fee }, artifact, inputs, change, outputs = []) {
+function buildDemoSpend({ runtime, chainId, fee, commitmentProfile }, artifact, inputs, change, outputs = []) {
   const plan = runtime.prepareTransactionCall({
     profile: artifact.target,
+    commitmentProfile,
     chainId,
     fee,
     inputs,
@@ -837,7 +842,9 @@ async function handleSendTx(body) {
   if (mode === 'v2_bigint_introspect' || mode === 'v2_bigint') {
     const tools = await getDemoTools(primary);
     const { compileContract } = await getCompiler();
-    const artifact = compileContract(wideMath, { contract: 'WideMath', bindings: {} });
+    const artifact = compileContract(wideMath, {
+      contract: 'WideMath', bindings: {}, commitmentProfile: tools.commitmentProfile,
+    });
     const change = await demoWalletChange(primary, tools);
     const first = await fundDemoContract(primary, tools, artifact.policy.root, 20_000_000n);
     const second = await fundDemoContract(primary, tools, artifact.policy.root, 30_000_000n);
@@ -862,10 +869,13 @@ async function handleSendTx(body) {
   if (mode === 'v2_token_mint_transfer' || mode === 'v2_token_mint_and_transfer') {
     const tools = await getDemoTools(primary);
     const { compileContract } = await getCompiler();
-    const holder = compileContract(demoHolder, { contract: 'DemoHolder', bindings: {} });
+    const holder = compileContract(demoHolder, {
+      contract: 'DemoHolder', bindings: {}, commitmentProfile: tools.commitmentProfile,
+    });
     const mint = compileContract('token DemoToken { function issue(amount: Amount) { require(amount > 0); } }', {
       contract: 'DemoToken',
       bindings: {},
+      commitmentProfile: tools.commitmentProfile,
     });
     const tokenId = mint.policy.root;
     const holding = demoPolicy(holder.policy.root);
@@ -906,6 +916,7 @@ async function handleSendTx(body) {
     const artifact = compileContract(PRESET_CONTRACTS.hashlock.source, {
       contract: 'Hashlock',
       bindings: { Hashlock: { digest } },
+      commitmentProfile: tools.commitmentProfile,
     });
     const change = await demoWalletChange(primary, tools);
     const fund = await fundDemoContract(primary, tools, artifact.policy.root, 15_000_000n);
@@ -939,7 +950,9 @@ async function handleBatchBurst(body) {
   const count = Math.min(25, Math.max(2, Number(body.count || 8)));
   const tools = await getDemoTools(primary);
   const { compileContract } = await getCompiler();
-  const artifact = compileContract(demoHolder, { contract: 'DemoHolder', bindings: {} });
+  const artifact = compileContract(demoHolder, {
+    contract: 'DemoHolder', bindings: {}, commitmentProfile: tools.commitmentProfile,
+  });
   const change = demoPolicy(artifact.policy.root);
   const walletChange = await demoWalletChange(primary, tools);
   const fund = await fundDemoContract(primary, tools, artifact.policy.root, 40_000_000n);

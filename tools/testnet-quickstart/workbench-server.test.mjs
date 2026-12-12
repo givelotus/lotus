@@ -9,8 +9,7 @@ import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
-import { LOTUS_REGTEST, lotusBranchLeaf } from '../../sdk/typescript/nakamoto/dist/lotus.js';
-import { bytes as sizedBytes, concat, tagged } from '../lotus-compiler/dist/compiler.js';
+import { LOTUS_REGTEST, encodeLotusKeyhashAddress } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
@@ -118,15 +117,12 @@ test('workbench distinguishes a refused wallet payment from a missing record', {
 test('contract demo checks the regtest identity, quote and commitment rules before wallet calls', { timeout: 10_000 }, async (t) => {
   const genesis = '01' + 'ab'.repeat(30) + '02';
   const chainId = '23'.repeat(32);
-  const probe = Uint8Array.of(0x51);
-  const leaf = Buffer.from(tagged('branch', concat(Uint8Array.of(0), sizedBytes(probe))));
-  const compilerUsesReset = !leaf.equals(lotusBranchLeaf(LOTUS_REGTEST, probe));
   const discoveryFor = (reset) => {
     const info = chainDiscovery({ native: true, reset, genesis });
     info.chain.chainid = info.mining.pow.chainid = chainId;
     return info;
   };
-  let discovery = discoveryFor(compilerUsesReset);
+  let discovery = discoveryFor(false);
   const vectors = JSON.parse(readFileSync(new URL(
     '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
   ), 'utf8'));
@@ -145,11 +141,15 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   let status = ready;
   let rpcGenesis = genesis;
   const walletMethods = [];
+  const fundingAddresses = [];
+  const changeAddress = encodeLotusKeyhashAddress(LOTUS_REGTEST, new Uint8Array(32).fill(0x45));
   const rpcPort = await listen(t, async (req, res) => {
-    const { method } = await readJsonBody(req);
+    const { method, params } = await readJsonBody(req);
     if (method === 'getchainconfig') return res.end(JSON.stringify({ result: discovery }));
     if (method === 'getblockhash') return res.end(JSON.stringify({ result: rpcGenesis }));
     walletMethods.push(method);
+    if (method === 'getnewaddress') return res.end(JSON.stringify({ result: changeAddress }));
+    if (method === 'walletcreatefundednativepsbt') fundingAddresses.push(Object.keys(params[0][0])[0]);
     res.end(JSON.stringify({ error: { code: -1, message: 'Fixture stopped before wallet operation' } }));
   });
   const chronikPort = await listen(t, (req, res) => {
@@ -192,13 +192,13 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   assert.deepEqual(walletMethods, []);
 
   rpcGenesis = genesis;
-  discovery = discoveryFor(!compilerUsesReset);
-  assert.match(await runDemo(), /different commitment rules/);
-  assert.deepEqual(walletMethods, []);
-
-  discovery = discoveryFor(compilerUsesReset);
-  assert.match(await runDemo(), /Fixture stopped before wallet operation/);
-  assert.deepEqual(walletMethods, ['getnewaddress']);
+  for (const reset of [false, true, false]) {
+    discovery = discoveryFor(reset);
+    assert.match(await runDemo(), /Fixture stopped before wallet operation/);
+  }
+  assert.deepEqual(walletMethods, Array(3).fill(['getnewaddress', 'walletcreatefundednativepsbt']).flat());
+  assert.notEqual(fundingAddresses[0], fundingAddresses[1]);
+  assert.equal(fundingAddresses[0], fundingAddresses[2]);
 });
 
 test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {

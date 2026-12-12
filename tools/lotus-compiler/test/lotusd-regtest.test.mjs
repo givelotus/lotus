@@ -148,16 +148,17 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const rpcGenesis = await rpc('getblockhash', 0);
     const { coreHashOrder, vmMethod } = identifyRegtestRpc(config, rpcGenesis, binding);
     const chronik = new ChronikClient({ baseUrl: chronikUrl, coreHashOrder });
+    const commitmentProfile = config.kind === 'lotus' ? 'reset' : 'commissioned';
     const chain = {
       ...sdk.LOTUS_REGTEST,
       chainId: config.chainid,
-      hash: config.kind === 'lotus'
+      hash: commitmentProfile === 'reset'
         ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' }
         : sdk.LOTUS_REGTEST.hash,
     };
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
-      { contract: 'Payment', bindings: { Payment: { owner: key } } },
+      { contract: 'Payment', bindings: { Payment: { owner: key } }, commitmentProfile },
     );
     const native = value => ({ flags: 0, value, branches: [payment.policy.root], paths: [[0]] });
     const address = sdk.encodeLotusAddress(chain, 0, unhex(payment.policy.root));
@@ -188,6 +189,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
           assert.equal(binding?.chainId, chain.chainId);
           return {
             profile: payment.target,
+            commitmentProfile,
             chainId: binding.chainId,
             fee: { parameters: {
               relayAtomsPerKcu: feeRate.atomsPerKcu,
@@ -237,7 +239,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
 
     const mint = compileContract(
       'token TestToken<issuer: PublicKey> { function issue(amount: Amount, signature: Signature) { require(amount > 0); require(checksig(signature, issuer)); } }',
-      { contract: 'TestToken', bindings: { TestToken: { issuer: key } } },
+      { contract: 'TestToken', bindings: { TestToken: { issuer: key } }, commitmentProfile },
     );
     const minted = sign(prepareTransactionCall({
       ...await quotedIntent(),
