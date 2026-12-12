@@ -15,6 +15,7 @@ const UTXO_ROOT = Buffer.from(taggedBlake3('Lotus/utxo', Buffer.from([2]))).toSt
 const INDEX_PROFILE = '13'.repeat(32);
 const MONETARY_CORE = '15'.repeat(92);
 const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
+const CAPTURE_COMMAND = fileURLToPath(new URL('capture_regtest_checkpoint.mjs', import.meta.url));
 const PROFILE_RENDERER = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
 const HEADER_HISTORY_VECTORS = new URL('../../tools/lotus-v2-reference/vectors/header_history_vectors.json', import.meta.url);
 const execFileAsync = promisify(execFile);
@@ -57,7 +58,10 @@ function mockCoinbase(parentId, outputCount) {
 }
 
 function mockNode(order, options = {}) {
-  const rpcDigest = digest => order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
+  const rpcDigest = (digest, height) => {
+    const digestOrder = height === 1 ? options.blockOneOrder ?? order : order;
+    return digestOrder === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
+  };
   const outputCount = options.multiplePayouts ? 5 : 1;
   const digests = coinbaseDigests[outputCount];
   const utxo = options.unrelatedGenesisUtxo ? '12'.repeat(32) : UTXO_ROOT;
@@ -92,9 +96,9 @@ function mockNode(order, options = {}) {
       id,
       raw: raw.toString('hex'),
       verbose: {
-        hash: rpcDigest(id), height, time: raw.readUIntLE(36, 6), bits: '207fffff',
-        previousblockhash: rpcDigest(previous), merkleroot: rpcDigest(raw.subarray(70, 102).toString('hex')),
-        stateroot: rpcDigest(raw.subarray(102).toString('hex')),
+        hash: rpcDigest(id, height), height, time: raw.readUIntLE(36, 6), bits: '207fffff',
+        previousblockhash: rpcDigest(previous, height), merkleroot: rpcDigest(raw.subarray(70, 102).toString('hex'), height),
+        stateroot: rpcDigest(raw.subarray(102).toString('hex'), height),
       },
     };
   };
@@ -144,7 +148,7 @@ function mockNode(order, options = {}) {
         assert.ok(record, 'RPC must use the correct block-ID byte order');
         if (!second) return record.raw;
         if (options.badStateRoot && first === blockOne.verbose.hash) {
-          return { ...record.verbose, stateroot: rpcDigest('a1'.repeat(32)) };
+          return { ...record.verbose, stateroot: rpcDigest('a1'.repeat(32), 1) };
         }
         return record.verbose;
       }
@@ -175,7 +179,7 @@ function mockNode(order, options = {}) {
           hash: blockOne.verbose.hash,
           tx: [{
             version: 7, hex: options.badVerboseCoinbase ? '00' : coinbase.toString('hex'),
-            txid: rpcDigest(digests.txid), hash: rpcDigest(digests.txhash),
+            txid: rpcDigest(digests.txid, 1), hash: rpcDigest(digests.txhash, 1),
           }],
         };
       default: assert.fail(`Unexpected test RPC ${method}`);
@@ -223,6 +227,26 @@ for (const order of ['native', 'reverse-native']) {
     assert.deepEqual(result, await captureRegtestCheckpoint(replay.rpc, replay.status));
   });
 }
+
+test('enforces digest-order RPC hashes when explicitly required', async () => {
+  const native = mockNode('native');
+  const opts = { requireDigestOrder: true };
+  const result = await captureRegtestCheckpoint(native.rpc, native.status, opts);
+  assert.equal(result.genesis.rpc_block_id_hex, result.genesis.block_id_hex);
+  assert.equal(result.block_one.rpc_block_id_hex, result.block_one.block_id_hex);
+
+  const reversed = mockNode('reverse-native');
+  await assert.rejects(captureRegtestCheckpoint(reversed.rpc, reversed.status, opts), /RPC block ID byte order/);
+  assert.equal(await reversed.rpc('getblockcount'), 0);
+
+  const mixed = mockNode('native', { blockOneOrder: 'reverse-native' });
+  await assert.rejects(captureRegtestCheckpoint(mixed.rpc, mixed.status, opts), /RPC digest order across heights/);
+});
+
+test('accepts and documents the digest-order option in the capture command', async () => {
+  const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--require-digest-order', '--help']);
+  assert.match(stdout, /--require-digest-order/);
+});
 
 test('refuses a wrong RPC family or identifier before capturing block one', async () => {
   for (const [overrides, reason] of [

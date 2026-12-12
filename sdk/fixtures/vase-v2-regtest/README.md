@@ -3,8 +3,10 @@
 The [network registry](../../../docs/lotus/network-profiles/v1.json) defines network identity. The daemon address corpus supplies the checksum for each prefix. Capture candidate regtest pins and generate the Dart, Nakamoto, and Browser Connect bindings together using a prebuilt node that supports the coinbase pipeline. Run this command from the repository root with Python 3 installed.
 
 ```sh
-node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd
+node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd --require-digest-order
 ```
+
+Use `--require-digest-order` for C04 nodes. Omit it when capturing a verified earlier regtest node that displays RPC hashes in reverse order.
 
 The command prints the path to `candidate.json` in `.scratch/`. Review it with the adjacent `bindings/` directory. The `block_one.raw_block_hex` field contains the complete serialized block after the capture verifies its coinbase against the header’s transaction commitment. Use those bytes as `block_hex` if a future fast-sync pivot needs the block along with its UTXO roots and shards.
 

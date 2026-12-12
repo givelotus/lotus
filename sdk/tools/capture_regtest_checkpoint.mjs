@@ -219,7 +219,7 @@ async function captureHeader(rpc, rpcId, chainId, height) {
   };
 }
 
-export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
+export async function captureRegtestCheckpoint(rpc, statusAtHeightOne, { requireDigestOrder = false } = {}) {
   requireEqual(await rpc('getblockcount'), 0, 'Initial regtest height');
   const config = await rpc('getchainconfig');
   requireEqual(config.version, 1, 'Chain configuration version');
@@ -237,6 +237,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
   requireEqual(config.chain.genesis, genesisId, 'Configured genesis ID');
   requireEqual(config.chain.identifier, `${config.chain.kind}-${config.chain.network}:${genesisId}`, 'Chain identifier');
   const genesis = await captureHeader(rpc, genesisId, chainId, 0);
+  if (requireDigestOrder) requireEqual(genesis.order, 'native', 'RPC block ID byte order');
   const genesisState = await rpc('getblockmonetarystate', [genesisId]);
   const genesisUtxo = readUtxoRoot(genesisState);
   const emptyUtxo = Buffer.from(taggedBlake3('Lotus/utxo', Buffer.from([2]))).toString('hex');
@@ -314,10 +315,14 @@ export async function renderCandidateBindings(candidate) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { node: { type: 'string' }, help: { type: 'boolean' } } });
-  const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd';
+  const { values } = parseArgs({ options: {
+    node: { type: 'string' },
+    'require-digest-order': { type: 'boolean' },
+    help: { type: 'boolean' },
+  } });
+  const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd [--require-digest-order]';
   if (values.help) {
-    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.`);
+    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to enforce C04 RPC hash order.`);
     return;
   }
   if (!values.node) throw new Error(usage);
@@ -344,7 +349,9 @@ async function main() {
   });
   let checkpoint;
   try {
-    checkpoint = await captureRegtestCheckpoint(node.rpc, () => readChronikStatus(chronikPort));
+    checkpoint = await captureRegtestCheckpoint(node.rpc, () => readChronikStatus(chronikPort), {
+      requireDigestOrder: values['require-digest-order'],
+    });
   } finally {
     await node.stop();
   }
