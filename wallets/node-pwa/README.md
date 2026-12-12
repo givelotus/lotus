@@ -248,14 +248,17 @@ and on a `node-pwa-vX.Y.Z` tag publishes the tarball and its `.sha256`. The
 daemon's pin (the depends recipe and `daemon/wallet-pwa-version`) is then
 bumped by hand.
 
-## Built-in Lotus V2 pool mining
+## Built-in Lotus pool mining
 
-The Mining page supports solo mining and the built-in Lotus V2 pool over the
+The Mining page supports solo mining and the built-in Lotus pool over the
 existing authenticated node RPC connection. It never starts or resumes mining
-automatically. Review the pool address, operator commission and PPLNS share
-window, choose a native payout destination and worker name, then press Start.
-Pool statistics and the PPLNS window live in node memory and clear on restart.
-A share count or PPLNS weight is not an earned balance or a promised payout.
+automatically. Review the pool address and operator commission, choose a native
+payout destination and worker name, then press Start.
+
+The node saves unpaid shares in its network data directory periodically as it
+accepts shares and again on clean shutdown. The pool reloads the saved shares
+on restart. Live worker sessions and their counters start fresh. Share counts
+and weights measure contributions toward possible future payouts.
 
 Native pool payouts require the node's explicit `address.nativehrp` and
 `xpiaddr` in `address.acceptedformats`; the legacy default address format and
@@ -264,9 +267,10 @@ prefix remain independent. Selected-wallet payouts additionally require:
 "xpiaddr", template: "keyhash"}`. The app calls
 `getnewaddress("Pool mining", "native")` and verifies selected-wallet ownership
 with native `getaddressinfo` before mining. Older nodes leave that provider
-disabled. External native wallets are a separate explicit provider; the user
-supplies an address they control. Native receiving ownership does not imply
-that the ordinary wallet Send flow can spend native funds.
+disabled. To use an external native wallet, supply an address you control. When
+the node advertises `wallet.native_sending` with `available: true` and
+`method: "walletcreatefundednativepsbt"`, Send can build and submit native
+payments using confirmed funds.
 
 The browser uses the existing bounded WebGPU worker and native three-stage
 PoW with CPU verification, searches only its assigned 24-bit nonce prefix,

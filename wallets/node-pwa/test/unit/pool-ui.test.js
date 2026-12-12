@@ -36,7 +36,7 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
           calls.push({ method, params, wallet: options?.wallet });
           if (method === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
           if (method === 'getnewaddress') return address;
-          if (method === 'getaddressinfo') return { native: true, type: 1, ismine: true, spendable: false };
+          if (method === 'getaddressinfo') return { native: true, type: 1, ismine: true, spendable: true };
           if (method === 'getminingjob') return job;
           if (method === 'getpoolworker') return { accepted_shares: 0, rejected_shares: 0 };
           throw new Error(method);
