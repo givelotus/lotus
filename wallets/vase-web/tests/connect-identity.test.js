@@ -6,6 +6,7 @@ import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createServer as createViteServer } from 'vite';
 import { CoreProto, LotusProto } from '@givelotus/chronik-client';
@@ -21,6 +22,7 @@ import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 const foreignGenesis = 'c3'.repeat(32);
 const foreignChainId = '3c'.repeat(32);
 const foreignCaip2 = `bip122:${foreignGenesis.slice(0, 32)}`;
+const vaseRoot = fileURLToPath(new URL('../', import.meta.url));
 
 const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
 const genesisDigest = '01' + '12'.repeat(31);
@@ -135,7 +137,7 @@ test('the live gateway and normal wallet startup both require the independently 
   const port = portHolder.address().port;
   await promisify(portHolder.close.bind(portHolder))();
   const origin = `http://127.0.0.1:${port}`;
-  const out = await mkdtemp(resolve('tests', '.capture-gateway-'));
+  const out = await mkdtemp(resolve(vaseRoot, 'tests', '.capture-gateway-'));
   t.after(() => rm(out, { recursive: true, force: true }));
   const cookie = resolve(out, '.cookie');
   await writeFile(cookie, '__cookie__:disposable');
@@ -153,6 +155,7 @@ test('the live gateway and normal wallet startup both require the independently 
   });
   Object.assign(process.env, env);
   const gateway = spawn(process.execPath, ['scripts/live-server.mjs'], {
+    cwd: vaseRoot,
     env: { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: `http://127.0.0.1:${node.address().port}`, NO_PROXY: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -178,7 +181,9 @@ test('the live gateway and normal wallet startup both require the independently 
   })).status, 403);
 
   const vite = await createViteServer({
-    configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false, ws: false },
+    root: vaseRoot,
+    configFile: resolve(vaseRoot, 'vite.live.config.js'),
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     appType: 'custom',
   });
   t.after(() => vite.close());

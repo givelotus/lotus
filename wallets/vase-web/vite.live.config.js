@@ -1,10 +1,12 @@
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import { sharedAccountBuildMarker } from './scripts/shared-account-proxy.mjs';
 import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
 import { configuredRegtestCapture } from './src/connect-check.js';
+
+const resolve = relativePath => fileURLToPath(new URL(relativePath, import.meta.url));
 
 paymentReturnOrigins(process.env.VITE_VASE_PAYMENT_RETURN_ORIGINS);
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
