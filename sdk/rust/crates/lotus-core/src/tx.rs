@@ -8,8 +8,7 @@ use thiserror::Error;
 
 use crate::hash::{
     CommitmentDomain, Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH, TAG_TXID,
-    coins_root, encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf,
-    own_input_hash, tagged_hash,
+    encode_compact_size, encode_length_prefixed,
 };
 
 /// Lotus transaction wire version (always 7).
@@ -839,6 +838,10 @@ impl Transaction {
 
     /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`.
     pub fn full_inputs_root(&self) -> Hash32 {
+        self.full_inputs_root_with_domain(CommitmentDomain::Commissioned)
+    }
+
+    fn full_inputs_root_with_domain(&self, domain: CommitmentDomain) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
             .inputs
@@ -846,10 +849,10 @@ impl Transaction {
             .map(|inp| {
                 buf.clear();
                 inp.encode_full(&mut buf);
-                tagged_hash(TAG_INPUTFULL, &buf)
+                domain.hash(TAG_INPUTFULL, &buf)
             })
             .collect();
-        indexed_tree_root(&leaves)
+        domain.indexed_tree_root(&leaves)
     }
 
     /// Indexed Merkle root over `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
@@ -891,12 +894,21 @@ impl Transaction {
     /// Full transaction identity (`TxHash`, committing witness arguments):
     /// `H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)`.
     pub fn txhash(&self, chain_id: &Hash32) -> Result<Hash32, TxError> {
+        self.txhash_with_domain(chain_id, CommitmentDomain::Commissioned)
+    }
+
+    /// Compute the full transaction hash using the selected profile's commitment labels.
+    pub fn txhash_with_domain(
+        &self,
+        chain_id: &Hash32,
+        domain: CommitmentDomain,
+    ) -> Result<Hash32, TxError> {
         let mut preimage = [0u8; 112];
         preimage[0..32].copy_from_slice(chain_id);
         preimage[32..48].copy_from_slice(&self.header_core());
-        preimage[48..80].copy_from_slice(&self.full_inputs_root());
-        preimage[80..112].copy_from_slice(&self.outputs_root()?);
-        Ok(tagged_hash(TAG_TXHASH, &preimage))
+        preimage[48..80].copy_from_slice(&self.full_inputs_root_with_domain(domain));
+        preimage[80..112].copy_from_slice(&self.outputs_root_with_domain(domain)?);
+        Ok(domain.hash(TAG_TXHASH, &preimage))
     }
 
     /// Compute the 32-byte `SigMessage` for a spend input under signing mode `0x00`, `0x01`, or `0x02`.
@@ -912,6 +924,32 @@ impl Transaction {
         branch_index: u32,
         leaf_hash: &Hash32,
         resolved_coins: &[Option<CoinOutput>],
+    ) -> Result<Hash32, TxError> {
+        self.signature_message_with_domain(
+            chain_id,
+            mode,
+            input_index,
+            branch_index,
+            leaf_hash,
+            resolved_coins,
+            CommitmentDomain::Commissioned,
+        )
+    }
+
+    /// Compute the spend signature digest with the selected profile's commitment labels.
+    ///
+    /// Derive `leaf_hash` in the same domain with [`CommitmentDomain::branch_leaf`]
+    /// or [`CommitmentDomain::legacy_bridge_leaf`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn signature_message_with_domain(
+        &self,
+        chain_id: &Hash32,
+        mode: SigMode,
+        input_index: usize,
+        branch_index: u32,
+        leaf_hash: &Hash32,
+        resolved_coins: &[Option<CoinOutput>],
+        domain: CommitmentDomain,
     ) -> Result<Hash32, TxError> {
         if input_index >= self.inputs.len() {
             return Err(TxError::InputIndexOutOfRange {
@@ -956,8 +994,8 @@ impl Transaction {
                 }
                 let slices: Vec<Option<&[u8]>> =
                     encoded_coins.iter().map(|o| o.as_deref()).collect();
-                let c_root = coins_root(&slices);
-                let txid = self.txid(chain_id)?;
+                let c_root = domain.coins_root(&slices);
+                let txid = self.txid_with_domain(chain_id, domain)?;
 
                 // 32 + 1 + 32 + 32 + 41 = 138 bytes
                 let mut preimage = [0u8; 138];
@@ -966,7 +1004,7 @@ impl Transaction {
                 preimage[33..65].copy_from_slice(&txid);
                 preimage[65..97].copy_from_slice(&c_root);
                 preimage[97..138].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(domain.hash(TAG_SIGHASH, &preimage))
             }
             SigMode::OwnInputAllOutputs => {
                 let coin = resolved_coins
@@ -976,8 +1014,8 @@ impl Transaction {
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
                 let coin_bytes = coin.encode_to_vec()?;
-                let own_hash = own_input_hash(&input_core, &coin_bytes);
-                let o_root = self.outputs_root()?;
+                let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
+                let o_root = self.outputs_root_with_domain(domain)?;
 
                 // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
                 let mut preimage = [0u8; 150];
@@ -988,7 +1026,7 @@ impl Transaction {
                 preimage[45..77].copy_from_slice(&own_hash);
                 preimage[77..109].copy_from_slice(&o_root);
                 preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(domain.hash(TAG_SIGHASH, &preimage))
             }
             SigMode::OwnInputOneOutput => {
                 if input_index >= self.outputs.len() {
@@ -1004,9 +1042,9 @@ impl Transaction {
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
                 let coin_bytes = coin.encode_to_vec()?;
-                let own_hash = own_input_hash(&input_core, &coin_bytes);
+                let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
                 let out_bytes = self.outputs[input_index].encode_to_vec()?;
-                let out_leaf = output_leaf(&out_bytes);
+                let out_leaf = domain.output_leaf(&out_bytes);
 
                 // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
                 let mut preimage = [0u8; 150];
@@ -1017,7 +1055,7 @@ impl Transaction {
                 preimage[45..77].copy_from_slice(&own_hash);
                 preimage[77..109].copy_from_slice(&out_leaf);
                 preimage[109..150].copy_from_slice(&selector);
-                Ok(tagged_hash(TAG_SIGHASH, &preimage))
+                Ok(domain.hash(TAG_SIGHASH, &preimage))
             }
         }
     }
@@ -1026,7 +1064,9 @@ impl Transaction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hash::{branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf};
+    use crate::hash::{
+        branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf, own_input_hash,
+    };
     use crate::schnorr::SecretKey;
 
     #[test]

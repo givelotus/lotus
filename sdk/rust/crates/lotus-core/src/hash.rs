@@ -64,7 +64,7 @@ pub const TAG_STATE: &str = lotus_domain!("state");
 pub const TAG_CONTRACTSTATE: &str = lotus_domain!("contractstate");
 pub const TAG_MERKLEIDX: &str = lotus_domain!("merkleidx");
 
-/// Commitment labels used to derive native transaction IDs and branch roots.
+/// Commitment labels used to derive native transaction identities, signature digests, and branch roots.
 ///
 /// Select these from the protocol profile independently of RPC hash text order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,10 +120,46 @@ impl CommitmentDomain {
         root
     }
 
+    /// Commit to the locking and witness scripts of a legacy bridge spend.
+    pub fn legacy_bridge_leaf(self, coin_script: &[u8], witness_script: &[u8]) -> Hash32 {
+        let mut buf = Vec::with_capacity(1 + 18 + coin_script.len() + witness_script.len());
+        buf.push(0x03);
+        encode_length_prefixed(coin_script, &mut buf);
+        encode_length_prefixed(witness_script, &mut buf);
+        self.hash(TAG_BRANCH, &buf)
+    }
+
     pub(crate) fn output_leaf(self, encoded_output: &[u8]) -> Hash32 {
         let mut buf = Vec::with_capacity(9 + encoded_output.len());
         encode_length_prefixed(encoded_output, &mut buf);
         self.hash(TAG_OUTPUT, &buf)
+    }
+
+    fn coin_leaf(self, encoded_coin_output: Option<&[u8]>) -> Hash32 {
+        match encoded_coin_output {
+            Some(bytes) => {
+                let mut buf = Vec::with_capacity(9 + bytes.len());
+                encode_length_prefixed(bytes, &mut buf);
+                self.hash(TAG_COINENTRY, &buf)
+            }
+            None => self.hash(TAG_COINENTRY, &[0x00]),
+        }
+    }
+
+    pub(crate) fn coins_root(self, coin_outputs: &[Option<&[u8]>]) -> Hash32 {
+        let leaves: Vec<Hash32> = coin_outputs.iter().map(|c| self.coin_leaf(*c)).collect();
+        self.indexed_tree_root(&leaves)
+    }
+
+    pub(crate) fn own_input_hash(
+        self,
+        input_core_bytes: &[u8],
+        resolved_coin_output: &[u8],
+    ) -> Hash32 {
+        let mut buf = Vec::with_capacity(input_core_bytes.len() + 9 + resolved_coin_output.len());
+        buf.extend_from_slice(input_core_bytes);
+        encode_length_prefixed(resolved_coin_output, &mut buf);
+        self.hash(TAG_OWNINPUT, &buf)
     }
 
     pub(crate) fn indexed_tree_root(self, leaves: &[Hash32]) -> Hash32 {
@@ -256,11 +292,7 @@ pub fn branch_proof_root(leaf: &Hash32, siblings: &[Hash32]) -> Hash32 {
 /// Legacy bridge selector leaf:
 /// `LegacyBridgeLeaf(coin_script, witness_script) = H_branch(0x03 || Bytes(coin_script) || Bytes(witness_script))`.
 pub fn legacy_bridge_leaf(coin_script: &[u8], witness_script: &[u8]) -> Hash32 {
-    let mut buf = Vec::with_capacity(1 + 18 + coin_script.len() + witness_script.len());
-    buf.push(0x03);
-    encode_length_prefixed(coin_script, &mut buf);
-    encode_length_prefixed(witness_script, &mut buf);
-    tagged_hash(TAG_BRANCH, &buf)
+    CommitmentDomain::Commissioned.legacy_bridge_leaf(coin_script, witness_script)
 }
 
 /// Output leaf hash: `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
@@ -272,29 +304,18 @@ pub fn output_leaf(encoded_output: &[u8]) -> Hash32 {
 /// - Spend input (`Some(coin_output_bytes)`): `H_coinentry(Bytes(coin_output_bytes))`
 /// - Mint input (`None`): `H_coinentry(0x00)`
 pub fn coin_leaf(encoded_coin_output: Option<&[u8]>) -> Hash32 {
-    match encoded_coin_output {
-        Some(bytes) => {
-            let mut buf = Vec::with_capacity(9 + bytes.len());
-            encode_length_prefixed(bytes, &mut buf);
-            tagged_hash(TAG_COINENTRY, &buf)
-        }
-        None => tagged_hash(TAG_COINENTRY, &[0x00]),
-    }
+    CommitmentDomain::Commissioned.coin_leaf(encoded_coin_output)
 }
 
 /// Indexed binary Merkle root over resolved coin outputs (`CoinsRoot`).
 pub fn coins_root(coin_outputs: &[Option<&[u8]>]) -> Hash32 {
-    let leaves: Vec<Hash32> = coin_outputs.iter().map(|c| coin_leaf(*c)).collect();
-    indexed_tree_root(&leaves)
+    CommitmentDomain::Commissioned.coins_root(coin_outputs)
 }
 
 /// Per-input commitment for partial signing modes (`0x01`, `0x02`):
 /// `OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(resolved_coin_i)))`.
 pub fn own_input_hash(input_core_bytes: &[u8], resolved_coin_output: &[u8]) -> Hash32 {
-    let mut buf = Vec::with_capacity(input_core_bytes.len() + 9 + resolved_coin_output.len());
-    buf.extend_from_slice(input_core_bytes);
-    encode_length_prefixed(resolved_coin_output, &mut buf);
-    tagged_hash(TAG_OWNINPUT, &buf)
+    CommitmentDomain::Commissioned.own_input_hash(input_core_bytes, resolved_coin_output)
 }
 
 /// P02 `IndexedTreeRoot`:
