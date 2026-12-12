@@ -114,6 +114,71 @@ test('workbench distinguishes a refused wallet payment from a missing record', {
   assert.deepEqual(await missing.json(), { ok: false, error: { code: 'not_found', message: 'Block not found' } });
 });
 
+test('workbench can read confirmed token transactions when the verbose block fee fails', { timeout: 10_000 }, async (t) => {
+  const vectors = JSON.parse(readFileSync(new URL(
+    '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
+  ), 'utf8'));
+  const mint = vectors.vectors.find(vector => vector.name === 'token-mint');
+  assert.ok(mint);
+  const txid = convertNodeHash(mint.txid);
+  const blockHash = 'ab'.repeat(32);
+  const coinbaseId = 'ef'.repeat(32);
+  const block = { hash: blockHash, height: 117, nTx: 2, confirmations: 1 };
+  const coinbase = { txid: coinbaseId, blockhash: blockHash, version: 7 };
+  const token = { txid, blockhash: blockHash, version: 7, hex: mint.transaction_hex, vout: [{ n: 0 }] };
+  let verboseError = { code: -1, message: 'Internal bug detected: "MoneyRange(fee)"\nsrc/core_write.cpp:320 (TxToUniv)' };
+  let indexedToken = token;
+  const calls = [];
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method, params } = await readJsonBody(req);
+    calls.push({ method, params });
+    let result;
+    if (method === 'getblockhash') result = blockHash;
+    if (method === 'getblockheader') result = '00'.repeat(134);
+    if (method === 'getblock' && params[1] === 1) result = { ...block, tx: [coinbaseId, txid] };
+    if (method === 'getblock' && params[1] === 2) {
+      if (verboseError) return res.end(JSON.stringify({ error: verboseError }));
+      result = { ...block, tx: [coinbase, { ...token, fee: 27334 }] };
+    }
+    if (method === 'getrawtransaction') result = params[0] === coinbaseId ? coinbase : indexedToken;
+    res.end(JSON.stringify({ result }));
+  });
+  const chronikPort = await listen(t, (_, res) => res.writeHead(404).end());
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const read = () => fetch(new URL('api/block/117', baseUrl));
+
+  let response = await read();
+  assert.equal(response.status, 200);
+  let details = await response.json();
+  assert.deepEqual(details.transactions.map(tx => tx.txid), [coinbaseId, txid]);
+  assert.equal(details.transactions[1].raw.hex, mint.transaction_hex);
+  assert.ok(details.transactions[1].v7Details.inputs.some(input => input.kind === 'mint'));
+  assert.equal(Object.hasOwn(details.transactions[1], 'fee'), false);
+  assert.deepEqual(calls.filter(call => call.method === 'getrawtransaction').map(call => call.params), [
+    [coinbaseId, true, blockHash], [txid, true, blockHash],
+  ]);
+
+  indexedToken = { ...token, blockhash: 'ba'.repeat(32) };
+  response = await read();
+  assert.equal(response.status, 500);
+  assert.match(await response.text(), /Unexpected transaction in block lookup/);
+
+  calls.length = 0;
+  verboseError = { code: -1, message: 'Other node read failure' };
+  response = await read();
+  assert.equal(response.status, 500);
+  assert.match(await response.text(), /Other node read failure/);
+  assert.equal(calls.some(call => call.method === 'getrawtransaction'), false);
+
+  calls.length = 0;
+  verboseError = null;
+  response = await read();
+  assert.equal(response.status, 200);
+  details = await response.json();
+  assert.equal(details.transactions[1].fee, 27334);
+  assert.equal(calls.some(call => call.method === 'getrawtransaction'), false);
+});
+
 test('contract demo checks the regtest identity, quote and commitment rules before wallet calls', { timeout: 10_000 }, async (t) => {
   const genesis = '01' + 'ab'.repeat(30) + '02';
   const chainId = '23'.repeat(32);

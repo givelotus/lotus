@@ -114,6 +114,29 @@ function isRpcNotFoundError(err) {
   );
 }
 
+async function getBlockWithTransactions(node, blockHash) {
+  try {
+    return await rpcCall(node, 'getblock', [blockHash, 2]);
+  } catch (error) {
+    // The node's verbose block fee calculation can mix native atoms and token units.
+    if (error.code !== -1 || !error.message.startsWith('Internal bug detected: "MoneyRange(fee)"')) {
+      throw error;
+    }
+  }
+
+  const block = await rpcCall(node, 'getblock', [blockHash, 1]);
+  if (block.hash !== blockHash.toLowerCase()) throw new Error('Unexpected block in transaction lookup');
+  const transactions = [];
+  for (const txid of block.tx) {
+    const tx = await rpcCall(node, 'getrawtransaction', [txid, true, block.hash]);
+    if (tx.txid !== txid || tx.blockhash !== block.hash) {
+      throw new Error('Unexpected transaction in block lookup');
+    }
+    transactions.push(tx);
+  }
+  return { ...block, tx: transactions };
+}
+
 let cachedGenesisBlock = null;
 async function getGenesisBlock(primary) {
   if (cachedGenesisBlock) return cachedGenesisBlock;
@@ -622,7 +645,7 @@ async function handleBlockDetail(idOrHeight) {
     bhash = await rpcCall(primary, 'getblockhash', [Number(idOrHeight)]);
   }
   const [block, hdrHex, chronikBlk, chronikTxs] = await Promise.all([
-    rpcCall(primary, 'getblock', [bhash, 2]),
+    getBlockWithTransactions(primary, bhash),
     rpcCall(primary, 'getblockheader', [bhash, false]),
     chronikFetch(primary, `/block/${bhash}`).catch(() => null),
     chronikFetch(primary, `/block-txs/${bhash}`).catch(() => null),
@@ -1229,7 +1252,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     const metrics = [];
     for (let h = startH; h <= tipH; h++) {
       const bhash = await rpcCall(primary, 'getblockhash', [h]);
-      const blk = await rpcCall(primary, 'getblock', [bhash, 2]);
+      const blk = await getBlockWithTransactions(primary, bhash);
       const bits = BigInt('0x' + String(blk.bits || '1d00ffff'));
       const values = transactionOutputAtoms(blk.tx?.[0]?.hex) ?? [];
       const totalSubsidyAtoms = values.reduce((sum, amount) => sum + amount, 0n);
@@ -1356,7 +1379,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     } catch {
       bhashDisplay = param;
     }
-    const blk = await rpcCall(primary, 'getblock', [bhashDisplay, 2]);
+    const blk = await getBlockWithTransactions(primary, bhashDisplay);
     const items = (blk.tx || []).map((tx, idx) => ({
       txid: convertNodeHash(tx.txid),
       txhash: convertNodeHash(tx.hash),
