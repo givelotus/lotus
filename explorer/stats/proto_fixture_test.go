@@ -223,10 +223,6 @@ func jsonOutputToPB(m map[string]any) *chronikpb.LotusOutputRecord {
 			rec.Paths = append(rec.Paths, bp)
 		}
 	}
-	if parseBool(m["is_legacy"]) {
-		rec.IsLegacy = true
-		rec.LegacyScript = mustHex(parseStr(m["legacy_script"]))
-	}
 	if cre, ok := m["creation"].(map[string]any); ok {
 		rec.Creation = &chronikpb.LotusTxLocation{
 			BlockId: mustHex(parseStr(cre["block_id"])),
