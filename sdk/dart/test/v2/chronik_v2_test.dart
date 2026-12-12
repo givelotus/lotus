@@ -44,6 +44,114 @@ LotusOutputRecord _record(
 void main() {
   final root = 'ab' * 32;
 
+  test('explicit regtest pins are verified before branch queries', () async {
+    final profile = ChronikRegtestProfile(
+      wallet: LotusWalletProfile.explicit(
+        network: V2Network.regtest,
+        chainId: HEX.decode('11' * 32),
+        commitments: LotusCommitmentDomain.reset,
+      ),
+      genesis: '22' * 32,
+      indexProfile: '33' * 32,
+      blockOne: '01${'44' * 31}',
+    );
+    final visited = <String>[];
+    var bindingIndex = '00' * 32;
+    var blockOne = '55' * 32;
+    var snapshotIndex = profile.indexProfile;
+    var redirect = false;
+    final httpClient = MockClient((request) async {
+      visited.add(request.url.path);
+      expect(request.followRedirects, isFalse);
+      if (redirect && request.url.path == '/status') {
+        return http.Response(
+          '',
+          307,
+          headers: {'location': 'https://example.invalid/status'},
+        );
+      }
+      final data = switch (request.url.path) {
+        '/status' => LotusStatusResponse(
+          ready: true,
+          binding: LotusBinding(
+            chainId: profile.wallet.chainId,
+            genesis: HEX.decode(profile.genesis),
+            profileId: HEX.decode(bindingIndex),
+          ),
+        ).writeToBuffer(),
+        '/block/0' => Block(
+          blockInfo: BlockInfo(height: 0, hash: HEX.decode(profile.genesis)),
+        ).writeToBuffer(),
+        '/block/1' => Block(
+          blockInfo: BlockInfo(height: 1, hash: HEX.decode(blockOne)),
+        ).writeToBuffer(),
+        '/branches/utxos' => BranchQueryResponse(
+          snapshot: LotusSnapshot(
+            chainId: profile.wallet.chainId,
+            genesis: HEX.decode(profile.genesis),
+            profileId: HEX.decode(snapshotIndex),
+            tip: HEX.decode(blockOne),
+            height: Int64(1),
+          ),
+          snapshotToken: 'aa',
+          exhausted: true,
+        ).writeToBuffer(),
+        _ => throw StateError('Unexpected request path'),
+      };
+      return http.Response.bytes(data, 200);
+    });
+    addTearDown(httpClient.close);
+
+    Future<ChronikV2Client> open([String url = 'http://127.0.0.1']) =>
+        ChronikV2Client.openPinnedRegtest(
+          url,
+          profile: profile,
+          nodeHashOrder: LotusNodeHashOrder.reverseDigest,
+          branchSubscriptions: ChronikBranchSubscriptionType.branch,
+          client: httpClient,
+        );
+    await expectLater(open('https://example.invalid'), throwsArgumentError);
+    expect(visited, isEmpty);
+    await expectLater(open(), throwsStateError);
+    expect(visited, ['/status']);
+
+    bindingIndex = profile.indexProfile;
+    visited.clear();
+    await expectLater(open(), throwsStateError);
+    expect(visited, ['/status', '/block/0', '/block/1']);
+
+    blockOne = profile.blockOne;
+    final client = await open();
+    expect(client.regtestProfile, same(profile));
+    expect(client.regtestCheckpointRpc, '${'44' * 31}01');
+    visited.clear();
+    blockOne = '55' * 32;
+    await expectLater(client.branchUtxos([HEX.decode(root)]), throwsStateError);
+    expect(visited, ['/status', '/block/0', '/block/1']);
+    visited.clear();
+    await expectLater(
+      client.branchUtxosAtSnapshot([HEX.decode(root)], snapshotToken: 'aa'),
+      throwsStateError,
+    );
+    expect(visited, ['/status', '/block/0', '/block/1']);
+
+    blockOne = profile.blockOne;
+    visited.clear();
+    final coins = await client.branchUtxos([HEX.decode(root)]);
+    expect(coins.tipHeight, 1);
+    expect(visited, ['/status', '/block/0', '/block/1', '/branches/utxos']);
+    snapshotIndex = '00' * 32;
+    await expectLater(client.branchUtxos([HEX.decode(root)]), throwsStateError);
+
+    redirect = true;
+    visited.clear();
+    await expectLater(
+      client.branchUtxos([HEX.decode(root)]),
+      throwsA(isA<ChronikV2Exception>()),
+    );
+    expect(visited, ['/status']);
+  });
+
   for (final (order, pathHash) in [
     (LotusNodeHashOrder.reverseDigest, '${'02' * 31}01'),
     (LotusNodeHashOrder.digest, '01${'02' * 31}'),

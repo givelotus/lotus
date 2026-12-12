@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
-import 'package:lotus_dart/nakamoto.dart'
-    show LotusPaymentCodeNetwork, encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart' show V2Network;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,15 +30,7 @@ Future<bool> showBrowserConnectSheet(
 
   final receiveKey = wallet.keys.receiveKey;
   final address = receiveKey.address.encode();
-  final paymentCodeKeys = wallet.keys.paymentCodeKeys;
-  final paymentCode = paymentCodeKeys == null
-      ? null
-      : encodeLotusPaymentCodeAddress(
-          walletModel.network == V2Network.testnet
-              ? LotusPaymentCodeNetwork.testnet
-              : LotusPaymentCodeNetwork.regtest,
-          paymentCodeKeys.code,
-        );
+  final paymentCode = walletModel.paymentCodeAddress;
 
   final wantsSignature = request.action.requiresSignature;
   final wantsPayout = request.action.requestsPayout;
@@ -67,7 +57,9 @@ Future<bool> showBrowserConnectSheet(
     approveLabel = 'Approve Sign-In';
   } else {
     title = 'Share Payout Address';
-    tierLabel = request.preferPaymentCode ? 'Payment Code' : 'Payout Address';
+    tierLabel = request.preferPaymentCode && paymentCode != null
+        ? 'Payment Code'
+        : 'Payout Address';
     subtitle =
         'Share a Lotus destination for payouts. No balance or spending permission is granted.';
     approveLabel = 'Share Address';

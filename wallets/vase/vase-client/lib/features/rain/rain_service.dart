@@ -209,6 +209,10 @@ Future<RainResult> executeLotusRain({
   BigInt? dustLimitAtoms,
   Random? random,
 }) async {
+  if (!wallet.supportsPaymentCodes &&
+      recipients.any((recipient) => recipient.paymentCode != null)) {
+    throw StateError('Payment codes are unavailable for this wallet.');
+  }
   final chronik = wallet.chronik;
   if (chronik == null) throw StateError('Payment fees are unavailable.');
   await chronik.verifyIdentity();

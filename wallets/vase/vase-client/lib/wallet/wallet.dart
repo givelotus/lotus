@@ -126,7 +126,21 @@ class Wallet {
   }) : _socketFactory = socketFactory ?? connectWalletSocket,
        _auxRand = auxRand ?? _secureAux,
        _paymentStorage = paymentStorage,
-       _paymentCodeHttpClient = paymentCodeHttpClient;
+       _paymentCodeHttpClient = paymentCodeHttpClient {
+    final profile = _explicitProfile;
+    if (keys.commitments !=
+            (profile?.commitments ?? LotusCommitmentDomain.commissioned) ||
+        (profile != null &&
+            (keys.network != profile.network ||
+                keys.paymentCodeKeys != null ||
+                keys.keys.any(
+                  (key) =>
+                      key.commitments != profile.commitments ||
+                      key.address.network != profile.network,
+                )))) {
+      throw StateError('Wallet keys do not match the configured network');
+    }
+  }
 
   final Keys keys;
 
@@ -140,6 +154,9 @@ class Wallet {
   final Uint8List Function() _auxRand;
   final FlutterSecureStorage? _paymentStorage;
   final http.Client? _paymentCodeHttpClient;
+  LotusWalletProfile? get _explicitProfile => chronik?.regtestProfile?.wallet;
+  bool get supportsPaymentCodes => _explicitProfile == null;
+  bool get supportsGiftLinks => _explicitProfile == null;
   static const _maxReservations = 64;
   static const _settledConfirmations = 6;
   static final _txidPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -151,9 +168,15 @@ class Wallet {
   Future<void>? _stateQueue;
   bool _sending = false;
 
-  String get _journalKey =>
-      'vase_lotus_payment_1:${chronik?.checkpoint}:'
-      '${keys.receiveKey.address.encode()}';
+  String get _journalKey {
+    final profile = chronik?.regtestProfile;
+    final scope = profile == null
+        ? chronik?.checkpoint
+        : '${HEX.encode(profile.wallet.chainId)}:${profile.genesis}:'
+              '${profile.indexProfile}:${profile.blockOne}:'
+              '${profile.wallet.commitments.name}';
+    return 'vase_lotus_payment_1:$scope:${keys.receiveKey.address.encode()}';
+  }
 
   String get _paymentCodeNotificationKey =>
       'vase_lotus_payment_code_notifications_1:${chronik?.checkpoint}:'
@@ -272,7 +295,9 @@ class Wallet {
   V2Network get network => keys.network;
 
   /// Format for this network's explorer, independent of the protobuf lookup path.
-  String receiptTransactionId(List<int> txid) => network.transactionIdHex(txid);
+  String receiptTransactionId(List<int> txid) => _explicitProfile == null
+      ? network.transactionIdHex(txid)
+      : _requireChronik().formatRpcHash(txid);
 
   final Map<String, V2SpendableCoin> _confirmed = {};
   final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
@@ -300,7 +325,7 @@ class Wallet {
   void updateBalance(WalletBalance update) =>
       balanceUpdateHandler?.call(update);
 
-  /// Starts the WebSocket and the first refresh. Errors are reported through
+  /// Starts balance updates and the first refresh. Errors are reported through
   /// [balanceUpdateHandler]; the previous coin set is kept.
   void initialize() {
     if (chronik == null) {
@@ -312,8 +337,8 @@ class Wallet {
     if (_closed) return;
     if (!_started) {
       _started = true;
-      if (chronik!.isPublicTestnet) {
-        // The public gateway exposes confirmed reads without WebSockets.
+      if (chronik!.isPublicTestnet || _explicitProfile != null) {
+        // The explicit local profile uses the pinned HTTP transport for roots.
         _reconnect = Timer.periodic(const Duration(seconds: 30), (_) {
           unawaited(_refreshFromNotification());
         });
@@ -352,7 +377,7 @@ class Wallet {
       for (final root in keys.branchRoots) {
         socket.send(client.branchSubscription(root));
       }
-      if (keys.paymentCodeKeys != null) {
+      if (supportsPaymentCodes && keys.paymentCodeKeys != null) {
         final descriptor = network == V2Network.testnet
             ? LotusPaymentCodeNetwork.testnet
             : LotusPaymentCodeNetwork.regtest;
@@ -476,9 +501,11 @@ class Wallet {
 
   Future<void> _updateUtxosChronik() async {
     final chronik = _requireChronik();
-    if (!chronik.isPublicTestnet) await chronik.verifyIdentity();
+    if (!chronik.isPublicTestnet && chronik.regtestProfile == null) {
+      await chronik.verifyIdentity();
+    }
     await _loadReservations();
-    final paymentKeys = keys.paymentCodeKeys;
+    final paymentKeys = supportsPaymentCodes ? keys.paymentCodeKeys : null;
     LotusPaymentCodeRecovery? paymentRecovery;
     final recoveredSpendKeys = <String, V2KeyPair>{};
     var handedOffSpendKeys = false;
@@ -665,7 +692,8 @@ class Wallet {
       ..._confirmed,
     };
     coins.removeWhere(
-      (key, coin) => spent.contains(key) || !coin.isKeyHashCoin,
+      (key, coin) =>
+          spent.contains(key) || !coin.isKeyHashCoinFor(keys.commitments),
     );
     return coins.values.toList();
   }
@@ -690,11 +718,27 @@ class Wallet {
     List<V2Output> extraOutputs = const [],
     V2FeePolicy? feePolicy,
   }) {
+    _checkPaymentOutputs(recipients, extraOutputs);
     for (final r in recipients) {
       if (r.amount <= BigInt.zero)
         throw ArgumentError('Positive amounts are required');
     }
     final change = keys.changeKey(_changeCounter);
+    if (_explicitProfile case final profile?) {
+      final selectedPolicy = feePolicy ?? policy;
+      if (selectedPolicy == null) {
+        throw const V2PaymentException('Payment fees are unavailable.');
+      }
+      return buildV2PaymentForProfile(
+        profile: profile,
+        coins: spendableCoins,
+        recipients: recipients,
+        changeKey: change.key,
+        tipHeight: _tipHeight,
+        auxRand: _auxRand,
+        policy: selectedPolicy,
+      );
+    }
     return buildV2Payment(
       network: network,
       coins: spendableCoins,
@@ -705,6 +749,19 @@ class Wallet {
       extraOutputs: extraOutputs,
       policy: feePolicy ?? policy ?? V2FeePolicy.recommended,
     );
+  }
+
+  void _checkPaymentOutputs(
+    List<V2Recipient> recipients,
+    List<V2Output> extraOutputs,
+  ) {
+    if (_explicitProfile != null &&
+        (extraOutputs.isNotEmpty ||
+            recipients.any((r) => r.address.type != V2AddressType.keyHash))) {
+      throw const V2PaymentException(
+        'This wallet can only send to standard payment addresses.',
+      );
+    }
   }
 
   Future<String?> _reconcileUncertain(ChronikV2Client client) async {
@@ -777,6 +834,11 @@ class Wallet {
     LotusPaymentCode paymentCode,
     BigInt amount,
   ) {
+    if (!supportsPaymentCodes) {
+      throw const V2PaymentException(
+        'Payment codes are unavailable for this wallet.',
+      );
+    }
     final descriptor = network == V2Network.testnet
         ? LotusPaymentCodeNetwork.testnet
         : LotusPaymentCodeNetwork.regtest;
@@ -812,6 +874,7 @@ class Wallet {
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
   }) async {
+    _checkPaymentOutputs(recipients, extraOutputs);
     if (recipients.any((recipient) => recipient.address.network != network)) {
       throw ArgumentError('Address is for another network');
     }
@@ -832,8 +895,9 @@ class Wallet {
         final built = constructTransactionWithExtras(
           recipients,
           extraOutputs: extraOutputs,
-          feePolicy:
-              policy ?? V2FeePolicy.indexed(await client.feeParameters()),
+          feePolicy: _explicitProfile == null && policy != null
+              ? policy
+              : V2FeePolicy.indexed(await client.feeParameters()),
         );
         final txidHex = HEX.encode(built.txid);
         final spent = {

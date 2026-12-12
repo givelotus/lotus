@@ -62,8 +62,14 @@ class WalletModel with ChangeNotifier {
   Future<Wallet> _buildWallet(String seed, String? password) async {
     final factory = _walletFactory;
     if (factory != null) return factory(seed, password);
+    final profile = chronik?.regtestProfile?.wallet;
+    if (profile != null && profile.network != network) {
+      throw StateError('Wallet keys do not match the configured network');
+    }
     return Wallet(
-      await Keys.constructForNetwork(seed, password, network),
+      profile == null
+          ? await Keys.constructForNetwork(seed, password, network)
+          : await Keys.constructForProfile(seed, password, profile),
       chronik: chronik,
       paymentStorage: _storage,
     );
@@ -173,8 +179,12 @@ class WalletModel with ChangeNotifier {
       ? LotusPaymentCodeNetwork.testnet
       : LotusPaymentCodeNetwork.regtest;
 
+  bool get supportsPaymentCodes =>
+      _wallet?.supportsPaymentCodes ?? (chronik?.regtestProfile == null);
+
   /// Reusable private Lotus Payment Code (`xpi1...` / `txpi1...` / `rxpi1...`).
   String? get paymentCodeAddress {
+    if (!supportsPaymentCodes) return null;
     final paymentKeys = _wallet?.keys.paymentCodeKeys;
     if (paymentKeys == null) return null;
     return encodeLotusPaymentCodeAddress(paymentCodeNetwork, paymentKeys.code);
@@ -182,7 +192,9 @@ class WalletModel with ChangeNotifier {
 
   /// Hex-encoded 32-byte ACN notification marker for the active network.
   String? get acnNotificationMarkerHex {
-    if (_wallet?.keys.paymentCodeKeys == null) return null;
+    if (!supportsPaymentCodes || _wallet?.keys.paymentCodeKeys == null) {
+      return null;
+    }
     final marker = lotusPaymentCodeNotificationMarker(
       LotusPaymentCodeBinding.forNetwork(paymentCodeNetwork),
     );

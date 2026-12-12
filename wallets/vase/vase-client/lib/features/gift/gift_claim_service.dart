@@ -550,6 +550,9 @@ Future<CreatedGiftResult> createAndFundGift({
   String origin = giftClaimOrigin,
   Random? random,
 }) async {
+  if (!wallet.supportsGiftLinks) {
+    throw StateError('Payment links are unavailable for this wallet.');
+  }
   if (!pendingGiftsStore.loaded) await pendingGiftsStore.load();
   final chronik = wallet.chronik;
   if (chronik == null) throw StateError('Chronik client is unavailable.');
@@ -759,6 +762,9 @@ Future<GiftSweepResult> sweepGiftClaim({
   FeeParameters? feeParameters,
   Uint8List? auxRand,
 }) async {
+  if (!wallet.supportsGiftLinks) {
+    throw StateError('Payment links are unavailable for this wallet.');
+  }
   assertGiftClaimNetwork(network, v2NetworkName(wallet.network));
   final chronik = wallet.chronik;
   if (chronik == null) {

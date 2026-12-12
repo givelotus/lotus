@@ -18,6 +18,7 @@ import 'src/chronik/chronik.pb.dart' as pb;
 import 'src/chronik/lotus_index.pb.dart' as li;
 import 'src/v2/bytes.dart';
 import 'src/v2/fees.dart';
+import 'src/v2/network.dart';
 import 'src/v2/node_hash_order.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
@@ -147,6 +148,30 @@ enum ChronikBranchSubscriptionType {
   final String _scriptType;
 }
 
+/// Independently supplied pins for a local regtest wallet connection.
+final class ChronikRegtestProfile {
+  final LotusWalletProfile wallet;
+  final String genesis;
+  final String indexProfile;
+  final String blockOne;
+
+  ChronikRegtestProfile({
+    required this.wallet,
+    required this.genesis,
+    required this.indexProfile,
+    required this.blockOne,
+  }) {
+    if (wallet.network != V2Network.regtest ||
+        ![
+          genesis,
+          indexProfile,
+          blockOne,
+        ].every((hash) => ChronikV2Client._hexHash.hasMatch(hash))) {
+      throw ArgumentError('Expected regtest and 32-byte digest-order pins');
+    }
+  }
+}
+
 class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
@@ -155,6 +180,7 @@ class ChronikV2Client {
   final ChronikBranchSubscriptionType _branchSubscriptions;
   final Duration timeout;
   final String? regtestCheckpointRpc;
+  final ChronikRegtestProfile? regtestProfile;
   final bool isPublicTestnet;
 
   static const publicTestnetGateway = 'https://wallet.lotus.net';
@@ -170,32 +196,83 @@ class ChronikV2Client {
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
 
+  String formatRpcHash(List<int> digest) => _nodeHashOrder.formatDigest(digest);
+
   ChronikV2Client(
     String url, {
     http.Client? client,
-    this.regtestCheckpointRpc,
+    String? regtestCheckpointRpc,
     LotusNodeHashOrder nodeHashOrder = lotusNodeHashOrder,
     ChronikBranchSubscriptionType branchSubscriptions =
         ChronikBranchSubscriptionType.commissioned,
-    this.timeout = const Duration(seconds: 30),
+    Duration timeout = const Duration(seconds: 30),
+  }) : this._regtest(
+         url,
+         client: client,
+         regtestCheckpointRpc: regtestCheckpointRpc,
+         nodeHashOrder: nodeHashOrder,
+         branchSubscriptions: branchSubscriptions,
+         timeout: timeout,
+       );
+
+  ChronikV2Client._regtest(
+    String url, {
+    required http.Client? client,
+    required this.regtestCheckpointRpc,
+    required LotusNodeHashOrder nodeHashOrder,
+    required ChronikBranchSubscriptionType branchSubscriptions,
+    required this.timeout,
+    this.regtestProfile,
   }) : isPublicTestnet = false,
        _nodeHashOrder = nodeHashOrder,
        _branchSubscriptions = branchSubscriptions,
-       _base = Uri.parse(url.endsWith('/') ? url : '$url/'),
+       _base = _regtestBase(url, regtestCheckpointRpc),
        _http = client ?? http.Client(),
-       _ownsHttp = client == null {
-    if (!['http', 'https'].contains(_base.scheme) ||
-        _base.host.isEmpty ||
-        _base.userInfo.isNotEmpty ||
-        _base.hasQuery ||
-        _base.hasFragment) {
+       _ownsHttp = client == null;
+
+  static Uri _regtestBase(String url, String? checkpoint) {
+    final base = Uri.parse(url.endsWith('/') ? url : '$url/');
+    if (!['http', 'https'].contains(base.scheme) ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment) {
       throw ArgumentError('Expected an HTTP(S) Chronik base URL');
     }
-    if (regtestCheckpointRpc case final checkpoint?) {
-      if (!_hexHash.hasMatch(checkpoint) ||
-          !const {'localhost', '127.0.0.1', '::1'}.contains(_base.host)) {
-        throw ArgumentError('Pinned Chronik requires loopback and block 1');
-      }
+    if (checkpoint != null &&
+        (!_hexHash.hasMatch(checkpoint) ||
+            !const {'localhost', '127.0.0.1', '::1'}.contains(base.host))) {
+      throw ArgumentError('Pinned Chronik requires loopback and block 1');
+    }
+    return base;
+  }
+
+  /// Opens a loopback connection after verifying its binding and block pins.
+  static Future<ChronikV2Client> openPinnedRegtest(
+    String url, {
+    required ChronikRegtestProfile profile,
+    required LotusNodeHashOrder nodeHashOrder,
+    required ChronikBranchSubscriptionType branchSubscriptions,
+    http.Client? client,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final chronik = ChronikV2Client._regtest(
+      url,
+      client: client,
+      regtestProfile: profile,
+      regtestCheckpointRpc: nodeHashOrder.formatDigest(
+        HEX.decode(profile.blockOne),
+      ),
+      nodeHashOrder: nodeHashOrder,
+      branchSubscriptions: branchSubscriptions,
+      timeout: timeout,
+    );
+    try {
+      await chronik.verifyIdentity();
+      return chronik;
+    } catch (_) {
+      chronik.close();
+      rethrow;
     }
   }
 
@@ -209,6 +286,7 @@ class ChronikV2Client {
        _nodeHashOrder = lotusNodeHashOrder,
        _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
+       regtestProfile = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
@@ -248,7 +326,7 @@ class ChronikV2Client {
     }
     final checkpointHash = HEX.encode(_nodeHashOrder.parseDigest(checkpoint));
     for (final (height, hash) in [
-      (0, regtestGenesisChronik),
+      (0, regtestProfile?.genesis ?? regtestGenesisChronik),
       (1, checkpointHash),
     ]) {
       final block = pb.Block.fromBuffer(await _protobuf('block/$height'));
@@ -266,20 +344,39 @@ class ChronikV2Client {
       HEX.encode(binding.genesis) == publicTestnetGenesis &&
       HEX.encode(binding.profileId) == publicTestnetIndexProfile;
 
-  static bool _matchesRegtestBinding(li.LotusBinding binding) =>
-      HEX.encode(binding.chainId) == regtestSigningDomain &&
-      HEX.encode(binding.genesis) == regtestGenesisChronik &&
-      HEX.encode(binding.profileId) == regtestChronikIndexProfile;
+  bool _matchesRegtestBinding(li.LotusBinding binding) =>
+      _matchesRegtestIdentity(
+        binding.chainId,
+        binding.genesis,
+        binding.profileId,
+      );
 
   static bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
       HEX.encode(snapshot.chainId) == publicTestnetChainId &&
       HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
       HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
 
-  static bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
-      HEX.encode(snapshot.chainId) == regtestSigningDomain &&
-      HEX.encode(snapshot.genesis) == regtestGenesisChronik &&
-      HEX.encode(snapshot.profileId) == regtestChronikIndexProfile;
+  bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
+      _matchesRegtestIdentity(
+        snapshot.chainId,
+        snapshot.genesis,
+        snapshot.profileId,
+      );
+
+  bool _matchesRegtestIdentity(
+    List<int> chainId,
+    List<int> genesis,
+    List<int> indexProfile,
+  ) {
+    final profile = regtestProfile;
+    final expectedChainId = profile == null
+        ? regtestSigningDomain
+        : HEX.encode(profile.wallet.chainId);
+    return HEX.encode(chainId) == expectedChainId &&
+        HEX.encode(genesis) == (profile?.genesis ?? regtestGenesisChronik) &&
+        HEX.encode(indexProfile) ==
+            (profile?.indexProfile ?? regtestChronikIndexProfile);
+  }
 
   Future<({String token, _UtxoView view})> _publicTestnetSnapshot() async {
     final st = await status();
@@ -525,6 +622,7 @@ class ChronikV2Client {
         !_snapshotHex.hasMatch(snapshotToken)) {
       throw ArgumentError('Invalid branch root or snapshot token');
     }
+    if (regtestProfile != null) await verifyIdentity();
     final all = <V2ChronikUtxo>[];
     final seen = <String>{};
     var unsupported = 0;
@@ -621,6 +719,7 @@ class ChronikV2Client {
     int pageSize,
     int maxPagesPerBatch,
   ) async {
+    if (regtestProfile != null) await verifyIdentity();
     final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
     // The hosted wallet gateway admits one root per query. A directly
     // connected regtest instance supports up to 256 roots per filter.
