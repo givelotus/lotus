@@ -21,10 +21,11 @@ LOTUS_V2_REGTEST_BIN=/absolute/path/to/daemon/.build/v2-current/lotusd \
   node --test test/lotusd-regtest.test.mjs
 ```
 
-Use a build that includes the token-mint undo correction and returns hashes in
-digest order. The test funds a compiled payment from a matured coinbase, checks
-the script with `testv2transaction` and the fee with `testmempoolaccept`, then
-mines the payment and a token mint. It retains the node log on failure.
+Use a build that includes the token-mint undo correction. The test checks the
+node's genesis and signing identity against Chronik before using its RPC hash
+order. It funds a compiled payment from a matured coinbase, checks the script
+with the node's VM RPC and the fee with `testmempoolaccept`, then mines the
+payment and a token mint. It retains the node log on failure.
 
 ## Historical schema-1 payment slice
 

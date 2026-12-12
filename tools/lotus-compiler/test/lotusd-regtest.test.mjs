@@ -7,6 +7,7 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { schnorr } from '@noble/curves/secp256k1';
+import { ChainConfig } from '../../../wallets/node-pwa/src/lib/chainconfig.js';
 import { launchRuleArgs, requireLaunchRuleQuote } from '../../../wallets/node-pwa/test/smoke/regtest.mjs';
 import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
@@ -21,6 +22,40 @@ const scratch = process.env.LOTUS_V2_REGTEST_SCRATCH;
 const scalar = unhex('00'.repeat(31) + '01'); // Public test vector, regtest only.
 const key = hex(schnorr.getPublicKey(scalar));
 const coinbaseMaturity = 100;
+const hash = /^[0-9a-f]{64}$/;
+
+function identifyRegtestRpc(chain, rpcGenesis, binding) {
+  assert.equal(chain.network, 'regtest');
+  assert.match(chain.chainid, hash);
+  assert.equal(binding?.chainId, chain.chainid, 'Chronik signing identity disagrees with RPC');
+  assert.equal(chain.genesis, rpcGenesis, 'RPC genesis disagrees with chain configuration');
+  assert.match(binding.genesis, hash);
+  const reversed = hex(unhex(binding.genesis).reverse());
+  assert.notEqual(reversed, binding.genesis, 'Regtest genesis has ambiguous byte order');
+  assert.ok(rpcGenesis === binding.genesis || rpcGenesis === reversed, 'RPC and Chronik genesis disagree');
+  return {
+    coreHashOrder: rpcGenesis === binding.genesis ? 'native' : 'reverse-native',
+    vmMethod: chain.kind === 'lotus' ? 'testvmtransaction' : 'testv2transaction',
+  };
+}
+
+test('compiler regtest accepts both RPC hash orders for a matching native index', () => {
+  const genesis = '12'.repeat(31) + '34';
+  const reversed = '34' + '12'.repeat(31);
+  const chainId = '56'.repeat(32);
+  const chain = { kind: 'lotus', network: 'regtest', chainid: chainId, genesis };
+  const binding = { genesis, chainId };
+  assert.deepEqual(identifyRegtestRpc(chain, genesis, binding), {
+    coreHashOrder: 'native', vmMethod: 'testvmtransaction',
+  });
+  assert.deepEqual(identifyRegtestRpc({ ...chain, genesis: reversed }, reversed, binding), {
+    coreHashOrder: 'reverse-native', vmMethod: 'testvmtransaction',
+  });
+  const differentGenesis = '78'.repeat(32);
+  assert.throws(() => identifyRegtestRpc(chain, differentGenesis, binding), /chain configuration/);
+  assert.throws(() => identifyRegtestRpc(chain, genesis, { ...binding, chainId: differentGenesis }), /signing identity/);
+  assert.throws(() => identifyRegtestRpc(chain, genesis, { ...binding, genesis: '78'.repeat(31) + '9a' }), /genesis disagree/);
+});
 
 async function freePort() {
   const server = createServer().listen(0, '127.0.0.1');
@@ -100,10 +135,19 @@ test('compiler transactions pass the real node script and fee checks and mine a 
       import('../../../sdk/typescript/nakamoto/dist/lotus.js'),
       import('../../../sdk/typescript/chronik-client/dist/client.js'),
     ]);
-    const chronik = new ChronikClient(chronikUrl);
-    const { chain: config } = await rpc('getchainconfig');
-    assert.equal(config.network, 'regtest');
-    assert.match(config.chainid, /^[0-9a-f]{64}$/);
+    const discovery = await rpc('getchainconfig');
+    assert.ok(new ChainConfig(discovery).features.nativeTransactions, 'Expected a native Lotus node');
+    const { chain: config } = discovery;
+    const statusClient = new ChronikClient(chronikUrl);
+    let binding;
+    for (let attempt = 0; attempt < 100 && !binding; attempt++) {
+      const status = await statusClient.status();
+      if (status.ready) binding = status.binding;
+      if (!binding) await delay(100);
+    }
+    const rpcGenesis = await rpc('getblockhash', 0);
+    const { coreHashOrder, vmMethod } = identifyRegtestRpc(config, rpcGenesis, binding);
+    const chronik = new ChronikClient({ baseUrl: chronikUrl, coreHashOrder });
     const chain = { ...sdk.LOTUS_REGTEST, chainId: config.chainid };
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
@@ -146,10 +190,10 @@ test('compiler transactions pass the real node script and fee checks and mine a 
       }
       throw new Error('Chronik did not publish the fee quote for the mined tip');
     }
-    const rpcId = txid => hex(unhex(txid).reverse());
+    const rpcId = txid => chronik.coreHashFromDigest(txid);
     async function policy(final) {
       const wire = hex(final.wire);
-      const vm = await rpc('testv2transaction', wire);
+      const vm = await rpc(vmMethod, wire);
       assert.equal(vm.valid, true, JSON.stringify(vm));
       assert.equal(vm.txid, rpcId(final.txid));
       const [result] = await rpc('testmempoolaccept', [wire]);
