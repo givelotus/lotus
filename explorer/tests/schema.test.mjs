@@ -36,8 +36,32 @@ test('independent review malformed response regressions remain rejected',()=>{
 test('witness table counts, proof hashes, byte ranges and arguments are strict',()=>{for(const mutate of [w=>w.siblings.inline=['bad'],w=>w.siblings.count='2',w=>w.arguments.inline=['bad'],w=>w.arguments.inline[0].length=null,w=>w.script={offset:'18446744073709551615',length:'1'}]){const w=structuredClone(witness);mutate(w);assert.throws(()=>validateRoute('/transactions/by-id/'+h+'/witnesses',page([w])));}});
 test('status requires complete typed anchors/binding/limits/capabilities and known readiness',()=>{
  validateStatus(status);for(const key of Object.keys(status)){const bad=structuredClone(status);delete bad[key];assert.throws(()=>validateStatus(bad),'missing '+key);}
- for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.finality=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
+ for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
  const unavailable={...status,ready:false,reason:'authority_unknown',indexed_anchor:null,authoritative_anchor:null,generation:null,coverage:null};validateStatus(unavailable);
+});
+test('published finality metadata preserves the confirmed-record checks', () => {
+  const detailRoutes = [
+    ['/blocks/' + h, block],
+    ['/blocks/by-height/0', block],
+    ['/transactions/by-id/' + h, tx],
+    ['/transactions/by-hash/' + x, tx],
+  ];
+  for (const [capability, finality] of [[false, 'unknown'], [true, 'unknown'], [true, 'finalized']]) {
+    validateStatus({ ...status, capabilities: { ...status.capabilities, finality: capability } });
+    for (const [route, record] of detailRoutes) {
+      validateRoute(route, { ...record, finality });
+    }
+  }
+  for (const capability of [undefined, null, 1, 'true']) {
+    assert.throws(() => validateStatus({ ...status, capabilities: { ...status.capabilities, finality: capability } }));
+  }
+  for (const [route, record] of detailRoutes) {
+    for (const finality of [undefined, null, false, 'final', 'not final', 'FINALIZED', '']) {
+      assert.throws(() => validateRoute(route, { ...record, finality }));
+    }
+    assert.throws(() => validateRoute(route, { ...record, finality: 'finalized', confirmations: '0' }));
+    assert.throws(() => validateRoute(route, { ...record, finality: 'finalized', status: 'pending' }));
+  }
 });
 test('status streaming byte limit cancels before consuming oversized stream',async()=>{let chunks=0,cancelled=false;const stream=new ReadableStream({pull(c){chunks++;c.enqueue(new Uint8Array(65536));},cancel(){cancelled=true;}});const client=new Client('http://localhost',async()=>new Response(stream));await assert.rejects(client.status(new AbortController().signal),/256 KiB/);assert.equal(cancelled,true);assert.ok(chunks<=6);});
 test('malformed 503 retains unavailable HTTP meaning; mismatched error codes fail',async()=>{for(const body of ['not JSON',JSON.stringify({error:{code:'wrong'}})]){const client=new Client('http://localhost',async()=>new Response(body,{status:503}));await assert.rejects(client.request('/blocks',new AbortController().signal),e=>e instanceof ApiError&&e.status===503);await assert.rejects(client.status(new AbortController().signal),e=>e instanceof ApiError&&e.status===503);}const client=new Client('http://localhost',async()=>Response.json({api_version:'1',error:{code:'stale_cursor',meaning:'Changed'},snapshot,coverage},{status:404}));await assert.rejects(client.request('/blocks',new AbortController().signal),/code\/status/);});
