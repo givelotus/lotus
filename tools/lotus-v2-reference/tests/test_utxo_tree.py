@@ -113,7 +113,7 @@ TXID = bytes(range(32))
 
 def H(payload: bytes) -> bytes:
     """H_utxo, written out here rather than taken from the module under test."""
-    return blake3.blake3(b"Lotus/v2/utxo\0" + payload).digest()
+    return blake3.blake3(b"Lotus/utxo\0" + payload).digest()
 
 
 class FixedVectors(unittest.TestCase):
@@ -126,21 +126,21 @@ class FixedVectors(unittest.TestCase):
         "7cd400100000000")
 
     def test_empty_leaf_and_nodes(self):
-        self.assertEqual(EMPTY_ROOT.hex(), "8006a077938a575c157a0d537fea697a65538c100ce5c6a8ad750e7226418e7c")
+        self.assertEqual(EMPTY_ROOT.hex(), "3763010e14d6c5ed4943d1046982fc73ad0bdc317eff69999efc1dca78dfc90d")
         self.assertEqual(H(b"\x02"), EMPTY_ROOT)
         c0, c48, c1 = record(TXID, 0), record(TXID, 48), record(TXID, 1)
         self.assertEqual(c0, self.COIN_0)
         leaf = lambda r: H(b"\x00" + t.outpoint_key(r[:36]) + bytes([len(r)]) + r)
-        self.assertEqual(leaf(c0).hex(), "927c546dbc432596769cd2ff7261757a5536c17560c60f5ba4dd9ac5bb5d1ab6")
+        self.assertEqual(leaf(c0).hex(), "4e3fda06ff6910baf51d507ca6b76afea90353ee1dbcf940131ecc575f42a02c")
         # Indices 0 and 48 first differ at key bit 228 (byte 28 bit 4); 48's bit is 0.
         p228 = bytes(range(28)) + bytes([0x1c & 0x0f, 0, 0, 0])
         pair = H(b"\x03" + (228).to_bytes(2, "little") + p228 + leaf(c48) + leaf(c0))
-        self.assertEqual(pair.hex(), "76355be594a6e23bc54c209092d9c0cad35e7f2d60dc9c8721500e4488cc9538")
+        self.assertEqual(pair.hex(), "6e5e91a1cf357ff3b4f5f49dd60c789383d8fdb7a757a37534af74493d52a953")
         self.assertEqual(t.root([c0, c48]), pair)
         # Index 1 leaves them at bit 224 (byte 28 bit 0: 0x1c has 0, 0x1d has 1).
         p224 = bytes(range(28)) + bytes(4)
         top = H(b"\x03" + (224).to_bytes(2, "little") + p224 + pair + leaf(c1))
-        self.assertEqual(top.hex(), "10cacfc00bcc3e3e3fce5f6cfac823b2a2aac5c5100907fd10d050ae49038fe2")
+        self.assertEqual(top.hex(), "4ff594f5ebf57dbd3ef9933455bf957f05d2de9adbaef54fb93f51826320e866")
         self.assertEqual(t.root([c1, c48, c0]), top)
 
 

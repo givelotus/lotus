@@ -19,7 +19,7 @@ from test_utxo_tree import TXID, random_records
 
 
 def H(payload: bytes) -> bytes:
-    return blake3.blake3(b"Lotus/v2/utxo\0" + payload).digest()
+    return blake3.blake3(b"Lotus/utxo\0" + payload).digest()
 
 
 def implied_root(query: bytes, p: Proof) -> bytes:
@@ -49,16 +49,16 @@ def forty() -> list[bytes]:
     return [coin(bytes([i, 0x5A]) + bytes(30), 0, 1000 + i) for i in range(40)]
 
 
-FORTY_ROOT = "ae0b64b01c51be326ab018f8f8c86d7713c6e4b554a4917d3b13ef1e88354f22"
+FORTY_ROOT = "5c1d760f8104a0511c147d634fa5597a9e87ebcf842fc59ca7750263ae5b8fdb"
 # Coin 0's proof cut after the top split (bit 0), ending at the real node of
 # the twenty even coins (d = 1, P = 0) as a presence-3 terminal. It folds to
 # FORTY_ROOT; a verifier must still reject it.
 FORTY_FORGED = (
     "03" "0100" + "00" * 32
-    + "eb744290b6e453c36c518e3810612b6cbbcbdde014663a3f7ebdcd07e78db6b1"
-    "6b95a2196abd2f69fd90e35615201d38529777f19fa0e4e3705ee567dc68d7a2"
+    + "e96098f96eb64a442a3ee4588773c7f4d8057b5ddf7077fb9af5274960530dd3"
+    "81353257948897786c07e1aa4cb8c6ff5e49b9bcf9e0c0591be88dc708fa56fb"
     "01" + "00" * 31
-    + "33f8742dfff8c703cc99f46688849edc2838e07c0e64b77525a22f0db15dc4ae")
+    + "27108ec01b23d4c94ea0d6c3822242bd42291ccc7de2d57c63b416d5dee51bf2")
 
 
 class RoundTrips(unittest.TestCase):

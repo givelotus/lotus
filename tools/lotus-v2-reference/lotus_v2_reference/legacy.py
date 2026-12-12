@@ -73,7 +73,7 @@ def _tagged(tag: str, payload: bytes) -> bytes:
 
 def legacy_bridge_leaf(coin_script: bytes, witness_script: bytes) -> bytes:
     """H_branch(03 || Bytes(coin_script) || Bytes(witness_script))."""
-    return _tagged("Lotus/v2/branch", b"\x03"
+    return _tagged("Lotus/branch", b"\x03"
                    + encode_bytes(coin_script, max_length=MAX_LEGACY_COIN_SCRIPT_BYTES)
                    + encode_bytes(witness_script, max_length=2**64 - 1))
 

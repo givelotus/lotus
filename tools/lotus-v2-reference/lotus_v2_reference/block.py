@@ -62,8 +62,17 @@ def tagged(tag: str, payload: bytes) -> bytes:
     return hasher.digest()
 
 
+def chain_id_from_name(name: str) -> bytes:
+    """The chain id of the network called `name`: H("Lotus/chain", ASCII(name)).
+
+    The names are "Lotus mainnet", "Lotus testnet" and "Lotus regtest". A
+    chain id follows from the name alone, so nothing a genesis block commits
+    to can depend on it."""
+    return tagged("Lotus/chain", name.encode("ascii"))
+
+
 def branch_leaf(script: bytes) -> bytes:
-    return tagged("Lotus/v2/branch", bytes([0]) + encode_compact_size(len(script)) + script)
+    return tagged("Lotus/branch", bytes([0]) + encode_compact_size(len(script)) + script)
 
 
 def outpoint_key(tx_id: bytes, index: int) -> bytes:
@@ -90,12 +99,12 @@ def encode_native_output(value: int, branch: bytes) -> bytes:
 def transaction_id(chain_id: bytes, spend_core: bytes, output: bytes) -> bytes:
     header = (7).to_bytes(4, "little") + (0).to_bytes(8, "little")
     header += (1).to_bytes(2, "little") + (1).to_bytes(2, "little")
-    inputs_root = tagged("Lotus/v2/inputcore", spend_core)
-    outputs_root = tagged("Lotus/v2/output", encode_compact_size(len(output)) + output)
+    inputs_root = tagged("Lotus/inputcore", spend_core)
+    outputs_root = tagged("Lotus/output", encode_compact_size(len(output)) + output)
     payload = chain_id + header + inputs_root + outputs_root
     if len(payload) != 112:
         raise ValueError("txid preimage width")
-    return tagged("Lotus/v2/txid", payload)
+    return tagged("Lotus/txid", payload)
 
 
 def encode_witness_arguments(arguments: tuple[bytes, ...]) -> bytes:
@@ -165,7 +174,7 @@ def state_core(root: bytes, record: bytes) -> bytes:
         raise ValueError("utxo root")
     if len(record) != 92:
         raise ValueError("monetary record width")
-    return tagged("Lotus/v2/state", bytes([1]) + root + bytes([len(record)]) + record)
+    return tagged("Lotus/state", bytes([1]) + root + bytes([len(record)]) + record)
 
 
 def state_root_from_core(chain_id: bytes, height: int, core: bytes, history_root: bytes) -> bytes:
@@ -173,7 +182,7 @@ def state_root_from_core(chain_id: bytes, height: int, core: bytes, history_root
     A history proof opens this hash with `core` alone, 32 bytes."""
     if len(chain_id) != 32 or len(core) != 32 or len(history_root) != 32:
         raise ValueError("state root preimage width")
-    return tagged("Lotus/v2/state",
+    return tagged("Lotus/state",
                   bytes([0]) + chain_id + height.to_bytes(8, "little") + core + history_root)
 
 
@@ -194,12 +203,12 @@ def _bit(key: bytes, depth: int) -> int:
 
 
 def _transaction_leaf(tx_id: bytes, tx_hash: bytes) -> bytes:
-    return tagged("Lotus/v2/txroot", bytes([0]) + tx_id + tx_hash)
+    return tagged("Lotus/txroot", bytes([0]) + tx_id + tx_hash)
 
 
 def _transaction_subtree(rows: list[tuple[bytes, bytes]], depth: int) -> bytes:
     if not rows:
-        return tagged("Lotus/v2/txroot", bytes([2]))
+        return tagged("Lotus/txroot", bytes([2]))
     if len(rows) == 1:
         tx_hash, tx_id = rows[0]
         return _transaction_leaf(tx_id, tx_hash)
@@ -209,7 +218,7 @@ def _transaction_subtree(rows: list[tuple[bytes, bytes]], depth: int) -> bytes:
         (right if _bit(row[1], depth) else left).append(row)
     payload = bytes([1, depth & 0xFF, (depth >> 8) & 0xFF])
     payload += _transaction_subtree(left, depth + 1) + _transaction_subtree(right, depth + 1)
-    return tagged("Lotus/v2/txroot", payload)
+    return tagged("Lotus/txroot", payload)
 
 
 def transaction_root(identities: tuple[tuple[bytes, bytes], ...]) -> bytes:
@@ -237,14 +246,14 @@ def transaction_root(identities: tuple[tuple[bytes, bytes], ...]) -> bytes:
         seen_ids.add(tx_id)
         leaves.append((tx_hash, tx_id))
     if count == 0:
-        return tagged("Lotus/v2/txroot", bytes([2]))
+        return tagged("Lotus/txroot", bytes([2]))
     coinbase_hash, coinbase_id = leaves[0]
     coinbase_leaf = _transaction_leaf(coinbase_id, coinbase_hash)
     subtree_a = _transaction_subtree(leaves[1:], 0)
     payload = bytes([3]) + coinbase_leaf + subtree_a
     if len(payload) != 65:
         raise ValueError("transaction root preimage width")
-    return tagged("Lotus/v2/txroot", payload)
+    return tagged("Lotus/txroot", payload)
 
 
 @dataclass(frozen=True)

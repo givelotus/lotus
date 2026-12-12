@@ -24,16 +24,17 @@ class RegtestGenesisTests(unittest.TestCase):
     def test_the_block_the_node_builds(self):
         genesis = regtest_genesis()
         self.assertEqual(shown(genesis.block_id),
-                         "43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5")
+                         "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5")
         self.assertEqual(shown(genesis.header.state_root),
-                         "2150b2f2c1bde560d34a935dac4d05da44f7c8a0b1f24e658912b04156b5e85b")
+                         "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4")
         self.assertEqual(shown(genesis.header.tx_root),
-                         "fafb74318254d6147a3738625954363f4a979eb6eb56a80116666c53657d2cbb")
+                         "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4")
         header = genesis.header
         self.assertEqual((header.bits, header.time, header.nonce, header.version, header.height),
-                         (0x207FFFFF, 1296688602, 2, 2, 0))
+                         (0x207FFFFF, 1296688602, 1, 2, 0))
         self.assertEqual(header.prev_id, bytes(32))
-        self.assertEqual(genesis.chain_id, bytes(32))
+        self.assertEqual(genesis.chain_id.hex(),
+                         "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a")
         self.assertEqual((header.size, len(genesis.wire)), (254, 254))
         block = decode_block_wire(genesis.wire, REGTEST_TX_PROFILE, REGTEST_CHAIN_ID)
         self.assertEqual((block.header, block.transactions), (header, (genesis.coinbase,)))

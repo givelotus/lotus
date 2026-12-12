@@ -24,7 +24,7 @@ PAID_COIN = bytes.fromhex(
     "90d0030000000000"                                                  # fee_per_output
     "dfd1050000000000"                                                  # expiration_height
 )
-PAID_LEAF = "2fd68aeaeea74d4a0be91d2efc702dcf69e0a008e358c04a635ca19115f144b3"
+PAID_LEAF = "23cd8b29d699ebecf800575cea629a7e68a050244b6c2c424b68e78a9bcda635"
 
 
 def paid() -> CoinRecord:
@@ -40,10 +40,10 @@ class CoinRecordVectors(unittest.TestCase):
         self.assertEqual(decode_coin(PAID_COIN).expiration_height, 381407)
 
     def test_leaf_hashes_the_length_prefixed_record(self):
-        # UtxoLeaf = H("Lotus/v2/utxo\0" || 00 || key || CompactSize(116) || Coin),
+        # UtxoLeaf = H("Lotus/utxo\0" || 00 || key || CompactSize(116) || Coin),
         # key = txid with its last word XORed with the index (1c ^ 5 = 19 ... 1f).
         key = bytes(range(28)) + bytes([0x1c ^ 5, 0x1d, 0x1e, 0x1f])
-        preimage = b"Lotus/v2/utxo\0" + b"\x00" + key + bytes([116]) + PAID_COIN
+        preimage = b"Lotus/utxo\0" + b"\x00" + key + bytes([116]) + PAID_COIN
         self.assertEqual(blake3.blake3(preimage).hexdigest(), PAID_LEAF)
         self.assertEqual(leaf_hash(PAID_COIN).hex(), PAID_LEAF)
 

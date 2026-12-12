@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 
 import blake3
 
-HISTORY_TAG = "Lotus/v2/header/history"
+HISTORY_TAG = "Lotus/header/history"
 NODE_BYTES = 72
 U64 = (1 << 64) - 1
 WORK_LIMIT = 1 << 256

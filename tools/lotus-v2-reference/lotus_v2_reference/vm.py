@@ -116,7 +116,7 @@ def branch_leaf_hash(script: bytes) -> bytes:
         from blake3 import blake3
     except ImportError as exc:
         raise UnsupportedFeature("blake3 dependency is required for branch leaves") from exc
-    preimage = b"Lotus/v2/branch\x00\x00" + encode_compact_size(len(script)) + script
+    preimage = b"Lotus/branch\x00\x00" + encode_compact_size(len(script)) + script
     return blake3(preimage).digest()
 
 
@@ -1093,7 +1093,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                                        else (accumulator, sibling))
                     pair = left + right
                     if algorithm == 0:
-                        accumulator = _tagged("Lotus/v2/branch" if op == 0xc0 else "Lotus/v2/merkleidx",
+                        accumulator = _tagged("Lotus/branch" if op == 0xc0 else "Lotus/merkleidx",
                             b"\x01" + (b"" if op == 0xc0 else step.to_bytes(2, "little")) + pair)
                     elif algorithm == 1:
                         accumulator = blake3(pair).digest()
@@ -1122,7 +1122,7 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                 preimage = encode_compact_size(k) + b"".join(
                     encode_compact_size(len(item)) + item for item in items)
                 from .signing import _tagged
-                push(_tagged("Lotus/v2/contractstate", preimage))
+                push(_tagged("Lotus/contractstate", preimage))
             elif op == 0xc8:
                 context()
                 push(number(7))

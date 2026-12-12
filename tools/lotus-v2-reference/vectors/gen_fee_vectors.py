@@ -141,7 +141,7 @@ def keyhash(k: int) -> bytes:
 
 # addresses.md's type-1 reference vector (public scalar 1).
 assert keyhash(1)[3:35].hex() == "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7"
-assert _branch_leaf(keyhash(1)).hex() == "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+assert _branch_leaf(keyhash(1)).hex() == "ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48"
 
 
 HTLC_PREIMAGE = b"\x42" * 32
@@ -157,9 +157,9 @@ HTLC_CLAIM = bytes.fromhex(
 HTLC_REFUND = bytes.fromhex(
     "4e10e8030000000000000000000000000000f37a20c6047f9441ed7d6d3045406e95c07cd85c"
     "778e4b8cef3ca7abac09b95c709ee5bc794e")
-HTLC_CLAIM_LEAF = "71a311ec4c601657f7a19f53c039064baffdad69e04d181d67bf9521d052699a"
-HTLC_REFUND_LEAF = "90f672960ffd58b1f09b71fc399949afd7c9d2eb80900ccb9d6fbdc0aca964fa"
-HTLC_ROOT = "5165955413e8bd05c7fd11a722627dd88c20954017f84cccd6cec43fe45bbb5c"
+HTLC_CLAIM_LEAF = "19f85c5da34dfa3440c856856ca881cd27d86a437e07ec77ff8528dbba8994f9"
+HTLC_REFUND_LEAF = "2ac1c0a06b32302afa7583864a5fc874521e29fc7e5ffc5c6b54cbb30f2d9ba7"
+HTLC_ROOT = "9aab1b5c4575916dbb724323318d45d75bc5f270bca5f0c0b9fa3cd4d93c8f4e"
 # Compiled the same way from
 #   token Issued<issuer: PublicKey> {
 #       function issue(amount: Amount, signature: Signature) {
@@ -169,7 +169,7 @@ HTLC_ROOT = "5165955413e8bd05c7fd11a722627dd88c20954017f84cccd6cec43fe45bbb5c"
 # with issuer = key 3. The token ID is its root.
 MINT_ISSUE = bytes.fromhex(
     "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc79794e")
-MINT_ROOT = "3568863655f7286b1a8d22f3a1a249de21344198d34411f576a5209baac42c11"
+MINT_ROOT = "71f1fe58b157e5c7000b46b8e3f793615814617fb596d7f803feed0b2e66061d"
 
 assert hashlib.sha256(HTLC_PREIMAGE).digest() in HTLC_CLAIM
 assert _branch_leaf(HTLC_CLAIM).hex() == HTLC_CLAIM_LEAF

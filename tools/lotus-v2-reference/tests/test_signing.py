@@ -18,21 +18,21 @@ WIRE = bytes.fromhex(
     "1111111111111111111111111111111111111111111111111111111111111111"
     "00000000ffffffff0100012220f9308a019258c31049344f85f89d5229b531c845"
     "836f99b08601f113bce036f9bb000140"
-    "170c710899dd02f994fe139b507662b88c0701019174aafa87329af0b65a9c0b84"
-    "9c421cd740417ddeb4c6f70f4c1f50609b58c00fe8e41f9955a1091d5754aa"
-    "00e80300000000000001d0c0707d9e50c9c3aedc8409e2df04bb920a3d9f669e80"
-    "a36d2f68ea1e3f0d2a010100")
+    "09e6e53f26ae3e88e7285ccd2b575765701337b6768ba6d3101ccd313160d97850"
+    "36a837fcf9870de0bf5f32bdd94a016518ada0623ccfd164ef9a0f85f63ae0"
+    "00e803000000000000015a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460"
+    "bd25f2dc9e454facd3010100")
 COIN_WIRE = bytes.fromhex(
-    "00d00700000000000001d0c0707d9e50c9c3aedc8409e2df04bb920a3d9f669e80"
-    "a36d2f68ea1e3f0d2a010100")
+    "00d007000000000000015a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460"
+    "bd25f2dc9e454facd3010100")
 PROFILE = TxProfile(32, 32, 8, 8192, 16, 8192, 64)
 OUTPUTS = Profile(16, 16, 812, 8192)
 CHAIN = bytes(range(32))
 PUBKEY = bytes.fromhex("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9")
 EXPECTED = (
-    "04a85123186ad1a571dc9878c2f2ae8e27329e6f409dcece4e47368428067ecd",
-    "edd48a54efc1c6fb3a548525e570021b14c890bada1c0419a66cbdbd04c31c2a",
-    "45d5a4af0c5a832acab582eb5b6fc5b5fadba6f0b670bd92e36256f6d5fd72e8",
+    "551c4c733bda31a7e540bda0f31461371fa904806781bc580916c0f56099fb23",
+    "826bd8a58b98bf02c9d6af113a348712ca8089faa0df79aec7b86c8856668e25",
+    "9cd2a435cde30597191fc4cb8193a648bcdf4fb930fd7020876777aee122e522",
 )
 
 
@@ -43,13 +43,13 @@ class SighashFixtureTests(unittest.TestCase):
         resolved = (coin,)
         identities = identity_digests(tx, PROFILE, CHAIN)
         self.assertEqual(identities.txid.hex(),
-                         "6f097525dfa73f4c9eb428ed6e0e2e70efe63224479b8e0cede896a7e4caab2c")
+                         "4c97b3ece1a442e294da590832a2802ee650cbf79f0126d468f13def15e9fa47")
         self.assertEqual(identities.txhash.hex(),
-                         "b27873b6da521172796f7365a8b338e694879bc712d8d2ecabdb22d39378704d")
+                         "0a0dfbd034cdce04156c16f0d75a9b3485f2e85c7bf2cdb8b0f4127784d1b8c9")
         self.assertEqual(coins_root(tx, resolved).hex(),
-                         "deeba4111737eec866fe0d3998ca43ca4ab84b97afa2cc144e89e60f6dd3dd21")
+                         "a01a3f6c65b0c888f20a6937d954085273d1c64e0a241416d2203675fde34103")
         self.assertEqual(own_input_hash(tx, PROFILE, resolved, 0).hex(),
-                         "e9c6f915cde3bab2ab260ddc74f007767042c4836b6c638b30d9e7397832e5f8")
+                         "94da656a06fcb3f17afc2a942fdaf427e54fe123fbb64342c3ba05e4a36ece0a")
         messages = tuple(
             signing_message(tx, PROFILE, CHAIN, resolved, 0, 0, mode).hex() for mode in range(3))
         self.assertEqual(messages, EXPECTED)
@@ -81,7 +81,7 @@ class SighashFixtureTests(unittest.TestCase):
         resolved = (coin, None)
         message = signing_message(minted, PROFILE, CHAIN, resolved, 1, 0, 0, delta)
         self.assertEqual(message.hex(),
-                         "e377de4d5eeef48cba47286c47dc88a1a61019c06f6f2f1e4ea2f263d60bb587")
+                         "5ebacf5faed79ca071c80ce035ce42cd4bd6e1cda622473bb36df0fb46bc6fa1")
         for mode in (1, 2):
             with self.assertRaises(SigningError):
                 signing_message(minted, PROFILE, CHAIN, resolved, 1, 0, mode, delta)
@@ -97,8 +97,8 @@ COINBASE_WIRE = bytes.fromhex(
     "07000000000000000000000001000100"
     "0707070707070707070707070707070707070707070707070707070707070707"
     "0c000000ffffffff0201035e4c00"
-    "00e80300000000000001a88cef369f758aec3e594eaa4e8d08c9f12ef3f11bea"
-    "972ec53a416a148f0605010100")
+    "00e80300000000000001469dd82cc01ad4caaecfdcd5e079d365862f1c2f9405"
+    "2b7729cc36a59f53863e010100")
 
 
 class CoinbaseWireTests(unittest.TestCase):

@@ -235,7 +235,7 @@ def _header(tx: Transaction) -> bytes:
 
 def _indexed_root(leaves: tuple[bytes, ...] | list[bytes]) -> bytes:
     if not leaves:
-        return _tagged("Lotus/v2/merkleidx", b"\x02")
+        return _tagged("Lotus/merkleidx", b"\x02")
     if len(leaves) == 1:
         return leaves[0]
     current = list(leaves)
@@ -246,7 +246,7 @@ def _indexed_root(leaves: tuple[bytes, ...] | list[bytes]) -> bytes:
         nxt: list[bytes] = []
         for index in range(0, len(current), 2):
             payload = bytes([1]) + layer.to_bytes(2, "little") + current[index] + current[index + 1]
-            nxt.append(_tagged("Lotus/v2/merkleidx", payload))
+            nxt.append(_tagged("Lotus/merkleidx", payload))
         current = nxt
         layer += 1
     return current[0]
@@ -264,12 +264,12 @@ def _less_little_endian(left: bytes, right: bytes) -> bool:
 
 
 def _branch_leaf(script: bytes) -> bytes:
-    return _tagged("Lotus/v2/branch", bytes([0]) + encode_compact_size(len(script)) + script)
+    return _tagged("Lotus/branch", bytes([0]) + encode_compact_size(len(script)) + script)
 
 
 def _branch_node(left: bytes, right: bytes) -> bytes:
     low, high = (left, right) if _less_little_endian(left, right) else (right, left)
-    return _tagged("Lotus/v2/branch", bytes([1]) + low + high)
+    return _tagged("Lotus/branch", bytes([1]) + low + high)
 
 
 def _branch_root(leaf: bytes, siblings: tuple[bytes, ...]) -> bytes:
@@ -287,14 +287,14 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
     cores = tuple(_input_wire(inp, profile, True) for inp in tx.inputs)
     fulls = tuple(_input_wire(inp, profile, False) for inp in tx.inputs)
     output_wires = tuple(_output_bytes(output) for output in tx.outputs)
-    output_leaves = tuple(_leaf_bytes("Lotus/v2/output", wire) for wire in output_wires)
-    inputs_root = _indexed_root(tuple(_tagged("Lotus/v2/inputcore", core) for core in cores))
-    full_root = _indexed_root(tuple(_tagged("Lotus/v2/inputfull", full) for full in fulls))
+    output_leaves = tuple(_leaf_bytes("Lotus/output", wire) for wire in output_wires)
+    inputs_root = _indexed_root(tuple(_tagged("Lotus/inputcore", core) for core in cores))
+    full_root = _indexed_root(tuple(_tagged("Lotus/inputfull", full) for full in fulls))
     outputs_root = _indexed_root(output_leaves)
     header = _header(tx)
     return IdentityDigests(
-        _tagged("Lotus/v2/txid", chain_id + header + inputs_root + outputs_root),
-        _tagged("Lotus/v2/txhash", chain_id + header + full_root + outputs_root),
+        _tagged("Lotus/txid", chain_id + header + inputs_root + outputs_root),
+        _tagged("Lotus/txhash", chain_id + header + full_root + outputs_root),
         inputs_root, full_root, outputs_root, output_leaves,
     )
 
@@ -304,11 +304,11 @@ def coins_root(tx: Transaction, resolved: tuple[Coin | None, ...]) -> bytes:
     leaves = []
     for inp, coin in zip(tx.inputs, resolved):
         if inp.flags == 3:
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", b""))
+            leaves.append(_leaf_bytes("Lotus/coinentry", b""))
         else:
             if not isinstance(coin, (Output, LegacyOutput)):
                 raise SigningError("spend resolved coin")
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _coin_bytes(coin)))
+            leaves.append(_leaf_bytes("Lotus/coinentry", _coin_bytes(coin)))
     return _indexed_root(leaves)
 
 
@@ -323,7 +323,7 @@ def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Coin | N
         raise SigningError("own input spend")
     core = _input_wire(tx.inputs[input_index], profile, True)
     wire = _coin_bytes(coin)
-    return _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+    return _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
 
 
 def _resolved_ok(tx: Transaction, resolved: tuple[Coin | None, ...]) -> None:
@@ -372,7 +372,7 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
                     raise SigningError("positional witness count/index")
                 wire = _coin_bytes(coin)
                 core = _input_wire(inp, profile, True)
-                own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+                own[index] = _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
                 witness = inp.witnesses[0]
                 if witness.siblings:
                     raise SigningError("legacy coin witness")
@@ -386,7 +386,7 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
                 raise SigningError("positional witness count/index")
             wire = _output_bytes(coin)
             core = _input_wire(inp, profile, True)
-            own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+            own[index] = _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
             built: list[_Invocation] = []
             for witness_index, branch_index in enumerate(coin.paths[inp.path_index]):
                 witness = inp.witnesses[witness_index]
@@ -464,7 +464,7 @@ def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
     expected = 178 if invocation.kind == 3 else (138 if mode == 0 else 150)
     if len(preimage) != expected:
         raise SigningError("sighash preimage width")
-    return _tagged("Lotus/v2/sighash", bytes(preimage))
+    return _tagged("Lotus/sighash", bytes(preimage))
 
 
 def _read_witness(reader: Reader, profile: TxProfile) -> Witness:
