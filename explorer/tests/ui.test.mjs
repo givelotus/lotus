@@ -21,6 +21,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  for(const k of ['window','document','location','sessionStorage'])globalThis[k]=k==='window'?win:win[k];
  let fail=0,stale=0;let visibleBlocks=[block];const calls=[];
  let pendingOutputs;
+ let paymentOutput={...output,expiry_height:'9007199254740993'};
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/api/v1/explorer','');calls.push({path,url:String(url),options});
@@ -57,9 +58,12 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/assets/'+token)return Response.json(env(asset));
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
   if(path.startsWith('/branches/'))return Response.json(env({...page([{record:output,matching_positions:['0']}]),posting_reads:'1',work:'1'}));
-  if(path==='/outputs/'+h+'/0')return Response.json(env(output));
+  if(path==='/outputs/'+h+'/0')return Response.json(env(paymentOutput));
   if(path.endsWith('/outputs')){
-   if(pendingOutputs && path.startsWith('/transactions/'))await pendingOutputs.promise;
+   if(path.startsWith('/transactions/')) {
+    if(pendingOutputs)await pendingOutputs.promise;
+    return Response.json(env(page([paymentOutput])));
+   }
    return Response.json(env(page([output])));
   }
   throw new Error('Unexpected route '+path);
@@ -140,7 +144,18 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Inspect exact transaction wire').click();await wait();assert.match(content.textContent,/00ff/);
  for(const c of calls.filter(c=>/\/(inputs|outputs|witnesses|wire)$/.test(c.path)))assert.match(c.url,/snapshot_token=test-snapshot/);
  const outputLink=content.querySelector('a[href="#/outputs/'+h+'/0"]');assert.equal(outputLink?.textContent,'Output 0');
+ assert.match(content.querySelector('.flow-card').textContent,/Expires at block9007199254740993/);
  await go(outputLink.hash);assert.match(content.textContent,/Historical output/);assert.equal(content.querySelector('a[href="#/outputs/'+h+'/0"]'),null);
+ assert.match(content.querySelector('.flow-card').textContent,/Expires at block9007199254740993/);
+ paymentOutput={...output,spend:{transaction:{...fullLocation,txid:coinbaseId},input_index:'0',expired:true}};
+ for(const route of ['/transactions/by-id/'+h,'/outputs/'+h+'/0']) {
+  await go(route);
+  const card=content.querySelector('.flow-card');
+  assert.match(card.textContent,/Claimed after expiry/);
+  assert.doesNotMatch(card.textContent,/Unspent in this snapshot|Expires at block/);
+  const spendingLink=card.querySelector('a[aria-label^="Spending transaction "]');
+  assert.equal(spendingLink?.hash,'#/transactions/by-id/'+coinbaseId);
+ }
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
  await go('/blocks');const previous=content.textContent;fail=1;await go('/price');assert.equal(win.document.querySelector('.primary-nav a[aria-current=page]').hash,'#/price');await go('/network');win.document.querySelector('#page-sections a[href=\"#/stats\"]').focus();await go('/stats');assert.equal(win.document.querySelector('.primary-nav a[aria-current=page]').hash,'#/network');for(let i=0;i<200&&!win.document.querySelector('#notice').textContent.includes('temporarily unavailable');i++)await new Promise(r=>setTimeout(r,10));assert.doesNotMatch(content.textContent,/Canonical blocks/);assert.equal(win.document.activeElement?.getAttribute('href'),'#/stats');fail=0;await go('/blocks');fail=1;win.dispatchEvent(new win.Event('hashchange'));await wait();for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Showing the previous result');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/Showing the previous result/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
