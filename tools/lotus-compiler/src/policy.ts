@@ -1,12 +1,14 @@
 /** LC-1 companion policy metadata; diagnostic hashes add no consensus fields. */
-import { bytes, concat, cs, hex, tagged, unhex } from './compiler.js';
+import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, unhex, type CommitmentProfile } from './compiler.js';
 import { assertContractArtifact, encodeCallValue, type ContractArtifact, type CallValue } from './call-runtime.js';
+import { prepareTransactionCall, type SpendInput, type TransactionIntent, type TransactionPlan } from './transaction-runtime.js';
 export type PolicyBranch = {
     name: string;
     index: number;
     kind: 'spend' | 'data';
     root: string;
     artifactDigest?: string;
+    commitmentProfile?: 'reset';
 };
 export type PolicySpec = {
     name: string;
@@ -18,6 +20,7 @@ export type PolicySpec = {
 };
 export type PolicyMetadata = {
     target: string;
+    commitmentProfile?: 'reset';
     targetDigest: string;
     profileDigest: string;
     compilerRevision: string;
@@ -52,8 +55,8 @@ function name(v: unknown) { if (typeof v !== 'string' || !/^[A-Za-z_][A-Za-z_0-9
     fail('policy name'); }
 function hash(v: unknown) { if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v))
     fail('policy hash'); }
-const metadataKeys = ['target', 'targetDigest', 'profileDigest', 'compilerRevision', 'optimizerMode', 'constructor', 'bindings', 'provenance'];
-const branchKeys = ['name', 'index', 'kind', 'root', 'artifactDigest'];
+const metadataKeys = ['target', 'commitmentProfile', 'targetDigest', 'profileDigest', 'compilerRevision', 'optimizerMode', 'constructor', 'bindings', 'provenance'];
+const branchKeys = ['name', 'index', 'kind', 'root', 'artifactDigest', 'commitmentProfile'];
 function fields(value: object, allowed: string[]): void {
     if (Object.keys(value).some(key => !allowed.includes(key))) fail('policy unknown field');
 }
@@ -78,9 +81,7 @@ export function canonicalPolicyJson(v: unknown): string {
     return fail('policy JSON value');
 }
 export function programArtifactDigest(a: ContractArtifact): string {
-    if (a.commitmentProfile !== undefined)
-        fail('explicit commitment profiles are not supported for policy artifacts');
-    return hex(tagged('app/program-artifact/1', new TextEncoder().encode(canonicalPolicyJson(a))));
+    return hex(commitmentHasher(a.commitmentProfile)('app/program-artifact/1', new TextEncoder().encode(canonicalPolicyJson(a))));
 }
 function compare(a: number[], b: number[]): number { for (let i = 0; i < Math.min(a.length, b.length); i++)
     if (a[i] !== b[i])
@@ -88,6 +89,9 @@ function compare(a: number[], b: number[]): number { for (let i = 0; i < Math.mi
 export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyArtifact {
     fields(spec, ['name', 'branches', 'paths']);
     fields(metadata, metadataKeys);
+    if (metadata.commitmentProfile !== undefined && metadata.commitmentProfile !== 'reset')
+        fail('policy commitment profile');
+    const hashCommitment = commitmentHasher(metadata.commitmentProfile);
     name(spec.name);
     if (!Array.isArray(spec.branches) || spec.branches.length < 1 || spec.branches.length > 16 || !Array.isArray(spec.paths) || spec.paths.length < 1 || spec.paths.length > 16)
         fail('policy branch/path count');
@@ -113,10 +117,15 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
         fail('policy slots'); if (names.has(b.name.toLowerCase()))
         fail('duplicate branch name'); names.add(b.name.toLowerCase()); if (roots.has(b.root))
         fail('duplicate branch root'); roots.add(b.root); if (b.kind !== 'spend' && b.kind !== 'data')
-        fail('policy branch kind'); if (b.kind === 'spend')
-        hash(b.artifactDigest);
-    else if (b.artifactDigest !== undefined)
-        fail('data artifact digest'); });
+        fail('policy branch kind');
+        if (b.kind === 'spend') {
+            if (b.commitmentProfile !== metadata.commitmentProfile) fail('policy branch commitment profile');
+            hash(b.artifactDigest);
+        } else {
+            if (b.commitmentProfile !== undefined) fail('data commitment profile');
+            if (b.artifactDigest !== undefined) fail('data artifact digest');
+        }
+    });
     const pn = new Set<string>();
     const paths = spec.paths.map(p => { name(p.name); if (pn.has(p.name.toLowerCase()))
         fail('duplicate path name'); pn.add(p.name.toLowerCase()); if (!Array.isArray(p.branches) || !p.branches.length || p.branches.length > 16)
@@ -127,7 +136,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     paths.forEach((p, i) => { if (i && compare(paths[i - 1]!.slots, p.slots) === 0)
         fail('duplicate path'); p.pathIndex = i; });
     const encoding = concat(cs(branches.length), ...branches.map(b => unhex(b.root, 32)), cs(paths.length), ...paths.map(p => concat(cs(p.slots.length), ...p.slots.map(cs))));
-    return { ...metadata, schema: 'lotus/policy-artifact/1', languageVersion: 1, name: spec.name, branches, paths, policyEncoding: hex(encoding), policyDigest: hex(tagged('app/policy/1', encoding)) };
+    return { ...metadata, schema: 'lotus/policy-artifact/1', languageVersion: 1, name: spec.name, branches, paths, policyEncoding: hex(encoding), policyDigest: hex(hashCommitment('app/policy/1', encoding)) };
 }
 export function assertPolicyArtifact(a: PolicyArtifact): void {
     if (!a || typeof a !== 'object' || !Array.isArray(a.branches) || !Array.isArray(a.paths) || a.branches.some(b => !b || typeof b !== 'object' || Array.isArray(b)) || a.paths.some(p => !p || typeof p !== 'object' || Array.isArray(p) || !Array.isArray(p.slots) || p.slots.some(i => !Number.isInteger(i))))
@@ -142,9 +151,9 @@ export function assertPolicyArtifact(a: PolicyArtifact): void {
     if (canonicalPolicyJson(a) !== canonicalPolicyJson(fresh))
         fail('policy artifact mismatch');
 }
-function selected(w: Omit<NamedWitness, 'branchName'>, kind: 'spend' | 'mint', root: string, digest?: string) {
-    if (w.artifact.commitmentProfile !== undefined)
-        fail('explicit commitment profiles are not supported for policy artifacts');
+function selected(w: Omit<NamedWitness, 'branchName'>, kind: 'spend' | 'mint', root: string, profile: CommitmentProfile, digest?: string) {
+    if (resolveCommitmentProfile(w.artifact.commitmentProfile) !== profile)
+        fail('policy program commitment profile');
     if (new Set(w.artifact.methods.map(m => m.name.toLowerCase())).size !== w.artifact.methods.length)
         fail('policy program artifact');
     if (w.artifact.languageVersion !== 1 || w.artifact.methods.some(m => m.invocation !== kind) || (w.artifact.kind === 'token' ? 'mint' : 'spend') !== kind)
@@ -173,8 +182,11 @@ function selected(w: Omit<NamedWitness, 'branchName'>, kind: 'spend' | 'mint', r
     const witnessCore = hex(concat(bytes(unhex(m.scriptHex)), cs(m.proof.length), ...m.proof.map(p => unhex(p, 32))));
     return { methodName: w.methodName, scriptHex: m.scriptHex, leaf: m.leaf, proof: [...m.proof], witnessCore, argumentNames: args, argumentOrder };
 }
-export function selectPolicyWitnesses(policy: PolicyArtifact, pathName: string, witnesses: NamedWitness[]) {
+export function selectPolicyWitnesses(policy: PolicyArtifact, pathName: string, witnesses: NamedWitness[], commitmentProfile?: CommitmentProfile) {
     assertPolicyArtifact(policy);
+    const profile = resolveCommitmentProfile(commitmentProfile);
+    if (resolveCommitmentProfile(policy.commitmentProfile) !== profile)
+        fail('policy commitment profile does not match call context');
     const path = policy.paths.find(p => p.name === pathName);
     if (!path)
         return fail('policy path name');
@@ -186,11 +198,34 @@ export function selectPolicyWitnesses(policy: PolicyArtifact, pathName: string, 
     for (const w of witnesses)
         if (w.artifact.target !== policy.target)
             fail('policy program target');
-    return { pathName, pathIndex: path.pathIndex, witnesses: required.map(b => ({ branchName: b.name, branchIndex: b.index, root: b.root, ...selected(witnesses.find(w => w.branchName === b.name)!, 'spend', b.root, b.artifactDigest) })) };
+    return { pathName, pathIndex: path.pathIndex, witnesses: required.map(b => ({ branchName: b.name, branchIndex: b.index, root: b.root, ...selected(witnesses.find(w => w.branchName === b.name)!, 'spend', b.root, profile, b.artifactDigest) })) };
 }
+
+export type PolicySpendContext = Omit<TransactionIntent, 'profile' | 'inputs'> &
+    Pick<SpendInput, 'prevTxid' | 'prevIndex' | 'coin'> & { sequence?: number };
+
+/** Build a signing plan for a named path through the supplied resolved coin. */
+export function preparePolicySpend(policy: PolicyArtifact, pathName: string, witnesses: NamedWitness[], context: PolicySpendContext): TransactionPlan {
+    const { prevTxid, prevIndex, sequence = 0xffffffff, coin, ...intent } = context;
+    const selection = selectPolicyWitnesses(policy, pathName, witnesses, intent.commitmentProfile);
+    if (JSON.stringify(coin.branches) !== JSON.stringify(policy.branches.map(branch => branch.root)) ||
+        JSON.stringify(coin.paths) !== JSON.stringify(policy.paths.map(path => path.slots))) {
+        fail('policy does not match resolved coin');
+    }
+    const ordered = selection.witnesses.map(({ branchName }) => {
+        const { artifact, methodName, arguments: args } = witnesses.find(witness => witness.branchName === branchName)!;
+        return { artifact, methodName, args };
+    });
+    return prepareTransactionCall({
+        ...intent,
+        profile: ordered[0]!.artifact.target,
+        inputs: [{ kind: 'spend', prevTxid, prevIndex, sequence, coin, pathIndex: selection.pathIndex, witnesses: ordered }],
+    });
+}
+
 /** Mint identity has no output slot or path index. */
 export function selectMintWitness(w: Omit<NamedWitness, 'branchName'>) {
-    const result = selected(w, 'mint', w.artifact.policy.root);
+    const result = selected(w, 'mint', w.artifact.policy.root, 'commissioned');
     if (['branchName', 'branchIndex', 'pathName', 'pathIndex'].some(k => Object.hasOwn(w, k)))
         fail('mint policy selector');
     return { tokenId: w.artifact.policy.root, ...result };
@@ -205,7 +240,8 @@ export function spendPolicyBranch(name: string, index: number, artifact: NamedWi
     catch {
         fail('policy program artifact');
     }
-    return { name, index, kind: 'spend', root: artifact.policy.root, artifactDigest: programArtifactDigest(artifact) };
+    return { name, index, kind: 'spend', root: artifact.policy.root, artifactDigest: programArtifactDigest(artifact),
+        ...(artifact.commitmentProfile === 'reset' ? { commitmentProfile: 'reset' as const } : {}) };
 }
 /** Build-time assertion only. On-chain covenants must check successors themselves. */
 export function requireEveryPath(policy: PolicyArtifact, branchName: string): void {

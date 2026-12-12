@@ -22,8 +22,13 @@ substituting bindings and rebuilding proofs. Local path packages accept the
 same explicit `commitmentProfile` in the JavaScript compile and lock options. Generate a
 matching lock with `updateLock(dir, { commitmentProfile: "reset" })`. The
 compiler checks all dependency digests against that profile. Distributed
-packages, linked templates, explicit package instances, policy artifacts,
-and spend bundles still use commissioned commitments.
+packages, linked templates, explicit package instances, and spend bundles
+still use commissioned commitments.
+
+The JavaScript named policy builder records the reset profile for policies and
+their spend branches. Supply that profile independently to `preparePolicySpend`.
+It verifies the named witnesses and the resolved coin's complete branch and path
+layout before preparing signatures.
 
 With a current V2 daemon, run the isolated node test from this directory:
 

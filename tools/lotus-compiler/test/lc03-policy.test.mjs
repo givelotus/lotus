@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { schnorr } from '@noble/curves/secp256k1';
+import { blake3 } from '@noble/hashes/blake3';
 import {compileContract} from '../dist/generic.js';
+import { hex, unhex } from '../dist/compiler.js';
+import { encodeAssetOutput, finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 import {pythonWith, referencePython} from './support.mjs';
-import {buildPolicy,assertPolicyArtifact,selectPolicyWitnesses,selectMintWitness,programArtifactDigest,canonicalPolicyJson,spendPolicyBranch,requireEveryPath} from '../dist/policy.js';
+import {buildPolicy,assertPolicyArtifact,selectPolicyWitnesses,selectMintWitness,programArtifactDigest,canonicalPolicyJson,spendPolicyBranch,requireEveryPath,preparePolicySpend} from '../dist/policy.js';
 const policyPython=pythonWith(['blake3']);
 const metadata={target:'P01-P02-P03-candidate-2026-10-14',targetDigest:'11'.repeat(32),profileDigest:'22'.repeat(32),compilerRevision:'lc03-test',optimizerMode:'off',constructor:[],bindings:{},provenance:{}};
 function program(n){return compileContract(`contract A { entry run() { require(${n} == ${n}); } }`,{contract:'A',bindings:{},optimize:false,languageVersion:1});}
@@ -68,4 +73,107 @@ test('LC03 real LC02 guard artifacts select and independently execute under both
  if(!vm){t.diagnostic('set LOTUS_V2_PYTHON to a Python with the reference VM requirements');return;}
  const run=spawnSync(vm.python,[new URL('./lc02-vm.py',import.meta.url).pathname],{input:JSON.stringify(fixtures),encoding:'utf8',env:{...process.env,PYTHONPATH:vm.reference}});
  assert.equal(run.status,0,run.stderr||run.stdout);assert.match(run.stdout,/16 cases passed/);
+});
+
+function signedPolicy(commitmentProfile) {
+  const profile = commitmentProfile ? { commitmentProfile } : {};
+  const source = 'contract Guard<key: PublicKey> { entry run(signature: Signature) { require(checksig(signature, key)); } }';
+  const secrets = [1, 2].map(n => unhex(n.toString(16).padStart(64, '0')));
+  const programs = secrets.map(secret => compileContract(source, {
+    contract: 'Guard',
+    bindings: { Guard: { key: hex(schnorr.getPublicKey(secret)) } },
+    languageVersion: 1,
+    ...profile,
+  }));
+  const witnesses = [witness('owner', programs[0]), witness('rules', programs[1])].map(item => ({
+    ...item, arguments: { signature: null },
+  }));
+  const policy = buildPolicy({
+    name: 'NamedSpend',
+    branches: [
+      spendPolicyBranch('rules', 1, programs[1]),
+      { name: 'memo', index: 2, kind: 'data', root: '33'.repeat(32) },
+      spendPolicyBranch('owner', 0, programs[0]),
+    ],
+    paths: [{ name: 'both', branches: ['rules', 'owner'] }, { name: 'ownerOnly', branches: ['owner'] }],
+  }, { ...metadata, ...profile });
+  const coin = { flags: 0, value: 100_000n, branches: policy.branches.map(b => b.root), paths: policy.paths.map(p => p.slots) };
+  const context = {
+    ...profile, chainId: '44'.repeat(32), prevTxid: '11'.repeat(32), prevIndex: 0,
+    coin, outputs: [{ flags: 0, value: 90_000n, branches: [programs[0].policy.root], paths: [[0]] }],
+    fee: { parameters: { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
+  };
+  const plan = preparePolicySpend(JSON.parse(JSON.stringify(policy)), 'both', [...witnesses].reverse(), context);
+  const { coin: resolvedCoin, prevTxid, prevIndex, ...intent } = context;
+  const baseline = prepareTransactionCall({
+    ...intent,
+    profile: programs[0].target,
+    inputs: [{
+      kind: 'spend', coin: resolvedCoin, prevTxid, prevIndex, sequence: 0xffffffff, pathIndex: 1,
+      witnesses: witnesses.map(({ artifact, methodName, arguments: args }) => ({ artifact, methodName, args })),
+    }],
+  });
+  assert.deepEqual(plan.intent, baseline.intent);
+  assert.deepEqual(plan.unsignedWire, baseline.unsignedWire);
+  assert.deepEqual(plan.requests, baseline.requests);
+  assert.deepEqual(plan.requests.map(request => request.branchIndex), [0, 1]);
+  const signatures = Object.fromEntries(plan.requests.map((request, index) => [
+    request.key, schnorr.sign(unhex(request.digest), secrets[index], new Uint8Array(32)),
+  ]));
+  const final = finalizeTransactionCall(plan, signatures);
+  assert.deepEqual(final, finalizeTransactionCall(baseline, signatures));
+  assert.equal(hex(encodeAssetOutput(coin)).slice(18), policy.policyEncoding);
+  const prefix = commitmentProfile === 'reset' ? 'Lotus/' : 'Lotus/v2/';
+  const policyPreimage = Buffer.concat([Buffer.from(`${prefix}app/policy/1\0`), unhex(policy.policyEncoding)]);
+  assert.equal(policy.policyDigest, hex(blake3(policyPreimage)));
+  return { policy, witnesses, context, plan, final };
+}
+
+test('LC03 named spend keeps commissioned encoding and plans with explicit reset commitments', () => {
+  const commissioned = signedPolicy();
+  const reset = signedPolicy('reset');
+  assert.deepEqual(signedPolicy().final, commissioned.final);
+  assert.equal(commissioned.policy.commitmentProfile, undefined);
+  assert.deepEqual(reset.policy.branches.map(branch => branch.commitmentProfile), ['reset', 'reset', undefined]);
+  assert.notEqual(reset.policy.policyDigest, commissioned.policy.policyDigest);
+
+  assert.throws(() => preparePolicySpend(reset.policy, 'both', reset.witnesses, commissioned.context), /policy commitment profile/);
+  assert.throws(() => preparePolicySpend(reset.policy, 'both', [reset.witnesses[0], commissioned.witnesses[1]], reset.context), /program commitment profile/);
+  const wrongLayout = { ...reset.context, coin: { ...reset.context.coin, paths: [[0, 1]] } };
+  assert.throws(() => preparePolicySpend(reset.policy, 'both', reset.witnesses, wrongLayout), /resolved coin/);
+  const relabeled = { ...commissioned.policy, commitmentProfile: 'reset' };
+  assert.throws(() => assertPolicyArtifact(relabeled), /branch commitment profile/);
+  const badProof = structuredClone(reset.witnesses);
+  badProof[0].artifact.methods[0].proof.push('55'.repeat(32));
+  assert.throws(() => preparePolicySpend(reset.policy, 'both', badProof, reset.context), /policy program artifact/);
+});
+
+test('LC03 independent VMs authenticate both signatures only in the matching domain', t => {
+  const vm = referencePython(['blake3', 'coincurve']);
+  if (!vm) return t.skip('reference VM and Python signature dependencies are required');
+  const resetReference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
+  const runner = fileURLToPath(new URL('./reference-signing.py', import.meta.url));
+  for (const [profile, matching, opposite] of [
+    [undefined, vm.reference, resetReference],
+    ['reset', resetReference, vm.reference],
+  ]) {
+    const { context, plan, final } = signedPolicy(profile);
+    const payload = {
+      wire: hex(final.wire), chain: context.chainId,
+      coins: [{ ...context.coin, value: context.coin.value.toString() }],
+      messages: [[0, 0, 0, null], [0, 1, 0, null]],
+      run: [[0, 0], [0, 1]],
+    };
+    const evaluate = reference => {
+      const check = spawnSync(vm.python, [runner], {
+        input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, PYTHONPATH: reference },
+      });
+      assert.equal(check.status, 0, check.stderr);
+      return JSON.parse(check.stdout);
+    };
+    const valid = evaluate(matching);
+    assert.deepEqual(valid.messages, plan.requests.map(request => request.digest));
+    assert.deepEqual(valid.run.map(result => result.status), ['accepted', 'accepted']);
+    assert.deepEqual(evaluate(opposite).run.map(result => result.status), ['rejected', 'rejected']);
+  }
 });
