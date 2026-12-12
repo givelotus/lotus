@@ -36,6 +36,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
 const COMPILER_DIST = resolve(REPO_ROOT, 'tools/lotus-compiler/dist');
 const GALLERY_DIR = resolve(REPO_ROOT, 'tools/lotus-compiler/examples/gallery');
+const CHRONIK_DIST = resolve(REPO_ROOT, 'sdk/typescript/chronik-client/dist');
+const NAKAMOTO_DIST = resolve(REPO_ROOT, 'sdk/typescript/nakamoto/dist');
 
 // Parse CLI arguments
 const args = process.argv.slice(2);
@@ -645,6 +647,41 @@ async function getCompiler() {
     compilerMod = { ...generic, ...diagnostics };
   }
   return compilerMod;
+}
+
+async function getDemoTools(node) {
+  const [sdk, { ChronikClient }, runtime] = await Promise.all([
+    import(pathToFileURL(join(NAKAMOTO_DIST, 'lotus.js')).href),
+    import(pathToFileURL(join(CHRONIK_DIST, 'client.js')).href),
+    import(pathToFileURL(join(COMPILER_DIST, 'transaction-runtime.js')).href),
+  ]);
+  const chronik = new ChronikClient(`http://127.0.0.1:${node.chronikPort}`);
+  const status = await chronik.status();
+  if (!status.ready || status.binding?.chainId !== sdk.LOTUS_REGTEST.chainId ||
+      !status.feeRate?.atomsPerKcu || !status.feeRate.floorAtomsPerKcu || !status.dustLimitAtoms) {
+    throw new Error('The demonstration needs a local regtest node with a current fee quote');
+  }
+  const fee = {
+    parameters: {
+      relayAtomsPerKcu: status.feeRate.atomsPerKcu,
+      floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
+      dustLimitAtoms: status.dustLimitAtoms,
+    },
+  };
+  return { sdk, chronik, runtime, fee, chainId: status.binding.chainId };
+}
+
+async function fundDemoContract(node, sdk, root, value) {
+  const address = sdk.encodeLotusAddress(sdk.LOTUS_REGTEST, 0, Buffer.from(root, 'hex'));
+  const amount = sdk.formatLotusAtomsToXpi(value);
+  const funded = await rpcCall(node, 'walletcreatefundednativepsbt', [[{ [address]: amount }]], node.wallet);
+  const signed = await rpcCall(node, 'walletprocesspsbt', [funded.psbt, true, 'DEFAULT'], node.wallet);
+  if (!signed.complete) throw new Error('The demo wallet could not sign the funding transaction');
+  const final = await rpcCall(node, 'finalizepsbt', [signed.psbt]);
+  if (!final.complete || !final.hex) throw new Error('The demo funding transaction could not be finalized');
+  const txid = await rpcCall(node, 'sendrawtransaction', [final.hex]);
+  const vout = funded.changepos === 0 ? 1 : 0;
+  return { txid, vout, coin: { flags: 0, value, branches: [root], paths: [[0]] } };
 }
 
 const PRESET_CONTRACTS = {
@@ -1347,6 +1384,7 @@ async function handleSendTx(body) {
 
   if (mode === 'compiled_hashlock' || mode === 'v2_contract_hashlock') {
     const { compileContract } = await getCompiler();
+    const { sdk, chronik, runtime, fee, chainId } = await getDemoTools(primary);
     const preimage = Buffer.alloc(32, 0x42);
     const digest = crypto.createHash('sha256').update(preimage).digest('hex');
     const artifact = compileContract(PRESET_CONTRACTS.hashlock.source, {
@@ -1354,23 +1392,29 @@ async function handleSendTx(body) {
       bindings: { Hashlock: { digest } },
     });
     const method = artifact.methods[0];
-    const scriptBuf = Buffer.from(method.scriptHex, 'hex');
-    const rootBuf = Buffer.from(artifact.policy.root, 'hex');
-
-    const op1Script = Buffer.from([0x4e]);
-    const op1Root = branchLeafHash(op1Script);
-
-    const fund = await fundV2OutputFromWallet(primary, rootBuf, 15_000_000);
-    const spendIn = serV2SpendInput(
-      Buffer.from(fund.fundingTxid, 'hex').reverse(),
-      fund.vout,
-      scriptBuf,
-      [preimage],
-    );
-    const spendOut = serV2Output(fund.amountSats - 2000, op1Root);
-    const spendHex = buildV7TxHex([spendIn], [spendOut]);
-    const decoded = await rpcCall(primary, 'decoderawtransaction', [spendHex]);
-    await rpcCall(primary, 'sendrawtransaction', [spendHex]);
+    const changeAddress = await rpcCall(primary, 'getnewaddress', ['', 'native'], primary.wallet);
+    const change = sdk.decodeLotusAddress(sdk.LOTUS_REGTEST, changeAddress);
+    if (!change.ok || change.value.type !== 1) throw new Error('The demo wallet did not return a native key address');
+    const changeRoot = Buffer.from(change.value.root).toString('hex');
+    const fund = await fundDemoContract(primary, sdk, artifact.policy.root, 15_000_000n);
+    const plan = runtime.prepareTransactionCall({
+      profile: artifact.target,
+      chainId,
+      fee,
+      inputs: [{
+        kind: 'spend',
+        prevTxid: reverseHex(fund.txid),
+        prevIndex: fund.vout,
+        sequence: sdk.LOTUS_SEQUENCE_FINAL,
+        coin: fund.coin,
+        pathIndex: 0,
+        witnesses: [{ artifact, methodName: method.name, args: { preimage } }],
+      }],
+      outputs: [],
+      change: { output: { flags: 0, branches: [changeRoot], paths: [[0]] } },
+    });
+    const spend = runtime.finalizeTransactionCall(plan, {});
+    const { txid } = await chronik.broadcastTx(spend.wire);
 
     return {
       ok: true,
@@ -1381,11 +1425,11 @@ async function handleSendTx(body) {
       rootHex: artifact.policy.root,
       scriptHex: method.scriptHex,
       preimageAscii: '0x' + preimage.toString('hex'),
-      fundTxid: fund.fundingTxid,
-      fundingTxid: fund.fundingTxid,
-      spendTxid: decoded.txid,
-      txid: decoded.txid,
-      description: `Compiled Hashlock.lotus (root ${artifact.policy.root.slice(0, 16)}…), funded UTXO, and unlocked via SHA-256 preimage in V2 v7 tx`,
+      fundTxid: fund.txid,
+      fundingTxid: fund.txid,
+      spendTxid: txid,
+      txid,
+      description: 'Funded the Hashlock contract and unlocked it using the matching preimage.',
     };
   }
 
