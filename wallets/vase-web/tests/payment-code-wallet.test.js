@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { LotusProto } from '@givelotus/chronik-client';
 import { createServer } from 'vite';
 import { parseLiveRecipient } from '../src/live-payment.js';
 
@@ -343,6 +344,93 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     assert.equal(await wallet.getBalance(), 0n);
     assert.deepEqual(JSON.parse(stored).paymentCodeTargets, []);
 
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+  });
+});
+
+test('Vase recovers a payment sent to its payment code from the native Chronik transport', async () => {
+  await withViteModules(async ({ walletMod, chronikMod, networkMod, sdkMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { chronikLotusIndexer } = chronikMod;
+    const { fromHex, toHex } = networkMod;
+    const { LOTUS_REGTEST, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys } = sdkMod;
+    const seed = bytes(63);
+    const keys = deriveLotusPaymentCodeKeys(seed);
+    const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
+    const payment = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const checkpoint = { height: 1, hash: '33'.repeat(32) };
+    const base = 'https://chronik.example';
+    const b64 = (value) => Buffer.from(value).toString('base64');
+    const requestTokens = [];
+    const record = {
+      txid: bytes(0x44), outIdx: 1, flags: 0, value: 3_000_000n,
+      hasToken: false, tokenId: bytes(0), isBurn: false, hasState: false, stateRoot: bytes(0),
+      branches: payment.payment.branches, paths: [{ indices: [0] }],
+      isLegacy: false, legacyScript: new Uint8Array(), expiryHeight: 220n,
+      creation: { blockId: bytes(0x11), txid: bytes(0x44), txhash: bytes(0xff), height: 200n, txIndex: 1 },
+    };
+    const notification = {
+      ...record, outIdx: 0, flags: 2, value: 0n, isBurn: true,
+      branches: payment.notification.branches, paths: [], expiryHeight: undefined,
+    };
+    const indexProfile = '55'.repeat(32);
+    const fetcher = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/status') {
+        return Response.json({
+          ready: true,
+          capabilities: { branches: true, outputs: true },
+          binding: { chain_id: b64(fromHex(binding.chainId)), genesis: b64(fromHex(binding.genesis)) },
+        });
+      }
+      assert.equal(url.pathname, '/branches/outputs');
+      requestTokens.push(url.searchParams.get('snapshot_token'));
+      const protobuf = new Headers(init?.headers).get('content-type') === 'application/x-protobuf';
+      const query = protobuf
+        ? LotusProto.BranchQueryRequest.decode(init.body)
+        : JSON.parse(init.body);
+      const roots = protobuf ? query.anyBranch.map(toHex) : query.any_branch.map(root => Buffer.from(root, 'base64').toString('hex'));
+      const includeBurn = protobuf ? query.includeBurn : query.include_burn;
+      const output = includeBurn ? notification : record;
+      assert.deepEqual(roots, [toHex(output.branches[0])]);
+      if (protobuf) {
+        const body = LotusProto.BranchQueryResponse.encode({
+          snapshotToken: 'native-snapshot',
+          snapshot: {
+            chainId: fromHex(binding.chainId), genesis: fromHex(binding.genesis), profileId: bytes(0x55),
+            tip: bytes(0x11), height: 200n, serviceEpoch: bytes(0x66).slice(0, 16), generation: 1n,
+          },
+          coverage: { fromHeight: 0n, throughHeight: 200n, complete: true, scope: 'canonical_confirmed' },
+          items: [{ record: output, matchingPositions: [0] }],
+          nextCursor: '', exhausted: true, postingReads: 0n, work: 0n,
+        }).finish();
+        return new Response(body, { headers: { 'content-type': 'application/x-protobuf' } });
+      }
+      return Response.json({
+        snapshot_token: 'native-snapshot', exhausted: true,
+        items: [{ record: {
+          txid: b64(output.txid), out_idx: output.outIdx, flags: output.flags, value: output.value.toString(),
+          token_id: b64(output.tokenId), is_burn: output.isBurn, branches: output.branches.map(b64),
+          paths: output.paths, expiry_height: output.expiryHeight?.toString(),
+          creation: { height: output.creation.height.toString(), tx_index: output.creation.txIndex },
+        } }],
+      });
+    };
+    const { paymentCodeApi } = chronikLotusIndexer({
+      url: base, fetch: fetcher, nativeRead: { ...binding, indexProfile, rpcOrder: 'reverse-native' },
+    });
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest', seed, checkpoint, storeFor: () => memoryLotusWalletStore(),
+      indexer: {
+        paymentCodeApi, listUnspent: async () => [], listOutputs: async () => [], hasHistory: async () => false,
+        transactionState: async () => 'unknown', broadcast: async () => undefined,
+        blockHash: async () => checkpoint.hash, tipHeight: async () => 200,
+      },
+    });
+    assert.equal(await wallet.getBalance(), 3_000_000n);
+    assert.equal(wallet.coins()[0].expiryHeight, 220);
+    assert.deepEqual(requestTokens, [null, 'native-snapshot']);
     keys.scanSecret.fill(0);
     keys.spendSecret.fill(0);
   });

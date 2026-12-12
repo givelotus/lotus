@@ -462,6 +462,58 @@ export function chronikLotusIndexer(params: {
   };
 
   const paymentCodeFetcher: typeof doFetch = async (input, init) => {
+    const [path, query] = String(input).split("?", 2);
+    if (
+      path === `${base}/branches/outputs` &&
+      init?.method === "POST" &&
+      typeof init.body === "string"
+    ) {
+      const request = JSON.parse(init.body) as {
+        any_branch: string[];
+        page_size: number;
+        include_burn: boolean;
+        cursor?: string;
+      };
+      const page = await chronik.branchOutputs(
+        {
+          anyBranch: request.any_branch.map((root) => Uint8Array.from(atob(root), (c) => c.charCodeAt(0))),
+          pageSize: request.page_size,
+          includeBurn: request.include_burn,
+          cursor: request.cursor,
+        },
+        {
+          snapshotToken: new URLSearchParams(query).get("snapshot_token") ?? undefined,
+          signal: init.signal ?? undefined,
+        }
+      ).catch(rethrowSnapshot);
+      validateObservation(page.snapshot, page.coverage);
+      // Keep the existing recovery interface while the Chronik client decodes the node's records.
+      return Response.json({
+        snapshot_token: page.snapshotToken,
+        next_cursor: page.nextCursor,
+        exhausted: page.exhausted,
+        items: page.items.map(({ record }) => ({
+          record: {
+            txid: record.txid,
+            out_idx: record.outIdx,
+            flags: record.flags,
+            value: record.value.toString(),
+            has_token: record.hasToken,
+            token_id: record.tokenId,
+            is_burn: record.isBurn,
+            has_state: record.hasState,
+            branches: record.branches,
+            paths: record.paths,
+            creation: record.creation && {
+              height: record.creation.height.toString(),
+              tx_index: record.creation.txIndex,
+            },
+            spend: record.spend ? { expired: record.spend.expired } : null,
+            expiry_height: record.expiryHeight?.toString(),
+          },
+        })),
+      });
+    }
     const response = await doFetch(input, init);
     if (response.status === 409 || response.status === 503) {
       const body = (await response.clone().json().catch(() => undefined)) as
