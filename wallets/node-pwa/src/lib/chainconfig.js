@@ -1,5 +1,8 @@
 // One validated, immutable description of the connected node. Mining accepts
 // only compiled-in algorithm identifiers; descriptors never provide code/URLs.
+import { NATIVE_MESSAGE_SCHEME } from './message-signing.js';
+import { HRP_FOR_CHAIN } from './xpiaddr.js';
+
 const ALGOS = Object.freeze({
   sha256d: Object.freeze({ headerbytes: 80, nonceoffset: 76, noncebytes: 4 }),
   'lotus-v2-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
@@ -87,8 +90,19 @@ export class ChainConfig {
     if (testGeneration && chain.network !== 'regtest') throw new Error('Test block generation advertised outside regtest.');
     const features = object(raw.features, 'protocol features');
     const messageSigning = features.message_signing;
-    const nativeMessageScheme = native && messageSigning === 'lotus-chain-bound-compact-ecdsa-v1';
+    const nativeMessageScheme = native && messageSigning === NATIVE_MESSAGE_SCHEME.id;
     if (messageSigning !== 'legacy-p2pkh' && !nativeMessageScheme) throw new Error('Unsupported message-signature scheme.');
+    const messageHrp = HRP_FOR_CHAIN[chain.network];
+    const nativeMessageSigning = features.native_keyhash_message_signing === undefined
+      ? false : bool(features.native_keyhash_message_signing, 'native message signing capability');
+    if (nativeMessageSigning) {
+      const messageAddress = object(features.message_address, 'message signing address');
+      if (!nativeMessageScheme || messageAddress.format !== 'xpiaddr' || messageAddress.hrp !== messageHrp ||
+          messageAddress.keyhash !== 'blake3-xonly32' || !Array.isArray(messageAddress.types) ||
+          messageAddress.types.length !== 1 || messageAddress.types[0] !== 1) {
+        throw new Error('Unsupported native message address contract.');
+      }
+    }
     const legacy = bool(features.legacytransactions, 'legacy transaction capability');
     const nativeTransactions = bool(features.nativetransactions, 'native transaction capability');
     if (nativeTransactions !== native) throw new Error('Transaction capabilities disagree with chain kind.');
@@ -117,7 +131,7 @@ export class ChainConfig {
       mining: { supported: true, descriptor: pow },
       wallet: { nativeReceiving, nativeSending },
       rpc: { testBlockGeneration: testGeneration, template: pow.template_rpc, submission: pow.submit_rpc },
-      features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning: false },
+      features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning },
       // Existing view vocabulary references these same validated facts.
       chain: chain.network, profile: chain.kind, client, version, ticker, decimals: rpcDecimals, addressFormat: address.format, hrp,
     });

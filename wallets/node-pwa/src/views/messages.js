@@ -1,5 +1,4 @@
-// Legacy compact message signatures are produced/verified by the daemon.
-// Keys and passphrases are never persisted by this page.
+// The node wallet produces signatures and verifies proofs.
 import { html, useState } from '../vendor/htm-preact-standalone.mjs';
 import { CopyButton, ErrorText, Field, Modal } from '../ui/components.js';
 import { DaemonWalletMessageProvider } from '../lib/message-signing.js';
@@ -25,8 +24,10 @@ export function MessagesView({ app, state }) {
           aria-selected=${tab === name ? 'true' : 'false'} tabindex=${tab === name ? 0 : -1} class=${tab === name ? '' : 'secondary'}
           onClick=${() => setTab(name)}>${name === 'sign' ? 'Sign message' : 'Verify message'}</button>`)}
       </div>
-      <p>These node RPCs support legacy single-key (P2PKH) addresses. Native V2 and script addresses are not supported by this message-signature format. The node checks the address and reports unsupported types.</p>
-      <p class="muted">Spaces and line breaks matter: messages are sent exactly as entered. A valid signature proves control of the address key, not the truth of a message or anyone's identity.</p>
+      <p>${state.profile.features.nativeMessageSigning
+        ? 'Use a single-key address from this network. A signature is valid only on this network.'
+        : 'Use a single-key address from a supported wallet.'}</p>
+      <p class="muted">Spaces and line breaks are part of the message. A valid signature proves control of the signing address.</p>
       <div role="tabpanel" id="message-panel-sign" aria-labelledby="message-tab-sign" hidden=${tab !== 'sign'} tabindex="0">
         <${SignMessage} app=${app} wallet=${state.wallet} />
       </div>

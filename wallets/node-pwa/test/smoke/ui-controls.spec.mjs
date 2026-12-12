@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
+import { encodeTyped } from '../../src/lib/xpiaddr.js';
 const COMPACT_SIGNATURE = Buffer.from([31, ...new Uint8Array(64).fill(1)]).toString('base64');
 
 let server;
@@ -98,7 +99,10 @@ async function mount(page, kind, config = {}) {
     app.chainAdaptor.promise = Promise.resolve(app.chainAdaptor.config);
     draw();
   }, { kind, config, discovery: (() => {
-    const facts = chainDiscovery({ native: config.native ?? false, network: config.chain ?? 'regtest' });
+    const facts = chainDiscovery({
+      native: config.native ?? false, nativeMessageSigning: config.nativeMessageSigning ?? false,
+      network: config.chain ?? 'regtest',
+    });
     if (config.native) facts.wallet = { native_receiving: { available: true, address_type: 'native', format: 'xpiaddr', template: 'keyhash' }, native_sending: { available: !config.noNativeSend, method: 'walletcreatefundednativepsbt' } };
     return facts;
   })(), compactSignature: COMPACT_SIGNATURE });
@@ -190,6 +194,21 @@ test('signing preserves whitespace on the selected unnamed wallet without export
     { method: 'getwalletinfo', params: [], wallet: '' },
     { method: 'signmessage', params: ['ecregtest:qkey', message], wallet: '' },
     { method: 'verifymessage', params: ['ecregtest:qkey', COMPACT_SIGNATURE, message] },
+  ]);
+});
+
+test('native message signing keeps the selected wallet and the exact message', async ({ page }) => {
+  await mount(page, 'messages', { native: true, nativeMessageSigning: true });
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(1), 1);
+  const message = '  line one\nline two ';
+  await page.getByLabel('Signing address', { exact: true }).fill(address);
+  await page.getByLabel('Message to sign', { exact: true }).fill(message);
+  await page.getByRole('button', { name: 'Sign message', exact: true }).click();
+  await expect(page.getByTestId('signed-message')).toContainText(COMPACT_SIGNATURE);
+  expect(await page.evaluate(() => window.calls)).toEqual([
+    { method: 'getwalletinfo', params: [], wallet: '' },
+    { method: 'signmessage', params: [address, message], wallet: '' },
+    { method: 'verifymessage', params: [address, COMPACT_SIGNATURE, message] },
   ]);
 });
 

@@ -19,10 +19,9 @@ generator 1.8.0); `VENDOR.json` records their origin, licence and sha256.
 
 Use **Sign / verify message** in the sidebar. Signing calls the selected
 wallet's `signmessage` RPC; verification calls the node's `verifymessage`
-RPC and needs no loaded wallet. Both implement the daemon's legacy compact
-signature format for P2PKH addresses. Native V2 and script addresses are not
-supported by these RPCs; the UI displays the daemon's errors rather than
-creating a different signature scheme.
+RPC and needs no loaded wallet. The connected node advertises the format.
+Lotus uses a network-bound compact signature for single-key Lotus addresses.
+eCash uses its legacy compact signature for P2PKH addresses.
 
 Messages retain their spaces and line breaks. Keys remain in the daemon. If
 the selected wallet is locked, the UI requests a passphrase for a 60-second

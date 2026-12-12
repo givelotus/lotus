@@ -1,5 +1,4 @@
-// Implemented scheme: the existing eCash/Qt compact ECDSA message format.
-// This module never handles a private key or invents a native V2 domain.
+// Message proofs are produced by the node wallet.
 import { sha256 } from './mining-hashes.js';
 
 export const LEGACY_MESSAGE_SCHEME = Object.freeze({
@@ -10,9 +9,9 @@ export const LEGACY_MESSAGE_SCHEME = Object.freeze({
   encoding: 'base64',
   signatureBytes: 65,
 });
-export const NATIVE_MESSAGE_CAPABILITY = Object.freeze({
-  supported: false,
-  reason: 'Native key-hash address encoding, a chain-bound message scheme and its signing provider are not implemented.',
+export const NATIVE_MESSAGE_SCHEME = Object.freeze({
+  id: 'lotus-chain-bound-compact-ecdsa-v1',
+  addressKind: 'native-keyhash',
 });
 
 function compactSize(length) {
@@ -36,10 +35,11 @@ export function legacyMessageDigest(message) {
 
 // Structure is checked locally; this is not public-key recovery or proof of
 // ownership. Full cryptographic verification uses the existing node verifier.
-export function validateCompactSignature(signature) {
+export function validateCompactSignature(signature, scheme = LEGACY_MESSAGE_SCHEME.id) {
   if (typeof signature !== 'string' || !/^[A-Za-z0-9+/]{87}=$/.test(signature)) throw new Error('Signing provider returned a malformed compact signature.');
   const decoded = Uint8Array.from(atob(signature), (c) => c.charCodeAt(0));
-  if (decoded.length !== 65 || decoded[0] < 27 || decoded[0] > 34) throw new Error('Signing provider returned a malformed compact signature.');
+  const firstHeader = scheme === NATIVE_MESSAGE_SCHEME.id ? 31 : 27;
+  if (decoded.length !== 65 || decoded[0] < firstHeader || decoded[0] > 34) throw new Error('Signing provider returned a malformed compact signature.');
   return decoded;
 }
 
@@ -52,7 +52,7 @@ export class DaemonWalletMessageProvider {
     this.rpc = rpc; this.wallet = wallet;
   }
   async signMessage({ scheme, address, message }) {
-    if (scheme !== LEGACY_MESSAGE_SCHEME.id) throw new Error('The daemon provider does not implement this message scheme.');
+    if (scheme !== LEGACY_MESSAGE_SCHEME.id && scheme !== NATIVE_MESSAGE_SCHEME.id) throw new Error('The daemon provider does not implement this message scheme.');
     return this.rpc.call('signmessage', [address, message], { wallet: this.wallet });
   }
 }

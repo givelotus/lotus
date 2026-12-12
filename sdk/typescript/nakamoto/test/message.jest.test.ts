@@ -31,6 +31,7 @@ interface DigestCase {
   utf8: string
   lengthPrefix: string
   digest: string
+  signature?: string
 }
 const vectors = JSON.parse(
   readFileSync(
@@ -63,6 +64,29 @@ describe('Lotus message digest (digests-v1)', () => {
 })
 
 describe('Lotus compact message proof', () => {
+  test('verifies the published proof in the renamed regtest signing domain', () => {
+    const vector = vectors.cases.find(
+      c => c.name === 'Published renamed regtest whitespace',
+    )
+    if (!vector?.signature) throw new Error('Missing renamed regtest signature')
+    expect(
+      verifyLotusMessage(
+        withChainId(vector.chainId),
+        SCALAR_ONE_REGTEST,
+        vector.signature,
+        vector.message,
+      ).ok,
+    ).toBe(true)
+    expect(
+      verifyLotusMessage(
+        withChainId('00'.repeat(32)),
+        SCALAR_ONE_REGTEST,
+        vector.signature,
+        vector.message,
+      ).ok,
+    ).toBe(false)
+  })
+
   test('reproduces the published lotusd signature byte for byte', () => {
     const signature = signLotusMessage(
       LOTUS_REGTEST,
