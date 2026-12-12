@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   COIN_RENEWAL_POLICY,
   coinExpiry,
@@ -215,4 +216,20 @@ test('published lifespans no chain could have are refused', () => {
   assert.equal(coinLifespanFromStatus({ ...good, maxBlocks: 9n }, '4294967296'), undefined);
   assert.equal(coinLifespanFromStatus(good, '0'), undefined);
   assert.equal(coinLifespanFromStatus({ ...good, targetBlockIntervalSeconds: 0 }, '4294967296'), undefined);
+});
+
+test('fractional indexed rent rounds the fee share before buying whole blocks', () => {
+  const vectors = JSON.parse(readFileSync(
+    new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
+    'utf8',
+  ));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out@I=1/2');
+  const at = { ...lifespan(1), rentAtomsPerBlockQ32: BigInt(row.inputs.rent_per_block_q32) };
+  const fee = BigInt(row.fee_paid_atoms);
+  const count = row.coins_created;
+  assert.equal(fee % BigInt(count), 1n);
+  const blocks = coinLifeBlocks(fee, count, at);
+  assert.equal(blocks, coinLifeBlocks(fee - 1n, count, at));
+  assert.equal(blocks + 1, coinLifeBlocks(fee + 1n, count, at));
 });

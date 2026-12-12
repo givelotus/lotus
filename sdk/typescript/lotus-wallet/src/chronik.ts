@@ -63,6 +63,11 @@ export function feeRateFromStatus(status: FeeStatus): LotusFeeRate | undefined {
 export type { CoinLifespan as LotusCoinLifespan } from './expiry.js';
 import type { CoinLifespan } from './expiry.js';
 
+export interface LotusCoinRenewalStatus {
+  readonly rates: LotusFeeRate;
+  readonly lifespan: CoinLifespan;
+}
+
 /** What the node said when it refused a transaction for paying less than its fee floor. */
 export interface LotusFeeTooLow {
   /** The fee the node asks for that transaction, in atoms. */
@@ -151,6 +156,8 @@ export interface LotusChronikClient extends LotusCoinReader {
    * coins expire then.
    */
   coinLifespan?(): Promise<CoinLifespan | undefined>;
+  /** Fee and lifespan from the same reply, for planning a renewal. */
+  coinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -202,6 +209,19 @@ export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined
   return lifespan;
 }
 
+interface RenewalStatus extends FeeStatus {
+  readonly coinLifespan?: StatusCoinLifespan;
+  readonly rentAtomsPerBlockQ32?: string;
+}
+
+/** Read renewal parameters only when the quote and lifespan refer to the same tip. */
+export function coinRenewalStatusFromStatus(status: RenewalStatus): LotusCoinRenewalStatus | undefined {
+  const rates = feeRateFromStatus(status);
+  if (!rates) return undefined;
+  const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
+  return lifespan?.height === rates.height ? { rates, lifespan } : undefined;
+}
+
 /**
  * Structural shape of Option-B's protobuf `@givelotus/chronik-client` (`ChronikClient`)
  * so `@givelotus/lotus-wallet` can wrap it without a hard compile-time dependency.
@@ -215,10 +235,7 @@ export interface OptionBChronikClientLike {
   blockchainInfo(): Promise<{ readonly tipHeight: number; readonly tipHash: string }>;
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
-  status?(): Promise<FeeStatus & {
-    readonly coinLifespan?: StatusCoinLifespan;
-    readonly rentAtomsPerBlockQ32?: string;
-  }>;
+  status?(): Promise<RenewalStatus>;
 }
 
 /**
@@ -241,6 +258,15 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       }
     }
     throw err;
+  };
+
+  const coinRenewalStatus = async (): Promise<LotusCoinRenewalStatus | undefined> => {
+    if (!client.status) return undefined;
+    try {
+      return coinRenewalStatusFromStatus(await client.status());
+    } catch (err) {
+      return rethrowMapped(err);
+    }
   };
 
   return {
@@ -316,16 +342,8 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       return feeRateFromStatus(status);
     },
     async coinLifespan(): Promise<CoinLifespan | undefined> {
-      if (!client.status) return undefined;
-      try {
-        const status = await client.status();
-        const quote = feeRateFromStatus(status);
-        if (!quote) return undefined;
-        const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
-        return lifespan?.height === quote.height ? lifespan : undefined;
-      } catch (err) {
-        return rethrowMapped(err);
-      }
+      return (await coinRenewalStatus())?.lifespan;
     },
+    coinRenewalStatus,
   };
 }

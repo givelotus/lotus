@@ -471,13 +471,28 @@ test('fromOptionBChronikClient uses fee and rent only at a complete authoritativ
     blockchainInfo: async () => ({ tipHeight: 1, tipHash: '00'.repeat(32) }),
   };
   const withStatus = (reply) => fromOptionBChronikClient({ ...base, status: async () => reply });
-  assert.deepEqual(await withStatus(status).feeRate(), {
+  const expectedRates = {
     relayAtomsPerKcu: feeRate.atomsPerKcu,
     floorAtomsPerKcu: feeRate.floorAtomsPerKcu,
     dustLimitAtoms: status.dustLimitAtoms,
     height: 101,
+  };
+  assert.deepEqual(await withStatus(status).feeRate(), expectedRates);
+  const expectedLifespan = {
+    height: 101,
+    targetBlockIntervalSeconds: 120,
+    minBlocks: 10,
+    maxBlocks: 1000,
+    rentAtomsPerBlockQ32: BigInt(row.rent_per_block_q32),
+  };
+  let reads = 0;
+  const advancingTip = fromOptionBChronikClient({
+    ...base,
+    status: async () => ++reads === 1 ? status : { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, height: 102n } },
   });
-  assert.equal((await withStatus(status).coinLifespan()).rentAtomsPerBlockQ32, BigInt(row.rent_per_block_q32));
+  assert.deepEqual(await advancingTip.coinRenewalStatus(), { rates: expectedRates, lifespan: expectedLifespan });
+  assert.equal(reads, 1);
+  assert.deepEqual(await withStatus(status).coinLifespan(), expectedLifespan);
   for (const reply of [
     { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, height: 102n } },
     { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, blockId: 'ab'.repeat(31) } },
@@ -486,8 +501,13 @@ test('fromOptionBChronikClient uses fee and rent only at a complete authoritativ
   ]) {
     assert.equal(await withStatus(reply).feeRate(), undefined);
     assert.equal(await withStatus(reply).coinLifespan(), undefined);
+    assert.equal(await withStatus(reply).coinRenewalStatus(), undefined);
   }
-  assert.equal(await withStatus({ ...status, coinLifespan: { ...status.coinLifespan, height: 102n } }).coinLifespan(), undefined);
+  const oldLifespan = withStatus({ ...status, coinLifespan: { ...status.coinLifespan, height: 100n } });
+  assert.equal(await oldLifespan.coinLifespan(), undefined);
+  assert.equal(await oldLifespan.coinRenewalStatus(), undefined);
+  assert.deepEqual(await oldLifespan.feeRate(), expectedRates);
   assert.equal(await withStatus({}).feeRate(), undefined);
   assert.equal(await fromOptionBChronikClient(base).feeRate(), undefined);
+  assert.equal(await fromOptionBChronikClient(base).coinRenewalStatus(), undefined);
 });

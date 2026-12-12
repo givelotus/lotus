@@ -9,27 +9,27 @@ Depends on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`, and on `@givelotus/c
 
 ## Fees
 
-A Lotus node asks a fee of `tokenBurn + ceil(C_tx * rate / 1000)` atoms, where `rate` is the fee
-rate it publishes (atoms per 1,000 cost units; Chronik `GET /status`, `fee_rate`) and `C_tx` is
-the transaction's cost. The cost depends on the outputs a transaction spends as well as on its
-bytes, so a fee cannot be derived from a byte count. The arithmetic has one implementation,
-`@givelotus/compiler/fees`. `@givelotus/lotus-wallet/fees` (also re-exported from the package
-root) calls it and adds the shape of the standard keyhash payment:
+Chronik `GET /status` publishes the relay rate, floor rate, and dust limit together. Both
+rates are in atoms per 1,000 cost units. The transaction's cost combines its wire bytes and
+the static cost of the scripts it runs. Removing coins reduces the fee down to the floor.
+Each token output adds twice the dust limit to the fee, including token outputs that burn.
+
+`@givelotus/lotus-wallet/fees` uses the arithmetic in `@givelotus/compiler/fees` and adds
+the shape of the standard keyhash payment. Read `rates` from `chronik.feeRate()` before
+using these functions.
 
 ```ts
-import { feeFor, keyhashPaymentFee, transactionCost } from '@givelotus/lotus-wallet/fees';
+import { keyhashPaymentFee, relayFee } from '@givelotus/lotus-wallet/fees';
 
 // Inside a coin-selection loop: 2 keyhash coins in, payment and change out.
-const fee = keyhashPaymentFee(2, 2, rate);
+const fee = keyhashPaymentFee(2, 2, rates);
 
-// Any transaction, from its shape: wire bytes, each input's core and full bytes, the stored
-// size of the output it spends and its witness charge, each output's bytes, token outputs.
-const cost = transactionCost(shape); // C_tx, in cost units
-const same = feeFor(shape, rate); // tokenBurn + ceil(cost * rate / 1000)
+// For another transaction, supply its cost in units and its coin and token output counts.
+const { minimumFeeAtoms } = relayFee(cost, tokenOutputs, coinsSpent, coinsCreated, rates);
 ```
 
-`LotusWallet` reads the rate through `chronik.feeRate()` for every estimate and send and reuses
-a reading for a few seconds only. When the node publishes no rate it throws
+`LotusWallet` reads the quote through `chronik.feeRate()` for every estimate and send.
+When the node publishes no usable quote it throws
 `LotusFeeRateUnavailableError` instead of guessing. When the node refuses a payment with
 `indexed-fee-too-low`, the wallet releases the payment and throws `LotusFeeChangedError` with
 the fee at the node's new rate, for the caller to confirm and send again.
@@ -37,31 +37,30 @@ the fee at the node's new rate, for the caller to confirm and send again.
 ## Coin expiry and renewal
 
 Every coin on Lotus has an expiry height, fixed when the coin is created. From that height on
-anyone may spend the coin, without its owner's key, and keep its value. The owner can still
-spend it until someone else does. A coin is renewed only by spending it: the outputs of that
-transaction are new coins with new lives.
+anyone may spend it without the owner's key and use its value to cover the outputs and fee.
+The owner can still spend it until someone else does. Spending a coin into a new output gives
+the new coin its own expiry height.
 
-A new coin lives `min_blocks + fee_share / rent_atoms_per_block` blocks, at most `max_blocks`,
-where `fee_share` is the transaction's fee divided evenly among its outputs. The node publishes
-the three numbers, its tip height and its target block interval on Chronik `GET /status`
-(`coin_lifespan`), and each unspent coin's expiry height as `expiry_height` on the coin records.
-Read them; never hard-code them. `LotusChronikClient.coinLifespan()` returns the rule and
-`LotusIndexedCoin.expiryHeight` the height.
+For a new coin, divide the fee by the number of outputs that become coins, rounding down.
+Its lifetime is `min_blocks + floor(fee_share × 2^32 / rent_q32)`, capped at `max_blocks`.
+Chronik `GET /status` publishes the lifespan bounds, rent, tip height and target block interval.
+Use `LotusChronikClient.coinRenewalStatus()` for a fee quote and lifespan from one reply.
+`LotusIndexedCoin.expiryHeight` gives the coin's recorded expiry height when available.
 
 One function answers which coins need renewing, by when, and at what cost,
 `planCoinRenewal` in `@givelotus/lotus-wallet/expiry` (also exported from the package root):
 
 ```ts
-import { planCoinRenewal, coinExpiry, blocksToSeconds } from '@givelotus/lotus-wallet/expiry';
+import { planCoinRenewal } from '@givelotus/lotus-wallet/expiry';
 
-const lifespan = await chronik.coinLifespan(); // undefined: this node has no coin expiry
-const rate = await chronik.feeRate();
-const plan = planCoinRenewal({ coins, lifespan, rate: rate.atomsPerKcu });
-
-plan.transactions; // each: inputs to spend to one output of your own, the fee to pay, the life it buys
-plan.tooSmall;     // native coins not worth renewing at the fee bound, with their earliest expiry
-plan.tokens;       // token coins that are due; never renewed automatically
-plan.nextRenewalHeight; // when to look again if nothing is due now
+const renewal = await chronik.coinRenewalStatus?.();
+if (renewal) {
+  const plan = planCoinRenewal({ coins, ...renewal });
+  plan.transactions;      // Inputs, fee, and estimated lifetime for each renewal.
+  plan.tooSmall;          // Coins that exceed the fee bound.
+  plan.tokens;            // Due token coins that need manual renewal.
+  plan.nextRenewalHeight; // When to check again if nothing is due now.
+}
 ```
 
 Every wallet, bot and service that holds coins should call it whenever it has its keys and a
