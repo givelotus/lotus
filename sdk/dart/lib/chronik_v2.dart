@@ -147,6 +147,8 @@ class ChronikV2Client {
   static const _publicTestnetPath = '/api/v1/chronik/';
   static final _snapshotHex = RegExp(r'^[0-9a-f]{2,2048}$');
   static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
+  static final _blockAmount = RegExp(r'^(0|[1-9][0-9]*)$');
+  static final _blockAmountLimit = BigInt.one << 128;
 
   String? get checkpoint =>
       isPublicTestnet ? publicTestnetBlockOne : regtestCheckpointRpc;
@@ -390,6 +392,17 @@ class ChronikV2Client {
   Future<pb.BlockchainInfo> blockchainInfo() async =>
       pb.BlockchainInfo.fromBuffer(await _protobuf('blockchain-info'));
 
+  static BigInt _parseBlockAmount(String text) {
+    if (text.length > 39 || !_blockAmount.hasMatch(text)) {
+      throw const FormatException('Block total is missing or invalid');
+    }
+    final value = BigInt.parse(text);
+    if (value >= _blockAmountLimit) {
+      throw const FormatException('Block total exceeds 128 bits');
+    }
+    return value;
+  }
+
   /// Exact totals from `GET /block/:hashOrHeight`, including values above 64 bits.
   Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
   blockTotals(String hashOrHeight) async {
@@ -400,10 +413,10 @@ class ChronikV2Client {
       throw const FormatException('Missing block info');
     final info = block.blockInfo;
     return (
-      inputs: BigInt.parse(info.sumInputSats),
-      coinbase: BigInt.parse(info.sumCoinbaseOutputSats),
-      outputs: BigInt.parse(info.sumNormalOutputSats),
-      burned: BigInt.parse(info.sumBurnedSats),
+      inputs: _parseBlockAmount(info.sumInputSats),
+      coinbase: _parseBlockAmount(info.sumCoinbaseOutputSats),
+      outputs: _parseBlockAmount(info.sumNormalOutputSats),
+      burned: _parseBlockAmount(info.sumBurnedSats),
     );
   }
 

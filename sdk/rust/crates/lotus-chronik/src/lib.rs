@@ -148,6 +148,11 @@ impl ChronikClient {
         self.get_proto("/blockchain-info", &[]).await
     }
 
+    /// `GET /block/:height`. Aggregate amounts remain exact decimal strings in `block_info`.
+    pub async fn core_block_by_height(&self, height: u64) -> Result<proto::Block, ChronikError> {
+        self.get_proto(&format!("/block/{height}"), &[]).await
+    }
+
     /// `GET /tx/:txid`
     pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
         self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await
@@ -569,6 +574,37 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn core_block_preserves_exact_wire_totals() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/chronik-block-totals.json"
+        ))
+        .unwrap();
+        let totals = &fixture["totals"];
+        let amount = |key: &str| totals[key].as_str().unwrap();
+        let block = proto::Block {
+            block_info: Some(proto::BlockInfo {
+                height: 10,
+                sum_input_sats: amount("spent_atoms").into(),
+                sum_coinbase_output_sats: amount("reward_atoms").into(),
+                sum_normal_output_sats: amount("sent_atoms").into(),
+                sum_burned_sats: amount("burned_atoms").into(),
+                ..Default::default()
+            }),
+        };
+        let body = block.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, "GET /block/10 HTTP/1.1");
+            (200, body.clone())
+        })
+        .await;
+        let decoded = ChronikClient::new(url)
+            .core_block_by_height(10)
+            .await
+            .unwrap();
+        assert_eq!(decoded, block);
     }
 
     #[tokio::test]

@@ -80,8 +80,12 @@ export function convertBlockchainInfo(p: CoreProto.BlockchainInfo): BlockchainIn
 }
 
 function decimalAmount(text: string): bigint {
-  if (!/^[0-9]+$/.test(text)) throw new Error('Block aggregate is missing or not a decimal integer')
-  return BigInt(text)
+  if (text.length > 39 || !/^(0|[1-9][0-9]*)$/.test(text)) {
+    throw new Error('Block aggregate is missing or not a canonical decimal integer')
+  }
+  const value = BigInt(text)
+  if (value >= 1n << 128n) throw new Error('Block aggregate exceeds 128 bits')
+  return value
 }
 
 export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {

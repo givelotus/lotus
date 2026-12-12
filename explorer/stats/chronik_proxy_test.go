@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -270,6 +271,60 @@ func recordUpstream(inner http.Handler) (*httptest.Server, func() []upstreamCall
 		out := calls
 		calls = nil
 		return out
+	}
+}
+
+func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
+	var fixture struct {
+		Totals  map[string]string
+		Invalid []string
+	}
+	raw, err := os.ReadFile("../../sdk/fixtures/chronik-block-totals.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+	read := func(t *testing.T, spent string) map[string]any {
+		t.Helper()
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasPrefix(r.URL.Path, "/block/") {
+				inner.Config.Handler.ServeHTTP(w, r)
+				return
+			}
+			writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
+				Hash: mustHex(id.BlockOne), Height: 1,
+				SumInputSats: spent, SumCoinbaseOutputSats: fixture.Totals["reward_atoms"],
+				SumNormalOutputSats: fixture.Totals["sent_atoms"], SumBurnedSats: fixture.Totals["burned_atoms"],
+			}})
+		}))
+		defer upstream.Close()
+		origin, _ := url.Parse(upstream.URL)
+		handler := newExplorerHandler(webConfig{chronikOrigin: origin},
+			fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+		request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/v1/explorer/blocks/by-height/1", nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		var response struct{ Data map[string]any }
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &response) != nil || response.Data["block_id"] != id.BlockOne {
+			t.Fatalf("block detail: %d %s", recorder.Code, recorder.Body.String())
+		}
+		return response.Data
+	}
+	totals, _ := read(t, fixture.Totals["spent_atoms"])["totals"].(map[string]any)
+	for name, amount := range fixture.Totals {
+		if totals[name] != amount {
+			t.Fatalf("%s: got %v, want %q", name, totals[name], amount)
+		}
+	}
+	for _, invalid := range fixture.Invalid {
+		if totals, ok := read(t, invalid)["totals"]; ok {
+			t.Errorf("forwarded invalid total %q: %v", invalid, totals)
+		}
 	}
 }
 

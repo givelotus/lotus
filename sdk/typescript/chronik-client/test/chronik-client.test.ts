@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   ChronikBroadcastRefusedError,
   ChronikClient,
@@ -23,23 +24,29 @@ function pbResponse(bytes: Uint8Array, status = 200): Response {
   })
 }
 
-test('block totals retain amounts above 64 bits', async () => {
-  const total = '42000000000000000000'
+test('block totals retain amounts above 64 bits and require canonical decimal strings', async () => {
+  const { totals, invalid } = JSON.parse(readFileSync(new URL('../../../fixtures/chronik-block-totals.json', import.meta.url), 'utf8'))
   const blockInfo = {
     hash: new Uint8Array(32), prevHash: new Uint8Array(32), height: 10,
     nBits: 0, timestamp: 1n, isFinal: false, blockSize: 1n,
     numTxs: 1n, numInputs: 1n, numOutputs: 1n,
-    sumInputSats: total, sumCoinbaseOutputSats: '0',
-    sumNormalOutputSats: total, sumBurnedSats: '0',
+    sumInputSats: totals.spent_atoms, sumCoinbaseOutputSats: totals.reward_atoms,
+    sumNormalOutputSats: totals.sent_atoms, sumBurnedSats: totals.burned_atoms,
   }
+  let reply = blockInfo
   const client = new ChronikClient({
     baseUrl: 'https://n1.example',
-    fetch: async () => pbResponse(CoreProto.Block.encode({ blockInfo }).finish()),
+    fetch: async () => pbResponse(CoreProto.Block.encode({ blockInfo: reply }).finish()),
   })
   const block = await client.block(10)
-  assert.equal(block.blockInfo.sumInputSats, 42000000000000000000n)
-  assert.equal(block.blockInfo.sumNormalOutputSats, 42000000000000000000n)
-  assert.equal(block.blockInfo.sumBurnedSats, 0n)
+  assert.equal(block.blockInfo.sumInputSats.toString(), totals.spent_atoms)
+  assert.equal(block.blockInfo.sumCoinbaseOutputSats.toString(), totals.reward_atoms)
+  assert.equal(block.blockInfo.sumNormalOutputSats.toString(), totals.sent_atoms)
+  assert.equal(block.blockInfo.sumBurnedSats.toString(), totals.burned_atoms)
+  for (const amount of invalid) {
+    reply = { ...blockInfo, sumInputSats: amount }
+    await assert.rejects(() => client.block(10), /Block aggregate/, JSON.stringify(amount))
+  }
 })
 
 const CHAIN_ID = '11'.repeat(32)

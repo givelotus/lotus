@@ -44,31 +44,50 @@ LotusOutputRecord _record(
 void main() {
   final root = 'ab' * 32;
 
-  test('block totals retain values above 64 bits', () async {
-    const amount = '42000000000000000000';
-    final client = ChronikV2Client(
-      'http://h',
-      client: MockClient((request) async {
-        expect(request.url.path, '/block/10');
-        return http.Response.bytes(
-          Block(
-            blockInfo: BlockInfo(
-              sumInputSats: amount,
-              sumCoinbaseOutputSats: '0',
-              sumNormalOutputSats: amount,
-              sumBurnedSats: '0',
-            ),
-          ).writeToBuffer(),
-          200,
+  test(
+    'block totals retain values above 64 bits and require decimal strings',
+    () async {
+      final fixture =
+          jsonDecode(
+                File(
+                  '../fixtures/chronik-block-totals.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final values = Map<String, String>.from(fixture['totals'] as Map);
+      var inputAmount = values['spent_atoms'];
+      final client = ChronikV2Client(
+        'http://h',
+        client: MockClient((request) async {
+          expect(request.url.path, '/block/10');
+          return http.Response.bytes(
+            Block(
+              blockInfo: BlockInfo(
+                sumInputSats: inputAmount,
+                sumCoinbaseOutputSats: values['reward_atoms'],
+                sumNormalOutputSats: values['sent_atoms'],
+                sumBurnedSats: values['burned_atoms'],
+              ),
+            ).writeToBuffer(),
+            200,
+          );
+        }),
+      );
+      final totals = await client.blockTotals('10');
+      expect(totals.inputs.toString(), values['spent_atoms']);
+      expect(totals.coinbase.toString(), values['reward_atoms']);
+      expect(totals.outputs.toString(), values['sent_atoms']);
+      expect(totals.burned.toString(), values['burned_atoms']);
+      for (final amount in (fixture['invalid'] as List).cast<String>()) {
+        inputAmount = amount;
+        await expectLater(
+          client.blockTotals('10'),
+          throwsFormatException,
+          reason: jsonEncode(amount),
         );
-      }),
-    );
-    final totals = await client.blockTotals('10');
-    expect(totals.inputs, BigInt.parse(amount));
-    expect(totals.outputs, totals.inputs);
-    expect(totals.coinbase, BigInt.zero);
-    expect(totals.burned, BigInt.zero);
-  });
+      }
+    },
+  );
 
   test(
     'pinned Chronik requires loopback, native binding and block one',

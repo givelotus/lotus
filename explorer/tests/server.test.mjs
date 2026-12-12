@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
 import {
   encodeBranchQueryRequest,
   encodeEmptyPagedResponse,
@@ -287,7 +288,7 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
   const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
   const epochHex = 'cc'.repeat(16);
   const upstreamCalls = [];
-  const totals = {spent_atoms: '42000000000000000001', reward_atoms: '1', sent_atoms: '9007199254740993', burned_atoms: '0'};
+  const {totals, invalid} = JSON.parse(await readFile(new URL('../../sdk/fixtures/chronik-block-totals.json', import.meta.url), 'utf8'));
   const blockTotalsWire = (id, height, amounts) => {
     const tags = [[0x7a], [0x82, 0x01], [0x8a, 0x01], [0x92, 0x01]];
     const amountsWire = amounts.map((amount, i) =>
@@ -355,7 +356,7 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
       blockTotalsWire('ff'.repeat(32), 1, amountStrings),
       blockTotalsWire(wire, 2, amountStrings),
       blockTotalsWire(wire, 1, amountStrings.slice(0, -1)),
-      blockTotalsWire(wire, 1, ['01', ...amountStrings.slice(1)]),
+      ...invalid.map(amount => blockTotalsWire(wire, 1, [amount, ...amountStrings.slice(1)])),
       Buffer.from([0x0a, 99]),
       null,
     ]) {

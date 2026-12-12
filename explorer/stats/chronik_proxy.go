@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -553,14 +554,19 @@ func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
 	if !bytes.Equal(info.GetHash(), id) || strconv.FormatInt(int64(info.GetHeight()), 10) != data["height"] {
 		return
 	}
-	if info.GetSumInputSats() == "" || info.GetSumCoinbaseOutputSats() == "" ||
-		info.GetSumNormalOutputSats() == "" || info.GetSumBurnedSats() == "" {
-		return
-	}
-	data["totals"] = jsonObject{
+	totals := map[string]string{
 		"spent_atoms": info.GetSumInputSats(), "reward_atoms": info.GetSumCoinbaseOutputSats(),
 		"sent_atoms": info.GetSumNormalOutputSats(), "burned_atoms": info.GetSumBurnedSats(),
 	}
+	for _, amount := range totals {
+		if len(amount) > 39 || !digits.MatchString(amount) {
+			return
+		}
+		if n, ok := new(big.Int).SetString(amount, 10); !ok || n.BitLen() > 128 {
+			return
+		}
+	}
+	data["totals"] = totals
 }
 
 // verifyPinnedResponse checks that a reply still describes the network and
