@@ -118,6 +118,9 @@ pub enum ChronikError {
     /// Protobuf decoding error.
     #[error("protobuf decode error: {0}")]
     Decode(#[from] prost::DecodeError),
+    /// The decoded block is missing the requested height or a complete hash.
+    #[error("block response must identify requested height {height} with a 32-byte hash")]
+    InvalidBlockResponse { height: u64 },
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -161,9 +164,16 @@ impl ChronikClient {
         self.get_proto("/blockchain-info", &[]).await
     }
 
-    /// `GET /block/:height`. Aggregate amounts remain exact decimal strings in `block_info`.
+    /// `GET /block/:height` with the requested height and a 32-byte digest checked.
+    /// Aggregate amounts remain exact decimal strings in `block_info`.
     pub async fn core_block_by_height(&self, height: u64) -> Result<proto::Block, ChronikError> {
-        self.get_proto(&format!("/block/{height}"), &[]).await
+        let block: proto::Block = self.get_proto(&format!("/block/{height}"), &[]).await?;
+        if !block.block_info.as_ref().is_some_and(|info| {
+            u64::try_from(info.height).ok() == Some(height) && info.hash.len() == 32
+        }) {
+            return Err(ChronikError::InvalidBlockResponse { height });
+        }
+        Ok(block)
     }
 
     /// `GET /tx/:txid` with the caller supplying the route's hexadecimal text.
@@ -641,6 +651,7 @@ mod tests {
         let amount = |key: &str| totals[key].as_str().unwrap();
         let block = proto::Block {
             block_info: Some(proto::BlockInfo {
+                hash: (0..32).collect(),
                 height: 10,
                 sum_input_sats: amount("spent_atoms").into(),
                 sum_coinbase_output_sats: amount("reward_atoms").into(),
@@ -660,6 +671,57 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(decoded, block);
+    }
+
+    #[tokio::test]
+    async fn core_block_rejects_missing_or_mismatched_identity() {
+        let cases = [
+            (
+                "mismatched height",
+                Some(proto::BlockInfo {
+                    height: 11,
+                    hash: vec![1; 32],
+                    ..Default::default()
+                }),
+            ),
+            (
+                "negative height",
+                Some(proto::BlockInfo {
+                    height: -1,
+                    hash: vec![1; 32],
+                    ..Default::default()
+                }),
+            ),
+            (
+                "missing hash",
+                Some(proto::BlockInfo {
+                    height: 10,
+                    ..Default::default()
+                }),
+            ),
+            (
+                "short hash",
+                Some(proto::BlockInfo {
+                    height: 10,
+                    hash: vec![1; 31],
+                    ..Default::default()
+                }),
+            ),
+            ("missing block info", None),
+        ];
+        for (description, block_info) in cases {
+            let body = proto::Block { block_info }.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, "GET /block/10 HTTP/1.1");
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url).core_block_by_height(10).await;
+            assert!(
+                matches!(result, Err(ChronikError::InvalidBlockResponse { height: 10 })),
+                "{description}: {result:?}"
+            );
+        }
     }
 
     #[tokio::test]
