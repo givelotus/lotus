@@ -1390,3 +1390,33 @@ test('decodes an expired claim within an exact block transaction frame', () => {
   block[138] -= 1
   expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow()
 })
+
+test('round-trips the shared payment vector inside a block frame', () => {
+  const path = join(
+    __dirname,
+    '../../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+  )
+  const feeVectors = JSON.parse(readFileSync(path, 'utf8')) as {
+    vectors: { name: string; transaction_hex: string }[]
+  }
+  const payment = feeVectors.vectors.find(
+    row => row.name === 'keyhash-payment-1in-2out',
+  )
+  if (!payment) throw new Error('Shared payment vector is missing')
+  const raw = bytes(payment.transaction_hex)
+  const offset = 141
+  const block = new Uint8Array(offset + raw.length)
+  const fields = new DataView(block.buffer)
+  fields.setBigUint64(54, BigInt(block.length), true)
+  fields.setUint32(134, 1, true)
+  block[138] = 0xfd
+  fields.setUint16(139, raw.length, true)
+  block.set(raw, offset)
+
+  const frames = decodeLotusBlock(LOTUS_REGTEST, block).transactions
+  expect(frames).toHaveLength(1)
+  const frame = frames[0]!
+  expect(frame.offset).toBe(offset)
+  expect(frame.length).toBe(raw.length)
+  expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(raw)
+})

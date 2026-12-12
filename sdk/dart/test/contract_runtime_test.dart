@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:lotus_dart/contract_runtime.dart';
 import 'package:lotus_dart/src/multichain/curve.dart'
     show signSchnorrBip340, verifySchnorrBip340;
-import 'package:lotus_dart/v2.dart' show V2Transaction;
+import 'package:lotus_dart/v2.dart' show LotusBlock, V2Transaction, V2Writer;
 import 'package:test/test.dart';
 
 String _repoRoot() {
@@ -356,6 +356,25 @@ void main() {
         floorAtomsPerKcu: integer(row, 'floor_rate_per_kcu'),
         dustLimitAtoms: integer(row, 'dust_limit_atoms'),
       );
+
+      test('round-trips the shared payment vector inside a block frame', () {
+        final row = (sharedFees['vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
+        final transactionHex = row['transaction_hex'] as String;
+        final raw = unhexLower(transactionHex, transactionHex.length ~/ 2);
+        const offset = 141;
+        final writer = V2Writer()
+          ..raw(Uint8List(54))
+          ..u64(BigInt.from(offset + raw.length))
+          ..raw(Uint8List(72))
+          ..u32(1)
+          ..bytes(raw);
+        final frame = LotusBlock.decode(writer.toBytes()).transactions.single;
+        expect(frame.offset, offset);
+        expect(frame.length, raw.length);
+        expect(frame.transaction.encode(), raw);
+      });
 
       test('transaction and relay fee vectors match', () {
         expect(sharedFees['schema'], 'lotus/fee-vectors/9');
