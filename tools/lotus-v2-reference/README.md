@@ -198,9 +198,8 @@ whose coinbase carries "Lotus regtest" and claims nothing. A chain id is
 builds the block from the rules: nonce 1, the first that meets the target, id
 `40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5`, state root
 `38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4`, 254 bytes
-(`tests/test_regtest_genesis.py`). The node does not build this block until it
-runs one rule set; the same construction with the testnet parameters gives the
-node's testnet genesis id. With a constant target the reference work
+(`tests/test_regtest_genesis.py`). The node builds the same block; the same
+construction with the testnet parameters gives the node's testnet genesis id. With a constant target the reference work
 stays at `W_g`, so the tail stays at 2,400,000 XPI while each block pays
 `reserve >> 22` from the bootstrap reserve of 42,000,000,000,000 XPI
 (`tests/test_regtest_chain.py`).
