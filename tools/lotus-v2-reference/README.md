@@ -231,35 +231,28 @@ off for every coin spent, down to zero); a dust limit of 10,000 atoms at
 launch (the launch profile here and in the node holds 546); the consensus
 per-transaction fee floor and the maximum coinbase size.
 
-In the node and not here: the cumulative `chain_work` field at the end of the
-monetary record. It is being removed again, so `MonetaryState` keeps the 56-
-and 100-byte records; until it is removed the node's state roots above height
-zero differ from `block.state_root`, and the node's
-`monetary_test/check_reference.py` bridges the difference.
+## Header history tree and the state root
 
-Decided, pending in the node (its branch `feat/summed-history-tree`), and
-what it needs here once that branch publishes its preimages and vectors:
+`header_history` is the summed header history tree (P02 and
+`docs/lotus/header-history-tree.md`): nodes of `(hash, w, mtp)`, the frontier
+a validating node keeps, the root, and the proofs a light client checks
+(inclusion with the work before the leaf, the prefix check, exact window
+sums). `block.state_root` is the two-step state root:
+`core = H(01 || utxo_root || len || record)`, then
+`H(00 || chain_id || height || core || history_root)`, with a zero history
+root for the genesis block and the same rule for the 56- and 100-byte
+records. The monetary record has no cumulative work field.
 
-- A header history tree whose nodes are triples `(hash, w, mtp)`: a hash, a
-  256-bit sum of work and a median time past. The reference has no history
-  tree: `block.state_root` takes `history_root` as bytes. A new module needs
-  the leaf work `floor(2^256 / (target + 1))` (the expression is already in
-  `block.connect_complete_block` and `asert.compact_decode`) and the block's
-  median time past, the internal node
-  `H(chain_id, 0x01, level, L.hash, L.w, L.mtp, R.hash, R.w, R.mtp)` with
-  `w = L.w + R.w`, `mtp = R.mtp` and the rule `L.mtp <= R.mtp`, the root
-  `H(chain_id, 0x02, count, top.hash, top.w, top.mtp)`, the append-only
-  frontier, inclusion proofs, and the node's worked vectors for counts 0, 1,
-  2, 3, 4, 5 and 8 to check against. The specification's P02 has the rule.
-- The two-step state root, `core = H(0x01, coin root, len, record)` and
-  `state root = H(0x00, chain_id, height, core, history root)`, in place of
-  the single hash in `block.state_root`. Every state root changes, and with
-  it every header and block ID built on one: the values pinned in
-  `tests/test_block.py`, `test_block_seal.py`, `test_block_wire.py`,
-  `test_block_script.py`, `test_two_blocks.py`, `test_dev_chain.py`,
-  `test_dev_coinbase.py` and `test_dev_genesis.py`, the development genesis
-  (`dev_genesis.py`), the copy of the hash in
-  `scripts/reseal_reorg_vectors.py`, and the node's reorg-recovery blocks
-  those scripts re-seal.
-- Nothing for the coin tree: `utxo_tree` is already the prefix-compressed
-  tree, and the node's branch that adopts it pins this model's values.
+`vectors/header_history_vectors.json` is the node's file
+`src/test/data/header_history_vectors.json`, copied byte for byte; the two
+copies must stay identical. `tests/test_header_history.py` builds every node,
+every internal preimage and every root for 0, 1, 2, 3, 4, 5 and 8 leaves and
+both steps of the state root from this model and compares them with it. The
+node has no vectors for proofs, so the proof tests check this model against
+itself.
+
+The whole-block functions (`connect_ordinary_block`, `connect_complete_block`,
+`block_seal`) still commit a zero history root: they do not carry a frontier
+from block to block. The coin tree needs nothing: `utxo_tree` is already the
+prefix-compressed tree, and the node's branch that adopts it pins this model's
+values.

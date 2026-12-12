@@ -18,13 +18,14 @@ ConnectTip.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import blake3
 
 from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
 from .monetary import (
+    STANDALONE_BLOCK_SIZE_LIMIT,
     MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
     fee_index_ancestor_height, indexed_dust_limit, subsidy_index,
 )
@@ -187,26 +188,35 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
     return utxo_tree.root(coin.encode() for coin in coins.values())
 
 
+def state_core(root: bytes, record: bytes) -> bytes:
+    """core = H(01 || utxo_root || len:u8 || record): the coin tree's root and
+    the monetary record (56 or 100 bytes)."""
+    if len(root) != 32:
+        raise ValueError("utxo root")
+    if len(record) not in (56, 100):
+        raise ValueError("monetary record width")
+    return tagged("Lotus/v2/state", bytes([1]) + root + bytes([len(record)]) + record)
+
+
+def state_root_from_core(chain_id: bytes, height: int, core: bytes, history_root: bytes) -> bytes:
+    """state_root = H(00 || chain_id || height:u64 || core || history_root).
+    A history proof opens this hash with `core` alone, 32 bytes."""
+    if len(chain_id) != 32 or len(core) != 32 or len(history_root) != 32:
+        raise ValueError("state root preimage width")
+    return tagged("Lotus/v2/state",
+                  bytes([0]) + chain_id + height.to_bytes(8, "little") + core + history_root)
+
+
 def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState,
                history_root: bytes = bytes(32)) -> bytes:
-    record = monetary.to_bytes()
-    if len(record) == 100:
-        # Tail formula version 2: the committed state is the 100-byte record
-        # followed by the header history root at every height, 32 zero bytes
-        # at genesis, so the preimage is always 206 bytes (P02).
-        # This is the hash only: the rule that a zero root is valid at height
-        # 0 alone belongs to header-history validation.
-        if len(history_root) != 32:
-            raise ValueError("header history root")
-        record += history_root
-    elif history_root != bytes(32):
-        raise ValueError("version 1 record carries no history root here")
-    payload = bytes([0]) + chain_id + height.to_bytes(8, "little") + root
-    payload += bytes([len(record)]) + record
-    # 130 bytes with the 56-byte record of tail formula version 1.
-    if len(payload) not in (130, 206):
-        raise ValueError("state root preimage width")
-    return tagged("Lotus/v2/state", payload)
+    """The state root a header commits, in two steps (P02). `history_root` is
+    the root of the header history tree over the block's ancestors
+    (header_history): 32 zero bytes for the genesis block, which has none.
+    The rule is the same at every height and for both record widths. That a
+    zero root is valid at height 0 alone belongs to header-history
+    validation, not to this hash."""
+    return state_root_from_core(chain_id, height, state_core(root, monetary.to_bytes()),
+                                history_root)
 
 
 def _bit(key: bytes, depth: int) -> int:
@@ -535,6 +545,7 @@ def connect_ordinary_block(
             coinbase_native_burn=0, coinbase_bytes=coinbase_bytes,
             tx_frame_prefix_bytes=0,
             account_block_cost=total_cost, enforce_block_cost=total_cost,
+            block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
             # No envelope or coinbase cost is charged here, so nothing is own cost.
             enforce_own_cost=0,
             fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
@@ -810,9 +821,11 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             record, invocation, spent = _complete_ordinary(tx, parent, staged,
                 monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
                 vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap)
-            accounted.append(record)
         charges = authenticated_transaction_costs(tx, tx_profile, staged, height,
                                                   mtp, invocation, cost_profile)
+        if n:
+            # The cost the fee floor prices the transaction at.
+            accounted.append(replace(record, cost=charges.enforce_linear))
         account_linear.append(charges.account_linear)
         enforce_linear.append(charges.enforce_linear)
         total_vm = uint(total_vm+invocation, U128, 'invocation cost')
@@ -849,6 +862,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
         tx_frame_prefix_bytes=frames,
         account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
         enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile),
+        block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
         enforce_own_cost=own,
         fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
                                   monetary_profile, height, coinbase_maturity))
