@@ -2,8 +2,8 @@
 /**
  * Lotus V2 Testnet Explorer & Transaction Workbench Server
  *
- * Zero-dependency Node.js server that connects directly to a local/LAN
- * 3-node `lotusd -chronik=1` cluster and `tools/lotus-compiler`:
+ * Node.js server for a local `lotusd -chronik=1` cluster. The demos use
+ * the Lotus SDKs and compiler to fund, price and build native transactions.
  *   1. Serves the interactive Lotus V2 Testnet Explorer & Transaction Workbench UI (`/`)
  *   2. Provides live REST endpoints for:
  *      - `/api/overview`: 3-node cluster status, 134-byte V2 headers, TxRoot, StateRoot,
@@ -69,167 +69,8 @@ const SERVICE_EPOCH = 'lotus-v2-testnet-' + crypto.randomBytes(6).toString('hex'
 const CHAIN_ID_HEX = '00'.repeat(32);
 const PROFILE_ID_HEX = '5030312d5030322d5030332d63616e6469646174652d323032362d31302d3134'; // P01-P02-P03-candidate-2026-10-14
 
-// =============================================================================
-// Pure-JS Single-Block BLAKE3 for Lotus/v2/branch Leaf Hashing
-// =============================================================================
-const BLAKE3_IV = new Uint32Array([
-  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-]);
-const BLAKE3_MSG_PERM = [2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8];
-
-function rotr32(x, n) {
-  return ((x >>> n) | (x << (32 - n))) >>> 0;
-}
-
-function g(state, a, b, c, d, mx, my) {
-  state[a] = (state[a] + state[b] + mx) >>> 0;
-  state[d] = rotr32(state[d] ^ state[a], 16);
-  state[c] = (state[c] + state[d]) >>> 0;
-  state[b] = rotr32(state[b] ^ state[c], 12);
-  state[a] = (state[a] + state[b] + my) >>> 0;
-  state[d] = rotr32(state[d] ^ state[a], 8);
-  state[c] = (state[c] + state[d]) >>> 0;
-  state[b] = rotr32(state[b] ^ state[c], 7);
-}
-
-function blake3Round(state, m) {
-  g(state, 0, 4, 8, 12, m[0], m[1]);
-  g(state, 1, 5, 9, 13, m[2], m[3]);
-  g(state, 2, 6, 10, 14, m[4], m[5]);
-  g(state, 3, 7, 11, 15, m[6], m[7]);
-  g(state, 0, 5, 10, 15, m[8], m[9]);
-  g(state, 1, 6, 11, 12, m[10], m[11]);
-  g(state, 2, 7, 8, 13, m[12], m[13]);
-  g(state, 3, 4, 9, 14, m[14], m[15]);
-}
-
-function blake3SingleBlock(data) {
-  if (data.length > 64) {
-    throw new Error('blake3SingleBlock supports <= 64 bytes');
-  }
-  const padded = Buffer.alloc(64, 0);
-  data.copy(padded);
-  let m = new Uint32Array(16);
-  for (let i = 0; i < 16; i++) {
-    m[i] = padded.readUInt32LE(i * 4);
-  }
-  const state = new Uint32Array(16);
-  state.set(BLAKE3_IV, 0);
-  state.set(BLAKE3_IV.subarray(0, 4), 8);
-  state[12] = 0;
-  state[13] = 0;
-  state[14] = data.length;
-  state[15] = 11; // CHUNK_START | CHUNK_END | ROOT
-  for (let r = 0; r < 7; r++) {
-    blake3Round(state, m);
-    if (r < 6) {
-      const next = new Uint32Array(16);
-      for (let i = 0; i < 16; i++) next[i] = m[BLAKE3_MSG_PERM[i]];
-      m = next;
-    }
-  }
-  const out = Buffer.alloc(32);
-  for (let i = 0; i < 8; i++) {
-    out.writeUInt32LE((state[i] ^ state[i + 8]) >>> 0, i * 4);
-  }
-  return out;
-}
-
-function compactSize(n) {
-  if (n < 253) return Buffer.from([n]);
-  if (n <= 0xffff) {
-    const b = Buffer.alloc(3);
-    b[0] = 0xfd;
-    b.writeUInt16LE(n, 1);
-    return b;
-  }
-  if (n <= 0xffffffff) {
-    const b = Buffer.alloc(5);
-    b[0] = 0xfe;
-    b.writeUInt32LE(n >>> 0, 1);
-    return b;
-  }
-  const b = Buffer.alloc(9);
-  b[0] = 0xff;
-  b.writeBigUInt64LE(BigInt(n), 1);
-  return b;
-}
-
-function serBytes(buf) {
-  return Buffer.concat([compactSize(buf.length), buf]);
-}
-
-function branchLeafHash(scriptBuf) {
-  const tag = Buffer.from('Lotus/v2/branch\x00\x00', 'binary');
-  return blake3SingleBlock(Buffer.concat([tag, compactSize(scriptBuf.length), scriptBuf]));
-}
-
 function reverseHex(hexStr) {
   return Buffer.from(hexStr, 'hex').reverse().toString('hex');
-}
-
-// =============================================================================
-// Native V2 v7 Transaction & 134-Byte Header Serialization / Decoding
-// =============================================================================
-function serV2SpendInput(prevTxidLe, prevVout, script, argsList = [], siblings = [], pathIndex = 0, sequence = 0xffffffff) {
-  const hdr = Buffer.alloc(9);
-  hdr.writeUInt32LE(prevVout >>> 0, 0);
-  hdr.writeUInt32LE(sequence >>> 0, 4);
-  hdr.writeUInt8(1, 8); // flags = 1 (Spend)
-  return Buffer.concat([
-    prevTxidLe,
-    hdr,
-    compactSize(pathIndex),
-    compactSize(1), // 1 witness
-    serBytes(script),
-    compactSize(siblings.length),
-    ...siblings,
-    compactSize(argsList.length),
-    ...argsList.map(serBytes),
-  ]);
-}
-
-function serV2MintInput(tokenIdLe, script, argsList = [], siblings = []) {
-  const hdr = Buffer.alloc(9);
-  hdr.writeUInt32LE(0, 0);
-  hdr.writeUInt32LE(0xffffffff, 4);
-  hdr.writeUInt8(3, 8); // flags = 3 (Mint)
-  return Buffer.concat([
-    tokenIdLe,
-    hdr,
-    serBytes(script),
-    compactSize(siblings.length),
-    ...siblings,
-    compactSize(argsList.length),
-    ...argsList.map(serBytes),
-  ]);
-}
-
-function serV2Output(valueSats, branchRoot, flags = 0, tokenIdLe = null) {
-  const hdr = Buffer.alloc(9);
-  hdr.writeUInt8(flags, 0);
-  hdr.writeBigUInt64LE(BigInt(valueSats), 1);
-  const parts = [hdr];
-  if ((flags & 1) !== 0) {
-    parts.push(tokenIdLe);
-  }
-  parts.push(compactSize(1), branchRoot);
-  if ((flags & 2) !== 0) {
-    parts.push(compactSize(0)); // burn output has 0 paths
-  } else {
-    parts.push(compactSize(1), compactSize(1), compactSize(0)); // 1 path: [[0]]
-  }
-  return Buffer.concat(parts);
-}
-
-function buildV7TxHex(inputs, outputs, lock = 0n) {
-  const hdr = Buffer.alloc(16);
-  hdr.writeUInt32LE(7, 0); // version = 7
-  hdr.writeBigUInt64LE(BigInt(lock), 4);
-  hdr.writeUInt16LE(inputs.length, 12);
-  hdr.writeUInt16LE(outputs.length, 14);
-  return Buffer.concat([hdr, ...inputs, ...outputs]).toString('hex');
 }
 
 function decode134ByteHeader(hdrHex) {
@@ -681,7 +522,71 @@ async function fundDemoContract(node, sdk, root, value) {
   if (!final.complete || !final.hex) throw new Error('The demo funding transaction could not be finalized');
   const txid = await rpcCall(node, 'sendrawtransaction', [final.hex]);
   const vout = funded.changepos === 0 ? 1 : 0;
-  return { txid, vout, coin: { flags: 0, value, branches: [root], paths: [[0]] } };
+  return { txid, vout, coin: demoPolicy(root, value) };
+}
+
+function demoPolicy(root, value = 0n) {
+  return { flags: 0, value, branches: [root], paths: [[0]] };
+}
+
+async function demoWalletChange(node, sdk) {
+  const address = await rpcCall(node, 'getnewaddress', ['', 'native'], node.wallet);
+  const decoded = sdk.decodeLotusAddress(sdk.LOTUS_REGTEST, address);
+  if (!decoded.ok || decoded.value.type !== 1) throw new Error('The demo wallet did not return a native key address');
+  return demoPolicy(Buffer.from(decoded.value.root).toString('hex'));
+}
+
+function demoInput(sdk, { txid, vout, coin }, artifact, args = {}) {
+  return {
+    kind: 'spend',
+    prevTxid: reverseHex(txid),
+    prevIndex: vout,
+    sequence: sdk.LOTUS_SEQUENCE_FINAL,
+    coin,
+    pathIndex: 0,
+    witnesses: [{ artifact, methodName: artifact.methods[0].name, args }],
+  };
+}
+
+function buildDemoSpend({ runtime, chainId, fee }, artifact, inputs, change, outputs = []) {
+  const plan = runtime.prepareTransactionCall({
+    profile: artifact.target,
+    chainId,
+    fee,
+    inputs,
+    outputs,
+    change: { output: change },
+  });
+  if (plan.changeIndex === null) throw new Error('The demo transaction needs enough funds for a native output');
+  const spend = runtime.finalizeTransactionCall(plan, {});
+  return {
+    wire: spend.wire,
+    txid: reverseHex(spend.txid),
+    txhash: reverseHex(spend.txhash),
+    vout: plan.changeIndex,
+    coin: plan.intent.outputs[plan.changeIndex],
+  };
+}
+
+const demoHolder = 'contract DemoHolder { function spend() { require(true); } }';
+const wideMath = `
+  contract WideMath {
+    function spend(a: Bytes(64), b: Bytes(64), sum: Bytes(64), maskA: Bytes(8), maskB: Bytes(8), maskXor: Bytes(8)) {
+      require(bin2num(a) + bin2num(b) == bin2num(sum));
+      require(bin2num(bit_xor(maskA, maskB)) == bin2num(maskXor));
+      require(tx.inputs[0].coin.value + tx.inputs[1].coin.value >= tx.outputs[0].value);
+    }
+  }
+`;
+
+function wideMathArguments() {
+  const valueA = (1n << 400n) + (1n << 200n) + 0x123456789abcdef0n;
+  const valueB = (1n << 250n) + (1n << 128n) + 0x0fedcba987654321n;
+  const littleEndian = value => Buffer.from(value.toString(16).padStart(128, '0'), 'hex').reverse();
+  const maskA = Buffer.from('1122334400000000', 'hex');
+  const maskB = Buffer.from('ff00ff0055667788', 'hex');
+  const maskXor = Buffer.from(maskA.map((byte, index) => byte ^ maskB[index]));
+  return { a: littleEndian(valueA), b: littleEndian(valueB), sum: littleEndian(valueA + valueB), maskA, maskB, maskXor };
 }
 
 const PRESET_CONTRACTS = {
@@ -757,72 +662,6 @@ const PRESET_CONTRACTS = {
     },
   },
 };
-
-// =============================================================================
-// Helper: Fund a V2 Output from Node 0's SQLite Wallet
-// =============================================================================
-async function fundV2OutputFromWallet(node, branchRootBuf, amountSats, utxoObj = null) {
-  let utxo = utxoObj;
-  if (!utxo) {
-    const unspent = await rpcCall(node, 'listunspent', [0, 999999], node.wallet);
-    unspent.sort((a, b) => (b.confirmations || 0) - (a.confirmations || 0));
-    utxo = unspent.find((u) => Math.round(Number(u.amount) * 100) >= amountSats + 10000 && u.spendable);
-    if (!utxo) {
-      throw new Error('No mature spendable UTXO available in node0 wallet. Mine blocks first!');
-    }
-  }
-  const txidLe = Buffer.from(utxo.txid, 'hex').reverse();
-  const voutN = Number(utxo.vout);
-  const inSats = Math.round(Number(utxo.amount) * 100);
-  const feeSats = 2000;
-  const changeSats = inSats - amountSats - feeSats;
-  const changeAddr = await rpcCall(node, 'getnewaddress', [], node.wallet);
-  const addrInfo = await rpcCall(node, 'getaddressinfo', [changeAddr], node.wallet);
-  const changeSpk = Buffer.from(addrInfo.scriptPubKey, 'hex');
-  const v2OutWire = serV2Output(amountSats, branchRootBuf);
-
-  const verBuf = Buffer.alloc(4);
-  verBuf.writeInt32LE(2, 0);
-  const prevIdxBuf = Buffer.alloc(4);
-  prevIdxBuf.writeUInt32LE(voutN, 0);
-  const seqBuf = Buffer.alloc(4);
-  seqBuf.writeUInt32LE(0xffffffff, 0);
-  const val0Buf = Buffer.alloc(8);
-  val0Buf.writeBigInt64LE(BigInt(amountSats), 0);
-  const val1Buf = Buffer.alloc(8);
-  val1Buf.writeBigInt64LE(BigInt(changeSats), 0);
-  const lockBuf = Buffer.alloc(4, 0);
-
-  const rawUnsigned = Buffer.concat([
-    verBuf,
-    compactSize(1),
-    txidLe,
-    prevIdxBuf,
-    Buffer.from([0x00]),
-    seqBuf,
-    compactSize(2),
-    val0Buf,
-    serBytes(v2OutWire),
-    val1Buf,
-    serBytes(changeSpk),
-    lockBuf,
-  ]);
-
-  const signed = await rpcCall(node, 'signrawtransactionwithwallet', [rawUnsigned.toString('hex')], node.wallet);
-  if (!signed.complete) {
-    throw new Error('Failed to sign V2 funding transaction with wallet');
-  }
-  const decoded = await rpcCall(node, 'decoderawtransaction', [signed.hex]);
-  await rpcCall(node, 'sendrawtransaction', [signed.hex]);
-  return {
-    fundingTxid: decoded.txid,
-    vout: 0,
-    amountSats,
-    changeVout: 1,
-    changeSats,
-    rawHex: signed.hex,
-  };
-}
 
 // =============================================================================
 // API Handlers for Workbench UI
@@ -1236,7 +1075,7 @@ async function handleCompile(body) {
                 ? m.opcodes
                 : [m.scriptHex],
         scriptHex: m.scriptHex,
-        leafHash: m.leafHash || (m.scriptHex ? branchLeafHash(Buffer.from(m.scriptHex, 'hex')).toString('hex') : ''),
+        leafHash: m.leaf,
       })),
       commitments: {
         rootHex: artifact.policy?.root || '',
@@ -1276,145 +1115,84 @@ async function handleSendTx(body) {
   }
 
   if (mode === 'v2_bigint_introspect' || mode === 'v2_bigint') {
-    // Combined 12-byte Lotus V2 VM script exercising 64-byte BigInt ADD + XOR + Cross-Input Introspection
-    const combinedScript = Buffer.from([0x9e, 0xa7, 0x90, 0x92, 0x00, 0xd6, 0x4e, 0xd6, 0x9e, 0x00, 0xe1, 0xac]);
-    const combinedRoot = branchLeafHash(combinedScript);
-    const op1Script = Buffer.from([0x4e]);
-    const op1Root = branchLeafHash(op1Script);
-
-    const unspent = await rpcCall(primary, 'listunspent', [0, 999999], primary.wallet);
-    unspent.sort((a, b) => (b.confirmations || 0) - (a.confirmations || 0));
-    const candidates = unspent.filter((u) => Math.round(Number(u.amount) * 100) >= 60_000_000 && u.spendable);
-    if (candidates.length < 2) {
-      throw new Error('Need at least 2 mature coinbase UTXOs in node0 wallet. Mine blocks first!');
-    }
-    const f1 = await fundV2OutputFromWallet(primary, combinedRoot, 20_000_000, candidates[0]);
-    const f2 = await fundV2OutputFromWallet(primary, combinedRoot, 30_000_000, candidates[1]);
-
-    const valA = (1n << 400n) + (1n << 200n) + 0x123456789abcdef0n;
-    const valB = (1n << 180n) + 0x0fedcba987654321n;
-    const valSum = valA + valB;
-
-    const toLeBytes = (bigVal, byteLen) => {
-      const b = Buffer.alloc(byteLen, 0);
-      let tmp = bigVal;
-      for (let i = 0; i < byteLen; i++) {
-        b[i] = Number(tmp & 0xffn);
-        tmp >>= 8n;
-      }
-      return b;
-    };
-
-    const bigintA64 = toLeBytes(valA, 64);
-    const bigintB32 = toLeBytes(valB, 32);
-    const bigintExpected64 = toLeBytes(valSum, 64);
-    const bwA4 = Buffer.from('11223344', 'hex');
-    const bwB8 = Buffer.from('ff00ff0055667788', 'hex');
-    const bwExpected8 = Buffer.alloc(8);
-    for (let i = 0; i < 8; i++) {
-      bwExpected8[i] = (i < 4 ? bwA4[i] : 0) ^ bwB8[i];
-    }
-
-    const argsList = [bwExpected8, bwA4, bwB8, bigintExpected64, bigintA64, bigintB32];
-    const txin0 = serV2SpendInput(Buffer.from(f1.fundingTxid, 'hex').reverse(), f1.vout, combinedScript, argsList);
-    const txin1 = serV2SpendInput(Buffer.from(f2.fundingTxid, 'hex').reverse(), f2.vout, combinedScript, argsList);
-    const outVal = f1.amountSats + f2.amountSats - 2000;
-    const txout0 = serV2Output(outVal, op1Root);
-
-    const v7Hex = buildV7TxHex([txin0, txin1], [txout0]);
-    const decoded = await rpcCall(primary, 'decoderawtransaction', [v7Hex]);
-    await rpcCall(primary, 'sendrawtransaction', [v7Hex]);
+    const tools = await getDemoTools(primary);
+    const { compileContract } = await getCompiler();
+    const artifact = compileContract(wideMath, { contract: 'WideMath', bindings: {} });
+    const change = await demoWalletChange(primary, tools.sdk);
+    const first = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 20_000_000n);
+    const second = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 30_000_000n);
+    const args = wideMathArguments();
+    const inputs = [first, second].map(funding => demoInput(tools.sdk, funding, artifact, args));
+    const spend = buildDemoSpend(tools, artifact, inputs, change);
+    const { txid } = await tools.chronik.broadcastTx(spend.wire);
 
     return {
       ok: true,
       mode,
-      fundTxid: f1.fundingTxid,
-      fundingTxids: [f1.fundingTxid, f2.fundingTxid],
-      spendTxid: decoded.txid,
-      txid: decoded.txid,
-      txhash: decoded.hash,
-      wireHex: v7Hex,
-      description: 'Funded 2 V2 outputs and spent them in a native V2 v7 512-bit BigInt + Bitwise + Cross-Input Introspection transaction',
+      fundTxid: first.txid,
+      fundingTxids: [first.txid, second.txid],
+      spendTxid: txid,
+      txid,
+      txhash: spend.txhash,
+      wireHex: Buffer.from(spend.wire).toString('hex'),
+      description: 'Spent two contract outputs by checking wide-integer arithmetic, bitwise XOR and both input amounts.',
     };
   }
 
   if (mode === 'v2_token_mint_transfer' || mode === 'v2_token_mint_and_transfer') {
-    const op1Script = Buffer.from([0x4e]);
-    const op1Root = branchLeafHash(op1Script);
-    const mintScript = Buffer.from([0x9d]); // OP_0NOTEQUAL checks positive 16-byte signed token delta
-    const tokenIdLe = branchLeafHash(mintScript);
-    const tokenIdHex = tokenIdLe.toString('hex');
+    const tools = await getDemoTools(primary);
+    const { compileContract } = await getCompiler();
+    const holder = compileContract(demoHolder, { contract: 'DemoHolder', bindings: {} });
+    const mint = compileContract('token DemoToken { function issue(amount: Amount) { require(amount > 0); } }', {
+      contract: 'DemoToken',
+      bindings: {},
+    });
+    const tokenId = mint.policy.root;
+    const holding = demoPolicy(holder.policy.root);
+    const tokenOutput = value => ({ ...holding, flags: 1, tokenId, value });
+    const fund = await fundDemoContract(primary, tools.sdk, holder.policy.root, 25_000_000n);
+    const minted = buildDemoSpend(tools, mint, [
+      demoInput(tools.sdk, fund, holder),
+      { kind: 'mint', artifact: mint, methodName: mint.methods[0].name, args: {} },
+    ], holding, [tokenOutput(1_000_000n)]);
+    await tools.chronik.broadcastTx(minted.wire);
 
-    const fund = await fundV2OutputFromWallet(primary, op1Root, 25_000_000);
-    const mintAmount = 1_000_000;
-    const xpiAfterMint = fund.amountSats - 2000;
-
-    const mintIn0 = serV2SpendInput(Buffer.from(fund.fundingTxid, 'hex').reverse(), fund.vout, op1Script);
-    const mintIn1 = serV2MintInput(tokenIdLe, mintScript);
-    const mintOut0 = serV2Output(mintAmount, op1Root, 1, tokenIdLe);
-    const mintOut1 = serV2Output(xpiAfterMint, op1Root, 0);
-    const mintV7Hex = buildV7TxHex([mintIn0, mintIn1], [mintOut0, mintOut1]);
-    const mintDecoded = await rpcCall(primary, 'decoderawtransaction', [mintV7Hex]);
-    await rpcCall(primary, 'sendrawtransaction', [mintV7Hex]);
-
-    // Immediately spend the unconfirmed minted token output in a V2 v7 Token Transfer splitting 1,000,000 -> 650,000 + 350,000
-    const xferIn0 = serV2SpendInput(Buffer.from(mintDecoded.txid, 'hex').reverse(), 0, op1Script);
-    const xferIn1 = serV2SpendInput(Buffer.from(mintDecoded.txid, 'hex').reverse(), 1, op1Script);
-    const xferOut0 = serV2Output(650_000, op1Root, 1, tokenIdLe);
-    const xferOut1 = serV2Output(350_000, op1Root, 1, tokenIdLe);
-    const xferOut2 = serV2Output(xpiAfterMint - 2000, op1Root, 0);
-    const xferV7Hex = buildV7TxHex([xferIn0, xferIn1], [xferOut0, xferOut1, xferOut2]);
-    const xferDecoded = await rpcCall(primary, 'decoderawtransaction', [xferV7Hex]);
-    await rpcCall(primary, 'sendrawtransaction', [xferV7Hex]);
+    const transferred = buildDemoSpend(tools, holder, [
+      demoInput(tools.sdk, { txid: minted.txid, vout: 0, coin: tokenOutput(1_000_000n) }, holder),
+      demoInput(tools.sdk, minted, holder),
+    ], await demoWalletChange(primary, tools.sdk), [tokenOutput(650_000n), tokenOutput(350_000n)]);
+    const { txid } = await tools.chronik.broadcastTx(transferred.wire);
 
     return {
       ok: true,
       mode,
-      tokenId: tokenIdHex,
-      tokenIdHex,
-      mintedAmount: mintAmount,
-      transferSplits: [650000, 350000],
-      fundingTxid: fund.fundingTxid,
-      mintTxid: mintDecoded.txid,
-      transferTxid: xferDecoded.txid,
-      txid: xferDecoded.txid,
-      description: `Minted 1,000,000 native V2 tokens (TokenID ${tokenIdHex.slice(0, 16)}…) and transferred 650k + 350k in V2 v7 transactions`,
+      tokenId,
+      tokenIdHex: tokenId,
+      mintedAmount: 1_000_000,
+      transferSplits: [650_000, 350_000],
+      fundingTxid: fund.txid,
+      mintTxid: minted.txid,
+      transferTxid: txid,
+      txid,
+      description: 'Minted 1,000,000 test tokens and transferred them in amounts of 650,000 and 350,000.',
     };
   }
 
   if (mode === 'compiled_hashlock' || mode === 'v2_contract_hashlock') {
     const { compileContract } = await getCompiler();
-    const { sdk, chronik, runtime, fee, chainId } = await getDemoTools(primary);
+    const tools = await getDemoTools(primary);
     const preimage = Buffer.alloc(32, 0x42);
     const digest = crypto.createHash('sha256').update(preimage).digest('hex');
     const artifact = compileContract(PRESET_CONTRACTS.hashlock.source, {
       contract: 'Hashlock',
       bindings: { Hashlock: { digest } },
     });
-    const method = artifact.methods[0];
-    const changeAddress = await rpcCall(primary, 'getnewaddress', ['', 'native'], primary.wallet);
-    const change = sdk.decodeLotusAddress(sdk.LOTUS_REGTEST, changeAddress);
-    if (!change.ok || change.value.type !== 1) throw new Error('The demo wallet did not return a native key address');
-    const changeRoot = Buffer.from(change.value.root).toString('hex');
-    const fund = await fundDemoContract(primary, sdk, artifact.policy.root, 15_000_000n);
-    const plan = runtime.prepareTransactionCall({
-      profile: artifact.target,
-      chainId,
-      fee,
-      inputs: [{
-        kind: 'spend',
-        prevTxid: reverseHex(fund.txid),
-        prevIndex: fund.vout,
-        sequence: sdk.LOTUS_SEQUENCE_FINAL,
-        coin: fund.coin,
-        pathIndex: 0,
-        witnesses: [{ artifact, methodName: method.name, args: { preimage } }],
-      }],
-      outputs: [],
-      change: { output: { flags: 0, branches: [changeRoot], paths: [[0]] } },
-    });
-    const spend = runtime.finalizeTransactionCall(plan, {});
-    const { txid } = await chronik.broadcastTx(spend.wire);
+    const change = await demoWalletChange(primary, tools.sdk);
+    const fund = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 15_000_000n);
+    const spend = buildDemoSpend(tools, artifact, [
+      demoInput(tools.sdk, fund, artifact, { preimage }),
+    ], change);
+    const { txid } = await tools.chronik.broadcastTx(spend.wire);
 
     return {
       ok: true,
@@ -1423,7 +1201,7 @@ async function handleSendTx(body) {
       contractName: 'Hashlock',
       branchRoot: artifact.policy.root,
       rootHex: artifact.policy.root,
-      scriptHex: method.scriptHex,
+      scriptHex: artifact.methods[0].scriptHex,
       preimageAscii: '0x' + preimage.toString('hex'),
       fundTxid: fund.txid,
       fundingTxid: fund.txid,
@@ -1439,32 +1217,30 @@ async function handleSendTx(body) {
 async function handleBatchBurst(body) {
   const primary = NODES[0];
   const count = Math.min(25, Math.max(2, Number(body.count || 8)));
-  const op1Script = Buffer.from([0x4e]);
-  const op1Root = branchLeafHash(op1Script);
-
-  // Fund a root UTXO first so we can build a package of chained V2 v7 transactions
-  // and submit them atomically in a single `testrawtxbatch` + `submitrawtxbatch` call!
-  const startAmount = 40_000_000;
-  const fund = await fundV2OutputFromWallet(primary, op1Root, startAmount);
+  const tools = await getDemoTools(primary);
+  const { compileContract } = await getCompiler();
+  const artifact = compileContract(demoHolder, { contract: 'DemoHolder', bindings: {} });
+  const change = demoPolicy(artifact.policy.root);
+  const walletChange = await demoWalletChange(primary, tools.sdk);
+  const fund = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 40_000_000n);
 
   const rawTxs = [];
-  let prevTxidHex = fund.fundingTxid;
-  let currentVal = startAmount;
-
+  let previous = fund;
   for (let i = 0; i < count; i++) {
-    const nextVal = currentVal - 1500;
-    const txin = serV2SpendInput(Buffer.from(prevTxidHex, 'hex').reverse(), 0, op1Script);
-    const txout = serV2Output(nextVal, op1Root);
-    const rawHex = buildV7TxHex([txin], [txout], 0n);
-    const decoded = await rpcCall(primary, 'decoderawtransaction', [rawHex]);
-    rawTxs.push(rawHex);
-    prevTxidHex = decoded.txid;
-    currentVal = nextVal;
+    const input = demoInput(tools.sdk, previous, artifact);
+    previous = buildDemoSpend(tools, artifact, [input], i === count - 1 ? walletChange : change);
+    rawTxs.push(Buffer.from(previous.wire).toString('hex'));
   }
 
   const t0 = performance.now();
   const testResult = await rpcCall(primary, 'testrawtxbatch', [rawTxs]);
+  if (!testResult.allowed) {
+    throw new Error(testResult['package-error'] || 'The node refused the demo batch during validation');
+  }
   const submitResult = await rpcCall(primary, 'submitrawtxbatch', [rawTxs]);
+  if (!submitResult.accepted) {
+    throw new Error(submitResult['package-error'] || 'The node refused the demo batch');
+  }
   const elapsedMs = performance.now() - t0;
   const effectiveTps = ((rawTxs.length / (elapsedMs / 1000)) || 0).toFixed(1);
 
@@ -1477,14 +1253,14 @@ async function handleBatchBurst(body) {
   return {
     ok: true,
     count: rawTxs.length,
-    fundingTxid: fund.fundingTxid,
+    fundingTxid: fund.txid,
     elapsedMs: Number(elapsedMs.toFixed(2)),
     effectiveBatchTps: Number(effectiveTps),
     testResult,
     submitResult,
     submitBatch: {
-      accepted: submitResult?.accepted ?? rawTxs.length,
-      rejected: submitResult?.rejected ?? 0,
+      accepted: submitResult.txids.length,
+      rejected: 0,
     },
     minedBlocks,
   };
