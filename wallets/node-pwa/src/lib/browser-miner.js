@@ -96,7 +96,7 @@ export class BrowserMiner {
       } catch (error) { if (generation === this.generation) this.stop(error.message); }
     };
     worker.onerror = (event) => { if (generation === this.generation && worker === this.worker) this.stop(event.message || 'GPU worker failed.'); };
-    worker.postMessage({ type: 'start', work: { descriptor: work.descriptor, header: work.header, target: work.target, chainid: work.chainid } });
+    worker.postMessage({ type: 'start', work: { descriptor: work.descriptor, header: work.header, target: work.miningTarget, chainid: work.chainid } });
     const poll = async () => {
       try {
         const current = await this.call('getbestblockhash');

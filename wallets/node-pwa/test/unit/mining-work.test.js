@@ -96,6 +96,20 @@ test('real-time targets are bound to the same chain and candidate parent', () =>
   assert.deepEqual(currentMiningTarget(work, { ...template, rtt: { nexttarget: '2000ffff' } }), compactTarget(0x2000ffff));
 });
 
+test('the GPU uses the stricter real-time target advertised for its raw candidate', async () => {
+  const raw = { ...nativeFixture(), rtt: { nexttarget: '2000ffff' } };
+  const f = fake({ raw });
+  await f.miner.start('address', nativeDescriptor);
+  try {
+    assert.deepEqual(f.workers[0].work.target, compactTarget(0x2000ffff));
+    assert.equal(f.calls.some(call => call.method === 'getblocktemplate'), false);
+    assert.deepEqual(decodeMiningWork(raw, nativeDescriptor, parent).target, compactTarget(0x207fffff));
+    assert.throws(() => decodeMiningWork({ ...raw, rtt: { nexttarget: 'xyz' } }, nativeDescriptor, parent), /invalid real-time/);
+  } finally {
+    f.miner.stop();
+  }
+});
+
 test('a valid native candidate waits for the real-time target before submission', async () => {
   const raw = nativeFixture();
   const work = decodeMiningWork(raw, nativeDescriptor, parent);

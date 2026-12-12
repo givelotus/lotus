@@ -57,8 +57,8 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
     assert.equal(await page.evaluate(() => calls.filter((c) => c.method === 'getminingjob').length), 0);
     await page.getByRole('button', { name: 'Start GPU mining', exact: true }).click();
     await page.waitForFunction(() => window.fakeWorkers.length === 1);
-    assert.match(await page.getByText('Total miner rewards in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), /25 XPI/);
-    assert.match(await page.getByText('Pool fee in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), /1 XPI/);
+    assert.equal(await page.getByText('Total miner rewards in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), '25.00 XPI');
+    assert.equal(await page.getByText('Pool fee in this job', { exact: true }).locator('xpath=following-sibling::dd[1]').textContent(), '1.00 XPI');
     const proof = await page.evaluate(() => ({ calls, work: fakeWorkers[0].work }));
     assert.ok(proof.calls.some((c) => c.method === 'getnewaddress' && c.params[1] === 'native' && c.wallet === 'first'));
     assert.equal(proof.work.work.nonceStart, (1n << 40n).toString());

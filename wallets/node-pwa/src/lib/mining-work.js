@@ -17,6 +17,17 @@ export function compactTarget(bits) {
   if (value <= 0n || value >= 1n << 256n) throw new Error('Mining target out of range.');
   return hexToBytes(value.toString(16).padStart(64, '0')).reverse();
 }
+
+function realTimeMiningTarget(consensusTarget, rtt) {
+  if (rtt === undefined) return consensusTarget;
+  const compact = rtt?.nexttarget;
+  if (typeof compact !== 'string' || !/^[0-9a-f]{8}$/.test(compact)) {
+    throw new Error('The node returned an invalid real-time mining target.');
+  }
+  const target = compactTarget(Number.parseInt(compact, 16));
+  return meetsTarget(target, consensusTarget) ? target : consensusTarget;
+}
+
 export function decodeMiningWork(raw, descriptor, expectedParent) {
   const pow = validateMiningDescriptor(descriptor);
   if (typeof raw?.blockhex !== 'string' || raw.blockhex.length > MAX_BROWSER_BLOCK_BYTES * 2) throw new Error('Block candidate exceeds the browser mining size limit.');
@@ -32,7 +43,8 @@ export function decodeMiningWork(raw, descriptor, expectedParent) {
   const height = pow.chainid ? fields.getBigUint64(62, true) : undefined;
   const target = bytes(raw.target, 32, 'mining target').reverse();
   if (bytesToHex(target) !== bytesToHex(compactTarget(bits))) throw new Error('Mining target differs from candidate header.');
-  return { descriptor: pow, header, target, block, parent, height,
+  const miningTarget = pow.chainid ? realTimeMiningTarget(target, raw.rtt) : target;
+  return { descriptor: pow, header, target, miningTarget, block, parent, height,
     chainid: pow.chainid ? hexToBytes(pow.chainid) : undefined };
 }
 
@@ -43,13 +55,7 @@ export function currentMiningTarget(work, template) {
     throw new Error('The mining target could not be verified against this network.');
   }
   if (template.previousblockhash !== work.parent) return null;
-  if (template.rtt === undefined) return work.target;
-  const compact = template.rtt?.nexttarget;
-  if (typeof compact !== 'string' || !/^[0-9a-f]{8}$/.test(compact)) {
-    throw new Error('The node returned an invalid real-time mining target.');
-  }
-  const realTimeTarget = compactTarget(Number.parseInt(compact, 16));
-  return meetsTarget(realTimeTarget, work.target) ? realTimeTarget : work.target;
+  return realTimeMiningTarget(work.target, template.rtt);
 }
 
 export function validateCandidate(work, nonce) {
