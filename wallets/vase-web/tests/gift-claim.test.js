@@ -162,6 +162,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       createAndFundGift,
       listPendingGifts,
       parseGiftClaimFragment,
+      quoteGiftFunding,
       refundGift,
     } = giftMod;
     const { LotusWallet, memoryLotusWalletStore } = walletMod;
@@ -170,6 +171,29 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
     const feeRate = feeRateFromVector('regtest-launch-h=101');
+    const quoteArtifact = buildGiftClaimArtifact({
+      claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
+      refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
+      refundHeight: 300n,
+    });
+    const minimumPayout = feeRate.dustLimitAtoms + (feeRate.dustLimitAtoms + 99n) / 100n;
+    const previousMinimum = minimumPayout + giftMod.estimateGiftClaimFeeAtoms({
+      chain: LOTUS_REGTEST,
+      artifact: quoteArtifact,
+      giftAtoms: minimumPayout,
+      feeRate,
+    });
+    assert.equal(previousMinimum, 20_860n);
+    const giftAtoms = 21_940n;
+    const { claimFeeAtoms, refundFeeAtoms } = quoteGiftFunding({
+      chain: LOTUS_REGTEST,
+      artifact: quoteArtifact,
+      refundHeight: 300n,
+      giftAtoms,
+      feeRate,
+    });
+    assert.equal(minimumPayout + claimFeeAtoms, previousMinimum);
+    assert.equal(minimumPayout + refundFeeAtoms, giftAtoms);
     let senderFirstAddress = '';
     let tipHeightValue = 200;
     const broadcastedRaw = [];
@@ -210,20 +234,29 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     });
 
     const storage = makeMemoryStorage();
-    const created = await createAndFundGift({
+    const creation = {
       wallet: senderWallet,
       chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
-      giftAtoms: 2_000_000n,
       expiryBlocks: 100,
       note: 'For Alice',
       recipientLabel: 'Alice',
       useShortLink: false,
       storage,
-    });
+    };
+    for (const amount of [previousMinimum, giftAtoms - 1n]) {
+      await assert.rejects(
+        () => createAndFundGift({ ...creation, giftAtoms: amount }),
+        /at least 21940 atoms/,
+      );
+    }
+    assert.equal(broadcastedRaw.length, 0);
+    assert.deepEqual(listPendingGifts(checkpoint.hash, storage), []);
+    const created = await createAndFundGift({ ...creation, giftAtoms });
 
     assert.equal(broadcastedRaw.length, 1);
+    assert.equal(broadcastedRaw[0].decoded.outputs[0].value, giftAtoms);
     broadcastedRaw[0].txid = created.gift.txid;
     // Funding spends one keyhash coin and creates two outputs with the shared
     // payment vector's wire size and rates. Only the spent coin invokes a script.
@@ -250,7 +283,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     // Seed contract UTXO in mock Chronik
     contractUtxos.set(artifact.policy.root, [
-      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+      { txid: created.gift.txid, outIdx: 0, value: giftAtoms, height: 201, coinbase: false },
     ]);
 
     // Recipient claims
@@ -270,14 +303,15 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       destinationAddress: destAddr,
     });
     assert.equal(broadcastedRaw.length, 2);
-    assert.ok(claimed.sweptAtoms > 1_900_000n);
-    assert.equal(claimed.sweptAtoms + claimed.feeAtoms, 2_000_000n);
+    assert.equal(claimed.sweptAtoms, giftAtoms - claimFeeAtoms);
+    assert.equal(claimed.feeAtoms, claimFeeAtoms);
+    assert.equal(claimed.sweptAtoms + claimed.feeAtoms, giftAtoms);
     assert.equal(
       claimed.feeAtoms,
       giftMod.estimateGiftClaimFeeAtoms({
         chain: LOTUS_REGTEST,
         artifact,
-        giftAtoms: 2_000_000n,
+        giftAtoms,
         destinationRootHex: lotusAddressRoot('regtest', destAddr),
         feeRate,
       }),
@@ -310,7 +344,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     // Test refund branch: restore UTXO, verify refund fails before height 300 and succeeds at 300
     contractUtxos.set(artifact.policy.root, [
-      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+      { txid: created.gift.txid, outIdx: 0, value: giftAtoms, height: 201, coinbase: false },
     ]);
     tipHeightValue = 299;
     await assert.rejects(
@@ -338,7 +372,8 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     });
     assert.equal(broadcastedRaw.length, 3);
     assert.deepEqual(broadcastedRaw[2].decoded.lock, { kind: 1, value: 300n });
-    assert.ok(refunded.refundedAtoms > 1_900_000n);
+    assert.equal(refunded.refundedAtoms, minimumPayout);
+    assert.equal(refunded.feeAtoms, refundFeeAtoms);
     const updatedPending = listPendingGifts(checkpoint.hash, storage);
     assert.equal(updatedPending[0].status, 'refunded');
   });

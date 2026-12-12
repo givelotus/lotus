@@ -10,7 +10,6 @@ import {
   GIFT_CLAIM_DEFAULT_THEME,
   GIFT_CLAIM_NOTE_MAX_LENGTH,
   assertGiftClaimNetwork,
-  assertGiftFundingAmount,
   buildGiftClaimArtifact,
   chainNetworkName,
   checkGiftUtxoStatus,
@@ -18,12 +17,12 @@ import {
   createAndFundGift,
   decryptTwoLayerClaimInner,
   decryptTwoLayerClaimOuter,
-  estimateGiftClaimFeeAtoms,
   fetchClaimBlob,
   formatGiftShareMessage,
   generateRandomGiftPin,
   listPendingGifts,
   normalizeGiftPin,
+  quoteGiftFunding,
   redactGiftSecret,
   refundGift,
 } from './gift-claim.js';
@@ -137,22 +136,26 @@ const estimatedClaimFee = computed(() => {
   if (currentFeeRate.value === null) {
     return { fee: null, error: 'The network fee is not available right now. Try again in a moment.' };
   }
+  if (currentTipHeight.value === null) {
+    return { fee: null, error: 'The current block height is unavailable. Try again in a moment.' };
+  }
   try {
+    const refundHeight = currentTipHeight.value + BigInt(expiryBlocks.value);
     const dummyArtifact = buildGiftClaimArtifact({
       claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
       refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
-      refundHeight: 100n,
+      refundHeight,
     });
-    const fee = estimateGiftClaimFeeAtoms({
+    const { claimFeeAtoms: fee } = quoteGiftFunding({
       chain: props.chain,
       artifact: dummyArtifact,
+      refundHeight,
       giftAtoms: resolvedGiftAtoms.value.atoms,
       feeRate: currentFeeRate.value,
     });
-    assertGiftFundingAmount(resolvedGiftAtoms.value.atoms, fee, currentFeeRate.value.dustLimitAtoms);
     return { fee, error: '' };
   } catch (failure) {
-    return { fee: null, error: failure?.message || 'Gift amount is too small to claim.' };
+    return { fee: null, error: failure?.message || 'Could not check the gift amount.' };
   }
 });
 
@@ -192,6 +195,7 @@ function refreshPendingGifts() {
 }
 
 async function refreshTipHeight() {
+  currentTipHeight.value = null;
   if (!props.wallet?.indexer?.tipHeight) return;
   try {
     currentTipHeight.value = BigInt(await props.wallet.indexer.tipHeight());
@@ -201,6 +205,7 @@ async function refreshTipHeight() {
 }
 
 async function refreshFeeRate() {
+  currentFeeRate.value = null;
   if (!props.wallet?.currentFeeRate) return;
   try {
     currentFeeRate.value = await props.wallet.currentFeeRate();

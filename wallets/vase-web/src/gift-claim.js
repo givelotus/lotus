@@ -45,6 +45,7 @@ export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'r
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
 export const GIFT_CLAIM_SHORT_TTL_SECONDS = 14 * 24 * 60 * 60;
+const GIFT_QUOTE_DESTINATION_ROOT = '11'.repeat(32);
 const GIFT_PIN_AAD = new TextEncoder().encode('lotus/gift-claim/ek/v1');
 const CLAIM_OUTER_INFO = new TextEncoder().encode('lotus/claim-outer/v1');
 const CLAIM_INNER_INFO = new TextEncoder().encode('lotus/claim-inner/v1');
@@ -560,7 +561,7 @@ export function estimateGiftClaimFeeAtoms({
   const dummyOut = value > dustLimitAtoms ? value : dustLimitAtoms;
   const destRoot = typeof destinationRootHex === 'string' && /^[0-9a-f]{64}$/.test(destinationRootHex)
     ? destinationRootHex
-    : '11'.repeat(32);
+    : GIFT_QUOTE_DESTINATION_ROOT;
 
   const intent = contractSpendIntent(
     artifact,
@@ -587,22 +588,65 @@ export function estimateGiftClaimFeeAtoms({
   return estimate.requiredFeeAtoms;
 }
 
-/**
- * Enforces `giftAtoms >= dustLimitAtoms + claimRequiredFeeAtoms`.
- */
+/** Require a sweep to leave the current dust limit plus the wallet's margin after fees. */
 export function assertGiftFundingAmount(
   giftAtoms,
-  claimRequiredFeeAtoms,
+  requiredFeeAtoms,
   dustLimitAtoms,
+  action = 'claim',
 ) {
   const amount = BigInt(giftAtoms);
   const minimumOutput = BigInt(dustLimitAtoms) + dustMargin(BigInt(dustLimitAtoms));
-  const minRequired = minimumOutput + BigInt(claimRequiredFeeAtoms);
+  const minRequired = minimumOutput + BigInt(requiredFeeAtoms);
   if (amount < minRequired) {
     throw new Error(
-      `Gift amount must be at least ${minRequired} atoms (including the minimum payment and the claim fee) so the recipient can sweep it.`,
+      `Gift amount must be at least ${minRequired} atoms so there is enough to ${action} it after the network fee.`,
     );
   }
+}
+
+function giftRefundIntent({
+  chain, artifact, refundHeight, txid, vout, valueAtoms, payoutAtoms, destinationRootHex, feeRate,
+}) {
+  return contractSpendIntent(
+    artifact,
+    'refund',
+    {
+      chainId: chain.chainId,
+      prevTxid: txid,
+      prevIndex: vout,
+      sequence: 0xffffffff,
+      lock: encodeP01HeightLock(refundHeight),
+      coin: giftClaimOutputPolicy(artifact, valueAtoms),
+      outputs: [{ flags: 0, value: payoutAtoms, branches: [destinationRootHex], paths: [[0]] }],
+      fee: giftFeePolicy(feeRate),
+    },
+    { signature: 'FULL' },
+  );
+}
+
+/** Check that a new gift can be claimed or reclaimed at the current quote. */
+export function quoteGiftFunding({
+  chain, artifact, refundHeight, giftAtoms, destinationRootHex = GIFT_QUOTE_DESTINATION_ROOT, feeRate,
+}) {
+  const claimFeeAtoms = estimateGiftClaimFeeAtoms({ chain, artifact, giftAtoms, destinationRootHex, feeRate });
+  const amount = BigInt(giftAtoms);
+  const valueAtoms = amount > feeRate.dustLimitAtoms ? amount : feeRate.dustLimitAtoms;
+  const refund = giftRefundIntent({
+    chain,
+    artifact,
+    refundHeight,
+    txid: '00'.repeat(32),
+    vout: 0,
+    valueAtoms,
+    payoutAtoms: valueAtoms,
+    destinationRootHex,
+    feeRate,
+  });
+  const refundFeeAtoms = estimateTransactionCuAndFee(refund).requiredFeeAtoms;
+  const requiredFeeAtoms = claimFeeAtoms > refundFeeAtoms ? claimFeeAtoms : refundFeeAtoms;
+  assertGiftFundingAmount(amount, requiredFeeAtoms, feeRate.dustLimitAtoms, 'claim or reclaim');
+  return { claimFeeAtoms, refundFeeAtoms };
 }
 
 /**
@@ -879,16 +923,16 @@ export async function createAndFundGift({
   const amount = BigInt(giftAtoms);
   const network = chainNetworkName(chain);
   const claimSecret = randomBytesFn(32);
+  let refundKey;
 
   try {
     const claimPubkey = schnorr.getPublicKey(claimSecret);
     const claimPubkeyHex = toHex(claimPubkey);
 
     const refundIndex = nextGiftRefundIndex(checkpoint, storage);
-    const refundKey = deriveGiftRefundKey(seed, refundIndex);
+    refundKey = deriveGiftRefundKey(seed, refundIndex);
 
-    // The funding payment and the reserve for the recipient's sweep are priced at the rate the
-    // node publishes now.
+    // Price the funding payment and both possible sweeps at the current rate.
     const feeRate = await wallet.currentFeeRate();
     await wallet.finishPending();
     await wallet.sync();
@@ -902,14 +946,14 @@ export async function createAndFundGift({
     });
 
     const destinationRootHex = wallet.rootAt(0, wallet.state.receiveIndex);
-    const claimRequiredFeeAtoms = estimateGiftClaimFeeAtoms({
+    const { claimFeeAtoms: claimRequiredFeeAtoms } = quoteGiftFunding({
       chain,
       artifact,
+      refundHeight,
       giftAtoms: amount,
       destinationRootHex,
       feeRate,
     });
-    assertGiftFundingAmount(amount, claimRequiredFeeAtoms, feeRate.dustLimitAtoms);
 
     const contractOutput = {
       value: amount,
@@ -1096,8 +1140,6 @@ export async function createAndFundGift({
       });
     }
 
-    refundKey.secret.fill(0);
-
     return {
       gift: giftRecord,
       shareUrl,
@@ -1109,6 +1151,7 @@ export async function createAndFundGift({
     };
   } finally {
     claimSecret.fill(0);
+    refundKey?.secret.fill(0);
   }
 }
 
@@ -1308,54 +1351,22 @@ export async function refundGift({
     const destRootHex = bindLotusPaymentCodec(chain).addressRoot(destinationAddress);
     const feeRate = await giftFeeRate(indexer, givenFeeRate);
 
-    const intentForFee = contractSpendIntent(
+    const spend = {
+      chain,
       artifact,
-      'refund',
-      {
-        chainId: chain.chainId,
-        prevTxid: giftRecord.txid,
-        prevIndex: giftRecord.vout ?? 0,
-        sequence: 0xffffffff,
-        lock: encodeP01HeightLock(refundHeight),
-        coin: giftClaimOutputPolicy(artifact, utxo.valueAtoms),
-        outputs: [
-          {
-            flags: 0,
-            value: utxo.valueAtoms,
-            branches: [destRootHex],
-            paths: [[0]],
-          },
-        ],
-        fee: giftFeePolicy(feeRate),
-      },
-      { signature: 'FULL' },
-    );
+      refundHeight,
+      txid: giftRecord.txid,
+      vout: giftRecord.vout ?? 0,
+      valueAtoms: utxo.valueAtoms,
+      destinationRootHex: destRootHex,
+      feeRate,
+    };
+    const intentForFee = giftRefundIntent({ ...spend, payoutAtoms: utxo.valueAtoms });
     const requiredFee = estimateTransactionCuAndFee(intentForFee).requiredFeeAtoms;
-    assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeRate.dustLimitAtoms);
+    assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeRate.dustLimitAtoms, 'reclaim');
 
     const sweepAtoms = utxo.valueAtoms - requiredFee;
-    const intent = contractSpendIntent(
-      artifact,
-      'refund',
-      {
-        chainId: chain.chainId,
-        prevTxid: giftRecord.txid,
-        prevIndex: giftRecord.vout ?? 0,
-        sequence: 0xffffffff,
-        lock: encodeP01HeightLock(refundHeight),
-        coin: giftClaimOutputPolicy(artifact, utxo.valueAtoms),
-        outputs: [
-          {
-            flags: 0,
-            value: sweepAtoms,
-            branches: [destRootHex],
-            paths: [[0]],
-          },
-        ],
-        fee: giftFeePolicy(feeRate),
-      },
-      { signature: 'FULL' },
-    );
+    const intent = giftRefundIntent({ ...spend, payoutAtoms: sweepAtoms });
 
     const plan = prepareTransactionCall(intent);
     const signatures = {};
