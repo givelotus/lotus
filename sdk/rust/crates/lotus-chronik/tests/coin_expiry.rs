@@ -164,7 +164,8 @@ async fn mine(node: &LocalNode, address: &str, count: u64) -> Vec<String> {
     let mut blocks = Vec::new();
     let mut remaining = count;
     while remaining > 0 {
-        let batch = remaining.min(500);
+        // Keep each request within the client's RPC timeout as the test chain grows.
+        let batch = remaining.min(125);
         let mined: Vec<String> = node
             .rpc
             .call("generatetoaddress", json!([batch, address]))
