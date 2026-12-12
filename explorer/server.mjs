@@ -4,7 +4,8 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
-import {decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
+import {decodeBlockTotals, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
+import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
 
 const args = process.argv.slice(2);
@@ -109,6 +110,7 @@ if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configured
 }
 const upstreamMountPrefix = configuredApiPrefix ?? '';
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
+const blockDetailRoute = /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64})$/;
 function mapUpstreamPath(routePath) {
   if (routePath === '/status' || routePath.startsWith('/branches/') || routePath.startsWith('/outputs/')) {
     return upstreamMountPrefix + routePath;
@@ -200,6 +202,25 @@ async function readChronik(routePath, search, options) {
     ? decodeRouteResponse(routePath, remote.bytes)
     : decodeLotusError(remote.bytes);
   return {status: remote.status, decoded, bytes: Buffer.from(JSON.stringify(decoded))};
+}
+
+async function addBlockTotals(data, signal) {
+  if (!/^[0-9a-f]{64}$/.test(data?.block_id ?? '')) return;
+  // The root route takes a display-order hash and returns native-order bytes.
+  const displayId = Buffer.from(data.block_id, 'hex').reverse().toString('hex');
+  const totalsSignal = AbortSignal.any([signal, AbortSignal.timeout(1500)]);
+  try {
+    const response = await readUpstream(upstreamMountPrefix + '/block/' + displayId, {
+      headers: {Accept: 'application/x-protobuf'}, signal: totalsSignal,
+    });
+    if (response.status !== 200) return;
+    const {blockId, height, totals} = decodeBlockTotals(response.bytes);
+    if (blockId !== data.block_id || height !== data.height) return;
+    for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
+    data.totals = totals;
+  } catch {
+    // An optional totals read must not make a verified block unavailable.
+  }
 }
 
 async function ready() {
@@ -419,6 +440,10 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
+      }
+      if (remote.status === 200 && blockDetailRoute.test(routePath)) {
+        await addBlockTotals(remote.decoded.data, upstreamOptions.signal);
+        remote = {...remote, bytes: Buffer.from(JSON.stringify(remote.decoded))};
       }
       if (oracleSource && routePath === '/status' && remote.status === 200) {
         const state = remote.decoded;

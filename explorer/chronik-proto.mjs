@@ -445,6 +445,32 @@ function decodeBlockDetail(buf) {
   };
 }
 
+// The root /block route wraps BlockInfo from chronik.proto in Block.
+export function decodeBlockTotals(buf) {
+  const block = new Reader(buf);
+  let blockId, height = '0';
+  const totals = {};
+  while (!block.eof) {
+    const {field, wire} = block.tag();
+    if (field !== 1 || wire !== 2) {
+      block.skip(wire);
+      continue;
+    }
+    const info = new Reader(block.bytes());
+    while (!info.eof) {
+      const {field, wire} = info.tag();
+      if (field === 1 && wire === 2) blockId = toHex(info.bytes());
+      else if (field === 3 && wire === 0) height = BigInt.asIntN(32, info.u64()).toString();
+      else if (field === 15 && wire === 2) totals.spent_atoms = info.string();
+      else if (field === 16 && wire === 2) totals.reward_atoms = info.string();
+      else if (field === 17 && wire === 2) totals.sent_atoms = info.string();
+      else if (field === 18 && wire === 2) totals.burned_atoms = info.string();
+      else info.skip(wire);
+    }
+  }
+  return {blockId, height, totals};
+}
+
 function decodeBlockTxLocation(buf) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), height = 0n, txIndex = 0;

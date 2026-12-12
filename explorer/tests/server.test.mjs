@@ -287,6 +287,20 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
   const wire = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
   const epochHex = 'cc'.repeat(16);
   const upstreamCalls = [];
+  const totals = {spent_atoms: '42000000000000000001', reward_atoms: '1', sent_atoms: '9007199254740993', burned_atoms: '0'};
+  const blockTotalsWire = (id, height, amounts) => {
+    const tags = [[0x7a], [0x82, 0x01], [0x8a, 0x01], [0x92, 0x01]];
+    const amountsWire = amounts.map((amount, i) =>
+      Buffer.concat([Buffer.from([...tags[i], amount.length]), Buffer.from(amount)]));
+    const info = Buffer.concat([
+      Buffer.from([0x0a, 32]), Buffer.from(id, 'hex'),
+      Buffer.from([0x18, height, 0x68, 42]), // Height and an obsolete field 13.
+      ...amountsWire,
+    ]);
+    return Buffer.concat([Buffer.from([0x0a, info.length]), info]);
+  };
+  const amountStrings = Object.values(totals);
+  let totalsReply = blockTotalsWire(wire, 1, amountStrings);
   const upstream = createServer((request, response) => {
     upstreamCalls.push(request.url);
     if (!request.url.startsWith('/chronik/')) {
@@ -295,10 +309,15 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     }
     const snapshot = {...binding, generation: '1', service_epoch: epochHex};
     const route = request.url.slice('/chronik'.length);
+    if (route === '/block/' + checkpoint) {
+      response.writeHead(totalsReply ? 200 : 404, {'Content-Type': 'application/x-protobuf'});
+      response.end(totalsReply);
+      return;
+    }
     response.writeHead(200, {'Content-Type': 'application/x-protobuf'});
     if (route === '/status') {
       response.end(encodeLotusStatusResponse({ready: true, binding, generation: '1', service_epoch: epochHex}));
-    } else if (route === '/explorer/blocks/by-height/1') {
+    } else if (route === '/explorer/blocks/by-height/1' || route === '/explorer/blocks/' + wire) {
       response.end(encodeLotusBlockResponse({data: {height: '1', block_id: wire}, snapshot}));
     } else {
       response.end(encodeEmptyPagedResponse({snapshot}));
@@ -323,12 +342,30 @@ test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream
     const [output] = await once(child.stdout, 'data');
     const url = String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     assert.equal((await fetch(url + '/readyz')).status, 200);
-    const resp = await fetch(url + '/api/v1/explorer/blocks/by-height/1');
-    assert.equal(resp.status, 200);
-    assert.equal((await resp.json()).data.block_id, wire);
+    const readDetail = async (selector = 'by-height/1') => {
+      const resp = await fetch(url + '/api/v1/explorer/blocks/' + selector);
+      assert.equal(resp.status, 200);
+      const {data} = await resp.json();
+      assert.equal(data.block_id, wire);
+      return data;
+    };
+    assert.deepEqual((await readDetail()).totals, totals);
+    assert.deepEqual((await readDetail(wire)).totals, totals);
+    for (const reply of [
+      blockTotalsWire('ff'.repeat(32), 1, amountStrings),
+      blockTotalsWire(wire, 2, amountStrings),
+      blockTotalsWire(wire, 1, amountStrings.slice(0, -1)),
+      blockTotalsWire(wire, 1, ['01', ...amountStrings.slice(1)]),
+      Buffer.from([0x0a, 99]),
+      null,
+    ]) {
+      totalsReply = reply;
+      assert.equal((await readDetail()).totals, undefined);
+    }
     assert.equal((await fetch(url + '/api/v1/explorer/broadcast-tx', {method: 'POST'})).status, 405);
     assert.ok(upstreamCalls.includes('/chronik/status'));
     assert.ok(upstreamCalls.includes('/chronik/explorer/blocks/by-height/1'));
+    assert.ok(upstreamCalls.includes('/chronik/block/' + checkpoint));
   } finally {
     child.kill();
     await once(child, 'exit');
