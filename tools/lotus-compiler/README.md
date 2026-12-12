@@ -25,6 +25,9 @@ The compiler checks dependency digests against that profile and retains the Git
 commit and tree IDs of pinned sources. Reset support for linked templates,
 explicit package instances, and spend bundles is pending.
 
+Pass `--commitment-profile reset` to the compile, fetch, update, and lock
+commands. Use the same profile when checking the resulting lock.
+
 The JavaScript named policy builder records the reset profile for policies and
 their spend branches. Supply that profile independently to `preparePolicySpend`.
 It verifies the named witnesses and the resolved coin's complete branch and path

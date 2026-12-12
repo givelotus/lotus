@@ -17,12 +17,78 @@ const options = JSON.parse(readFileSync(join(fixture, 'options.json'), 'utf8'));
 const python = process.env.LOTUS_V2_PYTHON ?? 'python3';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 
+test('contract CLI uses the explicit commitment profile or the existing options file', t => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-cli-profile-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const expected = JSON.parse(readFileSync(new URL('./fixtures/reset-payment.json', import.meta.url), 'utf8')).artifact;
+  const source = join(base, 'Payment.lotus');
+  const optionsFile = join(base, 'options.json');
+  const output = join(base, 'out');
+  const compileOptions = { contract: expected.contract, bindings: expected.source.bindings };
+  writeFileSync(source, expected.source.text);
+  writeFileSync(optionsFile, JSON.stringify(compileOptions));
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'generic-cli.js'), source, optionsFile, output, ...args], { encoding: 'utf8' },
+  );
+  const artifact = () => readFileSync(join(output, 'artifact.json'), 'utf8');
+  assert.equal(run().status, 0);
+  const commissioned = artifact();
+  assert.equal(run('--commitment-profile', 'reset').status, 0);
+  const reset = artifact();
+  assert.equal(JSON.parse(reset).commitmentProfile, 'reset');
+  assert.equal(JSON.parse(reset).policy.root, expected.policy.root);
+  assert.equal(run('--commitment-profile=reset').status, 0);
+  assert.equal(artifact(), reset);
+
+  writeFileSync(optionsFile, JSON.stringify({ ...compileOptions, commitmentProfile: 'reset' }));
+  assert.equal(run().status, 0);
+  assert.equal(artifact(), reset);
+  assert.equal(run('--commitment-profile', 'commissioned').status, 0);
+  assert.equal(artifact(), commissioned);
+
+  for (const [args, message] of [
+    [['--unknown-flag'], /unknown option/],
+    [['--commitment-profile', 'other'], /unsupported commitment profile/],
+    [['--commitment-profile'], /requires commissioned or reset/],
+    [['--commitment-profile', 'reset', '--commitment-profile', 'commissioned'], /duplicate option/],
+  ]) {
+    const failed = run(...args);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, message);
+    assert.equal(artifact(), commissioned);
+  }
+});
+
 function copy(source = fixture) {
   const base = mkdtempSync(join(tmpdir(), 'lotus-pkg-'));
   const dir = join(base, 'project');
   cpSync(source, dir, { recursive: true });
   return { base, dir };
 }
+
+test('local package lock CLI writes and checks the explicit commitment profile', t => {
+  const { base, dir } = copy();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const lockFile = join(dir, 'lotus.lock');
+  const lock = () => readFileSync(lockFile, 'utf8');
+  const commissioned = lock();
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'package-lock-cli.js'), dir, ...args], { encoding: 'utf8' },
+  );
+  assert.equal(run('--check').status, 0);
+  assert.equal(run('--commitment-profile', 'reset').status, 0);
+  const reset = lock();
+  assert.notEqual(reset, commissioned);
+  assert.equal(reset, generateLock(dir, { commitmentProfile: 'reset' }));
+  assert.equal(run('--check', '--commitment-profile', 'reset').status, 0);
+  const wrong = run('--check', '--commitment-profile', 'commissioned');
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /stale/);
+  assert.equal(run('--unknown-flag').status, 1);
+  assert.equal(lock(), reset);
+  assert.equal(run('--commitment-profile', 'commissioned').status, 0);
+  assert.equal(lock(), commissioned);
+});
 function edit(dir, rel, change, relock = false) {
   const path = join(dir, rel);
   writeFileSync(path, change(readFileSync(path, 'utf8')));

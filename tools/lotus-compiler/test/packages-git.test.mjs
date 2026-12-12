@@ -91,6 +91,101 @@ function resetDigest(tag, ...payload) {
   return Buffer.from(blake3(Buffer.concat([Buffer.from(`Lotus/${tag}\0`), ...payload]))).toString('hex');
 }
 
+test('package CLIs fetch, update, and check reset locks for a cached Git dependency', t => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-cli-git-profile-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const env = repoEnv(base);
+  const repository = join(base, 'library');
+  const remote = 'source.example/acme/library';
+  writeFiles(repository, library({ name: remote, version: '1.0.0' }));
+  git(repository, ['init'], env);
+  git(repository, ['add', '-A'], env);
+  git(repository, ['commit', '-m', 'Fixture library'], env);
+  git(repository, ['tag', 'v1.0.0'], env);
+  const project = join(base, 'project');
+  contract(project, `
+import lib::amounts::{checkedAdd};
+contract Treasury<owner: PublicKey, budget: Amount> {
+  function spend(sig: Signature) {
+    require(checksig(sig, owner));
+    require(checkedAdd(budget, budget) > budget);
+  }
+}
+`, `[package]
+name = "app"
+version = "0.1.0"
+kind = "contract"
+source = "src"
+entry = "main"
+modules = ["main"]
+
+[dependencies]
+lib = "${remote}@v1.0.0"
+
+[sources]
+"${remote}" = "${fileUrl(repository)}"
+`);
+
+  const lockPath = join(project, 'lotus.lock');
+  const lock = () => readFileSync(lockPath, 'utf8');
+  const resetFlag = ['--commitment-profile', 'reset'];
+  const run = (script, args, extraEnv = {}) => spawnSync(process.execPath, [join(dist, script), ...args], {
+    encoding: 'utf8', env: { ...env, ...extraEnv },
+  });
+  const ok = (script, args, extraEnv) => {
+    const result = run(script, args, extraEnv);
+    assert.equal(result.status, 0, result.stderr);
+  };
+
+  ok('package-fetch-cli.js', [project, '--vendor']);
+  const commissioned = lock();
+  ok('package-fetch-cli.js', [project, '--vendor', ...resetFlag]);
+  const reset = lock();
+  assert.notEqual(reset, commissioned);
+  const initial = JSON.parse(reset);
+  assert.equal(initial.schema, 'lotus/package-lock/2');
+  assert.equal(initial.packages[0].commit, JSON.parse(commissioned).packages[0].commit);
+  assert.equal(initial.packages[0].files.find(file => file.path === 'lotus.toml').digest,
+    resetDigest('package/file', field(readFileSync(join(repository, 'lotus.toml')))));
+
+  const { bin, invoked } = poison(join(base, 'poison'));
+  const offline = { PATH: bin };
+  const lockArgs = [project, '--check'];
+  ok('package-lock-cli.js', [...lockArgs, ...resetFlag], offline);
+  const wrongProfile = run('package-lock-cli.js', lockArgs, offline);
+  assert.equal(wrongProfile.status, 1);
+  assert.match(wrongProfile.stderr, /stale/);
+  ok('package-lock-cli.js', [project, ...resetFlag], offline);
+  assert.equal(lock(), reset);
+
+  const sourceFile = join(repository, 'src/amounts.lotus');
+  writeFileSync(sourceFile, readFileSync(sourceFile, 'utf8') + '// Updated for the profile fixture\n');
+  git(repository, ['add', '-A'], env);
+  git(repository, ['commit', '-m', 'Fixture update'], env);
+  git(repository, ['branch', 'profile-update'], env);
+  const updatedCommit = git(repository, ['rev-parse', 'HEAD'], env);
+  ok('package-update-cli.js', [project, 'lib@profile-update', '--vendor', ...resetFlag]);
+  const updated = lock();
+  const dependency = JSON.parse(updated).packages[0];
+  assert.equal(dependency.commit, updatedCommit);
+  assert.notEqual(dependency.commit, initial.packages[0].commit);
+  assert.equal(dependency.files.find(file => file.path === 'src/amounts.lotus').digest,
+    resetDigest('package/file', field(readFileSync(sourceFile))));
+  ok('package-lock-cli.js', [...lockArgs, ...resetFlag], offline);
+  const out = join(base, 'artifact');
+  ok('generic-cli.js', [...resetFlag, '--package', project, join(project, 'options.json'), out], offline);
+  const artifact = JSON.parse(readFileSync(join(out, 'artifact.json'), 'utf8'));
+  assert.equal(artifact.commitmentProfile, 'reset');
+  assert.equal(artifact.build.packages.find(pkg => pkg.name === remote).treeDigest, dependency.treeDigest);
+  const wrongCompile = run('generic-cli.js', ['--package', project, join(project, 'options.json'), out, '--commitment-profile', 'commissioned'], offline);
+  assert.equal(wrongCompile.status, 1);
+  assert.match(wrongCompile.stderr, /differs from locked/);
+  assert.equal(run('package-fetch-cli.js', [project, '--unknown-flag'], offline).status, 1);
+  assert.equal(run('package-update-cli.js', [project, 'lib@profile-update', '--unknown-flag'], offline).status, 1);
+  assert.equal(invoked(), '');
+  assert.equal(lock(), updated);
+});
+
 test('schema-2 locks and builds honor an explicit reset profile across all dependency sources', async t => {
   const base = mkdtempSync(join(tmpdir(), 'lotus-git-reset-lock-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
