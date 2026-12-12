@@ -1,0 +1,286 @@
+//! Pass LOTUS_SDK_RPC_URL, LOTUS_SDK_RPC_COOKIE and LOTUS_SDK_CHRONIK_URL for a fresh
+//! loopback regtest node. Enable launch rules and Chronik, disable peers and
+//! nonstandard transactions, then run:
+//! cargo test -p lotus-chronik --test launch_payment -- --ignored --nocapture
+
+use std::{env, net::IpAddr, time::Duration};
+
+use lotus_chronik::{ChronikClient, LotusBinding};
+use lotus_core::{
+    address::{Address, Network},
+    block::Block,
+    hash::{
+        keyhash, keyhash_program, tagged_hash, CommitmentDomain, NodeHashTextOrder,
+        NODE_HASH_TEXT_ORDER,
+    },
+    schnorr::SecretKey,
+    tx::{
+        BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
+        TX_VERSION_V7,
+    },
+};
+use lotus_rpc::{RpcAuth, RpcClient};
+use reqwest::{redirect::Policy, Client, Url};
+use serde_json::{json, Value};
+
+fn local_url(name: &str) -> String {
+    let input = env::var(name).unwrap_or_else(|_| panic!("{name} must name the local node"));
+    let url = Url::parse(&input).expect("valid local node URL");
+    assert_eq!(url.scheme(), "http");
+    assert!(url.host_str().is_some_and(|host| host
+        .trim_matches(['[', ']'])
+        .parse::<IpAddr>()
+        .is_ok_and(|addr| addr.is_loopback())));
+    assert!(url.port().is_some());
+    assert!(url.username().is_empty() && url.password().is_none());
+    assert_eq!(url.path(), "/");
+    assert!(url.query().is_none() && url.fragment().is_none());
+    input
+}
+
+fn decimal_atoms(value: &Value) -> u128 {
+    let (whole, fraction) = value
+        .as_str()
+        .expect("exact RPC decimal amount")
+        .split_once('.')
+        .expect("six-place amount");
+    assert_eq!(fraction.len(), 6);
+    whole.parse::<u128>().unwrap() * 1_000_000 + fraction.parse::<u128>().unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires a fresh disposable regtest node with launch rules, Chronik, and standard transaction policy"]
+async fn mines_schema_nine_payment_over_chronik() {
+    let http = Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let rpc = RpcClient::with_client(
+        local_url("LOTUS_SDK_RPC_URL"),
+        RpcAuth::CookieFile(env::var_os("LOTUS_SDK_RPC_COOKIE").unwrap().into()),
+        http.clone(),
+    );
+    let chronik = ChronikClient::with_client(local_url("LOTUS_SDK_CHRONIK_URL"), http);
+    assert_eq!(rpc.getblockchaininfo().await.unwrap()["chain"], "regtest");
+    assert_eq!(rpc.getblockcount().await.unwrap(), 0);
+    let network: Value = rpc.call("getnetworkinfo", json!([])).await.unwrap();
+    assert_eq!(network["networkactive"], false);
+
+    let config: Value = rpc.call("getchainconfig", json!([])).await.unwrap();
+    let genesis_hex = rpc.getblockhash(0).await.unwrap();
+    assert_eq!(config["chain"]["genesis"], genesis_hex);
+    let genesis = NODE_HASH_TEXT_ORDER.parse(&genesis_hex).unwrap();
+    let chain_id = NodeHashTextOrder::Digest
+        .parse(config["chain"]["chainid"].as_str().unwrap())
+        .unwrap();
+    let binding = LotusBinding {
+        chain_id: chain_id.to_vec(),
+        genesis: genesis.to_vec(),
+        profile_id: tagged_hash("Lotus/header/body", &genesis).to_vec(),
+    };
+
+    let domain = CommitmentDomain::Staged;
+    let secret = SecretKey::from_bytes([1; 32]).unwrap();
+    let public_key = secret.xonly_public_key();
+    let sender = Address::from_xonly_pubkey(Network::Regtest, public_key.as_bytes());
+    let recipient_key = SecretKey::from_bytes([2; 32]).unwrap().xonly_public_key();
+    let recipient = Address::from_xonly_pubkey(Network::Regtest, recipient_key.as_bytes());
+    let script = keyhash_program(&keyhash(public_key.as_bytes()));
+    let root = domain.branch_leaf(&script);
+    assert_eq!(sender.branch_root_with_domain(domain), root);
+
+    let blocks: Vec<String> = rpc
+        .call("generatetoaddress", json!([101, sender.encode()]))
+        .await
+        .unwrap();
+    assert_eq!(blocks.len(), 101);
+    let coinbase_block = rpc.getblock(&blocks[0], 0).await.unwrap();
+    let wire = hex::decode(coinbase_block.as_str().unwrap()).unwrap();
+    let coinbase = &Block::decode(&wire).unwrap().transactions[0].transaction;
+    let previous = coinbase.outputs[0].clone();
+    assert_eq!(previous, Output::native_payment(previous.value, root));
+    let funding_txid = coinbase.txid_with_domain(&chain_id, domain).unwrap();
+    let funding = rpc.getblock(&blocks[0], 1).await.unwrap();
+    assert_eq!(funding["tx"][0], NODE_HASH_TEXT_ORDER.format(&funding_txid));
+
+    let vectors: Value = serde_json::from_str(include_str!(
+        "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
+    ))
+    .unwrap();
+    assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+    let vector = vectors["vectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "keyhash-payment-1in-2out" && row["scenario"] == "I=1")
+        .unwrap();
+    let status = chronik.status().await.unwrap();
+    let quote = status
+        .fee_quote_for(&binding)
+        .expect("complete quote from the bound node");
+    assert_eq!(quote.tip_height, blocks.len() as u64);
+    assert_eq!(
+        status.authoritative_anchor.unwrap().block_id,
+        NODE_HASH_TEXT_ORDER.parse(blocks.last().unwrap()).unwrap(),
+    );
+    let node_rate: Value = rpc.call("getfeerateinfo", json!([])).await.unwrap();
+    let rates = quote.rates;
+    assert_eq!(
+        node_rate["indexed_feerate_per_kcu"],
+        rates.relay_atoms_per_kcu
+    );
+    assert_eq!(
+        node_rate["floor_feerate_per_kcu"],
+        rates.floor_atoms_per_kcu
+    );
+    assert_eq!(node_rate["dust_limit"], rates.dust_limit_atoms);
+    assert_eq!(
+        vector["rate_per_kcu"],
+        rates.relay_atoms_per_kcu.to_string()
+    );
+    // The launch floor can move between genesis and the maturity tip. The
+    // RPC and Chronik observations above must agree at the current tip.
+    assert_eq!(
+        vector["inputs"]["dust_limit_atoms"],
+        rates.dust_limit_atoms.to_string()
+    );
+
+    let size = vector["size_bytes"].as_u64().unwrap();
+    let cost = size * 2 + vector["cost"]["invocation_charges_cu"][0].as_u64().unwrap();
+    assert_eq!(vector["cost"]["transaction_cost_cu"], cost);
+    let fee = u64::try_from(rates.relay_fee(cost, 0, 1, 2)).unwrap();
+    assert_eq!(vector["relay_fee_atoms"], fee.to_string());
+
+    let amount = 4_567_891;
+    let recipient_output =
+        Output::native_payment(amount, recipient.branch_root_with_domain(domain));
+    let change = Output::native_payment(previous.value - amount - fee, root);
+    let mut payment = Transaction {
+        version: TX_VERSION_V7,
+        lock: 0,
+        inputs: vec![Input {
+            prev_out: OutPoint {
+                txid: funding_txid,
+                index: 0,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Spend {
+                path_index: 0,
+                witnesses: vec![BranchWitness {
+                    script: script.to_vec(),
+                    siblings: vec![],
+                    args: vec![],
+                }],
+            },
+        }],
+        outputs: vec![recipient_output.clone(), change],
+    };
+    let signature_message = payment
+        .signature_message_with_domain(
+            &chain_id,
+            SigMode::Full,
+            0,
+            0,
+            &root,
+            &[Some(CoinOutput::Native(previous.clone()))],
+            domain,
+        )
+        .unwrap();
+    let InputAuth::Spend { witnesses, .. } = &mut payment.inputs[0].auth else {
+        unreachable!();
+    };
+    witnesses[0].args = vec![
+        secret.sign(&signature_message).unwrap().to_vec(),
+        public_key.as_bytes().to_vec(),
+    ];
+    let raw = payment.encode().unwrap();
+    assert_eq!(raw.len() as u64, size);
+    let txid = payment.txid_with_domain(&chain_id, domain).unwrap();
+    assert_eq!(chronik.broadcast_tx(raw.clone()).await.unwrap().txid, txid);
+
+    let [block]: [String; 1] = rpc
+        .call("generatetoaddress", json!([1, sender.encode()]))
+        .await
+        .unwrap();
+    let rpc_txid = NODE_HASH_TEXT_ORDER.format(&txid);
+    let confirmed: Value = rpc
+        .call("getrawtransaction", json!([rpc_txid, true, block]))
+        .await
+        .unwrap();
+    assert_eq!(confirmed["confirmations"], 1);
+    assert_eq!(confirmed["hex"], hex::encode(&raw));
+    let summary: Value = rpc
+        .call(
+            "getblockstats",
+            json!([block, ["txs", "totalfee", "total_out"]]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(summary["txs"], 2);
+    assert_eq!(decimal_atoms(&summary["totalfee"]), u128::from(fee));
+    assert_eq!(
+        decimal_atoms(&summary["total_out"]),
+        u128::from(previous.value - fee)
+    );
+
+    let raw_block = rpc.getblock(&block, 0).await.unwrap();
+    let bytes = hex::decode(raw_block.as_str().unwrap()).unwrap();
+    let decoded = Block::decode(&bytes).unwrap();
+    let [coinbase, mined] = decoded.transactions.as_slice() else {
+        panic!("expected only the coinbase and payment");
+    };
+    assert_eq!(mined.transaction, payment);
+    assert_eq!(mined.transaction.outputs[0], recipient_output);
+    let reward: u128 = coinbase
+        .transaction
+        .outputs
+        .iter()
+        .map(|output| u128::from(output.value))
+        .sum();
+
+    let height = rpc.getblockcount().await.unwrap();
+    let indexed = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let status = chronik.status().await.unwrap();
+            if status
+                .indexed_anchor
+                .is_some_and(|anchor| anchor.height == height)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        chronik
+            .core_block_by_height(height)
+            .await
+            .unwrap()
+            .block_info
+            .unwrap()
+    })
+    .await
+    .expect("Chronik indexed the mined payment block");
+    assert_eq!(indexed.hash, NODE_HASH_TEXT_ORDER.parse(&block).unwrap());
+    assert_eq!(indexed.num_txs, 2);
+    assert_eq!(indexed.sum_input_sats, previous.value.to_string());
+    assert_eq!(indexed.sum_coinbase_output_sats, reward.to_string());
+    assert_eq!(
+        indexed.sum_normal_output_sats,
+        (previous.value - fee).to_string()
+    );
+    assert_eq!(indexed.sum_burned_sats, "0");
+    println!(
+        "Rust mined {rpc_txid} at height {height}: {amount} atoms, {fee} fee atoms, {size} bytes"
+    );
+    println!(
+        "Bound quote: relay {}, floor {}, dust {}. Block atoms: spent {}, reward {}, normal {}, burned {}",
+        rates.relay_atoms_per_kcu,
+        rates.floor_atoms_per_kcu,
+        rates.dust_limit_atoms,
+        indexed.sum_input_sats,
+        indexed.sum_coinbase_output_sats,
+        indexed.sum_normal_output_sats,
+        indexed.sum_burned_sats,
+    );
+}

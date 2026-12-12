@@ -16,5 +16,7 @@ thiserror.workspace = true
 prost-build.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
+lotus-rpc = { path = "../lotus-rpc" }
 serde_json.workspace = true
 tokio.workspace = true

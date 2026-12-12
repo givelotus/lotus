@@ -705,7 +705,9 @@ dependencies = [
 name = "lotus-chronik"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "lotus-core",
+ "lotus-rpc",
  "prost",
  "prost-build",
  "reqwest",
