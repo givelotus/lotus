@@ -64,6 +64,7 @@ import type {
   LotusAssetResponse,
   LotusAssetsResponse,
   LotusBlockResponse,
+  LotusBlockSummary,
   LotusBlockTxsResponse,
   LotusBlocksResponse,
   LotusListQueryParams,
@@ -862,31 +863,42 @@ export class ChronikClient {
     height: number | bigint,
     options?: LotusQueryOptions,
   ): Promise<LotusBlockResponse> {
-    const qs = buildQuery({ snapshot_token: options?.snapshotToken })
-    const { value } = await this.transport.read({
-      path: `/explorer/blocks/by-height/${String(height)}${qs}`,
-      decode: (bytes, url) =>
-        convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url),
-      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.block ?? null),
-      decodeError: decodeLotusError,
-      options: {
-        signal: options?.signal,
-        pinnedNodeUrl: options?.pinnedNodeUrl,
-        headers: options?.headers,
-      },
-    })
-    return value
+    const expected = String(height)
+    return this.explorerBlockDetail(
+      `by-height/${expected}`,
+      summary => String(summary.height) === expected,
+      options,
+    )
   }
 
   async explorerBlock(
     blockId: string,
     options?: LotusQueryOptions,
   ): Promise<LotusBlockResponse> {
+    const expected = blockId.toLowerCase()
+    return this.explorerBlockDetail(
+      encodeURIComponent(blockId),
+      summary => summary.blockId === expected,
+      options,
+    )
+  }
+
+  private async explorerBlockDetail(
+    selector: string,
+    matches: (summary: LotusBlockSummary) => boolean,
+    options?: LotusQueryOptions,
+  ): Promise<LotusBlockResponse> {
     const qs = buildQuery({ snapshot_token: options?.snapshotToken })
     const { value } = await this.transport.read({
-      path: `/explorer/blocks/${encodeURIComponent(blockId)}${qs}`,
-      decode: (bytes, url) =>
-        convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url),
+      path: `/explorer/blocks/${selector}${qs}`,
+      decode: (bytes, url) => {
+        const response = convertBlockResponse(LotusProto.LotusBlockResponse.decode(bytes), url)
+        const summary = response.block?.summary
+        if (!summary || summary.blockId.length !== 64 || !matches(summary)) {
+          throw new Error('Chronik reply does not match the requested block')
+        }
+        return response
+      },
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.block ?? null),
       decodeError: decodeLotusError,
       options: {
@@ -902,6 +914,7 @@ export class ChronikClient {
     blockId: string,
     params?: LotusListQueryParams,
   ): Promise<LotusBlockTxsResponse> {
+    const expected = blockId.toLowerCase()
     const qs = buildQuery({
       snapshot_token: params?.snapshotToken,
       page_size: params?.pageSize,
@@ -909,8 +922,15 @@ export class ChronikClient {
     })
     const { value } = await this.transport.read({
       path: `/explorer/blocks/${encodeURIComponent(blockId)}/transactions${qs}`,
-      decode: (bytes, url) =>
-        convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url),
+      decode: (bytes, url) => {
+        const response = convertBlockTxsResponse(LotusProto.LotusBlockTxsResponse.decode(bytes), url)
+        if (response.items.some(({ location }) =>
+          location?.blockId !== expected || location.blockId.length !== 64,
+        )) {
+          throw new Error('Chronik transaction page does not match the requested block')
+        }
+        return response
+      },
       canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
       decodeError: decodeLotusError,
       options: {

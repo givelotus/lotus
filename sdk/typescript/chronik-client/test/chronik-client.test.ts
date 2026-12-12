@@ -801,6 +801,81 @@ describe('All Lotus confirmed-index & explorer routes', () => {
   })
 })
 
+test('native block details bind exact height and digest independently of the core hash order', async () => {
+  const blockId = '01' + '23'.repeat(30) + '89'
+  const reversed = Buffer.from(fromHex(blockId)).reverse().toString('hex')
+  const height = 9_007_199_254_740_993n
+  const summary = {
+    ...LotusProto.LotusBlockSummary.decode(new Uint8Array()),
+    blockId: fromHex(blockId),
+    height,
+  }
+  const matching = { ...LotusProto.LotusBlockDetail.decode(new Uint8Array()), summary }
+  let detail: LotusProto.LotusBlockDetail | undefined = matching
+  let notFound = false
+  const paths: string[] = []
+  const client = new ChronikClient({
+    baseUrl: 'https://chronik.example',
+    coreHashOrder: 'reverse-native',
+    maxTransientRetries: 0,
+    fetch: async input => {
+      const url = new URL(String(input))
+      paths.push(url.pathname)
+      assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
+      return notFound
+        ? pbResponse(LotusProto.LotusError.encode({ code: 'not_found', message: 'missing block' }).finish(), 404)
+        : pbResponse(LotusProto.LotusBlockResponse.encode({ snapshotToken: 'block-view', block: detail }).finish())
+    },
+  })
+  const opts = { snapshotToken: 'block-view' }
+  assert.equal((await client.explorerBlockByHeight(height, opts)).block?.summary.height, height)
+  assert.equal((await client.explorerBlock(blockId, opts)).block?.summary.blockId, blockId)
+  assert.deepEqual(paths, [`/explorer/blocks/by-height/${height}`, `/explorer/blocks/${blockId}`])
+  detail = { ...matching, summary: { ...summary, height: height - 1n } }
+  await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
+  detail = { ...matching, summary: { ...summary, blockId: fromHex(reversed) } }
+  await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
+  detail = { ...matching, summary: { ...summary, blockId: new Uint8Array() } }
+  await assert.rejects(() => client.explorerBlockByHeight(height, opts), /requested block/)
+  detail = undefined
+  await assert.rejects(() => client.explorerBlock(blockId, opts), /requested block/)
+  notFound = true
+  await assert.rejects(() => client.explorerBlock(blockId, opts),
+    error => error instanceof ChronikHttpError && error.status === 404)
+})
+
+test('native block transaction pages require every row to name the selected block', async () => {
+  const blockId = '01' + '23'.repeat(30) + '89'
+  const matching = {
+    ...LotusProto.LotusTxSummary.decode(new Uint8Array()),
+    txid: fromHex(TXID_1),
+    txhash: fromHex(TXHASH_1),
+    location: { blockId: fromHex(blockId), height: 1n, txIndex: 2 },
+  }
+  let items: LotusProto.LotusTxSummary[] = [matching]
+  const client = new ChronikClient({
+    baseUrl: 'https://chronik.example',
+    maxTransientRetries: 0,
+    fetch: async input => {
+      const url = new URL(String(input))
+      assert.equal(url.pathname, `/explorer/blocks/${blockId}/transactions`)
+      assert.equal(url.searchParams.get('snapshot_token'), 'block-view')
+      assert.equal(url.searchParams.get('cursor'), 'block-page')
+      return pbResponse(LotusProto.LotusBlockTxsResponse.encode({
+        snapshotToken: 'block-view', items, exhausted: true,
+      }).finish())
+    },
+  })
+  const opts = { snapshotToken: 'block-view', cursor: 'block-page' }
+  assert.equal((await client.explorerBlockTransactions(blockId, opts)).items[0]?.location?.blockId, blockId)
+  for (const location of [undefined, { ...matching.location, blockId: fromHex(TIP_B) }]) {
+    items = [matching, { ...matching, location }]
+    await assert.rejects(() => client.explorerBlockTransactions(blockId, opts), /requested block/)
+  }
+  items = []
+  assert.deepEqual((await client.explorerBlockTransactions(blockId, opts)).items, [])
+})
+
 describe('Coin expiry', () => {
   const client = (bytes: Uint8Array) =>
     new ChronikClient({ baseUrl: 'https://n1.example', fetch: async () => pbResponse(bytes) })
