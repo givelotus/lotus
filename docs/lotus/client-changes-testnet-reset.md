@@ -6,12 +6,13 @@ The rules themselves are in the specification ([consensus](consensus.md), [P05](
 
 ## 0. Read this first
 
-**No node ref holds all of these changes.** The integrated branch is `staging/testnet-reset`. Seven branches are not merged into it, nor into each other. Each item below names the ref that defines it. Until they are merged, a client cannot test everything against one binary.
+**No node ref holds all of these changes.** The integrated branch is `staging/testnet-reset`. Eight branches are not merged into it, nor into each other. Each item below names the ref that defines it. Until they are merged, a client cannot test everything against one binary.
 
 | Short name | Node ref (`givelotus/lotusd`) | Tip | Holds |
 | --- | --- | --- | --- |
 | staging | `staging/testnet-reset` | `7cf8264c5d` | Coin expiry, the one relay fee, indexed dust limit and rent, the ten-tip window, the coinbase split, native addresses, the chain-work record |
 | cost | `feat/cost-followups` | `20385c288f` | Transaction cost without the size surcharge |
+| floor | `feat/consensus-fee-floor` | `5c2c126f2e` | The consensus fee floor, the maximum coinbase size, relay at four times the floor, the 10,000-atom dust limit, the token burn at twice the dust limit, the removal discount; built on cost and on staging |
 | size | `feat/block-size-median` | `47371b567e` | Block size limit, 28-byte message header, 2 MiB unsolicited cap, 64-bit positions, transaction-count bound |
 | launch | `fix/launch-parameters` | `7fc2386e0f` | Block wire format, new testnet genesis, no minimum-difficulty exception, fund address, stake amounts, `treasuryrewards`, removed treasury switches |
 | chronik-expiry | `feat/chronik-coin-expiry` | `bbf0a51cc3` | `expiry_height` in Chronik and RPC, `/status` field 12 |
@@ -228,29 +229,30 @@ Client-side work that already exists is on the parent repository's branch `feat/
 - **Old → new:** three rates for RPC submissions (admission, peer relay, recommended) and a fixed 1 atom per byte → one fee, the same from a peer, `sendrawtransaction`, `testmempoolaccept`, the batch RPCs, the node's wallet and Chronik broadcast:
 
   ```text
-  as the node has it (staging):   fee = 1092 × token_outputs + max(0, ceil(C_tx × rate / 1000) − dust × coins_spent)
-  as decided (pending in node):   fee = 2 × dust × token_outputs
-                                        + max(cost_fee − dust × max(0, coins_spent − coins_created), cost_fee / 4)
-                                  with cost_fee = ceil(C_tx × rate / 1000)
+  staging:   fee = 1092 × token_outputs + max(0, ceil(C_tx × rate / 1000) − dust × coins_spent)
+  floor:     fee = 2 × dust × token_outputs
+                   + max(floor_fee, cost_fee − dust × max(0, coins_spent − coins_created))
+             with cost_fee  = ceil(C_tx × rate / 1000)
+                  floor_fee = ceil(C_tx × floor_rate / 1000)
   ```
 
-  `rate` is in atoms per 1,000 cost units: 14,800 at launch, so the standard payment owes 12,284 atoms (0.012284 XPI). Fee means inputs less all outputs; value sent to a burn output is an output, not fee.
+  `rate` and `floor_rate` are in atoms per 1,000 cost units, and a node publishes both (5.3): 14,800 and 3,700 at launch on a quiet chain, so the standard payment owes 12,284 atoms (0.012284 XPI). Both rise when recent blocks have been full (5.7). Fee means inputs less all outputs; value sent to a burn output is an output, not fee.
 - **Refusal:** `indexed-fee-too-low`, with `required=<atoms> paid=<atoms> rate=<rate>`. The `rpc-fee-hysteresis-insufficient` reason and the `(required_fee_sats=…)` suffix on `sendrawtransaction` errors are gone.
 - **Cap on a broadcast:** a node refuses a fee above 100 times what it requires (`max-fee-exceeded`) when the caller names no maximum.
-- **Node:** `IndexedFeeRatePerKcu`, `IndexedRelayFee`, `RELAY_RATE_SCALE`, `src/lotus_v2/monetary.*`; `V2IndexedRelayFee`, `V2IndexedFeeToPay`, `src/validation.cpp`; `DEFAULT_MAX_INDEXED_FEE_MULTIPLE`, `src/validation.h` (staging `9d551d60c7`, `b3b6a70845`, `7b97767a0a`).
+- **Node:** `IndexedRelayRates`, `IndexedRelayFee`, `RELAY_FLOOR_MULTIPLE`, `src/lotus_v2/monetary.*`; `V2IndexedRelayFee`, `V2IndexedFeeToPay`, `src/validation.cpp`; `DEFAULT_MAX_INDEXED_FEE_MULTIPLE`, `src/validation.h` (floor `5c2c126f2e`; on staging `IndexedFeeRatePerKcu` and `RELAY_RATE_SCALE`, `9d551d60c7`, `b3b6a70845`, `7b97767a0a`).
 - **Test:** `p2p_indexed_fee_relay.py`, `chronik_indexed_fee.py`, `wallet_native_send_indexed_fee.py` on staging: one atom below the fee is refused on every path, the fee itself is accepted.
 
 ### 5.3 Which rate: the ten-tip window
 
 - **Changed:** the published rate is not the tip's rate.
-- **Old → new:** `indexed_feerate_per_kcu` was the rate of the tip → it is the highest rate of the last 10 tips, and the node accepts the lowest of them. A fee computed from a published rate stays acceptable for the next 9 blocks. For the discount the selection runs the other way: the node publishes the tip's dust limit and accepts the highest of the window.
+- **Old → new:** `indexed_feerate_per_kcu` was the rate of the tip → it is the highest rate of the last 10 tips, and the node accepts the lowest of them. The floor rate, `floor_feerate_per_kcu`, is selected the same way (floor). A fee computed from the published rates stays acceptable for the next 9 blocks. For the discount the selection runs the other way: the node publishes the tip's dust limit and accepts the highest of the window.
 - **Node:** `GetV2IndexedFeeRate`, `V2_INDEXED_FEE_WINDOW`, `src/validation.cpp` (staging `0dd9baa62b`).
-- **Test:** `p2p_launch_fee_rate_window.py` on staging. A wallet pays `indexed_feerate_per_kcu` (RPC) or `fee_rate.atoms_per_kcu` (Chronik) and never the `…accepted…` fields.
+- **Test:** `p2p_launch_fee_rate_window.py`. A wallet pays `indexed_feerate_per_kcu` (RPC) or `fee_rate.atoms_per_kcu` (Chronik) and never the `…accepted…` fields. Chronik `/status` does not carry the floor rate yet; only a transaction that removes coins needs it, and it reads `floor_feerate_per_kcu` from the RPC.
 
 ### 5.4 The index
 
 - **Changed:** the rate, the dust limit and the rent come from one index, measured against a moving reference.
-- **Old → new:** fixed atom constants, and for a time an index against a constant set at genesis → `factor = sqrt((S / S_ref) × (W̄ / W))`, with `S` the next block's subsidy, `W` the tip's work, `W̄` the two-year average of work the tail is paid against and `S_ref = 12,413,580,322,265` atoms. Launch values: rate 14,800 atoms per 1,000 cost units, dust limit 10,000 atoms (decided; the node's profile still holds 546, see 6.1), rent 1 atom per block per coin.
+- **Old → new:** fixed atom constants, and for a time an index against a constant set at genesis → `factor = sqrt((S / S_ref) × (W̄ / W))`, with `S` the next block's subsidy, `W` the tip's work, `W̄` the two-year average of work the tail is paid against and `S_ref = 12,413,580,322,265` atoms. Launch values: floor base rate 3,700 atoms per 1,000 cost units and relay rate 14,800, dust limit 10,000 atoms (floor; staging's profile still holds 546, see 6.1), rent 1 atom per block per coin.
 - **Rule for clients:** read the three values from the node; do not compute the index and do not hard-code the launch values.
 - **Node:** `IndexedAmount`, `IndexReferenceSubsidy`, `src/lotus_v2/monetary.cpp` (staging `b3b6a70845`).
 - **Test:** the `rate_vectors` rows of the fee vectors, for a client that does compute it.
@@ -258,24 +260,42 @@ Client-side work that already exists is on the parent repository's branch `feat/
 ### 5.5 Fee burn and the coinbase entitlement
 
 - **Changed:** the expiry bounty is gone from the coinbase.
-- **Old → new:** entitlement `S + floor(G/2) + Bounty` → `S + floor((F − T_tok) / 2)`: the subsidy plus half of the fees after the token burn. Half of the fees burn. Token burn per token output: 1,092 atoms in the node today; twice the indexed dust limit as decided (pending in node; 20,000 atoms at a 10,000-atom dust limit).
+- **Old → new:** entitlement `S + floor(G/2) + Bounty` → `S + floor((F − T_tok) / 2)`: the subsidy plus half of the fees after the token burn. Half of the fees burn. Token burn per token output: twice the indexed dust limit, 20,000 atoms at a 10,000-atom dust limit (floor); 1,092 atoms on staging.
 - **Node:** `CoinbaseEntitlement`, `TokenOutputBurn`, `src/lotus_v2/monetary.h` (staging `5b30c3c2c3`).
 - **Test:** `feature_launch_issuance.py` on staging; `getblocktemplate` `coinbasevalue` equals the entitlement.
 
 ### 5.6 Fee vectors
 
 - **Where:** one shared file, `tools/lotus-v2-reference/vectors/fee_vectors.json`, written by `tools/lotus-v2-reference/vectors/gen_fee_vectors.py`. The node's copy is `src/test/data/fee_vectors.json`. Clients read the shared file; none keeps a private copy.
-- **Schema:** `lotus/fee-vectors/6` on this branch and on the node's cost branch; 5 on node staging; 3 on the node's `main`, on launch and on `feat/wallet-coin-expiry`. Schema 6 has `rate_vectors` (rate, dust limit and rent per state), `fee_rule_vectors` (the fee for a cost, a rate, token outputs and coins spent) and `vectors` (whole transactions with their bytes, cost and fee). Amounts are decimal strings.
-- **What the vectors do not cover yet:** they encode the fee as the node has it (5.2), with a 546-atom dust limit, not the decided discount, floor, token burn or 10,000-atom dust limit. They will be regenerated when the node implements those, with a new schema number.
-- **Client status:** `tools/lotus-compiler/test/fees.test.mjs` accepts only schema 3 (and the older schema 2); `sdk/typescript/lotus-wallet/test/fees.test.mjs` and `sdk/dart/test/contract_runtime_test.dart` read the same file. All three must be updated for schema 6. No Rust reader exists.
+- **Schema:** `lotus/fee-vectors/8` on this branch and on the node's floor branch; 6 on the node's cost branch; 5 on node staging; 3 on the node's `main`, on launch and on `feat/wallet-coin-expiry`. Schema 8 has `rate_vectors` (relay rate, floor rate, dust limit and rent per state and recent block cost), `fee_rule_vectors` (the relay fee for a cost, the two rates, token outputs and coins spent and created), `fee_floor_vectors` (the consensus floor: `M`, `D` and what transactions owe, for block size limits of 32 MB, 1 GB and 3.4 GB and a range of block costs) and `vectors` (whole transactions with their bytes, cost and fee). Amounts are decimal strings.
+- **Client status:** `tools/lotus-compiler/test/fees.test.mjs` accepts only schema 3 (and the older schema 2); `sdk/typescript/lotus-wallet/test/fees.test.mjs` and `sdk/dart/test/contract_runtime_test.dart` read the same file. All three must be updated for schema 8. No Rust reader exists.
 - **Test:** run every row; fail on an unknown schema instead of skipping.
+
+### 5.7 The consensus fee floor
+
+- **Changed:** a block is invalid if one of its transactions pays too little. Until now only relay asked a fee.
+- **Old → new:** no consensus fee beyond the token burn → every transaction of a block other than the coinbase pays, beyond its token burn, at least `ceil(c × M / D)`, with `c` its cost and
+
+  ```text
+  K = 2 × block size limit        (getfeerateinfo block_cost_capacity)
+  C = the sum of the costs of the block's transactions, coinbase excluded
+  M = base × K^10 + 2000 × S × C^9
+  D = 1000 × K^10
+  ```
+
+  `S` is the block's subsidy and `base` the indexed base rate, 3,700 atoms per 1,000 cost units at launch (`getblockmonetarystate` `next_subsidy` and `next_fee_floor_base_per_kcu` of the parent block). Use arbitrary-precision integers: `K^10` has over 300 bits. The rate is flat while a block is mostly empty and rises with the ninth power of its fullness; a full block's transactions pay two subsidies between them. P05 section 5 has tables for 32 MB, 1 GB and 3.4 GB.
+- **Refusal:** a block is refused as `bad-txns-fee-below-floor`. The mempool's refusal is unchanged (`indexed-fee-too-low`).
+- **What a wallet does:** nothing new on a quiet chain: it pays the relay fee of 5.2 from the two published rates, which is four times the floor. When blocks fill, both published rates rise, and a wallet that reads them for each payment follows. A wallet must not cache the rates across blocks beyond the ten-tip window (5.3).
+- **What a pool or any software that selects its own transactions does:** sort candidates by `(fee − token burn) / cost`, highest first, and take the longest prefix whose last member still meets the floor at the prefix's total cost, then drop descendants of anything left out. Adding a transaction raises the floor for every transaction already chosen. `getblocktemplate` already returns such a set; a pool that takes the template's transactions unchanged, or removes transactions from the end of that order, needs no code. There is no exemption for a miner's own transactions, and fee priority set with `prioritisetransaction` does not count.
+- **Node:** `FeeFloorFor`, `SelectAtFeeFloor`, `src/lotus_v2/monetary.*`; the block check `CheckV2BlockIssuance`, `src/validation.cpp`; `node::SelectForFeeFloor`, `src/node/miner.cpp` (floor `5c2c126f2e`).
+- **Test:** the `fee_floor_vectors` rows (5.6); `feature_launch_fee_floor.py`.
 
 ## 6. Dust limit
 
 ### 6.1 The dust limit is consensus and moves
 
 - **Changed:** the smallest native output is a consensus rule that follows the index.
-- **Old → new:** a fixed 546 atoms → the indexed dust limit of the block that includes the transaction, read from the parent block's committed state. A transaction with a spendable native output below it is invalid (`bad-txns-vout-dust`), in a block and in the mempool; coinbase outputs are held to it too. Burn outputs may hold zero. Launch value: 10,000 atoms as decided; 546 in the node at staging (the 10,000 value exists only on the unmerged prototype branch `feat/dust-limit-10000`).
+- **Old → new:** a fixed 546 atoms → the indexed dust limit of the block that includes the transaction, read from the parent block's committed state. A transaction with a spendable native output below it is invalid (`bad-txns-vout-dust`), in a block and in the mempool; coinbase outputs are held to it too. Burn outputs may hold zero. Launch value: 10,000 atoms (floor); 546 in the node at staging.
 - **It can rise before a transaction confirms.** The mempool is checked against the next block's limit, and when a new tip raises the limit the mempool removes every transaction with an output below it, with its descendants. An output of exactly the published limit is not guaranteed to stay valid: give small outputs a margin, and rebroadcast after an eviction.
 - **Where to read it:** RPC `getfeerateinfo` `dust_limit`; Chronik `/status` `dust_limit_atoms` (field 14).
 - **Node:** `IndexedDustLimit`, `src/lotus_v2/monetary.cpp`; `CheckNativeOutputMinimum`, `ContextualCheckTransactionForCurrentBlock`, `src/consensus/tx_verify.cpp`; the block check in `ConnectBlock`, `src/validation.cpp`; `CTxMemPool::RemoveBelowDustLimit`, `src/txmempool.cpp` (staging `88e8f30b4f`).
@@ -343,6 +363,7 @@ Client-side work that already exists is on the parent repository's branch `feat/
   - `sizelimit` was the constant 32,000,000 → the consensus size limit of this block; `sigchecklimit` is one check per 141 bytes of it (size `82edeed0d0`).
   - `bits` is never replaced by the easiest target on testnet (launch `585cef15a0`).
   - `coinbasevalue` is the entitlement in integer atoms: read it as a 64-bit integer.
+  - `transactions` holds only what the fee floor allows together (5.7), so it can be shorter than the mempool when blocks are filling (floor).
 - **Node:** `getblocktemplate`, `TreasuryRewardsToUniv`, `src/rpc/mining.cpp`.
 - **Test:** build a coinbase from a template that pays `treasuryrewards` and, when present, `stakingrewards`, and submit it to a node with a quorum.
 
@@ -364,11 +385,21 @@ Client-side work that already exists is on the parent repository's branch `feat/
 - **Node:** `GetMaxBlockScriptCost`, `src/consensus/consensus.h`; `V2BlockScriptCostWithinBudget`, `src/validation.cpp` (staging `f25dc78586`).
 - **Test:** `feature_launch_costly_block.py`. A pool that selects its own transactions counts script cost beside size.
 
+### 8.6 Maximum coinbase size
+
+- **Changed:** a new block rule a coinbase builder must respect.
+- **Old → new:** no limit beyond 256 outputs → a coinbase is at most 10,000 bytes of plain serialized size (`bad-cb-size`). The same constant limits the block announcement that carries the coinbase. About 200 native key outputs fit.
+- **What a pool does:** keep the payouts of one block within the size and carry the rest to later blocks. The node's built-in pool does not split payouts for you: when its coinbase would be larger it fails with "coinbase of N bytes with M payout outputs is over the maximum coinbase size of 10000 bytes".
+- **Node:** `MAX_COINBASE_BYTES`, `src/lotus_v2/monetary.h`; `src/node/miner.cpp`, `src/node/mining_pool.cpp` (floor `5c2c126f2e`).
+- **Test:** a coinbase of 10,000 bytes is accepted and one of 10,001 refused (`feature_launch_fee_floor.py`).
+
 ## 9. RPC changes
 
 | RPC | Removed | Added or changed | Node ref |
 | --- | --- | --- | --- |
 | `getfeerateinfo` | `consensus_floor_per_kcu`, `p2p_relay_feerate_per_kcu`, `rpc_admission_feerate_per_kcu`, `recommended_sdk_feerate_per_kcu`, `marginal_burn_feerate_per_kcu`, `hysteresis_window_ms`, `hysteresis_discount_permille` | `indexed_feerate_per_kcu` now the highest of 10 tips; new `indexed_feerate_accepted_per_kcu`, `indexed_dust_limit_accepted`, `dust_limit`, `rent_atoms_per_block_q32` (string), `rent_atoms_per_block` (string), `rent_min_blocks`, `rent_max_blocks`, `rent_height`. `indexed_feerate_height` unchanged | staging |
+| `getfeerateinfo` | none | new `floor_feerate_per_kcu`, `floor_feerate_accepted_per_kcu` (integers, atoms per 1,000 cost units), `recent_block_cost` and `block_cost_capacity` (integers, cost units) | floor |
+| `getblockmonetarystate` | none | new `next_fee_floor_base_per_kcu` (integer), present on the launch rules | floor |
 | `getfeerateinfo` | none | `adaptive_history_available`, `ema_block_size_bytes`, `adaptive_target_block_size`, `adaptive_max_block_size`, `adaptive_max_generated_block_size`, `mempool_backlog_bytes` remain, described as fee-controller figures and not limits | size |
 | `getmempoolinfo` | `rpc_admission_feerate_sats_per_kb`, `recommended_feerate_sats_per_kb`, `p2p_relay_feerate_sats_per_kb` | `mempoolminfee` is the mempool's own minimum | staging |
 | `estimatefee` | none | value no longer includes the RPC tier; it is a per-byte figure and not the relay fee | staging |
@@ -517,11 +548,12 @@ Build for these behind a switch; none is the rule until a node ref implements it
 
 | Item | Decided | Node today |
 | --- | --- | --- |
-| Launch dust limit | 10,000 atoms | 546 (`LaunchMonetaryProfile`); 10,000 only on the prototype `feat/dust-limit-10000` |
-| Token burn | twice the indexed dust limit per token output | fixed 1,092 atoms |
-| Removal discount | `dust × max(0, coins spent − coins created)`, never below a quarter of the undiscounted fee | `dust × coins spent`, no floor, coins created ignored |
-| Consensus fee floor | a per-transaction floor rate `base + (2 × S / capacity) × f^9`, `capacity = 2 cu × block size limit`, `f` the block's cost over capacity, `base` a quarter of the relay rate; relay asks 4 times the floor | none: no consensus fee beyond the token burn |
-| Maximum coinbase size | 10,000 bytes of plain serialized size, a consensus cap; the same constant limits a sealed-header announcement | none |
+| Launch dust limit | 10,000 atoms | implemented on `feat/consensus-fee-floor`, not merged; staging holds 546 |
+| Token burn | twice the indexed dust limit per token output | implemented on `feat/consensus-fee-floor`, not merged; staging has a fixed 1,092 atoms |
+| Removal discount | `dust × max(0, coins spent − coins created)`, never below the fee at the floor rate | implemented on `feat/consensus-fee-floor`, not merged; staging has `dust × coins spent`, no floor, coins created ignored |
+| Consensus fee floor | section 5.7 | implemented on `feat/consensus-fee-floor`, not merged; staging has no consensus fee beyond the token burn |
+| Maximum coinbase size | section 8.6 | implemented on `feat/consensus-fee-floor`, not merged; staging limits only the announcement |
+| Floor rate in Chronik `/status` | beside `fee_rate` | not built: only the RPC publishes it |
 | Finality across restart | persists | in memory only |
 | Summed history tree, two-step state root | section 12 | implemented on `feat/summed-history-tree` (`0eeaff4c9c`), not merged; staging still commits `chain_work` in the record |
 | History proofs over RPC or P2P, and the sampling verifier | a light client checks ancestry and work from one header | proof library only; nothing serves a proof |
@@ -530,11 +562,11 @@ Build for these behind a switch; none is the rule until a node ref implements it
 
 ## 15. Checklist by client
 
-- **Every client:** genesis hash from the node, not a constant (2.1); amounts as strings or big integers (1.3); wide integers for totals (1.4); accept input kind 04 (4.2); fee from the published rate with `C_tx = L` (5.1, 5.2); dust limit from the node (6.1).
-- **TypeScript SDK and Vase:** regenerate Chronik codecs for fields 13 to 15 (11.3); remove the surcharge and the 546 constant (5.1, 6.1); make `planCoinRenewal` use field 15 (7.3); fee vectors schema 6 (5.6); build and decode expired spends (4.2).
+- **Every client:** genesis hash from the node, not a constant (2.1); amounts as strings or big integers (1.3); wide integers for totals (1.4); accept input kind 04 (4.2); fee from the two published rates with `C_tx = L` (5.1, 5.2); dust limit from the node (6.1).
+- **TypeScript SDK and Vase:** regenerate Chronik codecs for fields 13 to 15 (11.3); remove the surcharge and the 546 constant (5.1, 6.1); make `planCoinRenewal` use field 15 (7.3); fee vectors schema 8 (5.6); build and decode expired spends (4.2).
 - **Rust and Dart SDKs:** regenerate Chronik protobufs (11.3); block format (3.3); input kind 04; a fee-vector reader for Rust (5.6).
 - **Python reference users:** `tools/lotus-v2-reference` on this branch has the expired spend, the indexed dust limit and the entitlement.
 - **Explorer:** block format and transaction offsets (3.3); `expiry_height` and expired spends (11.2); supply in wide integers (1.4); block size limit (3.4); removed `gettxoutsetinfo` fields (7.1).
 - **Chronik clients:** `/status` 12 to 15 (11.1); never `Number()` a 64-bit JSON string (1.3); treat saturated block sums as lower bounds (1.4).
-- **Mining pools:** 28-byte header and the 2 MiB rule (3.1, 3.2); block format (3.3); `getblocktemplate` changes and the split (8.1, 8.2); version 7 coinbase (4.1); no minimum-difficulty path (8.4); script budget (8.5); remove deleted options (section 10).
+- **Mining pools:** 28-byte header and the 2 MiB rule (3.1, 3.2); block format (3.3); `getblocktemplate` changes and the split (8.1, 8.2); version 7 coinbase (4.1); no minimum-difficulty path (8.4); script budget (8.5); the fee floor when selecting transactions (5.7); coinbase at most 10,000 bytes (8.6); remove deleted options (section 10).
 - **Node operators and services:** remove deleted options (section 10); resynchronise data directories (12.3); do not push blocks over 2 MiB by P2P (3.2).
