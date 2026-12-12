@@ -3,84 +3,32 @@
 //! nonstandard transactions, then run:
 //! cargo test -p lotus-chronik --test launch_payment -- --ignored --nocapture
 
-use std::{env, net::IpAddr, time::Duration};
+mod common;
 
-use lotus_chronik::{ChronikClient, LotusBinding};
+use std::time::Duration;
+
+use common::{decimal_atoms, fee_vectors, LocalNode};
 use lotus_core::{
     address::{Address, Network},
     block::Block,
-    hash::{
-        keyhash, keyhash_program, tagged_hash, CommitmentDomain, NodeHashTextOrder,
-        NODE_HASH_TEXT_ORDER,
-    },
+    hash::{keyhash, keyhash_program, CommitmentDomain, NODE_HASH_TEXT_ORDER},
     schnorr::SecretKey,
     tx::{
         BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
         TX_VERSION_V7,
     },
 };
-use lotus_rpc::{RpcAuth, RpcClient};
-use reqwest::{redirect::Policy, Client, Url};
 use serde_json::{json, Value};
-
-fn local_url(name: &str) -> String {
-    let input = env::var(name).unwrap_or_else(|_| panic!("{name} must name the local node"));
-    let url = Url::parse(&input).expect("valid local node URL");
-    assert_eq!(url.scheme(), "http");
-    assert!(url.host_str().is_some_and(|host| host
-        .trim_matches(['[', ']'])
-        .parse::<IpAddr>()
-        .is_ok_and(|addr| addr.is_loopback())));
-    assert!(url.port().is_some());
-    assert!(url.username().is_empty() && url.password().is_none());
-    assert_eq!(url.path(), "/");
-    assert!(url.query().is_none() && url.fragment().is_none());
-    input
-}
-
-fn decimal_atoms(value: &Value) -> u128 {
-    let (whole, fraction) = value
-        .as_str()
-        .expect("exact RPC decimal amount")
-        .split_once('.')
-        .expect("six-place amount");
-    assert_eq!(fraction.len(), 6);
-    whole.parse::<u128>().unwrap() * 1_000_000 + fraction.parse::<u128>().unwrap()
-}
 
 #[tokio::test]
 #[ignore = "requires a fresh disposable regtest node with launch rules, Chronik, and standard transaction policy"]
 async fn mines_schema_nine_payment_over_chronik() {
-    let http = Client::builder()
-        .no_proxy()
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build()
-        .unwrap();
-    let rpc = RpcClient::with_client(
-        local_url("LOTUS_SDK_RPC_URL"),
-        RpcAuth::CookieFile(env::var_os("LOTUS_SDK_RPC_COOKIE").unwrap().into()),
-        http.clone(),
-    );
-    let chronik = ChronikClient::with_client(local_url("LOTUS_SDK_CHRONIK_URL"), http);
-    assert_eq!(rpc.getblockchaininfo().await.unwrap()["chain"], "regtest");
-    assert_eq!(rpc.getblockcount().await.unwrap(), 0);
-    let network: Value = rpc.call("getnetworkinfo", json!([])).await.unwrap();
-    assert_eq!(network["networkactive"], false);
-
-    let config: Value = rpc.call("getchainconfig", json!([])).await.unwrap();
-    let genesis_hex = rpc.getblockhash(0).await.unwrap();
-    assert_eq!(config["chain"]["genesis"], genesis_hex);
-    let genesis = NODE_HASH_TEXT_ORDER.parse(&genesis_hex).unwrap();
-    let chain_id = NodeHashTextOrder::Digest
-        .parse(config["chain"]["chainid"].as_str().unwrap())
-        .unwrap();
-    let binding = LotusBinding {
-        chain_id: chain_id.to_vec(),
-        genesis: genesis.to_vec(),
-        profile_id: tagged_hash("Lotus/header/body", &genesis).to_vec(),
-    };
-
+    let LocalNode {
+        rpc,
+        chronik,
+        binding,
+        chain_id,
+    } = LocalNode::connect().await;
     let domain = CommitmentDomain::Staged;
     let secret = SecretKey::from_bytes([1; 32]).unwrap();
     let public_key = secret.xonly_public_key();
@@ -105,11 +53,7 @@ async fn mines_schema_nine_payment_over_chronik() {
     let funding = rpc.getblock(&blocks[0], 1).await.unwrap();
     assert_eq!(funding["tx"][0], NODE_HASH_TEXT_ORDER.format(&funding_txid));
 
-    let vectors: Value = serde_json::from_str(include_str!(
-        "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
-    ))
-    .unwrap();
-    assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+    let vectors = fee_vectors();
     let vector = vectors["vectors"]
         .as_array()
         .unwrap()
