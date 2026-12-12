@@ -11,7 +11,7 @@
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
 use lotus_core::fees::FeeRates;
-use lotus_core::hash::{Hash32, NODE_HASH_TEXT_ORDER};
+use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use prost::Message;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
@@ -124,6 +124,9 @@ pub enum ChronikError {
     /// The decoded transaction does not identify the requested digest.
     #[error("transaction response does not identify the requested ID")]
     InvalidTransactionResponse,
+    /// The decoded output does not identify the requested outpoint.
+    #[error("output response does not identify the requested outpoint")]
+    InvalidOutputResponse,
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -233,7 +236,7 @@ impl ChronikClient {
         self.post_proto("/branches/outputs", request, &params).await
     }
 
-    /// `GET /outputs/:txid/:out_idx`
+    /// `GET /outputs/:txid/:out_idx` with the returned outpoint checked.
     pub async fn output_by_outpoint(
         &self,
         txid: &str,
@@ -241,8 +244,15 @@ impl ChronikClient {
         snapshot_token: Option<&str>,
     ) -> Result<LotusOutputResponse, ChronikError> {
         let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/outputs/{txid}/{out_idx}"), &params)
-            .await
+        let response: LotusOutputResponse = self
+            .get_proto(&format!("/outputs/{txid}/{out_idx}"), &params)
+            .await?;
+        if !response.output.as_ref().is_some_and(|output| {
+            output.out_idx == out_idx && matches_native_digest(txid, &output.txid)
+        }) {
+            return Err(ChronikError::InvalidOutputResponse);
+        }
+        Ok(response)
     }
 
     // ---- Lotus confirmed explorer routes (/explorer/*) ----
@@ -286,26 +296,45 @@ impl ChronikClient {
             .await
     }
 
-    /// `GET /explorer/transactions/by-id/:txid`
+    /// `GET /explorer/transactions/by-id/:txid` with the returned ID checked.
     pub async fn transaction_by_id(
         &self,
         txid: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusTxResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/transactions/by-id/{txid}"), &params)
+        self.transaction_detail("by-id", txid, snapshot_token, |summary| &summary.txid)
             .await
     }
 
-    /// `GET /explorer/transactions/by-hash/:txhash`
+    /// `GET /explorer/transactions/by-hash/:txhash` with the returned hash checked.
     pub async fn transaction_by_hash(
         &self,
         txhash: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusTxResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/transactions/by-hash/{txhash}"), &params)
+        self.transaction_detail("by-hash", txhash, snapshot_token, |summary| &summary.txhash)
             .await
+    }
+
+    async fn transaction_detail(
+        &self,
+        lookup: &str,
+        selector: &str,
+        snapshot_token: Option<&str>,
+        digest: fn(&LotusTxSummary) -> &[u8],
+    ) -> Result<LotusTxResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: LotusTxResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/{lookup}/{selector}"),
+                &params,
+            )
+            .await?;
+        let summary = response.tx.as_ref().and_then(|tx| tx.summary.as_ref());
+        if !summary.is_some_and(|summary| matches_native_digest(selector, digest(summary))) {
+            return Err(ChronikError::InvalidTransactionResponse);
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/inputs`
@@ -510,10 +539,15 @@ fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
     (None, String::from_utf8_lossy(bytes).into_owned())
 }
 
+fn matches_native_digest(selector: &str, digest: &[u8]) -> bool {
+    NodeHashTextOrder::Digest
+        .parse(selector)
+        .is_ok_and(|expected| digest == expected)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lotus_core::hash::NodeHashTextOrder;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -636,10 +670,21 @@ mod tests {
         };
         let body = tx.encode_to_vec();
         let raw_body = raw_tx.encode_to_vec();
+        let native_body = LotusTxResponse {
+            tx: Some(LotusTxDetail {
+                summary: Some(LotusTxSummary {
+                    txid: digest.to_vec(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec();
         let url = spawn_mock_server(move |req| match req.first_line {
             path if path == core_path => (200, body.clone()),
             path if path == raw_path => (200, raw_body.clone()),
-            path if path == native_path => (200, LotusTxResponse::default().encode_to_vec()),
+            path if path == native_path => (200, native_body.clone()),
             path => panic!("unexpected request: {path}"),
         })
         .await;
@@ -762,6 +807,96 @@ mod tests {
                 "{description}: {result:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn native_output_reply_must_identify_the_requested_outpoint() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let txid = NodeHashTextOrder::Digest.format(&digest);
+        let opposite = NodeHashTextOrder::Reversed.format(&digest);
+        let routes = [
+            format!("GET /outputs/{txid}/0?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /outputs/{txid}/1?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /outputs/{opposite}/0?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusOutputResponse {
+            snapshot_token: "snap-42".into(),
+            output: Some(LotusOutputRecord {
+                txid: digest.to_vec(),
+                out_idx: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client
+                .output_by_outpoint(&txid, 0, Some("snap-42"))
+                .await
+                .unwrap(),
+            response
+        );
+        for (selector, index) in [(&txid, 1), (&opposite, 0)] {
+            assert!(matches!(
+                client.output_by_outpoint(selector, index, Some("snap-42")).await,
+                Err(ChronikError::InvalidOutputResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_transaction_reply_must_match_the_selected_id_or_hash() {
+        let txid = std::array::from_fn(|index| index as u8);
+        let txhash = std::array::from_fn(|index| 31 - index as u8);
+        let id_hex = NodeHashTextOrder::Digest.format(&txid);
+        let hash_hex = NodeHashTextOrder::Digest.format(&txhash);
+        let routes = [
+            format!("GET /explorer/transactions/by-id/{id_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-id/{hash_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-hash/{hash_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-hash/{id_hex}?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusTxResponse {
+            snapshot_token: "snap-42".into(),
+            tx: Some(LotusTxDetail {
+                summary: Some(LotusTxSummary {
+                    txid: txid.to_vec(),
+                    txhash: txhash.to_vec(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client.transaction_by_id(&id_hex, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert_eq!(
+            client.transaction_by_hash(&hash_hex, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert!(matches!(
+            client.transaction_by_id(&hash_hex, Some("snap-42")).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+        assert!(matches!(
+            client.transaction_by_hash(&id_hex, Some("snap-42")).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
     }
 
     #[tokio::test]
