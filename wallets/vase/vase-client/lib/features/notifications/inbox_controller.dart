@@ -14,6 +14,7 @@ const String blockedSendersStorageKey = 'vase_blocked_senders_v1';
 enum InboxItemKind {
   paymentRequest,
   paymentReceipt,
+  giftClaimed,
   securityAlert,
   lotusEvent,
   lotusFortune,
@@ -61,6 +62,7 @@ class InboxItem {
   bool get isNeedsAction =>
       kind == InboxItemKind.paymentRequest ||
       kind == InboxItemKind.paymentReceipt ||
+      kind == InboxItemKind.giftClaimed ||
       kind == InboxItemKind.securityAlert;
 
   bool get isUpdate =>
@@ -217,7 +219,8 @@ class InboxController extends ChangeNotifier {
     if (onRemoteDeletePaymentRequest != null) {
       for (final item in removed) {
         if (item.kind == InboxItemKind.paymentRequest ||
-            item.kind == InboxItemKind.paymentReceipt) {
+            item.kind == InboxItemKind.paymentReceipt ||
+            item.kind == InboxItemKind.giftClaimed) {
           try {
             await onRemoteDeletePaymentRequest!(item);
           } catch (_) {
@@ -412,12 +415,59 @@ class InboxController extends ChangeNotifier {
       return item;
     }
 
+    if (envelope.isGiftClaimed) {
+      final rawReply = envelope.body['replyDestination']?.toString().trim();
+      final contactDest =
+          (envelope.sender.paymentCode?.trim().isNotEmpty ?? false)
+              ? envelope.sender.paymentCode!.trim()
+              : (rawReply != null && rawReply.isNotEmpty ? rawReply : null);
+      final claimTxid = envelope.body['txid']?.toString().trim() ?? '';
+      if (isSenderBlocked(contactDest)) {
+        if (onRemoteDeletePaymentRequest != null) {
+          try {
+            await onRemoteDeletePaymentRequest!(
+              InboxItem(
+                id: itemId,
+                kind: InboxItemKind.giftClaimed,
+                title: '',
+                body: '',
+                createdAt: envelope.createdAt,
+                senderPaymentCode: contactDest,
+              ),
+            );
+          } catch (_) {
+            // Silent drop even if offline.
+          }
+        }
+        return null;
+      }
+      final claimerName = envelope.sender.name?.trim() ?? '';
+      final item = InboxItem(
+        id: itemId,
+        kind: InboxItemKind.giftClaimed,
+        title: claimerName.isNotEmpty
+            ? '$claimerName claimed your link'
+            : 'Claim link claimed',
+        body: claimerName.isNotEmpty
+            ? '$claimerName claimed your payment link. Add them to Contacts for private repeat payments.'
+            : 'Your payment link was claimed. Add them to Contacts for private repeat payments.',
+        createdAt: envelope.createdAt,
+        senderName: claimerName.isNotEmpty ? claimerName : null,
+        destination: contactDest,
+        txid: claimTxid.isNotEmpty ? claimTxid : null,
+        senderPaymentCode: contactDest,
+        senderVerified: envelope.senderVerified,
+      );
+      addItem(item);
+      return item;
+    }
+
     return null;
   }
 
   /// Immediately removes an item (e.g. spam payment request, payment receipt,
-  /// security alert, or Lotus update) and invokes [onRemoteDeletePaymentRequest]
-  /// when the item came from the blind inbox.
+  /// gift-claimed notice, security alert, or Lotus update) and invokes
+  /// [onRemoteDeletePaymentRequest] when the item came from the blind inbox.
   Future<void> dismissItem(String id) async {
     final index = _items.indexWhere((item) => item.id == id);
     if (index < 0) return;
@@ -425,7 +475,8 @@ class InboxController extends ChangeNotifier {
     notifyListeners();
 
     if ((removed.kind == InboxItemKind.paymentRequest ||
-            removed.kind == InboxItemKind.paymentReceipt) &&
+            removed.kind == InboxItemKind.paymentReceipt ||
+            removed.kind == InboxItemKind.giftClaimed) &&
         onRemoteDeletePaymentRequest != null) {
       try {
         await onRemoteDeletePaymentRequest!(removed);
