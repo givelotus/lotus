@@ -130,7 +130,11 @@ function mockNode(order, options = {}) {
       case 'getblockcount': return height;
       case 'getchainconfig':
         return {
-          version: 1, chain: { kind: 'lotus', network: 'regtest', chainid: CHAIN_ID, genesis: genesis.verbose.hash },
+          version: 1, chain: {
+            family: options.chainFamily ?? 'bitcoin', kind: 'lotus', network: 'regtest',
+            identifier: options.chainIdentifier ?? `lotus-regtest:${genesis.verbose.hash}`,
+            chainid: CHAIN_ID, genesis: genesis.verbose.hash,
+          },
           mining: { pow: { algorithm: LOTUS_MINING_ALGORITHM, chainid: CHAIN_ID, headerbytes: 134 } },
           address: { nativehrp: 'rxpi' },
         };
@@ -198,6 +202,7 @@ for (const order of ['native', 'reverse-native']) {
   test(`captures the RPC ${order} order from the header and Chronik`, async () => {
     const mock = mockNode(order);
     const result = await captureRegtestCheckpoint(mock.rpc, mock.status);
+    assert.equal(result.profile_pins.rpc_chain_kind, 'lotus');
     assert.equal(result.profile_pins.rpc_genesis_byte_order, order);
     assert.equal(result.profile_pins.genesis_rpc_hex, mock.genesis.verbose.hash);
     assert.equal(result.profile_pins.genesis_chronik_hex, mock.genesis.id);
@@ -218,6 +223,17 @@ for (const order of ['native', 'reverse-native']) {
     assert.deepEqual(result, await captureRegtestCheckpoint(replay.rpc, replay.status));
   });
 }
+
+test('refuses a wrong RPC family or identifier before capturing block one', async () => {
+  for (const [overrides, reason] of [
+    [{ chainFamily: 'other' }, /Chain family/],
+    [{ chainIdentifier: `lotus-regtest:${'ff'.repeat(32)}` }, /Chain identifier/],
+  ]) {
+    const mock = mockNode('native', overrides);
+    await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), reason);
+    assert.equal(await mock.rpc('getblockcount'), 0);
+  }
+});
 
 test('derives the genesis-only history root from the shared vectors', async () => {
   const vectors = JSON.parse(await readFile(HEADER_HISTORY_VECTORS, 'utf8'));

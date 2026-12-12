@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
-import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
+import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
@@ -154,6 +154,13 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   assert.equal(selectVaseTestnetProfile(provisional, false).owner_approved, false);
   assert.throws(() => selectVaseTestnetProfile(provisional, true), /qualified public testnet/);
   assert.throws(() => selectVaseTestnetProfile(undefined, true), /qualified public testnet/);
+  assert.throws(() => hostedVaseNetworkProfile({
+    ...profiles,
+    active_profiles: { ...profiles.active_profiles, testnet: provisional },
+    profiles: { ...profiles.profiles, [provisional]: {
+      ...testnetRegistry.profiles[provisional], rpc_chain_kind: 'lotus',
+    } },
+  }, provisional), /qualified public testnet/);
 
   // Model the shape of a future approved row in memory. No build or gateway
   // consumes this fixture as a trusted registry.
@@ -232,6 +239,60 @@ test('matching RPC and Chronik identity yields diagnostic only', () => {
   assert.equal(regtestIdentityFailure(observation), undefined);
   assert.deepEqual(Object.keys(checkConnectIdentity(observation)).sort(), ['code', 'error']);
   assert.equal(checkConnectIdentity(observation).code, 'NATIVE_INTENT_UNAVAILABLE');
+});
+
+test('the RPC kind and full identifier must match the pinned profile', () => {
+  const commissioned = fixtureIdentity();
+  const capture = { ...regtestProfile, rpc_chain_kind: 'lotus' };
+  const reset = {
+    ...commissioned,
+    chain: {
+      ...commissioned.chain, kind: 'lotus', identifier: `lotus-regtest:${commissioned.rpcGenesis}`,
+    },
+  };
+  assert.equal(profileIdentityFailure(commissioned, regtestProfile, false), undefined);
+  assert.equal(profileIdentityFailure(reset, capture, false), undefined);
+  for (const [observation, profile] of [
+    [commissioned, capture],
+    [reset, regtestProfile],
+    [{ ...reset, chain: { ...reset.chain, kind: commissioned.chain.kind } }, capture],
+    [{ ...reset, chain: { ...reset.chain, identifier: commissioned.chain.identifier } }, capture],
+    [{ ...reset, chain: { ...reset.chain, identifier: `lotus-regtest:${foreignGenesis}` } }, capture],
+    [reset, { ...capture, rpc_chain_kind: null }],
+  ]) {
+    assert.equal(profileIdentityFailure(observation, profile, false).code, 'CHAIN_IDENTITY_MISMATCH');
+  }
+
+  const wrongCheckpoint = { ...reset, chronikCheckpoint: foreignGenesis };
+  assert.equal(profileIdentityFailure(wrongCheckpoint, capture, false).code, 'CHAIN_IDENTITY_MISMATCH');
+  const wrongAnchor = { ...reset, explorer: {
+    ...reset.explorer, authoritative_anchor: { height: '2', block_id: foreignGenesis },
+  } };
+  assert.equal(profileIdentityFailure(wrongAnchor, capture, false).code, 'CHECKPOINT_UNAVAILABLE');
+});
+
+test('the gateway projects the vocabulary from the qualified profile', () => {
+  const commissioned = fixtureIdentity().chain.kind;
+  assert.deepEqual(rpcChainDescription(null, foreignGenesis), {
+    kind: commissioned, network: 'test', identifier: `${commissioned}-test:${foreignGenesis}`,
+  });
+  const id = profiles.active_profiles.testnet;
+  const admitted = profiles.profiles[id];
+  const captured = { ...admitted, rpc_chain_kind: 'lotus' };
+  const registry = { ...profiles, profiles: { ...profiles.profiles, [id]: captured } };
+  const profile = qualifiedHostedVaseProfile(registry, id, admitted.block_1_rpc_hex);
+  const observation = hostedGatewayIdentity(profile, id, {
+    genesis: profile.genesis_rpc_hex, indexProfile: profile.chronik_index_profile_id,
+    checkpoint: profile.block_1_rpc_hex,
+  });
+  assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
+  const projected = rpcChainDescription(profile, observation.rpcGenesis);
+  assert.deepEqual(projected, {
+    kind: 'lotus', network: 'test', identifier: `lotus-test:${profile.genesis_rpc_hex}`,
+  });
+  Object.assign(observation.chain, projected);
+  assert.equal(profileIdentityFailure(observation, gatewayChainProfile(profile, observation), true), undefined);
+  assert.equal(rpcChainDescription({ ...profile, rpc_chain_kind: 'other' }, foreignGenesis), undefined);
 });
 
 for (const [name, alter] of [

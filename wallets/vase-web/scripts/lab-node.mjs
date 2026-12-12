@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from '@givelotus/chronik-client';
-import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
+import { profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
@@ -167,9 +167,11 @@ export async function checkIdentity(request = rpc) {
     if (!blockOneId) {
       throw new Error('Chronik block-1 checkpoint unavailable.');
     }
+    const chainDescription = rpcChainDescription(testnetProfile, genesisId);
+    if (!chainDescription) throw new Error('The pinned profile has an unsupported RPC chain kind.');
     const height = Number(status.indexedAnchor.height);
     const tip = {
-      chain: testnetProfile?.rpc_network ?? 'test',
+      chain: chainDescription.network,
       blocks: height,
       bestblockhash: status.indexedAnchor.blockId,
     };
@@ -177,9 +179,7 @@ export async function checkIdentity(request = rpc) {
       configVersion: 1,
       chain: {
         family: 'bitcoin',
-        kind: 'lotus-v2',
-        network: testnetProfile?.rpc_network ?? 'test',
-        identifier: `lotus-v2-${testnetProfile?.rpc_network ?? 'test'}:${genesisId}`,
+        ...chainDescription,
         genesis: genesisId,
         chainid: status.binding.chainId,
       },

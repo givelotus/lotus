@@ -223,6 +223,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
   requireEqual(await rpc('getblockcount'), 0, 'Initial regtest height');
   const config = await rpc('getchainconfig');
   requireEqual(config.version, 1, 'Chain configuration version');
+  requireEqual(config.chain.family, 'bitcoin', 'Chain family');
   requireEqual(config.chain.kind, 'lotus', 'Chain kind');
   requireEqual(config.chain.network, 'regtest', 'Chain network');
   requireEqual(config.mining.pow.algorithm, LOTUS_MINING_ALGORITHM, 'Mining algorithm');
@@ -234,6 +235,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
 
   const genesisId = hex(await rpc('getblockhash', [0]), ID_BYTES, 'RPC genesis ID');
   requireEqual(config.chain.genesis, genesisId, 'Configured genesis ID');
+  requireEqual(config.chain.identifier, `${config.chain.kind}-${config.chain.network}:${genesisId}`, 'Chain identifier');
   const genesis = await captureHeader(rpc, genesisId, chainId, 0);
   const genesisState = await rpc('getblockmonetarystate', [genesisId]);
   const genesisUtxo = readUtxoRoot(genesisState);
@@ -271,6 +273,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
 
   return {
     profile_pins: {
+      rpc_chain_kind: config.chain.kind,
       rpc_network: config.chain.network,
       genesis_rpc_hex: genesisId,
       genesis_chronik_hex: genesis.evidence.block_id_hex,

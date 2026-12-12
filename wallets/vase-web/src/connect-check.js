@@ -7,6 +7,7 @@ export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
 export const regtestProfile = Object.freeze(profiles.profiles[profiles.active_profiles.regtest]);
 
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+const commissionedChainKind = 'lotus' + '-v2';
 const unavailable = {
   code: 'CHECKPOINT_UNAVAILABLE',
   error: 'The pinned loopback wallet and Chronik identity could not be verified.',
@@ -21,6 +22,15 @@ export function rpcHashToNative(hash, profile) {
   if (profile.rpc_genesis_byte_order === 'native') return hash;
   if (profile.rpc_genesis_byte_order === 'reverse-native') return coreHashHex(fromHex(hash), 'reverse-native');
   return undefined;
+}
+
+// The selected profile pins the naming used by getchainconfig.
+export function rpcChainDescription(profile, genesis) {
+  const pinnedKind = profile?.rpc_chain_kind;
+  if (pinnedKind !== undefined && pinnedKind !== 'lotus') return undefined;
+  const kind = pinnedKind ?? commissionedChainKind;
+  const network = profile?.rpc_network ?? 'test';
+  return { kind, network, identifier: `${kind}-${network}:${genesis}` };
 }
 
 function nativeCheckpointsMatch(blocks, explorer, tip, height, genesis, checkpoint) {
@@ -56,11 +66,12 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
   const binding = explorer.binding;
   const nativeGenesis = rpcHashToNative(identity.rpcGenesis, profile);
   const nativeCheckpoint = rpcHashToNative(checkpoint.hash, profile);
-  if (identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== 'lotus-v2'
+  const expectedChain = rpcChainDescription(profile, profile.genesis_rpc_hex);
+  if (!expectedChain || identity.configVersion !== 1 || chain.family !== 'bitcoin' || chain.kind !== expectedChain.kind
       || chain.network !== profile.rpc_network || rpcBefore.chain !== profile.rpc_network
       || rpcAfter.chain !== profile.rpc_network || identity.networkActive !== peerEnabled
       || (peerEnabled && (!Number.isSafeInteger(identity.peerCount) || identity.peerCount < 1))
-      || chain.identifier !== `lotus-v2-${profile.rpc_network}:${profile.genesis_rpc_hex}`
+      || chain.identifier !== expectedChain.identifier
       || chain.genesis !== profile.genesis_rpc_hex || identity.rpcGenesis !== profile.genesis_rpc_hex
       || !nativeGenesis || nativeGenesis !== profile.genesis_chronik_hex
       || profile.caip2 !== `bip122:${identity.rpcGenesis.slice(0, 32)}`
