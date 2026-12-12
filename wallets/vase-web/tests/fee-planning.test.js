@@ -454,6 +454,40 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
   });
 });
 
+test('native broadcasts check the signed digest and keep a payment pending on mismatch', async () => {
+  await withViteModules(async (modules) => {
+    const { wallet, indexer, recipient } = await openWallet(modules, [coin(1, 5_000_000n)]);
+    const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
+    const txid = Buffer.from(digest).toString('hex');
+    let reply;
+    for (const coreHashOrder of ['native', 'reverse-native']) {
+      reply = bytes(15);
+      indexer.broadcast = modules.chronikMod.chronikLotusIndexer({
+        url: 'https://node.example',
+        coreHashOrder,
+        fetch: async (url) => {
+          assert.match(String(url), /\/broadcast-tx$/);
+          return new Response(CoreProto.BroadcastTxResponse.encode({ txid: reply }).finish());
+        },
+      }).broadcast;
+      const send = () => wallet.broadcastRawTransaction({ txid, rawHex: '00' });
+      await assert.rejects(send, /different transaction ID/);
+      reply = digest;
+      assert.equal((await send()).txid, txid);
+      reply = new Uint8Array();
+      await assert.rejects(send, /different transaction ID/);
+    }
+    reply = bytes(15);
+    await assert.rejects(
+      () => wallet.sendNative({ recipient, value: 1_000_000n }),
+      (err) =>
+        err instanceof modules.chainTypesMod.NativeTransactionSubmissionError &&
+        wallet.pendingSends()[0]?.txid === err.transaction.txid,
+    );
+    assert.equal(wallet.pendingSends().length, 1);
+  });
+});
+
 test('a pinned wallet reads fees and rent only from its chain at the indexed tip', async () => {
   await withViteModules(async ({ chronikMod }) => {
     const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));

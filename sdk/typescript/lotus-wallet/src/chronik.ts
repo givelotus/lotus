@@ -161,8 +161,8 @@ export interface LotusChronikClient extends LotusCoinReader {
     signal?: AbortSignal,
   ): Promise<LotusWalletSnapshot>;
   transactionState(txid: string): Promise<LotusTransactionState>;
-  /** Throws {@link LotusBroadcastRefused} when the node explicitly refuses the tx. */
-  broadcast(rawHex: string): Promise<void>;
+  /** Check the signed transaction ID in digest order when supplied. A refusal throws LotusBroadcastRefused. */
+  broadcast(rawHex: string, expectedTxid?: string): Promise<void>;
   blockHash(height: number): Promise<string>;
   /**
    * The node's current relay fee rate. A wallet supplies its chain identity to price a payment.
@@ -177,6 +177,13 @@ export interface LotusChronikClient extends LotusCoinReader {
   coinLifespan?(chainId?: string, genesisHash?: string): Promise<CoinLifespan | undefined>;
   /** Fee and lifespan from the same reply, for planning a renewal. */
   coinRenewalStatus?(chainId?: string, genesisHash?: string): Promise<LotusCoinRenewalStatus | undefined>;
+}
+
+/** Match the submitted transaction ID in the core client's configured text order. */
+export function assertChronikBroadcastTxid(reply: unknown, expected: string): void {
+  if (!reply || typeof reply !== 'object' || !('txid' in reply) || reply.txid !== expected) {
+    throw new Error('The network returned a different transaction ID');
+  }
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -475,9 +482,13 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
         return 'unknown';
       }
     },
-    async broadcast(rawHex: string): Promise<void> {
+    async broadcast(rawHex, expectedTxid): Promise<void> {
       try {
-        await client.broadcastTx(rawHex);
+        const expected = expectedTxid === undefined
+          ? undefined
+          : client.coreHashFromDigest?.(expectedTxid) ?? reverseHex32(expectedTxid);
+        const reply = await client.broadcastTx(rawHex);
+        if (expected !== undefined) assertChronikBroadcastTxid(reply, expected);
       } catch (err) {
         return rethrowMapped(err);
       }

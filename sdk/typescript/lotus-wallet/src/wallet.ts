@@ -842,7 +842,7 @@ export class LotusWallet implements LotusWalletAdapter {
         }
 
         try {
-          await this.chronik.broadcast(signed.raw);
+          await this.chronik.broadcast(signed.raw, signed.txid);
         } catch (err) {
           if (err instanceof LotusBroadcastRefused) {
             // Node explicitly refused: safe to release reservation and pending record.

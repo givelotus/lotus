@@ -39,6 +39,7 @@ import {
   memoryLotusWalletStore,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
+  NativeTransactionSubmissionError,
 } from '../dist/index.js';
 
 const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
@@ -393,6 +394,50 @@ test('transaction lookup uses the client hash order and supports older display-o
   assert.equal(await displayClient.transactionState(digest), 'confirmed');
   assert.equal(await digestClient.transactionState(digest), 'confirmed');
   assert.deepEqual(calls, [display, digest]);
+});
+
+test('a broadcast reply must identify the signed payment in the selected core hash order', async () => {
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const tip = { blockId: '02'.repeat(32), height: 200n };
+  const reverse = (hash) => Buffer.from(hash, 'hex').reverse().toString('hex');
+  for (const coreHashFromDigest of [undefined, hash => hash]) {
+    const display = coreHashFromDigest ?? reverse;
+    let sentDigest;
+    let acknowledgement = 'wrong';
+    const chronik = fromOptionBChronikClient({
+      coreHashFromDigest,
+      async branchUtxos(root) {
+        return root === lead.root ? [{ txid: '01'.repeat(32), outIdx: 0, value: 1_000_000n, height: 10, coinbase: false }] : [];
+      },
+      async blockchainInfo() { return { tipHeight: 200, tipHash: tip.blockId }; },
+      async status() {
+        return {
+          authoritativeAnchor: tip,
+          binding: { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash },
+          dustLimitAtoms: 546n,
+          feeRate: { atomsPerKcu: 1000n, floorAtomsPerKcu: 250n, height: tip.height },
+        };
+      },
+      async broadcastTx(raw) {
+        const transaction = decodeLotusTransaction(NAKAMOTO_REGTEST, Uint8Array.from(Buffer.from(raw, 'hex')));
+        sentDigest = Buffer.from(lotusTransactionIdentities(NAKAMOTO_REGTEST, transaction).txid).toString('hex');
+        return { txid: acknowledgement === 'wrong' ? 'ab'.repeat(32) : display(sentDigest) };
+      },
+    });
+    const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+    try {
+      await assert.rejects(() => wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n }), NativeTransactionSubmissionError);
+      const [pending] = await wallet.listPendingSends();
+      assert.equal(pending.txid, sentDigest);
+      assert.equal(pending.spentOutpoints.length, 1);
+
+      acknowledgement = 'correct';
+      await chronik.broadcast(pending.rawHex, pending.txid);
+      assert.equal(sentDigest, pending.txid);
+    } finally {
+      wallet.dispose();
+    }
+  }
 });
 
 const coin = (n, value) => ({

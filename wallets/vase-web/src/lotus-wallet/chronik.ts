@@ -21,6 +21,7 @@ import {
   type LotusStatusResponse,
 } from "@givelotus/chronik-client";
 import {
+  assertChronikBroadcastTxid,
   coinRenewalStatusFromStatus,
   feeRateFromStatus,
   LotusBroadcastRefused,
@@ -53,8 +54,8 @@ export interface LotusIndexer extends LotusCoinReader {
   ): Promise<LotusWalletSnapshot>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
-  /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
-  broadcast(rawHex: string): Promise<void>;
+  /** Check the signed transaction ID in digest order when supplied. A refusal throws LotusBroadcastRefused. */
+  broadcast(rawHex: string, expectedTxid?: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
   /**
@@ -562,9 +563,11 @@ export function chronikLotusIndexer(params: {
       },
     }),
     transactionState: legacyTransactionState,
-    async broadcast(rawHex) {
+    async broadcast(rawHex, expectedTxid) {
       try {
-        await chronik.broadcastTx(rawHex);
+        const expected = expectedTxid === undefined ? undefined : chronik.coreHashFromDigest(expectedTxid);
+        const reply = await chronik.broadcastTx(rawHex);
+        if (expected !== undefined) assertChronikBroadcastTxid(reply, expected);
       } catch (error) {
         if (error instanceof ChronikBroadcastRefusedError) {
           throw new LotusBroadcastRefused(error.message);

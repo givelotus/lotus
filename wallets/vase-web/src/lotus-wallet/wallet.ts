@@ -1882,7 +1882,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         broadcast: false,
       };
     }
-    await this.indexer.broadcast(params.rawHex);
+    await this.indexer.broadcast(params.rawHex, params.txid);
     return {
       txHash: params.txid,
       txid: params.txid,
@@ -1931,7 +1931,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
     try {
       await onSigned?.(transaction);
-      await this.indexer.broadcast(signed.raw);
+      await this.indexer.broadcast(signed.raw, signed.txid);
     } catch (reason) {
       if (!(reason instanceof LotusBroadcastRefused)) {
         this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
@@ -2213,7 +2213,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         }
         if (state === "pending") continue;
         try {
-          await this.indexer.broadcast(send.raw);
+          await this.indexer.broadcast(send.raw, send.txid);
         } catch (reason) {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           // A payment refused for its fee is in no mempool; any other refusal is checked first.
