@@ -72,6 +72,21 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
         "Under the Hood: Capability-scoped W3C MessageChannel (browser-connect/1) transport with native Lotus contract/branch invocation descriptors.",
     ),
+    "open-handle-discovery.md": (
+        "Why: Resolve human-readable user@domain handles to multi-chain payments and messaging endpoints without vendor lock-in or trusting DNS alone.",
+        "In Practice: Share alice@example.com for payments and messaging with end-to-end signed records and static hosting support.",
+        "Under the Hood: Brand-neutral open-handle/1 discovery via _handle DNS TXT/SRV, /.well-known/handle.json, RFC 8785 JCS signed records, and TOFU key pinning.",
+    ),
+    "wallet-deep-links.md": (
+        "Why: Let QR codes, chat bots, exchanges, and mobile apps request payments or fresh receive addresses across any installed Lotus wallet.",
+        "In Practice: Scan a QR code or tap a link to pay or share a fresh unused address with explicit origin verification.",
+        "Under the Hood: lotus: URI v1 dispatch (pay, receive, sign), out-of-band HTTPS POST callbacks, and signed receive proofs.",
+    ),
+    "mining-pool.md": (
+        "Why: Let a node hand out mining work and pay many small miners directly in the blocks it finds.",
+        "In Practice: Point a miner at a node's pool; shares are kept and paid once, in later pool blocks.",
+        "Under the Hood: JSON-RPC and HTTP/SSE job and share routes, unpaid-share settlement in the coinbase, and real-time-target block holding.",
+    ),
     "guides/mobile-deep-links-and-extensions.md": (
         "Why: Give mobile users one-tap Lotus payments, sign-in, and payout sharing without vendor lock-in or broken custom-scheme errors.",
         "In Practice: Tapping a wallet.lotus.net link opens native Dart Vase if installed, or falls back smoothly to Web Vase PWA—while QR codes use neutral lotus: and lotus-auth: schemes for any wallet.",
@@ -137,6 +152,9 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("psbt.md", "Native PSBT Profile"),
             ("recovery-codes.md", "Lotus Recovery Code (LRC-1)"),
             ("browser-connect.md", "Browser Connect (browser-connect/1)"),
+            ("open-handle-discovery.md", "Open Handle Discovery (open-handle/1)"),
+            ("wallet-deep-links.md", "Wallet Deep-Links (lotus: URI v1)"),
+            ("mining-pool.md", "Built-in Mining Pool Protocol"),
             ("guides/mobile-deep-links-and-extensions.md", "Mobile Deep Links & Extensions"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
             ("client-changes-testnet-reset.md", "Client Changes for the Testnet Reset"),
