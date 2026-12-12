@@ -54,8 +54,9 @@ bytes, so there is no shared byte vector for this input.
 
 The dust limit is a consensus minimum: a spendable native output of a block,
 the coinbase's included, holds at least `block.block_dust_limit` of the state
-the block's parent committed, which on a launch profile is
-`monetary.indexed_dust_limit` and on any other profile the profile's constant.
+the block's parent committed, which is `monetary.indexed_dust_limit`: the
+profile's constant at launch conditions, following the chain's index from
+there.
 
 ## Legacy coins and the legacy bridge
 
@@ -75,27 +76,28 @@ Open specification point for the implementation owner: P01 says to check additio
 
 ## Independent P05/P06 monetary arithmetic slice
 
-`lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
-`MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, transaction and block cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
-coinbase underclaim, explicit native burns (including coinbase burn outputs),
-and post-block EMA. It accepts an explicit frozen `Profile`;
-the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
-not production constants. The genesis output/commitment manifest remains open;
-the approved P05 values are pinned in `tests/test_resources.py` instead (see
-below). No profile is supplied by the library. Shift values are explicit nonnegative
-integers; the reference does not impose a launch shift range.
+There is one rule set, the one mainnet, testnet and regtest run. A network
+gives it values through an explicit `Profile`: the bootstrap shift, the dust
+limit at launch, the genesis tail and genesis work, the shift `k_ref` of the
+moving reference for work, and the index tail. Every profile has a moving
+reference and an index tail; a profile without either is refused. No profile
+is supplied by the library, except the regtest one in `regtest_genesis`. The
+small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
+not production constants.
 
-The transition takes independently computed `C_account` and `C_enforce`.
-It checks `C_enforce >= C_account` and updates the committed EMA solely from
-accounting cost.
+`lotus_v2_reference.monetary` checks the 92-byte little-endian
+`MonetaryState` (`bootstrap_reserve:u128 | tail_subsidy:u64 | prev_work:u256
+| ref_work_acc:u288`), the genesis initialization boundary, the bootstrap
+recurrence, the tail paid against a carried average of work
+(`next_reference`, `moving_tail`), the fee floor, the fee and token-burn
+split, the coinbase claim and underclaim, and explicit native burns
+(including coinbase burn outputs). The record holds no average of block cost:
+nothing reads one.
 
-Consensus and relay policy are separate (owner decision 2026-12-06). On a
-profile with an index tail (the launch profiles: mainnet, testnet and the
-launch rules on regtest) `advance` burns half of a block's fees after the token
-burn and requires nothing else. The coinbase may claim
-`coinbase_entitlement = subsidy + floor((fees - token burn) / 2)`, where a
-transaction's fee is its native inputs less all of its native outputs, burn
+Consensus and relay policy are separate (owner decision 2026-12-06).
+`advance` burns half of a block's fees after the token burn. The coinbase may
+claim `coinbase_entitlement = subsidy + floor((fees - token burn) / 2)`, where
+a transaction's fee is its native inputs less all of its native outputs, burn
 outputs included, so burned value is not a fee. Every transaction of a
 block other than the coinbase pays, beyond its C14a token burn, at least its
 cost at the block's fee floor: `fee_floor(profile, parent, block_size_limit,
@@ -104,10 +106,10 @@ owes `ceil(c * M / D)` (P05 section 5). `advance` takes the block size limit
 and each `OrdinaryTx` its cost, and a block with a transaction below the floor
 fails with "transaction fee below the floor". A coinbase is at most
 `MAX_COINBASE_BYTES` (10,000). No burn follows the block's cost, and
-`required_underclaim` is 0. Block validation reads nothing but the parent
-state and the block's size limit. `enforce_own_cost`, `fee_index`
-and the block functions' `fee_index_state` are still accepted and are ignored
-there.
+`required_underclaim` is always 0. Block validation reads nothing but the
+parent state and the block's size limit. `account_block_cost`,
+`enforce_block_cost` and `tx_frame_prefix_bytes` are range-checked and enter
+no rule.
 
 The relay fee is policy, what a node asks before it accepts or relays a
 transaction. A node derives two rates per chain tip, in atoms per 1,000 cost
@@ -135,18 +137,13 @@ fee) and `fee_floor_vectors` (the consensus floor at block size limits of
 `IndexedRelayFee` and `AdvanceMonetary` are checked row for row against these
 functions.
 
-A profile without an index tail (the development profile) is frozen with its
-earlier rule: the byte-fee floor in a block, the coinbase byte charge `K` and
-the block burn floor (`required_block_burn`, `concentration`), for which
-`advance` needs `enforce_own_cost` and `fee_index` and the block functions the
-ancestor state `fee_index_state` (omitted only when it is the parent's). A caller must
-also verify each underlying charge against the frozen schedule, account for all
-block/transaction bytes, validate transaction/UTXO/token rules, and enforce any
-upgrade's earlier restrictions. This slice makes no full-block, VM, UTXO, or
-production economic claim. `initialize_genesis` only checks zero native issuance
-and constructs the initial monetary record; the manifest and output insertion
-rules are separate obligations. No recurring byte, EMA, or reward charge is
-applied at genesis.
+A caller must also verify each transaction's cost against the cost rule,
+account for all block and transaction bytes, validate transaction, UTXO and
+token rules, and enforce any upgrade's earlier restrictions. This slice makes
+no full-block, VM, UTXO, or production economic claim. `initialize_genesis`
+only checks zero native issuance and constructs the initial monetary record;
+the manifest and output insertion rules are separate obligations. Nothing is
+charged at genesis.
 
 Source snapshots consulted for this slice (SHA-256 of the working-tree draft):
 
@@ -170,33 +167,64 @@ transaction; `monetary.asset_total` is the one checked addition behind it.
 Totals over several transactions (a block's fees, token burns, the coinbase
 total, explicit burns) are not capped and use checked `u128` aggregates in
 `monetary.advance`, whose `OrdinaryTx` records are summaries that the caller
-has already validated. The canonical subsidy and state fields retain `u64`.
+has already validated. The subsidy and the tail retain `u64`.
 
-Absolute-tail formula version 1 requires explicit immutable `Profile.genesis_tail` and `Profile.genesis_work`. `advance` derives entitlement from parent work, rejects mismatched cached tails, and stores the absolute next tail. The 56-byte envelope is retained. The tail has no floor and no ceiling (`T_min` and `T_max` were removed on 2026-11-18): `absolute_tail` returns `isqrt(T_g² · W // W_g)` exactly, from a checked `u384` numerator. A tail that does not fit the `u64` `tail_subsidy` field is an open item in the spec (constants audit X16), so `advance` refuses it rather than choose an encoding.
+The tail requires explicit immutable `Profile.genesis_tail`,
+`Profile.genesis_work` and `Profile.ref_shift`. `advance` derives entitlement
+from the tail the parent state cached, rejects a mismatched cached tail,
+advances the carried average with the block's own work and stores the next
+tail, `isqrt(T_g² · W // (ref_work_acc >> k_ref))` from a checked `u384`
+numerator. The tail has no floor and needs no clip: the average always holds
+at least `W / 2^k_ref`, so the tail stays below about `T_g · 2^(k_ref / 2)`.
+While the work does not change, the reference equals it and the tail is
+`T_g`. A profile whose ceiling passes `u64` could reach a tail the record
+cannot hold; `advance` refuses such a step.
 
 The per-amount limit (C16a, approved 2026-12-05) is `MAX_MONEY = 2^62` atoms,
 checked by `money_range` for each amount and by `asset_total` for each
 per-asset total of a transaction. It limits amounts and per-transaction
-totals, not total supply: nothing caps or clips issuance, and `MonetaryState`
-keeps its fields. Two maximal amounts add to one past `INT64_MAX`, which is
-why the totals are capped: the per-asset conservation check then stays inside
-a signed 64-bit integer. The byte-fee check still pins the spec's
-`min_fee_per_kb = 1000`.
+totals, not total supply: nothing caps or clips issuance. Two maximal amounts
+add to one past `INT64_MAX`, which is why the totals are capped: the per-asset
+conservation check then stays inside a signed 64-bit integer.
+
+## The regtest genesis block
+
+Regtest runs the same rules as mainnet and testnet. `regtest_genesis` holds
+what it keeps of its own: the genesis target `0x207fffff`, which never changes
+because regtest does not retarget, so the work of every block is `W_g = 2`;
+the all-zero chain id; and the genesis block these give, whose coinbase
+carries "Lotus regtest" and claims nothing. `regtest_genesis()` builds the
+block from the rules and reproduces the node's block byte for byte: id
+`43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5`, state root
+`2150b2f2c1bde560d34a935dac4d05da44f7c8a0b1f24e658912b04156b5e85b`, 254 bytes
+(`tests/test_regtest_genesis.py`). With a constant target the reference work
+stays at `W_g`, so the tail stays at 2,400,000 XPI while each block pays
+`reserve >> 22` from the bootstrap reserve of 42,000,000,000,000 XPI
+(`tests/test_regtest_chain.py`).
+
+A second rule set, the development profile that regtest ran until
+2026-12-11, was deleted: its 56-byte monetary record with an average of block
+cost, its tail against a fixed reference, its block burn floor, its byte fee
+as a block rule, its stand-in transaction cost and its opcode charges of 1
+are no longer in this package.
 
 ## D10 issuance calibration
 
 `lotus_v2_reference.calibration` computes every table in
 [the issuance calibration note](../../docs/lotus/research/plans/lotus-v2-issuance-calibration.md)
-with this package's exact bootstrap recurrence, absolute tail and compact-target
-codec. Its dollar inputs are labelled estimates. Run:
+with this package's exact bootstrap recurrence, tail and compact-target
+codec. The tables of the earlier candidates, which paid the tail against the
+genesis work itself, use `calibration.fixed_reference_tail`; that formula is
+a record of those studies and a rule of no network. Its dollar inputs are labelled estimates. Run:
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.calibration
 ```
 
-`tests/test_calibration.py` pins the working-default genesis target, anchors,
-reserve and the about-100-billion supply at year 4. With no tail cap the
-issuance bound depends on work: it checks that one block's tail reaches 2^62
+`tests/test_calibration.py` pins the working-default genesis target, anchors
+and reserve, and for the earlier fixed-reference candidates the
+about-100-billion supply at year 4. For those candidates, with no tail cap,
+the issuance bound depends on work: it checks that one block's tail reaches 2^62
 atoms only at about 1.5 × 10^20 times the genesis work (u64 at about
 2.4 × 10^21), and that the 1,000-year total, the whole bootstrap reserve plus
 the tail at a sustained work level in every block with nothing burned, stays
@@ -208,25 +236,27 @@ below 2^62 up to about 2,008 times the genesis work.
 [the resource calibration note](../../docs/lotus/research/plans/lotus-v2-resource-calibration.md):
 the primitive `cu` schedule fitted to the measured timings in
 `daemon/docs/evidence/resource-calibration/`, `L(tx)` and `C_envelope` for
-typical transaction shapes, the burn floor under load, spikes and attacks, EMA
-simulations and the integer bounds. Run:
+typical transaction shapes, and, as a record of a rule that was removed on
+2026-12-06, the block burn floor under load, spikes and attacks, its EMA
+simulations and its integer bounds. Run:
 
 ```sh
 PYTHONPATH=tools/lotus-v2-reference python3 -m lotus_v2_reference.resources
 ```
 
 `tests/test_resources.py` checks that every measured case is covered by the
-schedule, that ordinary payments pay only the byte fee up to 100,000 tx/s, that
-a coinbase-only block stays affordable at the smallest tail while the decayed
-burn is below P05's `D*` (G3, relative to the tail), and that the burn floor
-fits u128 once blocks of 2^64 cu or more are rejected.
+schedule and pins the launch cost of the standard transactions. Its tests of
+the retired burn floor (`Burn`, `block_outcome`, `liveness`, the G3 threshold,
+the precheck) keep the calibration note's tables reproducible; no rule in
+`monetary` or `block` reads any of it.
 
 The launch cost of a transaction is `launch_linear_cost`: `WIRE_BYTE = 2` cu per
 wire byte plus the static charge of each script it reveals, read from the
 transaction alone (`approved_cost.transaction_linear_cost`). The other approved
-values are `APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`,
-`S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
+values are `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
 (1 cu = one two-compression tagged BLAKE3 hash, weights ⌈1.5 × ratio⌉).
+`APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`, `S_linear = S_quad = 32`) holds
+the values once approved for the retired burn floor.
 `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule
 and its 1-cu-per-byte figures so its tables still reproduce; they are the
 record of the measurements, not the launch rule.
@@ -246,11 +276,10 @@ a validating node keeps, the root, and the proofs a light client checks
 sums). `block.state_root` is the two-step state root:
 `core = H(01 || utxo_root || len || record)`, then
 `H(00 || chain_id || height || core || history_root)`, with a zero history
-root for the genesis block and the same rule for the 56- and 92-byte
-records. The monetary record has no cumulative work field and, on the
-launch profiles, no average of block cost: the 92-byte record is the
-bootstrap reserve, the tail, the previous work and the carried average of
-work, and nothing a launch rule does not read.
+root for the genesis block. The monetary record has no cumulative work field
+and no average of block cost: the 92-byte record is the bootstrap reserve,
+the tail, the previous work and the carried average of work, and nothing a
+rule does not read.
 
 `vectors/header_history_vectors.json` is the node's file
 `src/test/data/header_history_vectors.json`, copied byte for byte; the two
