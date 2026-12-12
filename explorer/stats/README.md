@@ -198,7 +198,24 @@ in one revision. The test verifies exact canonical block hashes, recomputes
 the buckets, and checks that a subsequent poll preserves the replacement
 revision and counts.
 
-### Pinned native regtest fork
+### Native regtest fork
+
+Run the launch-rule gate with an approved local node executable and PostgreSQL
+tools on `PATH`. The test copies the node and CLI into its temporary directory.
+It uses the CLI alongside the node unless `STATS_TEST_LOTUS_CLI` names an
+absolute path. The node must match the active regtest profile in the checkout.
+
+```sh
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
+    ./test-postgres.sh -run '^TestNativeRegtestFork$'
+```
+
+The launch gate checks the indexed quote and compares the genesis fee base,
+dust limit, and rent with the shared vectors. Both gate modes compare the
+Explorer's work and payout totals with native RPC data before the fork, after
+the fork, and after PostgreSQL restarts.
+
+#### Archived Darwin fixture
 
 On Darwin arm64, run the opt-in gate with the retained local archive,
 PostgreSQL tools, and the matching Homebrew OpenSSL 4, zstd, Protobuf
@@ -292,7 +309,7 @@ cd explorer
 npm ci && npm run build:public-testnet
 cd stats
 STATS_TEST_EXPLORER_E2E=1 \
-STATS_TEST_NATIVE_ARCHIVE=/absolute/path/lotusd-v2-0464de78-darwin-arm64.1.tar.gz \
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
     ./test-postgres.sh -run '^(TestNativeRegtestFork|TestCapturedTestnetExplorerE2E)$'
 ```
 

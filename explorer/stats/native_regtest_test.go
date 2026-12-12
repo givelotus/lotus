@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,9 +28,127 @@ import (
 )
 
 const (
-	nativeArchiveSHA = "a086af448d27a6faa93c16ab2d1c21cf3d2be1c2759af468e5860449751fd851"
-	nativePayout     = "rxpi1q3kyn864ahcz30gf9pyvjmqedsar03qddua5g0utl8agd55kwzevs9fqtl4wf"
+	nativeArchiveSHA    = "a086af448d27a6faa93c16ab2d1c21cf3d2be1c2759af468e5860449751fd851"
+	nativeArchiveSource = "0464de78596d78db30c769b09f7241ad15a99eb5"
+	nativePayout        = "rxpi1q3kyn864ahcz30gf9pyvjmqedsar03qddua5g0utl8agd55kwzevs9fqtl4wf"
 )
+
+func nativeRegtestProfile(t *testing.T, archived bool) (string, networkProfile) {
+	t.Helper()
+	data, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registry networkProfileRegistry
+	if err := json.Unmarshal(data, &registry); err != nil {
+		t.Fatal(err)
+	}
+	name := registry.ActiveProfiles["regtest"]
+	if archived {
+		name = ""
+		for id, p := range registry.Profiles {
+			if p.RPCNetwork == "regtest" && p.SourceCommit == nativeArchiveSource {
+				name = id
+				break
+			}
+		}
+	}
+	profile, ok := registry.Profiles[name]
+	if !ok || profile.RPCNetwork != "regtest" || profile.RPCGenesisByteOrder != "reverse-native" ||
+		!hashPattern.MatchString(profile.SigningChainIDHex) || !hashPattern.MatchString(profile.ChronikIndexProfileID) ||
+		nativeBlockHash(t, profile.GenesisRPCHex) != profile.GenesisChronikHex {
+		t.Fatalf("invalid registered regtest profile %q", name)
+	}
+	return name, profile
+}
+
+func copyNativeTestExecutable(t *testing.T, source, dest string) {
+	t.Helper()
+	if !filepath.IsAbs(source) {
+		t.Fatal("the local node and CLI paths must be absolute")
+	}
+	in, err := os.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	info, err := in.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("test executable %s must be a regular file: %v", source, err)
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, copyErr := io.Copy(out, in)
+	if err := errors.Join(copyErr, out.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkNativeLaunchQuote(t *testing.T, status, monetaryState string) {
+	t.Helper()
+	data, err := os.ReadFile("../../tools/lotus-v2-reference/vectors/fee_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Schema string `json:"schema"`
+		Rates  []struct {
+			Name   string `json:"name"`
+			Relay  string `json:"rate_per_kcu"`
+			Floor  string `json:"floor_rate_per_kcu"`
+			Base   string `json:"floor_base_per_kcu"`
+			Dust   string `json:"dust_limit_atoms"`
+			Rent   string `json:"rent_per_block_q32"`
+			Recent string `json:"recent_block_cost"`
+		} `json:"rate_vectors"`
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil || vectors.Schema != "lotus/fee-vectors/9" {
+		t.Fatalf("invalid shared fee vectors: %v", err)
+	}
+	var got struct {
+		Relay    uint64      `json:"indexed_feerate_per_kcu"`
+		Floor    uint64      `json:"floor_feerate_per_kcu"`
+		Dust     json.Number `json:"dust_limit"`
+		Rent     string      `json:"rent_atoms_per_block_q32"`
+		Recent   json.Number `json:"recent_block_cost"`
+		Capacity uint64      `json:"block_cost_capacity"`
+	}
+	if err := json.Unmarshal([]byte(status), &got); err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		Base json.Number `json:"next_fee_floor_base_per_kcu"`
+	}
+	if err := json.Unmarshal([]byte(monetaryState), &state); err != nil {
+		t.Fatal(err)
+	}
+	if got.Floor == 0 || got.Relay < got.Floor || got.Recent == "" || got.Capacity == 0 {
+		t.Fatalf("node did not publish a complete indexed fee quote: %+v", got)
+	}
+	for _, rate := range vectors.Rates {
+		if rate.Name != "regtest-launch-genesis" {
+			continue
+		}
+		if state.Base.String() != rate.Base || got.Dust.String() != rate.Dust || got.Rent != rate.Rent {
+			t.Fatalf("launch parameters %+v and %+v differ from shared vector %+v", got, state, rate)
+		}
+		// The fixture models zero recent cost. A real node counts serialized genesis bytes.
+		if got.Recent.String() == rate.Recent &&
+			(strconv.FormatUint(got.Relay, 10) != rate.Relay || strconv.FormatUint(got.Floor, 10) != rate.Floor) {
+			t.Fatalf("node genesis fee quote %+v differs from shared rates %+v for the same cost", got, rate)
+		}
+		t.Logf("indexed genesis quote: relay %d, floor %d, recent cost %s, capacity %d", got.Relay, got.Floor, got.Recent, got.Capacity)
+		return
+	}
+	t.Fatal("missing regtest launch genesis fee vector")
+}
+
+type nativeForkTotals struct {
+	work, payout    big.Int
+	difficultyByDay map[string]*big.Int
+}
 
 func unpackNativeRegtest(t *testing.T, archive, dir string) {
 	t.Helper()
@@ -109,16 +228,41 @@ func stopRegtestProcess(t *testing.T, cmd *exec.Cmd) {
 
 func TestNativeRegtestFork(t *testing.T) {
 	archive := os.Getenv("STATS_TEST_NATIVE_ARCHIVE")
-	if archive == "" {
-		t.Skip("set STATS_TEST_NATIVE_ARCHIVE to the local pinned Darwin arm64 archive")
+	localDaemon := os.Getenv("STATS_TEST_LOTUSD")
+	if archive == "" && localDaemon == "" {
+		t.Skip("set STATS_TEST_LOTUSD for the launch regtest gate or STATS_TEST_NATIVE_ARCHIVE for the archived gate")
 	}
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" || os.Getenv("STATS_TEST_POSTGRES_DIR") == "" {
-		t.Fatal("run the native gate using ./test-postgres.sh on Darwin arm64")
+	if os.Getenv("STATS_TEST_POSTGRES_DIR") == "" {
+		t.Fatal("run the native gate using ./test-postgres.sh")
 	}
+	if archive != "" && (localDaemon != "" || runtime.GOOS != "darwin" || runtime.GOARCH != "arm64") {
+		t.Fatal("select either the historical Darwin arm64 archive or a local daemon")
+	}
+	profileID, profile := nativeRegtestProfile(t, archive != "")
 	dir := t.TempDir()
-	unpackNativeRegtest(t, archive, dir)
-	pg := newTestPostgres(t)
-	binary := statsTestBinary(t)
+	daemonPath, cliPath := filepath.Join(dir, "lotusd"), filepath.Join(dir, "lotus-cli")
+	var launchArgs []string
+	if archive != "" {
+		unpackNativeRegtest(t, archive, dir)
+	} else {
+		cli := os.Getenv("STATS_TEST_LOTUS_CLI")
+		if cli == "" {
+			cli = filepath.Join(filepath.Dir(localDaemon), "lotus-cli")
+		}
+		copyNativeTestExecutable(t, localDaemon, daemonPath)
+		copyNativeTestExecutable(t, cli, cliPath)
+		helpCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		help, err := exec.CommandContext(helpCtx, daemonPath, "-help-debug").Output()
+		cancel()
+		if err != nil {
+			t.Fatalf("read supported local node options: %v", err)
+		}
+		if slices.ContainsFunc(strings.Split(string(help), "\n"), func(line string) bool {
+			return strings.TrimSpace(line) == "-regtestlaunchissuance"
+		}) {
+			launchArgs = []string{"-regtestlaunchissuance=1"}
+		}
+	}
 
 	e2e := explorerE2E(t)
 	deadline := 55 * time.Second
@@ -131,7 +275,7 @@ func TestNativeRegtestFork(t *testing.T) {
 	if err := os.Mkdir(dataDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	conf := filepath.Join(dataDir, "lotus.conf")
+	conf := filepath.Join(dir, "regtest.conf")
 	if err := os.WriteFile(conf, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -152,16 +296,16 @@ func TestNativeRegtestFork(t *testing.T) {
 		port.Close()
 	}
 	config := []string{"-regtest", "-conf=" + conf, "-datadir=" + dataDir, "-rpcport=" + rpcPort}
-	daemon := exec.CommandContext(ctx, filepath.Join(dir, "lotusd"), append(slices.Clone(config),
+	daemon := exec.CommandContext(ctx, daemonPath, append(append(slices.Clone(config), launchArgs...),
 		"-server=1", "-rpcbind=127.0.0.1", "-rpcallowip=127.0.0.1",
 		"-chronik=1", "-chronikbind="+chronikAddr, "-chronikpubliconrpcport=0",
-		"-networkactive=0", "-listen=0", "-connect=0", "-dnsseed=0", "-discover=0", "-dbcache=64", "-printtoconsole")...)
+		"-networkactive=0", "-listen=0", "-connect=0", "-dnsseed=0", "-discover=0", "-dbcache=64", "-acceptnonstdtxn=0", "-printtoconsole")...)
 	startRegtestProcess(t, daemon, filepath.Join(dir, "daemon.log"))
 
 	rpcArgs := append(slices.Clone(config), "-rpcconnect=127.0.0.1", "-rpcclienttimeout=3", "-rpcwait")
 	rpc := func(args ...string) string {
 		t.Helper()
-		command := exec.CommandContext(ctx, filepath.Join(dir, "lotus-cli"), append(slices.Clone(rpcArgs), args...)...)
+		command := exec.CommandContext(ctx, cliPath, append(slices.Clone(rpcArgs), args...)...)
 		out, err := command.CombinedOutput()
 		if err != nil {
 			t.Fatalf("regtest RPC %s: %v\n%s", args[0], err, out)
@@ -176,11 +320,15 @@ func TestNativeRegtestFork(t *testing.T) {
 		network.Active == nil || *network.Active || network.Connections != 0 {
 		t.Fatalf("fixture has unexpected peer networking: %+v, %v", network, err)
 	}
-	const rpcGenesis = "1974af31d01f0a6fdc73ce1d3cd26074a3581bf5fdb137bcff96739339917afe"
-	if rpc("getblockcount") != "0" || rpc("getblockhash", "0") != rpcGenesis {
-		t.Fatal("fixture did not start on the pinned empty regtest")
+	if genesis := rpc("getblockhash", "0"); genesis != profile.GenesisRPCHex || rpc("getblockcount") != "0" {
+		t.Fatalf("fixture did not start on empty regtest profile %q: genesis %s, expected %s", profileID, genesis, profile.GenesisRPCHex)
+	}
+	if localDaemon != "" {
+		checkNativeLaunchQuote(t, rpc("getfeerateinfo"), rpc("getblockmonetarystate", profile.GenesisRPCHex))
 	}
 	t.Log("fresh pinned regtest, loopback-only RPC and Chronik, peer networking disabled")
+	pg := newTestPostgres(t)
+	binary := statsTestBinary(t)
 	mine := func(timestamp int64) {
 		t.Helper()
 		rpc("setmocktime", strconv.FormatInt(timestamp, 10))
@@ -195,13 +343,12 @@ func TestNativeRegtestFork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := identity{"lotus-v2-regtest-0464de78", binding{zeroHash, nativeBlockHash(t, rpcGenesis),
-		"79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"}, checkpoint}
+	id := identity{profileID, binding{profile.SigningChainIDHex, profile.GenesisChronikHex, profile.ChronikIndexProfileID}, checkpoint}
 	upstream := source{base, sourceClient(), id}
 	admin := pg.open(t, fixtureAdmin)
 	owner := initStatsRoles(t, ctx, pg, admin, id)
 
-	chain := func() (observation, []block) {
+	chain := func() (observation, []block, *nativeForkTotals) {
 		t.Helper()
 		var obs observation
 		waitForStats(t, ctx, "Chronik ready at height 3", func() bool {
@@ -219,14 +366,24 @@ func TestNativeRegtestFork(t *testing.T) {
 		}
 		blocks := append(top, bottom...)
 		slices.Reverse(blocks)
+		var genesisWork *big.Int
+		totals := &nativeForkTotals{difficultyByDay: make(map[string]*big.Int)}
 		for _, b := range blocks {
 			rpcHash := rpc("getblockhash", strconv.FormatInt(b.height, 10))
 			var header struct {
 				Time   int64  `json:"time"`
 				Count  int64  `json:"nTx"`
 				Parent string `json:"previousblockhash"`
+				Work   string `json:"chainwork"`
+				Bits   string `json:"bits"`
+				Tx     []struct {
+					ID      string `json:"txid"`
+					Outputs []struct {
+						Value json.Number `json:"value"`
+					} `json:"vout"`
+				} `json:"tx"`
 			}
-			if err := json.Unmarshal([]byte(rpc("getblockheader", rpcHash)), &header); err != nil {
+			if err := json.Unmarshal([]byte(rpc("getblock", rpcHash, "2")), &header); err != nil {
 				t.Fatal(err)
 			}
 			parent := zeroHash
@@ -234,11 +391,51 @@ func TestNativeRegtestFork(t *testing.T) {
 				parent = nativeBlockHash(t, header.Parent)
 			}
 			if b.hash != nativeBlockHash(t, rpcHash) || b.parent != parent ||
-				b.timestamp != header.Time || b.txs != header.Count {
+				b.timestamp != header.Time || b.txs != 1 || header.Count != 1 || len(header.Tx) != 1 {
 				t.Fatalf("pinned native record disagrees with RPC at height %d: %+v != %+v", b.height, b, header)
 			}
+			chainWork, ok := new(big.Int).SetString(header.Work, 16)
+			if !ok || chainWork.Sign() <= 0 {
+				t.Fatalf("invalid RPC chain work at height %d", b.height)
+			}
+			if b.height == 0 {
+				genesisWork = chainWork
+				continue
+			}
+			if genesisWork == nil || chainWork.Cmp(genesisWork) <= 0 {
+				t.Fatalf("missing chain work after genesis at height %d", b.height)
+			}
+			totals.work.Sub(chainWork, genesisWork)
+			coinbase := header.Tx[0]
+			if !hashPattern.MatchString(coinbase.ID) {
+				t.Fatalf("missing RPC coinbase ID at height %d", b.height)
+			}
+			for i, output := range coinbase.Outputs {
+				// This chain only mines coinbases. A missing output therefore never entered the UTXO set.
+				if coin := rpc("gettxout", coinbase.ID, strconv.Itoa(i), "false"); coin == "" || coin == "null" {
+					continue
+				}
+				value, ok := new(big.Rat).SetString(output.Value.String())
+				if !ok || value.Sign() < 0 || !value.Mul(value, big.NewRat(1_000_000, 1)).IsInt() {
+					t.Fatalf("invalid RPC coinbase output at height %d", b.height)
+				}
+				totals.payout.Add(&totals.payout, value.Num())
+			}
+			bits, err := strconv.ParseUint(header.Bits, 16, 32)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, difficulty, err := targetFacts(uint32(bits))
+			if err != nil {
+				t.Fatal(err)
+			}
+			day := time.Unix(header.Time, 0).UTC().Truncate(24 * time.Hour).Format(economicLayout)
+			if totals.difficultyByDay[day] == nil {
+				totals.difficultyByDay[day] = new(big.Int)
+			}
+			totals.difficultyByDay[day].Add(totals.difficultyByDay[day], difficulty)
 		}
-		return obs, blocks
+		return obs, blocks, totals
 	}
 
 	startAPI := func(label string) (*exec.Cmd, string) {
@@ -332,7 +529,7 @@ func TestNativeRegtestFork(t *testing.T) {
 		return result
 	}
 
-	readEconomic := func(endpoint, revision string, expectedBuckets int) {
+	readEconomic := func(endpoint, revision string, totals *nativeForkTotals) {
 		t.Helper()
 		endpoint = strings.Split(endpoint, "/api/v1/stats/daily")[0] + "/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2026-12-02T00:00:00Z&interval=1d&revision=" + revision
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -348,35 +545,35 @@ func TestNativeRegtestFork(t *testing.T) {
 		if err := json.NewDecoder(res.Body).Decode(&result); err != nil || res.StatusCode != 200 {
 			t.Fatalf("native economic HTTP %d: %v", res.StatusCode, err)
 		}
-		if result.Revision != revision || !result.Fresh || result.Totals.BlockCount != "4" || result.Totals.PricedBlockCount != "3" || result.Totals.BurnKnownBlocks != "4" || len(result.Items) != expectedBuckets {
+		if result.Revision != revision || !result.Fresh || result.Totals.BlockCount != "4" || result.Totals.PricedBlockCount != "3" || result.Totals.BurnKnownBlocks != "4" || len(result.Items) != len(totals.difficultyByDay) {
 			t.Fatalf("native economic coverage failed: %+v", result)
 		}
-		assertDecimal(t, result.Totals.ExpectedWork, "6")
-		assertDecimal(t, result.Totals.GrossCoinbasePayoutAtoms, "14999999265")
+		assertDecimal(t, result.Totals.ExpectedWork, totals.work.String())
+		assertDecimal(t, result.Totals.GrossCoinbasePayoutAtoms, totals.payout.String())
 		assertDecimal(t, result.Totals.ExplicitBurnAtoms, "0")
-		if result.DifficultyScale != "1000000000000000000" {
+		if result.DifficultyScale != strconv.FormatInt(difficultyScale, 10) {
 			t.Fatalf("unexpected difficulty scale %s", result.DifficultyScale)
 		}
 		for _, b := range result.Items {
-			count, err := strconv.ParseInt(b.BlockCount, 10, 64)
-			if err != nil {
-				t.Fatal(err)
+			difficulty, ok := totals.difficultyByDay[b.BucketStart]
+			if !ok {
+				t.Fatalf("no blocks mined during economic bucket %s", b.BucketStart)
 			}
-			assertDecimal(t, b.SumDifficultyScaled, strconv.FormatInt(count*465654237, 10))
+			assertDecimal(t, b.SumDifficultyScaled, difficulty.String())
 		}
 	}
-	oldPin, old := chain()
+	oldPin, old, oldTotals := chain()
 	api, endpoint := startAPI("serve")
 	writer := startStatsWriter(t, ctx, binary, pg.dsn(fixtureIngest), upstream)
 	assertSeries(waitSeries(endpoint, "1"), old, "1", []string{"2026-11-28", "2026-11-28", "2026-11-29"})
-	readEconomic(endpoint, "1", 2)
+	readEconomic(endpoint, "1", oldTotals)
 	stopRegtestProcess(t, writer)
 	var node *exec.Cmd
 	var explorerURL string
 	cursorFile := filepath.Join(dir, "history-cursor.json")
 	if e2e {
 		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/api/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
-		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline")
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline", oldTotals)
 	}
 
 	rpc("invalidateblock", rpc("getblockhash", "2"))
@@ -385,7 +582,7 @@ func TestNativeRegtestFork(t *testing.T) {
 	}
 	mine(firstDay + 86460)
 	mine(firstDay + 172860)
-	_, replacement := chain()
+	_, replacement, replacementTotals := chain()
 	if old[0] != replacement[0] || old[1] != replacement[1] ||
 		old[2].hash == replacement[2].hash || old[3].hash == replacement[3].hash {
 		t.Fatal("expected exactly the two blocks above the checkpoint to be replaced")
@@ -397,12 +594,12 @@ func TestNativeRegtestFork(t *testing.T) {
 	afterFork := waitSeries(endpoint, "2")
 	newDates := []string{"2026-11-28", "2026-11-29", "2026-11-30"}
 	assertSeries(afterFork, replacement, "2", newDates)
-	readEconomic(endpoint, "2", 3)
+	readEconomic(endpoint, "2", replacementTotals)
 	stopRegtestProcess(t, writer)
 	if e2e {
-		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "baseline")
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "baseline", replacementTotals)
 		pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
-		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "verified-poll")
+		assertExplorerE2E(t, ctx, explorerURL, "regtest", "2", 3, cursorFile, "verified-poll", replacementTotals)
 		stopRegtestProcess(t, node)
 	}
 	stopRegtestProcess(t, api)
@@ -411,7 +608,7 @@ func TestNativeRegtestFork(t *testing.T) {
 	api, endpoint = startAPI("serve-restarted")
 	reopened := waitSeries(endpoint, "2")
 	assertSeries(reopened, replacement, "2", newDates)
-	readEconomic(endpoint, "2", 3)
+	readEconomic(endpoint, "2", replacementTotals)
 	if !reopened.ObservedAt.Equal(afterFork.ObservedAt) || !reopened.ValidatedAt.Equal(afterFork.ValidatedAt) {
 		t.Fatal("restarted PostgreSQL changed the persisted observation")
 	}

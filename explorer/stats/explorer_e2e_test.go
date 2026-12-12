@@ -71,9 +71,12 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 	return cmd, endpoint
 }
 
-func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile, phase string) {
+func assertExplorerE2E(t *testing.T, ctx context.Context, endpoint, kind, revision string, buckets int, staleFile, phase string, nativeTotals *nativeForkTotals) {
 	t.Helper()
 	cmd := exec.CommandContext(ctx, "node", "tests/economic-native-e2e.mjs", endpoint, kind, revision, strconv.Itoa(buckets), staleFile, phase)
+	if nativeTotals != nil {
+		cmd.Args = append(cmd.Args, nativeTotals.work.String(), nativeTotals.payout.String())
+	}
 	cmd.Dir = ".."
 	data, err := cmd.CombinedOutput()
 	if err != nil {
@@ -217,9 +220,9 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	defer statsHTTP.Close()
 	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet")
 	cursorFile := filepath.Join(dir, "source-cursor.json")
-	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline")
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline", nil)
 	pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
-	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "verified-poll")
+	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "verified-poll", nil)
 	stopRegtestProcess(t, node)
 	t.Logf("captured native facts replayed on isolated profile %s; not live production", id.Profile)
 }
