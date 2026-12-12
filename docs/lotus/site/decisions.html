@@ -383,7 +383,7 @@
 <tr>
 <td>D13 State and coinbase</td>
 <td>CANDIDATE / initial values OPEN</td>
-<td>P01/P02: parent/height coinbase identity, pipelined coinbase UTXO insertion (<code>h -&gt; h+1</code> for <span class="math-inline">$h \ge 1$</span>), <code>IS_BURN</code> outputs pruned from <code>UtxoRoot</code>, full <code>StateRoot</code> envelope with canonical <code>MonetaryState</code> (<code>100B</code> core <code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288 || ema_block_cost:u64</code> at <span class="math-inline">$h=0$</span>, <code>132B</code> with 32B <code>history_root</code> at <span class="math-inline">$h \ge 1$</span>)</td>
+<td>P01/P02: parent/height coinbase identity, pipelined coinbase UTXO insertion (<code>h -&gt; h+1</code> for <span class="math-inline">$h \ge 1$</span>), <code>IS_BURN</code> outputs pruned from <code>UtxoRoot</code>, full <code>StateRoot</code> envelope with canonical <code>MonetaryState</code> (<code>100B</code> record <code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288 || ema_block_cost:u64</code>; the root is hashed in two steps, the record and coin root first, then the summed header history root)</td>
 <td>Genesis/undo vectors, snapshot trust contract, initial <code>MonetaryState</code> values</td>
 </tr>
 <tr>

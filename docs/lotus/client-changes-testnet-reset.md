@@ -6,7 +6,7 @@ The rules themselves are in the specification ([consensus](consensus.md), [P05](
 
 ## 0. Read this first
 
-**No node ref holds all of these changes.** The integrated branch is `staging/testnet-reset`. Six branches are not merged into it, nor into each other. Each item below names the ref that defines it. Until they are merged, a client cannot test everything against one binary.
+**No node ref holds all of these changes.** The integrated branch is `staging/testnet-reset`. Seven branches are not merged into it, nor into each other. Each item below names the ref that defines it. Until they are merged, a client cannot test everything against one binary.
 
 | Short name | Node ref (`givelotus/lotusd`) | Tip | Holds |
 | --- | --- | --- | --- |
@@ -16,13 +16,13 @@ The rules themselves are in the specification ([consensus](consensus.md), [P05](
 | launch | `fix/launch-parameters` | `7fc2386e0f` | Block wire format, new testnet genesis, no minimum-difficulty exception, fund address, stake amounts, `treasuryrewards`, removed treasury switches |
 | chronik-expiry | `feat/chronik-coin-expiry` | `bbf0a51cc3` | `expiry_height` in Chronik and RPC, `/status` field 12 |
 | tree | `fix/compressed-tree-persisted` | `a93eda53ce` | Prefix-compressed coin tree and its store |
-| history | `feat/summed-history-tree` | no commits yet | Summed header history tree, two-step state root (12.2) |
+| history | `feat/summed-history-tree` | `0eeaff4c9c` | Summed header history tree, two-step state root, record without `chain_work` (section 12) |
 
 Client-side work that already exists is on the parent repository's branch `feat/wallet-coin-expiry` (`301625dbb8`).
 
 **Two kinds of statement.** *In node* means a named ref implements it. *Decided, pending in node* means the owner has decided it and no ref implements it yet: build for it behind a switch, and do not ship it as the rule.
 
-**Everything changes again at the final freeze.** Every block hash, every genesis hash and every state root on every network changes when the branches are merged, and again when the state-root change of section 12.2 lands. Do not pin a genesis hash in a release before the freeze.
+**Everything changes again at the final freeze.** Every block hash, every genesis hash and every state root on every network changes when the branches are merged, and again when the state-root change of section 12 merges (on its branch testnet's genesis is already re-mined: nonce 4850080969). Do not pin a genesis hash in a release before the freeze.
 
 ## 1. Units and amounts
 
@@ -108,6 +108,8 @@ Client-side work that already exists is on the parent repository's branch `feat/
   | testnet | bits | `0x1d00ffff` | `0x1d00ffff` | `0x1d050000` |
   | testnet | hash | `00000000fb90f332c1f88e2c59bfa4aba21ee3450063c1fdfb9176be3c7b0214` | `000000004e70735f8446e6795fca8ca8806d3ee5cdcf55698fc0e50bdd671991` | `0000000470f1efea2946da6a36003773fa307c0662a550725dc40a1feb36b4dc` |
   | regtest | hash | `5297d8c90656af6365bd4c2280f100b13b6fee2e9d909cd29eb509fa3feb7605` | `1614b2e172660ccd9ecf8860a4a45ab34d94daed2b7d44c78ea7862dc45a83e2` | `2f6c415e6b9e9730622beb64c716f58b3fa3c371f754f805c743ca0a9116e4c6` |
+
+  On the history branch (section 12), which changes every state root, testnet's genesis is `0000000002e961204b0d811143b504f41056b67a7c2264244c557149ba1f725f` and regtest's `7dd002d29c9e2d36cbcafebcf6293266e255d17aa4034ee728652106877ae8d8`. That branch does not have the launch branch's block format or testnet target, so the merged tree will have others again.
 
 - **Node:** `CreateGenesisBlock` and the three nonce constants, `src/kernel/chainparams.cpp` (staging `84fd2969ce`; launch `585cef15a0`, `2b06f8e8b7`). Hashes are computed, not written down; the values above are from `test/functional/feature_network_startup.py` and `test/functional/test_framework/blocktools.py` on each ref.
 - **Test:** read the genesis hash from the node (`getblockhash 0`, Chronik `/status` `binding.genesis`) at start-up and compare with the client's configured value; do not ship a constant before the freeze.
@@ -445,24 +447,53 @@ No protobuf change (3.5). `Bounds::MAX_BLOCK_BYTES` and the service limits are 6
 
 ## 12. State roots and proofs
 
-### 12.1 What the node commits today
+### 12.1 State root: two steps, and a 32-byte opening
 
-- **Changed:** the monetary record gained a field.
-- **Old → new:** core record 100 bytes (56 on the development profile) → 132 bytes (88): `bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288 || ema_block_cost:u64 || chain_work:u256`. The state root is `H_state(0x00 || ChainID || height:u64 || UtxoRoot || CS(len) || record || history_root)`: 164 committed bytes and a 238-byte preimage above height zero. At height zero `chain_work` is left out of the hash.
-- **Node:** `MonetaryState`, `StateRoot`, `VerifyStateOpening`, `src/lotus_v2/sparse_state.h` and `.cpp` (staging `33526f2e7c`).
-- **Affects:** light clients, snapshot verifiers, anything that decodes `getblockmonetarystate` `core` or `committed`.
-
-### 12.2 Summed history tree and two-step state root (decided, pending in node)
-
-- **Changed:** the header history tree, the monetary record and the state root.
+- **Changed:** how a header's `state_root` is hashed, and the monetary record.
 - **Old → new:**
-  - Tree nodes: a 32-byte hash → a triple `(hash: 32 bytes, w: u256 little-endian, mtp: u64 little-endian)`. The leaf hash is unchanged; a leaf's `w` is the work of its header's bits and its `mtp` the block's median time past. An internal node hashes both children's triples, sums their work and takes the right child's `mtp`; `L.mtp <= R.mtp` is a rule. The root binds `count`, `top.hash`, `top.w` and `top.mtp`. A sum that reaches `2^256` is invalid.
-  - Record: `chain_work` is removed; 132 → 100 bytes (88 → 56 on the development profile).
-  - State root: one hash over a 238-byte preimage → `core = H(0x01 || UtxoRoot || len || record)`, then `StateRoot = H(0x00 || ChainID || height || core || history_root)`.
-  - Chain work through block `h` is `top.w` of the tree it commits plus the work of its own bits; no field holds it.
-- **Node:** branch `feat/summed-history-tree`, which has no commits yet. Staging computes 12.1. The branch will publish the exact preimages and worked vectors for leaf counts 0, 1, 2, 3, 4, 5 and 8: take the bytes from there, not from this page. [P02](decisions/commitments-and-state.md#pending-summed-header-history-and-two-step-state-root) has the statement, and the [header history tree](header-history-tree.md#4-checking-a-chain-with-the-summed-tree-not-consensus) the checks a light client makes, which are not consensus.
-- **Affects:** every state root; history inclusion proofs (each sibling is 72 bytes of triple, not 32 bytes of hash, by the format above); `getblockmonetarystate`; snapshot and light-client verifiers.
-- **Test:** the branch's vectors when published. Isolate state-root and history-proof code now: it will change.
+  - State root: one hash, `H_state(00 || ChainID || height:u64 || UtxoRoot || len || record || history_root)` → two:
+
+    ```text
+    core       = H_state(01 || UtxoRoot:32 || len:u8 || record)                       134-byte preimage (90 on the development profile)
+    state_root = H_state(00 || ChainID:32 || height:u64 || core:32 || history_root:32)  105-byte preimage
+    ```
+
+    Integers are little-endian. The hash tag is in [P02's hash registry](decisions/commitments-and-state.md#hash-registry) and will be renamed once, mechanically, before the freeze.
+  - Record: 100 bytes (56 on the development profile). Staging's extra last field `chain_work:u256` (record 132 and 88 bytes, a 238-byte preimage) is gone and was never in a release.
+  - Genesis: no exception. The genesis block commits `history_root` = 32 zero bytes like any other value. The earlier forms left something out of the hash at height zero.
+  - Opening the history root from a header: was the coin tree's root plus the whole record → the 32-byte `core` alone.
+  - `getblockmonetarystate`: `core` is the record (100 bytes), `history_root` the root, and `committed` the record followed by the root (132 bytes). `committed` is a stored and sent form; it is no longer what the state root hashes.
+  - Chain work has no field. The work of the chain through a block is the top node's sum in the tree it commits plus the work of its own bits (12.2).
+- **Node:** `StateCore`, `StateRootFromCore`, `StateRoot`, `VerifyHistoryOpening`, `src/lotus_v2/sparse_state.h` and `.cpp` (history `1a9a6eaeaa`, `b81b6e0178`). Staging still has the single hash with `chain_work` (`33526f2e7c`).
+- **Affects:** every state root, so every block hash; light clients, snapshot verifiers, anything that recomputes a state root or decodes `getblockmonetarystate`.
+- **Test:** the `state` object of the shared vectors (12.2): `core_preimage`, `core`, and for a block at height 5 and a genesis block the root's `preimage` and `state_root`. The reference model's `block.state_root(chain_id, height, utxo_root, record)` reproduces the node's testnet genesis state root on this branch, `da977d10f7e506fb1f12985f63486abc356eaf9d47678e713877a8048cfd7531` as RPC prints it, and regtest's, `b5369259e818a7d92cbb81b90485c1f93c0e3155f39718a96af8159674d4f614`; both change again when the launch parameters merge.
+
+### 12.2 Header history tree: nodes carry work and time
+
+- **Changed:** every node of the tree a block commits over its ancestors.
+- **Old → new:** a node was a 32-byte hash → a triple `(hash: 32 bytes, w: u256, mtp: u64)`, 72 bytes in a preimage.
+
+  ```text
+  leaf j     hash = H_hh(ChainID || 00 || j:u64 || BlockID_j)          unchanged
+             w    = floor(2^256 / (target_j + 1)); mtp = block j's median time past
+  internal   hash = H_hh(ChainID || 01 || k:u8 || L (72 bytes) || R (72 bytes))
+             w = L.w + R.w, below 2^256; mtp = R.mtp; L.mtp <= R.mtp
+  padding    the empty right child is 72 zero bytes; the parent keeps L.w and L.mtp
+  root       H_hh(ChainID || 02 || count:u64 || top (72 bytes)); 32 zero bytes for count 0
+  ```
+
+  [The header history tree](header-history-tree.md) is the normative text.
+- **Proof wire format** (defined, and implemented as a library in the node and the reference model):
+
+  ```text
+  leaf_height:u64 || total_count:u64 || block_hash:32 || w:32 || mtp:u64 || n:u8 || n × 72 bytes
+  ```
+
+  `n` is the depth of the tree of `total_count` leaves; the proof is `89 + 72n` bytes, 1,529 at a million blocks. A verified proof also gives the work of the chain before the leaf.
+- **Nothing serves proofs yet.** No RPC and no P2P message returns or checks a history proof, and the sampling verifier is not written. A client cannot fetch a proof from a node today; it can only build and check them from headers it already has.
+- **Node:** `src/lotus_v2/header_history.h` and `.cpp` (history `febf42fdf3`): `AppendHeaderToFrontier`, `HeaderHistoryRoot`, `VerifyHeaderInclusionProof`, `VerifyHistoryPrefix`, `VerifyHistoryWindow`, `EncodeHeaderInclusionProof`.
+- **Vectors:** `src/test/data/header_history_vectors.json` in the node, copied byte for byte as `tools/lotus-v2-reference/vectors/header_history_vectors.json`; the two must stay identical. Every node, internal preimage, root preimage and root for 0, 1, 2, 3, 4, 5 and 8 leaves.
+- **Test:** rebuild every tree of the vector file and compare each byte, as `tools/lotus-v2-reference/tests/test_header_history.py` does. The vectors hold no proofs: test a proof implementation against the reference model's `header_history` module.
 
 ### 12.3 Coin tree
 
@@ -492,7 +523,8 @@ Build for these behind a switch; none is the rule until a node ref implements it
 | Consensus fee floor | a per-transaction floor rate `base + (2 × S / capacity) × f^9`, `capacity = 2 cu × block size limit`, `f` the block's cost over capacity, `base` a quarter of the relay rate; relay asks 4 times the floor | none: no consensus fee beyond the token burn |
 | Maximum coinbase size | a consensus cap, value not set | none |
 | Finality across restart | persists | in memory only |
-| Summed history tree, two-step state root | section 12.2 | `chain_work` in the record; `feat/summed-history-tree` has no commits yet |
+| Summed history tree, two-step state root | section 12 | implemented on `feat/summed-history-tree` (`0eeaff4c9c`), not merged; staging still commits `chain_work` in the record |
+| History proofs over RPC or P2P, and the sampling verifier | a light client checks ancestry and work from one header | proof library only; nothing serves a proof |
 | No minimum-difficulty exception on testnet | every block takes the ASERT target (8.4) | staging still has the exception; removed on `fix/launch-parameters`, not merged |
 | Transaction-count bound with the u32 count | 33,554,432 | the bound and the u32 count are on different branches |
 

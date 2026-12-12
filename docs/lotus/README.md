@@ -85,7 +85,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
   1. **Every unspent coin (`UtxoRoot`)**,
   2. **The chain's exact monetary supply and fee state (`MonetaryState`)**, and
   3. **Every prior block header since Genesis (`history_root`)**.
-- With a ~1 KB cryptographic receipt, any device can verify a coin balance or a 5-year-old block in under a millisecond.
+- With a cryptographic receipt of a kilobyte or two, any device can verify a coin balance or a 5-year-old block in under a millisecond.
 
 </div>
 <div class="lens-card lens-engineer">

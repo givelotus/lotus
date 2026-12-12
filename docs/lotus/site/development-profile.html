@@ -690,10 +690,10 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <li><code>profile_digest</code>: <code>d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9</code></li>
 <li><code>parameter_bytes</code>: <code>5328</code></li>
 <li><code>parameter_sha256</code>: <code>d9168d354a5ff97ff158f582956469dba011eda749efe6d7d8a06a5a2470ee08</code></li>
-<li><code>genesis_id</code>: <code>b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15</code></li>
-<li><code>genesis_nonce</code>: <code>1</code></li>
-<li><code>first_id</code>: <code>eb5a3d6f68c265bb4684f45b71c2805e51097be06eb947196391dba38450477b</code></li>
-<li><code>first_nonce</code>: <code>0</code></li>
+<li><code>genesis_id</code>: <code>f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb275</code></li>
+<li><code>genesis_nonce</code>: <code>0</code></li>
+<li><code>first_id</code>: <code>77bb2e63472e7b2fac7757d368f41a17b718353a45aea6b50ccfd0bd3e677217</code></li>
+<li><code>first_nonce</code>: <code>1</code></li>
 <li><code>linear_cost</code>: <code>5454</code></li>
 <li><code>envelope_cost</code>: <code>993</code></li>
 <li><code>block_cost</code>: <code>6447</code></li>
@@ -703,9 +703,10 @@ Path(&#x27;lotus-v2-devnet-20261015-absolute1.manifest.json&#x27;).write_text(js
 <li><code>first_state</code>: <code>c0bdf023f400000040420f00000000000200000000000000000000000000000000000000000000000000000000000000c6ff000000000000</code></li>
 </ul>
 <p>Exact genesis block bytes (240 bytes, hexadecimal, digest order):</p>
-<pre><code class="language-text">0000000000000000000000000000000000000000000000000000000000000000ffff7f208017d06a0000010000000000000002000000f0000000000000000000000000000000fe15d31fcd48f00abdb8c0bcf71de7d4be6ca7cf7470e55945fe35f373348aa8372714a12df138b80f0d36967eb25e8649a9c5f9741fc28bdeea08ab13faf39a010000006507000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff020002000000000000000001882401d84d04d8d4bd2c90b32a5924cdc5d643c0cf7827f923cfac1506858d3400</code></pre>
+<pre><code class="language-text">0000000000000000000000000000000000000000000000000000000000000000ffff7f208017d06a0000000000000000000002000000f0000000000000000000000000000000fe15d31fcd48f00abdb8c0bcf71de7d4be6ca7cf7470e55945fe35f373348aa8cb3c6e56ee24768fe172b322d2b25c8d758837399da6a2550759a088ed56fdd7010000006507000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff020002000000000000000001882401d84d04d8d4bd2c90b32a5924cdc5d643c0cf7827f923cfac1506858d3400</code></pre>
 <p>Exact first block bytes (242 bytes; this is an illustrative mined child, not a checkpoint):</p>
-<pre><code class="language-text">b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15ffff7f20f817d06a0000000000000000000002000000f2000000000000000100000000000000fc62195cb72d3a8677d1cc43575bbf9ddd480fd2a02d0cc6f859e49d46a9383980f92185658110705b300120fbfed9a62fb0b82e0c708b121bc0c20044e4bf1d010000006707000000000000000000000001000100b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e1501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100</code></pre>
+<pre><code class="language-text">f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb275ffff7f20f817d06a0000010000000000000002000000f20000000000000001000000000000001979b1ec881defd6e26ecd3d0431116d3be23d9798de38798ced904accd02424a0298fa3452584daa5dc29a7aec316cd1f08908ec7fe03a280ac4ff0104b944f010000006707000000000000000000000001000100f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb27501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100</code></pre>
+<p>Revision of 2026-12-11: the state root is hashed in two steps (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>), so the genesis and first block have new state roots, nonces and IDs; the parameter stream, profile digest and ChainID are unchanged. The earlier genesis was <code>b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15</code> and the earlier first block <code>eb5a3d6f68c265bb4684f45b71c2805e51097be06eb947196391dba38450477b</code>; <code>network-profiles/v1.json</code>, <a href="browser-connect.html">Browser Connect</a> and the client constants built from them still name that earlier genesis.</p>
 <p>Revision of 2026-11-18: no tail bounds (<code>tail_min</code> and <code>tail_max</code> removed from the parameter stream), knee 18 and <code>max_coin_bytes = 917</code>, with the Coin's lifespan suffix counted. The name, ChainID and genesis are unchanged because the proposal has not been deployed; the earlier stream had profile digest <code>fe1036229cd0de3e8499b589528b713700667971a4dbee3afe1902b6807a6dfd</code> and first block <code>c478b2cd8b85a47e24bf4dff13dd6b66d8e82b0e83b7b2b1ebe5a899dbd09309</code>.</p>
 <p>Absolute-tail migration: this renamed proposal replaces prior <code>lotus-v2-devnet-20261015-a</code>. Historical ChainID <code>63b5ddca6f75cbc64df5ff128cadd35e8658905595afc290b7698b2419b9745c</code>, profile digest <code>384bb3c6cd4f47eb84860ebb56f4ceafebaa6414ebf7f230e85682a2afe8fdd1</code> and genesis <code>9dc4d2fa9803bad48ae38ec24027bf55abff952f7e549a738986112848fab629</code> describe that earlier recurrence proposal. The actual tested controller fixture has separate migration evidence.</p>
 <h2 id="8-regtest-variant">8. Regtest variant</h2>
