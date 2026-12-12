@@ -17,10 +17,9 @@ For a single-file contract on the reset network, set `commitmentProfile` to
 The artifact records that choice, and the TypeScript and Python runtimes check
 it against the call context before preparing a signing request. Existing
 artifacts and calls can omit the field to use the commissioned commitments.
-TypeScript template instantiation preserves the profile when substituting
-bindings and rebuilding proofs. The Python template instantiator supports
-commissioned commitments. Local path packages accept the same explicit
-`commitmentProfile` in the JavaScript compile and lock options. Generate a
+TypeScript and Python template instantiation preserve the profile when
+substituting bindings and rebuilding proofs. Local path packages accept the
+same explicit `commitmentProfile` in the JavaScript compile and lock options. Generate a
 matching lock with `updateLock(dir, { commitmentProfile: "reset" })`. The
 compiler checks all dependency digests against that profile. Distributed
 packages, linked templates, explicit package instances, policy artifacts,

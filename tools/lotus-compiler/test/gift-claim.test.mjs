@@ -282,95 +282,19 @@ test('independent VMs accept the matching signed GiftClaim wire and reject the o
   }
 });
 
-test('Python runtime instantiates template without compiler and matches TS fixture byte-for-byte', (t) => {
+test('Python runtime preserves both GiftClaim template profiles and exact signed bytes', (t) => {
   const py = pythonWith(['blake3']);
   if (!py) {
     t.skip('set LOTUS_V2_PYTHON to a Python with blake3');
     return;
   }
-  const script = `
-import json, sys
-test_rates = {"relayAtomsPerKcu": 1000, "floorAtomsPerKcu": 250, "dustLimitAtoms": 546}
-from lotus_v2_transaction_runtime import (
-    finalize_transaction_call,
-    instantiate_contract_artifact,
-    prepare_transaction_call,
-)
-
-payload = json.load(sys.stdin)
-template = payload["template"]
-fixture = payload["fixture"]
-
-inst = instantiate_contract_artifact(template, fixture["instance"]["bindings"])
-assert inst["policy"]["root"] == fixture["instance"]["policyRoot"]
-for expected in fixture["instance"]["methods"]:
-    actual = next(m for m in inst["methods"] if m["name"] == expected["name"])
-    assert actual["scriptHex"] == expected["scriptHex"]
-    assert actual["leaf"] == expected["leaf"]
-    assert actual["proof"] == expected["proof"]
-    assert actual["root"] == expected["root"]
-    assert actual["templateSlots"] == expected["templateSlots"]
-
-inst2 = instantiate_contract_artifact(template, fixture["secondInstance"]["bindings"])
-assert inst2["policy"]["root"] == fixture["secondInstance"]["policyRoot"]
-
-for method_name in ("claim", "refund"):
-    vec = fixture[method_name]
-    intent = {
-        "profile": fixture["profile"],
-        "chainId": fixture["chainId"],
-        "fee": {"parameters": test_rates},
-        "inputs": [{
-            "kind": "spend",
-            "prevTxid": vec["prevTxid"],
-            "prevIndex": vec["prevIndex"],
-            "sequence": vec["sequence"],
-            "pathIndex": 0,
-            "coin": {
-                "flags": 0,
-                "value": int(vec["giftValueAtoms"]),
-                "branches": [inst["policy"]["root"]],
-                "paths": [[0]],
-            },
-            "witnesses": [{
-                "artifact": inst,
-                "methodName": method_name,
-                "args": {"signature": "FULL"},
-            }],
-        }],
-        "outputs": [],
-        "change": {
-            "output": {
-                "flags": 0,
-                "branches": [vec["recipientBranchRoot"]],
-                "paths": [[0]],
-            },
-        },
-    }
-    if vec["lock"] != "0":
-        intent["lock"] = int(vec["lock"])
-    plan = prepare_transaction_call(intent)
-    assert plan.projected_full_bytes == vec["projectedFullBytes"]
-    assert str(plan.fee_atoms) == vec["feeAtoms"]
-    assert str(plan.minimum_fee_atoms) == vec["minimumFeeAtoms"]
-    assert str(plan.required_fee_atoms) == vec["requiredFeeAtoms"]
-    assert str(plan.fee_requirement["requiredFeeAtoms"]) == vec["requiredFeeAtoms"]
-    assert str(plan.intent["outputs"][0]["value"]) == vec["outputValueAtoms"]
-    assert plan.unsigned_wire.hex() == vec["unsignedWireHex"]
-    assert plan.requests[0]["digest"] == vec["request"]["digest"]
-    final = finalize_transaction_call(plan, {plan.requests[0]["key"]: bytes.fromhex(vec["signatureHex"])})
-    assert final["txid"] == vec["txid"]
-    assert final["txhash"] == vec["txhash"]
-    assert final["wire"].hex() == vec["wireHex"]
-print("ok")
-`;
-  const run = spawnSync(py, ['-c', script], {
-    input: JSON.stringify({ template: templateFixture, fixture: runtimeFixture }),
+  const script = fileURLToPath(new URL('./test_python_template_profiles.py', import.meta.url));
+  const run = spawnSync(py, [script], {
     encoding: 'utf8',
     env: { ...process.env, PYTHONPATH: pythonRuntimeDir },
   });
+  assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stdout.trim(), 'ok');
 });
 
 test('P03 VM verifies GiftClaim claim succeeds and refund enforces height boundary', signedVmTest, () => {

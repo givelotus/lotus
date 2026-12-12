@@ -155,8 +155,6 @@ def selected(artifact: dict, method_name: str, *, allow_mint: bool = False, prof
         source = artifact.get('source')
         if not isinstance(source, dict) or not isinstance(source.get('text'), str) or artifact.get('build') or artifact.get('links'):
             raise ValueError('reset commitments require a single-file artifact')
-        if any('templateSlots' in method for method in artifact['methods']):
-            raise ValueError('reset commitments are not supported for contract templates')
     hash_commitment = commitment_hasher(profile)
     if artifact.get('schema') != 'lotus/contract-artifact/2' or artifact.get('target') != TARGET: raise ValueError('unsupported artifact')
     if artifact.get('kind', 'contract') not in ('contract', 'token'): raise ValueError('unsupported artifact kind')
@@ -202,15 +200,9 @@ def selected(artifact: dict, method_name: str, *, allow_mint: bool = False, prof
         leaf = hash_commitment('branch', b'\x00' + sized(script))
         if entry['leaf'] != leaf.hex() or method_root(entry['scriptHex'], entry['proof'], hash_commitment) != entry['root'] or entry['root'] != policy['root']:
             raise ValueError('method proof or root mismatch')
-        leaves.append(leaf)
-    ordered = sorted(leaves, key=lambda h: int.from_bytes(h, 'little'))
-    if len(set(ordered)) != len(ordered): raise ValueError('duplicate method leaf')
-    def tree(items):
-        if len(items) == 1: return items[0]
-        k = 1
-        while k * 2 < len(items): k *= 2
-        return node(tree(items[:k]), tree(items[k:]), hash_commitment)
-    if tree(ordered).hex() != policy['root']: raise ValueError('method tree recipe mismatch')
+        leaves.append((entry['name'], leaf))
+    root, _ = _build_method_tree(leaves, hash_commitment)
+    if root.hex() != policy['root']: raise ValueError('method tree recipe mismatch')
     method = next((m for m in methods if m['name'] == method_name), None)
     if method is None: raise ValueError('unknown method')
     if not allow_mint and (artifact.get('kind') == 'token' or method.get('invocation') == 'mint'):
@@ -334,7 +326,7 @@ def _encode_push(data: bytes) -> tuple[bytes, str]:
     return b'\x4c' + sized(data), 'PUSHDATA'
 
 
-def _build_method_tree(items: list[tuple[str, bytes]]) -> tuple[bytes, dict[str, list[bytes]]]:
+def _build_method_tree(items: list[tuple[str, bytes]], hash_commitment) -> tuple[bytes, dict[str, list[bytes]]]:
     if not items:
         raise ValueError('empty method tree')
     ordered = sorted(items, key=lambda pair: int.from_bytes(pair[1], 'little'))
@@ -355,17 +347,21 @@ def _build_method_tree(items: list[tuple[str, bytes]]) -> tuple[bytes, dict[str,
             proofs[name] = proof + [right_root]
         for name, proof in right_proofs.items():
             proofs[name] = proof + [left_root]
-        return node(left_root, right_root), proofs
+        return node(left_root, right_root, hash_commitment), proofs
 
     return build(ordered)
 
 
 def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> dict:
-    """Instantiate a parameterized lotus/contract-artifact/2 template on-device without the compiler."""
+    """Bind a template on-device and preserve the profile of its verified method tree."""
     if not isinstance(template, dict) or template.get('schema') != 'lotus/contract-artifact/2' or template.get('target') != TARGET:
         raise ValueError('unsupported artifact template')
-    if commitment_profile(template) == 'reset':
-        raise ValueError('reset commitments are not supported for contract templates')
+    profile = commitment_profile(template)
+    hash_commitment = commitment_hasher(profile)
+    methods = template['methods']
+    if not isinstance(methods, list) or not 1 <= len(methods) <= 16:
+        raise ValueError('invalid template methods')
+    selected(template, methods[0]['name'], allow_mint=True, profile=profile)
     if not isinstance(bindings, dict):
         raise ValueError('constructor bindings must be a dict')
     contract = template['contract']
@@ -387,9 +383,10 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
         if key not in ctor_types:
             raise ValueError(f'unexpected constructor binding {contract}.{key}')
 
-    methods = template['methods']
-    if not isinstance(methods, list) or not 1 <= len(methods) <= 16:
-        raise ValueError('invalid template methods')
+    original_pushes = {}
+    for binding in template['bindings']:
+        original, _ = _encode_binding_literal(binding['type'], binding['value'])
+        original_pushes[binding['name']], _ = _encode_push(original)
 
     patched_methods: list[tuple[dict, bytes]] = []
     for method in methods:
@@ -409,6 +406,8 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
             bound = encoded_bindings.get(slot['name'])
             if bound is None or bound[1] != slot['type']:
                 raise ValueError(f"template slot {slot['name']} ({slot['type']}) does not match constructor declaration")
+            if old_script[s_start:s_end] != original_pushes[slot['name']]:
+                raise ValueError(f"template slot does not match the committed push in method {method['name']}")
             if s_start > cursor:
                 chunks.append(old_script[cursor:s_start])
             push_wire, push_op = _encode_push(bound[0])
@@ -425,7 +424,7 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
         new_script = b''.join(chunks)
         if not 1 <= len(new_script) <= 8192:
             raise ValueError(f"instantiated script for {method['name']} exceeds MAX_SCRIPT_BYTES (8192)")
-        leaf = tagged('branch', b'\x00' + sized(new_script))
+        leaf = hash_commitment('branch', b'\x00' + sized(new_script))
         updated = dict(method)
         updated['scriptHex'] = new_script.hex()
         updated['leaf'] = leaf.hex()
@@ -453,7 +452,7 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
             updated['staticResources'] = res
         patched_methods.append((updated, leaf))
 
-    root, proofs = _build_method_tree([(m['name'], leaf) for m, leaf in patched_methods])
+    root, proofs = _build_method_tree([(m['name'], leaf) for m, leaf in patched_methods], hash_commitment)
     root_hex = root.hex()
     final_methods = []
     for m, _ in patched_methods:
