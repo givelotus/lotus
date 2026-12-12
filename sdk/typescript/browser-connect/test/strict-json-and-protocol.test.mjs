@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
 import {
@@ -38,6 +39,15 @@ import {
 } from '../dist/index.js'
 
 const VALID_NONCE = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
+
+it('advertises the canonical active Lotus testnet identity', () => {
+  const registry = JSON.parse(readFileSync(new URL(
+    '../../../../docs/lotus/network-profiles/v1.json', import.meta.url,
+  ), 'utf8'))
+  const profile = registry.profiles[registry.active_profiles.testnet]
+  assert.equal(LOTUS_TESTNET_CAIP2, profile.caip2)
+  assert.equal(CAIP2_CHAINS.LOTUS_TESTNET, profile.caip2)
+})
 
 describe('strict JSON parser & object allowlists (C3)', () => {
   it('parses valid UTF-8 JSON strings and Uint8Arrays with null-prototype objects', () => {

@@ -41,7 +41,11 @@ enum V2Network {
       throw ArgumentError('txid must be 32 bytes');
     }
     return switch (this) {
-      testnet => HEX.encode(wireOrder),
+      testnet => HEX.encode(
+        publicTestnetRpcReversesHashes
+            ? wireOrder.reversed.toList()
+            : wireOrder,
+      ),
       regtest => HEX.encode(wireOrder.reversed.toList()),
       mainnet => throw UnsupportedError(
         'No admitted transaction ID profile for $name',
@@ -56,7 +60,9 @@ enum V2Network {
     }
     final decoded = HEX.decode(displayed);
     return switch (this) {
-      testnet => Uint8List.fromList(decoded),
+      testnet => Uint8List.fromList(
+        publicTestnetRpcReversesHashes ? decoded.reversed.toList() : decoded,
+      ),
       regtest => Uint8List.fromList(decoded.reversed.toList()),
       mainnet => throw UnsupportedError(
         'No admitted transaction ID profile for $name',
@@ -79,7 +85,7 @@ enum V2Network {
           chronikDomain == regtestSigningDomain &&
           caip2 == regtestCaip2,
     testnet =>
-      rpcGenesis == publicTestnetGenesis &&
+      rpcGenesis == publicTestnetGenesisRpc &&
           chronikGenesis == publicTestnetGenesis &&
           rpcDomain == publicTestnetChainId &&
           chronikDomain == publicTestnetChainId &&

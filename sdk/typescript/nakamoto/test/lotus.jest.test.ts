@@ -129,6 +129,12 @@ const xOnly = (n: number) => {
 
 describe('Lotus descriptor', () => {
   test('regtest and the commissioned testnet both use native Lotus', () => {
+    const registry = JSON.parse(readFileSync(join(
+      __dirname, '../../../../docs/lotus/network-profiles/v1.json',
+    ), 'utf8'))
+    const testnet = registry.profiles[registry.active_profiles.testnet]
+    const checkpoint = Buffer.from(testnet.block_1_rpc_hex, 'hex')
+    if (testnet.rpc_genesis_byte_order === 'native') checkpoint.reverse()
     expect(LOTUS_REGTEST).toMatchObject({
       format: 'lotus',
       protocolId: 'lotus-regtest',
@@ -143,23 +149,17 @@ describe('Lotus descriptor', () => {
       format: 'lotus',
       protocolId: 'lotus-testnet',
       network: 'testnet',
-      genesisHash:
-        '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
+      genesisHash: testnet.genesis_chronik_hex,
       address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
       allowedProxyCapabilities: ['chronik'],
     })
-    // Signing ChainID from the commissioned 81854d7c8028 package. Checkpoint
-    // independently decoded from the live Chronik block-one response.
-    expect(LOTUS_TESTNET.chainId).toBe(
-      '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-    )
+    expect(LOTUS_TESTNET.chainId).toBe(testnet.signing_chain_id_hex)
     expect(LOTUS_TESTNET.identityProbes).toEqual([
       {
         kind: 'block-hash',
         capability: 'chronik',
         height: 1,
-        expected:
-          '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
+        expected: checkpoint.toString('hex'),
       },
     ])
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)

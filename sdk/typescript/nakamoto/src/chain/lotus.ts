@@ -1,4 +1,9 @@
 import type { LotusChainDescriptor } from './types.js'
+import {
+  testnetChainId,
+  testnetGenesisHash,
+  testnetLegacyBlockOne,
+} from './lotus-testnet.generated.js'
 
 // Native transaction descriptors for regtest and the commissioned temporary
 // testnet profile. The address codec recognizes the unassigned mainnet HRP.
@@ -55,23 +60,20 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   ]),
 })
 
-// This profile is for the temporary chain only. A successor testnet must
-// provide its own chain identity before a wallet can use it.
+// The public descriptor follows the active, admitted testnet profile.
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   ...LOTUS_REGTEST,
   protocolId: 'lotus-testnet',
   network: 'testnet' as const,
-  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesisHash:
-    '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
+  chainId: testnetChainId,
+  genesisHash: testnetGenesisHash,
   identityProbes: Object.freeze([
     Object.freeze({
       kind: 'block-hash' as const,
       capability: 'chronik' as const,
       height: 1,
       // The legacy Chronik block API reports hashes in conventional display order.
-      expected:
-        '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
+      expected: testnetLegacyBlockOne,
     }),
   ]),
   allowedProxyCapabilities: Object.freeze(['chronik' as const]),
@@ -82,9 +84,7 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   }),
   sources: Object.freeze([
     SPEC,
-    'Commissioned profile lotus-v2-commissioned-testnet-digest-v1, lotusd 81854d7c8028',
-    'Testnet genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
-    'Block one verified through the public WebSocket peer on 2026-11-30',
+    'Testnet genesis, signing identity and block one come from docs/lotus/network-profiles/v1.json.',
   ]),
 })
 

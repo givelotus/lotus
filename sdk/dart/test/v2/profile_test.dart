@@ -33,10 +33,16 @@ void main() {
           registry['profiles'][registry['active_profiles']['testnet']];
       expect(testnet['owner_approved'], true);
       expect(testnet['release_eligible'], true);
-      expect(testnet['rpc_genesis_byte_order'], 'native');
+      final reverses = testnet['rpc_genesis_byte_order'] == 'reverse-native';
+      expect(publicTestnetRpcReversesHashes, reverses);
+      expect(testnet['genesis_rpc_hex'], publicTestnetGenesisRpc);
       expect(testnet['genesis_chronik_hex'], publicTestnetGenesis);
       expect(testnet['chronik_index_profile_id'], publicTestnetIndexProfile);
-      expect(testnet['block_1_rpc_hex'], publicTestnetBlockOne);
+      final checkpoint = HEX.decode(testnet['block_1_rpc_hex']);
+      expect(
+        HEX.encode(reverses ? checkpoint.reversed.toList() : checkpoint),
+        publicTestnetBlockOne,
+      );
       expect(
         testnet['signing_chain_id_hex'],
         HEX.encode(V2Network.testnet.chainId),
