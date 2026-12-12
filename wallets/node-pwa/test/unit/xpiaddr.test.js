@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { encode, decode, K, XpiAddrError } from '../../src/lib/xpiaddr.js';
 
-const vectors = JSON.parse(readFileSync(new URL('../fixtures/xpiaddr_v2_vectors.json', import.meta.url), 'utf8'));
+const vectors = JSON.parse(readFileSync(new URL('../../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json', import.meta.url), 'utf8'));
 const hex = (u8) => Buffer.from(u8).toString('hex');
 
 test('constants match the vector file', () => {

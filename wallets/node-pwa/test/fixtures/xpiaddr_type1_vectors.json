@@ -2,6 +2,12 @@
   "oracle_source_commit": "5e979196d94aa38e86146df5dc18b1a1168af35c",
   "oracle_source_file": "test/functional/test_framework/xpiaddr.py",
   "oracle_sha256": "24dd86cf1e88aa43d2c99f40ea24e9f4a52dc08703d2f38659dd6fa9ca7b24a2",
+  "branch_root_source": "validateaddress scriptPubKey on the local launch-rule integration build",
+  "branch_roots": {
+    "0000000000000000000000000000000000000000000000000000000000000000": "d89bd0496415a96b80426816e2c77915ecfc74302d622168eaadd93e0d8ed8d3",
+    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": "4e2b2525aeb95d85ef518d9bd6156e9bb1047a1e06372b53e2bcc3ea2a90a4e1",
+    "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7": "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+  },
   "vectors": [
     {
       "hrp": "xpi",

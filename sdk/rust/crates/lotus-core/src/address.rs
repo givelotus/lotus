@@ -305,6 +305,33 @@ fn five_bit_to_bytes_checked(syms: &[u8]) -> Result<[u8; 32], AddressError> {
 mod tests {
     use super::*;
 
+    fn key_address_vectors() -> serde_json::Value {
+        serde_json::from_str(include_str!(
+            "../../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn key_hash_addresses_match_shared_vectors() {
+        let fixture = key_address_vectors();
+        let vectors = fixture["vectors"].as_array().unwrap();
+        assert_eq!(vectors.len(), 9);
+        for vector in vectors {
+            let address = vector["address"].as_str().unwrap();
+            let payload = vector["payload"].as_str().unwrap();
+            let decoded = Address::decode(&address.to_ascii_uppercase()).unwrap();
+            assert_eq!(decoded.address_type, AddressType::KeyHash);
+            assert_eq!(decoded.network.hrp(), vector["hrp"].as_str().unwrap());
+            assert_eq!(hex::encode(decoded.payload), payload);
+            assert_eq!(
+                hex::encode(decoded.branch_root()),
+                fixture["branch_roots"][payload].as_str().unwrap()
+            );
+            assert_eq!(decoded.encode(), address);
+        }
+    }
+
     #[test]
     fn matches_shared_address_vectors() {
         let vectors: serde_json::Value = serde_json::from_str(include_str!(
@@ -369,13 +396,19 @@ mod tests {
                 .try_into()
                 .unwrap();
         let addr = Address::from_xonly_pubkey(Network::Regtest, &xonly);
-        assert_eq!(
-            addr.encode(),
-            "rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u"
-        );
+        let fixture = key_address_vectors();
+        let payload = "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7";
+        assert_eq!(hex::encode(addr.payload), payload);
+        let vector = fixture["vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["hrp"] == "rxpi" && row["payload"] == payload)
+            .unwrap();
+        assert_eq!(addr.encode(), vector["address"].as_str().unwrap());
         assert_eq!(
             hex::encode(addr.branch_root()),
-            "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+            fixture["branch_roots"][payload].as_str().unwrap()
         );
     }
 

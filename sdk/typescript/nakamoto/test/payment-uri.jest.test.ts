@@ -49,66 +49,23 @@ const MAINNET_TYPE0 =
 const REGTEST_SCALAR1_TYPE1 =
   'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u'
 
-const TYPE1_VECTORS: ReadonlyArray<{
-  readonly hrp: 'xpi' | 'txpi' | 'rxpi'
-  readonly payload: string
-  readonly address: string
-}> = [
-  {
-    hrp: 'xpi',
-    payload: '0000000000000000000000000000000000000000000000000000000000000000',
-    address:
-      'xpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqy55tqxnx',
-  },
-  {
-    hrp: 'xpi',
-    payload: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-    address:
-      'xpi1plllllllllllllllllllllllllllllllllllllllllllllllllllszpzge9ly',
-  },
-  {
-    hrp: 'xpi',
-    payload: 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
-    address:
-      'xpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsxn7e05rp',
-  },
-  {
-    hrp: 'txpi',
-    payload: '0000000000000000000000000000000000000000000000000000000000000000',
-    address:
-      'txpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq8leduj7d',
-  },
-  {
-    hrp: 'txpi',
-    payload: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-    address:
-      'txpi1plllllllllllllllllllllllllllllllllllllllllllllllllllsp20w93j0',
-  },
-  {
-    hrp: 'txpi',
-    payload: 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
-    address:
-      'txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2',
-  },
-  {
-    hrp: 'rxpi',
-    payload: '0000000000000000000000000000000000000000000000000000000000000000',
-    address:
-      'rxpi1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqzddx2qym',
-  },
-  {
-    hrp: 'rxpi',
-    payload: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-    address:
-      'rxpi1plllllllllllllllllllllllllllllllllllllllllllllllllllsycm9nrge',
-  },
-  {
-    hrp: 'rxpi',
-    payload: 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
-    address:
-      'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',
-  },
-]
+const type1Fixture = JSON.parse(
+  readFileSync(
+    join(
+      __dirname,
+      '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
+    ),
+    'utf8',
+  ),
+) as {
+  vectors: ReadonlyArray<{
+    hrp: 'xpi' | 'txpi' | 'rxpi'
+    payload: string
+    address: string
+  }>
+  branch_roots: Record<string, string>
+}
+const TYPE1_VECTORS = type1Fixture.vectors
 
 describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () => {
   const addressFixture = JSON.parse(
@@ -177,6 +134,7 @@ describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () 
       const expectedRoot = lotusBranchLeaf(LOTUS_REGTEST, expectedProgram)
       expect(decoded.value.destination.program).toEqual(expectedProgram)
       expect(decoded.value.destination.root).toEqual(expectedRoot)
+      expect(hex(decoded.value.destination.root)).toBe(type1Fixture.branch_roots[v.payload])
     }
     const firstVector = TYPE1_VECTORS[0]
     if (!firstVector) throw new Error('missing vector')

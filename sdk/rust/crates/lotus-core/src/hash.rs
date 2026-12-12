@@ -243,9 +243,14 @@ mod tests {
         assert_eq!(&prog[..3], &[0x7a, 0xba, 0x20]);
         assert_eq!(&prog[35..], &[0x92, 0xbb]);
         let leaf = branch_leaf(&prog);
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json"
+        ))
+        .unwrap();
+        let payload = hex::encode(kh);
         assert_eq!(
             hex::encode(leaf),
-            "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
+            fixture["branch_roots"][payload.as_str()].as_str().unwrap()
         );
     }
 

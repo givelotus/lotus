@@ -244,9 +244,16 @@ describe('Lotus addresses', () => {
       'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
     )
     const leaf = lotusBranchLeaf(LOTUS_REGTEST, lotusKeyhashProgram(keyhash))
-    expect(hex(leaf)).toBe(
-      '84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb',
-    )
+    const fixture = JSON.parse(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
+        ),
+        'utf8',
+      ),
+    ) as { branch_roots: Record<string, string> }
+    expect(hex(leaf)).toBe(fixture.branch_roots[hex(keyhash)])
     const address = encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)
     expect(address).toBe(
       'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',

@@ -16,6 +16,16 @@ void main() {
             ).readAsStringSync(),
           )
           as Map<String, dynamic>;
+  final keyFixture =
+      jsonDecode(
+            File(
+              '../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
+  final keyVectors = (keyFixture['vectors'] as List)
+      .cast<Map<String, dynamic>>();
+  final branchRoots = keyFixture['branch_roots'] as Map<String, dynamic>;
 
   test('checksum constants match the daemon fixture', () {
     final constants = (fixture['constants'] as Map).cast<String, String>();
@@ -64,7 +74,20 @@ void main() {
     }
   });
 
-  test('type-1 keyhash vector from docs/lotus/addresses.md', () {
+  test('shared key-hash addresses round trip and match node branch roots', () {
+    expect(keyVectors, hasLength(9));
+    for (final v in keyVectors) {
+      final address = v['address'] as String;
+      final decoded = V2Address.decode(address.toUpperCase());
+      expect(decoded.network.hrp, v['hrp']);
+      expect(decoded.type, V2AddressType.keyHash);
+      expect(HEX.encode(decoded.payload), v['payload']);
+      expect(HEX.encode(decoded.branchRoot), branchRoots[v['payload']]);
+      expect(decoded.encode(), address);
+    }
+  });
+
+  test('x-only public key expands to the scalar-one address policy', () {
     final xonly = _hex(
       '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
     );
@@ -77,12 +100,13 @@ void main() {
       HEX.encode(keyHashProgram(address.payload)),
       '7aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb',
     );
-    expect(
-      HEX.encode(address.branchRoot),
-      '84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb',
+    const keyHash =
+        'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
+    final vector = keyVectors.singleWhere(
+      (v) => v['hrp'] == 'rxpi' && v['payload'] == keyHash,
     );
-    const text =
-        'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u';
+    expect(HEX.encode(address.branchRoot), branchRoots[keyHash]);
+    final text = vector['address'] as String;
     expect(address.encode(), text);
     final decoded = V2Address.decode(text);
     expect(decoded.type, V2AddressType.keyHash);

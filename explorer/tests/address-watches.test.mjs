@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 import { nativeAddress } from '../dist/address-codec.js';
@@ -22,6 +23,15 @@ function output(overrides = {}) {
     creation: { txid, height: '4', tx_index: '2' },
     spend: { transaction: { txid: spentId, height: '9', tx_index: '0' }, input_index: '0' }, ...overrides };
 }
+
+test('address lookup derives the node-verified branch for each shared key-hash address', () => {
+  const path = new URL('../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json', import.meta.url);
+  const {vectors, branch_roots} = JSON.parse(readFileSync(path, 'utf8'));
+  assert.equal(vectors.length, 9);
+  for (const {address, hrp, payload} of vectors) {
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp), {address, root: branch_roots[payload]});
+  }
+});
 
 test('canonical testnet address checks checksum, network and wallet type before storing', () => {
   const map = new Map();

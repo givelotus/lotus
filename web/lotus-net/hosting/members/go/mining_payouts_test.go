@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,6 +38,45 @@ func TestMiningRewardBranchMatchesDaemon(t *testing.T) {
 	}
 	if _, valid := miningRewardBranch("rxpi"+minedTestAddress[4:], profile); valid {
 		t.Fatal("accepted address on a different network")
+	}
+}
+
+func TestMiningRewardBranchMatchesSharedAddressVectors(t *testing.T) {
+	data, err := os.ReadFile("../../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		BranchRoots map[string]string `json:"branch_roots"`
+		Vectors     []struct {
+			Address string `json:"address"`
+			HRP     string `json:"hrp"`
+			Payload string `json:"payload"`
+		} `json:"vectors"`
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Vectors) != 9 {
+		t.Fatalf("expected nine address vectors, got %d", len(fixture.Vectors))
+	}
+	profile := walletLinkProfile{AddressHRP: "txpi"}
+	for _, v := range fixture.Vectors {
+		canonical, accepted := canonicalWalletLinkAddress(strings.ToUpper(v.Address), profile)
+		root, valid := miningRewardBranch(v.Address, profile)
+		if v.HRP != profile.AddressHRP {
+			if accepted || valid {
+				t.Errorf("accepted %s on %s", v.Address, profile.AddressHRP)
+			}
+			continue
+		}
+		if !accepted || canonical != v.Address {
+			t.Errorf("could not canonicalize %s: %q", v.Address, canonical)
+		}
+		want, found := fixture.BranchRoots[v.Payload]
+		if !found || !valid || root != want {
+			t.Errorf("payout branch for %s = %q, want %q", v.Address, root, want)
+		}
 	}
 }
 
