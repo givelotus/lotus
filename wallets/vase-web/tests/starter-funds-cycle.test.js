@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { processStarterFunds, signStarterFunds, superviseStarterFunds } from '../scripts/citizens-test-funds-cycle.mjs';
 
@@ -54,10 +55,25 @@ test('worker only resumes the original signed payment and enforces its campaign 
 });
 
 test('signer spends only mature coins and limits network fees while returning change to the campaign wallet', async () => {
+    const vectors = JSON.parse(readFileSync(new URL(
+        '../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
+    ), 'utf8'));
+    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+    const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out');
+    const fee = BigInt(row.relay_fee_atoms);
+    const rates = {
+        relayAtomsPerKcu: BigInt(row.inputs.rate_per_kcu),
+        floorAtomsPerKcu: BigInt(row.inputs.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.inputs.dust_limit_atoms),
+        height: 200,
+    };
+    const value = rates.dustLimitAtoms;
+    const change = 2n * rates.dustLimitAtoms;
+    const balance = value + change + fee;
     const key = new Uint8Array(32);
     const coins = [
-        { txid: 'immature', outIdx: 0, value: 30_000n, height: 102, coinbase: true },
-        { txid: 'mature', outIdx: 1, value: 10_000n, height: 101, coinbase: true },
+        { txid: 'immature', outIdx: 0, value: balance * 2n, height: 102, coinbase: true },
+        { txid: 'mature', outIdx: 1, value: balance, height: 101, coinbase: true },
     ];
     const transactions = [];
     const args = {
@@ -69,17 +85,27 @@ test('signer spends only mature coins and limits network fees while returning ch
             addressRoot: address => address === funding.address ? funding.root : 'recipient-root',
             signPayment: tx => { transactions.push(tx); return { raw: 'ab' }; },
         },
-        key, funding, address: request.address, value: 2_000n, maturity: 100,
-        maxFee: 1_000n, paymentFee: (inputs, outputs) => BigInt(100 * inputs + 100 * outputs),
+        key, funding, address: request.address, value, maturity: 100, maxFee: fee, rates,
     };
     assert.deepEqual(await signStarterFunds(args), { signedHex: 'ab', changeAddress: funding.address });
     assert.deepEqual(transactions, [{
-        inputs: [{ txid: 'mature', outIdx: 1, value: 10_000n, secret: key }],
-        outputs: [{ value: 2_000n, root: 'recipient-root' }, { value: 7_700n, root: funding.root }],
+        inputs: [{ txid: 'mature', outIdx: 1, value: balance, secret: key }],
+        outputs: [{ value, root: 'recipient-root' }, { value: change, root: funding.root }],
     }]);
-    await assert.rejects(signStarterFunds({ ...args, maxFee: 100n }), /fee limit/);
+    await assert.rejects(signStarterFunds({ ...args, maxFee: fee - 1n }), /fee limit/);
+    await assert.rejects(signStarterFunds({ ...args, value: value - 1n }), /native output minimum/);
+    await assert.rejects(signStarterFunds({ ...args, rates: { ...rates, height: 199 } }), /tip changed/);
     await assert.rejects(signStarterFunds({ ...args, address: funding.address }), /cannot reuse/);
     assert.equal(transactions.length, 1);
+
+    // The removal discount can bring a larger set of inputs under the fee limit.
+    const consolidationBudget = fee - rates.dustLimitAtoms / 5n;
+    const first = { ...coins[1], value: value + consolidationBudget - rates.dustLimitAtoms };
+    const second = { ...first, outIdx: 2, value: rates.dustLimitAtoms };
+    const reader = { ...args.reader, listUnspent: async () => [first, second] };
+    await signStarterFunds({ ...args, reader, maxFee: consolidationBudget });
+    assert.deepEqual(transactions[1].inputs.map(input => input.outIdx), [1, 2]);
+    assert.deepEqual(transactions[1].outputs, [{ value, root: 'recipient-root' }]);
 });
 
 test('continuous payout worker retries failures, keeps work serial, and completes the active cycle before stopping', async () => {

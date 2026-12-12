@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
 
-const dust = 546n;
 const positive = /^[1-9][0-9]{0,15}$/;
 
 export async function superviseStarterFunds({ advance, reportFailure, signal, intervalMs = 10_000 }) {
@@ -41,13 +41,13 @@ export async function processStarterFunds({ payout, sign, maxGrant, fundingAddre
     return payout({ action: 'submit', id });
 }
 
-// `paymentFee(inputs, outputs)` is the fee in atoms the node asks for a keyhash payment of that
-// shape at its current fee rate.
-export async function signStarterFunds({ reader, codec, key, funding, address, value, maturity, maxFee, paymentFee }) {
+export async function signStarterFunds({ reader, codec, key, funding, address, value, maturity, maxFee, rates }) {
+    const dust = rates.dustLimitAtoms;
     if (value < dust) throw new Error('Starter amount is below the native output minimum.');
     const recipient = codec.addressRoot(address);
     if (recipient === funding.root) throw new Error('The payout cannot reuse the campaign wallet address.');
     const tip = await reader.tipHeight();
+    if (tip !== rates.height) throw new Error('The testnet tip changed. Check again.');
     const coins = (await reader.listUnspent(funding.root))
         .filter(coin => !coin.coinbase || tip + 1 - coin.height >= maturity)
         .sort((a, b) => a.value === b.value ? 0 : a.value > b.value ? -1 : 1);
@@ -56,9 +56,9 @@ export async function signStarterFunds({ reader, codec, key, funding, address, v
     for (const coin of coins) {
         inputs.push({ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: key });
         total += coin.value;
-        const minimumFee = paymentFee(inputs.length, 1);
-        if (minimumFee > maxFee) break;
-        const feeWithChange = paymentFee(inputs.length, 2);
+        const minimumFee = keyhashPaymentFee(inputs.length, 1, rates);
+        if (minimumFee > maxFee) continue;
+        const feeWithChange = keyhashPaymentFee(inputs.length, 2, rates);
         const change = total - value - feeWithChange;
         const outputs = [{ value, root: recipient }];
         if (change >= dust && feeWithChange <= maxFee) {
