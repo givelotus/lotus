@@ -18,7 +18,55 @@ const a=program(1),b=program(2);
 const branch=(name,index,a)=>({name,index,kind:'spend',root:a.policy.root,artifactDigest:programArtifactDigest(a)});
 const spec={name:'Escrow',branches:[branch('owner',0,a),branch('rules',1,b),{name:'state',index:2,kind:'data',root:'33'.repeat(32)}],paths:[{name:'all',branches:['rules','owner']},{name:'ownerOnly',branches:['owner']}]};
 const witness=(name,a)=>({branchName:name,artifact:a,methodName:'run',arguments:{}});
-function py(op,payload){const r=spawnSync(policyPython,['-c',`import sys,json\nsys.path.insert(0,'python')\nfrom lotus_v2_policy_lc03 import *\ndef restore(x):\n if isinstance(x,dict):\n  if set(x)=={'__lc03bytes'}: return bytes.fromhex(x['__lc03bytes'])\n  if set(x)=={'__lc03int'}: return int(x['__lc03int'])\n  return {k:restore(v) for k,v in x.items()}\n if isinstance(x,list): return [restore(v) for v in x]\n return x\np=restore(json.load(sys.stdin))\ntry:\n if p['op']=='build': out=build_policy(p['spec'],p['metadata'])\n elif p['op']=='load': out=assert_policy_artifact(p['artifact'])\n elif p['op']=='select': out=select_policy_witnesses(p['artifact'],p['path'],p['witnesses'])\n else: out=select_mint_witness(p['witness'])\n print(json.dumps({'ok':out},sort_keys=True))\nexcept ValueError as e: print(json.dumps({'error':str(e)}))`],{input:JSON.stringify({op,...payload},(_k,v)=>v instanceof Uint8Array?{__lc03bytes:Buffer.from(v).toString('hex')}:typeof v==='bigint'?{__lc03int:String(v)}:v),encoding:'utf8'});assert.equal(r.status,0,r.stderr);return JSON.parse(r.stdout);}
+function py(op, payload) {
+  const python = `import sys
+import json
+sys.path.insert(0, 'python')
+from lotus_v2_policy_lc03 import assert_policy_artifact, build_policy, select_mint_witness, select_policy_witnesses
+from lotus_v2_transaction_runtime import contract_mint_intent, finalize_transaction_call, prepare_transaction_call
+
+def restore(value):
+    if isinstance(value, dict):
+        if set(value) == {'__lc03bytes'}:
+            return bytes.fromhex(value['__lc03bytes'])
+        if set(value) == {'__lc03int'}:
+            return int(value['__lc03int'])
+        return {key: restore(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [restore(item) for item in value]
+    return value
+
+p = restore(json.load(sys.stdin))
+try:
+    if p['op'] == 'build':
+        out = build_policy(p['spec'], p['metadata'])
+    elif p['op'] == 'load':
+        out = assert_policy_artifact(p['artifact'])
+    elif p['op'] == 'select':
+        out = select_policy_witnesses(p['artifact'], p['path'], p['witnesses'])
+    elif p['op'] == 'mint':
+        profile = [p['commitmentProfile']] if 'commitmentProfile' in p else []
+        out = select_mint_witness(p['witness'], *profile)
+    elif p['op'] == 'mint-plan':
+        witness, context = p['witness'], p['context']
+        selected = select_mint_witness(witness, context.get('commitmentProfile', 'commissioned'))
+        intent = contract_mint_intent(witness['artifact'], selected['methodName'], context, witness['arguments'])
+        plan = prepare_transaction_call(intent)
+        final = finalize_transaction_call(plan, p['signatures'])
+        out = dict(intent=plan.intent, requests=plan.requests, unsignedWire=plan.unsigned_wire.hex(),
+                   wire=final['wire'].hex(), txid=final['txid'], txhash=final['txhash'])
+    print(json.dumps({'ok': out}, sort_keys=True))
+except ValueError as error:
+    print(json.dumps({'error': str(error)}))`;
+  const result = spawnSync(policyPython, ['-c', python], {
+    input: JSON.stringify({ op, ...payload }, (_key, value) =>
+      value instanceof Uint8Array ? { __lc03bytes: hex(value) } :
+        typeof value === 'bigint' ? { __lc03int: value.toString() } : value),
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
 function parityError(s,error){assert.throws(()=>buildPolicy(s,metadata),{message:error});if(policyPython)assert.deepEqual(py('build',{spec:s,metadata}),{error});}
 test('LC03 canonical policy bytes and named paths ignore declaration order',t=>{if(!policyPython)t.diagnostic('Python policy parity requires blake3');const p=buildPolicy(spec,metadata);assertPolicyArtifact(p);if(policyPython)assert.deepEqual(py('build',{spec,metadata}),{ok:p});assert.equal(p.policyEncoding,`03${a.policy.root}${b.policy.root}${'33'.repeat(32)}020100020001`);assert.deepEqual(p.paths.map(p=>[p.name,p.pathIndex,p.slots]),[['ownerOnly',0,[0]],['all',1,[0,1]]]);for(const branches of [spec.branches,[...spec.branches].reverse()])for(const paths of [spec.paths,[...spec.paths].reverse()])assert.deepEqual(buildPolicy({...spec,branches,paths},metadata),p);assert.equal(buildPolicy({...spec,name:'Renamed'},metadata).policyDigest,p.policyDigest);});
 test('LC03 invalid slots roots paths data and bounds reject identically',()=>{const mutate=fn=>{const s=structuredClone(spec);fn(s);return s;};parityError(mutate(s=>s.branches[2].index=3),'policy slots');parityError(mutate(s=>s.branches[2].index=1),'policy slots');parityError(mutate(s=>s.branches[2].root=s.branches[0].root),'duplicate branch root');parityError(mutate(s=>s.paths[0].branches=['state']),'data branch in path');parityError(mutate(s=>s.paths[0].branches=['owner','owner']),'duplicate path slot');parityError(mutate(s=>s.paths[0].branches=['owner']),'duplicate path');parityError(mutate(s=>s.paths=[]),'policy branch/path count');parityError(mutate(s=>s.branches=Array(17).fill(s.branches[0])),'policy branch/path count');parityError(mutate(s=>s.paths=Array(17).fill(s.paths[0])),'policy branch/path count');});
@@ -247,33 +295,41 @@ function namedMint(commitmentProfile) {
   };
 }
 
-test('LC03 reset mint requires explicit profile and preserves the named selector shape', () => {
+test('LC03 reset mint requires explicit profile and preserves the named selector shape', t => {
   const commissioned = namedMint();
   const reset = namedMint('reset');
   const before = selectMintWitness(commissioned);
   const selected = selectMintWitness(reset, 'reset');
+  if (policyPython) {
+    assert.deepEqual(py('mint', { witness: commissioned }), { ok: before });
+    assert.deepEqual(py('mint', { witness: reset, commitmentProfile: 'reset' }), { ok: selected });
+  } else {
+    t.diagnostic('Python policy parity requires blake3');
+  }
   assert.deepEqual(Object.keys(selected), Object.keys(before));
   assert.equal(selected.tokenId, reset.artifact.policy.root);
   assert.equal(selected.leaf, reset.artifact.methods[0].leaf);
   assert.deepEqual(selected.argumentNames, ['signature', 'approved']);
   assert.deepEqual(selected.argumentOrder, [null, '01' + '00'.repeat(15)]);
-  assert.throws(() => selectMintWitness(reset), /program commitment profile/);
-  assert.throws(() => selectMintWitness(commissioned, 'reset'), /program commitment profile/);
+  const reject = (witness, commitmentProfile, error) => {
+    assert.throws(() => selectMintWitness(witness, commitmentProfile), { message: error });
+    if (policyPython) assert.deepEqual(py('mint', { witness, commitmentProfile }), { error });
+  };
+  reject(reset, undefined, 'policy program commitment profile');
+  reject(reset, 'commissioned', 'policy program commitment profile');
+  reject(commissioned, 'reset', 'policy program commitment profile');
+  reject(reset, 'unknown', 'unsupported commitment profile');
   for (const field of ['branchName', 'branchIndex', 'pathName', 'pathIndex']) {
     assert.equal(Object.hasOwn(selected, field), false);
-    assert.throws(() => selectMintWitness({ ...reset, [field]: 0 }, 'reset'), /mint policy selector/);
+    reject({ ...reset, [field]: 0 }, 'reset', 'mint policy selector');
   }
-  assert.throws(
-    () => selectMintWitness({ ...reset, arguments: { ...reset.arguments, amount: 1n } }, 'reset'),
-    /policy arguments/,
-  );
-  assert.throws(
-    () => selectMintWitness({ ...reset, arguments: { ...reset.arguments, approved: 1n } }, 'reset'),
-    /policy argument value/,
-  );
+  reject({ ...reset, arguments: { ...reset.arguments, amount: 1n } }, 'reset', 'policy arguments');
+  reject({ ...reset, arguments: { signature: null } }, 'reset', 'policy arguments');
+  reject({ ...reset, arguments: { ...reset.arguments, approved: 1n } }, 'reset', 'policy argument value');
+  reject({ ...reset, methodName: 'missing' }, 'reset', 'policy method');
   const tampered = structuredClone(reset);
   tampered.artifact.methods[0].proof.push('11'.repeat(32));
-  assert.throws(() => selectMintWitness(tampered, 'reset'), /policy program artifact/);
+  reject(tampered, 'reset', 'policy program artifact');
 });
 
 test('LC03 reset named mint signs with the shared mint fee and selector rules', t => {
@@ -309,7 +365,7 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
   const coin = { flags: 0, value: BigInt(spent.value), branches: [funding.policy.root], paths: [[0]] };
   const { value, ...change } = coin;
   const delta = 1_000_000n;
-  const plan = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, {
+  const context = {
     commitmentProfile: 'reset',
     chainId: vectors.profile.chain_id,
     fee: { parameters: rates },
@@ -320,7 +376,8 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
     }],
     outputs: [{ ...change, flags: 1, value: delta, tokenId: selected.tokenId }],
     change: { output: change },
-  }, mint.arguments));
+  };
+  const plan = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, context, mint.arguments));
   const request = plan.requests.find(item => item.inputIndex === 1);
   assert.deepEqual([request.mode, request.branchIndex, request.tokenId, request.positiveDelta, request.leaf],
     [0, undefined, selected.tokenId, delta, selected.leaf]);
@@ -330,6 +387,19 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
     item.key, schnorr.sign(unhex(item.digest), mintKey, new Uint8Array(32)),
   ]));
   const final = finalizeTransactionCall(plan, signatures);
+  if (policyPython) {
+    const unsignedWire = hex(plan.unsignedWire);
+    const { txid, txhash } = final;
+    const expected = JSON.parse(JSON.stringify({
+      intent: plan.intent, requests: plan.requests, unsignedWire, wire: hex(final.wire), txid, txhash,
+    }, (_key, value) => {
+      if (typeof value !== 'bigint') return value;
+      const number = Number(value);
+      assert.ok(Number.isSafeInteger(number));
+      return number;
+    }));
+    assert.deepEqual(py('mint-plan', { witness: mint, context, signatures }), { ok: expected });
+  }
 
   const reference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
   const python = pythonWith(['lotus_v2_reference', 'blake3', 'coincurve'], reference);

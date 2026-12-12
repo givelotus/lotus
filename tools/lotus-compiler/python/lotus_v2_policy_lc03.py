@@ -207,9 +207,11 @@ def prepare_policy_spend(policy, path_name, witnesses, context):
     return prepare_transaction_call(intent)
 
 
-def select_mint_witness(witness):
+def select_mint_witness(witness, commitment_profile='commissioned'):
+    """Select a named mint witness in the caller's commitment profile."""
+    profile = resolve_commitment_profile({'commitmentProfile': commitment_profile})
     root = witness['artifact']['policy']['root']
-    result = _selected(witness, 'mint', root, 'commissioned')
+    result = _selected(witness, 'mint', root, profile)
     if any(k in witness for k in ('branchName', 'branchIndex', 'pathName', 'pathIndex')): fail('mint policy selector')
     return dict(tokenId=root, **result)
 
