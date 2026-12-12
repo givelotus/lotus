@@ -50,7 +50,7 @@ pow_limit = int(n['pow_limit_be_hex'], 16)
 bits = int(g['bits_hex'], 16)
 target = compact_decode(bits, pow_limit)
 work = (1 << 256) // (target + 1)
-profile = Profile(boot_shift=22, tx_knee_shift=18, ema_shift=10, ema_min=1 << 34, linear_shift=32,
+profile = Profile(boot_shift=22, ema_shift=10, ema_min=1 << 34, linear_shift=32,
                   quad_shift=32, dust_limit=546, min_fee_per_kb=1000, genesis_tail=2_400_000 * XPI,
                   genesis_work=work, ref_shift=19, index_tail=7_000 * XPI)
 state = initialize_genesis(profile, bootstrap_reserve=42_000_000_000_000 * XPI,

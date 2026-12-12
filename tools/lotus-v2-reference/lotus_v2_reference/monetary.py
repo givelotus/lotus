@@ -50,7 +50,6 @@ class Profile:
     """Explicit illustrative or launch profile; no constants are selected here."""
 
     boot_shift: int
-    tx_knee_shift: int
     ema_shift: int
     ema_min: int
     linear_shift: int
@@ -70,7 +69,7 @@ class Profile:
         return self.genesis_tail if self.index_tail is None else self.index_tail
 
     def __post_init__(self):
-        for name in ("boot_shift", "tx_knee_shift", "ema_shift",
+        for name in ("boot_shift", "ema_shift",
                      "linear_shift", "quad_shift"):
             shift = getattr(self, name)
             if isinstance(shift, bool) or not isinstance(shift, int) or shift < 0:
@@ -319,8 +318,7 @@ def asset_total(total: int, amount: int, what: str) -> int:
 def block_cost(envelope_cost: int, tx_linear_costs: tuple[int, ...], profile: Profile) -> int:
     """The envelope cost plus the cost L(tx) of each transaction. A transaction's
     cost is L(tx) and nothing more: there is no surcharge that grows with its
-    size. (`profile.tx_knee_shift`, once the shift of such a surcharge, is
-    unused; it stays in the profile because the profile digest encodes it.)"""
+    size."""
     return checked_sum((uint(envelope_cost, U128, "envelope_cost"),
                         *(uint(v, U64, "linear_cost") for v in tx_linear_costs)),
                        U128, "block_cost")
@@ -362,6 +360,13 @@ def byte_fee(size: int, profile: Profile) -> int:
     return uint((size * profile.min_fee_per_kb + 999) // 1000, U64, "byte fee")
 
 
+def token_output_burn(dust_limit: int, token_outputs: int) -> int:
+    """C14a: what a transaction burns for the token outputs it creates in a
+    block whose dust limit is `dust_limit`: twice the dust limit for each."""
+    return uint(2 * uint(dust_limit, U64, "dust limit")
+                * uint(token_outputs, U64, "token_outputs"), U128, "token burn")
+
+
 @dataclass(frozen=True)
 class OrdinaryTx:
     native_inputs: int
@@ -370,8 +375,14 @@ class OrdinaryTx:
     token_outputs: int  # includes token IS_BURN outputs
     explicit_native_burn: int  # subset of native_outputs
 
-    def accounting(self, profile: Profile, fee_index: FeeIndex | None = None) -> tuple[int, int]:
+    def accounting(self, profile: Profile, fee_index: FeeIndex | None = None,
+                   dust_limit: int | None = None) -> tuple[int, int]:
         """Return (fee, token burn) of the transaction in a block.
+
+        `dust_limit` is the block's dust limit (`indexed_dust_limit` of its
+        parent's state); left out, it is the profile's constant, which is
+        what a profile without an index tail always uses. The token burn is
+        twice it for each token output.
 
         On a profile with an index tail the only fee floor in a block is the
         C14a token burn: any fee from zero up is valid, and `fee_index` is
@@ -385,7 +396,9 @@ class OrdinaryTx:
         fee = incoming - outgoing
         uint(self.serialized_bytes, U64, "serialized size")
         tokens = uint(self.token_outputs, 65535, "token_outputs")
-        token_burn = uint(2 * profile.dust_limit * tokens, U128, "token burn")
+        if dust_limit is None:
+            dust_limit = profile.dust_limit
+        token_burn = token_output_burn(dust_limit, tokens)
         if profile.index_tail:
             byte_floor = 0
         else:
@@ -460,14 +473,14 @@ def indexed_amount(profile: Profile, parent: MonetaryState, amount: int, *, up: 
 
 
 def indexed_dust_limit(profile: Profile, parent: MonetaryState) -> int:
-    """Consensus. The dust limit, in atoms, for outputs of the block built on
-    `parent`: the least a spendable native output of that block may hold,
-    max(1, indexed_amount(DUST_LIMIT, up)), rounded up and never zero. It is
-    checked against the parent's committed state when a block is connected,
-    and for the next block when a transaction enters the mempool. A profile
-    without a subsidy index has nothing to follow: its limit is its
-    `dust_limit`. (The node's `IndexedDustLimit`.)"""
-    if isinstance(profile, Profile) and not profile.index_tail:
+    """The dust limit, in atoms, of the block built on `parent`: the least a
+    spendable native output of that block may hold, and half of what a
+    transaction in it burns for each token output.
+    max(1, indexed_amount(DUST_LIMIT, up)); 10,000 at launch. A profile with
+    no index (no index tail, or no moving reference) has the one constant."""
+    if not isinstance(profile, Profile):
+        raise ValueError("explicit profile required")
+    if not profile.index_tail or not profile.ref_shift:
         return profile.dust_limit
     return max(1, uint(indexed_amount(profile, parent, profile.dust_limit, up=True),
                        U64, "indexed dust limit"))
@@ -519,29 +532,53 @@ def indexed_fee_rate(profile: Profile, tip: MonetaryState) -> int:
     return max(1, uint(-(-root // (1 << profile.linear_shift)), U64, "indexed fee rate"))
 
 
-def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs: int,
-              coins_spent: int, dust_limit: int) -> int:
-    """The fee a node asks before it accepts or relays a transaction:
+# The least a transaction owes for its cost, whatever discount it earns, is
+# the undiscounted fee divided by this. It is written here and nowhere else:
+# a fee floor that blocks enforce is to replace `relay_floor_fee`.
+RELAY_FLOOR_DIVISOR = 4
 
-        fee = 2 * DUST_LIMIT * token_outputs
-              + max(0, ceil(C_tx * rate / 1000) - dust_limit * coins_spent)
 
-    `transaction_cost` is C_tx and `rate` the node's published
-    `indexed_fee_rate`. `coins_spent` is the number of inputs that spend a
-    coin (a coinbase input and a mint input spend none): each takes
-    `dust_limit` off what the transaction owes for its cost, never below
-    zero, so a transaction that removes coins from the set pays less.
-    `dust_limit` is `indexed_dust_limit` of the tip the rate was read from,
-    and this is the only place it enters the fee. The token burn is a
-    consensus rule on the profile's fixed DUST_LIMIT and is not discounted. Relay policy, not
-    consensus: no block is invalid for what its transactions paid."""
+def relay_floor_fee(transaction_cost: int, rate: int) -> int:
+    """ceil(C_tx * rate / (1000 * RELAY_FLOOR_DIVISOR)): a quarter of the
+    undiscounted cost fee, rounded up."""
     cost = uint(transaction_cost, U64, "transaction cost")
     rate = uint(rate, U64, "indexed fee rate")
     if rate == 0:
         raise ValueError("the indexed fee rate is at least 1")
-    token_burn = 2 * profile.dust_limit * uint(token_outputs, U64, "token_outputs")
-    discount = uint(dust_limit, U64, "dust limit") * uint(coins_spent, U64, "coins_spent")
-    return token_burn + max(0, -(-cost * rate // 1000) - discount)
+    return -(-cost * rate // (1000 * RELAY_FLOOR_DIVISOR))
+
+
+def coins_removed(coins_spent: int, coins_created: int) -> int:
+    """How many more coins a transaction takes out of the coin set than it
+    puts in, zero if it puts in as many or more. `coins_spent` counts the
+    inputs that spend a coin (a coinbase input and a mint input spend none);
+    `coins_created` counts the outputs that become coins, native and token:
+    every output but a burn output."""
+    return max(0, uint(coins_spent, U64, "coins_spent") - uint(coins_created, U64, "coins_created"))
+
+
+def relay_fee(transaction_cost: int, rate: int, token_burn: int,
+              coins_removed: int, dust_limit: int) -> int:
+    """The fee a node asks before it accepts or relays a transaction:
+
+        fee = token_burn
+              + max(relay_floor_fee(C_tx, rate),
+                    ceil(C_tx * rate / 1000) - dust_limit * coins_removed)
+
+    `transaction_cost` is C_tx and `rate` the node's published
+    `indexed_fee_rate`. `token_burn` is `token_output_burn` for the block the
+    transaction is to enter, a consensus amount that is not discounted.
+    `coins_removed` is the count `coins_removed()` gives: each coin the
+    transaction removes from the set takes `dust_limit` off what it owes for
+    its cost, down to the floor and no further, so a transaction that shrinks
+    the set pays less and one that does not pays in full. `dust_limit` is
+    `indexed_dust_limit` of the tip the rate was read from. Apart from the
+    token burn this is relay policy, not consensus: no block is invalid for
+    what its transactions paid above their token burns."""
+    floor = relay_floor_fee(transaction_cost, rate)
+    cost = uint(transaction_cost, U64, "transaction cost")
+    discount = uint(dust_limit, U64, "dust limit") * uint(coins_removed, U64, "coins_removed")
+    return uint(token_burn, U128, "token burn") + max(floor, -(-cost * rate // 1000) - discount)
 
 
 def coinbase_entitlement(subsidy: int, fees: int, token_burn: int) -> int:
@@ -617,7 +654,9 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("parent cached tail mismatch")
     if enforce < account:
         raise ValueError("enforcement charge below frozen accounting charge")
-    fees_and_tokens = tuple(tx.accounting(profile, fee_index) for tx in transactions)
+    # The block's dust limit, the unit of its token burns.
+    dust_limit = indexed_dust_limit(profile, parent)
+    fees_and_tokens = tuple(tx.accounting(profile, fee_index, dust_limit) for tx in transactions)
     fees = checked_sum((pair[0] for pair in fees_and_tokens), U128, "total fees")
     token_burn = checked_sum((pair[1] for pair in fees_and_tokens), U128, "token burn")
     remaining = fees - token_burn

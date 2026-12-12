@@ -391,7 +391,7 @@
 </tr>
 <tr>
 <td>EMA shift</td>
-<td><code>w = 10</code> (the stream's <code>tx_knee_shift = 18</code> is encoded and unused: a transaction's cost is its linear cost)</td>
+<td><code>w = 10</code> (the stream's <code>tx_knee_shift = 18</code> is a key no rule reads: a transaction's cost is its linear cost, and the node's profile no longer has the field. The key leaves the stream when this profile is next regenerated, which changes its digest)</td>
 </tr>
 <tr>
 <td>Block burn shifts</td>
@@ -600,7 +600,7 @@ params = (&#x27;Lotus/v2/development-profile/1\n&#x27; + &#x27;&#x27;.join(
     f&#x27;{key}={p[key]}\n&#x27; for key in sorted(p))).encode(&#x27;ascii&#x27;)
 profile_digest = H(&#x27;Lotus/v2/p2p/profile&#x27;, params)
 TX = TxProfile(256,256,256,8192,64,8192,64)
-M = Profile(20,18,10,65536,64,32,546,1000,1000000,2)
+M = Profile(20,10,65536,64,32,546,1000,1000000,2)
 COST = BlockCostProfile(1,1,1,1)
 VM = VMProfile(8192,64,8192,256,256,1048576,64,100000000,1,
     {op:(lambda operands, results, b=b: b+sum(operands)+sum(results)) for op,b in base.items()})

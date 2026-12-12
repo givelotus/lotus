@@ -306,7 +306,7 @@
     <article>
       <h1 id="lotus-v2-indexed-dust-and-wallet-sweep-pricing">Lotus V2 indexed dust and wallet sweep pricing</h1>
 <p><strong>Superseded for launch (2026-12-11).</strong> The launch rule for a transaction's cost and relay fee is now the one in <a href="../../decisions/resources-and-parameters.html">resources and parameters</a>. The cost schedule this note uses, and the amounts computed from it, are superseded.</p>
-<p>Status: research for the pre-genesis specification. Amounts are native atoms. The <a href="../../../../tools/lotus-v2-reference/research/sweep/sweep_pricing.py">pricing model</a> uses the <a href="../../decisions/resources-and-parameters.html">resource schedule and fee rule</a> and checks the current rules against the shared fee vectors.</p>
+<p>Status: research for the pre-genesis specification. Amounts are native atoms. The pricing model (<code>tools/lotus-v2-reference/research/sweep/sweep_pricing.py</code>) used the resource schedule and fee rule of its day. It modelled the size surcharge on transaction cost, which no longer exists, and was deleted with it on 2026-12-11; it is in the repository history.</p>
 <h2 id="indexed-dust">Indexed dust</h2>
 <p>Set the ordinary native-output minimum to the quiet-chain fee quote for a transaction spending one standard keyhash coin and creating one standard keyhash output. Calculate the quote at the same maturity-lagged subsidy-per-work index used for the byte floor. Keep the fee quote's fixed minimum EMA, empty block base, zero token burn and existing integer rounding. This makes the floor respond to long-run price changes without imposing a higher minimum output amount on every payment when the chain is temporarily busy.</p>
 <p>In the reference schedule, the transaction is 242 bytes, with linear cost 1,279 cu and effective cost 1,285 cu. Let <code>a</code> be the index-source block chosen by the byte-fee rule, with block 1 as the initial anchor. In pseudocode using the existing exact fee quote:</p>
@@ -414,10 +414,7 @@
 <li>Automatic removal of expired coins is a separate block operation. These wallet figures count only signed spends before expiry. The expiry sweep's ordering, cap, bounty and work accounting need to be specified separately.</li>
 </ul>
 <h2 id="reproduce">Reproduce</h2>
-<p>From the repository root, using the reference virtual environment:</p>
-<pre><code class="language-sh">ref=tools/lotus-v2-reference
-PYTHONPATH=&quot;$ref:$ref/vectors&quot; &quot;$ref/.venv/bin/python&quot; &quot;$ref/research/sweep/sweep_pricing.py&quot;
-PYTHONPATH=&quot;$ref:$ref/vectors&quot; &quot;$ref/.venv/bin/python&quot; -m unittest discover -s &quot;$ref/research/sweep&quot;</code></pre>
+<p>The numbers were produced by <code>research/sweep/sweep_pricing.py</code> in the reference package, from the repository root with the reference virtual environment. The script is deleted (see the status note above); check out a revision before 2026-12-11 to run it against the rules it modelled.</p>
 <p>The tests check existing keyhash fee vectors, indexed dust and pooling at steady prices, a load increase, one-signature accounting, and legal fee-minimizing chunks. The model quotes against declared index and load snapshots and assumes the calibration profile's approved resource formula. It does not measure node performance or define a serialization.</p>
     </article>
   </main>

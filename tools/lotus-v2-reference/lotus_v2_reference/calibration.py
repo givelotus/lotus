@@ -146,7 +146,7 @@ class Candidate:
         # The reference Profile pins the spec's P05 byte-fee constant (1,000
         # atoms/kB), so it is passed here; RECOMMENDED_FEES below holds the
         # proposed replacement. There are no tail bounds (P06).
-        return Profile(boot_shift=self.boot_shift, tx_knee_shift=18, ema_shift=10,
+        return Profile(boot_shift=self.boot_shift, ema_shift=10,
                        ema_min=1 << 34, linear_shift=32, quad_shift=32,
                        dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
                        genesis_tail=tail, genesis_work=work, ref_shift=self.ref_shift,
@@ -155,7 +155,7 @@ class Candidate:
 
 # Atom constants as the spec states them today (1 XPI = 10^6 atoms).
 SPEC_MIN_FEE_PER_KB = 1_000
-SPEC_DUST_LIMIT = 546
+SPEC_DUST_LIMIT = 10_000
 
 # Owner decision 2026-12-05, second of the day (research/plans/lotus-monetary-simulation.md,
 # section 4c): formula version 2, the tail against a two-year carried average of work

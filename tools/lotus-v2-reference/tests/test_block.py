@@ -16,7 +16,7 @@ MONEY = MonetaryState(9, 200, 9, 4)
 # applies. E_min = 64 keeps these toy two-spend blocks (36 cu) below the
 # concentration branch of that floor; the default development value 4 would
 # price them at about 64 subsidies.
-MONETARY = Profile(2, 3, 2, 64, 3, 5, 3, 1000, 200, 9)
+MONETARY = Profile(2, 2, 64, 3, 5, 3, 1000, 200, 9)
 
 
 def _coin(tag: int, index: int, value: int) -> Coin:

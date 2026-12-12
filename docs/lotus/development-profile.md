@@ -37,7 +37,7 @@ All values below are atoms unless specified; `1 XPI = 1,000,000 atoms`. These ar
 | Tail bounds | None (P06). The maximum target is the genesis target, so work never falls below `W_g = 2` and the tail never falls below 1,000,000 atoms; it rises as `isqrt(T_g² · W / W_g)` with work |
 | Initial previous work | `W_-1 = 2`, derived from genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu` |
-| EMA shift | `w = 10` (the stream's `tx_knee_shift = 18` is encoded and unused: a transaction's cost is its linear cost) |
+| EMA shift | `w = 10` (the stream's `tx_knee_shift = 18` is a key no rule reads: a transaction's cost is its linear cost, and the node's profile no longer has the field. The key leaves the stream when this profile is next regenerated, which changes its digest) |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32` |
 | Minimum byte fee | `1000 atoms / 1000 bytes` |
 | Dust parameter | `DUST_LIMIT = 546`: the minimum spendable native output (C14c) and, doubled, the mandatory burn of `1092 atoms` per token-bearing output (C14a) |
@@ -202,7 +202,7 @@ params = ('Lotus/v2/development-profile/1\n' + ''.join(
     f'{key}={p[key]}\n' for key in sorted(p))).encode('ascii')
 profile_digest = H('Lotus/v2/p2p/profile', params)
 TX = TxProfile(256,256,256,8192,64,8192,64)
-M = Profile(20,18,10,65536,64,32,546,1000,1000000,2)
+M = Profile(20,10,65536,64,32,546,1000,1000000,2)
 COST = BlockCostProfile(1,1,1,1)
 VM = VMProfile(8192,64,8192,256,256,1048576,64,100000000,1,
     {op:(lambda operands, results, b=b: b+sum(operands)+sum(results)) for op,b in base.items()})

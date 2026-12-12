@@ -122,7 +122,7 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual((pay["size_bytes"], pay["cost"]["linear_cost_cu"],
                           pay["cost"]["transaction_cost_cu"]), (287, 830, 830))
         self.assertEqual(pay["cost"]["invocation_charges_cu"], [256])
-        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "11738"))
+        self.assertEqual((pay["rate_per_kcu"], pay["relay_fee_atoms"]), ("14800", "12284"))
         for name in ("keyhash-payment-2in-2out", "keyhash-consolidation-10in-1out",
                      "keyhash-consolidation-100in-1out",
                      "keyhash-payment-1in-2out@I=1/4,E=E_min",
@@ -137,16 +137,16 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
         # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady,E=E_min"]["relay_fee_atoms"],
-                         "5161")
+                         "5402")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4,E=E_min"]["relay_fee_atoms"],
-                         "23476")
+                         "24568")
         # Its reference work starts 32,768 times above the work it is mined at.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1909425")
+                         "1998243")
 
     def test_vectors_are_labelled_policy_and_carry_no_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/6")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/7")
         self.assertIn("NOT consensus", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):
@@ -158,9 +158,14 @@ class FeeVectors(unittest.TestCase):
                 rate, cost = int(vector["rate_per_kcu"]), vector["cost"]["transaction_cost_cu"]
                 self.assertEqual(vector["inputs"]["rate_per_kcu"], vector["rate_per_kcu"])
                 self.assertEqual(int(vector["cost_fee_atoms"]), (cost * rate + 999) // 1000)
-                self.assertEqual(int(vector["token_burn_atoms"]), 1092 * vector["token_outputs"])
-                discount = min(int(vector["cost_fee_atoms"]), int(vector["inputs"]["dust_limit_atoms"]) * vector["coins_spent"])
-                self.assertEqual(int(vector["spend_discount_atoms"]), discount)
+                dust = int(vector["inputs"]["dust_limit_atoms"])
+                self.assertEqual(int(vector["token_burn_atoms"]), 2 * dust * vector["token_outputs"])
+                self.assertEqual(int(vector["floor_fee_atoms"]), (cost * rate + 3999) // 4000)
+                self.assertEqual(vector["coins_removed"],
+                                 max(0, vector["coins_spent"] - vector["coins_created"]))
+                discount = min(int(vector["cost_fee_atoms"]) - int(vector["floor_fee_atoms"]),
+                               dust * vector["coins_removed"])
+                self.assertEqual(int(vector["removal_discount_atoms"]), discount)
                 self.assertGreaterEqual(vector["coins_spent"], 1)
                 self.assertEqual(int(vector["relay_fee_atoms"]),
                                  int(vector["token_burn_atoms"]) + int(vector["cost_fee_atoms"])
@@ -216,13 +221,13 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407521")
         self.assertEqual(rates["mainnet-E=4E_min"]["rate_per_kcu"], "59200")
         # Load moves the rate and neither the dust limit nor rent.
-        self.assertEqual(rates["mainnet-E=4E_min"]["dust_limit_atoms"], "546")
+        self.assertEqual(rates["mainnet-E=4E_min"]["dust_limit_atoms"], "10000")
         self.assertEqual(rates["mainnet-E=4E_min"]["rent_per_block_q32"], str(1 << 32))
         # Work a hundred times the reference, and the lowest a mainnet state reads.
         self.assertEqual((rates["mainnet-work-x100"]["rate_per_kcu"],
-                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2058", "76"))
+                          rates["mainnet-work-x100"]["dust_limit_atoms"]), ("2058", "1391"))
         self.assertEqual((rates["mainnet-work-max"]["rate_per_kcu"],
-                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("242", "9"))
+                          rates["mainnet-work-max"]["dust_limit_atoms"]), ("242", "164"))
 
     def test_fee_rule_vectors_round_once(self):
         data = json.loads(self.text)
@@ -230,20 +235,24 @@ class FeeVectors(unittest.TestCase):
         for row in rows:
             cost, rate = int(row["transaction_cost_cu"]), int(row["rate_per_kcu"])
             cost_fee = (cost * rate + 999) // 1000
+            dust = int(row["dust_limit_atoms"])
+            self.assertEqual(row["coins_removed"], max(0, row["coins_spent"] - row["coins_created"]))
             self.assertEqual(int(row["fee_atoms"]),
-                             1092 * row["token_outputs"]
-                             + max(0, cost_fee - int(row["dust_limit_atoms"]) * row["coins_spent"]))
+                             2 * dust * row["token_outputs"]
+                             + max((cost * rate + 3999) // 4000, cost_fee - dust * row["coins_removed"]))
         # The replaced rule rounded twice and could ask one atom more or less.
         differing = [row for row in rows if row["fee_atoms"] != row["two_step_fee_atoms"]]
         self.assertGreaterEqual(len(differing), 10)
         self.assertTrue(any(row["token_outputs"] for row in rows))
-        # The discount for coins spent: taken in part, and to the last atom.
-        self.assertTrue(any(0 < int(row["spend_discount_atoms"]) < int(row["dust_limit_atoms"]) * row["coins_spent"]
+        # The discount for coins removed: none for a transaction that spends
+        # no more coins than it creates, taken whole, and stopped by the floor.
+        self.assertTrue(any(row["coins_spent"] and not row["coins_removed"]
+                            and row["removal_discount_atoms"] == "0" for row in rows))
+        self.assertTrue(any(row["coins_removed"] and
+                            int(row["removal_discount_atoms"]) == int(row["dust_limit_atoms"]) * row["coins_removed"]
                             for row in rows))
-        self.assertTrue(any(row["coins_spent"] and
-                            int(row["spend_discount_atoms"]) == int(row["dust_limit_atoms"]) * row["coins_spent"]
-                            for row in rows))
-        self.assertTrue(any(row["coins_spent"] and row["fee_atoms"] == row["token_burn_atoms"]
+        self.assertTrue(any(0 < int(row["removal_discount_atoms"]) < int(row["dust_limit_atoms"]) * row["coins_removed"]
+                            and int(row["fee_atoms"]) == int(row["token_burn_atoms"]) + int(row["floor_fee_atoms"])
                             for row in rows))
         self.assertTrue({"mainnet-block-1", "testnet-h=115", "regtest-launch-h=101",
                          "mainnet-load-E=3E_min"} <= {row["rate_vector"] for row in rows})
