@@ -34,6 +34,19 @@ test('independent review malformed response regressions remain rejected',()=>{
  validateRoute('/blocks',{items:[],next_cursor:'next',exhausted:false});
 });
 test('witness table counts, proof hashes, byte ranges and arguments are strict',()=>{for(const mutate of [w=>w.siblings.inline=['bad'],w=>w.siblings.count='2',w=>w.arguments.inline=['bad'],w=>w.arguments.inline[0].length=null,w=>w.script={offset:'18446744073709551615',length:'1'}]){const w=structuredClone(witness);mutate(w);assert.throws(()=>validateRoute('/transactions/by-id/'+h+'/witnesses',page([w])));}});
+test('wire replies fill the requested range up to the confirmed transaction end', () => {
+  const path = '/transactions/by-id/' + h + '/wire';
+  const first = { ...wire, bytes_hex: 'aa', next_offset: '1' };
+  validateRoute(path + '?length=1', first);
+  validateRoute(path + '?offset=1&length=32768', { ...wire, offset: '1', bytes_hex: 'bb' });
+  validateRoute(path + '?offset=2', { ...wire, offset: '2', bytes_hex: '' });
+  assert.throws(() => validateRoute(path + '?length=2', first), /Invalid wire range/);
+  assert.throws(() => validateRoute(path, { ...wire, total_bytes: '0', bytes_hex: '' }), /Invalid wire range/);
+  const maxOffset = '18446744073709551615';
+  assert.throws(() => validateRoute(path + '?offset=' + maxOffset + '&length=1', {
+    ...wire, total_bytes: maxOffset, offset: maxOffset, bytes_hex: '',
+  }), /Invalid wire range/);
+});
 test('status requires complete typed anchors/binding/limits/capabilities and known readiness',()=>{
  validateStatus(status);for(const key of Object.keys(status)){const bad=structuredClone(status);delete bad[key];assert.throws(()=>validateStatus(bad),'missing '+key);}
  for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}

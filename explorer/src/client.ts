@@ -191,7 +191,23 @@ function input(o:ObjectValue){
 function witness(o:ObjectValue){decimal(o.witness_index,U32);byteRef(o.script);for(const k of ['siblings','arguments']){const table=object(o[k]);decimal(table.count,U32);byteRef(table.table_ref);requireFields(table,['inline']);if(table.inline!==null){const entries=array(table.inline);if(BigInt(entries.length)!==BigInt(String(table.count)))throw new Error('Incomplete inline witness table');for(const entry of entries){if(k==='siblings')hash(entry);else byteRef(entry);}}}}
 function asset(o:ObjectValue){hash(o.token_id);location(o.first_seen,true);fields(o,[],{event_count:U64,output_count:U64});const metadata=object(o.metadata);literal(metadata.availability,'unknown');for(const k of ['name','symbol','decimals','issuer','mint_cap'])literal(metadata[k],null);literal(object(o.supply).availability,'unknown');}
 function event(o:ObjectValue){hash(o.token_id);location(o.location,true);for(const k of ['spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units'])decimal(o[k]);bool(o.has_mint_input);}
-function wire(o:ObjectValue,query:URLSearchParams){fields(o,['txid','txhash'],{total_bytes:U64,offset:U64});hex(o.bytes_hex);const length=BigInt(String(o.bytes_hex).length/2),offset=BigInt(String(o.offset)),total=BigInt(String(o.total_bytes));const requestedOffset=BigInt(decimal(query.get('offset')??'0',U64)),requestedLength=BigInt(decimal(query.get('length')??'32768',32768n));if(requestedLength===0n||offset!==requestedOffset||offset>total||length>requestedLength||offset+length>total)throw new Error('Invalid wire range');if(offset+length===total)literal(o.next_offset,null);else{u64(o.next_offset);if(length===0n||BigInt(String(o.next_offset))!==offset+length)throw new Error('Invalid wire continuation');}}
+function wire(o: ObjectValue, query: URLSearchParams) {
+  fields(o, ['txid', 'txhash'], {total_bytes: U64, offset: U64});
+  hex(o.bytes_hex);
+  const length = BigInt(String(o.bytes_hex).length / 2);
+  const offset = BigInt(String(o.offset));
+  const total = BigInt(String(o.total_bytes));
+  const requestedOffset = BigInt(decimal(query.get('offset') ?? '0', U64));
+  const requestedLength = BigInt(decimal(query.get('length') ?? '32768', 32768n));
+  const requestedEnd = requestedOffset + requestedLength;
+  const end = requestedEnd < total ? requestedEnd : total;
+  if (total === 0n || requestedLength === 0n || requestedEnd > U64 ||
+      offset !== requestedOffset || offset > total || length !== end - offset) {
+    throw new Error('Invalid wire range');
+  }
+  if (end === total) literal(o.next_offset, null);
+  else if (BigInt(u64(o.next_offset)) !== end) throw new Error('Invalid wire continuation');
+}
 function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
