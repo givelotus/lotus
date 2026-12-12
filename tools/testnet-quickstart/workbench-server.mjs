@@ -34,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
+import { decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest } from '../../explorer/chronik-proto.mjs';
 import {
   inspectBlockHeader,
   inspectBlockTotals,
@@ -74,10 +75,6 @@ const NODES = JSON.parse(
       ]),
   ),
 );
-
-const SERVICE_EPOCH = 'lotus-v2-testnet-' + crypto.randomBytes(6).toString('hex');
-const CHAIN_ID_HEX = '00'.repeat(32);
-const PROFILE_ID_HEX = '5030312d5030322d5030332d63616e6469646174652d323032362d31302d3134'; // P01-P02-P03-candidate-2026-10-14
 
 function reverseHex(hexStr) {
   return Buffer.from(hexStr, 'hex').reverse().toString('hex');
@@ -995,31 +992,71 @@ async function handleMine(body) {
 // =============================================================================
 // `/api/v1/explorer/*` Schema-1 Live Adapter for `explorer`
 // =============================================================================
+async function fetchExplorer(primary, route, search = '', method = 'GET', body) {
+  const path = /^\/(?:status$|branches\/|outputs\/)/.test(route) ? route : `/explorer${route}`;
+  const upstream = await fetch(`http://127.0.0.1:${primary.chronikPort}${path}${search}`, {
+    method,
+    headers: { 'Content-Type': 'application/x-protobuf', Accept: 'application/x-protobuf' },
+    body,
+    signal: AbortSignal.timeout(2000),
+  });
+  const bytes = new Uint8Array(await upstream.arrayBuffer());
+  const json = upstream.status === 200 ? decodeRouteResponse(route, bytes) : decodeLotusError(bytes);
+  return { status: upstream.status, json };
+}
+
+function indexUnavailable() {
+  return {
+    status: 503,
+    json: {
+      api_version: '1',
+      error: { code: 'index_unavailable', meaning: 'The node and index do not agree on a current chain snapshot.' },
+      snapshot: null,
+      coverage: null,
+    },
+  };
+}
+
+function statusMatchesTip(status, tip, height) {
+  return status?.ready === true &&
+    status.indexed_anchor?.block_id === tip && status.indexed_anchor?.height === height &&
+    status.authoritative_anchor?.block_id === tip && status.authoritative_anchor?.height === height &&
+    status.coverage?.complete === true && status.coverage.scope === 'canonical_confirmed' &&
+    status.coverage.from_height === '0' &&
+    status.coverage.through_height === height;
+}
+
 async function buildExplorerSnapshot(primary) {
-  const [chainInfo, genesisHash] = await Promise.all([
+  const [chainInfo, config, statusResponse] = await Promise.all([
     rpcCall(primary, 'getblockchaininfo'),
-    rpcCall(primary, 'getblockhash', [0]),
+    rpcCall(primary, 'getchainconfig'),
+    fetchExplorer(primary, '/status'),
   ]);
+  const { json: status } = statusResponse;
+  const binding = status?.binding;
+  const hash = /^[0-9a-f]{64}$/;
+  if (statusResponse.status !== 200 || !Number.isSafeInteger(chainInfo?.blocks) || chainInfo.blocks < 0 ||
+      !hash.test(chainInfo.bestblockhash) || !hash.test(config?.chain?.genesis) ||
+      !hash.test(binding?.chain_id) || binding.chain_id !== config.chain.chainid ||
+      binding.genesis !== reverseHex(config.chain.genesis) || !hash.test(binding.profile_id) ||
+      !/^[0-9a-f]{32}$/.test(status.service_epoch) ||
+      typeof status.generation !== 'string' || !/^(0|[1-9]\d*)$/.test(status.generation)) return null;
+
   const heightStr = String(chainInfo.blocks);
   const tipWire = reverseHex(chainInfo.bestblockhash);
-  const genesisWire = reverseHex(genesisHash);
+  if (!statusMatchesTip(status, tipWire, heightStr)) return null;
+
   const snapshot = {
-    chain_id: CHAIN_ID_HEX,
-    genesis: genesisWire,
-    profile_id: PROFILE_ID_HEX,
+    chain_id: binding.chain_id,
+    genesis: binding.genesis,
+    profile_id: binding.profile_id,
     tip: tipWire,
     height: heightStr,
-    service_epoch: SERVICE_EPOCH,
-    generation: '1',
+    service_epoch: status.service_epoch,
+    generation: status.generation,
   };
-  const coverage = {
-    from_height: '0',
-    through_height: heightStr,
-    complete: true,
-    scope: 'canonical_confirmed',
-  };
-  const snapshotToken = `snap-${heightStr}-${tipWire.slice(0, 16)}`;
-  return { chainInfo, snapshot, coverage, snapshotToken };
+  const snapshotToken = `snap-${snapshot.service_epoch}-${snapshot.generation}-${tipWire}`;
+  return { chainInfo, snapshot, coverage: status.coverage, snapshotToken };
 }
 
 function wrapEnvelope(ctx, data) {
@@ -1075,71 +1112,43 @@ function buildExplorerTxOutputRecord(
 async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   const primary = NODES[0];
   const sub = urlObj.pathname.replace(/^\/api\/v1\/explorer/, '');
-  const upstreamPath = /^\/(?:status$|branches\/|outputs\/)/.test(sub) ? sub : `/explorer${sub}`;
-  // 1. Try forwarding to upstream Chronik first
-  try {
-    const upstream = await fetch(`http://127.0.0.1:${primary.chronikPort}${upstreamPath}${urlObj.search}`, {
-      method: req.method,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: req.method === 'POST' ? bodyBuf : undefined,
-      signal: AbortSignal.timeout(2000),
-    });
-    if (upstream.status !== 404) {
-      return { status: upstream.status, json: await upstream.json() };
+  let body;
+  if (req.method === 'POST' && (sub === '/branches/outputs' || sub === '/branches/utxos')) {
+    try {
+      body = encodeBranchQueryRequest(JSON.parse(bodyBuf.toString('utf8')));
+    } catch {
+      return {
+        status: 400,
+        json: {
+          api_version: '1',
+          error: { code: 'invalid_request', meaning: 'Invalid branch query.' },
+          snapshot: null,
+          coverage: null,
+        },
+      };
     }
-  } catch {
-    // Fall through to live RPC + Chronik synthesis
   }
-
-  const ctx = await buildExplorerSnapshot(primary);
-
   try {
-  if (sub === '/status') {
-    const anchor = { block_id: ctx.snapshot.tip, height: ctx.snapshot.height };
-    return {
-      status: 200,
-      json: {
-        api_version: '1',
-        ready: true,
-        reason: 'ready',
-        indexed_anchor: anchor,
-        authoritative_anchor: anchor,
-        service_epoch: SERVICE_EPOCH,
-        generation: '1',
-        binding: {
-          chain_id: CHAIN_ID_HEX,
-          genesis: ctx.snapshot.genesis,
-          profile_id: PROFILE_ID_HEX,
-        },
-        coverage: ctx.coverage,
-        capabilities: {
-          blocks: true,
-          transactions: true,
-          transaction_wire: true,
-          outputs: true,
-          assets: true,
-          asset_events: true,
-          branches: true,
-          accepted_pool: false,
-          detached_history: false,
-          finality: false,
-          stats: true,
-          pool_telemetry: false,
-          price_oracle: true,
-        },
-        limits: {
-          request_bytes: '32768',
-          response_bytes: '262144',
-          page_size: '100',
-          cursor_bytes: '2048',
-          wire_chunk_bytes: '32768',
-          examined_records: '1024',
-          key_reads: '4096',
-        },
-      },
-    };
+    const upstream = await fetchExplorer(primary, sub, urlObj.search, req.method, body);
+    if (upstream.status === 200 || upstream.json.error?.meaning) return upstream;
+    if (upstream.status !== 404) return indexUnavailable();
+  } catch {
+    // Some demo routes are served by the workbench when Chronik lacks them.
   }
+  if (sub === '/status') return indexUnavailable();
 
+  const ctx = await buildExplorerSnapshot(primary).catch(() => null);
+  if (!ctx) return indexUnavailable();
+  const response = await handleRpcExplorerFallback(primary, sub, urlObj, ctx);
+  const current = await fetchExplorer(primary, '/status').catch(() => null);
+  if (current?.status !== 200 || !statusMatchesTip(current.json, ctx.snapshot.tip, ctx.snapshot.height) ||
+      current.json.service_epoch !== ctx.snapshot.service_epoch ||
+      current.json.generation !== ctx.snapshot.generation) return indexUnavailable();
+  return response;
+}
+
+async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
+  try {
   if (sub === '/stats' || sub === '/stats/history' || sub === '/price' || sub === '/price/history') {
     const oraclePath = resolve(__dirname, '../../explorer/dist/oracle.js');
     if (!existsSync(oraclePath)) {
@@ -1564,26 +1573,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
     return { status: 200, json: wrapEnvelope(ctx, rec) };
   }
 
-  if (sub === '/assets') {
-    return { status: 200, json: wrapEnvelope(ctx, { items: [], next_cursor: null, exhausted: true }) };
-  }
-
-  if (sub === '/branches/outputs' || sub === '/branches/utxos') {
-    return {
-      status: 200,
-      json: wrapEnvelope(ctx, { items: [], next_cursor: null, exhausted: true, posting_reads: '1', work: '1' }),
-    };
-  }
-
-  return {
-    status: 404,
-    json: {
-      api_version: '1',
-      error: { code: 'not_in_covered_chain', meaning: 'Absent from covered canonical history at this observation' },
-      snapshot: ctx.snapshot,
-      coverage: ctx.coverage,
-    },
-  };
+  return indexUnavailable();
   } catch (err) {
     if (isRpcNotFoundError(err)) {
       return {
