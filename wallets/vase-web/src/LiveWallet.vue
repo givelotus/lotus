@@ -480,10 +480,14 @@ const syncError = ref('');
 const fundsExpiryNotices = ref([]);
 const chainBusy = computed(() => busy.value || syncing.value);
 const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
+const BACKGROUND_POLL_MS = 12_000;
 let wallet;
 let immatureTracker;
 let blockSubscription;
 let blockSyncTimer;
+let backgroundPollTimer;
+let syncInFlight = false;
+let pendingBlockSync = false;
 let cacheIdentity;
 let mounted = true;
 let didMount = false;
@@ -590,13 +594,49 @@ function onRecipientInput() {
   }, 250);
 }
 
+const recipientFocused = ref(false);
+const activeSuggestionIndex = ref(0);
+
 function selectContact(contact) {
   cancelHandleLookup();
   handleStatus.value = '';
   verifiedHandle.value = '';
   recipient.value = contact.address;
   contactNickname.value = contact.label;
+  recipientFocused.value = false;
+  activeSuggestionIndex.value = 0;
   error.value = '';
+}
+
+function onRecipientKeydown(event) {
+  const list = recipientSuggestions.value;
+  if (showRecipientSuggestions.value && list.length) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      activeSuggestionIndex.value = (activeSuggestionIndex.value + 1) % list.length;
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      activeSuggestionIndex.value = (activeSuggestionIndex.value - 1 + list.length) % list.length;
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      const picked = list[activeSuggestionIndex.value] ?? list[0];
+      if (picked) {
+        event.preventDefault();
+        selectContact(picked);
+        return;
+      }
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      recipientFocused.value = false;
+      return;
+    }
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+  }
 }
 
 function saveReceiptContact() {
@@ -804,24 +844,37 @@ async function update(action) {
 
 function scheduleBlockSync() {
   if (!mounted || !walletReady.value) return;
-  if (blockSyncTimer !== undefined) clearTimeout(blockSyncTimer);
+  if (syncInFlight) {
+    pendingBlockSync = true;
+    return;
+  }
+  if (blockSyncTimer !== undefined) return;
   blockSyncTimer = setTimeout(() => {
     blockSyncTimer = undefined;
-    if (!mounted || chainBusy.value || props.externalBusy) return;
+    if (!mounted || busy.value || props.externalBusy) return;
     void sync({ background: true });
   }, BLOCK_SYNC_DEBOUNCE_MS);
 }
 
 function startBlockSubscription() {
-  if (blockSubscription || !mounted || !walletOrigin) return;
-  try {
-    blockSubscription = subscribeChronikBlocks({
-      origin: walletOrigin,
-      onBlock: scheduleBlockSync,
-      onReconnect: scheduleBlockSync,
-    });
-  } catch {
-    // Fail gracefully when WebSocket push is unavailable; manual refresh still works.
+  if (!mounted) return;
+  if (!blockSubscription && walletOrigin) {
+    try {
+      blockSubscription = subscribeChronikBlocks({
+        origin: walletOrigin,
+        onBlock: scheduleBlockSync,
+        onReconnect: scheduleBlockSync,
+      });
+    } catch {
+      // Fail gracefully when WebSocket push is unavailable; periodic poll + manual refresh still work.
+    }
+  }
+  if (backgroundPollTimer === undefined && typeof setInterval === 'function') {
+    backgroundPollTimer = setInterval(() => {
+      if (!mounted || !walletReady.value || syncInFlight || busy.value || props.externalBusy) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      void sync({ background: true });
+    }, BACKGROUND_POLL_MS);
   }
 }
 
@@ -830,14 +883,27 @@ function stopBlockSubscription() {
     clearTimeout(blockSyncTimer);
     blockSyncTimer = undefined;
   }
+  if (backgroundPollTimer !== undefined) {
+    clearInterval(backgroundPollTimer);
+    backgroundPollTimer = undefined;
+  }
+  pendingBlockSync = false;
   blockSubscription?.close();
   blockSubscription = undefined;
 }
 
+watch(balance, (next, prev) => {
+  if (typeof next === 'bigint' && (typeof prev !== 'bigint' || next > prev)) {
+    insufficientBalanceHint.value = false;
+  }
+});
+
 async function sync({ background = false } = {}) {
-  if (chainBusy.value || props.externalBusy || !mounted) return;
+  if (syncInFlight || busy.value || props.externalBusy || !mounted) return;
   initialSyncStarted = true;
-  syncing.value = true;
+  syncInFlight = true;
+  const foreground = !background || !balanceFresh.value;
+  if (foreground) syncing.value = true;
   if (!background) error.value = '';
   syncError.value = '';
   let refreshed = false;
@@ -864,6 +930,9 @@ async function sync({ background = false } = {}) {
       immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
       balanceFresh.value = true;
       if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
+    });
+    if (!mounted) return;
+    await runWithSnapshotRetry(async () => {
       await updateHistory();
     });
     if (!mounted) return;
@@ -881,7 +950,12 @@ async function sync({ background = false } = {}) {
       }
     }
   } finally {
-    syncing.value = false;
+    syncInFlight = false;
+    if (foreground) syncing.value = false;
+    if (pendingBlockSync && mounted && walletReady.value) {
+      pendingBlockSync = false;
+      scheduleBlockSync();
+    }
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
@@ -1444,7 +1518,31 @@ let contactCopyTimer;
 const scannedContactHint = ref(false);
 
 const filteredContacts = computed(() => filterContacts(savedContacts.value, contactSearch.value));
-const recipientSuggestions = computed(() => suggestContactsForRecipient(savedContacts.value, recipient.value));
+const recipientSuggestions = computed(() => {
+  const raw = recipient.value.trim();
+  if (!raw) {
+    return recipientFocused.value ? savedContacts.value.slice(0, 5) : [];
+  }
+  return suggestContactsForRecipient(savedContacts.value, raw, 6);
+});
+const showRecipientSuggestions = computed(
+  () => recipientFocused.value && recipientSuggestions.value.length > 0,
+);
+const selectedRecipientContact = computed(
+  () => savedContacts.value.find((contact) => contact.address.toLowerCase() === normalizedRecipient.value) ?? null,
+);
+const recipientIsValid = computed(() => {
+  const raw = recipient.value.trim();
+  if (!raw || recipientNeedsHandleResolution.value) return false;
+  try {
+    return Boolean(checkRecipient(raw));
+  } catch {
+    return false;
+  }
+});
+watch(recipientSuggestions, () => {
+  activeSuggestionIndex.value = 0;
+});
 const selectedContact = computed(
   () => savedContacts.value.find((contact) => contact.address === selectedContactAddress.value) ?? null,
 );
@@ -1509,7 +1607,23 @@ function navigatePrimaryTab(tab) {
 function toggleAddContactForm() {
   showAddContactForm.value = !showAddContactForm.value;
   contactFormError.value = '';
-  if (showAddContactForm.value) contactFormStatus.value = '';
+  if (!showAddContactForm.value) {
+    newContactAddress.value = '';
+    newContactLabel.value = '';
+  } else {
+    contactFormStatus.value = '';
+  }
+}
+
+function openAddContactForAddress(address) {
+  const trimmed = String(address ?? '').trim();
+  if (!trimmed) return;
+  contactFormError.value = '';
+  contactFormStatus.value = '';
+  newContactLabel.value = '';
+  newContactAddress.value = trimmed;
+  showAddContactForm.value = true;
+  void show('contacts');
 }
 
 function addContactFromTab(draft, { payAfter = false } = {}) {
@@ -1722,12 +1836,29 @@ onBeforeUnmount(() => {
           <span class="nav-label">More</span>
         </button>
       </nav>
-      <div v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value" class="vase-rail-footer">
-        <button type="button" class="nav-item rail-install-btn" @click="pwaInstall.promptInstall()">
+      <div class="vase-rail-footer">
+        <button
+          v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value"
+          type="button"
+          class="nav-item rail-install-btn"
+          @click="pwaInstall.promptInstall()"
+        >
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           </span>
           <span class="nav-label">Install app</span>
+        </button>
+        <button
+          type="button"
+          class="nav-item rail-install-btn rail-lock-btn"
+          :disabled="busy || externalBusy"
+          aria-label="Lock wallet"
+          @click="emit('lock-wallet')"
+        >
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <span class="nav-label">Lock</span>
         </button>
       </div>
     </aside>
@@ -1903,8 +2034,7 @@ onBeforeUnmount(() => {
       </template>
 
       <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
-        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => { composeScanned(scanned); scannedContactHint = !getContactLabel(props.checkpoint, scanned.recipient); }" />
-        <p v-if="scannedContactHint" role="status" class="small handle-verified">Scanned QR — enter a nickname below to save them to Contacts.</p>
+        <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" />
         <div class="venmo-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
@@ -1921,25 +2051,31 @@ onBeforeUnmount(() => {
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <div v-if="savedContacts.length && !recipient.trim()" class="saved-contacts" role="region" aria-label="Saved contacts">
-          <div class="contact-chips">
-            <button v-for="contact in savedContacts" :key="contact.address" type="button"
-              class="contact-chip" :class="{ 'contact-chip--active': normalizedRecipient === contact.address }"
-              :disabled="busy" @click="selectContact(contact)">
-              {{ contact.label }}
-            </button>
-          </div>
-        </div>
         <div class="venmo-to-field">
           <label for="live-recipient" class="venmo-to-label">To</label>
+          <span v-if="selectedRecipientContact" class="venmo-to-contact-badge">{{ selectedRecipientContact.label }}</span>
           <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
-            autocapitalize="off" maxlength="140" class="venmo-to-input" aria-label="Recipient address"
-            :placeholder="hostedPayments ? 'txpi1…, payment code, or @handle' : 'rxpi1…, payment code, or @handle'"
-            :disabled="busy" required @input="onRecipientInput" @paste="pastePaymentUri"></textarea>
+            autocapitalize="off" maxlength="140" class="venmo-to-input" role="combobox"
+            aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
+            :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or @handle' : 'Contact name, rxpi1…, payment code, or @handle'"
+            :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
+            @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri"></textarea>
         </div>
-        <ul v-if="recipientSuggestions.length" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
-          <li v-for="contact in recipientSuggestions" :key="contact.address" role="option" aria-selected="false">
-            <button type="button" class="recipient-suggestion-btn" :disabled="busy" @click="selectContact(contact)">
+        <ul v-if="showRecipientSuggestions" class="recipient-suggestions" role="listbox" aria-label="Matching saved contacts">
+          <li
+            v-for="(contact, idx) in recipientSuggestions"
+            :key="contact.address"
+            role="option"
+            :aria-selected="idx === activeSuggestionIndex"
+          >
+            <button
+              type="button"
+              class="recipient-suggestion-btn"
+              :class="{ 'is-highlighted': idx === activeSuggestionIndex }"
+              :disabled="busy"
+              @mousedown.prevent="selectContact(contact)"
+              @click="selectContact(contact)"
+            >
               <span class="contact-row-avatar recipient-suggestion-avatar" aria-hidden="true">{{ contactInitials(contact.label) }}</span>
               <span class="recipient-suggestion-info">
                 <strong>{{ contact.label }}</strong>
@@ -1953,19 +2089,22 @@ onBeforeUnmount(() => {
         </ul>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
         <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
-        <details class="send-optional" :open="scannedContactHint || Boolean(contactNickname || paymentNote)">
-          <summary>+ Add note or save contact</summary>
-          <div class="send-optional-fields">
-            <label for="live-contact-nickname">Save contact nickname <span class="muted">(private to this browser)</span></label>
-            <input id="live-contact-nickname" v-model="contactNickname" type="text" :maxlength="CONTACT_LABEL_MAX_LENGTH"
-              autocomplete="off" placeholder="Optional — e.g. Mom, Coffee Shop" :disabled="busy">
-            <label for="live-payment-note">Private payment note <span class="muted">(only in this browser)</span></label>
-            <input id="live-payment-note" v-model="paymentNote" type="text" :maxlength="NOTE_MAX_LENGTH"
-              autocomplete="off" placeholder="Dinner" :disabled="busy">
-          </div>
-        </details>
+        <div class="send-note-row">
+          <label for="live-payment-note" class="sr-only">Optional payment note</label>
+          <input
+            id="live-payment-note"
+            v-model="paymentNote"
+            type="text"
+            class="send-note-input"
+            :maxlength="NOTE_MAX_LENGTH"
+            autocomplete="off"
+            :placeholder="isPaymentCodeAddress(recipient.trim()) ? 'Add an encrypted note for recipient (optional)' : 'Add a private note (optional)'"
+            :disabled="busy"
+          >
+        </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div class="venmo-actions">
+          <button type="button" class="secondary venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
           <button
             v-if="!recipient.trim()"
             type="button"
@@ -1978,10 +2117,9 @@ onBeforeUnmount(() => {
             v-else
             type="submit"
             class="venmo-pay-btn"
-            :disabled="chainBusy || !!unresolved || recipientNeedsHandleResolution || !amount.trim()"
+            :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim()"
             data-testid="send-primary-btn"
           >{{ busy ? 'Checking fee…' : 'Send' }}</button>
-          <button type="button" class="text-button venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
         </div>
       </form>
 
@@ -2009,6 +2147,7 @@ onBeforeUnmount(() => {
 
         <ContactEditor
           v-if="showAddContactForm"
+          :initial-address="newContactAddress"
           :address-placeholder="hostedPayments ? 'txpi1… or payment code' : 'rxpi1… or payment code'"
           :error-message="contactFormError"
           :can-pay="walletReady && !busy && !unresolved"
@@ -2572,8 +2711,13 @@ onBeforeUnmount(() => {
         <div v-if="receipt.payment?.recipient" class="receipt-contact-section">
           <div v-if="!showReceiptContactForm && !receiptContactLabel" class="receipt-save-contact-banner">
             <span class="small muted">Recipient not in Contacts</span>
-            <button type="button" class="secondary receipt-save-contact-btn" :disabled="busy" @click="openReceiptContactForm">
-              Save as contact
+            <button
+              type="button"
+              class="secondary receipt-save-contact-btn"
+              :disabled="busy"
+              @click="openAddContactForAddress(receipt.payment.recipient)"
+            >
+              Add contact
             </button>
           </div>
           <div v-else-if="!showReceiptContactForm && receiptContactLabel" class="receipt-save-contact-banner">
@@ -3159,37 +3303,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: .5rem;
 }
-.ledger-direction-pills {
-  display: inline-flex;
-  align-items: center;
-  gap: .2rem;
-  padding: .18rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
-}
-.ledger-pill {
-  min-height: 32px;
-  padding: .22rem .7rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: .8rem;
-  font-weight: 600;
-  box-shadow: none;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-.ledger-pill:hover:not(:disabled) {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: none;
-  transform: none;
-}
-.ledger-pill.active {
-  background: rgba(232, 93, 153, 0.22);
-  color: #fbcfe8;
-}
 .ledger-search-wrap {
   flex: 1 1 12rem;
   min-inline-size: 0;
@@ -3561,6 +3674,7 @@ onBeforeUnmount(() => {
   .vase-rail-footer {
     display: flex;
     flex-direction: column;
+    gap: .25rem;
     width: 100%;
     margin-top: auto;
     padding-top: .65rem;
@@ -3590,6 +3704,10 @@ onBeforeUnmount(() => {
     color: var(--text-primary);
     transform: none;
     box-shadow: none;
+  }
+  .vase-rail-footer .rail-lock-btn:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
   }
   .vase-rail-footer .rail-install-btn .nav-icon {
     display: inline-grid;
@@ -4058,8 +4176,20 @@ onBeforeUnmount(() => {
   text-align: left;
   box-shadow: none;
 }
-.recipient-suggestion-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+.venmo-to-contact-badge {
+  flex: none;
+  padding: .14rem .55rem;
+  border-radius: 999px;
+  background: rgba(232, 93, 153, 0.18);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  color: #fbcfe8;
+  font-size: .78rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.recipient-suggestion-btn:hover:not(:disabled),
+.recipient-suggestion-btn.is-highlighted {
+  background: rgba(255, 255, 255, 0.08);
   box-shadow: none;
   transform: none;
 }
@@ -4421,22 +4551,23 @@ onBeforeUnmount(() => {
   padding-bottom: .35rem;
 }
 .venmo-actions {
-  display: grid;
-  gap: .3rem;
-  margin-top: .15rem;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin-top: .2rem;
 }
 .venmo-pay-btn {
-  width: 100%;
-  min-height: 46px;
+  flex: 1 1 auto;
+  min-height: 44px;
   border-radius: 999px;
-  font-size: .98rem;
+  font-size: .96rem;
   font-weight: 750;
 }
 .venmo-cancel-btn {
-  width: 100%;
-  min-height: 36px;
-  border: 0;
-  color: var(--text-secondary);
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  border-radius: 999px;
 }
 .header-inbox-pill {
   position: relative;

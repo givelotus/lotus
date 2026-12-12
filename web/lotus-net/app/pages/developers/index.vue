@@ -59,20 +59,36 @@ const chapters = computed(() => [
 ])
 
 const sampleContract = `pragma edition "2026.3";
-pragma optimizer "v2";
 
-state separate VaultState {
-    nonce: Int,
-    recovery_root: BranchRoot,
+state inline TokenState { unlock_height: Int }
+
+contract TokenRules {
+    function transfer(unlock_height: Int) {
+        require(check_lock(1, unlock_height));
+        require(TokenState.verify(unlock_height));
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, unlock_height));
+            }
+        }
+    }
 }
 
-contract RateLimitedVault<owner: PublicKey, cap: Amount> {
-    function withdraw(sig: Signature, nonce: Int, recovery_root: BranchRoot) {
-        require(checksig(sig, owner));
-        require(VaultState.verify(nonce, recovery_root));
-        require(tx.outputs[0].value <= cap);
-        require(tx.outputs[1].continues_branch(this.root));
-        require(VaultState.matches(tx.outputs[1], nonce + 1, recovery_root));
+token StatefulToken<issuer: PublicKey> {
+    function issue(amount: Amount, unlock_height: Int, sig: Signature) {
+        require(checksig(sig, issuer));
+        minted = 0;
+        for output in tx.outputs {
+            if output.token_id == this.root {
+                minted += output.value;
+                require(output.requires_branch(contract_root(TokenRules)));
+                require(!output.exclusive_branch(contract_root(TokenRules)));
+                require(TokenState.matches(output, unlock_height));
+            }
+        }
+        require(minted == amount);
     }
 }`
 
@@ -141,18 +157,16 @@ const stack = computed(() => [
 
     <section class="code-showcase" :aria-label="t('developersPage.showcase.aria')">
       <div class="code-header">
-        <span class="code-title">vault.lotus</span>
+        <span class="code-title">stateful-token.lotus</span>
         <span class="code-badges">
           <span>{{ t('developersPage.showcase.badgeEdition') }}</span>
-          <span>{{ t('developersPage.showcase.badgeNominal') }}</span>
+          <span>{{ t('developersPage.showcase.badgeState') }}</span>
           <span>{{ t('developersPage.showcase.badgeStaticCu') }}</span>
         </span>
       </div>
       <pre tabindex="0" :aria-label="t('developersPage.showcase.preAria')"><code>{{ sampleContract }}</code></pre>
       <p class="code-caption">
-        {{ t('developersPage.showcase.captionBefore') }}<code>TxId</code>, <code>BranchRoot</code>, <code>TokenId</code>,
-        <code>StateRoot</code>{{ t('developersPage.showcase.captionMid') }}
-        <strong>{{ t('developersPage.showcase.captionZeroVm') }}</strong> {{ t('developersPage.showcase.captionAnd') }} <strong>0 <code>cu</code></strong> {{ t('developersPage.showcase.captionAfter') }}
+        {{ t('developersPage.showcase.caption') }}
       </p>
     </section>
 
