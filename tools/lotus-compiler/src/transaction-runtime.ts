@@ -1,5 +1,5 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
-import { bytes, concat, cs, hex, tagged, uint, unhex } from "./compiler.js";
+import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, uint, unhex, type CommitmentProfile } from "./compiler.js";
 import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
 import { checkTransactionWireSize } from "./limits.js";
 import {
@@ -62,6 +62,7 @@ export type MintInput = {
 export type PlannedInput = SpendInput | MintInput;
 export type TransactionIntent = {
   profile: typeof PROFILE;
+  commitmentProfile?: CommitmentProfile;
   chainId: string;
   lock?: bigint;
   /** Fee parameters and policy; see fees.ts. */
@@ -209,8 +210,10 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     ...o.paths.map((p) => concat(cs(p.length), ...p.map(cs))),
   );
 }
-function indexedRoot(leaves: Uint8Array[]): Uint8Array {
-  if (!leaves.length) return tagged("merkleidx", Uint8Array.of(2));
+type Hasher = ReturnType<typeof commitmentHasher>;
+
+function indexedRoot(leaves: Uint8Array[], hash: Hasher): Uint8Array {
+  if (!leaves.length) return hash("merkleidx", Uint8Array.of(2));
   let nodes = leaves,
     level = 0;
   while (nodes.length > 1) {
@@ -218,7 +221,7 @@ function indexedRoot(leaves: Uint8Array[]): Uint8Array {
     const next: Uint8Array[] = [];
     for (let i = 0; i < nodes.length; i += 2)
       next.push(
-        tagged(
+        hash(
           "merkleidx",
           concat(
             Uint8Array.of(1),
@@ -244,7 +247,10 @@ function witnesses(input: PlannedInput): SelectedWitness[] {
       ]
     : input.witnesses;
 }
-function selected(w: SelectedWitness, root: string, kind: "spend" | "mint") {
+function selected(w: SelectedWitness, root: string, kind: "spend" | "mint", profile: CommitmentProfile) {
+  if (resolveCommitmentProfile(w.artifact.commitmentProfile) !== profile) {
+    throw Error("artifact commitment profile does not match transaction intent");
+  }
   assertContractArtifact(w.artifact);
   const a = w.artifact as ContractArtifact & { kind?: string };
   const m = a.methods.find((x) => x.name === w.methodName) as
@@ -342,7 +348,7 @@ function inputBytes(
     ...ws.map(encode),
   );
 }
-function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
+function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Hasher) {
   const header = concat(
     u32(7),
     uint(intent.lock ?? 0n, 8),
@@ -354,33 +360,34 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][]) {
   const outputs = intent.outputs.map(encodeAssetOutput);
   const wireParts = [header, ...full, ...outputs];
   checkTransactionWireSize(wireParts);
-  const outRoot = indexedRoot(outputs.map((x) => tagged("output", bytes(x))));
+  const outRoot = indexedRoot(outputs.map((x) => hash("output", bytes(x))), hash);
   const chain = unhex(intent.chainId, 32);
-  const id = tagged(
+  const id = hash(
     "txid",
     concat(
       chain,
       header,
-      indexedRoot(core.map((x) => tagged("inputcore", x))),
+      indexedRoot(core.map((x) => hash("inputcore", x)), hash),
       outRoot,
     ),
   );
-  const txhash = tagged(
+  const txhash = hash(
     "txhash",
     concat(
       chain,
       header,
-      indexedRoot(full.map((x) => tagged("inputfull", x))),
+      indexedRoot(full.map((x) => hash("inputfull", x)), hash),
       outRoot,
     ),
   );
   const coinsRoot = indexedRoot(
     intent.inputs.map((x) =>
-      tagged(
+      hash(
         "coinentry",
         x.kind === "mint" ? Uint8Array.of(0) : bytes(encodeAssetOutput(x.coin)),
       ),
     ),
+    hash,
   );
   return {
     wire: concat(...wireParts),
@@ -578,6 +585,8 @@ function prepareExact(
   probe?: number,
 ): Omit<TransactionPlan, "changeIndex"> {
   if (intent.profile !== PROFILE) throw Error("unsupported profile");
+  const profile = resolveCommitmentProfile(intent.commitmentProfile);
+  const hash = commitmentHasher(profile);
   unhex(intent.chainId, 32);
   const lock = intent.lock ?? 0n;
   uint(lock, 8);
@@ -629,6 +638,7 @@ function prepareExact(
         },
         id,
         "mint",
+        profile,
       );
       const key = `${id}:0`;
       if (seen.has(key)) throw Error("duplicate input outpoint");
@@ -656,7 +666,7 @@ function prepareExact(
       if (input.witnesses.length !== path.length)
         throw Error("required witness count");
       input.witnesses.forEach((w, j) =>
-        selected(w, input.coin.branches[path[j]!]!, "spend"),
+        selected(w, input.coin.branches[path[j]!]!, "spend", profile),
       );
     } else throw Error("unsupported input kind");
   }
@@ -669,8 +679,8 @@ function prepareExact(
     throw Error("mint inputs do not match positive token deltas");
   const empty = intent.inputs.map((x, i) => valuesFor(x, i)),
     projected = intent.inputs.map((x, i) => valuesFor(x, i, undefined, true));
-  const initial = hashParts(intent, empty),
-    predicted = hashParts(intent, projected);
+  const initial = hashParts(intent, empty, hash),
+    predicted = hashParts(intent, projected, hash);
   const fee = feeRequirement(
     costShape(intent, predicted, projected),
     totals.tokenOutputs,
@@ -710,15 +720,15 @@ function prepareExact(
             );
       const message = (mode: 0 | 1 | 2): string => {
         if (mode === 0)
-          return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(0),
+          return hex(hash("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(0),
             unhex(initial.txid, 32), initial.coinsRoot, selector)));
         if (input.kind !== "spend") throw Error("modes 01 and 02 are defined only for spend invocations");
         if (mode === 2 && i >= initial.outputs.length)
           throw Error(`input ${i} signs mode 02 but the transaction has no output ${i}`);
         // OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
-        const own = tagged("owninput", concat(initial.core[i]!, bytes(encodeAssetOutput(input.coin))));
-        const outputs = mode === 1 ? initial.outputsRoot : tagged("output", bytes(initial.outputs[i]!));
-        return hex(tagged("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
+        const own = hash("owninput", concat(initial.core[i]!, bytes(encodeAssetOutput(input.coin))));
+        const outputs = mode === 1 ? initial.outputsRoot : hash("output", bytes(initial.outputs[i]!));
+        return hex(hash("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
           uint(intent.lock ?? 0n, 8), own, outputs, selector)));
       };
       for (const arg of m.args) {
@@ -791,6 +801,7 @@ export function finalizeTransactionCall(
   const final = hashParts(
     plan.intent,
     plan.intent.inputs.map((x, i) => valuesFor(x, i, signatures)),
+    commitmentHasher(plan.intent.commitmentProfile),
   );
   if (final.wire.length !== plan.projectedFullBytes)
     throw Error("projected wire length mismatch");
@@ -819,6 +830,7 @@ export {
 
 export type ContractSpendContext = Readonly<{
   chainId: string;
+  commitmentProfile?: CommitmentProfile;
   prevTxid: string;
   prevIndex: number;
   /** Defaults to 0xffffffff (no relative lock). */
@@ -840,6 +852,7 @@ export type ContractSpendContext = Readonly<{
 }>;
 export type ContractMintContext = Readonly<{
   chainId: string;
+  commitmentProfile?: CommitmentProfile;
   /** The transaction's other inputs; at least one must consume a coin. */
   inputs: readonly PlannedInput[];
   /** Position of the mint input; defaults to the end. */
@@ -892,6 +905,7 @@ export function contractSpendIntent(
   return {
     profile: artifact.target,
     chainId: context.chainId,
+    ...(context.commitmentProfile === undefined ? {} : { commitmentProfile: context.commitmentProfile }),
     ...(context.lock === undefined ? {} : { lock: context.lock }),
     fee: context.fee,
     inputs: placed(context.otherInputs ?? [], input, context.inputIndex),
@@ -911,6 +925,7 @@ export function contractMintIntent(
   return {
     profile: artifact.target,
     chainId: context.chainId,
+    ...(context.commitmentProfile === undefined ? {} : { commitmentProfile: context.commitmentProfile }),
     ...(context.lock === undefined ? {} : { lock: context.lock }),
     fee: context.fee,
     inputs: placed(inputs, input, context.inputIndex ?? inputs.length),
@@ -920,6 +935,7 @@ export function contractMintIntent(
 }
 /** True when the plan invokes `methodName` of `artifact` in some input. */
 export function planInvokes(plan: TransactionPlan, artifact: Artifact, methodName: string): boolean {
+  if (resolveCommitmentProfile(plan.intent.commitmentProfile) !== resolveCommitmentProfile(artifact.commitmentProfile)) return false;
   return plan.intent.inputs.some((input) =>
     input.kind === "mint"
       ? input.artifact.policy.root === artifact.policy.root && input.methodName === methodName

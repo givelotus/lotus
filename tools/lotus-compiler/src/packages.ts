@@ -14,7 +14,7 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bytes, concat, cs, hex, tagged, type Span } from './compiler.js';
+import { bytes, concat, cs, hex, resolveCommitmentProfile, tagged, type Span } from './compiler.js';
 import { CompileError, SourceManager, diagnostic } from './diagnostics.js';
 import {
   DEFAULT_COMPILER_EDITION,
@@ -596,6 +596,9 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
 }
 
 export async function compilePackage(projectDir: string, options: PackageCompileOptions): Promise<PackageBuild> {
+  if (resolveCommitmentProfile(options?.commitmentProfile) === 'reset') {
+    throw new Error('reset commitments are not supported for packages');
+  }
   if (typeof options?.contract !== 'string' || !options.bindings || typeof options.bindings !== 'object') throw new Error('compile options require contract and bindings');
   if (options.instances !== undefined && options.languageVersion !== 1) throw new PackageError('instance', 'explicit instances require languageVersion 1');
   const limits = { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) };

@@ -1,6 +1,6 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
 import { schnorr } from '@noble/curves/secp256k1';
-import { artifactSpan, hex, type Span } from './compiler.js';
+import { artifactSpan, commitmentHasher, hex, resolveCommitmentProfile, type Span } from './compiler.js';
 import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
 import { lintProgram } from './lints.js';
 import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
@@ -238,7 +238,11 @@ class Compiler {
   private bindingMemo = new Map<string, Map<string, { bytes: Uint8Array; binding: Binding }>>();
   private readonly resolvedEdition: CompilerEdition;
   private readonly resolvedOptimizerVersion: OptimizerVersion;
+  private readonly hash: ReturnType<typeof commitmentHasher>;
+  private readonly commitmentProfile: ReturnType<typeof resolveCommitmentProfile>;
   constructor(private readonly program: Program, private readonly options: CompileOptions, private readonly diag: DiagnosticBag) {
+    this.commitmentProfile = resolveCommitmentProfile(options.commitmentProfile);
+    this.hash = commitmentHasher(this.commitmentProfile);
     if ((program.languageVersion ?? 0) !== (options.languageVersion ?? 0)) this.fatal('E0131', 'linked program languageVersion differs from compile options');
     if (program.edition !== undefined && options.edition !== undefined && program.edition !== options.edition) {
       this.fatal('E0133', `compile option edition "${options.edition}" conflicts with source pragma edition "${program.edition}"`);
@@ -439,7 +443,7 @@ class Compiler {
       this.bound(name);
       const leaves = this.contract(name).methods.map(m => ({ name: m.name, hash: this.method(name,m.name).leaf }));
       let result: Tree;
-      try { result = tree(leaves); }
+      try { result = tree(leaves, this.hash); }
       catch (error) {
         const message = (error as Error).message;
         this.fatal(message === 'duplicate method leaf' ? 'E0207' : 'E0119', message, this.contract(name).span);
@@ -2046,7 +2050,7 @@ class Compiler {
           worstCaseSignatureChecks += loopMultiplier * (m >= 1 && m <= 64 ? m : 64);
         }
       }
-      return { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
+      return { script, leaf: leafHash(script, this.hash), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
   }
@@ -2061,7 +2065,9 @@ class Compiler {
         ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}),
         sourceMap: compiled.map, staticResources: compiled.resources };
     });
-    const artifact: ContractArtifact = { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
+    const artifact: ContractArtifact = { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14',
+      ...(this.commitmentProfile === 'reset' ? { commitmentProfile: 'reset' as const } : {}),
+      contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
       methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
@@ -2155,6 +2161,11 @@ class Compiler {
 }
 
 function requireOptions(options: CompileOptions, bag: DiagnosticBag): void {
+  try { resolveCommitmentProfile(options?.commitmentProfile); }
+  catch (error) { bag.raise('E0601', (error as Error).message); }
+  if (options?.commitmentProfile === 'reset' && options.includeTemplateSlots) {
+    bag.raise('E0601', 'reset commitments are not supported for contract templates');
+  }
   if (options?.languageVersion !== undefined && options.languageVersion !== 0 && options.languageVersion !== 1) bag.raise('E0132', 'unsupported languageVersion; expected 0 or 1');
   if (options?.edition !== undefined && !isSupportedCompilerEdition(options.edition)) {
     bag.raise('E0133', `unsupported compiler edition "${String(options.edition)}"; expected one of: ${SUPPORTED_COMPILER_EDITIONS.join(', ')}`);
@@ -2248,7 +2259,11 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
   if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
     throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
   const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
+  if (artifact.commitmentProfile === 'reset' && (!text || artifact.build || artifact.links?.length)) {
+    throw new Error('reset commitments require a single-file artifact');
+  }
   const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(artifact.commitmentProfile === undefined ? {} : { commitmentProfile: artifact.commitmentProfile }),
     ...(includeTemplateSlots ? { includeTemplateSlots: true } : {}),
     ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
   let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
@@ -2301,6 +2316,7 @@ export function parseModuleSource(source: string, requireContract: boolean, file
 export async function compileLinkedProgramAsync(program: Program, options: CompileOptions, onEvent?: (event: SchedulerEvent) => void, sources?: SourceManager): Promise<{ artifact: ContractArtifact; roots: { name: string; root: string; methods: { name: string; leaf: string }[] }[] }> {
   const bag = new DiagnosticBag(sources ?? new SourceManager(), '<source>');
   requireOptions(options, bag);
+  if (options.commitmentProfile === 'reset') bag.raise('E0601', 'reset commitments are not supported for linked programs');
   const compiler = new Compiler(program, options, bag);
   const artifact = await compiler.compileAsync(onEvent);
   return { artifact, roots: compiler.computedRoots() };

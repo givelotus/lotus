@@ -5,7 +5,7 @@
  * one precompiled template artifact (with `templateSlots`) and bind fresh constructor
  * values on-device via exact P03 push-instruction splicing and P02 Merkle tree rebuild.
  */
-import { bytes, concat, hex, unhex } from './compiler.js';
+import { bytes, concat, hex, resolveCommitmentProfile, unhex } from './compiler.js';
 import {
   leafHash,
   literal,
@@ -48,6 +48,9 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
     template.target !== TARGET
   ) {
     throw new Error('unsupported artifact template');
+  }
+  if (resolveCommitmentProfile(template.commitmentProfile) === 'reset') {
+    throw new Error('reset commitments are not supported for contract templates');
   }
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) {
     throw new Error('constructor bindings must be an object');

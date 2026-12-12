@@ -77,7 +77,11 @@ export function canonicalPolicyJson(v: unknown): string {
         return '{' + Object.keys(v).sort().map(k => canonicalPolicyJson(k) + ':' + canonicalPolicyJson((v as Record<string, unknown>)[k])).join(',') + '}';
     return fail('policy JSON value');
 }
-export function programArtifactDigest(a: ContractArtifact): string { return hex(tagged('app/program-artifact/1', new TextEncoder().encode(canonicalPolicyJson(a)))); }
+export function programArtifactDigest(a: ContractArtifact): string {
+    if (a.commitmentProfile !== undefined)
+        fail('explicit commitment profiles are not supported for policy artifacts');
+    return hex(tagged('app/program-artifact/1', new TextEncoder().encode(canonicalPolicyJson(a))));
+}
 function compare(a: number[], b: number[]): number { for (let i = 0; i < Math.min(a.length, b.length); i++)
     if (a[i] !== b[i])
         return a[i]! - b[i]!; return a.length - b.length; }
@@ -139,6 +143,8 @@ export function assertPolicyArtifact(a: PolicyArtifact): void {
         fail('policy artifact mismatch');
 }
 function selected(w: Omit<NamedWitness, 'branchName'>, kind: 'spend' | 'mint', root: string, digest?: string) {
+    if (w.artifact.commitmentProfile !== undefined)
+        fail('explicit commitment profiles are not supported for policy artifacts');
     if (new Set(w.artifact.methods.map(m => m.name.toLowerCase())).size !== w.artifact.methods.length)
         fail('policy program artifact');
     if (w.artifact.languageVersion !== 1 || w.artifact.methods.some(m => m.invocation !== kind) || (w.artifact.kind === 'token' ? 'mint' : 'spend') !== kind)

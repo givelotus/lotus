@@ -12,6 +12,13 @@ Tests that require unavailable dependencies report a skip or identify the
 omitted Python check. Set `LOTUS_V2_REFERENCE` to use another local reference
 checkout.
 
+For a single-file contract on the reset network, set `commitmentProfile` to
+`"reset"` in the compile options and the independently selected call context.
+The artifact records that choice, and the TypeScript and Python runtimes check
+it against the call context before preparing a signing request. Existing
+artifacts and calls can omit the field to use the commissioned commitments.
+Reset packages, parameterized templates, and policy artifacts are unsupported.
+
 With a current V2 daemon, run the isolated node test from this directory:
 
 ```sh
