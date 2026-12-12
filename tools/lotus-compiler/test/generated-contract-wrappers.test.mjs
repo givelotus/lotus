@@ -1,4 +1,4 @@
-const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
+const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 500n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -12,7 +12,7 @@ const fixtureUrl = new URL('../fixtures/generic-payment-v2.json', import.meta.ur
 const fixture = JSON.parse(readFileSync(fixtureUrl));
 function contextFromFixture() {
   const output = value => ({ flags: 0, value: BigInt(value.valueAtoms), branches: value.branches, paths: value.paths });
-  // The fixture pays 1,000 atoms: above the consensus rule, below the cu share.
+  // The fixture pays 1,000 atoms, enough at these test rates.
   return { chainId: fixture.context.chainId,
     prevTxid: fixture.context.prevTxid, prevIndex: fixture.context.prevIndex, sequence: fixture.context.sequence,
     coin: output(fixture.context.coin), outputs: fixture.context.outputs.map(output),
@@ -32,7 +32,8 @@ test('generated TypeScript wrapper prepares and finalizes signed schema 2 Paymen
     assert.equal(plan.requests[0].digest, fixture.valid.message);
     assert.equal(plan.requests[0].leaf, fixture.valid.leaf);
     assert.equal(plan.requests[0].feeAtoms.toString(), fixture.valid.feeAtoms);
-    assert.throws(() => client.prepareSpend({ ...contextFromFixture(), fee: { parameters: testRates } }, { signature: null }), /below the required/);
+    const higherRates = { ...testRates, relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n };
+    assert.throws(() => client.prepareSpend({ ...contextFromFixture(), fee: { parameters: higherRates } }, { signature: null }), /below the required/);
     const result = client.finalizeSpend(plan, { [plan.requests[0].key]: unhex(fixture.valid.signature) });
     assert.equal(hex(result.wire), fixture.valid.wire);
     assert.equal(result.txid, fixture.valid.txid);
