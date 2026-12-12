@@ -49,6 +49,37 @@ test('block totals retain amounts above 64 bits and require canonical decimal st
   }
 })
 
+test('block totals must match the requested height or block hash in either core order', async () => {
+  const digest = '01' + '23'.repeat(30) + '89'
+  const blockInfo = {
+    ...CoreProto.BlockInfo.decode(new Uint8Array()),
+    height: 10,
+    hash: fromHex(digest),
+    sumInputSats: '92',
+    sumCoinbaseOutputSats: '10',
+    sumNormalOutputSats: '51',
+    sumBurnedSats: '0',
+  }
+  for (const coreHashOrder of ['native', 'reverse-native'] as const) {
+    let reply = blockInfo
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      coreHashOrder,
+      fetch: async () => pbResponse(CoreProto.Block.encode({ blockInfo: reply }).finish()),
+    })
+    const hash = client.coreHashFromDigest(digest)
+    assert.equal((await client.block(hash)).blockInfo.hash, hash)
+    assert.equal((await client.block('10')).blockInfo.height, 10)
+
+    reply = { ...blockInfo, height: 11 }
+    await assert.rejects(() => client.block(10), /requested block/)
+    reply = { ...blockInfo, hash: new Uint8Array(32).fill(0x12) }
+    await assert.rejects(() => client.block(hash), /requested block/)
+    reply = { ...blockInfo, hash: new Uint8Array(0) }
+    await assert.rejects(() => client.block(10), /requested block/)
+  }
+})
+
 test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
   const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
   const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'

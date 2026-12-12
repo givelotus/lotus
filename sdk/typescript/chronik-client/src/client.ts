@@ -277,10 +277,21 @@ export class ChronikClient {
   }
 
   async block(hashOrHeight: string | number, options?: RequestOptions): Promise<Block> {
+    const selector = String(hashOrHeight)
+    const requestedHash = /^[0-9a-f]{64}$/i.test(selector) ? selector.toLowerCase() : undefined
     const { value } = await this.transport.read({
-      path: `/block/${encodeURIComponent(String(hashOrHeight))}`,
-      decode: bytes =>
-        convertBlock(CoreProto.Block.decode(bytes), this.encodeCoreHash),
+      path: `/block/${encodeURIComponent(selector)}`,
+      decode: bytes => {
+        const block = convertBlock(CoreProto.Block.decode(bytes), this.encodeCoreHash)
+        const { hash, height } = block.blockInfo
+        const matches = requestedHash !== undefined
+          ? hash === requestedHash
+          : /^[+-]?[0-9]+$/.test(selector) && height === Number(selector)
+        if (!matches || hash.length !== 64) {
+          throw new Error('Chronik reply does not match the requested block')
+        }
+        return block
+      },
       canonicalKey: b => stableCanonicalKey(b.blockInfo),
       decodeError: decodeCoreError,
       options,
