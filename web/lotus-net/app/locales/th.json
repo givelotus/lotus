@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "ตัวอย่างภาษา Lotus รุ่น 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "ขอบเขต cu คงที่",
-      "preAria": "ตัวอย่างสมาร์ตคอนแทรกต์ Lotus (vault.lotus)",
-      "captionBefore": "โดเมนแฮชขนาด 32 ไบต์แบบระบุนาม (",
-      "captionMid": ") ป้องกันการสับเปลี่ยนข้ามโดเมนตั้งแต่เวลาคอมไพล์ด้วย",
-      "captionZeroVm": "คำสั่ง VM 0 รายการ",
-      "captionAnd": "และ",
-      "captionAfter": "ภาระส่วนเกินเป็นศูนย์"
+      "preAria": "ตัวอย่างสมาร์ตคอนแทรกต์ Lotus (stateful-token.lotus)",
+      "caption": "UTXO ของโทเคนทุกชิ้นพกพา TokenRules และ TokenState แบบอินไลน์ของตัวเอง จึงไม่มีการโอนใดที่ถอดกฎออกได้ ชนิดข้อมูลแบบระบุนาม (TokenId, BranchRoot, StateRoot) ตรวจจับการสับสนของแฮชได้ตั้งแต่เวลาคอมไพล์โดยไม่มีต้นทุนตอนรันไทม์ และคอมไพเลอร์จะรายงานขอบเขต cu กรณีเลวร้ายที่สุดอย่างแม่นยำก่อนส่งธุรกรรม"
     },
     "quickstart": {
       "heading": "เริ่มต้นอย่างรวดเร็ว",

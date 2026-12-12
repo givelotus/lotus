@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Ejemplo de Lotus Language edición 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "límite estático de cu",
-      "preAria": "Ejemplo de contrato inteligente de Lotus (vault.lotus)",
-      "captionBefore": "Los dominios nominales de hash de 32 bytes (",
-      "captionMid": ") evitan la sustitución entre dominios en tiempo de compilación con",
-      "captionZeroVm": "0 instrucciones de VM",
-      "captionAnd": "y",
-      "captionAfter": "de sobrecarga."
+      "preAria": "Ejemplo de contrato inteligente de Lotus (stateful-token.lotus)",
+      "caption": "Cada UTXO de token lleva sus propias TokenRules y su TokenState en línea, por lo que ninguna transferencia puede desprenderse de las reglas. Los tipos nominales (TokenId, BranchRoot, StateRoot) detectan confusiones de hashes en tiempo de compilación sin coste en ejecución, y el compilador informa del límite exacto de cu en el peor caso antes de transmitir."
     },
     "quickstart": {
       "heading": "Inicio rápido",

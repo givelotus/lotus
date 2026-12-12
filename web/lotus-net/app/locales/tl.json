@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Halimbawa ng Wika ng Lotus edisyon 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "static cu bound",
-      "preAria": "Halimbawang smart contract ng Lotus (vault.lotus)",
-      "captionBefore": "Pinipigilan ng mga nominal na 32-byte hash domain (",
-      "captionMid": ") ang cross-domain substitution sa compile time nang may",
-      "captionZeroVm": "0 VM instruction",
-      "captionAnd": "at",
-      "captionAfter": "na overhead."
+      "preAria": "Halimbawang smart contract ng Lotus (stateful-token.lotus)",
+      "caption": "Bawat token UTXO ay may sariling TokenRules at inline na TokenState, kaya walang paglipat ang makapag-aalis ng mga patakaran. Nahuhuli ng mga nominal type (TokenId, BranchRoot, StateRoot) ang pagkakapalit ng hash sa compile time nang walang gastos sa runtime, at inuulat ng compiler ang eksaktong worst-case na hangganan ng cu bago i-broadcast."
     },
     "quickstart": {
       "heading": "Quickstart",

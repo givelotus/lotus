@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Exemple de langage Lotus édition 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "borne cu statique",
-      "preAria": "Exemple de contrat intelligent Lotus (vault.lotus)",
-      "captionBefore": "Les domaines de hachage nominaux de 32 octets (",
-      "captionMid": ") empêchent toute substitution entre domaines à la compilation avec",
-      "captionZeroVm": "0 instruction VM",
-      "captionAnd": "et",
-      "captionAfter": "de surcoût."
+      "preAria": "Exemple de contrat intelligent Lotus (stateful-token.lotus)",
+      "caption": "Chaque UTXO de jeton embarque ses propres TokenRules et son TokenState en ligne, de sorte qu’aucun transfert ne peut s’affranchir des règles. Les types nominaux (TokenId, BranchRoot, StateRoot) détectent les confusions de hachages à la compilation sans coût à l’exécution, et le compilateur indique la borne cu exacte au pire cas avant diffusion."
     },
     "quickstart": {
       "heading": "Démarrage rapide",
