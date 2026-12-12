@@ -13,7 +13,7 @@ void main() {
   final name = registry['active_profiles']['regtest'];
   final profile = registry['profiles'][name];
   test(
-    'RPC and Chronik have opposite genesis order; signing uses digest order',
+    'RPC and Chronik genesis representations and signing domain match the registry',
     () {
       expect(
         txidToRpcHex(HEX.decode(profile['genesis_chronik_hex'])),
@@ -86,9 +86,6 @@ void main() {
       () => V2Network.mainnet.transactionIdFromHex(HEX.encode(wire)),
       throwsUnsupportedError,
     );
-    // Public testnet protobuf lookup still uses reversed IDs, independently of
-    // the display format above.
-    expect(txidToRpcHex(wire), HEX.encode(wire.reversed.toList()));
   });
 
   test('wallet binding tracks the active registry', () {
@@ -111,8 +108,8 @@ void main() {
     );
 
     expect(matches(), isTrue);
-    expect(matches(rpcGenesis: profile['genesis_chronik_hex']), isFalse);
-    expect(matches(chronikGenesis: profile['genesis_rpc_hex']), isFalse);
+    expect(matches(rpcGenesis: 'ff' * 32), isFalse);
+    expect(matches(chronikGenesis: 'ff' * 32), isFalse);
     expect(matches(rpcDomain: 'ff' * 32), isFalse);
     expect(matches(chronikDomain: 'ff' * 32), isFalse);
     expect(matches(caip2: 'bip122:${'ff' * 16}'), isFalse);

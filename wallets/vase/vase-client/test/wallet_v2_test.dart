@@ -466,7 +466,7 @@ void main() {
   });
 
   test(
-    'testnet receipts use native order and reconcile the reversed protobuf lookup',
+    'testnet displays digest-order payment IDs and reconciles core Chronik lookups',
     () async {
       final testKeys = fixtureKeys(network: V2Network.testnet);
       final testChronik = FakeChronik(network: V2Network.testnet);
@@ -487,7 +487,7 @@ void main() {
       expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
       expect(
         regtestWallet.receiptTransactionId(asymmetrical),
-        'fe${'00' * 30}01',
+        txidToRpcHex(asymmetrical),
       );
       testChronik.confirmed.add(
         coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
@@ -501,7 +501,7 @@ void main() {
       );
       final indexed = testChronik.mempool.values.single;
       final displayId = HEX.encode(indexed.txid);
-      expect(displayId, isNot(testChronik.mempool.keys.single));
+      expect(testChronik.mempool.keys.single, txidToRpcHex(indexed.txid));
       expect(await testWallet.checkPendingPayment(), displayId);
       expect(testChronik.broadcasts, hasLength(1));
     },

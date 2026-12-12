@@ -280,9 +280,8 @@ void main() {
     expect(V2Output.decode(out.encode()).branches.single, Uint8List(32));
   });
 
-  test('RPC txid hex is the wire txid reversed', () {
+  test('RPC txid hex round-trips to the digest bytes', () {
     final wire = Uint8List.fromList(List.generate(32, (i) => i));
-    expect(txidToRpcHex(wire), _h(wire.reversed.toList()));
     expect(txidFromRpcHex(txidToRpcHex(wire)), wire);
   });
 }

@@ -5,8 +5,8 @@
 /// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions
 /// (`v2-branch`) for change notifications. Browser safe; no `dart:io`.
 ///
-/// Byte order: protobuf byte fields and every `Uint8List` here are wire order.
-/// Only the `/tx/:txid` path uses the reversed RPC hex.
+/// Protobuf hash bytes and native explorer hashes use digest order. Core
+/// Chronik lookup paths use the node's RPC text order.
 library;
 
 import 'dart:typed_data';
@@ -18,12 +18,14 @@ import 'src/chronik/chronik.pb.dart' as pb;
 import 'src/chronik/lotus_index.pb.dart' as li;
 import 'src/v2/bytes.dart';
 import 'src/v2/fees.dart';
+import 'src/v2/node_hash_order.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/transaction.dart';
 
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
+export 'src/v2/node_hash_order.dart' show LotusNodeHashOrder;
 
 /// A non-successful Chronik response. [code] is the `LotusError.code`
 /// (for example `stale_cursor` or `stale_snapshot`), or null for core Chronik
@@ -139,6 +141,7 @@ class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
   final bool _ownsHttp;
+  final LotusNodeHashOrder _nodeHashOrder;
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final bool isPublicTestnet;
@@ -160,8 +163,10 @@ class ChronikV2Client {
     String url, {
     http.Client? client,
     this.regtestCheckpointRpc,
+    LotusNodeHashOrder nodeHashOrder = lotusNodeHashOrder,
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = false,
+       _nodeHashOrder = nodeHashOrder,
        _base = Uri.parse(url.endsWith('/') ? url : '$url/'),
        _http = client ?? http.Client(),
        _ownsHttp = client == null {
@@ -187,6 +192,7 @@ class ChronikV2Client {
     http.Client? client,
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = true,
+       _nodeHashOrder = lotusNodeHashOrder,
        regtestCheckpointRpc = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
        _http = client ?? http.Client(),
@@ -215,7 +221,7 @@ class ChronikV2Client {
         'Connected node does not match the Lotus regtest profile',
       );
     }
-    final checkpointHash = HEX.encode(HEX.decode(checkpoint).reversed.toList());
+    final checkpointHash = HEX.encode(_nodeHashOrder.parseDigest(checkpoint));
     for (final (height, hash) in [
       (0, regtestGenesisChronik),
       (1, checkpointHash),
@@ -404,13 +410,15 @@ class ChronikV2Client {
   }
 
   /// Exact totals from `GET /block/:hashOrHeight`, including values above 64 bits.
+  /// Pass a height or a hash already rendered in the node's RPC text order.
   Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
   blockTotals(String hashOrHeight) async {
     final block = pb.Block.fromBuffer(
       await _protobuf('block/${Uri.encodeComponent(hashOrHeight)}'),
     );
-    if (!block.hasBlockInfo())
+    if (!block.hasBlockInfo()) {
       throw const FormatException('Missing block info');
+    }
     final info = block.blockInfo;
     return (
       inputs: _parseBlockAmount(info.sumInputSats),
@@ -419,6 +427,11 @@ class ChronikV2Client {
       burned: _parseBlockAmount(info.sumBurnedSats),
     );
   }
+
+  /// Exact block totals for a block hash in digest order.
+  Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
+  blockTotalsByHash(List<int> hash) =>
+      blockTotals(_nodeHashOrder.formatDigest(hash));
 
   /// Every confirmed unspent output with any of [branchRoots] at any
   /// position. Reads a single coherent view across all pages and root batches.
@@ -804,7 +817,9 @@ class ChronikV2Client {
 
   /// `GET /tx/:txid` for a wire-order [txid].
   Future<V2ChronikTx> tx(List<int> txid) async {
-    final t = pb.Tx.fromBuffer(await _protobuf('tx/${txidToRpcHex(txid)}'));
+    final t = pb.Tx.fromBuffer(
+      await _protobuf('tx/${_nodeHashOrder.formatDigest(txid)}'),
+    );
     if (HEX.encode(t.txid) != HEX.encode(txid)) {
       throw StateError('Chronik returned a different transaction');
     }
@@ -858,7 +873,10 @@ Uint8List v2BranchSubscription(
   if (branchRoot.length != 32) throw ArgumentError('branch roots are 32 bytes');
   return pb.WsSub(
     isUnsub: unsubscribe,
-    script: pb.WsSubScript(scriptType: _branchSubscriptionType, payload: branchRoot),
+    script: pb.WsSubScript(
+      scriptType: _branchSubscriptionType,
+      payload: branchRoot,
+    ),
   ).writeToBuffer();
 }
 

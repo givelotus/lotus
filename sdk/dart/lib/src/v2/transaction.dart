@@ -9,6 +9,7 @@ import 'package:hex/hex.dart';
 
 import 'bytes.dart';
 import 'hash.dart';
+import 'node_hash_order.dart';
 
 const int v2TxVersion = 7;
 const int maxTransactionBytes = 33554432;
@@ -447,8 +448,8 @@ class V2TxIdentities {
     this.outputLeaves,
   );
 
-  /// Reversed TxID for compatibility with regtest RPC and protobuf Chronik.
-  /// For a network-specific receipt use `V2Network.transactionIdHex`.
+  /// Transaction ID in the node's RPC and core Chronik text order.
+  /// For a network-specific display ID use `V2Network.transactionIdHex`.
   String get txidRpcHex => txidToRpcHex(txid);
 }
 
@@ -461,19 +462,13 @@ Uint8List outputLeaf(List<int> encodedOutput) =>
 Uint8List coinEntryLeaf(List<int> encodedCoin) =>
     taggedHash(V2Tag.coinEntry, (V2Writer()..bytes(encodedCoin)).toBytes());
 
-/// Regtest RPC and Chronik's protobuf `/tx/:txid` path use reversed hashes.
-/// For network-specific RPC and explorer display, use
-/// `V2Network.transactionIdHex`. The native JSON API uses wire order.
-String txidToRpcHex(List<int> wireOrder) {
-  if (wireOrder.length != 32) throw ArgumentError('txid must be 32 bytes');
-  return HEX.encode(wireOrder.reversed.toList());
-}
+/// Format a digest for the node's RPC and core Chronik routes.
+String txidToRpcHex(List<int> wireOrder) =>
+    lotusNodeHashOrder.formatDigest(wireOrder);
 
-Uint8List txidFromRpcHex(String rpcHex) {
-  final b = HEX.decode(rpcHex);
-  if (b.length != 32) throw ArgumentError('txid must be 32 bytes');
-  return Uint8List.fromList(b.reversed.toList());
-}
+/// Decode a node RPC or core Chronik transaction ID to digest bytes.
+Uint8List txidFromRpcHex(String rpcHex) =>
+    lotusNodeHashOrder.parseDigest(rpcHex);
 
 class V2Transaction {
   final BigInt lock;

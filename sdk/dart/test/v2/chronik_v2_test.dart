@@ -44,6 +44,70 @@ LotusOutputRecord _record(
 void main() {
   final root = 'ab' * 32;
 
+  for (final (order, pathHash) in [
+    (LotusNodeHashOrder.reverseDigest, '${'02' * 31}01'),
+    (LotusNodeHashOrder.digest, '01${'02' * 31}'),
+  ]) {
+    test('core hash paths and checkpoint use ${order.name}', () async {
+      final digest = HEX.decode('01${'02' * 31}');
+      final visited = <String>[];
+      final client = ChronikV2Client(
+        'http://127.0.0.1',
+        regtestCheckpointRpc: pathHash,
+        nodeHashOrder: order,
+        client: MockClient((request) async {
+          final path = request.url.path;
+          visited.add(path);
+          if (path == '/status') {
+            final status = LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: HEX.decode(regtestSigningDomain),
+                genesis: HEX.decode(regtestGenesisChronik),
+                profileId: HEX.decode(regtestChronikIndexProfile),
+              ),
+            );
+            return http.Response.bytes(status.writeToBuffer(), 200);
+          }
+          if (path == '/tx/$pathHash') {
+            return http.Response.bytes(Tx(txid: digest).writeToBuffer(), 200);
+          }
+          if (path == '/broadcast-tx') {
+            return http.Response.bytes(
+              BroadcastTxResponse(txid: digest).writeToBuffer(),
+              200,
+            );
+          }
+          final block = Block(
+            blockInfo: BlockInfo(
+              height: path == '/block/0' ? 0 : 1,
+              hash: path == '/block/0'
+                  ? HEX.decode(regtestGenesisChronik)
+                  : digest,
+              sumInputSats: '1',
+              sumCoinbaseOutputSats: '1',
+              sumNormalOutputSats: '1',
+              sumBurnedSats: '1',
+            ),
+          );
+          return http.Response.bytes(block.writeToBuffer(), 200);
+        }),
+      );
+      await client.verifyIdentity();
+      expect((await client.tx(digest)).txid, digest);
+      expect((await client.blockTotalsByHash(digest)).inputs, BigInt.one);
+      expect(await client.broadcast(Uint8List(0)), digest);
+      expect(visited, [
+        '/status',
+        '/block/0',
+        '/block/1',
+        '/tx/$pathHash',
+        '/block/$pathHash',
+        '/broadcast-tx',
+      ]);
+    });
+  }
+
   test(
     'block totals retain values above 64 bits and require decimal strings',
     () async {

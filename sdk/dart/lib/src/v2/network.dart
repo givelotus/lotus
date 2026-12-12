@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 
+import 'node_hash_order.dart';
 import 'public_testnet.dart';
 import 'regtest.g.dart';
 
@@ -33,42 +34,24 @@ enum V2Network {
     return Uint8List.fromList(HEX.decode(domain));
   }
 
-  /// Native transaction ID as displayed by the selected network's RPC and
-  /// explorer. Chronik's protobuf /tx lookup always uses the reversed form.
-  String transactionIdHex(List<int> wireOrder) {
-    if (wireOrder.length != 32 ||
-        wireOrder.any((byte) => byte < 0 || byte > 255)) {
-      throw ArgumentError('txid must be 32 bytes');
-    }
-    return switch (this) {
-      testnet => HEX.encode(
-        publicTestnetRpcReversesHashes
-            ? wireOrder.reversed.toList()
-            : wireOrder,
-      ),
-      regtest => HEX.encode(wireOrder.reversed.toList()),
-      mainnet => throw UnsupportedError(
-        'No admitted transaction ID profile for $name',
-      ),
-    };
-  }
+  LotusNodeHashOrder get _transactionIdOrder => switch (this) {
+    testnet =>
+      publicTestnetRpcReversesHashes
+          ? LotusNodeHashOrder.reverseDigest
+          : LotusNodeHashOrder.digest,
+    regtest => lotusNodeHashOrder,
+    mainnet => throw UnsupportedError(
+      'No admitted transaction ID profile for $name',
+    ),
+  };
+
+  /// Transaction ID rendered according to the selected network's profile.
+  String transactionIdHex(List<int> wireOrder) =>
+      _transactionIdOrder.formatDigest(wireOrder);
 
   /// Decode the network's displayed ID back to the 32 transaction wire bytes.
-  Uint8List transactionIdFromHex(String displayed) {
-    if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(displayed)) {
-      throw ArgumentError('txid must be 64 hex digits');
-    }
-    final decoded = HEX.decode(displayed);
-    return switch (this) {
-      testnet => Uint8List.fromList(
-        publicTestnetRpcReversesHashes ? decoded.reversed.toList() : decoded,
-      ),
-      regtest => Uint8List.fromList(decoded.reversed.toList()),
-      mainnet => throw UnsupportedError(
-        'No admitted transaction ID profile for $name',
-      ),
-    };
-  }
+  Uint8List transactionIdFromHex(String displayed) =>
+      _transactionIdOrder.parseDigest(displayed);
 
   /// Checks network identity only. Private instances also require a checkpoint.
   bool matchesNetwork({
@@ -79,7 +62,10 @@ enum V2Network {
     required String? caip2,
   }) => switch (this) {
     regtest =>
-      rpcGenesis == regtestGenesisRpc &&
+      rpcGenesis ==
+              lotusNodeHashOrder.formatDigest(
+                HEX.decode(regtestGenesisChronik),
+              ) &&
           chronikGenesis == regtestGenesisChronik &&
           rpcDomain == regtestSigningDomain &&
           chronikDomain == regtestSigningDomain &&
