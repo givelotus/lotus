@@ -29,8 +29,6 @@ import 'package:vase/wallet/wallet.dart';
 
 const String pendingGiftsStorageKey = 'vase_pending_gifts_v1';
 
-final BigInt giftClaimDustLimitAtoms = BigInt.from(546);
-
 /// Thrown when a Gift / Claim outpoint has already been claimed or refunded.
 class GiftAlreadyClaimedException implements Exception {
   const GiftAlreadyClaimedException([
@@ -97,8 +95,8 @@ BigInt estimateGiftClaimFeeAtoms({
   required String chainIdHex,
   required ContractArtifact artifact,
   required BigInt giftAtoms,
+  required FeeParameters feeParameters,
   String? destinationRootHex,
-  FeeParameters? feeParameters,
 }) {
   final dummyOut = giftAtoms > BigInt.zero ? giftAtoms : BigInt.from(1000);
   final destRoot =
@@ -131,10 +129,7 @@ BigInt estimateGiftClaimFeeAtoms({
           ],
         ),
       ],
-      fee: FeePolicy(
-        parameters: feeParameters ?? specFeeParameters,
-        rule: FeeRule.cuShare,
-      ),
+      fee: FeePolicy(parameters: feeParameters),
     ),
     const {'signature': SigningMode.full},
   );
@@ -145,15 +140,11 @@ BigInt estimateGiftClaimFeeAtoms({
 void assertGiftFundingAmount(
   BigInt giftAtoms,
   BigInt claimRequiredFeeAtoms, {
-  BigInt? dustLimitAtoms,
+  required BigInt dustLimitAtoms,
 }) {
-  final dust = dustLimitAtoms ?? giftClaimDustLimitAtoms;
-  final minRequired = dust + claimRequiredFeeAtoms;
+  final minRequired = dustLimitAtoms + claimRequiredFeeAtoms;
   if (giftAtoms < minRequired) {
-    throw ArgumentError(
-      'Gift amount must be at least $minRequired atoms '
-      '($dust dust + $claimRequiredFeeAtoms claim fee) so the recipient can sweep it.',
-    );
+    throw ArgumentError('Gift amount is too small to cover the claim fee.');
   }
 }
 
@@ -560,6 +551,10 @@ Future<CreatedGiftResult> createAndFundGift({
   Random? random,
 }) async {
   if (!pendingGiftsStore.loaded) await pendingGiftsStore.load();
+  final chronik = wallet.chronik;
+  if (chronik == null) throw StateError('Chronik client is unavailable.');
+  await chronik.verifyIdentity();
+  final rates = feeParameters ?? await chronik.feeParameters();
   final rng = random ?? Random.secure();
   final network = wallet.network;
   final netName = v2NetworkName(network);
@@ -586,9 +581,13 @@ Future<CreatedGiftResult> createAndFundGift({
       chainIdHex: chainIdHex,
       artifact: artifact,
       giftAtoms: giftAtoms,
-      feeParameters: feeParameters,
+      feeParameters: rates,
     );
-    assertGiftFundingAmount(giftAtoms, claimFee);
+    assertGiftFundingAmount(
+      giftAtoms,
+      claimFee,
+      dustLimitAtoms: rates.dustLimitAtoms,
+    );
 
     final contractAddr = V2Address.root(
       network,
@@ -765,6 +764,8 @@ Future<GiftSweepResult> sweepGiftClaim({
   if (chronik == null) {
     throw StateError('Chronik client is unavailable.');
   }
+  await chronik.verifyIdentity();
+  final rates = feeParameters ?? await chronik.feeParameters();
 
   final artifact = buildGiftClaimArtifact(
     claimKeyHex: claimPubkeyHex,
@@ -825,10 +826,7 @@ Future<GiftSweepResult> sweepGiftClaim({
         ),
       ),
       lock: lock,
-      fee: FeePolicy(
-        parameters: feeParameters ?? specFeeParameters,
-        rule: FeeRule.cuShare,
-      ),
+      fee: FeePolicy(parameters: rates),
     ),
     const {'signature': SigningMode.full},
   );

@@ -11,7 +11,6 @@ import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show
-        LotusPaymentCodeBinding,
         LotusPaymentCodeNetwork,
         encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart';
@@ -28,6 +27,8 @@ import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
+
+import 'support/fake_chronik.dart';
 
 class _InMemorySecureStorage extends FlutterSecureStorage {
   _InMemorySecureStorage();
@@ -85,6 +86,13 @@ class _FakeGiftChronik extends ChronikV2Client {
 
   @override
   Future<void> verifyIdentity() async {}
+
+  @override
+  Future<FeeParameters> feeParameters() async => FeeParameters(
+    relayAtomsPerKcu: BigInt.from(14800),
+    floorAtomsPerKcu: BigInt.from(3701),
+    dustLimitAtoms: BigInt.from(10000),
+  );
 
   @override
   Future<V2UtxoPage> branchUtxos(
@@ -281,18 +289,28 @@ void main() {
         refundKeyHex: refundPubHex,
         refundHeight: BigInt.from(850000),
       );
+      final quote = FeeParameters(
+        relayAtomsPerKcu: BigInt.from(14800),
+        floorAtomsPerKcu: BigInt.from(3701),
+        dustLimitAtoms: BigInt.from(10000),
+      );
       final fee = estimateGiftClaimFeeAtoms(
         chainIdHex: '44' * 32,
         artifact: artifact,
         giftAtoms: BigInt.from(100000),
+        feeParameters: quote,
       );
-      expect(fee, equals(BigInt.from(10210)));
+      expect(fee, equals(BigInt.from(10760)));
       expect(
-        () => assertGiftFundingAmount(BigInt.from(546) + fee - BigInt.one, fee),
+        () => assertGiftFundingAmount(
+          quote.dustLimitAtoms + fee - BigInt.one,
+          fee,
+          dustLimitAtoms: quote.dustLimitAtoms,
+        ),
         throwsA(isA<ArgumentError>()),
       );
       // Exactly dust + fee succeeds
-      assertGiftFundingAmount(BigInt.from(546) + fee, fee);
+      assertGiftFundingAmount(quote.dustLimitAtoms + fee, fee, dustLimitAtoms: quote.dustLimitAtoms);
     });
 
     test('fail-closed network check rejects cross-network links', () {
@@ -335,47 +353,11 @@ void main() {
         ),
         tipHeight: 1000,
       );
-      final binding = LotusPaymentCodeBinding.forNetwork(
-        LotusPaymentCodeNetwork.regtest,
-      );
-      final paymentCodeHttp = MockClient((req) async {
-        if (req.url.path.endsWith('/status')) {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
-            200,
-          );
-        }
-        return http.Response(
-          jsonEncode({
-            'api_version': '1',
-            'snapshot_token': 'aa' * 16,
-            'snapshot': {
-              'height': '1000',
-              'tip': '00' * 32,
-              'chain_id': binding.chainId,
-              'genesis': binding.genesis,
-            },
-            'data': {
-              'items': <Object?>[],
-              'exhausted': true,
-              'next_cursor': null,
-            },
-          }),
-          200,
-        );
-      });
       final wallet = Wallet(
         keys,
         chronik: chronik,
         paymentStorage: storage,
-        paymentCodeHttpClient: paymentCodeHttp,
+        paymentCodeHttpClient: FakeChronik(network: V2Network.regtest).paymentCodeHttpClient,
         auxRand: () => Uint8List(32),
       );
       await wallet.updateUtxosChronik();

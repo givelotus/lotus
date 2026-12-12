@@ -21,16 +21,16 @@ import 'support/fake_chronik.dart';
 import 'support/v2_fixture.dart';
 
 void main() {
-  test('native handoff accepts current Lotus and exact payable XPI only', () {
+  test('native handoff preserves exact requested amounts', () {
     expect(parseLotusAppLink(fixtureUri(1000001)).amount, BigInt.from(1000001));
     expect(parseLotusAppLink(fixtureUri(1000000)).amount, BigInt.from(1000000));
+    expect(parseLotusAppLink(fixtureUri(1)).amount, BigInt.one);
     final otherNetwork = config.v2Network == V2Network.testnet
         ? V2Network.regtest
         : V2Network.testnet;
     for (final invalid in [
       fixtureAddress,
       'lotus:$fixtureAddress',
-      'lotus:$fixtureAddress?amount=0.000001',
       'lotus:$fixtureAddress?amount=NaN',
       'lotus:lotus_16PSJNexample?amount=1',
       'xpi:$fixtureAddress?amount=1',

@@ -66,9 +66,6 @@ class WalletModel with ChangeNotifier {
       await Keys.constructForNetwork(seed, password, network),
       chronik: chronik,
       paymentStorage: _storage,
-      policy: network == V2Network.testnet
-          ? V2FeePolicy.publicTestnet
-          : V2FeePolicy.recommended,
     );
   }
 

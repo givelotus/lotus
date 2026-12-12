@@ -119,7 +119,7 @@ class Wallet {
     this.balanceUpdateHandler,
     FlutterSecureStorage? paymentStorage,
     WalletSocketFactory? socketFactory,
-    this.policy = V2FeePolicy.recommended,
+    this.policy,
     http.Client? paymentCodeHttpClient,
     Uint8List Function()? auxRand,
     this.reconnectDelay = const Duration(seconds: 5),
@@ -134,7 +134,7 @@ class Wallet {
   /// closed (no balance, no sends) instead of using another endpoint.
   final ChronikV2Client? chronik;
   BalanceUpdateHandler? balanceUpdateHandler;
-  final V2FeePolicy policy;
+  final V2FeePolicy? policy;
   final Duration reconnectDelay;
   final WalletSocketFactory _socketFactory;
   final Uint8List Function() _auxRand;
@@ -685,6 +685,7 @@ class Wallet {
   V2BuiltTransaction constructTransactionWithExtras(
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
+    V2FeePolicy? feePolicy,
   }) {
     for (final r in recipients) {
       if (r.amount <= BigInt.zero)
@@ -699,7 +700,7 @@ class Wallet {
       tipHeight: _tipHeight,
       auxRand: _auxRand,
       extraOutputs: extraOutputs,
-      policy: policy,
+      policy: feePolicy ?? policy ?? V2FeePolicy.recommended,
     );
   }
 
@@ -828,6 +829,8 @@ class Wallet {
         final built = constructTransactionWithExtras(
           recipients,
           extraOutputs: extraOutputs,
+          feePolicy:
+              policy ?? V2FeePolicy.indexed(await client.feeParameters()),
         );
         final txidHex = HEX.encode(built.txid);
         final spent = {

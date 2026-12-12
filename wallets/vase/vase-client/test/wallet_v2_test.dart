@@ -208,7 +208,11 @@ void main() {
     expect(tx.outputs.last.branches.single, keys.changeKey(0).branchRoot);
     expect(
       built.fee,
-      V2FeePolicy.recommended.requiredFee(built.wire.length, 1),
+      V2FeePolicy.indexed(await chronik.client.feeParameters()).requiredFee(
+        built.wire.length,
+        1,
+        coinsCreated: 2,
+      ),
     );
     final change = xpi - built.fee;
     expect(wallet.balanceSatoshis(), change);
@@ -217,6 +221,18 @@ void main() {
     await refresh();
     expect(wallet.balanceSatoshis(), change);
     expect(wallet.spendableCoins.single.txid, built.txid);
+  });
+
+  test('send requires the node fee quote before broadcasting', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    chronik.omitFeeQuote = true;
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsFormatException,
+    );
+    expect(chronik.broadcasts, isEmpty);
+    expect(wallet.balanceSatoshis(), xpi * BigInt.two);
   });
 
   test(

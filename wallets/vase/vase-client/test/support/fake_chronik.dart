@@ -34,6 +34,7 @@ class FakeChronik {
   final V2Network network;
   int tipHeight = 200;
   bool failUtxos = false;
+  bool omitFeeQuote = false;
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
 
@@ -62,6 +63,14 @@ class FakeChronik {
           profileId: HEX.decode(_regtestProfileId),
         ),
         capabilities: LotusCapabilities(branches: true, outputs: true),
+        feeRate: omitFeeQuote
+            ? null
+            : LotusFeeRate(
+                atomsPerKcu: Int64(14800),
+                floorAtomsPerKcu: Int64(3701),
+                height: Int64(tipHeight),
+              ),
+        dustLimitAtoms: omitFeeQuote ? null : Int64(10000),
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
     }

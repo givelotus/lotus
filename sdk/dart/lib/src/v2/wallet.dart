@@ -14,11 +14,13 @@ import '../../bip39/bip39.dart';
 import '../../hdprivatekey.dart';
 import '../../networks.dart';
 import 'address.dart';
+import 'fees.dart';
 import 'hash.dart';
 import 'network.dart';
 import 'sighash.dart';
 import 'transaction.dart';
 import 'units.dart';
+import 'vm_cost.dart';
 
 /// BIP32 account path for V2 keys: BIP86's purpose (single-key BIP340
 /// x-only outputs) with Lotus's SLIP-44 coin type 10605. Receive keys are
@@ -46,6 +48,12 @@ int v2EstimateKeyHashPaymentSize(int inputs, int outputs) =>
     16 + inputs * v2KeyHashInputSize + outputs * v2PaymentOutputSize;
 
 final _curve = ECCurve_secp256k1();
+final _keyHashSpendCu = staticInvocationCu(
+  keyHashProgram(Uint8List(32)),
+  const [64, 32],
+  1,
+  2,
+);
 
 /// A BIP340 key and its keyhash template. Treat instances as secret.
 class V2KeyPair {
@@ -152,35 +160,61 @@ V2KeyPair _keyFromHd(HDPrivateKey node) {
   return key;
 }
 
-/// Wallet fee and minimum payment policy, in native atoms. The fee policy
-/// is deliberately explicit: the network's consensus floor may vary with
-/// subsidy-indexed resource charges. The wallet minimum can be higher than
-/// consensus dust (546 atoms in the current development profile).
+/// Wallet fee and minimum payment policy in native atoms.
 class V2FeePolicy {
   final int _feePerKb;
   final int _dustLimit;
+  final FeeParameters? _rates;
   final int bytesPerSigCheck;
   const V2FeePolicy({
     required int feePerKb,
     int dustLimit = 546000,
     this.bytesPerSigCheck = 50,
   }) : _feePerKb = feePerKb,
-       _dustLimit = dustLimit;
+       _dustLimit = dustLimit,
+       _rates = null;
+
+  /// The node's quote for one tip, used when building payments for broadcast.
+  const V2FeePolicy.indexed(FeeParameters rates)
+    : _rates = rates,
+      _feePerKb = 0,
+      _dustLimit = 0,
+      bytesPerSigCheck = 0;
 
   /// Historic conservative policy retained for existing isolated regtest
   /// callers. This is a wallet policy, not the current consensus fee floor.
   static const recommended = V2FeePolicy(feePerKb: 1000000, dustLimit: 546000);
 
-  /// Public testnet wallet policy at the admitted profile's byte fee of one
-  /// atom per byte. The wallet retains its existing 0.546 XPI payment minimum.
+  /// Fixed fee policy retained for callers testing the earlier profile.
   static const publicTestnet = V2FeePolicy(feePerKb: 1000);
 
   BigInt get feePerKb => BigInt.from(_feePerKb);
-  BigInt get dustLimit => BigInt.from(_dustLimit);
+  BigInt get dustLimit => _rates?.dustLimitAtoms ?? BigInt.from(_dustLimit);
 
-  /// `ceil(feePerKb * vsize / 1000)`, at least 1, where
-  /// `vsize = max(size, sigChecks * bytesPerSigCheck)`.
-  BigInt requiredFee(int size, int sigChecks) {
+  /// Price keyhash inputs and the outputs produced by this payment.
+  /// Indexed rates need the generated coin count to apply the removal discount.
+  BigInt requiredFee(
+    int size,
+    int sigChecks, {
+    int? coinsCreated,
+    int tokenOutputs = 0,
+  }) {
+    if (_rates case final rates?) {
+      if (coinsCreated == null) {
+        throw ArgumentError.notNull('coinsCreated');
+      }
+      final cost = transactionCost(
+        size,
+        List.filled(sigChecks, _keyHashSpendCu),
+      );
+      return relayFee(
+        cost,
+        tokenOutputs,
+        sigChecks,
+        coinsCreated,
+        rates,
+      ).minimumFeeAtoms;
+    }
     final vsize = size > sigChecks * bytesPerSigCheck
         ? size
         : sigChecks * bytesPerSigCheck;
@@ -281,7 +315,7 @@ V2BuiltTransaction buildV2Payment({
   required int tipHeight,
   required Uint8List Function() auxRand,
   List<V2Output> extraOutputs = const [],
-  V2FeePolicy policy = V2FeePolicy.recommended,
+  required V2FeePolicy policy,
 }) {
   if (recipients.isEmpty) throw const V2PaymentException('no recipients');
   if (recipients.length + extraOutputs.length + 1 > maxV2Outputs) {
@@ -306,6 +340,9 @@ V2BuiltTransaction buildV2Payment({
     ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
   final selected = <V2SpendableCoin>[];
   final seen = <String>{};
+  final created =
+      recipients.length + extraOutputs.where((output) => !output.isBurn).length;
+  final tokens = extraOutputs.where((output) => output.hasToken).length;
   var total = BigInt.zero;
   BigInt? fee;
   BigInt change = BigInt.zero;
@@ -322,6 +359,8 @@ V2BuiltTransaction buildV2Payment({
         extraOutputs,
       ),
       n,
+      coinsCreated: created + 1,
+      tokenOutputs: tokens,
     );
     if (total >= amount + withChange + policy.dustLimit) {
       fee = withChange;
@@ -335,6 +374,8 @@ V2BuiltTransaction buildV2Payment({
         extraOutputs,
       ),
       n,
+      coinsCreated: created,
+      tokenOutputs: tokens,
     );
     if (total >= amount + without) {
       fee = total - amount;

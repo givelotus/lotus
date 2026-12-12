@@ -101,6 +101,42 @@ void main() {
       expect(v2EstimateKeyHashPaymentSize(1, 2), 287);
       expect(v2EstimateKeyHashPaymentSize(2, 1), 16 + 2 * 181 + 45);
     });
+    test('the indexed standard payment fee matches the shared vector', () {
+      final vectors =
+          jsonDecode(
+                File(
+                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final payment = (vectors['vectors'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
+      final fee = (vectors['fee_rule_vectors'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere(
+            (row) =>
+                '${row['rate_per_kcu']}' == '${payment['rate_per_kcu']}' &&
+                '${row['floor_rate_per_kcu']}' ==
+                    '${payment['floor_rate_per_kcu']}',
+          );
+      final policy = V2FeePolicy.indexed(
+        FeeParameters(
+          relayAtomsPerKcu: BigInt.parse('${fee['rate_per_kcu']}'),
+          floorAtomsPerKcu: BigInt.parse('${fee['floor_rate_per_kcu']}'),
+          dustLimitAtoms: BigInt.parse('${fee['dust_limit_atoms']}'),
+        ),
+      );
+      expect(
+        policy.requiredFee(
+          payment['size_bytes'] as int,
+          payment['coins_spent'] as int,
+          coinsCreated: payment['coins_created'] as int,
+          tokenOutputs: payment['token_outputs'] as int,
+        ),
+        BigInt.parse('${payment['relay_fee_atoms']}'),
+      );
+    });
   });
 
   group('buildV2Payment', () {
@@ -122,6 +158,7 @@ void main() {
 
     test('pays the recipient, returns change and pays the exact fee', () {
       final built = buildV2Payment(
+        policy: V2FeePolicy.recommended,
         network: V2Network.regtest,
         coins: [coin],
         recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
@@ -163,6 +200,7 @@ void main() {
         paths: const [],
       );
       final built = buildV2Payment(
+        policy: V2FeePolicy.recommended,
         network: V2Network.regtest,
         coins: [coin],
         recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
@@ -197,6 +235,7 @@ void main() {
       final amount =
           BigInt.from(5000000000) - BigInt.from(246000) - BigInt.from(500000);
       final built = buildV2Payment(
+        policy: V2FeePolicy.recommended,
         network: V2Network.regtest,
         coins: [coin],
         recipients: [V2Recipient(recipient, amount)],
@@ -214,6 +253,7 @@ void main() {
       () {
         expect(
           () => buildV2Payment(
+            policy: V2FeePolicy.recommended,
             network: V2Network.regtest,
             coins: [coin],
             recipients: [V2Recipient(recipient, BigInt.from(1000))],
@@ -231,6 +271,7 @@ void main() {
         );
         expect(
           () => buildV2Payment(
+            policy: V2FeePolicy.recommended,
             network: V2Network.regtest,
             coins: [coin],
             recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
@@ -248,6 +289,7 @@ void main() {
         );
         expect(
           () => buildV2Payment(
+            policy: V2FeePolicy.recommended,
             network: V2Network.regtest,
             coins: [coin],
             recipients: [
@@ -270,6 +312,7 @@ void main() {
         );
         expect(
           () => buildV2Payment(
+            policy: V2FeePolicy.recommended,
             network: V2Network.regtest,
             coins: [coin],
             recipients: [V2Recipient(recipient, BigInt.from(4999999999))],
@@ -291,6 +334,7 @@ void main() {
     test('auxiliary randomness must be 32 bytes and fresh per signature', () {
       var calls = 0;
       buildV2Payment(
+        policy: V2FeePolicy.recommended,
         network: V2Network.regtest,
         coins: [coin],
         recipients: [V2Recipient(recipient, BigInt.from(1000000000))],
@@ -304,6 +348,7 @@ void main() {
       expect(calls, 1);
       expect(
         () => buildV2Payment(
+          policy: V2FeePolicy.recommended,
           network: V2Network.regtest,
           coins: [coin],
           recipients: [V2Recipient(recipient, BigInt.from(1000000000))],

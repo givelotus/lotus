@@ -150,13 +150,6 @@ class _RainSheetState extends State<RainSheet> {
       for (final c in _selected)
         RainRecipient.fromContact(c, paymentCodeNetwork: pcNet),
     ];
-    try {
-      computeRainSplit(totalAtoms, recipients);
-    } on ArgumentError catch (e) {
-      setState(() => _error = '${e.message}');
-      return;
-    }
-
     setState(() {
       _sending = true;
       _error = null;
@@ -195,8 +188,7 @@ class _RainSheetState extends State<RainSheet> {
         (totalAtoms != null && totalAtoms > BigInt.zero && _selected.isNotEmpty)
         ? totalAtoms ~/ BigInt.from(_selected.length)
         : null;
-    final belowDust =
-        perRecipientAtoms != null && perRecipientAtoms < rainDustLimitAtoms;
+    final emptyShare = perRecipientAtoms == BigInt.zero;
 
     if (_result case final res?) {
       return Padding(
@@ -394,11 +386,11 @@ class _RainSheetState extends State<RainSheet> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  belowDust
-                      ? 'Per-recipient amount (${atomsToXpi(perRecipientAtoms)} XPI) is below dust limit (${atomsToXpi(rainDustLimitAtoms)} XPI).'
-                      : 'Each recipient gets ~${atomsToXpi(perRecipientAtoms)} XPI in 1 atomic transaction.',
+                  emptyShare
+                      ? 'Each recipient must receive a positive amount.'
+                      : 'Each recipient gets about ${atomsToXpi(perRecipientAtoms)} XPI in one payment.',
                   style: TextStyle(
-                    color: belowDust ? Colors.redAccent : Colors.white70,
+                    color: emptyShare ? Colors.redAccent : Colors.white70,
                   ),
                 ),
               ),
@@ -416,7 +408,7 @@ class _RainSheetState extends State<RainSheet> {
                       _selected.isEmpty ||
                       totalAtoms == null ||
                       totalAtoms <= BigInt.zero ||
-                      belowDust
+                      emptyShare
                   ? null
                   : _submit,
               child: _sending

@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'src/chronik/chronik.pb.dart' as pb;
 import 'src/chronik/lotus_index.pb.dart' as li;
 import 'src/v2/bytes.dart';
+import 'src/v2/fees.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/transaction.dart';
@@ -333,6 +334,27 @@ class ChronikV2Client {
   /// `GET /status`.
   Future<li.LotusStatusResponse> status() async =>
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
+
+  /// Read the relay rate, floor and dust limit from one status response.
+  Future<FeeParameters> feeParameters() async {
+    final reply = await status();
+    final rate = reply.feeRate;
+    if (!reply.ready ||
+        !reply.hasFeeRate() ||
+        !reply.hasDustLimitAtoms() ||
+        rate.atomsPerKcu <= 0 ||
+        rate.floorAtomsPerKcu <= 0 ||
+        reply.dustLimitAtoms <= 0) {
+      throw const FormatException(
+        'The payment fee is unavailable. Try again in a moment.',
+      );
+    }
+    return FeeParameters(
+      relayAtomsPerKcu: BigInt.parse(rate.atomsPerKcu.toString()),
+      floorAtomsPerKcu: BigInt.parse(rate.floorAtomsPerKcu.toString()),
+      dustLimitAtoms: BigInt.parse(reply.dustLimitAtoms.toString()),
+    );
+  }
 
   /// `GET /blockchain-info`.
   Future<pb.BlockchainInfo> blockchainInfo() async =>

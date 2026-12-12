@@ -5,8 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show deriveLotusPaymentCodeKeys, encodeLotusPaymentCodeAddress;
-import 'package:lotus_dart/v2.dart'
-    show atomsToXpi, maxNativePaymentAtoms, V2FeePolicy;
+import 'package:lotus_dart/v2.dart' show maxNativePaymentAtoms;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:vase/features/connect/browser_connect.dart'
     show buildShortUniversalSendUrl;
@@ -76,13 +75,10 @@ class RequestPage extends HookWidget {
         requireBalance: false,
       );
       if (!context.mounted || result == null) return;
-      final minimum = V2FeePolicy.recommended.dustLimit;
-      if (result < minimum || result > maxNativePaymentAtoms) {
+      if (result <= BigInt.zero || result > maxNativePaymentAtoms) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Enter a payable amount of at least ${atomsToXpi(minimum)} XPI.',
-            ),
+          const SnackBar(
+            content: Text('Enter a positive amount within the payment limit.'),
           ),
         );
         return;

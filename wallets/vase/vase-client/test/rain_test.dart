@@ -10,7 +10,6 @@ import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show
-        LotusPaymentCodeBinding,
         LotusPaymentCodeKeys,
         LotusPaymentCodeNetwork,
         encodeLotusPaymentCodeAddress;
@@ -26,6 +25,8 @@ import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
 
+import 'support/fake_chronik.dart';
+
 const _testMnemonic =
     'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
@@ -39,6 +40,13 @@ class _FakeChronik extends ChronikV2Client {
 
   @override
   Future<void> verifyIdentity() async {}
+
+  @override
+  Future<FeeParameters> feeParameters() async => FeeParameters(
+    relayAtomsPerKcu: BigInt.from(14800),
+    floorAtomsPerKcu: BigInt.from(3701),
+    dustLimitAtoms: BigInt.from(10000),
+  );
 
   @override
   Future<V2UtxoPage> branchUtxos(
@@ -66,38 +74,6 @@ class _FakeChronik extends ChronikV2Client {
   }
 }
 
-MockClient _emptyPaymentCodeHttpClient() {
-  final binding = LotusPaymentCodeBinding.forNetwork(
-    LotusPaymentCodeNetwork.regtest,
-  );
-  return MockClient((req) async {
-    if (req.url.path.endsWith('/status')) {
-      return http.Response(
-        jsonEncode({
-          'ready': true,
-          'binding': {'chain_id': binding.chainId, 'genesis': binding.genesis},
-          'capabilities': {'branches': true, 'outputs': true},
-        }),
-        200,
-      );
-    }
-    return http.Response(
-      jsonEncode({
-        'api_version': '1',
-        'snapshot_token': 'aa' * 16,
-        'snapshot': {
-          'height': '1000',
-          'tip': '00' * 32,
-          'chain_id': binding.chainId,
-          'genesis': binding.genesis,
-        },
-        'data': {'items': <Object?>[], 'exhausted': true, 'next_cursor': null},
-      }),
-      200,
-    );
-  });
-}
-
 Future<(Wallet, List<Uint8List>)> _fundedTestWallet({
   required BigInt balanceAtoms,
   int tipHeight = 1000,
@@ -118,7 +94,7 @@ Future<(Wallet, List<Uint8List>)> _fundedTestWallet({
   final wallet = Wallet(
     keys,
     chronik: chronik,
-    paymentCodeHttpClient: _emptyPaymentCodeHttpClient(),
+    paymentCodeHttpClient: FakeChronik(network: V2Network.regtest).paymentCodeHttpClient,
     auxRand: () => Uint8List(32),
   );
   await wallet.updateUtxosChronik();
@@ -147,7 +123,7 @@ void main() {
 
     test('exact BigInt split with deterministic remainder and zero drift', () {
       final total = BigInt.from(10003);
-      final split = computeRainSplit(total, dummyRecipients);
+      final split = computeRainSplit(total, dummyRecipients, dustLimitAtoms: BigInt.from(1000));
       expect(split, hasLength(5));
       expect(split.map((s) => s.atoms).toList(), equals([
         BigInt.from(2001),
@@ -161,12 +137,13 @@ void main() {
     });
 
     test('enforces dust floor and 1..100 recipient bounds', () {
+      final minimum = BigInt.from(1000);
       expect(
-        () => computeRainSplit(BigInt.from(546 * 5 - 1), dummyRecipients),
+        () => computeRainSplit(minimum * BigInt.from(5) - BigInt.one, dummyRecipients, dustLimitAtoms: minimum),
         throwsA(isA<ArgumentError>()),
       );
       expect(
-        () => computeRainSplit(BigInt.from(10000), const []),
+        () => computeRainSplit(BigInt.from(10000), const [], dustLimitAtoms: minimum),
         throwsA(isA<ArgumentError>()),
       );
       final tooMany = List.generate(
@@ -174,7 +151,7 @@ void main() {
         (i) => RainRecipient(id: '$i', name: 'C$i', address: 'rxpi1$i'),
       );
       expect(
-        () => computeRainSplit(BigInt.from(1000000), tooMany),
+        () => computeRainSplit(BigInt.from(1000000), tooMany, dustLimitAtoms: minimum),
         throwsA(isA<ArgumentError>()),
       );
     });
