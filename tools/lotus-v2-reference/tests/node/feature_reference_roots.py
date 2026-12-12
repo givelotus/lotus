@@ -304,9 +304,14 @@ class ReferenceRootsTest(BitcoinTestFramework):
             with open(self.options.dump, "w", encoding="utf8") as out:
                 json.dump({
                     "marks": marks,
+                    # `txids` is the node's own list for the block, as it
+                    # prints transaction ids; the rest is `_replay.NodeBlock`.
                     "blocks": [{"wire": b.wire.hex(), "state_root": b.state_root.hex(),
                                 "monetary_record": b.monetary_record.hex(),
-                                "history_root": b.history_root.hex()} for b in blocks],
+                                "history_root": b.history_root.hex(),
+                                "txids": self.nodes[0].getblock(
+                                    self.nodes[0].getblockhash(height))["tx"]}
+                               for height, b in enumerate(blocks)],
                 }, out, indent=0)
                 out.write("\n")
 
