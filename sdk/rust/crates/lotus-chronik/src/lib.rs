@@ -121,6 +121,12 @@ pub enum ChronikError {
     /// The decoded block is missing the requested height or a complete hash.
     #[error("block response must identify requested height {height} with a 32-byte hash")]
     InvalidBlockResponse { height: u64 },
+    /// The decoded native block detail does not identify the requested block.
+    #[error("block detail does not identify the requested block")]
+    InvalidBlockDetailResponse,
+    /// A transaction in the decoded page does not identify the requested block.
+    #[error("block transaction page contains an item without the requested block ID")]
+    InvalidBlockTransactionsResponse,
     /// The decoded transaction does not identify the requested digest.
     #[error("transaction response does not identify the requested ID")]
     InvalidTransactionResponse,
@@ -263,37 +269,76 @@ impl ChronikClient {
         self.get_proto("/explorer/blocks", &params).await
     }
 
-    /// `GET /explorer/blocks/by-height/:height`
+    /// `GET /explorer/blocks/by-height/:height` with the height and complete block ID checked.
     pub async fn block_by_height(
         &self,
         height: u64,
         snapshot_token: Option<&str>,
     ) -> Result<LotusBlockResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/blocks/by-height/{height}"), &params)
-            .await
+        self.block_detail(
+            &format!("/explorer/blocks/by-height/{height}"),
+            snapshot_token,
+            |summary| summary.height == height && summary.block_id.len() == 32,
+        )
+        .await
     }
 
-    /// `GET /explorer/blocks/:block_id`
+    /// `GET /explorer/blocks/:block_id` with the returned block ID checked.
     pub async fn block_by_id(
         &self,
         block_id: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusBlockResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/blocks/{block_id}"), &params)
-            .await
+        self.block_detail(
+            &format!("/explorer/blocks/{block_id}"),
+            snapshot_token,
+            |summary| matches_native_digest(block_id, &summary.block_id),
+        )
+        .await
     }
 
-    /// `GET /explorer/blocks/:block_id/transactions`
+    async fn block_detail(
+        &self,
+        path: &str,
+        snapshot_token: Option<&str>,
+        matches_summary: impl FnOnce(&LotusBlockSummary) -> bool,
+    ) -> Result<LotusBlockResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: LotusBlockResponse = self.get_proto(path, &params).await?;
+        let summary = response
+            .block
+            .as_ref()
+            .and_then(|block| block.summary.as_ref());
+        if !summary.is_some_and(matches_summary) {
+            return Err(ChronikError::InvalidBlockDetailResponse);
+        }
+        Ok(response)
+    }
+
+    /// `GET /explorer/blocks/:block_id/transactions` with each item's block ID checked.
+    ///
+    /// An empty page has no block ID in its envelope.
     pub async fn block_transactions(
         &self,
         block_id: &str,
         opts: QueryOptions<'_>,
     ) -> Result<LotusBlockTxsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(&format!("/explorer/blocks/{block_id}/transactions"), &params)
-            .await
+        let response: LotusBlockTxsResponse = self
+            .get_proto(
+                &format!("/explorer/blocks/{block_id}/transactions"),
+                &params,
+            )
+            .await?;
+        if response.items.iter().any(|item| {
+            !item
+                .location
+                .as_ref()
+                .is_some_and(|location| matches_native_digest(block_id, &location.block_id))
+        }) {
+            return Err(ChronikError::InvalidBlockTransactionsResponse);
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid` with the returned ID checked.
@@ -806,6 +851,187 @@ mod tests {
                 matches!(result, Err(ChronikError::InvalidBlockResponse { height: 10 })),
                 "{description}: {result:?}"
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_details_must_match_the_selected_height_or_id() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let reversed = NodeHashTextOrder::Reversed.format(&digest);
+        let routes = [
+            "GET /explorer/blocks/by-height/0?snapshot_token=snap-42 HTTP/1.1".to_string(),
+            "GET /explorer/blocks/by-height/1?snapshot_token=snap-42 HTTP/1.1".to_string(),
+            format!("GET /explorer/blocks/{id}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/blocks/{reversed}?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusBlockResponse {
+            snapshot_token: "snap-42".into(),
+            block: Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary {
+                    block_id: digest.to_vec(),
+                    height: 0,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client.block_by_height(0, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert_eq!(
+            client.block_by_id(&id, Some("snap-42")).await.unwrap(),
+            response
+        );
+        let rejected = [
+            client.block_by_height(1, Some("snap-42")).await,
+            client.block_by_id(&reversed, Some("snap-42")).await,
+        ]
+        .map(|result| matches!(result, Err(ChronikError::InvalidBlockDetailResponse)));
+        assert_eq!(rejected, [true, true], "wrong height and reversed ID");
+    }
+
+    #[tokio::test]
+    async fn native_block_details_require_a_summary_and_complete_id() {
+        let id = NodeHashTextOrder::Digest.format(&[0; 32]);
+        for block in [
+            None,
+            Some(LotusBlockDetail::default()),
+            Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary::default()),
+                ..Default::default()
+            }),
+            Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary {
+                    block_id: vec![0; 31],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+        ] {
+            let body = LotusBlockResponse {
+                block,
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let id_route = format!("GET /explorer/blocks/{id} HTTP/1.1");
+            let url = spawn_mock_server(move |req| {
+                assert!(
+                    req.first_line == "GET /explorer/blocks/by-height/0 HTTP/1.1"
+                        || req.first_line == id_route
+                );
+                (200, body.clone())
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            assert!(matches!(
+                client.block_by_height(0, None).await,
+                Err(ChronikError::InvalidBlockDetailResponse)
+            ));
+            assert!(matches!(
+                client.block_by_id(&id, None).await,
+                Err(ChronikError::InvalidBlockDetailResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_details_preserve_http_not_found() {
+        let id = NodeHashTextOrder::Digest.format(&[0; 32]);
+        let id_route = format!("GET /explorer/blocks/{id} HTTP/1.1");
+        let body = LotusError {
+            code: "not_in_covered_chain".into(),
+            message: "block missing".into(),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(
+                req.first_line == "GET /explorer/blocks/by-height/100 HTTP/1.1"
+                    || req.first_line == id_route
+            );
+            (404, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        for result in [
+            client.block_by_height(100, None).await,
+            client.block_by_id(&id, None).await,
+        ] {
+            assert!(matches!(
+                result,
+                Err(ChronikError::NotFound { code: Some(code), message })
+                    if code == "not_in_covered_chain" && message == "block missing"
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_page_binds_transaction_locations_when_present() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let matching = LotusTxSummary {
+            location: Some(LotusBlockTxLocation {
+                block_id: digest.to_vec(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let foreign = LotusTxSummary {
+            location: Some(LotusBlockTxLocation {
+                block_id: digest.iter().rev().copied().collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        for (items, valid) in [
+            (vec![matching.clone()], true),
+            (vec![matching.clone(), foreign], false),
+            (vec![matching, LotusTxSummary::default()], false),
+            (vec![], true),
+        ] {
+            let response = LotusBlockTxsResponse {
+                snapshot_token: "snap-42".into(),
+                items,
+                exhausted: true,
+                ..Default::default()
+            };
+            let body = response.encode_to_vec();
+            let expected_path = format!(
+                "GET /explorer/blocks/{id}/transactions?snapshot_token=snap-42&page_size=2&cursor=c1 HTTP/1.1"
+            );
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected_path);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .block_transactions(
+                    &id,
+                    QueryOptions {
+                        snapshot_token: Some("snap-42"),
+                        page_size: Some(2),
+                        cursor: Some("c1"),
+                    },
+                )
+                .await;
+            if valid {
+                assert_eq!(result.unwrap(), response);
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(ChronikError::InvalidBlockTransactionsResponse)
+                ));
+            }
         }
     }
 
