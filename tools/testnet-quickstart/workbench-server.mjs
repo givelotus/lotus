@@ -1225,7 +1225,7 @@ async function handleSendTx(body) {
   const mode = body.mode || 'wallet_payment';
 
   if (mode === 'wallet_payment') {
-    const toAddress = body.address || (await rpcCall(NODES[1], 'getnewaddress', [], NODES[1].wallet));
+    const toAddress = body.address || (await rpcCall(NODES[1], 'getnewaddress', ['', 'native'], NODES[1].wallet));
     const amountXpi = Number(body.amount || 25);
     const txid = await rpcCall(primary, 'sendtoaddress', [toAddress, amountXpi], primary.wallet);
     return {
@@ -1449,7 +1449,7 @@ async function handleBatchBurst(body) {
 async function handleMine(body) {
   const primary = NODES[0];
   const blocks = Math.min(50, Math.max(1, Number(body.blocks || body.count || 1)));
-  const addr = await rpcCall(primary, 'getnewaddress', [], primary.wallet);
+  const addr = await rpcCall(primary, 'getnewaddress', ['', 'native'], primary.wallet);
   const t0 = performance.now();
   const blockHashes = await rpcCall(primary, 'generatetoaddress', [blocks, addr]);
   const elapsedMs = Number((performance.now() - t0).toFixed(2));
