@@ -162,6 +162,69 @@ final $typed_data.Uint8List lotusLimitsDescriptor = $convert.base64Decode(
     'tfYnl0ZXMYBSABKARSDndpcmVDaHVua0J5dGVzEikKEGV4YW1pbmVkX3JlY29yZHMYBiABKARS'
     'D2V4YW1pbmVkUmVjb3JkcxIbCglrZXlfcmVhZHMYByABKARSCGtleVJlYWRz');
 
+@$core.Deprecated('Use lotusFeeRateDescriptor instead')
+const LotusFeeRate$json = {
+  '1': 'LotusFeeRate',
+  '2': [
+    {'1': 'atoms_per_kcu', '3': 1, '4': 1, '5': 4, '10': 'atomsPerKcu'},
+    {'1': 'height', '3': 2, '4': 1, '5': 4, '10': 'height'},
+    {
+      '1': 'floor_atoms_per_kcu',
+      '3': 3,
+      '4': 1,
+      '5': 4,
+      '10': 'floorAtomsPerKcu'
+    },
+  ],
+};
+
+/// Descriptor for `LotusFeeRate`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lotusFeeRateDescriptor = $convert.base64Decode(
+    'CgxMb3R1c0ZlZVJhdGUSIgoNYXRvbXNfcGVyX2tjdRgBIAEoBFILYXRvbXNQZXJLY3USFgoGaG'
+    'VpZ2h0GAIgASgEUgZoZWlnaHQSLQoTZmxvb3JfYXRvbXNfcGVyX2tjdRgDIAEoBFIQZmxvb3JB'
+    'dG9tc1BlcktjdQ==');
+
+@$core.Deprecated('Use lotusCoinLifespanDescriptor instead')
+const LotusCoinLifespan$json = {
+  '1': 'LotusCoinLifespan',
+  '2': [
+    {'1': 'height', '3': 1, '4': 1, '5': 4, '10': 'height'},
+    {
+      '1': 'target_block_interval_seconds',
+      '3': 2,
+      '4': 1,
+      '5': 13,
+      '10': 'targetBlockIntervalSeconds'
+    },
+    {'1': 'min_blocks', '3': 3, '4': 1, '5': 4, '10': 'minBlocks'},
+    {'1': 'max_blocks', '3': 4, '4': 1, '5': 4, '10': 'maxBlocks'},
+  ],
+};
+
+/// Descriptor for `LotusCoinLifespan`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lotusCoinLifespanDescriptor = $convert.base64Decode(
+    'ChFMb3R1c0NvaW5MaWZlc3BhbhIWCgZoZWlnaHQYASABKARSBmhlaWdodBJBCh10YXJnZXRfYm'
+    'xvY2tfaW50ZXJ2YWxfc2Vjb25kcxgCIAEoDVIadGFyZ2V0QmxvY2tJbnRlcnZhbFNlY29uZHMS'
+    'HQoKbWluX2Jsb2NrcxgDIAEoBFIJbWluQmxvY2tzEh0KCm1heF9ibG9ja3MYBCABKARSCW1heE'
+    'Jsb2Nrcw==');
+
+@$core.Deprecated('Use lotusBlockSizeLimitDescriptor instead')
+const LotusBlockSizeLimit$json = {
+  '1': 'LotusBlockSizeLimit',
+  '2': [
+    {'1': 'limit', '3': 1, '4': 1, '5': 4, '10': 'limit'},
+    {'1': 'median', '3': 2, '4': 1, '5': 4, '10': 'median'},
+    {'1': 'window', '3': 3, '4': 1, '5': 13, '10': 'window'},
+    {'1': 'height', '3': 4, '4': 1, '5': 4, '10': 'height'},
+  ],
+};
+
+/// Descriptor for `LotusBlockSizeLimit`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lotusBlockSizeLimitDescriptor = $convert.base64Decode(
+    'ChNMb3R1c0Jsb2NrU2l6ZUxpbWl0EhQKBWxpbWl0GAEgASgEUgVsaW1pdBIWCgZtZWRpYW4YAi'
+    'ABKARSBm1lZGlhbhIWCgZ3aW5kb3cYAyABKA1SBndpbmRvdxIWCgZoZWlnaHQYBCABKARSBmhl'
+    'aWdodA==');
+
 @$core.Deprecated('Use lotusStatusResponseDescriptor instead')
 const LotusStatusResponse$json = {
   '1': 'LotusStatusResponse',
@@ -226,9 +289,62 @@ const LotusStatusResponse$json = {
       '6': '.chronik.LotusLimits',
       '10': 'limits'
     },
+    {
+      '1': 'fee_rate',
+      '3': 11,
+      '4': 1,
+      '5': 11,
+      '6': '.chronik.LotusFeeRate',
+      '9': 1,
+      '10': 'feeRate',
+      '17': true
+    },
+    {
+      '1': 'coin_lifespan',
+      '3': 12,
+      '4': 1,
+      '5': 11,
+      '6': '.chronik.LotusCoinLifespan',
+      '9': 2,
+      '10': 'coinLifespan',
+      '17': true
+    },
+    {
+      '1': 'block_size_limit',
+      '3': 13,
+      '4': 1,
+      '5': 11,
+      '6': '.chronik.LotusBlockSizeLimit',
+      '9': 3,
+      '10': 'blockSizeLimit',
+      '17': true
+    },
+    {
+      '1': 'dust_limit_atoms',
+      '3': 14,
+      '4': 1,
+      '5': 4,
+      '9': 4,
+      '10': 'dustLimitAtoms',
+      '17': true
+    },
+    {
+      '1': 'rent_atoms_per_block_q32',
+      '3': 15,
+      '4': 1,
+      '5': 9,
+      '9': 5,
+      '10': 'rentAtomsPerBlockQ32',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_generation'},
+    {'1': '_fee_rate'},
+    {'1': '_coin_lifespan'},
+    {'1': '_block_size_limit'},
+    {'1': '_dust_limit_atoms'},
+    {'1': '_rent_atoms_per_block_q32'},
   ],
 };
 
@@ -242,8 +358,15 @@ final $typed_data.Uint8List lotusStatusResponseDescriptor = $convert.base64Decod
     'oHYmluZGluZxgHIAEoCzIVLmNocm9uaWsuTG90dXNCaW5kaW5nUgdiaW5kaW5nEjIKCGNvdmVy'
     'YWdlGAggASgLMhYuY2hyb25pay5Mb3R1c0NvdmVyYWdlUghjb3ZlcmFnZRI+CgxjYXBhYmlsaX'
     'RpZXMYCSABKAsyGi5jaHJvbmlrLkxvdHVzQ2FwYWJpbGl0aWVzUgxjYXBhYmlsaXRpZXMSLAoG'
-    'bGltaXRzGAogASgLMhQuY2hyb25pay5Mb3R1c0xpbWl0c1IGbGltaXRzQg0KC19nZW5lcmF0aW'
-    '9u');
+    'bGltaXRzGAogASgLMhQuY2hyb25pay5Mb3R1c0xpbWl0c1IGbGltaXRzEjUKCGZlZV9yYXRlGA'
+    'sgASgLMhUuY2hyb25pay5Mb3R1c0ZlZVJhdGVIAVIHZmVlUmF0ZYgBARJECg1jb2luX2xpZmVz'
+    'cGFuGAwgASgLMhouY2hyb25pay5Mb3R1c0NvaW5MaWZlc3BhbkgCUgxjb2luTGlmZXNwYW6IAQ'
+    'ESSwoQYmxvY2tfc2l6ZV9saW1pdBgNIAEoCzIcLmNocm9uaWsuTG90dXNCbG9ja1NpemVMaW1p'
+    'dEgDUg5ibG9ja1NpemVMaW1pdIgBARItChBkdXN0X2xpbWl0X2F0b21zGA4gASgESARSDmR1c3'
+    'RMaW1pdEF0b21ziAEBEjsKGHJlbnRfYXRvbXNfcGVyX2Jsb2NrX3EzMhgPIAEoCUgFUhRyZW50'
+    'QXRvbXNQZXJCbG9ja1EzMogBAUINCgtfZ2VuZXJhdGlvbkILCglfZmVlX3JhdGVCEAoOX2NvaW'
+    '5fbGlmZXNwYW5CEwoRX2Jsb2NrX3NpemVfbGltaXRCEwoRX2R1c3RfbGltaXRfYXRvbXNCGwoZ'
+    'X3JlbnRfYXRvbXNfcGVyX2Jsb2NrX3EzMg==');
 
 @$core.Deprecated('Use lotusTxLocationDescriptor instead')
 const LotusTxLocation$json = {
@@ -276,13 +399,15 @@ const LotusSpendInfo$json = {
       '10': 'transaction'
     },
     {'1': 'input_index', '3': 2, '4': 1, '5': 13, '10': 'inputIndex'},
+    {'1': 'expired', '3': 3, '4': 1, '5': 8, '10': 'expired'},
   ],
 };
 
 /// Descriptor for `LotusSpendInfo`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List lotusSpendInfoDescriptor = $convert.base64Decode(
     'Cg5Mb3R1c1NwZW5kSW5mbxI6Cgt0cmFuc2FjdGlvbhgBIAEoCzIYLmNocm9uaWsuTG90dXNUeE'
-    'xvY2F0aW9uUgt0cmFuc2FjdGlvbhIfCgtpbnB1dF9pbmRleBgCIAEoDVIKaW5wdXRJbmRleA==');
+    'xvY2F0aW9uUgt0cmFuc2FjdGlvbhIfCgtpbnB1dF9pbmRleBgCIAEoDVIKaW5wdXRJbmRleBIY'
+    'CgdleHBpcmVkGAMgASgIUgdleHBpcmVk');
 
 @$core.Deprecated('Use lotusBranchPathDescriptor instead')
 const LotusBranchPath$json = {
@@ -336,6 +461,18 @@ const LotusOutputRecord$json = {
       '6': '.chronik.LotusSpendInfo',
       '10': 'spend'
     },
+    {
+      '1': 'expiry_height',
+      '3': 16,
+      '4': 1,
+      '5': 4,
+      '9': 0,
+      '10': 'expiryHeight',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_expiry_height'},
   ],
 };
 
@@ -349,7 +486,8 @@ final $typed_data.Uint8List lotusOutputRecordDescriptor = $convert.base64Decode(
     'IuCgVwYXRocxgLIAMoCzIYLmNocm9uaWsuTG90dXNCcmFuY2hQYXRoUgVwYXRocxIbCglpc19s'
     'ZWdhY3kYDCABKAhSCGlzTGVnYWN5EiMKDWxlZ2FjeV9zY3JpcHQYDSABKAxSDGxlZ2FjeVNjcm'
     'lwdBI0CghjcmVhdGlvbhgOIAEoCzIYLmNocm9uaWsuTG90dXNUeExvY2F0aW9uUghjcmVhdGlv'
-    'bhItCgVzcGVuZBgPIAEoCzIXLmNocm9uaWsuTG90dXNTcGVuZEluZm9SBXNwZW5k');
+    'bhItCgVzcGVuZBgPIAEoCzIXLmNocm9uaWsuTG90dXNTcGVuZEluZm9SBXNwZW5kEigKDWV4cG'
+    'lyeV9oZWlnaHQYECABKARIAFIMZXhwaXJ5SGVpZ2h0iAEBQhAKDl9leHBpcnlfaGVpZ2h0');
 
 @$core.Deprecated('Use lotusWireRangeDescriptor instead')
 const LotusWireRange$json = {

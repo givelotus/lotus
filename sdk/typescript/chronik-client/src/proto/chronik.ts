@@ -165,14 +165,18 @@ export interface BlockInfo {
   numInputs: bigint;
   /** Total number of tx output in block (including coinbase) */
   numOutputs: bigint;
-  /** Total number of satoshis spent by tx inputs */
-  sumInputSats: bigint;
+  /**
+   * The four sums below are decimal integers in strings: a block can move
+   * more atoms than a 64-bit field holds (one output may carry 2^62).
+   * Total number of satoshis spent by tx inputs
+   */
+  sumInputSats: string;
   /** Block reward for this block */
-  sumCoinbaseOutputSats: bigint;
+  sumCoinbaseOutputSats: string;
   /** Total number of satoshis in non-coinbase tx outputs */
-  sumNormalOutputSats: bigint;
+  sumNormalOutputSats: string;
   /** Total number of satoshis burned using OP_RETURN */
-  sumBurnedSats: bigint;
+  sumBurnedSats: string;
 }
 
 /** Details about a transaction */
@@ -322,6 +326,12 @@ export interface TxInput {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Whether this input took the coin under the expiry rule: from a coin's
+   * expiry height on, anyone may spend it with an input that names the
+   * coin and has no script. False for a spend by the coin's own script.
+   */
+  expiredSpend: boolean;
 }
 
 export interface TxInput_PluginsEntry {
@@ -1162,10 +1172,10 @@ function createBaseBlockInfo(): BlockInfo {
     numTxs: 0n,
     numInputs: 0n,
     numOutputs: 0n,
-    sumInputSats: 0n,
-    sumCoinbaseOutputSats: 0n,
-    sumNormalOutputSats: 0n,
-    sumBurnedSats: 0n,
+    sumInputSats: "",
+    sumCoinbaseOutputSats: "",
+    sumNormalOutputSats: "",
+    sumBurnedSats: "",
   };
 }
 
@@ -1216,29 +1226,17 @@ export const BlockInfo: MessageFns<BlockInfo> = {
       }
       writer.uint32(72).uint64(message.numOutputs);
     }
-    if (message.sumInputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumInputSats) !== message.sumInputSats) {
-        throw new globalThis.Error("value provided for field message.sumInputSats of type int64 too large");
-      }
-      writer.uint32(80).int64(message.sumInputSats);
+    if (message.sumInputSats !== "") {
+      writer.uint32(122).string(message.sumInputSats);
     }
-    if (message.sumCoinbaseOutputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumCoinbaseOutputSats) !== message.sumCoinbaseOutputSats) {
-        throw new globalThis.Error("value provided for field message.sumCoinbaseOutputSats of type int64 too large");
-      }
-      writer.uint32(88).int64(message.sumCoinbaseOutputSats);
+    if (message.sumCoinbaseOutputSats !== "") {
+      writer.uint32(130).string(message.sumCoinbaseOutputSats);
     }
-    if (message.sumNormalOutputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumNormalOutputSats) !== message.sumNormalOutputSats) {
-        throw new globalThis.Error("value provided for field message.sumNormalOutputSats of type int64 too large");
-      }
-      writer.uint32(96).int64(message.sumNormalOutputSats);
+    if (message.sumNormalOutputSats !== "") {
+      writer.uint32(138).string(message.sumNormalOutputSats);
     }
-    if (message.sumBurnedSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumBurnedSats) !== message.sumBurnedSats) {
-        throw new globalThis.Error("value provided for field message.sumBurnedSats of type int64 too large");
-      }
-      writer.uint32(104).int64(message.sumBurnedSats);
+    if (message.sumBurnedSats !== "") {
+      writer.uint32(146).string(message.sumBurnedSats);
     }
     return writer;
   },
@@ -1336,36 +1334,36 @@ export const BlockInfo: MessageFns<BlockInfo> = {
             message.numOutputs = reader.uint64() as bigint;
             continue;
           }
-          case 10: {
-            if (tag !== 80) {
+          case 15: {
+            if (tag !== 122) {
               break;
             }
 
-            message.sumInputSats = reader.int64() as bigint;
+            message.sumInputSats = reader.string();
             continue;
           }
-          case 11: {
-            if (tag !== 88) {
+          case 16: {
+            if (tag !== 130) {
               break;
             }
 
-            message.sumCoinbaseOutputSats = reader.int64() as bigint;
+            message.sumCoinbaseOutputSats = reader.string();
             continue;
           }
-          case 12: {
-            if (tag !== 96) {
+          case 17: {
+            if (tag !== 138) {
               break;
             }
 
-            message.sumNormalOutputSats = reader.int64() as bigint;
+            message.sumNormalOutputSats = reader.string();
             continue;
           }
-          case 13: {
-            if (tag !== 104) {
+          case 18: {
+            if (tag !== 146) {
               break;
             }
 
-            message.sumBurnedSats = reader.int64() as bigint;
+            message.sumBurnedSats = reader.string();
             continue;
           }
         }
@@ -2132,6 +2130,7 @@ function createBaseTxInput(): TxInput {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiredSpend: false,
   };
 }
 
@@ -2163,6 +2162,9 @@ export const TxInput: MessageFns<TxInput> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(80).bool(message.isLegacy);
+    }
+    if (message.expiredSpend !== false) {
+      writer.uint32(88).bool(message.expiredSpend);
     }
     return writer;
   },
@@ -2245,6 +2247,14 @@ export const TxInput: MessageFns<TxInput> = {
             }
 
             message.isLegacy = reader.bool();
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.expiredSpend = reader.bool();
             continue;
           }
         }

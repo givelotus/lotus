@@ -108,17 +108,26 @@ export interface LotusFeeRate {
   atomsPerKcu: bigint;
   /** Height of the tip the rate was computed on. */
   height: bigint;
+  /**
+   * The floor rate of the same tip, in atoms per 1,000 cost units. A
+   * transaction's fee beyond its token burn is its cost at
+   * atoms_per_kcu, less the dust limit for each coin it removes, and
+   * never less than its cost at this rate. Both products round up.
+   */
+  floorAtomsPerKcu: bigint;
 }
 
 /**
  * How long coins live on this network, and what a wallet needs to turn an
  * expiry height into a time. A coin that is not a coinbase lives min_blocks
- * plus one block for every rent_atoms_per_block atoms of its fee share, up
- * to max_blocks; its fee share is its creating transaction's fee divided by
- * the number of coins that transaction created. A coinbase coin lives
- * max_blocks. Until its expiry height (LotusOutputRecord.expiry_height) only
- * a coin's own script can spend it; from that height on, anyone may. A
- * wallet keeps its coins by spending them to itself before then.
+ * plus one block for each multiple of the rent its fee share covers, up to
+ * max_blocks: its fee share is its creating transaction's fee divided by the
+ * number of coins that transaction created, and the rent is
+ * LotusStatusResponse.rent_atoms_per_block_q32 / 2^32 atoms for the block
+ * that creates it. A coinbase coin lives max_blocks. Until its expiry height
+ * (LotusOutputRecord.expiry_height) only a coin's own script can spend it;
+ * from that height on, anyone may, with an expired-spend input. A wallet
+ * keeps its coins by spending them to itself before then.
  */
 export interface LotusCoinLifespan {
   /** Height of the node's tip when this was read. */
@@ -129,8 +138,31 @@ export interface LotusCoinLifespan {
   minBlocks: bigint;
   /** The most blocks a coin can live; also what a coinbase coin lives. */
   maxBlocks: bigint;
-  /** Atoms of fee share that buy one more block of life. */
-  rentAtomsPerBlock: bigint;
+}
+
+/**
+ * The consensus size limit of the next block: no block larger than `limit`
+ * is valid on top of the tip at `height`.
+ */
+export interface LotusBlockSizeLimit {
+  /**
+   * Largest size in bytes the next block may declare: 4 times `median`,
+   * and never below 32,000,000.
+   */
+  limit: bigint;
+  /**
+   * Median, in bytes, of the 5,040 sizes the limit is computed from: the
+   * declared sizes of the last 5,040 blocks, with 0 for each one a chain
+   * younger than 5,040 blocks lacks.
+   */
+  median: bigint;
+  /**
+   * How many of those 5,040 sizes are sizes of blocks: 5,040, or the
+   * chain's length while it is shorter.
+   */
+  window: number;
+  /** Height of the tip the limit was computed on. */
+  height: bigint;
 }
 
 /** Response for GET /status. */
@@ -156,7 +188,28 @@ export interface LotusStatusResponse {
     | LotusFeeRate
     | undefined;
   /** Absent when the node has no coin expiry rule to report. */
-  coinLifespan?: LotusCoinLifespan | undefined;
+  coinLifespan?:
+    | LotusCoinLifespan
+    | undefined;
+  /** Absent when the node has no chain tip. */
+  blockSizeLimit?:
+    | LotusBlockSizeLimit
+    | undefined;
+  /**
+   * The two consensus amounts that follow the same index as the fee rate,
+   * for the block built on the tip fee_rate.height names. Present when
+   * fee_rate is.
+   * Dust limit: the least a spendable native output of that block may
+   * hold, in atoms.
+   */
+  dustLimitAtoms?:
+    | bigint
+    | undefined;
+  /**
+   * Rent: atoms a coin pays for each block of lifespan beyond the
+   * minimum, times 2^32, as a decimal integer.
+   */
+  rentAtomsPerBlockQ32?: string | undefined;
 }
 
 /** Canonical transaction location in a confirmed block. */
@@ -405,10 +458,18 @@ export interface LotusResolvedCoin {
 /** Confirmed transaction input record. */
 export interface LotusTxInputRecord {
   inputIndex: number;
+  /**
+   * The index's number for `kind`: 1 spend, 2 coinbase, 3 mint, 4
+   * legacy_spend, 5 legacy_coinbase, 6 expired_spend. It is not the input
+   * kind byte of the transaction, where an expired spend is 4.
+   */
   flags: number;
   /**
    * "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint", and
-   * "expired_spend" for an input that took a coin under the expiry rule.
+   * "expired_spend" for an input that took a coin under the expiry rule:
+   * anyone may spend a coin from its expiry height on, with an input that
+   * names the coin and carries no witness. Its resolved_coin is the coin
+   * taken; the transaction that holds the input is who took it.
    */
   kind: string;
   /** 32-byte previous txid. */
@@ -1275,7 +1336,7 @@ export const LotusLimits: MessageFns<LotusLimits> = {
 };
 
 function createBaseLotusFeeRate(): LotusFeeRate {
-  return { atomsPerKcu: 0n, height: 0n };
+  return { atomsPerKcu: 0n, height: 0n, floorAtomsPerKcu: 0n };
 }
 
 export const LotusFeeRate: MessageFns<LotusFeeRate> = {
@@ -1291,6 +1352,12 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
         throw new globalThis.Error("value provided for field message.height of type uint64 too large");
       }
       writer.uint32(16).uint64(message.height);
+    }
+    if (message.floorAtomsPerKcu !== 0n) {
+      if (BigInt.asUintN(64, message.floorAtomsPerKcu) !== message.floorAtomsPerKcu) {
+        throw new globalThis.Error("value provided for field message.floorAtomsPerKcu of type uint64 too large");
+      }
+      writer.uint32(24).uint64(message.floorAtomsPerKcu);
     }
     return writer;
   },
@@ -1324,6 +1391,14 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
             message.height = reader.uint64() as bigint;
             continue;
           }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.floorAtomsPerKcu = reader.uint64() as bigint;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1338,7 +1413,7 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
 };
 
 function createBaseLotusCoinLifespan(): LotusCoinLifespan {
-  return { height: 0n, targetBlockIntervalSeconds: 0, minBlocks: 0n, maxBlocks: 0n, rentAtomsPerBlock: 0n };
+  return { height: 0n, targetBlockIntervalSeconds: 0, minBlocks: 0n, maxBlocks: 0n };
 }
 
 export const LotusCoinLifespan: MessageFns<LotusCoinLifespan> = {
@@ -1363,12 +1438,6 @@ export const LotusCoinLifespan: MessageFns<LotusCoinLifespan> = {
         throw new globalThis.Error("value provided for field message.maxBlocks of type uint64 too large");
       }
       writer.uint32(32).uint64(message.maxBlocks);
-    }
-    if (message.rentAtomsPerBlock !== 0n) {
-      if (BigInt.asUintN(64, message.rentAtomsPerBlock) !== message.rentAtomsPerBlock) {
-        throw new globalThis.Error("value provided for field message.rentAtomsPerBlock of type uint64 too large");
-      }
-      writer.uint32(40).uint64(message.rentAtomsPerBlock);
     }
     return writer;
   },
@@ -1418,12 +1487,92 @@ export const LotusCoinLifespan: MessageFns<LotusCoinLifespan> = {
             message.maxBlocks = reader.uint64() as bigint;
             continue;
           }
-          case 5: {
-            if (tag !== 40) {
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+};
+
+function createBaseLotusBlockSizeLimit(): LotusBlockSizeLimit {
+  return { limit: 0n, median: 0n, window: 0, height: 0n };
+}
+
+export const LotusBlockSizeLimit: MessageFns<LotusBlockSizeLimit> = {
+  encode(message: LotusBlockSizeLimit, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.limit !== 0n) {
+      if (BigInt.asUintN(64, message.limit) !== message.limit) {
+        throw new globalThis.Error("value provided for field message.limit of type uint64 too large");
+      }
+      writer.uint32(8).uint64(message.limit);
+    }
+    if (message.median !== 0n) {
+      if (BigInt.asUintN(64, message.median) !== message.median) {
+        throw new globalThis.Error("value provided for field message.median of type uint64 too large");
+      }
+      writer.uint32(16).uint64(message.median);
+    }
+    if (message.window !== 0) {
+      writer.uint32(24).uint32(message.window);
+    }
+    if (message.height !== 0n) {
+      if (BigInt.asUintN(64, message.height) !== message.height) {
+        throw new globalThis.Error("value provided for field message.height of type uint64 too large");
+      }
+      writer.uint32(32).uint64(message.height);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): LotusBlockSizeLimit {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseLotusBlockSizeLimit();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 8) {
               break;
             }
 
-            message.rentAtomsPerBlock = reader.uint64() as bigint;
+            message.limit = reader.uint64() as bigint;
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.median = reader.uint64() as bigint;
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.window = reader.uint32();
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.height = reader.uint64() as bigint;
             continue;
           }
         }
@@ -1453,6 +1602,9 @@ function createBaseLotusStatusResponse(): LotusStatusResponse {
     limits: undefined,
     feeRate: undefined,
     coinLifespan: undefined,
+    blockSizeLimit: undefined,
+    dustLimitAtoms: undefined,
+    rentAtomsPerBlockQ32: undefined,
   };
 }
 
@@ -1496,6 +1648,18 @@ export const LotusStatusResponse: MessageFns<LotusStatusResponse> = {
     }
     if (message.coinLifespan !== undefined) {
       LotusCoinLifespan.encode(message.coinLifespan, writer.uint32(98).fork()).join();
+    }
+    if (message.blockSizeLimit !== undefined) {
+      LotusBlockSizeLimit.encode(message.blockSizeLimit, writer.uint32(106).fork()).join();
+    }
+    if (message.dustLimitAtoms !== undefined) {
+      if (BigInt.asUintN(64, message.dustLimitAtoms) !== message.dustLimitAtoms) {
+        throw new globalThis.Error("value provided for field message.dustLimitAtoms of type uint64 too large");
+      }
+      writer.uint32(112).uint64(message.dustLimitAtoms);
+    }
+    if (message.rentAtomsPerBlockQ32 !== undefined) {
+      writer.uint32(122).string(message.rentAtomsPerBlockQ32);
     }
     return writer;
   },
@@ -1607,6 +1771,30 @@ export const LotusStatusResponse: MessageFns<LotusStatusResponse> = {
             }
 
             message.coinLifespan = LotusCoinLifespan.decode(reader, reader.uint32());
+            continue;
+          }
+          case 13: {
+            if (tag !== 106) {
+              break;
+            }
+
+            message.blockSizeLimit = LotusBlockSizeLimit.decode(reader, reader.uint32());
+            continue;
+          }
+          case 14: {
+            if (tag !== 112) {
+              break;
+            }
+
+            message.dustLimitAtoms = reader.uint64() as bigint;
+            continue;
+          }
+          case 15: {
+            if (tag !== 122) {
+              break;
+            }
+
+            message.rentAtomsPerBlockQ32 = reader.string();
             continue;
           }
         }

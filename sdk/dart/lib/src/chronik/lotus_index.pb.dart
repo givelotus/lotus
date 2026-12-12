@@ -840,6 +840,321 @@ class LotusLimits extends $pb.GeneratedMessage {
   void clearKeyReads() => $_clearField(7);
 }
 
+/// Relay fee rate for a transaction entering the next block.
+class LotusFeeRate extends $pb.GeneratedMessage {
+  factory LotusFeeRate({
+    $fixnum.Int64? atomsPerKcu,
+    $fixnum.Int64? height,
+    $fixnum.Int64? floorAtomsPerKcu,
+  }) {
+    final result = LotusFeeRate._();
+    if (atomsPerKcu != null) result.atomsPerKcu = atomsPerKcu;
+    if (height != null) result.height = height;
+    if (floorAtomsPerKcu != null) result.floorAtomsPerKcu = floorAtomsPerKcu;
+    return result;
+  }
+
+  LotusFeeRate._();
+
+  factory LotusFeeRate.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusFeeRate()..mergeFromBuffer(data, registry);
+  factory LotusFeeRate.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusFeeRate()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LotusFeeRate',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chronik'),
+      createEmptyInstance: LotusFeeRate.$_createMessage)
+    ..a<$fixnum.Int64>(
+        1, _omitFieldNames ? '' : 'atomsPerKcu', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'height', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        3, _omitFieldNames ? '' : 'floorAtomsPerKcu', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusFeeRate clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusFeeRate copyWith(void Function(LotusFeeRate) updates) =>
+      super.copyWith((message) => updates(message as LotusFeeRate))
+          as LotusFeeRate;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LotusFeeRate() / LotusFeeRate.new instead')
+  static LotusFeeRate create() => LotusFeeRate._();
+  static $pb.GeneratedMessage $_createMessage() => LotusFeeRate._();
+  @$core.override
+  LotusFeeRate createEmptyInstance() => LotusFeeRate._();
+  @$core.pragma('dart2js:noInline')
+  static LotusFeeRate getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LotusFeeRate>(
+          LotusFeeRate.$_createMessage);
+  static LotusFeeRate? _defaultInstance;
+
+  /// Atoms per 1,000 cost units.
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get atomsPerKcu => $_getI64(0);
+  @$pb.TagNumber(1)
+  set atomsPerKcu($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAtomsPerKcu() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAtomsPerKcu() => $_clearField(1);
+
+  /// Height of the tip the rate was computed on.
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get height => $_getI64(1);
+  @$pb.TagNumber(2)
+  set height($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasHeight() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearHeight() => $_clearField(2);
+
+  /// The floor rate of the same tip, in atoms per 1,000 cost units. A
+  /// transaction's fee beyond its token burn is its cost at
+  /// atoms_per_kcu, less the dust limit for each coin it removes, and
+  /// never less than its cost at this rate. Both products round up.
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get floorAtomsPerKcu => $_getI64(2);
+  @$pb.TagNumber(3)
+  set floorAtomsPerKcu($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFloorAtomsPerKcu() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFloorAtomsPerKcu() => $_clearField(3);
+}
+
+/// How long coins live on this network, and what a wallet needs to turn an
+/// expiry height into a time. A coin that is not a coinbase lives min_blocks
+/// plus one block for each multiple of the rent its fee share covers, up to
+/// max_blocks: its fee share is its creating transaction's fee divided by the
+/// number of coins that transaction created, and the rent is
+/// LotusStatusResponse.rent_atoms_per_block_q32 / 2^32 atoms for the block
+/// that creates it. A coinbase coin lives max_blocks. Until its expiry height
+/// (LotusOutputRecord.expiry_height) only a coin's own script can spend it;
+/// from that height on, anyone may, with an expired-spend input. A wallet
+/// keeps its coins by spending them to itself before then.
+class LotusCoinLifespan extends $pb.GeneratedMessage {
+  factory LotusCoinLifespan({
+    $fixnum.Int64? height,
+    $core.int? targetBlockIntervalSeconds,
+    $fixnum.Int64? minBlocks,
+    $fixnum.Int64? maxBlocks,
+  }) {
+    final result = LotusCoinLifespan._();
+    if (height != null) result.height = height;
+    if (targetBlockIntervalSeconds != null)
+      result.targetBlockIntervalSeconds = targetBlockIntervalSeconds;
+    if (minBlocks != null) result.minBlocks = minBlocks;
+    if (maxBlocks != null) result.maxBlocks = maxBlocks;
+    return result;
+  }
+
+  LotusCoinLifespan._();
+
+  factory LotusCoinLifespan.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusCoinLifespan()..mergeFromBuffer(data, registry);
+  factory LotusCoinLifespan.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusCoinLifespan()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LotusCoinLifespan',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chronik'),
+      createEmptyInstance: LotusCoinLifespan.$_createMessage)
+    ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'height', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(2, _omitFieldNames ? '' : 'targetBlockIntervalSeconds',
+        fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(
+        3, _omitFieldNames ? '' : 'minBlocks', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        4, _omitFieldNames ? '' : 'maxBlocks', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusCoinLifespan clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusCoinLifespan copyWith(void Function(LotusCoinLifespan) updates) =>
+      super.copyWith((message) => updates(message as LotusCoinLifespan))
+          as LotusCoinLifespan;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use LotusCoinLifespan() / LotusCoinLifespan.new instead')
+  static LotusCoinLifespan create() => LotusCoinLifespan._();
+  static $pb.GeneratedMessage $_createMessage() => LotusCoinLifespan._();
+  @$core.override
+  LotusCoinLifespan createEmptyInstance() => LotusCoinLifespan._();
+  @$core.pragma('dart2js:noInline')
+  static LotusCoinLifespan getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<LotusCoinLifespan>(
+          LotusCoinLifespan.$_createMessage);
+  static LotusCoinLifespan? _defaultInstance;
+
+  /// Height of the node's tip when this was read.
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get height => $_getI64(0);
+  @$pb.TagNumber(1)
+  set height($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasHeight() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearHeight() => $_clearField(1);
+
+  /// Seconds the network aims to leave between blocks.
+  @$pb.TagNumber(2)
+  $core.int get targetBlockIntervalSeconds => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set targetBlockIntervalSeconds($core.int value) =>
+      $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTargetBlockIntervalSeconds() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTargetBlockIntervalSeconds() => $_clearField(2);
+
+  /// Blocks every coin lives, whatever fee its transaction paid.
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get minBlocks => $_getI64(2);
+  @$pb.TagNumber(3)
+  set minBlocks($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasMinBlocks() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearMinBlocks() => $_clearField(3);
+
+  /// The most blocks a coin can live; also what a coinbase coin lives.
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get maxBlocks => $_getI64(3);
+  @$pb.TagNumber(4)
+  set maxBlocks($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasMaxBlocks() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearMaxBlocks() => $_clearField(4);
+}
+
+/// The consensus size limit of the next block: no block larger than `limit`
+/// is valid on top of the tip at `height`.
+class LotusBlockSizeLimit extends $pb.GeneratedMessage {
+  factory LotusBlockSizeLimit({
+    $fixnum.Int64? limit,
+    $fixnum.Int64? median,
+    $core.int? window,
+    $fixnum.Int64? height,
+  }) {
+    final result = LotusBlockSizeLimit._();
+    if (limit != null) result.limit = limit;
+    if (median != null) result.median = median;
+    if (window != null) result.window = window;
+    if (height != null) result.height = height;
+    return result;
+  }
+
+  LotusBlockSizeLimit._();
+
+  factory LotusBlockSizeLimit.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusBlockSizeLimit()..mergeFromBuffer(data, registry);
+  factory LotusBlockSizeLimit.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusBlockSizeLimit()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LotusBlockSizeLimit',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chronik'),
+      createEmptyInstance: LotusBlockSizeLimit.$_createMessage)
+    ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'limit', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(2, _omitFieldNames ? '' : 'median', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(3, _omitFieldNames ? '' : 'window', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(4, _omitFieldNames ? '' : 'height', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusBlockSizeLimit clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusBlockSizeLimit copyWith(void Function(LotusBlockSizeLimit) updates) =>
+      super.copyWith((message) => updates(message as LotusBlockSizeLimit))
+          as LotusBlockSizeLimit;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use LotusBlockSizeLimit() / LotusBlockSizeLimit.new instead')
+  static LotusBlockSizeLimit create() => LotusBlockSizeLimit._();
+  static $pb.GeneratedMessage $_createMessage() => LotusBlockSizeLimit._();
+  @$core.override
+  LotusBlockSizeLimit createEmptyInstance() => LotusBlockSizeLimit._();
+  @$core.pragma('dart2js:noInline')
+  static LotusBlockSizeLimit getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LotusBlockSizeLimit>(
+          LotusBlockSizeLimit.$_createMessage);
+  static LotusBlockSizeLimit? _defaultInstance;
+
+  /// Largest size in bytes the next block may declare: 4 times `median`,
+  /// and never below 32,000,000.
+  @$pb.TagNumber(1)
+  $fixnum.Int64 get limit => $_getI64(0);
+  @$pb.TagNumber(1)
+  set limit($fixnum.Int64 value) => $_setInt64(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLimit() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLimit() => $_clearField(1);
+
+  /// Median, in bytes, of the 5,040 sizes the limit is computed from: the
+  /// declared sizes of the last 5,040 blocks, with 0 for each one a chain
+  /// younger than 5,040 blocks lacks.
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get median => $_getI64(1);
+  @$pb.TagNumber(2)
+  set median($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMedian() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMedian() => $_clearField(2);
+
+  /// How many of those 5,040 sizes are sizes of blocks: 5,040, or the
+  /// chain's length while it is shorter.
+  @$pb.TagNumber(3)
+  $core.int get window => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set window($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasWindow() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearWindow() => $_clearField(3);
+
+  /// Height of the tip the limit was computed on.
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get height => $_getI64(3);
+  @$pb.TagNumber(4)
+  set height($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasHeight() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearHeight() => $_clearField(4);
+}
+
 /// Response for GET /status.
 class LotusStatusResponse extends $pb.GeneratedMessage {
   factory LotusStatusResponse({
@@ -853,6 +1168,11 @@ class LotusStatusResponse extends $pb.GeneratedMessage {
     LotusCoverage? coverage,
     LotusCapabilities? capabilities,
     LotusLimits? limits,
+    LotusFeeRate? feeRate,
+    LotusCoinLifespan? coinLifespan,
+    LotusBlockSizeLimit? blockSizeLimit,
+    $fixnum.Int64? dustLimitAtoms,
+    $core.String? rentAtomsPerBlockQ32,
   }) {
     final result = LotusStatusResponse._();
     if (ready != null) result.ready = ready;
@@ -866,6 +1186,12 @@ class LotusStatusResponse extends $pb.GeneratedMessage {
     if (coverage != null) result.coverage = coverage;
     if (capabilities != null) result.capabilities = capabilities;
     if (limits != null) result.limits = limits;
+    if (feeRate != null) result.feeRate = feeRate;
+    if (coinLifespan != null) result.coinLifespan = coinLifespan;
+    if (blockSizeLimit != null) result.blockSizeLimit = blockSizeLimit;
+    if (dustLimitAtoms != null) result.dustLimitAtoms = dustLimitAtoms;
+    if (rentAtomsPerBlockQ32 != null)
+      result.rentAtomsPerBlockQ32 = rentAtomsPerBlockQ32;
     return result;
   }
 
@@ -901,6 +1227,16 @@ class LotusStatusResponse extends $pb.GeneratedMessage {
         subBuilder: LotusCapabilities.$_createMessage)
     ..aOM<LotusLimits>(10, _omitFieldNames ? '' : 'limits',
         subBuilder: LotusLimits.$_createMessage)
+    ..aOM<LotusFeeRate>(11, _omitFieldNames ? '' : 'feeRate',
+        subBuilder: LotusFeeRate.$_createMessage)
+    ..aOM<LotusCoinLifespan>(12, _omitFieldNames ? '' : 'coinLifespan',
+        subBuilder: LotusCoinLifespan.$_createMessage)
+    ..aOM<LotusBlockSizeLimit>(13, _omitFieldNames ? '' : 'blockSizeLimit',
+        subBuilder: LotusBlockSizeLimit.$_createMessage)
+    ..a<$fixnum.Int64>(
+        14, _omitFieldNames ? '' : 'dustLimitAtoms', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(15, _omitFieldNames ? '' : 'rentAtomsPerBlockQ32')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1029,6 +1365,67 @@ class LotusStatusResponse extends $pb.GeneratedMessage {
   void clearLimits() => $_clearField(10);
   @$pb.TagNumber(10)
   LotusLimits ensureLimits() => $_ensure(9);
+
+  /// Absent when the node cannot price.
+  @$pb.TagNumber(11)
+  LotusFeeRate get feeRate => $_getN(10);
+  @$pb.TagNumber(11)
+  set feeRate(LotusFeeRate value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasFeeRate() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearFeeRate() => $_clearField(11);
+  @$pb.TagNumber(11)
+  LotusFeeRate ensureFeeRate() => $_ensure(10);
+
+  /// Absent when the node has no coin expiry rule to report.
+  @$pb.TagNumber(12)
+  LotusCoinLifespan get coinLifespan => $_getN(11);
+  @$pb.TagNumber(12)
+  set coinLifespan(LotusCoinLifespan value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasCoinLifespan() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearCoinLifespan() => $_clearField(12);
+  @$pb.TagNumber(12)
+  LotusCoinLifespan ensureCoinLifespan() => $_ensure(11);
+
+  /// Absent when the node has no chain tip.
+  @$pb.TagNumber(13)
+  LotusBlockSizeLimit get blockSizeLimit => $_getN(12);
+  @$pb.TagNumber(13)
+  set blockSizeLimit(LotusBlockSizeLimit value) => $_setField(13, value);
+  @$pb.TagNumber(13)
+  $core.bool hasBlockSizeLimit() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearBlockSizeLimit() => $_clearField(13);
+  @$pb.TagNumber(13)
+  LotusBlockSizeLimit ensureBlockSizeLimit() => $_ensure(12);
+
+  /// The two consensus amounts that follow the same index as the fee rate,
+  /// for the block built on the tip fee_rate.height names. Present when
+  /// fee_rate is.
+  /// Dust limit: the least a spendable native output of that block may
+  /// hold, in atoms.
+  @$pb.TagNumber(14)
+  $fixnum.Int64 get dustLimitAtoms => $_getI64(13);
+  @$pb.TagNumber(14)
+  set dustLimitAtoms($fixnum.Int64 value) => $_setInt64(13, value);
+  @$pb.TagNumber(14)
+  $core.bool hasDustLimitAtoms() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearDustLimitAtoms() => $_clearField(14);
+
+  /// Rent: atoms a coin pays for each block of lifespan beyond the
+  /// minimum, times 2^32, as a decimal integer.
+  @$pb.TagNumber(15)
+  $core.String get rentAtomsPerBlockQ32 => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set rentAtomsPerBlockQ32($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasRentAtomsPerBlockQ32() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearRentAtomsPerBlockQ32() => $_clearField(15);
 }
 
 /// Canonical transaction location in a confirmed block.
@@ -1149,10 +1546,12 @@ class LotusSpendInfo extends $pb.GeneratedMessage {
   factory LotusSpendInfo({
     LotusTxLocation? transaction,
     $core.int? inputIndex,
+    $core.bool? expired,
   }) {
     final result = LotusSpendInfo._();
     if (transaction != null) result.transaction = transaction;
     if (inputIndex != null) result.inputIndex = inputIndex;
+    if (expired != null) result.expired = expired;
     return result;
   }
 
@@ -1172,6 +1571,7 @@ class LotusSpendInfo extends $pb.GeneratedMessage {
     ..aOM<LotusTxLocation>(1, _omitFieldNames ? '' : 'transaction',
         subBuilder: LotusTxLocation.$_createMessage)
     ..aI(2, _omitFieldNames ? '' : 'inputIndex', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(3, _omitFieldNames ? '' : 'expired')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1215,6 +1615,18 @@ class LotusSpendInfo extends $pb.GeneratedMessage {
   $core.bool hasInputIndex() => $_has(1);
   @$pb.TagNumber(2)
   void clearInputIndex() => $_clearField(2);
+
+  /// True when the spending input took the coin under the expiry rule,
+  /// without satisfying the coin's script: someone claimed it after its
+  /// expiry height. False for every spend that satisfied the script.
+  @$pb.TagNumber(3)
+  $core.bool get expired => $_getBF(2);
+  @$pb.TagNumber(3)
+  set expired($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasExpired() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearExpired() => $_clearField(3);
 }
 
 /// One branch path (sequence of branch indices).
@@ -1287,6 +1699,7 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
     $core.List<$core.int>? legacyScript,
     LotusTxLocation? creation,
     LotusSpendInfo? spend,
+    $fixnum.Int64? expiryHeight,
   }) {
     final result = LotusOutputRecord._();
     if (txid != null) result.txid = txid;
@@ -1304,6 +1717,7 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
     if (legacyScript != null) result.legacyScript = legacyScript;
     if (creation != null) result.creation = creation;
     if (spend != null) result.spend = spend;
+    if (expiryHeight != null) result.expiryHeight = expiryHeight;
     return result;
   }
 
@@ -1344,6 +1758,9 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
         subBuilder: LotusTxLocation.$_createMessage)
     ..aOM<LotusSpendInfo>(15, _omitFieldNames ? '' : 'spend',
         subBuilder: LotusSpendInfo.$_createMessage)
+    ..a<$fixnum.Int64>(
+        16, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1499,6 +1916,19 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
   void clearSpend() => $_clearField(15);
   @$pb.TagNumber(15)
   LotusSpendInfo ensureSpend() => $_ensure(14);
+
+  /// Expiry height of this coin, from the node's record of the coin. Until
+  /// this height only the coin's own script can spend it; from a block at
+  /// this height on, anyone may. Present only for a coin the node holds
+  /// unspent; absent for spent outputs and burns.
+  @$pb.TagNumber(16)
+  $fixnum.Int64 get expiryHeight => $_getI64(15);
+  @$pb.TagNumber(16)
+  set expiryHeight($fixnum.Int64 value) => $_setInt64(15, value);
+  @$pb.TagNumber(16)
+  $core.bool hasExpiryHeight() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearExpiryHeight() => $_clearField(16);
 }
 
 /// Byte range within a serialized transaction wire frame.
@@ -3547,6 +3977,9 @@ class LotusTxInputRecord extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearInputIndex() => $_clearField(1);
 
+  /// The index's number for `kind`: 1 spend, 2 coinbase, 3 mint, 4
+  /// legacy_spend, 5 legacy_coinbase, 6 expired_spend. It is not the input
+  /// kind byte of the transaction, where an expired spend is 4.
   @$pb.TagNumber(2)
   $core.int get flags => $_getIZ(1);
   @$pb.TagNumber(2)
@@ -3556,7 +3989,11 @@ class LotusTxInputRecord extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearFlags() => $_clearField(2);
 
-  /// "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint".
+  /// "spend", "legacy_spend", "coinbase", "legacy_coinbase", "mint", and
+  /// "expired_spend" for an input that took a coin under the expiry rule:
+  /// anyone may spend a coin from its expiry height on, with an input that
+  /// names the coin and carries no witness. Its resolved_coin is the coin
+  /// taken; the transaction that holds the input is who took it.
   @$pb.TagNumber(3)
   $core.String get kind => $_getSZ(2);
   @$pb.TagNumber(3)

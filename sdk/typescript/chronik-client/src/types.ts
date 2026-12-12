@@ -224,16 +224,14 @@ export interface LotusLimits {
 export interface LotusFeeRate {
   /** Atoms per 1,000 cost units. */
   readonly atomsPerKcu: bigint
+  readonly floorAtomsPerKcu: bigint
   /** Height of the tip the rate was computed on. */
   readonly height: bigint
 }
 
 /**
  * How long coins live on the node's network, with what turns an expiry height into a time.
- * A coin that is not a coinbase lives `minBlocks` plus one block for every
- * `rentAtomsPerBlock` atoms of its fee share (its creating transaction's fee divided by the
- * number of coins that transaction created), up to `maxBlocks`. Until its expiry height only
- * a coin's own script can spend it; from that height on, anyone may.
+ * For the current indexed rent use the status response's `rentAtomsPerBlockQ32`.
  */
 export interface LotusCoinLifespan {
   /** Height of the node's tip when this was read. */
@@ -244,8 +242,13 @@ export interface LotusCoinLifespan {
   readonly minBlocks: bigint
   /** The most blocks a coin can live; also what a coinbase coin lives. */
   readonly maxBlocks: bigint
-  /** Atoms of fee share that buy one more block of life. */
-  readonly rentAtomsPerBlock: bigint
+}
+
+export interface LotusBlockSizeLimit {
+  readonly limit: bigint
+  readonly median: bigint
+  readonly window: number
+  readonly height: bigint
 }
 
 export interface LotusStatusResponse {
@@ -269,6 +272,10 @@ export interface LotusStatusResponse {
    * predates the field); a wallet cannot tell how long its coins live then.
    */
   readonly coinLifespan?: LotusCoinLifespan
+  readonly blockSizeLimit?: LotusBlockSizeLimit
+  readonly dustLimitAtoms?: bigint
+  /** Indexed rent in atoms per coin per block, scaled by 2^32. */
+  readonly rentAtomsPerBlockQ32?: string
   /** Node URL that served this response. */
   readonly nodeUrl: string
 }

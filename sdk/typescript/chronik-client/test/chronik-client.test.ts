@@ -23,6 +23,25 @@ function pbResponse(bytes: Uint8Array, status = 200): Response {
   })
 }
 
+test('block totals retain amounts above 64 bits', async () => {
+  const total = '42000000000000000000'
+  const blockInfo = {
+    hash: new Uint8Array(32), prevHash: new Uint8Array(32), height: 10,
+    nBits: 0, timestamp: 1n, isFinal: false, blockSize: 1n,
+    numTxs: 1n, numInputs: 1n, numOutputs: 1n,
+    sumInputSats: total, sumCoinbaseOutputSats: '0',
+    sumNormalOutputSats: total, sumBurnedSats: '0',
+  }
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    fetch: async () => pbResponse(CoreProto.Block.encode({ blockInfo }).finish()),
+  })
+  const block = await client.block(10)
+  assert.equal(block.blockInfo.sumInputSats, 42000000000000000000n)
+  assert.equal(block.blockInfo.sumNormalOutputSats, 42000000000000000000n)
+  assert.equal(block.blockInfo.sumBurnedSats, 0n)
+})
+
 const CHAIN_ID = '11'.repeat(32)
 const GENESIS = '22'.repeat(32)
 const PROFILE_ID = '33'.repeat(32)
@@ -597,7 +616,6 @@ describe('Coin expiry', () => {
       targetBlockIntervalSeconds: 120,
       minBlocks: 262_980n,
       maxBlocks: 21_024_000n,
-      rentAtomsPerBlock: 1n,
     }
     const status = await client(
       LotusProto.LotusStatusResponse.encode({ ...base, coinLifespan: lifespan }).finish(),
@@ -607,19 +625,18 @@ describe('Coin expiry', () => {
     assert.equal('coinLifespan' in old, false)
   })
 
-  test('coin_lifespan is field 12 with its five fields numbered 1 to 5 on the wire', async () => {
-    // ready = true, then field 12 (tag 0x62), length 10:
-    // 08 07 (height 7), 10 78 (120 s), 18 02 (min 2), 20 09 (max 9), 28 01 (rent 1).
+  test('coin_lifespan is field 12 and rent is field 15 on the wire', async () => {
     const wire = Uint8Array.from([
-      0x08, 0x01, 0x62, 0x0a, 0x08, 0x07, 0x10, 0x78, 0x18, 0x02, 0x20, 0x09, 0x28, 0x01,
+      0x08, 0x01, 0x62, 0x08, 0x08, 0x07, 0x10, 0x78, 0x18, 0x02, 0x20, 0x09,
+      0x7a, 0x0a, ...new TextEncoder().encode('4294967296'),
     ])
     const status = await client(wire).status()
+    assert.equal(status.rentAtomsPerBlockQ32, '4294967296')
     assert.deepEqual(status.coinLifespan, {
       height: 7n,
       targetBlockIntervalSeconds: 120,
       minBlocks: 2n,
       maxBlocks: 9n,
-      rentAtomsPerBlock: 1n,
     })
   })
 
@@ -676,10 +693,16 @@ describe('Relay fee rate and fee refusals', () => {
     const priced = await statusClient(
       LotusProto.LotusStatusResponse.encode({
         ...base,
-        feeRate: { atomsPerKcu: 8_000n, height: 1_234n },
+        feeRate: { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n },
+        blockSizeLimit: { limit: 32_000_000n, median: 0n, window: 5040, height: 1_234n },
+        dustLimitAtoms: 10_000n,
+        rentAtomsPerBlockQ32: '18446744073709551616',
       }).finish(),
     ).status()
-    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n })
+    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n })
+    assert.deepEqual(priced.blockSizeLimit, { limit: 32_000_000n, median: 0n, window: 5040, height: 1_234n })
+    assert.equal(priced.dustLimitAtoms, 10_000n)
+    assert.equal(priced.rentAtomsPerBlockQ32, '18446744073709551616')
 
     const unpriced = await statusClient(
       LotusProto.LotusStatusResponse.encode(base).finish(),
@@ -693,12 +716,12 @@ describe('Relay fee rate and fee refusals', () => {
     const wire = Uint8Array.from([0x08, 0x01, 0x5a, 0x05, 0x08, 0xc0, 0x3e, 0x10, 0x07])
     const status = await statusClient(wire).status()
     assert.equal(status.ready, true)
-    assert.deepEqual(status.feeRate, { atomsPerKcu: 8_000n, height: 7n })
+    assert.deepEqual(status.feeRate, { atomsPerKcu: 8_000n, height: 7n, floorAtomsPerKcu: 0n })
     const encoded = LotusProto.LotusStatusResponse.encode({
       ready: true,
       reason: '',
       serviceEpoch: new Uint8Array(),
-      feeRate: { atomsPerKcu: 8_000n, height: 7n },
+      feeRate: { atomsPerKcu: 8_000n, height: 7n, floorAtomsPerKcu: 0n },
     }).finish()
     assert.deepEqual([...encoded], [...wire])
   })

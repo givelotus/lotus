@@ -155,12 +155,11 @@ mapping, upstream links, exact dependency versions and reproducible independent
 OpenSSL/libsecp256k1 verification. HD key padding and unsigned fixed-width compact
 signatures remain distinct from signed variable-length DER integers.
 
-`proto/chronik.proto` is copied unchanged from Bitcoin ABC commit
-`8c67fe1e85a602204a2ce65aa3b643469c2c3a1d` (MIT, copyright The Bitcoin developers).
-Regenerate the checked-in Dart bindings with:
+The Chronik schemas in `proto/` come from `chronik/chronik-proto/proto/` on the
+Lotus node's `staging/testnet-reset` branch. Regenerate the Dart bindings with:
 
 ```sh
 dart pub global activate protoc_plugin 25.1.0
 protoc --plugin=protoc-gen-dart="$HOME/.pub-cache/bin/protoc-gen-dart" \
-  --dart_out=lib/src/chronik -Iproto proto/chronik.proto
+  --dart_out=lib/src/chronik -Iproto proto/chronik.proto proto/lotus_index.proto
 ```

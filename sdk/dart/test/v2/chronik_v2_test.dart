@@ -25,7 +25,9 @@ LotusOutputRecord _record(
   value: Int64.parseInt(value),
   tokenId: List.filled(32, 0),
   branches: [HEX.decode(root)],
-  paths: [LotusBranchPath(indices: [0])],
+  paths: [
+    LotusBranchPath(indices: [0]),
+  ],
   creation: LotusTxLocation(
     blockId: HEX.decode('bb' * 32),
     height: Int64(height),
@@ -37,6 +39,32 @@ LotusOutputRecord _record(
 
 void main() {
   final root = 'ab' * 32;
+
+  test('block totals retain values above 64 bits', () async {
+    const amount = '42000000000000000000';
+    final client = ChronikV2Client(
+      'http://h',
+      client: MockClient((request) async {
+        expect(request.url.path, '/block/10');
+        return http.Response.bytes(
+          Block(
+            blockInfo: BlockInfo(
+              sumInputSats: amount,
+              sumCoinbaseOutputSats: '0',
+              sumNormalOutputSats: amount,
+              sumBurnedSats: '0',
+            ),
+          ).writeToBuffer(),
+          200,
+        );
+      }),
+    );
+    final totals = await client.blockTotals('10');
+    expect(totals.inputs, BigInt.parse(amount));
+    expect(totals.outputs, totals.inputs);
+    expect(totals.coinbase, BigInt.zero);
+    expect(totals.burned, BigInt.zero);
+  });
 
   test(
     'pinned Chronik requires loopback, native binding and block one',
@@ -202,25 +230,28 @@ void main() {
     expect(page.utxos.length, 1);
   });
 
-  test('LotusError protobuf surfaces as ChronikV2Exception with the code', () async {
-    final client = MockClient(
-      (_) async => http.Response.bytes(
-        LotusError(
-          code: 'index_unavailable',
-          message: 'reorg in flight',
-        ).writeToBuffer(),
-        503,
-      ),
-    );
-    expect(
-      () => ChronikV2Client('http://h', client: client).status(),
-      throwsA(
-        isA<ChronikV2Exception>()
-            .having((e) => e.code, 'code', 'index_unavailable')
-            .having((e) => e.statusCode, 'status', 503),
-      ),
-    );
-  });
+  test(
+    'LotusError protobuf surfaces as ChronikV2Exception with the code',
+    () async {
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          LotusError(
+            code: 'index_unavailable',
+            message: 'reorg in flight',
+          ).writeToBuffer(),
+          503,
+        ),
+      );
+      expect(
+        () => ChronikV2Client('http://h', client: client).status(),
+        throwsA(
+          isA<ChronikV2Exception>()
+              .having((e) => e.code, 'code', 'index_unavailable')
+              .having((e) => e.statusCode, 'status', 503),
+        ),
+      );
+    },
+  );
 
   test('roots are batched at 256 per request and must be 32 bytes', () async {
     var requests = 0;

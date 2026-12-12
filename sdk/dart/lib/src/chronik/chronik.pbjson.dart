@@ -240,22 +240,25 @@ const BlockInfo$json = {
     {'1': 'num_txs', '3': 7, '4': 1, '5': 4, '10': 'numTxs'},
     {'1': 'num_inputs', '3': 8, '4': 1, '5': 4, '10': 'numInputs'},
     {'1': 'num_outputs', '3': 9, '4': 1, '5': 4, '10': 'numOutputs'},
-    {'1': 'sum_input_sats', '3': 10, '4': 1, '5': 3, '10': 'sumInputSats'},
+    {'1': 'sum_input_sats', '3': 15, '4': 1, '5': 9, '10': 'sumInputSats'},
     {
       '1': 'sum_coinbase_output_sats',
-      '3': 11,
+      '3': 16,
       '4': 1,
-      '5': 3,
+      '5': 9,
       '10': 'sumCoinbaseOutputSats'
     },
     {
       '1': 'sum_normal_output_sats',
-      '3': 12,
+      '3': 17,
       '4': 1,
-      '5': 3,
+      '5': 9,
       '10': 'sumNormalOutputSats'
     },
-    {'1': 'sum_burned_sats', '3': 13, '4': 1, '5': 3, '10': 'sumBurnedSats'},
+    {'1': 'sum_burned_sats', '3': 18, '4': 1, '5': 9, '10': 'sumBurnedSats'},
+  ],
+  '9': [
+    {'1': 10, '2': 14},
   ],
 };
 
@@ -266,10 +269,10 @@ final $typed_data.Uint8List blockInfoDescriptor = $convert.base64Decode(
     'dGltZXN0YW1wGAUgASgDUgl0aW1lc3RhbXASGQoIaXNfZmluYWwYDiABKAhSB2lzRmluYWwSHQ'
     'oKYmxvY2tfc2l6ZRgGIAEoBFIJYmxvY2tTaXplEhcKB251bV90eHMYByABKARSBm51bVR4cxId'
     'CgpudW1faW5wdXRzGAggASgEUgludW1JbnB1dHMSHwoLbnVtX291dHB1dHMYCSABKARSCm51bU'
-    '91dHB1dHMSJAoOc3VtX2lucHV0X3NhdHMYCiABKANSDHN1bUlucHV0U2F0cxI3ChhzdW1fY29p'
-    'bmJhc2Vfb3V0cHV0X3NhdHMYCyABKANSFXN1bUNvaW5iYXNlT3V0cHV0U2F0cxIzChZzdW1fbm'
-    '9ybWFsX291dHB1dF9zYXRzGAwgASgDUhNzdW1Ob3JtYWxPdXRwdXRTYXRzEiYKD3N1bV9idXJu'
-    'ZWRfc2F0cxgNIAEoA1INc3VtQnVybmVkU2F0cw==');
+    '91dHB1dHMSJAoOc3VtX2lucHV0X3NhdHMYDyABKAlSDHN1bUlucHV0U2F0cxI3ChhzdW1fY29p'
+    'bmJhc2Vfb3V0cHV0X3NhdHMYECABKAlSFXN1bUNvaW5iYXNlT3V0cHV0U2F0cxIzChZzdW1fbm'
+    '9ybWFsX291dHB1dF9zYXRzGBEgASgJUhNzdW1Ob3JtYWxPdXRwdXRTYXRzEiYKD3N1bV9idXJu'
+    'ZWRfc2F0cxgSIAEoCVINc3VtQnVybmVkU2F0c0oECAoQDg==');
 
 @$core.Deprecated('Use txDescriptor instead')
 const Tx$json = {
@@ -379,8 +382,20 @@ const ScriptUtxo$json = {
       '10': 'plugins'
     },
     {'1': 'is_legacy', '3': 13, '4': 1, '5': 8, '10': 'isLegacy'},
+    {
+      '1': 'expiry_height',
+      '3': 14,
+      '4': 1,
+      '5': 4,
+      '9': 0,
+      '10': 'expiryHeight',
+      '17': true
+    },
   ],
   '3': [ScriptUtxo_PluginsEntry$json],
+  '8': [
+    {'1': '_expiry_height'},
+  ],
 };
 
 @$core.Deprecated('Use scriptUtxoDescriptor instead')
@@ -407,8 +422,9 @@ final $typed_data.Uint8List scriptUtxoDescriptor = $convert.base64Decode(
     'IAEoCFIKaXNDb2luYmFzZRISCgRzYXRzGAUgASgDUgRzYXRzEhkKCGlzX2ZpbmFsGAogASgIUg'
     'dpc0ZpbmFsEiQKBXRva2VuGAsgASgLMg4uY2hyb25pay5Ub2tlblIFdG9rZW4SOgoHcGx1Z2lu'
     'cxgMIAMoCzIgLmNocm9uaWsuU2NyaXB0VXR4by5QbHVnaW5zRW50cnlSB3BsdWdpbnMSGwoJaX'
-    'NfbGVnYWN5GA0gASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJUgNr'
-    'ZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAE=');
+    'NfbGVnYWN5GA0gASgIUghpc0xlZ2FjeRIoCg1leHBpcnlfaGVpZ2h0GA4gASgESABSDGV4cGly'
+    'eUhlaWdodIgBARpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSKgoFdmFsdWUYAi'
+    'ABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAFCEAoOX2V4cGlyeV9oZWlnaHQ=');
 
 @$core.Deprecated('Use utxoDescriptor instead')
 const Utxo$json = {
@@ -444,8 +460,20 @@ const Utxo$json = {
       '10': 'plugins'
     },
     {'1': 'is_legacy', '3': 9, '4': 1, '5': 8, '10': 'isLegacy'},
+    {
+      '1': 'expiry_height',
+      '3': 10,
+      '4': 1,
+      '5': 4,
+      '9': 0,
+      '10': 'expiryHeight',
+      '17': true
+    },
   ],
   '3': [Utxo_PluginsEntry$json],
+  '8': [
+    {'1': '_expiry_height'},
+  ],
 };
 
 @$core.Deprecated('Use utxoDescriptor instead')
@@ -472,9 +500,10 @@ final $typed_data.Uint8List utxoDescriptor = $convert.base64Decode(
     'aXNDb2luYmFzZRISCgRzYXRzGAQgASgDUgRzYXRzEhYKBnNjcmlwdBgFIAEoDFIGc2NyaXB0Eh'
     'kKCGlzX2ZpbmFsGAYgASgIUgdpc0ZpbmFsEiQKBXRva2VuGAcgASgLMg4uY2hyb25pay5Ub2tl'
     'blIFdG9rZW4SNAoHcGx1Z2lucxgIIAMoCzIaLmNocm9uaWsuVXR4by5QbHVnaW5zRW50cnlSB3'
-    'BsdWdpbnMSGwoJaXNfbGVnYWN5GAkgASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoD'
-    'a2V5GAEgASgJUgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YW'
-    'x1ZToCOAE=');
+    'BsdWdpbnMSGwoJaXNfbGVnYWN5GAkgASgIUghpc0xlZ2FjeRIoCg1leHBpcnlfaGVpZ2h0GAog'
+    'ASgESABSDGV4cGlyeUhlaWdodIgBARpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJUgNrZX'
+    'kSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAFCEAoOX2V4'
+    'cGlyeV9oZWlnaHQ=');
 
 @$core.Deprecated('Use outPointDescriptor instead')
 const OutPoint$json = {
@@ -537,6 +566,7 @@ const TxInput$json = {
       '10': 'plugins'
     },
     {'1': 'is_legacy', '3': 10, '4': 1, '5': 8, '10': 'isLegacy'},
+    {'1': 'expired_spend', '3': 11, '4': 1, '5': 8, '10': 'expiredSpend'},
   ],
   '3': [TxInput_PluginsEntry$json],
 };
@@ -565,8 +595,9 @@ final $typed_data.Uint8List txInputDescriptor = $convert.base64Decode(
     'KAxSDG91dHB1dFNjcmlwdBISCgRzYXRzGAQgASgDUgRzYXRzEh8KC3NlcXVlbmNlX25vGAUgAS'
     'gNUgpzZXF1ZW5jZU5vEiQKBXRva2VuGAggASgLMg4uY2hyb25pay5Ub2tlblIFdG9rZW4SNwoH'
     'cGx1Z2lucxgJIAMoCzIdLmNocm9uaWsuVHhJbnB1dC5QbHVnaW5zRW50cnlSB3BsdWdpbnMSGw'
-    'oJaXNfbGVnYWN5GAogASgIUghpc0xlZ2FjeRpQCgxQbHVnaW5zRW50cnkSEAoDa2V5GAEgASgJ'
-    'UgNrZXkSKgoFdmFsdWUYAiABKAsyFC5jaHJvbmlrLlBsdWdpbkVudHJ5UgV2YWx1ZToCOAE=');
+    'oJaXNfbGVnYWN5GAogASgIUghpc0xlZ2FjeRIjCg1leHBpcmVkX3NwZW5kGAsgASgIUgxleHBp'
+    'cmVkU3BlbmQaUAoMUGx1Z2luc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EioKBXZhbHVlGAIgAS'
+    'gLMhQuY2hyb25pay5QbHVnaW5FbnRyeVIFdmFsdWU6AjgB');
 
 @$core.Deprecated('Use txOutputDescriptor instead')
 const TxOutput$json = {

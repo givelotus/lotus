@@ -79,6 +79,11 @@ export function convertBlockchainInfo(p: CoreProto.BlockchainInfo): BlockchainIn
   }
 }
 
+function decimalAmount(text: string): bigint {
+  if (!/^[0-9]+$/.test(text)) throw new Error('Block aggregate is missing or not a decimal integer')
+  return BigInt(text)
+}
+
 export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
   return {
     hash: toReversedHex(p.hash),
@@ -91,10 +96,10 @@ export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
     numTxs: p.numTxs,
     numInputs: p.numInputs,
     numOutputs: p.numOutputs,
-    sumInputSats: p.sumInputSats,
-    sumCoinbaseOutputSats: p.sumCoinbaseOutputSats,
-    sumNormalOutputSats: p.sumNormalOutputSats,
-    sumBurnedSats: p.sumBurnedSats,
+    sumInputSats: decimalAmount(p.sumInputSats),
+    sumCoinbaseOutputSats: decimalAmount(p.sumCoinbaseOutputSats),
+    sumNormalOutputSats: decimalAmount(p.sumNormalOutputSats),
+    sumBurnedSats: decimalAmount(p.sumBurnedSats),
   }
 }
 
@@ -344,7 +349,7 @@ export function convertStatusResponse(
     ...(p.capabilities ? { capabilities: convertCapabilities(p.capabilities) } : {}),
     ...(p.limits ? { limits: convertLimits(p.limits) } : {}),
     ...(p.feeRate
-      ? { feeRate: { atomsPerKcu: p.feeRate.atomsPerKcu, height: p.feeRate.height } }
+      ? { feeRate: { atomsPerKcu: p.feeRate.atomsPerKcu, height: p.feeRate.height, floorAtomsPerKcu: p.feeRate.floorAtomsPerKcu } }
       : {}),
     ...(p.coinLifespan
       ? {
@@ -353,10 +358,12 @@ export function convertStatusResponse(
             targetBlockIntervalSeconds: p.coinLifespan.targetBlockIntervalSeconds,
             minBlocks: p.coinLifespan.minBlocks,
             maxBlocks: p.coinLifespan.maxBlocks,
-            rentAtomsPerBlock: p.coinLifespan.rentAtomsPerBlock,
           },
         }
       : {}),
+    ...(p.blockSizeLimit ? { blockSizeLimit: { ...p.blockSizeLimit } } : {}),
+    ...(p.dustLimitAtoms !== undefined ? { dustLimitAtoms: p.dustLimitAtoms } : {}),
+    ...(p.rentAtomsPerBlockQ32 !== undefined ? { rentAtomsPerBlockQ32: p.rentAtomsPerBlockQ32 } : {}),
     nodeUrl,
   }
 }

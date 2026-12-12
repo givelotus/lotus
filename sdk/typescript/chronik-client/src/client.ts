@@ -157,6 +157,9 @@ function canonicalStatusKey(status: LotusStatusResponse): string {
     coverage: status.coverage ?? null,
     // The rate is a function of the tip, so nodes on the same tip publish the same one.
     feeRate: status.feeRate ?? null,
+    dustLimitAtoms: status.dustLimitAtoms ?? null,
+    rentAtomsPerBlockQ32: status.rentAtomsPerBlockQ32 ?? null,
+    blockSizeLimit: status.blockSizeLimit ?? null,
     // The lifespan rule is the network's; its height is the tip's, already compared above.
     coinLifespan: status.coinLifespan
       ? { ...status.coinLifespan, height: null }

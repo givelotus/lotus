@@ -1,4 +1,4 @@
-/// Chronik client for Lotus V2 wallets.
+/// Chronik client for Lotus wallets.
 ///
 /// Uses the daemon's unified bare-root binary Protobuf routes (`/status`,
 /// `/branches/utxos`, `/branches/outputs`, `/explorer/blocks/by-height/:height`,
@@ -337,6 +337,23 @@ class ChronikV2Client {
   /// `GET /blockchain-info`.
   Future<pb.BlockchainInfo> blockchainInfo() async =>
       pb.BlockchainInfo.fromBuffer(await _protobuf('blockchain-info'));
+
+  /// Exact totals from `GET /block/:hashOrHeight`, including values above 64 bits.
+  Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
+  blockTotals(String hashOrHeight) async {
+    final block = pb.Block.fromBuffer(
+      await _protobuf('block/${Uri.encodeComponent(hashOrHeight)}'),
+    );
+    if (!block.hasBlockInfo())
+      throw const FormatException('Missing block info');
+    final info = block.blockInfo;
+    return (
+      inputs: BigInt.parse(info.sumInputSats),
+      coinbase: BigInt.parse(info.sumCoinbaseOutputSats),
+      outputs: BigInt.parse(info.sumNormalOutputSats),
+      burned: BigInt.parse(info.sumBurnedSats),
+    );
+  }
 
   /// Every confirmed unspent output with any of [branchRoots] at any
   /// position. Reads a single coherent view across all pages and root batches.
