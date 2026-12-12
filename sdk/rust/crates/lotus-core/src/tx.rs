@@ -7,9 +7,9 @@ use std::collections::HashSet;
 use thiserror::Error;
 
 use crate::hash::{
-    Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH, TAG_TXID, coins_root,
-    encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf, own_input_hash,
-    tagged_hash,
+    CommitmentDomain, Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH, TAG_TXID,
+    coins_root, encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf,
+    own_input_hash, tagged_hash,
 };
 
 /// Lotus transaction wire version (always 7).
@@ -820,6 +820,10 @@ impl Transaction {
 
     /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`.
     pub fn inputs_root(&self) -> Hash32 {
+        self.inputs_root_with_domain(CommitmentDomain::Commissioned)
+    }
+
+    fn inputs_root_with_domain(&self, domain: CommitmentDomain) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
             .inputs
@@ -827,10 +831,10 @@ impl Transaction {
             .map(|inp| {
                 buf.clear();
                 inp.encode_core(&mut buf);
-                tagged_hash(TAG_INPUTCORE, &buf)
+                domain.hash(TAG_INPUTCORE, &buf)
             })
             .collect();
-        indexed_tree_root(&leaves)
+        domain.indexed_tree_root(&leaves)
     }
 
     /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`.
@@ -850,25 +854,38 @@ impl Transaction {
 
     /// Indexed Merkle root over `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
     pub fn outputs_root(&self) -> Result<Hash32, TxError> {
+        self.outputs_root_with_domain(CommitmentDomain::Commissioned)
+    }
+
+    fn outputs_root_with_domain(&self, domain: CommitmentDomain) -> Result<Hash32, TxError> {
         let mut buf = Vec::new();
         let mut leaves = Vec::with_capacity(self.outputs.len());
         for o in &self.outputs {
             buf.clear();
             o.encode(&mut buf)?;
-            leaves.push(output_leaf(&buf));
+            leaves.push(domain.output_leaf(&buf));
         }
-        Ok(indexed_tree_root(&leaves))
+        Ok(domain.indexed_tree_root(&leaves))
     }
 
     /// Core transaction identity (`TxID`, independent of witness arguments):
     /// `H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot)`.
     pub fn txid(&self, chain_id: &Hash32) -> Result<Hash32, TxError> {
+        self.txid_with_domain(chain_id, CommitmentDomain::Commissioned)
+    }
+
+    /// Compute the core transaction ID using the selected profile's commitment labels.
+    pub fn txid_with_domain(
+        &self,
+        chain_id: &Hash32,
+        domain: CommitmentDomain,
+    ) -> Result<Hash32, TxError> {
         let mut preimage = [0u8; 112];
         preimage[0..32].copy_from_slice(chain_id);
         preimage[32..48].copy_from_slice(&self.header_core());
-        preimage[48..80].copy_from_slice(&self.inputs_root());
-        preimage[80..112].copy_from_slice(&self.outputs_root()?);
-        Ok(tagged_hash(TAG_TXID, &preimage))
+        preimage[48..80].copy_from_slice(&self.inputs_root_with_domain(domain));
+        preimage[80..112].copy_from_slice(&self.outputs_root_with_domain(domain)?);
+        Ok(domain.hash(TAG_TXID, &preimage))
     }
 
     /// Full transaction identity (`TxHash`, committing witness arguments):
