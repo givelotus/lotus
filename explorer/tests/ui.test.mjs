@@ -82,12 +82,23 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  const blockResult = win.document.querySelector('#results');
  assert.match(blockResult.textContent, /Block height0Block time1970-01-01 00:00:01 UTCTransactions1Confirmations1/);
  const { blockSummary } = await import('../dist/records.js');
- const [totals] = blockSummary({ ...block, height:'111', tx_count:'6', totals:{
-  spent_atoms:'18446744073709551615', reward_atoms:'1000000', sent_atoms:'18446744073709539390', burned_atoms:'123456',
+ const { totals } = JSON.parse(await readFile(new URL('../../sdk/fixtures/chronik-block-totals.json', import.meta.url), 'utf8'));
+ const [mixedAmounts, note] = blockSummary({ ...block, height:'111', tx_count:'6', totals });
+ const displayedTotal = (list, label) => [...list.querySelectorAll('dt')].find(term => term.textContent === label)?.nextElementSibling?.textContent;
+ assert.equal(displayedTotal(mixedAmounts, 'Amount spent'), totals.spent_atoms);
+ assert.equal(displayedTotal(mixedAmounts, 'Block reward'), '1 XPI');
+ assert.equal(displayedTotal(mixedAmounts, 'Transaction outputs (including burns)'), totals.sent_atoms);
+ assert.equal(displayedTotal(mixedAmounts, 'Amount burned'), totals.burned_atoms);
+ assert.equal(note?.tagName, 'P');
+ assert.equal(note?.textContent, 'Spent, sent and burned totals can include both Lotus amounts and token units.');
+ const [rewardOnly, rewardOnlyNote] = blockSummary({ ...block, height:'112', totals:{
+  spent_atoms:'0', reward_atoms:totals.reward_atoms, sent_atoms:'0', burned_atoms:'123456',
  } });
- const displayedTotal = label => [...totals.querySelectorAll('dt')].find(term => term.textContent === label)?.nextElementSibling?.textContent;
- assert.equal(displayedTotal('Transaction outputs (including burns)'), '18446744073709.53939 XPI');
- assert.equal(displayedTotal('Amount burned'), '0.123456 XPI');
+ assert.equal(displayedTotal(rewardOnly, 'Amount spent'), '0 XPI');
+ assert.equal(displayedTotal(rewardOnly, 'Block reward'), '1 XPI');
+ assert.equal(displayedTotal(rewardOnly, 'Transaction outputs (including burns)'), '0 XPI');
+ assert.equal(displayedTotal(rewardOnly, 'Amount burned'), '0.123456 XPI');
+ assert.equal(rewardOnlyNote, undefined);
  assert.equal(blockResult.querySelector('.block-transactions a').textContent, 'Block reward transaction');
  assert.equal(blockResult.querySelector('.block-transactions a').hash, '#/transactions/by-id/' + coinbaseId);
  const header = [...blockResult.querySelectorAll('details')].find(d => d.querySelector('summary').textContent === 'Block header and technical details');
