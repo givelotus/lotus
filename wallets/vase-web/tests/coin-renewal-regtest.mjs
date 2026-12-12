@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { ChronikClient } from '@givelotus/chronik-client';
+import { Block as BlockReply } from '@givelotus/chronik-client/proto/chronik';
 
 const rpcUrl = `http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`;
 const chronikUrl = `http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`;
@@ -23,10 +25,21 @@ async function rpc(method, params = []) {
   return result;
 }
 // The wallet names a transaction in wire order; the node's RPC reverses it.
-const rpcId = (txid) => txid.match(/../g).reverse().join('');
+const reverseHash = (hash) => hash.match(/../g).reverse().join('');
 const network = await rpc('getnetworkinfo');
 assert.equal((await rpc('getblockchaininfo')).chain, 'regtest');
 assert.equal(network.connections, 0, 'the node must have no peers');
+assert.equal(network.networkactive, false, 'peer networking must be disabled');
+const chronik = new ChronikClient(chronikUrl);
+const status = await chronik.status();
+const rpcGenesis = await rpc('getblockhash', [0]);
+const discovery = await rpc('getchainconfig');
+const { chainId, genesis, profileId } = status.binding;
+assert.equal(chainId, discovery.chain.chainid);
+assert.ok(genesis === rpcGenesis || reverseHash(genesis) === rpcGenesis);
+assert.equal(status.dustLimitAtoms, 10_000n, 'launch rules must be enabled');
+const rpcOrder = genesis === rpcGenesis ? 'native' : 'reverse-native';
+const rpcId = (txid) => rpcOrder === 'native' ? txid : reverseHash(txid);
 
 const server = await createServer({
   configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom',
@@ -37,6 +50,9 @@ try {
   const net = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
   const { expiryNotices } = await server.ssrLoadModule('/src/coin-expiry.js');
   const { renewalMarginBlocks } = await server.ssrLoadModule('@givelotus/lotus-wallet');
+  const { encodeLotusTransaction, LOTUS_NO_LOCK } = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
+  const { relayFee } = await server.ssrLoadModule('@givelotus/compiler/fees');
+  const signingChain = { ...net.lotusChain('regtest'), chainId, genesisHash: genesis };
 
   const elsewhere = net.lotusKeyhashDestination('regtest', net.lotusXOnlyKey(new Uint8Array(32).fill(99))).address;
   const indexed = async () => {
@@ -59,14 +75,27 @@ try {
       }),
     };
   };
-  // Payment-code recovery checks the node against the regtest genesis pinned in the SDK, which
-  // a node built from a newer daemon does not have; it plays no part in renewal and is left out.
   const indexer = () => {
-    const { paymentCodeApi: _unused, ...rest } = chronikLotusIndexer({ url: chronikUrl });
-    return rest;
+    // Payment-code recovery is covered separately and requires the pinned wallet genesis.
+    const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({
+      url: chronikUrl, nativeRead: { chainId, genesis, indexProfile: profileId, rpcOrder },
+    });
+    return indexer;
   };
   // Three people. The first keeps the wallet open; the other two are paid and then stay away.
   const [regular, late, tooLate] = [person(), person(), person()];
+  const exactBlockTotals = async () => {
+    const height = await rpc('getblockcount');
+    const block = await chronik.block(height);
+    const { value: wire } = await chronik.transport.read({
+      path: `/block/${height}`,
+      decode: bytes => BlockReply.decode(bytes),
+    });
+    const { sumInputSats, sumNormalOutputSats } = wire.blockInfo;
+    assert.equal(sumInputSats, block.blockInfo.sumInputSats.toString());
+    assert.equal(sumNormalOutputSats, block.blockInfo.sumNormalOutputSats.toString());
+    return block.blockInfo;
+  };
   const say = (label, outcome) => {
     const notices = expiryNotices(outcome);
     for (const notice of notices) console.log(`  [${label}] (${notice.tone}) ${notice.text}`);
@@ -88,8 +117,12 @@ try {
   const pay = async (to, value) => {
     const theirs = await to.open();
     const address = (await theirs.getReceiveAddress()).raw;
-    await wallet.sendNative({ recipient: wallet.parseRecipient(address), value });
+    const payment = await wallet.sendNative({ recipient: wallet.parseRecipient(address), value });
     await mine(1);
+    const totals = await exactBlockTotals();
+    const posted = (await wallet.getNativeTransfers()).find((entry) => entry.txid === (payment.txid ?? payment.txHash));
+    assert.ok(posted?.fee !== undefined && posted.state === 'confirmed');
+    assert.equal(totals.sumInputSats - totals.sumNormalOutputSats, posted.fee);
     await wallet.getBalance();
     await theirs.getBalance();
     const [coin] = theirs.coins();
@@ -160,8 +193,28 @@ try {
   } else {
     assert.equal(outcome.renewed[0].atRisk, true);
     console.log('the node accepted the renewal of a coin whose expiry height is the next block');
+    await mine(1);
   }
-  console.log('coin renewal against regtest: ok');
+  // Use the SDK's expired-claim transaction and the wallet's Chronik broadcaster.
+  wallet = await regular.open();
+  const expired = await pay(person(), 5_000_000n);
+  await mine(expired.expiryHeight - 1 - await rpc('getblockcount'));
+  const sweepTo = net.lotusAddressRoot('regtest', (await wallet.getReceiveAddress()).raw);
+  const claim = { kind: 'expired_spend', prevTxid: net.fromHex(expired.txid, 32), prevIndex: expired.outIdx };
+  const encode = value => encodeLotusTransaction(signingChain, {
+    lock: LOTUS_NO_LOCK, inputs: [claim],
+    outputs: [{ value, branches: [net.fromHex(sweepTo, 32)], paths: [[0]] }],
+  });
+  const feeRates = await indexer().feeRate();
+  const required = relayFee(BigInt(encode(expired.value).length) * 2n, 0, 1, 1, feeRates);
+  const wire = encode(expired.value - required.minimumFeeAtoms);
+  await indexer().broadcast(net.toHex(wire));
+  await mine(1);
+  assert.equal(await rpc('gettxout', [rpcId(expired.txid), expired.outIdx]), null);
+  const totals = await exactBlockTotals();
+  assert.equal(totals.sumInputSats, expired.value);
+  assert.equal(totals.sumNormalOutputSats, expired.value - required.minimumFeeAtoms);
+  console.log('payment, renewal, expired claim, and exact block totals: ok');
 } finally {
   await server.close();
 }
