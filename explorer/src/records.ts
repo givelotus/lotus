@@ -103,6 +103,7 @@ export function blockSummary(record: ObjectValue) {
     ['Block time', blockTime(record.time)],
     ['Transactions', String(record.tx_count)],
     ['Confirmations', String(record.confirmations)],
+    ['Block finalized', record.finality === 'finalized' ? 'Yes' : 'Unknown'],
   ];
   if (!record.totals) return [fields(summary)];
 
@@ -141,7 +142,8 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   const confirmations = String(record.confirmations);
   const status = node('p');
   status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
-    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'));
+    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'),
+    record.finality === 'finalized' ? ' · Block finalized' : ' · Block finalization unknown');
   const technical = node('div');
   technical.append(fields([
     ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
@@ -150,7 +152,7 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   ]), raw);
   return [
     status,
-    node('p', 'Network fee unavailable. This explorer can’t check finality yet.'),
+    node('p', 'Network fee unavailable.'),
     fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
     details('Technical details', technical),
   ];

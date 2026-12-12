@@ -324,3 +324,24 @@ test('inputCard renders non-null coinbase parent_block_selector as a link and nu
  assert.equal(parentLink.textContent,h);
  win.happyDOM.abort();
 });
+
+test('block and transaction overviews reflect the published block finalization', async t => {
+  const win = new Window({url: 'http://127.0.0.1:9000/'});
+  t.after(() => win.happyDOM.abort());
+  globalThis.document = win.document;
+  const {blockSummary, transactionSummary} = await import('../dist/records.js');
+  for (const [finality, blockStatus, transactionStatus] of [
+    ['unknown', 'Unknown', 'Block finalization unknown'],
+    ['finalized', 'Yes', 'Block finalized'],
+  ]) {
+    const [status, fee] = transactionSummary(
+      {...tx, confirmations: '20', finality}, win.document.createElement('pre'),
+    );
+    assert.equal(status.textContent, 'Included in block 0 · 20 confirmations · ' + transactionStatus);
+    assert.equal(fee.textContent, 'Network fee unavailable.');
+
+    const [summary] = blockSummary({...block, confirmations: '20', finality});
+    const label = [...summary.querySelectorAll('dt')].find(label => label.textContent === 'Block finalized');
+    assert.equal(label?.nextElementSibling?.textContent, blockStatus);
+  }
+});
