@@ -108,19 +108,13 @@ export function blockSummary(record: ObjectValue) {
   if (!record.totals) return [fields(summary)];
 
   const totals = object(record.totals);
-  const coinbaseOnly = record.tx_count === '1';
-  const aggregateAmount = coinbaseOnly ? nativeAmount : String;
   summary.push(
-    ['Amount spent', aggregateAmount(totals.spent_atoms)],
-    ['Block reward', nativeAmount(totals.reward_atoms)],
-    ['Transaction outputs (including burns)', aggregateAmount(totals.sent_atoms)],
-    ['Amount burned', aggregateAmount(totals.burned_atoms)],
+    ['Amount spent', String(totals.spent_atoms)],
+    ['Block reward', String(totals.reward_atoms)],
+    ['Transaction outputs (including burns)', String(totals.sent_atoms)],
+    ['Amount burned', String(totals.burned_atoms)],
   );
-  const content = [fields(summary)];
-  if (!coinbaseOnly) {
-    content.push(node('p', 'Spent, sent and burned totals can include both Lotus amounts and token units.'));
-  }
-  return content;
+  return [fields(summary), node('p', 'Totals can include both Lotus amounts and token units.')];
 }
 
 export function blockTransactions(items: ObjectValue[]) {
