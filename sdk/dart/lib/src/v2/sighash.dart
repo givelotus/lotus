@@ -42,26 +42,32 @@ void _checkCoins(V2Transaction tx, List<V2Output?> coins) {
 
 /// `CoinsRoot = IndexedTreeRoot(H_coinentry(Bytes(coin)))`; a mint's entry
 /// is `Bytes(empty)`.
-Uint8List coinsRoot(V2Transaction tx, List<V2Output?> coins) {
+Uint8List coinsRoot(
+  V2Transaction tx,
+  List<V2Output?> coins, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) {
   _checkCoins(tx, coins);
   return indexedTreeRoot([
-    for (final c in coins) coinEntryLeaf(c?.encode() ?? const []),
-  ]);
+    for (final c in coins)
+      coinEntryLeaf(c?.encode() ?? const [], commitments: commitments),
+  ], commitments: commitments);
 }
 
 /// `OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(Output(coin_i)))`.
 Uint8List ownInputHash(
   V2Transaction tx,
   List<V2Output?> coins,
-  int inputIndex,
-) {
+  int inputIndex, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) {
   _checkCoins(tx, coins);
   final coin = coins[inputIndex];
   if (coin == null) throw ArgumentError('own-input modes need a spend input');
   final w = V2Writer()
     ..raw(tx.inputs[inputIndex].encodeCore())
     ..bytes(coin.encode());
-  return taggedHash(V2Tag.ownInput, w.toBytes());
+  return commitments.hash(V2Tag.ownInput, w.toBytes());
 }
 
 /// The 32-byte message a BIP340 signature in witness [witnessIndex] of input
@@ -73,6 +79,7 @@ Uint8List v2SignatureMessage({
   required List<V2Output?> coins,
   required int inputIndex,
   required int witnessIndex,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
   V2SigMode mode = V2SigMode.full,
   BigInt? positiveDelta,
 }) {
@@ -86,7 +93,12 @@ Uint8List v2SignatureMessage({
     throw RangeError('witness index');
   }
   final witness = input.witnesses[witnessIndex];
-  final leaf = witness.leaf;
+  final leaf = witness.leafFor(commitments);
+  late final branchRoot = branchProofRoot(
+    leaf,
+    witness.siblings,
+    commitments: commitments,
+  );
   final selector = V2Writer();
   if (input.flags == V2InputFlags.mint) {
     if (mode != V2SigMode.full) {
@@ -95,7 +107,7 @@ Uint8List v2SignatureMessage({
     if (positiveDelta == null || positiveDelta <= BigInt.zero) {
       throw ArgumentError('a mint signs its positive delta');
     }
-    if (!_equalBytes(branchProofRoot(leaf, witness.siblings), input.prevTxid)) {
+    if (!_equalBytes(branchRoot, input.prevTxid)) {
       throw ArgumentError('mint root');
     }
     selector
@@ -111,10 +123,7 @@ Uint8List v2SignatureMessage({
       throw ArgumentError('one witness per branch of the selected path');
     }
     final branchIndex = path[witnessIndex];
-    if (!_equalBytes(
-      branchProofRoot(leaf, witness.siblings),
-      coin.branches[branchIndex],
-    )) {
+    if (!_equalBytes(branchRoot, coin.branches[branchIndex])) {
       throw ArgumentError('branch membership');
     }
     selector
@@ -128,10 +137,10 @@ Uint8List v2SignatureMessage({
     ..u8(mode.byte);
   if (mode == V2SigMode.full) {
     pre
-      ..raw(tx.identities(chainId).txid)
-      ..raw(coinsRoot(tx, coins));
+      ..raw(tx.identities(chainId, commitments: commitments).txid)
+      ..raw(coinsRoot(tx, coins, commitments: commitments));
   } else {
-    final ids = tx.identities(chainId);
+    final ids = tx.identities(chainId, commitments: commitments);
     final Uint8List outputs;
     if (mode == V2SigMode.ownInputAllOutputs) {
       outputs = ids.outputsRoot;
@@ -144,11 +153,11 @@ Uint8List v2SignatureMessage({
     pre
       ..u32(v2TxVersion)
       ..u64(tx.lock)
-      ..raw(ownInputHash(tx, coins, inputIndex))
+      ..raw(ownInputHash(tx, coins, inputIndex, commitments: commitments))
       ..raw(outputs);
   }
   pre.raw(selector.toBytes());
-  return taggedHash(V2Tag.sighash, pre.toBytes());
+  return commitments.hash(V2Tag.sighash, pre.toBytes());
 }
 
 bool _equalBytes(List<int> a, List<int> b) {

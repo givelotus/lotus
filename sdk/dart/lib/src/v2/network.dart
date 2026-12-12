@@ -5,9 +5,40 @@ import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 
+import 'hash.dart';
 import 'node_hash_order.dart';
 import 'public_testnet.dart';
 import 'regtest.g.dart';
+
+/// The address network, chain identity and commitment domain for offline
+/// wallet construction. A connected wallet must verify its node separately.
+final class LotusWalletProfile {
+  final V2Network network;
+  final LotusCommitmentDomain commitments;
+  final String? _chainIdHex;
+
+  const LotusWalletProfile.commissioned(this.network)
+    : commitments = LotusCommitmentDomain.commissioned,
+      _chainIdHex = null;
+
+  LotusWalletProfile.explicit({
+    required this.network,
+    required List<int> chainId,
+    required this.commitments,
+  }) : _chainIdHex = _encodeChainId(chainId);
+
+  Uint8List get chainId {
+    final hex = _chainIdHex;
+    return hex == null ? network.chainId : Uint8List.fromList(HEX.decode(hex));
+  }
+
+  static String _encodeChainId(List<int> chainId) {
+    if (chainId.length != 32 || chainId.any((byte) => byte < 0 || byte > 255)) {
+      throw ArgumentError('ChainID must be 32 bytes');
+    }
+    return HEX.encode(chainId);
+  }
+}
 
 /// A Lotus V2 network. The ChainID enters every TxID, TxHash and signature
 /// message, so a transaction signed for one network is invalid on another.

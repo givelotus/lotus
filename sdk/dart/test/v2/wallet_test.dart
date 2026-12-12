@@ -139,6 +139,192 @@ void main() {
     });
   });
 
+  group('wallet commitment profiles', () {
+    test(
+      'commissioned and reset payments sign their shared vectors together',
+      () {
+        final commissioned = scenarios.first;
+        final reset = (sharedFees['vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
+        expect(sharedFees['schema'], 'lotus/fee-vectors/9');
+        const network = V2Network.regtest;
+        final commissionedProfile = LotusWalletProfile.explicit(
+          network: network,
+          chainId: _hex(commissioned['chain_id']),
+          commitments: LotusCommitmentDomain.commissioned,
+        );
+        final resetChainIdHex = sharedFees['profile']['chain_id'] as String;
+        final resetChainId = _hex(resetChainIdHex);
+        final resetProfile = LotusWalletProfile.explicit(
+          network: network,
+          chainId: resetChainId,
+          commitments: LotusCommitmentDomain.reset,
+        );
+        resetChainId.fillRange(0, resetChainId.length, 0);
+        resetProfile.chainId.fillRange(0, resetChainId.length, 0);
+        expect(_h(resetProfile.chainId), resetChainIdHex);
+
+        V2KeyPair key(int scalar) =>
+            V2KeyPair.fromSecret(Uint8List(32)..[31] = scalar);
+        final inputKey = key(1);
+        final address = V2Address.decode(key(2).address(network).encode());
+        final oldChangeKey = key(3);
+        final oldInput = commissioned['inputs'][0];
+        final oldCoin = V2SpendableCoin(
+          txid: _hex(oldInput['prev_txid']),
+          outIndex: oldInput['prev_index'],
+          output: V2Output.payment(
+            BigInt.parse(oldInput['value']),
+            _hex(oldInput['coin_root']),
+          ),
+          key: inputKey,
+          height: 1,
+        );
+        final resetInput = reset['spent_coins'][0];
+        final resetCoin = V2SpendableCoin(
+          txid: _hex(resetInput['outpoint_txid']),
+          outIndex: resetInput['outpoint_index'],
+          output: V2Output.decode(_hex(resetInput['coin_output_hex'])),
+          key: inputKey,
+          height: 1,
+        );
+        final coins = [oldCoin, resetCoin];
+        final oldFee = BigInt.parse(commissioned['fee']);
+        final oldSize = (commissioned['wire'] as String).length ~/ 2;
+        final oldPolicy = V2FeePolicy(
+          feePerKb: (oldFee * BigInt.from(1000) ~/ BigInt.from(oldSize))
+              .toInt(),
+        );
+        final resetRates = reset['inputs'];
+        final resetPolicy = V2FeePolicy.indexed(
+          FeeParameters(
+            relayAtomsPerKcu: BigInt.parse(resetRates['rate_per_kcu']),
+            floorAtomsPerKcu: BigInt.parse(resetRates['floor_rate_per_kcu']),
+            dustLimitAtoms: BigInt.parse(resetRates['dust_limit_atoms']),
+          ),
+        );
+        final oldRecipients = [
+          V2Recipient(
+            address,
+            BigInt.parse(commissioned['outputs'][0]['value']),
+          ),
+        ];
+        final resetRecipients = [V2Recipient(address, BigInt.from(3000000))];
+
+        late V2BuiltTransaction oldBuilt;
+        final resetBuilt = buildV2PaymentForProfile(
+          profile: resetProfile,
+          coins: coins,
+          recipients: resetRecipients,
+          changeKey: inputKey,
+          tipHeight: 200,
+          policy: resetPolicy,
+          auxRand: () {
+            oldBuilt = buildV2PaymentForProfile(
+              profile: commissionedProfile,
+              coins: coins,
+              recipients: oldRecipients,
+              changeKey: oldChangeKey,
+              tipHeight: 200,
+              policy: oldPolicy,
+              auxRand: () => _zeroAux,
+            );
+            return _zeroAux;
+          },
+        );
+        expect(oldBuilt.spent, [oldCoin]);
+        expect(_h(oldBuilt.wire), commissioned['wire']);
+        expect(_h(oldBuilt.txid), commissioned['txid']);
+        expect(
+          _h(oldBuilt.tx.identities(commissionedProfile.chainId).txhash),
+          commissioned['txhash'],
+        );
+        expect(oldBuilt.fee, oldFee);
+
+        expect(resetBuilt.spent, [resetCoin]);
+        expect(_h(resetBuilt.wire), reset['transaction_hex']);
+        expect(_h(resetBuilt.txid), reset['txid']);
+        expect(resetBuilt.fee, BigInt.parse(reset['relay_fee_atoms']));
+        expect(
+          resetBuilt.tx.identities(resetProfile.chainId).txid,
+          isNot(resetBuilt.txid),
+        );
+        expect(
+          () => v2SignatureMessage(
+            tx: resetBuilt.tx,
+            chainId: resetProfile.chainId,
+            coins: [resetCoin.output],
+            inputIndex: 0,
+            witnessIndex: 0,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => buildV2PaymentForProfile(
+            profile: resetProfile,
+            coins: coins,
+            recipients: [
+              V2Recipient(
+                V2Address.root(network, address.branchRoot),
+                BigInt.from(3000000),
+              ),
+            ],
+            changeKey: inputKey,
+            tipHeight: 200,
+            policy: resetPolicy,
+            auxRand: () => _zeroAux,
+          ),
+          throwsA(isA<V2PaymentException>()),
+        );
+      },
+    );
+
+    test('restored wallet keys recognize coins in their selected domain', () {
+      const seed =
+          'abandon abandon abandon abandon abandon abandon abandon '
+          'abandon abandon abandon abandon about';
+      final receive = deriveV2Keys(
+        mnemonic: seed,
+        change: false,
+        start: 0,
+        count: 1,
+      ).single;
+      final restored = deriveV2Keys(
+        mnemonic: seed,
+        change: false,
+        start: 0,
+        count: 1,
+      ).single;
+      expect(
+        receive.address(V2Network.regtest),
+        restored.address(V2Network.regtest),
+      );
+
+      final oldRoot = receive.branchRootFor(LotusCommitmentDomain.commissioned);
+      final resetRoot = receive.branchRootFor(LotusCommitmentDomain.reset);
+      expect(resetRoot, isNot(oldRoot));
+      for (final (domain, root) in [
+        (LotusCommitmentDomain.commissioned, oldRoot),
+        (LotusCommitmentDomain.reset, resetRoot),
+      ]) {
+        final coin = V2SpendableCoin(
+          txid: Uint8List(32),
+          outIndex: 0,
+          output: V2Output.payment(BigInt.from(1000000), root),
+          key: restored,
+          height: 1,
+        );
+        for (final candidate in LotusCommitmentDomain.values) {
+          expect(
+            coin.isSpendableAt(101, commitments: candidate),
+            candidate == domain,
+          );
+        }
+      }
+    });
+  });
+
   group('buildV2Payment', () {
     final s = scenarios.first;
     final input = (s['inputs'] as List).first as Map<String, dynamic>;

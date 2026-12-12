@@ -90,7 +90,10 @@ class V2KeyPair {
   Uint8List get program => keyHashProgram(keyHash);
 
   /// The branch root outputs paying this key commit to.
-  Uint8List get branchRoot => branchLeaf(program);
+  Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.commissioned);
+
+  Uint8List branchRootFor(LotusCommitmentDomain commitments) =>
+      branchLeaf(program, commitments: commitments);
 
   /// The type-1 address on [network].
   V2Address address(V2Network network) =>
@@ -250,15 +253,21 @@ class V2SpendableCoin {
 
   /// Plain XPI that [key]'s keyhash template can spend.
   bool get isKeyHashCoin =>
+      isKeyHashCoinFor(LotusCommitmentDomain.commissioned);
+
+  bool isKeyHashCoinFor(LotusCommitmentDomain commitments) =>
       output.isNativeCoin &&
       output.branches.length == 1 &&
       output.paths.length == 1 &&
       output.paths.single.length == 1 &&
       output.paths.single.single == 0 &&
-      _equal(output.branches.single, key.branchRoot);
+      _equal(output.branches.single, key.branchRootFor(commitments));
 
-  bool isSpendableAt(int tipHeight) =>
-      isKeyHashCoin &&
+  bool isSpendableAt(
+    int tipHeight, {
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  }) =>
+      isKeyHashCoinFor(commitments) &&
       (!isCoinbase ||
           (height != null && tipHeight + 1 - height! >= v2CoinbaseMaturity));
 
@@ -320,14 +329,61 @@ V2BuiltTransaction buildV2Payment({
   required Uint8List Function() auxRand,
   List<V2Output> extraOutputs = const [],
   required V2FeePolicy policy,
+}) => _buildV2Payment(
+  profile: LotusWalletProfile.commissioned(network),
+  coins: coins,
+  recipients: recipients,
+  changeBranchRoot: changeBranchRoot,
+  tipHeight: tipHeight,
+  auxRand: auxRand,
+  extraOutputs: extraOutputs,
+  policy: policy,
+);
+
+/// Builds and signs a keyhash payment with an explicit wallet profile.
+/// The profile determines the recipient and change commitments.
+V2BuiltTransaction buildV2PaymentForProfile({
+  required LotusWalletProfile profile,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required V2KeyPair changeKey,
+  required int tipHeight,
+  required Uint8List Function() auxRand,
+  required V2FeePolicy policy,
 }) {
+  if (recipients.any((r) => r.address.type != V2AddressType.keyHash)) {
+    throw const V2PaymentException('Payment requires a keyhash address.');
+  }
+  return _buildV2Payment(
+    profile: profile,
+    coins: coins,
+    recipients: recipients,
+    changeBranchRoot: changeKey.branchRootFor(profile.commitments),
+    tipHeight: tipHeight,
+    auxRand: auxRand,
+    extraOutputs: const [],
+    policy: policy,
+  );
+}
+
+V2BuiltTransaction _buildV2Payment({
+  required LotusWalletProfile profile,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required List<int> changeBranchRoot,
+  required int tipHeight,
+  required Uint8List Function() auxRand,
+  required List<V2Output> extraOutputs,
+  required V2FeePolicy policy,
+}) {
+  final commitments = profile.commitments;
   if (recipients.isEmpty) throw const V2PaymentException('no recipients');
   if (recipients.length + extraOutputs.length + 1 > maxV2Outputs) {
     throw const V2PaymentException('too many recipients');
   }
   var amount = BigInt.zero;
   for (final r in recipients) {
-    if (r.address.network != network) {
+    if (r.address.network != profile.network) {
       throw const V2PaymentException('wrong network');
     }
     if (r.amount < policy.dustLimit) {
@@ -349,8 +405,11 @@ V2BuiltTransaction buildV2Payment({
     }
     amount += output.value;
   }
-  final candidates = coins.where((c) => c.isSpendableAt(tipHeight)).toList()
-    ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
+  final candidates =
+      coins
+          .where((c) => c.isSpendableAt(tipHeight, commitments: commitments))
+          .toList()
+        ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
   final selected = <V2SpendableCoin>[];
   final seen = <String>{};
   final created =
@@ -400,7 +459,7 @@ V2BuiltTransaction buildV2Payment({
 
   final outputs = [
     for (final r in recipients)
-      V2Output.payment(r.amount, r.address.branchRoot),
+      V2Output.payment(r.amount, r.address.branchRootFor(commitments)),
     ...extraOutputs,
     if (change > BigInt.zero) V2Output.payment(change, changeBranchRoot),
   ];
@@ -416,7 +475,7 @@ V2BuiltTransaction buildV2Payment({
     outputs: outputs,
   );
   final resolved = [for (final c in selected) c.output];
-  final chainId = network.chainId;
+  final chainId = profile.chainId;
   final messages = [
     for (var i = 0; i < selected.length; i++)
       v2SignatureMessage(
@@ -425,6 +484,7 @@ V2BuiltTransaction buildV2Payment({
         coins: resolved,
         inputIndex: i,
         witnessIndex: 0,
+        commitments: commitments,
       ),
   ];
   for (var i = 0; i < selected.length; i++) {
@@ -445,7 +505,7 @@ V2BuiltTransaction buildV2Payment({
       )) {
     throw const V2PaymentException('size estimate mismatch');
   }
-  final ids = tx.identities(chainId);
+  final ids = tx.identities(chainId, commitments: commitments);
   return V2BuiltTransaction(
     tx,
     wire,

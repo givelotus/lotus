@@ -110,8 +110,11 @@ class V2Address {
       V2Address._(network, V2AddressType.keyHash, keyHash);
 
   /// The single branch root an output paying this address commits to.
-  Uint8List get branchRoot => type == V2AddressType.keyHash
-      ? branchLeaf(keyHashProgram(payload))
+  Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.commissioned);
+
+  Uint8List branchRootFor(LotusCommitmentDomain commitments) =>
+      type == V2AddressType.keyHash
+      ? branchLeaf(keyHashProgram(payload), commitments: commitments)
       : Uint8List.fromList(payload);
 
   String encode() => _encode(network, type.selector, payload);

@@ -225,7 +225,10 @@ class V2Witness {
        arguments = arguments.map(_copy).toList();
 
   /// The branch leaf this witness reveals.
-  Uint8List get leaf => branchLeaf(script);
+  Uint8List get leaf => leafFor(LotusCommitmentDomain.commissioned);
+
+  Uint8List leafFor(LotusCommitmentDomain commitments) =>
+      branchLeaf(script, commitments: commitments);
 
   void write(V2Writer w, {required bool core}) {
     if (script.length > maxScriptBytes) {
@@ -453,14 +456,28 @@ class V2TxIdentities {
   String get txidRpcHex => txidToRpcHex(txid);
 }
 
-Uint8List inputCoreLeaf(List<int> encodedCore) =>
-    taggedHash(V2Tag.inputCore, encodedCore);
-Uint8List inputFullLeaf(List<int> encoded) =>
-    taggedHash(V2Tag.inputFull, encoded);
-Uint8List outputLeaf(List<int> encodedOutput) =>
-    taggedHash(V2Tag.output, (V2Writer()..bytes(encodedOutput)).toBytes());
-Uint8List coinEntryLeaf(List<int> encodedCoin) =>
-    taggedHash(V2Tag.coinEntry, (V2Writer()..bytes(encodedCoin)).toBytes());
+Uint8List inputCoreLeaf(
+  List<int> encodedCore, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(V2Tag.inputCore, encodedCore);
+Uint8List inputFullLeaf(
+  List<int> encoded, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(V2Tag.inputFull, encoded);
+Uint8List outputLeaf(
+  List<int> encodedOutput, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(
+  V2Tag.output,
+  (V2Writer()..bytes(encodedOutput)).toBytes(),
+);
+Uint8List coinEntryLeaf(
+  List<int> encodedCoin, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(
+  V2Tag.coinEntry,
+  (V2Writer()..bytes(encodedCoin)).toBytes(),
+);
 
 /// Format a digest for the node's RPC and core Chronik routes.
 String txidToRpcHex(List<int> wireOrder) =>
@@ -560,24 +577,31 @@ class V2Transaction {
     return V2Transaction(lock: lock, inputs: inputs, outputs: outputs);
   }
 
-  V2TxIdentities identities(List<int> chainId) {
+  V2TxIdentities identities(
+    List<int> chainId, {
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  }) {
     if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
     final header = headerCore();
     final inputsRoot = indexedTreeRoot([
-      for (final i in inputs) inputCoreLeaf(i.encodeCore()),
-    ]);
+      for (final i in inputs)
+        inputCoreLeaf(i.encodeCore(), commitments: commitments),
+    ], commitments: commitments);
     final fullRoot = indexedTreeRoot([
-      for (final i in inputs) inputFullLeaf(i.encodeFull()),
-    ]);
-    final leaves = [for (final o in outputs) outputLeaf(o.encode())];
-    final outputsRoot = indexedTreeRoot(leaves);
-    final txid = taggedHash(V2Tag.txid, [
+      for (final i in inputs)
+        inputFullLeaf(i.encodeFull(), commitments: commitments),
+    ], commitments: commitments);
+    final leaves = [
+      for (final o in outputs) outputLeaf(o.encode(), commitments: commitments),
+    ];
+    final outputsRoot = indexedTreeRoot(leaves, commitments: commitments);
+    final txid = commitments.hash(V2Tag.txid, [
       ...chainId,
       ...header,
       ...inputsRoot,
       ...outputsRoot,
     ]);
-    final txhash = taggedHash(V2Tag.txhash, [
+    final txhash = commitments.hash(V2Tag.txhash, [
       ...chainId,
       ...header,
       ...fullRoot,
