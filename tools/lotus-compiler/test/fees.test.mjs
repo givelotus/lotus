@@ -52,7 +52,8 @@ const required = (fee) => {
 };
 const sign = (plan) => Object.fromEntries(plan.requests.map((r) => [r.key, schnorr.sign(unhex(r.digest), secret, new Uint8Array(32))]));
 
-const vectors = JSON.parse(readFileSync(new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url)));
+const vectorFile = new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url);
+const vectors = JSON.parse(readFileSync(vectorFile));
 assert.equal(vectors.schema, "lotus/fee-vectors/9");
 const rates = (row) => ({
   relayAtomsPerKcu: BigInt(row.rate_per_kcu),
@@ -88,6 +89,63 @@ test("shared transaction cost and relay fee vectors", () => {
     const fee = relayFee(cost, row.token_outputs, row.coins_spent, row.coins_created, rates(row.inputs));
     assert.equal(fee.minimumFeeAtoms, BigInt(row.relay_fee_atoms), row.name);
   }
+});
+
+test("the Python fee helpers match the shared fee rules and serialized transaction vectors", (t) => {
+  const python = pythonWith();
+  if (!python) return t.skip("set LOTUS_V2_PYTHON to a Python interpreter");
+  const code = `
+import json, sys
+from pathlib import Path
+from lotus_v2_fees import fee_policy, fee_requirement
+
+vectors = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+
+def equal(actual, expected, label):
+    if actual != int(expected):
+        raise AssertionError(f"{label}: expected {expected}, got {actual}")
+
+def check(row, rates, wire_bytes, charges, cost_cu, fee_atoms, label):
+    policy = fee_policy({"parameters": {
+        "relayAtomsPerKcu": rates["rate_per_kcu"],
+        "floorAtomsPerKcu": rates["floor_rate_per_kcu"],
+        "dustLimitAtoms": rates["dust_limit_atoms"],
+    }})
+    # Feed the vector's charges independently from its spent and created coin counts.
+    shape = {
+        "wireBytes": wire_bytes,
+        "inputs": [{"kind": "spend", "scriptCosts": []}] * row["coins_spent"]
+                  + [{"kind": "mint", "scriptCosts": list(map(int, charges))}],
+        "outputs": [{"burn": False}] * row["coins_created"] + [{"burn": True}],
+    }
+    fee = fee_requirement(shape, row["token_outputs"], policy)
+    equal(fee["transactionCostCu"], cost_cu, f"{label} transaction cost")
+    equal(fee["minimumFeeAtoms"], fee_atoms, f"{label} minimum fee")
+    equal(fee["tokenOutputBurnAtoms"], row["token_burn_atoms"], f"{label} token burn")
+    equal(fee["floorFeeAtoms"], row["floor_fee_atoms"], f"{label} floor fee")
+    equal(fee["removalDiscountAtoms"], row["removal_discount_atoms"], f"{label} removal discount")
+    return fee
+
+for index, row in enumerate(vectors["fee_rule_vectors"]):
+    label = f"fee rule {index} ({row['rate_vector']})"
+    cost = row["transaction_cost_cu"]
+    check(row, row, 0, [cost], cost, row["fee_atoms"], label)
+
+for row in vectors["vectors"]:
+    label = row["name"]
+    wire_bytes, cost = len(bytes.fromhex(row["transaction_hex"])), row["cost"]
+    equal(wire_bytes, row["size_bytes"], f"{label} wire width")
+    fee = check(row, row["inputs"], wire_bytes, cost["invocation_charges_cu"], cost["transaction_cost_cu"],
+                row["relay_fee_atoms"], label)
+    equal(fee["costFeeAtoms"], row["cost_fee_atoms"], f"{label} cost fee")
+
+print(f"Checked {len(vectors['fee_rule_vectors'])} fee rules and {len(vectors['vectors'])} serialized transactions")
+`;
+  const result = spawnSync(python, ["-B", "-c", code, fileURLToPath(vectorFile)], {
+    cwd: join(here, "..", "python"), encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  t.diagnostic(result.stdout.trim());
 });
 
 test("shared fee floor and published rate vectors", () => {
