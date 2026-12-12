@@ -2060,6 +2060,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             branches?: unknown;
             paths?: unknown;
             spend?: unknown;
+            expiry_height?: unknown;
             creation?: { height?: unknown; tx_index?: unknown };
           }
         | undefined;
@@ -2116,10 +2117,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if (!target) continue;
       const coinbase = txIndex === 0;
       if (coinbase && tip + 1 - height < LOTUS_COINBASE_MATURITY) continue;
+      const expiryHeight = parseNonNegativeInt(record.expiry_height);
       const coin: LotusCoin = {
         txid: record.txid,
         outIdx,
         value,
+        ...(expiryHeight >= height ? { expiryHeight } : {}),
         origin: "payment-code",
         state: "unspent",
         paymentCodeMeta: {

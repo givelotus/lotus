@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { parseLiveRecipient } from '../src/live-payment.js';
@@ -167,6 +168,23 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
     const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
     const oneTime = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const vectors = JSON.parse(readFileSync(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+    const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-h=101');
+    assert.ok(quote);
+    const rates = {
+      relayAtomsPerKcu: BigInt(quote.rate_per_kcu),
+      floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu),
+      dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+      height: 200,
+    };
+    const lifespan = {
+      height: rates.height,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 1_000,
+      maxBlocks: 21_024_000,
+      rentAtomsPerBlockQ32: BigInt(quote.rent_per_block_q32),
+    };
     const burn = {
       is_burn: true,
       txid: '44'.repeat(32),
@@ -183,6 +201,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       paths: [['0']],
       spend: null,
       creation: { height: '1', tx_index: '1' },
+      expiry_height: '220',
     };
     const spoofedMultiBranchOutput = {
       txid: '45'.repeat(32),
@@ -236,7 +255,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       hasHistory: async () => false,
       listOutputs: async () => [],
       tipHeight: async () => 200,
-      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
+      feeRate: async () => rates,
       transactionState: async () => transactionState,
     });
 
@@ -250,7 +269,8 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       broadcast: async (raw) => { broadcast = raw; },
       blockHash: async () => { blockHashCalls += 1; return checkpoint.hash; },
       tipHeight: async () => 200,
-      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
+      feeRate: async () => rates,
+      coinRenewalStatus: async () => ({ rates, lifespan }),
     };
 
     // Pre-seed a legacy v2 stored state without paymentCodeTargets to verify seamless migration
@@ -297,6 +317,19 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     assert.equal(JSON.parse(stored).paymentCodeSnapshot, 'snap-1');
     assert.ok(!stored.includes('scanSecret'));
     assert.ok(!stored.includes('spendSecret'));
+
+    assert.equal(wallet.coins()[0].expiryHeight, 220);
+    const { plan } = await wallet.coinRenewalPlan();
+    assert.equal(plan.due[0].expiry.expiryHeight, 220);
+    assert.deepEqual(plan.transactions[0].inputs.map((coin) => coin.txid), [validOutput.txid]);
+
+    for (const [index, badExpiry] of [undefined, '0', '9007199254740992'].entries()) {
+      validOutput.expiry_height = badExpiry;
+      snapshotToken = `snap-unavailable-${index}`;
+      assert.equal(await wallet.getBalance(), 3_000_000n);
+      assert.equal(wallet.coins()[0].expiryHeight, undefined);
+      assert.deepEqual((await wallet.coinRenewalPlan()).plan.due, []);
+    }
 
     // Spend the recovered payment-code coin to a standard address
     const recipient = lotusKeyhashDestination('regtest', lotusXOnlyKey(bytes(9))).address;
