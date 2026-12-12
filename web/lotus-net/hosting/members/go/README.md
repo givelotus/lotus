@@ -127,6 +127,17 @@ owner-approved registry selected for the wallet and Explorer. Set
 `LOTUS_CITIZENS_WALLET_CHECKPOINT` to the exact block-one RPC hash.
 Without all three settings the hosted API cannot enable the route.
 
+The testnet is reset from time to time, and a reset replaces its genesis
+block, block one and Chronik index profile. A deployment names the
+running chain by also setting `LOTUS_CITIZENS_WALLET_GENESIS` and
+`LOTUS_CITIZENS_WALLET_INDEX_PROFILE`, taking all three values from the
+one place the deployment keeps them (in the cluster, the
+`lotus-testnet-chain` ConfigMap). The registry entry is then checked as
+before except for those three values, so a reset needs no new registry
+and no new image. Set both or neither: one without the other is refused.
+Wallet links, mining payouts and test funds are recorded per block one,
+so they start empty on a reset chain.
+
 A GET returns the pinned profile, current public receiving address or
 null, and an opaque session scope. PUT accepts only `address` and
 `scope`. Use a native testnet key-hash address to save, or JSON null to

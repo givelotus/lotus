@@ -67,6 +67,51 @@ func TestQualifiedWalletLinkProfile(t *testing.T) {
 	bad(raw, digest, checkpoint)
 }
 
+// After a testnet reset the deployment names the new chain. The registry
+// entry still records the earlier one, and is otherwise checked as before.
+func TestQualifiedWalletLinkProfileOnDeployedChain(t *testing.T) {
+	registry := testWalletRegistry()
+	entry := registry["profiles"].(map[string]map[string]any)["wallet-fixture"]
+	raw, digest := encodeWalletRegistry(t, registry)
+	reset := walletChainIdentity{checkpoint: strings.Repeat("7", 64), genesis: strings.Repeat("8", 64), indexID: strings.Repeat("9", 64)}
+	profile, err := qualifiedWalletLinkProfileOn(raw, digest, reset)
+	if err != nil || profile.ID != "wallet-fixture" || profile.Checkpoint != reset.checkpoint ||
+		profile.genesis != reset.genesis || profile.indexID != reset.indexID ||
+		profile.chainID != entry["signing_chain_id_hex"] {
+		t.Fatalf("deployed chain not bound: %#v, %v", profile, err)
+	}
+	// Block one alone must still equal the registry entry.
+	if _, err := qualifiedWalletLinkProfileOn(raw, digest, walletChainIdentity{checkpoint: reset.checkpoint}); err == nil {
+		t.Fatal("a block one that the registry does not record was accepted without the rest of the chain identity")
+	}
+	for name, chain := range map[string]walletChainIdentity{
+		"no index profile": {checkpoint: reset.checkpoint, genesis: reset.genesis},
+		"no genesis":       {checkpoint: reset.checkpoint, indexID: reset.indexID},
+		"no block one":     {genesis: reset.genesis, indexID: reset.indexID},
+		"zero genesis":     {checkpoint: reset.checkpoint, genesis: strings.Repeat("0", 64), indexID: reset.indexID},
+		"malformed":        {checkpoint: reset.checkpoint, genesis: "ABC", indexID: reset.indexID},
+	} {
+		if _, err := qualifiedWalletLinkProfileOn(raw, digest, chain); err == nil {
+			t.Fatalf("%s: incomplete or malformed chain identity was accepted", name)
+		}
+	}
+	if _, err := qualifiedWalletLinkProfileOn(raw, strings.Repeat("0", 64), reset); err == nil {
+		t.Fatal("a registry with the wrong digest was accepted")
+	}
+	entry["owner_approved"] = false
+	raw, digest = encodeWalletRegistry(t, registry)
+	if _, err := qualifiedWalletLinkProfileOn(raw, digest, reset); err == nil {
+		t.Fatal("an unapproved registry entry was accepted")
+	}
+	entry["owner_approved"] = true
+	// The deployed chain may not be one that another registry entry records.
+	registry["profiles"].(map[string]map[string]any)["other"] = map[string]any{"genesis_chronik_hex": reset.genesis}
+	raw, digest = encodeWalletRegistry(t, registry)
+	if _, err := qualifiedWalletLinkProfileOn(raw, digest, reset); err == nil {
+		t.Fatal("a chain that another profile records was accepted")
+	}
+}
+
 func TestWalletLinkNativeAddress(t *testing.T) {
 	profile := walletLinkProfile{AddressHRP: "txpi"}
 	// Vectors from the shared Node PWA codec using a fixed 32-byte payload.
