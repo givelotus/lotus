@@ -578,7 +578,8 @@ def _token_outputs(tx: Transaction) -> int:
 
 
 def _coins_spent(tx: Transaction) -> int:
-    return sum(1 for i in tx.inputs if i.flags == 1)
+    # Inputs that spend a coin: script spends and expired spends.
+    return sum(1 for i in tx.inputs if i.flags in (1, 4))
 
 
 def _ceil_isqrt(value: int) -> int:

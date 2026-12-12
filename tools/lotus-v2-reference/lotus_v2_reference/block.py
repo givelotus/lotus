@@ -26,7 +26,7 @@ from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
 from .monetary import (
     MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
-    fee_index_ancestor_height, subsidy_index,
+    fee_index_ancestor_height, indexed_dust_limit, subsidy_index,
 )
 
 
@@ -154,6 +154,9 @@ class Coin:
     # Lifespan provenance (C03): the creating transaction's fee divided
     # evenly among its spendable outputs; zero for a coinbase coin.
     fee_per_output: int = 0
+    # The expiry fixed when the coin was created; 0 is the value the worked
+    # vector parameters give for the fields above (coin.py).
+    expiration: int = 0
 
     def key(self) -> tuple[bytes, int]:
         return (self.tx_id, self.index)
@@ -162,11 +165,13 @@ class Coin:
         output = (self.output if self.output is not None
                   else Output(0, self.value, None, (self.branch,), ((0,),)))
         return coin_record.CoinRecord(self.tx_id, self.index, output, self.creation_height,
-                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output)
+                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output,
+                                      self.expiration)
 
     @property
     def expiration_height(self) -> int:
-        """The first height at which the coin can no longer be spent."""
+        """The first height at which anyone may spend the coin with an
+        expired-spend input. Its owner's script spends it at any height."""
         return self.record().expiration_height
 
     def encode(self) -> bytes:
@@ -616,8 +621,24 @@ def _coin_output(coin: Coin) -> Output:
     return coin.output or _payment_output(coin.value, coin.branch)
 
 
+def block_dust_limit(profile: MonetaryProfile, parent_monetary: MonetaryState) -> int:
+    """The dust limit of the block built on the state `parent_monetary`.
+
+    On a launch profile (an index tail and a moving reference) it is
+    `indexed_dust_limit` of that state: the profile's constant at launch
+    conditions, following the chain's index from there. Any other profile has
+    no index to follow and keeps its constant. (A profile with an index tail
+    and a fixed reference is a test construction; no network has one.)"""
+    if profile.index_tail and profile.ref_shift:
+        return indexed_dust_limit(profile, parent_monetary)
+    return profile.dust_limit
+
+
 def _check_native_minimum(outputs, dust_limit: int) -> None:
-    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) holds at least DUST_LIMIT.
+    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) of a block
+    # holds at least that block's dust limit (`block_dust_limit`), read from
+    # the state its parent committed. The coinbase's outputs are held to it
+    # too. A burn output may hold less; a token output pays the token burn.
     if any(not output.flags & 3 and output.value < dust_limit for output in outputs):
         raise ValueError('native output below dust limit')
 
@@ -658,13 +679,17 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     raw = encode_transaction(tx, tx_profile)
     spent, resolved = [], []
     for inp in tx.inputs:
-        if inp.flags == 1:
+        if inp.flags in (1, 4):
             coin = coins.get((inp.prev_txid, inp.prev_index))
             if coin is None:
                 raise ValueError('unresolved spend')
             coin.encode()
             if height < coin.creation_height + (maturity if coin.coinbase else 0):
                 raise ValueError('coinbase maturity or future coin')
+            # Anyone may spend a coin once its expiry height has passed, and
+            # nobody before. Its owner's script spends it at any height.
+            if inp.flags == 4 and height < coin.expiration_height:
+                raise ValueError('bad-txns-input-not-expired')
             if inp.sequence != 0xffffffff:
                 delay = inp.sequence & 65535
                 if inp.sequence & 0x400000:
@@ -687,7 +712,7 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     token_count = sum(1 for output in tx.outputs if output.flags & 1)
     explicit_burn = sum(output.value for output in tx.outputs
                         if not output.flags & 1 and output.flags & 2)
-    _check_native_minimum(tx.outputs, profile.dust_limit)
+    _check_native_minimum(tx.outputs, block_dust_limit(profile, parent.monetary))
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
@@ -777,7 +802,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             inp = tx.inputs[0]
             if inp.prev_txid != block_id(parent.chain_id, header) or inp.prev_index != height:
                 raise ValueError('coinbase parent/height')
-            _check_native_minimum(tx.outputs, monetary_profile.dust_limit)
+            _check_native_minimum(tx.outputs, block_dust_limit(monetary_profile, monetary))
             coinbase_bytes = len(encode_transaction(tx, tx_profile))
             coinbase_outputs = sum(out.value for out in tx.outputs)
             coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)

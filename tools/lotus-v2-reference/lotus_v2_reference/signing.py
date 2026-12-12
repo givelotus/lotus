@@ -44,6 +44,19 @@ class Witness:
     arguments: tuple[bytes, ...] = ()
 
 
+# Input kinds (the `flags` byte of an input). An expired spend names a coin
+# whose expiry height has passed. Anyone may spend such a coin, so the input is
+# its outpoint, a final sequence and the kind byte, 41 bytes, with no path
+# index and no witness, and it runs no script. In every other respect it is a
+# spend: the coin's value enters the transaction and the coin leaves the set.
+SPEND, COINBASE, MINT, EXPIRED_SPEND = 1, 2, 3, 4
+EXPIRED_SPEND_INPUT_BYTES = 41
+
+
+def spends_coin(inp) -> bool:
+    return inp.flags in (SPEND, EXPIRED_SPEND)
+
+
 @dataclass(frozen=True)
 class Input:
     prev_txid: bytes
@@ -130,7 +143,7 @@ def _witness_wire(witness: Witness, profile: TxProfile, core: bool) -> bytes:
 
 
 def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
-    if inp.flags not in (1, 2, 3):
+    if inp.flags not in (1, 2, 3, 4):
         raise SigningError("unsupported input kind for signing")
     if not isinstance(inp.prev_txid, bytes) or len(inp.prev_txid) != 32:
         raise SigningError("prev txid")
@@ -155,6 +168,12 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
         if not isinstance(data, bytes) or not 1 <= len(data) <= 8192:
             raise SigningError("coinbase data")
         return encoded + encode_compact_size(1) + encode_bytes(data, max_length=8192)
+    if inp.flags == 4:
+        # Nothing follows the kind byte.
+        if (inp.coinbase_data is not None or inp.path_index != 0 or inp.witnesses
+                or inp.sequence != 0xFFFFFFFF):
+            raise SigningError("expired spend carries no authorization")
+        return encoded
     if inp.coinbase_data is not None:
         raise SigningError("mint coinbase data")
     if (inp.prev_txid == bytes(32) or inp.prev_index != 0 or inp.sequence != 0xFFFFFFFF
@@ -176,7 +195,7 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     mints = 0
     has_coinbase = False
     for inp in tx.inputs:
-        spends += inp.flags == 1
+        spends += spends_coin(inp)
         mints += inp.flags == 3
         has_coinbase = has_coinbase or inp.flags == 2
         key = (inp.prev_txid, inp.prev_index)
@@ -311,8 +330,8 @@ def _resolved_ok(tx: Transaction, resolved: tuple[Coin | None, ...]) -> None:
     if not isinstance(resolved, tuple) or len(resolved) != len(tx.inputs):
         raise SigningError("resolved count")
     for inp, coin in zip(tx.inputs, resolved):
-        if inp.flags == 1 and not (isinstance(coin, LegacyOutput)
-                                   or (isinstance(coin, Output) and not coin.flags & 2)):
+        if spends_coin(inp) and not (isinstance(coin, LegacyOutput)
+                                     or (isinstance(coin, Output) and not coin.flags & 2)):
             raise SigningError("spend resolved coin")
         if inp.flags == 3 and coin is not None:
             raise SigningError("mint resolved coin")
@@ -380,6 +399,13 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
             invocations.append(tuple(built))
         elif inp.flags == 2:
             raise SigningError("coinbase is not signed")
+        elif inp.flags == 4:
+            # An expired spend runs no script, so it has no invocation and
+            # nothing signs for it. Its coin is committed in the coins root
+            # like any other spent coin, and its kind is part of the input's
+            # core, so a signature made by another input fixes which inputs
+            # are expired spends.
+            invocations.append(())
         else:
             witness = inp.witnesses[0]
             leaf = _branch_leaf(witness.script)
@@ -503,6 +529,8 @@ def _read_input(reader: Reader, profile: TxProfile) -> Input:
         return Input(prev_txid, prev_index, sequence, flags, 0, (), data)
     if flags == 3:
         return Input(prev_txid, prev_index, sequence, flags, 0, (_read_witness(reader, profile),))
+    if flags == 4:
+        return Input(prev_txid, prev_index, sequence, flags)
     raise DecodeError("input flags")
 
 

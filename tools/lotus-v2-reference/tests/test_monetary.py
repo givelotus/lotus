@@ -7,7 +7,7 @@ from lotus_v2_reference.monetary import (
     absolute_tail, LAUNCH_BOOTSTRAP_RESERVE, U64, U128, U256, FeeIndex, MonetaryState, OrdinaryTx,
     index_reference_subsidy, indexed_amount, indexed_dust_limit, indexed_rent_lifetime, indexed_rent_per_block,
     moving_tail,
-    Profile, advance, block_cost, byte_fee, concentration, fee_index_ancestor_height,
+    Profile, advance, block_cost, byte_fee, coinbase_entitlement, concentration, fee_index_ancestor_height,
     indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
     required_block_burn, subsidy_index,
 )
@@ -169,41 +169,39 @@ class MonetaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             step(parent, transactions=(OrdinaryTx(10, 11, 1, 0, 0),))
 
-    def test_expiry_bounty_uses_the_burned_half_after_token_burn(self):
+    def test_nothing_about_expiry_enters_the_issuance_step(self):
+        # The node removed the per-block sweep of expired coins and its
+        # bounty (lotusd 04729e86f4): the step takes no sweep count, pays no
+        # bounty, and burns the whole half of the fees left after the token
+        # burn, the odd atom included.
         parent = MonetaryState(9, 200, 9, 4)
         tx = OrdinaryTx(100, 87, 10, 1, 2)
         options = dict(transactions=(tx,), account_block_cost=8,
-                       enforce_block_cost=8, enforce_own_cost=8,
-                       expired_swept_count=1, expired_burned_atoms=25)
-        # Fee 13 minus token burn 6 leaves 7 atoms. The bounty may take
-        # only the 4 atoms that would otherwise be burned. The 206-atom
-        # resource floor then comes entirely from underclaim.
+                       enforce_block_cost=8, enforce_own_cost=8)
         out = step(parent, coinbase_native_outputs=3, **options)
-        self.assertEqual(out.cleaning_crew_bounty, 4)
-        self.assertEqual(out.burned_fees, 0)
-        self.assertEqual(out.required_underclaim, 206)
-        self.assertEqual(out.actual_underclaim, 206)
-        self.assertEqual(out.spendable_supply_delta, -37)
-        with self.assertRaisesRegex(ValueError, "coinbase overclaims"):
-            step(parent, coinbase_native_outputs=4, **options)
-
-    def test_expiry_bounty_base_reward_and_sweep_limit(self):
-        parent = MonetaryState(9, 200, 9, 4)
+        self.assertEqual(out.burned_fees, 4)
+        self.assertFalse(hasattr(out, "cleaning_crew_bounty"))
+        with self.assertRaises(TypeError):
+            step(parent, expired_swept_count=1)
+        with self.assertRaises(TypeError):
+            step(parent, expired_burned_atoms=25)
         many_fees = OrdinaryTx(100_000, 0, 1, 0, 0)
-        one = step(parent, transactions=(many_fees,), expired_swept_count=1)
-        self.assertEqual(one.cleaning_crew_bounty, 2_000)
-        self.assertEqual(one.burned_fees, 48_000)
-        odd_fee = OrdinaryTx(13, 0, 1, 0, 0)
-        half_fee = step(parent, transactions=(odd_fee,), expired_swept_count=1)
-        self.assertEqual(half_fee.cleaning_crew_bounty, 6)
-        self.assertEqual(half_fee.burned_fees, 1)
-        no_fees = step(parent, expired_swept_count=1_024, expired_burned_atoms=25)
-        self.assertEqual(no_fees.cleaning_crew_bounty, 0)
-        self.assertEqual(no_fees.spendable_supply_delta, -25)
-        with self.assertRaisesRegex(ValueError, "expired sweep count"):
-            step(parent, expired_swept_count=1_025)
-        with self.assertRaisesRegex(ValueError, "expired native burn"):
-            step(parent, expired_swept_count=1, expired_burned_atoms=U128 + 1)
+        self.assertEqual(step(parent, transactions=(many_fees,)).burned_fees, 50_000)
+        self.assertEqual(step(parent, transactions=(OrdinaryTx(13, 0, 1, 0, 0),)).burned_fees, 7)
+
+    def test_coinbase_entitlement(self):
+        # subsidy + floor((fees - token burn) / 2); the node's
+        # CoinbaseEntitlement (lotus_v2/monetary.cpp).
+        self.assertEqual(coinbase_entitlement(202, 0, 0), 202)
+        self.assertEqual(coinbase_entitlement(202, 13, 6), 205)   # 7 left: 3 claimable
+        self.assertEqual(coinbase_entitlement(202, 13, 13), 202)
+        self.assertEqual(coinbase_entitlement(0, 100_000, 0), 50_000)
+        self.assertEqual(coinbase_entitlement(U64, U128, 0), U64 + U128 // 2)
+        with self.assertRaisesRegex(ValueError, "fees below the token burn"):
+            coinbase_entitlement(202, 5, 6)
+        for bad in ((-1, 0, 0), (U64 + 1, 0, 0), (0, U128 + 1, 0), (0, 0, True)):
+            with self.assertRaises(ValueError):
+                coinbase_entitlement(*bad)
 
     def test_widths_invalid_profile_and_insufficient_entitlement(self):
         with self.assertRaises(ValueError):
@@ -377,10 +375,8 @@ class LaunchProfileFeeTests(unittest.TestCase):
         self.assertEqual(out.spendable_supply_delta, 202 - 6 - 4 - 2)
         with self.assertRaisesRegex(ValueError, "coinbase overclaims"):
             self.launch(parent, transactions=(tx,), coinbase_native_outputs=206)
-        # The cleaning bounty still comes out of the burned half.
-        swept = self.launch(parent, transactions=(tx,), coinbase_native_outputs=209,
-                            expired_swept_count=1)
-        self.assertEqual((swept.cleaning_crew_bounty, swept.burned_fees), (4, 0))
+        # The claim is the one definition, whatever coins the block spends.
+        self.assertEqual(coinbase_entitlement(out.subsidy, out.total_fees, out.token_burn), 205)
 
     def test_token_burn_is_still_owed_in_a_block(self):
         parent = MonetaryState(0, 200, 9, 4)

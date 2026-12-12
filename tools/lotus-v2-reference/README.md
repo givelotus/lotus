@@ -27,6 +27,36 @@ and every verifier rule, each checked against the root the malformed proof
 folds to). The C++ unit tests in `src/lotus_v2/test_sparse_state.cpp` pin the
 same vectors.
 
+## Coin expiry and the expired-spend input
+
+A coin's lifespan is fixed when it is created (`coin.coin_terms`,
+`coin.lifespan_blocks`): the network's minimum plus the blocks its share of
+the creating transaction's fee buys at the creating block's rent rate
+(`monetary.indexed_rent_per_block`, `monetary.indexed_rent_lifetime`), rounded
+down, up to the network's maximum; a coinbase coin gets the maximum.
+`coin.MAIN_UTXO_LIFESPAN` is mainnet's and testnet's (262,980 blocks at least,
+one year of 120-second blocks; 21,024,000 at most) and
+`coin.REGTEST_UTXO_LIFESPAN` regtest's. The shared coin and block vectors were
+worked with a minimum of 131,400 blocks (`coin.WORKED_UTXO_LIFESPAN`, the
+default of `coin.expiration_height`), as the node's own tests of them are.
+
+Nothing happens to a coin at its expiry height: no block removes it and no
+bounty is paid. From that height on anyone may spend it with an input of kind
+4 (`signing.EXPIRED_SPEND`): 41 bytes, the outpoint, a final sequence and the
+kind byte, with no path index and no witness. No script runs, the coin's value
+and token amount enter the transaction like any input's, and the coin's owner
+can still spend it with its script at any height. `signing` encodes, decodes
+and commits to the kind (the transaction ID hashes every input's kind byte,
+and the coins root commits to the expired coin), and
+`block._complete_ordinary` applies the height rule. `tests/test_expired_spend.py`
+follows the cases of the node's unit tests; the node pins behaviour there, not
+bytes, so there is no shared byte vector for this input.
+
+The dust limit is a consensus minimum: a spendable native output of a block,
+the coinbase's included, holds at least `block.block_dust_limit` of the state
+the block's parent committed, which on a launch profile is
+`monetary.indexed_dust_limit` and on any other profile the profile's constant.
+
 ## Legacy coins and the legacy bridge
 
 `lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire
@@ -63,7 +93,10 @@ accounting cost.
 Consensus and relay policy are separate (owner decision 2026-12-06). On a
 profile with an index tail (the launch profiles: mainnet, testnet and the
 launch rules on regtest) `advance` burns half of a block's fees after the token
-burn, less the cleaning bounty, and requires nothing else: a transaction in a
+burn and requires nothing else. The coinbase may claim
+`coinbase_entitlement = subsidy + floor((fees - token burn) / 2)`, where a
+transaction's fee is its native inputs less all of its native outputs, burn
+outputs included, so burned value is not a fee. A transaction in a
 block may pay any fee from its C14a token burn up, zero included, no burn
 follows the block's cost, and `required_underclaim` is 0. Block validation
 therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
@@ -183,3 +216,47 @@ values are `APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`,
 `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule
 and its 1-cu-per-byte figures so its tables still reproduce; they are the
 record of the measurements, not the launch rule.
+
+## Not yet in the reference
+
+Decided for the node and not built there, so not modelled here and not in the
+shared vectors: a token burn of twice the indexed dust limit (the reference,
+like the node, burns twice the profile's constant); the relay discount of the
+dust limit times `max(0, coins spent - coins created)`, never below a quarter
+of the undiscounted fee (the reference, like the node, takes the dust limit
+off for every coin spent, down to zero); a dust limit of 10,000 atoms at
+launch (the launch profile here and in the node holds 546); the consensus
+per-transaction fee floor and the maximum coinbase size.
+
+In the node and not here: the cumulative `chain_work` field at the end of the
+monetary record. It is being removed again, so `MonetaryState` keeps the 56-
+and 100-byte records; until it is removed the node's state roots above height
+zero differ from `block.state_root`, and the node's
+`monetary_test/check_reference.py` bridges the difference.
+
+Decided, pending in the node (its branch `feat/summed-history-tree`), and
+what it needs here once that branch publishes its preimages and vectors:
+
+- A header history tree whose nodes are triples `(hash, w, mtp)`: a hash, a
+  256-bit sum of work and a median time past. The reference has no history
+  tree: `block.state_root` takes `history_root` as bytes. A new module needs
+  the leaf work `floor(2^256 / (target + 1))` (the expression is already in
+  `block.connect_complete_block` and `asert.compact_decode`) and the block's
+  median time past, the internal node
+  `H(chain_id, 0x01, level, L.hash, L.w, L.mtp, R.hash, R.w, R.mtp)` with
+  `w = L.w + R.w`, `mtp = R.mtp` and the rule `L.mtp <= R.mtp`, the root
+  `H(chain_id, 0x02, count, top.hash, top.w, top.mtp)`, the append-only
+  frontier, inclusion proofs, and the node's worked vectors for counts 0, 1,
+  2, 3, 4, 5 and 8 to check against. The specification's P02 has the rule.
+- The two-step state root, `core = H(0x01, coin root, len, record)` and
+  `state root = H(0x00, chain_id, height, core, history root)`, in place of
+  the single hash in `block.state_root`. Every state root changes, and with
+  it every header and block ID built on one: the values pinned in
+  `tests/test_block.py`, `test_block_seal.py`, `test_block_wire.py`,
+  `test_block_script.py`, `test_two_blocks.py`, `test_dev_chain.py`,
+  `test_dev_coinbase.py` and `test_dev_genesis.py`, the development genesis
+  (`dev_genesis.py`), the copy of the hash in
+  `scripts/reseal_reorg_vectors.py`, and the node's reorg-recovery blocks
+  those scripts re-seal.
+- Nothing for the coin tree: `utxo_tree` is already the prefix-compressed
+  tree, and the node's branch that adopts it pins this model's values.

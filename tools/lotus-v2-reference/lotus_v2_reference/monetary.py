@@ -29,8 +29,6 @@ U288 = (1 << 288) - 1
 # not block totals or supply: nothing caps or clips issuance.
 MAX_MONEY = 1 << 62
 INT64_MAX = (1 << 63) - 1
-MAX_EXPIRY_SWEEPS_PER_BLOCK = 1_024
-CLEANING_CREW_REWARD_ATOMS = 2_000
 
 
 def uint(value: int, maximum: int, name: str) -> int:
@@ -462,8 +460,15 @@ def indexed_amount(profile: Profile, parent: MonetaryState, amount: int, *, up: 
 
 
 def indexed_dust_limit(profile: Profile, parent: MonetaryState) -> int:
-    """The dust limit, in atoms, for outputs of the block built on `parent`:
-    max(1, indexed_amount(DUST_LIMIT, up)). 546 at launch."""
+    """Consensus. The dust limit, in atoms, for outputs of the block built on
+    `parent`: the least a spendable native output of that block may hold,
+    max(1, indexed_amount(DUST_LIMIT, up)), rounded up and never zero. It is
+    checked against the parent's committed state when a block is connected,
+    and for the next block when a transaction enters the mempool. A profile
+    without a subsidy index has nothing to follow: its limit is its
+    `dust_limit`. (The node's `IndexedDustLimit`.)"""
+    if isinstance(profile, Profile) and not profile.index_tail:
+        return profile.dust_limit
     return max(1, uint(indexed_amount(profile, parent, profile.dust_limit, up=True),
                        U64, "indexed dust limit"))
 
@@ -490,8 +495,9 @@ BROADCAST_FEE_CAP_MULTIPLE = 100
 
 # The rate's scale. At launch conditions (E = E_min = 2^34, S_linear = 32,
 # factor 1) the rate is RELAY_RATE_SCALE * 4 atoms per 1,000 cost units: 14,800,
-# which prices the standard 287-byte payment (832 cost units) at 12,314 atoms,
-# about 0.0123 XPI. Relay policy, not consensus.
+# which prices the standard 287-byte payment (830 cost units) at 12,284 atoms,
+# about 0.0123 XPI, before any discount for coins spent. Relay policy, not
+# consensus.
 RELAY_RATE_SCALE = 3700
 
 
@@ -538,6 +544,25 @@ def relay_fee(profile: Profile, transaction_cost: int, rate: int, token_outputs:
     return token_burn + max(0, -(-cost * rate // 1000) - discount)
 
 
+def coinbase_entitlement(subsidy: int, fees: int, token_burn: int) -> int:
+    """What a block's coinbase may claim: subsidy + floor((fees - token burn) / 2).
+
+    `fees` is the sum over the block's transactions of native inputs less
+    native outputs, burn outputs counted among the outputs, so burned value is
+    not a fee. `token_burn` is the sum of their C14a token burns. The half of
+    the remainder that the coinbase does not get is burned, the odd atom with
+    it. Nothing else enters the claim: not the coins the block spends, expired
+    or not, and not the coinbase's size. The one definition (the node's
+    `CoinbaseEntitlement`): the block rule, a template's claim and the
+    coinbase split all start from it."""
+    subsidy = uint(subsidy, U64, "subsidy")
+    fees = uint(fees, U128, "total fees")
+    token_burn = uint(token_burn, U128, "token burn")
+    if fees < token_burn:
+        raise ValueError("fees below the token burn")
+    return subsidy + (fees - token_burn) // 2
+
+
 @dataclass(frozen=True)
 class Transition:
     state: MonetaryState
@@ -549,19 +574,17 @@ class Transition:
     required_underclaim: int  # 0 on a profile with an index tail
     actual_underclaim: int
     spendable_supply_delta: int
-    cleaning_crew_bounty: int = 0
 
 
 def advance(profile: Profile, parent: MonetaryState, *, work: int,
             transactions: tuple[OrdinaryTx, ...], coinbase_native_outputs: int,
             coinbase_native_burn: int, coinbase_bytes: int, tx_frame_prefix_bytes: int,
             account_block_cost: int, enforce_block_cost: int, enforce_own_cost: int = 0,
-            fee_index: FeeIndex | None = None, expired_swept_count: int = 0,
-            expired_burned_atoms: int = 0) -> Transition:
+            fee_index: FeeIndex | None = None) -> Transition:
     """One non-genesis issuance step. Caller supplies independently checked costs/bytes.
 
     On a profile with an index tail (the launch profiles) consensus burns half
-    of the block's fees after the token burn (less the cleaning bounty) and
+    of the block's fees after the token burn (`coinbase_entitlement`) and
     asks nothing more: a transaction may pay any fee from its token burn up,
     zero included, no burn follows the block's cost, and
     `required_underclaim` is 0. `account_block_cost` still updates the EMA and
@@ -573,7 +596,11 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     cost of the coinbase-only envelope plus the coinbase, and `fee_index`
     prices its byte fees, the index of the ancestor COINBASE_MATURITY blocks
     back (`fee_index_ancestor_height`).
-    The sweep supplies its count and the native value removed from the UTXO tree.
+
+    Nothing happens to a coin at its expiry height, so nothing about expiry
+    enters this step: an expired coin stays in the set until a transaction
+    spends it (an expired-spend input, `block.EXPIRED_SPEND`), and its value
+    enters that transaction like any input's.
     """
     if not isinstance(profile, Profile) or not isinstance(parent, MonetaryState):
         raise ValueError("explicit profile and parent state required")
@@ -585,8 +612,6 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
         raise ValueError("work must be positive")
     account = uint(account_block_cost, U128, "account_block_cost")
     enforce = uint(enforce_block_cost, U128, "enforce_block_cost")
-    swept = uint(expired_swept_count, MAX_EXPIRY_SWEEPS_PER_BLOCK, "expired sweep count")
-    expired_burn = uint(expired_burned_atoms, U128, "expired native burn")
     paid_tail = state_tail(profile, parent)
     if parent.tail_subsidy != paid_tail:
         raise ValueError("parent cached tail mismatch")
@@ -596,13 +621,12 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     fees = checked_sum((pair[0] for pair in fees_and_tokens), U128, "total fees")
     token_burn = checked_sum((pair[1] for pair in fees_and_tokens), U128, "token burn")
     remaining = fees - token_burn
-    burned_half = remaining - remaining // 2
-    bounty = min(swept * CLEANING_CREW_REWARD_ATOMS, fees // 2, burned_half)
-    burned_fees = burned_half - bounty
+    burned_fees = remaining - remaining // 2
     bootstrap = bootstrap_payment(parent.bootstrap_reserve, profile)
     reserve = parent.bootstrap_reserve - bootstrap
     subsidy = uint(bootstrap + paid_tail, U64, "subsidy")
-    entitlement = uint(subsidy + remaining // 2 + bounty, U128, "coinbase entitlement")
+    entitlement = uint(coinbase_entitlement(subsidy, fees, token_burn), U128,
+                       "coinbase entitlement")
     # The byte counts are range-checked on every profile, so callers keep
     # supplying real values.
     charged_bytes = checked_sum((coinbase_bytes, 138, tx_frame_prefix_bytes),
@@ -637,6 +661,6 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     explicit = checked_sum((coinbase_burn, *(tx.explicit_native_burn for tx in transactions)),
                            U128, "explicit burn")
     # Signed mathematical supply delta, not serialized state.
-    delta = subsidy - token_burn - burned_fees - underclaim - explicit - expired_burn
+    delta = subsidy - token_burn - burned_fees - underclaim - explicit
     return Transition(MonetaryState(reserve, tail, work, ema, acc), bootstrap, subsidy,
-                      fees, token_burn, burned_fees, required, underclaim, delta, bounty)
+                      fees, token_burn, burned_fees, required, underclaim, delta)

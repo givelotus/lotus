@@ -198,7 +198,6 @@ ATOM_CONSTANTS = (
     AtomConstant("coinbase byte charge K (about 250 bytes)", "P05", 250, 250 * FEE_SCALE),
     AtomConstant("DUST_LIMIT", "C14c, P05", SPEC_DUST_LIMIT, SPEC_DUST_LIMIT * FEE_SCALE),
     AtomConstant("token-output burn 2 x DUST_LIMIT", "C14a", 2 * SPEC_DUST_LIMIT, 2 * SPEC_DUST_LIMIT * FEE_SCALE),
-    AtomConstant("cleaning-crew bounty per swept coin", "daemon", 2_000, 2_000 * FEE_SCALE),
     # Stake thresholds follow issuance (x100) so their dollar value is kept.
     AtomConstant("Avalanche stake dust (PROOF_DUST_THRESHOLD)", "daemon policy", 10**10, 10**12),
     AtomConstant("Avalanche minimum quorum stake", "daemon policy", 10**12, 10**14),
