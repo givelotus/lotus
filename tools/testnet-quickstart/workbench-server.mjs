@@ -33,6 +33,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { ChainConfig } from '../../wallets/node-pwa/src/lib/chainconfig.js';
 import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
 import { decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest } from '../../explorer/chronik-proto.mjs';
 import {
@@ -214,9 +215,18 @@ async function getDemoTools(node) {
     import(pathToFileURL(join(COMPILER_DIST, 'transaction-runtime.js')).href),
   ]);
   const chronik = new ChronikClient(`http://127.0.0.1:${node.chronikPort}`);
-  const status = await chronik.status();
-  if (!status.ready || status.binding?.chainId !== sdk.LOTUS_REGTEST.chainId ||
-      !status.feeRate?.atomsPerKcu || !status.feeRate.floorAtomsPerKcu || !status.dustLimitAtoms) {
+  const [discovery, genesis, status] = await Promise.all([
+    rpcCall(node, 'getchainconfig'),
+    rpcCall(node, 'getblockhash', [0]),
+    chronik.status(),
+  ]);
+  const { network, features } = new ChainConfig(discovery);
+  if (!features.nativeTransactions || network.chain !== sdk.LOTUS_REGTEST.network ||
+      network.genesis !== genesis || status.binding?.chainId !== network.chainid ||
+      status.binding.genesis !== reverseHex(genesis)) {
+    throw new Error('The demonstration needs a local regtest node and its matching index');
+  }
+  if (!status.ready || !status.feeRate?.atomsPerKcu || !status.feeRate.floorAtomsPerKcu || !status.dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }
   const fee = {
@@ -226,7 +236,7 @@ async function getDemoTools(node) {
       dustLimitAtoms: status.dustLimitAtoms,
     },
   };
-  return { sdk, chronik, runtime, fee, chainId: status.binding.chainId };
+  return { sdk, chronik, runtime, fee, chainId: network.chainid };
 }
 
 async function fundDemoContract(node, sdk, root, value) {

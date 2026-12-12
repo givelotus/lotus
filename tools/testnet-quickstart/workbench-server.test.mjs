@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
+import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
+import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
   const server = http.createServer(handler);
@@ -73,6 +76,71 @@ test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000
   }
   assert.equal((await post(',"amount":true')).status, 500);
   assert.equal(requests.length, 4);
+});
+
+test('contract demo checks the live regtest identity and quote before wallet calls', { timeout: 10_000 }, async (t) => {
+  const genesis = '01' + 'ab'.repeat(30) + '02';
+  const discovery = chainDiscovery({ native: true, genesis });
+  const chainId = '23'.repeat(32);
+  discovery.chain.chainid = discovery.mining.pow.chainid = chainId;
+  const vectors = JSON.parse(readFileSync(new URL(
+    '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
+  ), 'utf8'));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-genesis');
+  const bytes = hex => Buffer.from(hex, 'hex');
+  const ready = {
+    ready: true,
+    reason: 'ready',
+    serviceEpoch: bytes('45'.repeat(16)),
+    binding: { chainId: bytes(chainId), genesis: bytes(genesis).reverse(), profileId: bytes('34'.repeat(32)) },
+    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
+    dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+  };
+  let status = ready;
+  let rpcGenesis = genesis;
+  const walletMethods = [];
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method } = await readJsonBody(req);
+    if (method === 'getchainconfig') return res.end(JSON.stringify({ result: discovery }));
+    if (method === 'getblockhash') return res.end(JSON.stringify({ result: rpcGenesis }));
+    walletMethods.push(method);
+    res.end(JSON.stringify({ error: { code: -1, message: 'Fixture stopped before wallet operation' } }));
+  });
+  const chronikPort = await listen(t, (req, res) => {
+    assert.equal(req.url, '/status');
+    res.setHeader('Content-Type', 'application/x-protobuf');
+    res.end(LotusStatusResponse.encode(status).finish());
+  });
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const runDemo = async () => {
+    const response = await fetch(new URL('api/send-tx', baseUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'compiled_hashlock' }),
+    });
+    assert.equal(response.status, 500);
+    return (await response.json()).error;
+  };
+
+  for (const binding of [
+    { ...ready.binding, chainId: bytes('56'.repeat(32)) },
+    { ...ready.binding, genesis: bytes('12'.repeat(32)) },
+    undefined,
+  ]) {
+    status = { ...ready, binding };
+    assert.match(await runDemo(), /matching index/);
+  }
+  status = { ...ready, feeRate: undefined };
+  assert.match(await runDemo(), /current fee quote/);
+  status = ready;
+  rpcGenesis = '32'.repeat(32);
+  assert.match(await runDemo(), /matching index/);
+  assert.deepEqual(walletMethods, []);
+
+  rpcGenesis = genesis;
+  assert.match(await runDemo(), /Fixture stopped before wallet operation/);
+  assert.deepEqual(walletMethods, ['getnewaddress']);
 });
 
 test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {
