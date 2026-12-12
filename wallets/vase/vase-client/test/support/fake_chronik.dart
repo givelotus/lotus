@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeNetwork;
+import 'package:lotus_dart/src/v2/regtest.g.dart'
+    show regtestChronikIndexProfile;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/wallet.dart';
@@ -46,9 +48,6 @@ class FakeChronik {
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
 
-  static const _regtestProfileId =
-      '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96';
-
   late final client = ChronikV2Client(
     'http://chronik.invalid',
     client: MockClient(_handle),
@@ -68,7 +67,7 @@ class FakeChronik {
         binding: LotusBinding(
           chainId: HEX.decode(descriptor.chainId),
           genesis: HEX.decode(descriptor.genesisHash),
-          profileId: HEX.decode(_regtestProfileId),
+          profileId: HEX.decode(regtestChronikIndexProfile),
         ),
         capabilities: LotusCapabilities(branches: true, outputs: true),
         authoritativeAnchor: LotusAnchor(
@@ -123,7 +122,7 @@ class FakeChronik {
           snapshot: LotusSnapshot(
             chainId: HEX.decode(descriptor.chainId),
             genesis: HEX.decode(descriptor.genesisHash),
-            profileId: HEX.decode(_regtestProfileId),
+            profileId: HEX.decode(regtestChronikIndexProfile),
             tip: HEX.decode('dd' * 32),
             height: Int64(tipHeight),
             generation: Int64(1),
