@@ -8,6 +8,8 @@
 //!   under its assigned 24-bit `nonce_prefix`.
 //! - **solo**: `getrawunsolvedblock(address)` / `submitblock(blockhex)`, the
 //!   path `getchainconfig.mining.pow` names as `template_rpc`/`submit_rpc`.
+//!   The search target is the real-time target `rtt.nexttarget` when the
+//!   node reports one, since enforcing nodes park a block above it.
 //!
 //! Byte order follows P04 and the daemon's descriptor. Header, ChainID and
 //! BodyHash hex are raw bytes. Target strings are big-endian integers
@@ -218,11 +220,15 @@ impl NetworkJob {
             );
         }
         let target = checked_target(&block["target"], header_bits(&header), "target")?;
+        let search_target = match block.get("rtt") {
+            None => target,
+            Some(rtt) => real_time_target(rtt, &target)?,
+        };
         Ok(Self {
             search: SearchJob {
                 header,
                 chain_id: profile.chain_id,
-                target,
+                target: search_target,
             },
             network_target: target,
             height: header_height(&header),
@@ -275,6 +281,25 @@ fn checked_target(value: &Value, bits: u32, name: &str) -> Result<[u8; 32]> {
     let target = target_from_rpc_hex(text(value, name)?)?;
     if target != decode_compact(bits)? {
         bail!("{name} does not match the header's compact bits {bits:08x}");
+    }
+    Ok(target)
+}
+
+/// The target of `rtt.nexttarget`, 8 hex digits of compact bits. Once
+/// Avalanche has finalized a block, nodes park a block whose hash is above it
+/// when its header arrives (`policy-bad-rtt`); a block that meets only the
+/// network target is valid but lost. The node never reports one easier than
+/// the block's own target. It rises with time, so the job is refetched every
+/// poll interval to pick up the latest value.
+fn real_time_target(rtt: &Value, network_target: &[u8; 32]) -> Result<[u8; 32]> {
+    let text = text(&rtt["nexttarget"], "rtt.nexttarget")?;
+    let bits = u32::from_str_radix(text, 16)
+        .ok()
+        .filter(|_| text.len() == 8)
+        .ok_or_else(|| eyre!("rtt.nexttarget must be 8 hex digits"))?;
+    let target = decode_compact(bits)?;
+    if !meets_target(&target, network_target) {
+        bail!("rtt.nexttarget {bits:08x} is easier than the block's target");
     }
     Ok(target)
 }
@@ -519,6 +544,38 @@ mod tests {
         let mut v1 = reply.clone();
         v1["blockhex"] = json!(hex::encode([0u8; 200]));
         assert!(NetworkJob::from_unsolved_block(&v1, &profile()).is_err());
+    }
+
+    /// The reset node's `getrawunsolvedblock` adds `rtt`; once Avalanche has
+    /// finalized a block, a block above `rtt.nexttarget` is parked
+    /// (`policy-bad-rtt`), so a solo job searches at `nexttarget`.
+    #[test]
+    fn solo_job_searches_at_the_real_time_target() {
+        let bits = 0x207f_ffffu32;
+        let mut block = header(bits, 0, 9, HEADER_LEN as u64 + 3).to_vec();
+        block.extend_from_slice(&[1, 2, 3]);
+        let target = target_to_rpc_hex(&decode_compact(bits).unwrap());
+        let rtt = |next: &str| {
+            json!({"blockhex": hex::encode(&block), "target": target, "rtt": {
+                "prevheadertime": [1_800_000_000u64, 0, 0, 0, 0],
+                "prevbits": "207fffff", "nodetime": 1_800_000_010u64,
+                "nexttarget": next,
+            }})
+        };
+        let job = NetworkJob::from_unsolved_block(&rtt("1f00ffff"), &profile()).unwrap();
+        assert_eq!(job.search.target, decode_compact(0x1f00_ffff).unwrap());
+        assert_eq!(job.network_target, decode_compact(bits).unwrap());
+        // No real-time target yet: nexttarget equals bits.
+        let job = NetworkJob::from_unsolved_block(&rtt("207fffff"), &profile()).unwrap();
+        assert_eq!(job.search.target, job.network_target);
+        // A real-time target is never easier than the block's own.
+        for bad in ["2100ffff", "1f00fff", "zzzzzzzz", ""] {
+            assert!(
+                NetworkJob::from_unsolved_block(&rtt(bad), &profile()).is_err(),
+                "accepted nexttarget {:?}",
+                bad
+            );
+        }
     }
 
     #[test]
