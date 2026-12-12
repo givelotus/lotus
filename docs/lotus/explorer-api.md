@@ -61,7 +61,7 @@ Four fields of the status message give a wallet what it needs to price a transac
 | Field | Number | Meaning |
 | --- | --- | --- |
 | `fee_rate { atoms_per_kcu, height }` | 11 | The relay fee rate to pay, in atoms per 1,000 cost units: the highest of the last 10 tips (P05). |
-| `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks, rent_atoms_per_block }` | 12 | The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. Its `rent_atoms_per_block` is the launch constant; the rate a new coin is charged is field 15. |
+| `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }` | 12 | The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15. |
 | `dust_limit_atoms` | 14 | The consensus dust limit of the next block (C14c). |
 | `rent_atoms_per_block_q32` | 15 | The rent of the next block: atoms per block per coin times $2^{32}$, a decimal string of a value up to 128 bits. A coin lives `min_blocks + floor(fee_share · 2^32 / rent)` blocks, at most `max_blocks`. |
 

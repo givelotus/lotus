@@ -382,9 +382,9 @@
 <td>The relay fee rate to pay, in atoms per 1,000 cost units: the highest of the last 10 tips (P05).</td>
 </tr>
 <tr>
-<td><code>coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks, rent_atoms_per_block }</code></td>
+<td><code>coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks }</code></td>
 <td>12</td>
-<td>The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. Its <code>rent_atoms_per_block</code> is the launch constant; the rate a new coin is charged is field 15.</td>
+<td>The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. It carries no rent; the rate a new coin is charged is field 15.</td>
 </tr>
 <tr>
 <td><code>dust_limit_atoms</code></td>
