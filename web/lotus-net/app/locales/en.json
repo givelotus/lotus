@@ -512,7 +512,7 @@
       "tag": "Compiler · v0.3.0 · edition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Turns Lotus contracts and token policies into P03 VM bytecode and MAST trees, outputting typed ABI bindings with static ",
+      "bodyBefore": "Turns Lotus contracts and token policies into Lotus VM bytecode and MAST trees, outputting typed ABI bindings with static ",
       "bodyAfter": " cost bounds.",
       "ctaNpm": "Install via npm",
       "ctaTarball": "Tarball (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Inspect Standard Contracts & static",
         "headingAfter": "costs",
-        "p1": "Every contract compiles deterministically into P03 bytecode alongside MAST roots and typed ABI schemas, giving you exact worst-case",
+        "p1": "Every contract compiles deterministically into Lotus VM bytecode alongside MAST roots and typed ABI schemas, giving you exact worst-case",
         "p2": "bounds. Clone the repo to run the full test suite and inspect the audited",
         "p3": "contract library:",
         "preAria": "Clone, test, and inspect standard contracts"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Statically typed contract language targeting Stack + MAST bytecode (Spec P03) along with policy trees and typed ABI bindings. Grab it via npm or tarball for compile-verified std/ templates with build-time staticInvocationCu bounds.",
+        "body": "Statically typed contract language targeting Lotus VM Stack + MAST bytecode along with policy trees and typed ABI bindings. Grab it via npm or tarball for compile-verified std/ templates with build-time staticInvocationCu bounds.",
         "linkLabel": "Language reference"
       },
       "vm": {
         "title": "Lotus VM & cu Pricing",
-        "meta": "P03 bytecode · P05 fee model",
+        "meta": "Lotus VM bytecode · Deterministic cu fees",
         "body": "Deterministic UTXO virtual machine with 16-branch MAST spending paths, monotone validity, and bounded loops. Every execution path has an exact worst-case cu cost before broadcast.",
         "linkLabel": "VM specification"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "tooling directory (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Compiles Lotus Language (edition 2026.3) contracts and token policies into Lotus VM P03 bytecode alongside MAST policy trees and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
+        "lotusCompiler": "Compiles Lotus Language (edition 2026.3) contracts and token policies into Lotus VM bytecode alongside MAST policy trees and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
         "chronik": "In-node Protocol Buffers indexer serving real-time block, transaction, UTXO, and native asset queries over HTTP and WebSocket.",
         "rust": "Core transaction primitives, script tooling, and Chronik client crates in bitcoinsuite with recorded block conformance tests.",
         "typescript": "Nakamoto SDK for browser wallets, transaction construction, and Chronik receipt verification.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Fee model",
-          "value": "P05 deterministic cu + wire bytes",
+          "value": "Deterministic cu + wire bytes",
           "note": "Compute worst-case execution cost statically before signing withdrawals."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Build, sign & reconcile withdrawals",
-        "p1": "Build withdrawals under Lotus consensus and signature rules, checking the destination, amount, change output, and P05",
+        "p1": "Build withdrawals under Lotus consensus and signature rules, checking the destination, amount, change output, and",
         "p2": "fee budget before signing. Save your internal request ID next to the resulting",
         "p3": "s so retries never double-spend, then check final block inclusion through both RPC and Chronik."
       }
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Back to Developers",
     "eyebrow": "In-Browser Compiler · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Write, lint, and compile Lotus contracts to P03 bytecode, BranchRoot MAST trees, and Design-by-Contract semantics right in your browser. Nothing to install and no server round-trips.",
+    "lead": "Write, lint, and compile Lotus contracts to Lotus VM bytecode, BranchRoot MAST trees, and Design-by-Contract semantics right in your browser. Nothing to install and no server round-trips.",
     "languageSpecLink": "Lotus Language Reference",
     "controls": {
       "presetLabel": "Preset",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Method Leaf",
       "merkleProof": "MAST Proof",
       "emptyProof": "Single-leaf tree (no siblings)",
-      "scriptHex": "P03 Script Hex",
+      "scriptHex": "Script Hex",
       "copyHex": "Copy hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} ops",
       "stackCount": "stack {count}",
       "sigsCount": "{count} sig check(s)",
-      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect BranchRoot and P03 bytecode."
+      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect BranchRoot and Lotus VM bytecode."
     },
     "semanticsTab": {
       "schemaLabel": "Schema",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 consensus bytes · 0 consensus cu",
-      "proofBannerBody": "Wallet clauses compile to P03 bytecode inside artifact.semantics and run in the client SDK VM before you sign. Your policy.root and the on-chain scriptHex for every method stay byte-for-byte identical.",
+      "proofBannerBody": "Wallet clauses compile to Lotus VM bytecode inside artifact.semantics and run in the client SDK VM before you sign. Your policy.root and the on-chain scriptHex for every method stay byte-for-byte identical.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Reads",
-      "scriptHexLabel": "Pre-flight P03 scriptHex",
+      "scriptHexLabel": "Pre-flight scriptHex",
       "bytesLabel": "{bytes} B off-chain",
       "emptyTitle": "No wallet clauses in this contract",
       "emptyBody": "Declare wallet invariant, wallet in, or wallet out blocks in Edition 2026.3 to generate pre-flight client VM checks with zero on-chain cost.",

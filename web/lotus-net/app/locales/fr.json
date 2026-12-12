@@ -512,7 +512,7 @@
       "tag": "Compilateur · v0.3.0 · édition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Transforme les contrats Lotus et les politiques de jetons en bytecode VM P03 et arbres MAST, en produisant des liaisons ABI typées avec des bornes statiques de coût en ",
+      "bodyBefore": "Transforme les contrats Lotus et les politiques de jetons en bytecode Lotus VM et arbres MAST, en produisant des liaisons ABI typées avec des bornes statiques de coût en ",
       "bodyAfter": ".",
       "ctaNpm": "Installer via npm",
       "ctaTarball": "Archive (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Inspecter les contrats standard et les coûts",
         "headingAfter": "statiques",
-        "p1": "Chaque contrat compile de façon déterministe en bytecode P03 avec racines MAST et schémas ABI typés, vous donnant des bornes",
+        "p1": "Chaque contrat compile de façon déterministe en bytecode Lotus VM avec racines MAST et schémas ABI typés, vous donnant des bornes",
         "p2": "exactes dans le pire cas. Clonez le dépôt pour exécuter toute la suite de tests et inspecter la bibliothèque de contrats auditée",
         "p3": " :",
         "preAria": "Cloner, tester et inspecter les contrats standard"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler et contrats standard",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Langage de contrats à typage statique ciblant le bytecode Stack + MAST (Spec P03), accompagné d’arbres de politiques et de liaisons ABI typées. Installez-le via npm ou archive tar pour obtenir des modèles std/ vérifiés à la compilation avec bornes staticInvocationCu à la construction.",
+        "body": "Langage de contrats à typage statique ciblant le bytecode Stack + MAST de Lotus VM, accompagné d’arbres de politiques et de liaisons ABI typées. Installez-le via npm ou archive tar pour obtenir des modèles std/ vérifiés à la compilation avec bornes staticInvocationCu à la construction.",
         "linkLabel": "Référence du langage"
       },
       "vm": {
         "title": "Lotus VM et tarification cu",
-        "meta": "Bytecode P03 · Modèle de frais P05",
+        "meta": "Bytecode Lotus VM · Frais cu déterministes",
         "body": "Machine virtuelle UTXO déterministe avec chemins de dépense MAST à 16 branches, validité monotone et boucles bornées. Chaque chemin d’exécution dispose d’un coût cu exact dans le pire cas avant diffusion.",
         "linkLabel": "Spécification VM"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "répertoire d’outillage (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Compile les contrats et politiques de jetons Lotus Language (édition 2026.3) en bytecode P03 de la Lotus VM avec arbres de politiques MAST et liaisons ABI typées à bornes cu statiques. Compilez et testez depuis tools/lotus-compiler.",
+        "lotusCompiler": "Compile les contrats et politiques de jetons Lotus Language (édition 2026.3) en bytecode Lotus VM avec arbres de politiques MAST et liaisons ABI typées à bornes cu statiques. Compilez et testez depuis tools/lotus-compiler.",
         "chronik": "Indexeur Protocol Buffers intégré au nœud servant en temps réel les requêtes de blocs, transactions, UTXO et actifs natifs via HTTP et WebSocket.",
         "rust": "Primitives de transaction, outils de script et crates clients Chronik dans bitcoinsuite avec tests de conformité sur blocs enregistrés.",
         "typescript": "Nakamoto SDK pour portefeuilles navigateur, construction de transactions et vérification de reçus Chronik.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Modèle de frais",
-          "value": "P05 cu déterministe + octets sur le fil",
+          "value": "cu déterministe + octets sur le fil",
           "note": "Calculez statiquement le coût d’exécution dans le pire cas avant de signer les retraits."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Construire, signer et réconcilier les retraits",
-        "p1": "Construisez les retraits selon les règles de consensus et de signature Lotus en vérifiant la destination, le montant, la sortie de monnaie rendue et le budget de frais P05",
+        "p1": "Construisez les retraits selon les règles de consensus et de signature Lotus en vérifiant la destination, le montant, la sortie de monnaie rendue et le budget de frais",
         "p2": "avant de signer. Enregistrez votre identifiant interne de demande à côté des",
         "p3": "obtenus afin que les nouvelles tentatives ne provoquent jamais de double dépense, puis vérifiez l’inclusion finale en bloc via RPC et Chronik."
       }
@@ -2832,7 +2832,7 @@
     "equations": {
       "title": "Équations du modèle et code source",
       "intro": "Ce modèle déterministe à agents simule 50 à 1 000 ménages (90 %) et commerces (10 %) répartis en grappes de quartier. Chaque simulation démarre à 0 % XPI, 5 % BTC et 95 % USD, évaluant l’utilité en caisse séparément de l’épargne.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nÉchange bilatéral X -> Y en XPI si les deux acceptent XPI (Kiyotaki-Wright)\nCours légal fixe -> Gresham (dépenser USD, épargner XPI/BTC) ; taux flottant -> Thiers\nConsensus Lotus : R_0 = 42T (k_boot=22, ~11,1 ans) + T = T_g*sqrt(W/A) (k_ref=19, ~2 ans) - brûlage P05\nIncertitude multi-graines : tirages log-normaux + choc de sentiment AR(1)",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nÉchange bilatéral X -> Y en XPI si les deux acceptent XPI (Kiyotaki-Wright)\nCours légal fixe -> Gresham (dépenser USD, épargner XPI/BTC) ; taux flottant -> Thiers\nConsensus Lotus : R_0 = 42T (k_boot=22, ~11,1 ans) + T = T_g*sqrt(W/A) (k_ref=19, ~2 ans) - brûlage de 50 % des frais\nIncertitude multi-graines : tirages log-normaux + choc de sentiment AR(1)",
       "sourceLabel": "Inspecter currencyCompetitionAbm.ts sur GitHub"
     },
     "after": {
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Retour aux Développeurs",
     "eyebrow": "Compilateur navigateur · {name} v{version}",
     "heading": "Playground de Contrats Lotus",
-    "lead": "Écrivez, vérifiez et compilez des contrats Lotus en bytecode P03, arbres MAST BranchRoot et sémantique Design-by-Contract directement dans votre navigateur. Rien à installer et aucun aller-retour serveur.",
+    "lead": "Écrivez, vérifiez et compilez des contrats Lotus en bytecode Lotus VM, arbres MAST BranchRoot et sémantique Design-by-Contract directement dans votre navigateur. Rien à installer et aucun aller-retour serveur.",
     "languageSpecLink": "Référence du langage Lotus",
     "controls": {
       "presetLabel": "Modèle",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Feuille de méthode",
       "merkleProof": "Preuve MAST",
       "emptyProof": "Arbre à feuille unique (aucun frère)",
-      "scriptHex": "Hex du script P03",
+      "scriptHex": "Hex du script",
       "copyHex": "Copier l'hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} o",
       "opcodesCount": "{count} ops",
       "stackCount": "pile {count}",
       "sigsCount": "{count} vérif. de signature",
-      "unavailable": "Corrigez l'erreur dans Diagnostics & Lint pour inspecter BranchRoot et le bytecode P03."
+      "unavailable": "Corrigez l'erreur dans Diagnostics & Lint pour inspecter BranchRoot et le bytecode Lotus VM."
     },
     "semanticsTab": {
       "schemaLabel": "Schéma",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 octet de consensus · 0 cu de consensus",
-      "proofBannerBody": "Les clauses de portefeuille se compilent en bytecode P03 dans artifact.semantics et s’exécutent dans la VM du SDK client avant que vous ne signiez. Votre policy.root et le scriptHex sur chaîne de chaque méthode restent identiques octet par octet.",
+      "proofBannerBody": "Les clauses de portefeuille se compilent en bytecode Lotus VM dans artifact.semantics et s’exécutent dans la VM du SDK client avant que vous ne signiez. Votre policy.root et le scriptHex sur chaîne de chaque méthode restent identiques octet par octet.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Lectures",
-      "scriptHexLabel": "scriptHex P03 pré-signature",
+      "scriptHexLabel": "scriptHex pré-signature",
       "bytesLabel": "{bytes} o hors chaîne",
       "emptyTitle": "Aucune clause wallet dans ce contrat",
       "emptyBody": "Déclarez des blocs wallet invariant, wallet in ou wallet out en Édition 2026.3 pour générer des vérifications client pré-vol à coût nul sur chaîne.",

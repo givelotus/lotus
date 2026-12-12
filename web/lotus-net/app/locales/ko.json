@@ -512,7 +512,7 @@
       "tag": "컴파일러 · v0.3.0 · 에디션 \"2026.3\"",
       "titlePrefix": "Lotus 컴파일러 (",
       "titleSuffix": ")",
-      "bodyBefore": "Lotus 컨트랙트와 토큰 정책을 P03 VM 바이트코드와 MAST 트리로 변환하며, 정적 ",
+      "bodyBefore": "Lotus 컨트랙트와 토큰 정책을 Lotus VM 바이트코드와 MAST 트리로 변환하며, 정적 ",
       "bodyAfter": " 비용 상한이 포함된 타입 지정 ABI 바인딩을 출력합니다.",
       "ctaNpm": "npm으로 설치",
       "ctaTarball": "Tarball (.tar.gz)",
@@ -1688,8 +1688,8 @@
       "step2": {
         "headingBefore": "2. 표준 컨트랙트 및 정적",
         "headingAfter": "비용 확인하기",
-        "p1": "모든 컨트랙트는 MAST 루트와 타입 지정 ABI 스키마와 함께 P03 바이트코드로 결정론적으로 컴파일되어 정확한 최악의",
-        "p2": "상한을 갖춘 P03 바이트코드, MAST 루트, 타입이 지정된 ABI 스키마로 결정론적 컴파일됩니다. 저장소를 복제해 전체 테스트 스위트를 실행하고 감사된",
+        "p1": "모든 컨트랙트는 MAST 루트와 타입 지정 ABI 스키마와 함께 Lotus VM 바이트코드로 결정론적으로 컴파일되어 정확한 최악의",
+        "p2": "상한을 제공합니다. 저장소를 복제해 전체 테스트 스위트를 실행하고 감사된",
         "p3": "컨트랙트 라이브러리를 살펴보세요:",
         "preAria": "표준 컨트랙트 복제, 테스트 및 확인"
       },
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus 컴파일러 및 표준 컨트랙트",
         "meta": "{'@'}givelotus/compiler v0.3.0 · 에디션 \"2026.3\"",
-        "body": "Stack + MAST 바이트코드(Spec P03)를 대상으로 하며 정책 트리와 타입 지정 ABI 바인딩을 함께 생성하는 정적 타입 컨트랙트 언어입니다. npm이나 tarball로 받아 빌드 타임 staticInvocationCu 상한이 적용된 컴파일 검증 std/ 템플릿을 활용하세요.",
+        "body": "Lotus VM Stack + MAST 바이트코드를 대상으로 하며 정책 트리와 타입 지정 ABI 바인딩을 함께 생성하는 정적 타입 컨트랙트 언어입니다. npm이나 tarball로 받아 빌드 타임 staticInvocationCu 상한이 적용된 컴파일 검증 std/ 템플릿을 활용하세요.",
         "linkLabel": "언어 레퍼런스"
       },
       "vm": {
         "title": "Lotus VM 및 cu 과금 체계",
-        "meta": "P03 바이트코드 · P05 수수료 모델",
+        "meta": "Lotus VM 바이트코드 · 결정론적 cu 수수료",
         "body": "16분기 MAST 지출 경로, 단조 유효성, 유계 루프를 갖춘 결정론적 UTXO 가상 머신입니다. 모든 실행 경로는 브로드캐스트 전에 정확한 최악 cu 비용을 갖습니다.",
         "linkLabel": "VM 명세"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "도구 디렉터리 (JSON)",
       "sourceAt": "소스 {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Lotus Language(edition 2026.3) 컨트랙트와 토큰 정책을 Lotus VM P03 바이트코드로 컴파일하며 MAST 정책 트리, 타입 지정 ABI 바인딩, 정적 cu 상한을 생성합니다. tools/lotus-compiler에서 빌드하고 테스트하세요.",
+        "lotusCompiler": "Lotus Language(edition 2026.3) 컨트랙트와 토큰 정책을 Lotus VM 바이트코드로 컴파일하며 MAST 정책 트리, 타입 지정 ABI 바인딩, 정적 cu 상한을 생성합니다. tools/lotus-compiler에서 빌드하고 테스트하세요.",
         "chronik": "HTTP 및 WebSocket을 통해 실시간 블록, 트랜잭션, UTXO, 네이티브 자산 조회를 제공하는 노드 내장 Protocol Buffers 인덱서입니다.",
         "rust": "기록된 블록 적합성 테스트를 포함한 bitcoinsuite의 핵심 트랜잭션 프리미티브, 스크립트 도구, Chronik 클라이언트 크레이트입니다.",
         "typescript": "브라우저 지갑, 트랜잭션 구성, Chronik 영수증 검증을 위한 Nakamoto SDK입니다.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "수수료 모델",
-          "value": "P05 결정론적 cu + 와이어 바이트",
+          "value": "결정론적 cu + 와이어 바이트",
           "note": "출금 서명 전에 최악의 실행 비용을 정적으로 계산하세요."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "출금 구성, 서명 및 대사하기",
-        "p1": "Lotus 합의 및 서명 규칙에 따라 출금을 구성하고, 서명 전에 수신 주소·금액·거스름돈 출력·P05",
+        "p1": "Lotus 합의 및 서명 규칙에 따라 출금을 구성하고, 서명 전에 수신 주소·금액·거스름돈 출력·",
         "p2": "수수료 예산을 확인하세요. 재시도로 인한 이중 지불을 막기 위해 내부 요청 ID를 생성된",
         "p3": "와 함께 저장하고, RPC와 Chronik 양쪽에서 최종 블록 포함 여부를 확인하세요."
       }
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "개발자 페이지로 돌아가기",
     "eyebrow": "브라우저 내장 컴파일러 · {name} v{version}",
     "heading": "Lotus 컨트랙트 플레이그라운드",
-    "lead": "브라우저에서 곧바로 Lotus 컨트랙트를 작성·린트·컴파일해 P03 바이트코드, BranchRoot MAST 트리, 계약에 의한 설계 시맨틱을 생성하세요. 설치도 서버 왕복도 필요 없습니다.",
+    "lead": "브라우저에서 곧바로 Lotus 컨트랙트를 작성·린트·컴파일해 Lotus VM 바이트코드, BranchRoot MAST 트리, 계약에 의한 설계 시맨틱을 생성하세요. 설치도 서버 왕복도 필요 없습니다.",
     "languageSpecLink": "Lotus 언어 레퍼런스",
     "controls": {
       "presetLabel": "프리셋",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "메서드 리프",
       "merkleProof": "MAST 증명",
       "emptyProof": "단일 리프 트리 (형제 노드 없음)",
-      "scriptHex": "P03 스크립트 Hex",
+      "scriptHex": "스크립트 Hex",
       "copyHex": "Hex 복사",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} ops",
       "stackCount": "스택 {count}",
       "sigsCount": "서명 검증 {count}회",
-      "unavailable": "BranchRoot와 P03 바이트코드를 검사하려면 진단 및 린트에서 컴파일 오류를 먼저 수정하세요."
+      "unavailable": "BranchRoot와 Lotus VM 바이트코드를 검사하려면 진단 및 린트에서 컴파일 오류를 먼저 수정하세요."
     },
     "semanticsTab": {
       "schemaLabel": "스키마",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 합의 바이트 · 0 합의 cu",
-      "proofBannerBody": "지갑 조항은 artifact.semantics 안의 P03 바이트코드로 컴파일되어 서명 전에 클라이언트 SDK VM에서 실행됩니다. policy.root와 각 메서드의 온체인 scriptHex는 바이트 단위까지 완전히 동일하게 유지됩니다.",
+      "proofBannerBody": "지갑 조항은 artifact.semantics 안의 Lotus VM 바이트코드로 컴파일되어 서명 전에 클라이언트 SDK VM에서 실행됩니다. policy.root와 각 메서드의 온체인 scriptHex는 바이트 단위까지 완전히 동일하게 유지됩니다.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "읽기",
-      "scriptHexLabel": "사전 검증 P03 scriptHex",
+      "scriptHexLabel": "사전 검증 scriptHex",
       "bytesLabel": "오프체인 {bytes} B",
       "emptyTitle": "이 컨트랙트에 wallet 절이 없습니다",
       "emptyBody": "Edition 2026.3에서 wallet invariant, wallet in 또는 wallet out 블록을 선언하면 온체인 비용 0으로 사전 클라이언트 VM 검사를 생성할 수 있습니다.",

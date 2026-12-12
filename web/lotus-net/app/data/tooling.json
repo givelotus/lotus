@@ -3,7 +3,7 @@
   "records": [
     {
       "name": "Lotus Compiler",
-      "note": "Compiles Lotus Language (edition 2026.2) contracts and token policies to Lotus VM P03 bytecode, MAST policy trees, and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
+      "note": "Compiles Lotus Language (edition 2026.2) contracts and token policies to Lotus VM bytecode, MAST policy trees, and typed ABI bindings with static cu bounds. Build and test from tools/lotus-compiler.",
       "source": "https://github.com/givelotus/lotus/tree/00505898840826b09be2ecbb4c176f37b4e040c9/tools/lotus-compiler",
       "revision": "00505898840826b09be2ecbb4c176f37b4e040c9"
     },

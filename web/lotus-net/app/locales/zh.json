@@ -512,7 +512,7 @@
       "tag": "编译器 · v0.3.0 · 版本 \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
-      "bodyBefore": "将 Lotus 合约与代币策略编译为 P03 VM 字节码与 MAST 树，输出带静态 ",
+      "bodyBefore": "将 Lotus 合约与代币策略编译为 Lotus VM 字节码与 MAST 树，输出带静态 ",
       "bodyAfter": " 成本上限的类型化 ABI 绑定。",
       "ctaNpm": "通过 npm 安装",
       "ctaTarball": "压缩包 (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. 查看标准合约与静态",
         "headingAfter": "开销",
-        "p1": "每份合约都会确定性地编译为 P03 字节码，并附带 MAST 根与类型化 ABI 模式，为你提供确切的最坏情况",
+        "p1": "每份合约都会确定性地编译为 Lotus VM 字节码，并附带 MAST 根与类型化 ABI 模式，为你提供确切的最坏情况",
         "p2": "上限的类型化 ABI 模式。克隆代码仓库以运行完整测试套件并查阅经过审计的",
         "p3": "合约库：",
         "preAria": "克隆、测试并查看标准合约"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler 与标准合约",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "面向 Stack + MAST 字节码（Spec P03）的静态类型合约语言，同时生成策略树与类型化 ABI 绑定。可通过 npm 或压缩包获取，内置经编译验证的 std/ 模板及构建期 staticInvocationCu 上限。",
+        "body": "面向 Lotus VM Stack + MAST 字节码的静态类型合约语言，同时生成策略树与类型化 ABI 绑定。可通过 npm 或压缩包获取，内置经编译验证的 std/ 模板及构建期 staticInvocationCu 上限。",
         "linkLabel": "语言参考"
       },
       "vm": {
         "title": "Lotus 虚拟机与 cu 定价",
-        "meta": "P03 字节码 · P05 费率模型",
+        "meta": "Lotus VM 字节码 · 确定性 cu 费率",
         "body": "确定性 UTXO 虚拟机，支持 16 分支 MAST 花费路径、单调有效性与有界循环。每条执行路径在广播前都有精确的最坏情况 cu 成本。",
         "linkLabel": "虚拟机规范"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "工具目录 (JSON)",
       "sourceAt": "源码版本 {'@'} {rev}",
       "items": {
-        "lotusCompiler": "将 Lotus Language（edition 2026.3）合约和代币策略编译为 Lotus VM P03 字节码，同时输出 MAST 策略树、类型化 ABI 绑定与静态 cu 上限。可在 tools/lotus-compiler 中构建和测试。",
+        "lotusCompiler": "将 Lotus Language（edition 2026.3）合约和代币策略编译为 Lotus VM 字节码，同时输出 MAST 策略树、类型化 ABI 绑定与静态 cu 上限。可在 tools/lotus-compiler 中构建和测试。",
         "chronik": "节点内嵌的 Protocol Buffers 索引器，通过 HTTP 与 WebSocket 提供实时区块、交易、UTXO 及原生资产查询。",
         "rust": "位于 bitcoinsuite 中的核心交易原语、脚本工具与 Chronik 客户端 crate，附带实录区块一致性测试。",
         "typescript": "Nakamoto SDK，适用于浏览器钱包、交易构造及 Chronik 收据校验。",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "手续费模型",
-          "value": "P05 确定性 cu + 线缆字节数",
+          "value": "确定性 cu + 线缆字节数",
           "note": "提现签名前需静态计算最坏情况执行成本。"
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "构造、签名并核对提现",
-        "p1": "按 Lotus 共识与签名规则构造提现交易，签名前核对目标地址、金额、找零输出及 P05",
+        "p1": "按 Lotus 共识与签名规则构造提现交易，签名前核对目标地址、金额、找零输出及",
         "p2": "手续费预算。将内部请求 ID 与生成的",
         "p3": "并列保存，防止重试引发双花，再同时通过 RPC 与 Chronik 确认最终入块。"
       }
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "返回开发者页面",
     "eyebrow": "浏览器内置编译器 · {name} v{version}",
     "heading": "Lotus 合约演练场",
-    "lead": "直接在浏览器中编写、静态检查并编译 Lotus 合约，生成 P03 字节码、BranchRoot MAST 树与契约式设计语义。无需安装任何软件，也无需往返服务器。",
+    "lead": "直接在浏览器中编写、静态检查并编译 Lotus 合约，生成 Lotus VM 字节码、BranchRoot MAST 树与契约式设计语义。无需安装任何软件，也无需往返服务器。",
     "languageSpecLink": "Lotus 语言参考",
     "controls": {
       "presetLabel": "预设模板",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "方法叶子",
       "merkleProof": "MAST 证明",
       "emptyProof": "单叶树（无兄弟节点）",
-      "scriptHex": "P03 脚本十六进制",
+      "scriptHex": "脚本十六进制",
       "copyHex": "复制 Hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} 条指令",
       "stackCount": "栈深 {count}",
       "sigsCount": "{count} 次签名检查",
-      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看 BranchRoot 和 P03 字节码。"
+      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看 BranchRoot 和 Lotus VM 字节码。"
     },
     "semanticsTab": {
       "schemaLabel": "Schema",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 共识字节 · 0 共识 cu",
-      "proofBannerBody": "钱包条款会被编译为 artifact.semantics 内的 P03 字节码，并在签名前于客户端 SDK 虚拟机中运行。你的 policy.root 与每个方法的链上 scriptHex 保持逐字节完全一致。",
+      "proofBannerBody": "钱包条款会被编译为 artifact.semantics 内的 Lotus VM 字节码，并在签名前于客户端 SDK 虚拟机中运行。你的 policy.root 与每个方法的链上 scriptHex 保持逐字节完全一致。",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "读取字段",
-      "scriptHexLabel": "预检 P03 scriptHex",
+      "scriptHexLabel": "预检 scriptHex",
       "bytesLabel": "链下 {bytes} B",
       "emptyTitle": "此合约不包含 wallet 子句",
       "emptyBody": "在 2026.3 版中声明 wallet invariant、wallet in 或 wallet out 块，即可生成零链上开销的客户端预检虚拟机校验。",
