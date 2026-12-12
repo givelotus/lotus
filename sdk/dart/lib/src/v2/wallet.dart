@@ -406,7 +406,13 @@ V2BuiltTransaction _buildV2Payment({
     amount += r.amount;
   }
   for (final output in extraOutputs) {
-    if (output.hasToken) continue;
+    if (output.hasToken) {
+      // This builder only selects native inputs and cannot mint tokens.
+      if (output.value > BigInt.zero) {
+        throw const V2PaymentException('This payment can only use XPI.');
+      }
+      continue;
+    }
     if (!output.isBurn && output.value < policy.dustLimit) {
       throw const V2PaymentException(
         'Amount is below the Lotus payment minimum.',

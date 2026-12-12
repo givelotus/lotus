@@ -428,6 +428,34 @@ void main() {
         );
       });
 
+      test('refuses positive token outputs funded only by native coins', () {
+        final row = (sharedFees['vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == 'token-transfer');
+        final transfer = V2Transaction.decode(_hex(row['transaction_hex']));
+        final token = transfer.outputs.firstWhere((out) => out.hasToken);
+        final burn = V2Output(
+          flags: token.flags | V2OutputFlags.isBurn,
+          value: token.value,
+          tokenId: token.tokenId,
+          branches: token.branches,
+          paths: const [],
+        );
+
+        for (final extra in [token, burn]) {
+          expect(
+            () => build([extra], coin.output.value),
+            throwsA(
+              isA<V2PaymentException>().having(
+                (error) => error.reason,
+                'reason',
+                'This payment can only use XPI.',
+              ),
+            ),
+          );
+        }
+      });
+
       test('deducts a native burn below dust before making change', () {
         final burn = V2Output(
           flags: V2OutputFlags.isBurn,
