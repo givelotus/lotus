@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -411,7 +412,7 @@
 <ul>
 <li><strong>Exact Integer Recurrences (<a href="decisions/resources-and-parameters.html"><code>P05</code></a>, <a href="decisions/issuance-and-time.html"><code>P06</code></a>, <a href="consensus.html"><code>C16</code>/<code>C25</code></a>):</strong></li>
 <li>Step <span class="math-inline">$n$</span> subsidy is <span class="math-inline">$S_n = B_n + T_n$</span>, where <span class="math-inline">$B_n = \max(1, R_n \gg 22)$</span> telescopes <span class="math-inline">$\sum_{n=0}^{\infty} B_n = R_0$</span> to the exact atom, and <span class="math-inline">$T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$</span> against the carried two-year average of work <span class="math-inline">$A_n$</span> (P06), with no floor or clip and a built-in ceiling of <span class="math-inline">$724\,T_g$</span>.</li>
-<li>Prices a transaction for relay by its cost <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span> (bytes plus scripts) and the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.</li>
+<li>Prices a transaction for relay by its cost <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span> (bytes plus scripts) and the rolling integer EMA <span class="math-inline">$E_n$</span> (<code>ema_block_cost:u64</code> in <code>MonetaryState</code>). Fees are a mempool matter: consensus burns half of them and so far sets no fee floor (one is decided and pending, P05), and a block is bounded by the block size limit, 4 times the median size of the last 5,040 blocks and at least 32,000,000 bytes.</li>
 </ul>
 </div>
 </div>
@@ -423,7 +424,7 @@
 <ul>
 <li><strong>Sub-Second Finality &amp; Instant <code>SnapBlock</code> Propagation:</strong> <strong>Snowstorm</strong> rateless fountain pre-consensus crystallizes mempool epochs before a block is even mined, so newly found blocks propagate as a <strong>compact sealed header + coinbase (<code>290 B</code> with the 134-byte V2 header, or <code>240 B</code> on legacy 84B-header benchmark frames)</strong> in <strong>under 0.1 milliseconds</strong> (<code>&gt;2,500×</code> faster than post-block recovery) while Avalanche locks in finality in under 1 second.</li>
 <li><strong>Pseudo-Consensus (Optional, Incentive-Compatible):</strong> Nodes and miners don't <em>have</em> to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.</li>
-<li><strong>Aligned Incentives (Soft Avalanche Coordination Policy):</strong> While hard consensus (<code>C16</code>) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft <strong>~50% Miner / ~25% Staker / ~25% Staker-Voted Treasury</strong> block-parking policy (<code>P06</code>, <code>D11</code>) once Avalanche quorum is established.</li>
+<li><strong>Aligned Incentives (Soft Avalanche Coordination Policy):</strong> While hard consensus (<code>C16</code>) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft <strong>50% miner / 25% staker / 25% treasury</strong> block-parking policy (<code>P06</code>, <code>D11</code>) once an Avalanche quorum is established; until then the staker share goes to the miner.</li>
 </ul>
 </div>
 <div class="lens-card lens-engineer">
@@ -533,6 +534,10 @@
 <tr>
 <td><strong><a href="peering.html">Peering &amp; Pre-Consensus (<code>peering.md</code>)</a></strong></td>
 <td>High-throughput P2P relay, <code>submitminedheader</code>, Avalanche batch voting, and bulk template pre-consensus.</td>
+</tr>
+<tr>
+<td><strong><a href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset (<code>client-changes-testnet-reset.md</code>)</a></strong></td>
+<td>What explorers, SDKs, wallets, Chronik clients and pools must change for the reset, each item with its node reference and a test.</td>
 </tr>
 <tr>
 <td><strong><a href="mempool-reconciliation.html">Mempool Reconciliation (<code>mempool-reconciliation.md</code>)</a></strong></td>

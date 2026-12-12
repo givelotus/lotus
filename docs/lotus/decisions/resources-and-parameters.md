@@ -259,7 +259,7 @@ The slow fall under steady work is the bootstrap decaying.
 
 **`index_tail` prices nothing.** The profile constant $T_{\text{idx}} = 7{,}000$ XPI (`index_tail`) was once the divisor of the index. It stays in the profile, unchanged, where it selects the rule set and is part of the profile's identity; its value enters no price.
 
-**Testnet.** Each network's $W_g$ is the work of its own genesis target, and the chain parameters refuse to build a network where the two differ. Testnet starts from the target `0x1d050000` ($W_g = 858{,}993{,}459$) and follows the same difficulty rule as mainnet with no exception ([P04](header-and-mining.md)), so its index also reads 1 at its first block. (The node at `staging/testnet-reset` still has the earlier testnet, target `0x1d00ffff` with a minimum-difficulty exception; the change is on `fix/launch-parameters`.)
+**Testnet.** Each network's $W_g$ is the work of its own genesis target, and the chain parameters refuse to build a network where the two differ. Testnet starts from the target `0x1d050000` ($W_g = 858{,}993{,}459$) and follows the same difficulty rule as mainnet with no exception ([P04](header-and-mining.md)), so its index also reads 1 at its first block. (Pending in the node: `staging/testnet-reset` still has the earlier testnet, target `0x1d00ffff` with a minimum-difficulty exception; the change is on `fix/launch-parameters`, not yet merged.)
 
 | Item | Indexed |
 | --- | --- |

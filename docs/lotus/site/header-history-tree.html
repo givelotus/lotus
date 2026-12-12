@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -351,6 +352,7 @@
 <p>Because half of all integers have bit <span class="math-inline">$0 = 0$</span>, <strong>50% of blocks require zero internal node hashes</strong>, 25% require 1 internal hash, 12.5% require 2, and the average number of internal hashes per block as <span class="math-inline">$H \to \infty$</span> is <strong>less than 1</strong>.</p>
 <hr/>
 <h2 id="3-what-exact-cryptographic-specification">3. WHAT: Exact Cryptographic Specification</h2>
+<p><strong>Decided, pending in node.</strong> Every node of this tree gains a 256-bit sum of work and a median time past beside its hash, and <code>history_root</code> moves out of <code>Bytes(MonetaryState)</code> into an outer step of the state root. <a href="decisions/commitments-and-state.html#pending-summed-header-history-and-two-step-state-root">P02</a> holds the one statement of it, and <a href="#4-checking-a-chain-with-the-summed-tree-not-consensus">section 4</a> the checks a light client makes with it. It is being built on the node branch <code>feat/summed-history-tree</code>; until that lands, this section describes the tree as the node builds it.</p>
 <h3 id="3-1-domain-separated-leaf-and-internal-hashes">3.1 Domain-Separated Leaf and Internal Hashes</h3>
 <p>All hashes use unkeyed 32-byte <strong>BLAKE3</strong> (<code>C08</code>, <code>C26</code>) with domain tag <code>&quot;Lotus/v2/header/history&quot;</code> (<code>H_header_history(x) = BLAKE3(&quot;Lotus/v2/header/history&quot; || 0x00 || x)</code> in <code>src/lotus_v2/tagged_hash.cpp</code>):</p>
 <pre><code class="language-text">NULL_HASH = 0x00^32
@@ -415,6 +417,21 @@ HeaderCountBinding(ChainID, count: u64, tree_root: h32) -&gt; h32:
 <li><strong>What the verifier takes.</strong> It should resolve an anchor block and compare against its header, rather than accept a root from the caller.</li>
 </ol>
 <hr/>
+<h2 id="4-checking-a-chain-with-the-summed-tree-not-consensus">4. Checking a chain with the summed tree (not consensus)</h2>
+<p>This section is not normative and applies once the summed tree (<a href="decisions/commitments-and-state.html#pending-summed-header-history-and-two-step-state-root">P02</a>) is in the node. A light client that holds one recent header can test the chain behind it by sampling blocks and opening each against that header's <code>history_root</code>. How many blocks it samples, and how it picks them, are the verifier's own parameters: they can change without a fork, and no block is valid or invalid because of them.</p>
+<p>For each sampled block at height <span class="math-inline">$h$</span>, opened against the root that block <span class="math-inline">$H$</span> commits, a verifier checks:</p>
+<ol>
+<li><strong>Header and leaf.</strong> The header hashes to the block ID in leaf <span class="math-inline">$h$</span>, and the leaf's index is <span class="math-inline">$h$</span>.</li>
+<li><strong>Leaf work.</strong> The leaf's <code>w</code> equals the work of the header's bits.</li>
+<li><strong>Proof of work.</strong> The header's hash meets the target of its bits.</li>
+<li><strong>Time.</strong> The header's time is at most 7,200 seconds ahead of the verifier's clock.</li>
+<li><strong>Parent.</strong> The header's parent is leaf <span class="math-inline">$h-1$</span>, and the header's bits are what ASERT gives for that parent.</li>
+<li><strong>Prefix.</strong> The tree over blocks <span class="math-inline">$0 \dots h-1$</span> that block <span class="math-inline">$h$</span> itself committed in its state root is the prefix of the tree being opened: the sampled block agreed with the history it is now part of.</li>
+<li><strong>Ramp.</strong> The ramp of work is checked on exact windows of leaves, from the sums and median times the tree commits.</li>
+<li><strong>Order of time.</strong> At every internal node on the path, <code>L.mtp &lt;= R.mtp</code>.</li>
+<li><strong>Sample count.</strong> The number of samples is computed from the proof's own tail share, measured in work and not in blocks.</li>
+</ol>
+<p>The node branch publishes the verifier with its parameters; this list names the checks and leaves the windows, the tail and the sample count to it.</p>
 <h2 id="references">References</h2>
 <ol>
 <li><strong>[Merkle 1987]</strong> Ralph C. Merkle, <em>"A Digital Signature Based on a Conventional Encryption Function"</em>, in <em>Advances in Cryptology — CRYPTO '87</em>, Lecture Notes in Computer Science, vol. 293, pp. 369–378, Springer, 1988.</li>

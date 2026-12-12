@@ -73,7 +73,7 @@ Because half of all integers have bit $0 = 0$, **50% of blocks require zero inte
 
 ## 3. WHAT: Exact Cryptographic Specification
 
-**Pending change.** A decided change, awaiting a final check, gives every node of this tree a 256-bit sum of work beside its hash and moves `history_root` out of `Bytes(MonetaryState)` into an outer step of the state root. [P02](decisions/commitments-and-state.md#pending-summed-header-history-and-two-step-state-root) holds the one statement of it. Until it is confirmed, this section describes the tree as the node builds it.
+**Decided, pending in node.** Every node of this tree gains a 256-bit sum of work and a median time past beside its hash, and `history_root` moves out of `Bytes(MonetaryState)` into an outer step of the state root. [P02](decisions/commitments-and-state.md#pending-summed-header-history-and-two-step-state-root) holds the one statement of it, and [section 4](#4-checking-a-chain-with-the-summed-tree-not-consensus) the checks a light client makes with it. It is being built on the node branch `feat/summed-history-tree`; until that lands, this section describes the tree as the node builds it.
 
 ### 3.1 Domain-Separated Leaf and Internal Hashes
 
@@ -163,6 +163,24 @@ Before proofs can be offered, a design has to settle:
 3. **What the verifier takes.** It should resolve an anchor block and compare against its header, rather than accept a root from the caller.
 
 ---
+
+## 4. Checking a chain with the summed tree (not consensus)
+
+This section is not normative and applies once the summed tree ([P02](decisions/commitments-and-state.md#pending-summed-header-history-and-two-step-state-root)) is in the node. A light client that holds one recent header can test the chain behind it by sampling blocks and opening each against that header's `history_root`. How many blocks it samples, and how it picks them, are the verifier's own parameters: they can change without a fork, and no block is valid or invalid because of them.
+
+For each sampled block at height $h$, opened against the root that block $H$ commits, a verifier checks:
+
+1. **Header and leaf.** The header hashes to the block ID in leaf $h$, and the leaf's index is $h$.
+2. **Leaf work.** The leaf's `w` equals the work of the header's bits.
+3. **Proof of work.** The header's hash meets the target of its bits.
+4. **Time.** The header's time is at most 7,200 seconds ahead of the verifier's clock.
+5. **Parent.** The header's parent is leaf $h-1$, and the header's bits are what ASERT gives for that parent.
+6. **Prefix.** The tree over blocks $0 \dots h-1$ that block $h$ itself committed in its state root is the prefix of the tree being opened: the sampled block agreed with the history it is now part of.
+7. **Ramp.** The ramp of work is checked on exact windows of leaves, from the sums and median times the tree commits.
+8. **Order of time.** At every internal node on the path, `L.mtp <= R.mtp`.
+9. **Sample count.** The number of samples is computed from the proof's own tail share, measured in work and not in blocks.
+
+The node branch publishes the verifier with its parameters; this list names the checks and leaves the windows, the tail and the sample count to it.
 
 ## References
 

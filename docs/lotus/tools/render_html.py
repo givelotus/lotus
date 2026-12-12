@@ -43,9 +43,9 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "Under the Hood: 134-byte header split into 116-byte H_headerbody + 18-byte work suffix (nonce1:u64 || nonce2:u64 || extra_work:u16) hashed in a single 64-byte BLAKE3 compression block, plus exact integer ASERT.",
     ),
     "decisions/resources-and-parameters.md": (
-        "Why: Replace arbitrary hard block-size walls with smooth, market-driven parabolic cost curves and automatic congestion fee burning.",
-        "In Practice: Normal payments stay cheap (~1 atom/byte), while huge transactions or sudden spam bursts face a smoothly rising fee-burn floor that no miner can bypass.",
-        "Under the Hood: Unified Cost Units (cu), one-pass AST size/cost upper bound, parabolic transaction cost C_tx = L + (L^2 >> 17), and rolling integer EMA E_n block fee-burn floor.",
+        "Why: Price a transaction by what it makes a node do, and keep fees, the dust limit and rent in step with what an atom is worth.",
+        "In Practice: A wallet reads one fee rate, one dust limit and one rent rate from its node; the standard payment costs 830 cost units, 12,284 atoms at launch.",
+        "Under the Hood: Cost units (cu), cost = 2 x bytes + the static charge of every revealed script, one index for the rate, the dust limit and rent, and a block size limit of four times the median.",
     ),
     "decisions/issuance-and-time.md": (
         "Why: Combine a mathematically exact bootstrap reserve with a permanent work-responsive tail subsidy and 50% fee burn.",
@@ -139,6 +139,7 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("browser-connect.md", "Browser Connect (browser-connect/1)"),
             ("guides/mobile-deep-links-and-extensions.md", "Mobile Deep Links & Extensions"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
+            ("client-changes-testnet-reset.md", "Client Changes for the Testnet Reset"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),
             ("examples/evm-porting/erc20.md", "Porting ERC-20 Tokens"),

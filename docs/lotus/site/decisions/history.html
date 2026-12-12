@@ -272,6 +272,7 @@
 <a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -571,6 +572,31 @@
 <td>D08</td>
 <td>The size surcharge is dropped (owner decision: "Drop it"): <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span>, exactly 2 <code>cu</code> per byte plus the static script charge. The term <span class="math-inline">$(L \cdot L) \gg 18$</span> is removed from the relay fee and from the block cost that feeds <code>ema_block_cost</code>, so the committed <code>MonetaryState</code> of a block holding transactions differs from what the earlier rule produced; no chain is live on these rules. The standard payment costs 830 <code>cu</code> instead of 832 and 12,284 atoms instead of 12,314 at the unchanged rate of 14,800; a 100-input keyhash consolidation costs 61,922 <code>cu</code> instead of 76,548. The <code>tx_knee_shift</code> profile field stays, unused, so no profile digest or genesis changes. Fee vectors are schema <code>lotus/fee-vectors/6</code>.</td>
 <td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C24</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D13</td>
+<td>Coins expire and anyone may spend an expired coin (owner decision). A coin lives at least one year (262,980 blocks) and longer for rent paid at creation, at most about 80 years, fixed when it is created. After its expiry height it can be spent by anyone through input kind <code>04</code>, 41 bytes with no script or witness, and the spender receives its full value; its owner can still spend it normally at any height. The implicit per-block removal of expired coins, its 1,024-coin cap, the scan of the coin set and the 2,000-atom payment per removed coin are deleted, and with them the bounty term of the coinbase entitlement, which is now exactly <span class="math-inline">$S + \lfloor G/2 \rfloor$</span> (C16, C16b).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The dust limit is a consensus rule on the index (owner decision): a native output holds at least the indexed dust limit of its block, read from the parent's committed state, checked at block connection and at mempool admission, and the mempool evicts when it rises (C14c). Launch value 10,000 atoms (decided; the node's profile still holds 546). Decided and pending in the node: the token burn at twice the indexed dust limit; the relay discount of the dust limit for each coin removed, <code>max(0, coins spent − coins created)</code>, never below a quarter of the undiscounted fee; a consensus per-transaction fee floor that rises with block fullness; a maximum coinbase size (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>One relay fee for every submission path. The three-rate schedule applied to RPC submissions is deleted. A node publishes the highest rate of the last 10 tips and accepts the lowest (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D04, D11</td>
+<td>Launch parameters (owner decisions). Coinbase split 50% miner, 25% stakers, 25% treasury by Avalanche policy, with the staker share going to the miner until a quorum exists; default treasury and pool-fee address the fund's key on mainnet and testnet; pool fee 5%. Stakes are native key-hash coins of at least 100,000 XPI with 5,040 confirmations; a quorum needs 62,500,000,000 XPI and 1% of supply. With a quorum a parked block is released only by a vote or the operator, without one by twice the work. Testnet follows the difficulty rule with no minimum-difficulty exception. Blocks frame each transaction with its length after a u32 count. Mainnet genesis time 2026-12-21T20:50:00Z (P04, P06).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02</td>
+<td>Decided, and confirmed with changes by an independent review: every node of the header history tree carries a 256-bit work sum and a median time past, <code>chain_work</code> leaves the monetary record, and the state root is computed in two steps (P02). Pending in the node on <code>feat/summed-history-tree</code>; the node at <code>staging/testnet-reset</code> commits <code>chain_work</code> in the record meanwhile.</td>
 </tr>
 </tbody></table></div>
 <hr/>

@@ -272,6 +272,7 @@
 <a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -349,7 +350,7 @@ lotus-cli -rpcwallet=treasury-watch getaddressinfo &lt;treasury address&gt;</cod
        &#x27;[{&quot;&lt;recipient xpi address&gt;&quot;: 100}]&#x27; 0 \
        &#x27;{&quot;include_watching&quot;: true, &quot;change_address&quot;: &quot;&lt;treasury address&gt;&quot;,
          &quot;native_signers&quot;: [&quot;&lt;xonly of signer A&gt;&quot;, &quot;&lt;xonly of signer B&gt;&quot;]}&#x27;</code></pre>
-<p>Change goes back to the treasury address, so name it explicitly. The wallet pays at least the C14b fee floor and refuses outputs below the C14c dust limit. It reads both values from the node's consensus profile, which on every V2 network is <code>MIN_FEE_PER_KB = 1000</code> (1 atom per byte) and <code>DUST_LIMIT = 546</code> atoms, as in the spec (C14b, C14c). If the node profile changes, the wallet follows it.</p>
+<p>Change goes back to the treasury address, so name it explicitly. The wallet pays at least the C14b fee floor and refuses outputs below the C14c dust limit. It reads both from the node: the relay fee rate and the dust limit of the next block, which follow the chain's index (C14b, C14c; <code>getfeerateinfo</code>). Because the dust limit can rise before a transaction confirms, give a small output more than the limit.</p>
 <ol>
 <li><strong>Each named signer reviews and signs</strong> on their own synced node:</li>
 </ol>

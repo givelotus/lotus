@@ -203,6 +203,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | :--- | :--- |
 | **[Snowstorm Pseudo-Consensus (`snowstorm.md`)](snowstorm.md)** | Multi-peer rateless $\text{GF}(2^{64})$ BCH fountain miniblocks (`RatelessMiniblock`), coupled peeling decoder (~30% cell overhead), symmetric `BatchId(E)` conflict quarantine, Type 1/2/3 algebraic fraud proofs, and 0-RTT `SnapBlock` propagation. |
 | **[Peering & Pre-Consensus (`peering.md`)](peering.md)** | High-throughput P2P relay, `submitminedheader`, Avalanche batch voting, and bulk template pre-consensus. |
+| **[Client Changes for the Testnet Reset (`client-changes-testnet-reset.md`)](client-changes-testnet-reset.md)** | What explorers, SDKs, wallets, Chronik clients and pools must change for the reset, each item with its node reference and a test. |
 | **[Mempool Reconciliation (`mempool-reconciliation.md`)](mempool-reconciliation.md)** | Pinned epoch snapshots and authenticated prefix-page set reconciliation. |
 | **[Validation & Conformance (`validation.md`)](validation.md)** | Reference evaluator boundary, differential test obligations, and Genesis launch gates. |
 | **[Decision Register (`decisions.md`)](decisions.md)** | Status of all decision packets (`D01`–`D15`) and pre-genesis calibration items. |

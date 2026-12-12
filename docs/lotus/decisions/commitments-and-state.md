@@ -264,17 +264,28 @@ So that light clients, bridges, and FastSync / Snapshot verifiers can authentica
 
 ## Pending: summed header history and two-step state root
 
-**Pending.** Decided by the owner and awaiting a final independent check; not in the node, and not settled text. If it is confirmed, it replaces the `StateRoot` formula above, the `chain_work` field and the node hashes of the [header history tree](../header-history-tree.md), and every block's state root changes.
+**Decided, pending in node.** The owner decided this and an independent review confirmed it with changes. It is being built on the node branch `feat/summed-history-tree`; until that branch lands, the node computes the `StateRoot` and the tree hashes stated above. When it lands it replaces the `StateRoot` formula above, the `chain_work` field and the node hashes of the [header history tree](../header-history-tree.md), and every block's state root changes. The exact preimages and the worked vectors (leaf counts 0, 1, 2, 3, 4, 5 and 8) come from that branch; this section states the rule and does not restate its bytes.
 
-1. **The header history tree carries work.** Every node of the tree is a pair `(h, w)`: a hash and a 256-bit sum of work. A leaf's `w` is the work of its block, $\lfloor 2^{256} / (\text{target} + 1) \rfloor$. An internal node's sum is the sum of its children's, and its hash commits to both children's hashes and sums:
+1. **Every node of the header history tree is a triple** `(hash: 32 bytes, w: u256 little-endian, mtp: u64 little-endian)`: a hash, a sum of work and a median time past.
 
    ```text
-   internal.h = H(ChainID || 0x01 || level || L.h || L.w || R.h || R.w)
-   internal.w = L.w + R.w
-   root       = H(ChainID || 0x02 || count || top.h || top.w)
+   leaf j:      hash = H(ChainID || 0x00 || j:u64 || BlockID_j)            (unchanged)
+                w    = floor(2^256 / (target + 1)), from the header's bits  (the genesis leaf: the work of the genesis bits)
+                mtp  = the block's median time past
+
+   internal at level k (u8, the height of its children):
+                hash = H(ChainID || 0x01 || k || L.hash || L.w || L.mtp || R.hash || R.w || R.mtp)
+                w    = L.w + R.w
+                mtp  = R.mtp            (L.mtp when the right subtree is empty)
+                rule: L.mtp <= R.mtp
+
+   empty right subtree = (0x00^32, 0, 0)
+
+   history_root = H(ChainID || 0x02 || count:u64 || top.hash || top.w || top.mtp)
+   history_root = 0x00^32 when count = 0
    ```
 
-   An inclusion proof for a block then also proves the work of every block on either side of it, so a client holding one recent header can check the work behind any ancestor.
+   A sum that reaches $2^{256}$ is invalid. The chain's work through block $h$ is `top.w` of the tree block $h$ commits (blocks $0 \dots h-1$) plus the work of block $h$'s own bits. An inclusion proof for a block therefore also proves the work and the time order of the blocks on either side of it.
 2. **`chain_work` leaves the monetary record.** The core record is 100 bytes again (56 on the development profile).
 3. **The state root is computed in two steps.**
 
@@ -285,7 +296,7 @@ So that light clients, bridges, and FastSync / Snapshot verifiers can authentica
 
    The header history root is no longer inside `Bytes(MonetaryState)`: a proof about history opens the outer hash with one 32-byte value, `core`, and never needs the coin tree's root or the record.
 
-Still to be pinned when this is confirmed: the hash domain of each step, the widths and byte order of `level`, `count`, `len`, `height` and the sums, the leaf hash, how a missing right child is summed, and the genesis values.
+What a light client checks with this tree is not consensus; [the header history tree specification](../header-history-tree.md#4-checking-a-chain-with-the-summed-tree-not-consensus) lists the checks.
 
 ## Genesis and monetary indexing
 
