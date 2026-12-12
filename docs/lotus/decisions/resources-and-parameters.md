@@ -25,9 +25,9 @@ Decode/charge syntax once per invocation, not once per expanded iteration. Neste
 
 ## Extension-safe accounting and enforcement
 
-Freeze two views at genesis. `C_account` is the monetary accounting cost: evaluate the genesis opcode allocation, instruction-boundary success scan and cost schedule forever, even after assigning a success byte. An invocation that encounters a genesis-success byte keeps its genesis structural accounting charge for its complete script and outer work. This immutable view defines `L`, `C_tx`, `C_block` and the EMA committed in `MonetaryState`.
+Freeze two views at genesis. `C_account` is the monetary accounting cost: evaluate the genesis opcode allocation, instruction-boundary success scan and cost schedule forever, even after assigning a success byte. An invocation that encounters a genesis-success byte keeps its genesis structural accounting charge for its complete script and outer work. This immutable view defines `L`, `C_tx` and `C_block`.
 
-`C_enforce` is the current validation charge. Initially it equals `C_account`. After an extension activates, statically charge its actual execution under the activated rules, at least the genesis accounting charge for that invocation; retain all outer charges and sum them the same way. Enforce invocation limits using `C_enforce >= C_account`, but **update the EMA only from `C_account`**. No burn is required of a block for either cost (the development profile's frozen burn floor is the one rule that still reads `C_enforce`), so genesis-rule nodes and upgraded nodes accept the same coinbase claim and state root. New checks may reject more blocks; they must not change state transitions for blocks they accept. Each later activation must preserve all previous restrictions and must not lower the prior enforcement charge for an accepted invocation; comparison only to the genesis baseline is insufficient across multiple upgrades.
+`C_enforce` is the current validation charge. Initially it equals `C_account`. After an extension activates, statically charge its actual execution under the activated rules, at least the genesis accounting charge for that invocation; retain all outer charges and sum them the same way. Enforce invocation limits using `C_enforce >= C_account`, and keep `C_account` as the cost that the fee floor is charged on. No burn is required of a block for either cost, so genesis-rule nodes and upgraded nodes accept the same coinbase claim and state root. New checks may reject more blocks; they must not change state transitions for blocks they accept. Each later activation must preserve all previous restrictions and must not lower the prior enforcement charge for an accepted invocation; comparison only to the genesis baseline is insufficient across multiple upgrades.
 
 The genesis scan used for accounting is distinct from the activated execution scan: newly assigned instructions may execute, but remain success bytes in the immutable accounting view. Prefix/suffix execution costs, proof/wire work, the fixed size-pass algorithm and block-overhead costs must be covered. Future assignments cannot reinterpret transaction bytes, monetary recurrence inputs or output/state effects. Differential upgrade vectors must compare whole-block acceptance and exact post-state roots, not only script success. Increased enforcement cost is a restriction, never a new monetary-state value.
 
@@ -88,7 +88,7 @@ Nothing else is charged. There is no charge for finding a spent coin, for the co
 
 Three details make the script charge independent of the coins:
 
-1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes on the launch profiles), by the static pass and by the metered execution alike, instead of at the field's actual length. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
+1. `UTXOPATH` (`0xdb`) and `UTXOOUTPUT` (`0xdc`) push a field of the spent coin. They are charged at the maximum element size (`MAX_ELEMENT_BYTES`, 8,192 bytes), by the static pass and by the metered execution alike, instead of at the field's actual length. `OUTPUTPATH` (`0xe6`) and `OUTPUTRECORD` (`0xe7`), which read the transaction's own outputs, are still charged at actual length.
 2. A spend witness whose script is empty, the form that spends a legacy pay-to-key-hash coin through the version-7 bridge ([P01](encoding-and-signatures.md)), is charged one signature check: 210 `cu`.
 3. A witness script the VM cannot charge, because it is malformed, over a framing limit, or over the per-invocation cap, is charged 1 `cu` per byte of the script and nothing more. This is what the redeem script of a legacy pay-to-script-hash coin generally is. A native coin spent with such a script is rejected at execution.
 
@@ -117,7 +117,7 @@ A machine that is uniformly faster or slower changes no weight. Measuring anothe
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | VM opcodes | The per-operand-byte table in [the resource calibration](../research/plans/lotus-v2-resource-calibration.md#vm-opcodes); unmeasured opcodes keep its conservative defaults |
 | `C_envelope` (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged (owner decision 2026-12-05; it was 286 + 2F + 7N) |
-| $w$, $E_0 = E_{\min}$, $S_{\text{linear}}$, $S_{\text{quad}}$ | none on the launch profiles: constants of the retired block burn floor (they were 10, $2^{34}$ `cu`, 32, 32). The development profile keeps its own values |
+| $w$, $E_0 = E_{\min}$, $S_{\text{linear}}$, $S_{\text{quad}}$ | none: constants of the retired block burn floor (they were 10, $2^{34}$ `cu`, 32, 32) |
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
@@ -138,7 +138,7 @@ Before freeze: repeat the ratio measurements on a second machine of any architec
 
 ### How lotusd applies the schedule
 
-The launch profiles (mainnet, testnet, and regtest with `-regtestlaunchissuance`) charge every transaction `L(tx)` under this schedule. The development profile keeps its stand-ins ([development profile](../development-profile.md)). The points below are what the node does where this packet leaves a choice. `L(tx)` is consensus on those networks in three ways: it decides whether a transaction has a cost at all (the invocation limit), it is what the [fee floor](#5-consensus-fee-floor-and-coinbase-size) charges, and it sums to the block cost that the committed `ema_block_cost` follows. What a node asks above the floor is relay policy.
+Every network (mainnet, testnet and regtest) charges every transaction `L(tx)` under this schedule; the stand-in costs of the development profile were deleted with it on 2026-12-11. The points below are what the node does where this packet leaves a choice. `L(tx)` is consensus in three ways: it decides whether a transaction has a cost at all (the invocation limit), it is what the [fee floor](#5-consensus-fee-floor-and-coinbase-size) charges, and it sums to the block cost that the fee floor reads. What a node asks above the floor is relay policy.
 
 - **The script term is static.** A script's charge in `L(tx)` is its structural charge of 1 `cu` per byte plus the size-pass charge of its instructions, computed from the script, the sizes of its arguments and the transaction's own outputs. Nothing is executed and no coin is read to price a transaction, so `L(tx)` is known before any signature is checked and is the same on every path that computes it: block validation, the mempool, block templates, and a node verifying history backwards from a snapshot. A script that always succeeds because it holds an unassigned opcode is charged its structural bytes only.
 - **Every transaction that parses has a cost.** A script that is malformed, or whose static charge exceeds `MAX_INVOCATION_COST`, is charged its bytes ([above](#unified-cost-units-cu-and-transaction-linear-base-cost-ltexttx)) and fails when the node comes to run it: the mempool refuses the transaction and a block holding it is invalid. The one exception is the redeem script of a legacy coin, which the VM never runs.
@@ -169,7 +169,7 @@ U  = S + floor(G/2) - C                the underclaim, burned
 
 There is no required underclaim: `U_required = 0`. The coinbase has no fee-paying inputs and pays nothing for itself; the miner is not billed for the coinbase, the header, the transaction count, the transaction-frame prefixes, the transaction tree, the state root or the header hashes (owner decision 2026-12-05), and no burn follows the block's cost (owner decision 2026-12-06). The floor is owed by each transaction, never by the block or its coinbase, so a block with no transactions owes nothing. A miner may claim less than the entitlement, and whatever it leaves is burned. Explicit burn outputs are counted separately. Coinbase payout distribution, including Avalanche-selected payouts, divides the claim and never increases it. Genesis is a fixed manifest block with zero native issuance and is exempt from recurring fee/EMA rules; P02 defines that initialization boundary.
 
-The earlier rules are retired on every profile that uses the subsidy index. They were a per-transaction byte-fee floor of one atom per serialized byte checked in the block, a coinbase byte charge `K` of one atom per byte of `len(coinbase) + 134 + 4 + frame prefixes`, and a required underclaim `U_required = max(K, max(0, R - BurnedFees))` against the block burn floor `R` of [section 2](#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block). The development profile is frozen with them ([development profile](../development-profile.md)).
+The earlier rules are retired on every network. They were a per-transaction byte-fee floor of one atom per serialized byte checked in the block, a coinbase byte charge `K` of one atom per byte of `len(coinbase) + 134 + 4 + frame prefixes`, and a required underclaim `U_required = max(K, max(0, R - BurnedFees))` against the block burn floor `R` of [section 2](#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block).
 
 ## Transaction cost, block cost and what bounds a block
 
@@ -189,9 +189,7 @@ Let $C_{\text{block}}$ be the sum of $C_{\text{tx}}$ over **all transactions, in
 
 $$C_{\text{block}} = \sum_{\text{tx} \in \text{block}} C_{\text{tx}}$$
 
-The launch profiles keep no average of block cost. The 92-byte `MonetaryState` record ([P02](commitments-and-state.md)) has no `ema_block_cost` field, the profile has no $w$, $E_{\min}$, $S_{\text{linear}}$ or $S_{\text{quad}}$, and no block is invalid for an average. The fee floor reads the block's own cost and relay reads the declared sizes of the last eight blocks; since the block burn floor was removed nothing read the average, and a field in the record is hashed into every state root for good. Earlier drafts kept $E_{n+1} = E_n - (E_n \gg 10) + (C_{\text{block}} \gg 10)$ as a record of load; a client that wants one computes it from block sizes.
-
-The development profile is frozen with its 56-byte record, its $E_n$ and the burn floor that reads it ([development profile](../development-profile.md)).
+No average of block cost is kept. The 92-byte `MonetaryState` record ([P02](commitments-and-state.md)) has no `ema_block_cost` field, the profile has no $w$, $E_{\min}$, $S_{\text{linear}}$ or $S_{\text{quad}}$, and no block is invalid for an average. The fee floor reads the block's own cost and relay reads the declared sizes of the last eight blocks; since the block burn floor was removed nothing read the average, and a field in the record is hashed into every state root for good. Earlier drafts kept $E_{n+1} = E_n - (E_n \gg 10) + (C_{\text{block}} \gg 10)$ as a record of load; a client that wants one computes it from block sizes.
 
 **No block burn floor (owner decision 2026-12-06).** Until that date consensus required each block to burn at least a Required Block Burn Floor,
 
@@ -201,7 +199,7 @@ retired:   BurnedFees + U >= R_n = L_tx + Q
            Q    = max( (C_block · C_block) >> S_quad ,  floor( S_n · max(0, C_block − E_min)² / E_min² ) )
 ```
 
-and rejected a block whose entitlement could not cover the shortfall. It is removed on every profile that uses the subsidy index (mainnet, testnet and the launch rules on regtest), with the concentration term $Q$, the linear required burn, the required underclaim and the "insufficient entitlement" failure. The owner's reason: fees should not be enforced when a block is mined, only in the mempool, and there should be no fee that rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems. A set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, because $Q$ grew with the square of the block's cost; then no coinbase made the block valid, the miner's template failed, and mining stopped. The [fee floor](#5-consensus-fee-floor-and-coinbase-size) that replaced it (owner decision 2026-12-11) is owed by each transaction, not by the block. A miner can always meet it by leaving transactions out, a block with none is valid, and the coinbase owes nothing, so a valid template always exists.
+and rejected a block whose entitlement could not cover the shortfall. It is removed on every network, with the concentration term $Q$, the linear required burn, the required underclaim and the "insufficient entitlement" failure. The owner's reason: fees should not be enforced when a block is mined, only in the mempool, and there should be no fee that rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems. A set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, because $Q$ grew with the square of the block's cost; then no coinbase made the block valid, the miner's template failed, and mining stopped. The [fee floor](#5-consensus-fee-floor-and-coinbase-size) that replaced it (owner decision 2026-12-11) is owed by each transaction, not by the block. A miner can always meet it by leaving transactions out, a block with none is valid, and the coinbase owes nothing, so a valid template always exists.
 
 What consensus bounds beside the fee floor:
 
@@ -211,7 +209,7 @@ What consensus bounds beside the fee floor:
 - **Each script.** `MAX_INVOCATION_COST` per invocation, and the VM's element, stack and byte limits.
 - **The fee burn.** Half of the fees after the token burn (C16), which holds for every block, including one whose transactions are the miner's own.
 
-$S_{\text{quad}}$ no longer enters any rule of these profiles; it remains in the profile record and in the development profile's frozen floor. After an opcode extension the EMA still uses the frozen `C_account`.
+$S_{\text{quad}}$ enters no rule and is in no profile.
 
 ### 3. The subsidy index
 
@@ -239,7 +237,7 @@ Three amounts are read through it, each from one named launch constant:
 
 Rent is carried as atoms times $2^{32}$ so that it does not round to zero or move in whole-atom steps when the index is below 1. The number of blocks an amount pays for is `floor(atoms · 2^32 / rent)`, rounded down (`indexed_rent_lifetime` / `IndexedRentLifetime`). All three are read from the committed `MonetaryState` of the parent of the block they apply to, so every node computes the same integers; that is what lets the fee floor, the dust limit and the rent be consensus rules. The fee floor adds a term for how full the block is (section 5); the dust limit and the rent do not.
 
-*Launch dust limit.* The launch value of 10,000 atoms is the owner's decision. It is `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`) on the node branch `feat/consensus-fee-floor`; `staging/testnet-reset` still holds 546 until that branch is merged.
+*Launch dust limit.* The launch value of 10,000 atoms is the owner's decision. It is `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`), 0.01 XPI, in the node at `staging/testnet-reset`.
 
 **Range.** The carried average includes the tip's own work, so $\bar W / W \ge 2^{-k_{\text{ref}}}$ and the tail is at most $T_g \cdot 2^{k_{\text{ref}}/2}$. With the bootstrap spent the index factor is therefore never below about 0.016 on mainnet: the base rate never falls under 61 (a relay rate of 244), the dust limit never under about 164 atoms.
 
@@ -264,7 +262,7 @@ The slow fall under steady work is the bootstrap decaying.
 | The fullness term of the fee floor | no: it is two subsidies spread over the block's capacity, so it follows the subsidy itself |
 | The dust limit, for every native output, coinbase outputs included (C14c) | by $\sqrt{I_n}$, from the parent's state |
 | Coin rent (C16b) | by $\sqrt{I_n}$, from the parent's state |
-| Token burn (C14a) | twice the indexed dust limit (node branch `feat/consensus-fee-floor`; fixed at 1,092 atoms per token output on `staging/testnet-reset` until it is merged) |
+| Token burn (C14a) | twice the indexed dust limit (`TokenOutputBurn`, `src/lotus_v2/monetary.h`) |
 | The `cu` schedule, the block's capacity | no (they measure capacity, not price) |
 
 **Design goals.** With these rules:
@@ -315,7 +313,7 @@ At launch conditions the standard payment owes 12,284 atoms. A 100-input keyhash
 
 - RPC `getfeerateinfo`: `indexed_feerate_per_kcu` (the relay rate to pay, the highest of the window), `floor_feerate_per_kcu` (the floor rate to use with it), `indexed_feerate_height`, `recent_block_cost` (`R`) and `block_cost_capacity` (`K` of section 5), with `dust_limit` and the rent (`rent_atoms_per_block_q32`, `rent_min_blocks`, `rent_max_blocks`) of the next block. `indexed_feerate_accepted_per_kcu`, `floor_feerate_accepted_per_kcu` and `indexed_dust_limit_accepted` report what the node itself accepts, for diagnosis.
 - RPC `getblockmonetarystate`: `next_fee_floor_base_per_kcu`, the base rate of the block after the one named, and `next_subsidy`: with the capacity, everything a caller needs to compute a block's floor itself.
-- Chronik `GET /status`: `fee_rate { atoms_per_kcu, height }`, absent when the node cannot price, with the dust limit, the rent and the coin lifespan beside it. It does not yet carry the floor rate; a client that needs the discount's lower bound reads it from the RPC.
+- Chronik `GET /status`: `fee_rate { atoms_per_kcu, height, floor_atoms_per_kcu }`, absent when the node cannot price, with the dust limit, the rent and the coin lifespan beside it.
 
 The [client changes](../client-changes-testnet-reset.md) list every field. The fee RPCs report no other schedule: `estimatefee`, `estimatesmartfee` and `getmempoolinfo` report the mempool's own minimum.
 
@@ -329,7 +327,7 @@ A wallet reads the two rates and the dust limit, computes the fee and pays exact
 
 ### 5. Consensus fee floor and coinbase size
 
-Owner decisions of 2026-12-11. Both are consensus on every profile that uses the subsidy index (mainnet, testnet, and regtest with `-regtestlaunchissuance`). The development profile keeps its own rules ([development profile](../development-profile.md)).
+Owner decisions of 2026-12-11. Both are consensus on every network: mainnet, testnet and regtest.
 
 **The floor.** Every transaction of a block other than the coinbase pays, beyond its token burn, at least its cost at a rate that the block's whole cost fixes:
 
@@ -417,7 +415,7 @@ Block size limit 3.4 GB (`K` = 6,800,000,000 `cu`):
 | Wire framing | `MAX_INPUTS = MAX_OUTPUTS = 256` (frozen in C06; equal to the loop bound, carried in `u16` count fields), `MAX_BLOCK_TXS = 33,554,432`, `MAX_MINTS`, and the block size limit (4 times the median size of the previous 5,040 blocks, at least 32,000,000 bytes; C25 and [section 2](#2-rolling-integer-ema_block_cost-e_n-and-what-bounds-a-block)). No `MAX_TX_BYTES` exists: a transaction has no size ceiling of its own |
 | Output/authorization | `MAX_OUTPUT_BRANCHES = 16`, `MAX_OUTPUT_PATHS = 16` (implied `MAX_PATH_BRANCHES = 16`, `MAX_OUTPUT_BYTES = 844`, `MAX_NATIVE_COIN_BYTES = 917`, both for a `HAS_STATE` output; 812 and 885 without state. `MAX_COIN_BYTES = 10,085` is P02's bound over all coins, including those holding a legacy output), `MAX_BRANCH_PROOF_DEPTH = 64` |
 | VM | `MAX_SCRIPT_BYTES`, `MAX_ARGUMENTS`, `MAX_ELEMENT_BYTES` (working value 8192), `MAX_STACK_ITEMS`, `MAX_ALTSTACK_ITEMS`, `MAX_VM_BYTES`, `MAX_AST_DEPTH`; loop depth=2 and generic bound=256 |
-| Cost | Frozen accounting schedule and extension enforcement schedule ([cost schedule](#cost-schedule): 1 `cu` = one reference hash, 2 `cu` per wire byte), `MIN_FEE_PER_KB = 1000` atoms per 1000 bytes (the development profile and the fixed floor of a node's mempool only), the fee floor's base rate of 3,700 atoms per 1,000 `cu`, its exponent 10, the relay multiple 4 (policy), `MAX_COINBASE_BYTES = 10,000`, `MAX_INVOCATION_COST` |
+| Cost | Frozen accounting schedule and extension enforcement schedule ([cost schedule](#cost-schedule): 1 `cu` = one reference hash, 2 `cu` per wire byte), `MIN_FEE_PER_KB = 1000` atoms per 1000 bytes (the fixed floor of a node's mempool only), the fee floor's base rate of 3,700 atoms per 1,000 `cu`, its exponent 10, the relay multiple 4 (policy), `MAX_COINBASE_BYTES = 10,000`, `MAX_INVOCATION_COST` |
 | Time/chain | `COINBASE_MATURITY`, `POW_LIMIT`, ASERT anchor and half-life (working value 172800 s), timestamp/future-eligibility rules |
 | Money | 92-byte `MonetaryState` initial values ($R_0 = M_{\text{boot}}$, $T_0$, $W_{-1}$, $\text{acc}_{-1} = W_g \ll k_{\text{ref}}$), bootstrap shift ($k_{\text{boot}} = 22$), tail anchors ($T_g$, $W_g$, averaging shift $k_{\text{ref}} = 19$; no tail bounds), index anchor ($T_{\text{idx}}$), per-amount limit (`MAX_MONEY = 2^62` atoms, C16a), with values in the [issuance calibration](../research/plans/lotus-v2-issuance-calibration.md) ($k_{\text{boot}}$, $R_0$, $T_g$, $k_{\text{ref}}$ approved 2026-12-05 as starting values; $W_g$ and C16a recommended), `DUST_LIMIT` (10,000 atoms at launch, C14c), the token-output burn multiple (C14a), the coin lifespan (`min_blocks`, `max_blocks`, rent of 1 atom per block; C16b), zero genesis issuance; Avalanche payout profile (P06) |
 | Identity | `ChainID`, header/transaction versions, exact genesis bytes/hash, network/address/seed/directory configuration |
@@ -432,7 +430,7 @@ Before freezing the primitive `cu` schedule, measure scalar worst permitted oper
 
 The measurements are in [Lotus resource calibration](../research/plans/lotus-v2-resource-calibration.md); the approved values, restated in the reference-hash unit, are in [Lotus resource pricing](../research/plans/lotus-v2-resource-pricing-research.md).
 
-A separate named development profile may choose smaller values for fixtures. Its name and ChainID must differ from production, and passing it must not be represented as mainnet capacity qualification. No development value is adopted by this packet merely to make the checklist green.
+There is no separate development profile: it was deleted on 2026-12-11, and regtest runs these rules with the few values of its own that [consensus](../consensus.md#what-regtest-keeps-different) lists. A result on regtest must not be represented as mainnet capacity qualification.
 
 Implementation can begin on the parameterized parser/evaluator, unified `cu` cost algebra, and the fee burn and relay fee before final constant calibration. Mainnet readiness cannot. This separates a real implementation dependency from a launch dependency without pretending either is complete.
 

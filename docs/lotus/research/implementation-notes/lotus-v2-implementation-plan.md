@@ -361,7 +361,7 @@ partial-fill orders. These counts describe their respective suites, not every
 V2 requirement. The retained Merkle-cost prose discrepancy and optimizer budget
 mismatch remain visible in their reports.
 
-The [separate development profile](../../development-profile.md)
+The [separate development profile](../../decisions/history.md)
 is proposed only. Its embedded generator reproduces complete genesis and first
 block bytes, reference acceptance, overclaim rejection and undo. Existing genesis
 fixtures remain unchanged. At the 069 milestone, no daemon had accepted a V2 block. Its next gates were

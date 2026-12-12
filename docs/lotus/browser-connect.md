@@ -132,7 +132,7 @@ chains).
 | --- | --- | --- | --- |
 | Lotus (`xpi`) | Mainnet | `bip122:000000000abc0cde58ee7e919d3d4de1` | `960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597` (`hrp = xpi`) |
 | Lotus (`xpi`) | Testnet | `bip122:00000000080a6c9633aae9d24b9acda1` | `5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b` (`hrp = txpi`) |
-| Lotus (`xpi`) | Regtest / Devnet | `bip122:b585aa892e1c53863bcb5810074a187f` *(alias `bip122:xpi-regtest`)* | `0000000000000000000000000000000000000000000000000000000000000000` (`hrp = rxpi`) |
+| Lotus (`xpi`) | Regtest | `bip122:43e1c389eca17072a45b755a1430bbd4` *(alias `bip122:xpi-regtest`)* | `0000000000000000000000000000000000000000000000000000000000000000` (`hrp = rxpi`) |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
 | Solana (`solana`) | Mainnet / Devnet / Testnet | `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` / `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` | 32-byte genesis hash |
 | Bitcoin (`btc`) | Mainnet / Testnet3 / Testnet4 / Regtest | `bip122:000000000019d6689c085ae165831e93` / `bip122:000000000933ea01ad0ee984209779ba` / `bip122:00000000da84f2bafbbc53dee25a72ae` / `bip122:btc-regtest` | Genesis hash prefix |

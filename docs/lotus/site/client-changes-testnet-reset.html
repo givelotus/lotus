@@ -466,7 +466,7 @@
 </tr>
 </tbody></table></div>
 <ul>
-<li><strong>Already strings:</strong> <code>getfeerateinfo</code> <code>rent_atoms_per_block_q32</code> and <code>rent_atoms_per_block</code>; every amount of <code>getblockmonetarystate</code> (<code>bootstrap_reserve</code>, <code>tail_subsidy</code>, <code>next_bootstrap</code>, <code>next_subsidy</code>, and <code>ema_block_cost</code> on the development profile); native PSBT <code>value_atoms</code>; <code>chainwork</code> (hex).</li>
+<li><strong>Already strings:</strong> <code>getfeerateinfo</code> <code>rent_atoms_per_block_q32</code> and <code>rent_atoms_per_block</code>; every amount of <code>getblockmonetarystate</code> (<code>bootstrap_reserve</code>, <code>tail_subsidy</code>, <code>next_bootstrap</code>, <code>next_subsidy</code>); native PSBT <code>value_atoms</code>; <code>chainwork</code> (hex).</li>
 <li><strong>Chronik:</strong> JSON is canonical Proto3 JSON, so every 64-bit field is a decimal string and no amount is a JSON number; only 32-bit counts and indices are numbers. A JavaScript client must not call <code>Number()</code> on them. The legacy-shaped routes (<code>chronik.proto</code>: <code>/tx</code>, <code>/script/.../utxos</code>, <code>/block</code>, WebSocket) are protobuf only, where <code>sats</code> fields are <code>int64</code>: generated TypeScript must map them to <code>bigint</code> or string, not <code>number</code>.</li>
 <li><strong>Test:</strong> round-trip <code>4611686018427.387904</code> XPI and the integer <code>4611686018427387904</code> through the client's JSON layer and compare as text.</li>
 </ul>
@@ -605,7 +605,7 @@
 <td><code>2f6c415e6b9e9730622beb64c716f58b3fa3c371f754f805c743ca0a9116e4c6</code></td>
 </tr>
 </tbody></table></div>
-<p>On the history branch (section 12), which changes every state root, testnet's genesis is <code>0000000002e961204b0d811143b504f41056b67a7c2264244c557149ba1f725f</code> and regtest's <code>7dd002d29c9e2d36cbcafebcf6293266e255d17aa4034ee728652106877ae8d8</code>. That branch does not have the launch branch's block format or testnet target, so the merged tree will have others again.</p>
+<p>On the history branch (section 12), which changes every state root, testnet's genesis is <code>0000000002e961204b0d811143b504f41056b67a7c2264244c557149ba1f725f</code> and regtest's <code>7dd002d29c9e2d36cbcafebcf6293266e255d17aa4034ee728652106877ae8d8</code>. That branch does not have the launch branch's block format or testnet target, so the merged tree will have others again. With the development profile deleted (2.5), regtest's genesis is <code>43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5</code>.</p>
 <ul>
 <li><strong>Node:</strong> <code>CreateGenesisBlock</code> and the three nonce constants, <code>src/kernel/chainparams.cpp</code> (staging <code>84fd2969ce</code>; launch <code>585cef15a0</code>, <code>2b06f8e8b7</code>). Hashes are computed, not written down; the values above are from <code>test/functional/feature_network_startup.py</code> and <code>test/functional/test_framework/blocktools.py</code> on each ref.</li>
 <li><strong>Test:</strong> read the genesis hash from the node (<code>getblockhash 0</code>, Chronik <code>/status</code> <code>binding.genesis</code>) at start-up and compare with the client's configured value; do not ship a constant before the freeze.</li>
@@ -630,6 +630,77 @@
 <li><strong>Old → new:</strong> staging: testnet pays the regtest test key and mainnet has none. launch: both pay key hash <code>df19a6d0…a958</code>.</li>
 <li><strong>Node:</strong> <code>FUND_KEY_HASH</code>, <code>SetDefaultFundPayee</code>, <code>src/kernel/chainparams.cpp</code> (launch <code>c2dd43cc44</code>).</li>
 <li><strong>Test:</strong> on a node with no quorum, <code>getblocktemplate</code> <code>treasuryrewards[0].script</code> is the key-hash program of that hash.</li>
+</ul>
+<h3 id="2-5-one-set-of-rules-the-development-profile-is-deleted">2.5 One set of rules: the development profile is deleted</h3>
+<ul>
+<li><strong>Changed:</strong> regtest ran a second, test-only rule set, the development profile. It is deleted (owner decision 2026-12-11). Regtest runs the rules of mainnet and testnet, and differs only in the values <a href="consensus.html#what-regtest-keeps-different">consensus</a> lists: a trivial target that never changes (<code>0x207fffff</code>, block work 2), its own genesis block and the all-zero chain id, start-up options for the block size floor and window, and its inherited test-chain parameters.</li>
+<li><strong>Old → new, on regtest:</strong></li>
+</ul>
+<div class="table-wrap"><table><thead><tr>
+<th>What</th>
+<th>Development profile</th>
+<th>Now</th>
+</tr></thead><tbody>
+<tr>
+<td>Genesis block (as <code>getblockhash 0</code> prints it)</td>
+<td><code>0ebb67231977f23bfedb223f36090d29734c6a11824ec14c11e3128d253deb60</code></td>
+<td><code>43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5</code> (nonce 2, bits <code>0x207fffff</code>, time 1296688602, 254 bytes)</td>
+</tr>
+<tr>
+<td>CAIP-2</td>
+<td>from the old genesis</td>
+<td><code>bip122:43e1c389eca17072a45b755a1430bbd4</code></td>
+</tr>
+<tr>
+<td>Subsidy of block 1</td>
+<td>from toy anchors</td>
+<td>12,413,580.322265 XPI: 10,013,580.322265 XPI from the bootstrap reserve and the 2,400,000 XPI tail</td>
+</tr>
+<tr>
+<td><code>MonetaryState</code> record</td>
+<td>56 bytes, with <code>ema_block_cost</code></td>
+<td>92 bytes (12.1)</td>
+</tr>
+<tr>
+<td>Dust limit</td>
+<td>3 atoms, constant</td>
+<td>10,000 atoms at launch, indexed (6.1)</td>
+</tr>
+<tr>
+<td>Transaction cost</td>
+<td>stand-in costs, every opcode 1</td>
+<td><code>L(tx)</code> under the approved schedule (5.1)</td>
+</tr>
+<tr>
+<td>Fee a block requires</td>
+<td>a byte fee per kilobyte and a block burn floor</td>
+<td>the fee floor on each transaction's cost (5.7)</td>
+</tr>
+<tr>
+<td>Coin rent</td>
+<td>flat</td>
+<td>indexed (7.2)</td>
+</tr>
+<tr>
+<td>Coinbase</td>
+<td>a height schedule</td>
+<td>the monetary rule: at most the subsidy plus half of the fees (5.5)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Node:</strong> the option <code>-regtestlaunchissuance</code> no longer exists: a regtest node always runs these rules. <code>-minrelaytxfee</code> is being removed: the relay fee is the indexed fee that <code>getfeerateinfo</code> reports (5.2), and a client must not configure or read a fixed minimum.</li>
+<li><strong>Reference model:</strong> <code>tools/lotus-v2-reference</code> holds one rule set. <code>regtest_genesis.regtest_genesis()</code> builds the regtest genesis block and reproduces the id above. A <code>Profile</code> no longer takes <code>ema_shift</code>, <code>ema_min</code>, <code>linear_shift</code>, <code>quad_shift</code> or <code>min_fee_per_kb</code>, and a <code>MonetaryState</code> no longer takes <code>ema_block_cost</code>.</li>
+<li><strong>Client code to change</strong> (none of it is changed with this document; each line names the file and what it must do):</li>
+<li><code>sdk/typescript/lotus-wallet/src/network.ts</code>, <code>LOTUS_REGTEST</code>: <code>caip2</code> and <code>genesisHash</code> hold the genesis of the deleted development network (<code>b585aa892e1c5386…</code>). Set them from the regtest genesis above, or read the genesis from the node (2.1).</li>
+<li><code>sdk/typescript/browser-connect/src/protocol.ts</code>, <code>LOTUS_REGTEST_CAIP2</code>: the same old value; becomes <code>bip122:43e1c389eca17072a45b755a1430bbd4</code>.</li>
+<li><code>wallets/vase-web/tests/connect-identity.test.js</code>: reads <code>active_profiles.devnet</code> from <code>docs/lotus/network-profiles/v1.json</code> for its wrong-network cases. That key and its profile are removed from the registry; use another network's entry (testnet) as the wrong network.</li>
+<li><code>wallets/vase-web/tests/connect-browser.mjs</code> (<code>rejectedMixedCaip2</code>) and <code>wallets/vase-web/tests/browser.mjs</code>: use the development network's CAIP-2 as a chain the wallet refuses. Any unknown chain serves; replace the constant so that no deleted network is named.</li>
+<li><code>web/lotus-net/scripts/docs-reference.mjs</code> and <code>web/lotus-net/scripts/full-spec.mjs</code>: list the page <code>development-profile</code>, which no longer exists. Remove the entry. <code>web/lotus-net/app/pages/developers/index.vue</code> links the same page (<code>developersPage.specs.chapters.developmentProfile</code>): remove the link and its translation key.</li>
+<li><code>sdk/dart/lib/src/v2/wallet.dart</code>: a comment gives the dust limit as "546 atoms in the current development profile". The dust limit is read from the node (6.1).</li>
+<li><code>tools/lotus-compiler/docs/cabi06.md</code>: describes limits of "the explicit development profile". There is no such profile; state them as the limits its tests use.</li>
+<li><code>tools/lotus-compiler/test/fees.test.mjs</code>, <code>tools/lotus-compiler/src/fees.ts</code> and <code>sdk/dart/test/contract_runtime_test.dart</code>: read <code>ema_block_cost</code> from a fee vector's inputs and <code>min_fee_per_kb</code> from the vector file's profile. No vector has <code>ema_block_cost</code> (schema 9, 5.6), and no rule reads a fee per kilobyte; the profile's <code>min_fee_per_kb</code> key is still written, with the value 1000, only so that the file does not change, and goes with the next schema.</li>
+<li>Clients that take regtest from the registry entry <code>lotus-v2-regtest-0464de78</code> of <code>docs/lotus/network-profiles/v1.json</code> (<code>active_profiles.regtest</code>), or that pin its genesis <code>1974af31…7afe</code>: that entry describes a regtest build of November 2026 and is kept so that those clients' tests keep passing. The regtest of the current rules is the entry <code>lotus-regtest-43e1c389</code>. Files: <code>wallets/vase-web/src/connect-check.js</code>, <code>web/lotus-net/hosting/members/mining-profile.mjs</code>, <code>sdk/dart/lib/src/v2/regtest.g.dart</code> and <code>sdk/dart/test/v2/profile_test.dart</code>, <code>sdk/typescript/nakamoto/src/chain/lotus.ts</code>, <code>sdk/dart/lib/src/multichain/payment_code.dart</code>, <code>sdk/fixtures/vase-v2-regtest/1.json</code>, <code>explorer/tests/server.test.mjs</code>, <code>explorer/stats/native_regtest_test.go</code>, <code>web/lotus-net/hosting/vase-vm/mine-if-stale.sh</code>, <code>web/lotus-net/review/checkpoint.sh</code>. Move each to the new entry; <code>active_profiles.regtest</code> can then follow.</li>
+<li><strong>Test:</strong> <code>getblockhash 0</code> on a regtest node returns the id above, and block 1 may claim 12,413,580.322265 XPI.</li>
 </ul>
 <h2 id="3-wire-formats">3. Wire formats</h2>
 <h3 id="3-1-message-header-28-bytes-64-bit-length">3.1 Message header: 28 bytes, 64-bit length</h3>
@@ -1054,6 +1125,16 @@
 <td>new, regtest only</td>
 <td>size</td>
 </tr>
+<tr>
+<td><code>-regtestlaunchissuance</code></td>
+<td>removed; regtest always runs the launch rules (2.5)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>-minrelaytxfee</code></td>
+<td>being removed; the relay fee is the indexed fee of <code>getfeerateinfo</code> (5.2)</td>
+<td></td>
+</tr>
 </tbody></table></div>
 <p>A removed option is no longer registered, so a node started with one is expected to refuse to start (read from the option registration and the branch's release notes, not run). Remove them from every configuration file, container image and service unit before upgrading.</p>
 <h2 id="11-chronik">11. Chronik</h2>
@@ -1144,14 +1225,14 @@
 <li><strong>Old → new:</strong></li>
 <li>State root: one hash, <code>H_state(00 || ChainID || height:u64 || UtxoRoot || len || record || history_root)</code> → two:</li>
 </ul>
-<pre><code class="language-text">    core       = H_state(01 || UtxoRoot:32 || len:u8 || record)                       134-byte preimage (90 on the development profile)
+<pre><code class="language-text">    core       = H_state(01 || UtxoRoot:32 || len:u8 || record)                       134-byte preimage
     state_root = H_state(00 || ChainID:32 || height:u64 || core:32 || history_root:32)  105-byte preimage</code></pre>
 <p>Integers are little-endian. The hash tag is in <a href="decisions/commitments-and-state.html#hash-registry">P02's hash registry</a> and will be renamed once, mechanically, before the freeze.</p>
 <ul>
-<li>Record: 92 bytes, <code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288</code> (56 on the development profile). Its former last field <code>ema_block_cost:u64</code> is gone: no launch rule read it. <code>len</code> is <code>0x5c</code> and the <code>core</code> preimage 126 bytes. Staging's extra last field <code>chain_work:u256</code> (record 132 and 88 bytes, a 238-byte preimage) is gone and was never in a release.</li>
+<li>Record: 92 bytes, <code>bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288</code>, on every network. Its former last field <code>ema_block_cost:u64</code> is gone: no rule read it. <code>len</code> is <code>0x5c</code> and the <code>core</code> preimage 126 bytes. Staging's extra last field <code>chain_work:u256</code> (record 132 and 88 bytes, a 238-byte preimage) is gone and was never in a release.</li>
 <li>Genesis: no exception. The genesis block commits <code>history_root</code> = 32 zero bytes like any other value. The earlier forms left something out of the hash at height zero.</li>
 <li>Opening the history root from a header: was the coin tree's root plus the whole record → the 32-byte <code>core</code> alone.</li>
-<li><code>getblockmonetarystate</code>: <code>core</code> is the record (92 bytes), <code>history_root</code> the root, and <code>committed</code> the record followed by the root (124 bytes). <code>ema_block_cost</code> is no longer returned on the launch rules. <code>committed</code> is a stored and sent form; it is no longer what the state root hashes.</li>
+<li><code>getblockmonetarystate</code>: <code>core</code> is the record (92 bytes), <code>history_root</code> the root, and <code>committed</code> the record followed by the root (124 bytes). <code>ema_block_cost</code> is no longer returned. <code>committed</code> is a stored and sent form; it is no longer what the state root hashes.</li>
 <li>Chain work has no field. The work of the chain through a block is the top node's sum in the tree it commits plus the work of its own bits (12.2).</li>
 <li><strong>Node:</strong> <code>StateCore</code>, <code>StateRootFromCore</code>, <code>StateRoot</code>, <code>VerifyHistoryOpening</code>, <code>src/lotus_v2/sparse_state.h</code> and <code>.cpp</code> (history <code>1a9a6eaeaa</code>, <code>b81b6e0178</code>). Staging still has the single hash with <code>chain_work</code> (<code>33526f2e7c</code>).</li>
 <li><strong>Affects:</strong> every state root, so every block hash; light clients, snapshot verifiers, anything that recomputes a state root or decodes <code>getblockmonetarystate</code>.</li>

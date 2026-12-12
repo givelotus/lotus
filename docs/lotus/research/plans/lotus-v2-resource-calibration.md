@@ -445,7 +445,7 @@ where B is the total burned over the n blocks. The horizon is n = 2^32 blocks (a
 
 ## 9. Differences from the development profile and the lotusd toy values
 
-The [development profile](../../development-profile.md) sets `E_0 = E_min = 65,536 cu`, `S_tx_knee = 17`, `w = 10`, `S_linear = 64`, `S_quad = 32`, and the exact `conservative-block-cost-1` schedule. Those are fixture values for a separate network. Where the mainnet recommendation differs:
+The [development profile](../../decisions/history.md) sets `E_0 = E_min = 65,536 cu`, `S_tx_knee = 17`, `w = 10`, `S_linear = 64`, `S_quad = 32`, and the exact `conservative-block-cost-1` schedule. Those are fixture values for a separate network. Where the mainnet recommendation differs:
 
 | Item | Development | Mainnet recommendation | Why |
 | --- | --- | --- | --- |
