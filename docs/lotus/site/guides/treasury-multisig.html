@@ -303,7 +303,13 @@
       <h1 id="treasury-multisig-creating-keys-and-spending">Treasury multisig: creating keys and spending</h1>
 <p>Status: implemented on the local branch <code>wallet/native-spend</code>, which is not published. It has been tested on regtest only. This guide is for the owner and the treasury signers. It covers creating the signing keys on your own machines, building the treasury address, and spending from it.</p>
 <h2 id="what-the-treasury-address-is">What the treasury address is</h2>
-<p>Lotus has no CHECKMULTISIG opcode. A native m-of-n address uses the wallet convention <strong>xpimulti/1</strong>:</p>
+<p>Lotus has two ways to write an m-of-n policy, and both are valid:</p>
+<ul>
+<li><strong>One leaf per signer set</strong>, the wallet convention <strong>xpimulti/1</strong> described here. It needs no multisignature opcode. The treasury wallet and <code>createmultisig</code> use it, and this guide follows it.</li>
+<li><strong>The <code>CHECKMULTISIG</code> opcode</strong> (byte <code>c4</code>): one script, <code>&lt;key 1&gt; ... &lt;key n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code>, checks m signatures against the m keys a bitfield names. The rule is in <a href="../decisions/vm-semantics.html#checkmultisig">P03</a>. The node wallet does not build this form yet; a wallet or the compiler's <code>checkmultisig</code> builtin can.</li>
+</ul>
+<p><a href="#which-form-is-cheaper">Which is cheaper</a> is at the end of this section.</p>
+<p>A native m-of-n address under <strong>xpimulti/1</strong>:</p>
 <ul>
 <li>Every signer contributes one compressed public key. The wallet uses only its 32-byte x-only part. Keys are sorted in ascending order, so the order in which you list them does not matter.</li>
 <li>Each set of <code>m</code> keys becomes one leaf script. For a set <code>k1 &lt; ... &lt; km</code> the script is <code>PUSH32 k1 CHECKSIGVERIFY ... PUSH32 km CHECKSIG</code>.</li>
@@ -312,6 +318,46 @@
 </ul>
 <p>The convention allows at most 16 keys and 12,870 leaves. For a 2-of-3 or 3-of-5 treasury the count is tiny (3 or 10 leaves).</p>
 <p><strong>The signer set is fixed when the transaction is created.</strong> The chosen leaf is part of the TxID. Before you create a spend, decide which <code>m</code> signers will sign it, and pass their x-only keys as <code>native_signers</code>. If you leave them out, the wallet uses the <code>m</code> lowest keys.</p>
+<h3 id="which-form-is-cheaper">Which form is cheaper</h3>
+<p>The two cost about the same to spend. Per input, in bytes of witness and in cost units (<code>2 · bytes + script charge</code>), with the proof depth of the best and the worst leaf:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Policy</th>
+<th>xpimulti/1 leaves</th>
+<th>xpimulti/1 witness</th>
+<th>xpimulti/1 cost</th>
+<th><code>CHECKMULTISIG</code> witness</th>
+<th><code>CHECKMULTISIG</code> cost</th>
+</tr></thead><tbody>
+<tr>
+<td>2-of-3</td>
+<td>3</td>
+<td>233 to 265 B</td>
+<td>958 to 1,022 <code>cu</code></td>
+<td>237 B</td>
+<td>1,006 <code>cu</code></td>
+</tr>
+<tr>
+<td>3-of-5</td>
+<td>10</td>
+<td>364 to 428 B</td>
+<td>1,466 to 1,594 <code>cu</code></td>
+<td>368 B</td>
+<td>1,548 <code>cu</code></td>
+</tr>
+<tr>
+<td>11-of-15</td>
+<td>1,365</td>
+<td>1,254 to 1,446 B</td>
+<td>5,214 to 5,598 <code>cu</code></td>
+<td>1,221 B</td>
+<td>5,284 <code>cu</code></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys that did not sign. It is cheaper when few keys are left out and the tree is shallow, and it reveals only the keys that signed. The signer set is fixed when the transaction is created, and the policy is limited to 16 keys and 12,870 leaves.</li>
+<li><code>CHECKMULTISIG</code> pays 33 bytes and 68 <code>cu</code> for each key that did not sign and has no proof. It is cheaper when the tree would be deep, costs the same whichever keys sign, allows up to 64 keys, and lets any m of the n sign after the transaction is built, because the bitfield and the signatures are not part of the TxID. Every spend reveals all n keys.</li>
+</ul>
+<p>For a 2-of-3 or 3-of-5 treasury the difference is a few dozen cost units either way. Choose by whether the signers should be free to change after the transaction is drafted (<code>CHECKMULTISIG</code>) or the unused keys should stay private (xpimulti/1).</p>
 <h2 id="1-each-signer-creates-a-key-on-their-own-machine">1. Each signer creates a key (on their own machine)</h2>
 <p>Do this on a machine you control. Use the treasury branch build of <code>lotusd</code>, fully synced to the chain the treasury will live on.</p>
 <pre><code class="language-bash">lotus-cli createwallet &quot;treasury-signer&quot; false false &quot;&lt;strong passphrase&gt;&quot;
@@ -367,6 +413,7 @@ lotus-cli -rpcwallet=treasury-watch getaddressinfo &lt;treasury address&gt;</cod
 <ul>
 <li><strong>Signers sign on a synced node, not offline.</strong> A signer's wallet only signs after its node authenticates the spent coins against the node's own confirmed UTXO root. This is what the spec's coin-authentication rule requires. No coin-proof generator exists yet for air-gapped signing. A signer machine can stay off the public internet only if it syncs from a node the signer trusts.</li>
 <li><strong>Only confirmed coins can be spent through a PSBT.</strong> The trusted lookup reads the confirmed state at the tip, not the mempool.</li>
+<li><strong>The wallet builds xpimulti/1 addresses only.</strong> <code>createmultisig ... native</code> and the watch-only wallet do not produce a <code>CHECKMULTISIG</code> script. Coins at an xpimulti/1 address are unaffected by the opcode and stay spendable as described here.</li>
 <li><strong>Signatures are mode 0 (FULL) only.</strong> The wallet never makes partial-scope signatures on its own.</li>
 <li><strong>Payout destinations.</strong> How miners, staking and the treasury payout choose native addresses is not in the spec (<code>addresses.md</code>). A treasury payout to the type-0 address above can be spent with this procedure.</li>
 <li><strong>Keep wallet backups current.</strong> A signer key from <code>getnewaddress</code> comes from the wallet's HD seed. Back up the wallet after creating the key.</li>

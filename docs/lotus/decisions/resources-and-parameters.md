@@ -112,6 +112,7 @@ A machine that is uniformly faster or slower changes no weight. Measuring anothe
 | --- | --- |
 | Wire byte | **2** per serialized byte, everywhere bytes are charged: every transaction byte, including the coinbase. Header, transaction-count and frame-prefix bytes are not charged |
 | BIP340 Schnorr and ECDSA secp256k1 verification (`CHECKSIG`, `CHECKSIGVERIFY`, `CHECKDATASIG` profiles 0 and 3) | **210**, which also covers `CHECKSIG`'s fixed signing preimage |
+| `CHECKMULTISIG`, m signatures against m of n keys | **210 for each of the m signatures**, `210 · m`; nothing for the n keys beyond their pushes. 13,440 (64 signatures) when m and n are not constants |
 | ECDSA P-256 verification (`CHECKDATASIG` profile 1) | **620** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
@@ -124,6 +125,15 @@ byte bounds, take one ceiling after division by 1,024, then add the base charge.
 For `CHECKDATASIG`, a selector literal from 0 through 3 pushed by the immediately
 preceding instruction in the same sequence selects the corresponding cost in
 the table. Charge 49,400 cu when the selector cannot be established this way.
+
+For `CHECKMULTISIG`, the counts m and n are constants when the two instructions
+immediately before it in the same sequence push them, first m and then n, each
+by a constant opcode or a 16-byte push, with `1 ≤ m ≤ n ≤ 64`. The charge is
+then `210 · m` cu. Charge `210 · 64 = 13,440` cu when the counts cannot be
+established this way. The script `<key_1> ... <key_n> <m> <n> CHECKMULTISIG`
+with counts up to 16 is charged `(33n + 3) + 2(n + 2) + 210m` cu: 532 for
+2-of-3, 812 for 3-of-5 and 2,842 for 11-of-15. The rule, and a comparison with
+one leaf per signer set, are in [P03](vm-semantics.md#checkmultisig).
 A proven selector still applies when the operand sizes require their fallback.
 
 Each `MERKLEROOT_SORTED` or `MERKLEROOT_INDEXED` costs 3 cu plus 2 cu per

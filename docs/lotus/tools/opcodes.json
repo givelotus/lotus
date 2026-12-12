@@ -892,6 +892,11 @@
       "group": "cryptography"
     },
     {
+      "name": "CHECKMULTISIG",
+      "byte": "c4",
+      "group": "cryptography"
+    },
+    {
       "name": "TXVERSION",
       "byte": "c8",
       "group": "transaction"

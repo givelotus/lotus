@@ -108,9 +108,10 @@ export class ForthEmitter {
     this.record({ kind: 'number', value: n, span, ...(origin ? { origin } : {}) });
   }
 
-  op(name: P03OpcodeName, span: Span, origin?: Span, delta = 0): void {
+  op(name: P03OpcodeName, span: Span, origin?: Span, delta = 0, signatures = 1): void {
     this.record({ kind: 'op', op: name, span, ...(origin ? { origin } : {}), delta });
     if (name === 'CHECKSIG' || name === 'CHECKDATASIG') this.signatureChecks++;
+    else if (name === 'CHECKMULTISIG') this.signatureChecks += signatures;
   }
 
   control(name: 'IF' | 'ELSE' | 'ENDIF', span: Span, origin?: Span): void {

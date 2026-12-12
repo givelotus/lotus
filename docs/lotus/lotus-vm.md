@@ -52,7 +52,7 @@ The canonical byte allocation lives in [tools/opcodes.json](tools/opcodes.json) 
 | `70`–`81` | Stack | `TOALTSTACK`, `FROMALTSTACK`, `DEPTH`, `DROP`, `DUP`, `NIP`, `OVER`, `PICK`, `ROLL`, `ROT`, `SWAP`, `TUCK`, `2DROP`, `2DUP`, `3DUP`, `2OVER`, `2ROT`, `2SWAP` |
 | `88`–`94` | Byte strings | `CAT`, `SPLIT`, `NUM2BIN`, `BIN2NUM`, `SIZE`, `INVERT`, `AND`, `OR`, `XOR`, `EQUAL`, `EQUALVERIFY`, `LESSSWAP`, `RAWLEFTBITSHIFT` |
 | `98`–`b4` | Arithmetic | `1ADD`, `1SUB`, `NEGATE`, `ABS`, `NOT`, `0NOTEQUAL`, `ADD`, `SUB`, `MUL`, `DIV`, `MOD`, `MULPOW2`, `BOOLAND`, `BOOLOR`, `NUMEQUAL`, `NUMEQUALVERIFY`, `NUMNOTEQUAL`, `LESSTHAN`, `GREATERTHAN`, `LESSTHANOREQUAL`, `GREATERTHANOREQUAL`, `MIN`, `MAX`, `WITHIN`, `ADDCARRY`, `SUBCARRY`, `MUL128_WIDE`, `LOG`, `SQRT` |
-| `b8`–`c3` | Cryptography and commitments | `SHA256`, `HASH256`, `BLAKE3`, `CHECKSIG`, `CHECKSIGVERIFY`, `CHECKDATASIG`, `LEAFHASH`, `NODEHASH`, `MERKLEROOT_SORTED`, `MERKLEROOT_INDEXED`, `SIGHASH`, `STATEHASH` |
+| `b8`–`c4` | Cryptography and commitments | `SHA256`, `HASH256`, `BLAKE3`, `CHECKSIG`, `CHECKSIGVERIFY`, `CHECKDATASIG`, `LEAFHASH`, `NODEHASH`, `MERKLEROOT_SORTED`, `MERKLEROOT_INDEXED`, `SIGHASH`, `STATEHASH`, `CHECKMULTISIG` |
 | `c8`–`cf` | Transaction | `TXVERSION`, `TXINPUTCOUNT`, `TXOUTPUTCOUNT`, `TXMINTCOUNT`, `TXLOCKTIME`, `TXLOCKKIND`, `TXID`, `CHAINID` |
 | `d0`–`df` | Inputs and resolved coins | `INPUTINDEX`, `INPUTFLAGS`, `OUTPOINTTXID`, `OUTPOINTINDEX`, `INPUTSEQUENCENUMBER`, `INPUTPATHINDEX`, `UTXOVALUE`, `UTXOTOKENID`, `UTXOBRANCHCOUNT`, `UTXOBRANCH`, `UTXOPATHCOUNT`, `UTXOPATH`, `UTXOOUTPUT`, `UTXOREQUIRESBRANCH`, `UTXOFLAGS`, `INPUTWITNESSARG` |
 | `e0`–`ef` | Outputs, assets, and state | `OUTPUTFLAGS`, `OUTPUTVALUE`, `OUTPUTTOKENID`, `OUTPUTBRANCHCOUNT`, `OUTPUTBRANCH`, `OUTPUTPATHCOUNT`, `OUTPUTPATH`, `OUTPUTRECORD`, `OUTPUTREQUIRESBRANCH`, `OUTPUTEXCLUSIVEBRANCH`, `OUTPUTCONTINUESBRANCH`, `ENFORCEOUTPUT`, `TXTOKENBALANCE`, `STATEVERIFY`, `UTXOSTATEROOT`, `OUTPUTSTATEROOT` |
@@ -76,6 +76,7 @@ Lotus provides first-class covenant and state primitives directly in the VM with
   - `INPUTWITNESSARG` (`0xdf`) lets N-to-1 stateful merges inspect another input's witness argument directly without $O(N^2)$ witness duplication.
 - **Signatures and custom schemes:**
   - `CHECKSIG` / `CHECKSIGVERIFY` verify BIP340 Schnorr signatures over P01's O(1) BLAKE3 sighash in mode `00` (FULL, 64 bytes), `01` (`OWN_INPUT_ALL_OUTPUTS`, 65 bytes), or `02` (`OWN_INPUT_ONE_OUTPUT`, 65 bytes).
+  - `CHECKMULTISIG` (`0xc4`) checks m such signatures against m of n keys: a bitfield names the keys that signed and the signatures follow in key order ([P03](decisions/vm-semantics.md#checkmultisig)). It is charged one signature check for each of the m signatures.
   - `SIGHASH` (`0xc2`) exposes the same 32-byte P01 signing digest to `CHECKDATASIG` (`0xbd`) for alternative signature profiles.
 
 ## Static resource bounds and cost units (P05)

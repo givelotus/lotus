@@ -461,6 +461,10 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <td><strong>210</strong>, which also covers <code>CHECKSIG</code>'s fixed signing preimage</td>
 </tr>
 <tr>
+<td><code>CHECKMULTISIG</code>, m signatures against m of n keys</td>
+<td><strong>210 for each of the m signatures</strong>, <code>210 · m</code>; nothing for the n keys beyond their pushes. 13,440 (64 signatures) when m and n are not constants</td>
+</tr>
+<tr>
 <td>ECDSA P-256 verification (<code>CHECKDATASIG</code> profile 1)</td>
 <td><strong>620</strong></td>
 </tr>
@@ -485,7 +489,8 @@ loop(bound,body): setup + bound*(iteration_control + cost(body))</code></pre>
 <td>none: constants of the retired block burn floor (they were 10, <span class="math-inline">$2^{34}$</span> <code>cu</code>, 32, 32)</td>
 </tr>
 </tbody></table></div>
-<p>For an opcode with per-KiB coefficients, sum the weighted operand and result byte bounds, take one ceiling after division by 1,024, then add the base charge. For <code>CHECKDATASIG</code>, a selector literal from 0 through 3 pushed by the immediately preceding instruction in the same sequence selects the corresponding cost in the table. Charge 49,400 cu when the selector cannot be established this way. A proven selector still applies when the operand sizes require their fallback.</p>
+<p>For an opcode with per-KiB coefficients, sum the weighted operand and result byte bounds, take one ceiling after division by 1,024, then add the base charge. For <code>CHECKDATASIG</code>, a selector literal from 0 through 3 pushed by the immediately preceding instruction in the same sequence selects the corresponding cost in the table. Charge 49,400 cu when the selector cannot be established this way.</p>
+<p>For <code>CHECKMULTISIG</code>, the counts m and n are constants when the two instructions immediately before it in the same sequence push them, first m and then n, each by a constant opcode or a 16-byte push, with <code>1 ≤ m ≤ n ≤ 64</code>. The charge is then <code>210 · m</code> cu. Charge <code>210 · 64 = 13,440</code> cu when the counts cannot be established this way. The script <code>&lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code> with counts up to 16 is charged <code>(33n + 3) + 2(n + 2) + 210m</code> cu: 532 for 2-of-3, 812 for 3-of-5 and 2,842 for 11-of-15. The rule, and a comparison with one leaf per signer set, are in <a href="vm-semantics.html#checkmultisig">P03</a>. A proven selector still applies when the operand sizes require their fallback.</p>
 <p>Each <code>MERKLEROOT_SORTED</code> or <code>MERKLEROOT_INDEXED</code> costs 3 cu plus 2 cu per proof step for selectors 0 through 2, or 4 cu per step for selector 3 or an unproven selector. Bound the maximum number of steps by the proof byte bound divided by 32 and rounded down, capped at 64 sorted steps or 256 indexed steps. Use <code>MAX_ELEMENT_BYTES</code> as the proof byte bound when its size is unknown.</p>
 <p>With these values the standard 1-in/2-out payment, spending and paying the type-1 keyhash address (<a href="../addresses.html">addresses</a>: <code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code>, arguments signature and x-only key, a script charge of 256 <code>cu</code>), is 287 bytes and costs <span class="math-inline">$L = 2 \cdot 287 + 256 = 830$</span> <code>cu</code>, and a block holding only a four-output coinbase costs 476 <code>cu</code>, twice that coinbase's 238 bytes. A bare-key script (<code>PUSH32(key) CHECKSIG</code>, not an address type; script charge 246 <code>cu</code>) gives 251 bytes and <span class="math-inline">$L = 748$</span>. On a quiet chain at <span class="math-inline">$I = 1$</span> the relay fee prices a <code>cu</code> at 14.8 atoms (<a href="#4-relay-and-wallet-fee-policy-not-consensus">section 4</a>), half of which is burned.</p>
 <p>Before freeze: repeat the ratio measurements on a second machine of any architecture.</p>

@@ -615,6 +615,12 @@
 <td>The development profile is deleted and regtest runs the launch rules (owner decision). There is now one set of rules. Gone with the profile: its toy anchors, the tail against a fixed reference (formula version 1), the 56-byte <code>MonetaryState</code> record with <code>ema_block_cost</code>, the block burn floor and its constants, the stand-in transaction cost, the opcode charges of 1, the constant 3-atom dust limit, the flat rent, the per-kilobyte byte fee as a block rule and the coinbase paid by a height schedule. Regtest keeps only a trivial target (<code>0x207fffff</code>, no retargeting, so <span class="math-inline">$W_g = 2$</span>), its own genesis block (<code>43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5</code>) with the all-zero chain id, start-up options for the block size floor and window, and its inherited test-chain parameters. The node option <code>-regtestlaunchissuance</code> no longer exists. The reference model (<code>tools/lotus-v2-reference</code>) holds one rule set and reproduces the regtest genesis block.</td>
 <td><a href="../consensus.html#what-regtest-keeps-different">consensus</a>, <a href="resources-and-parameters.html">P05</a>, <a href="issuance-and-time.html">P06</a></td>
 </tr>
+<tr>
+<td>2026-12-11</td>
+<td>D07, D08</td>
+<td><code>CHECKMULTISIG</code> is added at byte <code>c4</code>, which was <code>OP_SUCCESS_196</code> (owner decision: "Add it now with the bitfield design"). <code>bitfield sig_1 … sig_m key_1 … key_n N(m) N(n) CHECKMULTISIG → Boolean</code>, <code>1 ≤ m ≤ n ≤ 64</code>: the bitfield is <code>ceil(n/8)</code> bytes and names exactly m keys, the signatures answer them in key order, each checked as <code>CHECKSIG</code> checks one. The result is true when all m verify and false only when all m are the abstain value; anything else fails the script. Charged 210 <code>cu</code> for each of the m signatures when the counts are constants just before the opcode, and for 64 signatures otherwise. 227 bytes are assigned and 29 remain success opcodes. The leaf-per-signer-set convention stays valid.</td>
+<td><a href="vm-semantics.html#checkmultisig">P03</a>, <a href="resources-and-parameters.html">P05</a></td>
+</tr>
 </tbody></table></div>
 <hr/>
 <h2 id="references">References</h2>

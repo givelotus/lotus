@@ -1159,6 +1159,13 @@ contract OutpointVoucher&lt;
 <td>BIP-340 Schnorr transaction signature verification. Fuses with <code>VERIFY</code> → <code>CHECKSIGVERIFY</code> (<code>0xbc</code>). 64 zero bytes (<code>ABSTAIN</code>) returns <code>false</code> without aborting.</td>
 </tr>
 <tr>
+<td><code>checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)</code></td>
+<td><code>(Bytes, Signature × m, PublicKey × n)</code>, <code>1 ≤ m ≤ n ≤ 64</code></td>
+<td><code>Bool</code></td>
+<td><code>N(m) N(n) CHECKMULTISIG</code> (<code>0xc4</code>)</td>
+<td>m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. <code>bitfield</code> is <code>ceil(n/8)</code> bytes and names the keys that signed (bit <code>i</code> of byte <code>i/8</code> selects <code>pk_(i+1)</code>, exactly m bits set); the signatures follow in key order. <code>true</code> when all m verify, <code>false</code> only when all m slots are <code>ABSTAIN</code>, a script error otherwise. Charged <code>210 cu</code> for each of the m signatures.</td>
+</tr>
+<tr>
 <td><code>checkdatasig(sig, msg, pk, alg)</code></td>
 <td><code>(Bytes, Bytes, Bytes, Int)</code></td>
 <td><code>Bool</code></td>
@@ -1920,6 +1927,48 @@ contract Multisig2of3&lt;pk1: PublicKey, pk2: PublicKey, pk3: PublicKey&gt; {
         require(valid &gt;= 2);
     }
 }</code></pre>
+<p>The same policy with <code>checkmultisig</code>: one <code>CHECKMULTISIG</code> (<code>0xc4</code>) checks the two signatures against the two keys the spender names. <code>signers</code> is a one-byte bitfield, <code>0x03</code> for keys 1 and 2, <code>0x05</code> for keys 1 and 3, <code>0x06</code> for keys 2 and 3, and the two signatures follow in key order. The signers supply nothing for the key that did not sign.</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+pragma optimizer &quot;v2&quot;;
+
+// 2-of-3 Threshold Multisig in one CHECKMULTISIG: the bitfield names the two signing keys.
+contract Multisig2of3Bitfield&lt;pk1: PublicKey, pk2: PublicKey, pk3: PublicKey&gt; {
+    function spend(signers: Bytes(1), sig1: Signature, sig2: Signature) {
+        // m = 2 and n = 3 come from the argument types: two Signature values, three PublicKey values.
+        require(checkmultisig(signers, sig1, sig2, pk1, pk2, pk3));
+    }
+}</code></pre>
+<p><strong>Which to use.</strong> Per input, as compiled (witness bytes; cost is <code>2 · bytes + script charge</code>):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Form</th>
+<th>Script</th>
+<th>Witness</th>
+<th>Script charge</th>
+<th>Input cost</th>
+</tr></thead><tbody>
+<tr>
+<td><code>Multisig2of3</code> (three <code>checksig</code>, abstain counting)</td>
+<td>145 B</td>
+<td>343 B</td>
+<td>865 <code>cu</code></td>
+<td>1,551 <code>cu</code></td>
+</tr>
+<tr>
+<td><code>Multisig2of3Bitfield</code> (<code>checkmultisig</code>)</td>
+<td>113 B</td>
+<td>248 B</td>
+<td>565 <code>cu</code></td>
+<td>1,061 <code>cu</code></td>
+</tr>
+<tr>
+<td>One method per signer pair (<code>require(checksig(a, pk1)); require(checksig(b, pk2));</code>, three methods)</td>
+<td>74 B</td>
+<td>239 to 271 B</td>
+<td>510 <code>cu</code></td>
+<td>988 to 1,052 <code>cu</code></td>
+</tr>
+</tbody></table></div>
+<p>Counting with <code>checksig</code> pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. <code>checkmultisig</code> pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs <code>C(n, m)</code> methods; it costs about the same as <code>checkmultisig</code> for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with <code>checkmultisig</code> any m of the n can sign afterwards. The exact rule and a larger comparison are in <a href="decisions/vm-semantics.html#checkmultisig">P03</a>.</p>
 <h4 id="3-vaultwithrecovery">3. <code>VaultWithRecovery</code></h4>
 <p>Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the <code>spend</code> leaf), while a guardian can recover funds after <code>recovery_height</code> using <code>check_lock(1, recovery_height)</code>.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
