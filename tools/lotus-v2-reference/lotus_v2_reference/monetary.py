@@ -50,6 +50,9 @@ class Profile:
     """Explicit illustrative or launch profile; no constants are selected here."""
 
     boot_shift: int
+    # The four constants of the development profile's block burn floor and of
+    # the average of block cost it reads. A profile with an index tail has no
+    # such floor and no such average: it leaves all four zero.
     ema_shift: int
     ema_min: int
     linear_shift: int
@@ -85,8 +88,14 @@ class Profile:
         uint(self.genesis_work, U128, "genesis_work")
         if self.genesis_work == 0 or self.genesis_tail == 0:
             raise ValueError("invalid absolute tail anchors")
-        if self.ema_min == 0:
-            raise ValueError("E_min must be positive")
+        if self.ref_shift and self.index_tail is None:
+            raise ValueError("a moving-reference profile has an index tail")
+        if self.index_tail is None:
+            if self.ema_min == 0:
+                raise ValueError("E_min must be positive")
+        elif self.ref_shift and (self.ema_shift or self.ema_min or self.linear_shift
+                                 or self.quad_shift):
+            raise ValueError("a launch profile has no burn floor constants")
         if self.min_fee_per_kb != 1000:
             raise ValueError("invalid P05 byte-fee constant")
 
@@ -97,9 +106,11 @@ class MonetaryState:
 
     version 1 (56 bytes; the development profile): reserve:u64, tail:u64,
     prev_work:u256, ema:u64. `ref_work_acc` is None.
-    version 2 (100 bytes; the moving reference): reserve:u128, tail:u64,
-    prev_work:u256, ref_work_acc:u288, ema:u64. `ref_work_acc` is the carried
-    average of per-block work scaled by 2^k_ref, and already includes prev_work."""
+    version 2 (92 bytes; the launch profiles): reserve:u128, tail:u64,
+    prev_work:u256, ref_work_acc:u288. `ref_work_acc` is the carried average
+    of per-block work scaled by 2^k_ref, and already includes prev_work. It
+    holds no average of block cost, which no launch rule reads:
+    `ema_block_cost` is 0 there and is not part of the record."""
 
     bootstrap_reserve: int
     tail_subsidy: int
@@ -116,6 +127,8 @@ class MonetaryState:
             raise ValueError("prev_work must be positive")
         if self.ref_work_acc is not None and uint(self.ref_work_acc, U288, "ref_work_acc") == 0:
             raise ValueError("ref_work_acc must be positive")
+        if self.ref_work_acc is not None and self.ema_block_cost != 0:
+            raise ValueError("the 92-byte record holds no average of block cost")
 
     def to_bytes(self) -> bytes:
         if self.ref_work_acc is None:
@@ -126,19 +139,18 @@ class MonetaryState:
         return (self.bootstrap_reserve.to_bytes(16, "little") +
                 self.tail_subsidy.to_bytes(8, "little") +
                 self.prev_work.to_bytes(32, "little") +
-                self.ref_work_acc.to_bytes(36, "little") +
-                self.ema_block_cost.to_bytes(8, "little"))
+                self.ref_work_acc.to_bytes(36, "little"))
 
     @classmethod
     def from_bytes(cls, wire: bytes) -> "MonetaryState":
-        if isinstance(wire, bytes) and len(wire) == 100:
+        if isinstance(wire, bytes) and len(wire) == 92:
             return cls(int.from_bytes(wire[:16], "little"),
                        int.from_bytes(wire[16:24], "little"),
                        int.from_bytes(wire[24:56], "little"),
-                       int.from_bytes(wire[92:], "little"),
-                       int.from_bytes(wire[56:92], "little"))
+                       0,
+                       int.from_bytes(wire[56:], "little"))
         if not isinstance(wire, bytes) or len(wire) != 56:
-            raise ValueError("MonetaryState must be exactly 56 or 100 bytes")
+            raise ValueError("MonetaryState must be exactly 56 or 92 bytes")
         return cls(int.from_bytes(wire[:8], "little"),
                    int.from_bytes(wire[8:16], "little"),
                    int.from_bytes(wire[16:48], "little"),
@@ -795,8 +807,11 @@ def advance(profile: Profile, parent: MonetaryState, *, work: int,
     tail = moving_tail(profile, work, acc) if profile.ref_shift else absolute_tail(profile, work)
     if tail > U64:
         raise ValueError("next tail exceeds u64: unspecified for formula version 1 (open item X16)")
-    ema = uint(parent.ema_block_cost - (parent.ema_block_cost >> profile.ema_shift)
-               + (account >> profile.ema_shift), U64, "next EMA")
+    # The average of block cost, which only the development profile's burn
+    # floor reads, is kept only in its 56-byte record.
+    ema = 0 if profile.ref_shift else uint(
+        parent.ema_block_cost - (parent.ema_block_cost >> profile.ema_shift)
+        + (account >> profile.ema_shift), U64, "next EMA")
     explicit = checked_sum((coinbase_burn, *(tx.explicit_native_burn for tx in transactions)),
                            U128, "explicit burn")
     # Signed mathematical supply delta, not serialized state.

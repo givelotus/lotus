@@ -146,8 +146,12 @@ class Candidate:
         # The reference Profile pins the spec's P05 byte-fee constant (1,000
         # atoms/kB), so it is passed here; RECOMMENDED_FEES below holds the
         # proposed replacement. There are no tail bounds (P06).
-        return Profile(boot_shift=self.boot_shift, ema_shift=10,
-                       ema_min=1 << 34, linear_shift=32, quad_shift=32,
+        # A candidate with an index tail has the launch rules: no block
+        # burn floor, so none of its four constants. The older candidates
+        # without one keep the retired floor's values.
+        floor = (0, 0, 0, 0) if self.index_tail_xpi is not None else (10, 1 << 34, 32, 32)
+        return Profile(boot_shift=self.boot_shift, ema_shift=floor[0],
+                       ema_min=floor[1], linear_shift=floor[2], quad_shift=floor[3],
                        dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
                        genesis_tail=tail, genesis_work=work, ref_shift=self.ref_shift,
                        index_tail=None if self.index_tail_xpi is None else self.index_tail_xpi * ATOMS_PER_XPI)

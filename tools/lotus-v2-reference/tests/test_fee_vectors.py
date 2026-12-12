@@ -146,7 +146,7 @@ class FeeVectors(unittest.TestCase):
 
     def test_vectors_label_what_is_consensus_and_pay_the_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/8")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/9")
         self.assertIn("Consensus: token_burn_atoms", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):

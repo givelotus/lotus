@@ -456,13 +456,13 @@ class LaunchProfileFeeTests(unittest.TestCase):
             OrdinaryTx(10, 5, 1, 0, 0).accounting(P)
 
     def test_relay_fee_is_one_rate_per_tip_times_cost(self):
-        moving = replace(INDEXED, ref_shift=2)
+        moving = replace(INDEXED, ref_shift=2, ema_shift=0, ema_min=0, linear_shift=0, quad_shift=0)
         reserve = LAUNCH_BOOTSTRAP_RESERVE
         self.assertEqual(index_reference_subsidy(moving), (reserve >> 2) + 200)
 
-        def tip(work=9, reference=9, ema=4, reserve=reserve):
+        def tip(work=9, reference=9, reserve=reserve):
             acc = reference << 2
-            return MonetaryState(reserve, moving_tail(moving, work, acc), work, ema, acc)
+            return MonetaryState(reserve, moving_tail(moving, work, acc), work, 0, acc)
 
         # S = S_ref and R = W: the factor is 1. On a quiet chain the floor
         # rate is the base, 3,700 per 1,000 cu, and the relay rate four times
@@ -537,10 +537,15 @@ class LaunchProfileFeeTests(unittest.TestCase):
         self.assertEqual(indexed_rent_per_block(moving, tip(work=36)), (1 << 31) + 1)  # the tail doubles: S is S_ref + 200
         # The divisor is the reference subsidy, whatever the profile's index tail.
         self.assertEqual(indexed_fee_rate(replace(moving, index_tail=7), tip(), limit, 0), 14_800)
-        # The carried average of block cost moves none of it.
-        self.assertEqual(rates(tip(ema=0)), (14_800, 3_700))
-        self.assertEqual(rates(tip(ema=5)), (14_800, 3_700))
-        self.assertEqual(indexed_dust_limit(moving, tip(ema=5)), 3)
+        # The launch record holds no average of block cost: 92 bytes, and
+        # a step of any cost leaves none.
+        self.assertEqual(len(tip().to_bytes()), 92)
+        with self.assertRaisesRegex(ValueError, "average of block cost"):
+            replace(tip(), ema_block_cost=5)
+        with self.assertRaisesRegex(ValueError, "no burn floor constants"):
+            replace(moving, ema_min=4)
+        with self.assertRaisesRegex(ValueError, "has an index tail"):
+            replace(P, ref_shift=2)
         # No indexed amount falls to zero.
         spent = tip(work=1 << 60, reserve=0)
         self.assertEqual(rates(spent), (4, 1))

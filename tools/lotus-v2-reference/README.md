@@ -127,7 +127,7 @@ with no byte-fee term. The token burn is
 `coins_removed` is the coins spent beyond the coins created; each takes the
 indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part,
 down to the fee at the floor rate (`relay_floor_fee`).
-`vectors/fee_vectors.json` (schema 8) labels which of its rows are consensus
+`vectors/fee_vectors.json` (schema 9) labels which of its rows are consensus
 and which relay policy: signed transactions, `rate_vectors` (tip state and
 recent block cost to the two rates), `fee_rule_vectors` (cost and rates to
 fee) and `fee_floor_vectors` (the consensus floor at block size limits of
@@ -246,8 +246,11 @@ a validating node keeps, the root, and the proofs a light client checks
 sums). `block.state_root` is the two-step state root:
 `core = H(01 || utxo_root || len || record)`, then
 `H(00 || chain_id || height || core || history_root)`, with a zero history
-root for the genesis block and the same rule for the 56- and 100-byte
-records. The monetary record has no cumulative work field.
+root for the genesis block and the same rule for the 56- and 92-byte
+records. The monetary record has no cumulative work field and, on the
+launch profiles, no average of block cost: the 92-byte record is the
+bootstrap reserve, the tail, the previous work and the carried average of
+work, and nothing a launch rule does not read.
 
 `vectors/header_history_vectors.json` is the node's file
 `src/test/data/header_history_vectors.json`, copied byte for byte; the two

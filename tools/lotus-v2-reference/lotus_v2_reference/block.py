@@ -190,10 +190,10 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
 
 def state_core(root: bytes, record: bytes) -> bytes:
     """core = H(01 || utxo_root || len:u8 || record): the coin tree's root and
-    the monetary record (56 or 100 bytes)."""
+    the monetary record (56 or 92 bytes)."""
     if len(root) != 32:
         raise ValueError("utxo root")
-    if len(record) not in (56, 100):
+    if len(record) not in (56, 92):
         raise ValueError("monetary record width")
     return tagged("Lotus/v2/state", bytes([1]) + root + bytes([len(record)]) + record)
 

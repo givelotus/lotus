@@ -94,7 +94,7 @@ class LifespanTests(unittest.TestCase):
         profile = cal.RECOMMENDED.profile()
         work = profile.genesis_work
         genesis = MonetaryState(LAUNCH_BOOTSTRAP_RESERVE, profile.genesis_tail, work,
-                                profile.ema_min, work << profile.ref_shift)
+                                0, work << profile.ref_shift)
         self.assertEqual(indexed_rent_per_block(profile, genesis), MAIN_UTXO_LIFESPAN.flat_rent)
 
 
@@ -218,7 +218,7 @@ class BlockDustLimitTests(unittest.TestCase):
         self.profile = cal.RECOMMENDED.profile()
         work = self.profile.genesis_work
         self.genesis = MonetaryState(LAUNCH_BOOTSTRAP_RESERVE, self.profile.genesis_tail, work,
-                                     self.profile.ema_min, work << self.profile.ref_shift)
+                                     0, work << self.profile.ref_shift)
         # A parent whose reference work is a quarter of its own work: the
         # tail doubles and the factor is sqrt(S / S_ref / 4).
         quarter = replace(self.genesis, ref_work_acc=(work // 4) << self.profile.ref_shift)

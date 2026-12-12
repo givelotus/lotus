@@ -96,7 +96,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/8"
+SCHEMA = "lotus/fee-vectors/9"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -420,12 +420,12 @@ def coinbase_linear_cost(cb: Transaction) -> int:
 
 
 # --------------------------------------------------------------------------
-# Scenarios: the tip MonetaryState gives E and the subsidy index I
+# Scenarios: the tip MonetaryState gives the subsidy index I
 # --------------------------------------------------------------------------
 
 # T_G is the profile's index tail (7,000 XPI), which no longer prices relay; P05 keeps it apart
 # from the base tail of P06 (PROFILE.genesis_tail, 2,400,000 XPI).
-T_G, W_G, E_MIN = PROFILE.fee_index_tail, PROFILE.genesis_work, PROFILE.ema_min
+T_G, W_G = PROFILE.fee_index_tail, PROFILE.genesis_work
 BASE_TAIL, K_REF = PROFILE.genesis_tail, PROFILE.ref_shift
 R_0 = cal.RECOMMENDED.reserve0
 
@@ -442,12 +442,12 @@ TESTNET_POW_LIMIT_WORK = (1 << 256) // ((0x7FFFFF << (8 * (0x1E - 3))) + 1)
 assert TESTNET_POW_LIMIT_WORK == 131_072
 
 
-def parent_state(work: int, ema: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
+def parent_state(work: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
     """A mainnet tip state with the given work. `tail` None is steady work (the carried
     average equals the work, the tail is the base tail); otherwise the average is the one at
     which the version 2 formula pays exactly `tail`."""
     average = work if tail is None else BASE_TAIL * BASE_TAIL * work // (tail * tail)
-    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, ema, average << K_REF)
+    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, 0, average << K_REF)
     assert m.state_tail(PROFILE, state) == state.tail_subsidy
     return state
 
@@ -455,7 +455,7 @@ def parent_state(work: int, ema: int, reserve: int = 0, tail: int | None = None)
 def genesis_state(network: str) -> m.MonetaryState:
     profile = PROFILES[network]
     return m.initialize_genesis(profile, bootstrap_reserve=R_0, tail_subsidy=profile.genesis_tail,
-                                genesis_work=profile.genesis_work, ema_block_cost=E_MIN)
+                                genesis_work=profile.genesis_work, ema_block_cost=0)
 
 
 def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
@@ -471,7 +471,7 @@ def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
     return state
 
 
-LAUNCH = parent_state(W_G, E_MIN, R_0)
+LAUNCH = parent_state(W_G, R_0)
 assert LAUNCH == genesis_state("mainnet")
 # The reference subsidy is what block 1 of every launch network pays.
 S_REF = m.index_reference_subsidy(PROFILE)
@@ -484,19 +484,19 @@ for _network in PROFILES:
 TESTNET_115 = mined_state("testnet", 115, TESTNET_POW_LIMIT_WORK)
 
 
-def launch_at(work: int, ema: int) -> m.MonetaryState:
+def launch_at(work: int) -> m.MonetaryState:
     """A tip whose index is exactly W_g / work: tip work `work` against a reference work of
     W_g (the average has not yet moved), with a bootstrap reserve chosen so the next block's
     subsidy, bootstrap payment plus the tail at that work, is S_ref."""
     if work == W_G:
-        return parent_state(W_G, ema, R_0)
+        return parent_state(W_G, R_0)
     tail = m.moving_tail(PROFILE, work, W_G << K_REF)
-    state = m.MonetaryState((S_REF - tail) << PROFILE.boot_shift, tail, work, ema, W_G << K_REF)
+    state = m.MonetaryState((S_REF - tail) << PROFILE.boot_shift, tail, work, 0, W_G << K_REF)
     assert m.subsidy_index(state, PROFILE).subsidy == S_REF
     return state
 
 
-assert launch_at(W_G, E_MIN) == LAUNCH
+assert launch_at(W_G) == LAUNCH
 
 
 # The block size limit of every scenario: the least the block size rule gives.
@@ -519,22 +519,22 @@ SCENARIOS = {
                     "S = 10,013,580.322265 + 2,400,000 XPI = S_ref and I = 1; recent blocks empty. "
                     "The rate is 14,800.", LAUNCH),
     "I=1/4": ("Subsidy S_ref at tip work 4 times the reference work: I = 1/4, sqrt(I) = 1/2.",
-                      launch_at(4 * W_G, E_MIN)),
+                      launch_at(4 * W_G)),
     "I=1/2": ("Subsidy S_ref at tip work twice the reference work: I = 1/2, sqrt(I) irrational.",
-                      launch_at(2 * W_G, E_MIN)),
+                      launch_at(2 * W_G)),
     "I=2": ("Subsidy S_ref at tip work half the reference work: I = 2, sqrt(I) irrational.",
-                    launch_at(W_G // 2, E_MIN)),
+                    launch_at(W_G // 2)),
     "I=4": ("Subsidy S_ref at tip work a quarter of the reference work: I = 4, sqrt(I) = 2.",
-                    launch_at(W_G // 4, E_MIN)),
+                    launch_at(W_G // 4)),
     "I=steady": ("Maturity: bootstrap spent, steady work W_g, so S is the base tail of "
                          "2,400,000 XPI and I = 2,400,000 / 12,413,580.322265.",
-                         parent_state(W_G, E_MIN)),
+                         parent_state(W_G)),
     "I=1,F=1/4": ("I = 1, recent blocks a quarter full: the fullness term adds about "
-                  "a third to the base rate.", launch_at(W_G, E_MIN)),
+                  "a third to the base rate.", launch_at(W_G)),
     "I=1,F=1/2": ("I = 1, recent blocks half full: the fullness term is about 200 times "
-                  "the base rate.", launch_at(W_G, E_MIN)),
-    "I=4,F=1/4": ("I = 4 with recent blocks a quarter full.", launch_at(W_G // 4, E_MIN)),
-    "I=1/2,F=1/4": ("I = 1/2 with recent blocks a quarter full.", launch_at(2 * W_G, E_MIN)),
+                  "the base rate.", launch_at(W_G)),
+    "I=4,F=1/4": ("I = 4 with recent blocks a quarter full.", launch_at(W_G // 4)),
+    "I=1/2,F=1/4": ("I = 1/2 with recent blocks a quarter full.", launch_at(2 * W_G)),
     "testnet,h=115": ("The public testnet 115 blocks after genesis, every block mined at the "
                       "proof-of-work limit 0x1e7fffff (work 131,072). Its reference work starts "
                       "at the work of its genesis target, 32,768 times higher, and has barely "
@@ -792,11 +792,11 @@ def rate_vectors() -> list[dict]:
         ("mainnet-block-1", "mainnet", LAUNCH,
          "Mainnet genesis state: the rate for a transaction entering block 1. The "
          "calibration point: S = S_ref and the tip work is the reference work, rate 14,800."),
-        ("mainnet-I=1/2", "mainnet", launch_at(2 * W_G, E_MIN),
+        ("mainnet-I=1/2", "mainnet", launch_at(2 * W_G),
          "sqrt(I) irrational: the ceiling square root and the ceiling division both round."),
-        ("mainnet-I=2", "mainnet", launch_at(W_G // 2, E_MIN), "I = 2."),
-        ("mainnet-I=4", "mainnet", launch_at(W_G // 4, E_MIN), "I = 4: the rate doubles."),
-        ("mainnet-steady", "mainnet", parent_state(W_G, E_MIN),
+        ("mainnet-I=2", "mainnet", launch_at(W_G // 2), "I = 2."),
+        ("mainnet-I=4", "mainnet", launch_at(W_G // 4), "I = 4: the rate doubles."),
+        ("mainnet-steady", "mainnet", parent_state(W_G),
          "Bootstrap spent, steady work W_g: S is the base tail."),
         ("mainnet-F=1/4", "mainnet", LAUNCH,
          "Block-1 index, recent blocks a quarter full."),
@@ -808,12 +808,12 @@ def rate_vectors() -> list[dict]:
          "up, is 3,701."),
         ("mainnet-F=3/4", "mainnet", LAUNCH,
          "Block-1 index, recent blocks three quarters full."),
-        ("mainnet-work-x100", "mainnet", parent_state(100 * W_G, E_MIN, tail=10 * BASE_TAIL),
+        ("mainnet-work-x100", "mainnet", parent_state(100 * W_G, tail=10 * BASE_TAIL),
          "Bootstrap spent, tip work a hundred times the reference work: the tail is ten "
          "times the base tail and every indexed amount about a seventh of its steady value."),
         ("mainnet-work-max", "mainnet",
          m.MonetaryState(0, m.moving_tail(PROFILE, 10**9 * W_G, 10**9 * W_G), 10**9 * W_G,
-                         E_MIN, 10**9 * W_G),
+                         0, 10**9 * W_G),
          "Bootstrap spent, and the carried average holds nothing but the tip's own work: "
          "the reference is the tip work / 2^k_ref, the least it can be. The lowest factor "
          "a mainnet state can read."),
@@ -1013,10 +1013,6 @@ def build() -> dict:
         ],
         "profile": {
             "wire_byte_cu": r.WIRE_BYTE,
-            "ema_shift": PROFILE.ema_shift,
-            "ema_min": _s(E_MIN),
-            "linear_shift": PROFILE.linear_shift,
-            "quad_shift": PROFILE.quad_shift,
             "min_fee_per_kb": PROFILE.min_fee_per_kb,
             "dust_limit": PROFILE.dust_limit,
             "fee_floor_exponent": m.FEE_FLOOR_EXPONENT,
