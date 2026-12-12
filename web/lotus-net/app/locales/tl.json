@@ -512,7 +512,7 @@
       "tag": "Compiler · v0.3.0 · edisyon \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Ginagawang P03 VM bytecode at mga MAST tree ang mga Lotus contract at token policy, at naglalabas ng mga typed ABI binding na may static na hangganan ng gastos sa ",
+      "bodyBefore": "Ginagawang Lotus VM bytecode at mga MAST tree ang mga Lotus contract at token policy, at naglalabas ng mga typed ABI binding na may static na hangganan ng gastos sa ",
       "bodyAfter": ".",
       "ctaNpm": "I-install gamit ang npm",
       "ctaTarball": "Tarball (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Suriin ang Standard Contracts at static",
         "headingAfter": "na gastos",
-        "p1": "Bawat kontrata ay deterministikong nako-compile sa P03 bytecode kasama ang mga MAST root at typed ABI schema, na nagbibigay sa iyo ng eksaktong worst-case na",
+        "p1": "Bawat kontrata ay deterministikong nako-compile sa Lotus VM bytecode kasama ang mga MAST root at typed ABI schema, na nagbibigay sa iyo ng eksaktong worst-case na",
         "p2": ". I-clone ang repo upang patakbuhin ang buong test suite at suriin ang na-audit na",
         "p3": "contract library:",
         "preAria": "I-clone, i-test, at suriin ang mga standard contract"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler at Standard Contracts",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edisyon \"2026.3\"",
-        "body": "Statically typed na wika ng kontrata na naka-target sa Stack + MAST bytecode (Spec P03) kasama ang mga policy tree at typed ABI binding. Kunin ito sa npm o tarball para sa mga compile-verified na std/ template na may build-time na hangganang staticInvocationCu.",
+        "body": "Statically typed na wika ng kontrata na naka-target sa Lotus VM Stack + MAST bytecode kasama ang mga policy tree at typed ABI binding. Kunin ito sa npm o tarball para sa mga compile-verified na std/ template na may build-time na hangganang staticInvocationCu.",
         "linkLabel": "Sanggunian ng wika"
       },
       "vm": {
         "title": "Lotus VM at Pagpepresyo ng cu",
-        "meta": "P03 bytecode · P05 na modelo ng bayarin",
+        "meta": "Lotus VM bytecode · Deterministikong cu fees",
         "body": "Deterministikong UTXO virtual machine na may 16-branch na MAST spending path, monotone validity, at limitadong loop. Bawat execution path ay may eksaktong worst-case na gastos sa cu bago i-broadcast.",
         "linkLabel": "Espesipikasyon ng VM"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "direktoryo ng tooling (JSON)",
       "sourceAt": "source {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Nagko-compile ng mga kontrata ng Lotus Language (edition 2026.3) at token policy sa Lotus VM P03 bytecode kasama ang mga MAST policy tree at typed ABI binding na may static na hangganan ng cu. I-build at i-test mula sa tools/lotus-compiler.",
+        "lotusCompiler": "Nagko-compile ng mga kontrata ng Lotus Language (edition 2026.3) at token policy sa Lotus VM bytecode kasama ang mga MAST policy tree at typed ABI binding na may static na hangganan ng cu. I-build at i-test mula sa tools/lotus-compiler.",
         "chronik": "Nakapaloob na Protocol Buffers indexer sa loob ng node na naghahatid ng real-time na mga query para sa block, transaksyon, UTXO, at native asset sa HTTP at WebSocket.",
         "rust": "Mga pangunahing transaction primitive, script tooling, at mga Chronik client crate sa bitcoinsuite na may mga nakarekord na block conformance test.",
         "typescript": "Nakamoto SDK para sa mga browser wallet, pagbuo ng transaksyon, at beripikasyon ng resibo sa Chronik.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Modelo ng bayarin",
-          "value": "P05 deterministikong cu + wire bytes",
+          "value": "Deterministikong cu + wire bytes",
           "note": "Kuwentahin nang static ang worst-case na gastos sa pagpapatupad bago pumirma ng mga withdrawal."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Bumuo, pumirma at mag-reconcile ng mga withdrawal",
-        "p1": "Bumuo ng mga withdrawal sa ilalim ng mga tuntunin ng consensus at pirma ng Lotus, habang sinusuri ang patutunguhan, halaga, change output, at P05",
+        "p1": "Bumuo ng mga withdrawal sa ilalim ng mga tuntunin ng consensus at pirma ng Lotus, habang sinusuri ang patutunguhan, halaga, change output, at",
         "p2": "fee budget bago pumirma. I-save ang iyong internal request ID katabi ng mga nagresultang",
         "p3": "upang hindi kailanman mag-double-spend ang mga retry, pagkatapos ay kumpirmahin ang pinal na pagsama sa block sa pamamagitan ng parehong RPC at Chronik."
       }
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Bumalik sa Mga Developer",
     "eyebrow": "Browser Compiler · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Magsulat, mag-lint, at mag-compile ng mga kontrata ng Lotus sa P03 bytecode, mga punong BranchRoot MAST, at semantikang Design-by-Contract sa browser mo mismo. Walang kailangang i-install at walang balik-balikan sa server.",
+    "lead": "Magsulat, mag-lint, at mag-compile ng mga kontrata ng Lotus sa Lotus VM bytecode, mga punong BranchRoot MAST, at semantikang Design-by-Contract sa browser mo mismo. Walang kailangang i-install at walang balik-balikan sa server.",
     "languageSpecLink": "Sanggunian ng Wika ng Lotus",
     "controls": {
       "presetLabel": "Preset",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Method Leaf",
       "merkleProof": "Patunay ng MAST",
       "emptyProof": "Punong may iisang dahon (walang kapatid)",
-      "scriptHex": "P03 Script Hex",
+      "scriptHex": "Script Hex",
       "copyHex": "Kopyahin ang hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} ops",
       "stackCount": "stack {count}",
       "sigsCount": "{count} sig check",
-      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang BranchRoot at P03 bytecode."
+      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang BranchRoot at Lotus VM bytecode."
     },
     "semanticsTab": {
       "schemaLabel": "Schema",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 consensus byte · 0 consensus cu",
-      "proofBannerBody": "Nagko-compile ang mga sugnay ng wallet sa P03 bytecode sa loob ng artifact.semantics at tumatakbo sa client SDK VM bago ka pumirma. Eksaktong magkapareho bawat byte ang policy.root mo at ang on-chain scriptHex para sa bawat method.",
+      "proofBannerBody": "Nagko-compile ang mga sugnay ng wallet sa Lotus VM bytecode sa loob ng artifact.semantics at tumatakbo sa client SDK VM bago ka pumirma. Eksaktong magkapareho bawat byte ang policy.root mo at ang on-chain scriptHex para sa bawat method.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Binabasa",
-      "scriptHexLabel": "Pre-flight P03 scriptHex",
+      "scriptHexLabel": "Pre-flight scriptHex",
       "bytesLabel": "{bytes} B off-chain",
       "emptyTitle": "Walang mga sugnay na wallet sa kontratang ito",
       "emptyBody": "Magdeklara ng mga bloke ng wallet invariant, wallet in, o wallet out sa Edition 2026.3 upang makabuo ng pre-flight client VM check na walang gastos on-chain.",

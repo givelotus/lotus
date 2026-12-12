@@ -512,7 +512,7 @@
       "tag": "Compiler · v0.3.0 · Edition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Übersetzt Lotus-Verträge und Token-Richtlinien in P03-VM-Bytecode und MAST-Bäume und erzeugt typisierte ABI-Bindings mit statischen ",
+      "bodyBefore": "Übersetzt Lotus-Verträge und Token-Richtlinien in Lotus-VM-Bytecode und MAST-Bäume und erzeugt typisierte ABI-Bindings mit statischen ",
       "bodyAfter": "-Kostengrenzen.",
       "ctaNpm": "Über npm installieren",
       "ctaTarball": "Tarball (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Standard Contracts und statische",
         "headingAfter": "-Kosten prüfen",
-        "p1": "Jeder Contract kompiliert deterministisch in P03-Bytecode samt MAST-Roots und typisierten ABI-Schemas und liefert dir exakte Worst-Case-",
+        "p1": "Jeder Contract kompiliert deterministisch in Lotus-VM-Bytecode samt MAST-Roots und typisierten ABI-Schemas und liefert dir exakte Worst-Case-",
         "p2": "-Grenzen. Klone das Repository, um die vollständige Testsuite auszuführen und die auditierte",
         "p3": "-Contract-Bibliothek zu prüfen:",
         "preAria": "Standard Contracts klonen, testen und prüfen"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
         "meta": "{'@'}givelotus/compiler v0.3.0 · Edition \"2026.3\"",
-        "body": "Statisch typisierte Contract-Sprache für Stack-+-MAST-Bytecode (Spec P03) samt Policy-Trees und typisierten ABI-Bindings. Über npm oder Tarball installieren, um kompilierzeitgeprüfte std/-Vorlagen mit staticInvocationCu-Grenzen beim Build zu nutzen.",
+        "body": "Statisch typisierte Contract-Sprache für Lotus-VM-Stack-+-MAST-Bytecode samt Policy-Trees und typisierten ABI-Bindings. Über npm oder Tarball installieren, um kompilierzeitgeprüfte std/-Vorlagen mit staticInvocationCu-Grenzen beim Build zu nutzen.",
         "linkLabel": "Sprachreferenz"
       },
       "vm": {
         "title": "Lotus VM & cu-Bepreisung",
-        "meta": "P03-Bytecode · P05-Gebührenmodell",
+        "meta": "Lotus-VM-Bytecode · Deterministische cu-Gebühren",
         "body": "Deterministische UTXO-VM mit 16-zweigigen MAST-Ausgabepfaden, monotoner Gültigkeit und begrenzten Schleifen. Jeder Ausführungspfad hat vor dem Versand exakte Worst-Case-cu-Kosten.",
         "linkLabel": "VM-Spezifikation"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "Tooling-Verzeichnis (JSON)",
       "sourceAt": "Quelle {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Kompiliert Contracts und Token-Policies in Lotus Language (Edition 2026.3) zu Lotus-VM-P03-Bytecode samt MAST-Policy-Trees und typisierten ABI-Bindings mit statischen cu-Grenzen. Bauen und testen unter tools/lotus-compiler.",
+        "lotusCompiler": "Kompiliert Contracts und Token-Policies in Lotus Language (Edition 2026.3) zu Lotus-VM-Bytecode samt MAST-Policy-Trees und typisierten ABI-Bindings mit statischen cu-Grenzen. Bauen und testen unter tools/lotus-compiler.",
         "chronik": "In der Node integrierter Protocol-Buffers-Indexer für Echtzeit-Abfragen zu Blöcken, Transaktionen, UTXOs und nativen Assets über HTTP und WebSocket.",
         "rust": "Zentrale Transaktionsprimitive, Skript-Werkzeuge und Chronik-Client-Crates in bitcoinsuite mit aufgezeichneten Block-Konformitätstests.",
         "typescript": "Nakamoto-SDK für Browser-Wallets, Transaktionserstellung und Verifikation von Chronik-Belegen.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Gebührenmodell",
-          "value": "P05 deterministische cu + Wire-Bytes",
+          "value": "Deterministische cu + Wire-Bytes",
           "note": "Berechne die Worst-Case-Ausführungskosten statisch vor dem Signieren von Auszahlungen."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Auszahlungen bauen, signieren & abgleichen",
-        "p1": "Erstelle Auszahlungen nach den Lotus-Konsens- und Signaturregeln und prüfe Ziel, Betrag, Wechselgeld-Output sowie das P05-",
+        "p1": "Erstelle Auszahlungen nach den Lotus-Konsens- und Signaturregeln und prüfe Ziel, Betrag, Wechselgeld-Output sowie das",
         "p2": "-Gebührenbudget vor dem Signieren. Speichere deine interne Anfrage-ID neben den resultierenden",
         "p3": "s, damit Wiederholungen niemals doppelt ausgeben, und prüfe die endgültige Blockaufnahme sowohl über RPC als auch über Chronik."
       }
@@ -2832,7 +2832,7 @@
     "equations": {
       "title": "Modellgleichungen & Quellcode",
       "intro": "Dieses deterministische agentenbasierte Modell simuliert 50 bis 1.000 Haushalte (90 %) und Läden (10 %) über Nachbarschaftscluster hinweg. Jeder Durchlauf startet bei 0 % XPI, 5 % BTC und 95 % USD und bewertet Kassennutzen getrennt vom Sparen.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nBilateraler Handel X -> Y in XPI, wenn beide XPI akzeptieren (Kiyotaki-Wright)\nFixkurs-Annahmezwang -> Gresham (USD ausgeben, XPI/BTC sparen); freier Kurs -> Thiers\nLotus-Konsens: R_0 = 42T (k_boot=22, ~11,1 J.) + T = T_g*sqrt(W/A) (k_ref=19, ~2 J. EMA) - P05-Burn\nMulti-Seed-Unsicherheit: Log-Normal-Faktoren + AR(1)-Stimmungsschock",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nBilateraler Handel X -> Y in XPI, wenn beide XPI akzeptieren (Kiyotaki-Wright)\nFixkurs-Annahmezwang -> Gresham (USD ausgeben, XPI/BTC sparen); freier Kurs -> Thiers\nLotus-Konsens: R_0 = 42T (k_boot=22, ~11,1 J.) + T = T_g*sqrt(W/A) (k_ref=19, ~2 J. EMA) - 50 %-Gebühren-Burn\nMulti-Seed-Unsicherheit: Log-Normal-Faktoren + AR(1)-Stimmungsschock",
       "sourceLabel": "currencyCompetitionAbm.ts auf GitHub ansehen"
     },
     "after": {
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Zurück zu Entwickler",
     "eyebrow": "Browser-Compiler · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Schreibe, prüfe und kompiliere Lotus-Verträge direkt im Browser zu P03-Bytecode, BranchRoot-MAST-Bäumen und Design-by-Contract-Semantik. Keine Installation, keine Server-Roundtrips.",
+    "lead": "Schreibe, prüfe und kompiliere Lotus-Verträge direkt im Browser zu Lotus-VM-Bytecode, BranchRoot-MAST-Bäumen und Design-by-Contract-Semantik. Keine Installation, keine Server-Roundtrips.",
     "languageSpecLink": "Lotus-Sprachreferenz",
     "controls": {
       "presetLabel": "Vorlage",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Methoden-Blatt",
       "merkleProof": "MAST-Beweis",
       "emptyProof": "Einblatt-Baum (keine Geschwisterknoten)",
-      "scriptHex": "P03-Skript-Hex",
+      "scriptHex": "Skript-Hex",
       "copyHex": "Hex kopieren",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} Ops",
       "stackCount": "Stack {count}",
       "sigsCount": "{count} Signaturprüfung(en)",
-      "unavailable": "Beheben Sie den Kompilierfehler unter Diagnose & Lints, um BranchRoot und P03-Bytecode zu prüfen."
+      "unavailable": "Beheben Sie den Kompilierfehler unter Diagnose & Lints, um BranchRoot und Lotus-VM-Bytecode zu prüfen."
     },
     "semanticsTab": {
       "schemaLabel": "Schema",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 Konsens-Bytes · 0 Konsens-cu",
-      "proofBannerBody": "Wallet-Klauseln werden zu P03-Bytecode in artifact.semantics kompiliert und vor dem Signieren in der Client-SDK-VM ausgeführt. Dein policy.root und das On-Chain-scriptHex jeder Methode bleiben Byte für Byte identisch.",
+      "proofBannerBody": "Wallet-Klauseln werden zu Lotus-VM-Bytecode in artifact.semantics kompiliert und vor dem Signieren in der Client-SDK-VM ausgeführt. Dein policy.root und das On-Chain-scriptHex jeder Methode bleiben Byte für Byte identisch.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Liest",
-      "scriptHexLabel": "Vorab-P03-scriptHex",
+      "scriptHexLabel": "Vorab-scriptHex",
       "bytesLabel": "{bytes} B Off-Chain",
       "emptyTitle": "Keine Wallet-Klauseln in diesem Vertrag",
       "emptyBody": "Deklarieren Sie wallet invariant-, wallet in- oder wallet out-Blöcke in Edition 2026.3, um Client-VM-Vorabprüfungen ohne On-Chain-Kosten zu erzeugen.",

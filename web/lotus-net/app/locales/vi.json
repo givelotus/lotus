@@ -512,7 +512,7 @@
       "tag": "Trình biên dịch · v0.3.0 · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
-      "bodyBefore": "Biên dịch hợp đồng Lotus và chính sách token thành mã byte P03 VM cùng cây MAST, xuất ra các liên kết ABI định kiểu kèm giới hạn chi phí ",
+      "bodyBefore": "Biên dịch hợp đồng Lotus và chính sách token thành mã byte Lotus VM cùng cây MAST, xuất ra các liên kết ABI định kiểu kèm giới hạn chi phí ",
       "bodyAfter": " tĩnh.",
       "ctaNpm": "Cài đặt qua npm",
       "ctaTarball": "Gói nén (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Kiểm tra Hợp đồng Chuẩn & chi phí",
         "headingAfter": "tĩnh",
-        "p1": "Mọi hợp đồng đều biên dịch tất định ra mã byte P03 cùng gốc MAST và lược đồ ABI có kiểu, cho bạn biết chính xác trường hợp xấu nhất về",
+        "p1": "Mọi hợp đồng đều biên dịch tất định ra mã byte Lotus VM cùng gốc MAST và lược đồ ABI có kiểu, cho bạn biết chính xác trường hợp xấu nhất về",
         "p2": "trường hợp xấu nhất chính xác. Nhân bản kho mã nguồn để chạy toàn bộ bộ kiểm thử và kiểm tra thư viện hợp đồng",
         "p3": "đã được kiểm toán:",
         "preAria": "Nhân bản, kiểm thử và kiểm tra các hợp đồng chuẩn"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler & Hợp đồng Chuẩn",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Ngôn ngữ hợp đồng kiểu tĩnh biên dịch ra mã byte Stack + MAST (Spec P03) kèm cây chính sách và ràng buộc ABI có kiểu. Tải qua npm hoặc tarball để dùng các mẫu std/ đã kiểm chứng biên dịch với giới hạn staticInvocationCu ngay lúc build.",
+        "body": "Ngôn ngữ hợp đồng kiểu tĩnh biên dịch ra mã byte Lotus VM Stack + MAST kèm cây chính sách và ràng buộc ABI có kiểu. Tải qua npm hoặc tarball để dùng các mẫu std/ đã kiểm chứng biên dịch với giới hạn staticInvocationCu ngay lúc build.",
         "linkLabel": "Tài liệu tham khảo ngôn ngữ"
       },
       "vm": {
         "title": "Lotus VM & Định giá cu",
-        "meta": "Bytecode P03 · Mô hình phí P05",
+        "meta": "Mã byte Lotus VM · Phí cu tất định",
         "body": "Máy ảo UTXO tất định với 16 nhánh chi tiêu MAST, tính hợp lệ đơn điệu và vòng lặp có giới hạn. Mọi nhánh thực thi đều có chi phí cu xấu nhất chính xác trước khi phát đi.",
         "linkLabel": "Đặc tả VM"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "danh mục công cụ (JSON)",
       "sourceAt": "mã nguồn {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (phiên bản 2026.3) và chính sách token sang mã byte Lotus VM P03 cùng cây chính sách MAST và ràng buộc ABI có kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
+        "lotusCompiler": "Biên dịch hợp đồng Lotus Language (phiên bản 2026.3) và chính sách token sang mã byte Lotus VM cùng cây chính sách MAST và ràng buộc ABI có kiểu với giới hạn cu tĩnh. Biên dịch và kiểm thử từ tools/lotus-compiler.",
         "chronik": "Trình lập chỉ mục Protocol Buffers trong nút phục vụ truy vấn khối, giao dịch, UTXO và tài sản bản địa theo thời gian thực qua HTTP và WebSocket.",
         "rust": "Các thành phần giao dịch cốt lõi, công cụ script và các crate trình khách Chronik trong bitcoinsuite kèm các bài kiểm thử tuân thủ trên khối đã ghi nhận.",
         "typescript": "Nakamoto SDK cho ví trình duyệt, khởi tạo giao dịch và xác minh biên nhận Chronik.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Mô hình phí",
-          "value": "cu tất định P05 + số byte truyền tải",
+          "value": "cu tất định + số byte truyền tải",
           "note": "Tính tĩnh chi phí thực thi trường hợp xấu nhất trước khi ký lệnh rút tiền."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Khởi tạo, ký & đối soát lệnh rút",
-        "p1": "Tạo giao dịch rút tiền theo quy tắc đồng thuận và chữ ký của Lotus, kiểm tra địa chỉ nhận, số tiền, đầu ra tiền thừa và ngân sách phí P05",
+        "p1": "Tạo giao dịch rút tiền theo quy tắc đồng thuận và chữ ký của Lotus, kiểm tra địa chỉ nhận, số tiền, đầu ra tiền thừa và ngân sách phí",
         "p2": "trước khi ký. Lưu mã yêu cầu nội bộ cạnh các",
         "p3": "tương ứng để các lần thử lại không bao giờ chi tiêu trùng, sau đó xác minh giao dịch đã vào khối cuối cùng qua cả RPC lẫn Chronik."
       }
@@ -2832,7 +2832,7 @@
     "equations": {
       "title": "Phương trình mô hình & Mã nguồn",
       "intro": "Mô hình đa tác nhân tất định này mô phỏng 50 đến 1.000 hộ gia đình (90%) và cửa tiệm (10%) trong các cụm khu phố. Mọi lần chạy đều bắt đầu ở 0% XPI, 5% BTC và 95% USD, chấm điểm riêng lợi ích thanh toán và lợi ích tiết kiệm.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nGiao dịch song phương X -> Y bằng XPI khi cả hai chấp nhận XPI (Kiyotaki-Wright)\nTỷ giá cố định -> Quy luật Gresham (tiêu USD, giữ XPI/BTC); tỷ giá thả nổi -> Quy luật Thiers\nĐồng thuận Lotus: R_0 = 42T (k_boot=22, ~11,1 năm) + T = T_g*sqrt(W/A) (k_ref=19, ~2 năm) - đốt P05\nBất định đa hạt giống: phân phối log-normal + cú sốc tâm lý AR(1)",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nGiao dịch song phương X -> Y bằng XPI khi cả hai chấp nhận XPI (Kiyotaki-Wright)\nTỷ giá cố định -> Quy luật Gresham (tiêu USD, giữ XPI/BTC); tỷ giá thả nổi -> Quy luật Thiers\nĐồng thuận Lotus: R_0 = 42T (k_boot=22, ~11,1 năm) + T = T_g*sqrt(W/A) (k_ref=19, ~2 năm) - đốt 50% phí\nBất định đa hạt giống: phân phối log-normal + cú sốc tâm lý AR(1)",
       "sourceLabel": "Xem currencyCompetitionAbm.ts trên GitHub"
     },
     "after": {
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Quay lại Nhà phát triển",
     "eyebrow": "Trình biên dịch trên trình duyệt · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Viết, kiểm tra cú pháp và biên dịch hợp đồng Lotus sang mã byte P03, cây BranchRoot MAST và ngữ nghĩa Design-by-Contract ngay trên trình duyệt. Không cần cài đặt và không cần gửi về máy chủ.",
+    "lead": "Viết, kiểm tra cú pháp và biên dịch hợp đồng Lotus sang mã byte Lotus VM, cây BranchRoot MAST và ngữ nghĩa Design-by-Contract ngay trên trình duyệt. Không cần cài đặt và không cần gửi về máy chủ.",
     "languageSpecLink": "Tài liệu tham khảo ngôn ngữ Lotus",
     "controls": {
       "presetLabel": "Mẫu có sẵn",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Lá phương thức",
       "merkleProof": "Bằng chứng MAST",
       "emptyProof": "Cây một lá (không có nhánh anh em)",
-      "scriptHex": "Hex Script P03",
+      "scriptHex": "Hex Script",
       "copyHex": "Sao chép hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} lệnh",
       "stackCount": "ngăn xếp {count}",
       "sigsCount": "{count} kiểm tra chữ ký",
-      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem BranchRoot và bytecode P03."
+      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem BranchRoot và bytecode Lotus VM."
     },
     "semanticsTab": {
       "schemaLabel": "Lược đồ",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 byte đồng thuận · 0 cu đồng thuận",
-      "proofBannerBody": "Các điều khoản ví biên dịch thành mã byte P03 bên trong artifact.semantics và chạy trong máy ảo client SDK VM trước khi bạn ký. policy.root của bạn và scriptHex trên chuỗi cho từng phương thức khớp chính xác từng byte.",
+      "proofBannerBody": "Các điều khoản ví biên dịch thành mã byte Lotus VM bên trong artifact.semantics và chạy trong máy ảo client SDK VM trước khi bạn ký. policy.root của bạn và scriptHex trên chuỗi cho từng phương thức khớp chính xác từng byte.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Đọc",
-      "scriptHexLabel": "scriptHex P03 tiền kiểm",
+      "scriptHexLabel": "scriptHex tiền kiểm",
       "bytesLabel": "{bytes} B ngoài chuỗi",
       "emptyTitle": "Hợp đồng này không có mệnh đề wallet",
       "emptyBody": "Khai báo các khối wallet invariant, wallet in hoặc wallet out trong ấn bản 2026.3 để tạo kiểm tra VM phía ví với chi phí trên chuỗi bằng 0.",

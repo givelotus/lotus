@@ -512,7 +512,7 @@
       "tag": "Kompiler · v0.3.0 · edisi \"2026.3\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
-      "bodyBefore": "Mengubah kontrak Lotus dan kebijakan token menjadi bytecode P03 VM serta pohon MAST, menghasilkan binding ABI bertipe dengan batas biaya ",
+      "bodyBefore": "Mengubah kontrak Lotus dan kebijakan token menjadi bytecode Lotus VM serta pohon MAST, menghasilkan binding ABI bertipe dengan batas biaya ",
       "bodyAfter": " statis.",
       "ctaNpm": "Pasang lewat npm",
       "ctaTarball": "Tarball (.tar.gz)",
@@ -1688,7 +1688,7 @@
       "step2": {
         "headingBefore": "2. Periksa Kontrak Standar & biaya",
         "headingAfter": "statis",
-        "p1": "Setiap kontrak dikompilasi secara deterministik menjadi bytecode P03 bersama akar MAST dan skema ABI bertipe, memberi Anda batas kasus terburuk yang pasti untuk",
+        "p1": "Setiap kontrak dikompilasi secara deterministik menjadi bytecode Lotus VM bersama akar MAST dan skema ABI bertipe, memberi Anda batas kasus terburuk yang pasti untuk",
         "p2": "kasus terburuk yang persis. Kloning repo untuk menjalankan rangkaian pengujian lengkap dan memeriksa pustaka kontrak",
         "p3": "yang telah diaudit:",
         "preAria": "Kloning, uji, dan periksa kontrak standar"
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Kompiler Lotus & Kontrak Standar",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edisi \"2026.3\"",
-        "body": "Bahasa kontrak bertipe statis yang menargetkan bytecode Stack + MAST (Spec P03) beserta pohon kebijakan dan binding ABI bertipe. Ambil melalui npm atau tarball untuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat build.",
+        "body": "Bahasa kontrak bertipe statis yang menargetkan bytecode Lotus VM Stack + MAST beserta pohon kebijakan dan binding ABI bertipe. Ambil melalui npm atau tarball untuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat build.",
         "linkLabel": "Referensi bahasa"
       },
       "vm": {
         "title": "Lotus VM & Penetapan Harga cu",
-        "meta": "Bytecode P03 · Model biaya P05",
+        "meta": "Bytecode Lotus VM · Biaya cu deterministik",
         "body": "Mesin virtual UTXO deterministik dengan 16 cabang jalur belanja MAST, validitas monoton, dan perulangan terbatas. Setiap jalur eksekusi memiliki biaya cu kasus terburuk yang pasti sebelum disiarkan.",
         "linkLabel": "Spesifikasi VM"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "direktori perkakas (JSON)",
       "sourceAt": "sumber {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Mengompilasi kontrak Lotus Language (edisi 2026.3) dan kebijakan token ke bytecode Lotus VM P03 beserta pohon kebijakan MAST dan binding ABI bertipe dengan batas cu statis. Bangun dan uji dari tools/lotus-compiler.",
+        "lotusCompiler": "Mengompilasi kontrak Lotus Language (edisi 2026.3) dan kebijakan token ke bytecode Lotus VM beserta pohon kebijakan MAST dan binding ABI bertipe dengan batas cu statis. Bangun dan uji dari tools/lotus-compiler.",
         "chronik": "Pengindeks Protocol Buffers dalam node yang menyajikan kueri blok, transaksi, UTXO, dan aset native secara waktu nyata melalui HTTP dan WebSocket.",
         "rust": "Primitif transaksi inti, perkakas skrip, dan crate klien Chronik di bitcoinsuite dengan uji kesesuaian blok tercatat.",
         "typescript": "Nakamoto SDK untuk dompet peramban, konstruksi transaksi, dan verifikasi tanda terima Chronik.",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "Model biaya",
-          "value": "cu deterministik P05 + byte wire",
+          "value": "cu deterministik + byte wire",
           "note": "Hitung biaya eksekusi kasus terburuk secara statis sebelum menandatangani penarikan."
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "Bangun, tandatangani & rekonsiliasi penarikan",
-        "p1": "Bangun penarikan sesuai aturan konsensus dan tanda tangan Lotus, sambil memeriksa tujuan, jumlah, output kembalian, dan anggaran biaya P05",
+        "p1": "Bangun penarikan sesuai aturan konsensus dan tanda tangan Lotus, sambil memeriksa tujuan, jumlah, output kembalian, dan anggaran biaya",
         "p2": "sebelum menandatangani. Simpan ID permintaan internal Anda di samping",
         "p3": "yang dihasilkan agar percobaan ulang tidak pernah membelanjakan ganda, lalu periksa penyertaan blok akhir melalui RPC maupun Chronik."
       }
@@ -2832,7 +2832,7 @@
     "equations": {
       "title": "Persamaan Model & Kode Sumber",
       "intro": "Model berbasis agen deterministik ini mensimulasikan 50 hingga 1.000 rumah tangga (90%) dan toko (10%) di lintas klaster lingkungan. Setiap simulasi dimulai dari 0% XPI, 5% BTC, dan 95% USD, menilai kegunaan kasir terpisah dari tabungan.",
-      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nPerdagangan bilateral X -> Y pakai XPI jika keduanya menerima XPI (Kiyotaki-Wright)\nKurs tetap legal tender -> Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang -> Thiers\nKonsensus Lotus: R_0 = 42T (k_boot=22, ~11,1 thn) + T = T_g*sqrt(W/A) (k_ref=19, ~2 thn) - bakar P05\nKetidakpastian multi-seed: penarikan log-normal + guncangan sentimen AR(1)",
+      "code": "effXpi = 0.20*gXpi + 0.30*cXpi + 0.50*peerXpiFrac\nPerdagangan bilateral X -> Y pakai XPI jika keduanya menerima XPI (Kiyotaki-Wright)\nKurs tetap legal tender -> Gresham (belanjakan USD, simpan XPI/BTC); kurs mengambang -> Thiers\nKonsensus Lotus: R_0 = 42T (k_boot=22, ~11,1 thn) + T = T_g*sqrt(W/A) (k_ref=19, ~2 thn) - bakar 50% biaya\nKetidakpastian multi-seed: penarikan log-normal + guncangan sentimen AR(1)",
       "sourceLabel": "Periksa currencyCompetitionAbm.ts di GitHub"
     },
     "after": {
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "Kembali ke Pengembang",
     "eyebrow": "Kompiler di Browser · {name} v{version}",
     "heading": "Lotus Contract Playground",
-    "lead": "Tulis, periksa, dan kompilasi kontrak Lotus ke bytecode P03, pohon BranchRoot MAST, serta semantik Design-by-Contract langsung di peramban Anda. Tanpa instalasi dan tanpa bolak-balik ke server.",
+    "lead": "Tulis, periksa, dan kompilasi kontrak Lotus ke bytecode Lotus VM, pohon BranchRoot MAST, serta semantik Design-by-Contract langsung di peramban Anda. Tanpa instalasi dan tanpa bolak-balik ke server.",
     "languageSpecLink": "Referensi Bahasa Lotus",
     "controls": {
       "presetLabel": "Preset",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "Daun Metode",
       "merkleProof": "Bukti MAST",
       "emptyProof": "Pohon daun tunggal (tanpa saudara)",
-      "scriptHex": "Hex Skrip P03",
+      "scriptHex": "Hex Skrip",
       "copyHex": "Salin hex",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} op",
       "stackCount": "tumpukan {count}",
       "sigsCount": "{count} cek tanda tangan",
-      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode P03."
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode Lotus VM."
     },
     "semanticsTab": {
       "schemaLabel": "Skema",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 byte konsensus · 0 cu konsensus",
-      "proofBannerBody": "Klausa dompet dikompilasi ke bytecode P03 di dalam artifact.semantics dan berjalan di client SDK VM sebelum Anda menandatangani. policy.root Anda dan scriptHex on-chain untuk setiap metode tetap identik byte demi byte.",
+      "proofBannerBody": "Klausa dompet dikompilasi ke bytecode Lotus VM di dalam artifact.semantics dan berjalan di client SDK VM sebelum Anda menandatangani. policy.root Anda dan scriptHex on-chain untuk setiap metode tetap identik byte demi byte.",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "Membaca",
-      "scriptHexLabel": "P03 scriptHex pra-eksekusi",
+      "scriptHexLabel": "scriptHex pra-eksekusi",
       "bytesLabel": "{bytes} B off-chain",
       "emptyTitle": "Tidak ada klausa wallet dalam kontrak ini",
       "emptyBody": "Deklarasikan blok wallet invariant, wallet in, atau wallet out di Edisi 2026.3 untuk menghasilkan pemeriksaan VM klien pra-eksekusi tanpa biaya on-chain.",

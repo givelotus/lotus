@@ -512,7 +512,7 @@
       "tag": "コンパイラ · v0.3.0 · エディション \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
-      "bodyBefore": "Lotus コントラクトとトークンポリシーを P03 VM バイトコードと MAST ツリーへ変換し、静的な ",
+      "bodyBefore": "Lotus コントラクトとトークンポリシーを Lotus VM バイトコードと MAST ツリーへ変換し、静的な ",
       "bodyAfter": " コスト上限付きの型付き ABI バインディングを出力します。",
       "ctaNpm": "npm でインストール",
       "ctaTarball": "アーカイブ (.tar.gz)",
@@ -1688,8 +1688,8 @@
       "step2": {
         "headingBefore": "2. 標準コントラクトと静的",
         "headingAfter": "コストの確認",
-        "p1": "すべてのコントラクトは MAST ルートおよび型付き ABI スキーマとともに P03 バイトコードへ決定論的にコンパイルされ、正確な最悪ケースの",
-        "p2": "上限とともに P03 バイトコード、MAST ルート、型付き ABI スキーマへ決定論的にコンパイルされます。リポジトリをクローンして全テストスイートを実行し、監査済みの",
+        "p1": "すべてのコントラクトは MAST ルートおよび型付き ABI スキーマとともに Lotus VM バイトコードへ決定論的にコンパイルされ、正確な最悪ケースの",
+        "p2": "上限が得られます。リポジトリをクローンして全テストスイートを実行し、監査済みの",
         "p3": "コントラクトライブラリを確認してください：",
         "preAria": "標準コントラクトのクローン・テスト・確認"
       },
@@ -1712,12 +1712,12 @@
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
         "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
-        "body": "Stack + MAST バイトコード（Spec P03）をターゲットとし、ポリシーツリーと型付き ABI バインディングも出力する静的型付きコントラクト言語。npm または tarball で入手でき、ビルド時 staticInvocationCu 上限付きのコンパイル検証済み std/ テンプレートを利用できます。",
+        "body": "Lotus VM の Stack + MAST バイトコードをターゲットとし、ポリシーツリーと型付き ABI バインディングも出力する静的型付きコントラクト言語。npm または tarball で入手でき、ビルド時 staticInvocationCu 上限付きのコンパイル検証済み std/ テンプレートを利用できます。",
         "linkLabel": "言語リファレンス"
       },
       "vm": {
         "title": "Lotus VM と cu 課金モデル",
-        "meta": "P03 バイトコード · P05 手数料モデル",
+        "meta": "Lotus VM バイトコード · 決定論的 cu 手数料",
         "body": "16 分岐の MAST 支出パス、単調な有効性、有界ループを備えた決定論的 UTXO 仮想マシン。すべての実行パスでブロードキャスト前に正確な最悪 cu コストが確定します。",
         "linkLabel": "VM 仕様"
       },
@@ -1755,7 +1755,7 @@
       "directoryLink": "ツールディレクトリ（JSON）",
       "sourceAt": "ソース {'@'} {rev}",
       "items": {
-        "lotusCompiler": "Lotus Language（edition 2026.3）のコントラクトとトークンポリシーを Lotus VM P03 バイトコードへコンパイルし、MAST ポリシーツリー、型付き ABI バインディング、静的 cu 上限を出力します。tools/lotus-compiler でビルド・テストできます。",
+        "lotusCompiler": "Lotus Language（edition 2026.3）のコントラクトとトークンポリシーを Lotus VM バイトコードへコンパイルし、MAST ポリシーツリー、型付き ABI バインディング、静的 cu 上限を出力します。tools/lotus-compiler でビルド・テストできます。",
         "chronik": "HTTP および WebSocket 経由でリアルタイムのブロック、トランザクション、UTXO、ネイティブ資産クエリを提供するノード内蔵 Protocol Buffers インデクサー。",
         "rust": "記録済みブロック適合性テストを備えた bitcoinsuite 内のコアトランザクションプリミティブ、スクリプトツール、Chronik クライアントクレート。",
         "typescript": "ブラウザウォレット、トランザクション構築、Chronik レシート検証のための Nakamoto SDK。",
@@ -1837,7 +1837,7 @@
         },
         "feeModel": {
           "param": "手数料モデル",
-          "value": "P05 決定論的 cu + ワイヤバイト数",
+          "value": "決定論的 cu + ワイヤバイト数",
           "note": "出金に署名する前に最悪ケースの実行コストを静的に算出してください。"
         },
         "legacyIsolation": {
@@ -1868,7 +1868,7 @@
       },
       "step4": {
         "title": "出金の構築・署名・照合",
-        "p1": "Lotus のコンセンサスと署名ルールに従って出金を組み立て、署名前に宛先・金額・お釣りアウトプット・P05",
+        "p1": "Lotus のコンセンサスと署名ルールに従って出金を組み立て、署名前に宛先・金額・お釣りアウトプット・",
         "p2": "手数料予算を検証してください。リトライによる二重支払いを防ぐため、内部リクエスト ID を生成された",
         "p3": "と紐づけて保存し、最終的なブロック取り込みを RPC と Chronik の双方で確認します。"
       }
@@ -3321,7 +3321,7 @@
     "backToDevelopers": "開発者ページに戻る",
     "eyebrow": "ブラウザ内コンパイラ · {name} v{version}",
     "heading": "Lotus コントラクトプレイグラウンド",
-    "lead": "ブラウザ上で直接 Lotus コントラクトを記述・リント・コンパイルし、P03 バイトコード、BranchRoot MAST ツリー、契約による設計セマンティクスを生成できます。インストールもサーバー往復も不要です。",
+    "lead": "ブラウザ上で直接 Lotus コントラクトを記述・リント・コンパイルし、Lotus VM バイトコード、BranchRoot MAST ツリー、契約による設計セマンティクスを生成できます。インストールもサーバー往復も不要です。",
     "languageSpecLink": "Lotus 言語リファレンス",
     "controls": {
       "presetLabel": "プリセット",
@@ -3391,14 +3391,14 @@
       "methodLeaf": "メソッドリーフ",
       "merkleProof": "MAST 証明",
       "emptyProof": "単一リーフツリー（兄弟ノードなし）",
-      "scriptHex": "P03 スクリプト Hex",
+      "scriptHex": "スクリプト Hex",
       "copyHex": "Hex をコピー",
       "staticCu": "{cu} cu",
       "bytesCount": "{bytes} B",
       "opcodesCount": "{count} 命令",
       "stackCount": "スタック {count}",
       "sigsCount": "署名検証 {count} 回",
-      "unavailable": "BranchRoot と P03 バイトコードを確認するには、「診断とリント」のコンパイルエラーを修正してください。"
+      "unavailable": "BranchRoot と Lotus VM バイトコードを確認するには、「診断とリント」のコンパイルエラーを修正してください。"
     },
     "semanticsTab": {
       "schemaLabel": "スキーマ",
@@ -3411,12 +3411,12 @@
     },
     "walletChecksTab": {
       "proofBannerTitle": "0 コンセンサスバイト · 0 コンセンサス cu",
-      "proofBannerBody": "ウォレット条項は artifact.semantics 内の P03 バイトコードにコンパイルされ、署名前にクライアント SDK VM で実行されます。あなたの policy.root と各メソッドのオンチェーン scriptHex はバイト単位で完全に一致したままです。",
+      "proofBannerBody": "ウォレット条項は artifact.semantics 内の Lotus VM バイトコードにコンパイルされ、署名前にクライアント SDK VM で実行されます。あなたの policy.root と各メソッドのオンチェーン scriptHex はバイト単位で完全に一致したままです。",
       "clauseKindInvariant": "wallet invariant",
       "clauseKindIn": "wallet in",
       "clauseKindOut": "wallet out",
       "readsLabel": "読み取り",
-      "scriptHexLabel": "事前チェック用 P03 scriptHex",
+      "scriptHexLabel": "事前チェック用 scriptHex",
       "bytesLabel": "オフチェーン {bytes} B",
       "emptyTitle": "このコントラクトに wallet 句はありません",
       "emptyBody": "Edition 2026.3 で wallet invariant、wallet in、wallet out ブロックを宣言すると、オンチェーンコストゼロの事前クライアント VM チェックを生成できます。",
