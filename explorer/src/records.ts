@@ -109,7 +109,7 @@ export function blockSummary(record: ObjectValue) {
     summary.push(
       ['Amount spent', nativeAmount(totals.spent_atoms)],
       ['Block reward', nativeAmount(totals.reward_atoms)],
-      ['Payment outputs', nativeAmount(totals.sent_atoms)],
+      ['Transaction outputs (including burns)', nativeAmount(totals.sent_atoms)],
       ['Amount burned', nativeAmount(totals.burned_atoms)],
     );
   }

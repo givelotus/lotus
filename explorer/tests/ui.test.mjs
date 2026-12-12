@@ -81,6 +81,13 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await go('/blocks/'+h);assert.match(win.document.querySelector('#results').textContent,/Transactions/);
  const blockResult = win.document.querySelector('#results');
  assert.match(blockResult.textContent, /Block height0Block time1970-01-01 00:00:01 UTCTransactions1Confirmations1/);
+ const { blockSummary } = await import('../dist/records.js');
+ const [totals] = blockSummary({ ...block, height:'111', tx_count:'6', totals:{
+  spent_atoms:'18446744073709551615', reward_atoms:'1000000', sent_atoms:'18446744073709539390', burned_atoms:'123456',
+ } });
+ const displayedTotal = label => [...totals.querySelectorAll('dt')].find(term => term.textContent === label)?.nextElementSibling?.textContent;
+ assert.equal(displayedTotal('Transaction outputs (including burns)'), '18446744073709.53939 XPI');
+ assert.equal(displayedTotal('Amount burned'), '0.123456 XPI');
  assert.equal(blockResult.querySelector('.block-transactions a').textContent, 'Block reward transaction');
  assert.equal(blockResult.querySelector('.block-transactions a').hash, '#/transactions/by-id/' + coinbaseId);
  const header = [...blockResult.querySelectorAll('details')].find(d => d.querySelector('summary').textContent === 'Block header and technical details');
