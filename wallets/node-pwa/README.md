@@ -66,6 +66,8 @@ display removes redundant zeroes only; nonzero atomic units are never hidden.
 Supported algorithms are compiled into this bundle:
 
 - `sha256d`: 80-byte header, 32-bit little-endian nonce at byte 76.
+- `lotus-blockid`: 134-byte header, 64-bit little-endian nonce at byte 42,
+  using the reset chain's BLAKE3 hash tags.
 - `lotus-v2-blockid`: 134-byte header, 64-bit little-endian nonce at byte 42;
   domain-separated BLAKE3 body, work and block-ID hashes with the raw chain
   identity. This is not a single BLAKE3 hash of the serialized header.

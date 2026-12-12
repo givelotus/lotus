@@ -5,7 +5,7 @@ import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
-import { bytesToHex, setHeaderNonce } from '../../src/lib/mining-hashes.js';
+import { bytesToHex, setHeaderNonce, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 const descriptor = { version: 1, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
 const address = encode('rxpi', new Uint8Array(32).fill(3));
@@ -64,6 +64,18 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
   }
   assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
     { eligible: false, atoms: '0' });
+});
+test('reset jobs require the integer protocol and validate work with the reset hash domains', () => {
+  const reset = { ...descriptor, algorithm: 'lotus-blockid' };
+  const establishedJob = fixture();
+  const resetJob = { ...establishedJob, protocol: 1 };
+  assert.throws(() => decodePoolJob(establishedJob, reset, workerId, terms), /Unsupported pool proof-of-work protocol/);
+  assert.throws(() => decodePoolJob(resetJob, descriptor, workerId, terms), /Unsupported pool proof-of-work protocol/);
+  assert.throws(() => decodePoolJob({ ...resetJob, protocol: '1' }, reset, workerId, terms), /Unsupported pool proof-of-work protocol/);
+  const work = decodePoolJob(parse(JSON.stringify(resetJob)), reset, workerId, terms);
+  const nonce = solve(work);
+  assert.deepEqual(validatePoolCandidate(work, nonce).digest,
+    v2BlockHash(setHeaderNonce(work.header, nonce), work.chainid, reset.algorithm));
 });
 function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {} } = {}) {
   const calls = [], workers = [], states = []; let job = 0;

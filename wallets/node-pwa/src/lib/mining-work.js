@@ -62,7 +62,8 @@ export function validateCandidate(work, nonce) {
   const maxNonce = (1n << BigInt(work.descriptor.noncebytes * 8)) - 1n;
   if (typeof nonce !== 'bigint' || nonce < 0n || nonce > maxNonce) throw new Error('GPU returned an invalid nonce.');
   const header = setHeaderNonce(work.header, nonce);
-  const digest = work.descriptor.algorithm === 'sha256d' ? sha256d(header) : v2BlockHash(header, work.chainid);
+  const { algorithm } = work.descriptor;
+  const digest = algorithm === 'sha256d' ? sha256d(header) : v2BlockHash(header, work.chainid, algorithm);
   if (!meetsTarget(digest, work.target)) throw new Error('GPU candidate failed CPU proof-of-work verification.');
   const block = work.block.slice();
   block.set(header);

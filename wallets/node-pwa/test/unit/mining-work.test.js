@@ -5,7 +5,7 @@ import { bytesToHex, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '.
 import { BrowserMiner } from '../../src/lib/browser-miner.js';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 const descriptor = { version: 1, algorithm: 'sha256d', headerbytes: 80, nonceoffset: 76, noncebytes: 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
-const nativeDescriptor = chainDiscovery({ native: true }).mining.pow;
+const nativeDescriptor = chainDiscovery({ native: true, reset: true }).mining.pow;
 const parent = 'ab'.repeat(32);
 function fixture() {
   const header = new Uint8Array(80); header.fill(0xab, 4, 36);
@@ -22,7 +22,7 @@ function nativeFixture(height = 18n) {
 function solution(work) {
   for (let n = 0n; n < 1000n; ++n) {
     const header = setHeaderNonce(work.header, n);
-    const digest = work.chainid ? v2BlockHash(header, work.chainid) : sha256d(header);
+    const digest = work.chainid ? v2BlockHash(header, work.chainid, work.descriptor.algorithm) : sha256d(header);
     if (meetsTarget(digest, work.target)) return n;
   }
   throw new Error('test solution not found');

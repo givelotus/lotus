@@ -1,18 +1,21 @@
 // One validated, immutable description of the connected node. Mining accepts
 // only compiled-in algorithm identifiers; descriptors never provide code/URLs.
 import { NATIVE_MESSAGE_SCHEME } from './message-signing.js';
+import { LOTUS_MINING_ALGORITHM } from './mining-hashes.js';
 import { HRP_FOR_CHAIN } from './xpiaddr.js';
 
 const ALGOS = Object.freeze({
   sha256d: Object.freeze({ headerbytes: 80, nonceoffset: 76, noncebytes: 4 }),
   'lotus-v2-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
+  [LOTUS_MINING_ALGORITHM]: Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
 });
 
 /** @typedef {keyof typeof ALGOS} MiningAlgorithm */
 /** @typedef {{algorithm: MiningAlgorithm, headerbytes: number, nonceoffset: number, noncebytes: number, chainid?: string}} MiningDescriptor */
 export function validateMiningDescriptor(value) {
   if (!value || value.version !== 1) throw new Error('This node does not advertise a supported mining descriptor.');
-  const expected = Object.hasOwn(ALGOS, value.algorithm) ? ALGOS[value.algorithm] : null;
+  const expected = typeof value.algorithm === 'string' && Object.hasOwn(ALGOS, value.algorithm)
+    ? ALGOS[value.algorithm] : null;
   if (!expected) throw new Error('This node advertises an unsupported proof-of-work algorithm.');
   for (const key of ['headerbytes', 'nonceoffset', 'noncebytes']) {
     if (value[key] !== expected[key]) throw new Error(`Unsupported mining header layout (${key}).`);
@@ -60,11 +63,13 @@ export class ChainConfig {
     object(raw, 'chain discovery');
     if (raw.version !== 1) throw new Error('Unsupported getchainconfig schema version.');
     const chain = object(raw.chain, 'chain identity');
+    const kind = text(chain.kind, 'chain kind');
     const genesis = text(chain.genesis, 'genesis hash', /^[0-9a-f]{64}$/);
     const identifier = text(chain.identifier, 'chain identifier');
-    if (identifier !== `${chain.kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
-    const native = chain.kind === 'lotus-v2';
-    if (chain.family !== 'bitcoin' || (!native && chain.kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
+    if (identifier !== `${kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
+    const nativeAlgorithm = `${kind}-blockid`;
+    const native = Object.hasOwn(ALGOS, nativeAlgorithm);
+    if (chain.family !== 'bitcoin' || (!native && kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const chainid = native ? text(chain.chainid, 'native chain identifier', /^[0-9a-f]{64}$/) : null;
     const money = object(raw.currency, 'currency');
     const rpcDecimals = integer(money.rpcdecimals, 'RPC precision', 18);
@@ -85,7 +90,7 @@ export class ChainConfig {
     const scripthash = text(prefixes.scripthash, 'Base58 script prefix', /^(?:[0-9a-f]{2})+$/);
     const mining = object(raw.mining, 'mining capabilities');
     const pow = validateMiningDescriptor(mining.pow);
-    if (native !== (pow.chainid !== undefined) || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
+    if (pow.algorithm !== (native ? nativeAlgorithm : 'sha256d') || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
     const testGeneration = bool(mining.testgeneration, 'test block generation');
     if (testGeneration && chain.network !== 'regtest') throw new Error('Test block generation advertised outside regtest.');
     const features = object(raw.features, 'protocol features');

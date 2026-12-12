@@ -2,7 +2,7 @@
 // connection; never exposes credentials to a worker or a public pool route.
 import { validateMiningDescriptor } from './chainconfig.js';
 import { compactTarget } from './mining-work.js';
-import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash, meetsTarget } from './mining-hashes.js';
+import { bytesToHex, hexToBytes, LOTUS_MINING_ALGORITHM, setHeaderNonce, v2BlockHash, meetsTarget } from './mining-hashes.js';
 import { decodeTyped } from './xpiaddr.js';
 import { Decimal } from './json.js';
 
@@ -99,7 +99,8 @@ function poolJobPayout(raw) {
 
 export function decodePoolJob(raw, descriptor, workerId, terms) {
   const pow = validateMiningDescriptor(descriptor);
-  if (!pow.chainid || raw?.protocol !== POOL_JOB_PROTOCOL) throw new Error('Unsupported pool proof-of-work protocol.');
+  const protocol = pow.algorithm === LOTUS_MINING_ALGORITHM ? 1 : POOL_JOB_PROTOCOL;
+  if (!pow.chainid || raw?.protocol !== protocol) throw new Error('Unsupported pool proof-of-work protocol.');
   if (raw.worker_id !== workerId || typeof raw.job_id !== 'string' || !/^[1-9][0-9]*$/.test(raw.job_id) || BigInt(raw.job_id) >= 1n << 64n) throw new Error('Invalid pool worker or job identifier.');
   if (typeof raw.header_hex !== 'string' || !/^[0-9a-f]{268}$/i.test(raw.header_hex) || raw.chain_id?.toLowerCase() !== pow.chainid) throw new Error('Invalid pool header or chain identifier.');
   if (!Number.isInteger(raw.nonce_prefix) || raw.nonce_prefix <= 0 || raw.nonce_prefix > 0xffffff) throw new Error('Invalid pool nonce prefix.');
@@ -120,7 +121,7 @@ export function decodePoolJob(raw, descriptor, workerId, terms) {
 export function validatePoolCandidate(work, nonce) {
   if (typeof nonce !== 'bigint' || nonce < work.nonceStart || nonce >= work.nonceEnd) throw new Error('GPU candidate escaped the assigned pool nonce range.');
   const header = setHeaderNonce(work.header, nonce);
-  const digest = v2BlockHash(header, work.chainid);
+  const digest = v2BlockHash(header, work.chainid, work.descriptor.algorithm);
   if (!meetsTarget(digest, work.target)) throw new Error('GPU share failed CPU proof-of-work verification.');
   return { nonce: nonce.toString(), digest, blockCandidate: meetsTarget(digest, work.networkTarget) };
 }

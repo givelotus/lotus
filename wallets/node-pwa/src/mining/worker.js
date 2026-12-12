@@ -46,8 +46,9 @@ self.onmessage = async ({ data }) => {
     device.lost.then((info) => { if (info.reason === 'destroyed') return; lost = true; self.postMessage({ type: 'error', message: `GPU device lost: ${info.message || info.reason}` }); });
     const { header, target, chainid } = data.work;
     const descriptor = validateMiningDescriptor(data.work.descriptor);
+    const { algorithm } = descriptor;
     if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !(target instanceof Uint8Array) || target.length !== 32 || (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) throw new Error('Invalid mining work buffers.');
-    const file = descriptor.algorithm === 'sha256d' ? new URL('./sha256d.wgsl', import.meta.url)
+    const file = algorithm === 'sha256d' ? new URL('./sha256d.wgsl', import.meta.url)
       : new URL('./blake3.wgsl', import.meta.url);
     const response = await fetch(file);
     if (!response.ok) throw new Error('Could not load the local mining shader.');
@@ -56,14 +57,14 @@ self.onmessage = async ({ data }) => {
     if (diagnostics.messages.some((m) => m.type === 'error')) throw new Error(diagnostics.messages.filter((m) => m.type === 'error').map((m) => m.message).join('; '));
     const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
     const make = (size, usage) => { const b = device.createBuffer({ size, usage }); buffers.push(b); return b; };
-    const input = descriptor.algorithm === 'sha256d' ? header : lotusMiningPreimages(header, chainid);
+    const input = algorithm === 'sha256d' ? header : lotusMiningPreimages(header, chainid, algorithm);
     const head = make(input.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     const params = make(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     const result = make(COUNT * STRIDE, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
     const readback = make(COUNT * STRIDE, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
     device.queue.writeBuffer(head, 0, input);
     const entries = [head, params, result].map((buffer, binding) => ({ binding, resource: { buffer } }));
-    if (descriptor.algorithm === 'sha256d') {
+    if (algorithm === 'sha256d') {
       const state = make(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
       device.queue.writeBuffer(state, 0, sha256dMidstate(header));
       entries.push({ binding: 3, resource: { buffer: state } });
@@ -85,7 +86,7 @@ self.onmessage = async ({ data }) => {
       const digests = new Uint8Array(readback.getMappedRange(0, count * STRIDE)).slice(); readback.unmap();
       if (lost) break;
       const firstHeader = setHeaderNonce(header, nonce);
-      const firstCpu = descriptor.algorithm === 'sha256d' ? sha256d(firstHeader) : v2BlockHash(firstHeader, chainid);
+      const firstCpu = algorithm === 'sha256d' ? sha256d(firstHeader) : v2BlockHash(firstHeader, chainid, algorithm);
       if (firstCpu.some((byte, j) => byte !== digests[j])) throw mismatchError(digests.subarray(0, STRIDE), firstCpu, gpuError);
       hashes += count;
       for (let i = 0; i < count; ++i) {
@@ -93,7 +94,7 @@ self.onmessage = async ({ data }) => {
         if (!meetsTarget(digest, target)) continue;
         const solvedNonce = nonce + BigInt(i);
         const candidate = setHeaderNonce(header, solvedNonce);
-        const cpu = descriptor.algorithm === 'sha256d' ? sha256d(candidate) : v2BlockHash(candidate, chainid);
+        const cpu = algorithm === 'sha256d' ? sha256d(candidate) : v2BlockHash(candidate, chainid, algorithm);
         if (cpu.some((byte, j) => byte !== digest[j])) throw mismatchError(digest, cpu, gpuError);
         await waitForIntensity(batchStarted);
         self.postMessage({ type: 'candidate', nonce: solvedNonce.toString(), hashes, elapsedMs: performance.now() - start });

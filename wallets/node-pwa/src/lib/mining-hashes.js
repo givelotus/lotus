@@ -100,19 +100,21 @@ export function taggedBlake3(tag, payload) {
 }
 
 const HEADER_DOMAIN_PREFIX = 'Lotus/v2/';
-const BODY_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/body`;
-const WORK_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/work`;
-const BLOCK_DOMAIN = `${HEADER_DOMAIN_PREFIX}blockid`;
+export const LOTUS_MINING_ALGORITHM = 'lotus-blockid';
 const DIGEST_BYTES = 32;
 const NONCE_BYTES = 8;
 
-function headerWork(header, chainId) {
+function domainPrefix(algorithm) {
+  return algorithm === LOTUS_MINING_ALGORITHM ? 'Lotus/' : HEADER_DOMAIN_PREFIX;
+}
+
+function headerWork(header, chainId, prefix) {
   bytes(header, 134);
   bytes(chainId, DIGEST_BYTES);
   const body = new Uint8Array(116);
   body.set(chainId);
   body.set(header.subarray(50), DIGEST_BYTES);
-  const bodyHash = taggedBlake3(BODY_DOMAIN, body);
+  const bodyHash = taggedBlake3(`${prefix}header/body`, body);
 
   const work = new Uint8Array(50);
   work.set(header.subarray(32, 50));
@@ -127,18 +129,20 @@ function blockInput(header, workHash) {
   return input;
 }
 
-export function v2HeaderHashes(header, chainId) {
-  const { bodyHash, work } = headerWork(header, chainId);
-  const workHash = taggedBlake3(WORK_DOMAIN, work);
-  const blockHash = taggedBlake3(BLOCK_DOMAIN, blockInput(header, workHash));
+export function v2HeaderHashes(header, chainId, algorithm) {
+  const prefix = domainPrefix(algorithm);
+  const { bodyHash, work } = headerWork(header, chainId, prefix);
+  const workHash = taggedBlake3(`${prefix}header/work`, work);
+  const blockHash = taggedBlake3(`${prefix}blockid`, blockInput(header, workHash));
   return { bodyHash, workHash, blockHash };
 }
 
 /** The two hash inputs for the GPU, with space for each candidate nonce and work digest. */
-export function lotusMiningPreimages(header, chainId) {
-  const { work } = headerWork(header, chainId);
-  const workInput = taggedInput(WORK_DOMAIN, work);
-  const blockIdInput = taggedInput(BLOCK_DOMAIN, blockInput(header));
+export function lotusMiningPreimages(header, chainId, algorithm) {
+  const prefix = domainPrefix(algorithm);
+  const { work } = headerWork(header, chainId, prefix);
+  const workInput = taggedInput(`${prefix}header/work`, work);
+  const blockIdInput = taggedInput(`${prefix}blockid`, blockInput(header));
   const nonceOffset = workInput.length - DIGEST_BYTES - NONCE_BYTES;
   workInput.fill(0, nonceOffset, nonceOffset + NONCE_BYTES);
 
@@ -156,7 +160,9 @@ export function lotusMiningPreimages(header, chainId) {
   return packed;
 }
 
-export function v2BlockHash(header,chainId) { return v2HeaderHashes(header,chainId).blockHash; }
+export function v2BlockHash(header, chainId, algorithm) {
+  return v2HeaderHashes(header, chainId, algorithm).blockHash;
+}
 export function setHeaderNonce(header, nonce) {
   bytes(header);
   if (header.length !== 80 && header.length !== 134) throw new RangeError('Expected 80-byte or 134-byte header');

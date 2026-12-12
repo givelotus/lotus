@@ -16,15 +16,29 @@ test('V2 body/work/block ID match independent Python consensus vectors', () => {
   const altered = chain.slice(); altered[0]++;
   assert.notDeepEqual(v2HeaderHashes(header,altered).bodyHash,hashes.bodyHash);
 });
-test('the worker’s packed inputs produce the independently verified block hash', () => {
-  const packed = lotusMiningPreimages(header, chain);
-  const layout = new DataView(packed.buffer);
-  const nonceOffset = layout.getUint32(0, true);
-  const work = packed.subarray(16, 16 + layout.getUint32(4, true));
-  work.set(header.subarray(42, 50), nonceOffset);
-  const block = packed.subarray(144, 144 + layout.getUint32(12, true));
-  block.set(blake3SingleChunk(work), layout.getUint32(8, true));
-  assert.deepEqual(blake3SingleChunk(block), v2BlockHash(header, chain));
+test('Lotus body, work and block hashes match the reset node header vectors', () => {
+  const algorithm = 'lotus-blockid';
+  const hashes = v2HeaderHashes(header, chain, algorithm);
+  assert.equal(bytesToHex(hashes.bodyHash), '8ee4abc42bca870a3b99433d251a1bf430fb6f979a094002db90ecf5f8f9bd7f');
+  assert.equal(bytesToHex(hashes.workHash), '7fd992ed7a2a1230110fbc1bbdc651f93167e7d3eea4d5a6bb589dbf1292182e');
+  assert.equal(bytesToHex(hashes.blockHash), 'b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2');
+  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header, 0x08090a0b0c0d0e10n), chain, algorithm)),
+    '942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4');
+  assert.equal(bytesToHex(v2BlockHash(setHeaderNonce(header, 0xffffffffffffffffn), chain, algorithm)),
+    '59c2741d12eb41daaaed721bee67bd0ddddc37e02f0820b77e02258bb56c2cb8');
+});
+
+test('the worker’s packed inputs use the same hash domains as the CPU', () => {
+  for (const algorithm of [undefined, 'lotus-blockid']) {
+    const packed = lotusMiningPreimages(header, chain, algorithm);
+    const layout = new DataView(packed.buffer);
+    const nonceOffset = layout.getUint32(0, true);
+    const work = packed.subarray(16, 16 + layout.getUint32(4, true));
+    work.set(header.subarray(42, 50), nonceOffset);
+    const block = packed.subarray(144, 144 + layout.getUint32(12, true));
+    block.set(blake3SingleChunk(work), layout.getUint32(8, true));
+    assert.deepEqual(blake3SingleChunk(block), v2BlockHash(header, chain, algorithm));
+  }
 });
 
 test('SHA256 CPU reference agrees with independent Node/OpenSSL', () => {
