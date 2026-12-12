@@ -5,9 +5,10 @@
 
 mod common;
 
-use std::time::Duration;
+use std::{future::Future, time::Duration};
 
 use common::{decimal_atoms, fee_vectors, LocalNode};
+use lotus_chronik::ChronikError;
 use lotus_core::{
     address::{Address, Network},
     block::Block,
@@ -142,6 +143,8 @@ async fn mines_schema_nine_payment_over_chronik() {
     let raw = payment.encode().unwrap();
     assert_eq!(raw.len() as u64, size);
     let txid = payment.txid_with_domain(&chain_id, domain).unwrap();
+    let txhash = payment.txhash_with_domain(&chain_id, domain).unwrap();
+    assert_ne!(txid, txhash);
     assert_eq!(chronik.broadcast_tx(raw.clone()).await.unwrap().txid, txid);
 
     let [block]: [String; 1] = rpc
@@ -214,6 +217,34 @@ async fn mines_schema_nine_payment_over_chronik() {
         (previous.value - fee).to_string()
     );
     assert_eq!(indexed.sum_burned_sats, "0");
+
+    let native_id = hex::encode(txid);
+    let native_hash = hex::encode(txhash);
+    let output = retry_index_read(|| chronik.output_by_outpoint(&native_id, 0, None))
+        .await
+        .unwrap()
+        .output
+        .unwrap();
+    assert_eq!(output.txid, txid);
+    assert_eq!(output.out_idx, 0);
+    assert_eq!(output.value, recipient_output.value);
+    assert_eq!(output.branches, recipient_output.branches);
+    assert_eq!(output.creation.unwrap().height, height);
+
+    let by_id = retry_index_read(|| chronik.transaction_by_id(&native_id, None))
+        .await
+        .unwrap();
+    let by_hash = retry_index_read(|| chronik.transaction_by_hash(&native_hash, None))
+        .await
+        .unwrap();
+    for response in [by_id, by_hash] {
+        let summary = response.tx.unwrap().summary.unwrap();
+        assert_eq!(summary.txid, txid);
+        assert_eq!(summary.txhash, txhash);
+        assert_eq!(summary.location.unwrap().height, height);
+        assert_eq!(summary.confirmations, 1);
+    }
+    println!("Verified native output, transaction by ID, and transaction by hash");
     println!(
         "Rust mined {rpc_txid} at height {height}: {amount} atoms, {fee} fee atoms, {size} bytes"
     );
@@ -227,4 +258,23 @@ async fn mines_schema_nine_payment_over_chronik() {
         indexed.sum_normal_output_sats,
         indexed.sum_burned_sats,
     );
+}
+
+async fn retry_index_read<T, F>(mut read: impl FnMut() -> F) -> Result<T, ChronikError>
+where
+    F: Future<Output = Result<T, ChronikError>>,
+{
+    for _ in 0..3 {
+        match read().await {
+            Err(error)
+                if matches!(&error, ChronikError::Unavailable { code, .. }
+                    if code.as_deref() == Some("index_unavailable")) =>
+            {
+                eprintln!("Retrying the same Chronik read after {error:?}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            result => return result,
+        }
+    }
+    read().await
 }
