@@ -86,22 +86,76 @@ export function blake3SingleChunk(input) {
   const out = new Uint8Array(32), view = new DataView(out.buffer);
   cv.forEach((v,i)=>view.setUint32(i*4,v,true)); return out;
 }
-export function taggedBlake3(tag, payload) {
+function taggedInput(tag, payload) {
   bytes(payload);
-  const prefix = new TextEncoder().encode(tag), input = new Uint8Array(prefix.length+1+payload.length);
-  input.set(prefix); input.set(payload,prefix.length+1); return blake3SingleChunk(input);
+  const prefix = new TextEncoder().encode(tag);
+  const input = new Uint8Array(prefix.length + 1 + payload.length);
+  input.set(prefix);
+  input.set(payload, prefix.length + 1);
+  return input;
 }
+
+export function taggedBlake3(tag, payload) {
+  return blake3SingleChunk(taggedInput(tag, payload));
+}
+
 const HEADER_DOMAIN_PREFIX = 'Lotus/v2/';
+const BODY_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/body`;
+const WORK_DOMAIN = `${HEADER_DOMAIN_PREFIX}header/work`;
+const BLOCK_DOMAIN = `${HEADER_DOMAIN_PREFIX}blockid`;
+const DIGEST_BYTES = 32;
+const NONCE_BYTES = 8;
+
+function headerWork(header, chainId) {
+  bytes(header, 134);
+  bytes(chainId, DIGEST_BYTES);
+  const body = new Uint8Array(116);
+  body.set(chainId);
+  body.set(header.subarray(50), DIGEST_BYTES);
+  const bodyHash = taggedBlake3(BODY_DOMAIN, body);
+
+  const work = new Uint8Array(50);
+  work.set(header.subarray(32, 50));
+  work.set(bodyHash, 18);
+  return { bodyHash, work };
+}
+
+function blockInput(header, workHash) {
+  const input = new Uint8Array(2 * DIGEST_BYTES);
+  input.set(header.subarray(0, DIGEST_BYTES));
+  if (workHash) input.set(workHash, DIGEST_BYTES);
+  return input;
+}
 
 export function v2HeaderHashes(header, chainId) {
-  bytes(header,134); bytes(chainId,32);
-  const body = new Uint8Array(116); body.set(chainId); body.set(header.subarray(50),32);
-  const bodyHash = taggedBlake3(`${HEADER_DOMAIN_PREFIX}header/body`,body);
-  const work = new Uint8Array(50); work.set(header.subarray(32,50)); work.set(bodyHash,18);
-  const workHash = taggedBlake3(`${HEADER_DOMAIN_PREFIX}header/work`,work);
-  const id = new Uint8Array(64); id.set(header.subarray(0,32)); id.set(workHash,32);
-  return { bodyHash, workHash, blockHash: taggedBlake3(`${HEADER_DOMAIN_PREFIX}blockid`,id) };
+  const { bodyHash, work } = headerWork(header, chainId);
+  const workHash = taggedBlake3(WORK_DOMAIN, work);
+  const blockHash = taggedBlake3(BLOCK_DOMAIN, blockInput(header, workHash));
+  return { bodyHash, workHash, blockHash };
 }
+
+/** The two hash inputs for the GPU, with space for each candidate nonce and work digest. */
+export function lotusMiningPreimages(header, chainId) {
+  const { work } = headerWork(header, chainId);
+  const workInput = taggedInput(WORK_DOMAIN, work);
+  const blockIdInput = taggedInput(BLOCK_DOMAIN, blockInput(header));
+  const nonceOffset = workInput.length - DIGEST_BYTES - NONCE_BYTES;
+  workInput.fill(0, nonceOffset, nonceOffset + NONCE_BYTES);
+
+  const blockBytes = 64;
+  const inputBytes = 2 * blockBytes;
+  if ([workInput, blockIdInput].some(input => input.length <= blockBytes || input.length > inputBytes)) {
+    throw new RangeError('Unsupported mining hash input length');
+  }
+  const layout = [nonceOffset, workInput.length, blockIdInput.length - DIGEST_BYTES, blockIdInput.length];
+  const packed = new Uint8Array(layout.length * 4 + 2 * inputBytes);
+  const fields = new DataView(packed.buffer);
+  layout.forEach((value, index) => fields.setUint32(index * 4, value, true));
+  packed.set(workInput, layout.length * 4);
+  packed.set(blockIdInput, layout.length * 4 + inputBytes);
+  return packed;
+}
+
 export function v2BlockHash(header,chainId) { return v2HeaderHashes(header,chainId).blockHash; }
 export function setHeaderNonce(header, nonce) {
   bytes(header);

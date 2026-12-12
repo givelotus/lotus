@@ -1,7 +1,7 @@
 // A dedicated worker owns a bounded GPU dispatch. Terminating it stops further
 // dispatches; one already submitted GPU batch may finish. No RPC/auth here.
 import { validateMiningDescriptor } from '../lib/chainconfig.js';
-import { sha256d, createSha256dMidstateCache, v2BlockHash, setHeaderNonce, meetsTarget } from '../lib/mining-hashes.js';
+import { sha256d, createSha256dMidstateCache, lotusMiningPreimages, v2BlockHash, setHeaderNonce, meetsTarget } from '../lib/mining-hashes.js';
 
 const COUNT = 1024;
 const STRIDE = 32;
@@ -56,20 +56,17 @@ self.onmessage = async ({ data }) => {
     if (diagnostics.messages.some((m) => m.type === 'error')) throw new Error(diagnostics.messages.filter((m) => m.type === 'error').map((m) => m.message).join('; '));
     const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
     const make = (size, usage) => { const b = device.createBuffer({ size, usage }); buffers.push(b); return b; };
-    const head = make(Math.ceil(header.length / 4) * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    const input = descriptor.algorithm === 'sha256d' ? header : lotusMiningPreimages(header, chainid);
+    const head = make(input.byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     const params = make(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     const result = make(COUNT * STRIDE, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
     const readback = make(COUNT * STRIDE, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
-    const padded = new Uint8Array(Math.ceil(header.length / 4) * 4); padded.set(header);
-    device.queue.writeBuffer(head, 0, padded);
+    device.queue.writeBuffer(head, 0, input);
     const entries = [head, params, result].map((buffer, binding) => ({ binding, resource: { buffer } }));
     if (descriptor.algorithm === 'sha256d') {
       const state = make(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
       device.queue.writeBuffer(state, 0, sha256dMidstate(header));
       entries.push({ binding: 3, resource: { buffer: state } });
-    } else if (chainid) {
-      const chain = make(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-      device.queue.writeBuffer(chain, 0, chainid); entries.push({ binding: 3, resource: { buffer: chain } });
     }
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
     const fullLimit = 1n << BigInt(descriptor.noncebytes * 8);

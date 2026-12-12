@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { sha256, sha256d, sha256Compress, createSha256dMidstateCache, blake3SingleChunk, v2HeaderHashes, v2BlockHash, setHeaderNonce, meetsTarget, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
+import { sha256, sha256d, sha256Compress, createSha256dMidstateCache, blake3SingleChunk, lotusMiningPreimages, v2HeaderHashes, v2BlockHash, setHeaderNonce, meetsTarget, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
 const header = hexToBytes('202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3fffff001d0605040302010f0e0d0c0b0a090802000000887766554433221100ffeeddccbbaa99404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f');
 const chain = Uint8Array.from({length:32},(_,i)=>i);
 // Source: lotus_v2/test_header.cpp; independently generated with Python blake3
@@ -16,6 +16,17 @@ test('V2 body/work/block ID match independent Python consensus vectors', () => {
   const altered = chain.slice(); altered[0]++;
   assert.notDeepEqual(v2HeaderHashes(header,altered).bodyHash,hashes.bodyHash);
 });
+test('the worker’s packed inputs produce the independently verified block hash', () => {
+  const packed = lotusMiningPreimages(header, chain);
+  const layout = new DataView(packed.buffer);
+  const nonceOffset = layout.getUint32(0, true);
+  const work = packed.subarray(16, 16 + layout.getUint32(4, true));
+  work.set(header.subarray(42, 50), nonceOffset);
+  const block = packed.subarray(144, 144 + layout.getUint32(12, true));
+  block.set(blake3SingleChunk(work), layout.getUint32(8, true));
+  assert.deepEqual(blake3SingleChunk(block), v2BlockHash(header, chain));
+});
+
 test('SHA256 CPU reference agrees with independent Node/OpenSSL', () => {
   for(const size of [0,1,32,55,56,63,64,65,80,134,1024]) {
     const input = Uint8Array.from({length:size},(_,i)=>(i*73+19)&255);
@@ -124,16 +135,16 @@ test('actual Chrome WebGPU SHA256D/V2 BLAKE3 differential vectors', {skip:proces
         for(const [caseIndex,start] of [0x08090a0b0c0d0e0fn,0x08090a0bfffffff0n,0xffffffffffffffbfn,0x7c2bac1dn].entries()) {
           const count=65, h=kind==='blake3'?cpu.hexToBytes(headerHex):cpu.hexToBytes(shaHeaders[caseIndex]);
           const nonce=kind==='blake3'?start:start&0xffffffffn;
-          const padded=new Uint8Array(Math.ceil(h.length/4)*4);padded.set(h);
           const params=new Uint32Array([Number(nonce&0xffffffffn),count,Number(nonce>>32n),0]);
           const chain=Uint8Array.from({length:32},(_,i)=>i);
           const buffers=[];
           const storage=(data,usage=GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST)=>{
             const b=device.createBuffer({size:data.byteLength,usage});device.queue.writeBuffer(b,0,data);buffers.push(b);return b;
           };
-          const input=storage(padded),parameters=storage(params);
+          const input=storage(kind==='blake3'?cpu.lotusMiningPreimages(h,chain):h),parameters=storage(params);
           const out=device.createBuffer({size:count*32,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});buffers.push(out);
-          const entries=[input,parameters,out]; entries.push(storage(kind==='blake3'?chain:cachedMidstate(h)));
+          const entries=[input,parameters,out];
+          if(kind==='sha256d') entries.push(storage(cachedMidstate(h)));
           const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:entries.map((buffer,binding)=>({binding,resource:{buffer}}))});
           const read=device.createBuffer({size:count*32,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});buffers.push(read);
           const encoder=device.createCommandEncoder();const pass=encoder.beginComputePass();pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(Math.ceil(count/64));pass.end();encoder.copyBufferToBuffer(out,0,read,0,count*32);device.queue.submit([encoder.finish()]);await read.mapAsync(GPUMapMode.READ);

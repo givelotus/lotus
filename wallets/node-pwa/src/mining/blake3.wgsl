@@ -1,14 +1,14 @@
-// One candidate per invocation. Header words and output digest words are packed
+// One candidate per invocation. Input and output words are packed
 // little-endian bytes. params = [nonceLow, count, nonceHigh, reserved].
 // Dispatch ceil(count/64) workgroups; bound count and buffers on the host.
 //
 // Avoids ptr<function, array<...>>, 256-byte by-value arrays, and implicit
 // zero-initialization so Safari/WebKit's WGSL->MSL compiler and Apple Silicon
 // Metal do not miscompile helper calls with constant indices.
-@group(0) @binding(0) var<storage, read> header: array<u32>;
+// Four layout words followed by two padded 128-byte hash inputs.
+@group(0) @binding(0) var<storage, read> preimages: array<u32>;
 @group(0) @binding(1) var<storage, read> params: array<u32>;
 @group(0) @binding(2) var<storage, read_write> output: array<u32>;
-@group(0) @binding(3) var<storage, read> chain: array<u32>;
 
 const IV0: u32 = 0x6a09e667u;
 const IV1: u32 = 0xbb67ae85u;
@@ -21,15 +21,13 @@ const IV7: u32 = 0x5be0cd19u;
 
 const IV = array<u32, 8>(IV0, IV1, IV2, IV3, IV4, IV5, IV6, IV7);
 
-fn headerByte(offset: u32) -> u32 {
-  return (header[offset >> 2u] >> ((offset & 3u) * 8u)) & 255u;
-}
-
-fn headerWord(offset: u32) -> u32 {
-  return headerByte(offset)
-    | (headerByte(offset + 1u) << 8u)
-    | (headerByte(offset + 2u) << 16u)
-    | (headerByte(offset + 3u) << 24u);
+fn readBlock(offset: u32) -> array<u32, 16> {
+  return array<u32, 16>(
+    preimages[offset], preimages[offset + 1u], preimages[offset + 2u], preimages[offset + 3u],
+    preimages[offset + 4u], preimages[offset + 5u], preimages[offset + 6u], preimages[offset + 7u],
+    preimages[offset + 8u], preimages[offset + 9u], preimages[offset + 10u], preimages[offset + 11u],
+    preimages[offset + 12u], preimages[offset + 13u], preimages[offset + 14u], preimages[offset + 15u]
+  );
 }
 
 fn compress(cv: array<u32, 8>, block: array<u32, 16>, blockLen: u32, flags: u32) -> array<u32, 8> {
@@ -94,92 +92,36 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let low = params[0] + index;
   let high = params[2] + select(0u, 1u, low < params[0]);
 
-  // 1. bodyHash = BLAKE3("Lotus/v2/header/body\0" || chain[0..32] || header[50..134]) (137 bytes)
-  let c0 = chain[0]; let c1 = chain[1]; let c2 = chain[2]; let c3 = chain[3];
-  let c4 = chain[4]; let c5 = chain[5]; let c6 = chain[6]; let c7 = chain[7];
-  let b0 = array<u32, 16>(
-    0x75746f4cu, 0x32762f73u, 0x6165682fu, 0x2f726564u, 0x79646f62u,
-    c0 << 8u,
-    (c0 >> 24u) | (c1 << 8u),
-    (c1 >> 24u) | (c2 << 8u),
-    (c2 >> 24u) | (c3 << 8u),
-    (c3 >> 24u) | (c4 << 8u),
-    (c4 >> 24u) | (c5 << 8u),
-    (c5 >> 24u) | (c6 << 8u),
-    (c6 >> 24u) | (c7 << 8u),
-    (c7 >> 24u) | (headerByte(50u) << 8u) | (headerByte(51u) << 16u) | (headerByte(52u) << 24u),
-    headerWord(53u),
-    headerWord(57u)
-  );
-  let b1 = array<u32, 16>(
-    headerWord(61u),  headerWord(65u),  headerWord(69u),  headerWord(73u),
-    headerWord(77u),  headerWord(81u),  headerWord(85u),  headerWord(89u),
-    headerWord(93u),  headerWord(97u),  headerWord(101u), headerWord(105u),
-    headerWord(109u), headerWord(113u), headerWord(117u), headerWord(121u)
-  );
-  let b2 = array<u32, 16>(
-    headerWord(125u), headerWord(129u), headerByte(133u), 0u,
-    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u
-  );
-  var cv = compress(IV, b0, 64u, 1u);
-  cv = compress(cv, b1, 64u, 0u);
-  let bodyHash = compress(cv, b2, 9u, 10u);
+  var workFirst = readBlock(4u);
+  var workLast = readBlock(20u);
+  for (var i = 0u; i < 8u; i++) {
+    let word = select(low, high, i >= 4u);
+    let byte = (word >> ((i & 3u) * 8u)) & 255u;
+    let offset = preimages[0] + i;
+    let wordIndex = offset >> 2u;
+    let payload = byte << ((offset & 3u) * 8u);
+    if (wordIndex < 16u) {
+      workFirst[wordIndex] |= payload;
+    } else {
+      workLast[wordIndex - 16u] |= payload;
+    }
+  }
+  let workHash = compress(compress(IV, workFirst, 64u, 1u), workLast, preimages[1] - 64u, 10u);
 
-  // 2. workHash = BLAKE3("Lotus/v2/header/work\0" || header[32..42] || nonce[0..8] || bodyHash[0..32]) (71 bytes)
-  let bh0 = bodyHash[0]; let bh1 = bodyHash[1]; let bh2 = bodyHash[2]; let bh3 = bodyHash[3];
-  let bh4 = bodyHash[4]; let bh5 = bodyHash[5]; let bh6 = bodyHash[6]; let bh7 = bodyHash[7];
-  let w0 = array<u32, 16>(
-    0x75746f4cu, 0x32762f73u, 0x6165682fu, 0x2f726564u, 0x6b726f77u,
-    (headerByte(32u) << 8u) | (headerByte(33u) << 16u) | (headerByte(34u) << 24u),
-    headerWord(35u),
-    headerByte(39u) | (headerByte(40u) << 8u) | (headerByte(41u) << 16u) | ((low & 255u) << 24u),
-    (low >> 8u) | ((high & 255u) << 24u),
-    (high >> 8u) | ((bh0 & 255u) << 24u),
-    (bh0 >> 8u) | ((bh1 & 255u) << 24u),
-    (bh1 >> 8u) | ((bh2 & 255u) << 24u),
-    (bh2 >> 8u) | ((bh3 & 255u) << 24u),
-    (bh3 >> 8u) | ((bh4 & 255u) << 24u),
-    (bh4 >> 8u) | ((bh5 & 255u) << 24u),
-    (bh5 >> 8u) | ((bh6 & 255u) << 24u)
-  );
-  let w1 = array<u32, 16>(
-    (bh6 >> 8u) | ((bh7 & 255u) << 24u),
-    bh7 >> 8u,
-    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u
-  );
-  cv = compress(IV, w0, 64u, 1u);
-  let workHash = compress(cv, w1, 7u, 10u);
-
-  // 3. blockHash = BLAKE3("Lotus/v2/blockid\0" || header[0..32] || workHash[0..32]) (81 bytes)
-  let h0 = header[0]; let h1 = header[1]; let h2 = header[2]; let h3 = header[3];
-  let h4 = header[4]; let h5 = header[5]; let h6 = header[6]; let h7 = header[7];
-  let wh0 = workHash[0]; let wh1 = workHash[1]; let wh2 = workHash[2]; let wh3 = workHash[3];
-  let wh4 = workHash[4]; let wh5 = workHash[5]; let wh6 = workHash[6]; let wh7 = workHash[7];
-  let id0 = array<u32, 16>(
-    0x75746f4cu, 0x32762f73u, 0x6f6c622fu, 0x64696b63u,
-    h0 << 8u,
-    (h0 >> 24u) | (h1 << 8u),
-    (h1 >> 24u) | (h2 << 8u),
-    (h2 >> 24u) | (h3 << 8u),
-    (h3 >> 24u) | (h4 << 8u),
-    (h4 >> 24u) | (h5 << 8u),
-    (h5 >> 24u) | (h6 << 8u),
-    (h6 >> 24u) | (h7 << 8u),
-    (h7 >> 24u) | (wh0 << 8u),
-    (wh0 >> 24u) | (wh1 << 8u),
-    (wh1 >> 24u) | (wh2 << 8u),
-    (wh2 >> 24u) | (wh3 << 8u)
-  );
-  let id1 = array<u32, 16>(
-    (wh3 >> 24u) | (wh4 << 8u),
-    (wh4 >> 24u) | (wh5 << 8u),
-    (wh5 >> 24u) | (wh6 << 8u),
-    (wh6 >> 24u) | (wh7 << 8u),
-    wh7 >> 24u,
-    0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u
-  );
-  cv = compress(IV, id0, 64u, 1u);
-  let result = compress(cv, id1, 17u, 10u);
+  var idFirst = readBlock(36u);
+  var idLast = readBlock(52u);
+  for (var i = 0u; i < 32u; i++) {
+    let byte = (workHash[i >> 2u] >> ((i & 3u) * 8u)) & 255u;
+    let offset = preimages[2] + i;
+    let wordIndex = offset >> 2u;
+    let payload = byte << ((offset & 3u) * 8u);
+    if (wordIndex < 16u) {
+      idFirst[wordIndex] |= payload;
+    } else {
+      idLast[wordIndex - 16u] |= payload;
+    }
+  }
+  let result = compress(compress(IV, idFirst, 64u, 1u), idLast, preimages[3] - 64u, 10u);
 
   for (var i = 0u; i < 8u; i++) {
     output[index * 8u + i] = result[i];
