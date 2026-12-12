@@ -37,7 +37,7 @@ All values below are atoms unless specified; `1 XPI = 1,000,000 atoms`. These ar
 | Tail bounds | None (P06). The maximum target is the genesis target, so work never falls below `W_g = 2` and the tail never falls below 1,000,000 atoms; it rises as `isqrt(T_g² · W / W_g)` with work |
 | Initial previous work | `W_-1 = 2`, derived from genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu` |
-| Transaction knee / EMA shift | `S_tx_knee = 18`, `w = 10` |
+| EMA shift | `w = 10` (the stream's `tx_knee_shift = 18` is a key no rule reads: a transaction's cost is its linear cost, and the node's profile no longer has the field. The key leaves the stream when this profile is next regenerated, which changes its digest) |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32` |
 | Minimum byte fee | `1000 atoms / 1000 bytes` |
 | Dust parameter | `DUST_LIMIT = 546`: the minimum spendable native output (C14c) and, doubled, the mandatory burn of `1092 atoms` per token-bearing output (C14a) |
@@ -48,10 +48,10 @@ C14a token burn and the ordinary byte-fee floor apply independently to the same 
 
 The bootstrap and tail each contribute 1,000,000 atoms to height 1, so its gross entitlement is **2,000,000 atoms**. This is computed from the selected state, never supplied as a caller override. The initial reserve is fully telescoping under the existing recurrence. With target work 2 at both genesis and the first block, the next tail stays 1,000,000.
 
-The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives `L=5,454` (its output's Coin includes the 17-byte lifespan suffix), envelope cost `993`, and, at knee 18, `C_block=6,560`. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:
+The burn shifts are deliberately gentle test values. For the exact 103-byte spendable coinbase example below, the conservative outer schedule gives `L=5,454` (its output's Coin includes the 17-byte lifespan suffix), envelope cost `993`, and `C_block=6,447`. A coinbase-only block's whole cost is its own cost, which P05 never indexes. At initial EMA 65,536:
 
 ```text
-R = L_own + L_tx + Q = ((6,560 * 65,536) >> 64) + 0 + max((6,560^2) >> 32, 0) = 0
+R = L_own + L_tx + Q = ((6,447 * 65,536) >> 64) + 0 + max((6,447^2) >> 32, 0) = 0
 K = 103 + 134 + 4 + 1 = 242 atoms
 U_required = max(K, R) = 242 atoms
 payout = 2,000,000 - 242 = 1,999,758 atoms
@@ -104,7 +104,7 @@ For clarity, the model's complete accounting recipe is:
 - For each spending input, add encoded coin bytes for resolution, `h(c(output_len)+output_len)`, `h(core_len+c(output_len)+output_len)`, 256 comparison units, and one state-key charge. Each mint adds `h(0)` for its empty coin entry. Coinbase adds no coin-resolution/signing-coin charge.
 - Add indexed-tree allowance `(A*max(I,1)+2*max(O,1))*h(66)`, with A=4 for coinbase and 6 otherwise. For every output add `h(c(output_len)+output_len)` and, for a spendable output, one state-key charge. Burn outputs create no state key.
 - A state-key charge for a coin of serialized length n is `h(36)+h(33+c(n)+n)+27*h(67)`. It reserves 27 collapsed sparse levels rather than charging a cache-dependent or typical path. The value of the outpoint hash does not change the charge.
-- Add `(r*r+r+S)` comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, then apply the existing knee formula with checked u128 square.
+- Add `(r*r+r+S)` comparison units with r=I+O, covering conservative deterministic asset accumulation. Require final L to fit u64, which is the transaction's cost; no size surcharge is applied.
 - For N block transactions and total frame-prefix bytes F, `C_envelope=138+F+(N*N+N)+(2*N-1)*h(65)+h(37)+h(130)+h(116)+h(50)+h(64)`. This includes bounded duplicate-ID comparison work, transaction-root hashing, state envelope and recursive header hashing. Accumulate block costs in checked u128.
 
 This model intentionally overcounts some tree work and reserves quadratic comparisons. The model does not price reference-oracle view copying/rebuilding or redundant authenticated-history verification; those implementation bookkeeping costs still need measurement and bounded integration. It is a concrete candidate for development conformance, not a declaration that the open mainnet P05 cost schedule is calibrated or frozen. A revised model requires a revised parameter/profile artifact. All semantic cost inputs are derived from parsed transactions and authenticated coins; callers cannot supply free-form per-block charges to authorize acceptance.
@@ -202,7 +202,7 @@ params = ('Lotus/v2/development-profile/1\n' + ''.join(
     f'{key}={p[key]}\n' for key in sorted(p))).encode('ascii')
 profile_digest = H('Lotus/v2/p2p/profile', params)
 TX = TxProfile(256,256,256,8192,64,8192,64)
-M = Profile(20,18,10,65536,64,32,546,1000,1000000,2)
+M = Profile(20,10,65536,64,32,546,1000,1000000,2)
 COST = BlockCostProfile(1,1,1,1)
 VM = VMProfile(8192,64,8192,256,256,1048576,64,100000000,1,
     {op:(lambda operands, results, b=b: b+sum(operands)+sum(results)) for op,b in base.items()})
@@ -294,13 +294,13 @@ Expected artifact identifiers and measurements from that run:
 - `profile_digest`: `d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9`
 - `parameter_bytes`: `5328`
 - `parameter_sha256`: `d9168d354a5ff97ff158f582956469dba011eda749efe6d7d8a06a5a2470ee08`
-- `genesis_id`: `b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15`
-- `genesis_nonce`: `1`
-- `first_id`: `eb5a3d6f68c265bb4684f45b71c2805e51097be06eb947196391dba38450477b`
-- `first_nonce`: `0`
+- `genesis_id`: `f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb275`
+- `genesis_nonce`: `0`
+- `first_id`: `77bb2e63472e7b2fac7757d368f41a17b718353a45aea6b50ccfd0bd3e677217`
+- `first_nonce`: `1`
 - `linear_cost`: `5454`
 - `envelope_cost`: `993`
-- `block_cost`: `6560`
+- `block_cost`: `6447`
 - `burn_floor`: `0`
 - `payout`: `1999758`
 - `initial_state`: `00000024f400000040420f000000000002000000000000000000000000000000000000000000000000000000000000000000010000000000`
@@ -309,14 +309,16 @@ Expected artifact identifiers and measurements from that run:
 Exact genesis block bytes (240 bytes, hexadecimal, digest order):
 
 ```text
-0000000000000000000000000000000000000000000000000000000000000000ffff7f208017d06a0000010000000000000002000000f0000000000000000000000000000000fe15d31fcd48f00abdb8c0bcf71de7d4be6ca7cf7470e55945fe35f373348aa8372714a12df138b80f0d36967eb25e8649a9c5f9741fc28bdeea08ab13faf39a010000006507000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff020002000000000000000001882401d84d04d8d4bd2c90b32a5924cdc5d643c0cf7827f923cfac1506858d3400
+0000000000000000000000000000000000000000000000000000000000000000ffff7f208017d06a0000000000000000000002000000f0000000000000000000000000000000fe15d31fcd48f00abdb8c0bcf71de7d4be6ca7cf7470e55945fe35f373348aa8cb3c6e56ee24768fe172b322d2b25c8d758837399da6a2550759a088ed56fdd7010000006507000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff020002000000000000000001882401d84d04d8d4bd2c90b32a5924cdc5d643c0cf7827f923cfac1506858d3400
 ```
 
 Exact first block bytes (242 bytes; this is an illustrative mined child, not a checkpoint):
 
 ```text
-b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15ffff7f20f817d06a0000000000000000000002000000f2000000000000000100000000000000fc62195cb72d3a8677d1cc43575bbf9ddd480fd2a02d0cc6f859e49d46a9383980f92185658110705b300120fbfed9a62fb0b82e0c708b121bc0c20044e4bf1d010000006707000000000000000000000001000100b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e1501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100
+f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb275ffff7f20f817d06a0000010000000000000002000000f20000000000000001000000000000001979b1ec881defd6e26ecd3d0431116d3be23d9798de38798ced904accd02424a0298fa3452584daa5dc29a7aec316cd1f08908ec7fe03a280ac4ff0104b944f010000006707000000000000000000000001000100f3af4d41c126329d6dd6e888fcd18cd6d9015c2f79f9c81ad227bb8f826bb27501000000ffffffff0200008e831e00000000000159128a347a29ca0178ac8ab3dd868a6a30ab185e9f51dad77c5737e4cbad0526010100
 ```
+
+Revision of 2026-12-11: the state root is hashed in two steps ([P02](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)), so the genesis and first block have new state roots, nonces and IDs; the parameter stream, profile digest and ChainID are unchanged. The earlier genesis was `b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15` and the earlier first block `eb5a3d6f68c265bb4684f45b71c2805e51097be06eb947196391dba38450477b`; `network-profiles/v1.json`, [Browser Connect](browser-connect.md) and the client constants built from them still name that earlier genesis.
 
 Revision of 2026-11-18: no tail bounds (`tail_min` and `tail_max` removed from the parameter stream), knee 18 and `max_coin_bytes = 917`, with the Coin's lifespan suffix counted. The name, ChainID and genesis are unchanged because the proposal has not been deployed; the earlier stream had profile digest `fe1036229cd0de3e8499b589528b713700667971a4dbee3afe1902b6807a6dfd` and first block `c478b2cd8b85a47e24bf4dff13dd6b66d8e82b0e83b7b2b1ebe5a899dbd09309`.
 
@@ -332,17 +334,16 @@ Regtest is the node's local test network. It is not the devnet above, which is s
 | Tail | **Fixed, for testing only.** Regtest does not use P06's work-responsive tail: its tail rule is the constant `T = 5,000,000,000` atoms (5,000 XPI) in every block, whatever the work, the amount regtest blocks have always paid. This is a separate regtest tail rule, not a floor or cap on P06's formula, and no other network may select it |
 | Initial previous work | `W_-1 = 2`, from the genesis target |
 | Initial / minimum EMA | `E0 = Emin = 65,536 cu`, as above |
-| Transaction knee / EMA shift | `S_tx_knee = 18`, `w = 10`, as above |
+| EMA shift | `w = 10`, as above |
 | Block burn shifts | `S_linear = 64`, `S_quad = 32`, as above |
 | Minimum byte fee | `1000 atoms / 1000 bytes`, as above |
 | Dust parameter | `DUST_LIMIT = 546`, as above; the token-output burn is `1092 atoms` |
-| Cleaning-crew reward | `2,000` atoms per swept expired coin |
-| Minimum UTXO lifespan | `131,400` blocks, as on every network. Tests may shorten it with `-utxominlifespan=<n>` (`2 <= n <= 21,024,000`), which only regtest accepts. Every node on a regtest chain must use the same value, because expiry is consensus. Fees still extend a coin's life by one block per atom per output, so the output of a minimal one-output transaction at the floor fee lives about 190 blocks longer than `n` |
+| Minimum coin lifespan | `1,000` blocks on regtest, short enough for a test to mine past a coin's expiry (262,980 on mainnet and testnet); the maximum is `21,024,000` on every network. The values are compiled per network and no option changes them (C16b) |
 | Avalanche stake dust / quorum (policy) | `10^10` / `10^12` atoms |
-| Cost schedule | The development profile uses labelled stand-ins: `L = bytes + 64*(inputs + outputs)` and `C_envelope = 138 + 64*N`, with every opcode charged 1 `cu`. The launch profiles (mainnet, testnet, and regtest with `-regtestlaunchissuance`) compute the [approved cost schedule](decisions/resources-and-parameters.md#approved-cost-schedule) |
+| Cost schedule | The development profile uses labelled stand-ins: `L = bytes + 64*(inputs + outputs)` and `C_envelope = 138 + 64*N`, with every opcode charged 1 `cu`. The launch profiles (mainnet, testnet, and regtest with `-regtestlaunchissuance`) charge a transaction its bytes plus its revealed scripts, under P05's [launch rule](decisions/resources-and-parameters.md#unified-cost-units-cu-and-transaction-linear-base-cost-ltexttx) and [cost schedule](decisions/resources-and-parameters.md#cost-schedule) |
 | Genesis native issuance | Exactly zero |
 
-Mainnet and testnet use Set A ([issuance calibration](research/plans/lotus-v2-issuance-calibration.md)), which the owner has approved. P06 has no tail floor or cap, and the node's mainnet and testnet profiles have none: they pay the tail under formula version 2 and carry the 132-byte `MonetaryState` (the 100-byte record followed by the 32-byte header history root, at every height) ([constants audit](research/plans/lotus-v2-constants-audit.md) X15 is closed for them). Only the version 1 profiles (regtest and the development manifests) still clip the tail in `lotusd`, with `tail_min` and `tail_max` fields that version 2 profiles must leave zero. Their minimum byte fee is `1000 atoms / 1000 bytes` and their dust parameter is `546`, the same as regtest's, and their Avalanche stake dust and quorum are `10^11` / `10^13` atoms (100,000 / 10,000,000 XPI). Their initial and minimum EMA are `E0 = Emin = 2^34 cu` (17,179,869,184 cu), and their cleaning-crew reward is `2,000` atoms per swept expired coin, the same as regtest's. `S_linear`, `S_quad` and the cu weights are not final. The block envelope costs nothing on these profiles: a block's cost is the sum of its transactions' costs, the coinbase included, and the miner is not billed for header or coinbase bytes. `lotusd -testnet` computes the approved cost schedule: every transaction costs `L(tx)` as [P05 defines it](decisions/resources-and-parameters.md#how-lotusd-applies-the-schedule), with `S_linear = S_quad = 32`. The node and the Python reference (`lotus_v2_reference.approved_cost`) are compared on shared transaction vectors and block by block in `feature_launch_issuance.py`. Regtest's version 1 development profile keeps the earlier envelope stand-in (138 cu plus 64 cu per transaction) and the earlier miner-paid terms. `lotusd` refuses to start on mainnet, with a message that mainnet has not launched, until its genesis block and these parameters are final. Regtest keeps the version 1 development profile unless started with `-regtestlaunchissuance`, which gives it the launch profile with `W_g` set to the work of its own target (2).
+Mainnet and testnet use Set A ([issuance calibration](research/plans/lotus-v2-issuance-calibration.md)), which the owner has approved. P06 has no tail floor or cap, and the node's mainnet and testnet profiles have none: they pay the tail under formula version 2 and carry the `MonetaryState` record of [P02](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate) ([constants audit](research/plans/lotus-v2-constants-audit.md) X15 is closed for them). Only the version 1 profiles (regtest and the development manifests) still clip the tail in `lotusd`, with `tail_min` and `tail_max` fields that version 2 profiles must leave zero. Their minimum byte fee is `1000 atoms / 1000 bytes`; their dust limit follows the index from 10,000 atoms (C14c; decided, the node's profile still holds 546); and their Avalanche stake minimum and quorum are 100,000 XPI a coin and 62,500,000,000 XPI with 1% of supply ([P04](decisions/header-and-mining.md#avalanche-and-proof-of-work-policy)). Their initial and minimum EMA are `E0 = Emin = 2^34 cu` (17,179,869,184 cu),. `S_linear`, `S_quad` and the cu weights are not final. The block envelope costs nothing on these profiles: a block's cost is the sum of its transactions' costs, the coinbase included, and the miner is not billed for header or coinbase bytes. `lotusd -testnet` charges every transaction `L(tx)`, its bytes plus its revealed scripts, as [P05 defines it](decisions/resources-and-parameters.md#how-lotusd-applies-the-schedule), with `S_linear = S_quad = 32`. The node and the Python reference (`lotus_v2_reference.approved_cost`) are compared on shared transaction vectors and block by block in `feature_launch_issuance.py`. Regtest's version 1 development profile keeps the earlier envelope stand-in (138 cu plus 64 cu per transaction) and the earlier miner-paid terms. `lotusd` refuses to start on mainnet, naming what is missing, until its genesis nonce is set. Regtest keeps the version 1 development profile unless started with `-regtestlaunchissuance`, which gives it the launch profile with `W_g` set to the work of its own target (2).
 
 ---
 

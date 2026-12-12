@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -451,7 +452,7 @@
 <p>Because loops are statically bounded (<code>&lt;= 256</code> iterations, nesting depth <code>&lt;= 2</code>), the node computes an exact static Cost Unit (<code>cu</code>) upper bound in one pass over the decoded AST before execution. There is no runtime "out of gas" revert that forfeits fees.</p>
 <ul>
 <li><strong>Core limits (candidate profile):</strong> script size <code>&lt;= 8,192</code> bytes, <code>&lt;= 256</code> inputs/outputs, <code>&lt;= 16</code> branches and <code>&lt;= 16</code> paths per output, <code>&lt;= 64</code> Merkle proof siblings, element and stack-byte caps enforced before every push or concatenation.</li>
-<li><strong>Cost accounting:</strong> Each transaction's linear cost <span class="math-inline">$L(\text{tx})$</span> sums wire bytes (2 cu/byte) and each invocation's static VM charge (<code>static_size_cost</code> + 1 cu/script byte), feeding the parabolic fee-burn curve <span class="math-inline">$C_{\text{tx}} = L + \lfloor L^2 / 2^{18} \rfloor$</span> defined in <a href="decisions/resources-and-parameters.html">P05: Resources and parameters</a>.</li>
+<li><strong>Cost accounting:</strong> Each transaction's linear cost <span class="math-inline">$L(\text{tx})$</span> sums wire bytes (2 cu/byte) and each invocation's static VM charge (<code>static_size_cost</code> + 1 cu/script byte), both read from the transaction alone (<code>UTXOPATH</code> and <code>UTXOOUTPUT</code> are charged at the maximum element size, so the charge never depends on the spent coin), which is the transaction's cost <span class="math-inline">$C_{\text{tx}} = L$</span> defined in <a href="decisions/resources-and-parameters.html">P05: Resources and parameters</a>.</li>
 </ul>
 <h2 id="extension-points">Extension points</h2>
 <ul>

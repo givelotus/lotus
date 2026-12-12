@@ -1,5 +1,7 @@
 # Lotus V2 work-indexed fee floor
 
+**Superseded for launch (2026-12-11).** The launch rule for a transaction's cost and relay fee is now the one in [resources and parameters](../../decisions/resources-and-parameters.md). The cost schedule this note uses, and the payment costs and fees computed from it, are superseded.
+
 Status: **research for an owner decision** (2026-11-18, revised after [independent review](lotus-v2-work-indexed-fee-floor-review.md) and the owner's fee-revenue addition). This note changes no normative file and no code.
 
 It builds on three notes, referred to below by short names:

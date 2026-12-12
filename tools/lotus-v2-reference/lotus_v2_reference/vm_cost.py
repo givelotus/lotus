@@ -105,20 +105,17 @@ def _output_size(output: Output, context: InvocationContext) -> int:
 
 
 def derive_field_sizes(context: InvocationContext) -> dict[int, tuple[int, ...]]:
-    """Serialized sizes for UTXOPATH, UTXOOUTPUT, OUTPUTPATH and OUTPUTRECORD.
+    """Serialized sizes for OUTPUTPATH and OUTPUTRECORD, from the transaction's
+    own outputs.
 
-    Path slots are ``1 + len(path)``, the bytes those opcodes push. An input
-    with no resolved coin contributes 0. Empty path vectors mean no path exists.
+    Path slots are ``1 + len(path)``, the bytes that opcode pushes. Empty path
+    vectors mean no path exists. The fields of a spent coin (UTXOPATH,
+    UTXOOUTPUT) are never derived: a script is charged before the coin it
+    spends is looked up, so those two reads keep MAX_ELEMENT_BYTES.
     """
     if not isinstance(context, InvocationContext):
         raise TypeError("field sizes require an invocation context")
-    coins = tuple(item.coin for item in context.inputs if item.coin is not None)
-    coin_sizes = []
-    for item in context.inputs:
-        coin_sizes.append(0 if item.coin is None else _output_size(item.coin, context))
     return {
-        0xdb: _path_sizes(coins),
-        0xdc: tuple(coin_sizes),
         0xe6: _path_sizes(context.outputs),
         0xe7: tuple(_output_size(output, context) for output in context.outputs),
     }
@@ -157,7 +154,9 @@ def bind_authenticated_field_sizes(
         if not hint or op == 0xf0:
             continue
         if op in (0xe7, 0xdc):
-            expected = derived[op]
+            expected = (derived[op] if op == 0xe7 else tuple(
+                0 if item.coin is None else _output_size(item.coin, context)
+                for item in context.inputs))
             if len(hint) != len(expected):
                 raise VMError("field-size hint count")
             if any(got < need for got, need in zip(hint, expected)):
@@ -408,7 +407,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     if quad > 1:
                         operands.append((quad - 1) * 16)
                 if op == 0xa0:
-                    push(16 if a <= 16 and b <= 16 else min(MAX_MUL_BYTES, clamped_a + clamped_b))
+                    # A product is as wide as it needs to be, up to the sum of
+                    # its operands' widths; later instructions are charged by it.
+                    push(min(MAX_MUL_BYTES, clamped_a + clamped_b))
                 elif op == 0xa3:
                     push(clamped_a)
                 elif op in (0x9e, 0x9f, 0xa1, 0xa2, 0xad, 0xae):
@@ -547,7 +548,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                         target = entries[-depth]
                         exit_state = after if _same_height(after, target) else UNKNOWN
                         exits[depth] = _merge(exits.get(depth), exit_state)
-                    depth_size = 16 if starting.main is not None else limit
+                    # The depth is charged at the bound of the entry it is popped from.
+                    depth_size = starting.main[-1] if starting.main else limit
                     if node.opcode == 0x6b:
                         part = charge(node.opcode, (depth_size,), ())
                         current = None

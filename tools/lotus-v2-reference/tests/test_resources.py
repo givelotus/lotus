@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from lotus_v2_reference import resources as r
 from lotus_v2_reference.monetary import (
-    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, transaction_cost,
+    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, block_cost,
 )
 
 
@@ -18,14 +18,13 @@ class ShapeArithmetic(unittest.TestCase):
     def test_development_profile_numbers_are_reproduced(self):
         # development-profile.md section 2: the 103-byte coinbase has L = 5,454
         # (its output's Coin includes the 17-byte lifespan suffix), envelope 993
-        # and, at knee 18, C_block = 6,560 under conservative-block-cost-1.
+        # and C_block = 6,447 under conservative-block-cost-1.
         cb = r.coinbase(1)
         self.assertEqual(cb.wire, 103)
         self.assertEqual(r.dev_linear_cost(cb), 5_454)
         self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
-        self.assertEqual(r.DEV.knee, 18)
-        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_560)
-        self.assertEqual(r.DEV.required(6_560, 65_536), 0)
+        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_447)
+        self.assertEqual(r.DEV.required(6_447, 65_536), 0)
         self.assertEqual(r.DEV.required(6_560, U64), 6_559)
 
     def test_wire_sizes_match_the_grammar(self):
@@ -41,9 +40,9 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
 
     def test_burn_formulas_agree_with_monetary_module(self):
-        profile = Profile(20, 18, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
+        profile = Profile(20, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
-            self.assertEqual(r.REC_100K.tx_cost(lin), transaction_cost(lin, profile))
+            self.assertEqual(r.REC_100K.tx_cost(lin), block_cost(0, (lin,), profile))
         # The calibration model is the approved fixed rule: the P05 rule at the
         # calibration point (S = T_g, W = W_g) for blocks up to E_min, where the
         # subsidy branch of Q is zero.
@@ -159,29 +158,33 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual((r.SIG_BIP340, r.SIG_ECDSA_K1, r.SIG_P256), (210, 210, 620))
         self.assertEqual(r.SIG_ED25519, 49_400)
         self.assertEqual(r.checkdatasig_charge(2, r.SIG_ED25519), 49_400)
-        self.assertEqual(r.INVOCATION_BASE, 6)
-        s = r.APPROVED
-        self.assertEqual((s.coin_read, s.key_read), (64, 64))
-        # The state key stays at the 151 cu placeholder until it is measured.
-        self.assertEqual(s.state_key(116), 151)
+        # The launch rule charges only bytes and scripts.
+        self.assertEqual(r.WIRE_BYTE, 2)
+        for name in ("APPROVED", "APPROVED_WITH_ENVELOPE"):
+            self.assertFalse(hasattr(r, name), name)
 
-    def test_two_cu_per_wire_byte(self):
+    def test_launch_cost_is_bytes_and_scripts(self):
+        # L(tx) = 2 cu per wire byte + the scripts' static charges, nothing else.
         tx = r.payment()
-        self.assertEqual(r.APPROVED.wire_byte, 2)
-        self.assertEqual(r.linear_cost(tx, r.APPROVED) - r.linear_cost(tx), tx.wire)
-        self.assertEqual(r.linear_cost(tx, r.APPROVED), 1_447)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(1_447), 1_454)
-        # P05's knee examples: a 2-in/2-out payment and a 100-input consolidation.
-        self.assertEqual(r.APPROVED_BURN.tx_cost(r.linear_cost(r.payment(2, 2), r.APPROVED)), 2_377)
-        consolidation = r.linear_cost(r.payment(100, 1), r.APPROVED)
-        self.assertEqual(consolidation, 91_188)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 122_908)
+        self.assertEqual((tx.wire, tx.invocation), (251, 246))
+        self.assertEqual(r.launch_linear_cost(tx), 2 * 251 + 246)
+        # That is the whole cost: nothing is added for a transaction's size.
+        self.assertEqual(r.APPROVED_BURN.tx_cost(748), 748)
+        self.assertEqual(r.launch_linear_cost(r.payment(2, 2)), 1_284)
+        consolidation = r.launch_linear_cost(r.payment(100, 1))
+        self.assertEqual(consolidation, 53_722)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(consolidation), 53_722)
+        # The coins a transaction spends do not enter: a token coin is longer
+        # than a native one and the cost is the same.
+        token = r.TxShape("token spend", (r.bare_key_spend(r.TOKEN),), (r.NATIVE,) * 2)
+        self.assertEqual(r.launch_linear_cost(token), r.launch_linear_cost(tx))
+        # A coinbase runs no script: its cost is its bytes.
+        cb = r.coinbase(4)
+        self.assertEqual(r.launch_linear_cost(cb), 2 * cb.wire)
         # A coinbase-only block costs its coinbase's cost: no envelope is
-        # charged and the miner pays no byte fee K. With both, as the
-        # calibration note had them, the block cost 1,438 cu and K was 37,700.
-        self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN), (1_143, 0))
-        self.assertEqual(
-            r.coinbase_only_block(r.APPROVED_BURN, s=r.APPROVED_WITH_ENVELOPE), (1_438, 37_700))
+        # charged and the miner pays no byte fee K.
+        self.assertEqual(r.coinbase_only_block(r.APPROVED_BURN),
+                         (r.APPROVED_BURN.tx_cost(2 * cb.wire), 0))
 
     def test_bare_key_is_not_an_address_type(self):
         # PUSH32(key) CHECKSIG is a bare-key script; addresses.md type 1 is
@@ -202,32 +205,24 @@ class ApprovedPrices(unittest.TestCase):
         self.assertEqual((spend.core, spend.full), (82, 181))
         tx = r.payment(template="keyhash")
         self.assertEqual(tx.wire, 287)
-        self.assertEqual(r.linear_cost(tx, r.APPROVED), 1_529)
-        self.assertEqual(r.APPROVED_BURN.tx_cost(1_529), 1_537)
+        self.assertEqual(r.launch_linear_cost(tx), 2 * 287 + 256)
+        self.assertEqual(r.APPROVED_BURN.tx_cost(830), 830)
         self.assertEqual(r.payment().wire, 251)  # the default stays the bare key
 
     def test_envelope_is_not_charged(self):
-        # Owner decision 2026-12-05: C_envelope is zero and so is the miner's
-        # byte fee K. It was 286 + 2F + 7N at the approved weights.
-        for n, f in ((1, 1), (2, 6), (1_000, 3_000), (12_000_000, 36_000_000)):
-            self.assertEqual(r.envelope_cost(n, f, r.APPROVED), 0)
-            self.assertEqual(r.miner_byte_fee(200, f, 100_000, r.APPROVED), 0)
-            self.assertEqual(r.envelope_cost(n, f, r.APPROVED_WITH_ENVELOPE), 286 + 2 * f + 7 * n)
-        self.assertEqual(r.miner_byte_fee(200, 1, 100_000, r.APPROVED_WITH_ENVELOPE),
-                         r.byte_fee(200 + 134 + 4 + 1, 100_000))
-        with self.assertRaises(ValueError):
-            r.envelope_cost(0, 0, r.APPROVED)
-        # A block's cost is then the sum of its transactions' costs.
-        outcome = r.block_outcome(1, r.APPROVED_BURN, 100_000, 0, ema=0, s=r.APPROVED)
-        payment = r.APPROVED_BURN.tx_cost(r.linear_cost(r.payment(), r.APPROVED))
-        coinbase = r.APPROVED_BURN.tx_cost(r.linear_cost(r.coinbase(4), r.APPROVED))
+        # Owner decision 2026-12-05: a block has no envelope cost and its
+        # miner pays no byte fee K, so a block's cost is the sum of its
+        # transactions' costs.
+        outcome = r.block_outcome(1, r.APPROVED_BURN, 100_000, 0, ema=0, s=None)
+        payment = r.APPROVED_BURN.tx_cost(r.launch_linear_cost(r.payment()))
+        coinbase = r.APPROVED_BURN.tx_cost(r.launch_linear_cost(r.coinbase(4)))
         self.assertEqual(outcome.block_cost, coinbase + outcome.txs * payment)
         self.assertEqual(outcome.coinbase_k, 0)
 
     def test_approved_shifts(self):
         b = r.APPROVED_BURN
-        self.assertEqual((b.knee, b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
-                         (18, 10, 1 << 34, 1 << 34, 32, 32))
+        self.assertEqual((b.w, b.e_min, b.e0, b.s_lin, b.s_quad),
+                         (10, 1 << 34, 1 << 34, 32, 32))
 
     def test_g3_threshold_under_the_moving_reference(self):
         # Formula version 2 pays T_g = 2,400,000 XPI at steady work of any size and has no
@@ -283,7 +278,7 @@ class IntegerSafety(unittest.TestCase):
 
     def test_transaction_cost_above_u64_is_rejected(self):
         with self.assertRaises(ValueError):
-            r.REC_100K.tx_cost(1 << 41)
+            r.REC_100K.tx_cost(1 << 64)
 
     def test_ema_never_exceeds_the_largest_block_cost(self):
         # P05: E' <= max(E, C), so E < 2^64 whatever is issued.
@@ -310,7 +305,7 @@ class ResourceBudgets(unittest.TestCase):
         design = r.block_cost_at(r.DESIGN_TPS, r.REC_100K)
         per_block = r.ENVELOPE.cu_per_second * r.BLOCK_SECONDS
         # 2.98 in the calibration note, before the Coin lifespan suffix was counted.
-        self.assertAlmostEqual(design / per_block, 3.02, places=2)
+        self.assertAlmostEqual(design / per_block, 3.01, places=2)
 
     def test_single_resource_worst_cases(self):
         c = r.max_block_for_budget(r.REC_100K, r.SET_A.launch)

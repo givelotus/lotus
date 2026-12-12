@@ -1,5 +1,7 @@
 # Lotus V2 resource calibration
 
+**Superseded for launch (2026-12-11).** The launch rule for a transaction's cost is now the one in [resources and parameters](../../decisions/resources-and-parameters.md): its bytes plus its revealed scripts. The outer schedule this note recommends (hashes, coin reads, coin bytes, state keys, invocation setup) is superseded; its opcode charges remain in use.
+
 Status: **recommended, awaiting owner sign-off; not yet freezable** (2026-11-12, revised after independent review). This note proposes numbers for D08 (P05): the primitive cost-unit (cu) schedule, the transaction cost L(tx), the block envelope cost, the EMA and the block burn floor. It does not freeze them, and it changes no normative file. The shifts, the EMA and the integer rules are ready for sign-off. The cu schedule is not: four [freeze gates](#freeze-gates) must be closed or explicitly waived first, and [section 11](#11-what-to-freeze-if-the-gates-do-not-close) gives the fallback. Every number below can be rebuilt with one command (see [Reproduce](#reproduce)). All measurements come from one machine, an Apple M5 Max.
 
 ## The recommendation

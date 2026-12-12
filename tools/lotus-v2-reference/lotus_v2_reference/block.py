@@ -18,15 +18,16 @@ ConnectTip.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import blake3
 
 from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
 from .monetary import (
+    STANDALONE_BLOCK_SIZE_LIMIT,
     MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
-    fee_index_ancestor_height, subsidy_index,
+    fee_index_ancestor_height, indexed_dust_limit, subsidy_index,
 )
 
 
@@ -154,6 +155,9 @@ class Coin:
     # Lifespan provenance (C03): the creating transaction's fee divided
     # evenly among its spendable outputs; zero for a coinbase coin.
     fee_per_output: int = 0
+    # The expiry fixed when the coin was created; 0 is the value the worked
+    # vector parameters give for the fields above (coin.py).
+    expiration: int = 0
 
     def key(self) -> tuple[bytes, int]:
         return (self.tx_id, self.index)
@@ -162,11 +166,13 @@ class Coin:
         output = (self.output if self.output is not None
                   else Output(0, self.value, None, (self.branch,), ((0,),)))
         return coin_record.CoinRecord(self.tx_id, self.index, output, self.creation_height,
-                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output)
+                                      self.creation_parent_mtp, self.coinbase, self.fee_per_output,
+                                      self.expiration)
 
     @property
     def expiration_height(self) -> int:
-        """The first height at which the coin can no longer be spent."""
+        """The first height at which anyone may spend the coin with an
+        expired-spend input. Its owner's script spends it at any height."""
         return self.record().expiration_height
 
     def encode(self) -> bytes:
@@ -182,26 +188,35 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
     return utxo_tree.root(coin.encode() for coin in coins.values())
 
 
+def state_core(root: bytes, record: bytes) -> bytes:
+    """core = H(01 || utxo_root || len:u8 || record): the coin tree's root and
+    the monetary record (56 or 92 bytes)."""
+    if len(root) != 32:
+        raise ValueError("utxo root")
+    if len(record) not in (56, 92):
+        raise ValueError("monetary record width")
+    return tagged("Lotus/v2/state", bytes([1]) + root + bytes([len(record)]) + record)
+
+
+def state_root_from_core(chain_id: bytes, height: int, core: bytes, history_root: bytes) -> bytes:
+    """state_root = H(00 || chain_id || height:u64 || core || history_root).
+    A history proof opens this hash with `core` alone, 32 bytes."""
+    if len(chain_id) != 32 or len(core) != 32 or len(history_root) != 32:
+        raise ValueError("state root preimage width")
+    return tagged("Lotus/v2/state",
+                  bytes([0]) + chain_id + height.to_bytes(8, "little") + core + history_root)
+
+
 def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryState,
                history_root: bytes = bytes(32)) -> bytes:
-    record = monetary.to_bytes()
-    if len(record) == 100:
-        # Tail formula version 2: the committed state is the 100-byte record
-        # followed by the header history root at every height, 32 zero bytes
-        # at genesis, so the preimage is always 206 bytes (P02).
-        # This is the hash only: the rule that a zero root is valid at height
-        # 0 alone belongs to header-history validation.
-        if len(history_root) != 32:
-            raise ValueError("header history root")
-        record += history_root
-    elif history_root != bytes(32):
-        raise ValueError("version 1 record carries no history root here")
-    payload = bytes([0]) + chain_id + height.to_bytes(8, "little") + root
-    payload += bytes([len(record)]) + record
-    # 130 bytes with the 56-byte record of tail formula version 1.
-    if len(payload) not in (130, 206):
-        raise ValueError("state root preimage width")
-    return tagged("Lotus/v2/state", payload)
+    """The state root a header commits, in two steps (P02). `history_root` is
+    the root of the header history tree over the block's ancestors
+    (header_history): 32 zero bytes for the genesis block, which has none.
+    The rule is the same at every height and for both record widths. That a
+    zero root is valid at height 0 alone belongs to header-history
+    validation, not to this hash."""
+    return state_root_from_core(chain_id, height, state_core(root, monetary.to_bytes()),
+                                history_root)
 
 
 def _bit(key: bytes, depth: int) -> int:
@@ -530,6 +545,7 @@ def connect_ordinary_block(
             coinbase_native_burn=0, coinbase_bytes=coinbase_bytes,
             tx_frame_prefix_bytes=0,
             account_block_cost=total_cost, enforce_block_cost=total_cost,
+            block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
             # No envelope or coinbase cost is charged here, so nothing is own cost.
             enforce_own_cost=0,
             fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
@@ -616,8 +632,24 @@ def _coin_output(coin: Coin) -> Output:
     return coin.output or _payment_output(coin.value, coin.branch)
 
 
+def block_dust_limit(profile: MonetaryProfile, parent_monetary: MonetaryState) -> int:
+    """The dust limit of the block built on the state `parent_monetary`.
+
+    On a launch profile (an index tail and a moving reference) it is
+    `indexed_dust_limit` of that state: the profile's constant at launch
+    conditions, following the chain's index from there. Any other profile has
+    no index to follow and keeps its constant. (A profile with an index tail
+    and a fixed reference is a test construction; no network has one.)"""
+    if profile.index_tail and profile.ref_shift:
+        return indexed_dust_limit(profile, parent_monetary)
+    return profile.dust_limit
+
+
 def _check_native_minimum(outputs, dust_limit: int) -> None:
-    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) holds at least DUST_LIMIT.
+    # C14c: a spendable native output (no HAS_TOKEN, no IS_BURN) of a block
+    # holds at least that block's dust limit (`block_dust_limit`), read from
+    # the state its parent committed. The coinbase's outputs are held to it
+    # too. A burn output may hold less; a token output pays the token burn.
     if any(not output.flags & 3 and output.value < dust_limit for output in outputs):
         raise ValueError('native output below dust limit')
 
@@ -658,13 +690,17 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     raw = encode_transaction(tx, tx_profile)
     spent, resolved = [], []
     for inp in tx.inputs:
-        if inp.flags == 1:
+        if inp.flags in (1, 4):
             coin = coins.get((inp.prev_txid, inp.prev_index))
             if coin is None:
                 raise ValueError('unresolved spend')
             coin.encode()
             if height < coin.creation_height + (maturity if coin.coinbase else 0):
                 raise ValueError('coinbase maturity or future coin')
+            # Anyone may spend a coin once its expiry height has passed, and
+            # nobody before. Its owner's script spends it at any height.
+            if inp.flags == 4 and height < coin.expiration_height:
+                raise ValueError('bad-txns-input-not-expired')
             if inp.sequence != 0xffffffff:
                 delay = inp.sequence & 65535
                 if inp.sequence & 0x400000:
@@ -687,7 +723,7 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     token_count = sum(1 for output in tx.outputs if output.flags & 1)
     explicit_burn = sum(output.value for output in tx.outputs
                         if not output.flags & 1 and output.flags & 2)
-    _check_native_minimum(tx.outputs, profile.dust_limit)
+    _check_native_minimum(tx.outputs, block_dust_limit(profile, parent.monetary))
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
@@ -777,7 +813,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             inp = tx.inputs[0]
             if inp.prev_txid != block_id(parent.chain_id, header) or inp.prev_index != height:
                 raise ValueError('coinbase parent/height')
-            _check_native_minimum(tx.outputs, monetary_profile.dust_limit)
+            _check_native_minimum(tx.outputs, block_dust_limit(monetary_profile, monetary))
             coinbase_bytes = len(encode_transaction(tx, tx_profile))
             coinbase_outputs = sum(out.value for out in tx.outputs)
             coinbase_burn = sum(out.value for out in tx.outputs if out.flags & 2)
@@ -785,9 +821,11 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             record, invocation, spent = _complete_ordinary(tx, parent, staged,
                 monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
                 vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap)
-            accounted.append(record)
         charges = authenticated_transaction_costs(tx, tx_profile, staged, height,
                                                   mtp, invocation, cost_profile)
+        if n:
+            # The cost the fee floor prices the transaction at.
+            accounted.append(replace(record, cost=charges.enforce_linear))
         account_linear.append(charges.account_linear)
         enforce_linear.append(charges.enforce_linear)
         total_vm = uint(total_vm+invocation, U128, 'invocation cost')
@@ -824,6 +862,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
         tx_frame_prefix_bytes=frames,
         account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
         enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile),
+        block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
         enforce_own_cost=own,
         fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
                                   monetary_profile, height, coinbase_maturity))

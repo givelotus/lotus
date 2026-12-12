@@ -241,7 +241,7 @@ persisted tip/roots, and require explorer old tokens/cursors to return 409 with
 its new epoch. Preserve failed homes/logs; copy homes only after shutdown.
 
 The proven conflicting-chain/re-mining flow remains the isolated
-[`check-v2-explorer-live.py`](../../../../daemon/tests/check-v2-explorer-live.py) gate in its
+`check-v2-explorer-live.py` gate (the script was removed with the devnet tool it drove) in its
 [acceptance record](../../../../daemon/docs/v2-explorer-live-acceptance-20261015.md): a competing native
 wallet spend on a stopped snapshot produces confirmation → detached/pending →
 re-mined at heights 5/7/8. The newer operator gate covers independent sessions

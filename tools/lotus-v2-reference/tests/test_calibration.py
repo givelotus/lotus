@@ -4,6 +4,7 @@ The values are those reported in
 docs/lotus/research/plans/lotus-v2-issuance-calibration.md.
 """
 import unittest
+from dataclasses import replace
 
 from lotus_v2_reference import calibration as cal
 from lotus_v2_reference.asert import compact_decode
@@ -25,10 +26,6 @@ class FixedReferenceTests(unittest.TestCase):
         self.assertEqual(absolute_tail(p, 100 * work), 10 * tail)
         # 700 XPI is 50/27 of the cost-model tail the previous values used.
         self.assertEqual(cal.PREVIOUS.genesis(), (bits, work, 378_000_000))
-
-    def test_profile_uses_the_approved_knee(self):
-        # C24/P05: S_tx_knee = 18 (approved 2026-11-18).
-        self.assertEqual(cal.FIXED_2026_12_05.profile().tx_knee_shift, 18)
 
     def test_reserve_and_first_block(self):
         c = cal.FIXED_2026_12_05
@@ -127,7 +124,7 @@ class WorkingDefaultTests(unittest.TestCase):
 
     def genesis_state(self) -> MonetaryState:
         return initialize_genesis(self.p, bootstrap_reserve=self.c.reserve0, tail_subsidy=self.tail,
-                                  genesis_work=self.work, ema_block_cost=self.p.ema_min)
+                                  genesis_work=self.work, ema_block_cost=0)
 
     def test_constants(self):
         self.assertEqual(self.c.reserve0, 42_000_000_000_000 * cal.ATOMS_PER_XPI)
@@ -139,12 +136,15 @@ class WorkingDefaultTests(unittest.TestCase):
         # The reserve is past u64, so the record carries it in 128 bits.
         self.assertGreater(self.c.reserve0, U64)
 
-    def test_state_record_is_100_bytes_and_round_trips(self):
+    def test_state_record_is_92_bytes_and_round_trips(self):
         state = self.genesis_state()
         self.assertEqual(state.ref_work_acc, self.work << 19)
         self.assertEqual(state_tail(self.p, state), self.tail)
         wire = state.to_bytes()
-        self.assertEqual(len(wire), 100)
+        self.assertEqual(len(wire), 92)
+        # It holds no average of block cost, and a step keeps none.
+        with self.assertRaisesRegex(ValueError, "average of block cost"):
+            replace(state, ema_block_cost=1)
         self.assertEqual(MonetaryState.from_bytes(wire), state)
         # The development profile keeps the 56-byte record.
         self.assertEqual(len(MonetaryState(1, 2, 3, 4).to_bytes()), 56)

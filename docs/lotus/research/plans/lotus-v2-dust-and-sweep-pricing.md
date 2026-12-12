@@ -1,6 +1,8 @@
 # Lotus V2 indexed dust and wallet sweep pricing
 
-Status: research for the pre-genesis specification. Amounts are native atoms. The [pricing model](../../../../tools/lotus-v2-reference/research/sweep/sweep_pricing.py) uses the [resource schedule and fee rule](../../decisions/resources-and-parameters.md) and checks the current rules against the shared fee vectors.
+**Superseded for launch (2026-12-11).** The launch rule for a transaction's cost and relay fee is now the one in [resources and parameters](../../decisions/resources-and-parameters.md). The cost schedule this note uses, and the amounts computed from it, are superseded.
+
+Status: research for the pre-genesis specification. Amounts are native atoms. The pricing model (`tools/lotus-v2-reference/research/sweep/sweep_pricing.py`) used the resource schedule and fee rule of its day. It modelled the size surcharge on transaction cost, which no longer exists, and was deleted with it on 2026-12-11; it is in the repository history.
 
 ## Indexed dust
 
@@ -72,12 +74,6 @@ The estimate reserves the existing signature charge for the leader. For each lat
 
 ## Reproduce
 
-From the repository root, using the reference virtual environment:
-
-```sh
-ref=tools/lotus-v2-reference
-PYTHONPATH="$ref:$ref/vectors" "$ref/.venv/bin/python" "$ref/research/sweep/sweep_pricing.py"
-PYTHONPATH="$ref:$ref/vectors" "$ref/.venv/bin/python" -m unittest discover -s "$ref/research/sweep"
-```
+The numbers were produced by `research/sweep/sweep_pricing.py` in the reference package, from the repository root with the reference virtual environment. The script is deleted (see the status note above); check out a revision before 2026-12-11 to run it against the rules it modelled.
 
 The tests check existing keyhash fee vectors, indexed dust and pooling at steady prices, a load increase, one-signature accounting, and legal fee-minimizing chunks. The model quotes against declared index and load snapshots and assumes the calibration profile's approved resource formula. It does not measure node performance or define a serialization.

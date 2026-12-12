@@ -11,7 +11,7 @@ The inspected monorepo revision is `8914db5177d7b97fa7aa7d04172f71ead633775c`. N
 | Area | Reusable implementation | Required V2 work |
 | --- | --- | --- |
 | TCP framing and sockets | `src/net.h`, `src/net.cpp`: `V1TransportSerializer`, `V1TransportDeserializer`, `CConnman`, message queues, sockets and connection lifecycle | New magic; identity handshake; explicit local receive limits; no dispatch into legacy consensus objects |
-| Commands and service discovery | `src/protocol.h`, `src/protocol.cpp`, `src/node/protocol_version.h`: 24-byte envelope, version 70017, command registry and inventory | Explicit V2 revision/capabilities; identify full transaction hashes; remove unsupported services |
+| Commands and service discovery | `src/protocol.h`, `src/protocol.cpp`, `src/node/protocol_version.h`: 28-byte envelope (64-bit payload length), version 70017, command registry and inventory | Explicit V2 revision/capabilities; identify full transaction hashes; remove unsupported services |
 | Peer maintenance | `src/addrman.*`, `src/net_processing.cpp`, `src/netbase.*`: address grouping, eviction, relay scheduling, ping/pong, proxy support | Separate address databases; V2 seeds absent by default; address hints are untrusted; preserve network diversity |
 | Header/block download | `src/net_processing.cpp`, `src/headerssync.*`: locators, headers-first synchronization, in-flight tracking, timeouts and work presynchronization | 134-byte headers, BLAKE3 BlockID/work, V2 time/target rules and persistent V2 chain validation |
 | Compact blocks | `src/blockencodings.*`, `src/shortidprocessor.h`: six-byte short IDs, prefilled transactions, missing-index requests, collision handling, full-block fallback | V2 headers and framed transactions, full TxHash cache keys, V2 ordered transaction root and validation, P05 resource bounds |
@@ -37,16 +37,16 @@ The 4-byte magic rejects accidental cross-network messages early. ChainID, genes
 
 ## 3. TCP envelope and handshake (N02)
 
-Retain ABC's envelope exactly:
+Retain ABC's envelope, with the payload length widened to 64 bits (section 6, the frame):
 
 ```text
-magic[4] || command[12] || payload_length:u32 || checksum[4] || payload
+magic[4] || command[12] || payload_length:u64 || checksum[4] || payload
 checksum = first four bytes of SHA256(SHA256(payload))
 ```
 
 The command is ASCII with zero padding; reject nonzero bytes after its first zero and non-printable command bytes. Integer encoding is ABC little-endian, except inherited address fields such as network-order ports. New fields follow P01 little-endian/shortest CompactSize conventions. Check command and length before allocation. The checksum detects corruption; TCP remains unauthenticated and unencrypted. SHA256 here is an inherited transport checksum, outside V2 consensus hashing.
 
-Proposed initial local message payload cap is **2 MiB for every command**, with tighter per-command limits below. After handshake, use the smaller advertised peer cap. This is a transport resource limit, not a maximum valid transaction or block size. It deliberately scopes the first development milestone to objects that fit both peers. P04 permits a u64 block size and P05 has no hard byte ceiling; section 6 records the resulting availability limitation and required future work. Replace the current `CMessageHeader::IsOversized` coupling to legacy `GetMaxBlockSize()` with this explicit V2 transport policy; do not change the 24-byte envelope.
+Proposed initial local message payload cap is **2 MiB for every command**, with tighter per-command limits below. After handshake, use the smaller advertised peer cap. This is a transport resource limit, not a maximum valid transaction or block size. It deliberately scopes the first development milestone to objects that fit both peers. P04 permits a u64 block size and P05 has no hard byte ceiling; section 6 records the resulting availability limitation and required future work. No message limit is derived from a block size or a node setting; section 6 gives the rule as built (2 MiB unless the message answers a request). Do not change the 24-byte envelope.
 
 Retain the version-70017 ABC `version` payload, including its existing optional-field rules and nonce/entropy handling; the initial V2 profile sends the complete modern form and requires version >=70017. This legacy number gates reused facilities only. It is not the V2 wire revision and cannot establish chain compatibility. User agent and starting height are untrusted diagnostics. Validate lengths, nonce self-connection and duplicate-version behavior as upstream does.
 
@@ -149,11 +149,36 @@ If compact encoding itself would exceed the negotiated cap, announce the BlockID
 
 ## 6. Receive limits and larger-object follow-up (N05)
 
-Milestone 1 retains the ABC u32 message length and whole-object messages. It does not add a mandatory chunk-transfer protocol. Send only complete objects fitting the negotiated cap. Answer an outstanding `getdata` for a locally unavailable, pruned or unservable object with `notfound` for its inventory ID. Clear the corresponding request and permit retry elsewhere. Log resource/size refusal separately from absence and consensus invalidity; do not insert the object's ID into a permanent-invalid cache. Mismatched compact capacity similarly falls back or reports unavailability as specified above.
+Milestone 1 keeps whole-object messages, framed by a 64-bit length (section 6, the frame). It does not add a mandatory chunk-transfer protocol. Send only complete objects fitting the negotiated cap. Answer an outstanding `getdata` for a locally unavailable, pruned or unservable object with `notfound` for its inventory ID. Clear the corresponding request and permit retry elsewhere. Log resource/size refusal separately from absence and consensus invalidity; do not insert the object's ID into a permanent-invalid cache. Mismatched compact capacity similarly falls back or reports unavailability as specified above.
 
 The 16 MiB negotiation ceiling bounds this initial protocol profile's transport capability; it is explicitly **not** P05 consensus. Even an object larger than the cap may be valid. If every reachable peer refuses it, this first implementation cannot synchronize past that block. Compact reconstruction can reduce bytes sent but does not guarantee availability of arbitrarily large missing transactions or bodies. Therefore TCP milestone acceptance covers a named development workload within configured limits, never universal P05 object delivery or public-network readiness. Local import is useful for diagnostics but does not repair peer-to-peer availability.
 
 Before claiming general network usability, separately review how to deliver and validate larger economically permitted objects: a justified transport-capacity envelope with bounded incremental parsing, or a request-driven chunk extension preserving exact P01/P04 bytes and u64 lengths. The ABC envelope itself cannot encode a payload above `2^32-1` bytes; such a use case requires a new framing/streaming design. Review requirements include bounded range requests, object ID and length binding, cancellation, malicious total/count handling, restart/resume, peak memory/disk and full-object verification. No chunk command names or feature bits are allocated in this revision. QUIC streams alone do not remove application record or validator memory limits.
+
+### Message limits and solicited replies (as built)
+
+No message's limit follows the block size limit or a node setting.
+
+- **Unsolicited messages: 2 MiB.** A message a node did not ask for may carry at most 2 MiB (`MAX_PROTOCOL_MESSAGE_LENGTH`), whatever its command. A larger one is refused when its header arrives, before its payload is read, and the peer is disconnected.
+- **Solicited replies.** Each request a node sends grants the peer one larger reply, bounded by what that reply can need: a `getdata` for a block or compact block and a `getblocktxn` by the size the block's header declares; a `getutxoshard` by the shard's structure; a `getblockundo` by the coins the block spends. A reply uses up its grant, `notfound` releases it, and a grant expires after the block download timeout. Other requests grant nothing: a `shorttx` reply is never above 2 MiB, and its sender leaves out what does not fit.
+- **Per peer.** A grant raises the limit of the peer that was asked and of no other. WebSocket and QUIC transports bound the bytes they read and decompress by the same per-peer figure.
+- **The frame: 64-bit on every transport.** The block size limit has no ceiling (C25), so no transport may have one: a block that is valid but cannot be carried would split the network. Every length that frames a message is 64-bit:
+
+  | Transport | What frames a message | Largest message |
+  | --- | --- | --- |
+  | WebSocket, HTTP/1.1 upgrade (`ws`, `wss`) | In the `p2p-v2` subprotocol one WebSocket message is one P2P message, with no header. In the other subprotocols the message header, `magic[4] \|\| command[12] \|\| payload_length:u64 \|\| checksum[4]` (28 bytes), is carried in the WebSocket stream. A WebSocket frame's own length is up to 64-bit | $2^{63} - 1$ bytes per WebSocket frame; $2^{64} - 1$ less the header where there is one |
+  | WebSocket over HTTP/2 (extended CONNECT) | The same WebSocket framing inside one HTTP/2 stream. An HTTP/2 DATA frame holds at most 16 MiB, and a stream any number of them | The same |
+  | WebTransport over HTTP/3 (QUIC) | `length:u64 \|\| flags:u8 \|\| body` on a QUIC stream, the body being the 28-byte header and the payload | $2^{62} - 1$ bytes on one QUIC stream |
+
+  Lotus nodes do not speak the protocol over a bare TCP socket; where the node's code still can (the header codec is the same one), the 28-byte header frames it.
+
+  A message is still one whole object; nothing is split into pieces. A size within 28 bytes of $2^{64}$ cannot be framed; such a block is never requested and a peer asked for one answers `notfound`, which is not penalised. No machine can hold such a block, so this is a statement about arithmetic and not about the network.
+- **Memory.** A receiver never reserves memory by a declared length: every buffer grows with the bytes that arrive, never by what a header declares. As built, a large message is nevertheless held more than once while it is received. The WebSocket decoder holds the bytes of the frame as read, the unmasked message, and the decoded (decompressed) message at the same moment, then hands the decoded message to the message buffer, from which the block is decoded; the WebTransport decoder holds the frame and the decoded message likewise. So receiving a block of $n$ bytes can hold about $3n$ at the peak, and $2n$ for most of the transfer, before the block itself. The buffers are given back when the message has been handed on. Open work, needed before blocks of gigabytes are routine: decode a frame as its bytes arrive and hand the message on in pieces, so that the transport holds a bounded buffer and only the message buffer holds the block. Nothing in the wire formats has to change for it: an uncompressed frame declares its length, and an independently compressed one declares its decompressed size.
+- **HTTP.** A request body is at most 32 MiB without credentials and has no limit with them, so `submitblock` carries any block. The body is reserved as it arrives.
+
+### Block files and positions (as built)
+
+A block record in the block files is the 4-byte disk magic, a little-endian `u64` length, then the block; an undo record is framed the same way. File positions, record lengths, the transaction offsets of the transaction index, and the positions and size bounds of Chronik are 64-bit, so a block of 4 GiB or more is stored and indexed like any other. A block's transaction count is at most `MAX_BLOCK_TXS = 33,554,432`.
 
 Retain bounded per-peer/global download queues, progress timeouts and alternate-peer retries from upstream, adapting byte/cost accounting for V2. Tests must distinguish capacity refusal from invalidity and demonstrate clean recovery. Tune quotas from measured workloads before deployment; a peer's declared block size never authorizes allocating that many bytes.
 
@@ -268,7 +293,7 @@ validated. A proof that an arbitrary supplied update list changes root A into
 root B is insufficient. It must bind the updates to the actual committed block
 and account for required consumed coins, creation/nonmembership checks,
 in-block dependencies and applicable delayed coinbase effects. Exact treatment
-of expired-coin sweeps, deterministic sweep selection and completeness, omitted
+of omitted
 or extra updates, and all required witnesses is still a design obligation.
 Authentication covers the full `StateRoot` envelope and its non-UTXO components,
 including `MonetaryState`, not just a pair of UTXO roots. Authenticating monetary
@@ -304,7 +329,7 @@ and invalid-history handling need an explicit implementation policy.
 
 Acceptance tests must distinguish valid root updates containing unauthorized
 historical spends from successful script execution; reject update/block
-mismatches, missing/extra proof elements and unproven sweep completeness; cover
+mismatches and missing/extra proof elements; cover
 non-UTXO envelope tampering; and preserve separate provenance across restart.
 Disabling full historical execution must leave mandatory forward validation
 intact. These tests and proof completeness are open requirements, not evidence

@@ -702,7 +702,7 @@ def selfcheck() -> None:
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "lotus-v2-reference"))
         from lotus_v2_reference import monetary as ref
-        prof = ref.Profile(boot_shift=20, tx_knee_shift=18, ema_shift=10, ema_min=E_MIN,
+        prof = ref.Profile(boot_shift=20, ema_shift=10, ema_min=E_MIN,
                            linear_shift=32, quad_shift=32, dust_limit=546, min_fee_per_kb=1000,
                            genesis_tail=c.tg, genesis_work=c.wg)
         for work, sub, ntx in ((c.wg, c.tg, 1000), (77 * c.wg, 5 * c.tg, 4_000_000),

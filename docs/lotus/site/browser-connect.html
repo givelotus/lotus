@@ -272,6 +272,7 @@
 <a class="nav-link active" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -428,6 +429,26 @@ window.postMessage(
 <h3 id="request-and-response-envelopes">Request and response envelopes</h3>
 <pre><code class="language-ts">export type CustomerInfoField = &quot;name&quot; | &quot;email&quot; | &quot;phone&quot; | &quot;shippingAddress&quot;;
 
+export type CustomFieldType =
+  | &quot;text&quot;
+  | &quot;handle&quot;
+  | &quot;email&quot;
+  | &quot;tel&quot;
+  | &quot;url&quot;
+  | &quot;date&quot;
+  | &quot;boolean&quot;
+  | &quot;select&quot;;
+
+export type CustomFieldSpec = {
+  key: string;             // ^[a-zA-Z][a-zA-Z0-9_-]{0,31}$ (unique within customFields)
+  label: string;           // plain-text display label (1..48 UTF-8 chars, single-line)
+  type: CustomFieldType;   // drives native control; password/secret/recovery types are FORBIDDEN
+  required?: boolean;      // default false
+  placeholder?: string;    // optional plain-text hint (&lt;= 64 UTF-8 chars)
+  options?: string[];      // REQUIRED iff type === &quot;select&quot; (1..20 plain-text items, &lt;= 48 chars each)
+  maxLength?: number;      // optional bound for text/handle/email/tel/url (1..280, default 140)
+};
+
 export type CustomerShippingAddress = {
   line1: string;
   line2?: string;
@@ -442,11 +463,13 @@ export type CustomerInfoPayload = {
   email?: string;
   phone?: string;
   shippingAddress?: CustomerShippingAddress;
+  custom?: Record&lt;string, string | boolean&gt;; // present iff customFields requested &amp; approved
 };
 
 export type RequestedCustomerInfo = {
-  fields: CustomerInfoField[];    // fields the merchant asks to receive off-chain
-  required?: CustomerInfoField[]; // subset of `fields` that MUST be non-empty on approval
+  fields?: CustomerInfoField[];     // standard auto-filled Vase profile fields
+  required?: CustomerInfoField[];   // subset of `fields` that MUST be non-empty on approval
+  customFields?: CustomFieldSpec[]; // optional site-defined typed fields (max 8)
 };
 
 export type WalletFulfillIntentRequest = {
@@ -498,7 +521,16 @@ export type WalletFulfillIntentResponse = {
 <ol>
 <li><strong>Strict non-on-chain invariant (zero PII on-chain)</strong>: <code>customerInfo</code> is strictly off-chain and returned directly to the merchant over the private <code>MessagePort</code>. Wallets MUST NEVER write any <code>customerInfo</code> field into an <code>OP_RETURN</code>, memo output, witness, state root, or any other on-chain transaction field.</li>
 <li><strong>Explicit single-prompt origin &amp; field-list consent</strong>: Wallets MUST NEVER release <code>customerInfo</code> silently or under a prior session grant. The confirmation UI MUST clearly frame the exact browser-verified merchant <code>origin</code> and the exact requested field list as <em>"Shared with this merchant only (off-chain)"</em>, allow inline editing before approval, and reject requests where <code>required</code> contains any field not listed in <code>fields</code> or any unknown field name.</li>
-<li><strong>Encrypted local storage</strong>: Any locally saved customer profile MUST be stored encrypted at rest under the wallet's vault encryption key (never plaintext in <code>localStorage</code> or unencrypted extension storage).</li>
+<li><strong>Encrypted local storage &amp; origin scoping</strong>: Any locally saved standard customer profile (<code>name</code>, <code>email</code>, <code>phone</code>, <code>shippingAddress</code>) MUST be stored encrypted at rest under the wallet's vault encryption key (never plaintext in <code>localStorage</code> or unencrypted extension storage). Values entered for <code>customFields</code> MAY be pre-filled on repeat requests ONLY for the exact same canonical <code>origin</code> — wallets MUST NEVER auto-fill one site's custom field values into a different origin.</li>
+<li><strong>Typed <code>customFields</code> validation &amp; anti-phishing guardrails</strong>:</li>
+<li>At most <strong>8</strong> entries in <code>customFields</code>; every <code>key</code> MUST be unique and match <code>^[a-zA-Z][a-zA-Z0-9_-]{0,31}$</code>.</li>
+<li><code>type</code> MUST be one of <code>&quot;text&quot; | &quot;handle&quot; | &quot;email&quot; | &quot;tel&quot; | &quot;url&quot; | &quot;date&quot; | &quot;boolean&quot; | &quot;select&quot;</code>. Wallets MUST reject unknown types and MUST NEVER support <code>password</code>, <code>secret</code>, <code>seed</code>, or <code>recovery</code> input types so no site can spoof a credential or recovery-code prompt inside the wallet.</li>
+<li><code>label</code> (<code>1..48</code> chars), <code>placeholder</code> (<code>&lt;= 64</code> chars), and <code>options</code> (<code>1..20</code> entries, <code>&lt;= 48</code> chars each, allowed only when <code>type === &quot;select&quot;</code>) MUST be rendered as plain text (zero HTML/Markdown).</li>
+<li>At least one of <code>fields</code> (non-empty) or <code>customFields</code> (non-empty) MUST be present when <code>requestedCustomerInfo</code> is supplied.</li>
+<li><strong>Site-driven login vs. signup flow (no silent wallet consent cache)</strong>: Avoiding re-prompting returning users is the <strong>relying party's</strong> responsibility, not the wallet's:</li>
+<li>For returning-user login, the site sends <code>wallet_authenticate</code> with <code>action: &quot;login&quot;</code> and <strong>omits <code>requestedCustomerInfo</code></strong>. If the returned BIP-340 <code>pubkey</code> is already registered, the site issues a session immediately with zero profile prompt.</li>
+<li>If the <code>pubkey</code> is not yet registered (first-time visitor), the site initiates a follow-up <code>wallet_authenticate</code> with <code>action: &quot;signup&quot;</code> and <code>requestedCustomerInfo</code> (or exposes separate <em>"Sign in"</em> vs. <em>"Sign up"</em> buttons).</li>
+<li>Wallets stay stateless and transparent: whenever <code>requestedCustomerInfo</code> is present, both web/extension and mobile (Dart Vase) wallets MUST display the requested fields (marking required vs. optional) and require explicit user confirmation on that request.</li>
 </ol>
 <h3 id="merchant-broadcast-mode-broadcast-false-and-local-utxo-nonce-reservation">Merchant-broadcast mode (<code>broadcast: false</code>) and local UTXO/nonce reservation</h3>
 <p>When <code>broadcast: false</code> (BIP-70 / x402 merchant-broadcast mode), the wallet signs and locally verifies the finalized transaction, then returns <code>{ txid, txhash?, rawTx: Uint8Array, broadcast: false, customerInfo? }</code> directly to the merchant over <code>MessagePort</code> without broadcasting to the P2P network:</p>
@@ -583,7 +615,7 @@ export type LotusV2TransactionIntentPayload = {
 <li><strong>Private wallet input selection and fresh policy substitution</strong>:</li>
 <li>Replace every <code>$WALLET_FRESH_RECEIVE_POLICY</code> placeholder with a freshly derived, unlinked single-key Type-1 policy (<code>DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG</code>, <code>flags = 0 | 1</code>, <code>branches = [BranchLeaf(program)]</code>, <code>paths = [[0]]</code>; see <a href="addresses.html#type-1-x-only-keyhash-template-candidate"><code>addresses.md</code></a>).</li>
 <li>Replace <code>$WALLET_PERSONA_POLICY</code> (and any <code>$WALLET_PUBKEY</code> / <code>$WALLET_SIG</code> witness placeholders) with the x-only public key and policy bound to the origin's isolated <code>account = 1&#x27;</code> Persona (<code>Persona(origin, xpi)</code>).</li>
-<li>Select uncorrelated wallet UTXOs (<code>planUtxoPersonaJitInputSelection</code>) to satisfy the transaction's native XPI deficit, token input deficits, the complete-wire byte fee floor (<code>BigInt(predicted.wire.length)</code>), the token output dust floor (<code>2n * dustLimitAtoms * BigInt(tokenOutputCount)</code>), and P05's parabolic fee-burn calculation (<code>simulateFeeAndAdjustChange</code>).</li>
+<li>Select uncorrelated wallet UTXOs (<code>planUtxoPersonaJitInputSelection</code>) to satisfy the transaction's native XPI deficit, token input deficits, the token burn of its token outputs, and the relay fee at the node's published rate (P05; <code>simulateFeeAndAdjustChange</code>).</li>
 <li>Append fresh change output(s) (<code>$WALLET_CHANGE_OUTPUT</code>) locked to newly derived wallet change policies.</li>
 <li><strong>Transaction planning (<code>prepareTransactionCall</code>)</strong>: Construct the complete <code>TransactionIntent</code> and execute <code>prepareTransactionCall(completeIntent)</code> from <code>@lotus/compiler/transaction-runtime</code> (or <code>PrepareSigningContextChecked</code> for PSBT Profile 1). This validates canonical framing, duplicate outpoints, checked <code>u128</code> per-asset sums, <code>int128</code> mint deltas, and produces the immutable <code>TransactionPlan</code> containing <code>txid</code>, <code>unsignedWire</code>, <code>projectedFullBytes</code>, <code>feeAtoms</code>, <code>minimumFeeAtoms</code>, <code>tokenDeltas</code>, <code>tokenBurns</code>, and <code>FullSignatureRequest[]</code>.</li>
 <li><strong>Human-readable intent approval UI</strong>: Present the verified <code>TransactionPlan</code> in the wallet's trusted UI (Chrome Side Panel, Firefox Sidebar, Safari extension sheet, or PWA modal):</li>
@@ -781,7 +813,8 @@ challenge_digest = SHA256(tag_hash || tag_hash || UTF8(canonicalChallenge))</cod
 <li><strong>Account mismatch</strong>: If the active wallet seed or selected <code>index</code> produces a <code>pubkey</code> that differs from an active RP session's bound identity, the RP MUST treat it as a distinct account (or prompt explicit sign-out before switching) and MUST NOT silently overwrite an existing session.</li>
 </ol>
 <h3 id="canonical-test-vectors">Canonical test vectors</h3>
-<p>Implementations of <code>browser-connect-auth/1</code> (both wallet signers and relying party verifiers) MUST reproduce the following deterministic end-to-end test vector. Signing uses BIP-340 with 32 zero bytes of auxiliary randomness (<code>aux_rand = 00..00</code>) so the signature is 100% reproducible across languages:</p>
+<p>Implementations of <code>browser-connect-auth/1</code> (both wallet signers and relying party verifiers) MUST reproduce the following deterministic end-to-end test vectors. Signing uses BIP-340 with 32 zero bytes of auxiliary randomness (<code>aux_rand = 00..00</code>) so signatures are 100% reproducible across languages:</p>
+<h4 id="vector-1-64-byte-bip-39-master-seed">Vector 1: 64-byte BIP-39 master seed</h4>
 <pre><code class="language-text">seed (64 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
 origin                = https://lotus.net
 index                 = 0
@@ -805,6 +838,31 @@ action:login
 challenge_digest      = f4cabba396ba0e43a446965cbb6cdc69135b6097125502bcd9fc6034395a0978
 aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f</code></pre>
+<h4 id="vector-2-32-byte-root32-master-seed-codex32-cross-wallet-parity">Vector 2: 32-byte <code>root32</code> master seed (Codex32 / cross-wallet parity)</h4>
+<p>Wallets deriving from a 32-byte raw master seed (<code>root32</code>, e.g. Codex32) MUST pass the 32 raw bytes directly to BIP-32 <code>&quot;Bitcoin seed&quot;</code> master key derivation (without any wallet-specific intermediate HKDF) so identical <code>root32</code> bytes yield the exact same per-origin <code>pubkey</code> across Vase, Rapture, and third-party wallets:</p>
+<pre><code class="language-text">seed (32 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+origin                = https://example.org
+index                 = 0
+derivation_path       = m/13&#x27;/1487562129&#x27;/1744981026&#x27;/2145194563&#x27;/2089401305&#x27;
+privkey (test only)   = 5625fa4f6c532fba755a3013e48ad20c37804f5e09d65de555b2ad6d52976903
+pubkey (BIP-340 x)    = afbbb2a2f08df17c870ca2ad8edea6e0a7c6a5b1c0cda94b588dbb7534bc7d8e
+
+nonce                 = r0ot32_Test-Nonce_0123456789abcdef012345678
+issuedAt              = 2026-12-08T00:00:00Z
+expiresAt             = 2026-12-08T00:05:00Z
+action                = login
+
+canonical_challenge   =
+browser-connect-auth/1
+origin:https://example.org
+nonce:r0ot32_Test-Nonce_0123456789abcdef012345678
+issuedAt:2026-12-08T00:00:00Z
+expiresAt:2026-12-08T00:05:00Z
+action:login
+
+challenge_digest      = dea092c32ade201e1d0406e345bfa4e358c9230e7a45a3d97f48e9d19eda51e6
+aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
+signature (64 bytes)  = b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3</code></pre>
 <h2 id="mobile-universal-links-deep-links-and-callback-transport">Mobile Universal Links, Deep Links, and Callback Transport</h2>
 <p>This section normatively specifies how web applications, native mobile wallets, and Progressive Web App (PWA) wallets execute <code>browser-connect/1</code> authentication, payout-address return, payment fulfillment, and device pairing when no browser extension is present (such as mobile Safari without an enabled extension, iOS in-app browsers, or Android Chrome).</p>
 <p>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>REQUIRED</strong>, <strong>SHALL</strong>, <strong>SHALL NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, <strong>RECOMMENDED</strong>, <strong>MAY</strong>, and <strong>OPTIONAL</strong> in this section are to be interpreted as described in <a href="#references">RFC 2119</a>.</p>
@@ -963,12 +1021,12 @@ auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
 </tr>
 <tr>
 <td><code>requestedFields</code></td>
-<td>Comma-separated customer profile field names</td>
+<td>Comma-separated standard customer profile field names (<code>name,email,phone,shippingAddress</code>)</td>
 <td>256</td>
 <td>OPTIONAL</td>
 <td>OPTIONAL</td>
 <td>OPTIONAL</td>
-<td>Optional off-chain profile fields (<code>email</code>, <code>name</code>, <code>shippingAddress</code>).</td>
+<td>Optional off-chain standard profile fields.</td>
 </tr>
 <tr>
 <td><code>requiredFields</code></td>
@@ -978,6 +1036,15 @@ auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
 <td>OPTIONAL</td>
 <td>OPTIONAL</td>
 <td>Subset of <code>requestedFields</code> required by the RP.</td>
+</tr>
+<tr>
+<td><code>customFields</code></td>
+<td>Base64url-encoded JSON array of <code>CustomFieldSpec</code> (max 8 entries)</td>
+<td>2048</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>OPTIONAL</td>
+<td>Site-defined typed off-chain fields (no <code>password</code>/<code>secret</code> types); returned under <code>customerInfo.custom</code>.</td>
 </tr>
 </tbody></table></div>
 <p>Normative action rules:</p>
@@ -1088,6 +1155,20 @@ send-scheme-uri    = &quot;lotus:&quot; lotus-address [ &quot;?&quot; send-query
 <td>256</td>
 <td>OPTIONAL</td>
 <td>Off-chain checkout fulfillment fields returned only on explicit user approval.</td>
+</tr>
+<tr>
+<td><code>requiredCustomerInfo</code></td>
+<td>Comma-separated subset of <code>requestedCustomerInfo</code></td>
+<td>256</td>
+<td>OPTIONAL</td>
+<td>Subset of <code>requestedCustomerInfo</code> that MUST be non-empty on approval (must be a subset of <code>requestedCustomerInfo</code>).</td>
+</tr>
+<tr>
+<td><code>customFields</code></td>
+<td>Base64url-encoded JSON array of <code>CustomFieldSpec</code> (max 8 entries)</td>
+<td>2048</td>
+<td>OPTIONAL</td>
+<td>Site-defined typed off-chain checkout fields returned under <code>customerInfo.custom</code>.</td>
 </tr>
 </tbody></table></div>
 <p>Payment return result JSON schema:</p>

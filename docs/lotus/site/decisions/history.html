@@ -272,6 +272,7 @@
 <a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -542,6 +543,71 @@
 <td>C06, C17</td>
 <td>The specification follows the node in two places where they disagreed and nothing depended on the specification's version. A transaction has at least one output (zero outputs were permitted; the node rejects them, and a burn output of value zero serves the same purpose). The genesis UTXO set is empty and the genesis coinbase is unspendable (the text inserted spendable genesis outputs into the initial <code>UtxoRoot</code>; no network does).</td>
 <td><a href="../consensus.html">C06, C17</a>, <a href="encoding-and-signatures.html">P01</a>, <a href="commitments-and-state.html">P02</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The relay fee is one published rate per chain tip. <code>fee = token burn + ceil(C_tx · rate / 1000)</code>, with <code>rate</code> in atoms per 1,000 <code>cu</code> computed from the tip's own <code>MonetaryState</code> and published by the node (RPC <code>getfeerateinfo</code>, Chronik <code>GET /status</code>). It replaces a per-transaction square root that a wallet could not compute without the monetary state, and gives the same fee to within the rounding of the rate. The separate indexed byte fee, read <code>COINBASE_MATURITY</code> blocks back, is removed: it never bound, and it was the only reason a node joined from a snapshot could not price. The subsidy index for relay reads 1 at launch (owner decision): <span class="math-inline">$I = S A / (S_{\text{ref}} W)$</span>, with <span class="math-inline">$S_{\text{ref}}$</span> the subsidy of block 1 (12,413,580.322265 XPI, derived from the bootstrap and the genesis tail) in place of <code>index_tail</code>, which no longer prices relay, so a standard payment costs 12,296 atoms in mainnet block 1 instead of about 0.52 XPI. <span class="math-inline">$A$</span> is a relay index anchor per network: <span class="math-inline">$W_g$</span> on mainnet and the work of the proof-of-work limit (bits <code>0x1e7fffff</code>) on testnet, whose blocks carry about <span class="math-inline">$1.4 \times 10^{10}$</span> times less work than <span class="math-inline">$W_g$</span> and whose payments had cost tens of thousands of XPI; a testnet payment now costs about 0.011 XPI. Both constants are outside the monetary profile and every digest. A broadcast that names no maximum is capped at 100 times the required fee (owner decision); the fixed per-kilobyte caps were below the indexed fee. The refusal is <code>indexed-fee-too-low</code> with the required fee, the fee paid and the rate. All of it is relay policy; no block rule changes.</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>A transaction's cost is its bytes plus its scripts (owner decision): <code>L(tx) = 2 · bytes(tx) + the static charge of every script the transaction reveals</code>, both read from the transaction alone. The outer schedule approved on 2026-11-18 is removed. It summed about twenty terms: 2 <code>cu</code> per wire byte; a storage read of 64 <code>cu</code> and 1 <code>cu</code> per byte for every spent coin; a state-key update of 151 <code>cu</code> for every coin spent or created; hash charges for the transaction, its inputs, outputs, witnesses and sibling paths; an invocation setup of 6 <code>cu</code>; path-match, asset-record and mint-lookup charges; a flat 210 <code>cu</code> for a legacy coin; and the static script charge. Only the first and the last remain. Reason: the other terms made the price depend on the coins a transaction spends, so it could not be computed from the transaction, and they added complexity the fee was never meant to have. The script charge is made independent of the coins in three ways: <code>UTXOPATH</code> and <code>UTXOOUTPUT</code>, which push a field of the spent coin, are charged at the maximum element size (8,192 bytes) by the static pass and in execution; a spend witness with an empty script, the form that spends a legacy pay-to-key-hash coin, is charged one signature check, 210 <code>cu</code>; and a script the VM cannot charge is charged 1 <code>cu</code> per byte. A transaction in the inherited format is charged 210 <code>cu</code> per input. Whether a revealed script is the one its coin commits to is checked afterwards, when the script is executed. The opcode charges, <span class="math-inline">$C_{\text{tx}} = L + \lfloor L^2 / 2^{18} \rfloor$</span>, the block cost, <code>ema_block_cost</code> and <span class="math-inline">$E_{\min} = 2^{34}$</span> are unchanged. The standard payment's cost falls from 1,537 to 832 <code>cu</code>, so the constant of the relay rate rises from 2000 to 3700 (<code>K = 3700 · max(E, E_min)</code>): at launch the rate is 14,800 atoms per 1,000 <code>cu</code> (it was 8,000) and the standard payment costs 12,314 atoms (it was 12,296). <strong>Chain reset:</strong> every block commits to the average of block cost, and this change alters it, so the launch networks restart from genesis. Still open: the owner intends a discount for transactions that spend coins and has not chosen between two forms, a relay fee reduced by the dust limit (546 atoms) for every coin spent, or no change to the fee, the discount being that a coin's locked value returns to whoever spends it.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b, C23, C24</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The static script charge is made a true bound, and a block's scripts get a budget. An audit ran scripts whose metered work exceeded their charge. <code>MUL</code> of two operands of 16 bytes or less was bounded at 16 bytes although the product can be 32, so repeated squaring grew a number to 1,024 bytes that the size pass still took for 16: a 74-byte script charged 853,874 <code>cu</code> did 678,168,600 <code>cu</code> of work and ran for 168 seconds. The bound of a product is now always the sum of its operands' bounds, capped at 2,048 bytes. The depth operand of <code>BREAK</code> and <code>COND_BREAK</code> is charged at the bound of its stack slot, not a fixed 16 bytes. <code>INPUTWITNESSARG</code> is charged at the element limit wherever the charge is computed, so the charge a transaction pays and the charge its scripts are held to are the same number. The meter charges <code>CHECKDATASIG</code> at the price of the algorithm it ran. A test now generates scripts over every assigned opcode and fails if metered work ever exceeds the static charge. Separately, the scripts of one block may be charged at most 2 <code>cu</code> per byte of the maximum block size (64,000,000 <code>cu</code> at 32 MB), a consensus rule checked before any script runs; before it, the only bound on a block's script work was the block's size. Both changes alter validity and come before genesis.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C25</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D10</td>
+<td>The index is measured against the moving work reference (owner decision): <span class="math-inline">$I = (S / S_{\text{ref}}) \cdot (\bar W / W)$</span> with <span class="math-inline">$\bar W$</span> the carried two-year average of work that the tail is paid against, in place of a constant fixed at genesis. A lasting rise in work lowers indexed amounts at first and the average brings them back over about two years; under the fixed anchor they stayed low for good. One function scales an atom amount by <span class="math-inline">$\sqrt{I}$</span>; the relay fee rate (14,800 per 1,000 <code>cu</code> at launch), the dust limit (546 atoms at launch, rounded up) and coin rent (1 atom per block per output at launch, carried at <span class="math-inline">$2^{32}$</span> resolution, lifetime rounded down) are read through it. The per-network relay anchors are deleted. Open: the testnet profile's <span class="math-inline">$W_g$</span> is about 32,768 times the work its blocks are mined at, so its indexed amounts start about 160 times too high until its <code>genesis_work</code> is corrected. The separate fee schedule for RPC submissions is deleted from the node: every submission path is held to the one indexed relay fee.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C14b</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The size surcharge is dropped (owner decision: "Drop it"): <span class="math-inline">$C_{\text{tx}} = L(\text{tx})$</span>, exactly 2 <code>cu</code> per byte plus the static script charge. The term <span class="math-inline">$(L \cdot L) \gg 18$</span> is removed from the relay fee and from the block cost that feeds <code>ema_block_cost</code>, so the committed <code>MonetaryState</code> of a block holding transactions differs from what the earlier rule produced; no chain is live on these rules. The standard payment costs 830 <code>cu</code> instead of 832 and 12,284 atoms instead of 12,314 at the unchanged rate of 14,800; a 100-input keyhash consolidation costs 61,922 <code>cu</code> instead of 76,548. The <code>tx_knee_shift</code> profile field stays, unused, so no profile digest or genesis changes. Fee vectors are schema <code>lotus/fee-vectors/6</code>.</td>
+<td><a href="resources-and-parameters.html">P05</a>, <a href="../consensus.html">C24</a></td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D13</td>
+<td>Coins expire and anyone may spend an expired coin (owner decision). A coin lives at least one year (262,980 blocks) and longer for rent paid at creation, at most about 80 years, fixed when it is created. After its expiry height it can be spent by anyone through input kind <code>04</code>, 41 bytes with no script or witness, and the spender receives its full value; its owner can still spend it normally at any height. The implicit per-block removal of expired coins, its 1,024-coin cap, the scan of the coin set and the 2,000-atom payment per removed coin are deleted, and with them the bounty term of the coinbase entitlement, which is now exactly <span class="math-inline">$S + \lfloor G/2 \rfloor$</span> (C16, C16b).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>The dust limit is a consensus rule on the index (owner decision): a native output holds at least the indexed dust limit of its block, read from the parent's committed state, checked at block connection and at mempool admission, and the mempool evicts when it rises (C14c). Launch value 10,000 atoms (decided; the node's profile still holds 546). Decided and pending in the node: the token burn at twice the indexed dust limit; the relay discount of the dust limit for each coin removed, <code>max(0, coins spent − coins created)</code>, never below a quarter of the undiscounted fee; a consensus per-transaction fee floor that rises with block fullness; a maximum coinbase size (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08</td>
+<td>One relay fee for every submission path. The three-rate schedule applied to RPC submissions is deleted. A node publishes the highest rate of the last 10 tips and accepts the lowest (P05).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D04, D11</td>
+<td>Launch parameters (owner decisions). Coinbase split 50% miner, 25% stakers, 25% treasury by Avalanche policy, with the staker share going to the miner until a quorum exists; default treasury and pool-fee address the fund's key on mainnet and testnet; pool fee 5%. Stakes are native key-hash coins of at least 100,000 XPI with 5,040 confirmations; a quorum needs 62,500,000,000 XPI and 1% of supply. With a quorum a parked block is released only by a vote or the operator, without one by twice the work. Testnet follows the difficulty rule with no minimum-difficulty exception. Blocks frame each transaction with its length after a u32 count. Mainnet genesis time 2026-12-21T20:50:00Z (P04, P06).</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02</td>
+<td>Decided, and confirmed with changes by an independent review: every node of the header history tree carries a 256-bit work sum and a median time past, <code>chain_work</code> leaves the monetary record, and the state root is computed in two steps (P02). Pending in the node on <code>feat/summed-history-tree</code>; the node at <code>staging/testnet-reset</code> commits <code>chain_work</code> in the record meanwhile.</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02</td>
+<td>The summed header history tree and the two-step state root are final text: <a href="../header-history-tree.html">header history tree</a> section 3 and P02. Implemented on the node branch <code>feat/summed-history-tree</code> and in the reference model, which reproduce one shared vector file; the hash tags are renamed from <code>Lotus/v2/…</code> to <code>Lotus/…</code> in one commit before the freeze.</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02, D08</td>
+<td>The launch <code>MonetaryState</code> record holds only what a launch rule reads: <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>, <code>prev_work:u256</code>, <code>ref_work_acc:u288</code>, 92 bytes. Its last field <code>ema_block_cost:u64</code> is removed with the update <span class="math-inline">$E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$</span> and the profile constants <span class="math-inline">$w$</span>, <span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$S_{\text{linear}}$</span>, <span class="math-inline">$S_{\text{quad}}$</span>; since the block burn floor went (2026-12-06) and relay stopped reading the average (fee floor, 2026-12-11) no rule read them, and a field of the record is hashed into every state root. The record was 100 bytes; the stored and sent form with the history root is 124 bytes, was 132; <code>len</code> in the <code>core</code> preimage is <code>0x5c</code>. The development profile keeps its 56-byte record with <code>ema_block_cost</code> and its burn floor. Genesis blocks of the launch profiles change. Fee vectors are schema 9.</td>
+<td><a href="commitments-and-state.html">P02</a>, <a href="resources-and-parameters.html">P05</a> section 2</td>
 </tr>
 </tbody></table></div>
 <hr/>

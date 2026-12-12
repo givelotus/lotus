@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -300,120 +301,170 @@
 
     <article>
       <h1 id="header-history-merkle-tree-header-history">Header History Merkle Tree (<code>HEADER_HISTORY</code>)</h1>
-<p>Status: <strong>the consensus commitment is implemented in <code>lotusd</code> (<code>src/lotus_v2/header_history.{h,cpp}</code>) and specified in <a href="decisions/commitments-and-state.html">P02</a>. The proof RPCs are not implemented.</strong> The tree and its verifier exist in the node, but nothing serves a proof, and the proof format can't yet be tied to a block header. Section 3.5 describes what is missing and the open anchor question. The light-client flow described in section 1 is the goal this enables, not something available today.</p>
+<p>Status: <strong>consensus.</strong> Every block commits the root of this tree over its ancestors. The format in section 3 is implemented on the node branch <code>feat/summed-history-tree</code> (<code>src/lotus_v2/header_history.{h,cpp}</code>) and by the reference model (<code>tools/lotus-v2-reference/lotus_v2_reference/header_history.py</code>); both reproduce one shared vector file. The proofs of section 4 are for light clients and are not consensus. No RPC or P2P message serves a proof yet (section 6).</p>
 <hr/>
-<h2 id="1-why-trustless-historical-finality-in-kilobytes">1. Why: Trustless Historical Finality in Kilobytes</h2>
+<h2 id="1-why-history-work-and-time-from-one-header">1. Why: history, work and time from one header</h2>
 <div class="lens-grid">
 <div class="lens-card lens-consumer">
 <h3 id="in-practice">In Practice</h3>
-<p>When you open a wallet on your phone or browser, or verify an older payment or cross-chain proof, how does your app know that a block from six months ago really happened on the canonical Lotus blockchain—without downloading tens of gigabytes of history?</p>
-<p>In legacy blockchains, each block header only points to the <strong>immediately previous block</strong> (<code>prev_block_hash</code>). Proving that Block #100,000 is part of the chain at Block #1,000,000 requires downloading all <strong>900,000 headers in between</strong> (~72–120 MB of linear chain links).</p>
-<p>With the <strong>Header History Merkle Tree</strong>, every Lotus block header cryptographically seals a compact fingerprint (<code>history_root</code>) of <strong>every block hash from Genesis up to its parent</strong>. Any device only needs the latest 134-byte header (confirmed by Avalanche/PoW) plus a <strong>~1 KB cryptographic proof (<code>HeaderInclusionProof</code>)</strong> to verify any historical block in less than a millisecond.</p>
+<p>A block header names only the block before it. To show that a block from six months ago is part of today's chain, a wallet would otherwise download every header in between.</p>
+<p>Every Lotus block instead commits one 32-byte root over <strong>every block from genesis to its parent</strong>. A device that holds one recent header can check that any older block is an ancestor from a proof of about a kilobyte and a half. The same proof shows how much work the chain held before that block, because every node of the tree carries the sum of the work under it.</p>
 </div>
 <div class="lens-card lens-engineer">
 <h3 id="under-the-hood">Under the Hood</h3>
-<p>Linear hash chains (<span class="math-inline">$H_{n} \to H_{n-1} \to \dots \to H_0$</span>) require <span class="math-inline">$O(N)$</span> bandwidth and <span class="math-inline">$O(N)$</span> verification work to prove historical ancestry across <span class="math-inline">$N$</span> blocks. FlyClient / MMR constructions solve this with logarithmic peaks, but naive MMR bagging either changes tree topology across heights or requires separate peak-bagging proofs.</p>
-<p>Lotus embeds a canonical <strong>Binary Carry-Chain Mountain Frontier (<code>HeaderHistoryFrontier</code>)</strong> directly into <code>MonetaryState::history_root</code> (committed inside the 134-byte header's <code>hashStateRoot</code>):</p>
 <ul>
-<li><strong>Consensus state footprint:</strong> Fixed <span class="math-inline">$64 \times 32\text{ B} + 8\text{ B} = 2{,}056\text{ bytes}$</span> in memory (<code>popcount(H) * 32</code> bytes on disk).</li>
-<li><strong>Per-block update cost:</strong> Amortized <span class="math-inline">$O(1)$</span>—specifically <span class="math-inline">$\text{ctz}(H)$</span> domain-separated BLAKE3 tagged hashes (<code>&quot;Lotus/v2/header/history&quot;</code>) when appending block <span class="math-inline">$H-1$</span> (1 leaf hash on odd heights, and <span class="math-inline">$1 + \text{ctz}(H)$</span> hashes on even heights). Computing <code>history_root</code> for each block's <code>StateRoot</code> also folds the peaks: up to <span class="math-inline">$\lfloor \log_2 H \rfloor$</span> internal hashes plus the count binding, about 20 hashes at a million blocks.</li>
-<li><strong>Proof size &amp; verification:</strong> Strictly <span class="math-inline">$\lceil \log_2 H \rceil$</span> 32-byte siblings (<span class="math-inline">$\le 20$</span> hashes for <span class="math-inline">$10^6$</span> blocks, <span class="math-inline">$\le 640\text{ B}$</span>), verified in one bottom-up pass with canonical null-right-sibling enforcement.</li>
+<li><strong>A node is a triple</strong> <code>(hash, w, mtp)</code>: a hash, the sum of the work of the blocks under it, and the median time past of the last of them. 72 bytes.</li>
+<li><strong>Consensus state:</strong> a frontier of at most 64 nodes, one for each set bit of the block count: <span class="math-inline">$8 + 72 \cdot \text{popcount}(h)$</span> bytes.</li>
+<li><strong>Per block:</strong> one leaf, and one internal node for each trailing set bit of the count, less than one on average; then the fold of the peaks into the root, at most <span class="math-inline">$\lfloor \log_2 h \rfloor$</span> nodes more.</li>
+<li><strong>Proof:</strong> <span class="math-inline">$\lceil \log_2 h \rceil$</span> siblings of 72 bytes after an 89-byte head: 1,529 bytes at a million blocks.</li>
+<li><strong>Opening:</strong> a header's <code>state_root</code> opens to its history root with one 32-byte value (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>).</li>
 </ul>
 </div>
 </div>
 <hr/>
-<h2 id="2-how-the-binary-carry-chain-frontier">2. HOW: The Binary Carry-Chain Frontier</h2>
-<p>Every block at height <span class="math-inline">$H \ge 1$</span> commits to the ordered sequence of all <span class="math-inline">$H$</span> prior canonical block hashes:</p>
-<div class="math-block">$$\big(0,\, \text{BlockID}_0\big),\; \big(1,\, \text{BlockID}_1\big),\; \dots,\; \big(H-1,\, \text{BlockID}_{H-1}\big)$$</div>
-<h3 id="how-binary-carry-addition-builds-the-tree">How Binary Carry Addition Builds the Tree</h3>
-<p>Think of the block count <span class="math-inline">$H$</span> written in binary. Each set bit <span class="math-inline">$k$</span> where <code>((H &gt;&gt; k) &amp; 1) == 1</code> represents one <strong>complete, immutable binary subtree of exactly <span class="math-inline">$2^k$</span> headers</strong> (<code>peaks[k]</code>):</p>
+<h2 id="2-how-a-tree-padded-on-the-right-built-from-a-frontier">2. How: a tree padded on the right, built from a frontier</h2>
+<p>The block at height <span class="math-inline">$h$</span> commits the tree whose leaves are blocks <span class="math-inline">$0, 1, \dots, h-1$</span>. The tree over <code>count</code> leaves has depth <span class="math-inline">$\lceil \log_2 \text{count} \rceil$</span>: leaves at height 0, the top at that depth, and every level padded on the right with empty nodes. Which positions are empty follows from <code>count</code> alone.</p>
+<p>A node depends only on its two children, so appending a leaf changes only the nodes on its path. Written in binary, each set bit <span class="math-inline">$k$</span> of <code>count</code> stands for one complete subtree of <span class="math-inline">$2^k$</span> leaves, a <strong>peak</strong>. A validating node keeps the peaks and nothing else:</p>
 <div class="mermaid">flowchart TD
-    subgraph Peaks[&quot;Active Frontier at count = 6 (binary 110₂: peaks[2] and peaks[1])&quot;]
-        P2[&quot;peaks[2]: Level 2 Subtree Root&lt;br/&gt;(Heights 0..3, 4 leaves)&quot;]
-        P1[&quot;peaks[1]: Level 1 Subtree Root&lt;br/&gt;(Heights 4..5, 2 leaves)&quot;]
+    subgraph Peaks[&quot;Frontier at count = 6 (binary 110: peaks[2] and peaks[1])&quot;]
+        P2[&quot;peaks[2]: blocks 0..3&quot;]
+        P1[&quot;peaks[1]: blocks 4..5&quot;]
     end
-    subgraph RootFold[&quot;HeaderHistoryRoot(count = 6)&quot;]
-        R1[&quot;acc₁ = InternalHash(level=1, peaks[1], NULL_HASH)&quot;]
-        R2[&quot;tree_root = InternalHash(level=2, peaks[2], acc₁)&quot;]
-        R3[&quot;history_root = CountBinding(count=6, tree_root)&quot;]
+    subgraph Fold[&quot;Root at count = 6&quot;]
+        R1[&quot;a = Internal(level 1, peaks[1], empty)&quot;]
+        R2[&quot;top = Internal(level 2, peaks[2], a)&quot;]
+        R3[&quot;history_root = Root(count 6, top)&quot;]
     end
     P1 --&gt; R1
     P2 --&gt; R2
     R1 --&gt; R2
     R2 --&gt; R3</div>
-<p>When block <span class="math-inline">$H$</span> is appended (<code>AppendHeaderToFrontier</code>):</p>
-<ol>
-<li>Compute <code>carry = HeaderLeafHash(ChainID, H, BlockID_H)</code>.</li>
-<li>Walk bit positions <span class="math-inline">$k = 0, 1, \dots, 63$</span>:</li>
-<li><strong>Bit <span class="math-inline">$k$</span> is <code>0</code>:</strong> Slot <span class="math-inline">$k$</span> is empty! Place <code>peaks[k] = carry</code>, increment <code>count = H + 1</code>, and <strong>stop immediately</strong>.</li>
-<li><strong>Bit <span class="math-inline">$k$</span> is <code>1</code>:</strong> Slot <span class="math-inline">$k$</span> already holds a complete <span class="math-inline">$2^k$</span>-leaf subtree <code>peaks[k]</code>. Merge it with our <code>carry</code> to form a complete <span class="math-inline">$2^{k+1}$</span>-leaf subtree (<code>carry = HeaderInternalHash(ChainID, k, peaks[k], carry)</code>), clear <code>peaks[k] = 0x00^32</code>, and carry into level <span class="math-inline">$k + 1$</span>.</li>
-</ol>
-<p>Because half of all integers have bit <span class="math-inline">$0 = 0$</span>, <strong>50% of blocks require zero internal node hashes</strong>, 25% require 1 internal hash, 12.5% require 2, and the average number of internal hashes per block as <span class="math-inline">$H \to \infty$</span> is <strong>less than 1</strong>.</p>
 <hr/>
-<h2 id="3-what-exact-cryptographic-specification">3. WHAT: Exact Cryptographic Specification</h2>
-<h3 id="3-1-domain-separated-leaf-and-internal-hashes">3.1 Domain-Separated Leaf and Internal Hashes</h3>
-<p>All hashes use unkeyed 32-byte <strong>BLAKE3</strong> (<code>C08</code>, <code>C26</code>) with domain tag <code>&quot;Lotus/v2/header/history&quot;</code> (<code>H_header_history(x) = BLAKE3(&quot;Lotus/v2/header/history&quot; || 0x00 || x)</code> in <code>src/lotus_v2/tagged_hash.cpp</code>):</p>
-<pre><code class="language-text">NULL_HASH = 0x00^32
+<h2 id="3-what-the-format-consensus">3. What: the format (consensus)</h2>
+<p>Integers are little-endian. <code>H_hh(x)</code> is the tagged hash of the <code>header/history</code> domain in <a href="decisions/commitments-and-state.html#hash-registry">P02's hash registry</a>, the one table that names every hash tag.</p>
+<h3 id="3-1-nodes">3.1 Nodes</h3>
+<pre><code class="language-text">Node = (hash: 32 bytes, w: u256, mtp: u64)
+Bytes(Node) = hash || w as 32 bytes || mtp as 8 bytes                 (72 bytes)
+Empty = 72 zero bytes
 
-HeaderLeafHash(ChainID, height: u64, block_hash: h32) -&gt; h32:
-  H_header_history(ChainID || 0x00 || u64_le(height) || block_hash)
+Leaf j:
+    hash = H_hh(ChainID || 00 || j:u64 || BlockID_j)
+    w    = floor(2^256 / (target_j + 1))        the work of block j, from its header&#x27;s bits
+    mtp  = the median time past of block j
 
-HeaderInternalHash(ChainID, level: u8, left: h32, right: h32) -&gt; h32:
-  H_header_history(ChainID || 0x01 || u8(level) || left || right)
+Internal node whose children L and R have height k (0 for two leaves):
+    hash = H_hh(ChainID || 01 || k:u8 || Bytes(L) || Bytes(R))
+    w    = L.w + R.w
+    mtp  = R.mtp
+    valid only if L.mtp &lt;= R.mtp and L.w + R.w &lt; 2^256
 
-HeaderCountBinding(ChainID, count: u64, tree_root: h32) -&gt; h32:
-  H_header_history(ChainID || 0x02 || u64_le(count) || tree_root)</code></pre>
+Internal node whose right child is empty:
+    hash = H_hh(ChainID || 01 || k:u8 || Bytes(L) || Empty)
+    w    = L.w
+    mtp  = L.mtp
+
+Root of a tree of count &gt;= 1 leaves, with top node `top` (leaf 0 when count is 1):
+    history_root = H_hh(ChainID || 02 || count:u64 || Bytes(top))
+
+Root of the empty tree (count 0):
+    history_root = 32 zero bytes</code></pre>
 <ul>
-<li><strong>Leaf, internal and root separation:</strong> The prefix bytes <code>0x00</code>, <code>0x01</code> and <code>0x02</code> prevent a leaf, an internal node and a bound root from colliding with one another.</li>
-<li><strong>Height &amp; level binding:</strong> <code>u64_le(height)</code> binds the leaf to its exact chain height; <code>u8(level)</code> (<span class="math-inline">$0 \le \text{level} &lt; 64$</span>) binds every internal node to its exact subtree height (<span class="math-inline">$2^{\text{level}}$</span> leaves).</li>
-<li><strong>Count binding:</strong> <code>u64_le(count)</code> binds the root to the number of leaves. Without it, a leaf whose path crosses only complete subtrees would verify against the same tree under many claimed counts. Leaf 0 of a 65-leaf tree, for example, would also verify with any count up to 128.</li>
+<li><strong>Lengths.</strong> A leaf preimage is 73 bytes, an internal preimage 178 and a root preimage 113.</li>
+<li><strong>Leaf work</strong> is the work chain selection sums: <span class="math-inline">$\lfloor 2^{256} / (\text{target} + 1) \rfloor$</span> of the target decoded from the header's <code>bits</code>. The genesis leaf carries the work of the genesis block's own bits.</li>
+<li><strong>Median time past</strong> of a block is the median of its own time and the times of up to ten blocks before it (<a href="decisions/encoding-and-signatures.html#absolute-and-relative-locks">P01</a>).</li>
+<li><strong>Separation.</strong> The bytes <code>00</code>, <code>01</code> and <code>02</code> keep a leaf, an internal node and a root apart. <code>j</code> binds a leaf to its height, <code>k</code> an internal node to its level, and <code>count</code> the root to the number of leaves.</li>
+<li><strong>The empty tree</strong> is committed by the genesis block only. A zero history root at any other height is invalid.</li>
 </ul>
-<h3 id="3-2-computing-headerhistoryroot-from-headerhistoryfrontier">3.2 Computing <code>HeaderHistoryRoot</code> from <code>HeaderHistoryFrontier</code></h3>
-<p>Given <code>frontier</code> with <code>count</code> committed prior headers:</p>
+<h3 id="3-2-frontier-append-and-root">3.2 Frontier, append and root</h3>
+<pre><code class="language-text">Frontier = (count: u64, peaks[k] for each set bit k of count)
+Bytes(Frontier) = count:u64 || Bytes(peaks[k]) for each set bit k, lowest first
+
+Append(frontier, BlockID, w, mtp):                 the block at height frontier.count
+    cur = Leaf(frontier.count, BlockID, w, mtp)
+    for k = 0, 1, ...:
+        if bit k of count is set:  cur = Internal(k, peaks[k], cur); clear peaks[k]
+        else:                      peaks[k] = cur; stop
+    count = count + 1
+
+Top(frontier), count &gt;= 1:
+    k0 = lowest set bit of count, K = highest set bit of count
+    if k0 == K: return peaks[K]
+    acc = Internal(k0, peaks[k0], empty)
+    for k = k0 + 1 .. K:
+        acc = Internal(k, peaks[k], acc)   if bit k of count is set
+        acc = Internal(k, acc, empty)      otherwise
+    return acc</code></pre>
+<p>An append is invalid when any <code>Internal</code> it forms, in the append or in <code>Top</code> of the result, is invalid. A block whose history cannot be built is an invalid block.</p>
+<h3 id="3-3-what-the-rules-add-to-the-header-rules">3.3 What the rules add to the header rules</h3>
+<p>Nothing. A header's time must exceed its parent's median time past, which keeps median time past from decreasing along a chain, so <code>L.mtp &lt;= R.mtp</code> holds at every node of a chain of valid headers. No chain holds <span class="math-inline">$2^{256}$</span> work, so no sum overflows. The two conditions are stated in the tree so that a proof is checkable on its own: a verifier that sees only a path can reject one that breaks them.</p>
+<h3 id="3-4-what-the-tree-gives">3.4 What the tree gives</h3>
 <ul>
-<li><strong>Genesis (<code>count == 0</code>, height <span class="math-inline">$H = 0$</span>):</strong> Returns <code>NULL_HASH</code> (<code>0x00^32</code>). In <code>StateRoot</code> the Genesis <code>history_root</code> is written explicitly as 32 zero bytes, so the committed <code>MonetaryState</code> is 132 bytes at every height (owner decision 2026-12-05). The earlier rule omitted a <code>NULL_HASH</code> root to keep an already-mined Genesis; the genesis blocks have since been re-mined and nothing has launched. The development profile's version 1 record still omits it. A null root is only valid at height 0: a node derives the root for a fast-sync pivot from its own headers and rejects any other value, including null.</li>
-<li><strong>Post-Genesis (<code>count &gt;= 1</code>, height <span class="math-inline">$H \ge 1$</span>):</strong> Let <span class="math-inline">$k_0 = \text{ctz}(\text{count})$</span> be the index of the lowest set bit of <code>count</code> and <span class="math-inline">$L = 63 - \text{clz}(\text{count})$</span> be the index of the highest set bit of <code>count</code>:</li>
-<li><strong>Exact power of two (<span class="math-inline">$k_0 == L$</span>):</strong> <code>tree_root = frontier.peaks[L]</code> (the tree is a single complete binary tree of height <span class="math-inline">$L$</span>).</li>
-<li><strong>Non-power of two (<span class="math-inline">$k_0 &lt; L$</span>):</strong> Fold active peaks from lowest level <span class="math-inline">$k_0$</span> up to <span class="math-inline">$L$</span>, promoting partial right edges with <code>NULL_HASH</code>: ``<code>text acc = HeaderInternalHash(ChainID, k0, frontier.peaks[k0], NULL_HASH) for k in (k0 + 1) .. L: if ((frontier.count &gt;&gt; k) &amp; 1) == 1: acc = HeaderInternalHash(ChainID, k, frontier.peaks[k], acc) else: acc = HeaderInternalHash(ChainID, k, acc, NULL_HASH) tree_root = acc </code>``</li>
-<li><strong>In both cases:</strong> <code>history_root = HeaderCountBinding(ChainID, frontier.count, tree_root)</code>.</li>
+<li><strong>Chain work.</strong> The work of the chain through block <span class="math-inline">$h$</span> is <code>top.w</code> of the tree block <span class="math-inline">$h$</span> commits plus the work of block <span class="math-inline">$h$</span>'s own bits. No field of the state holds it (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>).</li>
+<li><strong>Ancestry.</strong> A leaf proves that a block ID is the block at a height.</li>
+<li><strong>Order of time.</strong> Every node proves that the blocks under its left child are not later, by median time past, than those under its right.</li>
 </ul>
-<h3 id="3-3-canonical-inclusion-proofs-headerinclusionproof">3.3 Canonical Inclusion Proofs (<code>HeaderInclusionProof</code>)</h3>
-<p>A proof that <code>block_hash</code> was the canonical block at <code>leaf_height</code> inside a chain of <code>total_count</code> committed headers (<code>leaf_height &lt; total_count</code>) is serialized as:</p>
+<h3 id="3-5-vectors">3.5 Vectors</h3>
+<p><code>src/test/data/header_history_vectors.json</code> in the node and <code>tools/lotus-v2-reference/vectors/header_history_vectors.json</code> in the reference model are one file and must stay identical. It holds, for trees of 0, 1, 2, 3, 4, 5 and 8 leaves, every node, every internal preimage, the root preimage and the root, and a state root in both steps for a block at height 5 and for a genesis block. The node builds its trees by appending to a frontier; the generator (<code>src/test/data/generate_header_history_vectors.py</code>) and the reference model build them level by level. All three agree byte for byte.</p>
+<hr/>
+<h2 id="4-proofs-not-consensus">4. Proofs (not consensus)</h2>
+<p>Nothing in this section makes a block valid or invalid. It is what a client that holds one recent header uses to check claims about that header's ancestors.</p>
+<h3 id="4-1-opening-the-history-root">4.1 Opening the history root</h3>
+<p>A header's <code>state_root</code> is <code>H_state(00 || ChainID || height:u64 || core || history_root)</code> (<a href="decisions/commitments-and-state.html#full-state-root-and-canonical-monetarystate">P02</a>). Given the header, the 32-byte <code>core</code> is the whole opening: a client recomputes the hash and compares (<code>VerifyHistoryOpening</code>). It needs neither the coin tree's root nor the monetary record.</p>
+<h3 id="4-2-inclusion-proof">4.2 Inclusion proof</h3>
 <pre><code class="language-text">HeaderInclusionProof =
-    u64_le(leaf_height)
- || u64_le(total_count)
- || block_hash:h32
- || u8(num_siblings)
- || siblings: h32[num_siblings]</code></pre>
-<h4 id="verification-algorithm-verifyheaderinclusionproof">Verification Algorithm (<code>VerifyHeaderInclusionProof</code>)</h4>
+    leaf_height:u64 || total_count:u64 || block_hash:32 || w:32 || mtp:u64
+ || n:u8 || n siblings of 72 bytes</code></pre>
+<p>One sibling for each level from the leaf's own level up: <code>n</code> is the depth of the tree of <code>total_count</code> leaves, <span class="math-inline">$\lceil \log_2 \text{total\_count} \rceil$</span>, and the proof is <span class="math-inline">$89 + 72n$</span> bytes. To verify against a root:</p>
 <ol>
-<li><strong>Bounds check:</strong> Require <code>total_count &gt; 0</code> and <code>leaf_height &lt; total_count</code>.</li>
-<li><strong>Exact depth check:</strong> Let tree depth <span class="math-inline">$D$</span> be: <span class="math-display">$$D = \begin{cases} \text{ctz}(\text{total\_count}) &amp; \text{if } (\text{total\_count} \mathbin{\&amp;} (\text{total\_count} - 1)) = 0 \\ 64 - \text{clz}(\text{total\_count}) &amp; \text{otherwise} \end{cases}$$</span> Require <code>siblings.size() == D</code>.</li>
-<li><strong>Bottom-up fold with canonical null-sibling check:</strong> Initialize <code>cur = HeaderLeafHash(ChainID, leaf_height, block_hash)</code>. For <span class="math-inline">$k = 0, 1, \dots, D - 1$</span>:</li>
-<li>Let <code>idx = leaf_height &gt;&gt; k</code>.</li>
-<li>If <code>(idx &amp; 1) == 0</code> (left child):</li>
-<li>Let <code>right_subtree_start = (idx + 1) &lt;&lt; k</code>.</li>
-<li><strong>Canonical null-sibling rule:</strong> If <code>right_subtree_start &gt;= total_count</code> (no leaves exist in the right child subtree at level <span class="math-inline">$k$</span>), require <code>siblings[k] == NULL_HASH</code>.</li>
-<li>Set <code>cur = HeaderInternalHash(ChainID, k, cur, siblings[k])</code>.</li>
-<li>Else (<code>(idx &amp; 1) == 1</code>, right child):</li>
-<li>Set <code>cur = HeaderInternalHash(ChainID, k, siblings[k], cur)</code>.</li>
-<li><strong>Root comparison:</strong> Return <code>HeaderCountBinding(ChainID, total_count, cur) == expected_root</code>.</li>
+<li>Require <code>leaf_height &lt; total_count</code> and <code>n</code> equal to the depth.</li>
+<li>Start from <code>Leaf(leaf_height, block_hash, w, mtp)</code> at index <code>leaf_height</code>. At level <span class="math-inline">$k$</span> the level holds <span class="math-inline">$\lceil \text{total\_count} / 2^k \rceil$</span> nodes.</li>
+<li>Index odd: the sibling is the left child and must not be <code>Empty</code>. Form <code>Internal(k, sibling, cur)</code>.</li>
+<li>Index even and a node exists to its right: the sibling must not be <code>Empty</code>. Form <code>Internal(k, cur, sibling)</code>.</li>
+<li>Index even and nothing to its right: the sibling must be exactly <code>Empty</code>. Form <code>Internal(k, cur, empty)</code>.</li>
+<li>Halve the index.</li>
+<li>Every <code>Internal</code> must be valid (time order, no overflow).</li>
+<li>Require <code>H_hh(ChainID || 02 || total_count:u64 || Bytes(cur))</code> to equal the root.</li>
 </ol>
-<p><code>lotus_v2_header_history_tests</code> has known-answer vectors for these hashes, computed independently of the node from the formulas above.</p>
-<h3 id="3-4-node-storage">3.4 Node Storage</h3>
+<p>On success the sum of the <code>w</code> of the left siblings is the <strong>prefix work</strong>, the work of blocks 0 to <code>leaf_height − 1</code>, and <code>cur.w</code> is the work of every block in the tree.</p>
+<h3 id="4-3-node-proof-prefix-check-and-window-work">4.3 Node proof, prefix check and window work</h3>
 <ul>
-<li><strong>Tree (<code>HeaderHistoryTree</code>):</strong> Kept in memory on <code>Chainstate</code> (<code>m_header_history_tree</code>), storing complete subtree roots <code>m_levels[k][i]</code> at every level <span class="math-inline">$k \ge 0$</span>, at about 96 bytes per block. It is not written to disk. It is derived entirely from the active chain and rebuilt at startup from <code>m_chain</code>, which holds every block hash whether block data has been pruned or the chain began from a snapshot. It doesn't feed consensus; block validation derives each root from the parent's frontier.</li>
-<li><strong>State files (<code>.bin</code>):</strong> Each <code>v2_state/&lt;hash&gt;.bin</code> ends with exactly one <code>[4-byte LE frontier_len][frontier_bytes]</code> trailer (<code>8 + popcount(count) * 32</code> bytes) after the coin records. A file with no trailer, or with bytes after it, is rejected.</li>
-<li><strong>Missing frontier:</strong> A block at height <span class="math-inline">$H$</span> requires its parent's frontier to cover exactly <span class="math-inline">$H - 1$</span> blocks. If it doesn't, the node reports a local error and doesn't mark the block invalid. It never computes a root from a substitute.</li>
+<li><strong>Node proof.</strong> The complete node at (<code>level</code>, <code>index</code>), which covers leaves <code>[index &lt;&lt; level, (index + 1) &lt;&lt; level)</code>, with one sibling for each level from <code>level</code> to the top, folded as above. The node itself must not be <code>Empty</code>.</li>
+<li><strong>Prefix check.</strong> An inclusion proof places leaf <span class="math-inline">$h$</span> in a later tree. Its left siblings, at the levels where <span class="math-inline">$h$</span> has a set bit, are exactly the peaks of the tree over leaves 0 to <span class="math-inline">$h-1$</span>. Fold them with <code>Top</code> and <code>count = h</code> and compare with the history root block <span class="math-inline">$h$</span> itself commits. This shows that the tree block <span class="math-inline">$h$</span> committed is the left part of the later tree.</li>
+<li><strong>Window work.</strong> For a level <span class="math-inline">$i$</span> with <span class="math-inline">$(h \gg i) \ge 1$</span>, the window is leaves <span class="math-inline">$[b, h)$</span> with <span class="math-inline">$b = ((h \gg i) - 1) \ll i$</span>. Its exact work is the <code>w</code> of the node at (level <span class="math-inline">$i$</span>, index <span class="math-inline">$(h \gg i) - 1$</span>), given by a node proof, plus the <code>w</code> of the left siblings of <span class="math-inline">$h$</span>'s path below level <span class="math-inline">$i$</span>.</li>
 </ul>
-<h3 id="3-5-not-implemented-proof-rpcs">3.5 Not Implemented: Proof RPCs</h3>
-<p>No RPC serves or checks these proofs. An earlier draft defined <code>getheaderhistoryproof</code> and <code>verifyheaderhistoryproof</code>; they were left out because a proof built that way can't be tied to a chain header, so <code>valid: true</code> would only show that a hash chain is internally consistent.</p>
-<p>Before proofs can be offered, a design has to settle:</p>
+<h3 id="4-4-what-a-sampling-verifier-must-check">4.4 What a sampling verifier must check</h3>
+<p>A verifier samples blocks of a claimed chain and checks each. For a sampled block <span class="math-inline">$h$</span> it is given: a tip header it already trusts to be the claimed chain's tip; the tip's history root, opened as in 4.1; the header of <span class="math-inline">$h$</span>, its inclusion proof and the 32-byte opening of its own state root; and the header and inclusion proof of its parent. It checks:</p>
 <ol>
-<li><strong>What the anchor is (open question).</strong> Block <span class="math-inline">$H$</span> commits only the <span class="math-inline">$H$</span> blocks below it, so the root over blocks <span class="math-inline">$0..H$</span> is committed by block <span class="math-inline">$H + 1$</span>. Either the anchor is "the highest block covered", in which case its root is committed by the next block and the root for the current tip isn't committed by anything yet, or the anchor is "the block whose header commits the root", in which case the count equals the anchor's height, height 0 can't be an anchor, and the tip can't prove itself.</li>
-<li><strong>How to open <code>state_root</code>.</strong> <code>history_root</code> sits inside <code>StateRoot(chain, height, utxo_root, monetary || history_root)</code>. A client holding only a header needs <code>utxo_root</code> and the 100-byte monetary state as well, so the proof must carry them. The roughly 1 KB size in section 1 assumes this is solved and doesn't include them.</li>
-<li><strong>What the verifier takes.</strong> It should resolve an anchor block and compare against its header, rather than accept a root from the caller.</li>
+<li><strong>Header and leaf.</strong> The header hashes to the proof's <code>block_hash</code>, and its height field is the proof's <code>leaf_height</code>.</li>
+<li><strong>Inclusion.</strong> The proof verifies against the tip's history root (4.2). This also gives the work of the chain before <span class="math-inline">$h$</span> and enforces time order against every left sibling.</li>
+<li><strong>Leaf work.</strong> The leaf's <code>w</code> is the work of the header's bits, decoded canonically: sign bit clear, not zero, not above the network's limit, no other encoding of the same target.</li>
+<li><strong>Proof of work.</strong> The header's hash meets the target of its bits.</li>
+<li><strong>Time.</strong> The header's time is at most the verifier's clock plus 7,200 seconds.</li>
+<li><strong>Parent.</strong> The parent header is leaf <span class="math-inline">$h-1$</span> (checks 1 to 3), the header names it as its previous block, and the header's bits are what the difficulty rule gives from the parent.</li>
+<li><strong>Prefix.</strong> The tree block <span class="math-inline">$h$</span> itself committed (its root opened from <span class="math-inline">$h$</span>'s own state root, count <span class="math-inline">$h$</span>) is the left part of the tip's tree (4.3). Without this a fabricated block could commit a different past than the one it sits in.</li>
+<li><strong>Ramp.</strong> For each level <span class="math-inline">$i \ge 4$</span> with <span class="math-inline">$(h \gg i) \ge 1$</span>, the exact work of blocks <span class="math-inline">$[b_i, h)$</span> from 4.3 is at least 99% of <span class="math-inline">$LB(D, K)$</span>, where <span class="math-inline">$K = h - b_i$</span>, <span class="math-inline">$D$</span> is the work of <span class="math-inline">$h$</span>'s bits, and</li>
 </ol>
+<div class="math-block">   $$LB(D, K) = 6 \cdot D \cdot \sum_{q=1}^{\lfloor K/11 \rfloor} \rho^{-11q - 10}, \qquad \rho = 2^{1/1440},$$</div>
+<p>the least work <span class="math-inline">$K$</span> blocks can hold if the difficulty rule was obeyed up to a block of difficulty <span class="math-inline">$D$</span>.</p>
+<ol>
+<li><strong>Order of time.</strong> The leaf's <code>mtp</code> is not below the <code>mtp</code> of any left sibling on its path (enforced by 2), and the header's time is above the parent leaf's <code>mtp</code>.</li>
+<li><strong>Sample count.</strong> The number of samples is computed from the work the proof itself shows, the sums at the sampled positions, not from a figure the prover states.</li>
+</ol>
+<p>How many blocks a verifier samples, how it chooses them, the 99% margin and the levels it tests are the verifier's parameters. They can change without a fork. The node has the checks above as library functions (<code>VerifyHeaderInclusionProof</code>, <code>VerifyHistoryPrefix</code>, <code>VerifyHistoryWindow</code>, <code>VerifyHeaderNodeProof</code>); the sampling verifier itself is not written.</p>
+<hr/>
+<h2 id="5-what-a-node-keeps">5. What a node keeps</h2>
+<ul>
+<li><strong>To validate:</strong> the frontier of each block it may build on, at most 64 nodes of 72 bytes. A block's state file holds the frontier and the block's own bits; its child supplies the median time past. A node that starts from a snapshot or by fast sync rebuilds the frontier from its block index and compares the root with the header.</li>
+<li><strong>To serve proofs:</strong> for every block of the chain, its block hash, its bits and its median time past. All three are in the block index, which a pruning node and a node that keeps block bodies in object storage both retain: block bodies are not needed. From them a node can rebuild every tree node. It may instead keep the nodes: every level stored whole is 72 bytes a node, about 144 bytes for each block of the chain, plus the block hashes. The node's in-memory tree (<code>HeaderHistoryTree</code>) does this and is not written to disk.</li>
+<li><strong>Missing frontier.</strong> To check block <span class="math-inline">$h$</span> a node needs the frontier of the tree that block commits, blocks 0 to <span class="math-inline">$h-1$</span>. If the node does not have it, that is a local error, not an invalid block; it never computes a root from a substitute.</li>
+</ul>
+<hr/>
+<h2 id="6-not-implemented">6. Not implemented</h2>
+<ul>
+<li><strong>No RPC and no P2P message serves or checks a proof.</strong> The proof encoding of 4.2 is defined and implemented as a library; nothing carries it yet.</li>
+<li><strong>The sampling verifier</strong> of 4.4 is specified as a list of checks, not written.</li>
+<li><strong>The anchor</strong> is settled: block <span class="math-inline">$h$</span>'s header commits the tree of <code>count = h</code>, opened as in 4.1. The tip proves its ancestors and not itself.</li>
+</ul>
 <hr/>
 <h2 id="references">References</h2>
 <ol>

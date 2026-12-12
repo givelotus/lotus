@@ -2,7 +2,16 @@
 
 These vectors are NOT consensus. They give the fee a node asks before it
 accepts or relays a transaction, and the fee a wallet should therefore pay
-(P05 "Relay and wallet fee policy"). No block is invalid for what its
+(P05 "Relay and wallet fee policy"):
+
+    fee = 2 * dust_limit * token_outputs
+          + max(ceil(C_tx * rate / 4000),
+                ceil(C_tx * rate / 1000) - dust_limit * coins_removed)
+
+with `rate` the one integer a node publishes per chain tip
+(`monetary.indexed_fee_rate`, atoms per 1,000 cost units), `dust_limit` the
+dust limit of the block built on that tip (`monetary.indexed_dust_limit`) and
+`coins_removed` the coins the transaction spends beyond the coins it creates. No block is invalid for what its
 transactions paid: consensus burns half of a block's fees and enforces the
 token burn, and nothing else about fees (owner decision 2026-12-06).
 
@@ -17,7 +26,7 @@ file to be unchanged.
 Every transaction is built with the reference's own encoder, signed with
 BIP340 (fixed keys, zero auxiliary randomness), and every script invocation
 is run in the reference VM; a vector is written only if each invocation
-succeeds. Each transaction pays exactly the recommended fee for its
+succeeds. Each transaction pays exactly the relay fee for its
 scenario, so its hex (change value and signatures) differs per scenario.
 Each vector's one-transaction block is then run through the consensus step
 `monetary.advance`, which burns half of the fee after the token burn and
@@ -25,14 +34,21 @@ requires no underclaim.
 
 Rules and values come from the reference unchanged:
 
-- L(tx): `resources.linear_cost(shape, resources.APPROVED)`. The shape is
-  read from the actual transaction and resolved coins, and the generator
-  asserts its wire, input-core/full and Coin lengths equal the real encodings.
-- C_tx, the indexed byte fee and the recommended fee: `monetary`
-  (`transaction_cost`, `byte_fee`, `indexed_byte_fee`, `recommended_fee`),
-  with the approved P05/P06 profile `calibration.RECOMMENDED.profile()`.
+- L(tx): `approved_cost.transaction_linear_cost`, 2 cu per encoded byte plus
+  the static charge of each script, read from the transaction alone. The
+  generator asserts that the static charge equals what the reference VM
+  charges when it runs each script against the coin it spends.
+- C_tx, the rate and the fee: `monetary` (`transaction_cost`,
+  `indexed_fee_rate`, `relay_fee`), with the approved P05/P06 profile
+  `calibration.RECOMMENDED.profile()`.
 - The block check: `monetary.advance`.
-- The subsidy index: `monetary.subsidy_index` of a real parent `MonetaryState`.
+- The subsidy index: `monetary.subsidy_index` of a real tip `MonetaryState`.
+
+Besides the signed transactions the file carries two tables that pin the
+integer rule on its own: `rate_vectors` (tip state to rate, dust limit and rent,
+on mainnet, testnet and regtest) and `fee_rule_vectors` (cost, rate and
+token outputs to fee, including costs where rounding twice, as the rule this
+one replaced did, gives a different fee).
 
 Derived here, because the reference has no function for them (each is marked
 `"derived": true` in the output):
@@ -42,8 +58,8 @@ Derived here, because the reference has no function for them (each is marked
   `VMProfile`; no `VMProfile` carrying the approved charges exists. It is
   built below, and is checked to give resources.bare_key_invocation() and
   resources.keyhash_invocation() for those two scripts.
-- The legacy-bridge P2PKH invocation charge. P05 prices no legacy-bridge
-  verification; it is taken as one BIP340 check (`SIG_BIP340`).
+- The legacy-bridge P2PKH invocation charge: a spend witness with an empty
+  script is charged one signature check (`approved_cost.EMPTY_SCRIPT_CHARGE`).
 """
 
 from __future__ import annotations
@@ -51,6 +67,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from math import isqrt
 from pathlib import Path
@@ -66,7 +83,7 @@ from lotus_v2_reference import calibration as cal  # noqa: E402
 from lotus_v2_reference import monetary as m  # noqa: E402
 from lotus_v2_reference import resources as r  # noqa: E402
 from lotus_v2_reference.approved_cost import (  # noqa: E402
-    approved_vm_profile, coin_length as _coin_length, sized, transaction_shape,
+    EMPTY_SCRIPT_CHARGE, approved_vm_profile, static_invocation_charges, transaction_linear_cost,
 )
 from lotus_v2_reference.coin import CoinRecord  # noqa: E402
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile, encode_compact_size  # noqa: E402
@@ -79,10 +96,9 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus-v2/fee-vectors/2"
+SCHEMA = "lotus/fee-vectors/9"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
-SCHEDULE = r.APPROVED  # 2 cu per wire byte
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
 OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
 CHAIN_ID = hashlib.sha256(b"lotus-v2-fee-vectors/chain-id").digest()
@@ -191,7 +207,7 @@ def outpoint(label: str) -> bytes:
 #
 # A plan names its spends (coin, signer, kind) and mints, and its outputs. The
 # last native output is the change: its value is set so that the transaction
-# pays exactly the recommended fee.
+# pays exactly the relay fee.
 
 
 class Spend:
@@ -243,15 +259,15 @@ def plans() -> dict[str, Plan]:
              _bare_key_spends("pay22", 2, 10 * XPI, 1), [native(15 * XPI, k2), native(0, k1)]),
         Plan("consolidation-100in-1out", "Bare-key consolidation: one hundred 1 XPI coins into one.",
              _bare_key_spends("cons", 100, XPI, 1), [native(0, k1)]),
-        Plan("token-transfer", "Token transfer: a 1,000-unit token coin and a 10 XPI fee coin in; "
+        Plan("token-transfer", "Token transfer: a 1,000-unit token coin and a 100 XPI fee coin in; "
              "600 units paid, 400 units and the native change back (resources.token_transfer "
              "shape, bare-key coins and outputs).",
-             [Spend("tok/token", token(1_000, k1), 1), Spend("tok/fee", native(10 * XPI, k1), 1)],
+             [Spend("tok/token", token(1_000, k1), 1), Spend("tok/fee", native(100 * XPI, k1), 1)],
              [token(600, k2), token(400, k1), native(0, k1)]),
-        Plan("token-mint", "Token mint: the issuer (key 3) spends a 10 XPI coin and mints "
+        Plan("token-mint", "Token mint: the issuer (key 3) spends a 100 XPI coin and mints "
              "1,000,000 units of the token whose ID is the `Issued` mint root to key 1 "
              "(bare-key coins and outputs).",
-             [Spend("mint/fee", native(10 * XPI, k3), 3)], [token(1_000_000, k1), native(0, k3)],
+             [Spend("mint/fee", native(100 * XPI, k3), 3)], [token(1_000_000, k1), native(0, k3)],
              mints=(Mint(MINT_ISSUE, 3, 1_000_000),), mint_at=1),
         Plan("htlc-claim", "HTLC claim: the recipient (key 1) reveals the preimage and signs; "
              "a 5 XPI HTLC coin paid to key 1's bare-key script.",
@@ -268,7 +284,7 @@ def plans() -> dict[str, Plan]:
              "3 XPI paid to key 2, change to key 4 (bare-key scripts).",
              [Spend("legacy", None, 4, "legacy")], [native(3 * XPI, k2), native(0, bare_key(4))],
              template="legacy-p2pkh"),
-        Plan("batch-256in-256out", "Past the knee: 256 bare-key coins of 10 XPI into 255 payments "
+        Plan("batch-256in-256out", "A large batch: 256 bare-key coins of 10 XPI into 255 payments "
              "of 1 XPI and change, the C06 maximum counts (L > 2^18).",
              _bare_key_spends("batch", 256, 10 * XPI, 1),
              [native(XPI, k2)] * 255 + [native(0, k1)]),
@@ -361,7 +377,7 @@ def run_scripts(plan: Plan, tx: Transaction) -> list[int]:
             check_bridge_input(tx, index, item.coin)
             key = _secret(item.key).public_key_xonly
             assert key.verify(witness.arguments[0], message)
-            charges.append(r.SIG_BIP340)
+            charges.append(EMPTY_SCRIPT_CHARGE)
             continue
         if len(views) != len(tx.inputs):
             raise ValueError("a VM invocation beside a legacy input is not modelled")
@@ -387,12 +403,11 @@ def run_scripts(plan: Plan, tx: Transaction) -> list[int]:
 # --------------------------------------------------------------------------
 
 
-def _sized(output):
-    return sized(output)
-
-
-def shape(tx: Transaction, resolved: tuple, charges: list[int]) -> r.TxShape:
-    return transaction_shape(tx, TX_PROFILE, resolved, charges)
+def linear_cost(tx: Transaction, charges: list[int]) -> int:
+    """L(tx) from the transaction alone; `charges` are what running its
+    scripts against their coins charged, which must be the same numbers."""
+    assert static_invocation_charges(tx, VM, OUTPUT_PROFILE) == charges
+    return transaction_linear_cost(tx, TX_PROFILE, charges)
 
 
 def coinbase(value: int) -> Transaction:
@@ -401,117 +416,175 @@ def coinbase(value: int) -> Transaction:
 
 
 def coinbase_linear_cost(cb: Transaction) -> int:
-    s = r.TxShape("coinbase", (r.InputShape(2),), tuple(_sized(o) for o in cb.outputs))
-    assert s.wire == len(encode_transaction(cb, TX_PROFILE))
-    return r.linear_cost(s, SCHEDULE)
+    return linear_cost(cb, [0])
 
 
 # --------------------------------------------------------------------------
-# Scenarios: the parent MonetaryState gives E and the subsidy index I
+# Scenarios: the tip MonetaryState gives the subsidy index I
 # --------------------------------------------------------------------------
 
-# T_G is the tail anchor of the subsidy index (7,000 XPI at W_g), which P05 keeps apart
+# T_G is the profile's index tail (7,000 XPI), which no longer prices relay; P05 keeps it apart
 # from the base tail of P06 (PROFILE.genesis_tail, 2,400,000 XPI).
-T_G, W_G, E_MIN = PROFILE.fee_index_tail, PROFILE.genesis_work, PROFILE.ema_min
+T_G, W_G = PROFILE.fee_index_tail, PROFILE.genesis_work
 BASE_TAIL, K_REF = PROFILE.genesis_tail, PROFILE.ref_shift
 R_0 = cal.RECOMMENDED.reserve0
 
+# The issuance profile of each network differs only in its genesis work. The
+# reference work of each starts at that genesis work.
+TESTNET_GENESIS_WORK = 4_295_032_833  # the testnet genesis target 0x1d00ffff
+PROFILES = {
+    "mainnet": PROFILE,
+    "testnet": replace(PROFILE, genesis_work=TESTNET_GENESIS_WORK),
+    "regtest-launch": replace(PROFILE, genesis_work=2),
+}
+# The work of the testnet proof-of-work limit, 0x1e7fffff, which its blocks are mined at.
+TESTNET_POW_LIMIT_WORK = (1 << 256) // ((0x7FFFFF << (8 * (0x1E - 3))) + 1)
+assert TESTNET_POW_LIMIT_WORK == 131_072
 
-def parent_state(work: int, ema: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
-    """A parent state with the given work. `tail` None is steady work (the carried average
-    equals the work, the tail is the base tail); otherwise the average is the one at which
-    the version 2 formula pays exactly `tail`."""
+
+def parent_state(work: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
+    """A mainnet tip state with the given work. `tail` None is steady work (the carried
+    average equals the work, the tail is the base tail); otherwise the average is the one at
+    which the version 2 formula pays exactly `tail`."""
     average = work if tail is None else BASE_TAIL * BASE_TAIL * work // (tail * tail)
-    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, ema, average << K_REF)
+    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, 0, average << K_REF)
     assert m.state_tail(PROFILE, state) == state.tail_subsidy
     return state
 
 
-LAUNCH = parent_state(W_G, E_MIN, R_0)
-ONE = parent_state(W_G, E_MIN, tail=T_G)
+def genesis_state(network: str) -> m.MonetaryState:
+    profile = PROFILES[network]
+    return m.initialize_genesis(profile, bootstrap_reserve=R_0, tail_subsidy=profile.genesis_tail,
+                                genesis_work=profile.genesis_work, ema_block_cost=0)
 
+
+def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
+    """The state after `blocks` coinbase-only blocks of the given work on the genesis state,
+    each claiming its whole subsidy."""
+    profile, state = PROFILES[network], genesis_state(network)
+    for _ in range(blocks):
+        subsidy = m.subsidy_index(state, profile).subsidy
+        state = m.advance(profile, state, work=work, transactions=(),
+                          coinbase_native_outputs=subsidy, coinbase_native_burn=0,
+                          coinbase_bytes=103, tx_frame_prefix_bytes=1, account_block_cost=389,
+                          enforce_block_cost=389).state
+    return state
+
+
+LAUNCH = parent_state(W_G, R_0)
+assert LAUNCH == genesis_state("mainnet")
+# The reference subsidy is what block 1 of every launch network pays.
+S_REF = m.index_reference_subsidy(PROFILE)
+assert S_REF == (R_0 >> PROFILE.boot_shift) + BASE_TAIL == 12_413_580_322_265
+assert R_0 == m.LAUNCH_BOOTSTRAP_RESERVE
+for _network in PROFILES:
+    assert m.index_reference_subsidy(PROFILES[_network]) == S_REF
+    assert m.subsidy_index(genesis_state(_network), PROFILES[_network]).subsidy == S_REF
+# The public testnet after 115 blocks at its proof-of-work limit.
+TESTNET_115 = mined_state("testnet", 115, TESTNET_POW_LIMIT_WORK)
+
+
+def launch_at(work: int) -> m.MonetaryState:
+    """A tip whose index is exactly W_g / work: tip work `work` against a reference work of
+    W_g (the average has not yet moved), with a bootstrap reserve chosen so the next block's
+    subsidy, bootstrap payment plus the tail at that work, is S_ref."""
+    if work == W_G:
+        return parent_state(W_G, R_0)
+    tail = m.moving_tail(PROFILE, work, W_G << K_REF)
+    state = m.MonetaryState((S_REF - tail) << PROFILE.boot_shift, tail, work, 0, W_G << K_REF)
+    assert m.subsidy_index(state, PROFILE).subsidy == S_REF
+    return state
+
+
+assert launch_at(W_G) == LAUNCH
+
+
+# The block size limit of every scenario: the least the block size rule gives.
+LIMIT = 32_000_000
+CAPACITY = 2 * LIMIT
+# How full recent blocks were, as a block cost, where a scenario or a rate
+# vector is not on a quiet chain (recent cost 0).
+RECENT = {
+    "I=1,F=1/4": CAPACITY // 4, "I=1,F=1/2": CAPACITY // 2, "I=4,F=1/4": CAPACITY // 4,
+    "I=1/2,F=1/4": CAPACITY // 4,
+    "mainnet-F=1/4": CAPACITY // 4, "mainnet-F=1/2": CAPACITY // 2,
+    "mainnet-F=1/1000": CAPACITY // 1000, "mainnet-F=3/4": 3 * CAPACITY // 4,
+    "testnet-h=115-F=1/2": CAPACITY // 2,
+}
 
 SCENARIOS = {
-    # name: (description, parent state)
-    "I=1,E=E_min": ("Index calibration point: bootstrap spent, parent work W_g, work far enough "
-                    "below its average that the tail is the index anchor of 7,000 XPI, so I = 1; "
-                    "E = E_min.", ONE),
-    "I=1/4,E=E_min": ("Parent work 16 W_g, tail 28,000 XPI: I = 1/4, sqrt(I) = 1/2.",
-                      parent_state(16 * W_G, E_MIN, tail=4 * T_G)),
-    "I=1/2,E=E_min": ("Parent work 4 W_g, tail 14,000 XPI: I = 1/2, sqrt(I) irrational.",
-                      parent_state(4 * W_G, E_MIN, tail=2 * T_G)),
-    "I=2,E=E_min": ("Parent work W_g / 4, tail 3,500 XPI: I = 2, sqrt(I) irrational.",
-                    parent_state(W_G // 4, E_MIN, tail=T_G // 2)),
-    "I=launch,E=E_min": ("Block 1: full bootstrap reserve R_0 = 42 trillion XPI, parent work W_g, "
-                         "steady average, S = 10,013,580.322265 + 2,400,000 XPI, "
-                         "I = S / 7,000 XPI.", LAUNCH),
-    "I=steady,E=E_min": ("Maturity: bootstrap spent, steady work W_g, so S is the base tail of "
-                         "2,400,000 XPI and I = 2400000/7000.", parent_state(W_G, E_MIN)),
-    "I=1,E=E_min/2": ("I = 1, E = E_min / 2 (a quiet chain's EMA decays below E_min): "
-                      "the price uses max(E, E_min) = E_min.", parent_state(W_G, E_MIN // 2, tail=T_G)),
-    "I=1,E=4E_min": ("I = 1, E = 4 E_min (sustained load).", parent_state(W_G, 4 * E_MIN, tail=T_G)),
-    "I=launch,E=4E_min": ("Block-1 index with E = 4 E_min.", parent_state(W_G, 4 * E_MIN, R_0)),
-    "I=1/2,E=4E_min": ("I = 1/2 with E = 4 E_min.", parent_state(4 * W_G, 4 * E_MIN, tail=2 * T_G)),
-    "byte I=launch,cu I=1/2": ("Two indices: the byte fee reads the block-1 index "
-                               "(COINBASE_MATURITY blocks back), the cu share the index of the "
-                               "block the transaction is priced for, at parent work 4 W_g "
-                               "(I = 1/2).",
-                               parent_state(4 * W_G, E_MIN, tail=2 * T_G), LAUNCH),
-    "byte I=1,cu I=2": ("Two indices: byte-fee index 1, the priced block's index 2 "
-                        "(parent work W_g / 4).", parent_state(W_G // 4, E_MIN, tail=T_G // 2), ONE),
+    # name: (description, tip state[, network])
+    "I=1": ("Mainnet block 1, the calibration point: full bootstrap reserve "
+                    "R_0 = 42 trillion XPI, tip work W_g equal to the reference work, so "
+                    "S = 10,013,580.322265 + 2,400,000 XPI = S_ref and I = 1; recent blocks empty. "
+                    "The rate is 14,800.", LAUNCH),
+    "I=1/4": ("Subsidy S_ref at tip work 4 times the reference work: I = 1/4, sqrt(I) = 1/2.",
+                      launch_at(4 * W_G)),
+    "I=1/2": ("Subsidy S_ref at tip work twice the reference work: I = 1/2, sqrt(I) irrational.",
+                      launch_at(2 * W_G)),
+    "I=2": ("Subsidy S_ref at tip work half the reference work: I = 2, sqrt(I) irrational.",
+                    launch_at(W_G // 2)),
+    "I=4": ("Subsidy S_ref at tip work a quarter of the reference work: I = 4, sqrt(I) = 2.",
+                    launch_at(W_G // 4)),
+    "I=steady": ("Maturity: bootstrap spent, steady work W_g, so S is the base tail of "
+                         "2,400,000 XPI and I = 2,400,000 / 12,413,580.322265.",
+                         parent_state(W_G)),
+    "I=1,F=1/4": ("I = 1, recent blocks a quarter full: the fullness term adds about "
+                  "a third to the base rate.", launch_at(W_G)),
+    "I=1,F=1/2": ("I = 1, recent blocks half full: the fullness term is about 200 times "
+                  "the base rate.", launch_at(W_G)),
+    "I=4,F=1/4": ("I = 4 with recent blocks a quarter full.", launch_at(W_G // 4)),
+    "I=1/2,F=1/4": ("I = 1/2 with recent blocks a quarter full.", launch_at(2 * W_G)),
+    "testnet,h=115": ("The public testnet 115 blocks after genesis, every block mined at the "
+                      "proof-of-work limit 0x1e7fffff (work 131,072). Its reference work starts "
+                      "at the work of its genesis target, 32,768 times higher, and has barely "
+                      "moved, so I is about 26,000 and every indexed amount about 160 times its "
+                      "launch value, until the average comes down over 2^19 blocks.",
+                      TESTNET_115, "testnet"),
 }
 assert W_G % 4 == 0
 
 VECTORS = (
     # (transaction, scenario)
-    ("keyhash-payment-1in-2out", "I=1,E=E_min"),
-    ("keyhash-payment-2in-2out", "I=1,E=E_min"),
-    ("keyhash-consolidation-10in-1out", "I=1,E=E_min"),
-    ("keyhash-consolidation-100in-1out", "I=1,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=1/4,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=1/2,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=2,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=launch,E=E_min"),
-    ("keyhash-payment-1in-2out", "I=1,E=E_min/2"),
-    ("keyhash-payment-1in-2out", "I=1,E=4E_min"),
-    ("payment-1in-2out", "I=1,E=E_min"),
-    ("payment-2in-2out", "I=1,E=E_min"),
-    ("consolidation-100in-1out", "I=1,E=E_min"),
-    ("token-transfer", "I=1,E=E_min"),
-    ("token-mint", "I=1,E=E_min"),
-    ("htlc-claim", "I=1,E=E_min"),
-    ("htlc-refund", "I=1,E=E_min"),
-    ("legacy-p2pkh-1in-2out", "I=1,E=E_min"),
-    ("batch-256in-256out", "I=1,E=E_min"),
-    ("payment-1in-2out", "I=1/4,E=E_min"),
-    ("payment-1in-2out", "I=1/2,E=E_min"),
-    ("payment-1in-2out", "I=2,E=E_min"),
-    ("payment-1in-2out", "I=launch,E=E_min"),
-    ("payment-1in-2out", "I=1,E=E_min/2"),
-    ("payment-1in-2out", "I=1,E=4E_min"),
-    ("keyhash-payment-1in-2out", "I=steady,E=E_min"),
-    ("payment-1in-2out", "I=steady,E=E_min"),
-    ("token-transfer", "I=launch,E=4E_min"),
-    ("token-mint", "I=launch,E=E_min"),
-    ("consolidation-100in-1out", "I=1/2,E=4E_min"),
-    ("htlc-claim", "I=2,E=E_min"),
-    ("payment-1in-2out", "byte I=launch,cu I=1/2"),
-    ("token-transfer", "byte I=1,cu I=2"),
-    ("token-mint", "I=1,E=4E_min"),
+    ("keyhash-payment-1in-2out", "I=1"),
+    ("keyhash-payment-2in-2out", "I=1"),
+    ("keyhash-consolidation-10in-1out", "I=1"),
+    ("keyhash-consolidation-100in-1out", "I=1"),
+    ("keyhash-payment-1in-2out", "I=1/4"),
+    ("keyhash-payment-1in-2out", "I=1/2"),
+    ("keyhash-payment-1in-2out", "I=2"),
+    ("keyhash-payment-1in-2out", "I=4"),
+    ("keyhash-payment-1in-2out", "I=1,F=1/4"),
+    ("keyhash-payment-1in-2out", "I=1,F=1/2"),
+    ("payment-1in-2out", "I=1"),
+    ("payment-2in-2out", "I=1"),
+    ("consolidation-100in-1out", "I=1"),
+    ("token-transfer", "I=1"),
+    ("token-mint", "I=1"),
+    ("htlc-claim", "I=1"),
+    ("htlc-refund", "I=1"),
+    ("legacy-p2pkh-1in-2out", "I=1"),
+    ("batch-256in-256out", "I=1"),
+    ("payment-1in-2out", "I=1/4"),
+    ("payment-1in-2out", "I=1/2"),
+    ("payment-1in-2out", "I=2"),
+    ("payment-1in-2out", "I=4"),
+    ("payment-1in-2out", "I=1,F=1/4"),
+    ("payment-1in-2out", "I=1,F=1/2"),
+    ("keyhash-payment-1in-2out", "I=steady"),
+    ("payment-1in-2out", "I=steady"),
+    ("token-transfer", "I=4,F=1/4"),
+    ("token-mint", "I=4"),
+    ("consolidation-100in-1out", "I=1/2,F=1/4"),
+    ("htlc-claim", "I=2"),
+    ("token-mint", "I=1,F=1/2"),
+    ("keyhash-payment-1in-2out", "testnet,h=115"),
+    ("token-transfer", "testnet,h=115"),
 )
 
 
 def _s(value: int) -> str:
     return str(value)
-
-
-def _ceil_v_sqrt(v: int, index: Fraction) -> int:
-    """ceil(v * sqrt(I)) exactly, for comparison with the floored radicand."""
-    target = v * v * index.numerator
-    k = isqrt(target // index.denominator)
-    while k * k * index.denominator < target:
-        k += 1
-    return k
 
 
 def _native_sum(items) -> int:
@@ -522,28 +595,64 @@ def _token_outputs(tx: Transaction) -> int:
     return sum(1 for o in tx.outputs if o.flags & 1)
 
 
-def _index_json(state: m.MonetaryState, index: m.FeeIndex) -> dict:
-    ratio = Fraction(index.subsidy * W_G, T_G * index.work)
+def _coins_spent(tx: Transaction) -> int:
+    return sum(1 for i in tx.inputs if i.flags in (1, 4))
+
+
+def _coins_created(tx: Transaction) -> int:
+    """Outputs that become coins: every output but a burn output."""
+    return sum(1 for o in tx.outputs if isinstance(o, LegacyOutput) or not o.flags & 2)
+
+
+def _ceil_isqrt(value: int) -> int:
+    root = isqrt(value)
+    return root + (root * root < value)
+
+
+def _rate_terms(profile: m.Profile, state: m.MonetaryState, recent: int = 0) -> dict:
+    """The integer terms of `monetary.indexed_fee_rate` and `monetary.relay_floor_rate`,
+    recomputed step by step, and the dust limit and rent read from the same state."""
+    index = m.subsidy_index(state, profile)
+    reference = state.ref_work_acc >> profile.ref_shift
+    base_scale = m.FEE_FLOOR_BASE_PER_KCU
+    radicand = base_scale * base_scale * index.subsidy * reference // index.work // S_REF
+    base = max(1, _ceil_isqrt(radicand))
+    assert base == m.fee_floor_base_rate(profile, state)
+    numerator = base * CAPACITY ** 10 + 2000 * index.subsidy * recent ** 9
+    denominator = 1000 * CAPACITY ** 10
+    floor = m.fee_floor(profile, state, LIMIT, recent)
+    assert (floor.numerator, floor.denominator) == (numerator, denominator)
+    floor_rate = -(-1000 * numerator // denominator)
+    rate = max(1, m.RELAY_FLOOR_MULTIPLE * 1000 * numerator // denominator)
+    assert rate == m.indexed_fee_rate(profile, state, LIMIT, recent)
+    assert floor_rate == m.relay_floor_rate(profile, state, LIMIT, recent)
+    ratio = Fraction(index.subsidy * reference, S_REF * index.work)
     return {
         "monetary_state_hex": state.to_bytes().hex(),
         "subsidy": _s(index.subsidy),
-        "parent_work": _s(index.work),
-        "numerator": _s(index.subsidy * W_G),
-        "denominator": _s(T_G * index.work),
-        "reduced": f"{ratio.numerator}/{ratio.denominator}",
-        "approx": f"{float(ratio):.9f}",
-        "sqrt_approx": f"{float(ratio) ** 0.5:.9f}",
+        "tip_work": _s(index.work),
+        "reference_work": _s(reference),
+        "reference_subsidy": _s(S_REF),
+        "index_reduced": f"{ratio.numerator}/{ratio.denominator}",
+        "index_approx": f"{float(ratio):.9f}",
+        "floor_base_per_kcu": _s(base),
+        "block_size_limit": _s(LIMIT),
+        "recent_block_cost": _s(recent),
+        "floor_rate_per_kcu": _s(floor_rate),
+        "rate_per_kcu": _s(rate),
+        "dust_limit_atoms": _s(m.indexed_dust_limit(profile, state)),
+        "rent_per_block_q32": _s(m.indexed_rent_per_block(profile, state)),
     }
 
 
 def price(plan: Plan, scenario: str) -> dict:
     description, parent, *rest = SCENARIOS[scenario]
-    ancestor = rest[0] if rest else parent
-    index = m.subsidy_index(parent, PROFILE)  # cu index: the block the transaction is priced for
-    byte_index = m.subsidy_index(ancestor, PROFILE)  # byte-fee index, COINBASE_MATURITY back
-    byte_ratio = Fraction(byte_index.subsidy * W_G, T_G * byte_index.work)
-    ema = parent.ema_block_cost
-    price_cu = max(ema, E_MIN)
+    network = rest[0] if rest else "mainnet"
+    profile = PROFILES[network]
+    index = m.subsidy_index(parent, profile)
+    rate_terms = _rate_terms(profile, parent, RECENT.get(scenario, 0))
+    rate = int(rate_terms["rate_per_kcu"])
+    floor_rate = int(rate_terms["floor_rate_per_kcu"])
 
     # Costs do not depend on amounts (fixed-width fields), so price a draft
     # first, then set the change so the transaction pays the recommended fee.
@@ -554,31 +663,30 @@ def price(plan: Plan, scenario: str) -> dict:
     for (kind, item), charge in zip(_layout(plan), charges):
         if kind == "spend" and item.kind in expected:
             assert charge == expected[item.kind], (plan.name, charge)
-    tx_shape = shape(draft, resolved, charges)
-    size = tx_shape.wire
-    linear = r.linear_cost(tx_shape, SCHEDULE)
-    cost = m.transaction_cost(linear, PROFILE)
-    surcharge = (linear * linear) >> PROFILE.tx_knee_shift
-
-    v = m.byte_fee(size, PROFILE)
-    radicand = v * v * byte_index.subsidy * W_G // byte_index.work // T_G
-    byte_fee = m.indexed_byte_fee(size, byte_index, PROFILE)
-    tokens = _token_outputs(draft)
-    token_burn = 2 * PROFILE.dust_limit * tokens
+    size = len(encode_transaction(draft, TX_PROFILE))
+    linear = linear_cost(draft, charges)
+    cost = linear  # a transaction's cost is its linear cost
 
     # The relay fee (policy): the reference's own function, the one the node's
-    # RecommendedFee is checked against.
-    quote = m.recommended_fee(PROFILE, cost, ema, index, byte_index, size, tokens)
-    assert (quote.byte_fee, quote.token_burn) == (byte_fee, token_burn)
-    assert quote.cu_share == 2 * quote.linear
-    recommended = quote.fee
-    assert recommended == max(byte_fee, token_burn + quote.cu_share) >= token_burn
+    # mempool admission is checked against. The token burn inside it is the
+    # consensus burn of the block built on this tip.
+    tokens = _token_outputs(draft)
+    dust = int(rate_terms["dust_limit_atoms"])
+    token_burn = m.token_output_burn(dust, tokens)
+    coins = _coins_spent(draft)
+    created = _coins_created(draft)
+    removed = m.coins_removed(coins, created)
+    recommended = m.relay_fee(cost, rate, floor_rate, token_burn, removed, dust)
+    cost_fee = -(-cost * rate // 1000)
+    floor_fee = m.relay_floor_fee(cost, floor_rate)
+    discount = min(cost_fee - floor_fee, dust * removed)
+    assert recommended == token_burn + cost_fee - discount
 
     # The one-transaction block: coinbase plus this transaction.
     cb_draft = coinbase(0)
     cb_size = len(encode_transaction(cb_draft, TX_PROFILE))
     cb_linear = coinbase_linear_cost(cb_draft)
-    cb_cost = m.transaction_cost(cb_linear, PROFILE)
+    cb_cost = cb_linear
     frames = len(encode_compact_size(cb_size)) + len(encode_compact_size(size))
     # Block cost is the sum of the transactions' costs, coinbase included; no
     # header, count, frame or tree work is charged. It feeds the EMA only.
@@ -588,14 +696,14 @@ def price(plan: Plan, scenario: str) -> dict:
     outputs = list(plan.outputs)
     native_in = _native_sum(c for c in resolved if c is not None)
     change = native_in - _native_sum(outputs[:-1]) - recommended
-    if change < PROFILE.dust_limit:
-        raise ValueError(f"{plan.name}: change below DUST_LIMIT")
+    if change < dust:
+        raise ValueError(f"{plan.name}@{scenario}: change {change} below the dust limit {dust}")
     last = outputs[-1]
     outputs[-1] = Output(last.flags, change, last.token_id, last.branches, last.paths)
     tx = build_signed(plan, outputs)
     wire = encode_transaction(tx, TX_PROFILE)
     assert run_scripts(plan, tx) == charges
-    assert r.linear_cost(shape(tx, resolved, charges), SCHEDULE) == linear
+    assert linear_cost(tx, charges) == linear
     fee = native_in - _native_sum(tx.outputs)
     assert fee == recommended
 
@@ -608,10 +716,15 @@ def price(plan: Plan, scenario: str) -> dict:
     cb = coinbase(payout)
     assert len(encode_transaction(cb, TX_PROFILE)) == cb_size
     transition = m.advance(
-        PROFILE, parent, work=parent.prev_work,
-        transactions=(m.OrdinaryTx(native_in, _native_sum(tx.outputs), size, tokens, 0),),
+        profile, parent, work=parent.prev_work,
+        transactions=(m.OrdinaryTx(native_in, _native_sum(tx.outputs), size, tokens, 0, cost),),
         coinbase_native_outputs=payout, coinbase_native_burn=0, coinbase_bytes=cb_size,
-        tx_frame_prefix_bytes=frames, account_block_cost=block, enforce_block_cost=block)
+        tx_frame_prefix_bytes=frames, account_block_cost=block, enforce_block_cost=block,
+        block_size_limit=LIMIT)
+    # What the block alone requires of the transaction beyond its token burn:
+    # the fee floor at the block's cost, which is this transaction's cost.
+    consensus_floor = m.fee_floor(profile, parent, LIMIT, cost).fee(cost)
+    assert fee - token_burn >= consensus_floor
     assert transition.required_underclaim == 0 and transition.actual_underclaim == 0
     assert transition.burned_fees == burned and transition.token_burn == token_burn
 
@@ -622,11 +735,11 @@ def price(plan: Plan, scenario: str) -> dict:
         return {"input": position, "kind": kind, "outpoint_txid": tx.inputs[position].prev_txid.hex(),
                 "outpoint_index": tx.inputs[position].prev_index,
                 "coin_output_hex": encode_coin_output(coin).hex(),
-                "coin_record_bytes": _coin_length(coin), "value": _s(coin.value),
+                "value": _s(coin.value),
                 "is_token": isinstance(coin, Output) and bool(coin.flags & 1)}
 
     return {
-        "name": plan.name + ("" if scenario == "I=1,E=E_min" else f"@{scenario}"),
+        "name": plan.name + ("" if scenario == "I=1" else f"@{scenario}"),
         "transaction_kind": plan.name,
         "template": plan.template,
         "scenario": scenario,
@@ -640,33 +753,21 @@ def price(plan: Plan, scenario: str) -> dict:
             "invocation_charges_cu": charges,
             "invocation_charges_derived": True,
             "linear_cost_cu": linear,
-            "knee_shift": PROFILE.tx_knee_shift,
-            "quadratic_surcharge_cu": surcharge,
             "transaction_cost_cu": cost,
-            "past_knee": linear > 1 << PROFILE.tx_knee_shift,
         },
-        "inputs": {
-            "ema_block_cost": _s(ema),
-            "ema_min": _s(E_MIN),
-            "price_cu_m": _s(price_cu),
-            "cu_index": _index_json(parent, index),
-            "byte_fee_index": _index_json(ancestor, byte_index),
-        },
-        "byte_fee": {
-            "v": _s(v),
-            "radicand": _s(radicand),
-            "byte_fee_atoms": _s(byte_fee),
-            "ceil_v_sqrt_i": _s(_ceil_v_sqrt(v, byte_ratio)),
-        },
-        "cu_share": {
-            "x_up_cu": _s(quote.x_up),
-            "radicand": _s(quote.radicand),
-            "linear_atoms": _s(quote.linear),
-            "cu_share_atoms": _s(quote.cu_share),
-        },
+        "network": network,
+        "inputs": rate_terms,
+        "rate_per_kcu": _s(rate),
+        "floor_rate_per_kcu": _s(floor_rate),
+        "cost_fee_atoms": _s(cost_fee),
         "token_outputs": tokens,
         "token_burn_atoms": _s(token_burn),
-        "recommended_fee_atoms": _s(recommended),
+        "coins_spent": coins,
+        "coins_created": created,
+        "coins_removed": removed,
+        "floor_fee_atoms": _s(floor_fee),
+        "removal_discount_atoms": _s(discount),
+        "relay_fee_atoms": _s(recommended),
         "fee_paid_atoms": _s(fee),
         "consensus_block_alone": {
             "coinbase_hex": encode_transaction(cb, TX_PROFILE).hex(),
@@ -675,6 +776,8 @@ def price(plan: Plan, scenario: str) -> dict:
             "coinbase_transaction_cost_cu": cb_cost,
             "frame_prefix_bytes": frames,
             "block_cost_cu": block,
+            "block_size_limit": _s(LIMIT),
+            "fee_floor_atoms": _s(consensus_floor),
             "burned_fees_atoms": _s(burned),
             "required_underclaim_atoms": _s(transition.required_underclaim),
             "coinbase_payout_atoms": _s(payout),
@@ -682,44 +785,240 @@ def price(plan: Plan, scenario: str) -> dict:
     }
 
 
+def rate_vectors() -> list[dict]:
+    """Tip state to rate, dust limit and rent, on every network."""
+    regtest = PROFILES["regtest-launch"]
+    rows = [
+        ("mainnet-block-1", "mainnet", LAUNCH,
+         "Mainnet genesis state: the rate for a transaction entering block 1. The "
+         "calibration point: S = S_ref and the tip work is the reference work, rate 14,800."),
+        ("mainnet-I=1/2", "mainnet", launch_at(2 * W_G),
+         "sqrt(I) irrational: the ceiling square root and the ceiling division both round."),
+        ("mainnet-I=2", "mainnet", launch_at(W_G // 2), "I = 2."),
+        ("mainnet-I=4", "mainnet", launch_at(W_G // 4), "I = 4: the rate doubles."),
+        ("mainnet-steady", "mainnet", parent_state(W_G),
+         "Bootstrap spent, steady work W_g: S is the base tail."),
+        ("mainnet-F=1/4", "mainnet", LAUNCH,
+         "Block-1 index, recent blocks a quarter full."),
+        ("mainnet-F=1/2", "mainnet", LAUNCH,
+         "Block-1 index, recent blocks half full."),
+        ("mainnet-F=1/1000", "mainnet", LAUNCH,
+         "Block-1 index, recent blocks a thousandth full: the fullness term is far below "
+         "an atom, so the rate, rounded down, stays 14,800 and the floor rate, rounded "
+         "up, is 3,701."),
+        ("mainnet-F=3/4", "mainnet", LAUNCH,
+         "Block-1 index, recent blocks three quarters full."),
+        ("mainnet-work-x100", "mainnet", parent_state(100 * W_G, tail=10 * BASE_TAIL),
+         "Bootstrap spent, tip work a hundred times the reference work: the tail is ten "
+         "times the base tail and every indexed amount about a seventh of its steady value."),
+        ("mainnet-work-max", "mainnet",
+         m.MonetaryState(0, m.moving_tail(PROFILE, 10**9 * W_G, 10**9 * W_G), 10**9 * W_G,
+                         0, 10**9 * W_G),
+         "Bootstrap spent, and the carried average holds nothing but the tip's own work: "
+         "the reference is the tip work / 2^k_ref, the least it can be. The lowest factor "
+         "a mainnet state can read."),
+        ("testnet-genesis", "testnet", genesis_state("testnet"),
+         "Testnet genesis state: the tip work is the reference work, so the factor is 1."),
+        ("testnet-h=1", "testnet", mined_state("testnet", 1, TESTNET_POW_LIMIT_WORK),
+         "Testnet after one block at the proof-of-work limit."),
+        ("testnet-h=115", "testnet", TESTNET_115,
+         "Testnet after 115 blocks at the proof-of-work limit."),
+        ("testnet-h=115-F=1/2", "testnet",
+         TESTNET_115, "The same tip with recent blocks half full."),
+        ("regtest-launch-genesis", "regtest-launch", genesis_state("regtest-launch"),
+         "Launch rules on regtest, genesis state."),
+        ("regtest-launch-h=101", "regtest-launch", mined_state("regtest-launch", 101, 2),
+         "Launch rules on regtest after 101 blocks at the regtest target."),
+    ]
+    assert m.state_tail(regtest, rows[-1][2]) == rows[-1][2].tail_subsidy
+    out = []
+    for name, network, state, description in rows:
+        terms = _rate_terms(PROFILES[network], state, RECENT.get(name, 0))
+        out.append({"name": name, "network": network, "description": description,
+                    "genesis_work": _s(PROFILES[network].genesis_work), **terms})
+    names = [row["name"] for row in out]
+    assert len(set(names)) == len(names)
+    by_name = {row["name"]: row for row in out}
+    assert by_name["mainnet-block-1"]["rate_per_kcu"] == "14800"
+    assert by_name["mainnet-I=4"]["rate_per_kcu"] == "29600"
+    assert by_name["regtest-launch-genesis"]["rate_per_kcu"] == "14800"
+    assert by_name["mainnet-F=1/4"]["rate_per_kcu"] == "20719"
+    assert by_name["mainnet-F=1/2"]["rate_per_kcu"] == "3045459"
+    assert (by_name["mainnet-F=1/1000"]["rate_per_kcu"],
+            by_name["mainnet-F=1/1000"]["floor_rate_per_kcu"]) == ("14800", "3701")
+    for name in ("mainnet-block-1", "testnet-genesis", "regtest-launch-genesis"):
+        assert (by_name[name]["rate_per_kcu"], by_name[name]["floor_rate_per_kcu"],
+                by_name[name]["dust_limit_atoms"],
+                by_name[name]["rent_per_block_q32"]) == ("14800", "3700", "10000", str(1 << 32)), name
+    return out
+
+
+def fee_rule_vectors(rates: list[dict]) -> list[dict]:
+    """Cost, rates, token outputs and coins removed to fee (monetary.relay_fee)."""
+    by_name = {row["name"]: row for row in rates}
+    fixed = (
+        # (C_tx, token outputs, coins spent, coins created)
+        (0, 0, 0, 0), (1, 0, 0, 1), (1, 1, 0, 1), (101, 0, 0, 1), (389, 0, 0, 1),
+        (999, 0, 0, 1), (1_000, 0, 0, 1), (1_001, 0, 0, 1), (1_454, 0, 0, 2),
+        (1_537, 0, 0, 2), (1_537, 1, 0, 2), (2_377, 0, 0, 2), (2_441, 2, 0, 3),
+        (2_441, 3, 0, 3), (122_908, 0, 0, 1), (122_908, 255, 0, 256),
+        ((1 << 18) + (1 << 18), 0, 0, 1), (544_871, 256, 0, 256),
+        ((1 << 32) - 1, 0, 0, 1), ((1 << 64) - 1, 65_535, 0, 65_535),
+        # Transactions that remove no coin pay in full: the standard payment
+        # (one in, two out), two in and two out, a large batch.
+        (830, 0, 1, 2), (830, 2, 1, 2), (1_448, 0, 2, 2), (160_288, 0, 256, 256),
+        (1, 0, 1, 1), (1, 0, 1, 65_535),
+        # The discount for coins removed: one coin, a consolidation of ten
+        # and of a hundred, a sweep with no output, the removal count at
+        # which the quarter floor takes over and the count before it, a
+        # count far past it, and a token burn beside a discount.
+        (0, 0, 1, 0), (1, 0, 1, 0), (37, 0, 1, 0), (38, 0, 1, 0), (472, 0, 2, 1),
+        (1_294, 0, 2, 1), (1_356, 1, 3, 2), (6_302, 0, 10, 1), (61_922, 0, 100, 1),
+        (61_922, 0, 68, 0), (61_922, 0, 69, 0), (61_922, 3, 65_535, 3),
+        (53_722, 0, 100, 1), ((1 << 64) - 1, 65_535, 65_535, 0),
+    )
+    out = []
+    for name in ("mainnet-block-1", "mainnet-I=1/2", "mainnet-I=2", "mainnet-steady",
+                 "mainnet-F=1/1000", "mainnet-F=3/4", "mainnet-work-max",
+                 "testnet-genesis", "testnet-h=115", "testnet-h=115-F=1/2",
+                 "regtest-launch-h=101"):
+        row = by_name[name]
+        rate, floor_rate = int(row["rate_per_kcu"]), int(row["floor_rate_per_kcu"])
+        dust = int(row["dust_limit_atoms"])
+        for cost, tokens, coins, created in sorted(set(fixed)):
+            token_burn = m.token_output_burn(dust, tokens)
+            removed = m.coins_removed(coins, created)
+            fee = m.relay_fee(cost, rate, floor_rate, token_burn, removed, dust)
+            cost_fee = (cost * rate + 999) // 1000
+            floor_fee = (cost * floor_rate + 999) // 1000
+            discount = max(0, min(cost_fee - floor_fee, dust * removed))
+            assert fee == token_burn + max(floor_fee, cost_fee - discount)
+            out.append({
+                "rate_vector": name,
+                "rate_per_kcu": _s(rate),
+                "floor_rate_per_kcu": _s(floor_rate),
+                "transaction_cost_cu": _s(cost),
+                "token_outputs": tokens,
+                "token_burn_atoms": _s(token_burn),
+                "coins_spent": coins,
+                "coins_created": created,
+                "coins_removed": removed,
+                "dust_limit_atoms": _s(dust),
+                "floor_fee_atoms": _s(floor_fee),
+                "removal_discount_atoms": _s(discount),
+                "fee_atoms": _s(fee),
+            })
+    return out
+
+
+def fee_floor_vectors(rates: list[dict]) -> list[dict]:
+    """Consensus. Parent state, block size limit and block cost to the fee
+    floor (monetary.fee_floor), and what transactions of several costs owe."""
+    by_name = {row["name"]: row for row in rates}
+    limits = (32_000_000, 1_000_000_000, 3_400_000_000)
+    costs = (0, 1, 204, 830, 1_000, 61_922, 160_288, (1 << 32) - 1, (1 << 64) - 1)
+    out = []
+    for name in ("mainnet-block-1", "mainnet-I=1/2", "mainnet-steady", "mainnet-work-max",
+                 "testnet-h=115", "regtest-launch-h=101"):
+        row = by_name[name]
+        profile = PROFILES[row["network"]]
+        state = m.MonetaryState.from_bytes(bytes.fromhex(row["monetary_state_hex"]))
+        subsidy = m.subsidy_index(state, profile).subsidy
+        base = m.fee_floor_base_rate(profile, state)
+        for limit in limits:
+            capacity = 2 * limit
+            fills = (0, 830, capacity // 100, capacity // 10, capacity // 4, capacity // 2,
+                     3 * capacity // 4, 9 * capacity // 10, capacity - 1, capacity,
+                     capacity + 1, 2 * capacity)
+            previous = None
+            for block_cost in fills:
+                floor = m.fee_floor(profile, state, limit, block_cost)
+                numerator = base * capacity ** 10 + 2000 * subsidy * block_cost ** 9
+                denominator = 1000 * capacity ** 10
+                assert (floor.numerator, floor.denominator) == (numerator, denominator)
+                fees = [floor.fee(cost) for cost in costs]
+                for cost, fee in zip(costs, fees):
+                    assert floor.meets(cost, fee) and (fee == 0 or not floor.meets(cost, fee - 1))
+                # Monotone in the block's cost.
+                assert previous is None or all(a <= b for a, b in zip(previous, fees))
+                previous = fees
+                out.append({
+                    "rate_vector": name,
+                    "network": row["network"],
+                    "monetary_state_hex": row["monetary_state_hex"],
+                    "subsidy": _s(subsidy),
+                    "floor_base_per_kcu": _s(base),
+                    "block_size_limit": _s(limit),
+                    "block_cost_cu": _s(block_cost),
+                    "numerator": _s(numerator),
+                    "denominator": _s(denominator),
+                    "floor_rate_per_kcu": _s(floor.rate_per_kcu),
+                    "transactions": [{"transaction_cost_cu": _s(cost), "floor_fee_atoms": _s(fee)}
+                                     for cost, fee in zip(costs, fees)],
+                })
+    launch = [row for row in out if row["rate_vector"] == "mainnet-block-1"
+              and row["block_size_limit"] == "32000000"]
+    by_cost = {row["block_cost_cu"]: row for row in launch}
+    assert by_cost["0"]["floor_rate_per_kcu"] == "3700"
+    assert by_cost["830"]["transactions"][3]["floor_fee_atoms"] == "3072"
+    assert by_cost["32000000"]["transactions"][3]["floor_fee_atoms"] == "631933"
+    return out
+
+
 def build() -> dict:
     all_plans = plans()
     vectors = [price(all_plans[name], scenario) for name, scenario in VECTORS]
     names = [v["name"] for v in vectors]
     assert len(set(names)) == len(names)
+    rates = rate_vectors()
     return {
         "schema": SCHEMA,
         "generator": "tools/lotus-v2-reference/vectors/gen_fee_vectors.py",
-        "status": "Relay and wallet fee policy (mempool admission). NOT consensus: a block may "
-                  "hold a transaction paying any fee from its token burn up, zero included. "
-                  "Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
-        "rules": "docs/lotus decisions/resources-and-parameters.md (P05, relay and wallet "
-                 "fee policy); consensus.md C14a, C14b, C16, C24",
+        "status": "Consensus: token_burn_atoms (C14a), the fee floor (fee_floor_vectors, and "
+                  "fee_floor_atoms in consensus_block_alone) and consensus_block_alone (C16). "
+                  "Relay and wallet fee policy (mempool admission): everything else.",
+        "rules": "docs/lotus decisions/resources-and-parameters.md (P05, the fee floor and "
+                 "the relay and wallet fee); consensus.md C14a, C14b, C16, C24",
+        "rule": "block rule: fee - token_burn >= ceil(C_tx * M / D), M = base * K^10 + "
+                "2000 * S * C^9, D = 1000 * K^10, K = 2 * block size limit, C the block's cost "
+                "(its transactions other than the coinbase), S the block's subsidy, base the "
+                "indexed base rate per 1,000 cost units. Relay: fee = token_burn + "
+                "max(ceil(C_tx * floor_rate / 1000), ceil(C_tx * rate / 1000) "
+                "- dust_limit * coins_removed); rate and floor_rate are integers per chain "
+                "tip, atoms per 1,000 cost units, and dust_limit the dust limit of the next "
+                "block, all published by the node (RPC getfeerateinfo "
+                "indexed_feerate_per_kcu, floor_feerate_per_kcu and dust_limit)",
         "conventions": [
             "Amounts, costs above 2^53, E, work and index terms are decimal strings; "
             "sizes, counts and per-transaction cu are JSON numbers.",
-            "Every transaction pays exactly recommended_fee_atoms, so its change value and "
+            "Every transaction pays exactly relay_fee_atoms, so its change value and "
             "signatures differ per scenario. Signatures are BIP340 with zero auxiliary "
             "randomness by secret keys 1, 2, 3 and 4 (big-endian scalars).",
-            "Two indices: inputs.byte_fee_index prices the byte fee (the state "
-            "COINBASE_MATURITY blocks back) and inputs.cu_index the cu share (the index of the "
-            "block the transaction is priced for, from that block's parent state). They differ "
-            "only in the scenarios named 'byte I=..., cu I=...'.",
+            "inputs holds the tip state the rate is computed on (monetary_state_hex) and "
+            "every integer term of the rate. The fee needs "
+            "only rate_per_kcu, dust_limit_atoms, cost.transaction_cost_cu, token_outputs "
+            "and the counts of coins spent and created.",
+            "rate_vectors pins the rate on its own (network names: mainnet, testnet, "
+            "regtest-launch; genesis_work is that network's issuance anchor), with the dust "
+            "limit (dust_limit_atoms) and the rent per output per block in atoms times 2^32 "
+            "(rent_per_block_q32) read from the same state. fee_rule_vectors pins the relay fee on its own. "
+            "fee_floor_vectors pins the consensus fee floor: for a parent state, a block size "
+            "limit and a block cost, the exact ratio numerator / denominator in atoms per "
+            "cost unit and what transactions of several costs owe.",
             "consensus_block_alone is the block holding the transaction and a coinbase that "
             "claims its whole entitlement: the subsidy plus the unburned half of the fee. "
             "required_underclaim_atoms is 0 in every vector, because consensus requires no "
             "burn beyond half of the fees and the token burn.",
-            "Vectors with no `@` in their name use the scenario I=1,E=E_min.",
+            "Vectors with no `@` in their name use the scenario I=1.",
         ],
         "profile": {
-            "wire_byte_cu": SCHEDULE.wire_byte,
-            "tx_knee_shift": PROFILE.tx_knee_shift,
-            "ema_shift": PROFILE.ema_shift,
-            "ema_min": _s(E_MIN),
-            "linear_shift": PROFILE.linear_shift,
-            "quad_shift": PROFILE.quad_shift,
+            "wire_byte_cu": r.WIRE_BYTE,
             "min_fee_per_kb": PROFILE.min_fee_per_kb,
             "dust_limit": PROFILE.dust_limit,
+            "fee_floor_exponent": m.FEE_FLOOR_EXPONENT,
+            "fee_floor_base_per_kcu": m.FEE_FLOOR_BASE_PER_KCU,
+            "relay_floor_multiple": m.RELAY_FLOOR_MULTIPLE,
+            "max_coinbase_bytes": m.MAX_COINBASE_BYTES,
             "genesis_tail": _s(BASE_TAIL),
             "index_tail": _s(T_G),
             "ref_shift": K_REF,
@@ -728,28 +1027,55 @@ def build() -> dict:
             "boot_shift": PROFILE.boot_shift,
             "chain_id": CHAIN_ID.hex(),
         },
+        "reference_subsidy": _s(S_REF),
+        "rent_atoms_per_block": m.RENT_ATOMS_PER_BLOCK,
+        "rent_shift": m.INDEXED_RENT_SHIFT,
+        "broadcast_fee_cap_multiple": m.BROADCAST_FEE_CAP_MULTIPLE,
         "formulas": {
-            "transaction_cost_cu": "C_tx = L + ((L * L) >> tx_knee_shift)",
-            "fee_index": "I = subsidy * genesis_work / (index_tail * parent_work); "
-                         "cu_index uses the parent state of the block the transaction is priced "
-                         "for, byte_fee_index the state COINBASE_MATURITY blocks back",
-            "byte_fee_atoms": "v = ceil(min_fee_per_kb * size / 1000); "
-                              "N = floor(floor(v^2 * subsidy * genesis_work / parent_work) / index_tail); "
-                              "r = isqrt(N); byte_fee = r + (r^2 < N)",
-            "cu_share_atoms": "relay policy: X = ceil(C_tx * max(E, E_min) / 2^linear_shift); "
-                              "N = floor(floor(X^2 * subsidy * genesis_work / parent_work) / index_tail); "
-                              "linear = r + (r^2 < N), r = isqrt(N); cuShare = 2 * linear, cu_index",
-            "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
-            "recommended_fee_atoms": "max(byte_fee, token_burn + cuShare) (relay policy; "
-                                     "monetary.recommended_fee)",
+            "linear_cost_cu": "L = wire_byte_cu * size_bytes + sum(invocation_charges_cu), read from "
+                              "the transaction alone (approved_cost.transaction_linear_cost)",
+            "transaction_cost_cu": "C_tx = L: a transaction's cost is its linear cost",
+            "fee_index": "I = subsidy * reference_work / (reference_subsidy * tip_work), of the "
+                         "chain tip's state: the subsidy of the next block, the tip's work and "
+                         "reference_work = ref_work_acc >> ref_shift, the average the tail is paid against",
+            "floor_base_per_kcu": f"N = floor(floor({m.FEE_FLOOR_BASE_PER_KCU}^2 * subsidy * "
+                                  "reference_work / tip_work) / reference_subsidy); "
+                                  "r = isqrt(N); base = max(1, r + (r^2 < N)) "
+                                  "(monetary.fee_floor_base_rate)",
+            "fee_floor": "K = 2 * block_size_limit; M = base * K^10 + 2000 * subsidy * C^9; "
+                         "D = 1000 * K^10; a transaction of cost c owes ceil(c * M / D) beyond "
+                         "its token burn (monetary.fee_floor; consensus). C is the block's "
+                         "cost, the sum of its transactions' costs without the coinbase",
+            "floor_rate_per_kcu": "ceil(1000 * M / D) with C = recent_block_cost "
+                                  "(monetary.relay_floor_rate)",
+            "rate_per_kcu": f"max(1, floor({m.RELAY_FLOOR_MULTIPLE} * 1000 * M / D)) with "
+                            "C = recent_block_cost (monetary.indexed_fee_rate)",
+            "dust_limit_atoms": "max(1, ceil_isqrt(floor(floor(dust_limit^2 * subsidy * reference_work "
+                                "/ tip_work) / reference_subsidy))) (monetary.indexed_dust_limit)",
+            "rent_per_block_q32": "max(1, the same with (rent_atoms_per_block << rent_shift) in place "
+                                  "of dust_limit) (monetary.indexed_rent_per_block)",
+            "token_burn_atoms": "2 * dust_limit_atoms * token_outputs (C14a, consensus; "
+                                "monetary.token_output_burn)",
+            "coins_removed": "max(0, coins_spent - coins_created); coins_spent counts the inputs "
+                             "that spend a coin (not a coinbase or mint input) and coins_created "
+                             "the outputs that become coins (every output but a burn output)",
+            "floor_fee_atoms": "ceil(C_tx * floor_rate / 1000) (monetary.relay_floor_fee)",
+            "removal_discount_atoms": "min(ceil(C_tx * rate / 1000) - floor_fee, "
+                                      "dust_limit_atoms * coins_removed); dust_limit_atoms is "
+                                      "the indexed dust limit of the same tip",
+            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) - removal_discount "
+                               "(relay policy; monetary.relay_fee)",
             "burned_fees_atoms": "ceil((fee - token_burn) / 2) (C16, consensus)",
             "coinbase_payout_atoms": "subsidy + floor((fee - token_burn) / 2) (C16, consensus)",
         },
         "derived": [
             "invocation_charges_cu: the approved opcode charges of resources bound into a VMProfile "
-            "here; the legacy-bridge P2PKH spend is charged one BIP340 check (SIG_BIP340), since "
-            "P05 prices no bridge verification.",
+            "here; a spend witness with an empty script (the legacy-bridge P2PKH spend) is "
+            "charged one signature check.",
         ],
+        "rate_vectors": rates,
+        "fee_rule_vectors": fee_rule_vectors(rates),
+        "fee_floor_vectors": fee_floor_vectors(rates),
         "vectors": vectors,
     }
 

@@ -146,8 +146,12 @@ class Candidate:
         # The reference Profile pins the spec's P05 byte-fee constant (1,000
         # atoms/kB), so it is passed here; RECOMMENDED_FEES below holds the
         # proposed replacement. There are no tail bounds (P06).
-        return Profile(boot_shift=self.boot_shift, tx_knee_shift=18, ema_shift=10,
-                       ema_min=1 << 34, linear_shift=32, quad_shift=32,
+        # A candidate with an index tail has the launch rules: no block
+        # burn floor, so none of its four constants. The older candidates
+        # without one keep the retired floor's values.
+        floor = (0, 0, 0, 0) if self.index_tail_xpi is not None else (10, 1 << 34, 32, 32)
+        return Profile(boot_shift=self.boot_shift, ema_shift=floor[0],
+                       ema_min=floor[1], linear_shift=floor[2], quad_shift=floor[3],
                        dust_limit=SPEC_DUST_LIMIT, min_fee_per_kb=1000,
                        genesis_tail=tail, genesis_work=work, ref_shift=self.ref_shift,
                        index_tail=None if self.index_tail_xpi is None else self.index_tail_xpi * ATOMS_PER_XPI)
@@ -155,7 +159,7 @@ class Candidate:
 
 # Atom constants as the spec states them today (1 XPI = 10^6 atoms).
 SPEC_MIN_FEE_PER_KB = 1_000
-SPEC_DUST_LIMIT = 546
+SPEC_DUST_LIMIT = 10_000
 
 # Owner decision 2026-12-05, second of the day (research/plans/lotus-monetary-simulation.md,
 # section 4c): formula version 2, the tail against a two-year carried average of work
@@ -198,7 +202,6 @@ ATOM_CONSTANTS = (
     AtomConstant("coinbase byte charge K (about 250 bytes)", "P05", 250, 250 * FEE_SCALE),
     AtomConstant("DUST_LIMIT", "C14c, P05", SPEC_DUST_LIMIT, SPEC_DUST_LIMIT * FEE_SCALE),
     AtomConstant("token-output burn 2 x DUST_LIMIT", "C14a", 2 * SPEC_DUST_LIMIT, 2 * SPEC_DUST_LIMIT * FEE_SCALE),
-    AtomConstant("cleaning-crew bounty per swept coin", "daemon", 2_000, 2_000 * FEE_SCALE),
     # Stake thresholds follow issuance (x100) so their dollar value is kept.
     AtomConstant("Avalanche stake dust (PROOF_DUST_THRESHOLD)", "daemon policy", 10**10, 10**12),
     AtomConstant("Avalanche minimum quorum stake", "daemon policy", 10**12, 10**14),

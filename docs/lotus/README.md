@@ -85,7 +85,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
   1. **Every unspent coin (`UtxoRoot`)**,
   2. **The chain's exact monetary supply and fee state (`MonetaryState`)**, and
   3. **Every prior block header since Genesis (`history_root`)**.
-- With a ~1 KB cryptographic receipt, any device can verify a coin balance or a 5-year-old block in under a millisecond.
+- With a cryptographic receipt of a kilobyte or two, any device can verify a coin balance or a 5-year-old block in under a millisecond.
 
 </div>
 <div class="lens-card lens-engineer">
@@ -136,7 +136,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 #### Under the Hood
 - **Exact Integer Recurrences ([`P05`](decisions/resources-and-parameters.md), [`P06`](decisions/issuance-and-time.md), [`C16`/`C25`](consensus.md)):**
   - Step $n$ subsidy is $S_n = B_n + T_n$, where $B_n = \max(1, R_n \gg 22)$ telescopes $\sum_{n=0}^{\infty} B_n = R_0$ to the exact atom, and $T_{n+1} = \text{isqrt}(\lfloor T_g^2 W_n / A_n \rfloor)$ against the carried two-year average of work $A_n$ (P06), with no floor or clip and a built-in ceiling of $724\,T_g$.
-  - Prices a transaction for relay by a parabolic cost curve $C_{\text{tx}} = L + (L^2 \gg S_{\text{tx\_knee}})$ and the rolling integer EMA $E_n$ (`ema_block_cost:u64` in `MonetaryState`). Fees are a mempool matter: consensus burns half of them and sets no fee floor, and a block is bounded by the maximum block size.
+  - Prices a transaction by its cost $C_{\text{tx}} = L(\text{tx})$ (bytes plus scripts). Consensus burns half of the fees and holds each transaction to a fee floor that is flat while a block is mostly empty and rises steeply as it fills, to two subsidies of fees for a full block (P05); relay asks four times the floor. A block is bounded by the block size limit, 4 times the median size of the last 5,040 blocks and at least 32,000,000 bytes.
 
 </div>
 </div>
@@ -151,7 +151,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 #### In Practice
 - **Sub-Second Finality & Instant `SnapBlock` Propagation:** **Snowstorm** rateless fountain pre-consensus crystallizes mempool epochs before a block is even mined, so newly found blocks propagate as a **compact sealed header + coinbase (`290 B` with the 134-byte V2 header, or `240 B` on legacy 84B-header benchmark frames)** in **under 0.1 milliseconds** (`>2,500×` faster than post-block recovery) while Avalanche locks in finality in under 1 second.
 - **Pseudo-Consensus (Optional, Incentive-Compatible):** Nodes and miners don't *have* to run Snowstorm to follow or mine valid blocks—Proof-of-Work and Lotus's deterministic rules remain the sole hard consensus requirement. However, participating is strongly advantageous because Snowstorm resolves double-spends deterministically before mining and eliminates post-block propagation stalls.
-- **Aligned Incentives (Soft Avalanche Coordination Policy):** While hard consensus (`C16`) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft **~50% Miner / ~25% Staker / ~25% Staker-Voted Treasury** block-parking policy (`P06`, `D11`) once Avalanche quorum is established.
+- **Aligned Incentives (Soft Avalanche Coordination Policy):** While hard consensus (`C16`) places zero mandatory destination splits on the coinbase, staking nodes coordinate a soft **50% miner / 25% staker / 25% treasury** block-parking policy (`P06`, `D11`) once an Avalanche quorum is established; until then the staker share goes to the miner.
 
 </div>
 <div class="lens-card lens-engineer">
@@ -179,7 +179,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | **[P02: Commitments & State (`decisions/commitments-and-state.md`)](decisions/commitments-and-state.md)** | BLAKE3 domain registry, Branch MAST, `IndexedTreeRoot`, prefix-sharded `TxRoot` (`Subtree A`), prefix-compressed `UtxoRoot`, `MonetaryState`, `StateRoot`, and `HEADER_HISTORY`. |
 | **[P03: VM Semantics (`decisions/vm-semantics.md`)](decisions/vm-semantics.md)** | Structured control flow, enumeration loops, `OP_SUCCESS_N` scan, 16..1024-byte (`128..8192`-bit) signed two's-complement arithmetic, and introspection opcodes. |
 | **[P04: Header & Mining (`decisions/header-and-mining.md`)](decisions/header-and-mining.md)** | 134-byte header layout, 48-bit timestamp, two-stage BLAKE3 PoW (`H_headerbody` / `H_headerwork` / `H_blockid`), and integer ASERT difficulty adjustment. |
-| **[P05: Resources & Parameters (`decisions/resources-and-parameters.md`)](decisions/resources-and-parameters.md)** | Unified Cost Units (`cu`), linear static upper-bound pass, parabolic transaction cost $C_{\text{tx}}$, rolling `ema_block_cost` $E_n$, the fee burn and the relay fee policy. |
+| **[P05: Resources & Parameters (`decisions/resources-and-parameters.md`)](decisions/resources-and-parameters.md)** | Unified Cost Units (`cu`), linear static upper-bound pass, transaction cost $C_{\text{tx}}$, the fee burn, the consensus fee floor, the maximum coinbase size and the relay fee policy. |
 | **[P06: Issuance & Time (`decisions/issuance-and-time.md`)](decisions/issuance-and-time.md)** | Additive subsidy $S_n = B_n + T_n$ (telescoping bootstrap reserve $R_n$ + work-responsive adaptive tail $T_n$) with no supply cap, a $2^{62}$-atom per-amount limit, 50% fee burn, and Avalanche 50/25/25 reward coordination. |
 | **[Deferred Checks (`deferred-checks.md`)](deferred-checks.md)** | Two-phase parallel input script execution and post-invocation `ENFORCEOUTPUT` conservation/feasibility verification (`C12a`). |
 | **[Design Rationale (`rationale.md`)](rationale.md)** | Why `OP_BLOCKHEIGHT`, `OP_UTXOPROOFVERIFY`, and read-only inputs were rejected to preserve monotone mempool validity (`C22a`), and how to build auctions, timers, and shared state instead. |
@@ -203,6 +203,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 | :--- | :--- |
 | **[Snowstorm Pseudo-Consensus (`snowstorm.md`)](snowstorm.md)** | Multi-peer rateless $\text{GF}(2^{64})$ BCH fountain miniblocks (`RatelessMiniblock`), coupled peeling decoder (~30% cell overhead), symmetric `BatchId(E)` conflict quarantine, Type 1/2/3 algebraic fraud proofs, and 0-RTT `SnapBlock` propagation. |
 | **[Peering & Pre-Consensus (`peering.md`)](peering.md)** | High-throughput P2P relay, `submitminedheader`, Avalanche batch voting, and bulk template pre-consensus. |
+| **[Client Changes for the Testnet Reset (`client-changes-testnet-reset.md`)](client-changes-testnet-reset.md)** | What explorers, SDKs, wallets, Chronik clients and pools must change for the reset, each item with its node reference and a test. |
 | **[Mempool Reconciliation (`mempool-reconciliation.md`)](mempool-reconciliation.md)** | Pinned epoch snapshots and authenticated prefix-page set reconciliation. |
 | **[Validation & Conformance (`validation.md`)](validation.md)** | Reference evaluator boundary, differential test obligations, and Genesis launch gates. |
 | **[Decision Register (`decisions.md`)](decisions.md)** | Status of all decision packets (`D01`–`D15`) and pre-genesis calibration items. |

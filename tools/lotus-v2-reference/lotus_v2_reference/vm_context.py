@@ -59,15 +59,15 @@ class InvocationContext:
         _h32(self.branch_root, "branch root")
         frozen_inputs = []
         for item in self.inputs:
-            if not isinstance(item, InputView) or type(item.flags) is not int or item.flags not in (1, 2, 3):
+            if not isinstance(item, InputView) or type(item.flags) is not int or item.flags not in (1, 2, 3, 4):
                 raise ValueError("invalid input view flags")
-            if item.flags == 1:
+            if item.flags in (1, 4):
                 if item.coin is None or item.mint_token_id is not None:
                     raise ValueError("spend requires one coin and no mint token ID")
                 coin = _freeze_output(item.coin, self.output_profile)
                 if coin.flags & 2:
                     raise ValueError("burn output cannot be a spend input")
-                frozen_inputs.append(InputView(1, coin))
+                frozen_inputs.append(InputView(item.flags, coin))
             elif item.flags == 3:
                 if item.coin is not None:
                     raise ValueError("mint has no resolved coin")
@@ -129,7 +129,7 @@ class InvocationContext:
 
     def coin(self, index: int) -> Output:
         item = self.input(index)
-        if item.flags != 1 or item.coin is None:
+        if item.flags not in (1, 4) or item.coin is None:
             raise IndexError("UTXO read at mint or coinbase input")
         return item.coin
 

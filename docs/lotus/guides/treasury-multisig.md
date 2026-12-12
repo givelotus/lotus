@@ -107,10 +107,10 @@ before the first payment, or run `rescanblockchain`.
 
    Change goes back to the treasury address, so name it explicitly. The wallet
    pays at least the C14b fee floor and refuses outputs below the C14c dust
-   limit. It reads both values from the node's consensus profile, which on every
-   V2 network is `MIN_FEE_PER_KB = 1000` (1 atom per byte) and `DUST_LIMIT = 546`
-   atoms, as in the spec (C14b, C14c). If the node profile changes, the wallet
-   follows it.
+   limit. It reads both from the node: the relay fee rate and the dust limit of the next
+   block, which follow the chain's index (C14b, C14c; `getfeerateinfo`). Because
+   the dust limit can rise before a transaction confirms, give a small output
+   more than the limit.
 
 2. **Each named signer reviews and signs** on their own synced node:
 

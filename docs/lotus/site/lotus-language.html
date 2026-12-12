@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -358,7 +359,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 </tr>
 <tr>
 <td>Comments</td>
-<td>Line comments <code>// ...</code> to end of line; non-nested block comments <code>/* ... */</code> (<code>E0003</code> if unterminated).</td>
+<td>Line comments <code>// ...</code> to end of line; non-nested block comments <code>/* ... */</code> (<code>E0003</code> if unterminated). Contiguous <code>/// ...</code> lines immediately preceding <code>contract</code>, <code>token</code>, <code>function</code>, or <code>state</code> are parsed as structured provenance/doc annotations in Edition <code>&quot;2026.3&quot;</code>.</td>
 </tr>
 <tr>
 <td>Identifiers</td>
@@ -381,7 +382,7 @@ contract Vault&lt;owner: PublicKey, target: Bytes32&gt; {
 <p>A <code>.lotus</code> module is parsed top-to-bottom in strict order (<code>E0135</code> / <code>E0113</code> if out of order):</p>
 <ol>
 <li><strong>Optional version pragmas</strong> (must precede imports and declarations; duplicates rejected with <code>E0136</code>):</li>
-<li><code>pragma edition &quot;2026.2&quot;;</code> (default, strict nominal 32-byte hash typing).</li>
+<li><code>pragma edition &quot;2026.2&quot;;</code> (default, strict nominal 32-byte hash typing) or <code>pragma edition &quot;2026.3&quot;;</code> (adds Design by Contract clauses and <code>///</code> semantic provenance).</li>
 <li><code>pragma optimizer &quot;v1&quot;;</code> (default, frozen), <code>pragma optimizer &quot;v2&quot;;</code>, or <code>pragma optimizer &quot;none&quot;;</code>.</li>
 <li>Because MAST roots commit to exact script bytes, pinning both pragmas guarantees identical roots across compiler upgrades. Any conflict with <code>CompileOptions</code> or <code>lotus.toml</code> fails closed (<code>E0133</code> / <code>E0134</code>).</li>
 <li><strong>Optional <code>import</code> declarations</strong> (package builds via <code>compilePackage</code> only; single-file <code>compileContract</code> rejects <code>import</code> with <code>E0121</code>):</li>
@@ -1162,7 +1163,7 @@ contract OutpointVoucher&lt;
 <td><code>(Bytes, Bytes, Bytes, Int)</code></td>
 <td><code>Bool</code></td>
 <td><code>CHECKDATASIG</code> (<code>0xbd</code>)</td>
-<td>Verifies signature over arbitrary data (<code>alg = 0</code> for BIP-340 Schnorr). Used for oracle attestations and off-chain mint vouchers.</td>
+<td>Verifies a signature over a 32-byte message using profile <code>alg</code> (<code>0</code>..<code>3</code>, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with <code>sighash(mode)</code>.</td>
 </tr>
 <tr>
 <td><code>sighash(mode)</code></td>
@@ -1221,6 +1222,64 @@ contract OutpointVoucher&lt;
 <td>Compile-time MAST root of <code>contract</code> or <code>token</code> <code>Tree</code>.</td>
 </tr>
 </tbody></table></div>
+<h4 id="checkdatasig-algorithm-profiles-amp-hardware-passkey-signers"><code>checkdatasig</code> algorithm profiles &amp; hardware / passkey signers</h4>
+<p>Native <code>checksig</code> always uses unmodified <strong>BIP-340 Schnorr</strong> (<code>210 cu</code>). To authorize spends with other curves—such as <strong>P-256</strong> (WebAuthn passkeys, Apple Secure Enclave, Android Keystore), <strong>Ed25519</strong>, or <strong>secp256k1 ECDSA</strong> (legacy HSMs / signing cards)—pair <code>checkdatasig</code> with <code>sighash(mode)</code>:</p>
+<div class="table-wrap"><table><thead><tr>
+<th><code>alg</code></th>
+<th>Profile</th>
+<th>Public Key</th>
+<th>Signature</th>
+<th>Message</th>
+<th>Charge (<code>cu</code>)</th>
+<th>Typical Use</th>
+</tr></thead><tbody>
+<tr>
+<td><code>0</code></td>
+<td><strong>BIP-340 Schnorr</strong> (<code>secp256k1</code>)</td>
+<td>32-byte x-only</td>
+<td>64-byte <code>(R_x || s)</code></td>
+<td>32 bytes</td>
+<td><code>210</code></td>
+<td>Oracle attestations, off-chain vouchers, preferred default.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td><strong>ECDSA P-256</strong> (<code>secp256r1</code>)</td>
+<td>33-byte SEC1 compressed</td>
+<td>64-byte compact low-<span class="math-inline">$S$</span> <code>r || s</code> (no DER / high-<span class="math-inline">$S$</span>)</td>
+<td>32-byte pre-hashed digest</td>
+<td><code>620</code></td>
+<td>WebAuthn passkeys, Apple Secure Enclave, Android Keystore.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td><strong>Strict Ed25519</strong> (prime-order subgroup)</td>
+<td>32-byte canonical point</td>
+<td>64-byte <code>R || S</code> (<code>S &lt; L</code>)</td>
+<td>32 bytes</td>
+<td><code>49,400</code></td>
+<td>Ed25519 hardware signers and cross-ecosystem keys.</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td><strong>ECDSA <code>secp256k1</code></strong></td>
+<td>33-byte SEC1 compressed</td>
+<td>64-byte compact low-<span class="math-inline">$S$</span> <code>r || s</code> (no DER / high-<span class="math-inline">$S$</span>)</td>
+<td>32-byte pre-hashed digest</td>
+<td><code>210</code></td>
+<td>Legacy HSMs and signing cards without BIP-340 support.</td>
+</tr>
+</tbody></table></div>
+<p>Every <code>alg</code> outside <code>0..3</code> is a script error. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with <code>sha256(...)</code> in script before passing the 32-byte digest to <code>checkdatasig</code>:</p>
+<pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
+
+contract PasskeyGuard&lt;p256_pk: Bytes(33)&gt; {
+    // Authorizes a spend using a P-256 hardware-enclave / WebAuthn signature (alg = 1)
+    // bound directly to this transaction&#x27;s FULL sighash.
+    function spend(sig: Bytes(64)) {
+        require(checkdatasig(sig, sha256(bytes32(sighash(0))), p256_pk, 1));
+    }
+}</code></pre>
 <h3 id="5-5-time-locks">5.5 Time locks</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Builtin</th>
@@ -1360,6 +1419,10 @@ state inline VaultState {
 <td>Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (<code>verifyArtifactSource</code>) before planning a call.</td>
 </tr>
 <tr>
+<td><code>semantics</code></td>
+<td>Optional <code>lotus/contract-semantics/1</code> provenance, assumption, invariant, and method <code>in</code>/<code>out</code> IR metadata emitted in Edition <code>&quot;2026.3&quot;</code>. Verified deterministically by <code>verifyArtifactSource</code>.</td>
+</tr>
+<tr>
 <td><code>links</code>, <code>build</code></td>
 <td>Optional CABI-08 linked library contracts and CABI-07 <code>lotus/build-graph/1</code> metadata.</td>
 </tr>
@@ -1393,6 +1456,14 @@ state inline VaultState {
 <tr>
 <td><code>lotus-contract-compile --package &lt;dir&gt; &lt;options.json&gt; &lt;outDir&gt; [--trace]</code></td>
 <td>Compile a locked package workspace.</td>
+</tr>
+<tr>
+<td><code>lotus-compiler diff &lt;old.json&gt; &lt;new.json&gt; [--json]</code></td>
+<td>Compare two <code>lotus/contract-artifact/2</code> files semantically (<code>entityId</code>, <code>BranchRoot</code>, <code>lineage</code>, <code>assumptions</code>, <code>invariants</code>, <code>in</code>/<code>out</code> IR, <code>consensus -&gt; wallet</code> downgrades, ABI, and <code>cu</code> deltas).</td>
+</tr>
+<tr>
+<td><code>lotus-compiler attest ...</code> / <code>verify-attestation</code></td>
+<td>Create or offline-verify a BIP-340 Schnorr <code>lotus/contract-attestation/1</code> envelope (<code>lineage</code>, <code>review</code>, <code>vectors</code>).</td>
 </tr>
 <tr>
 <td><code>lotus-package-lock &lt;dir&gt; [--check]</code></td>
@@ -1440,6 +1511,248 @@ state inline VaultState {
 <li><strong>Fee calculation &amp; change:</strong> Enforces C14b byte fees, C14a token-output burn (<code>2 * DUST_LIMIT</code>), and P05 <code>cu-share</code> (default) or <code>consensus</code> rules using <code>FeeParameters</code>. Passing <code>intent.change = { output, index? }</code> sizes change automatically and drops sub-dust change into fees.</li>
 <li><strong><code>finalizeTransactionCall(plan, signatures)</code></strong> attaches 64-byte BIP-340 signatures (appending mode bytes for <code>01</code>/<code>02</code>) and emits final serialized transaction bytes, <code>txid</code>, and <code>txhash</code>.</li>
 </ol>
+<h3 id="6-6-design-by-contract-dbc-amp-semantic-provenance-edition-quot-2026-3-quot">6.6 Design by Contract (DbC) &amp; Semantic Provenance (Edition <code>&quot;2026.3&quot;</code>)</h3>
+<p>Opting into <code>pragma edition &quot;2026.3&quot;;</code> adds <strong>Design by Contract (DbC)</strong> clauses and <strong>structured <code>///</code> semantic provenance</strong> with zero consensus overhead for metadata or wallet-side checks:</p>
+<ol>
+<li><strong>Zero consensus cost for metadata &amp; <code>wallet</code> clauses:</strong> Editing <code>///</code> annotations or <code>wallet</code>-enforced clauses emits <strong>0 consensus VM opcodes, 0 <code>cu</code></strong>, and leaves <code>policy.root</code> (<code>BranchRoot</code>) <strong>byte-for-byte identical</strong>.</li>
+<li><strong>Explicit <code>consensus</code> vs. <code>wallet</code> boundary:</strong></li>
+<li><code>invariant</code>, <code>in</code>, and <code>out</code> default to <strong><code>consensus</code></strong> enforcement: they are compiled into each method's P03 script and committed in <code>BranchRoot</code>.</li>
+<li><code>wallet invariant</code>, <code>wallet in</code>, and <code>wallet out</code> compile to standalone P03 <code>scriptHex</code> in <code>artifact.semantics</code> (executed locally in SDK VMs before signing) and are <strong>excluded</strong> from <code>BranchRoot</code>.</li>
+<li>There is no global <code>-release</code> stripping flag—consensus checks can never be silently elided.</li>
+</ol>
+<h4 id="contextual-keywords-backwards-compatible">Contextual keywords (backwards-compatible)</h4>
+<ul>
+<li><code>wallet</code>, <code>invariant</code>, and <code>out</code> are <strong>contextual keywords</strong>, recognized only at contract-member position (<code>invariant {</code>, <code>wallet invariant {</code>) and method-clause position (<code>in {</code>, <code>out {</code>, <code>wallet in {</code>, <code>wallet out {</code>).</li>
+<li>Existing parameters or local variables named <code>wallet</code>, <code>out</code>, or <code>invariant</code> remain completely legal.</li>
+<li><code>in</code> is already a keyword (<code>for x in ...</code>) and is LL(1)-unambiguous immediately following <code>function name(params)</code>.</li>
+<li>Using DbC clauses under <code>&quot;2026.2&quot;</code> fails with a diagnostic pointing to <code>pragma edition &quot;2026.3&quot;;</code>.</li>
+</ul>
+<h4 id="structured-annotations">Structured <code>///</code> annotations</h4>
+<p>Plain <code>//</code> and <code>/* ... */</code> comments remain ignored. Contiguous <code>///</code> lines immediately preceding a <code>contract</code>, <code>token</code>, <code>function</code>, or <code>state</code> attach to that item:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Tag</th>
+<th>Scope</th>
+<th>Validation / Notes</th>
+</tr></thead><tbody>
+<tr>
+<td><code>/// @entity &lt;id&gt;</code></td>
+<td><code>contract</code> / <code>token</code></td>
+<td>Stable logical ID across edits and roots (e.g., <code>lotus:gallery/vault-dbc</code>). At most one (<code>E0141</code>).</td>
+</tr>
+<tr>
+<td><code>/// @supersedes &lt;64-hex&gt;</code></td>
+<td><code>contract</code> / <code>token</code></td>
+<td>Prior <code>BranchRoot</code>; must be 64 lowercase hex characters (<code>E0142</code>).</td>
+</tr>
+<tr>
+<td><code>/// @intent &lt;text&gt;</code></td>
+<td><code>contract</code> / <code>token</code></td>
+<td>Human-readable rationale for this version or upgrade.</td>
+</tr>
+<tr>
+<td><code>/// @assumption &lt;key&gt; = &lt;value&gt; [(note)]</code></td>
+<td><code>contract</code> / <code>token</code></td>
+<td>Repeatable structured environmental assumption (max 32, <code>E0143</code>).</td>
+</tr>
+<tr>
+<td><code>/// @notice &lt;text&gt;</code></td>
+<td><code>contract</code> / <code>token</code> / <code>function</code></td>
+<td>Wallet signing summary shown to users in Vase / Rapture.</td>
+</tr>
+<tr>
+<td><code>/// @param &lt;name&gt; &lt;text&gt;</code></td>
+<td><code>function</code></td>
+<td>Must match a declared parameter name (<code>E0144</code>).</td>
+</tr>
+</tbody></table></div>
+<h4 id="scope-isolation-amp-deterministic-lowering-order">Scope isolation &amp; deterministic lowering order</h4>
+<ul>
+<li><strong>Universal <code>invariant</code>:</strong> Every <code>invariant { ... }</code> block applies unconditionally to <strong>every</strong> method of the enclosing <code>contract</code> or <code>token</code> (no per-method opt-out). It inherits the enclosing tree's invocation context (<code>spend</code> for <code>contract</code>, <code>mint</code> for <code>token</code>—so <code>this.coin.*</code> is rejected in a <code>token</code> invariant) and <code>this.root</code> type (<code>ContractRootHash</code> vs. <code>TokenId</code>).</li>
+<li><strong>Isolated <code>invariant</code> scope:</strong> Consensus <code>invariant</code> blocks lower first in declaration order inside an <strong>isolated lexical scope</strong>—all locals created inside <code>invariant</code> are dropped before <code>in</code> begins, so <code>invariant</code> locals never collide with or shift stack offsets of method code.</li>
+<li><strong>Sequential method scope:</strong> Consensus <code>in</code> blocks → method body <code>{ ... }</code> → consensus <code>out</code> blocks lower in order within a shared sequential scope (locals bound in <code>in</code> or the body are visible in <code>out</code>).</li>
+</ul>
+<h4 id="wallet-clause-calling-convention-amp-e0421"><code>wallet</code> clause calling convention &amp; <code>E0421</code></h4>
+<ul>
+<li><strong><code>wallet invariant { ... }</code>:</strong> Compiled as a standalone 0-argument P03 script (constructor bindings + <code>tx</code>/<code>this.coin</code> introspection only).</li>
+<li><strong><code>wallet in { ... }</code> / <code>wallet out { ... }</code>:</strong> Compiled as a standalone P03 script taking the <strong>exact initial witness stack <code>[p1, ..., pk]</code></strong> already prepared for <code>function f(p1: T1, ..., pk: Tk)</code> (plus constructor bindings + <code>tx</code>/<code>this.coin</code> introspection).</li>
+<li>Referencing a body-local variable inside a <code>wallet</code> clause fails closed with <strong><code>E0421</code></strong>. Every <code>wallet</code> script enforces the same P03 limits (<code>MAX_SCRIPT = 8192</code>, <code>MAX_OPS = 4096</code>, Edition <code>&quot;2026.2&quot;+</code> nominal hash strictness).</li>
+</ul>
+<h4 id="artifact-semantics-lotus-contract-semantics-1-amp-lotus-contract-attestation-1"><code>artifact.semantics</code> (<code>lotus/contract-semantics/1</code>) &amp; <code>lotus/contract-attestation/1</code></h4>
+<ul>
+<li><strong><code>artifact.semantics</code> (<code>lotus/contract-semantics/1</code>):</strong> Emitted on <code>lotus/contract-artifact/2</code> whenever a contract declares <code>///</code> provenance or DbC clauses. Contains <code>entityId?</code>, <code>notice?</code>, <code>lineage?: { supersedes?, intent? }</code>, <code>assumptions[]</code>, <code>invariants[]</code>, per-method <code>in</code>/<code>out</code> <code>ClauseEntry[]</code>, <code>staticChecks</code>, canonical typed <code>ir</code>, sorted <code>reads[]</code>, and UTF-8 <code>span: { start, end }</code> slices into <code>artifact.source.text</code>. Verified deterministically by <code>verifyArtifactSource()</code>.</li>
+<li><strong><code>lotus/contract-attestation/1</code>:</strong> Post-compile evidence (third-party reviews, test-vector hashes, signed root transitions) lives in a standalone JSON envelope (<code>kind: &#x27;lineage&#x27; | &#x27;review&#x27; | &#x27;vectors&#x27;</code>, <code>entityId?</code>, <code>root</code>, <code>semanticsHash</code>, <code>previousRoot?</code>, <code>intent?</code>, <code>vectors?</code>, <code>review?</code>, <code>signedBy</code>, <code>signature</code>) signed with BIP-340 Schnorr over <code>BLAKE3(&quot;lotus/contract-attestation/1&quot; || canonical_body)</code>, keeping compiler artifacts 100% reproducible.</li>
+<li><strong><code>lotus-compiler diff</code> &amp; <code>attest</code>:</strong> <code>lotus-compiler diff &lt;old.json&gt; &lt;new.json&gt; [--json]</code> compares <code>entityId</code>, <code>BranchRoot</code>, <code>lineage</code>, <code>assumptions</code> (even when <code>BranchRoot</code> is identical), <code>invariants</code>, per-method <code>in</code>/<code>out</code> <code>ir</code> diffs, flags <strong><code>consensus -&gt; wallet</code> downgrades</strong>, ABI changes, and <code>cu</code> deltas. <code>lotus-compiler attest</code> / <code>verify-attestation</code> sign and verify <code>lotus/contract-attestation/1</code> envelopes offline.</li>
+</ul>
+<p>See <a href="../../tools/lotus-compiler/examples/gallery/vault-dbc.lotus"><code>tools/lotus-compiler/examples/gallery/vault-dbc.lotus</code></a> for a complete Edition <code>&quot;2026.3&quot;</code> contract combining <code>///</code> provenance, consensus <code>invariant</code> + <code>in</code> + <code>out</code>, and <code>wallet invariant</code> + <code>wallet out</code>.</p>
+<h3 id="6-7-end-to-end-sdk-covenant-usage">6.7 End-to-End SDK Covenant Usage</h3>
+<p>The standard covenant lifecycle across Lotus SDKs follows five deterministic steps:</p>
+<ol>
+<li><strong>Compile or load</strong> the <code>lotus/contract-artifact/2</code> JSON and verify source provenance (<code>verifyArtifactSource</code> / <code>assertContractArtifact</code>).</li>
+<li><strong>Prepare</strong> the spend or mint call (<code>prepareContractCall</code> for single-input calls, or <code>prepareTransactionCall</code> with <code>contractSpendIntent</code> / <code>contractMintIntent</code> for fee-planned multi-input transactions).</li>
+<li><strong>Run <code>walletChecks</code> locally</strong> in the SDK VM before signing—rejecting any transaction that violates <code>wallet invariant</code>, <code>wallet in</code>, or <code>wallet out</code> clauses.</li>
+<li><strong>Sign</strong> each BIP-340 Schnorr <code>SignatureRequest.digest</code> with the appropriate key.</li>
+<li><strong>Finalize</strong> (<code>finalizeContractCall</code> / <code>finalizeTransactionCall</code>) to produce the serialized transaction wire bytes, <code>txid</code>, and <code>txhash</code>.</li>
+</ol>
+<p>&lt;!-- sdk-tabs:start --&gt;</p>
+<h4 id="typescript">TypeScript</h4>
+<pre><code class="language-ts">import { readFileSync } from &#x27;node:fs&#x27;;
+import { schnorr } from &#x27;@noble/curves/secp256k1&#x27;;
+import { hex, unhex } from &#x27;@givelotus/compiler&#x27;;
+import { compileContract, verifyArtifactSource } from &#x27;@givelotus/compiler/generic&#x27;;
+import { prepareContractCall, finalizeContractCall } from &#x27;@givelotus/compiler/call-runtime&#x27;;
+
+// 1. Compile Edition &quot;2026.3&quot; covenant &amp; verify deterministic artifact + semantics
+const source = readFileSync(&#x27;tools/lotus-compiler/examples/gallery/vault-dbc.lotus&#x27;, &#x27;utf8&#x27;);
+const artifact = compileContract(source, {
+  contract: &#x27;VaultDbC&#x27;,
+  edition: &#x27;2026.3&#x27;,
+  optimizer: &#x27;v2&#x27;,
+  bindings: { owner: ownerPubHex, guardian: guardianPubHex, recovery_height: 1000n },
+});
+verifyArtifactSource(artifact);
+
+// 2. Prepare single-input call (or use prepareTransactionCall for multi-input fee planning)
+const plan = prepareContractCall(artifact, &#x27;preserve&#x27;, {
+  profile: artifact.target,
+  chainId,
+  prevTxid,
+  prevIndex: 0,
+  sequence: 0xffffffff,
+  coin: { flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] },
+  outputs: [{ flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] }],
+}, { signature: null });
+
+// 3. Execute walletChecks locally in the SDK P03 VM before signing
+for (const check of plan.walletChecks ?? []) {
+  const result = evaluateP03Script(check.scriptHex, plan, check.kind);
+  if (!result.ok) throw new Error(`Wallet check ${check.id} (${check.kind}) failed: ${result.error}`);
+}
+
+// 4. Sign BIP-340 digests
+const signatures: Record&lt;string, Uint8Array&gt; = {};
+for (const req of plan.requests) {
+  signatures[req.argument] = schnorr.sign(unhex(req.digest, 32), ownerPrivBytes);
+}
+
+// 5. Finalize wire bytes
+const finalized = finalizeContractCall(plan, signatures);
+console.log(&#x27;txid:&#x27;, finalized.txid, &#x27;wire:&#x27;, hex(finalized.wire));</code></pre>
+<h4 id="python">Python</h4>
+<pre><code class="language-python">import json
+from pathlib import Path
+from lotus_v2_call_runtime import (
+    assert_contract_artifact,
+    prepare_contract_call,
+    finalize_contract_call,
+)
+
+# 1. Load &amp; verify compiled lotus/contract-artifact/2 JSON (with artifact.semantics)
+artifact = json.loads(Path(&quot;out/artifact.json&quot;).read_text())
+assert_contract_artifact(artifact)
+
+# 2. Prepare contract call
+plan = prepare_contract_call(
+    artifact,
+    &quot;preserve&quot;,
+    {
+        &quot;profile&quot;: artifact[&quot;target&quot;],
+        &quot;chainId&quot;: chain_id,
+        &quot;prevTxid&quot;: prev_txid,
+        &quot;prevIndex&quot;: 0,
+        &quot;sequence&quot;: 0xFFFFFFFF,
+        &quot;coin&quot;: {&quot;flags&quot;: 0, &quot;value&quot;: 50_000, &quot;branches&quot;: [artifact[&quot;policy&quot;][&quot;root&quot;]], &quot;paths&quot;: [[0]]},
+        &quot;outputs&quot;: [{&quot;flags&quot;: 0, &quot;value&quot;: 50_000, &quot;branches&quot;: [artifact[&quot;policy&quot;][&quot;root&quot;]], &quot;paths&quot;: [[0]]}],
+    },
+    {&quot;signature&quot;: None},
+)
+
+# 3. Execute walletChecks locally in the Python P03 VM before signing
+for check in plan.get(&quot;walletChecks&quot;, []):
+    res = evaluate_p03_script(check[&quot;scriptHex&quot;], plan, check[&quot;kind&quot;])
+    if not res[&quot;ok&quot;]:
+        raise RuntimeError(f&quot;Wallet check {check[&#x27;id&#x27;]} ({check[&#x27;kind&#x27;]}) failed: {res[&#x27;error&#x27;]}&quot;)
+
+# 4. Sign BIP-340 digests
+signatures = {
+    req[&quot;argument&quot;]: sign_bip340(bytes.fromhex(req[&quot;digest&quot;]), owner_priv_bytes)
+    for req in plan[&quot;requests&quot;]
+}
+
+# 5. Finalize wire bytes
+finalized = finalize_contract_call(plan, signatures)
+print(&quot;txid:&quot;, finalized[&quot;txid&quot;], &quot;wire:&quot;, finalized[&quot;wire&quot;].hex())</code></pre>
+<h4 id="dart">Dart</h4>
+<pre><code class="language-dart">import &#x27;dart:convert&#x27;;
+import &#x27;dart:io&#x27;;
+import &#x27;dart:typed_data&#x27;;
+
+import &#x27;package:lotus_dart/contract_runtime.dart&#x27;;
+import &#x27;package:lotus_dart/src/multichain/curve.dart&#x27; show signSchnorrBip340;
+
+void runVaultPreserve({
+  required String chainId,
+  required String prevTxid,
+  required Uint8List ownerPrivKey,
+  required String feeFundingTxid,
+  required AssetOutput feeCoin,
+}) {
+  // 1. Load &amp; verify compiled lotus/contract-artifact/2 JSON
+  final artifactJson =
+      jsonDecode(File(&#x27;out/artifact.json&#x27;).readAsStringSync()) as Map&lt;String, dynamic&gt;;
+  final artifact = ContractArtifact.fromJson(artifactJson);
+  assertContractArtifact(artifact);
+
+  final vaultCoin = AssetOutput(
+    flags: 0,
+    value: BigInt.from(50000),
+    branches: [artifact.policy.root],
+    paths: const [[0]],
+  );
+
+  // 2. Plan multi-input transaction (vault coin + wallet fee input)
+  final plan = prepareTransactionCall(TransactionIntent(
+    profile: artifact.target,
+    chainId: chainId,
+    fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
+    inputs: [
+      SpendInput(
+        prevTxid: prevTxid,
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        coin: vaultCoin,
+        pathIndex: 0,
+        witnesses: [
+          SelectedWitness(
+            artifact: artifact,
+            methodName: &#x27;preserve&#x27;,
+            args: const {&#x27;signature&#x27;: null},
+          ),
+        ],
+      ),
+    ],
+    outputs: [vaultCoin],
+  ));
+
+  // 3. Execute walletChecks from artifact.semantics locally in the Dart P03 VM before signing
+  final semantics = artifactJson[&#x27;semantics&#x27;] as Map&lt;String, dynamic&gt;?;
+  for (final check in (semantics?[&#x27;invariants&#x27;] as List&lt;dynamic&gt;? ?? const [])) {
+    if (check[&#x27;enforcement&#x27;] == &#x27;wallet&#x27;) {
+      verifyWalletScriptInVm(check[&#x27;scriptHex&#x27;] as String, plan);
+    }
+  }
+
+  // 4. Sign BIP-340 digests
+  final signatures = &lt;String, Uint8List&gt;{
+    for (final req in plan.requests)
+      req.key: signSchnorrBip340(unhexLower(req.digest, 32), ownerPrivKey),
+  };
+
+  // 5. Finalize wire bytes
+  final finalized = finalizeTransactionCall(plan, signatures);
+  print(&#x27;txid: ${finalized.txid}, bytes: ${finalized.wire.length}&#x27;);
+}</code></pre>
+<p>&lt;!-- sdk-tabs:end --&gt;</p>
+<blockquote><p><strong>Rust SDK status:</strong> <code>sdk/rust/</code> currently provides the core, RPC, and Chronik crates (<code>lotus-core</code>, <code>lotus-rpc</code>, <code>lotus-chronik</code>); contract runtime bindings and <code>walletChecks</code> VM helpers are planned.</p></blockquote>
 <hr/>
 <h2 id="7-diagnostics-amp-advisory-lints-catalog">7. Diagnostics &amp; Advisory Lints Catalog</h2>
 <h3 id="7-1-diagnostic-code-ranges">7.1 Diagnostic code ranges</h3>
@@ -1455,9 +1768,9 @@ state inline VaultState {
 <td><code>E0001</code> unsupported character, <code>E0002</code> source &gt; 64 KiB, <code>E0003</code> unterminated block comment, <code>E0004</code> unterminated string</td>
 </tr>
 <tr>
-<td><code>E0101</code>–<code>E0136</code></td>
+<td><code>E0101</code>–<code>E0144</code></td>
 <td>Parser, Pragmas &amp; Structural Rules</td>
-<td><code>E0101</code> unexpected token, <code>E0103</code> unsupported type, <code>E0105</code>–<code>E0108</code> nesting/budget limits, <code>E0115</code> invalid binding name, <code>E0117</code> &gt; 16 methods, <code>E0118</code> token first param must be <code>Amount</code>, <code>E0121</code> import requires package build, <code>E0122</code> <code>for</code> in helper, <code>E0124</code> <code>break</code> outside loop, <code>E0125</code> invalid tuple destructuring, <code>E0130</code>–<code>E0136</code> language version, edition, optimizer, and pragma errors</td>
+<td><code>E0101</code> unexpected token, <code>E0103</code> unsupported type, <code>E0105</code>–<code>E0108</code> nesting/budget limits, <code>E0115</code> invalid binding name, <code>E0117</code> &gt; 16 methods, <code>E0118</code> token first param must be <code>Amount</code>, <code>E0121</code> import requires package build, <code>E0122</code> <code>for</code> in helper, <code>E0124</code> <code>break</code> outside loop, <code>E0125</code> invalid tuple destructuring, <code>E0130</code>–<code>E0136</code> language version, edition, optimizer, and pragma errors, <code>E0141</code> duplicate <code>@entity</code>, <code>E0142</code> invalid <code>@supersedes</code> hex, <code>E0143</code> &gt; 32 <code>@assumption</code> tags, <code>E0144</code> <code>@param</code> name mismatch</td>
 </tr>
 <tr>
 <td><code>E0201</code>–<code>E0209</code></td>
@@ -1470,9 +1783,9 @@ state inline VaultState {
 <td><code>E0301</code> unbound name, <code>E0302</code> unknown function, <code>E0303</code> unknown contract, <code>E0304</code> unknown method, <code>E0305</code> unbound/invalid record</td>
 </tr>
 <tr>
-<td><code>E0401</code>–<code>E0418</code></td>
+<td><code>E0401</code>–<code>E0421</code></td>
 <td>Typechecking, Semantics &amp; Time Locks</td>
-<td><code>E0401</code>–<code>E0407</code> operand/condition/call/return type mismatches, <code>E0408</code>–<code>E0410</code> numeric local rules, <code>E0411</code> mint has no coin, <code>E0412</code> introspection misuse, <code>E0413</code> <code>Int</code> out of 128-bit range, <code>E0415</code>–<code>E0418</code> compile-time <code>check_lock</code>/<code>check_sequence</code> kind/bound/context checks</td>
+<td><code>E0401</code>–<code>E0407</code> operand/condition/call/return type mismatches, <code>E0408</code>–<code>E0410</code> numeric local rules, <code>E0411</code> mint has no coin, <code>E0412</code> introspection misuse, <code>E0413</code> <code>Int</code> out of 128-bit range, <code>E0415</code>–<code>E0418</code> compile-time <code>check_lock</code>/<code>check_sequence</code> kind/bound/context checks, <code>E0421</code> <code>wallet</code> clause references a body-local variable</td>
 </tr>
 <tr>
 <td><code>E0501</code>–<code>E0503</code></td>
@@ -1517,7 +1830,7 @@ state inline VaultState {
 </tbody></table></div>
 <h3 id="7-2-advisory-lints-lintcontract">7.2 Advisory lints (<code>lintContract</code>)</h3>
 <h4 id="w0701-multi-input-payout-merge-hazard-payoutmerge"><code>W0701</code> — Multi-input payout merge hazard (<code>payoutMerge</code>)</h4>
-<p>Triggers when a method compares an output value (<code>out.value</code> or <code>tx.outputs[k].value</code>) against <code>this.coin.value</code> without an input loop that references <code>this.root</code>. Because each input under the same policy runs independently against its own <code>this.coin.value</code>, two such inputs can share a single payout output and leak the second coin's value to miner fees.</p>
+<p>Triggers when a method compares an output value (<code>out.value</code> or <code>tx.outputs[k].value</code>) against <code>this.coin.value</code> without an input loop that references <code>this.root</code> (in Edition <code>&quot;2026.3&quot;</code>, consensus <code>invariant</code> blocks are checked together with <code>in</code> + body + <code>out</code>, so a contract-wide <code>invariant</code> merge guard satisfies <code>W0701</code>). Because each input under the same policy runs independently against its own <code>this.coin.value</code>, two such inputs can share a single payout output and leak the second coin's value to miner fees.</p>
 <pre><code class="language-lotus-fragment">// BAD (triggers W0701): two order UTXOs can both satisfy the same output!
 function fill() {
     paid = 0;

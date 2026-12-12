@@ -454,9 +454,8 @@ before rendering the user approval prompt:
      origin's isolated `account = 1'` Persona (`Persona(origin, xpi)`).
    - Select uncorrelated wallet UTXOs (`planUtxoPersonaJitInputSelection`) to
      satisfy the transaction's native XPI deficit, token input deficits, the
-     complete-wire byte fee floor (`BigInt(predicted.wire.length)`), the token
-     output dust floor (`2n * dustLimitAtoms * BigInt(tokenOutputCount)`), and
-     P05's parabolic fee-burn calculation (`simulateFeeAndAdjustChange`).
+     token burn of its token outputs, and the relay fee at the node's
+     published rate (P05; `simulateFeeAndAdjustChange`).
    - Append fresh change output(s) (`$WALLET_CHANGE_OUTPUT`) locked to newly
      derived wallet change policies.
 5. **Transaction planning (`prepareTransactionCall`)**:

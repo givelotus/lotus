@@ -272,6 +272,7 @@
 <a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="../../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="../../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="../../examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="../../examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="../../examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -304,6 +305,7 @@
 
     <article>
       <h1 id="lotus-v2-resource-calibration">Lotus V2 resource calibration</h1>
+<p><strong>Superseded for launch (2026-12-11).</strong> The launch rule for a transaction's cost is now the one in <a href="../../decisions/resources-and-parameters.html">resources and parameters</a>: its bytes plus its revealed scripts. The outer schedule this note recommends (hashes, coin reads, coin bytes, state keys, invocation setup) is superseded; its opcode charges remain in use.</p>
 <p>Status: <strong>recommended, awaiting owner sign-off; not yet freezable</strong> (2026-11-12, revised after independent review). This note proposes numbers for D08 (P05): the primitive cost-unit (cu) schedule, the transaction cost L(tx), the block envelope cost, the EMA and the block burn floor. It does not freeze them, and it changes no normative file. The shifts, the EMA and the integer rules are ready for sign-off. The cu schedule is not: four <a href="#freeze-gates">freeze gates</a> must be closed or explicitly waived first, and <a href="#11-what-to-freeze-if-the-gates-do-not-close">section 11</a> gives the fallback. Every number below can be rebuilt with one command (see <a href="#reproduce">Reproduce</a>). All measurements come from one machine, an Apple M5 Max.</p>
 <h2 id="the-recommendation">The recommendation</h2>
 <div class="table-wrap"><table><thead><tr>

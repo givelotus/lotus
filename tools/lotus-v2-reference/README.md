@@ -27,6 +27,36 @@ and every verifier rule, each checked against the root the malformed proof
 folds to). The C++ unit tests in `src/lotus_v2/test_sparse_state.cpp` pin the
 same vectors.
 
+## Coin expiry and the expired-spend input
+
+A coin's lifespan is fixed when it is created (`coin.coin_terms`,
+`coin.lifespan_blocks`): the network's minimum plus the blocks its share of
+the creating transaction's fee buys at the creating block's rent rate
+(`monetary.indexed_rent_per_block`, `monetary.indexed_rent_lifetime`), rounded
+down, up to the network's maximum; a coinbase coin gets the maximum.
+`coin.MAIN_UTXO_LIFESPAN` is mainnet's and testnet's (262,980 blocks at least,
+one year of 120-second blocks; 21,024,000 at most) and
+`coin.REGTEST_UTXO_LIFESPAN` regtest's. The shared coin and block vectors were
+worked with a minimum of 131,400 blocks (`coin.WORKED_UTXO_LIFESPAN`, the
+default of `coin.expiration_height`), as the node's own tests of them are.
+
+Nothing happens to a coin at its expiry height: no block removes it and no
+bounty is paid. From that height on anyone may spend it with an input of kind
+4 (`signing.EXPIRED_SPEND`): 41 bytes, the outpoint, a final sequence and the
+kind byte, with no path index and no witness. No script runs, the coin's value
+and token amount enter the transaction like any input's, and the coin's owner
+can still spend it with its script at any height. `signing` encodes, decodes
+and commits to the kind (the transaction ID hashes every input's kind byte,
+and the coins root commits to the expired coin), and
+`block._complete_ordinary` applies the height rule. `tests/test_expired_spend.py`
+follows the cases of the node's unit tests; the node pins behaviour there, not
+bytes, so there is no shared byte vector for this input.
+
+The dust limit is a consensus minimum: a spendable native output of a block,
+the coinbase's included, holds at least `block.block_dust_limit` of the state
+the block's parent committed, which on a launch profile is
+`monetary.indexed_dust_limit` and on any other profile the profile's constant.
+
 ## Legacy coins and the legacy bridge
 
 `lotus_v2_reference.legacy` is the `LegacyCoinOutput` coin wire
@@ -47,7 +77,7 @@ Open specification point for the implementation owner: P01 says to check additio
 
 `lotus_v2_reference.monetary` checks the candidate's 56-byte little-endian
 `MonetaryState`, genesis initialization boundary, bootstrap and adaptive-tail
-bootstrap integer recurrence and absolute genesis-anchored tail, parabolic cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
+bootstrap integer recurrence and absolute genesis-anchored tail, transaction and block cost, the relay fee policy, the development profile's burn floor, fee/token-burn split,
 coinbase underclaim, explicit native burns (including coinbase burn outputs),
 and post-block EMA. It accepts an explicit frozen `Profile`;
 the small numbers in `tests/test_monetary.py` are **illustrative test inputs**,
@@ -63,21 +93,47 @@ accounting cost.
 Consensus and relay policy are separate (owner decision 2026-12-06). On a
 profile with an index tail (the launch profiles: mainnet, testnet and the
 launch rules on regtest) `advance` burns half of a block's fees after the token
-burn, less the cleaning bounty, and requires nothing else: a transaction in a
-block may pay any fee from its C14a token burn up, zero included, no burn
-follows the block's cost, and `required_underclaim` is 0. Block validation
-therefore reads nothing but the parent state. `enforce_own_cost`, `fee_index`
+burn and requires nothing else. The coinbase may claim
+`coinbase_entitlement = subsidy + floor((fees - token burn) / 2)`, where a
+transaction's fee is its native inputs less all of its native outputs, burn
+outputs included, so burned value is not a fee. Every transaction of a
+block other than the coinbase pays, beyond its C14a token burn, at least its
+cost at the block's fee floor: `fee_floor(profile, parent, block_size_limit,
+block_cost)` gives the integers `M` and `D`, and a transaction of cost `c`
+owes `ceil(c * M / D)` (P05 section 5). `advance` takes the block size limit
+and each `OrdinaryTx` its cost, and a block with a transaction below the floor
+fails with "transaction fee below the floor". A coinbase is at most
+`MAX_COINBASE_BYTES` (10,000). No burn follows the block's cost, and
+`required_underclaim` is 0. Block validation reads nothing but the parent
+state and the block's size limit. `enforce_own_cost`, `fee_index`
 and the block functions' `fee_index_state` are still accepted and are ignored
 there.
 
-The prices are relay policy, what a node asks before it accepts or relays a
-transaction: `indexed_byte_fee` (P05's subsidy index
-`I_sub = S * W_g / (T_idx * W)`, `FeeIndex`, `subsidy_index`, read
-`COINBASE_MATURITY` blocks back, `fee_index_ancestor_height`) and
-`recommended_fee`, `max(indexed byte fee, token burn + 2 * linear)` with no
-share of any block-level term. `vectors/fee_vectors.json` holds relay-policy
-vectors, labelled as such, and the node's `RecommendedFee` and
-`AdvanceMonetary` are checked row for row against these functions.
+The relay fee is policy, what a node asks before it accepts or relays a
+transaction. A node derives two rates per chain tip, in atoms per 1,000 cost
+units: `relay_floor_rate`, the fee floor at the cost of recent blocks, and
+`indexed_fee_rate`, four times it. The floor's base rate
+(`fee_floor_base_rate`) follows the index
+`I = (S / S_ref) * (W_ref / W)` with `S` the next subsidy, `W` the tip's work,
+`W_ref = ref_work_acc >> k_ref` the moving reference the tail is paid against
+and `S_ref` the subsidy of block 1 (`index_reference_subsidy`), so that the
+index reads 1 at launch. `indexed_amount` scales any atom amount by its square
+root; `indexed_dust_limit`, `indexed_rent_per_block` and
+`indexed_rent_lifetime` read the dust limit and coin rent through it. The
+profile's `index_tail` prices nothing. The node asks
+`relay_fee = token burn + max(ceil(C_tx * floor_rate / 1000), ceil(C_tx * rate / 1000) - dust * coins_removed)`,
+with no byte-fee term. The token burn is
+`token_output_burn`: twice the dust limit of the block for each token output.
+`coins_removed` is the coins spent beyond the coins created; each takes the
+indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part,
+down to the fee at the floor rate (`relay_floor_fee`).
+`vectors/fee_vectors.json` (schema 9) labels which of its rows are consensus
+and which relay policy: signed transactions, `rate_vectors` (tip state and
+recent block cost to the two rates), `fee_rule_vectors` (cost and rates to
+fee) and `fee_floor_vectors` (the consensus floor at block size limits of
+32 MB, 1 GB and 3.4 GB). The node's `FeeFloorFor`, `IndexedRelayRates`,
+`IndexedRelayFee` and `AdvanceMonetary` are checked row for row against these
+functions.
 
 A profile without an index tail (the development profile) is frozen with its
 earlier rule: the byte-fee floor in a block, the coinbase byte charge `K` and
@@ -165,12 +221,47 @@ a coinbase-only block stays affordable at the smallest tail while the decayed
 burn is below P05's `D*` (G3, relative to the tail), and that the burn floor
 fits u128 once blocks of 2^64 cu or more are rejected.
 
-The P05 values approved on 2026-11-18 are `APPROVED` (2 cu per wire byte,
-`C_envelope = 286 + 2F + 7N`), `APPROVED_BURN` (knee 18, `w` 10,
-`E_0 = E_min = 2^34`, `S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and
-`REFERENCE_HASH_UNIT` (1 cu = one two-compression tagged BLAKE3 hash, weights
-⌈1.5 × ratio⌉). `RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration
-note's 1-cu-per-byte figures so most of its tables still reproduce. Three
-outputs moved: the liveness table is now the relative G3, the byte-margin
-rows also charge the envelope's bytes at the margin, and the Ed25519 attack
-shape uses 49,400. The 151 cu state key is a placeholder pending measurement.
+The launch cost of a transaction is `launch_linear_cost`: `WIRE_BYTE = 2` cu per
+wire byte plus the static charge of each script it reveals, read from the
+transaction alone (`approved_cost.transaction_linear_cost`). The other approved
+values are `APPROVED_BURN` (`w` 10, `E_0 = E_min = 2^34`,
+`S_linear = S_quad = 32`), `SIG_ED25519 = 49,400` and `REFERENCE_HASH_UNIT`
+(1 cu = one two-compression tagged BLAKE3 hash, weights ⌈1.5 × ratio⌉).
+`RECOMMENDED` and `SIG_ED25519_AS_BUILT` keep the calibration note's schedule
+and its 1-cu-per-byte figures so its tables still reproduce; they are the
+record of the measurements, not the launch rule.
+
+## Not yet in the reference
+
+The block assembler's choice of transactions under the fee floor (the node's
+`SelectAtFeeFloor`) has no counterpart here. The reference checks a block; it
+does not build one.
+
+## Header history tree and the state root
+
+`header_history` is the summed header history tree (P02 and
+`docs/lotus/header-history-tree.md`): nodes of `(hash, w, mtp)`, the frontier
+a validating node keeps, the root, and the proofs a light client checks
+(inclusion with the work before the leaf, the prefix check, exact window
+sums). `block.state_root` is the two-step state root:
+`core = H(01 || utxo_root || len || record)`, then
+`H(00 || chain_id || height || core || history_root)`, with a zero history
+root for the genesis block and the same rule for the 56- and 92-byte
+records. The monetary record has no cumulative work field and, on the
+launch profiles, no average of block cost: the 92-byte record is the
+bootstrap reserve, the tail, the previous work and the carried average of
+work, and nothing a launch rule does not read.
+
+`vectors/header_history_vectors.json` is the node's file
+`src/test/data/header_history_vectors.json`, copied byte for byte; the two
+copies must stay identical. `tests/test_header_history.py` builds every node,
+every internal preimage and every root for 0, 1, 2, 3, 4, 5 and 8 leaves and
+both steps of the state root from this model and compares them with it. The
+node has no vectors for proofs, so the proof tests check this model against
+itself.
+
+The whole-block functions (`connect_ordinary_block`, `connect_complete_block`,
+`block_seal`) still commit a zero history root: they do not carry a frontier
+from block to block. The coin tree needs nothing: `utxo_tree` is already the
+prefix-compressed tree, and the node's branch that adopts it pins this model's
+values.

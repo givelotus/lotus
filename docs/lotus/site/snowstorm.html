@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -332,7 +333,7 @@
 <ol>
 <li>Valid Proof-of-Work (<code>BlockID &lt;= Target</code>) under P04's two-stage BLAKE3 header specification (<code>134-byte</code> native V2 header with a 64-bit <code>nonce</code>).</li>
 <li>Valid transaction encodings, two-phase outputs-then-inputs CTOR UTXO resolution (<code>C12</code>), multi-branch MAST scripts, deferred <code>ENFORCEOUTPUT</code> / <code>HAS_STATE</code> checks (<code>C12a</code>), BIP340 Schnorr signatures, bounded VM cost (<code>cu</code>), and token conservation (<code>C01</code>–<code>C24</code>).</li>
-<li>Exact match of <code>Header.tx_root</code> (<code>H_txroot(0x03 || CoinbaseLeaf || SubtreeA)</code>) and <code>Header.state_root</code> (<code>H_state(0x00 || ChainID || u64(height) || UtxoRoot || Bytes(MonetaryState))</code>, where <code>Bytes(MonetaryState)</code> is 100 bytes at genesis <span class="math-inline">$h=0$</span> and 132 bytes including the 32-byte <code>history_root</code> at <span class="math-inline">$h \ge 1$</span> per <code>C03</code> and <code>P02</code>).</li>
+<li>Exact match of <code>Header.tx_root</code> (<code>H_txroot(0x03 || CoinbaseLeaf || SubtreeA)</code>) and <code>Header.state_root</code> (<code>H_state(0x00 || ChainID || u64(height) || UtxoRoot || Bytes(MonetaryState))</code>, with <code>Bytes(MonetaryState)</code> as <code>P02</code> lays it out).</li>
 </ol>
 <blockquote><p>[!IMPORTANT] <strong>Consensus Non-Interference Guarantee:</strong></p>
 <ul>
