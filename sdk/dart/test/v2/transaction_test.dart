@@ -52,6 +52,55 @@ void main() {
     expect(() => LotusBlock.decode(wire), throwsA(isA<V2FormatException>()));
   });
 
+  test(
+    'round-trips every shared fee transaction at its block byte position',
+    () {
+      final fixture =
+          jsonDecode(
+                File(
+                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(fixture['schema'], 'lotus/fee-vectors/9');
+      final vectors = (fixture['vectors'] as List).cast<Map<String, dynamic>>();
+      final frames = V2Writer()..u32(vectors.length);
+      final expected = <({int offset, Uint8List raw})>[];
+      const headerLength = 134;
+      for (final vector in vectors) {
+        final raw = _hex(vector['transaction_hex'] as String);
+        final size = vector['size_bytes'] as int;
+        expect(raw.length, size);
+        final prefixLength = switch (size) {
+          < 253 => 1,
+          <= 0xffff => 3,
+          _ => 5,
+        };
+        expected.add((
+          offset: headerLength + frames.length + prefixLength,
+          raw: raw,
+        ));
+        frames.bytes(raw);
+      }
+      final wire =
+          (V2Writer()
+                ..raw(Uint8List(54))
+                ..u64(BigInt.from(headerLength + frames.length))
+                ..raw(Uint8List(72))
+                ..raw(frames.toBytes()))
+              .toBytes();
+      final block = LotusBlock.decode(wire);
+      expect(block.transactions, hasLength(expected.length));
+      for (var index = 0; index < expected.length; index++) {
+        final frame = block.transactions[index];
+        final vector = expected[index];
+        expect(frame.offset, vector.offset);
+        expect(frame.length, vector.raw.length);
+        expect(frame.transaction.encode(), vector.raw);
+      }
+    },
+  );
+
   final d =
       jsonDecode(
             File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),

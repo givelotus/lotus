@@ -71,6 +71,7 @@ import {
 } from '../src/lotus'
 import { CHAINS } from '../src/chain/index'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../src/keys'
+import { ByteWriter } from '../src/reader'
 import { signingKey } from '../src/signing-key'
 
 const firstArgument = (input: LotusInput): Uint8Array => {
@@ -1409,35 +1410,51 @@ test('decodes an expired claim within an exact block transaction frame', () => {
   expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow()
 })
 
-test('round-trips the shared payment vector inside a block frame', () => {
+test('round-trips every shared fee transaction at its block byte position', () => {
   const path = join(
     __dirname,
     '../../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
   )
   const feeVectors = JSON.parse(readFileSync(path, 'utf8')) as {
-    vectors: { name: string; transaction_hex: string }[]
+    schema: string
+    vectors: { name: string; transaction_hex: string; size_bytes: number }[]
   }
+  expect(feeVectors.schema).toBe('lotus/fee-vectors/9')
+  const header = new Uint8Array(134)
+  const frames = new ByteWriter().writeUInt32LE(feeVectors.vectors.length)
+  const positions = feeVectors.vectors.map(vector => {
+    const raw = bytes(vector.transaction_hex)
+    expect(raw.length).toBe(vector.size_bytes)
+    const prefixLength =
+      vector.size_bytes < 253 ? 1 : vector.size_bytes <= 0xffff ? 3 : 5
+    frames.writeVarint(BigInt(raw.length)).write(raw)
+    return { raw, prefixLength }
+  })
+  const payload = frames.finish()
+  new DataView(header.buffer).setBigUint64(
+    54,
+    BigInt(header.length + payload.length),
+    true,
+  )
+  const block = new ByteWriter().write(header).write(payload).finish()
+  const decoded = decodeLotusBlock(LOTUS_REGTEST, block)
+  expect(decoded.transactions).toHaveLength(positions.length)
+  let offset = header.length + 4
+  for (const [index, { raw, prefixLength }] of positions.entries()) {
+    const frame = decoded.transactions[index]!
+    offset += prefixLength
+    expect(frame.offset).toBe(offset)
+    expect(frame.length).toBe(raw.length)
+    expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(raw)
+    offset += raw.length
+  }
+  expect(offset).toBe(block.length)
+
   const payment = feeVectors.vectors.find(
     row => row.name === 'keyhash-payment-1in-2out',
   )
   if (!payment) throw new Error('Shared payment vector is missing')
   const raw = bytes(payment.transaction_hex)
-  const offset = 141
-  const block = new Uint8Array(offset + raw.length)
-  const fields = new DataView(block.buffer)
-  fields.setBigUint64(54, BigInt(block.length), true)
-  fields.setUint32(134, 1, true)
-  block[138] = 0xfd
-  fields.setUint16(139, raw.length, true)
-  block.set(raw, offset)
-
-  const frames = decodeLotusBlock(LOTUS_REGTEST, block).transactions
-  expect(frames).toHaveLength(1)
-  const frame = frames[0]!
-  expect(frame.offset).toBe(offset)
-  expect(frame.length).toBe(raw.length)
-  expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(raw)
-
   const { transaction, inputRanges } = decodeLotusTransactionWithRanges(
     LOTUS_REGTEST,
     raw,

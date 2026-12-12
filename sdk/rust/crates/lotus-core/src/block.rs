@@ -72,24 +72,40 @@ mod tests {
     use serde_json::Value;
 
     #[test]
-    fn reads_transaction_at_the_byte_after_the_compact_size_prefix() {
+    fn round_trips_every_shared_fee_transaction_at_its_block_byte_position() {
         let vectors: Value = serde_json::from_str(include_str!(
             "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
         ))
         .unwrap();
-        let raw = hex::decode(vectors["vectors"][0]["transaction_hex"].as_str().unwrap()).unwrap();
+        assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+        let vectors = vectors["vectors"].as_array().unwrap();
         let mut wire = vec![0; HEADER_BYTES];
-        wire.extend_from_slice(&1_u32.to_le_bytes());
-        encode_compact_size(raw.len() as u64, &mut wire);
-        let offset = wire.len();
-        wire.extend_from_slice(&raw);
+        wire.extend_from_slice(&(vectors.len() as u32).to_le_bytes());
+        let mut expected = Vec::new();
+        for vector in vectors {
+            let raw = hex::decode(vector["transaction_hex"].as_str().unwrap()).unwrap();
+            let size = vector["size_bytes"].as_u64().unwrap();
+            assert_eq!(raw.len() as u64, size);
+            let prefix_length = match size {
+                0..=252 => 1,
+                253..=0xffff => 3,
+                _ => 5,
+            };
+            let offset = wire.len() + prefix_length;
+            encode_compact_size(size, &mut wire);
+            wire.extend_from_slice(&raw);
+            expected.push((offset, raw));
+        }
         let size = (wire.len() as u64).to_le_bytes();
         wire[SIZE_OFFSET..SIZE_OFFSET + 8].copy_from_slice(&size);
 
         let block = Block::decode(&wire).unwrap();
-        assert_eq!(block.transactions[0].offset, offset);
-        assert_eq!(block.transactions[0].length, raw.len());
-        assert_eq!(block.transactions[0].transaction.encode().unwrap(), raw);
+        assert_eq!(block.transactions.len(), expected.len());
+        for (frame, (offset, raw)) in block.transactions.iter().zip(expected) {
+            assert_eq!(frame.offset, offset);
+            assert_eq!(frame.length, raw.len());
+            assert_eq!(frame.transaction.encode().unwrap(), raw);
+        }
 
         let mut claim = block.transactions[0].transaction.clone();
         claim.inputs[0].auth = InputAuth::ExpiredSpend;
