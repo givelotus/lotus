@@ -343,6 +343,25 @@ void main() {
     }
   });
 
+  test('static multisig cost matches every shared vector', () {
+    final shared = _readJson(
+      'tools/lotus-v2-reference/vectors/checkmultisig_vectors.json',
+    );
+    for (final row in (shared['cases'] as List).cast<Map<String, dynamic>>()) {
+      final scriptHex = row['script'] as String;
+      final script = unhexLower(scriptHex, scriptHex.length ~/ 2);
+      final sizes = [
+        for (final argument in (row['arguments'] as List).cast<String>())
+          argument.length ~/ 2,
+      ];
+      expect(
+        staticInvocationCu(script, sizes, 1, 1),
+        BigInt.from(row['static_cost'] as int),
+        reason: row['name'] as String,
+      );
+    }
+  });
+
   group(
     'Shared reference fee vectors (tools/lotus-v2-reference/vectors/fee_vectors.json)',
     () {
