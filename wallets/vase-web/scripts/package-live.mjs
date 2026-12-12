@@ -17,4 +17,4 @@ manifest.short_name = testnetReview ? 'Vase testnet' : 'Vase regtest';
 await writeFile(`${output}/wallet.webmanifest`, JSON.stringify(manifest, null, 2));
 for (const icon of manifest.icons) await copyFile('public/' + icon.src, output + '/' + icon.src);
 await writeShell(output, 'index.html', './', { statusUpdates: testnetReview, aliases: ['live.html'] });
-await packageExtensions({ outputDir: output });
+if (process.env.VASE_REGTEST_PROFILE === undefined) await packageExtensions({ outputDir: output });

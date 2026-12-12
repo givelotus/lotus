@@ -24,6 +24,49 @@ export function rpcHashToNative(hash, profile) {
   return undefined;
 }
 
+export function configuredRegtestCapture(env) {
+  const value = env.VASE_REGTEST_PROFILE;
+  if (value === undefined) return null;
+  if (env.VITE_VASE_HOSTED_TESTNET === '1' || env.VITE_VASE_HOSTED_PAYMENTS === '1'
+      || env.VITE_VASE_SHARED_ACCOUNT === '1' || env.VITE_VASE_TESTNET_REVIEW_PROFILE
+      || (env.VASE_BIND_HOST !== undefined && env.VASE_BIND_HOST !== '127.0.0.1')
+      || env.VASE_CHRONIK_ORIGIN || env.VASE_NODE_RELAY_ORIGIN) {
+    throw new Error('VASE_REGTEST_PROFILE requires a local Vase Web gateway and node.');
+  }
+  const invalid = new Error('VASE_REGTEST_PROFILE requires the captured regtest profile and block 1.');
+  let capture;
+  try { capture = JSON.parse(value); } catch { throw invalid; }
+  const pins = capture?.profile_pins;
+  const block = capture?.block_one;
+  const checkpoint = { height: block?.height, hash: block?.rpc_block_id_hex };
+  if (pins?.rpc_chain_kind !== 'lotus' || pins.rpc_network !== 'regtest'
+      || pins.native_address_hrp !== 'rxpi' || pins.native_transaction_version !== 7
+      || !['native', 'reverse-native'].includes(pins.rpc_genesis_byte_order)
+      || ![pins.genesis_rpc_hex, pins.genesis_chronik_hex, pins.signing_chain_id_hex,
+        pins.chronik_index_profile_id, checkpoint.hash, block?.block_id_hex]
+        .every(hash => isHash(hash) && hash !== '0'.repeat(64))
+      || pins.caip2 !== `bip122:${pins.genesis_rpc_hex.slice(0, 32)}`
+      || rpcHashToNative(pins.genesis_rpc_hex, pins) !== pins.genesis_chronik_hex
+      || checkpoint.height !== 1 || rpcHashToNative(checkpoint.hash, pins) !== block.block_id_hex
+      || (env.VASE_REGTEST_CHECKPOINT !== undefined && env.VASE_REGTEST_CHECKPOINT !== checkpoint.hash)) {
+    throw invalid;
+  }
+  return {
+    profile: {
+      rpc_chain_kind: pins.rpc_chain_kind,
+      rpc_network: pins.rpc_network,
+      native_address_hrp: pins.native_address_hrp,
+      rpc_genesis_byte_order: pins.rpc_genesis_byte_order,
+      genesis_rpc_hex: pins.genesis_rpc_hex,
+      genesis_chronik_hex: pins.genesis_chronik_hex,
+      caip2: pins.caip2,
+      signing_chain_id_hex: pins.signing_chain_id_hex,
+      chronik_index_profile_id: pins.chronik_index_profile_id,
+    },
+    checkpoint,
+  };
+}
+
 // The selected profile pins the naming used by getchainconfig.
 export function rpcChainDescription(profile, genesis) {
   const pinnedKind = profile?.rpc_chain_kind;
@@ -106,6 +149,11 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
 
 export function regtestIdentityFailure(identity) {
   return profileIdentityFailure(identity, regtestProfile, false);
+}
+
+export function pinnedRegtestIdentityFailure(identity, capture) {
+  if (identity?.expectedCheckpoint !== capture.checkpoint.hash) return mismatch;
+  return profileIdentityFailure(identity, capture.profile, false);
 }
 
 export function checkConnectIdentity(identity) {

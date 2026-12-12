@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import { sharedAccountBuildMarker } from './scripts/shared-account-proxy.mjs';
 import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
+import { configuredRegtestCapture } from './src/connect-check.js';
 
 paymentReturnOrigins(process.env.VITE_VASE_PAYMENT_RETURN_ORIGINS);
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
@@ -12,6 +13,7 @@ const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
+const regtestCapture = configuredRegtestCapture(process.env);
 if (hostedTestnet || testnetReview) {
   selectVaseTestnetProfile(profileId, hostedTestnet);
 }
@@ -20,6 +22,7 @@ export default defineConfig({
   base: './',
   define: {
     __VASE_MINING_ENABLED__: JSON.stringify(miningEnabled),
+    __VASE_REGTEST_CAPTURE__: JSON.stringify(regtestCapture),
   },
   worker: {
     format: 'es',
@@ -67,5 +70,6 @@ export default defineConfig({
   },
   build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,
     rollupOptions: { input: { wallet: 'index.html',
-      ...(testnetReview ? { status: 'testnet-status.html' } : { connect: 'connect.html' }) } } },
+      ...(testnetReview && { status: 'testnet-status.html' }),
+      ...(!testnetReview && !regtestCapture && { connect: 'connect.html' }) } } },
 });

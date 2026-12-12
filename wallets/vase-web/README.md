@@ -189,6 +189,19 @@ The first verified browser payment sent 1 XPI in 287 signed bytes with a 287-ato
 
 Run `npm run test:live` while the lab and node are running, with the same environment variables. It funds a disposable Chromium profile, verifies Cancel, sends a real Nakamoto-signed transaction, compares the wire to RPC and checks pending and mined Chronik states and receipt recovery on reload. The test mines into the disposable node.
 
+### Run Vase Web against a captured regtest chain
+
+Use the `candidate.json` from `sdk/tools/capture_regtest_checkpoint.mjs` in the same build and preview environment. Start the isolated node with the captured genesis and block 1, peer networking disabled, and RPC and Chronik listening on loopback. Use the capture's data directory or recreate its first block exactly. The preview checks the running node against the capture, and the browser verifies those same pins before opening wallet storage.
+
+```sh
+export VASE_REGTEST_PROFILE="$(cat /path/to/candidate.json)"
+export VASE_REGTEST_COOKIE=/path/to/disposable/regtest/.cookie
+npm run build:live
+npm run preview:live
+```
+
+The wallet is available at `http://127.0.0.1:4181/`. Set `VASE_RPC_PORT` and `VASE_CHRONIK_PORT` at preview time if the isolated node uses different ports. This setting builds only the local web app. For a different capture, rebuild and restart with that file.
+
 ### Checkout payment links
 
 Link to `/send?to=<Lotus-address>&amount=<decimal-XPI>&return=<encoded-receipt-url>` on the live wallet origin. A payment always requires an explicit confirmation after the wallet opens. Omitting `return` keeps the wallet receipt open after sending. If the shop receipt cannot load after the payment was sent, use Browser Back and unlock Vase to find the payment. In the Send form, paste `lotus:<address>?amount=<decimal-XPI>` into the recipient field to fill the address and exact amount. Pasting `lotus:<address>` fills only the address. The live QR scanner accepts both forms.

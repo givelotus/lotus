@@ -1,4 +1,4 @@
-import { liveConnectOrigin, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from './connect-check.js';
+import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
@@ -14,6 +14,7 @@ export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-ex
 export const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
 export const sharedAccountWallet = !isExtensionOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
 export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+export const regtestCapture = typeof __VASE_REGTEST_CAPTURE__ === 'undefined' ? null : __VASE_REGTEST_CAPTURE__;
 // Network facts from the bundled registry row. The chain instance (genesis,
 // block 1, Chronik index profile) is whatever this wallet's own gateway
 // verified against its node, so a testnet reset needs no new build.
@@ -53,6 +54,7 @@ export function verifiedChainProfile() {
 // The checkpoint this browser last saw its gateway verify, for opening an
 // existing wallet record while offline.
 export function lastVerifiedCheckpoint() {
+  if (regtestCapture) return null;
   try {
     const stored = localStorage.getItem(verifiedCheckpointKey);
     return /^[0-9a-f]{64}$/.test(stored ?? '') ? stored : null;
@@ -77,6 +79,7 @@ export const networkLabel = profile ? (network ? labelFor(network) : 'No network
 
 export async function walletCheckpoint() {
   if (isExtensionOrigin) {
+    if (regtestCapture) throw new Error('Open Vase at its configured address.');
     // The extension page has its own origin. Ask its wallet gateway for the
     // verified checkpoint before opening the wallet or its vault.
     return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, {
@@ -87,7 +90,10 @@ export async function walletCheckpoint() {
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
   }
-  return verifiedCheckpoint(await fetch(networkEndpoint('nodeProfile'), { cache: 'no-store' }));
+  return verifiedCheckpoint(await fetch(networkEndpoint('nodeProfile'), {
+    cache: 'no-store',
+    ...(regtestCapture && { redirect: 'error' }),
+  }));
 }
 
 async function verifiedCheckpoint(response) {
@@ -95,7 +101,8 @@ async function verifiedCheckpoint(response) {
   const identity = await response.json();
   const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
   if (!profile) {
-    if (regtestIdentityFailure(identity)) throw mismatch;
+    const failure = regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture) : regtestIdentityFailure(identity);
+    if (failure) throw mismatch;
     return identity.checkpoint;
   }
   let chainProfile;

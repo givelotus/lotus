@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from '@givelotus/chronik-client';
-import { profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
@@ -8,8 +8,9 @@ import { configuredNodeRelay } from './private-node-relay.mjs';
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
 export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+export const regtestCapture = configuredRegtestCapture(process.env);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
-const fetchNode = hostedTestnet ? fetchLoopbackNode : fetch;
+const fetchNode = hostedTestnet || regtestCapture ? fetchLoopbackNode : fetch;
 const directChronikOrigin = process.env.VASE_CHRONIK_ORIGIN
   ? new URL(process.env.VASE_CHRONIK_ORIGIN).origin
   : null;
@@ -30,7 +31,8 @@ export function fetchChronik(path, options) {
 const baseTestnetProfile = hostedTestnet || testnetProfileId
   ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet) : null;
 const cookiePath = baseTestnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
-export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
+export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT
+  : regtestCapture?.checkpoint.hash ?? process.env.VASE_REGTEST_CHECKPOINT;
 if (!/^[0-9a-f]{64}$/.test(checkpoint ?? '') && (baseTestnetProfile || !directChronikOrigin)) {
   throw new Error('Set the expected block-1 hash.');
 }
@@ -250,8 +252,9 @@ export async function checkIdentity(request = rpc) {
     explorer,
     ...indexed,
   };
-  const failure = testnetProfile
-    ? profileIdentityFailure(identity, testnetProfile, true) : regtestIdentityFailure(identity);
+  const failure = testnetProfile ? profileIdentityFailure(identity, testnetProfile, true)
+    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture)
+      : regtestIdentityFailure(identity);
   if (failure) throw new Error(failure.error);
   return identity;
 }

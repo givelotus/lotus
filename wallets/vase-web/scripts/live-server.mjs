@@ -177,7 +177,7 @@ export async function handleDownloadRequest(request, response, outDir) {
 
 async function startLiveServer() {
 const { preview } = await import('vite');
-const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, testnetProfileId } = await import('./lab-node.mjs');
+const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
 const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
 const { createMiningProxyHandler, miningRuntime } = await import('./mining-proxy.mjs');
@@ -236,7 +236,8 @@ async function gateway(request, response, next, origin, account, handleMining) {
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
-  if (!exactRequestHost(request, originHost) || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+  if (!exactRequestHost(request, originHost) || (regtestCapture && isBrowserExtensionOrigin(request.headers.origin))
+      || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }

@@ -3,12 +3,18 @@ import { chronikLotusIndexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
 import { hostedPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
-import { hostedPayments, networkEndpoint, profileId, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
-export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : LOTUS_REGTEST;
+const resetChain = regtestCapture && Object.freeze({
+  ...LOTUS_REGTEST,
+  chainId: regtestCapture.profile.signing_chain_id_hex,
+  genesisHash: regtestCapture.profile.genesis_chronik_hex,
+  hash: Object.freeze({ kind: 'blake3-tagged', tagPrefix: 'Lotus/' }),
+});
+export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : resetChain ?? LOTUS_REGTEST;
 
 export async function openVaseWallet(seed, onIdentity) {
-  if (!hostedPayments && LOTUS_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
+  if (!hostedPayments && !resetChain && LOTUS_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
     throw new Error('Open Vase at its configured address.');
   }
   const checkpoint = await walletCheckpoint();
@@ -28,6 +34,13 @@ export async function openVaseWallet(seed, onIdentity) {
       profileId: chainIdentifier, chainId: paymentChain.chainId, genesis: verified.genesis_chronik_hex,
       indexProfile: verified.chronik_index_profile_id, blockOne: checkpoint.hash,
       chronikUrl, seed, storeFor,
+    });
+  }
+  if (resetChain) {
+    return LotusWallet.createForPinnedRegtest({
+      profile: { ...resetChain, indexProfile: regtestCapture.profile.chronik_index_profile_id,
+        rpcOrder: regtestCapture.profile.rpc_genesis_byte_order },
+      chronikUrl, checkpoint, seed, storeFor,
     });
   }
   const indexer = chronikLotusIndexer({ url: chronikUrl, nativeRead: {
