@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startNode } from './regtest.mjs';
+import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { encode } from '../../src/lib/xpiaddr.js';
 const binary = process.env.NODE_PWA_POOL_BINARY, out = process.env.NODE_PWA_POOL_OUT;
@@ -21,9 +21,15 @@ const receipt = { frontend_commit: frontendCommit, started: new Date().toISOStri
 let node, server, browser, page;
 const calls = [], jobs = [], shares = [];
 try {
-  node = await startNode(binary, { datadirBase: out, extraArgs: [`-pooladdress=${operator}`, '-poolfeepercent=1.25', '-gbtwithoutpeers=1'] });
+  const chronikPort = await freePort();
+  const extraArgs = [
+    '-regtestlaunchissuance=1', '-acceptnonstdtxn=0', '-networkactive=0',
+    '-chronik=1', `-chronikbind=127.0.0.1:${chronikPort}`, '-gbtwithoutpeers=1',
+    `-pooladdress=${operator}`, `-poolfeeaddress=${operator}`, '-poolfeepercent=1.25',
+  ];
+  node = await startNode(binary, { datadirBase: out, extraArgs });
   receipt.datadir = node.datadir; receipt.rpc_port = node.rpcPort; receipt.p2p_port = node.p2pPort;
-  receipt.node_args = [`-pooladdress=${operator}`, '-poolfeepercent=1.25', '-gbtwithoutpeers=1'];
+  receipt.node_args = extraArgs;
   receipt.backend_discovery = await node.rpc('getchainconfig');
   const actualConfig = new ChainConfig(receipt.backend_discovery);
   assert.equal(actualConfig.network.kind, 'lotus-v2'); assert.equal(actualConfig.address.nativeHrp, 'rxpi'); assert.equal(actualConfig.wallet.nativeReceiving, true);
