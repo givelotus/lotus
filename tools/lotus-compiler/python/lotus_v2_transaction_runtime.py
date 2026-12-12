@@ -41,15 +41,25 @@ def _seal(value: Any) -> str:
 
 def encode_asset_output(output: dict) -> bytes:
     flags = output["flags"]
-    if type(flags) is not int or flags not in (0, 1, 2, 3):
+    if type(flags) is not int or flags not in (0, 1, 2, 3, 4, 5):
         raise ValueError("output flags or policy")
-    token, burn = bool(flags & 1), bool(flags & 2)
+    token, burn, has_state = bool(flags & 1), bool(flags & 2), bool(flags & 4)
     token_id = output.get("tokenId")
     if token:
         if token_id is None or hx(token_id, 32) == bytes(32):
             raise ValueError("token ID required")
     elif token_id is not None:
         raise ValueError("native output has token ID")
+    state = b""
+    if has_state:
+        state_root = output.get("stateRoot")
+        if not state_root:
+            raise ValueError("state root required")
+        state = hx(state_root, 32)
+        if state == bytes(32):
+            raise ValueError("state root required")
+    elif "stateRoot" in output:
+        raise ValueError("stateless output has state root")
     branches, paths = output["branches"], output["paths"]
     if not 1 <= len(branches) <= 16 or len(set(branches)) != len(branches):
         raise ValueError("output branch count or duplicate")
@@ -73,6 +83,7 @@ def encode_asset_output(output: dict) -> bytes:
         bytes([flags])
         + ui(output["value"], 8)
         + (hx(token_id, 32) if token else b"")
+        + state
         + cs(len(branches))
         + b"".join(hx(x, 32) for x in branches)
         + cs(len(paths))

@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { compileContract, verifyArtifactSource } from '../dist/generic.js';
 import { encodeAssetOutput } from '../dist/transaction-runtime.js';
 import { compileTargetContract } from '../dist/target-compiler.js';
+import { pythonWith } from './support.mjs';
 
 const G_X = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const HASH32 = '11'.repeat(32);
@@ -175,6 +178,48 @@ test('transaction-runtime encodes HAS_STATE outputs (flags 4 and 5) and rejects 
   assert.throws(() => encodeAssetOutput({ flags: 0, value: 1000n, stateRoot: HASH32, branches: [G_X], paths: [[0]] }), /stateless output has state root/);
   // HAS_STATE | IS_BURN (flags=6) must reject.
   assert.throws(() => encodeAssetOutput({ flags: 6, value: 0n, stateRoot: HASH32, branches: [G_X], paths: [] }), /output flags or policy/);
+});
+
+test('Python and TypeScript planners agree on state-bearing output bytes and refusals', (t) => {
+  const cwd = fileURLToPath(new URL('../python/', import.meta.url));
+  const python = pythonWith(['blake3'], cwd);
+  if (!python) return t.skip('Python runtime dependencies unavailable');
+  const output = { value: 1000, branches: [G_X], paths: [[0]] };
+  const cases = [
+    { ...output, flags: 4, stateRoot: HASH32 },
+    { ...output, flags: 5, tokenId: TOKEN32, stateRoot: HASH32 },
+    { ...output, flags: 4 },
+    { ...output, flags: 4, stateRoot: '00'.repeat(32) },
+    { ...output, flags: 0, stateRoot: HASH32 },
+    { ...output, flags: 6, value: 0, stateRoot: HASH32, paths: [] },
+    { ...output, flags: 7, value: 0, tokenId: TOKEN32, stateRoot: HASH32, paths: [] },
+  ];
+  const script = `
+import json, sys
+from lotus_v2_transaction_runtime import encode_asset_output
+
+def encode(output):
+    try:
+        return encode_asset_output(output).hex()
+    except ValueError as error:
+        return str(error)
+
+print(json.dumps([encode(output) for output in json.load(sys.stdin)]))
+`;
+  const run = spawnSync(python, ['-c', script], {
+    cwd,
+    input: JSON.stringify(cases),
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const expected = cases.map((item) => {
+    try {
+      return Buffer.from(encodeAssetOutput({ ...item, value: BigInt(item.value) })).toString('hex');
+    } catch (error) {
+      return error.message;
+    }
+  });
+  assert.deepEqual(JSON.parse(run.stdout), expected);
 });
 
 test('v2 optimizer encodes >75-byte CAT folds as PUSHDATA (0x4c) and refuses to fold trapping DIV/MOD/SQRT', () => {
