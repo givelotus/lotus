@@ -907,12 +907,42 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
 
 def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
                            coins: dict, monetary: MonetaryState,
-                           monetary_profile: MonetaryProfile, *,
-                           tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
-                           block_cap: int, coinbase_maturity: int = 2,
-                           block_size_limit: int = STANDALONE_BLOCK_SIZE_LIMIT,
-                           lifespan: coin_record.LifespanParams | None = None) -> Connected:
-    """Atomic validation of a whole framed block.
+                           monetary_profile: MonetaryProfile, **rules) -> Connected:
+    """Atomic validation of a whole framed block: `complete_block_state`, the
+    header's state root against the one computed, and only then the change
+    to `coins`. The keyword arguments are those of `complete_block_state`."""
+    from .header_context import validate_child_header
+    connected, staged, block = _complete_block(
+        wire, parent, history, header_profile, coins, monetary, monetary_profile, **rules)
+    validate_child_header(header_profile, parent.header, history, block.header,
+        expected_tx_root=block.header.tx_root, expected_state_root=connected.state_root,
+        expected_size=len(wire))
+    coins.clear()
+    coins.update(staged)
+    return connected
+
+
+def complete_block_state(wire: bytes, parent: Parent, history, header_profile,
+                         coins: dict, monetary: MonetaryState,
+                         monetary_profile: MonetaryProfile, **rules) -> Connected:
+    """What a whole framed block commits, with every rule checked but one: the
+    state root in its header is not compared with the one computed here, which
+    is returned. `coins` is not changed. This is what a miner runs before it
+    can write the header, and what a comparison with another implementation
+    reads the reference's own root from."""
+    connected, _, _ = _complete_block(
+        wire, parent, history, header_profile, coins, monetary, monetary_profile, **rules)
+    return connected
+
+
+def _complete_block(wire: bytes, parent: Parent, history, header_profile,
+                    coins: dict, monetary: MonetaryState,
+                    monetary_profile: MonetaryProfile, *,
+                    tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
+                    block_cap: int, coinbase_maturity: int = 2,
+                    block_size_limit: int = STANDALONE_BLOCK_SIZE_LIMIT,
+                    lifespan: coin_record.LifespanParams | None = None):
+    """Validation of a whole framed block up to its state root.
 
     Each transaction is priced at L(tx): 2 cu per wire byte plus the static
     charge of its scripts under `vm_profile`
@@ -1058,10 +1088,5 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
         block_size_limit=block_size_limit)
     root = utxo_root(staged)
     state = state_root(parent.chain_id, height, root, transition.state, history_root)
-    validate_child_header(header_profile, header, history, block.header,
-        expected_tx_root=block.header.tx_root, expected_state_root=state,
-        expected_size=len(wire))
-    coins.clear()
-    coins.update(staged)
     return Connected(root, state, transition.state.to_bytes(), transition, undo, total_vm,
-                     frontier, history_root, pending)
+                     frontier, history_root, pending), staged, block
