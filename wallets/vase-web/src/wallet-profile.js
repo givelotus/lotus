@@ -79,7 +79,9 @@ export const networkLabel = profile ? (network ? labelFor(network) : 'No network
 
 export async function walletCheckpoint() {
   if (isExtensionOrigin) {
-    if (regtestCapture) throw new Error('Open Vase at its configured address.');
+    if (regtestCapture && location.protocol !== 'chrome-extension:') {
+      throw new Error('Open Vase at its configured address.');
+    }
     // The extension page has its own origin. Ask its wallet gateway for the
     // verified checkpoint before opening the wallet or its vault.
     return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, {

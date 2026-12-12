@@ -188,6 +188,11 @@ const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = awai
 const host = '127.0.0.1';
 const bindHost = process.env.VASE_BIND_HOST ?? host;
 if (![host, '0.0.0.0'].includes(bindHost)) throw new Error('Invalid Vase listener address.');
+const regtestExtensionOrigin = process.env.VASE_REGTEST_EXTENSION_ORIGIN;
+if (regtestExtensionOrigin !== undefined
+    && (!regtestCapture || !/^chrome-extension:\/\/[a-p]{32}$/.test(regtestExtensionOrigin))) {
+  throw new Error('VASE_REGTEST_EXTENSION_ORIGIN requires a captured profile and a Chromium extension origin.');
+}
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
 const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
@@ -228,6 +233,10 @@ async function gateway(request, response, next, origin, account, handleMining) {
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
+  const extensionRequest = isBrowserExtensionOrigin(request.headers.origin);
+  const capturedExtension = regtestCapture && extensionRequest
+    && request.headers.origin === regtestExtensionOrigin
+    && (request.url === '/node-profile' || request.url.startsWith('/api/v1/chronik/'));
   if (isSpaEntrypoint(request.url)) {
     response.setHeader('cache-control', 'no-store');
     response.setHeader('referrer-policy', 'no-referrer');
@@ -236,8 +245,8 @@ async function gateway(request, response, next, origin, account, handleMining) {
   // Allow a user following the preview site's link to load the public shell.
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
-  if (!exactRequestHost(request, originHost) || (regtestCapture && isBrowserExtensionOrigin(request.headers.origin))
-      || (site && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+  if (!exactRequestHost(request, originHost) || (regtestCapture && extensionRequest && !capturedExtension)
+      || (site && !capturedExtension && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
@@ -273,8 +282,8 @@ async function gateway(request, response, next, origin, account, handleMining) {
     }
     return;
   }
-  if (request.method === 'OPTIONS' && isBrowserExtensionOrigin(request.headers.origin)
-      && (request.url === '/node-profile' || request.url.startsWith('/chronik/'))) {
+  if (request.method === 'OPTIONS' && extensionRequest
+      && (capturedExtension || request.url === '/node-profile' || request.url.startsWith('/chronik/'))) {
     response.writeHead(204, { 'cache-control': 'no-store', ...extensionCorsHeaders(request) });
     response.end();
     return;
@@ -318,7 +327,7 @@ async function gateway(request, response, next, origin, account, handleMining) {
     return;
   }
   const contentType = request.headers['content-type']?.split(';')[0]?.trim();
-  const allowedOrigin = request.headers.origin === origin || isBrowserExtensionOrigin(request.headers.origin);
+  const allowedOrigin = request.headers.origin === origin || extensionRequest;
   if (!read && (!allowedOrigin
       || (query ? !['application/x-protobuf', 'application/json'].includes(contentType)
         : contentType !== 'application/x-protobuf'))) {

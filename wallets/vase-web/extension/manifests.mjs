@@ -59,6 +59,10 @@ export function buildExtensionManifest(target, options = {}) {
   const description =
     options.description ?? 'Vase Lotus (XPI) wallet and browser-connect/1 companion.';
   const geckoId = options.geckoId ?? 'vase-web@lotus.net';
+  const { localOrigin } = options;
+  if (localOrigin && (normalized !== 'chrome' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(localOrigin))) {
+    throw new Error('A captured regtest extension requires a Chromium package and an exact loopback origin.');
+  }
 
   const baseManifest = {
     manifest_version: 3,
@@ -77,6 +81,12 @@ export function buildExtensionManifest(target, options = {}) {
     host_permissions: [...EXTENSION_CONTENT_MATCHES],
     content_scripts: buildContentScripts(normalized),
   };
+  if (localOrigin) {
+    baseManifest.content_security_policy.extension_pages =
+      `script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' ${localOrigin}; img-src 'self' data:`;
+    baseManifest.host_permissions = [];
+    baseManifest.content_scripts[0].matches = ['http://127.0.0.1/*'];
+  }
 
   if (normalized === 'chrome') {
     return {

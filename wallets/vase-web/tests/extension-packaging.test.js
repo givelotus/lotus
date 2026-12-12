@@ -34,6 +34,19 @@ import {
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
 
+test('a captured Chromium package keeps wallet and approval surfaces with exact loopback access', () => {
+  const localOrigin = 'http://127.0.0.1:4181';
+  const chrome = buildExtensionManifest('chrome', { localOrigin });
+  assert.deepEqual(chrome.host_permissions, []);
+  assert.deepEqual(chrome.content_scripts[0].matches, ['http://127.0.0.1/*']);
+  assert.equal(chrome.action.default_popup, 'index.html');
+  assert.equal(chrome.background.service_worker, 'background.js');
+  assert.match(chrome.content_security_policy.extension_pages, /connect-src 'self' http:\/\/127\.0\.0\.1:4181;/);
+  assert.doesNotMatch(chrome.content_security_policy.extension_pages, /lotus\.net|localhost|:\*/);
+  assert.throws(() => buildExtensionManifest('chrome', { localOrigin: 'https://wallet.lotus.net' }), /exact loopback origin/);
+  assert.throws(() => buildExtensionManifest('firefox', { localOrigin }), /Chromium package/);
+});
+
 test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari (omitting Safari SW type:module)', () => {
   const chrome = buildExtensionManifest('chrome');
   assert.equal(chrome.manifest_version, 3);

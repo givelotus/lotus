@@ -4,10 +4,13 @@
   const PAIR_NAV_CHANNEL = 'vase-extension-pair/1';
   const WALLET_ID = 'vase-extension';
   const WALLET_NAME = 'Vase';
-  const SUPPORTED_METHODS = ['wallet_fulfillIntent', 'wallet_authenticate', 'wallet_disconnect'];
+  const localOrigin = typeof __VASE_EXTENSION_LOCAL_ORIGIN__ === 'string' ? __VASE_EXTENSION_LOCAL_ORIGIN__ : null;
+  const SUPPORTED_METHODS = ['wallet_authenticate', 'wallet_disconnect'];
+  if (!localOrigin) SUPPORTED_METHODS.unshift('wallet_fulfillIntent');
   const INSTALL_GUARD = '__vaseBrowserConnectInstalled_v1';
 
   if (typeof window === 'undefined' || window.top !== window) return;
+  if (localOrigin && window.location.origin !== localOrigin) return;
   if (window[INSTALL_GUARD]) return;
   try {
     Object.defineProperty(window, INSTALL_GUARD, {

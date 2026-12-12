@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync, deflateSync, inflateSync } from 'node:zlib';
 import { build as viteBuild } from 'vite';
 import { buildExtensionManifest } from '../extension/manifests.mjs';
+import { configuredRegtestCapture, liveConnectOrigin } from '../src/connect-check.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
@@ -404,12 +405,13 @@ export function buildWalletWithoutMining(outDir) {
   }
 }
 
-async function bundleExtensionScript({ entry, fileName, format, name }) {
+async function bundleExtensionScript({ entry, fileName, format, name, localOrigin }) {
   const outDir = await mkdtemp(join(tmpdir(), 'vase-ext-script-'));
   try {
     await viteBuild({
       configFile: false,
       logLevel: 'silent',
+      define: { __VASE_EXTENSION_LOCAL_ORIGIN__: JSON.stringify(localOrigin ?? null) },
       resolve: {
         alias: {
           '@givelotus/browser-connect/client': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/client.ts'),
@@ -443,6 +445,10 @@ export async function packageExtensions({
   buildDir,
   version = '0.1.0',
 } = {}) {
+  const localOrigin = configuredRegtestCapture(process.env) ? liveConnectOrigin : null;
+  if (localOrigin && buildDir) {
+    throw new Error('Build the captured profile as part of extension packaging.');
+  }
   let tempDir = null;
   const sourceBuildDir =
     buildDir ?? (tempDir = await mkdtemp(join(tmpdir(), 'vase-ext-build-')));
@@ -486,8 +492,9 @@ export async function packageExtensions({
         fileName: 'background.js',
         format: 'es',
         name: 'VaseBackground',
+        localOrigin,
       }),
-      bundleExtensionScript({
+      localOrigin ? null : bundleExtensionScript({
         entry: resolve(APP_DIR, 'extension/background.js'),
         fileName: 'background.js',
         format: 'iife',
@@ -498,6 +505,7 @@ export async function packageExtensions({
         fileName: 'content.js',
         format: 'iife',
         name: 'VaseContent',
+        localOrigin,
       }),
       readFile(resolve(APP_DIR, 'extension/popup-shell.js')),
     ]);
@@ -505,15 +513,16 @@ export async function packageExtensions({
     const downloadsDir = resolve(outputDir, 'downloads');
     await mkdir(downloadsDir, { recursive: true });
 
-    const targets = [
-      { target: 'chrome', zipName: 'vase-chromium.zip' },
+    const chromeTarget = { target: 'chrome', zipName: 'vase-chromium.zip' };
+    const targets = localOrigin ? [chromeTarget] : [
+      chromeTarget,
       { target: 'firefox', zipName: 'vase-firefox.zip' },
       { target: 'safari', zipName: 'vase-safari.zip' },
     ];
 
     const outputs = {};
     for (const { target, zipName } of targets) {
-      const manifest = buildExtensionManifest(target, { version });
+      const manifest = buildExtensionManifest(target, { version, localOrigin });
       const entries = [
         ...baseAppEntries,
         { name: 'background.js', data: target === 'safari' ? backgroundIife : backgroundEsm },

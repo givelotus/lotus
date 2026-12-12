@@ -200,7 +200,9 @@ npm run build:live
 npm run preview:live
 ```
 
-The wallet is available at `http://127.0.0.1:4181/`. Set `VASE_RPC_PORT` and `VASE_CHRONIK_PORT` at preview time if the isolated node uses different ports. This setting builds only the local web app. For a different capture, rebuild and restart with that file.
+The wallet is available at `http://127.0.0.1:4181/`. Set `VASE_RPC_PORT` and `VASE_CHRONIK_PORT` at preview time if the isolated node uses different ports. For a different capture, rebuild and restart with that file.
+
+To use the same capture in the Chromium extension, run `node scripts/package-extensions.mjs` with the capture and gateway port in that environment. Unzip `dist-live/downloads/vase-chromium.zip` into a fresh directory and use **Load unpacked** in Chromium's extension settings. Copy the installed ID from that page and set `VASE_REGTEST_EXTENSION_ORIGIN=chrome-extension://<installed-id>` before starting or restarting the preview. The package can send to a local regtest address from its wallet screen. It accepts site sign-in requests only from the configured loopback site.
 
 ### Checkout payment links
 
