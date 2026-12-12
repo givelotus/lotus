@@ -30,7 +30,7 @@ export type StandardContractSpec = {
 
 /** Universal BranchRoot of StandardTransferRules (zero-parameter, zero-freeze, zero-tax). */
 export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
-  '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
+  '985e7562c70c1577cd7acdd208c0dfa36683860e0ed1931ed77574866389dbdc';
 
 export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze<StandardContractSpec[]>([
   // Fungible Tokens

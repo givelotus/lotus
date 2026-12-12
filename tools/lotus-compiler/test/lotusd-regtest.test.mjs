@@ -149,7 +149,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const rpcId = txid => hex(unhex(txid).reverse());
     async function policy(final) {
       const wire = hex(final.wire);
-      const vm = await rpc('testvmtransaction', wire);
+      const vm = await rpc('testv2transaction', wire);
       assert.equal(vm.valid, true, JSON.stringify(vm));
       assert.equal(vm.txid, rpcId(final.txid));
       const [result] = await rpc('testmempoolaccept', [wire]);

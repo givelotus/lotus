@@ -21,18 +21,18 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "d07d40903827b7d18052346024eb9fc0a6b6a59c421c0602da05a625a1ac66f9"
+          "digest": "76b34ef8281e64f9b1468b692eb9cda7678219e982cd29ae6f412093bc0b9d58"
         },
         {
           "path": "src/amounts.lotus",
-          "digest": "28d65f319276ced6b9f84fdd005a59d47a1028d24fd1d0ad30cbddbca17e9fd1"
+          "digest": "bb9403786d986997e7ab7312fab648053f10a16868a33d49a2ee5baf04cc8822"
         },
         {
           "path": "src/internal.lotus",
-          "digest": "c1822c97a978afdca2bff45e68b13747fb98b52fce2aa35b4a5c3fe2b9eb03f6"
+          "digest": "08ee3adf29284d05ae9f99c10f955593179ab6c34ded40a84742a695ffeee848"
         }
       ],
-      "treeDigest": "7433a7eb42b49d596c755c68931da02fb55f801bab614fbcdad6ad7688bdee43"
+      "treeDigest": "0c615693aededae7053f6bbb391c09c169527fee1535e04ebd350e9eb0447dca"
     },
     {
       "name": "lib_a",
@@ -48,14 +48,14 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "f3482ebd357050241aed4374514363c0f60c02bfd5c9d73e992aff9b285a40a3"
+          "digest": "cea86414ec49ec78d25bc2303fda9813f292953754d050420131ed15e1d40b93"
         },
         {
           "path": "src/limits.lotus",
-          "digest": "32526a22f4a2f924acddfa108d6e9cca6f82f2de612a587081ff308bf7cff1e1"
+          "digest": "0d7e7f5476c0deac9eeaf7945cc7eaf80841c37c18c3bb71d2b7d5c4723f5771"
         }
       ],
-      "treeDigest": "64807bdd2220600d70f0b93f595b5d3ac056d2dfbeee1823f01e3449952b4a87"
+      "treeDigest": "4887b0d5e26a5e0c47ec1434af77eed531a4584dab0a8d53baff92a3c781b31b"
     },
     {
       "name": "lib_b",
@@ -71,14 +71,14 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "6669914399f95d6b07cdc8ef24bfc28ae2d6ed07c8f3c78d5a202f871a51e26d"
+          "digest": "4ebd68b84f10f68107bfad04bea7e9fd6a65b885007a21d567308bdc35083ad6"
         },
         {
           "path": "src/digests.lotus",
-          "digest": "9710b8601da4b05fb299f80ff7ac9e7a427bb389db069469ca902cc3cba3e515"
+          "digest": "91b6259e02cf8947bebfd3282a1058a5ee2dcb1655388d3ef4d666d7be778688"
         }
       ],
-      "treeDigest": "d4e41dede14ce1c023d2e615e918d2a42a5c67c27bc52d3f12052f7741dc1930"
+      "treeDigest": "d93a3b44ceba163fc3d25cbc8f8d3cafea99a97c09130fd241438b2c7377046b"
     }
   ]
 }

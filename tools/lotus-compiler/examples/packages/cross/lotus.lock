@@ -33,14 +33,14 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "531fb9ee9363caa2bbe54b331694dced9b44e452fd440d11c7a9f2c1bc06d546"
+          "digest": "cbb33ae34b6513acb0a44fa83d5a043539cf669f4b2237b02a31c4c73db0bebc"
         },
         {
           "path": "src/mark.lotus",
-          "digest": "ce5be248f78da9cb448a37e0ba3ff546e3a3ff3be9205ecd6fe59e4b076b6031"
+          "digest": "2bf9969d60af590dae93455d8fd1905e6584581f83f18052535bf85db79601c3"
         }
       ],
-      "treeDigest": "2a16d4c5ff85ec01e64f7d40cf9b77ae84e2cba69d5a6d3bd9699e5da9b8d5f8"
+      "treeDigest": "78b6ac453f30260b4e5b229c799addf16ebdfea51705998b05d512badc91ed95"
     },
     {
       "name": "policy",
@@ -61,14 +61,14 @@
       "files": [
         {
           "path": "lotus.toml",
-          "digest": "03b99938f7e8a394a7a03e98ba0bf69773153a9b720522efb22bd0d83c3614c3"
+          "digest": "af9e8bdf662467565178edf5d43f85f214a9fbd0b712ab55ab6aaed3c8dac07d"
         },
         {
           "path": "src/escrow.lotus",
-          "digest": "fda6cbe29a55ef9c058fe797695d1363751106ef73acf848f25c8c0862176c38"
+          "digest": "98ca58de669b1ba38595642969aaadb93cd76048ca01051fa52cb660bb446601"
         }
       ],
-      "treeDigest": "aae628a87fb9db598239a9aaeb4b87cbac556b7277c745862412f7e650ea23c9"
+      "treeDigest": "357fe77fa839309b5912034ccc6640ca9ffb6c0e6081f21607f17717d9064892"
     }
   ]
 }
