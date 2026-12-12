@@ -366,6 +366,17 @@ class ChronikV2Client {
       HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
       HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
 
+  static void _requireCompleteConfirmedCoverage(li.BranchQueryResponse page) {
+    final coverage = page.coverage;
+    if (!page.hasCoverage() ||
+        !coverage.complete ||
+        coverage.scope != 'canonical_confirmed' ||
+        !coverage.fromHeight.isZero ||
+        coverage.throughHeight != page.snapshot.height) {
+      throw StateError('Chronik returned incomplete payment data');
+    }
+  }
+
   bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
       _matchesRegtestIdentity(
         snapshot.chainId,
@@ -658,6 +669,7 @@ class ChronikV2Client {
         (snapshotToken != null && page.snapshotToken != snapshotToken)) {
       throw StateError('Chronik branch history belongs to another view');
     }
+    _requireCompleteConfirmedCoverage(page);
     return page;
   }
 
@@ -714,6 +726,7 @@ class ChronikV2Client {
         if (page.snapshotToken != snapshotToken || !snapshotMatches) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
+        if (regtestProfile != null) _requireCompleteConfirmedCoverage(page);
         final thisHeight = page.snapshot.height.toInt();
         final thisTip = Uint8List.fromList(page.snapshot.tip);
         if (thisTip.length != 32) {
@@ -836,18 +849,11 @@ class ChronikV2Client {
           );
         }
         view = nextView;
-        if (isPublicTestnet) {
-          final coverage = page.coverage;
-          if (!page.hasCoverage() ||
-              !coverage.complete ||
-              coverage.scope != 'canonical_confirmed' ||
-              coverage.fromHeight.toInt() != 0 ||
-              coverage.throughHeight.toInt() != view.height) {
-            throw StateError('Chronik returned incomplete payment data');
-          }
-          if (page.exhausted != page.nextCursor.isEmpty) {
-            throw StateError('Chronik returned inconsistent page exhaustion');
-          }
+        if (isPublicTestnet || regtestProfile != null) {
+          _requireCompleteConfirmedCoverage(page);
+        }
+        if (isPublicTestnet && page.exhausted != page.nextCursor.isEmpty) {
+          throw StateError('Chronik returned inconsistent page exhaustion');
         }
         for (final item in page.items) {
           final record = item.record;

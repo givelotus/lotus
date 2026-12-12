@@ -112,6 +112,11 @@ class _Fixture {
         ),
       ).writeToBuffer(),
       '/branches/outputs' || '/branches/utxos' => BranchQueryResponse(
+        coverage: LotusCoverage(
+          throughHeight: snapshot.height,
+          complete: true,
+          scope: 'canonical_confirmed',
+        ),
         snapshot: snapshot,
         snapshotToken: 'aabb',
         exhausted: true,

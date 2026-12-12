@@ -368,6 +368,7 @@ void main() {
     final destinationQueries = <List<int>>[];
     var blockOne = pins.blockOne;
     V2BuiltTransaction? confirmed;
+    String? incompleteRoute;
 
     BranchMatch record(
       List<int> txid,
@@ -400,6 +401,12 @@ void main() {
       final payment = confirmed;
       final tipHeight = payment == null ? 200 : 201;
       final tip = _txid(payment == null ? 99 : 100);
+      final complete = path != incompleteRoute;
+      final coverage = LotusCoverage(
+        throughHeight: Int64(tipHeight),
+        complete: complete,
+        scope: 'canonical_confirmed',
+      );
       LotusSnapshot snapshot() => LotusSnapshot(
         chainId: pins.wallet.chainId,
         genesis: HEX.decode(pins.genesis),
@@ -466,7 +473,8 @@ void main() {
           return BranchQueryResponse(
             snapshot: snapshot(),
             snapshotToken: 'aabb',
-            items: items,
+            coverage: coverage,
+            items: complete ? items : [],
             exhausted: true,
           ).writeToBuffer();
         }(),
@@ -478,10 +486,13 @@ void main() {
           return BranchQueryResponse(
             snapshot: snapshot(),
             snapshotToken: 'aabb',
+            coverage: coverage,
             items: [
-              if (payment == null && roots.contains(HEX.encode(fundingRoot)))
+              if (complete &&
+                  payment == null &&
+                  roots.contains(HEX.encode(fundingRoot)))
                 record(_txid(1), 0, funding, 42),
-              if (payment != null)
+              if (complete && payment != null)
                 for (var i = 0; i < payment.tx.outputs.length; i++)
                   if (!payment.tx.outputs[i].isBurn &&
                       roots.contains(
@@ -573,10 +584,11 @@ void main() {
     expect(sender.spendableCoins.single.height, 201);
     expect(sender.balanceSatoshis(), built.change!.value);
 
+    final receiverStorage = _MemoryPaymentStorage();
     final receiver = Wallet(
       receiverKeys,
       chronik: client,
-      paymentStorage: _MemoryPaymentStorage(),
+      paymentStorage: receiverStorage,
     );
     addTearDown(receiver.close);
     await receiver.updateUtxosChronik();
@@ -584,6 +596,17 @@ void main() {
     expect(destinationQueries.single, built.tx.outputs.first.branches.single);
     expect(receiver.balanceSatoshis(), xpi);
     expect(receiver.spendableCoins.single.txid, built.txid);
+
+    final recoveredStorage = Map.of(receiverStorage.values);
+    for (final route in ['/branches/outputs', '/branches/utxos']) {
+      incompleteRoute = route;
+      await expectLater(receiver.updateUtxosChronik(), throwsStateError);
+      receiver.refreshBalanceLocal();
+      expect(receiver.balanceSatoshis(), xpi);
+      expect(receiver.spendableCoins.single.txid, built.txid);
+      expect(receiverStorage.values, recoveredStorage);
+    }
+    incompleteRoute = null;
 
     final recovered = await receiver.sendTransaction(
       fixtureKey(7).address(receiver.network),

@@ -60,6 +60,12 @@ void main() {
     var blockOne = '55' * 32;
     var snapshotIndex = profile.indexProfile;
     var redirect = false;
+    final completeCoverage = LotusCoverage(
+      throughHeight: Int64(1),
+      complete: true,
+      scope: 'canonical_confirmed',
+    );
+    LotusCoverage? coverage = completeCoverage;
     final httpClient = MockClient((request) async {
       visited.add(request.url.path);
       expect(request.followRedirects, isFalse);
@@ -85,7 +91,7 @@ void main() {
         '/block/1' => Block(
           blockInfo: BlockInfo(height: 1, hash: HEX.decode(blockOne)),
         ).writeToBuffer(),
-        '/branches/utxos' => BranchQueryResponse(
+        '/branches/outputs' || '/branches/utxos' => BranchQueryResponse(
           snapshot: LotusSnapshot(
             chainId: profile.wallet.chainId,
             genesis: HEX.decode(profile.genesis),
@@ -94,6 +100,7 @@ void main() {
             height: Int64(1),
           ),
           snapshotToken: 'aa',
+          coverage: coverage,
           exhausted: true,
         ).writeToBuffer(),
         _ => throw StateError('Unexpected request path'),
@@ -140,6 +147,33 @@ void main() {
     final coins = await client.branchUtxos([HEX.decode(root)]);
     expect(coins.tipHeight, 1);
     expect(visited, ['/status', '/block/0', '/block/1', '/branches/utxos']);
+    final history = BranchQueryRequest(anyBranch: [HEX.decode(root)]);
+    expect((await client.pinnedBranchOutputs(history)).snapshotToken, 'aa');
+    expect(
+      (await client.branchUtxosAtSnapshot([
+        HEX.decode(root),
+      ], snapshotToken: 'aa')).tipHeight,
+      1,
+    );
+    for (final invalidCoverage in [
+      null,
+      completeCoverage.deepCopy()..complete = false,
+      completeCoverage.deepCopy()..fromHeight = Int64(1),
+      completeCoverage.deepCopy()..throughHeight = Int64.ZERO,
+      completeCoverage.deepCopy()..scope = 'mempool',
+    ]) {
+      coverage = invalidCoverage;
+      await expectLater(client.pinnedBranchOutputs(history), throwsStateError);
+      await expectLater(
+        client.branchUtxosAtSnapshot([HEX.decode(root)], snapshotToken: 'aa'),
+        throwsStateError,
+      );
+      await expectLater(
+        client.branchUtxos([HEX.decode(root)]),
+        throwsStateError,
+      );
+    }
+    coverage = completeCoverage;
     snapshotIndex = '00' * 32;
     await expectLater(client.branchUtxos([HEX.decode(root)]), throwsStateError);
 
