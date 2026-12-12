@@ -225,6 +225,13 @@ test('rejects malformed or contradictory native evidence and never substitutes a
     ['different network in detail', '/blocks/BLOCK', value => value.snapshot.chain_id = nativeHash('other-chain')],
     ['mixed detail epoch', '/blocks/BLOCK', value => value.snapshot.service_epoch = 'restarted'],
     ['wire bits disagree', '/blocks/BLOCK', value => value.data.header.bits = '486604799'],
+    ['wire and detail agree on noncanonical bits', '/blocks/BLOCK', value => {
+      const bits = 0x03000001;
+      const wire = Buffer.from(value.data.header_wire, 'hex');
+      wire.writeUInt32LE(bits, 32);
+      value.data.header_wire = wire.toString('hex');
+      value.data.header.bits = String(bits);
+    }],
     ['detail incomplete', '/blocks/BLOCK', value => value.data.body_availability = 'unknown'],
     ['wire missing', '/blocks/BLOCK', value => delete value.data.header_wire],
     ['wrong transaction location', '/blocks/BLOCK/transactions', value => value.data.items[0].location.tx_index = '1'],

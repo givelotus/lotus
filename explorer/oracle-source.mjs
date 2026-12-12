@@ -1,5 +1,7 @@
 // Native Chronik is the trusted source of canonical block facts. This reader
 // qualifies a bounded, snapshot-pinned window before exposing any metrics.
+import {compactBitsToTarget} from './dist/oracle.js';
+
 const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
@@ -129,13 +131,7 @@ function readHeader(detail, summary, tipHeight) {
     'Missing exact native header');
   const wire = Buffer.from(detail.header_wire, 'hex');
   const bits = uint(header.bits, U32_MAX);
-  const exponent = Number(bits >> 24n);
-  const mantissa = bits & 0x007f_ffffn;
-  const target = exponent <= 3
-    ? mantissa >> BigInt(8 * (3 - exponent))
-    : mantissa << BigInt(8 * (exponent - 3));
-  requireFact((bits & 0x0080_0000n) === 0n && target > 0n && target < (1n << 256n),
-    'Invalid native compact target');
+  requireFact(compactBitsToTarget(bits) > 0n, 'Invalid native compact target');
   requireFact(
     header.prev_id === summary.prevId && wire.subarray(0, 32).toString('hex') === summary.prevId &&
     bits === BigInt(wire.readUInt32LE(32)) &&

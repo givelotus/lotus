@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   compactBitsToTarget,
   expectedHashesPerBlock,
@@ -59,14 +60,22 @@ function makeSyntheticChain(count, { bits = 0x1c00ffffn, startUnix = Date.UTC(20
   return blocks;
 }
 
-test('compactBitsToTarget, expectedHashesPerBlock, and difficultyFromBits match diff-1 reference', () => {
-  const diff1 = compactBitsToTarget(0x1d00ffffn);
-  assert.ok(diff1 > 0n);
+test('expected hashes match the shared header history work vectors', () => {
+  const path = new URL('../../tools/lotus-v2-reference/vectors/header_history_vectors.json', import.meta.url);
+  const {leaves} = JSON.parse(readFileSync(path, 'utf8'));
+  assert.ok(leaves.length > 0);
+  for (const {bits, height, w} of leaves) {
+    const expected = BigInt('0x' + Buffer.from(w, 'hex').reverse().toString('hex'));
+    assert.equal(expectedHashesPerBlock(BigInt(bits)), expected, `work at height ${height}`);
+  }
   assert.equal(difficultyFromBits(0x1d00ffffn), 1);
-  // Expected hashes at diff-1 is ~2^32 (4,295,032,833)
-  const hashes = expectedHashesPerBlock(0x1d00ffffn);
-  assert.ok(hashes > 4_290_000_000n && hashes < 4_300_000_000n);
-  assert.equal(compactBitsToTarget(0x1d80ffffn), 0n); // negative sign bit rejected
+});
+
+test('compact targets reject the node’s negative, zero, overflowing and noncanonical cases', () => {
+  for (const bits of [0x1d80ffffn, 0x1d000000n, 0x22010000n, 0x03000001n]) {
+    assert.equal(compactBitsToTarget(bits), 0n, `bits ${bits.toString(16)}`);
+    assert.equal(expectedHashesPerBlock(bits), 0n);
+  }
 });
 
 test('computeEnergyPriceSnapshot produces schema-valid AVU/XPI and USD/XPI with exact dimensional math', () => {

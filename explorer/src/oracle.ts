@@ -113,15 +113,26 @@ export interface OracleScheduleOptions {
   observedAt?: string;
 }
 
-/** Decode Bitcoin/Lotus compact target `nBits` (u32) to exact 256-bit target integer. */
+/** Decode canonical compact target `nBits`, or return zero for an invalid encoding. */
 export function compactBitsToTarget(bits: bigint): bigint {
   if (bits < 0n || bits > 0xffff_ffffn) throw new Error('Invalid compact nBits');
-  const exponent = Number((bits >> 24n) & 0xffn);
+  const exponent = Number(bits >> 24n);
   const mantissa = bits & 0x007f_ffffn;
-  const negative = (bits & 0x0080_0000n) !== 0n;
-  if (negative || mantissa === 0n) return 0n;
-  if (exponent <= 3) return mantissa >> BigInt(8 * (3 - exponent));
-  return mantissa << BigInt(8 * (exponent - 3));
+  if ((bits & 0x0080_0000n) !== 0n || mantissa === 0n) return 0n;
+  const target = exponent <= 3
+    ? mantissa >> BigInt(8 * (3 - exponent))
+    : mantissa << BigInt(8 * (exponent - 3));
+  if (target === 0n || target >= TWO_256) return 0n;
+
+  let byteLength = Math.ceil(target.toString(16).length / 2);
+  let compact = byteLength <= 3
+    ? target << BigInt(8 * (3 - byteLength))
+    : target >> BigInt(8 * (byteLength - 3));
+  if ((compact & 0x0080_0000n) !== 0n) {
+    compact >>= 8n;
+    byteLength++;
+  }
+  return ((BigInt(byteLength) << 24n) | compact) === bits ? target : 0n;
 }
 
 const TWO_256 = 1n << 256n;
@@ -131,7 +142,7 @@ const DIFF1_TARGET = compactBitsToTarget(MAX_TARGET_BITS);
 /** Expected hashes to find a block at compact target `bits`: floor(2^256 / (target + 1)). */
 export function expectedHashesPerBlock(bits: bigint): bigint {
   const target = compactBitsToTarget(bits);
-  if (target <= 0n || target >= TWO_256) return 0n;
+  if (target === 0n) return 0n;
   return TWO_256 / (target + 1n);
 }
 
@@ -139,14 +150,14 @@ export function expectedHashesPerBlock(bits: bigint): bigint {
 const DIFFICULTY_SCALE = 1_000_000_000_000_000_000n;
 function scaledDifficulty(bits: bigint): bigint {
   const target = compactBitsToTarget(bits);
-  return target > 0n && target < TWO_256 ? DIFF1_TARGET * DIFFICULTY_SCALE / target : 0n;
+  return target > 0n ? DIFF1_TARGET * DIFFICULTY_SCALE / target : 0n;
 }
 export function difficultyFromBits(bits: bigint): number {
   return Number(scaledDifficulty(bits)) / Number(DIFFICULTY_SCALE);
 }
 function exactDifficulty(bits: bigint): string {
   const target=compactBitsToTarget(bits);
-  return target>0n && target<TWO_256 ? decimalText(rational(DIFF1_TARGET,target)) : '0';
+  return target>0n ? decimalText(rational(DIFF1_TARGET,target)) : '0';
 }
 function averageDifficulty(blocks: readonly BlockMetricInput[]): string {
   return decimalText(rational(blocks.reduce((sum,b)=>sum+scaledDifficulty(b.bits),0n),

@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -253,6 +255,41 @@ func TestEconomicNativeFacts(t *testing.T) {
 	}
 	assertDecimal(t, p.economic[3].payout, "5003")
 	assertDecimal(t, p.economic[3].explicitBurn, "")
+}
+
+func TestSharedHeaderHistoryWorkVectors(t *testing.T) {
+	data, err := os.ReadFile("../../tools/lotus-v2-reference/vectors/header_history_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Leaves []struct {
+			Bits   uint32 `json:"bits"`
+			Height uint64 `json:"height"`
+			Work   string `json:"w"`
+		} `json:"leaves"`
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors.Leaves) == 0 {
+		t.Fatal("shared header history vectors are empty")
+	}
+	for _, v := range vectors.Leaves {
+		encoded, err := hex.DecodeString(v.Work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Reverse(encoded)
+		want := new(big.Int).SetBytes(encoded)
+		work, _, err := targetFacts(v.Bits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if work.Cmp(want) != 0 {
+			t.Errorf("work at height %d = %s, want %s", v.Height, work, want)
+		}
+	}
 }
 
 func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
