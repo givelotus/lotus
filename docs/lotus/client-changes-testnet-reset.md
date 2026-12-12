@@ -521,7 +521,7 @@ Build for these behind a switch; none is the rule until a node ref implements it
 | Token burn | twice the indexed dust limit per token output | fixed 1,092 atoms |
 | Removal discount | `dust × max(0, coins spent − coins created)`, never below a quarter of the undiscounted fee | `dust × coins spent`, no floor, coins created ignored |
 | Consensus fee floor | a per-transaction floor rate `base + (2 × S / capacity) × f^9`, `capacity = 2 cu × block size limit`, `f` the block's cost over capacity, `base` a quarter of the relay rate; relay asks 4 times the floor | none: no consensus fee beyond the token burn |
-| Maximum coinbase size | a consensus cap, value not set | none |
+| Maximum coinbase size | 10,000 bytes of plain serialized size, a consensus cap; the same constant limits a sealed-header announcement | none |
 | Finality across restart | persists | in memory only |
 | Summed history tree, two-step state root | section 12 | implemented on `feat/summed-history-tree` (`0eeaff4c9c`), not merged; staging still commits `chain_work` in the record |
 | History proofs over RPC or P2P, and the sampling verifier | a light client checks ancestry and work from one header | proof library only; nothing serves a proof |
