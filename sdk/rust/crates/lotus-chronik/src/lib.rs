@@ -11,6 +11,7 @@
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
 use lotus_core::fees::FeeRates;
+use lotus_core::hash::{Hash32, NODE_HASH_TEXT_ORDER};
 use prost::Message;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
@@ -153,9 +154,14 @@ impl ChronikClient {
         self.get_proto(&format!("/block/{height}"), &[]).await
     }
 
-    /// `GET /tx/:txid`
+    /// `GET /tx/:txid` with the caller supplying the route's hexadecimal text.
     pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
         self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await
+    }
+
+    /// `GET /tx/:txid` with a transaction ID in digest order.
+    pub async fn core_tx_by_digest(&self, txid: &Hash32) -> Result<proto::Tx, ChronikError> {
+        self.core_tx(&NODE_HASH_TEXT_ORDER.format(txid)).await
     }
 
     /// `POST /broadcast-tx`
@@ -474,6 +480,7 @@ fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lotus_core::hash::NodeHashTextOrder;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -574,6 +581,42 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn core_tx_formats_digest_inputs_and_preserves_proto_bytes() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let route_hex = NODE_HASH_TEXT_ORDER.format(&digest);
+        let uppercase = route_hex.to_ascii_uppercase();
+        let digest_hex = NodeHashTextOrder::Digest.format(&digest);
+        let core_path = format!("GET /tx/{route_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let native_path = format!("GET /explorer/transactions/by-id/{digest_hex} HTTP/1.1");
+        let tx = proto::Tx {
+            txid: digest.to_vec(),
+            version: 7,
+            ..Default::default()
+        };
+        let raw_tx = proto::Tx {
+            version: 1,
+            ..tx.clone()
+        };
+        let body = tx.encode_to_vec();
+        let raw_body = raw_tx.encode_to_vec();
+        let url = spawn_mock_server(move |req| match req.first_line {
+            path if path == core_path => (200, body.clone()),
+            path if path == raw_path => (200, raw_body.clone()),
+            path if path == native_path => (200, LotusTxResponse::default().encode_to_vec()),
+            path => panic!("unexpected request: {path}"),
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
+        assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
+        client
+            .transaction_by_id(&digest_hex, None)
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

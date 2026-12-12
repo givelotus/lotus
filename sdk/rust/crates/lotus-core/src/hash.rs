@@ -8,6 +8,37 @@ use std::cmp::Ordering;
 /// 32-byte digest / commitment.
 pub type Hash32 = [u8; 32];
 
+/// Byte order of the hexadecimal hashes used in node RPC and core Chronik paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeHashTextOrder {
+    Reversed,
+    Digest,
+}
+
+/// Hash text convention used by the node. Protobuf and wire hashes are digest bytes.
+pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Reversed;
+
+impl NodeHashTextOrder {
+    /// Format a digest as lowercase node hash text.
+    pub fn format(self, digest: &Hash32) -> String {
+        hex::encode(self.convert(*digest))
+    }
+
+    /// Parse a node hash into its 32 digest bytes.
+    pub fn parse(self, text: &str) -> Result<Hash32, hex::FromHexError> {
+        let mut bytes = [0; 32];
+        hex::decode_to_slice(text, &mut bytes)?;
+        Ok(self.convert(bytes))
+    }
+
+    fn convert(self, mut bytes: Hash32) -> Hash32 {
+        if self == Self::Reversed {
+            bytes.reverse();
+        }
+        bytes
+    }
+}
+
 /// Zero 32-byte value used for odd-layer padding in [`indexed_tree_root`].
 pub const ZERO32: Hash32 = [0u8; 32];
 
@@ -224,6 +255,27 @@ pub fn indexed_tree_root(leaves: &[Hash32]) -> Hash32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hash_text_maps_both_orders_to_the_same_digest() {
+        let digest = std::array::from_fn(|index| index as u8);
+        for (order, expected) in [
+            (
+                NodeHashTextOrder::Reversed,
+                "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+            ),
+            (
+                NodeHashTextOrder::Digest,
+                "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            ),
+        ] {
+            assert_eq!(order.format(&digest), expected);
+            assert_eq!(order.parse(expected).unwrap(), digest);
+            assert_eq!(order.parse(&expected.to_ascii_uppercase()).unwrap(), digest);
+            assert!(order.parse(&expected[2..]).is_err());
+            assert!(order.parse(&format!("zz{}", &expected[2..])).is_err());
+        }
+    }
 
     #[test]
     fn keyhash_and_branch_leaf_scalar_1_vector() {

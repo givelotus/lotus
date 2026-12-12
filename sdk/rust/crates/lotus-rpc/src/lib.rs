@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use lotus_core::hash::{Hash32, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -160,9 +161,15 @@ impl RpcClient {
         self.call("getblockhash", json!([height])).await
     }
 
-    /// `getblock <hash> <verbosity>`
+    /// `getblock <hash> <verbosity>` with the caller supplying hash text.
     pub async fn getblock(&self, hash: &str, verbosity: u8) -> Result<Value, RpcError> {
         self.call("getblock", json!([hash, verbosity])).await
+    }
+
+    /// `getblock <hash> <verbosity>` with a block hash in digest order.
+    pub async fn getblock_by_digest(&self, hash: &Hash32, verbosity: u8) -> Result<Value, RpcError> {
+        self.getblock(&NODE_HASH_TEXT_ORDER.format(hash), verbosity)
+            .await
     }
 
     /// `getrawtransaction <txid> <verbose>`
@@ -236,6 +243,31 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn typed_block_lookup_uses_node_hash_text_and_raw_calls_keep_their_params() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let node_hash = NODE_HASH_TEXT_ORDER.format(&digest);
+        let url = spawn_mock_rpc(move |_, body| {
+            let params = &body["params"];
+            match body["method"].as_str().unwrap() {
+                "getblock" if params[1] == 2 => assert_eq!(params[0], node_hash),
+                "getblock" => assert_eq!(*params, json!(["00Aa", 1])),
+                "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
+                method => panic!("unexpected method: {method}"),
+            }
+            (200, json!({"result": params, "id": body["id"]}).to_string())
+        })
+        .await;
+        let client = RpcClient::new(url, RpcAuth::None);
+        assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
+        assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
+        let params = json!({"hash": "aBcD", "chainwork": "0005"});
+        assert_eq!(
+            client.call::<Value>("example", params.clone()).await.unwrap(),
+            params
+        );
     }
 
     #[tokio::test]

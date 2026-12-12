@@ -731,6 +731,7 @@ dependencies = [
 name = "lotus-rpc"
 version = "0.1.0"
 dependencies = [
+ "lotus-core",
  "reqwest",
  "serde",
  "serde_json",
