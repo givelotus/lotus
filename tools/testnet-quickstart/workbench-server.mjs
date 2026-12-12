@@ -7,7 +7,7 @@
  *   1. Serves the interactive Lotus V2 Testnet Explorer & Transaction Workbench UI (`/`)
  *   2. Provides live REST endpoints for:
  *      - `/api/overview`: 3-node cluster status, 134-byte V2 headers, TxRoot, StateRoot,
- *        SubtreeA, O(1) getblocktemplate commitments, coinbase 50/25/25 split, mempool
+ *        SubtreeA, getblocktemplate commitments and reward shares, mempool
  *        overlay stats, and Chronik protobuf `/blockchain-info` & `/chronik-info` sync.
  *      - `/api/block/:id_or_height`: Full 134-byte V2 header breakdown, SubtreeA,
  *        StateRoot, coinbase 50/25/25 split, decoded V2 v7 transactions, and Chronik check.
@@ -542,15 +542,18 @@ async function handleOverview() {
   let coinbaseSplit = null;
   if (gbt) {
     const reward = BigInt(String(gbt.coinbasevalue));
-    const treasury = (gbt.treasuryrewards ?? [])
-      .reduce((total, output) => total + BigInt(String(output.amount)), 0n);
+    const treasuryRewards = (gbt.treasuryrewards ?? []).map(({ script, amount }) => ({
+      script,
+      amount: String(amount),
+    }));
+    const treasury = treasuryRewards.reduce((total, output) => total + BigInt(output.amount), 0n);
     const staking = BigInt(String(gbt.stakingrewards?.amount ?? gbt.coinbasetxn?.stakingrewards?.minimumvalue ?? 0));
     coinbaseSplit = {
       totalCoinbaseSats: String(reward),
-      minerFundSats: String(treasury),
+      treasurySats: String(treasury),
       stakingRewardSats: String(staking),
       minerNetSats: String(reward - treasury - staking),
-      treasuryAddresses: gbt.coinbasetxn?.minerfund?.addresses ?? [],
+      treasuryRewards,
     };
   }
   const wInfo = await rpcCall(primary, 'getwalletinfo', [], primary.wallet).catch(() => ({
@@ -606,11 +609,6 @@ async function handleOverview() {
           mintime: gbt.mintime,
           txCount: (gbt.transactions || []).length,
           coinbaseSplit,
-          coinbasetxn: {
-            coinbasevalue: coinbaseSplit.totalCoinbaseSats,
-            minerfund: coinbaseSplit.minerFundSats,
-            stakingrewards: coinbaseSplit.stakingRewardSats,
-          },
         }
       : null,
     mempool: {

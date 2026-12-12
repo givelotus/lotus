@@ -50,6 +50,52 @@ async function readJsonBody(req) {
   return JSON.parse(Buffer.concat(chunks));
 }
 
+test('overview shows the published treasury and staking shares in exact atoms', async (t) => {
+  const hash = '01'.repeat(32);
+  const coinbase = 36_028_797_018_963_975n;
+  const first = 9_007_199_254_740_993n;
+  const second = 1n;
+  const stake = 9_007_199_254_740_993n;
+  const stakingScript = '4e';
+  const treasuryRewards = [{ script: '51', amount: String(first) }, { script: '52', amount: String(second) }];
+  let stakingFields = '';
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method, params } = await readJsonBody(req);
+    if (method === 'getblocktemplate') {
+      const treasury = `[{"script":"51","amount":${first}},{"script":"52","amount":${second}}]`;
+      res.end(`{"result":{"height":1,"coinbasevalue":${coinbase},"treasuryrewards":${treasury}${stakingFields}}}`);
+      return;
+    }
+    const result = {
+      getblockchaininfo: { chain: 'regtest', blocks: 0, bestblockhash: hash },
+      getmempoolinfo: {}, getrawmempool: {}, getchaintips: [], getconnectioncount: 0,
+      getbalance: 0, getwalletinfo: { balance: 0 }, getblockhash: hash,
+      getblockheader: params[1] ? {} : '00'.repeat(134),
+    }[method];
+    res.end(JSON.stringify({ result }));
+  });
+  const chronikPort = await listen(t, (_, res) => res.writeHead(404).end());
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  for (const [fields, expectedStake] of [
+    ['', 0n],
+    [` ,"coinbasetxn":{"stakingrewards":{"payoutscript":{"hex":"${stakingScript}"},"minimumvalue":${stake}}}`, stake],
+    [` ,"stakingrewards":{"script":"${stakingScript}","amount":${stake}}`, stake],
+  ]) {
+    stakingFields = fields;
+    const response = await fetch(new URL('api/overview', baseUrl));
+    assert.equal(response.status, 200);
+    const { template } = await response.json();
+    assert.deepEqual(template.coinbaseSplit, {
+      totalCoinbaseSats: String(coinbase),
+      treasurySats: String(first + second),
+      stakingRewardSats: String(expectedStake),
+      minerNetSats: String(coinbase - first - second - expectedStake),
+      treasuryRewards,
+    });
+    assert.equal(Object.hasOwn(template, 'coinbasetxn'), false);
+  }
+});
+
 test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000 }, async (t) => {
   const requests = [];
   const rpcPort = await listen(t, async (req, res) => {

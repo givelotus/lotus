@@ -215,9 +215,10 @@
       margin-top: 6px;
       background: #090d16;
     }
-    .split-50 { width: 50%; background: var(--accent-green); }
-    .split-25a { width: 25%; background: var(--accent); }
-    .split-25b { width: 25%; background: var(--accent-purple); }
+    .split-bar > div { width: 0; }
+    #split-miner { background: var(--accent-green); }
+    #split-treasury { background: var(--accent); }
+    #split-staking { background: var(--accent-purple); }
   </style>
 </head>
 <body>
@@ -272,12 +273,12 @@
           <div class="stat-value" id="stat-subtreea">-</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">50 / 25 / 25 Coinbase Split</div>
+          <div class="stat-label">Coinbase split (atoms)</div>
           <div class="stat-value" id="stat-coinbase">-</div>
-          <div class="split-bar">
-            <div class="split-50" title="50% Miner Subsidy"></div>
-            <div class="split-25a" title="25% Minerfund"></div>
-            <div class="split-25b" title="25% Staking Rewards"></div>
+          <div class="split-bar" aria-hidden="true">
+            <div id="split-miner" title="Miner"></div>
+            <div id="split-treasury" title="Treasury"></div>
+            <div id="split-staking" title="Staking"></div>
           </div>
         </div>
       </div>
@@ -436,9 +437,14 @@
         document.getElementById('stat-subtreea').textContent =
           `id=${data.template?.templateid ?? '-'} / ${shortHex(data.template?.subtreearoot, 10)}`;
 
-        const cb = data.template?.coinbasetxn || {};
-        document.getElementById('stat-coinbase').textContent =
-          `total=${cb.coinbasevalue ?? '-'} | fund=${cb.minerfund ?? '-'} | stake=${cb.stakingrewards ?? '-'}`;
+        const reward = data.template?.coinbaseSplit;
+        document.getElementById('stat-coinbase').textContent = reward
+          ? `Total ${reward.totalCoinbaseSats} · Miner ${reward.minerNetSats} · Treasury ${reward.treasurySats} · Staking ${reward.stakingRewardSats}`
+          : 'Waiting for a block template';
+        const total = Number(reward?.totalCoinbaseSats ?? 0);
+        for (const [share, amount] of [['miner', reward?.minerNetSats], ['treasury', reward?.treasurySats], ['staking', reward?.stakingRewardSats]]) {
+          document.getElementById(`split-${share}`).style.width = total ? `${100 * Number(amount) / total}%` : '0%';
+        }
 
         if (data.chronik?.ok) {
           document.getElementById('chronik-badge').textContent = `Chronik Live (#${data.chronik.tipHeight})`;
