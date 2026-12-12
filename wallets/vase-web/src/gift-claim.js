@@ -600,7 +600,7 @@ export function assertGiftFundingAmount(
   const minRequired = minimumOutput + BigInt(requiredFeeAtoms);
   if (amount < minRequired) {
     throw new Error(
-      `Gift amount must be at least ${minRequired} atoms so there is enough to ${action} it after the network fee.`,
+      `Gift amount must be at least ${formatAtomsInput(minRequired)} XPI so there is enough to ${action} it after the network fee.`,
     );
   }
 }

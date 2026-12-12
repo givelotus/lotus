@@ -248,7 +248,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     for (const amount of [previousMinimum, giftAtoms - 1n]) {
       await assert.rejects(
         () => createAndFundGift({ ...creation, giftAtoms: amount }),
-        /at least 21940 atoms/,
+        /at least 0\.02194 XPI/,
       );
     }
     assert.equal(broadcastedRaw.length, 0);
