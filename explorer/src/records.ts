@@ -160,7 +160,12 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
 
 const NULL_HASH = /^0{64}$/;
 
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement) {
+export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
+  return record.kind === 'coinbase' && record.prev_index === '4294967295' &&
+    typeof record.prev_txid === 'string' && NULL_HASH.test(record.prev_txid);
+}
+
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string) {
   const card = node('article');
   card.className = 'flow-card';
   const desc: [string, string | HTMLElement][] = [];
@@ -176,6 +181,8 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
+  } else if (hasNormalizedCoinbaseSelector(record)) {
+    desc.push(['Block height', blockHeight ?? 'Unknown']);
   } else {
     const parentSelector = NULL_HASH.test(previous)
       ? node('code', 'None (coinbase)')

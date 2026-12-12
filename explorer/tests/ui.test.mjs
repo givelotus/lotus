@@ -14,6 +14,14 @@ const asset={token_id:token,first_seen:fullLocation,event_count:'1',output_count
 const page=items=>({items,next_cursor:null,exhausted:true});
 const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain_id:h,genesis:h,profile_id:h,tip:h,height:'0',service_epoch:'synthetic-epoch',generation:'1'},coverage:{from_height:'0',through_height:'0',complete:true,scope:'canonical_confirmed'},data});
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
+ const stagedCoinbaseId='ab'.repeat(32);
+ const stagedCoinbaseWire='07000000'+'00'.repeat(8)+'01000100'+
+  '02'+'00'.repeat(32)+'ffffffffffffffff'+'01025100'+'02'+'00'.repeat(8)+'01'+root+'00';
+ const stagedWireSize=String(stagedCoinbaseWire.length/2);
+ const stagedLocation={...location,height:'1'};
+ const stagedCoinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),
+  prev_index:'4294967295',sequence:'4294967295',path_index:null,witness_count:'0',
+  coinbase_data:{present:true,wire_ref:{offset:'59',length:'2'}},resolved_coin:{availability:'not_applicable'}};
  const win=new Window({url:'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});win.document.write(await readFile('index.html','utf8'));
  win.document.body.dataset.watchScope=[h,h,h].join(':');
  win.document.body.dataset.watchHrp='txpi';
@@ -49,6 +57,21 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
    assert.equal(u.searchParams.get('offset'),'59');
    assert.equal(u.searchParams.get('length'),messageLength);
    return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+  }
+  const stagedRoute='/transactions/by-id/'+stagedCoinbaseId;
+  if(path===stagedRoute||path.startsWith(stagedRoute+'/')) {
+   let data;
+   switch(path.slice(stagedRoute.length)) {
+    case '': data={...coinbaseTx,location:stagedLocation,txid:stagedCoinbaseId,wire_size:stagedWireSize}; break;
+    case '/inputs': data=page([stagedCoinbaseInput]); break;
+    case '/outputs': data=page([{...output,txid:stagedCoinbaseId}]); break;
+    case '/wire': data={txid:stagedCoinbaseId,txhash:x,total_bytes:stagedWireSize,offset:'0',bytes_hex:stagedCoinbaseWire,next_offset:null}; break;
+    default: assert.fail('Unexpected staged coinbase route '+path);
+   }
+   const reply=env(data);
+   reply.snapshot.height='1';
+   reply.coverage.through_height='1';
+   return Response.json(reply);
   }
   if(path==='/transactions/by-id/'+h||path==='/transactions/by-hash/'+x)return Response.json(env({...tx,note:'<img src=x onerror=alert(1)>'}));
   if(path.endsWith('/inputs'))return Response.json(env(page([{input_index:'0',flags:'3',kind:'mint',prev_txid:token,prev_index:'0',sequence:'0',path_index:null,witness_count:'1',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
@@ -109,6 +132,21 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.equal(minerMessage.textContent,coinbaseText);
  assert.equal(minerMessage.querySelector('img'),null);
  assert.match(win.document.querySelector('#results').textContent,/Miner message.*Public block data. The author is unverified./);
+ // Staging's native index normalizes the selector but retains the node's height-one payload 5100.
+ await go('/transactions/by-id/'+stagedCoinbaseId);
+ const stagedResult=win.document.querySelector('#results');
+ const stagedInput=Array.from(stagedResult.querySelectorAll('.flow-card')).find(card=>card.textContent.includes('Block reward'));
+ assert.equal(displayedTotal(stagedInput,'Block height'),'1');
+ assert.equal(displayedTotal(stagedInput,'Height selector'),undefined);
+ assert.match(stagedInput.querySelector('details').textContent,/Prev index4294967295/);
+ const indexedWire=Array.from(stagedResult.querySelectorAll('button')).find(button=>button.textContent==='Inspect indexed transaction wire');
+ assert.ok(indexedWire);
+ indexedWire.click();
+ await wait();
+ assert.match(stagedResult.textContent,/Indexed wire bytes at 0/);
+ assert.equal(stagedCoinbaseWire.slice(59*2,(59+2)*2),'5100');
+ assert.ok(stagedResult.textContent.includes(stagedCoinbaseWire));
+ await go('/blocks/'+h);
  const query = win.document.querySelector('#query');
  const search = win.document.querySelector('#search');
  const submit = () => search.dispatchEvent(new win.Event('submit', {cancelable:true}));

@@ -2,7 +2,7 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
+import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
@@ -115,7 +115,15 @@ async function section(title:string,route:string,payload?:ObjectValue,presentati
  }
  return env;
 }
-async function wire(id:string,offset:string){const env=await section('Exact wire bytes at '+offset,'/transactions/by-id/'+id+'/wire?offset='+offset+'&length=32768');if(env.data.next_offset!==null){const next=decimal(env.data.next_offset);if(BigInt(next)<=BigInt(offset))throw new Error('Nonadvancing wire offset');results.append(button('Next wire chunk',()=>void extra(()=>wire(id,next))));}}
+async function wire(id: string, offset: string, normalizedCoinbase: boolean) {
+ const title = normalizedCoinbase ? 'Indexed wire bytes at ' : 'Exact wire bytes at ';
+ const env = await section(title + offset, '/transactions/by-id/' + id + '/wire?offset=' + offset + '&length=32768');
+ if (env.data.next_offset !== null) {
+  const next = decimal(env.data.next_offset);
+  if (BigInt(next) <= BigInt(offset)) throw new Error('Nonadvancing wire offset');
+  results.append(button('Next wire chunk', () => void extra(() => wire(id, next, normalizedCoinbase))));
+ }
+}
 async function showMinerMessage(transactions: Envelope, pinned: PinnedView, target: ParentNode) {
  const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');
  if (!coinbase) return;
@@ -235,18 +243,21 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const txRoute='/transactions/by-id/'+id;
    const inputs=document.createDocumentFragment();
    const outputs=document.createDocumentFragment();
-   await Promise.all([
+   const blockHeight=String(object(env.data.location).height);
+   const [inputPage]=await Promise.all([
    section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
     const input=object(item),index=decimal(input.input_index,4294967295n);
     const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
-    return inputCard(input,render(input),witness);
+    return inputCard(input,render(input),witness,blockHeight);
    }),inputs),
    section('Amounts in this transaction',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
     const output=object(item),index=decimal(output.out_idx,4294967295n);
     return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
    }),outputs),
    ]);
-   pending.append(outputs,inputs,button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
+   const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
+   const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
+   pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(id,'0',normalizedCoinbase))));
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
    pending.append(node('h2','Block'));
    const block=await load('Overview',route,undefined,blockSummary);
