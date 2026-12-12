@@ -395,7 +395,8 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
           const { raw, terms } = await readTerms(request)
           if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
           return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
-            'operator_fee_bps', 'unpaid_weight', 'unpaid_recipients', 'payout_round'].map((key) => [key, raw[key]]))
+            'operator_fee_bps', 'unpaid_weight', 'unpaid_recipients', 'payout_round',
+            'block_held', 'blocks_found'].map((key) => [key, raw[key]]))
         }
         case 'getpoolworker':
           return memberPoolWorkerStats(await request('getpoolworker', [session.workerId]))

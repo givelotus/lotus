@@ -10,7 +10,7 @@ const props = defineProps({
   explorerOrigin: { type: String, default: '' },
 });
 
-const emit = defineEmits(['mining-active', 'mining-status', 'payout']);
+const emit = defineEmits(['mining-active', 'mining-status', 'payout', 'pool-block']);
 
 const POOL_ENDPOINT = '/mining/pool';
 const SCOPE_HEADER = 'x-lotus-mining-session';
@@ -37,6 +37,7 @@ const estimateAtoms = ref(null);
 const paidNextBlock = ref(null);
 const unpaidWeight = ref(null);
 const poolJobPayout = ref(null);
+const poolBlockHeld = ref(false);
 const payout = ref(null);
 const payoutStatus = ref(null);
 const atomicUnits = ref('1000000');
@@ -210,6 +211,7 @@ function stopMining(status = 'Mining stopped.') {
   paidNextBlock.value = null;
   unpaidWeight.value = null;
   poolJobPayout.value = null;
+  poolBlockHeld.value = false;
   poolStatus.value = status;
   if (props.address && gpu.value && reviewed.value?.address && reviewed.value.address !== props.address) {
     reviewed.value = null;
@@ -311,6 +313,7 @@ async function startMining(event) {
   paidNextBlock.value = null;
   unpaidWeight.value = null;
   poolJobPayout.value = null;
+  poolBlockHeld.value = false;
   payout.value = null;
   payoutStatus.value = null;
   try {
@@ -380,6 +383,7 @@ async function startMining(event) {
           estimateAtoms.value = payout?.atoms ?? null;
         }
         if (state.poolJobPayout) poolJobPayout.value = state.poolJobPayout;
+        if (state.poolInfo) poolBlockHeld.value = state.poolInfo.block_held === true;
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
             payout.value = state.shareResult.payout;
@@ -408,6 +412,9 @@ async function startMining(event) {
             }
           }
         }
+      },
+      onPoolBlock() {
+        if (attempt === epoch) emit('pool-block');
       },
       async onBlock() {
         if (attempt !== epoch) return;
@@ -540,6 +547,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <p v-if="running && poolBlockHeld" class="small">The pool is holding a block until the network can accept it.</p>
         <dl class="mining-stats" aria-label="Mining telemetry">
           <div class="mining-stat">
             <dt>Hash rate</dt>

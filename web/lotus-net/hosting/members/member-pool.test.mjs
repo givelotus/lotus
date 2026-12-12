@@ -58,7 +58,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   const config = chainDiscovery({ native: true, network: 'test', genesis })
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
-    operator_fee_bps: 0, unpaid_weight: '9007199254740997' }
+    operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2 }
   const policy = '01' + 'e6'.repeat(32) + '010100'
   const header = Buffer.alloc(134)
   header.write(checkpoint, 'hex')
@@ -168,6 +168,9 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   retryNextJob = true
   await assert.rejects(getJob(), error => error.status === 503 && error.code === POOL_JOB_RETRY)
   const job = await getJob()
+  const poolInfo = await pool.change('member', { action: 'getpoolinfo', sessionId: session.sessionId }, 'new-account-scope')
+  assert.equal(poolInfo.block_held, true)
+  assert.equal(poolInfo.blocks_found, 2)
   assert.equal(job.worker_reward_sats, '9007199254740993')
   assert.equal(job.operator_commission_sats, '0')
   assert.equal(job.coinbase_outputs[0].value_sats, '9007199254740993')

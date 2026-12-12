@@ -2628,6 +2628,7 @@ onBeforeUnmount(() => {
         @mining-active="active => { miningActive = active; }"
         @mining-status="onMiningStatus"
         @payout="() => void sync()"
+        @pool-block="() => void sync({ background: true })"
       />
     </section>
     </div>

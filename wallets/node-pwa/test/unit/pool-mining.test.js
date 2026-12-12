@@ -62,11 +62,12 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
   assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
     { eligible: false, atoms: '0' });
 });
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {} } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
+  const blocks = [];
   const miner = new BrowserPoolMiner({ rpc: { async call(method, params) {
     calls.push({ method, params });
-    if (method === 'getpoolinfo') return changedTerms ? { ...info, operator_fee_bps: 200 } : info;
+    if (method === 'getpoolinfo') return { ...info, ...poolStats, ...(changedTerms ? { operator_fee_bps: 200 } : {}) };
     if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5' };
     if (method === 'getminingjob') {
       if (unavailableOnce) {
@@ -79,8 +80,9 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false, i
     }
     if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31) };
     throw new Error(method);
-  } }, createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; }, onState(patch) { states.push(patch); } });
-  return { calls, workers, states, miner };
+  } }, createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; },
+  onState(patch) { states.push(patch); }, onBlock() { blocks.push('submitted'); }, onPoolBlock() { blocks.push('observed'); } });
+  return { calls, workers, states, miner, blocks };
 }
 test('reviewed terms precede registration; changed commission never dispatches GPU', async () => {
   const f = fake({ changedTerms: true }); assert.equal(f.calls.length, 0);
@@ -119,6 +121,30 @@ test('share submits exact uint64 string, new job applies VarDiff and advances no
     assert.equal(bytesToHex(f.workers[1].work.target), 'ff'.repeat(31) + '7f');
     assert.ok(f.states.some((s) => s.acceptedShares === 1));
   } finally { f.miner.stop(); }
+});
+test('a held share keeps mining and the wallet refresh waits for a pool block on chain', async () => {
+  const poolStats = { block_held: false, blocks_found: 4 };
+  const run = fake({ poolStats });
+  await run.miner.start(workerId, descriptor, terms);
+  try {
+    poolStats.block_held = true;
+    const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+    await run.workers[0].onmessage({ data: { type: 'candidate', nonce: solve(work).toString(), hashes: 1024 } });
+    assert.equal(run.states.findLast(state => state.shareResult).shareResult.block_found, false);
+    assert.equal(run.states.findLast(state => state.poolInfo).poolInfo.block_held, true);
+    assert.deepEqual(run.blocks, []);
+
+    poolStats.block_held = false;
+    await run.miner.next(run.miner.generation);
+    assert.deepEqual(run.blocks, []);
+
+    poolStats.blocks_found++;
+    await run.miner.next(run.miner.generation);
+    await run.miner.next(run.miner.generation);
+    assert.deepEqual(run.blocks, ['observed']);
+  } finally {
+    run.miner.stop();
+  }
 });
 test('stop ignores late shares; invalid candidates never reach RPC', async () => {
   const f = fake(); await f.miner.start(workerId, descriptor, terms);

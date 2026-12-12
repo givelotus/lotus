@@ -28,7 +28,8 @@ export function MiningView({ app, state }) {
     ++uiEpoch.current;
     const instance = new BrowserMiner({ rpc: app.rpc, onState: (patch) => { if (mode === 'solo') setMining((s) => ({ ...s, ...patch })); }, onBlock: () => app.refresh() });
     miner.current = instance;
-    const pool = new BrowserPoolMiner({ rpc: app.rpc, onState: (patch) => { if (mode === 'pool') setMining((s) => ({ ...s, ...patch })); }, onBlock: () => app.refresh() });
+    const pool = new BrowserPoolMiner({ rpc: app.rpc, onState: (patch) => { if (mode === 'pool') setMining((s) => ({ ...s, ...patch })); },
+      onBlock: () => app.refresh(), onPoolBlock: () => void app.refresh() });
     poolMiner.current = pool;
     const hide = () => { if (document.hidden) { ++uiEpoch.current; instance.stop('Paused because this tab is hidden. Press Start to resume.'); pool.stop('Paused because this tab is hidden. Press Start to resume.'); } };
     const pagehide = () => { ++uiEpoch.current; instance.stop('Stopped because the page closed.'); pool.stop('Stopped because the page closed.'); };
@@ -151,6 +152,7 @@ export function MiningView({ app, state }) {
       <div class="actions"><button type="button" disabled=${busy || mining.running || !gpu || (mode === 'pool' ? !poolAddress.trim() || !poolReview : !address.trim())} onClick=${start}>Start GPU mining</button>
         <button type="button" class="secondary" disabled=${!mining.running} onClick=${stop}>Stop mining</button></div>
       <p role="status">${mining.status}</p>
+      ${mode === 'pool' && mining.running && mining.poolInfo?.block_held === true ? html`<p>The pool is holding a block until the network can accept it.</p>` : null}
       <dl class="details"><dt>Computed GPU hashes</dt><dd>${mining.hashes}</dd><dt>Session hash rate</dt><dd>${Math.round(mining.hashRate)} hashes/s</dd></dl>
       ${mode === 'pool' ? html`<dl class="details"><dt>Accepted shares</dt><dd>${String(mining.acceptedShares ?? 0)}</dd><dt>Rejected shares</dt><dd>${String(mining.rejectedShares ?? 0)}</dd>
         <dt>Worker estimated hash rate</dt><dd>${String(mining.workerStats?.estimated_hashrate ?? '–')}</dd>
