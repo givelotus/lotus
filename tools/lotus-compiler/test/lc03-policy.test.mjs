@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { schnorr } from '@noble/curves/secp256k1';
 import { blake3 } from '@noble/hashes/blake3';
 import {compileContract} from '../dist/generic.js';
-import { hex, unhex } from '../dist/compiler.js';
-import { encodeAssetOutput, finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
+import { hex, uint, unhex } from '../dist/compiler.js';
+import { contractMintIntent, encodeAssetOutput, finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
+import { relayFee, transactionCost } from '../dist/fees.js';
 import {pythonWith, referencePython} from './support.mjs';
 import {buildPolicy,assertPolicyArtifact,selectPolicyWitnesses,selectMintWitness,programArtifactDigest,canonicalPolicyJson,spendPolicyBranch,requireEveryPath,preparePolicySpend} from '../dist/policy.js';
 const policyPython=pythonWith(['blake3']);
@@ -176,4 +178,132 @@ test('LC03 independent VMs authenticate both signatures only in the matching dom
     assert.deepEqual(valid.run.map(result => result.status), ['accepted', 'accepted']);
     assert.deepEqual(evaluate(opposite).run.map(result => result.status), ['rejected', 'rejected']);
   }
+});
+
+const mintSource = `token Issued<issuer: PublicKey> {
+  mint issue(amount: Amount, signature: Signature, approved: Bool) {
+    require(amount > 0);
+    require(approved);
+    require(checksig(signature, issuer));
+  }
+}`;
+const mintKey = unhex('00'.repeat(31) + '03');
+const issuer = hex(schnorr.getPublicKey(mintKey));
+
+function namedMint(commitmentProfile) {
+  return {
+    artifact: compileContract(mintSource, {
+      contract: 'Issued', bindings: { Issued: { issuer } }, languageVersion: 1,
+      ...(commitmentProfile ? { commitmentProfile } : {}),
+    }),
+    methodName: 'issue',
+    arguments: { approved: true, signature: null },
+  };
+}
+
+test('LC03 reset mint requires explicit profile and preserves the named selector shape', () => {
+  const commissioned = namedMint();
+  const reset = namedMint('reset');
+  const before = selectMintWitness(commissioned);
+  const selected = selectMintWitness(reset, 'reset');
+  assert.deepEqual(Object.keys(selected), Object.keys(before));
+  assert.equal(selected.tokenId, reset.artifact.policy.root);
+  assert.equal(selected.leaf, reset.artifact.methods[0].leaf);
+  assert.deepEqual(selected.argumentNames, ['signature', 'approved']);
+  assert.deepEqual(selected.argumentOrder, [null, '01' + '00'.repeat(15)]);
+  assert.throws(() => selectMintWitness(reset), /program commitment profile/);
+  assert.throws(() => selectMintWitness(commissioned, 'reset'), /program commitment profile/);
+  for (const field of ['branchName', 'branchIndex', 'pathName', 'pathIndex']) {
+    assert.equal(Object.hasOwn(selected, field), false);
+    assert.throws(() => selectMintWitness({ ...reset, [field]: 0 }, 'reset'), /mint policy selector/);
+  }
+  assert.throws(
+    () => selectMintWitness({ ...reset, arguments: { ...reset.arguments, amount: 1n } }, 'reset'),
+    /policy arguments/,
+  );
+  assert.throws(
+    () => selectMintWitness({ ...reset, arguments: { ...reset.arguments, approved: 1n } }, 'reset'),
+    /policy argument value/,
+  );
+  const tampered = structuredClone(reset);
+  tampered.artifact.methods[0].proof.push('11'.repeat(32));
+  assert.throws(() => selectMintWitness(tampered, 'reset'), /policy program artifact/);
+});
+
+test('LC03 reset named mint signs with the shared mint fee and selector rules', t => {
+  const vectors = JSON.parse(readFileSync(new URL('../../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  const row = vectors.vectors.find(vector => vector.name === 'token-mint');
+  assert.ok(row);
+  const rates = {
+    relayAtomsPerKcu: BigInt(row.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+    dustLimitAtoms: BigInt(row.inputs.dust_limit_atoms),
+  };
+  const referenceCost = transactionCost(row.size_bytes, row.cost.invocation_charges_cu.map(BigInt));
+  const referenceFee = relayFee(referenceCost, row.token_outputs, row.coins_spent, row.coins_created, rates);
+  assert.equal(referenceFee.minimumFeeAtoms, BigInt(row.relay_fee_atoms));
+  assert.equal(referenceFee.tokenOutputBurnAtoms, BigInt(row.token_burn_atoms));
+
+  // The shared wire uses the original mint method. The named method has an invocation guard.
+  const legacyMint = compileContract(
+    'token Issued<issuer: PublicKey> { function issue(amount: Amount, signature: Signature) { require(checksig(signature, issuer)); } }',
+    { contract: 'Issued', bindings: { Issued: { issuer } }, commitmentProfile: 'reset' },
+  );
+  assert.equal(legacyMint.policy.root, row.spent_coins.find(input => input.kind === 'mint').token_id);
+  assert.ok(row.transaction_hex.includes(legacyMint.methods[0].scriptHex));
+
+  const mint = namedMint('reset');
+  const selected = selectMintWitness(mint, 'reset');
+  const funding = compileContract(
+    'contract Funding<owner: PublicKey> { entry spend(signature: Signature) { require(checksig(signature, owner)); } }',
+    { contract: 'Funding', bindings: { Funding: { owner: issuer } }, languageVersion: 1, commitmentProfile: 'reset' },
+  );
+  const spent = row.spent_coins.find(input => input.kind === 'v2');
+  const coin = { flags: 0, value: BigInt(spent.value), branches: [funding.policy.root], paths: [[0]] };
+  const { value, ...change } = coin;
+  const delta = 1_000_000n;
+  const plan = prepareTransactionCall(contractMintIntent(mint.artifact, selected.methodName, {
+    commitmentProfile: 'reset',
+    chainId: vectors.profile.chain_id,
+    fee: { parameters: rates },
+    inputs: [{
+      kind: 'spend', prevTxid: spent.outpoint_txid, prevIndex: spent.outpoint_index,
+      sequence: 0xffffffff, coin, pathIndex: 0,
+      witnesses: [{ artifact: funding, methodName: 'spend', args: { signature: null } }],
+    }],
+    outputs: [{ ...change, flags: 1, value: delta, tokenId: selected.tokenId }],
+    change: { output: change },
+  }, mint.arguments));
+  const request = plan.requests.find(item => item.inputIndex === 1);
+  assert.deepEqual([request.mode, request.branchIndex, request.tokenId, request.positiveDelta, request.leaf],
+    [0, undefined, selected.tokenId, delta, selected.leaf]);
+  assert.equal(plan.feeRequirement.tokenOutputBurnAtoms, BigInt(row.token_burn_atoms));
+  assert.equal(plan.feeAtoms, plan.requiredFeeAtoms);
+  const signatures = Object.fromEntries(plan.requests.map(item => [
+    item.key, schnorr.sign(unhex(item.digest), mintKey, new Uint8Array(32)),
+  ]));
+  const final = finalizeTransactionCall(plan, signatures);
+
+  const reference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
+  const python = pythonWith(['lotus_v2_reference', 'blake3', 'coincurve'], reference);
+  if (!python) {
+    t.diagnostic('reset reference VM and Python signature dependencies are required for the independent check');
+    return;
+  }
+  const runner = fileURLToPath(new URL('./reference-signing.py', import.meta.url));
+  const run = spawnSync(python, [runner], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONPATH: reference },
+    input: JSON.stringify({
+      wire: hex(final.wire), chain: vectors.profile.chain_id,
+      coins: [{ ...coin, value: value.toString() }, null],
+      messages: [[0, 0, 0, null], [1, 0, 0, hex(uint(delta, 16))]],
+      run: [[0, 0], [1, 0]],
+    }),
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const observed = JSON.parse(run.stdout);
+  assert.deepEqual(observed.messages, plan.requests.map(item => item.digest));
+  assert.deepEqual(observed.run.map(result => result.status), ['accepted', 'accepted']);
 });

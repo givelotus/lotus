@@ -224,8 +224,9 @@ export function preparePolicySpend(policy: PolicyArtifact, pathName: string, wit
 }
 
 /** Mint identity has no output slot or path index. */
-export function selectMintWitness(w: Omit<NamedWitness, 'branchName'>) {
-    const result = selected(w, 'mint', w.artifact.policy.root, 'commissioned');
+export function selectMintWitness(w: Omit<NamedWitness, 'branchName'>, commitmentProfile?: CommitmentProfile) {
+    const profile = resolveCommitmentProfile(commitmentProfile);
+    const result = selected(w, 'mint', w.artifact.policy.root, profile);
     if (['branchName', 'branchIndex', 'pathName', 'pathIndex'].some(k => Object.hasOwn(w, k)))
         fail('mint policy selector');
     return { tokenId: w.artifact.policy.root, ...result };
