@@ -32,7 +32,7 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
       const app = { refresh() {}, selectWallet(wallet) { state = { ...state, wallet }; draw(); },
         rpc: { async call(method, params = [], options) {
           calls.push({ method, params, wallet: options?.wallet });
-          if (method === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, pplns_window_max: 1000 };
+          if (method === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
           if (method === 'getnewaddress') return address;
           if (method === 'getaddressinfo') return { native: true, type: 1, ismine: true, spendable: false };
           if (method === 'getminingjob') return job;

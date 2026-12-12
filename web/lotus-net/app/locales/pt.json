@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Taxa do pool: {fee}%. O pool guarda o trabalho ainda não pago para os próximos blocos.",
+    "unpaid": "Trabalho ainda não pago para este endereço",
+    "estimate": "Pagamento estimado no próximo bloco do pool"
+  },
   "accountSecurity": {
     "heading": "Segurança e dispositivos",
     "sharedAccount": "A mesma conta Lotus funciona no Citizens e no Vase.",

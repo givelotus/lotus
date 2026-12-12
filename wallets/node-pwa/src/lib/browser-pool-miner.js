@@ -1,5 +1,6 @@
 import { BrowserMiner } from './browser-miner.js';
 import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
+import { RPC_IN_WARMUP, RpcError } from './rpc.js';
 
 const retryDelays = [250, 750, 1500];
 
@@ -47,9 +48,8 @@ export class BrowserPoolMiner extends BrowserMiner {
     try {
       const raw = await this.retryWork(generation, () => this.call('getpoolinfo'));
       if (generation !== this.generation) return;
-      const current = poolTerms(raw);
+      poolTerms(raw);
       assertPoolTerms(raw, reviewedTerms);
-      if (current.window !== reviewedTerms.window) throw new Error('Pool reward window changed. Review the terms and press Start again.');
       if (generation === this.generation) await this.next(generation);
     } catch (error) { if (generation === this.generation) this.stop(error.message); }
   }
@@ -72,13 +72,22 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.worker?.terminate(); this.worker = null; clearTimeout(this.timer);
     if (this.beforeJob) await this.retryWork(generation, this.beforeJob);
     if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
-    const response = await this.retryWork(generation, () =>
-      Promise.all([this.call('getminingjob', [this.workerId, false]), this.call('getpoolinfo'), this.call('getpoolworker', [this.workerId])]));
+    const response = await this.retryWork(generation, () => Promise.all([
+      this.call('getminingjob', [this.workerId, false]).catch(error => {
+        if (error instanceof RpcError && error.code === RPC_IN_WARMUP) {
+          throw new RetryablePoolWorkError(error.message);
+        }
+        throw error;
+      }),
+      this.call('getpoolinfo'),
+    ]));
     if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
-    const [raw, info, stats] = response;
-    const terms = poolTerms(info); assertPoolTerms(info, this.terms);
-    if (terms.window !== this.terms.window) throw new Error('Pool reward window changed. Review the terms and press Start again.');
+    const [raw, info] = response;
+    poolTerms(info);
+    assertPoolTerms(info, this.terms);
     const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms);
+    const stats = await this.retryWork(generation, () => this.call('getpoolworker', [this.workerId]));
+    if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
     this.onState({ poolInfo: info, workerStats: stats, acceptedShares: stats.accepted_shares, rejectedShares: stats.rejected_shares });
     const cursorKey = `${this.descriptor.chainid}:${this.workerId}:${raw.nonce_prefix}`;
     if (this.prefix !== raw.nonce_prefix) { this.prefix = raw.nonce_prefix; this.cursor = this.cursors.get(cursorKey) ?? work.nonceStart; }

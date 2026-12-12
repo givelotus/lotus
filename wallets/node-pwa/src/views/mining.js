@@ -1,9 +1,9 @@
 import { receivingAddressParams } from '../lib/chainconfig.js';
 import { html, useEffect, useRef, useState } from '../vendor/htm-preact-standalone.mjs';
-import { ErrorText, Field } from '../ui/components.js';
+import { Amount, ErrorText, Field } from '../ui/components.js';
 import { BrowserMiner } from '../lib/browser-miner.js';
 import { BrowserPoolMiner } from '../lib/browser-pool-miner.js';
-import { poolTerms, poolWorkerId } from '../lib/pool-mining.js';
+import { poolTerms, poolUnpaidWeight, poolWorkerId, poolWorkerPayout } from '../lib/pool-mining.js';
 
 export function MiningView({ app, state }) {
   const [address, setAddress] = useState('');
@@ -21,6 +21,7 @@ export function MiningView({ app, state }) {
   const [payoutSource, setPayoutSource] = useState('wallet');
   const [addressWallet, setAddressWallet] = useState(null);
   const config = state.profile;
+  const nextPayout = poolWorkerPayout(mining.workerStats);
   const testMode = config.rpc.testBlockGeneration;
   const gpu = globalThis.isSecureContext && Boolean(navigator.gpu) && config.mining?.supported;
   useEffect(() => {
@@ -111,7 +112,7 @@ export function MiningView({ app, state }) {
       <${ErrorText} error=${error} />
     </section>
     ` : html`<section class="card"><h2>Pool payout and worker</h2>
-      <p>The pool uses this native address as the worker's PPLNS payout destination.</p>
+      <p>The pool sends the worker's rewards to this address.</p>
       <${Field} label="Payout provider" id="pool-provider">
         <select id="pool-provider" value=${payoutSource} disabled=${busy || mining.running} onChange=${(e) => { setPayoutSource(e.currentTarget.value); setPoolAddress(''); setAddressWallet(null); }}>
           <option value="wallet">Selected node wallet</option><option value="external">External native wallet</option>
@@ -132,9 +133,8 @@ export function MiningView({ app, state }) {
       <//>
       <button type="button" class="secondary" onClick=${reviewPool} disabled=${busy || mining.running}>Review pool terms</button>
       ${poolReview ? html`<dl class="details"><dt>Pool address</dt><dd class="mono wrap">${poolReview.terms.poolAddress}</dd><dt>Operator commission</dt><dd>${(poolReview.terms.feeBps / 100).toFixed(2)}% of miner rewards</dd>
-        <dt>Operator destination</dt><dd class="mono wrap">${poolReview.terms.operatorAddress || 'No commission'}</dd>
-        <dt>PPLNS reward window</dt><dd>${poolReview.terms.window} accepted shares</dd></dl>
-        <p>Share statistics and the reward window are held in node memory and clear when the node restarts. Shares do not guarantee a payout. Press Start GPU mining to accept these terms.</p>` : null}
+        <dt>Operator destination</dt><dd class="mono wrap">${poolReview.terms.operatorAddress || 'No commission'}</dd></dl>
+        <p>The pool keeps unpaid work for future blocks. Press Start GPU mining to accept these terms.</p>` : null}
       <${ErrorText} error=${error} />
     </section>`}
     ${testMode && mode === 'solo' ? html`<section class="card"><h2>Regtest blocks</h2>
@@ -153,8 +153,10 @@ export function MiningView({ app, state }) {
       <p role="status">${mining.status}</p>
       <dl class="details"><dt>Computed GPU hashes</dt><dd>${mining.hashes}</dd><dt>Session hash rate</dt><dd>${Math.round(mining.hashRate)} hashes/s</dd></dl>
       ${mode === 'pool' ? html`<dl class="details"><dt>Accepted shares</dt><dd>${String(mining.acceptedShares ?? 0)}</dd><dt>Rejected shares</dt><dd>${String(mining.rejectedShares ?? 0)}</dd>
-        <dt>Worker estimated hash rate</dt><dd>${String(mining.workerStats?.estimated_hashrate ?? '–')}</dd><dt>PPLNS weight</dt><dd>${String(mining.workerStats?.pplns_weight ?? '–')}</dd>
-        <dt>Current PPLNS window</dt><dd>${String(mining.poolInfo?.pplns_window_shares ?? poolReview?.info.pplns_window_shares ?? 0)} / ${poolReview?.terms.window ?? '–'} shares</dd><dt>Pool blocks found</dt><dd>${String(mining.poolInfo?.blocks_found ?? poolReview?.info.blocks_found ?? 0)}</dd></dl>` : null}
+        <dt>Worker estimated hash rate</dt><dd>${String(mining.workerStats?.estimated_hashrate ?? '–')}</dd>
+        <dt>Unpaid work for this address</dt><dd>${poolUnpaidWeight(mining.workerStats) ?? '–'}</dd>
+        <dt>Estimated payment if the pool finds a block now</dt><dd>${nextPayout ? html`<${Amount} units=${BigInt(nextPayout.atoms)} profile=${config} />` : '–'}</dd>
+        <dt>Pool blocks found</dt><dd>${String(mining.poolInfo?.blocks_found ?? poolReview?.info.blocks_found ?? 0)}</dd></dl>` : null}
       <p class="muted">Counts include completed GPU dispatches only. Session rate includes setup, template refresh and submission time.</p>
     </section>
   </div>`;

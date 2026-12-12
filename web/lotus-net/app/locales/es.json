@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Comisión del grupo: {fee} %. El grupo conserva el trabajo sin pagar para futuros bloques.",
+    "unpaid": "Trabajo sin pagar de esta dirección",
+    "estimate": "Pago estimado en el próximo bloque del grupo"
+  },
   "accountSecurity": {
     "heading": "Seguridad y dispositivos",
     "sharedAccount": "La misma cuenta de Lotus funciona en Citizens y Vase.",

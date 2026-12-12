@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Biaya pool {fee}%. Pool menyimpan pekerjaan yang belum dibayar untuk blok berikutnya.",
+    "unpaid": "Pekerjaan yang belum dibayar untuk alamat ini",
+    "estimate": "Perkiraan pembayaran pada blok pool berikutnya"
+  },
   "accountSecurity": {
     "heading": "Keamanan dan perangkat",
     "sharedAccount": "Akun Lotus yang sama berfungsi di Citizens dan Vase.",

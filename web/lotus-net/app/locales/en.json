@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Pool fee {fee}%. The pool keeps unpaid work for future blocks.",
+    "unpaid": "Unpaid work for this address",
+    "estimate": "Estimated payment in the next pool block"
+  },
   "accountSecurity": {
     "heading": "Security and devices",
     "sharedAccount": "The same Lotus account works in Citizens and Vase.",

@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "矿池手续费为 {fee}%。矿池会为后续区块保留尚未结算的工作量。",
+    "unpaid": "此地址尚未结算的工作量",
+    "estimate": "矿池下一个区块的预计付款"
+  },
   "accountSecurity": {
     "heading": "安全与设备",
     "sharedAccount": "同一个 Lotus 账户可用于 Citizens 和 Vase。",

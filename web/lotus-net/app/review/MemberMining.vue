@@ -1,6 +1,8 @@
 <script setup>
 import MemberPayoutHistory from './MemberPayoutHistory.vue'
+import { useI18n } from 'vue-i18n'
 import { BrowserPoolMiner, RetryablePoolWorkError } from '../../../../wallets/node-pwa/src/lib/browser-pool-miner.js'
+import { POOL_JOB_RETRY, poolUnpaidWeight, poolWorkerPayout } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const props = defineProps({
@@ -10,6 +12,7 @@ const props = defineProps({
   active: { type: Boolean, default: true },
 })
 const emit = defineEmits(['session-changed', 'payout', 'mining-active'])
+const { t } = useI18n({ useScope: 'global' })
 const endpoint = '/api/member/mining'
 const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview: previewHosted, publicMining } = useRuntimeConfig().public
 const hostedReview = previewHosted || publicMining
@@ -40,6 +43,7 @@ const retryControl = ref(null)
 const poolError = ref('')
 const accepted = ref(null)
 const estimate = ref(null)
+const unpaidWeight = ref(null)
 const payout = ref(null)
 const payoutStatus = ref(null)
 const atomicUnits = ref('1')
@@ -94,7 +98,7 @@ function poolRpcError(action, failure) {
     (status === 409 && error === 'The previous mining request is still active.') ||
     (status === 503 && (!error || ['The private mining node could not answer.', 'Payout history is temporarily unavailable.'].includes(error)))
   )
-  if (tipRace || temporaryRead) {
+  if (tipRace || temporaryRead || (action === 'getminingjob' && code === POOL_JOB_RETRY)) {
     return new RetryablePoolWorkError(error || 'The mining pool could not supply fresh work.')
   }
   if (action === 'submitminingshare' && (!status || status >= 500) && !code &&
@@ -144,6 +148,7 @@ function stopMining(status = 'Mining stopped.') {
   poolBusy.value = false
   poolStatus.value = status
   estimate.value = null
+  unpaidWeight.value = null
 }
 
 function stopMiningFromShell() {
@@ -285,7 +290,10 @@ async function startMining(event) {
         if ((state.workerStats || state.shareResult) && Number.isSafeInteger(state.acceptedShares)) {
           accepted.value = state.acceptedShares
         }
-        if (/^[0-9]+$/.test(state.poolJob?.estimatedAtoms ?? '')) estimate.value = state.poolJob.estimatedAtoms
+        if (state.workerStats) {
+          unpaidWeight.value = poolUnpaidWeight(state.workerStats)
+          estimate.value = poolWorkerPayout(state.workerStats)?.atoms ?? null
+        }
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
             payout.value = state.shareResult.payout
@@ -398,6 +406,8 @@ async function save(value) {
   payout.value = null
   payoutStatus.value = null
   accepted.value = null
+  unpaidWeight.value = null
+  estimate.value = null
   busy.value = true
   try {
     showLink(await requestMining(endpoint, {
@@ -469,8 +479,7 @@ async function save(value) {
           <input id="gpu-intensity" type="range" min="10" max="100" step="5"
             :value="intensity" :aria-valuetext="intensity + '% mining intensity'" @input="setIntensity">
         </div>
-        <p v-if="reviewed">Pool fee {{ reviewed.terms.feeBps / 100 }}%. Rewards are split using the pool’s most recent
-          {{ reviewed.terms.window }} shares. If the test node restarts, the share count resets and unpaid work can be lost.</p>
+        <p v-if="reviewed">{{ t('memberMining.terms', { fee: reviewed.terms.feeBps / 100 }) }}</p>
         <p v-else-if="termsLoading" role="status">Loading pool terms…</p>
         <p v-if="termsError" role="alert">{{ termsError }}</p>
         <div class="actions">
@@ -486,9 +495,10 @@ async function save(value) {
           <button ref="retryControl" type="button" class="secondary-action" @click="retryRelease">Retry releasing session</button>
         </template>
         <p v-if="poolError" ref="poolErrorElement" role="alert" tabindex="-1">{{ poolError }}</p>
-        <dl v-if="accepted !== null || payout">
+        <dl v-if="accepted !== null || payout || unpaidWeight !== null">
           <div v-if="accepted !== null"><dt>Shares accepted for this worker</dt><dd>{{ accepted }}</dd></div>
-          <div v-if="estimate !== null"><dt>Estimated reward on the current job</dt><dd>{{ formatAmount(estimate) }} test XPI</dd></div>
+          <div v-if="unpaidWeight !== null"><dt>{{ t('memberMining.unpaid') }}</dt><dd>{{ unpaidWeight }}</dd></div>
+          <div v-if="estimate !== null"><dt>{{ t('memberMining.estimate') }}</dt><dd>{{ formatAmount(estimate) }} test XPI</dd></div>
           <div><dt>Latest payout from this tab</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
           <div v-if="payout">
             <dt>Reward transaction at block {{ payout.height }}</dt>

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { BrowserPoolMiner, RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
-import { poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
+import { POOL_JOB_RETRY, poolUnpaidWeight, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 
 const props = defineProps({
   address: { type: String, required: true },
@@ -34,7 +34,8 @@ const poolError = ref('');
 const hashRate = ref(0);
 const acceptedShares = ref(null);
 const estimateAtoms = ref(null);
-const inPayoutWindow = ref(null);
+const paidNextBlock = ref(null);
+const unpaidWeight = ref(null);
 const payout = ref(null);
 const payoutStatus = ref(null);
 const atomicUnits = ref('1000000');
@@ -154,7 +155,7 @@ function poolRpcError(action, failure) {
     (status === 409 && error === 'The previous mining request is still active.') ||
     (status === 503 && (!error || ['The private mining node could not answer.', 'Payout history is temporarily unavailable.'].includes(error)))
   );
-  if (tipRace || temporaryRead) {
+  if (tipRace || temporaryRead || (action === 'getminingjob' && code === POOL_JOB_RETRY)) {
     return new RetryablePoolWorkError(error || 'The mining pool could not supply fresh work.');
   }
   if (action === 'submitminingshare' && (!status || status >= 500) && !code &&
@@ -205,7 +206,8 @@ function stopMining(status = 'Mining stopped.') {
   activePayoutAddress.value = '';
   hashRate.value = 0;
   estimateAtoms.value = null;
-  inPayoutWindow.value = null;
+  paidNextBlock.value = null;
+  unpaidWeight.value = null;
   poolStatus.value = status;
   if (props.address && gpu.value && reviewed.value?.address && reviewed.value.address !== props.address) {
     reviewed.value = null;
@@ -304,7 +306,8 @@ async function startMining(event) {
   hashRate.value = 0;
   acceptedShares.value = null;
   estimateAtoms.value = null;
-  inPayoutWindow.value = null;
+  paidNextBlock.value = null;
+  unpaidWeight.value = null;
   payout.value = null;
   payoutStatus.value = null;
   try {
@@ -369,7 +372,8 @@ async function startMining(event) {
         }
         if (state.workerStats) {
           const payout = poolWorkerPayout(state.workerStats);
-          inPayoutWindow.value = payout?.eligible ?? null;
+          unpaidWeight.value = poolUnpaidWeight(state.workerStats);
+          paidNextBlock.value = payout?.eligible ?? null;
           estimateAtoms.value = payout?.atoms ?? null;
         }
         if (state.shareResult?.block_found) {
@@ -489,7 +493,7 @@ onBeforeUnmount(() => {
           <p v-else-if="poolError" ref="errorElement" tabindex="-1" role="alert" class="mining-error">{{ poolError }}</p>
           <p v-else-if="poolStatus" ref="statusElement" tabindex="-1" role="status" class="small mining-status-text">{{ poolStatus }}</p>
           <p v-else-if="reviewed" class="small muted mining-terms">
-            Pool fee {{ reviewed.terms.feeBps / 100 }}% · PPLNS window {{ reviewed.terms.window }} shares.
+            Pool fee {{ reviewed.terms.feeBps / 100 }}%. The pool keeps unpaid work for future blocks.
           </p>
           <p v-else-if="termsLoading" role="status" class="small muted mining-terms">Loading pool terms…</p>
         </div>
@@ -542,10 +546,14 @@ onBeforeUnmount(() => {
             <dd>{{ acceptedShares ?? '—' }}</dd>
           </div>
           <div class="mining-stat">
+            <dt>Unpaid work for this address</dt>
+            <dd>{{ unpaidWeight ?? '—' }}</dd>
+          </div>
+          <div class="mining-stat">
             <dt>Expected payment in the next pool block</dt>
             <dd>
-              <template v-if="inPayoutWindow === true && estimateAtoms !== null">{{ formatAmount(estimateAtoms) }} XPI if the pool finds a block now</template>
-              <template v-else-if="inPayoutWindow === false">Your shares are outside the current payout window</template>
+              <template v-if="paidNextBlock === true && estimateAtoms !== null">{{ formatAmount(estimateAtoms) }} XPI if the pool finds a block now</template>
+              <template v-else-if="paidNextBlock === false">No payment estimated for the next block</template>
               <template v-else>Estimate unavailable</template>
             </dd>
           </div>

@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Poolgebühr: {fee} %. Der Pool speichert unbezahlte Arbeit für künftige Blöcke.",
+    "unpaid": "Unbezahlte Arbeit für diese Adresse",
+    "estimate": "Voraussichtliche Auszahlung im nächsten Poolblock"
+  },
   "accountSecurity": {
     "heading": "Sicherheit und Geräte",
     "sharedAccount": "Dasselbe Lotus-Konto funktioniert in Citizens und Vase.",

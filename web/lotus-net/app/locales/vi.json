@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "Phí nhóm đào là {fee}%. Nhóm lưu phần đóng góp chưa được trả thưởng cho các khối sau.",
+    "unpaid": "Phần đóng góp chưa được trả thưởng cho địa chỉ này",
+    "estimate": "Khoản trả thưởng ước tính trong khối tiếp theo của nhóm đào"
+  },
   "accountSecurity": {
     "heading": "Bảo mật và thiết bị",
     "sharedAccount": "Cùng một tài khoản Lotus dùng được trên Citizens và Vase.",

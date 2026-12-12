@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "{fee}% ang bayad sa pool. Itinatabi ng pool ang trabahong hindi pa nababayaran para sa mga susunod na block.",
+    "unpaid": "Trabahong hindi pa nababayaran para sa address na ito",
+    "estimate": "Tinatayang bayad sa susunod na block ng pool"
+  },
   "accountSecurity": {
     "heading": "Seguridad at mga device",
     "sharedAccount": "Gumagana ang iisang Lotus account sa Citizens at Vase.",

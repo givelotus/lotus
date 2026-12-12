@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chainDiscovery } from '../../../../wallets/node-pwa/test/helpers/chain-discovery.mjs'
 import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
-import { decodePoolJob, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { decodePoolJob, POOL_JOB_RETRY, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
@@ -57,7 +58,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   const config = chainDiscovery({ native: true, network: 'test', genesis })
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
-    operator_fee_bps: 0, pplns_window_max: 5 }
+    operator_fee_bps: 0, unpaid_weight: '9007199254740997' }
   const policy = '01' + 'e6'.repeat(32) + '010100'
   const header = Buffer.alloc(134)
   header.write(checkpoint, 'hex')
@@ -66,6 +67,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   const target = '7fffff' + '00'.repeat(29)
   let indexedTip = checkpoint
   let jobParent = checkpoint
+  let retryNextJob = false
   let submissions = 0
   const directory = await mkdtemp(join(tmpdir(), 'lotus-hosted-pool-test-'))
   const cookie = join(directory, 'cookie')
@@ -76,6 +78,12 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
     const parts = []
     for await (const chunk of request) parts.push(chunk)
     const { id, method, params } = JSON.parse(Buffer.concat(parts))
+    if (method === 'getminingjob' && retryNextJob) {
+      retryNextJob = false
+      response.statusCode = 503
+      response.end(JSON.stringify({ id, error: { code: RPC_IN_WARMUP, message: 'Fixture job refusal' } }))
+      return
+    }
     const result = {
       getchainconfig: () => config,
       getblockhash: () => params[0] === 0 ? genesis : checkpoint,
@@ -83,7 +91,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
       getblockchaininfo: () => ({ blocks: 1, bestblockhash: checkpoint }),
       getpoolinfo: () => terms,
       getpoolworker: () => ({ accepted_shares: 2, rejected_shares: 0,
-        in_payout_window: true, expected_payment_sats: '9007199254740993' }),
+        unpaid_weight: '9007199254740995', paid_next_block: true, expected_payment_sats: '9007199254740993' }),
       validateaddress: () => ({ isvalid: true, native: true, type: 1, scriptPubKey: '0'.repeat(18) + policy }),
       getminingjob: () => ({ ...terms, protocol: 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
@@ -122,7 +130,7 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   await assert.rejects(pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId }, 'new-account-scope'),
     /Start mining/)
   await assert.rejects(pool.change('member', { action: 'start', ...review,
-    terms: { ...review.terms, window: 1 } }, 'new-account-scope'), /terms changed/)
+    terms: { ...review.terms, feeBps: 1 } }, 'new-account-scope'), /terms changed/)
   assert.equal((await pool.change('member', { action: 'getminingjob', sessionId: firstSession.sessionId },
     'old-account-scope')).worker_id, firstSession.workerId, 'Refused handoff leaves the prior miner running')
   const cancelled = await pool.change('member', { action: 'start', ...review }, 'new-account-scope')
@@ -156,9 +164,12 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   await assert.rejects(getJob(), /job on the verified tip/)
   jobParent = checkpoint
   header.write(checkpoint, 'hex')
+  retryNextJob = true
+  await assert.rejects(getJob(), error => error.status === 503 && error.code === POOL_JOB_RETRY)
   const job = await getJob()
   const stats = await pool.change('member', { action: 'getpoolworker', sessionId: session.sessionId }, 'new-account-scope')
-  assert.equal(stats.in_payout_window, true)
+  assert.equal(stats.unpaid_weight, '9007199254740995')
+  assert.equal(stats.paid_next_block, true)
   assert.equal(stats.expected_payment_sats, '9007199254740993')
   assert.equal(job.prev_block_hash, 'b2'.repeat(31) + 'a1')
   indexedTip = block
@@ -177,13 +188,37 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const operator = encode(profile.addressHrp, new Uint8Array(32).fill(1))
   const chronik = await freePort()
   const node = await startNode(binary, {
-    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-poolfeepercent=1.25', '-pooladdress=' + operator,
+    extraArgs: ['-networkactive=0', '-gbtwithoutpeers=1', '-regtestlaunchissuance=1', '-acceptnonstdtxn=0',
+      '-poolfeepercent=1.25', '-pooladdress=' + operator, '-poolfeeaddress=' + operator,
       '-chronik=1', '-chronikbind=127.0.0.1:' + chronik],
   })
   t.after(() => node.stop())
   await node.rpc('createwallet', ['member'])
   const address = await node.rpc('getnewaddress', ['', 'native'], 'member')
   const checkpoint = (await node.rpc('generatetoaddress', [1, operator]))[0]
+  const indexedBlock = async port => {
+    const response = await fetch('http://127.0.0.1:' + port + '/explorer/blocks/by-height/1', {
+      headers: { Accept: 'application/json' },
+    })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  const genesis = await node.rpc('getblockhash', [0])
+  const { snapshot } = await indexedBlock(chronik)
+  const hex = value => Buffer.from(value, 'base64').toString('hex')
+  const indexedGenesis = hex(snapshot.genesis)
+  assert.equal(hex(snapshot.chain_id), (await node.rpc('getchainconfig')).chain.chainid)
+  assert.ok([genesis, Buffer.from(genesis, 'hex').reverse().toString('hex')].includes(indexedGenesis))
+  const localGenesisOrder = indexedGenesis === genesis ? 'native' : 'reverse-native'
+  const localProfile = { ...profile, genesis, signingChainId: hex(snapshot.chain_id) }
+  const profiles = { ...registry, profiles: {
+    ...registry.profiles, [profile.id]: {
+      ...selected, genesis_rpc_hex: genesis, genesis_chronik_hex: indexedGenesis,
+      signing_chain_id_hex: localProfile.signingChainId, chronik_index_profile_id: hex(snapshot.profile_id),
+      rpc_genesis_byte_order: localGenesisOrder,
+      coinbase_maturity_blocks: regtestFixture.coinbase_maturity_blocks,
+    },
+  } }
   const env = {
     LOTUS_MEMBER_POOL_RPC_PORT: String(node.rpcPort),
     LOTUS_MEMBER_POOL_COOKIE: node.cookieFile,
@@ -192,9 +227,9 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   }
   const links = new Map([['member', address], ['different', encodeTyped(profile.addressHrp, new Uint8Array(32).fill(3), 1)],
     ['root-only', operator]])
-  const getAddress = (user) => ({ address: links.get(user), profile })
-  const pool = openMemberPool({ env, getAddress })
-  const otherChain = openMemberPool({ env: { ...env, LOTUS_MEMBER_POOL_CHECKPOINT: 'e'.repeat(64) }, getAddress })
+  const getAddress = (user) => ({ address: links.get(user), profile: localProfile })
+  const pool = openMemberPool({ env, getAddress, profiles })
+  const otherChain = openMemberPool({ env: { ...env, LOTUS_MEMBER_POOL_CHECKPOINT: 'e'.repeat(64) }, getAddress, profiles })
   await assert.rejects(otherChain.review('member'), /no longer matches/)
   await assert.rejects(pool.review('root-only'), /key-hash/)
   await assert.rejects(pool.review('unlinked'), /key-hash/)
@@ -202,7 +237,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(review.terms.feeBps, 125)
   assert.equal((await node.rpc('getpoolinfo')).blocks_found, 0)
   await assert.rejects(pool.change('member', { action: 'start', ...review,
-    terms: { ...review.terms, window: 1 } }), /changed/)
+    terms: { ...review.terms, feeBps: 1 } }), /changed/)
   const session = await pool.change('member', { action: 'start', ...review })
   const change = (action, input) => pool.change('member', { action, sessionId: session.sessionId, ...input })
   await assert.rejects(pool.change('different', { action: 'getminingjob', sessionId: session.sessionId }), /Start mining/)
@@ -224,13 +259,13 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(Math.round(block.tx[0].vout[index].value * Number(session.atomicUnitsPerCoin)), Number(result.payout.atoms))
   await assert.rejects(change('getminingjob'), /Start mining/)
 
-  // The first block found by a second worker pays the previous window.
+  // The next block can pay another address's carried work.
   const secondReview = await pool.review('different')
   const second = await pool.change('different', { action: 'start', ...secondReview })
   const secondAction = (action, input) => pool.change('different', { action, sessionId: second.sessionId, ...input })
   const secondJob = await secondAction('getminingjob')
   const secondStats = await secondAction('getpoolworker')
-  assert.equal(secondStats.in_payout_window, false)
+  assert.equal(secondStats.paid_next_block, false)
   assert.equal(secondStats.expected_payment_sats, '0')
   const secondWork = decodePoolJob(secondJob, second.descriptor, second.workerId, second.terms)
   const secondResult = await secondAction('submitminingshare', { jobId: secondJob.job_id, nonce: blockNonce(secondWork) })
@@ -258,7 +293,7 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const jobBeforeRestart = await pool.change('member', { action: 'getminingjob', ...active })
   const previousCookie = await readFile(node.cookieFile, 'utf8')
   await node.restart()
-  assert.notEqual(await readFile(node.cookieFile, 'utf8'), previousCookie)
+  assert.ok(await readFile(node.cookieFile, 'utf8') !== previousCookie, 'the node issued a new cookie')
   const nonce = blockNonce(decodePoolJob(jobBeforeRestart, beforeRestart.descriptor, beforeRestart.workerId, beforeRestart.terms))
   await assert.rejects(pool.change('member', { action: 'submitminingshare', ...active, jobId: jobBeforeRestart.job_id, nonce }), {
     status: 409, code: 'mining-node-changed',
@@ -268,25 +303,47 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   await node.rpc('loadwallet', ['member'])
   assert.deepEqual(await pool.payoutHistory('member', null), reorganized)
 
+  const checkpointBlock = await node.rpc('getblock', [checkpoint, 0])
+  const mainTip = await node.rpc('getbestblockhash')
+  const mainHeight = await node.rpc('getblockcount')
+  await node.stop()
+
+  // Capture both competing Chronik views with one running node at a time.
   const unrelatedChronik = await freePort()
   const unrelated = await startNode(binary, {
-    extraArgs: ['-networkactive=0', '-chronik=1', '-chronikbind=127.0.0.1:' + unrelatedChronik],
+    extraArgs: ['-networkactive=0', '-regtestlaunchissuance=1', '-acceptnonstdtxn=0',
+      '-chronik=1', '-chronikbind=127.0.0.1:' + unrelatedChronik],
   })
   t.after(() => unrelated.stop())
   const otherCheckpoint = (await unrelated.rpc('generatetoaddress', [1, address]))[0]
   assert.notEqual(otherCheckpoint, checkpoint)
-  const wrongIndex = openMemberPool({ env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: String(unrelatedChronik) }, getAddress })
-  await assert.rejects(wrongIndex.payoutHistory('member', null), /payout index does not match/)
+  const otherCheckpointView = await indexedBlock(unrelatedChronik)
 
   await unrelated.rpc('invalidateblock', [otherCheckpoint])
-  assert.equal(await unrelated.rpc('submitblock', [await node.rpc('getblock', [checkpoint, 0])]), null)
+  assert.equal(await unrelated.rpc('submitblock', [checkpointBlock]), null)
   const foreignTip = (await unrelated.rpc('generatetoaddress', [1, address]))[0]
   assert.equal(await unrelated.rpc('getblockhash', [1]), checkpoint)
-  assert.equal(await unrelated.rpc('getblockcount'), await node.rpc('getblockcount'))
-  assert.notEqual(foreignTip, await node.rpc('getbestblockhash'))
+  assert.equal(await unrelated.rpc('getblockcount'), mainHeight)
+  assert.notEqual(foreignTip, mainTip)
+  const foreignTipView = await indexedBlock(unrelatedChronik)
+  await unrelated.stop()
+
+  await node.restart()
+  await node.rpc('loadwallet', ['member'])
+  let competingView = otherCheckpointView
+  const replay = createServer((request, response) => {
+    assert.equal(request.url, '/explorer/blocks/by-height/1')
+    response.end(JSON.stringify(competingView))
+  }).listen(0, '127.0.0.1')
+  t.after(() => replay.close())
+  await once(replay, 'listening')
+  const wrongIndex = openMemberPool({
+    env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: String(replay.address().port) },
+    getAddress, profiles,
+  })
+  await assert.rejects(wrongIndex.payoutHistory('member', null), /payout index does not match/)
+  competingView = foreignTipView
   await assert.rejects(wrongIndex.payoutHistory('member', null), /different chain tips/)
-
-
 
   const replacement = await pool.change('member', { action: 'start', ...review })
   await change('stop')

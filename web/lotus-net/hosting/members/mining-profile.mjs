@@ -12,7 +12,7 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
   const selected = hosted
     ? identity ? withChainIdentity(hostedVaseNetworkProfile(profiles, id), { ...identity, checkpoint })
       : qualifiedHostedVaseProfile(profiles, id, checkpoint)
-    : activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
+    : activeRegtest ? profiles.profiles[id] : reviewRegistry.profiles[id]
   if (!selected || (!hosted && (activeRegtest ? selected.rpc_network !== 'regtest'
     : selected.rpc_network !== 'test' || selected.status !== 'provisional-daemon'))
       || !Object.hasOwn(K, selected.native_address_hrp)) {

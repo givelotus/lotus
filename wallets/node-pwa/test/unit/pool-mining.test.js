@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { poolTerms, poolWorkerId, decodePoolJob, validatePoolCandidate } from '../../src/lib/pool-mining.js';
+import { decodePoolWorkerReply, poolTerms, poolUnpaidWeight, poolWorkerId, poolWorkerPayout, decodePoolJob, validatePoolCandidate } from '../../src/lib/pool-mining.js';
 import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
+import { parse } from '../../src/lib/json.js';
+import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
 import { bytesToHex, setHeaderNonce } from '../../src/lib/mining-hashes.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 const descriptor = { version: 1, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
 const address = encode('rxpi', new Uint8Array(32).fill(3));
 const workerId = `${address}.browser`;
-const info = { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, pplns_window_max: 1000 };
+const info = { enabled: true, payout_ready: true, pool_address: address, operator_fee_bps: 125, operator_address: address, unpaid_weight: '0' };
 const terms = poolTerms(info);
 function fixture({ prefix = 0xffffff, target = 'bf' + 'ff'.repeat(31) } = {}) {
   let header = new Uint8Array(134);
@@ -40,13 +42,32 @@ test('native jobs validate layout, chain, terms, target, identity and unsigned n
   assert.throws(() => poolTerms({ ...info, operator_fee_bps: 10001 }));
   assert.throws(() => poolTerms({ ...info, payout_ready: false }));
 });
-function fake({ reject = false, changedTerms = false } = {}) {
+test('unpaid work and next-block estimates preserve full precision and allow an empty estimate', () => {
+  const beforeJob = { unpaid_weight: '9007199254740993' };
+  assert.equal(poolUnpaidWeight(beforeJob), '9007199254740993');
+  assert.equal(poolUnpaidWeight({ unpaid_weight: 9007199254740993 }), null);
+  assert.equal(poolUnpaidWeight({ unpaid_weight: String(2n ** 62n) }), null);
+  assert.equal(poolWorkerPayout(beforeJob), null);
+  const wire = '{"unpaid_weight":"9007199254740993","paid_next_block":true,"expected_payment_sats":9007199254740995}';
+  for (const decode of [parse, decodePoolWorkerReply]) {
+    assert.deepEqual(poolWorkerPayout(decode(wire)), { eligible: true, atoms: '9007199254740995' });
+  }
+  assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
+    { eligible: false, atoms: '0' });
+});
+function fake({ reject = false, changedTerms = false, unavailableOnce = false } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const miner = new BrowserPoolMiner({ rpc: { async call(method, params) {
     calls.push({ method, params });
     if (method === 'getpoolinfo') return changedTerms ? { ...info, operator_fee_bps: 200 } : info;
-    if (method === 'getpoolworker') return { estimated_hashrate: 123, pplns_weight: 0.5 };
-    if (method === 'getminingjob') return { ...fixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined }), job_id: String(job) };
+    if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5' };
+    if (method === 'getminingjob') {
+      if (unavailableOnce) {
+        unavailableOnce = false;
+        throw new RpcError(RPC_IN_WARMUP, 'Mining template snapshot unavailable', method);
+      }
+      return { ...fixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined }), job_id: String(job) };
+    }
     if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31) };
     throw new Error(method);
   } }, createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; }, onState(patch) { states.push(patch); } });
@@ -57,6 +78,18 @@ test('reviewed terms precede registration; changed commission never dispatches G
   await f.miner.start(workerId, descriptor, terms);
   assert.equal(f.workers.length, 0); assert.equal(f.states.at(-1).running, false);
   assert.match(f.states.at(-1).status, /commission changed/);
+});
+test('a temporarily unavailable template is retried before reading the worker estimate', async () => {
+  const run = fake({ unavailableOnce: true });
+  try {
+    await run.miner.start(workerId, descriptor, terms);
+    assert.equal(run.workers.length, 1);
+    const calls = run.calls.map(({ method }) => method);
+    assert.equal(calls.filter(method => method === 'getminingjob').length, 2);
+    assert.ok(calls.indexOf('getpoolworker') > calls.lastIndexOf('getminingjob'));
+  } finally {
+    run.miner.stop();
+  }
 });
 test('share submits exact uint64 string, new job applies VarDiff and advances nonce cursor', async () => {
   const f = fake(); await f.miner.start(workerId, descriptor, terms);

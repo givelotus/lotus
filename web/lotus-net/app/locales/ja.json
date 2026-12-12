@@ -1,4 +1,9 @@
 {
+  "memberMining": {
+    "terms": "プール手数料は{fee}%です。プールは未払いの作業分を今後のブロックに繰り越します。",
+    "unpaid": "このアドレスの未払い作業分",
+    "estimate": "プールの次のブロックでの支払い見込み"
+  },
   "accountSecurity": {
     "heading": "セキュリティとデバイス",
     "sharedAccount": "Citizens と Vase は同じ Lotus アカウントで利用できます。",

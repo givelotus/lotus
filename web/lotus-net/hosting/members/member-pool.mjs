@@ -5,7 +5,8 @@ import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
-import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const hashPattern = /^[a-f0-9]{64}$/
@@ -73,6 +74,9 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       const body = method === 'getpoolworker'
         ? decodePoolWorkerReply(await response.text())
         : await response.json()
+      if (body.id === 'member-pool' && method === 'getminingjob' && body.error?.code === RPC_IN_WARMUP) {
+        throw new MemberPoolError(503, 'The private mining node could not answer.', POOL_JOB_RETRY)
+      }
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result
     } catch (error) {
@@ -238,7 +242,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
 
   function sameTerms(left, right) {
     return right?.poolAddress === left.poolAddress && right?.operatorAddress === left.operatorAddress
-      && right?.feeBps === left.feeBps && right?.window === left.window
+      && right?.feeBps === left.feeBps
   }
 
   function reviewLink(userId) {
@@ -390,7 +394,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
           const { raw, terms } = await readTerms(request)
           if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
           return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
-            'operator_fee_bps', 'pplns_window_max'].map((key) => [key, raw[key]]))
+            'operator_fee_bps', 'unpaid_weight', 'unpaid_recipients', 'payout_round'].map((key) => [key, raw[key]]))
         }
         case 'getpoolworker':
           return memberPoolWorkerStats(await request('getpoolworker', [session.workerId]))

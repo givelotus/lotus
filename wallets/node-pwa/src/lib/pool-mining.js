@@ -4,23 +4,32 @@ import { validateMiningDescriptor } from './chainconfig.js';
 import { compactTarget } from './mining-work.js';
 import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash, meetsTarget } from './mining-hashes.js';
 import { decodeTyped } from './xpiaddr.js';
+import { Decimal } from './json.js';
 
 const POOL_JOB_PROTOCOL = 'v2';
 
 const payoutFields = Object.freeze({
-  eligible: 'in_payout_window',
+  eligible: 'paid_next_block',
   atoms: 'expected_payment_sats',
 });
+export const POOL_JOB_RETRY = 'retry';
 
 export function decodePoolWorkerReply(json) {
   return JSON.parse(json, (key, value, context) =>
     key === payoutFields.atoms && typeof value === 'number' ? context.source : value);
 }
 
+export function poolUnpaidWeight(stats) {
+  const weight = stats?.unpaid_weight;
+  if (typeof weight !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(weight)) return null;
+  return BigInt(weight) < 2n ** 62n ? weight : null;
+}
+
 /** The estimate for the pool's next block, if the node has reported one. */
 export function poolWorkerPayout(stats) {
   const eligible = stats?.[payoutFields.eligible];
-  const atoms = stats?.[payoutFields.atoms];
+  const amount = stats?.[payoutFields.atoms];
+  const atoms = amount instanceof Decimal || Number.isSafeInteger(amount) ? String(amount) : amount;
   if (typeof eligible !== 'boolean' || typeof atoms !== 'string' || !/^[0-9]+$/.test(atoms)) {
     return null;
   }
@@ -28,10 +37,12 @@ export function poolWorkerPayout(stats) {
 }
 
 export function memberPoolWorkerStats(stats) {
-  const { accepted_shares, rejected_shares } = stats;
+  const { accepted_shares, rejected_shares, unpaid_recipients } = stats;
+  const unpaidWeight = poolUnpaidWeight(stats);
   const payout = poolWorkerPayout(stats);
   return {
-    accepted_shares, rejected_shares,
+    accepted_shares, rejected_shares, unpaid_recipients,
+    ...(unpaidWeight === null ? {} : { unpaid_weight: unpaidWeight }),
     ...(payout ? { [payoutFields.eligible]: payout.eligible, [payoutFields.atoms]: payout.atoms } : {}),
   };
 }
@@ -51,8 +62,8 @@ export function poolTerms(raw) {
   if (!raw || raw.enabled !== true || raw.payout_ready !== true) throw new Error(raw?.payout_error || 'Pool is disabled or its payout destination is unavailable.');
   if (!Number.isInteger(raw.operator_fee_bps) || raw.operator_fee_bps < 0 || raw.operator_fee_bps > 10000 || typeof raw.operator_address !== 'string' || (raw.operator_fee_bps && !raw.operator_address)) throw new Error('Invalid pool operator commission.');
   if (typeof raw.pool_address !== 'string' || !raw.pool_address) throw new Error('Pool payout destination is unavailable.');
-  if (!Number.isSafeInteger(raw.pplns_window_max) || raw.pplns_window_max <= 0) throw new Error('Invalid PPLNS reward window.');
-  return Object.freeze({ poolAddress: raw.pool_address, feeBps: raw.operator_fee_bps, operatorAddress: raw.operator_address, window: raw.pplns_window_max });
+  if (poolUnpaidWeight(raw) === null) throw new Error('The pool did not report its unpaid work.');
+  return Object.freeze({ poolAddress: raw.pool_address, feeBps: raw.operator_fee_bps, operatorAddress: raw.operator_address });
 }
 export function assertPoolTerms(raw, terms) {
   if ((Object.hasOwn(raw, 'pool_address') && raw.pool_address !== terms.poolAddress) || raw.operator_fee_bps !== terms.feeBps || raw.operator_address !== terms.operatorAddress) throw new Error('Pool commission changed. Review the pool terms and press Start again.');
