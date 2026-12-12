@@ -6,7 +6,7 @@ import {
   inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
-import { networkBound, networkBackupChain, chainBoundBackupChain } from './account-backup-network.js';
+import { networkBound, knownNetworkBackupChain, chainBoundBackupChain } from './account-backup-network.js';
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
 import { selectWalletAccountRealm } from './account-realm.js';
@@ -45,7 +45,7 @@ function assertAccountRecord(record, auth, chain) {
 // wallet is on (same signing domain) or names a chain recorded in the bundled
 // registry. The caller refuses a scope that differs from the result.
 function trustedOtherBackupChain(scope,chain) {
-  if(networkBound(scope))return networkBackupChain({rpc_network:'test',signing_chain_id_hex:chain.ChainID});
+  if(networkBound(scope))return knownNetworkBackupChain(scope,chain);
   return chainBoundBackupChain(scope.ProfileID,qualifiedHistoricalBackupProfile(scope.ProfileID,scope.Checkpoint));
 }
 function equalSeed(a,b) {
