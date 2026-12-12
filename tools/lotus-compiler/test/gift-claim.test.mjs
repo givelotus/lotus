@@ -23,6 +23,8 @@ import { pythonWith, referencePython } from './support.mjs';
 const source = readFileSync(new URL('../examples/gallery/gift_claim.lotus', import.meta.url), 'utf8');
 const templateFixture = JSON.parse(readFileSync(new URL('../fixtures/gift-claim-template.json', import.meta.url), 'utf8'));
 const runtimeFixture = JSON.parse(readFileSync(new URL('../fixtures/gift-claim-runtime.json', import.meta.url), 'utf8'));
+const resetFixture = JSON.parse(readFileSync(new URL('./fixtures/reset-gift-claim.json', import.meta.url), 'utf8'));
+const sourceFile = 'examples/gallery/gift_claim.lotus';
 const schemaV2 = JSON.parse(readFileSync(new URL('../artifact-v2.schema.json', import.meta.url), 'utf8'));
 
 const privKey = (n) => unhex(n.toString(16).padStart(64, '0'), 32);
@@ -123,10 +125,46 @@ test('instantiateContractArtifact handles variable-width Bytes(N) and rejects in
   );
 });
 
-test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digests, and relay fees in TS', () => {
-  const instance = instantiateContractArtifact(templateFixture, runtimeFixture.instance.bindings);
-  assert.equal(instance.policy.root, runtimeFixture.instance.policyRoot);
-  for (const expected of runtimeFixture.instance.methods) {
+function giftIntent(fixture, instance, methodName, commitmentProfile) {
+  const vec = fixture[methodName];
+  return {
+    profile: fixture.profile,
+    chainId: fixture.chainId,
+    ...(commitmentProfile ? { commitmentProfile } : {}),
+    ...(vec.lock !== '0' ? { lock: BigInt(vec.lock) } : {}),
+    fee: { parameters: testRates },
+    inputs: [
+      {
+        kind: 'spend',
+        prevTxid: vec.prevTxid,
+        prevIndex: vec.prevIndex,
+        sequence: vec.sequence,
+        pathIndex: 0,
+        coin: {
+          flags: 0,
+          value: BigInt(vec.giftValueAtoms),
+          branches: [instance.policy.root],
+          paths: [[0]],
+        },
+        witnesses: [{ artifact: instance, methodName, args: { signature: 'FULL' } }],
+      },
+    ],
+    outputs: [],
+    change: {
+      output: {
+        flags: 0,
+        branches: [vec.recipientBranchRoot],
+        paths: [[0]],
+      },
+    },
+  };
+}
+
+function checkGiftFixture(template, fixture, commitmentProfile) {
+  const instance = instantiateContractArtifact(template, fixture.instance.bindings);
+  assert.equal(instance.commitmentProfile, commitmentProfile);
+  assert.equal(instance.policy.root, fixture.instance.policyRoot);
+  for (const expected of fixture.instance.methods) {
     const actual = instance.methods.find((m) => m.name === expected.name);
     assert.ok(actual);
     assert.equal(actual.scriptHex, expected.scriptHex);
@@ -137,39 +175,10 @@ test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digest
   }
 
   for (const [methodName, vec] of [
-    ['claim', runtimeFixture.claim],
-    ['refund', runtimeFixture.refund],
+    ['claim', fixture.claim],
+    ['refund', fixture.refund],
   ]) {
-    const intent = {
-      profile: runtimeFixture.profile,
-      chainId: runtimeFixture.chainId,
-      ...(vec.lock !== '0' ? { lock: BigInt(vec.lock) } : {}),
-      fee: { parameters: testRates },
-      inputs: [
-        {
-          kind: 'spend',
-          prevTxid: vec.prevTxid,
-          prevIndex: vec.prevIndex,
-          sequence: vec.sequence,
-          pathIndex: 0,
-          coin: {
-            flags: 0,
-            value: BigInt(vec.giftValueAtoms),
-            branches: [instance.policy.root],
-            paths: [[0]],
-          },
-          witnesses: [{ artifact: instance, methodName, args: { signature: 'FULL' } }],
-        },
-      ],
-      outputs: [],
-      change: {
-        output: {
-          flags: 0,
-          branches: [vec.recipientBranchRoot],
-          paths: [[0]],
-        },
-      },
-    };
+    const intent = giftIntent(fixture, instance, methodName, commitmentProfile);
     const est = estimateTransactionCuAndFee(intent);
     assert.equal(est.requiredFeeAtoms.toString(), vec.requiredFeeAtoms);
     const plan = prepareTransactionCall(intent);
@@ -181,12 +190,95 @@ test('gift-claim-runtime.json reproduces exact claim and refund tx bytes, digest
     assert.equal(hex(plan.unsignedWire), vec.unsignedWireHex);
     assert.equal(plan.requests.length, 1);
     assert.equal(plan.requests[0].digest, vec.request.digest);
+    const fixtureKey = runtimeFixture.instance[`${methodName}PrivateKeyHex`];
+    const signature = schnorr.sign(unhex(plan.requests[0].digest, 32), unhex(fixtureKey, 32), new Uint8Array(32));
+    assert.equal(hex(signature), vec.signatureHex);
     const final = finalizeTransactionCall(plan, {
-      [plan.requests[0].key]: unhex(vec.signatureHex, 64),
+      [plan.requests[0].key]: signature,
     });
     assert.equal(final.txid, vec.txid);
     assert.equal(final.txhash, vec.txhash);
     assert.equal(hex(final.wire), vec.wireHex);
+  }
+}
+
+test('commissioned and reset GiftClaim reproduce exact claim and refund transactions', () => {
+  const resetTemplate = compileContractTemplate(
+    source, { contract: 'GiftClaim', commitmentProfile: 'reset' }, sourceFile,
+  );
+  assert.equal(resetTemplate.policy.root, resetFixture.templateRoot);
+  assert.equal(resetTemplate.commitmentProfile, 'reset');
+  for (const bindings of [resetFixture.instance.bindings, resetFixture.secondInstance.bindings]) {
+    const instance = instantiateContractArtifact(resetTemplate, bindings);
+    assert.deepEqual(instance, compileContract(source, {
+      contract: 'GiftClaim', commitmentProfile: 'reset',
+      bindings: { GiftClaim: bindings }, includeTemplateSlots: true,
+    }, sourceFile));
+    assertContractArtifact(instance);
+  }
+  assert.equal(
+    instantiateContractArtifact(resetTemplate, resetFixture.secondInstance.bindings).policy.root,
+    resetFixture.secondInstance.policyRoot,
+  );
+  checkGiftFixture(templateFixture, runtimeFixture);
+  checkGiftFixture(resetTemplate, resetFixture, 'reset');
+  checkGiftFixture(templateFixture, runtimeFixture);
+});
+
+test('GiftClaim rejects altered template commitments and a mismatched signing profile', () => {
+  const resetTemplate = compileContractTemplate(
+    source, { contract: 'GiftClaim', commitmentProfile: 'reset' }, sourceFile,
+  );
+  const bindings = resetFixture.instance.bindings;
+  const { commitmentProfile, ...unstamped } = resetTemplate;
+  assert.throws(() => instantiateContractArtifact(unstamped, bindings), /commitment root mismatch/);
+  assert.throws(
+    () => instantiateContractArtifact({ ...templateFixture, commitmentProfile }, bindings),
+    /commitment root mismatch/,
+  );
+  const badProof = { ...resetTemplate, methods: resetTemplate.methods.map((method, index) =>
+    index === 0 ? { ...method, proof: ['a1'.repeat(32)] } : method,
+  ) };
+  assert.throws(() => instantiateContractArtifact(badProof, bindings), /method proof mismatch/);
+
+  const instance = instantiateContractArtifact(resetTemplate, bindings);
+  assert.throws(() => prepareTransactionCall(giftIntent(resetFixture, instance, 'claim')), /commitment profile/);
+  const commissioned = instantiateContractArtifact(templateFixture, runtimeFixture.instance.bindings);
+  assert.throws(
+    () => prepareTransactionCall(giftIntent(runtimeFixture, commissioned, 'refund', 'reset')),
+    /commitment profile/,
+  );
+});
+
+test('independent VMs accept the matching signed GiftClaim wire and reject the opposite profile', signedVmTest, () => {
+  const resetReference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
+  const signingRunner = fileURLToPath(new URL('./reference-signing.py', import.meta.url));
+  const verify = (fixture, methodName, oracle) => {
+    const vec = fixture[methodName];
+    const run = spawnSync(vmPython, [signingRunner], {
+      encoding: 'utf8',
+      env: { ...process.env, PYTHONPATH: oracle },
+      input: JSON.stringify({
+        wire: vec.wireHex,
+        chain: fixture.chainId,
+        coins: [{ flags: 0, value: vec.giftValueAtoms, branches: [fixture.instance.policyRoot], paths: [[0]] }],
+        messages: [[0, 0, 0, null]],
+        run: [[0, 0]],
+      }),
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  for (const [fixture, matching, opposite] of [
+    [runtimeFixture, reference, resetReference],
+    [resetFixture, resetReference, reference],
+  ]) {
+    for (const methodName of ['claim', 'refund']) {
+      const accepted = verify(fixture, methodName, matching);
+      assert.deepEqual(accepted.messages, [fixture[methodName].request.digest]);
+      assert.equal(accepted.run[0].status, 'accepted');
+      assert.equal(verify(fixture, methodName, opposite).run[0].status, 'rejected');
+    }
   }
 });
 

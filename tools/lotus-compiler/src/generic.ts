@@ -2163,9 +2163,6 @@ class Compiler {
 function requireOptions(options: CompileOptions, bag: DiagnosticBag): void {
   try { resolveCommitmentProfile(options?.commitmentProfile); }
   catch (error) { bag.raise('E0601', (error as Error).message); }
-  if (options?.commitmentProfile === 'reset' && options.includeTemplateSlots) {
-    bag.raise('E0601', 'reset commitments are not supported for contract templates');
-  }
   if (options?.languageVersion !== undefined && options.languageVersion !== 0 && options.languageVersion !== 1) bag.raise('E0132', 'unsupported languageVersion; expected 0 or 1');
   if (options?.edition !== undefined && !isSupportedCompilerEdition(options.edition)) {
     bag.raise('E0133', `unsupported compiler edition "${String(options.edition)}"; expected one of: ${SUPPORTED_COMPILER_EDITIONS.join(', ')}`);

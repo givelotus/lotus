@@ -51,10 +51,9 @@ test('one compiler and call runtime reproduce the commissioned and reset signed 
   assert.throws(() => assertContractArtifact({ ...commissioned.artifact, commitmentProfile: 'reset' }), /proof or root/);
 });
 
-test('reset package and template requests fail before compilation', async () => {
+test('reset package requests fail before compilation', async () => {
   const source = reset.artifact.source;
   const options = { contract: reset.artifact.contract, bindings: source.bindings, commitmentProfile: 'reset' };
-  assert.throws(() => compileContract(source.text, { ...options, includeTemplateSlots: true }, source.file), /not supported for contract templates/);
   await assert.rejects(compilePackage('unused', options), /not supported for packages/);
 });
 
