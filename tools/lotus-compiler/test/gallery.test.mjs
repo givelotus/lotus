@@ -6,12 +6,17 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { compileContract } from '../dist/generic.js';
+import { referencePython } from './support.mjs';
 
 test('gallery emits deterministically checked scripts and membership proofs', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lotus-v2-gallery-'));
   try {
-    const run = spawnSync(process.execPath, ['examples/gallery/run-gallery.mjs', dir], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', env: { ...process.env, LOTUS_V2_SKIP_VM: '1' },
+    const vm = referencePython(['blake3', 'coincurve']);
+    const args = ['examples/gallery/run-gallery.mjs', dir];
+    if (vm) args.push(vm.reference);
+    const run = spawnSync(process.execPath, args, {
+      cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8',
+      env: { ...process.env, LOTUS_V2_SKIP_VM: vm ? '0' : '1' },
     });
     assert.equal(run.status, 0, run.stderr);
     const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
@@ -21,7 +26,7 @@ test('gallery emits deterministically checked scripts and membership proofs', ()
     const payment = summary.examples.find(x => x.name === 'payment');
     assert.equal(payment.stages.transactionFraming, 'passed');
     assert.equal(payment.stages.signature, 'passed');
-    assert.equal(payment.stages.vm, 'unavailable');
+    assert.equal(payment.stages.vm, vm ? 'passed' : 'unavailable');
     assert.equal(summary.payment.txid.length, 64);
     for (const item of summary.examples) {
       assert.equal(item.stages.compile, 'passed');
