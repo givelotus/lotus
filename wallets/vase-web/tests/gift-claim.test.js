@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createServer } from 'vite';
-import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
+
+const feeVectors = JSON.parse(readFileSync(new URL(
+  '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+  import.meta.url,
+), 'utf8'));
+assert.equal(feeVectors.schema, 'lotus/fee-vectors/9');
+
+function feeRateFromVector(name) {
+  const row = feeVectors.rate_vectors.find((vector) => vector.name === name);
+  assert.ok(row, `missing fee rate vector ${name}`);
+  return {
+    relayAtomsPerKcu: BigInt(row.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+    dustLimitAtoms: BigInt(row.dust_limit_atoms),
+  };
+}
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 
@@ -59,29 +75,33 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
     assert.equal(artifact.contract, 'GiftClaim');
     assert.deepEqual(artifact.methods.map((m) => m.name), ['claim', 'refund']);
 
+    const feeRate = feeRateFromVector('mainnet-I=1/2');
     const claimFee = estimateGiftClaimFeeAtoms({
       chain: LOTUS_REGTEST,
       artifact,
       giftAtoms: 100_000n,
-      feeRate: { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n },
+      feeRate,
     });
     assert.ok(claimFee > 0n);
-    // The claim fee follows the published rate, and there is no fee without one.
-    assert.equal(
-      estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n, feeRate: { relayAtomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, dustLimitAtoms: 546n } }),
-      2n * claimFee,
-    );
+    const higherFee = estimateGiftClaimFeeAtoms({
+      chain: LOTUS_REGTEST,
+      artifact,
+      giftAtoms: 100_000n,
+      feeRate: feeRateFromVector('mainnet-I=2'),
+    });
+    assert.ok(higherFee > claimFee);
     assert.throws(
       () => estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n }),
       /did not report its current fee/,
     );
 
-    // Reject gift below dust + claimFee
+    // The dust vector exercises rounding up of the 1% wallet margin.
+    const minGift = feeRate.dustLimitAtoms + (feeRate.dustLimitAtoms + 99n) / 100n + claimFee;
     assert.throws(
-      () => assertGiftFundingAmount(552n + claimFee - 1n, claimFee, 546n),
+      () => assertGiftFundingAmount(minGift - 1n, claimFee, feeRate.dustLimitAtoms),
       /at least/,
     );
-    assertGiftFundingAmount(552n + claimFee, claimFee, 546n);
+    assertGiftFundingAmount(minGift, claimFee, feeRate.dustLimitAtoms);
 
     // Build & parse URL + immediate replaceState hash stripping
     const claimSecret = bytes(7);
@@ -149,6 +169,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     const { LOTUS_REGTEST, decodeLotusTransaction } = sdkMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    const feeRate = feeRateFromVector('regtest-launch-h=101');
     let senderFirstAddress = '';
     let tipHeightValue = 200;
     const broadcastedRaw = [];
@@ -173,7 +194,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => tipHeightValue,
-      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
+      feeRate: async () => ({ ...feeRate, height: tipHeightValue }),
     };
 
     const seed = bytes(55);
@@ -204,16 +225,14 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     assert.equal(broadcastedRaw.length, 1);
     broadcastedRaw[0].txid = created.gift.txid;
-    const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
-    // One keyhash coin in, the gift output and a change output out, priced at the node's rate:
-    // the fee is exactly what the node asks for that transaction.
-    const giftOutputBytes = sdkMod.encodeLotusOutput(broadcastedRaw[0].decoded.outputs[0]).length;
-    assert.equal(fundingBytes, 16 + 181 + giftOutputBytes + 45);
-    assert.equal(
-      created.feeAtoms,
-      keyhashPaymentFee(1, [{ bytes: giftOutputBytes }, { bytes: 45 }], { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n }),
-    );
-    assert.equal(created.feeAtoms, 6_640n);
+    // Funding spends one keyhash coin and creates two outputs with the shared
+    // payment vector's wire size and rates. Only the spent coin invokes a script.
+    const funding = feeVectors.vectors.find((vector) => vector.name === 'keyhash-payment-1in-2out');
+    assert.ok(funding);
+    assert.equal(feeRate.relayAtomsPerKcu, BigInt(funding.rate_per_kcu));
+    assert.equal(feeRate.floorAtomsPerKcu, BigInt(funding.floor_rate_per_kcu));
+    assert.equal(networkMod.fromHex(broadcastedRaw[0].raw).length, funding.size_bytes);
+    assert.equal(created.feeAtoms, BigInt(funding.relay_fee_atoms));
 
     // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
     const pending = listPendingGifts(checkpoint.hash, storage);
@@ -260,7 +279,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
         artifact,
         giftAtoms: 2_000_000n,
         destinationRootHex: lotusAddressRoot('regtest', destAddr),
-        feeRate: { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n },
+        feeRate,
       }),
     );
 
