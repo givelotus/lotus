@@ -70,6 +70,18 @@ impl LotusStatusResponse {
             },
         })
     }
+
+    /// Read a fee quote after checking the chain, genesis and header profile against a trusted binding.
+    pub fn fee_quote_for(&self, expected: &LotusBinding) -> Option<FeeQuote> {
+        if expected.chain_id.len() != 32
+            || expected.genesis.len() != 32
+            || expected.profile_id.len() != 32
+            || self.binding.as_ref() != Some(expected)
+        {
+            return None;
+        }
+        self.fee_quote()
+    }
 }
 
 /// Typed errors returned by [`ChronikClient`].
@@ -670,7 +682,13 @@ mod tests {
             .unwrap();
         let decimal = |key: &str| row[key].as_str().unwrap().parse::<u64>().unwrap();
         let count = |key: &str| u16::try_from(row[key].as_u64().unwrap()).unwrap();
+        let binding = LotusBinding {
+            chain_id: vec![0x01; 32],
+            genesis: vec![0x02; 32],
+            profile_id: vec![0x03; 32],
+        };
         let status = LotusStatusResponse {
+            binding: Some(binding.clone()),
             authoritative_anchor: Some(LotusAnchor {
                 block_id: vec![0x03; 32],
                 height: 1,
@@ -690,7 +708,7 @@ mod tests {
         })
         .await;
         let mut decoded = ChronikClient::new(url).status().await.unwrap();
-        let quote = decoded.fee_quote().unwrap();
+        let quote = decoded.fee_quote_for(&binding).unwrap();
         assert_eq!(quote.tip_height, 1);
         assert_eq!(
             quote.rates.relay_fee(
@@ -701,6 +719,22 @@ mod tests {
             ),
             u128::from(decimal("fee_atoms")),
         );
+
+        let mut different = binding.clone();
+        different.chain_id[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different = binding.clone();
+        different.genesis[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different = binding.clone();
+        different.profile_id[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different.genesis.truncate(31);
+        decoded.binding = Some(different.clone());
+        assert!(decoded.fee_quote_for(&different).is_none());
+        decoded.binding = None;
+        assert!(decoded.fee_quote_for(&binding).is_none());
+        decoded.binding = status.binding;
 
         decoded.authoritative_anchor.as_mut().unwrap().block_id.truncate(31);
         assert!(decoded.fee_quote().is_none());
