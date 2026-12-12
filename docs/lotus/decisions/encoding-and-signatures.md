@@ -81,7 +81,7 @@ All comparisons use the candidate block's derived height and its parent's median
 
 No sequence value disables an absolute lock. Equality is valid, intentionally specified rather than inherited from Bitcoin's locktime rules. The 56-bit lock field avoids a 32-bit seconds horizon. Transactions that fail a contextual lock are not permanently invalid for every later block.
 
-For consuming inputs, `sequence=ffffffff` disables relative locking. Otherwise only bits 0..15 and bit 22 may be set; any other set bit rejects. Let `d = sequence & 65535`:
+For consuming inputs, `sequence=ffffffff` disables relative locking, and it is the only value that does. Otherwise only bits 0..15 and bit 22 may be set; any other set bit rejects the transaction's encoding, so no such transaction exists. Bit 31 has no meaning of its own: `80000005` is not "no lock", it is not a transaction. A coinbase, a mint and an expired spend always carry `ffffffff` and so never a relative lock. Let `d = sequence & 65535`:
 
 - Bit 22 clear: candidate height ≥ coin.creation_height + d.
 - Bit 22 set: MTP(parent) ≥ coin.creation_parent_mtp + 512*d.

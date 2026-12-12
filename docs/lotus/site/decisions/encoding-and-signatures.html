@@ -385,7 +385,7 @@ Output = flags:u8 || value:u64 || token_id? || state_root?
 </tr>
 </tbody></table></div>
 <p>No sequence value disables an absolute lock. Equality is valid, intentionally specified rather than inherited from Bitcoin's locktime rules. The 56-bit lock field avoids a 32-bit seconds horizon. Transactions that fail a contextual lock are not permanently invalid for every later block.</p>
-<p>For consuming inputs, <code>sequence=ffffffff</code> disables relative locking. Otherwise only bits 0..15 and bit 22 may be set; any other set bit rejects. Let <code>d = sequence &amp; 65535</code>:</p>
+<p>For consuming inputs, <code>sequence=ffffffff</code> disables relative locking, and it is the only value that does. Otherwise only bits 0..15 and bit 22 may be set; any other set bit rejects the transaction's encoding, so no such transaction exists. Bit 31 has no meaning of its own: <code>80000005</code> is not "no lock", it is not a transaction. A coinbase, a mint and an expired spend always carry <code>ffffffff</code> and so never a relative lock. Let <code>d = sequence &amp; 65535</code>:</p>
 <ul>
 <li>Bit 22 clear: candidate height ≥ coin.creation_height + d.</li>
 <li>Bit 22 set: MTP(parent) ≥ coin.creation_parent_mtp + 512*d.</li>
