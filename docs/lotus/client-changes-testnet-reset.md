@@ -159,7 +159,7 @@ The `getblocktemplate` field `v2target` is not in this table: it is deleted, not
   | `getblockmonetarystate` | `next_fee_floor_base_per_kcu` | integer number |
   | `estimatesmartfee` | `feerate_sats_per_kb` | integer atoms number |
   | built-in pool (`src/node/mining_pool.cpp`) | `value_sats`, `operator_commission_sats`, `worker_reward_sats`, `expected_payment_sats` | integer atoms number |
-  | built-in pool, on `feat/pool-unpaid-shares` (8.7) | `unpaid_weight` | integer number, up to `2^62`: above `2^53` a double loses digits |
+  | built-in pool, on `feat/pool-unpaid-shares` (8.7) | `unpaid_weight` | not a number: a decimal string, below `2^62` (not an amount; listed here because it passes `2^53`) |
   | v2vm RPCs (`src/rpc/v2vm.cpp`) | `claims[].amount`, `outputs[].value`, `outputs[].claimed`, `outputs[].unclaimed` | integer atoms number |
 
 - **Single amounts that are already strings:** `getfeerateinfo` `rent_atoms_per_block_q32` (atoms times `2^32`, decimal integer) and `rent_atoms_per_block` (decimal, 12 places); `getblockmonetarystate` `bootstrap_reserve`, `tail_subsidy`, `next_bootstrap`, `next_subsidy` (decimal atoms), and `ema_block_cost` on the development profile only (it goes with that profile, 0.1); native PSBT `value_atoms` (decimal atoms, `src/rpc/native_psbt.cpp`); `chainwork` (hex).
@@ -800,7 +800,7 @@ All of this section describes the node at `e0de511545`. Amounts named `*_sats` o
 
 ### 8.7 The built-in pool keeps unpaid shares and pays each once
 
-On the node branch `feat/pool-unpaid-shares` (`3788f8cc6d`), merging; not in `e0de511545`. The node at `e0de511545` still has the earlier pool, which pays only the most recent shares and reports `in_payout_window`; build clients for what is described here.
+On the node branch `feat/pool-unpaid-shares` (`96766a1233`), merging; not in `e0de511545`. The node at `e0de511545` still has the earlier pool, which pays only the most recent shares and reports `in_payout_window`; build clients for what is described here.
 
 - **Changed:** how the node's built-in pool chooses whom a block pays, and what it remembers.
 - **Old → new:** every recipient of a PPLNS window was paid in each coinbase → shares are kept until a block pays for them, each share is paid once, and each block the pool finds pays for the oldest eighth of the unpaid work.
@@ -816,7 +816,7 @@ On the node branch `feat/pool-unpaid-shares` (`3788f8cc6d`), merging; not in `e0
   | Field | Type | Meaning |
   | --- | --- | --- |
   | `unpaid_recipients` | number | new: how many addresses have unpaid work |
-  | `unpaid_weight` | number, unsigned 64-bit | new: the total unpaid weight, below `2^62` |
+  | `unpaid_weight` | string, decimal integer (`"0"` for zero) | new: the total unpaid weight, below `2^62` |
   | `payout_round` | number | new: how many of the pool's blocks have paid |
   | `pplns_window_shares`, `pplns_window_max` | | removed |
 
@@ -824,14 +824,14 @@ On the node branch `feat/pool-unpaid-shares` (`3788f8cc6d`), merging; not in `e0
 
   | Field | Type | Meaning |
   | --- | --- | --- |
-  | `unpaid_weight` | number, unsigned 64-bit | the unpaid weight of the worker's payout address |
+  | `unpaid_weight` | string, decimal integer (`"0"` for zero) | the unpaid weight of the worker's payout address |
   | `paid_next_block` | boolean | whether a block found now would pay that address; replaces `in_payout_window` |
   | `expected_payment_sats` | number, integer atoms | how much that block would pay the address, on the terms of the last job built |
   | `unpaid_recipients` | number | as in `getpoolinfo` |
   | `pplns_weight`, `pplns_window_shares`, `in_payout_window` | | removed |
 
   `paid_next_block` and `expected_payment_sats` are present only once the pool has built a job; a client must accept a reply without them. All of these change with every share the pool accepts.
-- **`unpaid_weight` is a hazard for JavaScript.** It is written as a bare JSON number from a `uint64_t` and may be anything below `2^62`; above `2^53` a double loses digits. It is not a string. Parse it with a parser that keeps number text, as for amounts (1.3), or use it only for display.
+- **`unpaid_weight` is a decimal string** in `getpoolinfo`, `getpoolworker` and both `/pool/stats` forms; parse it as amounts are parsed (1.3). `unpaid_recipients`, `payout_round` and `expected_payment_sats` are numbers.
 - **A job request can be refused when the chain moves.** `getminingjob` and `/pool/jobs` fail with "Mining template snapshot unavailable" when a block arrived between taking the template and working out the job's payments: the job would be for a chain that has moved. It is not a fault. Retry the request.
 - **`-poolpplnswindow` is removed.** A configuration that still sets it stops the node from starting (section 10).
 - **What mining clients of the built-in pool must change:**

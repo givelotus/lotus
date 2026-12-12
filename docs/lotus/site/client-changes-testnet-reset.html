@@ -664,7 +664,7 @@
 <tr>
 <td>built-in pool, on <code>feat/pool-unpaid-shares</code> (8.7)</td>
 <td><code>unpaid_weight</code></td>
-<td>integer number, up to <code>2^62</code>: above <code>2^53</code> a double loses digits</td>
+<td>not a number: a decimal string, below <code>2^62</code> (not an amount; listed here because it passes <code>2^53</code>)</td>
 </tr>
 <tr>
 <td>v2vm RPCs (<code>src/rpc/v2vm.cpp</code>)</td>
@@ -1626,7 +1626,7 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Test:</strong> a coinbase of 10,000 bytes is accepted and one of 10,001 refused with <code>bad-cb-size</code>, and the 10,000-byte block reaches a second node from its announcement: <code>test/functional/feature_launch_fee_floor.py</code>. Unit tests: <code>src/test/indexed_fee_tests.cpp</code> (<code>MAX_COINBASE_BYTES</code>, <code>bad-cb-size</code>), <code>src/lotus_v2/test_monetary.cpp</code>, <code>src/test/v2_protocol_handler_tests.cpp</code> (oversized announcement falls back to headers), <code>src/lotus_v2/test_transaction.cpp</code> (8,192 bytes of coinbase data).</li>
 </ul>
 <h3 id="8-7-the-built-in-pool-keeps-unpaid-shares-and-pays-each-once">8.7 The built-in pool keeps unpaid shares and pays each once</h3>
-<p>On the node branch <code>feat/pool-unpaid-shares</code> (<code>3788f8cc6d</code>), merging; not in <code>e0de511545</code>. The node at <code>e0de511545</code> still has the earlier pool, which pays only the most recent shares and reports <code>in_payout_window</code>; build clients for what is described here.</p>
+<p>On the node branch <code>feat/pool-unpaid-shares</code> (<code>96766a1233</code>), merging; not in <code>e0de511545</code>. The node at <code>e0de511545</code> still has the earlier pool, which pays only the most recent shares and reports <code>in_payout_window</code>; build clients for what is described here.</p>
 <ul>
 <li><strong>Changed:</strong> how the node's built-in pool chooses whom a block pays, and what it remembers.</li>
 <li><strong>Old → new:</strong> every recipient of a PPLNS window was paid in each coinbase → shares are kept until a block pays for them, each share is paid once, and each block the pool finds pays for the oldest eighth of the unpaid work.</li>
@@ -1651,7 +1651,7 @@ expiry     = H + lifespan</code></pre>
 </tr>
 <tr>
 <td><code>unpaid_weight</code></td>
-<td>number, unsigned 64-bit</td>
+<td>string, decimal integer (<code>&quot;0&quot;</code> for zero)</td>
 <td>new: the total unpaid weight, below <code>2^62</code></td>
 </tr>
 <tr>
@@ -1675,7 +1675,7 @@ expiry     = H + lifespan</code></pre>
 </tr></thead><tbody>
 <tr>
 <td><code>unpaid_weight</code></td>
-<td>number, unsigned 64-bit</td>
+<td>string, decimal integer (<code>&quot;0&quot;</code> for zero)</td>
 <td>the unpaid weight of the worker's payout address</td>
 </tr>
 <tr>
@@ -1701,7 +1701,7 @@ expiry     = H + lifespan</code></pre>
 </tbody></table></div>
 <p><code>paid_next_block</code> and <code>expected_payment_sats</code> are present only once the pool has built a job; a client must accept a reply without them. All of these change with every share the pool accepts.</p>
 <ul>
-<li><strong><code>unpaid_weight</code> is a hazard for JavaScript.</strong> It is written as a bare JSON number from a <code>uint64_t</code> and may be anything below <code>2^62</code>; above <code>2^53</code> a double loses digits. It is not a string. Parse it with a parser that keeps number text, as for amounts (1.3), or use it only for display.</li>
+<li><strong><code>unpaid_weight</code> is a decimal string</strong> in <code>getpoolinfo</code>, <code>getpoolworker</code> and both <code>/pool/stats</code> forms; parse it as amounts are parsed (1.3). <code>unpaid_recipients</code>, <code>payout_round</code> and <code>expected_payment_sats</code> are numbers.</li>
 <li><strong>A job request can be refused when the chain moves.</strong> <code>getminingjob</code> and <code>/pool/jobs</code> fail with "Mining template snapshot unavailable" when a block arrived between taking the template and working out the job's payments: the job would be for a chain that has moved. It is not a fault. Retry the request.</li>
 <li><strong><code>-poolpplnswindow</code> is removed.</strong> A configuration that still sets it stops the node from starting (section 10).</li>
 <li><strong>What mining clients of the built-in pool must change:</strong></li>
