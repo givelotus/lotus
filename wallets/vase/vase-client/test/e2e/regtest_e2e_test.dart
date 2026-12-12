@@ -3,12 +3,12 @@
 // and LOTUS_REGTEST_BLOCK_ONE is the previously measured RPC hash of block 1.
 // If using a standalone CLI, LOTUS_DATADIR names its disposable data directory.
 // LOTUS_RPC_PORT selects the RPC port when the node uses a nondefault port.
+// For a reset node, pass --dart-define=LOTUS_REGTEST_BRANCH_GROUP=true.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/lotus.dart' show Mnemonic;
 import 'package:lotus_dart/src/v2/regtest.g.dart' show regtestGenesisRpc;
 import 'package:lotus_dart/v2.dart';
@@ -48,10 +48,14 @@ void main() {
     () async {
       expect(constants.v2Network, V2Network.regtest);
       final checkpoint = _env['LOTUS_REGTEST_BLOCK_ONE']!;
-      final chronik = ChronikV2Client(
-        _env['CHRONIK_URL']!,
-        regtestCheckpointRpc: checkpoint,
+      final chronik = constants.configuredChronik(
+        network: V2Network.regtest,
+        url: _env['CHRONIK_URL']!,
+        checkpoint: checkpoint,
       );
+      if (chronik == null) {
+        fail('Expected a loopback Chronik URL and a block 1 checkpoint');
+      }
       addTearDown(chronik.close);
       await chronik.verifyIdentity();
       final info = jsonDecode(await cli(['getblockchaininfo'])) as Map;
