@@ -20,6 +20,9 @@ import {
   type Helper,
   type HelperStmt,
   type ImportDecl,
+  type InterfaceDecl,
+  type InterfaceMethodSig,
+  type InterfaceRef,
   type LanguageVersion,
   type Method,
   type Param,
@@ -112,6 +115,12 @@ export class Parser {
         if (meta.entityId !== undefined) this.fatal('E0141', 'duplicate @entity annotation', tok.span);
         meta.entityId = rest;
         meta.entitySpan = tok.span;
+        hasAny = true;
+      } else if (tag === '@interface' || tag === '@id') {
+        if (!rest) this.fatal('E0146', `${tag} requires a canonical interface identifier`, tok.span);
+        if (meta.interfaceId !== undefined) this.fatal('E0146', `duplicate ${tag} annotation`, tok.span);
+        meta.interfaceId = rest;
+        meta.interfaceIdSpan = tok.span;
         hasAny = true;
       } else if (tag === '@supersedes') {
         if (!/^[0-9a-f]{64}$/.test(rest)) {
@@ -449,6 +458,7 @@ export class Parser {
   }
   parse(requireContract = true): Program {
     const states = new Map<string, StateDecl>();
+    const interfaces = new Map<string, InterfaceDecl>();
     const helpers = new Map<string, Helper>(); const contracts = new Map<string, Contract>(); const imports: ImportDecl[] = [];
     let edition: CompilerEdition | undefined;
     let optimizerVersion: OptimizerVersion | undefined;
@@ -457,7 +467,7 @@ export class Parser {
       if (this.peek().text === '<eof>') break;
       let start = this.take();
       if (start.text === 'pragma') {
-        if (imports.length || states.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
+        if (imports.length || states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0135', 'pragma must precede imports and declarations', start.span);
         const key = this.ident();
         const raw = this.take();
         if (!raw.text.startsWith('"') || raw.text.length < 2 || !raw.text.endsWith('"')) {
@@ -483,13 +493,13 @@ export class Parser {
         continue;
       }
       if (start.text === 'import') {
-        if (states.size || helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
+        if (states.size || interfaces.size || helpers.size || contracts.size) this.fatal('E0113', 'import must precede declarations', start.span);
         imports.push(this.importDecl(start)); continue;
       }
       let visibility: Visibility = 'private';
       if (start.text === 'export' || start.text === 'package' || (this.languageVersion === 1 && start.text === 'private')) {
         visibility = start.text;
-        if (!['state', 'function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a state, function, contract or token`, start.span);
+        if (!['state', 'interface', 'function', 'contract', 'token'].includes(this.peek().text)) this.fatal('E0114', `${start.text} applies only to a state, interface, function, contract or token`, start.span);
         const modifier = start; start = this.take(); start = { text: start.text, span: cover(modifier.span, start.span) };
       }
       if (start.text === 'state') {
@@ -515,6 +525,51 @@ export class Parser {
         if (!fields.length || fields.length > 64) this.fatal('E0107', 'state declaration must have 1..64 fields', name.span);
         const doc = this.parseDoc(topDocs);
         states.set(name.text, { name: name.text, mode, fields, ...(doc ? { doc } : {}), span: cover(start.span, end.span), visibility });
+      } else if (start.text === 'interface') {
+        const ifaceDoc = this.parseDoc(topDocs);
+        const name = this.ident();
+        bindName(name.text, name.span, this.bag);
+        if (interfaces.has(name.text)) this.fatal('E0210', `duplicate interface ${name.text}`, name.span);
+        this.take('{');
+        const methods: InterfaceMethodSig[] = [];
+        while (this.peek().text !== '}') {
+          const mStart = this.take();
+          if (mStart.text !== 'function') this.fatal('E0101', 'expected function in interface declaration', mStart.span);
+          const mName = this.ident();
+          bindName(mName.text, mName.span, this.bag);
+          this.take('(');
+          let args: Param[] = [];
+          let stateInlineParams = false;
+          if (this.peek().text === 'state' && this.peek(1).text === 'inline' && this.peek(2).text === ')') {
+            this.take('state');
+            this.take('inline');
+            this.take(')');
+            stateInlineParams = true;
+          } else {
+            args = this.params(')');
+          }
+          const mEnd = this.take(';');
+          if (methods.some(m => m.name.toLowerCase() === mName.text.toLowerCase())) {
+            this.fatal('E0203', `duplicate interface method ${mName.text}`, mName.span);
+          }
+          methods.push({
+            name: mName.text,
+            params: args,
+            ...(stateInlineParams ? { stateInlineParams: true as const } : {}),
+            span: cover(mStart.span, mEnd.span),
+          });
+          if (methods.length > MAX_METHODS) this.fatal('E0117', 'more than 16 methods', mName.span);
+        }
+        const end = this.take('}');
+        if (!methods.length) this.fatal('E0119', `empty interface ${name.text}`, name.span);
+        interfaces.set(name.text, {
+          name: name.text,
+          ...(ifaceDoc?.interfaceId !== undefined ? { id: ifaceDoc.interfaceId } : {}),
+          methods,
+          ...(ifaceDoc ? { doc: ifaceDoc } : {}),
+          span: cover(start.span, end.span),
+          visibility,
+        });
       } else if (start.text === 'function') {
         const name = this.ident(); this.take('('); const params = this.params(')'); this.take(':'); const result = this.type(); const body = this.helperBody();
         bindName(name.text, name.span, this.bag);
@@ -524,6 +579,24 @@ export class Parser {
       } else if (start.text === 'contract' || start.text === 'token') {
         const contractDoc = this.parseDoc(topDocs);
         const name = this.ident(); bindName(name.text, name.span, this.bag); const params = this.peek().text === '<' ? (this.take('<'), this.params('>')) : [];
+        const implementsList: InterfaceRef[] = [];
+        if (this.peek().text === 'implements') {
+          this.take('implements');
+          while (true) {
+            const first = this.ident();
+            let refName = first.text;
+            let refEnd = first.span;
+            if (this.peek().text === '::') {
+              this.take('::');
+              const member = this.ident();
+              refName += '::' + member.text;
+              refEnd = member.span;
+            }
+            implementsList.push({ name: refName, span: cover(first.span, refEnd) });
+            if (this.peek().text !== ',') break;
+            this.take(',');
+          }
+        }
         this.take('{');
         const invariants: ClauseDecl[] = [];
         const methods: Method[] = [];
@@ -619,6 +692,7 @@ export class Parser {
           name: name.text,
           kind: start.text as 'contract' | 'token',
           params,
+          ...(implementsList.length ? { implements: implementsList } : {}),
           ...(invariants.length ? { invariants } : {}),
           methods,
           ...(contractDoc ? { doc: contractDoc } : {}),
@@ -633,6 +707,7 @@ export class Parser {
       ...(edition !== undefined ? { edition } : {}),
       ...(optimizerVersion !== undefined ? { optimizerVersion } : {}),
       ...(states.size > 0 ? { states } : {}),
+      ...(interfaces.size > 0 ? { interfaces } : {}),
       helpers,
       contracts,
       imports,

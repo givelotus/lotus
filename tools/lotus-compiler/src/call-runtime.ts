@@ -1,7 +1,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
 import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
-import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
+import { verifyArtifactSource, type ContractArtifact as GenericArtifact, type ImplementsEntry } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
 export { instantiateContractArtifact } from './template.js';
 
@@ -13,6 +13,7 @@ export type ContractArtifact = {
   constructor: { name: string; type: string }[]; bindings: { name: string; type: string; value: string | boolean }[];
   methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string; templateSlots?: { name: string; type: string; byteStart: number; byteEnd: number }[] }[];
   policy: { branches: string[]; paths: number[][]; root: string; treeRecipe: string };
+  implements?: ImplementsEntry[];
   semantics?: ContractSemantics;
 };
 export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14' };
@@ -80,6 +81,40 @@ export function assertContractArtifact(a: ContractArtifact): void {
     return node(tree(items.slice(0, k)), tree(items.slice(k)));
   }
   if (hex(tree(ordered)) !== a.policy.root) throw new Error('method tree recipe mismatch');
+  if (a.implements !== undefined) {
+    if (!Array.isArray(a.implements)) throw new Error('invalid implements metadata');
+    for (const entry of a.implements) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        typeof entry.id !== 'string' ||
+        !validName(entry.name) ||
+        typeof entry.digest !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(entry.digest) ||
+        !Array.isArray(entry.methods)
+      ) {
+        throw new Error('invalid implements entry');
+      }
+      for (const im of entry.methods) {
+        if (!validName(im.name) || !Array.isArray(im.params) || im.params.some(p => !validName(p.name) || !validType(p.type))) {
+          throw new Error('invalid implements method');
+        }
+      }
+      if (entry.stateBindings !== undefined) {
+        if (!entry.stateBindings || typeof entry.stateBindings !== 'object' || Array.isArray(entry.stateBindings)) {
+          throw new Error('invalid implements stateBindings');
+        }
+        for (const [mName, bindings] of Object.entries(entry.stateBindings)) {
+          if (!validName(mName) || !Array.isArray(bindings)) throw new Error('invalid implements stateBindings entry');
+          for (const b of bindings) {
+            if (!validName(b.param) || !validName(b.state) || !validName(b.field) || !Number.isInteger(b.fieldIndex) || b.fieldIndex < 0 || !validType(b.type)) {
+              throw new Error('invalid implements stateBinding');
+            }
+          }
+        }
+      }
+    }
+  }
   authenticated(a);
 }
 // Recompiling is the only check that ties the ABI and the displayed bindings to the

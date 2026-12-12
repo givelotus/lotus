@@ -739,7 +739,7 @@ contract TokenRules implements InlineStatefulTransferRules {
     function transfer(unlock_height: Int) {
         require(unlock_height >= 0);
         require(TokenState.verify(unlock_height));
-        require(check_locktime(0, unlock_height));
+        require(check_lock(1, unlock_height));
 
         in_count = 0;
         for input in tx.inputs {
