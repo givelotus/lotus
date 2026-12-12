@@ -41,9 +41,16 @@ export interface LotusChainDescriptor {
   readonly chainId: string;
   /** Genesis block hash in the digest order returned by Chronik's confirmed index. */
   readonly genesisHash: string;
+  /** Native commitment capability of a caller-qualified chain. Omit for existing profiles. */
+  readonly hash?: NakamotoLotusChain['hash'];
   readonly symbol: string;
   readonly decimals: number;
 }
+
+const STAGED_COMMITMENTS: NakamotoLotusChain['hash'] = Object.freeze({
+  kind: 'blake3-tagged',
+  tagPrefix: 'Lotus/',
+});
 
 export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
   network: 'mainnet',
@@ -112,7 +119,18 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
     throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
   }
-  return descriptor;
+  return descriptor.hash === undefined
+    ? descriptor
+    : Object.freeze({ ...descriptor, hash: commitmentHash(descriptor.hash) });
+}
+
+function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain['hash'] {
+  if (hash === undefined) return NAKAMOTO_REGTEST.hash;
+  if (hash?.kind === 'blake3-tagged') {
+    if (hash.tagPrefix === NAKAMOTO_REGTEST.hash.tagPrefix) return NAKAMOTO_REGTEST.hash;
+    if (hash.tagPrefix === STAGED_COMMITMENTS.tagPrefix) return STAGED_COMMITMENTS;
+  }
+  throw new Error('Unsupported Lotus commitment domain');
 }
 
 function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
@@ -122,6 +140,7 @@ function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
     protocolId: descriptor.chainIdentifier,
     chainId: descriptor.chainId,
     genesisHash: descriptor.genesisHash,
+    hash: commitmentHash(descriptor.hash),
     address: {
       ...NAKAMOTO_REGTEST.address,
       hrp: descriptor.hrp,
@@ -266,8 +285,8 @@ export interface DerivedLotusKey {
 
 /**
  * Derives a Lotus keypair and deterministic destination (`m/44'/10605'/0'/branch/index`).
- * The branch root is `SHA256("lotus/v2/keyhash" || chainId || xOnlyPubkey)` and the
- * address is `<hrp>1<rootHex>` unless an external address encoder is supplied.
+ * The branch root commits to the keyhash spending script under the descriptor's hash domain.
+ * The default type-1 address encodes the keyhash. Callers may supply a custom address encoder.
  */
 export function deriveLotusKey(
   descriptor: LotusChainDescriptor,

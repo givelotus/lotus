@@ -1410,16 +1410,34 @@ test('decodes an expired claim within an exact block transaction frame', () => {
   expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow()
 })
 
-test('round-trips every shared fee transaction at its block byte position', () => {
+test('round-trips and identifies every shared fee transaction under the staged commitment domain', () => {
   const path = join(
     __dirname,
     '../../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
   )
   const feeVectors = JSON.parse(readFileSync(path, 'utf8')) as {
     schema: string
-    vectors: { name: string; transaction_hex: string; size_bytes: number }[]
+    profile: { chain_id: string }
+    vectors: {
+      transaction_hex: string
+      size_bytes: number
+      txid: string
+    }[]
   }
   expect(feeVectors.schema).toBe('lotus/fee-vectors/9')
+  const staged: LotusChainDescriptor = {
+    ...LOTUS_REGTEST,
+    // These signed fixtures share a synthetic ChainID, even across rate scenarios.
+    chainId: feeVectors.profile.chain_id,
+    hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+  }
+  const script = Uint8Array.of(0x51)
+  expect(hex(lotusBranchLeaf(staged, script))).toBe(
+    '106f23ac5ac1916f3f28e37eed7453a79ef5732e244eb145296d4777f8223181',
+  )
+  expect(hex(lotusBranchLeaf(LOTUS_REGTEST, script))).not.toBe(
+    hex(lotusBranchLeaf(staged, script)),
+  )
   const header = new Uint8Array(134)
   const frames = new ByteWriter().writeUInt32LE(feeVectors.vectors.length)
   const positions = feeVectors.vectors.map(vector => {
@@ -1428,7 +1446,7 @@ test('round-trips every shared fee transaction at its block byte position', () =
     const prefixLength =
       vector.size_bytes < 253 ? 1 : vector.size_bytes <= 0xffff ? 3 : 5
     frames.writeVarint(BigInt(raw.length)).write(raw)
-    return { raw, prefixLength }
+    return { raw, prefixLength, txid: vector.txid }
   })
   const payload = frames.finish()
   new DataView(header.buffer).setBigUint64(
@@ -1440,12 +1458,17 @@ test('round-trips every shared fee transaction at its block byte position', () =
   const decoded = decodeLotusBlock(LOTUS_REGTEST, block)
   expect(decoded.transactions).toHaveLength(positions.length)
   let offset = header.length + 4
-  for (const [index, { raw, prefixLength }] of positions.entries()) {
+  for (const [index, { raw, prefixLength, txid }] of positions.entries()) {
     const frame = decoded.transactions[index]!
     offset += prefixLength
     expect(frame.offset).toBe(offset)
     expect(frame.length).toBe(raw.length)
-    expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(raw)
+    expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(
+      raw,
+    )
+    expect(
+      hex(lotusTransactionIdentities(staged, frame.transaction).txid),
+    ).toBe(txid)
     offset += raw.length
   }
   expect(offset).toBe(block.length)

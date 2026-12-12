@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodeLotusTransaction, encodeLotusAddress, LOTUS_REGTEST as NAKAMOTO_REGTEST } from '@givelotus/nakamoto/lotus';
+import {
+  decodeLotusTransaction,
+  encodeLotusAddress,
+  LOTUS_REGTEST as NAKAMOTO_REGTEST,
+  lotusBranchLeaf,
+  lotusKeyhashTemplate,
+  lotusTransactionIdentities,
+  verifyLotusSignature,
+} from '@givelotus/nakamoto/lotus';
 import {
   assertValidWalletAdapter,
   isLotusWalletAdapter,
@@ -133,6 +141,57 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(isLotusWalletAdapter(wallet), true);
   assert.doesNotThrow(() => assertValidWalletAdapter(wallet));
   wallet.dispose();
+});
+
+test('a caller-qualified descriptor keeps its commitment domain for recovery and payments', async () => {
+  const hash = { kind: 'blake3-tagged', tagPrefix: 'Lotus/' };
+  const descriptor = {
+    ...LOTUS_REGTEST,
+    chainIdentifier: 'lotus-regtest-commitment-fixture',
+    chainId: '12'.repeat(32),
+    hash,
+  };
+  const chain = { ...NAKAMOTO_REGTEST, chainId: descriptor.chainId, hash: { ...hash } };
+  const commissioned = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const recovered = deriveLotusLeadReceiveAddress(descriptor, SEED);
+  const branch = lotusBranchLeaf(chain, lotusKeyhashTemplate(recovered.xOnlyPubkey).script);
+  assert.deepEqual(recovered.xOnlyPubkey, commissioned.xOnlyPubkey);
+  assert.equal(recovered.address, commissioned.address);
+  assert.notEqual(recovered.root, commissioned.root);
+  assert.equal(recovered.root, Buffer.from(branch).toString('hex'));
+  assert.equal(lotusRecipientRoot(descriptor, recovered.address), recovered.root);
+  assert.equal(lotusRecipientRoot(LOTUS_REGTEST, recovered.address), commissioned.root);
+  assert.throws(
+    () => deriveLotusLeadReceiveAddress({ ...descriptor, hash: { ...hash, tagPrefix: 'Other/' } }, SEED),
+    /Unsupported Lotus commitment domain/,
+  );
+
+  const value = 100_000n;
+  const chronik = makeMockChronik({
+    [recovered.root]: [
+      { txid: '11'.repeat(32), outIdx: 0, value, height: 10, coinbase: false },
+    ],
+  });
+  const wallet = new LotusWallet({ descriptor, masterSeed: SEED, chronik });
+  try {
+    // The wallet has captured its commitment capability, which the caller cannot change in place.
+    hash.tagPrefix = NAKAMOTO_REGTEST.hash.tagPrefix;
+    const result = await wallet.send({ to: RECIPIENT_ADDR, amount: 30_000n });
+    assert.equal(result.broadcast, true);
+    assert.equal(chronik.broadcasts.length, 1);
+    const tx = decodeLotusTransaction(chain, Uint8Array.from(Buffer.from(chronik.broadcasts[0], 'hex')));
+    const ids = lotusTransactionIdentities(chain, tx);
+    assert.equal(result.txid, Buffer.from(ids.txid).toString('hex'));
+    assert.equal(tx.inputs[0].kind, 'spend');
+    const [signature] = tx.inputs[0].witnesses[0].arguments;
+    const coins = [{ value, branches: [branch], paths: [[0]] }];
+    const target = { inputIndex: 0, witnessIndex: 0 };
+    assert.equal(verifyLotusSignature(chain, tx, coins, target, signature, recovered.xOnlyPubkey), true);
+    const commissionedChain = { ...chain, hash: NAKAMOTO_REGTEST.hash };
+    assert.equal(verifyLotusSignature(commissionedChain, tx, coins, target, signature, recovered.xOnlyPubkey), false);
+  } finally {
+    wallet.dispose();
+  }
 });
 
 test('Unconfirmed change chaining (PendingChangeOutput) across consecutive sends', async () => {
