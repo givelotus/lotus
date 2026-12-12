@@ -144,10 +144,11 @@ export function transactionOutputAtoms(wireHex, native = inspectNativeTransactio
     : null;
 }
 
-export function inspectBlockTotals(response) {
+export function inspectBlockTotals(response, { blockId, height }) {
   if (response?.status !== 200) return null;
   try {
     const { blockInfo } = convertBlock(Block.decode(response.buffer), hex);
+    if (blockInfo.hash !== blockId || String(blockInfo.height) !== String(height)) return null;
     return {
       spent_atoms: blockInfo.sumInputSats.toString(),
       reward_atoms: blockInfo.sumCoinbaseOutputSats.toString(),

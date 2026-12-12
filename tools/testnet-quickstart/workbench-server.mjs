@@ -682,7 +682,7 @@ async function handleBlockDetail(idOrHeight) {
     };
   });
 
-  const totals = inspectBlockTotals(chronikBlk);
+  const totals = inspectBlockTotals(chronikBlk, { blockId: convertNodeHash(bhash), height: block.height });
   const cbTx = block.tx?.[0];
   const cbAmounts = cbTx && transactionOutputAtoms(cbTx.hex, decodedTxs[0]?.v7Details);
   const coinbaseAtoms = cbAmounts?.reduce((sum, value) => sum + value, 0n);
@@ -719,7 +719,10 @@ async function handleBlockDetail(idOrHeight) {
       chainwork: block.chainwork,
       nTx: block.nTx,
       tx: decodedTxs,
-      ...(totals && { totals }),
+      ...(totals && {
+        totals,
+        totals_note: 'Index totals can include both XPI atoms and token units.',
+      }),
       previousblockhash: block.previousblockhash || null,
       nextblockhash: block.nextblockhash || null,
     },
@@ -1348,7 +1351,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       chronikFetch(primary, `/block/${bhashDisplay}`).catch(() => null),
     ]);
     const v2Hdr = inspectBlockHeader(hdrHex);
-    const totals = inspectBlockTotals(indexed);
+    const totals = inspectBlockTotals(indexed, { blockId: convertNodeHash(bhashDisplay), height: v2Hdr.height });
     const blockIdReply = isByHeight ? convertNodeHash(bhashDisplay) : param;
     return {
       status: 200,

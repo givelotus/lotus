@@ -9,6 +9,7 @@ import test from 'node:test';
 import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
+import { Block, BlockInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
 import { LOTUS_REGTEST, decodeLotusAddress, encodeLotusKeyhashAddress } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
@@ -180,7 +181,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   const mint = vectors.vectors.find(vector => vector.name === 'token-mint');
   assert.ok(mint);
   const txid = convertNodeHash(mint.txid);
-  const blockHash = 'ab'.repeat(32);
+  const blockHash = '12' + 'ab'.repeat(30) + '34';
   const coinbaseId = 'ef'.repeat(32);
   const block = { hash: blockHash, height: 117, nTx: 2, confirmations: 1 };
   const coinbase = { txid: coinbaseId, blockhash: blockHash, version: 7 };
@@ -202,7 +203,24 @@ test('workbench can read confirmed token transactions when the verbose block fee
     if (method === 'getrawtransaction') result = params[0] === coinbaseId ? coinbase : indexedToken;
     res.end(JSON.stringify({ result }));
   });
-  const chronikPort = await listen(t, (_, res) => res.writeHead(404).end());
+  const { totals } = JSON.parse(readFileSync(new URL(
+    '../../sdk/fixtures/chronik-block-totals.json', import.meta.url,
+  ), 'utf8'));
+  const blockInfo = {
+    ...BlockInfo.decode(new Uint8Array()),
+    hash: Buffer.from(convertNodeHash(blockHash), 'hex'),
+    height: block.height,
+    sumInputSats: totals.spent_atoms,
+    sumCoinbaseOutputSats: totals.reward_atoms,
+    sumNormalOutputSats: totals.sent_atoms,
+    sumBurnedSats: totals.burned_atoms,
+  };
+  let indexedBlock = blockInfo;
+  const chronikPort = await listen(t, (req, res) => {
+    if (req.url !== '/block/' + blockHash) return res.writeHead(404).end();
+    res.setHeader('Content-Type', 'application/x-protobuf');
+    res.end(Block.encode({ blockInfo: indexedBlock }).finish());
+  });
   const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
   const read = () => fetch(new URL('api/block/117', baseUrl));
 
@@ -236,6 +254,17 @@ test('workbench can read confirmed token transactions when the verbose block fee
   details = await response.json();
   assert.equal(details.transactions[1].fee, 27334);
   assert.equal(calls.some(call => call.method === 'getrawtransaction'), false);
+
+  for (const patch of [{ hash: Buffer.alloc(32, 0xcd) }, { height: block.height + 1 }]) {
+    indexedBlock = { ...blockInfo, ...patch };
+    const response = await read();
+    assert.equal(response.status, 200);
+    const { block: wrong } = await response.json();
+    assert.equal(wrong.totals, undefined);
+    assert.equal(wrong.totals_note, undefined);
+  }
+  assert.deepEqual(details.block.totals, totals);
+  assert.match(details.block.totals_note, /XPI atoms and token units/);
 });
 
 test('contract demo checks the regtest identity, quote and commitment rules before wallet calls', { timeout: 10_000 }, async (t) => {

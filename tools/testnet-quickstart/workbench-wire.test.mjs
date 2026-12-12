@@ -90,8 +90,12 @@ test('qualifies exact Chronik totals against the shared vectors', () => {
     new URL('../../sdk/fixtures/chronik-block-totals.json', import.meta.url),
     'utf8',
   ));
+  const blockId = '12' + 'ab'.repeat(30) + '34';
+  const height = 117;
   const info = {
     ...BlockInfo.decode(new Uint8Array()),
+    hash: Buffer.from(blockId, 'hex'),
+    height,
     sumInputSats: totals.spent_atoms,
     sumCoinbaseOutputSats: totals.reward_atoms,
     sumNormalOutputSats: totals.sent_atoms,
@@ -100,7 +104,9 @@ test('qualifies exact Chronik totals against the shared vectors', () => {
   const inspect = blockInfo => inspectBlockTotals({
     status: 200,
     buffer: Block.encode({ blockInfo }).finish(),
-  });
+  }, { blockId, height });
+  assert.equal(inspect({ ...info, hash: Buffer.alloc(32, 0x23) }), null);
+  assert.equal(inspect({ ...info, height: height + 1 }), null);
   assert.deepEqual(inspect(info), totals);
   const max = '340282366920938463463374607431768211455';
   assert.deepEqual(inspect({ ...info, sumInputSats: max }), { ...totals, spent_atoms: max });
