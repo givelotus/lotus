@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -344,7 +343,7 @@ func (o *oracleService) collect(ctx context.Context, windowBlocks int) (oracleOb
 			txc, err4 := strconv.ParseUint(item.TxCount, 10, 64)
 			if err1 != nil || err2 != nil || err3 != nil || err4 != nil ||
 				h != top || item.Status != "confirmed" || item.BlockID != expectedHash ||
-				txc < 1 || sz < 134 || !hashPattern.MatchString(item.PrevID) {
+				txc < 1 || sz < nativeBlockHeaderSize || !hashPattern.MatchString(item.PrevID) {
 				return oracleObservation{}, errors.New("native block window ancestry breaks")
 			}
 			if top == 0 && (item.BlockID != o.id.Binding.Genesis || item.PrevID != zeroHash) {
@@ -419,41 +418,40 @@ func verifyOracleBlockHeader(raw json.RawMessage, prevID string, height uint64, 
 		BodyAvailability string `json:"body_availability"`
 		HeaderWire       string `json:"header_wire"`
 		Header           struct {
-			PrevID  string `json:"prev_id"`
-			Bits    string `json:"bits"`
-			Time    string `json:"time"`
-			Version string `json:"version"`
-			Size    string `json:"size"`
-			Height  string `json:"height"`
+			PrevID    string `json:"prev_id"`
+			Bits      string `json:"bits"`
+			Time      string `json:"time"`
+			Nonce     string `json:"nonce"`
+			Version   string `json:"version"`
+			Size      string `json:"size"`
+			Height    string `json:"height"`
+			TxRoot    string `json:"tx_root"`
+			StateRoot string `json:"state_root"`
 		} `json:"header"`
 	}
 	if json.Unmarshal(raw, &detail) != nil || detail.BodyAvailability != "complete" {
 		return 0, errors.New("native block body unavailable")
 	}
-	wire, err := hex.DecodeString(detail.HeaderWire)
-	if err != nil || len(wire) != 134 {
+	encoded, err := hex.DecodeString(detail.HeaderWire)
+	if err != nil {
 		return 0, errors.New("missing exact native header")
 	}
-	bits64, err := strconv.ParseUint(detail.Header.Bits, 10, 32)
+	wire, err := decodeNativeBlockHeader(encoded)
 	if err != nil {
-		return 0, errors.New("invalid compact bits")
-	}
-	bits := uint32(bits64)
-	if _, err := compactTarget(bits); err != nil {
 		return 0, err
 	}
-	wirePrev := hex.EncodeToString(wire[0:32])
-	wireBits := binary.LittleEndian.Uint32(wire[32:36])
-	wireVersion := binary.LittleEndian.Uint32(wire[50:54])
-	wireSize := binary.LittleEndian.Uint64(wire[54:62])
-	wireHeight := binary.LittleEndian.Uint64(wire[62:70])
-	if detail.Header.PrevID != prevID || wirePrev != prevID ||
-		wireBits != bits || detail.Header.Version != "2" || wireVersion != 2 ||
-		wireSize != size || wireHeight != height {
+	if _, err := compactTarget(wire.bits); err != nil {
+		return 0, err
+	}
+	h := detail.Header
+	if wire.prevID != prevID || h.PrevID != wire.prevID ||
+		h.Bits != dec32(wire.bits) || wire.version != nativeBlockHeaderVersion || h.Version != dec32(wire.version) ||
+		blockTime < 0 || wire.time != uint64(blockTime) || h.Time != dec64(wire.time) || h.Nonce != dec64(wire.nonce) ||
+		wire.size != size || h.Size != dec64(wire.size) || wire.height != height || h.Height != dec64(wire.height) ||
+		h.TxRoot != wire.txRoot || h.StateRoot != wire.stateRoot {
 		return 0, errors.New("native header fields disagree with wire bytes")
 	}
-	_ = blockTime
-	return bits, nil
+	return wire.bits, nil
 }
 
 func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, error), blockID, prevID string, height uint64) (*big.Int, bool, error) {

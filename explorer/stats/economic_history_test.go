@@ -300,6 +300,40 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 		timestamp, _ := strconv.ParseInt(record.Time, 10, 64)
 		txs, _ := strconv.ParseInt(record.Txs, 10, 64)
 		b := block{height, timestamp, txs, record.Hash, record.Parent}
+		path := "blocks/" + b.hash
+		var envelope economicEnvelope
+		if err := json.Unmarshal(fixture.Records[path], &envelope); err != nil {
+			t.Fatal(err)
+		}
+		detail := capturedRecordToProto(path, fixture.Records[path]).(*chronikpb.LotusBlockResponse).GetBlock()
+		wireBits, err := verifyOracleBlockHeader(envelope.Data, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize())
+		if err != nil {
+			t.Fatal(err)
+		}
+		nativeBits, err := readNativeHeader(b, obs, detail)
+		if err != nil || wireBits != nativeBits {
+			t.Fatalf("header readers disagree at %d: oracle bits %x, native bits %x, error %v", b.height, wireBits, nativeBits, err)
+		}
+		for field, replacement := range map[string]string{
+			"time": "1", "nonce": "1", "size": "999", "height": "99",
+			"tx_root": zeroHash, "state_root": zeroHash,
+		} {
+			var altered map[string]any
+			if err := json.Unmarshal(envelope.Data, &altered); err != nil {
+				t.Fatal(err)
+			}
+			altered["header"].(map[string]any)[field] = replacement
+			raw, err := json.Marshal(altered)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verifyOracleBlockHeader(raw, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize()); err == nil {
+				t.Errorf("oracle accepted an altered %s at height %d", field, b.height)
+			}
+			if _, err := readNativeHeader(b, obs, jsonBlockDetailToPB(altered)); err == nil {
+				t.Errorf("economic reader accepted an altered %s at height %d", field, b.height)
+			}
+		}
 		fact, err := s.blockEconomic(t.Context(), obs, b)
 		if err != nil {
 			t.Fatal(err)

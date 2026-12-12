@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -101,7 +99,10 @@ func readNativeHeader(b block, obs observation, d *chronikpb.LotusBlockDetail) (
 	}
 	sum := d.GetSummary()
 	h := d.GetHeader()
-	wire := d.GetHeaderWire()
+	wire, err := decodeNativeBlockHeader(d.GetHeaderWire())
+	if err != nil {
+		return 0, err
+	}
 	sumHash, ok1 := pbHash(sum.GetBlockId())
 	sumParent, ok2 := pbHash(sum.GetPrevId())
 	hPrev, ok3 := pbHash(h.GetPrevId())
@@ -109,15 +110,13 @@ func readNativeHeader(b block, obs observation, d *chronikpb.LotusBlockDetail) (
 	hStateRoot, ok5 := pbHash(h.GetStateRoot())
 	bits := h.GetBits()
 	size := h.GetSize()
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || len(wire) != 134 || size < 134 ||
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || size < nativeBlockHeaderSize ||
 		sumHash != b.hash || sumParent != b.parent || int64(sum.GetHeight()) != b.height || int64(sum.GetTime()) != b.timestamp ||
 		int64(sum.GetTxCount()) != b.txs || sum.GetStatus() != "confirmed" || sum.GetConfirmations() != uint64(obs.height-b.height+1) ||
 		d.GetBodyAvailability() != "complete" || sum.GetSize() != size || hPrev != b.parent || h.GetHeight() != uint64(b.height) || h.GetTime() != uint64(b.timestamp) ||
-		h.GetVersion() != 2 || hex.EncodeToString(wire[:32]) != hPrev || binary.LittleEndian.Uint32(wire[32:36]) != bits ||
-		int64(binary.LittleEndian.Uint64(append(append([]byte(nil), wire[36:42]...), 0, 0))) != b.timestamp ||
-		h.GetNonce() != binary.LittleEndian.Uint64(wire[42:50]) || binary.LittleEndian.Uint32(wire[50:54]) != 2 ||
-		binary.LittleEndian.Uint64(wire[54:62]) != size || binary.LittleEndian.Uint64(wire[62:70]) != uint64(b.height) ||
-		hTxRoot != hex.EncodeToString(wire[70:102]) || hStateRoot != hex.EncodeToString(wire[102:134]) {
+		h.GetVersion() != nativeBlockHeaderVersion || wire.version != nativeBlockHeaderVersion ||
+		wire.prevID != hPrev || wire.bits != bits || wire.time != h.GetTime() || wire.nonce != h.GetNonce() ||
+		wire.size != size || wire.height != h.GetHeight() || wire.txRoot != hTxRoot || wire.stateRoot != hStateRoot {
 		return 0, errors.New("native economic block header disagrees with canonical facts or wire bytes")
 	}
 	return bits, nil
