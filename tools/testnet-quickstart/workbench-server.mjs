@@ -859,7 +859,8 @@ async function handleSendTx(body) {
       throw new Error('Enter the payment amount as a decimal number.');
     }
     const amountXpi = String(amount).trim();
-    const toAddress = body.address || (await rpcCall(NODES[1], 'getnewaddress', ['', 'native'], NODES[1].wallet));
+    const recipientNode = NODES[1] ?? primary;
+    const toAddress = body.address || (await rpcCall(recipientNode, 'getnewaddress', ['', 'native'], recipientNode.wallet));
     const txid = await rpcCall(primary, 'sendtoaddress', [toAddress, amountXpi], primary.wallet);
     return {
       ok: true,

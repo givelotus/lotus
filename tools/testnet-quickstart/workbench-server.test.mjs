@@ -100,8 +100,9 @@ test('overview shows the published treasury and staking shares in exact atoms', 
 test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000 }, async (t) => {
   const requests = [];
   const rpcPort = await listen(t, async (req, res) => {
-    requests.push(await readJsonBody(req));
-    res.end(JSON.stringify({ result: 'a'.repeat(64) }));
+    const rpc = await readJsonBody(req);
+    requests.push({ ...rpc, route: req.url });
+    res.end(JSON.stringify({ result: rpc.method === 'getnewaddress' ? 'native-demo-address' : 'a'.repeat(64) }));
   });
   const baseUrl = await startWorkbench(t, { rpcPort });
 
@@ -125,6 +126,17 @@ test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000
   }
   assert.equal((await post(',"amount":true')).status, 500);
   assert.equal(requests.length, 4);
+
+  const automatic = await fetch(new URL('api/send-tx', baseUrl), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: '4.567891' }),
+  });
+  assert.equal(automatic.status, 200);
+  assert.equal((await automatic.json()).recipient, 'native-demo-address');
+  assert.deepEqual(requests.slice(-2).map(({ method, params, route }) => ({ method, params, route })), [
+    { method: 'getnewaddress', params: ['', 'native'], route: '/wallet/demo' },
+    { method: 'sendtoaddress', params: ['native-demo-address', '4.567891'], route: '/wallet/demo' },
+  ]);
 });
 
 test('workbench distinguishes a refused wallet payment from a missing record', { timeout: 10_000 }, async (t) => {
