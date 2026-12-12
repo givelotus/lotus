@@ -405,6 +405,40 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   }
   status = null;
   assert.equal((await read('/status')).status, 503);
+
+  const tipDisplay = '21'.repeat(32);
+  const txid = '43'.repeat(32);
+  const tipAnchor = { block_id: convertNodeHash(tipDisplay), height: '1' };
+  status = { ...ready, indexed_anchor: tipAnchor, authoritative_anchor: tipAnchor,
+    coverage: { ...ready.coverage, through_height: '1' } };
+  rpc.getblockchaininfo = { blocks: 1, bestblockhash: tipDisplay };
+  // The node emits 5100 as the height-one payload. The parent also contains those bytes.
+  const parent = '5100' + '42'.repeat(30);
+  const coinbaseWire = '07000000' + '00'.repeat(8) + '01000100' + parent +
+    '01000000ffffffff0201025100' + '02' + '00'.repeat(8) + '01' + '34'.repeat(32) + '00';
+  rpc.getrawtransaction = { txid, hash: txid, version: 7, blockhash: tipDisplay,
+    hex: coinbaseWire, vin: [{ coinbase: '5100' }], vout: [{}], size: coinbaseWire.length / 2 };
+  rpc.getblock = { hash: tipDisplay, height: 1, tx: [txid] };
+  const inputPath = `/transactions/by-id/${txid}/inputs`;
+  const nativeInputs = await read(inputPath);
+  assert.equal(nativeInputs.status, 200);
+  assert.equal(nativeInputs.json.data.items[0].prev_txid, parent);
+  assert.equal(nativeInputs.json.data.items[0].prev_index, '1');
+  assert.deepEqual(nativeInputs.json.data.items[0].coinbase_data, {
+    present: true, wire_ref: { offset: '59', length: '2' },
+  });
+  rpc.getrawtransaction.hex = coinbaseWire.slice(0, -2);
+  const unavailableInputs = await read(inputPath);
+  assert.equal(unavailableInputs.status, 503);
+  assert.equal(unavailableInputs.json.error.code, 'index_unavailable');
+  assert.match(unavailableInputs.json.error.meaning, /decode the native transaction/);
+  const overview = await read(`/transactions/by-id/${txid}`);
+  assert.equal(overview.status, 200);
+  assert.equal(overview.json.data.core_available, false);
+  assert.equal(overview.json.data.witness_available, false);
+  assert.equal(overview.json.data.wire_available, true);
+
+  rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesisDisplay };
   status = ready;
   advanceDuringRead = true;
   assert.equal((await read('/blocks')).status, 503);

@@ -16,7 +16,7 @@ const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const stagedCoinbaseId='ab'.repeat(32);
  const stagedCoinbaseWire='07000000'+'00'.repeat(8)+'01000100'+
-  '02'+'00'.repeat(32)+'ffffffffffffffff'+'01025100'+'02'+'00'.repeat(8)+'01'+root+'00';
+  '00'.repeat(32)+'ffffffffffffffff02'+'01025100'+'02'+'00'.repeat(8)+'01'+root+'00';
  const stagedWireSize=String(stagedCoinbaseWire.length/2);
  const stagedLocation={...location,height:'1'};
  const stagedCoinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),

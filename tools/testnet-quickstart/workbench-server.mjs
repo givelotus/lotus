@@ -1071,12 +1071,12 @@ async function fetchExplorer(primary, route, search = '', method = 'GET', body) 
   return { status: upstream.status, json };
 }
 
-function indexUnavailable() {
+function indexUnavailable(meaning = 'The node and index do not agree on a current chain snapshot.') {
   return {
     status: 503,
     json: {
       api_version: '1',
-      error: { code: 'index_unavailable', meaning: 'The node and index do not agree on a current chain snapshot.' },
+      error: { code: 'index_unavailable', meaning },
       snapshot: null,
       coverage: null,
     },
@@ -1416,6 +1416,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       ctx.chainInfo.blocks,
     );
     const v7 = rawTx.hex ? inspectNativeTransaction(rawTx.hex) : null;
+    const decoded = rawTx.version !== 7 || v7 !== null;
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
@@ -1432,9 +1433,9 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         output_count: String((rawTx.vout || []).length),
         wire_size: String(rawTx.size),
         lock: v7 ? v7.lock : String(rawTx.locktime || 0),
-        core_available: true,
-        witness_available: true,
-        wire_available: true,
+        core_available: decoded,
+        witness_available: decoded,
+        wire_available: Boolean(rawTx.hex),
         finality: 'unknown',
         accounting: { availability: 'unknown' },
       }),
@@ -1451,6 +1452,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       ctx.chainInfo.blocks,
     );
     const v7 = rawTx.hex ? inspectNativeTransaction(rawTx.hex) : null;
+
+    if (sectionName !== 'wire' && rawTx.version === 7 && !v7) {
+      return indexUnavailable('The workbench could not decode the native transaction.');
+    }
 
     if (sectionName === 'wire') {
       const hexBytes = rawTx.hex || '';
