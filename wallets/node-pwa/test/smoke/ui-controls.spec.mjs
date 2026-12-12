@@ -143,7 +143,7 @@ async function mount(page, kind, config = {}) {
           return { hex, complete: true };
         }
         if (method === 'decoderawtransaction' && params[0] === finalized?.hex) return finalized;
-        if (method === 'sendrawtransaction') return txid;
+        if (method === 'sendrawtransaction') return config.broadcastTxid ?? txid;
         if (method === 'getrawunsolvedblock') return config.rawTemplate;
         if (method === 'getbestblockhash') return 'ab'.repeat(32);
         if (method === 'getblockchaininfo') return { chain: config.actualChain ?? config.chain ?? 'regtest' };
@@ -496,6 +496,15 @@ test('native send accepts a reviewed payment without change', async ({ page }) =
   await page.getByTestId('confirm-send').click();
   await expect(page.getByTestId('sent-txid')).toHaveText('aa'.repeat(32));
   expect(await page.evaluate(() => window.calls.some((call) => call.method === 'getaddressinfo'))).toBe(false);
+});
+
+test('native send reports an unknown status when broadcast returns another transaction ID', async ({ page }) => {
+  await mount(page, 'send', { native: true, broadcastTxid: 'bb'.repeat(32) });
+  await nativeReview(page);
+  await page.getByTestId('confirm-send').click();
+  await expect(page.getByRole('alert')).toHaveText('The node returned a different transaction ID. The payment status is unknown.', { timeout: 3000 });
+  await expect(page.getByTestId('send-result')).toHaveCount(0);
+  expect(await page.evaluate(() => window.calls.filter(call => call.method === 'sendrawtransaction'))).toHaveLength(1);
 });
 
 for (const changedTemplate of ['amount', 'destination']) {

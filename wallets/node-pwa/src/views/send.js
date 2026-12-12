@@ -225,6 +225,9 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
         if (!final.complete || typeof final.hex !== 'string' || !final.hex) throw new Error('The reviewed native payment could not be finalized.');
         await verifyFinalNativePayment(app.rpc, final.hex, p.decimals, confirm.nativeReview);
         txid = await app.rpc.call('sendrawtransaction', [final.hex]);
+        if (txid !== confirm.nativeReview.txid) {
+          throw new Error('The node returned a different transaction ID. The payment status is unknown.');
+        }
       } else {
         txid = await callWallet('sendmany', ['', amounts, null, null, subtract]);
       }
