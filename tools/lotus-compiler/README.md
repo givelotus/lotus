@@ -22,8 +22,9 @@ substituting bindings and rebuilding proofs. The JavaScript package build,
 fetch, and lock APIs accept the same profile for local and distributed packages.
 Generate a matching lock with `updateLock(dir, { commitmentProfile: "reset" })`.
 The compiler checks dependency digests against that profile and retains the Git
-commit and tree IDs of pinned sources. Reset support for linked templates,
-explicit package instances, and spend bundles is pending.
+commit and tree IDs of pinned sources. Verification recompiles each bound package
+instance and checks its constructor bindings, root, and linked roots. Reset support
+for on-device linked templates and spend bundles is pending.
 
 Pass `--commitment-profile reset` to the compile, fetch, update, and lock
 commands. Use the same profile when checking the resulting lock.
@@ -32,8 +33,8 @@ The JavaScript named policy builder records the reset profile for policies and
 their spend branches. Supply that profile independently to `preparePolicySpend`.
 It verifies the named witnesses and the resolved coin's complete branch and path
 layout before preparing signatures. The Python runtime applies the same checks
-to named spends. For a JavaScript named mint, pass the selected profile to
-`selectMintWitness`.
+to named spends. Pass the selected profile to `selectMintWitness` in JavaScript
+or `select_mint_witness` in Python when preparing a reset mint.
 
 With a current V2 daemon, run the isolated node test from this directory:
 

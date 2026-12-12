@@ -2054,8 +2054,8 @@ class Compiler {
         resources: { ...finished.resources,
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
   }
-  compile(): ContractArtifact {
-    const c = this.contract(this.options.contract); const root = this.root(c.name); const bound = this.bound(c.name);
+  compile(contractName = this.options.contract): ContractArtifact {
+    const c = this.contract(contractName); const root = this.root(c.name); const bound = this.bound(c.name);
     const methods: MethodArtifact[] = c.methods.map(m => {
       const compiled = this.method(c.name,m.name);
       return { name: m.name, invocation:c.kind === 'token' ? 'mint' as const : 'spend' as const,
@@ -2242,10 +2242,10 @@ function withSource(artifact: ContractArtifact, text: string, options: CompileOp
   return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
 }
 
-function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[], roots: ReturnType<Compiler['computedRoots']>): void {
+function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[], compiler: Compiler, compiledEntry: ContractArtifact): void {
   const build = artifact.build;
   if (!build || build.schema !== 'lotus/build-graph/1' || build.target !== artifact.target ||
-      !Array.isArray(build.packages) || !Array.isArray(build.modules) || build.instances?.length ||
+      !Array.isArray(build.packages) || !Array.isArray(build.modules) ||
       !build.modules.some(module => module.id === build.root?.module && module.package === build.root.package) ||
       !build.packages.some(pkg => pkg.id === build.root?.package)) {
     throw new Error('reset linked artifact requires a package build graph');
@@ -2255,8 +2255,30 @@ function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[]
   if (hex(hash('build-graph', new TextEncoder().encode(JSON.stringify(graph)))) !== digest) {
     throw new Error('artifact does not match its source: build graph digest');
   }
+  if (compiledEntry.languageVersion === 1) {
+    const instances = build.instances;
+    if (build.interfaceVersion !== 'lotus/module-interface/lc1' || !Array.isArray(instances)) {
+      throw new Error('artifact does not match its source: missing instance graph');
+    }
+    // LC1 embeds each bound program and, when selected directly, the entry module's declaration.
+    const required = contracts.filter(contract => contract.name !== compiledEntry.contract || contract.span.module !== build.root.module);
+    const names = new Set(instances.map(row => row?.name));
+    if (names.size !== instances.length || !instances.every(row => typeof row?.template === 'string') ||
+        required.some(contract => !names.has(contract.name))) {
+      throw new Error('artifact does not match its source: instance names');
+    }
+    for (const instance of instances) {
+      // The import alias is build provenance. The bound values and code can be recompiled from the linked program.
+      const compiled = instance.name === artifact.contract ? compiledEntry : compiler.compile(instance.name);
+      if (instance.root !== compiled.policy.root || JSON.stringify(instance.bindings) !== JSON.stringify(compiled.bindings)) {
+        throw new Error(`artifact does not match its source: instance ${instance.name} bindings or root`);
+      }
+    }
+  } else if (build.instances !== undefined || build.interfaceVersion !== undefined) {
+    throw new Error('artifact does not match its source: instances require languageVersion 1');
+  }
   const links = [];
-  for (const root of roots) {
+  for (const root of compiler.computedRoots()) {
     if (root.name === artifact.contract) continue;
     const contract = contracts.find(row => row.name === root.name);
     const module = build.modules.find(row => row.id === contract?.span.module);
@@ -2296,7 +2318,8 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
     ...(artifact.commitmentProfile === undefined ? {} : { commitmentProfile: artifact.commitmentProfile }),
     ...(includeTemplateSlots ? { includeTemplateSlots: true } : {}),
     ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
-  let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
+  let fresh: ContractArtifact;
+  let linkedCompiler: Compiler | undefined;
   try {
     if ('text' in s) fresh = compileContract(s.text, options, s.file);
     else {
@@ -2308,13 +2331,13 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
         helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],
       };
       const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
-      const compiler = new Compiler(program, options, bag);
-      fresh = { ...compiler.compile(), source: s };
-      roots = compiler.computedRoots();
+      linkedCompiler = new Compiler(program, options, bag);
+      fresh = { ...linkedCompiler.compile(), source: s };
     }
   } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
-  if ('program' in s) {
-    if (artifact.commitmentProfile === 'reset') verifyResetBuildGraph(artifact, s.program.contracts, roots);
+  if ('program' in s && linkedCompiler) {
+    if (artifact.commitmentProfile === 'reset') verifyResetBuildGraph(artifact, s.program.contracts, linkedCompiler, fresh);
+    const roots = linkedCompiler.computedRoots();
     // Links name roots this program computed; their package digests are build metadata.
     for (const link of artifact.links ?? []) {
       const root = roots.find(r => r.name === link.name);
