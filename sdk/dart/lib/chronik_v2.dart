@@ -196,6 +196,7 @@ class ChronikV2Client {
   static const _publicTestnetPath = '/api/v1/chronik/';
   static final _snapshotHex = RegExp(r'^[0-9a-f]{2,2048}$');
   static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
+  static final _blockHeight = RegExp(r'^(?:0|[1-9][0-9]*|[+-][0-9]+)$');
   static final _blockAmount = RegExp(r'^(0|[1-9][0-9]*)$');
   static final _blockAmountLimit = BigInt.one << 128;
 
@@ -540,6 +541,17 @@ class ChronikV2Client {
     return value;
   }
 
+  bool _matchesBlockSelector(String selector, pb.BlockInfo info) {
+    if (info.hash.length != 32 || info.height < 0) return false;
+    // Chronik checks for a 32-byte hash before parsing a decimal height.
+    final hash = selector.toLowerCase();
+    if (_hexHash.hasMatch(hash)) {
+      return _nodeHashOrder.formatDigest(info.hash) == hash;
+    }
+    return _blockHeight.hasMatch(selector) &&
+        int.tryParse(selector, radix: 10) == info.height;
+  }
+
   /// Exact totals from `GET /block/:hashOrHeight`, including values above 64 bits.
   /// Pass a height or a hash already rendered in the node's RPC text order.
   Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
@@ -551,6 +563,11 @@ class ChronikV2Client {
       throw const FormatException('Missing block info');
     }
     final info = block.blockInfo;
+    if (!_matchesBlockSelector(hashOrHeight, info)) {
+      throw const FormatException(
+        'Block info does not match the requested block',
+      );
+    }
     return (
       inputs: _parseBlockAmount(info.sumInputSats),
       coinbase: _parseBlockAmount(info.sumCoinbaseOutputSats),

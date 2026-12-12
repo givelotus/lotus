@@ -216,6 +216,53 @@ void main() {
     });
 
     test(
+      'block totals reject a substituted hash with ${order.name} RPC',
+      () async {
+        final numericDigest = HEX.decode('01${'02' * 31}');
+        final letterDigest = HEX.decode('ab${'cd' * 31}');
+        final uppercasePath = order == LotusNodeHashOrder.digest
+            ? 'AB${'CD' * 31}'
+            : '${'CD' * 31}AB';
+        final requested = <String>[];
+        var reported = <int>[];
+        final client = ChronikV2Client(
+          'http://h',
+          nodeHashOrder: order,
+          client: MockClient((request) async {
+            requested.add(request.url.pathSegments.last);
+            return http.Response.bytes(
+              Block(
+                blockInfo: BlockInfo(
+                  hash: reported,
+                  height: 7,
+                  sumInputSats: '1',
+                  sumCoinbaseOutputSats: '0',
+                  sumNormalOutputSats: '0',
+                  sumBurnedSats: '0',
+                ),
+              ).writeToBuffer(),
+              200,
+            );
+          }),
+        );
+
+        for (final (selector, digest) in [
+          (pathHash, numericDigest),
+          (uppercasePath, letterDigest),
+        ]) {
+          reported = digest.reversed.toList();
+          await expectLater(
+            client.blockTotals(selector),
+            throwsFormatException,
+          );
+          reported = digest;
+          expect((await client.blockTotals(selector)).inputs, BigInt.one);
+        }
+        expect(requested, [pathHash, pathHash, uppercasePath, uppercasePath]);
+      },
+    );
+
+    test(
       'broadcast confirmation uses digest bytes with ${order.name} RPC',
       () async {
         final digest = HEX.decode('01${'02' * 31}');
@@ -259,6 +306,40 @@ void main() {
     );
   }
 
+  test('block totals verify the requested height and accept genesis', () async {
+    final requested = <String>[];
+    final digest = HEX.decode('01${'02' * 31}');
+    List<int> reportedHash = digest;
+    int? reportedHeight;
+    final client = ChronikV2Client(
+      'http://h',
+      client: MockClient((request) async {
+        requested.add(request.url.pathSegments.last);
+        return http.Response.bytes(
+          Block(
+            blockInfo: BlockInfo(
+              hash: reportedHash,
+              height: reportedHeight,
+              sumInputSats: '1',
+              sumCoinbaseOutputSats: '0',
+              sumNormalOutputSats: '0',
+              sumBurnedSats: '0',
+            ),
+          ).writeToBuffer(),
+          200,
+        );
+      }),
+    );
+
+    expect((await client.blockTotals('0')).inputs, BigInt.one);
+    reportedHeight = 10;
+    await expectLater(client.blockTotals('11'), throwsFormatException);
+    expect((await client.blockTotals('+010')).inputs, BigInt.one);
+    reportedHash = [];
+    await expectLater(client.blockTotals('10'), throwsFormatException);
+    expect(requested, ['0', '11', '+010', '10']);
+  });
+
   test(
     'block totals retain values above 64 bits and require decimal strings',
     () async {
@@ -278,6 +359,8 @@ void main() {
           return http.Response.bytes(
             Block(
               blockInfo: BlockInfo(
+                height: 10,
+                hash: HEX.decode('01${'02' * 31}'),
                 sumInputSats: inputAmount,
                 sumCoinbaseOutputSats: values['reward_atoms'],
                 sumNormalOutputSats: values['sent_atoms'],
