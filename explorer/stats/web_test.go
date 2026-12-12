@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -58,6 +59,77 @@ func TestOriginValidation(t *testing.T) {
 	}
 	if _, err := validateStatsOrigin("http://10.0.0.5:8091", true, false); err == nil {
 		t.Error("expected non-loopback stats origin in non-deployed mode to fail")
+	}
+}
+
+func TestWebPublicTestnetChecksDeclaredHashOrder(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registry networkProfileRegistry
+	if err := json.Unmarshal(raw, &registry); err != nil {
+		t.Fatal(err)
+	}
+	id := registry.ActiveProfiles["testnet"]
+	commissioned := registry.Profiles[id]
+	reverse := func(hash string) string {
+		raw, err := hex.DecodeString(hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Reverse(raw)
+		return hex.EncodeToString(raw)
+	}
+	checkpointWire := commissioned.Block1RPCHex
+	if commissioned.RPCGenesisByteOrder == "reverse-native" {
+		checkpointWire = reverse(checkpointWire)
+	}
+	for _, order := range []string{"native", "reverse-native"} {
+		t.Run(order, func(t *testing.T) {
+			profile := commissioned
+			profile.RPCGenesisByteOrder = order
+			profile.GenesisRPCHex = profile.GenesisChronikHex
+			profile.Block1RPCHex = checkpointWire
+			if order == "reverse-native" {
+				profile.GenesisRPCHex = reverse(profile.GenesisChronikHex)
+				profile.Block1RPCHex = reverse(checkpointWire)
+			}
+			values := map[string]string{"LOTUS_PROFILE": id, "LOTUS_BLOCK_ONE_RPC": profile.Block1RPCHex}
+			getenv := func(key string) string { return values[key] }
+			parse := func(mode string, candidate networkProfile) (webConfig, error) {
+				t.Helper()
+				registry.Profiles[id] = candidate
+				data, err := json.Marshal(registry)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return parseWebConfig([]string{mode, "--port", "0", "--api", "http://127.0.0.1:1"}, getenv,
+					fstest.MapFS{"dist/network-profiles.json": &fstest.MapFile{Data: data}})
+			}
+			cfg, err := parse("--public-testnet", profile)
+			if err != nil || !cfg.testnetReference || cfg.checkpointWire != checkpointWire || cfg.binding.Genesis != profile.GenesisChronikHex {
+				t.Fatalf("public testnet binding = %+v, %v", cfg, err)
+			}
+			bad := profile
+			bad.GenesisRPCHex = reverse(bad.GenesisRPCHex)
+			if _, err := parse("--public-testnet", bad); err == nil {
+				t.Fatal("accepted inconsistent genesis byte orders")
+			}
+			values["LOTUS_BLOCK_ONE_RPC"] = reverse(profile.Block1RPCHex)
+			if _, err := parse("--public-testnet", profile); err == nil {
+				t.Fatal("accepted an unregistered public checkpoint")
+			}
+			preview, err := parse("--pinned", profile)
+			if err != nil || preview.testnetReference || preview.checkpointWire != reverse(checkpointWire) {
+				t.Fatalf("pinned preview with its own checkpoint = %+v, %v", preview, err)
+			}
+			values["LOTUS_BLOCK_ONE_RPC"] = profile.Block1RPCHex
+			values["LOTUS_GENESIS_CHRONIK"] = strings.Repeat("12", 32)
+			if _, err := parse("--public-testnet", profile); err == nil {
+				t.Fatal("accepted a public network identity override")
+			}
+		})
 	}
 }
 

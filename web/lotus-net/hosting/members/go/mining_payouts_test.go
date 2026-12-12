@@ -82,8 +82,9 @@ func TestMiningRewardBranchMatchesSharedAddressVectors(t *testing.T) {
 
 func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 	profile := walletLinkProfile{
-		ID: "testnet", Checkpoint: strings.Repeat("d", 64), AddressHRP: "txpi",
-		genesis: strings.Repeat("a", 64), chainID: strings.Repeat("b", 64),
+		ID: "testnet", Checkpoint: "34" + strings.Repeat("d5", 31), AddressHRP: "txpi",
+		checkpointWire: strings.Repeat("d5", 31) + "34",
+		genesis:        strings.Repeat("a", 64), chainID: strings.Repeat("b", 64),
 		indexID: strings.Repeat("c", 64), coinbaseMaturity: 100,
 	}
 	branchBytes := mustDecodeHex(t, minedTestBranch)
@@ -119,9 +120,9 @@ func TestPayoutPagePinsChronikAndCountsMaturity(t *testing.T) {
 				var msg proto.Message
 				isAnchor := r.Method == "GET" && r.URL.Path == "/explorer/blocks/by-height/1"
 				if isAnchor {
-					checkpoint := profile.Checkpoint
+					checkpoint := profile.checkpointWire
 					if name == "wrong-checkpoint" {
-						checkpoint = strings.Repeat("9", 64)
+						checkpoint = profile.Checkpoint
 					}
 					msg = &chronikpb.LotusBlockResponse{
 						SnapshotToken: "same-snapshot",

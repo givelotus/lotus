@@ -55,7 +55,7 @@ func TestQualifiedWalletLinkProfile(t *testing.T) {
 	bad(raw, strings.Repeat("0", 64), checkpoint)
 	bad(raw, digest, strings.Repeat("f", 64))
 	for field, invalid := range map[string]any{"owner_approved": false, "release_eligible": false,
-		"status": "provisional-daemon", "extension_signing_enabled": false, "rpc_genesis_byte_order": "reverse-native"} {
+		"status": "provisional-daemon", "extension_signing_enabled": false, "rpc_genesis_byte_order": "unknown"} {
 		formal := entry[field]
 		entry[field] = invalid
 		raw, digest = encodeWalletRegistry(t, registry)
@@ -65,6 +65,32 @@ func TestQualifiedWalletLinkProfile(t *testing.T) {
 	registry["profiles"].(map[string]map[string]any)["other"] = map[string]any{"signing_chain_id_hex": entry["signing_chain_id_hex"]}
 	raw, digest = encodeWalletRegistry(t, registry)
 	bad(raw, digest, checkpoint)
+}
+
+func TestQualifiedWalletLinkProfileKeepsBothCheckpointOrders(t *testing.T) {
+	registry := testWalletRegistry()
+	entry := registry["profiles"].(map[string]map[string]any)["wallet-fixture"]
+	entry["rpc_genesis_byte_order"] = "reverse-native"
+	genesisRPC := "12" + strings.Repeat("a3", 31)
+	entry["genesis_rpc_hex"] = genesisRPC
+	entry["genesis_chronik_hex"] = strings.Repeat("a3", 31) + "12"
+	entry["caip2"] = "bip122:" + genesisRPC[:32]
+	checkpoint := "34" + strings.Repeat("b5", 31)
+	entry["block_1_rpc_hex"] = checkpoint
+	checkpointWire := strings.Repeat("b5", 31) + "34"
+	raw, digest := encodeWalletRegistry(t, registry)
+	profile, err := qualifiedWalletLinkProfile(raw, digest, checkpoint)
+	if err != nil || profile.Checkpoint != checkpoint || profile.checkpointWire != checkpointWire || profile.genesis != entry["genesis_chronik_hex"] {
+		t.Fatalf("wrong RPC and Chronik identities: %#v, %v", profile, err)
+	}
+	if _, err := qualifiedWalletLinkProfile(raw, digest, checkpointWire); err == nil {
+		t.Fatal("accepted a Chronik-order checkpoint as the RPC pin")
+	}
+	entry["genesis_chronik_hex"] = genesisRPC
+	raw, digest = encodeWalletRegistry(t, registry)
+	if _, err := qualifiedWalletLinkProfile(raw, digest, checkpoint); err == nil {
+		t.Fatal("accepted inconsistent genesis byte orders")
+	}
 }
 
 func TestWalletLinkNativeAddress(t *testing.T) {

@@ -36,12 +36,16 @@ export function fixtureIdentity() {
 export function hostedGatewayIdentity(profile, profileId, chain, observed = {}) {
   const { genesis, indexProfile, checkpoint } = { ...chain, ...observed };
   const { kind } = fixtureIdentity().chain;
-  const tip = '5d'.repeat(32);
+  const wire = hash => profile.rpc_genesis_byte_order === 'reverse-native'
+    ? Buffer.from(hash, 'hex').reverse().toString('hex') : hash;
+  const rpcHash = '5d'.repeat(31) + 'f1';
+  const tip = wire(rpcHash);
+  const genesisWire = wire(genesis);
   const anchor = { height: '7', block_id: tip };
-  const rpcTip = { chain: profile.rpc_network, blocks: 7, bestblockhash: tip };
+  const rpcTip = { chain: profile.rpc_network, blocks: 7, bestblockhash: rpcHash };
   const explorer = {
     api_version: '1', ready: true, service_epoch: 'epoch', generation: '3',
-    binding: { chain_id: profile.signing_chain_id_hex, genesis, profile_id: indexProfile },
+    binding: { chain_id: profile.signing_chain_id_hex, genesis: genesisWire, profile_id: indexProfile },
     indexed_anchor: { ...anchor }, authoritative_anchor: { ...anchor },
   };
   return {
@@ -57,12 +61,12 @@ export function hostedGatewayIdentity(profile, profileId, chain, observed = {}) 
     rpcGenesis: genesis,
     checkpoint: { height: 1, hash: checkpoint },
     expectedCheckpoint: chain.checkpoint,
-    expectedIdentity: { genesisRpc: chain.genesis, genesisChronik: chain.genesis, indexProfile: chain.indexProfile },
+    expectedIdentity: { genesisRpc: chain.genesis, genesisChronik: wire(chain.genesis), indexProfile: chain.indexProfile },
     explorer,
-    nativeCheckpoints: [genesis, checkpoint].map((blockId, height) => ({
+    nativeCheckpoints: [genesisWire, wire(checkpoint)].map((blockId, height) => ({
       version: '1', token: 'snapshot', status: 'confirmed', height: String(height), blockId,
       snapshot: { tip, height: '7', service_epoch: 'epoch', generation: '3',
-        chain_id: profile.signing_chain_id_hex, profile_id: indexProfile, genesis },
+        chain_id: profile.signing_chain_id_hex, profile_id: indexProfile, genesis: genesisWire },
     })),
     walletPayments: true,
   };

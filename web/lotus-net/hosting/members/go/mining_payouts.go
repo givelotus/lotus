@@ -161,13 +161,13 @@ func (index *miningPayoutIndex) page(ctx context.Context, root, cursor string) (
 	summary := anchor.GetBlock().GetSummary()
 	snap := anchor.Snapshot
 	tipHeight := snap.Height
-	if summary == nil || hex.EncodeToString(summary.BlockId) != p.Checkpoint ||
+	if summary == nil || hex.EncodeToString(summary.BlockId) != p.checkpointWire ||
 		summary.Height != 1 || summary.Status != "confirmed" ||
 		hex.EncodeToString(snap.Genesis) != p.genesis ||
 		hex.EncodeToString(snap.ChainId) != p.chainID ||
 		hex.EncodeToString(snap.ProfileId) != p.indexID ||
 		len(snap.Tip) != 32 || tipHeight == 0 || len(snap.ServiceEpoch) == 0 ||
-		(tipHeight == 1 && hex.EncodeToString(snap.Tip) != p.Checkpoint) {
+		(tipHeight == 1 && hex.EncodeToString(snap.Tip) != p.checkpointWire) {
 		return miningPayoutPage{}, errMiningInvalidResponse
 	}
 	query := &chronikpb.BranchQueryRequest{

@@ -1,5 +1,6 @@
 import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import reviewRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
+import { rpcHashToNative } from './connect-check.js';
 
 export const testnetStatusPath = '/testnet-status.html';
 
@@ -31,8 +32,8 @@ export function hostedVaseNetworkProfile(registry, id) {
       || profile.owner_approved !== true || profile.release_eligible !== true
       || profile.rpc_network !== 'test' || profile.native_address_hrp !== 'txpi'
       || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== true
-      || profile.rpc_genesis_byte_order !== 'native' || profile.genesis_rpc_hex !== profile.genesis_chronik_hex
-      || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
+      || rpcHashToNative(profile.genesis_rpc_hex, profile) !== profile.genesis_chronik_hex
+      || ![profile.genesis_rpc_hex, profile.genesis_chronik_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
         profile.block_1_rpc_hex, profile.daemon_sha256].every(isChainHash)
       || ![profile.source_commit, profile.source_tree]
         .every(revision => typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision))

@@ -114,13 +114,18 @@ test('public explorer refuses the unapproved registry and path overrides', async
   await expectRefusal(launch('http://127.0.0.1:1', {directory, override: proposalPath}), /registry bundled with its release/);
 });
 
-async function checkPublicReads(t, deployed) {
+const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
+
+async function checkPublicReads(t, deployed, order) {
   const proposal = (await loadProposalRegistry()).profiles[id];
+  const toRpc = order === 'reverse-native' ? reverse : hash => hash;
+  const rpcCheckpoint = toRpc(checkpoint);
   const directory = await stageReleaseFixture(t, {
     schema: 'lotus-v2/network-profiles/1', active_profiles: {testnet: id}, profiles: {
       [id]: {...proposal, status: 'implemented-testnet', owner_approved: true, release_eligible: true,
         source_commit: '12'.repeat(20), source_tree: '34'.repeat(20), daemon_sha256: '56'.repeat(32),
-        block_1_rpc_hex: checkpoint},
+        rpc_genesis_byte_order: order, genesis_rpc_hex: toRpc(proposal.genesis_chronik_hex),
+        block_1_rpc_hex: rpcCheckpoint},
     },
   });
   await expectRefusal(launch('http://127.0.0.1:1', {directory, deployed, instanceCheckpoint: 'cd'.repeat(32)}),
@@ -173,7 +178,7 @@ async function checkPublicReads(t, deployed) {
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => new Promise(resolve => upstream.close(resolve)));
-  const child = launch('http://127.0.0.1:' + upstream.address().port, {directory, deployed});
+  const child = launch('http://127.0.0.1:' + upstream.address().port, {directory, deployed, instanceCheckpoint: rpcCheckpoint});
   const closed = once(child, 'close');
   t.after(async () => { child.kill(); await closed; });
   let startupError = '';
@@ -234,12 +239,12 @@ async function checkPublicReads(t, deployed) {
   authoritative = {...tip, height: '6'};
   assert.equal(await status(port, '/readyz'), 503);
   authoritative = tip;
-  reportedCheckpoint = Buffer.from(checkpoint, 'hex').reverse().toString('hex');
+  reportedCheckpoint = reverse(checkpoint);
   assert.equal(await status(port, '/readyz'), 503);
   if (deployed) {
     // A generic deployed preview can intentionally pin a different instance but
     // must not advertise the approved public-testnet payout reference.
-    const alternate = reportedCheckpoint;
+    const alternate = toRpc(reportedCheckpoint);
     const privateChild = launch('http://127.0.0.1:' + upstream.address().port, {
       directory, deployed: true, canonical: false, instanceCheckpoint: alternate,
     });
@@ -254,5 +259,7 @@ async function checkPublicReads(t, deployed) {
 }
 for (const deployed of [false, true]) {
   const mode = deployed ? 'container' : 'loopback';
-  test(`public explorer serves only matching testnet reads in ${mode} mode`, t => checkPublicReads(t, deployed));
+  for (const order of ['native', 'reverse-native']) {
+    test(`public explorer serves matching ${order} testnet reads in ${mode} mode`, t => checkPublicReads(t, deployed, order));
+  }
 }

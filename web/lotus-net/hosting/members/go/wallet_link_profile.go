@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,7 @@ type walletLinkProfile struct {
 	AddressHRP                string `json:"addressHrp"`
 	Network                   string `json:"network"`
 	genesis, chainID, indexID string
+	checkpointWire            string
 	coinbaseMaturity          uint64
 }
 
@@ -45,6 +47,22 @@ const walletAddressAlphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 var walletLinkHash = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var walletLinkRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
 
+func walletRPCToChronik(hash, order string) string {
+	if !walletLinkHash.MatchString(hash) {
+		return ""
+	}
+	switch order {
+	case "native":
+		return hash
+	case "reverse-native":
+		raw, _ := hex.DecodeString(hash)
+		slices.Reverse(raw)
+		return hex.EncodeToString(raw)
+	default:
+		return ""
+	}
+}
+
 func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*walletLinkProfile, error) {
 	failure := errors.New("Citizens wallet linking requires the pinned, owner-approved testnet registry")
 	got := sha256.Sum256(data)
@@ -63,11 +81,11 @@ func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*wallet
 	entry, found := registry.Profiles[id]
 	if !found || id == "" || entry.Status != "implemented-testnet" || !entry.OwnerApproved || !entry.ReleaseEnabled ||
 		entry.ExtSigning == nil || !*entry.ExtSigning || entry.Network != "test" || entry.AddressHRP != "txpi" ||
-		entry.Version != 7 || entry.HashOrder != "native" || entry.Genesis != entry.ChronikGenesis ||
+		entry.Version != 7 || walletRPCToChronik(entry.Genesis, entry.HashOrder) != entry.ChronikGenesis ||
 		entry.Checkpoint != checkpoint || !walletLinkRevision.MatchString(entry.Commit) || !walletLinkRevision.MatchString(entry.Tree) {
 		return nil, failure
 	}
-	for _, field := range []string{entry.Genesis, entry.ChainID, entry.IndexID, entry.Checkpoint, entry.DaemonSHA} {
+	for _, field := range []string{entry.Genesis, entry.ChronikGenesis, entry.ChainID, entry.IndexID, entry.Checkpoint, entry.DaemonSHA} {
 		if !walletLinkHash.MatchString(field) || field == strings.Repeat("0", 64) {
 			return nil, failure
 		}
@@ -83,6 +101,7 @@ func qualifiedWalletLinkProfile(data []byte, digest, checkpoint string) (*wallet
 	}
 	return &walletLinkProfile{ID: id, Checkpoint: checkpoint, AddressHRP: entry.AddressHRP, Network: entry.Network,
 		genesis: entry.ChronikGenesis, chainID: entry.ChainID, indexID: entry.IndexID,
+		checkpointWire:   walletRPCToChronik(checkpoint, entry.HashOrder),
 		coinbaseMaturity: entry.CoinbaseMaturity}, nil
 }
 

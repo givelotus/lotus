@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -224,6 +225,22 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	return cfg, nil
 }
 
+func rpcHashToWire(hash, order string) string {
+	if !hashPattern.MatchString(hash) {
+		return ""
+	}
+	switch order {
+	case "native":
+		return hash
+	case "reverse-native":
+		raw, _ := hex.DecodeString(hash)
+		slices.Reverse(raw)
+		return hex.EncodeToString(raw)
+	default:
+		return ""
+	}
+}
+
 func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.FS) error {
 	envRegistry := getenv("LOTUS_PROFILE_REGISTRY")
 	if cfg.publicTestnet && (envRegistry != "" || cfg.profileRegistry != "") {
@@ -268,8 +285,8 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		ok && profileID == registry.ActiveProfiles["testnet"] &&
 		profile.Status == "implemented-testnet" && profile.OwnerApproved &&
 		profile.ReleaseEligible && profile.RPCNetwork == "test" &&
-		profile.NativeAddressHRP == "txpi" && profile.RPCGenesisByteOrder == "native" &&
-		profile.GenesisRPCHex == profile.GenesisChronikHex &&
+		profile.NativeAddressHRP == "txpi" && hashPattern.MatchString(profile.GenesisChronikHex) &&
+		rpcHashToWire(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex &&
 		sha1HexPattern.MatchString(profile.SourceCommit) &&
 		sha1HexPattern.MatchString(profile.SourceTree) &&
 		hashPattern.MatchString(profile.DaemonSHA256)
@@ -280,6 +297,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		}
 		if !hashPattern.MatchString(checkpoint) {
 			return errors.New("the explorer checkpoint must be a 64-hex block-1 RPC hash")
+		}
+		if checkpoint != profile.Block1RPCHex {
+			return errors.New("the explorer checkpoint differs from the canonical public testnet")
 		}
 	}
 
@@ -297,20 +317,25 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	if v := getenv("LOTUS_INDEX_PROFILE"); v != "" {
 		indexProfile = v
 	}
+	matchesRegistry := signingChain == profile.SigningChainIDHex && genesisChronik == profile.GenesisChronikHex &&
+		indexProfile == profile.ChronikIndexProfileID
+	if cfg.publicTestnet && !matchesRegistry {
+		return errors.New("the explorer chain binding differs from the canonical public testnet")
+	}
+	checkpointWire := rpcHashToWire(checkpoint, profile.RPCGenesisByteOrder)
 
 	if cfg.chronikOrigin == nil || !ok ||
 		(cfg.hostedReview && !privateTestnetReview) ||
 		(registry.Schema != "lotus-v2/network-profiles/1" && !privateTestnetReview) ||
 		profile.SourceCommit == "" ||
-		(profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") ||
 		!hashPattern.MatchString(signingChain) ||
 		!hashPattern.MatchString(genesisChronik) ||
 		!hashPattern.MatchString(indexProfile) ||
-		!hashPattern.MatchString(checkpoint) {
+		checkpointWire == "" {
 		return errors.New("select a generated Lotus profile and a trusted instance block-1 RPC hash")
 	}
 
-	cfg.testnetReference = qualifiedPublicTestnet && hashPattern.MatchString(checkpoint)
+	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
 	switch {
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
@@ -329,16 +354,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		Genesis:      genesisChronik,
 		IndexProfile: indexProfile,
 	}
-	cpBytes, err := hex.DecodeString(checkpoint)
-	if err != nil {
-		return errors.New("invalid LOTUS_BLOCK_ONE_RPC hex")
-	}
-	if profile.RPCGenesisByteOrder == "reverse-native" {
-		for l, r := 0, len(cpBytes)-1; l < r; l, r = l+1, r-1 {
-			cpBytes[l], cpBytes[r] = cpBytes[r], cpBytes[l]
-		}
-	}
-	cfg.checkpointWire = hex.EncodeToString(cpBytes)
+	cfg.checkpointWire = checkpointWire
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,

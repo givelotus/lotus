@@ -47,6 +47,13 @@ let networkLabel;
 let watchHrp;
 let checkpointWire;
 let testnetReference = false;
+const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+function rpcHashToWire(hash, order) {
+  if (!isHash(hash)) return undefined;
+  if (order === 'native') return hash;
+  if (order === 'reverse-native') return Buffer.from(hash, 'hex').reverse().toString('hex');
+  return undefined;
+}
 if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
@@ -63,13 +70,15 @@ if (pinned) {
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
     && profile.release_eligible === false && profile.extension_signing_enabled === false;
-  if (publicTestnet && !(registry.schema === 'lotus-v2/network-profiles/1'
-      && id === registry.active_profiles?.testnet && profile?.status === 'implemented-testnet'
-      && profile.owner_approved === true && profile.release_eligible === true
-      && profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi'
-      && profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex
-      && /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') && /^[0-9a-f]{40}$/.test(profile.source_tree ?? '')
-      && /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? ''))) {
+  const qualifiedPublicTestnet = registry.schema === 'lotus-v2/network-profiles/1' &&
+    id === registry.active_profiles?.testnet && profile?.status === 'implemented-testnet' &&
+    profile.owner_approved === true && profile.release_eligible === true &&
+    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
+    isHash(profile.genesis_chronik_hex) &&
+    rpcHashToWire(profile.genesis_rpc_hex, profile.rpc_genesis_byte_order) === profile.genesis_chronik_hex &&
+    /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
+    /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') && isHash(profile.daemon_sha256);
+  if (publicTestnet && !qualifiedPublicTestnet) {
     throw new Error('Select the owner-approved, qualified public testnet from the canonical profile registry.');
   }
   if (publicTestnet && checkpoint !== profile.block_1_rpc_hex) {
@@ -81,23 +90,14 @@ if (pinned) {
         checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
-  testnetReference = registry.schema === 'lotus-v2/network-profiles/1' &&
-    id === registry.active_profiles?.testnet && profile.status === 'implemented-testnet' &&
-    profile.owner_approved === true && profile.release_eligible === true &&
-    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
-    profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex &&
-    checkpoint === profile.block_1_rpc_hex &&
-    /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
-    /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') &&
-    /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? '');
+  testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
-  const bytes = Buffer.from(checkpoint, 'hex');
-  checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
+  checkpointWire = rpcHashToWire(checkpoint, profile.rpc_genesis_byte_order);
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }

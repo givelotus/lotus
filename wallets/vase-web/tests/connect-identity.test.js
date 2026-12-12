@@ -189,6 +189,28 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
     }, id, checkpoint), /identity collides/);
   }
 });
+
+test('a qualified reversed-RPC profile admits only matching native Chronik checkpoints', () => {
+  const id = profiles.active_profiles.testnet;
+  const existing = profiles.profiles[id];
+  const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
+  const genesis = reverse(existing.genesis_chronik_hex);
+  const checkpoint = 'ae' + '23'.repeat(31);
+  const profile = {
+    ...existing, rpc_genesis_byte_order: 'reverse-native', genesis_rpc_hex: genesis,
+    caip2: `bip122:${genesis.slice(0, 32)}`, block_1_rpc_hex: checkpoint,
+  };
+  const registry = { ...profiles, profiles: { ...profiles.profiles, [id]: profile } };
+  const qualified = qualifiedHostedVaseProfile(registry, id, checkpoint);
+  const identity = hostedGatewayIdentity(qualified, id, { genesis, checkpoint, indexProfile: profile.chronik_index_profile_id });
+  const runtime = gatewayChainProfile(qualified, identity);
+  assert.equal(runtime.genesis_chronik_hex, existing.genesis_chronik_hex);
+  assert.equal(profileIdentityFailure(identity, runtime, true), undefined);
+  identity.nativeCheckpoints[1].blockId = checkpoint;
+  assert.equal(profileIdentityFailure(identity, runtime, true).code, 'CHECKPOINT_UNAVAILABLE');
+  assert.throws(() => qualifiedHostedVaseProfile(registry, id, reverse(checkpoint)), /checkpoint differs/);
+});
+
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
   assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
   assert.equal(regtestProfile.source_commit, vaseFixture.daemon);

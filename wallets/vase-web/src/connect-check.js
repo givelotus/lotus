@@ -19,7 +19,7 @@ function reverseHash(hash) {
   return isHash(hash) ? hash.match(/../g).reverse().join('') : undefined;
 }
 
-function rpcHashToNative(hash, profile) {
+export function rpcHashToNative(hash, profile) {
   if (!isHash(hash)) return undefined;
   if (profile.rpc_genesis_byte_order === 'native') return hash;
   if (profile.rpc_genesis_byte_order === 'reverse-native') return reverseHash(hash);
