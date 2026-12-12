@@ -98,13 +98,22 @@ function blockRows(items: ObjectValue[]) {
 }
 
 export function blockSummary(record: ObjectValue) {
-  const confirmations = String(record.confirmations);
-  return [fields([
+  const summary: [string, string][] = [
     ['Block height', String(record.height)],
     ['Block time', blockTime(record.time)],
     ['Transactions', String(record.tx_count)],
-    ['Confirmations', confirmations],
-  ])];
+    ['Confirmations', String(record.confirmations)],
+  ];
+  if (record.totals) {
+    const totals = object(record.totals);
+    summary.push(
+      ['Amount spent', nativeAmount(totals.spent_atoms)],
+      ['Block reward', nativeAmount(totals.reward_atoms)],
+      ['Payment outputs', nativeAmount(totals.sent_atoms)],
+      ['Amount burned', nativeAmount(totals.burned_atoms)],
+    );
+  }
+  return [fields(summary)];
 }
 
 export function blockTransactions(items: ObjectValue[]) {

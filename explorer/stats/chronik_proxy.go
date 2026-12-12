@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -315,10 +316,11 @@ func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, m
 }
 
 // mapUpstreamPath places a browser route on the node: status, branch queries
-// and single outputs are served at the root of the Chronik API, everything
+// single outputs and block totals are served at the root of the Chronik API, everything
 // else under its /explorer tree.
 func mapUpstreamPath(mountPrefix, routePath string) string {
-	if routePath == "/status" || strings.HasPrefix(routePath, "/branches/") || strings.HasPrefix(routePath, "/outputs/") {
+	if routePath == "/status" || strings.HasPrefix(routePath, "/branches/") ||
+		strings.HasPrefix(routePath, "/outputs/") || strings.HasPrefix(routePath, "/block/") {
 		return mountPrefix + routePath
 	}
 	return mountPrefix + "/explorer" + routePath
@@ -511,6 +513,14 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 		}
 	}
 
+	if status == http.StatusOK && routeBlock.MatchString(routePath) {
+		if data, ok := reply.body["data"].(jsonObject); ok {
+			totalsCtx, cancelTotals := context.WithTimeout(upstreamCtx, readyCheckDeadline)
+			defer cancelTotals()
+			p.addBlockTotals(totalsCtx, data)
+		}
+	}
+
 	if p.oracle != nil && reply.status != nil && status == http.StatusOK {
 		injectStatusCapabilities(reply.body, p.testnetReference)
 	}
@@ -523,6 +533,34 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(out)
+}
+
+// Block totals are keyed by the same block the explorer already verified.
+func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
+	idHex, _ := data["block_id"].(string)
+	id, _ := hex.DecodeString(idHex)
+	if len(id) != 32 {
+		return
+	}
+	// The query takes a display-order hash and returns the native-order bytes.
+	queryID := slices.Clone(id)
+	slices.Reverse(queryID)
+	var block chronikpb.Block
+	if !p.readProto(ctx, "/block/"+hex.EncodeToString(queryID), &block) {
+		return
+	}
+	info := block.GetBlockInfo()
+	if !bytes.Equal(info.GetHash(), id) || strconv.FormatInt(int64(info.GetHeight()), 10) != data["height"] {
+		return
+	}
+	if info.GetSumInputSats() == "" || info.GetSumCoinbaseOutputSats() == "" ||
+		info.GetSumNormalOutputSats() == "" || info.GetSumBurnedSats() == "" {
+		return
+	}
+	data["totals"] = jsonObject{
+		"spent_atoms": info.GetSumInputSats(), "reward_atoms": info.GetSumCoinbaseOutputSats(),
+		"sent_atoms": info.GetSumNormalOutputSats(), "burned_atoms": info.GetSumBurnedSats(),
+	}
 }
 
 // verifyPinnedResponse checks that a reply still describes the network and

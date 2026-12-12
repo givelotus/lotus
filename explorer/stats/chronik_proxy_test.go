@@ -324,10 +324,15 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 		}
 
 		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks/by-height/1", "", nil)
-		expectCall(http.MethodGet, "/explorer/blocks/by-height/1", "")
+		blockReads := calls()
+		if len(blockReads) != 2 || blockReads[0].path != mount+"/explorer/blocks/by-height/1" ||
+			!strings.HasPrefix(blockReads[1].path, mount+"/block/") {
+			t.Fatalf("expected a block detail and a totals read, got %+v", blockReads)
+		}
 		data, _ = body["data"].(map[string]any)
 		if rec.Code != http.StatusOK || data["height"] != "1" || data["header_wire"] != headerWire ||
-			data["header"].(map[string]any)["bits"] != "486604799" {
+			data["header"].(map[string]any)["bits"] != "486604799" ||
+			data["totals"].(map[string]any)["spent_atoms"] != "42000000000000000001" {
 			t.Fatalf("block: %d %s", rec.Code, rec.Body.String())
 		}
 
