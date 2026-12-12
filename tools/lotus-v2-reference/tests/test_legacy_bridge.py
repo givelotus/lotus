@@ -223,23 +223,23 @@ class BridgeRuleTests(unittest.TestCase):
     def test_p2pkh_rules(self):
         check_bridge_input(self.tx, 0, self.coin)
         self.assertEqual(_hash160(KEY1), P2PKH[3:23])
-        self.assertEqual(self._reason(self._with_input(path_index=1)), "bad-txns-v2-legacy-coin-witness")
+        self.assertEqual(self._reason(self._with_input(path_index=1)), "bad-txns-native-legacy-coin-witness")
         two = self.tx.inputs[0].witnesses * 2
-        self.assertEqual(self._reason(self._with_input(witnesses=two)), "bad-txns-v2-legacy-coin-witness")
+        self.assertEqual(self._reason(self._with_input(witnesses=two)), "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(siblings=(bytes(32),))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(script=b"\x51")),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64),))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         uncompressed = b"\x04" + bytes(64)
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), uncompressed))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), b"\x05" + KEY1[1:]))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         other = b"\x03" + KEY1[1:]
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), other))),
-                         "bad-txns-v2-legacy-p2pkh")
+                         "bad-txns-native-legacy-p2pkh")
 
     def test_p2sh_rules_and_templates(self):
         tx = decode_transaction(TX_P2SH, PROFILE)
@@ -247,12 +247,12 @@ class BridgeRuleTests(unittest.TestCase):
         check_bridge_input(tx, 0, coin)
         witness = replace(tx.inputs[0].witnesses[0], script=tx.inputs[0].witnesses[0].script + b"\x75")
         bad = replace(tx, inputs=(replace(tx.inputs[0], witnesses=(witness,)),))
-        self.assertEqual(self._reason(bad, coin), "bad-txns-v2-legacy-p2sh-hash")
+        self.assertEqual(self._reason(bad, coin), "bad-txns-native-legacy-p2sh-hash")
         for script in (b"\x51", P2PKH[:-1], P2PKH + b"\x87", b"\x00\x14" + bytes(20),
                        bytes([0x21]) + KEY1 + b"\xac"):
             with self.subTest(script=script.hex()):
                 self.assertEqual(self._reason(self.tx, LegacyOutput(1, script)),
-                                 "bad-txns-v2-legacy-coin-template")
+                                 "bad-txns-native-legacy-coin-template")
 
     def test_preparation_rejects_a_misshapen_bridge_witness(self):
         resolved = (self.coin,)

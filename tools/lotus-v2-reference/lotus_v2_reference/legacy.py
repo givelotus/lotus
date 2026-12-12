@@ -100,19 +100,19 @@ def check_bridge_input(tx, input_index: int, coin: LegacyOutput) -> None:
     """
     inp = tx.inputs[input_index]
     if not (is_p2pkh(coin.script) or is_p2sh(coin.script)):
-        raise BridgeError("bad-txns-v2-legacy-coin-template")
+        raise BridgeError("bad-txns-native-legacy-coin-template")
     if inp.path_index != 0 or len(inp.witnesses) != 1 or inp.witnesses[0].siblings:
-        raise BridgeError("bad-txns-v2-legacy-coin-witness")
+        raise BridgeError("bad-txns-native-legacy-coin-witness")
     witness = inp.witnesses[0]
     if is_p2sh(coin.script):
         if _hash160(witness.script) != coin.script[2:22]:
-            raise BridgeError("bad-txns-v2-legacy-p2sh-hash")
+            raise BridgeError("bad-txns-native-legacy-p2sh-hash")
         return
     if (witness.script or len(witness.arguments) != 2 or len(witness.arguments[1]) != 33
             or witness.arguments[1][0] not in (2, 3)):
-        raise BridgeError("bad-txns-v2-legacy-coin-witness")
+        raise BridgeError("bad-txns-native-legacy-coin-witness")
     if _hash160(witness.arguments[1]) != coin.script[3:23]:
-        raise BridgeError("bad-txns-v2-legacy-p2pkh")
+        raise BridgeError("bad-txns-native-legacy-p2pkh")
 
 
 __all__ = [
