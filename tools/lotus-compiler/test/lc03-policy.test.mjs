@@ -90,7 +90,7 @@ function signedPolicy(commitmentProfile) {
   const witnesses = [witness('owner', programs[0]), witness('rules', programs[1])].map(item => ({
     ...item, arguments: { signature: null },
   }));
-  const policy = buildPolicy({
+  const spec = {
     name: 'NamedSpend',
     branches: [
       spendPolicyBranch('rules', 1, programs[1]),
@@ -98,7 +98,9 @@ function signedPolicy(commitmentProfile) {
       spendPolicyBranch('owner', 0, programs[0]),
     ],
     paths: [{ name: 'both', branches: ['rules', 'owner'] }, { name: 'ownerOnly', branches: ['owner'] }],
-  }, { ...metadata, ...profile });
+  };
+  const policyMetadata = { ...metadata, ...profile };
+  const policy = buildPolicy(spec, policyMetadata);
   const coin = { flags: 0, value: 100_000n, branches: policy.branches.map(b => b.root), paths: policy.paths.map(p => p.slots) };
   const context = {
     ...profile, chainId: '44'.repeat(32), prevTxid: '11'.repeat(32), prevIndex: 0,
@@ -128,7 +130,7 @@ function signedPolicy(commitmentProfile) {
   const prefix = commitmentProfile === 'reset' ? 'Lotus/' : 'Lotus/v2/';
   const policyPreimage = Buffer.concat([Buffer.from(`${prefix}app/policy/1\0`), unhex(policy.policyEncoding)]);
   assert.equal(policy.policyDigest, hex(blake3(policyPreimage)));
-  return { policy, witnesses, context, plan, final };
+  return { policy, witnesses, context, plan, final, spec, policyMetadata, signatures };
 }
 
 test('LC03 named spend keeps commissioned encoding and plans with explicit reset commitments', () => {
@@ -148,6 +150,50 @@ test('LC03 named spend keeps commissioned encoding and plans with explicit reset
   const badProof = structuredClone(reset.witnesses);
   badProof[0].artifact.methods[0].proof.push('55'.repeat(32));
   assert.throws(() => preparePolicySpend(reset.policy, 'both', badProof, reset.context), /policy program artifact/);
+});
+
+test('LC03 Python matches both named spend profiles and rejects inconsistent metadata', t => {
+  if (!policyPython) return t.skip('Python policy parity requires blake3');
+  const commissioned = signedPolicy();
+  const reset = signedPolicy('reset');
+  const cases = [commissioned, reset, commissioned].map(({ policy, witnesses, context, plan, final, spec, policyMetadata, signatures }) => ({
+    policy, context, spec, metadata: policyMetadata, witnesses: [...witnesses].reverse(),
+    signatures: Object.fromEntries(Object.entries(signatures).map(([key, bytes]) => [key, hex(bytes)])),
+    expected: {
+      policyJson: canonicalPolicyJson(policy),
+      selection: selectPolicyWitnesses(policy, 'both', witnesses, context.commitmentProfile),
+      intent: plan.intent, requests: plan.requests, projectedFullBytes: plan.projectedFullBytes,
+      unsignedWire: hex(plan.unsignedWire), wire: hex(final.wire), txid: final.txid, txhash: final.txhash,
+    },
+  }));
+
+  const { policy, witnesses, context } = reset;
+  const { commitmentProfile: _, ...unmarkedContext } = context;
+  const wrongProof = structuredClone(witnesses);
+  wrongProof[0].artifact.methods[0].proof.push('55'.repeat(32));
+  const rejected = [
+    [policy, witnesses, unmarkedContext, 'policy commitment profile does not match call context'],
+    [policy, witnesses, { ...context, commitmentProfile: 'commissioned' }, 'policy commitment profile does not match call context'],
+    [commissioned.policy, commissioned.witnesses, context, 'policy commitment profile does not match call context'],
+    [policy, [witnesses[0], commissioned.witnesses[1]], context, 'policy program commitment profile'],
+    [policy, wrongProof, context, 'policy program artifact'],
+    [policy, witnesses, { ...context, coin: { ...context.coin, branches: [...context.coin.branches].reverse() } }, 'policy does not match resolved coin'],
+    [policy, witnesses, { ...context, coin: { ...context.coin, paths: [[0, 1]] } }, 'policy does not match resolved coin'],
+    [policy, witnesses, { ...context, coin: { ...context.coin, paths: [[0], [0, true]] } }, 'policy does not match resolved coin'],
+    [{ ...commissioned.policy, commitmentProfile: 'reset' }, commissioned.witnesses, context, 'policy branch commitment profile'],
+    [{ ...policy, branches: policy.branches.map(b => b.kind === 'data' ? { ...b, commitmentProfile: 'reset' } : b) }, witnesses, context, 'data commitment profile'],
+  ].map(([policy, witnesses, context, error]) => {
+    assert.throws(() => preparePolicySpend(policy, 'both', witnesses, context), { message: error });
+    return { policy, witnesses, context, expected: { error } };
+  });
+  const input = JSON.stringify([...cases, ...rejected].map(({ expected, ...item }) => item),
+    (_key, value) => typeof value === 'bigint' ? Number(value) : value);
+  const runner = fileURLToPath(new URL('./lc03-named-spend.py', import.meta.url));
+  const result = spawnSync(policyPython, [runner], { input, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const expected = JSON.stringify([...cases, ...rejected].map(item => item.expected),
+    (_key, value) => typeof value === 'bigint' ? Number(value) : value);
+  assert.deepEqual(JSON.parse(result.stdout), JSON.parse(expected));
 });
 
 test('LC03 independent VMs authenticate both signatures only in the matching domain', t => {
