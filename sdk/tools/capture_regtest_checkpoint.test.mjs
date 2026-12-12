@@ -20,17 +20,61 @@ const SCRATCH = fileURLToPath(new URL('../../.scratch/', import.meta.url));
 const PROFILE_RENDERER = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
 const execFileAsync = promisify(execFile);
 
+// Derived with the Rust SDK's native transaction codec and staged commitments.
+const coinbaseDigests = {
+  1: {
+    txid: '9ae221133c101aec01858e5a21e3955646fde19d40d9b45d77ad51511f12bed8',
+    txhash: '65d47a1f4c5479b1149a95488e9be6b9dfd20f6bcaa2084d8edc32768063b196',
+    root: '15312b4302e6b58ecf8afe27b95960b6d356efcef50ec05fa94d3e5cef5b80c7',
+  },
+  5: {
+    txid: '04cacc7d741bf1b0ea2a9e0778e16b3ff5702f0f22c9ffe367e1f779a30b7253',
+    txhash: '02396df1b698f25a21b2198a7594fd5b3eb4478586e1491511b0b5d89c2f8f09',
+    root: 'fe6611f17a5bf2ac43c223c7cfcda5b2bb52a542a4c38a82203db4621fc6bcff',
+  },
+};
+
+function mockCoinbase(parentId, outputCount) {
+  const prefix = Buffer.alloc(61);
+  prefix.writeUInt32LE(7, 0);
+  prefix.writeUInt16LE(1, 12);
+  prefix.writeUInt16LE(outputCount, 14);
+  prefix.write(parentId, 16, 'hex');
+  prefix.writeUInt32LE(1, 48);
+  prefix.writeUInt32LE(0xffffffff, 52);
+  Buffer.from([2, 1, 2, 0x51, 0]).copy(prefix, 56);
+  const outputs = [];
+  for (let index = 1; index <= outputCount; index++) {
+    const burn = outputCount > 1 && index === outputCount;
+    const output = Buffer.alloc(burn ? 43 : 45);
+    output[0] = burn ? 2 : 0;
+    output.writeBigUInt64LE(burn ? 0n : BigInt(index) * 100_000n, 1);
+    output[9] = 1;
+    output.fill(index, 10, 42);
+    if (!burn) Buffer.from([1, 1, 0]).copy(output, 42);
+    outputs.push(output);
+  }
+  return Buffer.concat([prefix, ...outputs]);
+}
+
 function mockNode(order, options = {}) {
   const rpcDigest = digest => order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
-  const describe = (height, previous) => {
+  const outputCount = options.multiplePayouts ? 5 : 1;
+  const digests = coinbaseDigests[outputCount];
+  const describe = (height, previous, blockSize = 0) => {
     const raw = Buffer.alloc(134);
     raw.write(previous, 0, 'hex');
     raw.writeUInt32LE(0x207fffff, 32);
     raw.writeUIntLE(height === 0 ? GENESIS_TIME : MOCK_TIME, 36, 6);
     raw.writeBigUInt64LE(1n, 42);
+    raw.writeBigUInt64LE(BigInt(blockSize), 54);
     raw.writeBigUInt64LE(BigInt(height), 62);
-    raw[70] = 1 + height;
-    if (height === 1) raw.write(STATE_ROOT, 102, 'hex');
+    if (height === 0) {
+      raw[70] = 1;
+    } else {
+      raw.write(digests.root, 70, 'hex');
+      raw.write(STATE_ROOT, 102, 'hex');
+    }
     const id = Buffer.from(hashLotusHeader(raw, Buffer.from(CHAIN_ID, 'hex'), LOTUS_MINING_ALGORITHM)).toString('hex');
     return {
       id,
@@ -43,7 +87,19 @@ function mockNode(order, options = {}) {
     };
   };
   const genesis = describe(0, '00'.repeat(32));
-  const blockOne = describe(1, genesis.id);
+  const coinbase = mockCoinbase(genesis.id, outputCount);
+  const wideFrame = coinbase.length >= 253 || options.badFrame === 'non-minimal';
+  const frame = wideFrame
+    ? Buffer.from([253, coinbase.length & 0xff, coinbase.length >> 8])
+    : Buffer.from([coinbase.length]);
+  const count = Buffer.from([options.badFrame === 'count' ? 2 : 1, 0, 0, 0]);
+  const trailing = options.badFrame === 'trailing' ? Buffer.from([0]) : Buffer.alloc(0);
+  if (options.badCoinbase === 'version') coinbase[0] = 2;
+  if (options.badCoinbase === 'commitment') coinbase[62] ^= 1;
+  const body = Buffer.concat([count, frame, coinbase, trailing]);
+  const blockOne = describe(1, genesis.id, 134 + body.length);
+  const rawBlock = Buffer.concat([Buffer.from(blockOne.raw, 'hex'), body]);
+  if (options.badRawHeader) rawBlock[0] ^= 1;
   const headers = new Map([[genesis.verbose.hash, genesis], [blockOne.verbose.hash, blockOne]]);
   let height = 0;
   let time;
@@ -87,8 +143,15 @@ function mockNode(order, options = {}) {
       }
       case 'getblock':
         assert.equal(first, blockOne.verbose.hash);
+        if (second === 0) return rawBlock.toString('hex');
         assert.equal(second, 2);
-        return { tx: [{ version: 7 }] };
+        return {
+          hash: blockOne.verbose.hash,
+          tx: [{
+            version: 7, hex: options.badVerboseCoinbase ? '00' : coinbase.toString('hex'),
+            txid: rpcDigest(digests.txid), hash: rpcDigest(digests.txhash),
+          }],
+        };
       default: assert.fail(`Unexpected test RPC ${method}`);
     }
   }
@@ -102,7 +165,7 @@ function mockNode(order, options = {}) {
       authoritative_anchor: { height: '1', block_id: blockOne.id },
     };
   }
-  return { rpc, status, genesis, blockOne, get address() { return miningAddress; } };
+  return { rpc, status, genesis, blockOne, rawBlock, get address() { return miningAddress; } };
 }
 
 for (const order of ['native', 'reverse-native']) {
@@ -118,10 +181,37 @@ for (const order of ['native', 'reverse-native']) {
     assert.equal(result.block_one.block_id_hex, mock.blockOne.id);
     assert.equal(result.block_one.state_root_rpc_hex, mock.blockOne.verbose.stateroot);
     assert.equal(result.block_one.utxo_root_rpc_hex, UTXO_ROOT);
+    assert.equal(result.block_one.raw_block_hex, mock.rawBlock.toString('hex'));
+    assert.equal(result.block_one.coinbase_txid_hex, coinbaseDigests[1].txid);
+    assert.equal(result.block_one.coinbase_txhash_hex, coinbaseDigests[1].txhash);
     assert.equal(result.mining_inputs.block_time, MOCK_TIME);
     assert.equal(result.mining_inputs.native_address, mock.address);
     const replay = mockNode(order);
     assert.deepEqual(result, await captureRegtestCheckpoint(replay.rpc, replay.status));
+  });
+}
+
+test('captures a canonical wide transaction frame with multiple payouts and an empty burn', async () => {
+  const mock = mockNode('native', { multiplePayouts: true });
+  const result = await captureRegtestCheckpoint(mock.rpc, mock.status);
+  assert.equal(mock.rawBlock[138], 253);
+  assert.equal(result.block_one.raw_block_hex, mock.rawBlock.toString('hex'));
+  assert.equal(result.block_one.coinbase_txid_hex, coinbaseDigests[5].txid);
+  assert.equal(result.block_one.coinbase_txhash_hex, coinbaseDigests[5].txhash);
+});
+
+for (const [description, options, error] of [
+  ['a substituted raw block header', { badRawHeader: true }, /Raw block one and verified header disagrees/],
+  ['a non-minimal frame length', { badFrame: 'non-minimal' }, /Invalid block transaction frame CompactSize/],
+  ['an extra transaction in the block count', { badFrame: 'count' }, /Raw block-one transaction count disagrees/],
+  ['trailing bytes after the transaction frame', { badFrame: 'trailing' }, /Coinbase frame and raw block length disagrees/],
+  ['a coinbase with the wrong version', { badCoinbase: 'version' }, /Block one must carry a version 7 coinbase/],
+  ['a tampered body even when raw and verbose bytes agree', { badCoinbase: 'commitment' }, /Raw block-one body and header transaction commitment disagrees/],
+  ['different raw and verbose coinbase bytes', { badVerboseCoinbase: true }, /Verbose coinbase and raw block bytes disagrees/],
+]) {
+  test(`rejects ${description}`, async () => {
+    const mock = mockNode('native', options);
+    await assert.rejects(captureRegtestCheckpoint(mock.rpc, mock.status), error);
   });
 }
 

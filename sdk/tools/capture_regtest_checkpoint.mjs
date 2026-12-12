@@ -15,6 +15,7 @@ import { freePort, startNode } from '../../wallets/node-pwa/test/smoke/regtest.m
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ID_BYTES = 32;
 const HEADER_BYTES = 134;
+const COINBASE_MAX_BYTES = 10_000;
 const MOCK_TIME_OFFSET = 120;
 const execFileAsync = promisify(execFile);
 const profileRenderer = fileURLToPath(new URL('generate_profile_bindings.py', import.meta.url));
@@ -33,6 +34,112 @@ function requireEqual(actual, expected, label) {
 
 function projectDigest(digest, order) {
   return order === 'native' ? digest : Buffer.from(digest, 'hex').reverse().toString('hex');
+}
+
+function readCoinbaseLength(bytes, offset, label) {
+  const marker = bytes[offset];
+  if (marker < 253) return { size: marker, next: offset + 1 };
+  if (marker === 253 && offset + 3 <= bytes.length) {
+    const size = bytes.readUInt16LE(offset + 1);
+    if (size >= 253 && size <= COINBASE_MAX_BYTES) return { size, next: offset + 3 };
+  }
+  throw new Error(`Invalid ${label} CompactSize`);
+}
+
+function coinbaseOutputLeaves(transaction, offset, count) {
+  const leaves = [];
+  for (let index = 0; index < count; index++) {
+    // The local miner and its payees use one branch. The burn fallback has no path.
+    const burn = transaction[offset] === 2;
+    const output = transaction.subarray(offset, offset + (burn ? 43 : 45));
+    if (output.length !== (burn ? 43 : 45) || output[0] !== (burn ? 2 : 0) ||
+        output[9] !== 1 || output.subarray(10, 42).equals(Buffer.alloc(ID_BYTES)) ||
+        output.subarray(42).toString('hex') !== (burn ? '00' : '010100')) {
+      throw new Error('Unexpected block-one coinbase payout shape');
+    }
+    leaves.push(taggedBlake3('Lotus/output', Buffer.concat([Buffer.from([output.length]), output])));
+    offset += output.length;
+  }
+  requireEqual(offset, transaction.length, 'Coinbase output bytes and frame length');
+  return leaves;
+}
+
+function coinbaseOutputsRoot(leaves) {
+  const zero = Buffer.alloc(ID_BYTES);
+  let depth = 0;
+  while (leaves.length > 1) {
+    const prefix = Buffer.from([1, depth, 0]);
+    const parents = [];
+    for (let index = 0; index < leaves.length; index += 2) {
+      parents.push(taggedBlake3('Lotus/merkleidx', Buffer.concat([
+        prefix, leaves[index], leaves[index + 1] ?? zero,
+      ])));
+    }
+    leaves = parents;
+    depth += 1;
+  }
+  return leaves[0];
+}
+
+function verifyCoinbase(transaction, header, chainId) {
+  if (transaction.length < 58 || transaction.readUInt32LE(0) !== 7 ||
+      transaction.readBigUInt64LE(4) !== 0n || transaction.readUInt16LE(12) !== 1 ||
+      transaction[56] !== 2 || transaction.readUInt32LE(52) !== 0xffffffff) {
+    throw new Error('Block one must carry a version 7 coinbase');
+  }
+  requireEqual(transaction.subarray(16, 48).toString('hex'), header.raw_header_hex.slice(0, 64), 'Coinbase parent');
+  requireEqual(transaction.readUInt32LE(48), header.height, 'Coinbase height');
+  const outputCount = transaction.readUInt16LE(14);
+  if (outputCount < 1 || outputCount > 256) throw new Error('Invalid coinbase output count');
+
+  let outputsStart = 58;
+  if (transaction[57] === 1) {
+    const data = readCoinbaseLength(transaction, outputsStart, 'coinbase data');
+    if (data.size < 1 || data.size > 8192) throw new Error('Invalid coinbase data length');
+    outputsStart = data.next + data.size;
+  } else {
+    requireEqual(transaction[57], 0, 'Coinbase data count');
+  }
+
+  const outputsRoot = coinbaseOutputsRoot(coinbaseOutputLeaves(transaction, outputsStart, outputCount));
+  const identityPrefix = Buffer.concat([chainId, transaction.subarray(0, 16)]);
+  const input = transaction.subarray(16, outputsStart);
+  const txid = taggedBlake3('Lotus/txid', Buffer.concat([
+    identityPrefix, taggedBlake3('Lotus/inputcore', input), outputsRoot,
+  ]));
+  const txhash = taggedBlake3('Lotus/txhash', Buffer.concat([
+    identityPrefix, taggedBlake3('Lotus/inputfull', input), outputsRoot,
+  ]));
+  const leaf = taggedBlake3('Lotus/txroot', Buffer.concat([Buffer.from([0]), txid, txhash]));
+  const emptyRemainder = taggedBlake3('Lotus/txroot', Buffer.from([2]));
+  const root = taggedBlake3('Lotus/txroot', Buffer.concat([Buffer.from([3]), leaf, emptyRemainder]));
+  requireEqual(Buffer.from(root).toString('hex'), header.merkle_root_hex, 'Raw block-one body and header transaction commitment');
+  return { txid: Buffer.from(txid).toString('hex'), txhash: Buffer.from(txhash).toString('hex') };
+}
+
+async function captureBlockOne(rpc, header, order, chainId) {
+  const [raw, verbose] = await Promise.all([
+    rpc('getblock', [header.rpc_block_id_hex, 0]),
+    rpc('getblock', [header.rpc_block_id_hex, 2]),
+  ]);
+  const bytes = Buffer.from(hex(raw, undefined, 'raw block one'), 'hex');
+  requireEqual(bytes.subarray(0, HEADER_BYTES).toString('hex'), header.raw_header_hex, 'Raw block one and verified header');
+  requireEqual(BigInt(bytes.length), bytes.readBigUInt64LE(54), 'Raw block length and header size');
+  if (bytes.length < HEADER_BYTES + 4) throw new Error('Missing raw block transaction count');
+  requireEqual(bytes.readUInt32LE(HEADER_BYTES), 1, 'Raw block-one transaction count');
+  const frame = readCoinbaseLength(bytes, HEADER_BYTES + 4, 'block transaction frame');
+  requireEqual(frame.next + frame.size, bytes.length, 'Coinbase frame and raw block length');
+  const transaction = bytes.subarray(frame.next);
+  const { txid, txhash } = verifyCoinbase(transaction, header, chainId);
+
+  requireEqual(verbose.hash, header.rpc_block_id_hex, 'Verbose block-one ID');
+  requireEqual(verbose.tx?.length, 1, 'Verbose block-one transaction count');
+  const coinbase = verbose.tx[0];
+  requireEqual(coinbase.version, 7, 'Verbose block-one coinbase version');
+  requireEqual(coinbase.hex, transaction.toString('hex'), 'Verbose coinbase and raw block bytes');
+  requireEqual(coinbase.txid, projectDigest(txid, order), 'Verbose coinbase transaction ID');
+  requireEqual(coinbase.hash, projectDigest(txhash, order), 'Verbose coinbase full transaction hash');
+  return { raw_block_hex: raw, coinbase_txid_hex: txid, coinbase_txhash_hex: txhash };
 }
 
 function readUtxoRoot(state) {
@@ -127,10 +234,7 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
   const utxoRoot = readUtxoRoot(state);
   requireEqual(utxoRoot, genesisUtxo, 'Block-one and genesis UTXO roots');
   const opening = verifyStateOpening(state, utxoRoot, chainId, blockOne.evidence);
-  const block = await rpc('getblock', [blockId, 2]);
-  requireEqual(block.tx?.length, 1, 'Block-one transaction count');
-  const transactionVersion = block.tx?.[0]?.version;
-  requireEqual(transactionVersion, 7, 'Regtest native coinbase version');
+  const pivot = await captureBlockOne(rpc, blockOne.evidence, blockOne.order, chainId);
 
   const status = await statusAtHeightOne();
   requireEqual(status.ready, true, 'Chronik readiness');
@@ -151,10 +255,10 @@ export async function captureRegtestCheckpoint(rpc, statusAtHeightOne) {
       signing_chain_id_hex: signingId,
       chronik_index_profile_id: hex(status.binding.profile_id, ID_BYTES, 'Chronik index profile ID'),
       native_address_hrp: config.address.nativehrp,
-      native_transaction_version: transactionVersion,
+      native_transaction_version: 7,
     },
     genesis: genesis.evidence,
-    block_one: { ...blockOne.evidence, ...opening },
+    block_one: { ...blockOne.evidence, ...opening, ...pivot },
     mining_inputs: { block_time: mockTime, native_address: address },
   };
 }
