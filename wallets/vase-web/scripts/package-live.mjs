@@ -10,7 +10,7 @@ const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted || testnetReview) {
-  selectVaseTestnetProfile(profileId, hosted, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT);
+  selectVaseTestnetProfile(profileId, hosted);
 }
 manifest.name = hostedPaymentBuildMarker(process.env) ? 'Vase · Testnet wallet' : hosted ? 'Vase · Testnet status' : testnetReview ? 'Vase · Private testnet status' : 'Vase · Local regtest';
 manifest.short_name = testnetReview ? 'Vase testnet' : 'Vase regtest';

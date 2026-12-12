@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { BrowserPoolMiner, RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
+import CompactAddress from './CompactAddress.vue';
 
 const props = defineProps({
   address: { type: String, required: true },
@@ -78,11 +79,6 @@ const formattedHashRate = computed(() => {
 
 const activePayoutAddress = ref('');
 const displayAddress = computed(() => activePayoutAddress.value || props.address);
-const compactAddress = computed(() => {
-  const addr = displayAddress.value;
-  if (!addr || addr.length <= 24) return addr;
-  return `${addr.slice(0, 14)}…${addr.slice(-10)}`;
-});
 
 watch(canStop, (active) => emit('mining-active', Boolean(active)));
 watch([canStop, statusPhase, formattedHashRate], ([active, phase, rate]) => {
@@ -452,7 +448,14 @@ onBeforeUnmount(() => {
 
       <div class="mining-payout-box">
         <span class="mining-meta-label">Payout address</span>
-        <code class="mining-address" :title="displayAddress">{{ compactAddress || 'Waiting for wallet address…' }}</code>
+        <CompactAddress
+          v-if="displayAddress"
+          :address="displayAddress"
+          :leading-chars="10"
+          :trailing-chars="10"
+          class="mining-address"
+        />
+        <code v-else class="mining-address">Waiting for wallet address…</code>
       </div>
 
       <p v-if="!gpu" role="status" class="mining-notice">
@@ -662,6 +665,7 @@ onBeforeUnmount(() => {
 .mining-payout-box {
   display: grid;
   gap: .15rem;
+  min-inline-size: 0;
   padding: .55rem .75rem;
   border-radius: .65rem;
   background: rgba(12, 16, 24, 0.6);

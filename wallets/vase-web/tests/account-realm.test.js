@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {build} from 'vite';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 import {selectWalletAccountRealm,resolveWalletOrigin} from '../src/account-realm.js';
+import {hostedGatewayIdentity} from './connect-fixture.js';
 
 const stage='https://localhost:18443';
 const prod='https://wallet.lotus.net';
@@ -40,12 +41,16 @@ test('non-account hosted and local modes retain the former pinned origin regardl
 
 test('one immutable compiled wallet-profile module selects both qualified environments and rejects every other origin',async()=>{
   const profileId=registry.active_profiles.testnet;
-  const checkpoint=registry.profiles[profileId].block_1_rpc_hex;
+  // The chain is a reset the registry has never recorded; the build is given
+  // no checkpoint and learns the chain from its gateway.
+  const reset={genesis:'14'+'c3'.repeat(27)+'00000000',indexProfile:'16'+'9e'.repeat(31),checkpoint:'42'+'8b'.repeat(29)+'0000'};
+  const checkpoint=reset.checkpoint;
+  assert.notEqual(checkpoint,registry.profiles[profileId].block_1_rpc_hex);
+  const gateway=hostedGatewayIdentity(registry.profiles[profileId],profileId,reset);
   const environment={
     VITE_VASE_HOSTED_PAYMENTS:'1',
     VITE_VASE_HOSTED_TESTNET:'1',
     VITE_VASE_TESTNET_REVIEW_PROFILE:profileId,
-    VITE_VASE_TESTNET_REVIEW_CHECKPOINT:checkpoint,
     VITE_VASE_SHARED_ACCOUNT:'1',
     VITE_LOTUS_ACCOUNT_REALMS:config,
     // Shared mode must *not* accept the legacy override as another origin.
@@ -65,6 +70,7 @@ test('one immutable compiled wallet-profile module selects both qualified enviro
     const outputs=(Array.isArray(compiled)?compiled:[compiled]).flatMap(item=>item.output??[]);
     const chunks=outputs.filter(item=>item.type==='chunk');
     assert.equal(chunks.length,1,'build exactly one immutable module');
+    assert.equal(chunks[0].code.includes(checkpoint),false,'the bundle does not contain the served checkpoint');
     const artifact='data:text/javascript;base64,'+Buffer.from(chunks[0].code).toString('base64');
     globalThis.fetch=async()=>{fetchCalls++;throw new Error('fixture network not requested');};
     const evaluate=async(origin,index)=>{
@@ -75,10 +81,36 @@ test('one immutable compiled wallet-profile module selects both qualified enviro
     };
     const stageBuild=await evaluate(stage,'stage');
     assert.equal(stageBuild.walletOrigin,stage);
-    assert.equal(stageBuild.qualifiedAccountWalletChain(checkpoint).Checkpoint,checkpoint);
+    // Nothing is qualified until this page's gateway has verified its chain.
+    assert.throws(()=>stageBuild.qualifiedAccountWalletChain(checkpoint),/not qualified/);
+    assert.throws(()=>stageBuild.verifiedChainProfile(),/not verified/);
+    let served=gateway;
+    globalThis.fetch=async url=>{assert.equal(url,'/node-profile');return Response.json(served);};
+    assert.equal((await stageBuild.walletCheckpoint()).hash,checkpoint);
+    assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint),{ProfileID:profileId,
+      ChainID:registry.profiles[profileId].signing_chain_id_hex,Genesis:reset.genesis,Checkpoint:checkpoint});
+    assert.equal(stageBuild.verifiedChainProfile().chronik_index_profile_id,reset.indexProfile);
+    assert.throws(()=>stageBuild.qualifiedAccountWalletChain(registry.profiles[profileId].block_1_rpc_hex),/not qualified/);
     const prodBuild=await evaluate(prod,'prod');
     assert.equal(prodBuild.walletOrigin,prod);
+    // The client refuses when the gateway fails, withholds payments, names no
+    // chain, or reports a node that differs from the chain it was configured for.
+    for(const refused of [
+      ()=>Response.json({error:'The pinned network checkpoint cannot be verified.'},{status:503}),
+      ()=>Response.json({...gateway,walletPayments:false}),
+      ()=>Response.json({...gateway,profileId:'lotus-other-testnet'}),
+      ()=>Response.json({...gateway,expectedIdentity:undefined}),
+      ()=>Response.json(hostedGatewayIdentity(registry.profiles[profileId],profileId,reset,{genesis:'aa'.repeat(32)})),
+      ()=>Response.json(hostedGatewayIdentity(registry.profiles[profileId],profileId,reset,{checkpoint:'cc'.repeat(32)})),
+    ]){
+      globalThis.fetch=async()=>refused();
+      await assert.rejects(prodBuild.walletCheckpoint(),/could not verify|does not match/);
+      assert.throws(()=>prodBuild.qualifiedAccountWalletChain(checkpoint),/not qualified/);
+    }
+    globalThis.fetch=async()=>Response.json(served);
+    assert.equal((await prodBuild.walletCheckpoint()).hash,checkpoint);
     assert.equal(prodBuild.qualifiedAccountWalletChain(checkpoint).Checkpoint,checkpoint);
+    globalThis.fetch=async()=>{fetchCalls++;throw new Error('fixture network not requested');};
     for(const [i,origin] of ['https://localhost:18444','https://unqualified.example','https://wallet.lotus.net.evil.example'].entries()){
       const invalid=await evaluate(origin,'invalid-'+i);
       assert.equal(invalid.walletOrigin,null);

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
-import { selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
+import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
 
@@ -28,19 +28,29 @@ export function fetchChronik(path, options) {
   return relay ? relay(path, options) : fetchNode(chronikUrl + path, options);
 }
 const baseTestnetProfile = hostedTestnet || testnetProfileId
-  ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet, process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT) : null;
+  ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet) : null;
 const cookiePath = baseTestnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
 export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
-if (!directChronikOrigin && ((!relay && !cookiePath) || !/^[0-9a-f]{64}$/.test(checkpoint ?? ''))) {
+if (!/^[0-9a-f]{64}$/.test(checkpoint ?? '') && (baseTestnetProfile || !directChronikOrigin)) {
+  throw new Error('Set the expected block-1 hash.');
+}
+if (!directChronikOrigin && !relay && !cookiePath) {
   throw new Error('Set the isolated node cookie path and expected block-1 hash.');
 }
-const testnetProfile = baseTestnetProfile ? {
-  ...baseTestnetProfile,
-  block_1_rpc_hex: checkpoint,
-  ...(process.env.VASE_GENESIS_RPC ? { genesis_rpc_hex: process.env.VASE_GENESIS_RPC } : {}),
-  ...(process.env.VASE_GENESIS_CHRONIK ? { genesis_chronik_hex: process.env.VASE_GENESIS_CHRONIK } : {}),
-  ...(process.env.VASE_INDEX_PROFILE ? { chronik_index_profile_id: process.env.VASE_INDEX_PROFILE } : {}),
-} : null;
+// The chain this gateway serves is named by its runtime environment. Values
+// left unset fall back to the registry row; nothing here comes from the build.
+function configuredTestnetProfile() {
+  const genesisChronik = process.env.VASE_GENESIS_CHRONIK || baseTestnetProfile.genesis_chronik_hex;
+  const sameOrder = baseTestnetProfile.rpc_genesis_byte_order === 'native';
+  return withChainIdentity(baseTestnetProfile, {
+    checkpoint,
+    genesisChronik,
+    genesisRpc: process.env.VASE_GENESIS_RPC
+      || (sameOrder && process.env.VASE_GENESIS_CHRONIK ? genesisChronik : baseTestnetProfile.genesis_rpc_hex),
+    indexProfile: process.env.VASE_INDEX_PROFILE || baseTestnetProfile.chronik_index_profile_id,
+  });
+}
+const testnetProfile = baseTestnetProfile ? configuredTestnetProfile() : null;
 const chronik = new ChronikClient({
   baseUrl: chronikUrl,
   fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),
@@ -163,7 +173,7 @@ export async function checkIdentity(request = rpc) {
       blocks: height,
       bestblockhash: status.indexedAnchor.blockId,
     };
-    return {
+    const identity = {
       configVersion: 1,
       chain: {
         family: 'bitcoin',
@@ -182,9 +192,15 @@ export async function checkIdentity(request = rpc) {
       rpcGenesis: genesisId,
       checkpoint: { height: 1, hash: blockOneId },
       expectedCheckpoint: checkpoint || blockOneId,
+      ...(testnetProfile && { expectedIdentity: publishedChainIdentity(testnetProfile) }),
       explorer,
       nativeCheckpoints,
     };
+    // Chronik is the only upstream here, so it must itself prove the
+    // configured genesis, block 1 and index profile before anything is served.
+    const failure = testnetProfile && profileIdentityFailure(identity, testnetProfile, true);
+    if (failure) throw new Error(failure.error);
+    return identity;
   }
   const rpcBefore = await request('getblockchaininfo');
   const [configuration, network, genesis, blockOne] =
@@ -230,6 +246,7 @@ export async function checkIdentity(request = rpc) {
     rpcGenesis: genesis,
     checkpoint: { height: 1, hash: blockOne },
     expectedCheckpoint: checkpoint,
+    ...(testnetProfile && { expectedIdentity: publishedChainIdentity(testnetProfile) }),
     explorer,
     ...indexed,
   };

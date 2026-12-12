@@ -61,13 +61,14 @@ test('infix calculator key entry, operator replacement, < backspace, and AC clea
   assert.equal(evaluateCalcState(s).value, '16');
   assert.equal(evaluateCalcState(s).atoms, 16_000_000n);
 
-  // Backspace '<' removes '2', leaving trailing operator with preview hero '8' and error
+  // Backspace '<' removes '2', leaving trailing operator with preview hero '8' and no error
   s = calcInputKey(s, '<');
   let ev = evaluateCalcState(s);
   assert.equal(ev.expression, '8 ×');
   assert.equal(ev.value, '8');
   assert.equal(ev.atoms, null);
-  assert.match(ev.error, /complete/i);
+  assert.equal(ev.incomplete, true);
+  assert.equal(ev.error, '');
 
   // Backspace again removes '×' -> '8'
   s = calcBackspace(s);
@@ -96,11 +97,17 @@ test('infix calculator key entry, operator replacement, < backspace, and AC clea
 });
 
 test('unpayable expressions report clean errors without exposing stale atoms', () => {
-  for (const expr of ['8/0', '1/3', '0.000001/2', '2-8', '8+']) {
+  for (const expr of ['8/0', '1/3', '0.000001/2', '2-8']) {
     const ev = evaluateCalcState(setCalcExpression(expr));
     assert.equal(ev.atoms, null, `expected null atoms for ${expr}`);
     assert.ok(ev.error.length > 0, `expected error for ${expr}`);
   }
+  // Trailing operator is an incomplete expression, not an error — expression stays visible
+  const incomplete = evaluateCalcState(setCalcExpression('8+'));
+  assert.equal(incomplete.atoms, null);
+  assert.equal(incomplete.incomplete, true);
+  assert.equal(incomplete.error, '');
+  assert.equal(incomplete.expression, '8 +');
   // Recoverable intermediate: 2 - 8 + 10 => 4
   const recovered = evaluateCalcState(setCalcExpression('2-8+10'));
   assert.equal(recovered.atoms, 4_000_000n);

@@ -19,7 +19,12 @@ export function selectTestnetReviewProfile(id) {
   return Object.freeze(profile);
 }
 
-export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
+const isChainHash = hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) && hash !== '0'.repeat(64);
+
+// The registry row qualifies the network: its name, address prefix, transaction
+// version and signing chain. It does not decide which chain instance a running
+// wallet serves; see withChainIdentity.
+export function hostedVaseNetworkProfile(registry, id) {
   const profile = Object.hasOwn(registry?.profiles ?? {}, id) ? registry.profiles[id] : undefined;
   if (registry?.schema !== 'lotus-v2/network-profiles/1' || id !== registry.active_profiles?.testnet
       || profile?.status !== 'implemented-testnet'
@@ -28,15 +33,11 @@ export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
       || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== true
       || profile.rpc_genesis_byte_order !== 'native' || profile.genesis_rpc_hex !== profile.genesis_chronik_hex
       || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
-        profile.block_1_rpc_hex, profile.daemon_sha256]
-        .every(hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) && hash !== '0'.repeat(64))
+        profile.block_1_rpc_hex, profile.daemon_sha256].every(isChainHash)
       || ![profile.source_commit, profile.source_tree]
         .every(revision => typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision))
       || profile.caip2 !== `bip122:${profile.genesis_rpc_hex.slice(0, 32)}`) {
     throw new Error('Select the owner-approved, qualified public testnet from the canonical Lotus profile registry.');
-  }
-  if (checkpoint !== profile.block_1_rpc_hex) {
-    throw new Error('The hosted Vase checkpoint differs from the canonical public testnet.');
   }
   const identityFields = ['caip2', 'genesis_chronik_hex', 'signing_chain_id_hex', 'chronik_index_profile_id', 'block_1_rpc_hex'];
   if (Object.entries(registry.profiles).some(([otherId, other]) => otherId !== id
@@ -46,19 +47,65 @@ export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
   return Object.freeze({ ...profile });
 }
 
-// The build and gateway use the committed registry. Environment settings select
-// a row and instance checkpoint, but cannot supply a replacement profile.
-export function selectVaseTestnetProfile(id, hosted, checkpoint) {
-  return hosted ? qualifiedHostedVaseProfile(canonicalRegistry, id, checkpoint) : selectTestnetReviewProfile(id);
+// The registry row with the block-1 checkpoint the registry recorded. Only for
+// records that name a registered chain, such as older account backups; a
+// running wallet takes its chain identity at runtime instead.
+export function qualifiedHostedVaseProfile(registry, id, checkpoint) {
+  const profile = hostedVaseNetworkProfile(registry, id);
+  if (checkpoint !== profile.block_1_rpc_hex) {
+    throw new Error('The hosted Vase checkpoint differs from the canonical public testnet.');
+  }
+  return profile;
 }
 
+// Environment settings select a registry row. They cannot supply a replacement
+// profile, and the row does not pin a chain instance.
+export function selectVaseTestnetProfile(id, hosted) {
+  return hosted ? hostedVaseNetworkProfile(canonicalRegistry, id) : selectTestnetReviewProfile(id);
+}
+
+// A testnet reset changes the genesis, block 1 and Chronik index profile while
+// the network facts stay the same. The gateway takes these from its runtime
+// environment and proves them against its node; the browser takes them from
+// its gateway's /node-profile. Neither is compiled into a build.
+export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChronik, indexProfile } = {}) {
+  if (![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)) {
+    throw new Error('The chain identity for this testnet is missing or malformed.');
+  }
+  return Object.freeze({
+    ...profile,
+    genesis_rpc_hex: genesisRpc,
+    genesis_chronik_hex: genesisChronik,
+    chronik_index_profile_id: indexProfile,
+    block_1_rpc_hex: checkpoint,
+    caip2: `bip122:${genesisRpc.slice(0, 32)}`,
+  });
+}
+
+// What the gateway publishes in /node-profile so its browser client can adopt
+// the same chain identity the gateway verified.
+export function publishedChainIdentity(profile) {
+  return {
+    genesisRpc: profile.genesis_rpc_hex,
+    genesisChronik: profile.genesis_chronik_hex,
+    indexProfile: profile.chronik_index_profile_id,
+  };
+}
+
+// The browser's view of the chain: bundled network facts plus the identity its
+// own gateway reports. The caller still runs profileIdentityFailure on it.
+export function gatewayChainProfile(profile, identity) {
+  return withChainIdentity(profile, { ...identity?.expectedIdentity, checkpoint: identity?.expectedCheckpoint });
+}
+
+// Marks a bundle built with wallet payments enabled so the gateway can warn
+// when its runtime flags disagree. It carries no chain identity.
 export function hostedPaymentBuildMarker(env) {
   if (env.VITE_VASE_HOSTED_PAYMENTS !== '1') return null;
   if (env.VITE_VASE_HOSTED_TESTNET !== '1') throw new Error('Direct testnet payments require hosted Vase.');
   const id = env.VITE_VASE_TESTNET_REVIEW_PROFILE;
-  const checkpoint = env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
-  selectVaseTestnetProfile(id, true, checkpoint);
-  return `<meta name="vase-testnet-payments" content="${id}:${checkpoint}">`;
+  selectVaseTestnetProfile(id, true);
+  return `<meta name="vase-testnet-payments" content="${id}">`;
 }
 
 // Account-wide password rotation must preserve older approved testnet wallets,

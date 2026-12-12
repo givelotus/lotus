@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   DEFAULT_ORACLE_ORIGIN,
   convertAtomsToAvu,
   convertAtomsToUsd,
+  convertAvuToAtoms,
+  convertUsdToAtoms,
   fetchOracleRates,
 } from './price-reference.js';
 import {
@@ -33,7 +35,29 @@ const props = defineProps({
 });
 const emit = defineEmits(['max', 'unit-change']);
 
-const unit = ref('XPI');
+const UNIT_PREF_KEY = 'vase.calc.unit.v1';
+
+function readSavedUnit() {
+  try {
+    const saved = globalThis.localStorage?.getItem(UNIT_PREF_KEY);
+    if (saved && CALC_UNITS.includes(saved)) return saved;
+  } catch {
+    // Storage unavailable (private mode / SSR).
+  }
+  return 'XPI';
+}
+
+function savePreferredUnit(nextUnit) {
+  try {
+    if (CALC_UNITS.includes(nextUnit)) {
+      globalThis.localStorage?.setItem(UNIT_PREF_KEY, nextUnit);
+    }
+  } catch {
+    // Ignore storage write failures.
+  }
+}
+
+const unit = ref(readSavedUnit());
 const calc = ref(createCalcState(amount.value));
 const fetchedRate = ref(null);
 let internalSync = false;
@@ -53,6 +77,21 @@ const heroDisplay = computed(() => {
 const expressionDisplay = computed(() => {
   if (!evaluated.value.isExpression) return '';
   return evaluated.value.expression;
+});
+
+const conversionError = computed(() => {
+  if (evaluated.value.error) return evaluated.value.error;
+  if (unit.value === 'XPI') return '';
+  if (evaluated.value.atoms === null) return '';
+  const numeric = evaluated.value.numericValue;
+  if (typeof numeric !== 'number' || !Number.isFinite(numeric) || numeric <= 0) return '';
+  const rate = activeRate.value;
+  if (!rate || rate.xpiAvailable === false) return '';
+  const xpiAtoms = convertCalcDisplayToXpiAtoms(evaluated.value, unit.value, rate);
+  if (xpiAtoms === null) {
+    return 'Amount exceeds maximum XPI — switch to XPI to enter directly.';
+  }
+  return '';
 });
 
 function formatConvertedForInput(value) {
@@ -114,13 +153,94 @@ watch(activeRate, () => {
   }
 });
 
+function isEditableElement(el) {
+  if (!el || typeof el !== 'object') return false;
+  const tag = String(el.tagName ?? '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+}
+
+function onWindowKeydown(event) {
+  if (props.disabled || event.defaultPrevented) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+
+  const key = event.key;
+  if (key >= '0' && key <= '9') {
+    event.preventDefault();
+    onDigit(key);
+    return;
+  }
+  if (key === '.') {
+    event.preventDefault();
+    onDigit('.');
+    return;
+  }
+  if (key === '+') {
+    event.preventDefault();
+    onOp('+');
+    return;
+  }
+  if (key === '-') {
+    event.preventDefault();
+    onOp('−');
+    return;
+  }
+  if (key === '*' || key === 'x' || key === 'X') {
+    event.preventDefault();
+    onOp('×');
+    return;
+  }
+  if (key === '/') {
+    event.preventDefault();
+    onOp('÷');
+    return;
+  }
+  if (key === 'Backspace' || key === 'Delete') {
+    event.preventDefault();
+    onBackspace();
+    return;
+  }
+  if (key === 'Escape' || key === 'c' || key === 'C') {
+    event.preventDefault();
+    onClear();
+    return;
+  }
+  if (key === '=' || (key === 'Enter' && evaluated.value.isExpression)) {
+    event.preventDefault();
+    onEquals();
+  }
+}
+
+function onWindowPaste(event) {
+  if (props.disabled || event.defaultPrevented) return;
+  if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+  const text = event.clipboardData?.getData('text/plain')?.trim().replace(/,/g, '') ?? '';
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    event.preventDefault();
+    commit(setCalcValue(text));
+  }
+}
+
+function focusCalculatorDisplay() {
+  if (document.activeElement && isEditableElement(document.activeElement)) {
+    document.activeElement.blur?.();
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onWindowKeydown);
+  window.addEventListener('paste', onWindowPaste);
   if (props.oracleRate || !props.autoFetchRate) return;
   try {
     fetchedRate.value = await fetchOracleRates(props.oracleOrigin);
   } catch {
     // Graceful offline fallback: calculator remains usable in XPI without blocking.
   }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onWindowKeydown);
+  window.removeEventListener('paste', onWindowPaste);
 });
 
 function commit(next) {
@@ -153,11 +273,24 @@ function onEquals() {
   commit(calcEquals(calc.value));
 }
 
+function resolveCurrentXpiAtoms(evalRes, currentUnit, rate) {
+  const direct = convertCalcDisplayToXpiAtoms(evalRes, currentUnit, rate);
+  if (direct !== null) return direct;
+  const numeric = evalRes?.numericValue;
+  if (typeof numeric !== 'number' || !Number.isFinite(numeric) || numeric <= 0) return null;
+  if (currentUnit === 'XPI') return parseCalcAtoms(evalRes.value);
+  if (currentUnit === 'AVU') return convertAvuToAtoms(numeric, rate);
+  if (currentUnit === 'USD') return convertUsdToAtoms(numeric, rate);
+  return null;
+}
+
 function onCycleUnit() {
   if (props.disabled) return;
-  const currentXpiAtoms = convertCalcDisplayToXpiAtoms(evaluated.value, unit.value, activeRate.value);
-  const nextUnit = nextCalcUnit(unit.value);
+  const prevUnit = unit.value;
+  const currentXpiAtoms = resolveCurrentXpiAtoms(evaluated.value, prevUnit, activeRate.value);
+  const nextUnit = nextCalcUnit(prevUnit);
   unit.value = nextUnit;
+  savePreferredUnit(nextUnit);
   emit('unit-change', nextUnit);
 
   if (currentXpiAtoms !== null && currentXpiAtoms > 0n) {
@@ -186,19 +319,19 @@ function onCycleUnit() {
 
 <template>
   <section class="calc-keypad" aria-label="Amount calculator">
-    <div class="calc-display">
+    <div class="calc-display" tabindex="0" @click="focusCalculatorDisplay">
       <div class="calc-hero" data-testid="calculator-result" aria-live="polite">
         {{ heroDisplay }}
       </div>
       <div
         class="calc-expression"
-        :class="{ 'calc-expression--error': Boolean(evaluated.error) }"
-        :role="evaluated.error ? 'alert' : 'status'"
+        :class="{ 'calc-expression--error': Boolean(conversionError) }"
+        :role="conversionError ? 'alert' : 'status'"
         data-testid="calculator-expression"
         aria-label="Calculator expression"
         aria-live="polite"
       >
-        <span class="calc-expression-text">{{ evaluated.error || expressionDisplay || '\u00A0' }}</span>
+        <span class="calc-expression-text">{{ conversionError || expressionDisplay || '\u00A0' }}</span>
       </div>
       <div
         class="calc-secondary"

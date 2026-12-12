@@ -169,7 +169,7 @@ const papers = computed(() => [
       <p class="paper-cat">Protocol Architecture</p>
       <h2 id="vm-arch-heading">Lotus VM &amp; Language Architecture</h2>
       <p>
-        Lotus pairs a deterministic UTXO virtual machine (<strong>P03</strong>) with a statically
+        Lotus pairs a deterministic UTXO virtual machine with a statically
         typed contract language (<strong>edition &quot;2026.2&quot;</strong>). Coins commit to up to
         16 independent MAST spending branches, validity is monotone so mempool validation scales in
         parallel with Snowstorm, nominal 32-byte hash types prevent domain mix-ups at zero runtime

@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { liveConnectOrigin, profileIdentityFailure } from './connect-check.js';
-import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { resolveWalletOrigin } from './account-realm.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 
@@ -9,8 +9,7 @@ const props = defineProps({ registration: Promise });
 
 const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const hosted = import.meta.env.VITE_VASE_HOSTED_TESTNET === '1';
-const checkpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
-const profile = selectVaseTestnetProfile(profileId, hosted, checkpoint);
+const profile = selectVaseTestnetProfile(profileId, hosted);
 const statusOrigin = resolveWalletOrigin({
   hosted,
   sharedAccounts:hosted && import.meta.env.VITE_VASE_HOSTED_PAYMENTS==='1'
@@ -84,8 +83,11 @@ async function scan() {
     const response = await fetch('/node-profile', { cache: 'no-store', signal: current.signal });
     if (!response.ok) throw new Error('The testnet connection could not be verified.');
     const result = await response.json();
-    if (!/^[a-f0-9]{64}$/.test(checkpoint ?? '') || result.profileId !== profileId
-        || result.expectedCheckpoint !== checkpoint || profileIdentityFailure(result, profile, true)) {
+    // The gateway names the chain instance it verified; the bundle supplies
+    // only the network facts that every instance of this testnet shares.
+    let chainProfile;
+    try { chainProfile = gatewayChainProfile(profile, result); } catch { chainProfile = null; }
+    if (!chainProfile || result.profileId !== profileId || profileIdentityFailure(result, chainProfile, true)) {
       throw new Error('The node does not match this testnet preview.');
     }
     if (!current.signal.aborted) connected.value = result;

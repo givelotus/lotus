@@ -187,7 +187,9 @@ export class ChronikTransport {
     if (typeof fetchFn !== 'function') {
       throw new Error('No fetch implementation available')
     }
-    this.fetchImpl = fetchFn
+    // A browser's fetch throws "Illegal invocation" when called as a method
+    // of another object, so never invoke it through this transport.
+    this.fetchImpl = (input, init) => fetchFn(input, init)
     this.wsImpl = config.WebSocket ?? globalThis.WebSocket
     this.headers = { ...(config.headers ?? {}) }
     this.timeoutMs = config.timeoutMs

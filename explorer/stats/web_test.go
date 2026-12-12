@@ -16,6 +16,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 )
 
 func TestOriginValidation(t *testing.T) {
@@ -217,132 +219,86 @@ func testBindingAndHeader(t *testing.T) (identity, string, string) {
 	return id, hex.EncodeToString(wire), strings.Repeat("55", 32)
 }
 
+// makeSyntheticChronik serves the node's confirmed-index API the way the
+// daemon does: binary protobuf, with status and branch queries at the root
+// and block and transaction reads under /explorer. Old JSON paths get 404.
 func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) *httptest.Server {
 	t.Helper()
-	snap := map[string]any{
-		"chain_id":      id.Binding.ChainID,
-		"genesis":       id.Binding.Genesis,
-		"profile_id":    id.Binding.IndexProfile,
-		"tip":           id.BlockOne,
-		"height":        "1",
-		"service_epoch": "epoch-1",
-		"generation":    "7",
+	snap := toPBSnapshot(snapshot{id.Binding, id.BlockOne, "1", "epoch-1", "7"})
+	cov := toPBCoverage(coverage{"0", "1", true, "canonical_confirmed"})
+	tip := toPBAnchor(anchor{id.BlockOne, "1"})
+	generation := uint64(7)
+	block1 := map[string]any{
+		"block_id":          id.BlockOne,
+		"prev_id":           id.Binding.Genesis,
+		"height":            "1",
+		"time":              "1764000000",
+		"size":              "250",
+		"tx_count":          "1",
+		"status":            "confirmed",
+		"confirmations":     "1",
+		"body_availability": "complete",
+		"header_wire":       headerWire,
+		"header": map[string]string{
+			"prev_id": id.Binding.Genesis,
+			"bits":    "486604799", // 0x1d00ffff
+			"time":    "1764000000",
+			"version": "2",
+			"size":    "250",
+			"height":  "1",
+		},
 	}
-	cov := map[string]any{
-		"from_height":    "0",
-		"through_height": "1",
-		"complete":       true,
-		"scope":          "canonical_confirmed",
-	}
-	env := func(data any) map[string]any {
-		return map[string]any{
-			"api_version":    "1",
-			"snapshot_token": "tok-1",
-			"snapshot":       snap,
-			"coverage":       cov,
-			"data":           data,
-		}
-	}
-	block1Summary := map[string]any{
-		"block_id":      id.BlockOne,
-		"prev_id":       id.Binding.Genesis,
-		"height":        "1",
-		"time":          "1764000000",
-		"size":          "250",
-		"tx_count":      "1",
-		"status":        "confirmed",
-		"confirmations": "1",
-	}
+	blockOne := &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(block1)}
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Accept") != "application/x-protobuf" {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
 		switch r.URL.Path {
-		case "/v1/explorer/status":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"api_version":          "1",
-				"ready":                true,
-				"reason":               "ready",
-				"service_epoch":        "epoch-1",
-				"generation":           "7",
-				"binding":              id.Binding,
-				"indexed_anchor":       map[string]string{"block_id": id.BlockOne, "height": "1"},
-				"authoritative_anchor": map[string]string{"block_id": id.BlockOne, "height": "1"},
-				"coverage":             cov,
-				"capabilities":         map[string]bool{"blocks": true, "transactions": true, "outputs": true},
+		case "/status":
+			writeProto(w, &chronikpb.LotusStatusResponse{
+				Ready: true, Reason: "ready", ServiceEpoch: snap.GetServiceEpoch(), Generation: &generation,
+				Binding: toPBBinding(id.Binding), IndexedAnchor: tip, AuthoritativeAnchor: tip, Coverage: cov,
+				Capabilities: &chronikpb.LotusCapabilities{Blocks: true, Transactions: true, Outputs: true},
 			})
-		case "/v1/explorer/blocks/by-height/1":
-			_ = json.NewEncoder(w).Encode(env(block1Summary))
-		case "/v1/explorer/blocks":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items":       []any{block1Summary},
-				"exhausted":   false,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/blocks/" + id.BlockOne:
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"block_id":          id.BlockOne,
-				"prev_id":           id.Binding.Genesis,
-				"height":            "1",
-				"time":              "1764000000",
-				"size":              "250",
-				"tx_count":          "1",
-				"status":            "confirmed",
-				"confirmations":     "1",
-				"body_availability": "complete",
-				"header_wire":       headerWire,
-				"header": map[string]string{
-					"prev_id": id.Binding.Genesis,
-					"bits":    "486604799", // 0x1d00ffff
-					"time":    "1764000000",
-					"version": "2",
-					"size":    "250",
-					"height":  "1",
-				},
-			}))
-		case "/v1/explorer/blocks/" + id.BlockOne + "/transactions":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
+		case "/explorer/blocks/by-height/1", "/explorer/blocks/" + id.BlockOne:
+			writeProto(w, blockOne)
+		case "/explorer/blocks":
+			writeProto(w, &chronikpb.LotusBlocksResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov,
+				Items: []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1)},
+			})
+		case "/explorer/blocks/" + id.BlockOne + "/transactions":
+			writeProto(w, &chronikpb.LotusBlockTxsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
 					"txid":         cbTxID,
 					"txhash":       cbTxID,
 					"input_count":  "1",
 					"output_count": "1",
-					"location": map[string]string{
-						"block_id": id.BlockOne,
-						"height":   "1",
-						"tx_index": "0",
-					},
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/transactions/by-id/" + cbTxID + "/inputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
-					"input_index": "0",
-					"kind":        "coinbase",
-					"flags":       "2",
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/transactions/by-id/" + cbTxID + "/outputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{
-				"items": []any{map[string]any{
-					"txid":      cbTxID,
-					"out_idx":   "0",
-					"value":     "260000000",
-					"flags":     "0",
-					"has_token": false,
-					"is_burn":   false,
-					"has_state": false,
-				}},
-				"exhausted":   true,
-				"next_cursor": nil,
-			}))
-		case "/v1/explorer/branches/outputs":
-			_ = json.NewEncoder(w).Encode(env(map[string]any{"items": []any{}, "exhausted": true}))
+					"location":     map[string]string{"block_id": id.BlockOne, "height": "1", "tx_index": "0"},
+				})},
+			})
+		case "/explorer/transactions/by-id/" + cbTxID + "/inputs":
+			writeProto(w, &chronikpb.LotusTxInputsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusTxInputRecord{{Kind: "coinbase", Flags: 2}},
+			})
+		case "/explorer/transactions/by-id/" + cbTxID + "/outputs":
+			writeProto(w, &chronikpb.LotusTxOutputsResponse{
+				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+				Items: []*chronikpb.LotusOutputRecord{{Txid: mustHex(cbTxID), Value: 260000000}},
+			})
+		case "/branches/outputs":
+			if r.Method == http.MethodPost && r.Header.Get("Content-Type") != "application/x-protobuf" {
+				w.WriteHeader(http.StatusUnsupportedMediaType)
+				return
+			}
+			writeProto(w, &chronikpb.BranchQueryResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
+			writeProto(w, &chronikpb.LotusError{Code: "not_in_covered_chain", Message: "Not in the covered chain", Snapshot: snap, Coverage: cov})
 		}
 	}))
 }
@@ -359,7 +315,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		inProcessCalls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/stats/daily":
+		case "/api/v1/stats/daily":
 			q := r.URL.Query()
 			_ = json.NewEncoder(w).Encode(dailySeries{
 				Profile:      id.Profile,
@@ -377,7 +333,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 				To:           q.Get("to"),
 				Buckets:      []dailyBucket{{Day: q.Get("from"), Blocks: "2", Transactions: "2"}},
 			})
-		case "/v1/stats/economic":
+		case "/api/v1/stats/economic":
 			q := r.URL.Query()
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(economicSeries{
@@ -413,14 +369,14 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 					},
 				},
 			})
-		case "/v1/stats/sources/electricity":
+		case "/api/v1/stats/sources/electricity":
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(sourceSeries{
 				Revision:     "1",
 				Observations: baseline.Electricity,
 				Health:       sourceHealth{Status: "current", Fresh: true, Failures: 0},
 			})
-		case "/v1/stats/sources/efficiency":
+		case "/api/v1/stats/sources/efficiency":
 			baseline, _ := readBundledSources()
 			_ = json.NewEncoder(w).Encode(sourceSeries{
 				Revision:     "1",
@@ -488,9 +444,9 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 4. Status capability injection.
-	rec = doCanon(http.MethodGet, "/v1/explorer/status", nil)
+	rec = doCanon(http.MethodGet, "/api/v1/explorer/status", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("/api/v1/explorer/status failed: %d %s", rec.Code, rec.Body.String())
 	}
 	var stResp map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &stResp)
@@ -500,20 +456,20 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 5. Branch POST allowed, non-branch POST rejected with 405, unknown canonical route rejected with 404.
-	if w := doCanon(http.MethodPost, "/v1/explorer/branches/outputs", []byte(`{}`)); w.Code != http.StatusOK {
+	if w := doCanon(http.MethodPost, "/api/v1/explorer/branches/outputs", []byte(`{}`)); w.Code != http.StatusOK {
 		t.Fatalf("branch POST failed: %d %s", w.Code, w.Body.String())
 	}
-	if w := doCanon(http.MethodPost, "/v1/explorer/blocks", []byte(`{}`)); w.Code != http.StatusMethodNotAllowed {
+	if w := doCanon(http.MethodPost, "/api/v1/explorer/blocks", []byte(`{}`)); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 405 on non-branch POST, got %d", w.Code)
 	}
-	if w := doCanon(http.MethodGet, "/v1/explorer/admin/debug", nil); w.Code != http.StatusNotFound {
+	if w := doCanon(http.MethodGet, "/api/v1/explorer/admin/debug", nil); w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 on disallowed canonical route, got %d", w.Code)
 	}
 
-	// 6. In-process /v1/stats/daily serving.
-	rec = doCanon(http.MethodGet, "/v1/stats/daily?from=2026-11-28&to=2026-12-01", nil)
+	// 6. In-process /api/v1/stats/daily serving.
+	rec = doCanon(http.MethodGet, "/api/v1/stats/daily?from=2026-11-28&to=2026-12-01", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("/v1/stats/daily failed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("/api/v1/stats/daily failed: %d %s", rec.Code, rec.Body.String())
 	}
 	if inProcessCalls.Load() < 2 {
 		t.Fatalf("expected in-process stats handler to be called directly, got %d calls", inProcessCalls.Load())
@@ -521,10 +477,10 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 
 	// 7. In-process oracle routes (/oracle/methodology, /stats, /price, /electricity/history).
 	for _, route := range []string{
-		"/v1/explorer/oracle/methodology",
-		"/v1/explorer/stats?window_blocks=1",
-		"/v1/explorer/price?window_blocks=1",
-		"/v1/explorer/electricity/history",
+		"/api/v1/explorer/oracle/methodology",
+		"/api/v1/explorer/stats?window_blocks=1",
+		"/api/v1/explorer/price?window_blocks=1",
+		"/api/v1/explorer/electricity/history",
 	} {
 		w := doCanon(http.MethodGet, route, nil)
 		if w.Code != http.StatusOK {
@@ -537,7 +493,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	}
 
 	// 8. Strict price rejects noncommercial testnet reference with 503.
-	if w := doCanon(http.MethodGet, "/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
+	if w := doCanon(http.MethodGet, "/api/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
 	}
 }
@@ -574,13 +530,13 @@ func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {
 	handler := newExplorerHandler(cfg, fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
 
 	maliciousTargets := []string{
-		"/v1/explorer/../../admin",
-		"/v1/explorer/%2e%2e/%2e%2e/admin",
-		"/v1/explorer/%2E%2E/admin",
-		"/v1/explorer/status%3Ffoo=bar",
-		"/v1/explorer/status%3ffoo=bar",
-		"/v1/explorer/status%23frag",
-		"/v1/explorer/blocks%5c..%5cadmin",
+		"/api/v1/explorer/../../admin",
+		"/api/v1/explorer/%2e%2e/%2e%2e/admin",
+		"/api/v1/explorer/%2E%2E/admin",
+		"/api/v1/explorer/status%3Ffoo=bar",
+		"/api/v1/explorer/status%3ffoo=bar",
+		"/api/v1/explorer/status%23frag",
+		"/api/v1/explorer/blocks%5c..%5cadmin",
 	}
 	for _, target := range maliciousTargets {
 		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080"+target, nil)
