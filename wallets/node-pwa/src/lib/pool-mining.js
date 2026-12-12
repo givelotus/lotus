@@ -37,6 +37,12 @@ export function poolWorkerPayout(stats) {
   return { eligible, atoms };
 }
 
+export function memberPoolInfo(info) {
+  return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
+    'operator_fee_bps', 'unpaid_weight', 'unpaid_recipients', 'payout_round',
+    'block_held', 'blocks_found'].map((key) => [key, info[key]]));
+}
+
 export function memberPoolWorkerStats(stats) {
   const { accepted_shares, rejected_shares, unpaid_recipients } = stats;
   const unpaidWeight = poolUnpaidWeight(stats);

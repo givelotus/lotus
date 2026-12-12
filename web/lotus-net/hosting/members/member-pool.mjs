@@ -6,7 +6,9 @@ import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
 import { bytesToHex, hexToBytes, setHeaderNonce } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
-import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import {
+  decodePoolJob, decodePoolWorkerReply, memberPoolInfo, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId,
+} from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { parse } from '../../../../wallets/node-pwa/src/lib/json.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
@@ -394,9 +396,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
         case 'getpoolinfo': {
           const { raw, terms } = await readTerms(request)
           if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
-          return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
-            'operator_fee_bps', 'unpaid_weight', 'unpaid_recipients', 'payout_round',
-            'block_held', 'blocks_found'].map((key) => [key, raw[key]]))
+          return memberPoolInfo(raw)
         }
         case 'getpoolworker':
           return memberPoolWorkerStats(await request('getpoolworker', [session.workerId]))

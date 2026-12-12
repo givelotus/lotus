@@ -62,7 +62,7 @@ async function verifyHostedPool(t, reset) {
   const config = chainDiscovery({ native: true, reset, nativeMessageSigning: reset, network: 'test', genesis })
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
-    operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2 }
+    operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2, pool_hashrate: 3 }
   const policy = '01' + 'e6'.repeat(32) + '010100'
   const header = Buffer.alloc(134)
   header.write(checkpoint, 'hex')
@@ -202,8 +202,10 @@ async function verifyHostedPool(t, reset) {
   const job = await getJob()
   assert.equal(job.protocol, reset ? 1 : 'v2')
   const poolInfo = await pool.change('member', { action: 'getpoolinfo', sessionId: session.sessionId }, 'new-account-scope')
-  assert.equal(poolInfo.block_held, true)
-  assert.equal(poolInfo.blocks_found, 2)
+  assert.equal(JSON.stringify(poolInfo), JSON.stringify({
+    enabled: true, payout_ready: true, pool_address: address, operator_address: '', operator_fee_bps: 0,
+    unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2,
+  }))
   assert.equal(job.worker_reward_sats, '9007199254740993')
   assert.equal(job.operator_commission_sats, '0')
   assert.equal(job.coinbase_outputs[0].value_sats, '9007199254740993')

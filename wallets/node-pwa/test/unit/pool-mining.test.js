@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodePoolWorkerReply, poolTerms, poolUnpaidWeight, poolWorkerId, poolWorkerPayout, decodePoolJob, validatePoolCandidate } from '../../src/lib/pool-mining.js';
+import {
+  decodePoolJob, decodePoolWorkerReply, memberPoolInfo, poolTerms, poolUnpaidWeight, poolWorkerId,
+  poolWorkerPayout, validatePoolCandidate,
+} from '../../src/lib/pool-mining.js';
 import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
@@ -69,6 +72,15 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
   }
   assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
     { eligible: false, atoms: '0' });
+});
+test('member pool info preserves the published field order and values', () => {
+  const raw = { blocks_found: 0, payout_round: 7, block_held: false, unpaid_recipients: 2,
+    pool_hashrate: 3, ...info, unpaid_weight: '9007199254740997' };
+  assert.equal(JSON.stringify(memberPoolInfo(raw)), JSON.stringify({
+    enabled: true, payout_ready: true, pool_address: address, operator_address: address,
+    operator_fee_bps: 125, unpaid_weight: '9007199254740997', unpaid_recipients: 2,
+    payout_round: 7, block_held: false, blocks_found: 0,
+  }));
 });
 test('reset jobs require the integer protocol and validate work with the reset hash domains', () => {
   const reset = { ...descriptor, algorithm: 'lotus-blockid' };
