@@ -95,16 +95,19 @@ __kernel void hash_nonces(__global const uchar *work_template,
                           __global uint *matches) {
     uint lane = get_global_id(0);
     ulong nonce = start_nonce + (ulong)lane;
-    uchar work[71];
-    uchar id[81];
+    // Work preimage (68 bytes): "Lotus/header/work" 00 | bits | time |
+    // nonce (bytes 28..35) | BodyHash. BlockID preimage (78 bytes):
+    // "Lotus/blockid" 00 | prev_id | WorkHash (bytes 46..77).
+    uchar work[68];
+    uchar id[78];
     uchar work_hash[32];
     uchar block_id[32];
-    for (uint i = 0; i < 71; ++i) work[i] = work_template[i];
-    for (uint i = 0; i < 81; ++i) id[i] = id_template[i];
-    for (uint i = 0; i < 8; ++i) work[31 + i] = (uchar)(nonce >> (8 * i));
-    b3_hash(work, 71, work_hash);
-    for (uint i = 0; i < 32; ++i) id[49 + i] = work_hash[i];
-    b3_hash(id, 81, block_id);
+    for (uint i = 0; i < 68; ++i) work[i] = work_template[i];
+    for (uint i = 0; i < 78; ++i) id[i] = id_template[i];
+    for (uint i = 0; i < 8; ++i) work[28 + i] = (uchar)(nonce >> (8 * i));
+    b3_hash(work, 68, work_hash);
+    for (uint i = 0; i < 32; ++i) id[46 + i] = work_hash[i];
+    b3_hash(id, 78, block_id);
     uint accept = 1;
     for (int i = 31; i >= 0; --i) {
         if (block_id[i] < target[i]) break;

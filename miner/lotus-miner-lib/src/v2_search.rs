@@ -10,10 +10,15 @@ use eyre::{bail, Result};
 
 use crate::v2_header::{hashes, meets_target, HEADER_LEN, NONCE_OFFSET};
 
-pub const WORK_TAG: &[u8] = b"Lotus/v2/header/work\0";
-pub const ID_TAG: &[u8] = b"Lotus/v2/blockid\0";
-pub const WORK_LEN: usize = 71;
-pub const ID_LEN: usize = 81;
+/// `WORK_LABEL` and `ID_LABEL` with their 00 separator.
+pub const WORK_TAG: &[u8] = b"Lotus/header/work\0";
+pub const ID_TAG: &[u8] = b"Lotus/blockid\0";
+/// Work preimage: tag (18) | bits, time (10) | nonce (8) | BodyHash (32).
+pub const WORK_LEN: usize = 68;
+/// BlockID preimage: tag (14) | parent id (32) | WorkHash (32).
+pub const ID_LEN: usize = 78;
+const WORK_NONCE_OFFSET: usize = WORK_TAG.len() + 10;
+const ID_WORK_OFFSET: usize = ID_TAG.len() + 32;
 /// 16 words per BLAKE3 block, four blocks, then eight target words.
 pub const TEMPLATE_WORDS: usize = 72;
 
@@ -42,12 +47,12 @@ impl SearchJob {
     pub fn templates(&self) -> [u32; TEMPLATE_WORDS] {
         let (body_hash, _, _) = hashes(&self.header, &self.chain_id).unwrap();
         let mut work = [0u8; 128];
-        work[..21].copy_from_slice(WORK_TAG);
-        work[21..31].copy_from_slice(&self.header[32..NONCE_OFFSET]);
-        work[39..WORK_LEN].copy_from_slice(&body_hash);
+        work[..WORK_TAG.len()].copy_from_slice(WORK_TAG);
+        work[WORK_TAG.len()..WORK_NONCE_OFFSET].copy_from_slice(&self.header[32..NONCE_OFFSET]);
+        work[WORK_NONCE_OFFSET + 8..WORK_LEN].copy_from_slice(&body_hash);
         let mut id = [0u8; 128];
-        id[..17].copy_from_slice(ID_TAG);
-        id[17..49].copy_from_slice(&self.header[..32]);
+        id[..ID_TAG.len()].copy_from_slice(ID_TAG);
+        id[ID_TAG.len()..ID_WORK_OFFSET].copy_from_slice(&self.header[..32]);
         let mut out = [0u32; TEMPLATE_WORDS];
         for i in 0..32 {
             out[i] = u32::from_le_bytes(work[i * 4..i * 4 + 4].try_into().unwrap());
@@ -188,14 +193,15 @@ pub(crate) mod tests {
         let (body, work_hash, _) = hashes(&job.header, &job.chain_id).unwrap();
         // Work block bytes with the nonce re-inserted equal the tagged preimage.
         let mut work = bytes[..WORK_LEN].to_vec();
-        work[31..39].copy_from_slice(&job.header[NONCE_OFFSET..NONCE_OFFSET + 8]);
+        work[WORK_NONCE_OFFSET..WORK_NONCE_OFFSET + 8]
+            .copy_from_slice(&job.header[NONCE_OFFSET..NONCE_OFFSET + 8]);
         let mut expected = WORK_TAG.to_vec();
         expected.extend_from_slice(&job.header[32..50]);
         expected.extend_from_slice(&body);
         assert_eq!(work, expected);
         assert!(bytes[WORK_LEN..128].iter().all(|b| *b == 0));
         let mut id = bytes[128..128 + ID_LEN].to_vec();
-        id[49..].copy_from_slice(&work_hash);
+        id[ID_WORK_OFFSET..].copy_from_slice(&work_hash);
         let mut expected = ID_TAG.to_vec();
         expected.extend_from_slice(&job.header[..32]);
         expected.extend_from_slice(&work_hash);

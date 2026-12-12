@@ -19,9 +19,9 @@ The local `V2Job` fixture format below still holds raw little-endian target byte
 P04's candidate header is 134 bytes in wire order: parent ID (32), compact bits
 (4), unsigned timestamp (6, little endian), nonce (8, little endian), version
 (4), exact block size (8), height (8), transaction root (32), state root (32).
-`BodyHash = BLAKE3("Lotus/v2/header/body" || 00 || ChainID || body[84])`,
-`WorkHash = BLAKE3("Lotus/v2/header/work" || 00 || bits || time || nonce || BodyHash)`,
-and `BlockID = BLAKE3("Lotus/v2/blockid" || 00 || parentID || WorkHash)`.
+`BodyHash = BLAKE3("Lotus/header/body" || 00 || ChainID || body[84])`,
+`WorkHash = BLAKE3("Lotus/header/work" || 00 || bits || time || nonce || BodyHash)`,
+and `BlockID = BLAKE3("Lotus/blockid" || 00 || parentID || WorkHash)`.
 The target compares BlockID as an unsigned little-endian 256-bit value,
 inclusive. ChainID must come from a selected chain manifest; no mainnet value is
 implied here. The P04 profile remains a candidate pending consensus freeze.

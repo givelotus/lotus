@@ -463,7 +463,8 @@ mod tests {
     #[test]
     fn parses_cpp_block_template_and_refuses_network_submission() {
         // Nonce-0 header from the native-037 BuildChildHeader fixture.
-        // Digests are that process's BodyHash, WorkHash, and BlockId.
+        // Digests are BodyHash, WorkHash and BlockId under the labels without
+        // a version, computed by tools/lotus-v2-reference (block_seal.py).
         let job = V2Job::from_json(TEMPLATE_JSON).unwrap();
         assert_eq!(job.job_id(), "native-037-template");
         assert_eq!(job.header().len(), HEADER_LEN);
@@ -472,15 +473,15 @@ mod tests {
         let (body, work, block_id) = job.hashes().unwrap();
         assert_eq!(
             hex::encode(body),
-            "e6488811010b45ed6ce854cdc9758edb80b552d23e75948e7ccc1fe0f5145bea"
+            "1255a070219bdbe5f42f8ed662916d2f68ce0a24cc1051d42e252d13eea30a98"
         );
         assert_eq!(
             hex::encode(work),
-            "67609329f280d16be8df0d4c20d8e2ffd6fadca4b69750f93bd432d492e1587c"
+            "b9e13b99c668583b0ffa60d6f667320001ef3374fbe383b6143fadf097b66f5e"
         );
         assert_eq!(
             hex::encode(block_id),
-            "d9ba1f949132940f2a3e4c1cf5c15dd8ecdb7718055f686ac5e3d3b2c5824d2a"
+            "863243a5fd7d0a8afb810fb6a858a1ef4d3adee92f2dae2d6302d18eddd3c809"
         );
         assert_eq!(
             job.hashes().unwrap(),

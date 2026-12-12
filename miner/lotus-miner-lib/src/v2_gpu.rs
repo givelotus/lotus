@@ -6,7 +6,9 @@ use eyre::{bail, Result};
 use ocl::{Buffer, Context, Device, Kernel, Platform, Program, Queue};
 
 use crate::v2_header::{hashes, meets_target, HEADER_LEN, NONCE_OFFSET};
-use crate::v2_search::{check_range, NonceSearcher, SearchJob, TEMPLATE_WORDS};
+use crate::v2_search::{
+    check_range, NonceSearcher, SearchJob, ID_LEN, ID_TAG, TEMPLATE_WORDS, WORK_LEN, WORK_TAG,
+};
 
 const MAX_BATCH: usize = 1_000_000;
 
@@ -68,15 +70,15 @@ impl V2GpuHasher {
     ) -> Result<Vec<GpuNonceResult>> {
         validate_batch(header, start_nonce, count)?;
         let (body_hash, _, _) = hashes(header, chain_id)?;
-        let mut work_template = b"Lotus/v2/header/work\0".to_vec();
+        let mut work_template = WORK_TAG.to_vec();
         work_template.extend_from_slice(&header[32..NONCE_OFFSET]);
         work_template.extend_from_slice(&[0; 8]);
         work_template.extend_from_slice(&body_hash);
-        let mut id_template = b"Lotus/v2/blockid\0".to_vec();
+        let mut id_template = ID_TAG.to_vec();
         id_template.extend_from_slice(&header[..32]);
         id_template.extend_from_slice(&[0; 32]);
-        debug_assert_eq!(work_template.len(), 71);
-        debug_assert_eq!(id_template.len(), 81);
+        debug_assert_eq!(work_template.len(), WORK_LEN);
+        debug_assert_eq!(id_template.len(), ID_LEN);
 
         let work_buffer = Buffer::<u8>::builder()
             .queue(self.queue.clone())
@@ -389,18 +391,18 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(vector[0].block_id),
-            "fbe9243579627fc3a41043c80395d33a8a01b91a9b86b6c6e629530595c83370"
+            "b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2"
         );
         assert_eq!(
             hex::encode(vector[1].block_id),
-            "8a967f4522d06f683830cf003b9f456001e045f617bf4d4336754a91c75f5824"
+            "942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4"
         );
         let last = gpu
             .hash_nonces(&vector_header, &chain_id, &[0xff; 32], u64::MAX, 1)
             .unwrap();
         assert_eq!(
             hex::encode(last[0].block_id),
-            "ce606e015b769cf60502917d0bac3597048e25668c7df323f817b53969aab371"
+            "59c2741d12eb41daaaed721bee67bd0ddddc37e02f0820b77e02258bb56c2cb8"
         );
     }
 

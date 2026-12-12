@@ -8,6 +8,13 @@ pub const HEADER_LEN: usize = 134;
 pub const NONCE_OFFSET: usize = 42;
 pub const BODY_OFFSET: usize = 50;
 
+/// The three header hash labels, as the node's `TagView`
+/// (`src/lotus_v2/tagged_hash.cpp`) names them. Each tagged hash is
+/// `BLAKE3(label || 00 || payload)`.
+pub const BODY_LABEL: &str = "Lotus/header/body";
+pub const WORK_LABEL: &str = "Lotus/header/work";
+pub const ID_LABEL: &str = "Lotus/blockid";
+
 fn tagged_hash(tag: &str, payload: &[u8]) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
     hasher.update(tag.as_bytes());
@@ -25,17 +32,17 @@ pub fn hashes(header: &[u8], chain_id: &[u8; 32]) -> Result<([u8; 32], [u8; 32],
     let mut body_payload = [0u8; 116];
     body_payload[..32].copy_from_slice(chain_id);
     body_payload[32..].copy_from_slice(&header[BODY_OFFSET..]);
-    let body_hash = tagged_hash("Lotus/v2/header/body", &body_payload);
+    let body_hash = tagged_hash(BODY_LABEL, &body_payload);
 
     let mut work_payload = [0u8; 50];
     work_payload[..18].copy_from_slice(&header[32..BODY_OFFSET]);
     work_payload[18..].copy_from_slice(&body_hash);
-    let work_hash = tagged_hash("Lotus/v2/header/work", &work_payload);
+    let work_hash = tagged_hash(WORK_LABEL, &work_payload);
 
     let mut id_payload = [0u8; 64];
     id_payload[..32].copy_from_slice(&header[..32]);
     id_payload[32..].copy_from_slice(&work_hash);
-    let block_id = tagged_hash("Lotus/v2/blockid", &id_payload);
+    let block_id = tagged_hash(ID_LABEL, &id_payload);
     Ok((body_hash, work_hash, block_id))
 }
 
@@ -152,26 +159,53 @@ mod tests {
         let first = hashes(&header, &chain_id).unwrap();
         assert_eq!(
             hex::encode(first.0),
-            "1704e11edcbc47eb829d210ac1affb606dd4021c82305e07a028962456efec3d"
+            "8ee4abc42bca870a3b99433d251a1bf430fb6f979a094002db90ecf5f8f9bd7f"
         );
         assert_eq!(
             hex::encode(first.1),
-            "56c49269bcb4709b42d48312a382badc0906162e5bd6e49aac48a7096288ffd1"
+            "7fd992ed7a2a1230110fbc1bbdc651f93167e7d3eea4d5a6bb589dbf1292182e"
         );
         assert_eq!(
             hex::encode(first.2),
-            "fbe9243579627fc3a41043c80395d33a8a01b91a9b86b6c6e629530595c83370"
+            "b59c18dad28423fc49c5dc611fb690319a87c3c4fcfd3bf5b40779afa18d84a2"
         );
         header[NONCE_OFFSET] = 0x10;
         let second = hashes(&header, &chain_id).unwrap();
         assert_eq!(second.0, first.0);
         assert_eq!(
             hex::encode(second.1),
-            "3df1f29ca207e25132c7b3fdddfae0163b16d0c6bf7488e2810858e84f0673e5"
+            "ed69366386529aa6cfc11e2b667270cb0b69e306a4d42073c4e88f96e721fa72"
         );
         assert_eq!(
             hex::encode(second.2),
-            "8a967f4522d06f683830cf003b9f456001e045f617bf4d4336754a91c75f5824"
+            "942943a3478d45e7f9efef7b912dfd2f91de1cd83ffcf056415777d912bd64d4"
+        );
+    }
+
+    /// The regtest genesis block of the reset node: its header from
+    /// `test/functional/test_framework/blocktools.py` and the chain id of
+    /// "Lotus regtest". The node prints the id byte-reversed
+    /// (`40c4d549...33a5`); the raw digest is its reverse.
+    #[test]
+    fn reset_regtest_genesis_block_id() {
+        let header = hex::decode(concat!(
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "ffff7f20dae5494d00000100000000000000020000",
+            "00fe000000000000000000000000000000",
+            "c4d11d3dea01f1f8504bd7eda30ef112c3c4ad928cc1fb0d908f559a33bc48b4",
+            "e4296fc83db7d7299f9a7a0f0c1b3db04b2932b6af2e818f321da0c0907ef638"
+        ))
+        .unwrap();
+        let chain_id: [u8; 32] =
+            hex::decode("244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a")
+                .unwrap()
+                .try_into()
+                .unwrap();
+        let mut id = hashes(&header, &chain_id).unwrap().2;
+        id.reverse();
+        assert_eq!(
+            hex::encode(id),
+            "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5"
         );
     }
 

@@ -5,10 +5,11 @@
 // start + k * global_size + lane and records the nonces whose BlockID, read as
 // a little-endian 256-bit integer, is <= target. The host re-verifies every hit.
 //
-// Work preimage (71 bytes): "Lotus/v2/header/work" 00 | bits | time | nonce |
-// BodyHash; the nonce is bytes 31..38 (words 7..9 of block 0).
-// BlockID preimage (81 bytes): "Lotus/v2/blockid" 00 | prev_id | WorkHash;
-// WorkHash is bytes 49..80 (words 12..15 of block 0, words 0..4 of block 1).
+// Work preimage (68 bytes): "Lotus/header/work" 00 | bits | time | nonce |
+// BodyHash; the nonce is bytes 28..35 (words 7 and 8 of block 0).
+// BlockID preimage (78 bytes): "Lotus/blockid" 00 | prev_id | WorkHash;
+// WorkHash is bytes 46..77 (the high half of word 11 and words 12..15 of
+// block 0, words 0..3 of block 1).
 
 #define ROTR(x, n) rotate((x), (uint)(32 - (n)))
 
@@ -97,29 +98,28 @@ __kernel void search_nonces(__constant const uint *templates, ulong start_nonce,
         id1[i] = templates[48 + i];
     }
     for (uint i = 0; i < 8; ++i) target[i] = templates[64 + i];
-    const uint w7 = work0[7], w9 = work0[9], i12 = id0[12];
+    const uint i11 = id0[11];
 
     for (uint k = 0; k < iters; ++k) {
         const ulong nonce = start_nonce + lane + (ulong)k * stride;
-        work0[7] = w7 | ((uint)nonce << 24);
-        work0[8] = (uint)(nonce >> 8);
-        work0[9] = w9 | (uint)(nonce >> 40);
+        work0[7] = (uint)nonce;
+        work0[8] = (uint)(nonce >> 32);
 
         uint cv[8], h[8], id[8];
         compress(iv, work0, 64, CHUNK_START, cv);
-        compress(cv, work1, 7, CHUNK_END | ROOT, h);
+        compress(cv, work1, 4, CHUNK_END | ROOT, h);
 
-        id0[12] = i12 | (h[0] << 8);
-        id0[13] = (h[0] >> 24) | (h[1] << 8);
-        id0[14] = (h[1] >> 24) | (h[2] << 8);
-        id0[15] = (h[2] >> 24) | (h[3] << 8);
-        id1[0] = (h[3] >> 24) | (h[4] << 8);
-        id1[1] = (h[4] >> 24) | (h[5] << 8);
-        id1[2] = (h[5] >> 24) | (h[6] << 8);
-        id1[3] = (h[6] >> 24) | (h[7] << 8);
-        id1[4] = h[7] >> 24;
+        id0[11] = i11 | (h[0] << 16);
+        id0[12] = (h[0] >> 16) | (h[1] << 16);
+        id0[13] = (h[1] >> 16) | (h[2] << 16);
+        id0[14] = (h[2] >> 16) | (h[3] << 16);
+        id0[15] = (h[3] >> 16) | (h[4] << 16);
+        id1[0] = (h[4] >> 16) | (h[5] << 16);
+        id1[1] = (h[5] >> 16) | (h[6] << 16);
+        id1[2] = (h[6] >> 16) | (h[7] << 16);
+        id1[3] = h[7] >> 16;
         compress(iv, id0, 64, CHUNK_START, cv);
-        compress(cv, id1, 17, CHUNK_END | ROOT, id);
+        compress(cv, id1, 14, CHUNK_END | ROOT, id);
 
         // Most significant little-endian word first; equality passes.
         bool ok = true;
