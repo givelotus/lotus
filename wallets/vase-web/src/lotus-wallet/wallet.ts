@@ -684,6 +684,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       url: params.chronikUrl,
       fetch: (input, init) => doFetch(input, { ...init, redirect: "error" }),
       nativeRead: { chainId, genesis: genesisHash, indexProfile, rpcOrder },
+      coreHashOrder: rpcOrder,
     });
     return this.open(chain, {
       seed: params.seed,

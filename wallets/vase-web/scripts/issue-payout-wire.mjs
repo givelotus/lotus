@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { coreHashHex } from '@givelotus/chronik-client'
 import {
   LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, lotusTransactionIdentities,
 } from '@givelotus/nakamoto/lotus'
@@ -20,7 +21,7 @@ function decodeWire(chain, rpcHashOrder, signedHex) {
   const tx = decodeLotusTransaction(chain, bytes)
   const { txid } = lotusTransactionIdentities(chain, tx)
   return {
-    tx, txid: hex(txid), rpcTxid: rpcHashOrder === 'native' ? hex(txid) : hex(Uint8Array.from(txid).reverse()),
+    tx, txid: hex(txid), rpcTxid: coreHashHex(txid, rpcHashOrder),
     sha256: createHash('sha256').update(bytes).digest('hex'),
   }
 }

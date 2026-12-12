@@ -12,6 +12,9 @@ import {
   ChronikClient,
   ChronikHttpError,
   ChronikStaleSnapshotError,
+  coreHashHex,
+  fromHex,
+  type ChronikCoreHashOrder,
   type LotusCoverage,
   type LotusOutputRecord,
   type LotusSnapshot,
@@ -29,8 +32,6 @@ import {
   type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
 import { LOTUS_MAX_MONEY } from "@givelotus/nakamoto/lotus";
-
-import { legacyChronikTxid } from "./network";
 
 export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
   /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
@@ -97,10 +98,16 @@ export function chronikLotusIndexer(params: {
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: NativeReadProfile;
+  /** Core route selectors may use a different text format than the RPC checkpoint. */
+  readonly coreHashOrder?: ChronikCoreHashOrder;
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
-  const chronik = new ChronikClient({ baseUrl: base, fetch: doFetch });
+  const chronik = new ChronikClient({
+    baseUrl: base,
+    fetch: doFetch,
+    ...(params.coreHashOrder && { coreHashOrder: params.coreHashOrder }),
+  });
   const profile = params.nativeRead && { ...params.nativeRead };
 
   const bound = (view?: { chainId: string; genesis: string; profileId: string }) =>
@@ -398,8 +405,7 @@ export function chronikLotusIndexer(params: {
     return { view, token: response.snapshotToken, summary };
   };
 
-  const rpcBlockHash = (id: string) =>
-    profile?.rpcOrder === "reverse-native" ? legacyChronikTxid(id) : id;
+  const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? "native");
 
   const legacyTransactionState: LotusIndexer["transactionState"] = async (txid) => {
     try {
