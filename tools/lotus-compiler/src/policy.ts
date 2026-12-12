@@ -1,6 +1,7 @@
 /** LC-1 companion policy metadata; diagnostic hashes add no consensus fields. */
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, unhex, type CommitmentProfile } from './compiler.js';
 import { assertContractArtifact, encodeCallValue, type ContractArtifact, type CallValue } from './call-runtime.js';
+import { outputPolicyLimits } from './limits.js';
 import { prepareTransactionCall, type SpendInput, type TransactionIntent, type TransactionPlan } from './transaction-runtime.js';
 export type PolicyBranch = {
     name: string;
@@ -91,9 +92,11 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     fields(metadata, metadataKeys);
     if (metadata.commitmentProfile !== undefined && metadata.commitmentProfile !== 'reset')
         fail('policy commitment profile');
-    const hashCommitment = commitmentHasher(metadata.commitmentProfile);
+    const profile = resolveCommitmentProfile(metadata.commitmentProfile);
+    const hashCommitment = commitmentHasher(profile);
+    const limits = outputPolicyLimits(profile);
     name(spec.name);
-    if (!Array.isArray(spec.branches) || spec.branches.length < 1 || spec.branches.length > 16 || !Array.isArray(spec.paths) || spec.paths.length < 1 || spec.paths.length > 16)
+    if (!Array.isArray(spec.branches) || spec.branches.length < 1 || spec.branches.length > limits.branches || !Array.isArray(spec.paths) || spec.paths.length < 1 || spec.paths.length > limits.paths)
         fail('policy branch/path count');
     hash(metadata.targetDigest);
     hash(metadata.profileDigest);
@@ -106,7 +109,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     for (const branch of spec.branches) {
         if (!branch || typeof branch !== 'object' || Array.isArray(branch)) fail('policy artifact structure');
         fields(branch, branchKeys);
-        if (!Number.isInteger(branch.index) || branch.index < 0 || branch.index > 15) fail('policy slots');
+        if (!Number.isInteger(branch.index) || branch.index < 0 || branch.index >= limits.branches) fail('policy slots');
     }
     for (const path of spec.paths) {
         if (!path || typeof path !== 'object' || Array.isArray(path)) fail('policy artifact structure');
@@ -128,7 +131,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     });
     const pn = new Set<string>();
     const paths = spec.paths.map(p => { name(p.name); if (pn.has(p.name.toLowerCase()))
-        fail('duplicate path name'); pn.add(p.name.toLowerCase()); if (!Array.isArray(p.branches) || !p.branches.length || p.branches.length > 16)
+        fail('duplicate path name'); pn.add(p.name.toLowerCase()); if (!Array.isArray(p.branches) || !p.branches.length || p.branches.length > limits.branches)
         fail('policy path'); const slots = p.branches.map(n => { const b = branches.find(b => b.name === n); if (!b)
         return fail('unknown branch'); if (b.kind !== 'spend')
         fail('data branch in path'); return b.index; }).sort((a, b) => a - b); if (new Set(slots).size !== slots.length)

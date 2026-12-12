@@ -7,6 +7,7 @@ from lotus_v2_call_runtime import (
     cs,
     encode_value,
     hx,
+    output_policy_limits,
     selected,
     sized,
 )
@@ -61,9 +62,11 @@ def build_policy(spec, metadata):
     marker = metadata.get('commitmentProfile', _ABSENT)
     if marker is not _ABSENT and marker != 'reset':
         fail('policy commitment profile')
-    hash_commitment = commitment_hasher(resolve_commitment_profile(metadata))
+    profile = resolve_commitment_profile(metadata)
+    hash_commitment = commitment_hasher(profile)
+    max_branches, max_paths, _ = output_policy_limits(profile)
     name(spec['name'])
-    if type(spec['branches']) is not list or not 1 <= len(spec['branches']) <= 16 or type(spec['paths']) is not list or not 1 <= len(spec['paths']) <= 16: fail('policy branch/path count')
+    if type(spec['branches']) is not list or not 1 <= len(spec['branches']) <= max_branches or type(spec['paths']) is not list or not 1 <= len(spec['paths']) <= max_paths: fail('policy branch/path count')
     hash32(metadata.get('targetDigest')); hash32(metadata.get('profileDigest'))
     if any(type(metadata.get(k)) is not str or not metadata[k] for k in ('target', 'compilerRevision', 'optimizerMode')): fail('policy metadata')
     if type(metadata.get('constructor')) is not list or type(metadata.get('bindings')) is not dict or type(metadata.get('provenance')) is not dict: fail('policy metadata')
@@ -71,7 +74,7 @@ def build_policy(spec, metadata):
     for branch in spec['branches']:
         if type(branch) is not dict: fail('policy artifact structure')
         fields(branch, BRANCH_KEYS)
-        if type(branch.get('index')) is not int or not 0 <= branch['index'] <= 15: fail('policy slots')
+        if type(branch.get('index')) is not int or not 0 <= branch['index'] < max_branches: fail('policy slots')
     for path in spec['paths']:
         if type(path) is not dict: fail('policy artifact structure')
         fields(path, ('name', 'branches'))
@@ -99,7 +102,7 @@ def build_policy(spec, metadata):
         name(p['name'])
         if p['name'].lower() in path_names: fail('duplicate path name')
         path_names.add(p['name'].lower())
-        if type(p['branches']) is not list or not 1 <= len(p['branches']) <= 16: fail('policy path')
+        if type(p['branches']) is not list or not 1 <= len(p['branches']) <= max_branches: fail('policy path')
         slots = []
         for n in p['branches']:
             b = next((b for b in branches if b['name'] == n), None)

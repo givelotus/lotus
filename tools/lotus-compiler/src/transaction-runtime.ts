@@ -1,7 +1,7 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, uint, unhex, type CommitmentProfile } from "./compiler.js";
 import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
-import { checkTransactionWireSize } from "./limits.js";
+import { checkTransactionWireSize, outputPolicyLimits } from "./limits.js";
 import {
   assertContractArtifact,
   encodeCallValue,
@@ -153,6 +153,10 @@ function comparePath(a: number[], b: number[]) {
   return a.length - b.length;
 }
 export function encodeAssetOutput(o: AssetOutput): Uint8Array {
+  return encodeAssetOutputForProfile(o, "commissioned");
+}
+function encodeAssetOutputForProfile(o: AssetOutput, profile: CommitmentProfile): Uint8Array {
+  const limits = outputPolicyLimits(profile);
   if (
     ![0, 1, 2, 3, 4, 5].includes(o.flags) ||
     !Array.isArray(o.branches) ||
@@ -174,19 +178,19 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
   } else if (o.stateRoot !== undefined) throw Error("stateless output has state root");
   if (
     o.branches.length < 1 ||
-    o.branches.length > 16 ||
+    o.branches.length > limits.branches ||
     new Set(o.branches).size !== o.branches.length
   )
     throw Error("output branch count or duplicate");
   o.branches.forEach((x) => unhex(x, 32));
-  if (burn ? o.paths.length !== 0 : o.paths.length < 1 || o.paths.length > 16)
+  if (burn ? o.paths.length !== 0 : o.paths.length < 1 || o.paths.length > limits.paths)
     throw Error("output path count");
   let prev: number[] | undefined;
   for (const p of o.paths) {
     if (
       !Array.isArray(p) ||
       p.length < 1 ||
-      p.length > 16 ||
+      p.length > limits.branches ||
       p.some(
         (v, i) =>
           !Number.isInteger(v) ||
@@ -199,7 +203,7 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     if (prev && comparePath(prev, p) >= 0) throw Error("output path order");
     prev = p;
   }
-  return concat(
+  const wire = concat(
     Uint8Array.of(o.flags),
     uint(o.value, 8),
     ...(token ? [unhex(o.tokenId!, 32)] : []),
@@ -209,6 +213,8 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     cs(o.paths.length),
     ...o.paths.map((p) => concat(cs(p.length), ...p.map(cs))),
   );
+  if (wire.length > limits.bytes) throw Error("output exceeds the maximum wire size");
+  return wire;
 }
 type Hasher = ReturnType<typeof commitmentHasher>;
 
@@ -348,7 +354,7 @@ function inputBytes(
     ...ws.map(encode),
   );
 }
-function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Hasher) {
+function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Hasher, profile: CommitmentProfile) {
   const header = concat(
     u32(7),
     uint(intent.lock ?? 0n, 8),
@@ -357,7 +363,7 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Ha
   );
   const core = intent.inputs.map((x, i) => inputBytes(x, values[i]!, false));
   const full = intent.inputs.map((x, i) => inputBytes(x, values[i]!, true));
-  const outputs = intent.outputs.map(encodeAssetOutput);
+  const outputs = intent.outputs.map(output => encodeAssetOutputForProfile(output, profile));
   const wireParts = [header, ...full, ...outputs];
   checkTransactionWireSize(wireParts);
   const outRoot = indexedRoot(outputs.map((x) => hash("output", bytes(x))), hash);
@@ -384,7 +390,7 @@ function hashParts(intent: TransactionIntent, values: Uint8Array[][][], hash: Ha
     intent.inputs.map((x) =>
       hash(
         "coinentry",
-        x.kind === "mint" ? Uint8Array.of(0) : bytes(encodeAssetOutput(x.coin)),
+        x.kind === "mint" ? Uint8Array.of(0) : bytes(encodeAssetOutputForProfile(x.coin, profile)),
       ),
     ),
     hash,
@@ -607,7 +613,7 @@ function prepareExact(
     intent.outputs.length > 256
   )
     throw Error("input/output count exceeds the C06 cap of 256");
-  intent.outputs.forEach(encodeAssetOutput);
+  intent.outputs.forEach(output => encodeAssetOutputForProfile(output, profile));
   // C14c: a spendable native output holds at least the dust limit.
   if (typeof dust !== "bigint" || dust < 0n)
     throw Error("fee parameter dustLimitAtoms must be a nonnegative bigint");
@@ -654,7 +660,7 @@ function prepareExact(
       const key = `${input.prevTxid}:${input.prevIndex}`;
       if (seen.has(key)) throw Error("duplicate input outpoint");
       seen.add(key);
-      encodeAssetOutput(input.coin);
+      encodeAssetOutputForProfile(input.coin, profile);
       if (input.coin.flags & 2) throw Error("burn output cannot be spent");
       if (
         !Number.isInteger(input.pathIndex) ||
@@ -679,8 +685,8 @@ function prepareExact(
     throw Error("mint inputs do not match positive token deltas");
   const empty = intent.inputs.map((x, i) => valuesFor(x, i)),
     projected = intent.inputs.map((x, i) => valuesFor(x, i, undefined, true));
-  const initial = hashParts(intent, empty, hash),
-    predicted = hashParts(intent, projected, hash);
+  const initial = hashParts(intent, empty, hash, profile),
+    predicted = hashParts(intent, projected, hash, profile);
   const fee = feeRequirement(
     costShape(intent, predicted, projected),
     totals.tokenOutputs,
@@ -726,7 +732,7 @@ function prepareExact(
         if (mode === 2 && i >= initial.outputs.length)
           throw Error(`input ${i} signs mode 02 but the transaction has no output ${i}`);
         // OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
-        const own = hash("owninput", concat(initial.core[i]!, bytes(encodeAssetOutput(input.coin))));
+        const own = hash("owninput", concat(initial.core[i]!, bytes(encodeAssetOutputForProfile(input.coin, profile))));
         const outputs = mode === 1 ? initial.outputsRoot : hash("output", bytes(initial.outputs[i]!));
         return hex(hash("sighash", concat(unhex(intent.chainId, 32), Uint8Array.of(mode), u32(7),
           uint(intent.lock ?? 0n, 8), own, outputs, selector)));
@@ -798,10 +804,12 @@ export function finalizeTransactionCall(
     snapshot(fresh.requests.map((x) => x.key).sort())
   )
     throw Error("signature slots mismatch");
+  const profile = resolveCommitmentProfile(plan.intent.commitmentProfile);
   const final = hashParts(
     plan.intent,
     plan.intent.inputs.map((x, i) => valuesFor(x, i, signatures)),
-    commitmentHasher(plan.intent.commitmentProfile),
+    commitmentHasher(profile),
+    profile,
   );
   if (final.wire.length !== plan.projectedFullBytes)
     throw Error("projected wire length mismatch");

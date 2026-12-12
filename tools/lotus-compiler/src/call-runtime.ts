@@ -1,6 +1,6 @@
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, uint, unhex, type CommitmentProfile } from './compiler.js';
-import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
+import { assertMoneyRange, encodeOutputForProfile, type PaymentOutput } from './runtime.js';
 import { checkTransactionWireSize } from './limits.js';
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
@@ -142,16 +142,17 @@ function core(c: CallContext, m: ContractArtifact['methods'][number]): Uint8Arra
 function header(c: CallContext): Uint8Array { return concat(u32(7), uint(c.lock ?? 0n, 8), uint(1n, 2), uint(BigInt(c.outputs.length), 2)); }
 function full(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): Uint8Array { return concat(core(c, m), cs(values.length), ...values.map(bytes)); }
 function hashes(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): { txid: string; txhash: string; message: string; wire: Uint8Array } {
-  const hash = commitmentHasher(c.commitmentProfile);
+  const profile = resolveCommitmentProfile(c.commitmentProfile);
+  const hash = commitmentHasher(profile);
   const h = header(c);
   const inputFull = full(c, m, values);
-  const outputBytes = c.outputs.map(encodeOutput);
+  const outputBytes = c.outputs.map(o => encodeOutputForProfile(o, profile));
   const wireParts = [h, inputFull, ...outputBytes];
   checkTransactionWireSize(wireParts);
   const outRoot = indexedRoot(outputBytes.map(x => hash('output', bytes(x))), hash);
   const id = hash('txid', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputcore', core(c, m))], hash), outRoot));
   const th = hash('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputfull', inputFull)], hash), outRoot));
-  const coinRoot = indexedRoot([hash('coinentry', bytes(encodeOutput(c.coin)))], hash);
+  const coinRoot = indexedRoot([hash('coinentry', bytes(encodeOutputForProfile(c.coin, profile)))], hash);
   const selector = concat(Uint8Array.of(1), u32(0), u32(0), unhex(m.leaf, 32));
   const message = hash('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
   return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(...wireParts) };

@@ -119,21 +119,32 @@ def money_range(value: int, what: str) -> None:
         raise ValueError(f"{what} {value} is outside MoneyRange 0..2^62 (C16a)")
 
 
-def encode_output(output: dict) -> bytes:
+def output_policy_limits(profile: str) -> tuple[int, int, float]:
+    if profile == 'reset':
+        return 4, 6, 227
+    if profile == 'commissioned':
+        return 16, 16, float('inf')
+    raise ValueError('unsupported commitment profile')
+
+
+def encode_output(output: dict, profile: str = 'commissioned') -> bytes:
     flags = output.get('flags', 0)
     if flags != 0: raise ValueError('only native spendable output supported')
     branches, paths = output['branches'], output['paths']
-    if not 1 <= len(branches) <= 16 or not 1 <= len(paths) <= 16: raise ValueError('output branch/path count')
+    max_branches, max_paths, max_bytes = output_policy_limits(profile)
+    if not 1 <= len(branches) <= max_branches or not 1 <= len(paths) <= max_paths: raise ValueError('output branch/path count')
     if len(set(branches)) != len(branches): raise ValueError('duplicate branches')
     previous = None
     encoded_paths = []
     for path in paths:
-        if not 1 <= len(path) <= 16 or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
+        if not 1 <= len(path) <= max_branches or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
             raise ValueError('invalid path')
         if previous is not None and not previous < path: raise ValueError('path order')
         previous = path
         encoded_paths.append(cs(len(path)) + b''.join(cs(x) for x in path))
-    return b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    wire = b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    if len(wire) > max_bytes: raise ValueError('output exceeds the maximum wire size')
+    return wire
 
 
 def indexed_root(leaves: list[bytes], hash_commitment=tagged) -> bytes:
@@ -227,18 +238,19 @@ def encoded_args(method: dict, arguments: dict, signatures: dict | None = None) 
 
 
 def hashes(context: dict, method: dict, values: list[bytes]) -> dict:
-    hash_commitment = commitment_hasher(commitment_profile(context))
+    profile = commitment_profile(context)
+    hash_commitment = commitment_hasher(profile)
     header = ui(7, 4) + ui(context.get('lock', 0), 8) + ui(1, 2) + ui(len(context['outputs']), 2)
     input_core = core(context, method)
     input_full = input_core + cs(len(values)) + b''.join(sized(x) for x in values)
-    outputs = [encode_output(x) for x in context['outputs']]
+    outputs = [encode_output(x, profile) for x in context['outputs']]
     wire_parts = [header, input_full, *outputs]
     check_transaction_wire_size(wire_parts)
     out_root = indexed_root([hash_commitment('output', sized(x)) for x in outputs], hash_commitment)
     chain = hx(context['chainId'], 32)
     txid = hash_commitment('txid', chain + header + indexed_root([hash_commitment('inputcore', input_core)], hash_commitment) + out_root)
     txhash = hash_commitment('txhash', chain + header + indexed_root([hash_commitment('inputfull', input_full)], hash_commitment) + out_root)
-    coin_root = indexed_root([hash_commitment('coinentry', sized(encode_output(context['coin'])))], hash_commitment)
+    coin_root = indexed_root([hash_commitment('coinentry', sized(encode_output(context['coin'], profile)))], hash_commitment)
     selector = b'\x01' + ui(0, 4) + ui(0, 4) + hx(method['leaf'], 32)
     message = hash_commitment('sighash', chain + b'\x00' + txid + coin_root + selector)
     return {'wire': b''.join(wire_parts), 'txid': txid.hex(), 'txhash': txhash.hex(), 'message': message.hex()}

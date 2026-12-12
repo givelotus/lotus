@@ -17,5 +17,10 @@
   "paths":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","additionalProperties":false,"required":["name","pathIndex","slots"],"properties":{"name":{"$ref":"#/$defs/name"},"pathIndex":{"type":"integer","minimum":0,"maximum":15},"slots":{"type":"array","minItems":1,"maxItems":16,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":15}}}}},
   "policyEncoding":{"type":"string","pattern":"^([0-9a-f]{2})+$"},"policyDigest":{"$ref":"#/$defs/hash"}
  },
+ "if":{"required":["commitmentProfile"],"properties":{"commitmentProfile":{"const":"reset"}}},
+ "then":{"properties":{
+  "branches":{"maxItems":4,"items":{"properties":{"index":{"maximum":3}}}},
+  "paths":{"maxItems":6,"items":{"properties":{"pathIndex":{"maximum":5},"slots":{"maxItems":4,"items":{"maximum":3}}}}}
+ }},
  "$defs":{"name":{"type":"string","pattern":"^[A-Za-z_][A-Za-z_0-9]*$"},"hash":{"type":"string","pattern":"^[0-9a-f]{64}$"}}
 }

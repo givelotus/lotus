@@ -14,6 +14,7 @@ from lotus_v2_call_runtime import (
     hx,
     indexed_root,
     instantiate_contract_artifact,
+    output_policy_limits,
     selected,
     sized,
     ui,
@@ -40,7 +41,7 @@ def _seal(value: Any) -> str:
     return json.dumps(value, default=convert, separators=(",", ":"), sort_keys=True)
 
 
-def encode_asset_output(output: dict) -> bytes:
+def encode_asset_output(output: dict, profile: str = 'commissioned') -> bytes:
     flags = output["flags"]
     if type(flags) is not int or flags not in (0, 1, 2, 3, 4, 5):
         raise ValueError("output flags or policy")
@@ -62,17 +63,18 @@ def encode_asset_output(output: dict) -> bytes:
     elif "stateRoot" in output:
         raise ValueError("stateless output has state root")
     branches, paths = output["branches"], output["paths"]
-    if not 1 <= len(branches) <= 16 or len(set(branches)) != len(branches):
+    max_branches, max_paths, max_bytes = output_policy_limits(profile)
+    if not 1 <= len(branches) <= max_branches or len(set(branches)) != len(branches):
         raise ValueError("output branch count or duplicate")
     if burn:
         if paths:
             raise ValueError("output path count")
-    elif not 1 <= len(paths) <= 16:
+    elif not 1 <= len(paths) <= max_paths:
         raise ValueError("output path count")
     previous = None
     for path in paths:
         if (
-            not 1 <= len(path) <= 16
+            not 1 <= len(path) <= max_branches
             or any(type(v) is not int or v < 0 or v >= len(branches) for v in path)
             or path != sorted(set(path))
         ):
@@ -80,7 +82,7 @@ def encode_asset_output(output: dict) -> bytes:
         if previous is not None and previous >= path:
             raise ValueError("output path order")
         previous = path
-    return (
+    wire = (
         bytes([flags])
         + ui(output["value"], 8)
         + (hx(token_id, 32) if token else b"")
@@ -90,6 +92,9 @@ def encode_asset_output(output: dict) -> bytes:
         + cs(len(paths))
         + b"".join(cs(len(path)) + b"".join(cs(v) for v in path) for path in paths)
     )
+    if len(wire) > max_bytes:
+        raise ValueError("output exceeds the maximum wire size")
+    return wire
 
 
 def _witnesses(item: dict) -> list[dict]:
@@ -224,9 +229,9 @@ def _input_bytes(item: dict, values: list[list[bytes]], full: bool) -> bytes:
     )
 
 
-def _hash_parts(intent: dict, values: list[list[list[bytes]]], hash_commitment) -> dict:
+def _hash_parts(intent: dict, values: list[list[list[bytes]]], hash_commitment, profile: str) -> dict:
     inputs, outputs = intent["inputs"], [
-        encode_asset_output(o) for o in intent["outputs"]
+        encode_asset_output(o, profile) for o in intent["outputs"]
     ]
     header = (
         ui(7, 4)
@@ -261,7 +266,7 @@ def _hash_parts(intent: dict, values: list[list[list[bytes]]], hash_commitment) 
                 (
                     b"\x00"
                     if item["kind"] == "mint"
-                    else sized(encode_asset_output(item["coin"]))
+                    else sized(encode_asset_output(item["coin"], profile))
                 ),
             )
             for item in inputs
@@ -429,7 +434,7 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
     if not 1 <= len(inputs) <= 256 or len(outputs) > 256:
         raise ValueError("input/output count exceeds the C06 cap of 256")
     for j, output in enumerate(outputs):
-        encode_asset_output(output)
+        encode_asset_output(output, profile)
         # C14c: a spendable native output holds at least the dust limit.
         if output["flags"] & 3 == 0 and output["value"] < dust and j != probe:
             raise ValueError(
@@ -459,7 +464,7 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
                 raise ValueError("invalid P01 sequence")
             key = item["prevTxid"], item["prevIndex"]
             coin = item["coin"]
-            encode_asset_output(coin)
+            encode_asset_output(coin, profile)
             if coin["flags"] & 2:
                 raise ValueError("burn output cannot be spent")
             path_index = item["pathIndex"]
@@ -486,7 +491,8 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
         raise ValueError("mint inputs do not match positive token deltas")
     empty = [_values(item, i) for i, item in enumerate(inputs)]
     projected = [_values(item, i, projected=True) for i, item in enumerate(inputs)]
-    initial, predicted = _hash_parts(intent, empty, hash_commitment), _hash_parts(intent, projected, hash_commitment)
+    initial = _hash_parts(intent, empty, hash_commitment, profile)
+    predicted = _hash_parts(intent, projected, hash_commitment, profile)
     need = fee_requirement(_cost_shape(intent, predicted, projected, policy), token_outputs, policy)
     if probe is None and fee < need["requiredFeeAtoms"]:
         raise ValueError(
@@ -529,7 +535,7 @@ def _prepare_exact(intent: dict, probe: int | None = None) -> TransactionPlan:
                 if mode == 2 and i >= len(initial["outputs"]):
                     raise ValueError(f"input {i} signs mode 02 but the transaction has no output {i}")
                 # OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(coin_i))).
-                own = hash_commitment("owninput", initial["core"][i] + sized(encode_asset_output(item["coin"])))
+                own = hash_commitment("owninput", initial["core"][i] + sized(encode_asset_output(item["coin"], profile)))
                 outs = initial["outputsRoot"] if mode == 1 else hash_commitment("output", sized(initial["outputs"][i]))
                 return hash_commitment("sighash", chain + bytes([mode]) + ui(7, 4) + ui(intent.get("lock", 0), 8)
                               + own + outs + selector).hex()
@@ -602,7 +608,8 @@ def finalize_transaction_call(
     values = [
         _values(item, i, signatures) for i, item in enumerate(plan.intent["inputs"])
     ]
-    result = _hash_parts(plan.intent, values, commitment_hasher(commitment_profile(plan.intent)))
+    profile = commitment_profile(plan.intent)
+    result = _hash_parts(plan.intent, values, commitment_hasher(profile), profile)
     if len(result["wire"]) != plan.projected_full_bytes:
         raise ValueError("projected wire length mismatch")
     return {
