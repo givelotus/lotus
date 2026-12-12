@@ -33,7 +33,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
-import { parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
+import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
 import {
   inspectBlockHeader,
   inspectBlockTotals,
@@ -799,8 +799,12 @@ async function handleSendTx(body) {
   const mode = body.mode || 'wallet_payment';
 
   if (mode === 'wallet_payment') {
+    const amount = body.amount ?? '25';
+    if (typeof amount !== 'string' && typeof amount !== 'number' && !(amount instanceof Decimal)) {
+      throw new Error('Enter the payment amount as a decimal number.');
+    }
+    const amountXpi = String(amount).trim();
     const toAddress = body.address || (await rpcCall(NODES[1], 'getnewaddress', ['', 'native'], NODES[1].wallet));
-    const amountXpi = Number(body.amount || 25);
     const txid = await rpcCall(primary, 'sendtoaddress', [toAddress, amountXpi], primary.wallet);
     return {
       ok: true,
@@ -1685,7 +1689,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && pathname === '/api/send-tx') {
-      const body = JSON.parse((await readRequestBody(req)).toString('utf8') || '{}');
+      const body = parseExactJson((await readRequestBody(req)).toString('utf8') || '{}');
       sendJson(res, 200, await handleSendTx(body));
       return;
     }
