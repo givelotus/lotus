@@ -22,9 +22,12 @@ function fixture({ prefix = 0xffffff, target = 'bf' + 'ff'.repeat(31) } = {}) {
     worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
     coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }] };
 }
-function solve(work) {
+function solve(work, blockCandidate) {
   for (let nonce = work.nonceStart; nonce < work.nonceStart + 100n; nonce++) {
-    try { validatePoolCandidate(work, nonce); return nonce; } catch {}
+    try {
+      const candidate = validatePoolCandidate(work, nonce);
+      if (blockCandidate === undefined || candidate.blockCandidate === blockCandidate) return nonce;
+    } catch {}
   }
   throw new Error('No test nonce found');
 }
@@ -62,7 +65,7 @@ test('unpaid work and next-block estimates preserve full precision and allow an 
   assert.deepEqual(poolWorkerPayout({ paid_next_block: false, expected_payment_sats: 0 }),
     { eligible: false, atoms: '0' });
 });
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {} } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {} } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const blocks = [];
   const miner = new BrowserPoolMiner({ rpc: { async call(method, params) {
@@ -78,7 +81,7 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false, i
       if (invalidPayout) work.coinbase_outputs = [];
       return { ...work, job_id: String(job) };
     }
-    if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31) };
+    if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31), ...submitResult };
     throw new Error(method);
   } }, createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; },
   onState(patch) { states.push(patch); }, onBlock() { blocks.push('submitted'); }, onPoolBlock() { blocks.push('observed'); } });
@@ -113,7 +116,7 @@ test('a temporarily unavailable template is retried before reading the worker es
 test('share submits exact uint64 string, new job applies VarDiff and advances nonce cursor', async () => {
   const f = fake(); await f.miner.start(workerId, descriptor, terms);
   try {
-    const work = decodePoolJob(fixture(), descriptor, workerId, terms); const nonce = solve(work);
+    const work = decodePoolJob(fixture(), descriptor, workerId, terms); const nonce = solve(work, false);
     await f.workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
     const submission = f.calls.find((c) => c.method === 'submitminingshare');
     assert.equal(submission.params[2], nonce.toString()); assert.equal(typeof submission.params[2], 'string');
@@ -122,6 +125,39 @@ test('share submits exact uint64 string, new job applies VarDiff and advances no
     assert.ok(f.states.some((s) => s.acceptedShares === 1));
   } finally { f.miner.stop(); }
 });
+test('a pool win must identify the accepted block candidate in the pool reply', async t => {
+  const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+  const ordinaryNonce = solve(work, false);
+  const blockNonce = solve(work, true);
+  const displayHash = nonce => bytesToHex(validatePoolCandidate(work, nonce).digest.slice().reverse());
+  const blockHash = displayHash(blockNonce);
+  for (const [name, nonce, reportedHash, accepted, win] of [
+    ['ordinary share reported as a win', ordinaryNonce, displayHash(ordinaryNonce), true, false],
+    ['different block hash reported for the winning share', blockNonce, displayHash(ordinaryNonce), true, false],
+    ['block hash reported in wire byte order', blockNonce, bytesToHex(validatePoolCandidate(work, blockNonce).digest), true, false],
+    ['rejected share reported as a win', blockNonce, blockHash, false, false],
+    ['accepted block candidate with its matching hash', blockNonce, blockHash, true, true],
+  ]) {
+    await t.test(name, async () => {
+      const run = fake({ poolStats: { blocks_found: 4 }, submitResult: { accepted, block_found: true, block_hash: reportedHash } });
+      try {
+        await run.miner.start(workerId, descriptor, terms);
+        await run.workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
+        assert.equal(run.calls.filter(call => call.method === 'submitminingshare').length, 1);
+        assert.deepEqual(run.blocks, win ? ['submitted'] : []);
+        assert.equal(run.states.some(state => state.shareResult?.block_found), win);
+        if (!win) {
+          assert.equal(run.miner.poolBlocksFound, 4);
+          assert.equal(run.workers.length, 1);
+          assert.equal(run.states.at(-1).running, false);
+          assert.match(run.states.at(-1).status, /reported a block that does not match/);
+        }
+      } finally {
+        run.miner.stop();
+      }
+    });
+  }
+});
 test('a held share keeps mining and the wallet refresh waits for a pool block on chain', async () => {
   const poolStats = { block_held: false, blocks_found: 4 };
   const run = fake({ poolStats });
@@ -129,7 +165,7 @@ test('a held share keeps mining and the wallet refresh waits for a pool block on
   try {
     poolStats.block_held = true;
     const work = decodePoolJob(fixture(), descriptor, workerId, terms);
-    await run.workers[0].onmessage({ data: { type: 'candidate', nonce: solve(work).toString(), hashes: 1024 } });
+    await run.workers[0].onmessage({ data: { type: 'candidate', nonce: solve(work, true).toString(), hashes: 1024 } });
     assert.equal(run.states.findLast(state => state.shareResult).shareResult.block_found, false);
     assert.equal(run.states.findLast(state => state.poolInfo).poolInfo.block_held, true);
     assert.deepEqual(run.blocks, []);

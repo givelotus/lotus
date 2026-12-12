@@ -1,4 +1,5 @@
 import { BrowserMiner } from './browser-miner.js';
+import { bytesToHex } from './mining-hashes.js';
 import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
 import { RPC_IN_WARMUP, RpcError } from './rpc.js';
 
@@ -138,6 +139,10 @@ export class BrowserPoolMiner extends BrowserMiner {
           this.shareRetryCount = 0;
           if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
           if (typeof result?.accepted !== 'boolean' || typeof result.block_found !== 'boolean') throw new Error('Invalid pool share response.');
+          if (result.block_found && (!result.accepted || !candidate.blockCandidate ||
+              result.block_hash !== bytesToHex(candidate.digest.slice().reverse()))) {
+            throw new Error('The pool reported a block that does not match this share.');
+          }
           this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });
           if (result.block_found) {
             if (this.poolBlocksFound !== null) this.poolBlocksFound++;
