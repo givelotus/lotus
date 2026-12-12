@@ -5,6 +5,7 @@ import { html, useEffect, useRef, useState } from '../vendor/htm-preact-standalo
 import { Amount, Modal, ErrorText, Field } from '../ui/components.js';
 import { AddressInput, useAddressValidation } from '../ui/address.js';
 import { parseAmount, toRpc, fromRpc, AmountError } from '../lib/amount.js';
+import { reviewNativePayment, verifyFinalNativePayment } from '../lib/native-payment.js';
 import { RpcError, describeError, RPC_WALLET_PASSPHRASE_INCORRECT } from '../lib/rpc.js';
 import { routeHash } from '../router.js';
 import { NoWallet } from './overview.js';
@@ -93,15 +94,21 @@ export function SendView({ app, state }) {
     setReviewBusy(true);
     setReviewError(null);
     try {
+    const native = p.features.nativeTransactions;
+    const wallet = state.wallet;
     // Revalidate the captured address strings at review time. The debounced
     // UI verdict can lag a recent edit; it must never authorize a prior address.
     const reviewed = {};
+    const nativePolicies = new Map();
     for (const r of recipients) {
       const address = r.address.trim();
       if (!address) continue;
       try {
         const res = await app.rpc.call('validateaddress', [address]);
-        reviewed[r.id] = res.isvalid
+        const valid = res.isvalid && (!native || (res.native === true &&
+          typeof res.address === 'string' && res.address.toLowerCase() === address.toLowerCase()));
+        if (valid && native) nativePolicies.set(res.address, res.scriptPubKey);
+        reviewed[r.id] = valid
           ? { status: 'valid', message: '', normalized: res.address }
           : { status: 'invalid', message: 'not a valid address for this node' };
       } catch {
@@ -111,18 +118,18 @@ export function SendView({ app, state }) {
     const { errors: errs, outputs } = checkRecipients(recipients, reviewed, p.decimals);
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    const native = p.features.nativeTransactions;
     if (native && !p.wallet.nativeSending) throw new Error('This node does not advertise native wallet sending. Upgrade Lotusd before sending native funds.');
     // The native path reviews a funded PSBT and signs that exact document.
     // Legacy fee preview is best-effort and keeps the existing sendmany path.
     let fee = null;
     let feeError = null;
     let psbt = null;
+    let nativeReview = null;
     if (native) {
-      const funded = await app.walletCall('walletcreatefundednativepsbt', [
+      const funded = await app.rpc.call('walletcreatefundednativepsbt', [
         outputs.map((o) => ({ [o.address]: toRpc(o.units, p.decimals) })),
         outputs.flatMap((o, i) => (o.subtractFee ? [i] : [])),
-      ]);
+      ], { wallet });
       if (typeof funded.psbt !== 'string' || !funded.psbt) throw new Error('Node did not return a funded native PSBT.');
       if (funded.fee === null || funded.fee === undefined) throw new Error('Node did not return the reviewed fee.');
       fee = fromRpc(funded.fee, p.decimals);
@@ -134,9 +141,11 @@ export function SendView({ app, state }) {
         const net = fromRpc(funded.recipient_amounts[i], p.decimals);
         if (net <= 0n || net > output.units || (!output.subtractFee && net !== output.units)) throw new Error('Node returned an invalid reviewed recipient amount.');
         output.netUnits = net;
+        output.nativePolicy = nativePolicies.get(output.address);
         deducted += output.units - net;
       }
       if (deducted !== (outputs.some((o) => o.subtractFee) ? fee : 0n)) throw new Error('Reviewed amounts do not match the network fee.');
+      nativeReview = await reviewNativePayment(app.rpc, p, wallet, funded, outputs);
       psbt = funded.psbt;
     } else try {
       const funded = await app.walletCall('walletcreatefundedpsbt', [
@@ -150,7 +159,7 @@ export function SendView({ app, state }) {
       feeError = describeError(err);
     }
     const wi = state.walletInfo;
-    setConfirm({ outputs, fee, feeError, psbt, needsUnlock: wi?.unlocked_until !== undefined && Number(wi.unlocked_until) === 0 });
+    setConfirm({ outputs, fee, feeError, psbt, nativeReview, wallet, needsUnlock: wi?.unlocked_until !== undefined && Number(wi.unlocked_until) === 0 });
     } catch (err) { setReviewError(err); }
     finally { setReviewBusy(false); }
   };
@@ -193,7 +202,7 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
   // Bind every native wallet call (including the eventual lock) to the wallet
   // whose transaction was reviewed, even if the selected wallet changes.
   const callWallet = confirm.psbt
-    ? (method, params = []) => app.rpc.call(method, params, { wallet: state.wallet })
+    ? (method, params = []) => app.rpc.call(method, params, { wallet: confirm.wallet })
     : (method, params = []) => app.walletCall(method, params);
 
   const send = async () => {
@@ -214,6 +223,7 @@ function ConfirmSend({ app, state, confirm, onClose, onSent }) {
         if (!processed.complete) throw new Error('The wallet could not fully sign the reviewed native payment.');
         const final = await app.rpc.call('finalizepsbt', [processed.psbt]);
         if (!final.complete || typeof final.hex !== 'string' || !final.hex) throw new Error('The reviewed native payment could not be finalized.');
+        await verifyFinalNativePayment(app.rpc, final.hex, p.decimals, confirm.nativeReview);
         txid = await app.rpc.call('sendrawtransaction', [final.hex]);
       } else {
         txid = await callWallet('sendmany', ['', amounts, null, null, subtract]);
