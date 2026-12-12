@@ -19,9 +19,9 @@ from .monetary import MonetaryState
 
 HEADER_SIZE = 134
 MAX_TIME = (1 << 48) - 1
-HEADER_BODY = "Lotus/v2/header/body"
-HEADER_WORK = "Lotus/v2/header/work"
-BLOCK_ID = "Lotus/v2/blockid"
+HEADER_BODY = "Lotus/header/body"
+HEADER_WORK = "Lotus/header/work"
+BLOCK_ID = "Lotus/blockid"
 
 
 @dataclass(frozen=True)

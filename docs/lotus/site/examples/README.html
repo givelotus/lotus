@@ -545,18 +545,18 @@ OUTPUTCONTINUESBRANCH                ; preserves all paths and companion branche
 ;   input_merkle_proof (32 * ceil(log2(input_count)) sibling bytes)
 
 ; 1. Compute InputCoreLeaf(m) = H_inputcore(InputCore(m)) via C08 prefix + BLAKE3 (0xba):
-&lt;&quot;Lotus/v2/inputcore\x00&quot;&gt; &lt;input_core_bytes&gt; CAT BLAKE3
+&lt;&quot;Lotus/inputcore\x00&quot;&gt; &lt;input_core_bytes&gt; CAT BLAKE3
 
 ; 2. Reconstruct InputsRoot in one instruction via MERKLEROOT_INDEXED (0xc1, hash_alg = 0):
 &lt;input_idx_u16&gt; &lt;input_merkle_proof&gt; &lt;0&gt; MERKLEROOT_INDEXED
 
 ; 3. Reconstruct parent TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot):
-&lt;&quot;Lotus/v2/txid\x00&quot;&gt; CHAINID CAT &lt;parent_header_16B&gt; CAT
+&lt;&quot;Lotus/txid\x00&quot;&gt; CHAINID CAT &lt;parent_header_16B&gt; CAT
 SWAP CAT &lt;parent_outputs_root&gt; CAT BLAKE3
 
 ; 4. Verify against the spent coin&#x27;s creating transaction ID:
 INPUTINDEX OUTPOINTTXID EQUALVERIFY</code></pre>
-<p>The exact same pattern proves any sibling output <code>Output[k]</code> of the parent transaction via <code>OutputLeaf(k) = &lt;&quot;Lotus/v2/output\x00&quot;&gt; &lt;Bytes(Output[k])&gt; CAT BLAKE3</code> and <code>&lt;OutputLeaf(k)&gt; &lt;u16(k)&gt; &lt;output_merkle_proof&gt; &lt;0&gt; MERKLEROOT_INDEXED</code>.</p>
+<p>The exact same pattern proves any sibling output <code>Output[k]</code> of the parent transaction via <code>OutputLeaf(k) = &lt;&quot;Lotus/output\x00&quot;&gt; &lt;Bytes(Output[k])&gt; CAT BLAKE3</code> and <code>&lt;OutputLeaf(k)&gt; &lt;u16(k)&gt; &lt;output_merkle_proof&gt; &lt;0&gt; MERKLEROOT_INDEXED</code>.</p>
 <h3 id="merging-two-coins">Merging two coins</h3>
 <p>By default two coins of one contract cannot become one: each demands a successor at its own position. A merge is a method the author writes.</p>
 <pre><code class="language-text">function merge(other: input Counter) {

@@ -85,7 +85,7 @@ class HeaderHistoryVectors(unittest.TestCase):
         utxo, record = bytes.fromhex(state["utxo_root"]), bytes.fromhex(state["record"])
         preimage = b"\x01" + utxo + bytes([len(record)]) + record
         self.assertEqual(preimage.hex(), state["core_preimage"])
-        core = blake3.blake3(b"Lotus/v2/state\x00" + preimage).digest()
+        core = blake3.blake3(b"Lotus/state\x00" + preimage).digest()
         self.assertEqual(core.hex(), state["core"])
         for row in state["roots"]:
             history = bytes.fromhex(row["history_root"])

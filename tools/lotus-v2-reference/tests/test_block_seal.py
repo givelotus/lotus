@@ -16,10 +16,10 @@ from lotus_v2_reference.monetary import MonetaryState
 # test that recorded the earlier one-step root was deleted with the prototype
 # block model.
 NATIVE_HEADER = (
-    "097e8dc58f4a3e803318cb94ba94b61e9aeeb1ccf25dd480e70c9c260d201729"
+    "c3b87dea5d8189b639becd0ee8ef740f5fff4ac49ec17cfa98202714f36c7eb7"
     "ffff001dc8c30000000000000000000000000200000090010000000000006400000000000000"
     "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
-    "0af733065fa337d73fcaa3b371ca821868a97b5925feac6ea5b9a1158ed61ea0"
+    "b2779a550440ac0b5b98db945bad6fd1f412babc606994f39889ff997668ac13"
 )
 
 
@@ -107,7 +107,7 @@ class BlockSealTests(unittest.TestCase):
         empty = transaction_root(())
         self.assertEqual(
             empty.hex(),
-            "24518f458e1e543b742619b81b0f24839a1753a447ff5322ca80fcfa705b0856",
+            "c701d968ee534e12d9b8c9101bd98198f034aa0cca451d78d9d8e7886d893303",
         )
         one = transaction_root(identities[:1])
         two = transaction_root(identities[:2])

@@ -71,7 +71,7 @@ class Conformance(unittest.TestCase):
             for algorithm in range(4):
                 pair = sibling+leaf if indexed else leaf+sibling
                 if algorithm == 0:
-                    expected = _tagged('Lotus/v2/merkleidx' if indexed else 'Lotus/v2/branch',
+                    expected = _tagged('Lotus/merkleidx' if indexed else 'Lotus/branch',
                         b'\x01'+(b'\x00\x00' if indexed else b'')+pair)
                 elif algorithm == 1:
                     expected = blake3(pair).digest()
@@ -81,7 +81,7 @@ class Conformance(unittest.TestCase):
                 body = push(leaf)+(push(b'\x01') if indexed else b'')+push(sibling)+n(algorithm)+bytes([0xc1 if indexed else 0xc0])
                 self.assertTrue(self.execute(body, expected).success)
         self.assertTrue(self.execute(push(leaf)+push(sibling)+b'\xbf',
-            _tagged('Lotus/v2/branch', b'\x01'+leaf+sibling)).success)
+            _tagged('Lotus/branch', b'\x01'+leaf+sibling)).success)
         for body in (push(leaf)+push(b'x')+n(0)+b'\xc0',
                      push(leaf)+push(b'')+push(b'')+n(0)+b'\xc1',
                      push(leaf)+push(b'')+n(4)+b'\xc0'):

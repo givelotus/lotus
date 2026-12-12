@@ -42,11 +42,11 @@ def _payment_root(chain_id, spent_tx, spent_index, value, branch, script=OP_TRUE
     # Spend core omits the argument vector. This witness appends an empty one.
     full_input = core + b"\x00"
     outputs_root = tagged(
-        "Lotus/v2/output", encode_compact_size(len(output)) + output,
+        "Lotus/output", encode_compact_size(len(output)) + output,
     )
     tx_hash = tagged(
-        "Lotus/v2/txhash",
-        chain_id + tx_header + tagged("Lotus/v2/inputfull", full_input) + outputs_root,
+        "Lotus/txhash",
+        chain_id + tx_header + tagged("Lotus/inputfull", full_input) + outputs_root,
     )
     return transaction_root(((tx_hash, tx_id),)), tx_id
 

@@ -192,12 +192,15 @@ conservation check then stays inside a signed 64-bit integer.
 Regtest runs the same rules as mainnet and testnet. `regtest_genesis` holds
 what it keeps of its own: the genesis target `0x207fffff`, which never changes
 because regtest does not retarget, so the work of every block is `W_g = 2`;
-the all-zero chain id; and the genesis block these give, whose coinbase
-carries "Lotus regtest" and claims nothing. `regtest_genesis()` builds the
-block from the rules and reproduces the node's block byte for byte: id
-`43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5`, state root
-`2150b2f2c1bde560d34a935dac4d05da44f7c8a0b1f24e658912b04156b5e85b`, 254 bytes
-(`tests/test_regtest_genesis.py`). With a constant target the reference work
+the chain id of the name "Lotus regtest"; and the genesis block these give,
+whose coinbase carries "Lotus regtest" and claims nothing. A chain id is
+`H("Lotus/chain", ASCII(name))` (`block.chain_id_from_name`). `regtest_genesis()`
+builds the block from the rules: nonce 1, the first that meets the target, id
+`40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5`, state root
+`38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4`, 254 bytes
+(`tests/test_regtest_genesis.py`). The node does not build this block until it
+runs one rule set; the same construction with the testnet parameters gives the
+node's testnet genesis id. With a constant target the reference work
 stays at `W_g`, so the tail stays at 2,400,000 XPI while each block pays
 `reserve >> 22` from the bootstrap reserve of 42,000,000,000,000 XPI
 (`tests/test_regtest_chain.py`).

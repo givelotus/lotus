@@ -366,20 +366,20 @@ window.postMessage(
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Mainnet</td>
-<td><code>bip122:000000000abc0cde58ee7e919d3d4de1</code></td>
-<td><code>960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597</code> (<code>hrp = xpi</code>)</td>
+<td><code>bip122:</code> and the first 32 hex characters of the genesis block id; the genesis nonce is not chosen yet</td>
+<td><code>36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab</code> (<code>hrp = xpi</code>)</td>
 </tr>
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Testnet</td>
-<td><code>bip122:00000000080a6c9633aae9d24b9acda1</code></td>
-<td><code>5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b</code> (<code>hrp = txpi</code>)</td>
+<td><code>bip122:00000003bcd153666757a5cfe795200b</code></td>
+<td><code>351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806</code> (<code>hrp = txpi</code>)</td>
 </tr>
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Regtest</td>
-<td><code>bip122:43e1c389eca17072a45b755a1430bbd4</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
-<td><code>0000000000000000000000000000000000000000000000000000000000000000</code> (<code>hrp = rxpi</code>)</td>
+<td><code>bip122:40c4d549e3c74ebfafa991bdee3f79ef</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
+<td><code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code> (<code>hrp = rxpi</code>)</td>
 </tr>
 <tr>
 <td>EVM (<code>evm</code>)</td>
@@ -669,7 +669,7 @@ export type LotusV2TransactionIntentPayload = {
               || 0x01 || ChainID[32]
               || CompactSize(len(message)) || message
    digest = SHA256(SHA256(preimage))</code></pre>
-<p>where <code>ChainID[32]</code> is in raw digest byte order (<code>960da6d7...</code> on mainnet, <code>5f5e904c...</code> on testnet, <code>00..00</code> on regtest).</p>
+<p>where <code>ChainID[32]</code> is in raw digest byte order (<code>36df495b...</code> on mainnet, <code>351f977d...</code> on testnet, <code>24489817...</code> on regtest).</p>
 <ol>
 <li><strong>65-byte recoverable compact ECDSA signature and Type-1 address check</strong>: The wallet signs <code>digest</code> using deterministic RFC 6979 low-<span class="math-inline">$S$</span> secp256k1 recoverable ECDSA (<code>ECDSA+Recovery  </code> 16-byte personalization) with native Type-1 header byte <code>header = 27 + recovery_id + 4</code> (<code>31..34</code>), returning both the 65-byte <code>Uint8Array</code> and canonical padded RFC 4648 Base64 string. Verifiers recover the secp256k1 public key, extract its 32-byte big-endian x-coordinate, and check <code>BLAKE3(xonly_public_key) == address.payload</code> against the origin's Type-1 <code>xpi1p...</code> persona address.</li>
 </ol>

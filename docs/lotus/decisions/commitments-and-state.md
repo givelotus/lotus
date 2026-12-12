@@ -6,30 +6,39 @@ Decision packet P02. **Recommended candidate**, not frozen or implemented. Refin
 
 `B3` is unkeyed BLAKE3 with exactly 32 output bytes. `H_name(x)=B3(ASCII(tag) || 00 || x)`. All tags are case-sensitive ASCII strings below. Prefix bytes such as `00` in node encodings are bytes, not characters. Integer encodings are P01 little-endian; where two hashes are ordered they are read as unsigned little-endian integers. No hash function accepts arbitrary C++ struct memory.
 
-This table is the one place a hash tag is spelled out for the header history tree and the state root; the rest of the specification names a domain (`H_state`, `H_hh`) and not its string. **Final names pending the rename commit:** before the rules freeze one mechanical commit renames every tag below from `Lotus/v2/…` to `Lotus/…`, in the node, the reference model and this table together.
+This table is the one place a hash tag is spelled out for the header history tree and the state root; the rest of the specification names a domain (`H_state`, `H_hh`) and not its string. No tag names a version: there is one Lotus (the node, the reference model and this table changed together, node commit `d3bd0e7921`, 2026-12-12).
 
 | name | Exact tag |
 | --- | --- |
-| branch | `Lotus/v2/branch` |
-| txid | `Lotus/v2/txid` |
-| txhash | `Lotus/v2/txhash` |
-| sighash | `Lotus/v2/sighash` |
-| inputcore | `Lotus/v2/inputcore` |
-| inputfull | `Lotus/v2/inputfull` |
-| coinentry | `Lotus/v2/coinentry` |
-| owninput | `Lotus/v2/owninput` |
-| output | `Lotus/v2/output` |
-| txroot | `Lotus/v2/txroot` |
-| utxo | `Lotus/v2/utxo` |
-| state (`H_state`) | `Lotus/v2/state` |
-| contractstate | `Lotus/v2/contractstate` |
-| headerbody | `Lotus/v2/header/body` |
-| headerwork | `Lotus/v2/header/work` |
-| header/history (`H_hh`) | `Lotus/v2/header/history` |
-| blockid | `Lotus/v2/blockid` |
-| merkleidx | `Lotus/v2/merkleidx` |
+| branch | `Lotus/branch` |
+| txid | `Lotus/txid` |
+| txhash | `Lotus/txhash` |
+| sighash | `Lotus/sighash` |
+| inputcore | `Lotus/inputcore` |
+| inputfull | `Lotus/inputfull` |
+| coinentry | `Lotus/coinentry` |
+| owninput | `Lotus/owninput` |
+| output | `Lotus/output` |
+| txroot | `Lotus/txroot` |
+| utxo | `Lotus/utxo` |
+| state (`H_state`) | `Lotus/state` |
+| contractstate | `Lotus/contractstate` |
+| headerbody | `Lotus/header/body` |
+| headerwork | `Lotus/header/work` |
+| header/history (`H_hh`) | `Lotus/header/history` |
+| blockid | `Lotus/blockid` |
+| merkleidx | `Lotus/merkleidx` |
+| chain | `Lotus/chain` |
 
-The BLAKE3 primitive follows its [specification](https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf); application tags and tree rules are Lotus choices. Because `H_name(x)` is ordinary unkeyed `BLAKE3` over the ASCII prefix `tag || 0x00 || x` (`C08`), any script can compute and verify any domain-tagged hash (`H_txid`, `H_inputcore`, `H_output`, `H_coinentry`, `H_merkleidx`, etc.) in three instructions (`<"Lotus/v2/...\x00"> SWAP CAT BLAKE3`) without needing a dedicated opcode per domain tag. [P04](header-and-mining.md) specifies a recursive BlockID/PoW candidate and its additional headerbody/headerwork domains; final choice remains D12. Hash collision resistance is an assumption, not a theorem about these tags.
+**ChainID.** A network's chain id is the tagged hash of its name: `ChainID = H_chain(ASCII(name))`, that is `B3("Lotus/chain" || 00 || ASCII(name))`. Every network uses this rule, regtest included.
+
+| network | name | ChainID (raw byte order) |
+|---|---|---|
+| mainnet | `Lotus mainnet` | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` |
+| testnet | `Lotus testnet` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` |
+| regtest | `Lotus regtest` | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` |
+
+The BLAKE3 primitive follows its [specification](https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf); application tags and tree rules are Lotus choices. Because `H_name(x)` is ordinary unkeyed `BLAKE3` over the ASCII prefix `tag || 0x00 || x` (`C08`), any script can compute and verify any domain-tagged hash (`H_txid`, `H_inputcore`, `H_output`, `H_coinentry`, `H_merkleidx`, etc.) in three instructions (`<"Lotus/...\x00"> SWAP CAT BLAKE3`) without needing a dedicated opcode per domain tag. [P04](header-and-mining.md) specifies a recursive BlockID/PoW candidate and its additional headerbody/headerwork domains; final choice remains D12. Hash collision resistance is an assumption, not a theorem about these tags.
 
 ## Branch MAST: unordered membership
 
@@ -161,7 +170,7 @@ EmptyRoot = H_utxo(02)
 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 05000000
 2d 00e803000000000000 01 1111111111111111111111111111111111111111111111111111111111111111 01 01 00
 0700000000000000 d204000000000000 00 02 90d0030000000000 dfd1050000000000
-UtxoLeaf = 2fd68aeaeea74d4a0be91d2efc702dcf69e0a008e358c04a635ca19115f144b3
+UtxoLeaf = 23cd8b29d699ebecf800575cea629a7e68a050244b6c2c424b68e78a9bcda635
 ```
 
 Preserving the first 28 bytes (224 bits) of `txid` and XORing the trailing 32-bit little-endian word `txid[28..32]` with `output_index` keeps all outputs of a single transaction co-located under the same 224-bit prefix in `UtxoRoot`, on the same horizontal shard as `txid` in `Subtree A`, and adjacent in B+Tree storage (`dbi_coins` and `dbi_smt_nodes`), while guaranteeing distinct 256-bit keys for distinct `output_index` values of the same `txid`. Under prefix compression this co-location costs nothing: the outputs of one transaction share their 224-bit prefix without a hashed node at each of its levels.

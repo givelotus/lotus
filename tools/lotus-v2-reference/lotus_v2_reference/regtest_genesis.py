@@ -2,16 +2,15 @@
 
 Regtest runs the same rules as mainnet and testnet. What it keeps of its own
 is listed here: the genesis target 0x207fffff, which never changes because
-regtest does not retarget; the work of that target, W_g = 2; the all-zero
-chain id; and the genesis block these give. With a constant target the
+regtest does not retarget; the work of that target, W_g = 2; the chain id
+of the name "Lotus regtest"; and the genesis block these give. With a constant target the
 reference work stays at W_g, so the tail subsidy stays at the genesis tail,
 and each block pays `reserve >> 22` from the bootstrap reserve.
 
 The block has one transaction, a coinbase that names the zero parent at
 height 0, carries the message "Lotus regtest" and claims nothing: its one
 output is an empty burn. Its state root commits the genesis monetary state
-over the empty coin tree and the empty header history. `regtest_genesis`
-reproduces the block the node builds, byte for byte; the ids are pinned in
+over the empty coin tree and the empty header history. The ids are pinned in
 `tests/test_regtest_genesis.py`.
 """
 
@@ -20,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from .asert import compact_decode
-from .block import branch_leaf, empty_utxo_root, state_root
+from .block import branch_leaf, chain_id_from_name, empty_utxo_root, state_root
 from .block_seal import Header, block_id
 from .block_wire import complete_transaction_root, encode_block_wire
 from .encoding import Output, encode_compact_size
@@ -28,11 +27,11 @@ from .monetary import LAUNCH_BOOTSTRAP_RESERVE, MonetaryState, Profile, initiali
 from .signing import Input, Transaction, TxProfile, encode_transaction
 
 XPI = 10**6
-REGTEST_CHAIN_ID = bytes(32)
+REGTEST_CHAIN_ID = chain_id_from_name("Lotus regtest")
 REGTEST_BITS = 0x207FFFFF
 REGTEST_POW_LIMIT = (0x7FFFFF) << (8 * 29)
 REGTEST_GENESIS_TIME = 1296688602
-REGTEST_GENESIS_NONCE = 2
+REGTEST_GENESIS_NONCE = 1
 REGTEST_GENESIS_MESSAGE = b"Lotus regtest"
 HEADER_VERSION = 2
 # The work of one block at the regtest target: 2^256 // (target + 1).

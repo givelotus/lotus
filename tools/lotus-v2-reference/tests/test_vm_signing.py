@@ -32,7 +32,7 @@ class SigningTests(unittest.TestCase):
     def test_p02_fixed_branch_leaf(self):
         # The existing independent ordinary_op_one fixture reveals script 4e.
         self.assertEqual(branch_leaf_hash(b"\x4e").hex(),
-                         "a88cef369f758aec3e594eaa4e8d08c9f12ef3f11bea972ec53a416a148f0605")
+                         "469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e")
 
     def test_official_bip340_vector_and_verify_form(self):
         result = evaluate(SCRIPT, (SIGNATURE,), PROFILE, input_count=1,

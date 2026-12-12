@@ -147,7 +147,7 @@ class LaterOpcodeTests(unittest.TestCase):
 
     def test_statehash_matches_the_daemon_vectors(self):
         # Digests from daemon/lotusd test_vm.cpp StateHashAndVerify, an
-        # independent implementation. k=0 is H("Lotus/v2/contractstate", CS(0)).
+        # independent implementation. k=0 is H("Lotus/contractstate", CS(0)).
         wide = VMProfile(
             max_script_bytes=8192, max_arguments=64, max_element_bytes=8192,
             max_stack_items=256, max_altstack_items=256, max_vm_bytes=1048576,
@@ -155,12 +155,12 @@ class LaterOpcodeTests(unittest.TestCase):
             structural_byte_cost=1, opcode_costs={op: 1 for op in ASSIGNED})
         n64 = "10" + "40" + "00" * 15
         vectors = (
-            ("00", "593ba2e63160ffe5a848e607a2c8d2bb2aef41e2956facd1b888178b0e170484"),
-            ("4c00 4e", "df8a9562ee5772b99d5cc7bcee85abd81aa0e78e8556676e9c622aca0369ac5b"),
+            ("00", "96eee33bbe46bf236d8d62e0eed81c6f7695ac95df2071fab56229ff07b548c1"),
+            ("4c00 4e", "a21a3e0b769a1ad0436b71d2f44346b83bfaae60742b7271f5c0fbbabeb0206f"),
             ("01aa 10000102030405060708090a0b0c0d0e0f 4f",
-             "6e84c64bbe536e5d14d89ee55c0c81fa8cf9ce41430b22e9dc7909d35ec3b77c"),
-            ("0101 4c00 020203 50", "43f4bb1049bc44deee1b79c758100b8e417d872cd35422143c10e92c356b66ef"),
-            ("4c00" * 64 + n64, "894f918b4e09176295283b91e943d64d8aaa3cb2ea4736bc2abe7d50480522ce"),
+             "2459ef9db65892721e3e323af861f9c34df13b8003a0cbfce1bd50ceb6d45342"),
+            ("0101 4c00 020203 50", "32fea5ab7432774b343fa014c66d162363c1edf00c3431c30fe978d8dc702422"),
+            ("4c00" * 64 + n64, "dccb34299c06fae7abc5fd3ffe75216eca873b89e9d819d05aa79292e13aa410"),
         )
         for pushes, digest in vectors:
             with self.subTest(pushes=pushes[:24]):

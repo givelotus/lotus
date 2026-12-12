@@ -316,20 +316,20 @@ Because `TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot)` co
 ;   input_merkle_proof (32 * ceil(log2(input_count)) sibling bytes)
 
 ; 1. Compute InputCoreLeaf(m) = H_inputcore(InputCore(m)) via C08 prefix + BLAKE3 (0xba):
-<"Lotus/v2/inputcore\x00"> <input_core_bytes> CAT BLAKE3
+<"Lotus/inputcore\x00"> <input_core_bytes> CAT BLAKE3
 
 ; 2. Reconstruct InputsRoot in one instruction via MERKLEROOT_INDEXED (0xc1, hash_alg = 0):
 <input_idx_u16> <input_merkle_proof> <0> MERKLEROOT_INDEXED
 
 ; 3. Reconstruct parent TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot):
-<"Lotus/v2/txid\x00"> CHAINID CAT <parent_header_16B> CAT
+<"Lotus/txid\x00"> CHAINID CAT <parent_header_16B> CAT
 SWAP CAT <parent_outputs_root> CAT BLAKE3
 
 ; 4. Verify against the spent coin's creating transaction ID:
 INPUTINDEX OUTPOINTTXID EQUALVERIFY
 ```
 
-The exact same pattern proves any sibling output `Output[k]` of the parent transaction via `OutputLeaf(k) = <"Lotus/v2/output\x00"> <Bytes(Output[k])> CAT BLAKE3` and `<OutputLeaf(k)> <u16(k)> <output_merkle_proof> <0> MERKLEROOT_INDEXED`.
+The exact same pattern proves any sibling output `Output[k]` of the parent transaction via `OutputLeaf(k) = <"Lotus/output\x00"> <Bytes(Output[k])> CAT BLAKE3` and `<OutputLeaf(k)> <u16(k)> <output_merkle_proof> <0> MERKLEROOT_INDEXED`.
 
 ### Merging two coins
 

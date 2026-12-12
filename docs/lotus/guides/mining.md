@@ -11,9 +11,9 @@ A V2 header is 134 bytes, and the nonce is a u64 stored little endian at byte 42
 Proof of work is tagged BLAKE3:
 
 ```text
-BodyHash = BLAKE3("Lotus/v2/header/body" 00 || ChainID || header[50..134])
-WorkHash = BLAKE3("Lotus/v2/header/work" 00 || header[32..50] || BodyHash)
-BlockID  = BLAKE3("Lotus/v2/blockid"     00 || header[0..32]  || WorkHash)
+BodyHash = BLAKE3("Lotus/header/body" 00 || ChainID || header[50..134])
+WorkHash = BLAKE3("Lotus/header/work" 00 || header[32..50] || BodyHash)
+BlockID  = BLAKE3("Lotus/blockid"     00 || header[0..32]  || WorkHash)
 valid when BlockID, read as a little-endian 256-bit integer, <= target
 ```
 
@@ -38,7 +38,7 @@ Pool mode is where the reward is split by PPLNS. Solo mode pays the whole block 
 address. Both run the same searcher.
 
 Before starting, the miner calls `getchainconfig`. It checks that `mining.pow` reports
-algorithm `lotus-v2-blockid`, a 134-byte header, the nonce at offset 42 (8 bytes,
+algorithm `lotus-blockid`, a 134-byte header, the nonce at offset 42 (8 bytes,
 little endian), and targets in big-endian byte order. If any of these differ, it
 refuses to mine.
 
@@ -73,7 +73,7 @@ lotusd -regtest -server -listen=0 -rpcport=18943 -rpcuser=miner -rpcpassword=min
 
 The built-in pool is on by default (`-miningpool=1`). It needs `-pooladdress`, which
 pays label workers and pool commission (`-poolfeepercent`, default 0). Regtest's
-ChainID is all zeros.
+ChainID is `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a`; the miner reads it from the job.
 
 ## Configure the miner
 

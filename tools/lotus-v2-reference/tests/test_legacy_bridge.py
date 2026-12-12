@@ -32,14 +32,14 @@ P2PKH = bytes.fromhex("76a914751e76e8199196d454941c45d1b3a323f1433bd688ac")
 P2SH = bytes.fromhex("a9149af9b52da033d663b8eef59d586c7a4e01cf021687")
 KEY1 = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
 OP_TRUE_COIN = bytes.fromhex(
-    "00c0c62d000000000001a88cef369f758aec3e594eaa4e8d08c9f12ef3f11bea972ec53a416a148f0605010100")
+    "00c0c62d000000000001469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e010100")
 
 TX_P2PKH = bytes.fromhex(
     "0700000000000000000000000100010000000000000000000000000000000000000000000000000000000000"
     "0000000100000000ffffffff0100010000024000000000000000000000000000000000000000000000000000"
     "000000000000000000000000000000000000000000000000000000000000000000000000000000210279be66"
-    "7ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800405489000000000001a88cef369f"
-    "758aec3e594eaa4e8d08c9f12ef3f11bea972ec53a416a148f0605010100"
+    "7ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800405489000000000001469dd82cc0"
+    "1ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e010100"
 )
 TX_P2SH = bytes.fromhex(
     "0700000001d20400000000000100020000000000000000000000000000000000000000000000000000000000"
@@ -48,30 +48,30 @@ TX_P2SH = bytes.fromhex(
     "0300480000000000000000000000000000000000000000000000000000000000000000000000000000000000"
     "0000000000000000000000000000000000000000000000000000000000000048000000000000000000000000"
     "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-    "000000000000000000000000000000000000093d000000000001a88cef369f758aec3e594eaa4e8d08c9f12e"
-    "f3f11bea972ec53a416a148f06050101000040420f000000000001a88cef369f758aec3e594eaa4e8d08c9f1"
-    "2ef3f11bea972ec53a416a148f0605010100"
+    "000000000000000000000000000000000000093d000000000001469dd82cc01ad4caaecfdcd5e079d365862f"
+    "1c2f94052b7729cc36a59f53863e0101000040420f000000000001469dd82cc01ad4caaecfdcd5e079d36586"
+    "2f1c2f94052b7729cc36a59f53863e010100"
 )
 TX_MIXED = bytes.fromhex(
     "0700000000000000000000000200010000000000000000000000000000000000000000000000000000000000"
     "0000000100000000ffffffff0100010000024000000000000000000000000000000000000000000000000000"
     "000000000000000000000000000000000000000000000000000000000000000000000000000000210279be66"
     "7ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798000000000000000000000000000000"
-    "000000000000000000000000000000000203000000ffffffff010001014e000000001bb7000000000001a88c"
-    "ef369f758aec3e594eaa4e8d08c9f12ef3f11bea972ec53a416a148f0605010100"
+    "000000000000000000000000000000000203000000ffffffff010001014e000000001bb7000000000001469d"
+    "d82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e010100"
 )
 
 # (transaction, coins, input, mode, message) as in v2_legacy_bridge.json.
 NODE_VECTORS = (
-    (TX_P2PKH, ("p2pkh",), 0, 0, "584dbc9bbbba009203e8233f89f17518c9ea121844249f3ad2cdfab291e5b78c"),
-    (TX_P2PKH, ("p2pkh",), 0, 1, "abffe6f725ee8914b5c97c53ceead472073600598d70055c91b16150347e955a"),
-    (TX_P2PKH, ("p2pkh",), 0, 2, "c61e5af8cd8ab6a6fcae5c39105990312cd2f45580bbbcbccc0d17a082d6791b"),
-    (TX_P2SH, ("p2sh",), 0, 0, "77b14cb1848ebc58e0a27ec4c8c75c40fd58c6637219c33ecb23613bf1b12640"),
-    (TX_P2SH, ("p2sh",), 0, 1, "7a31b9720e9d193777d0ae8dc2e10ebc2195979fd8a26113a96b8386f52e11d8"),
-    (TX_P2SH, ("p2sh",), 0, 2, "ef6620299784e48c8c8573f5a056e48b5e9912355d5fe6fb1821f93fc3645d7e"),
-    (TX_MIXED, ("p2pkh", "native"), 0, 0, "d4c88ae2938c1cbdd5a39fff564f738db4db69fa19654d13d6a9457d5b202aaa"),
-    (TX_MIXED, ("p2pkh", "native"), 0, 1, "1ce650b10bbab8f1e5817c95016b05d79151bdfe670ebbcd8db25d6f403e0291"),
-    (TX_MIXED, ("p2pkh", "native"), 1, 1, "f81d862f2dfc40456ad317e517a40eded6e2bc6c3dcbc7ea3234db317ac120b1"),
+    (TX_P2PKH, ("p2pkh",), 0, 0, "6944a252b8941638f6ea283056bc6feab423f293e803891958c6efd5c1345d95"),
+    (TX_P2PKH, ("p2pkh",), 0, 1, "d0c3f557f52a4ecb47de996a596802f677448e1595056266734fd323477ad2af"),
+    (TX_P2PKH, ("p2pkh",), 0, 2, "0cb2bfd8287e9794fe3df571ac80fe6b8e0e841dc9017aed519754fc6857619f"),
+    (TX_P2SH, ("p2sh",), 0, 0, "d71557caffee5b1c015f74bb472807cc43e1ce0ab09c461ac5348b6b7b29207c"),
+    (TX_P2SH, ("p2sh",), 0, 1, "b7fe870c6cd2ffb60b8f92fcbb6bec54ddb4968d5f39b93729c49420e955d763"),
+    (TX_P2SH, ("p2sh",), 0, 2, "a441ccc8b9c3a555a325975042f3f646ced1b80b904c892982726b8c9630d291"),
+    (TX_MIXED, ("p2pkh", "native"), 0, 0, "f8ee03695742c76c3f090d2c15f95a491a93f3b7069bab3bcbe49d5996ae9c8c"),
+    (TX_MIXED, ("p2pkh", "native"), 0, 1, "8fae9aeebb50dba1b312b3997ffeef5ad765104e56034d84d2ca1edcf910f3b7"),
+    (TX_MIXED, ("p2pkh", "native"), 1, 1, "27fdcdab5d3e6d00f2333fd210746c2eefd992de255efb2a2b3f0077a0ac43dc"),
 )
 
 
@@ -89,9 +89,9 @@ def _blake3(data: bytes) -> bytes:
 
 # Published in P01; pinned after the node message vectors above agreed.
 PUBLISHED = {
-    "bridge_leaf": "943ec67e1dd394da454208d43d3957b77b23ea6a70ff6e61707347efbb12b45e",
-    "coin_leaf": "a881470d5e29d864e07d2094e0fe8a7195d68be36f32e470ff0e2fe2ec7e5d99",
-    "own_input": "8b3978b64ccd6e14070ffed671e151eaa363ebc46ca6e48a2e5abc119a160e09",
+    "bridge_leaf": "f0ae8a72b988791ff47d001ef977dd115241496c21bf9d0f9740c221bc22dbfa",
+    "coin_leaf": "47ca48f488a36059886ecd5863a05a7e6539e7555fe1382ef3dfba397b5b017d",
+    "own_input": "4f801d144487b8000e1cd64ccd5677702eec5bf0142a79c1e4549a4782b3ff9b",
 }
 
 
@@ -153,7 +153,7 @@ class LegacyCoinOutputTests(unittest.TestCase):
 
 class LegacyBridgeLeafTests(unittest.TestCase):
     def test_leaf_preimage(self):
-        expected = _blake3(b"Lotus/v2/branch\x00" + b"\x03" + b"\x19" + P2PKH + b"\x00")
+        expected = _blake3(b"Lotus/branch\x00" + b"\x03" + b"\x19" + P2PKH + b"\x00")
         self.assertEqual(legacy_bridge_leaf(P2PKH, b""), expected)
         self.assertNotEqual(legacy_bridge_leaf(P2PKH, b""), branch_leaf_hash(b""))
         self.assertNotEqual(legacy_bridge_leaf(P2PKH, b""), branch_leaf_hash(P2PKH))
@@ -162,19 +162,19 @@ class LegacyBridgeLeafTests(unittest.TestCase):
         self.assertEqual(_hash160(redeem), P2SH[2:22])
         self.assertEqual(
             legacy_bridge_leaf(P2SH, redeem),
-            _blake3(b"Lotus/v2/branch\x00\x03\x17" + P2SH + b"\x47" + redeem))
+            _blake3(b"Lotus/branch\x00\x03\x17" + P2SH + b"\x47" + redeem))
 
     def test_published_p2pkh_vector(self):
         # The spec's worked example (P01 "Spending a legacy coin").
         tx = decode_transaction(TX_P2PKH, PROFILE)
         resolved = (_coin("p2pkh"),)
         wire = encode_coin_output(resolved[0])
-        coin_leaf = _blake3(b"Lotus/v2/coinentry\x00" + bytes([len(wire)]) + wire)
+        coin_leaf = _blake3(b"Lotus/coinentry\x00" + bytes([len(wire)]) + wire)
         self.assertEqual(coins_root(tx, resolved), coin_leaf)   # one input: the leaf
         core = TX_P2PKH[16:16 + 32 + 4 + 4 + 1 + 1 + 1 + 1 + 1]  # no arguments
         self.assertEqual(core[-3:], b"\x01\x00\x00")
         self.assertEqual(own_input_hash(tx, PROFILE, resolved, 0),
-                         _blake3(b"Lotus/v2/owninput\x00" + core + bytes([len(wire)]) + wire))
+                         _blake3(b"Lotus/owninput\x00" + core + bytes([len(wire)]) + wire))
         self.assertEqual(legacy_bridge_leaf(P2PKH, b"").hex(), PUBLISHED["bridge_leaf"])
         self.assertEqual(coin_leaf.hex(), PUBLISHED["coin_leaf"])
         self.assertEqual(own_input_hash(tx, PROFILE, resolved, 0).hex(), PUBLISHED["own_input"])
@@ -223,23 +223,23 @@ class BridgeRuleTests(unittest.TestCase):
     def test_p2pkh_rules(self):
         check_bridge_input(self.tx, 0, self.coin)
         self.assertEqual(_hash160(KEY1), P2PKH[3:23])
-        self.assertEqual(self._reason(self._with_input(path_index=1)), "bad-txns-v2-legacy-coin-witness")
+        self.assertEqual(self._reason(self._with_input(path_index=1)), "bad-txns-native-legacy-coin-witness")
         two = self.tx.inputs[0].witnesses * 2
-        self.assertEqual(self._reason(self._with_input(witnesses=two)), "bad-txns-v2-legacy-coin-witness")
+        self.assertEqual(self._reason(self._with_input(witnesses=two)), "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(siblings=(bytes(32),))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(script=b"\x51")),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64),))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         uncompressed = b"\x04" + bytes(64)
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), uncompressed))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), b"\x05" + KEY1[1:]))),
-                         "bad-txns-v2-legacy-coin-witness")
+                         "bad-txns-native-legacy-coin-witness")
         other = b"\x03" + KEY1[1:]
         self.assertEqual(self._reason(self._with_witness(arguments=(bytes(64), other))),
-                         "bad-txns-v2-legacy-p2pkh")
+                         "bad-txns-native-legacy-p2pkh")
 
     def test_p2sh_rules_and_templates(self):
         tx = decode_transaction(TX_P2SH, PROFILE)
@@ -247,12 +247,12 @@ class BridgeRuleTests(unittest.TestCase):
         check_bridge_input(tx, 0, coin)
         witness = replace(tx.inputs[0].witnesses[0], script=tx.inputs[0].witnesses[0].script + b"\x75")
         bad = replace(tx, inputs=(replace(tx.inputs[0], witnesses=(witness,)),))
-        self.assertEqual(self._reason(bad, coin), "bad-txns-v2-legacy-p2sh-hash")
+        self.assertEqual(self._reason(bad, coin), "bad-txns-native-legacy-p2sh-hash")
         for script in (b"\x51", P2PKH[:-1], P2PKH + b"\x87", b"\x00\x14" + bytes(20),
                        bytes([0x21]) + KEY1 + b"\xac"):
             with self.subTest(script=script.hex()):
                 self.assertEqual(self._reason(self.tx, LegacyOutput(1, script)),
-                                 "bad-txns-v2-legacy-coin-template")
+                                 "bad-txns-native-legacy-coin-template")
 
     def test_preparation_rejects_a_misshapen_bridge_witness(self):
         resolved = (self.coin,)
