@@ -306,6 +306,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn matches_shared_address_vectors() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/vase-v2-regtest/lotus_v2_address.json"
+        ))
+        .unwrap();
+        for vector in vectors["valid"].as_array().unwrap() {
+            let address = vector["address"].as_str().unwrap();
+            let decoded = Address::decode(address).unwrap();
+            assert_eq!(decoded.network.hrp(), vector["hrp"].as_str().unwrap());
+            assert_eq!(decoded.address_type, AddressType::BranchRoot);
+            assert_eq!(
+                hex::encode(decoded.branch_root()),
+                vector["root"].as_str().unwrap()
+            );
+            assert_eq!(decoded.encode(), address.to_ascii_lowercase());
+        }
+        for vector in vectors["invalid"].as_array().unwrap() {
+            let address = vector["address"].as_str().unwrap();
+            assert!(
+                Address::decode(address).is_err(),
+                "accepted invalid vector {address}"
+            );
+        }
+    }
+
+    #[test]
     fn dev_reward_wallet_mainnet_and_testnet_vectors() {
         let xonly: [u8; 32] =
             hex::decode("672aff8dc5ba75cd7d6babb2240eed954a50f2863a249e2e654ed9fd0fa1fdab")

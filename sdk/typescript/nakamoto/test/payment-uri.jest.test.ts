@@ -113,7 +113,7 @@ const TYPE1_VECTORS: ReadonlyArray<{
 describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () => {
   const addressFixture = JSON.parse(
     readFileSync(
-      join(__dirname, 'fixtures/lotus/lotus_v2_address.json'),
+      join(__dirname, '../../../fixtures/vase-v2-regtest/lotus_v2_address.json'),
       'utf8',
     ),
   ) as {

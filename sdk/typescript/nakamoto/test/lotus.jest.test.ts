@@ -1,9 +1,6 @@
 // Lotus chain objects against vectors from the Lotus repository.
 //
 // Sources (copied unchanged into test/fixtures/lotus/):
-// - lotus_v2_address.json: lotusd src/test/data/lotus_v2_address.json at
-//   38cfb7d273 (scratch/smt/utxoC-folded6), the address codec's valid and
-//   invalid vectors with the reference rejection reasons.
 // - reference-signed-payment-v1.json, key3-one-output.json,
 //   key4-two-outputs.json: tools/lotus-compiler/fixtures (Lotus repository
 //   b8bb21f438), P01 commitments and BIP340 signatures from the independent
@@ -171,7 +168,12 @@ describe('Lotus addresses', () => {
     valid: Array<{ hrp: string; root: string; address: string }>
     invalid: Array<{ address: string; reason: string }>
   }
-  const vectors = fixture<Vectors>('lotus_v2_address.json')
+  const vectors = JSON.parse(
+    readFileSync(
+      join(__dirname, '../../../fixtures/vase-v2-regtest/lotus_v2_address.json'),
+      'utf8',
+    ),
+  ) as Vectors
 
   test('every valid vector encodes and decodes (type 0)', () => {
     for (const v of vectors.valid) {
