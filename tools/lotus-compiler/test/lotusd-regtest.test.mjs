@@ -117,7 +117,7 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const common = { profile: payment.target, chainId, fee: { parameters: SPEC_FEE_PARAMETERS } };
     async function policy(final) {
       const wire = hex(final.wire);
-      const vm = await rpc('testv2transaction', wire);
+      const vm = await rpc('testvmtransaction', wire);
       assert.equal(vm.valid, true, JSON.stringify(vm));
       assert.equal(vm.txid, final.txid);
       const [result] = await rpc('testmempoolaccept', [wire]);

@@ -97,7 +97,7 @@ export type FeePolicy = {
   rule?: FeeRule;
   maxFeeAtoms?: bigint;
   /**
-   * Measured VM charges keyed `input:witness`, such as testv2transaction's
+   * Measured VM charges keyed `input:witness`, such as testvmtransaction's
    * accounting_cost; they replace the static charge for those invocations.
    */
   invocationCu?: Readonly<Record<string, bigint>>;
