@@ -6,7 +6,6 @@ import 'transaction.dart';
 const _headerBytes = 134;
 const _sizeOffset = 54;
 const _maxTransactions = 33554432;
-const _maxFrameBytes = 0x02000000;
 
 typedef LotusBlockTransaction = ({
   int offset,
@@ -37,7 +36,7 @@ class LotusBlock {
     }
     final transactions = <LotusBlockTransaction>[];
     for (var index = 0; index < count; index++) {
-      final length = reader.compactSize(_maxFrameBytes);
+      final length = reader.compactSize(maxTransactionBytes);
       final offset = reader.offset;
       final transaction = V2Transaction.decode(
         reader.take(length, 'block transaction frame'),

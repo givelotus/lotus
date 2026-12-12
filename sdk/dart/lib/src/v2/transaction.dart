@@ -11,6 +11,7 @@ import 'bytes.dart';
 import 'hash.dart';
 
 const int v2TxVersion = 7;
+const int maxTransactionBytes = 33554432;
 const int maxV2Inputs = 256;
 const int maxV2Outputs = 256;
 const int maxOutputBranches = 16;
@@ -534,12 +535,20 @@ class V2Transaction {
     for (final o in outputs) {
       o.write(w);
     }
+    _checkWireSize(w.length);
     return w.toBytes();
   }
 
   int get size => encode().length;
 
+  static void _checkWireSize(int length) {
+    if (length > maxTransactionBytes) {
+      throw const V2FormatException('transaction size');
+    }
+  }
+
   static V2Transaction decode(Uint8List wire) {
+    _checkWireSize(wire.length);
     final r = V2Reader(wire);
     if (r.u32() != v2TxVersion) {
       throw const V2FormatException('transaction version');

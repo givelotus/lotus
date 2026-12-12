@@ -10,6 +10,19 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
+  test('rejects a transaction larger than a block can carry', () {
+    expect(
+      () => V2Transaction.decode(Uint8List(maxTransactionBytes + 1)),
+      throwsA(
+        isA<V2FormatException>().having(
+          (error) => error.reason,
+          'reason',
+          'transaction size',
+        ),
+      ),
+    );
+  });
+
   test('decodes an expired claim and its block transaction position', () {
     final input = V2Input.expiredSpend(
       prevTxid: Uint8List.fromList(List.filled(32, 1)),

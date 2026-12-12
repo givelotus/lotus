@@ -30,15 +30,16 @@ pub const OUTPUT_FLAG_HAS_STATE: u8 = 0x04;
 pub const LEGACY_COIN_OUTPUT_TAG: u8 = 0x80;
 
 /// Consensus bounds (C06 / P01 / P05).
+pub const MAX_TRANSACTION_BYTES: usize = 33_554_432;
 pub const MAX_INPUTS: usize = 256;
 pub const MAX_OUTPUTS: usize = 256;
 pub const MAX_OUTPUT_BRANCHES: usize = 16;
 pub const MAX_OUTPUT_PATHS: usize = 16;
 pub const MAX_WITNESSES_PER_INPUT: usize = 16;
-pub const MAX_SCRIPT_BYTES: usize = 8_192;
+pub const MAX_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
-pub const MAX_WITNESS_ARGS: usize = 64;
+pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
 
 /// Errors returned by the Lotus v7 transaction codec or sighash calculation.
@@ -761,11 +762,23 @@ impl Transaction {
         for o in &self.outputs {
             o.encode(&mut out)?;
         }
+        Self::check_wire_size(out.len())?;
         Ok(out)
+    }
+
+    fn check_wire_size(length: usize) -> Result<(), TxError> {
+        if length > MAX_TRANSACTION_BYTES {
+            return Err(TxError::LimitExceeded {
+                value: length as u64,
+                max: MAX_TRANSACTION_BYTES as u64,
+            });
+        }
+        Ok(())
     }
 
     /// Decode a canonical Lotus v7 transaction from wire bytes (rejecting trailing bytes).
     pub fn decode(bytes: &[u8]) -> Result<Self, TxError> {
+        Self::check_wire_size(bytes.len())?;
         let mut cur = Cursor::new(bytes);
         let version = cur.read_u32_le()?;
         if version != TX_VERSION_V7 {
@@ -998,6 +1011,44 @@ mod tests {
     use super::*;
     use crate::hash::{branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf};
     use crate::schnorr::SecretKey;
+
+    #[test]
+    fn rejects_overlong_transaction_before_decoding() {
+        let wire = vec![0; MAX_TRANSACTION_BYTES + 1];
+        assert_eq!(
+            Transaction::decode(&wire),
+            Err(TxError::LimitExceeded {
+                value: wire.len() as u64,
+                max: MAX_TRANSACTION_BYTES as u64,
+            })
+        );
+    }
+
+    #[test]
+    fn round_trips_witnesses_above_the_old_script_and_argument_caps() {
+        let transaction = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![Input {
+                prev_out: OutPoint {
+                    txid: [1; 32],
+                    index: 0,
+                },
+                sequence: u32::MAX,
+                auth: InputAuth::Spend {
+                    path_index: 0,
+                    witnesses: vec![BranchWitness {
+                        script: vec![0x4e; MAX_SCRIPT_BYTES],
+                        siblings: vec![],
+                        args: vec![vec![]; 65],
+                    }],
+                },
+            }],
+            outputs: vec![],
+        };
+        let wire = transaction.encode().unwrap();
+        assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
+    }
 
     #[test]
     fn p01_worked_example_exact_digests() {

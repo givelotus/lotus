@@ -1,12 +1,11 @@
 //! Decoder for native block framing and transaction byte positions.
 
-use crate::tx::{Cursor, Transaction, TxError};
+use crate::tx::{Cursor, Transaction, TxError, MAX_TRANSACTION_BYTES};
 use thiserror::Error;
 
 const HEADER_BYTES: usize = 134;
 const SIZE_OFFSET: usize = 54;
 const MAX_TRANSACTIONS: u32 = 33_554_432;
-const MAX_FRAME_BYTES: u64 = 0x02000000;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BlockError {
@@ -48,7 +47,7 @@ impl<'a> Block<'a> {
 
         let mut transactions = Vec::new();
         for _ in 0..count {
-            let length = reader.read_compact_size(MAX_FRAME_BYTES)? as usize;
+            let length = reader.read_compact_size(MAX_TRANSACTION_BYTES as u64)? as usize;
             let offset = reader.position();
             let transaction = Transaction::decode(reader.take(length)?)?;
             transactions.push(BlockTransaction {
