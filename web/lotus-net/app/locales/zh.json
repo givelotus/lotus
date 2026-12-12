@@ -498,7 +498,7 @@
     "heading": "下载",
     "lead": "获取经校验的 Lotus 测试网节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
     "node": {
-      "tag": "节点 · 0.34.1-testnet.1",
+      "tag": "节点",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
       "body": "完整测试网节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包面向 Linux x86-64；macOS 或 ARM64 请按下方指引从源码编译。",

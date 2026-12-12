@@ -498,7 +498,7 @@
     "heading": "Downloads",
     "lead": "Hol dir verifizierte Binaries für den Lotus-Testnet-Node, installiere den Contract-Compiler, öffne Vase im Browser oder prüfe deinen eigenen Client gegen unsere veröffentlichten Testvektoren.",
     "node": {
-      "tag": "Node · 0.34.1-testnet.1",
+      "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
       "body": "Vollständiger Testnet-Node mit eingebetteter Chronik-Indexierung und WebSocket-Peering. Vorgefertigte Tarballs zielen auf Linux x86-64. Unter macOS oder ARM64 baust du unten direkt aus dem Quellcode.",
