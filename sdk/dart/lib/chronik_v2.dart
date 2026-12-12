@@ -2,8 +2,8 @@
 ///
 /// Uses the daemon's unified bare-root binary Protobuf routes (`/status`,
 /// `/branches/utxos`, `/branches/outputs`, `/explorer/blocks/by-height/:height`,
-/// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions
-/// (`v2-branch`) for change notifications. Browser safe; no `dart:io`.
+/// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions for
+/// change notifications. Browser safe; no `dart:io`.
 ///
 /// Protobuf hash bytes and native explorer hashes use digest order. Core
 /// Chronik lookup paths use the node's RPC text order.
@@ -137,11 +137,22 @@ class _UtxoView {
       serviceEpoch == other.serviceEpoch;
 }
 
+/// The WebSocket group name accepted by the configured Chronik server.
+enum ChronikBranchSubscriptionType {
+  commissioned(_branchSubscriptionType),
+  branch('branch');
+
+  const ChronikBranchSubscriptionType(this._scriptType);
+
+  final String _scriptType;
+}
+
 class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
   final bool _ownsHttp;
   final LotusNodeHashOrder _nodeHashOrder;
+  final ChronikBranchSubscriptionType _branchSubscriptions;
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final bool isPublicTestnet;
@@ -164,9 +175,12 @@ class ChronikV2Client {
     http.Client? client,
     this.regtestCheckpointRpc,
     LotusNodeHashOrder nodeHashOrder = lotusNodeHashOrder,
+    ChronikBranchSubscriptionType branchSubscriptions =
+        ChronikBranchSubscriptionType.commissioned,
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = false,
        _nodeHashOrder = nodeHashOrder,
+       _branchSubscriptions = branchSubscriptions,
        _base = Uri.parse(url.endsWith('/') ? url : '$url/'),
        _http = client ?? http.Client(),
        _ownsHttp = client == null {
@@ -193,6 +207,7 @@ class ChronikV2Client {
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = true,
        _nodeHashOrder = lotusNodeHashOrder,
+       _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
        _http = client ?? http.Client(),
@@ -202,6 +217,16 @@ class ChronikV2Client {
   Uri get webSocketUri => _base
       .replace(scheme: _base.scheme == 'https' ? 'wss' : 'ws')
       .resolve('ws');
+
+  /// Subscribe to a branch root using this connection's configured group name.
+  Uint8List branchSubscription(
+    List<int> branchRoot, {
+    bool unsubscribe = false,
+  }) => _encodeBranchSubscription(
+    branchRoot,
+    scriptType: _branchSubscriptions._scriptType,
+    unsubscribe: unsubscribe,
+  );
 
   /// Validate a local instance before disclosing wallet branch roots or signing.
   /// The active registry pins the network. The operator independently supplies
@@ -869,14 +894,21 @@ const _branchSubscriptionType = 'v2-branch';
 Uint8List v2BranchSubscription(
   List<int> branchRoot, {
   bool unsubscribe = false,
+}) => _encodeBranchSubscription(
+  branchRoot,
+  scriptType: _branchSubscriptionType,
+  unsubscribe: unsubscribe,
+);
+
+Uint8List _encodeBranchSubscription(
+  List<int> branchRoot, {
+  required String scriptType,
+  required bool unsubscribe,
 }) {
   if (branchRoot.length != 32) throw ArgumentError('branch roots are 32 bytes');
   return pb.WsSub(
     isUnsub: unsubscribe,
-    script: pb.WsSubScript(
-      scriptType: _branchSubscriptionType,
-      payload: branchRoot,
-    ),
+    script: pb.WsSubScript(scriptType: scriptType, payload: branchRoot),
   ).writeToBuffer();
 }
 

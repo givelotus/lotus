@@ -350,7 +350,7 @@ class Wallet {
       }
       _socket = socket;
       for (final root in keys.branchRoots) {
-        socket.send(v2BranchSubscription(root));
+        socket.send(client.branchSubscription(root));
       }
       if (keys.paymentCodeKeys != null) {
         final descriptor = network == V2Network.testnet
@@ -358,7 +358,9 @@ class Wallet {
             : LotusPaymentCodeNetwork.regtest;
         final binding = LotusPaymentCodeBinding.forNetwork(descriptor);
         socket.send(
-          v2BranchSubscription(lotusPaymentCodeNotificationMarker(binding)),
+          client.branchSubscription(
+            lotusPaymentCodeNotificationMarker(binding),
+          ),
         );
       }
       socket.send(v2BlocksSubscription());

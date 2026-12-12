@@ -140,10 +140,14 @@ void checkV2NetworkSelector(String selector) {
 }
 
 /// Public testnet uses the pinned wallet gateway. Regtest remains loopback-only.
+/// Set LOTUS_REGTEST_BRANCH_GROUP for a regtest node serving the `branch` group.
 ChronikV2Client? configuredChronik({
   V2Network network = v2Network,
   String url = const String.fromEnvironment('CHRONIK_URL'),
   String checkpoint = const String.fromEnvironment('LOTUS_REGTEST_BLOCK_ONE'),
+  bool regtestUsesBranchGroup = const bool.fromEnvironment(
+    'LOTUS_REGTEST_BRANCH_GROUP',
+  ),
 }) {
   if (network == V2Network.testnet) {
     if (url.isNotEmpty || checkpoint.isNotEmpty) {
@@ -155,7 +159,13 @@ ChronikV2Client? configuredChronik({
     return null;
   }
   try {
-    return ChronikV2Client(url, regtestCheckpointRpc: checkpoint);
+    return ChronikV2Client(
+      url,
+      regtestCheckpointRpc: checkpoint,
+      branchSubscriptions: regtestUsesBranchGroup
+          ? ChronikBranchSubscriptionType.branch
+          : ChronikBranchSubscriptionType.commissioned,
+    );
   } on ArgumentError {
     return null;
   } on FormatException {

@@ -40,8 +40,12 @@ class FakeChronik {
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
-  FakeChronik({this.network = constants.v2Network});
+  FakeChronik({
+    this.network = constants.v2Network,
+    this.branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
+  });
   final V2Network network;
+  final ChronikBranchSubscriptionType branchSubscriptions;
   int tipHeight = 200;
   bool failUtxos = false;
   bool omitFeeQuote = false;
@@ -51,6 +55,7 @@ class FakeChronik {
   late final client = ChronikV2Client(
     'http://chronik.invalid',
     client: MockClient(_handle),
+    branchSubscriptions: branchSubscriptions,
   );
   http.Client get paymentCodeHttpClient => MockClient(_handle);
 

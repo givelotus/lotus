@@ -9,7 +9,8 @@ import 'package:lotus_dart/nakamoto.dart'
         LotusPaymentCodeBinding,
         LotusPaymentCodeNetwork,
         createLotusPaymentCodePayment,
-        deriveLotusPaymentCodeKeys;
+        deriveLotusPaymentCodeKeys,
+        lotusPaymentCodeNotificationMarker;
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as config;
@@ -104,6 +105,32 @@ void main() {
     }
   });
 
+  test('the branch group switch applies only to pinned regtest', () {
+    final publicTestnet = config.configuredChronik(
+      network: V2Network.testnet,
+      regtestUsesBranchGroup: true,
+    )!;
+    addTearDown(publicTestnet.close);
+    final root = Uint8List(32)..[0] = 1;
+    expect(publicTestnet.branchSubscription(root), v2BranchSubscription(root));
+    for (final enable in [false, true]) {
+      final regtest = config.configuredChronik(
+        network: V2Network.regtest,
+        url: 'http://127.0.0.1:18442',
+        checkpoint: 'ab' * 32,
+        regtestUsesBranchGroup: enable,
+      )!;
+      addTearDown(regtest.close);
+      final sub = WsSub.fromBuffer(regtest.branchSubscription(root));
+      expect(
+        sub.script.scriptType,
+        enable
+            ? 'branch'
+            : WsSub.fromBuffer(v2BranchSubscription(root)).script.scriptType,
+      );
+    }
+  });
+
   FakeCoin coinTo(KeyInfo key, BigInt value, {int n = 1, int height = 10}) =>
       FakeCoin(_txid(n), 0, V2Output.payment(value, key.branchRoot), height, 1);
 
@@ -142,6 +169,44 @@ void main() {
     );
     expect(subs.any((s) => s.hasBlocks()), isTrue);
     await wallet.close();
+  });
+
+  test('the regtest wallet socket sends the configured branch group', () async {
+    await wallet.close();
+    chronik = FakeChronik(
+      network: V2Network.regtest,
+      branchSubscriptions: ChronikBranchSubscriptionType.branch,
+    );
+    keys = fixtureKeys(
+      network: V2Network.regtest,
+      paymentCodeKeys: deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29),
+    );
+    wallet = Wallet(
+      keys,
+      chronik: chronik.client,
+      paymentCodeHttpClient: chronik.paymentCodeHttpClient,
+      socketFactory: (_) async => socket,
+    );
+    addTearDown(wallet.close);
+    wallet.initialize();
+    await pumpEventQueue();
+
+    final subs = [for (final message in socket.sent) WsSub.fromBuffer(message)];
+    final scripts = subs
+        .where((sub) => sub.hasScript())
+        .map((sub) => sub.script);
+    final binding = LotusPaymentCodeBinding.forNetwork(
+      LotusPaymentCodeNetwork.regtest,
+    );
+    expect(scripts.map((script) => script.scriptType), everyElement('branch'));
+    expect(
+      scripts.map((script) => HEX.encode(script.payload)),
+      unorderedEquals([
+        ...keys.branchRoots.map(HEX.encode),
+        HEX.encode(lotusPaymentCodeNotificationMarker(binding)),
+      ]),
+    );
+    expect(subs.where((sub) => sub.hasBlocks()), hasLength(1));
   });
 
   test('confirmed balance and expiry survive a failed refresh', () async {

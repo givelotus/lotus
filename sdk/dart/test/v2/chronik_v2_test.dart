@@ -635,4 +635,35 @@ void main() {
     );
     expect(WsSub.fromBuffer(v2BlocksSubscription()).hasBlocks(), isTrue);
   });
+
+  test('WebSocket branch wire format follows the configured client', () {
+    final root = List<int>.generate(32, (i) => i);
+    final commissioned = ChronikV2Client('http://localhost');
+    final publicTestnet = ChronikV2Client.publicTestnet();
+    final reset = ChronikV2Client(
+      'http://localhost',
+      branchSubscriptions: ChronikBranchSubscriptionType.branch,
+    );
+    for (final client in [commissioned, publicTestnet, reset]) {
+      addTearDown(client.close);
+    }
+    for (final unsubscribe in [false, true]) {
+      final original = v2BranchSubscription(root, unsubscribe: unsubscribe);
+      expect(
+        commissioned.branchSubscription(root, unsubscribe: unsubscribe),
+        original,
+      );
+      expect(
+        publicTestnet.branchSubscription(root, unsubscribe: unsubscribe),
+        original,
+      );
+      final message = WsSub.fromBuffer(
+        reset.branchSubscription(root, unsubscribe: unsubscribe),
+      );
+      expect(message.hasScript(), isTrue);
+      expect(message.script.scriptType, 'branch');
+      expect(message.script.payload, root);
+      expect(message.isUnsub, unsubscribe);
+    }
+  });
 }
