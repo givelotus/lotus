@@ -67,6 +67,7 @@ import {
   lotusTaggedHash,
   lotusTemplatePaymentSize,
   lotusTransactionIdentities,
+  lotusTransactionLimits,
   signLotusTransaction,
   verifyLotusSignature,
 } from '../src/lotus'
@@ -131,9 +132,12 @@ const xOnly = (n: number) => {
 
 describe('Lotus descriptor', () => {
   test('regtest and the commissioned testnet both use native Lotus', () => {
-    const registry = JSON.parse(readFileSync(join(
-      __dirname, '../../../../docs/lotus/network-profiles/v1.json',
-    ), 'utf8'))
+    const registry = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../docs/lotus/network-profiles/v1.json'),
+        'utf8',
+      ),
+    )
     const testnet = registry.profiles[registry.active_profiles.testnet]
     const checkpoint = Buffer.from(testnet.block_1_rpc_hex, 'hex')
     if (testnet.rpc_genesis_byte_order === 'native') checkpoint.reverse()
@@ -732,6 +736,155 @@ describe('Lotus transaction building', () => {
     expect(() => decodeLotusTransaction(chain, wrongVersion)).toThrow(
       'version/lock',
     )
+  })
+})
+
+describe('Lotus reset transaction topology', () => {
+  const commissioned = LOTUS_REGTEST
+  const reset: LotusChainDescriptor = {
+    ...commissioned,
+    hash: { ...commissioned.hash, tagPrefix: 'Lotus/' },
+  }
+  const earlyReset: LotusChainDescriptor = {
+    ...commissioned,
+    transactionProfile: 'reset',
+  }
+  const witness = { script: Uint8Array.of(0x51), siblings: [], arguments: [] }
+  const input: Extract<LotusInput, { kind: 'spend' }> = {
+    kind: 'spend',
+    prevTxid: secret(9),
+    prevIndex: 0,
+    sequence: 0xffffffff,
+    pathIndex: 5,
+    witnesses: [witness, witness, witness, witness],
+  }
+  // The maximal shape from the staged node's output codec test. Use a value
+  // inside the wallet's MoneyRange to exercise the complete transaction codec.
+  const maximal: LotusOutput = {
+    value: 1000n,
+    tokenId: secret(1),
+    stateRoot: secret(9),
+    branches: [secret(0), secret(1), secret(2), secret(3)],
+    paths: [
+      [0, 1],
+      [0, 1, 2],
+      [0, 1, 2, 3],
+      [0, 1, 3],
+      [0, 2, 3],
+      [1, 2, 3],
+    ],
+  }
+  const tx = (output: LotusOutput, spend = input): LotusTransaction => ({
+    lock: LOTUS_NO_LOCK,
+    inputs: [spend],
+    outputs: [output],
+  })
+
+  test('accepts the 227-byte node boundary in both reset descriptors', () => {
+    const outputWire = encodeLotusOutput(maximal)
+    expect(outputWire.length).toBe(227)
+    const transaction = tx(maximal)
+    const historical = encodeLotusTransaction(commissioned, transaction)
+    expect(lotusTransactionLimits(commissioned).maxOutputBytes).toBe(844)
+    expect(lotusTransactionLimits(reset).maxOutputBytes).toBe(227)
+    for (const chain of [reset, earlyReset]) {
+      const wire = encodeLotusTransaction(chain, transaction)
+      expect(wire).toEqual(historical)
+      expect(wire.subarray(-227)).toEqual(outputWire)
+      expect(decodeLotusTransaction(chain, wire)).toEqual(transaction)
+    }
+    expect(lotusTransactionIdentities(earlyReset, transaction)).toEqual(
+      lotusTransactionIdentities(commissioned, transaction),
+    )
+  })
+
+  test('rejects the fifth branch and seventh path only under reset limits', () => {
+    const tooManyBranches = {
+      ...maximal,
+      branches: [...maximal.branches, secret(4)],
+    }
+    const tooManyPaths = { ...maximal, paths: [...maximal.paths, [2, 3]] }
+    const burn = {
+      value: 0n,
+      burn: true,
+      branches: tooManyBranches.branches,
+      paths: [],
+    }
+    for (const [output, reason] of [
+      [tooManyBranches, 'branch'],
+      [tooManyPaths, 'path'],
+      [burn, 'branch'],
+    ] as const) {
+      const transaction = tx(output)
+      const historical = encodeLotusTransaction(commissioned, transaction)
+      expect(decodeLotusTransaction(commissioned, historical)).toEqual(
+        transaction,
+      )
+      for (const chain of [reset, earlyReset]) {
+        expect(() => encodeLotusTransaction(chain, transaction)).toThrow(reason)
+        expect(() =>
+          decodeLotusTransactionWithRanges(chain, historical),
+        ).toThrow(reason)
+        expect(() => lotusTransactionIdentities(chain, transaction)).toThrow(
+          reason,
+        )
+      }
+    }
+  })
+
+  test('rejects a seventh spend path or fifth witness before computing an identity', () => {
+    for (const [spend, reason] of [
+      [{ ...input, pathIndex: 6 }, 'path index'],
+      [{ ...input, witnesses: [...input.witnesses, witness] }, 'witness count'],
+    ] as const) {
+      const transaction = tx(maximal, spend)
+      const historical = encodeLotusTransaction(commissioned, transaction)
+      expect(decodeLotusTransaction(commissioned, historical)).toEqual(
+        transaction,
+      )
+      expect(() => encodeLotusTransaction(reset, transaction)).toThrow(reason)
+      expect(() => decodeLotusTransaction(reset, historical)).toThrow(reason)
+      expect(() => lotusTransactionIdentities(reset, transaction)).toThrow(
+        reason,
+      )
+    }
+  })
+
+  test('does not call a signer for an oversized payment or resolved coin', () => {
+    const template = lotusKeyhashTemplate(xOnly(1))
+    const coin: LotusOutput = {
+      value: 2_000n,
+      branches: [lotusBranchLeaf(reset, template.script)],
+      paths: [[0]],
+    }
+    const tooManyBranches: LotusOutput = {
+      ...coin,
+      branches: [...coin.branches, ...maximal.branches],
+    }
+    const sign = jest.fn(schnorrSigner(1).sign)
+    const spend = {
+      prevTxid: input.prevTxid,
+      prevIndex: input.prevIndex,
+      coin,
+      template,
+      signer: { publicKey: xOnly(1), sign },
+      mode: 1 as const,
+    }
+    expect(() =>
+      signLotusTransaction({
+        chain: reset,
+        inputs: [spend],
+        outputs: [tooManyBranches],
+      }),
+    ).toThrow('branch count')
+    expect(() =>
+      signLotusTransaction({
+        chain: reset,
+        inputs: [spend, { ...spend, prevIndex: 1, coin: tooManyBranches }],
+        outputs: [coin],
+      }),
+    ).toThrow('branch count')
+    expect(sign).not.toHaveBeenCalled()
   })
 })
 

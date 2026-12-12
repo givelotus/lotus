@@ -122,6 +122,7 @@ export {
   lotusOutputFlags,
   lotusOutputLeaf,
   lotusTransactionIdentities,
+  lotusTransactionLimits,
   validateLotusOutput,
 } from './lotus/transaction.js'
 export type {

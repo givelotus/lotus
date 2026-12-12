@@ -184,6 +184,8 @@ export interface LotusChainDescriptor extends ChainIdentity {
   readonly genesisHash: string
   /** The only transaction version (P01). */
   readonly transactionVersion: 7
+  /** Select reset framing for nodes that still use commissioned hash tags. */
+  readonly transactionProfile?: 'reset'
   /** `H_name(x) = BLAKE3(tagPrefix + name || 00 || x)` (P02 hash registry). */
   readonly hash: {
     readonly kind: 'blake3-tagged'

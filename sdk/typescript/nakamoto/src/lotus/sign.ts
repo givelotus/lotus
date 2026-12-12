@@ -37,7 +37,9 @@ import {
 import type { LotusSignatureTemplate } from './template.js'
 import {
   encodeLotusInput,
+  encodeLotusInputForChain,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
   encodeLotusTransaction,
   type LotusBranchWitness,
   LOTUS_NO_LOCK,
@@ -76,6 +78,15 @@ function resolvedFor(tx: LotusTransaction, coins: LotusResolvedCoins): void {
   })
 }
 
+function encodeResolvedCoin(
+  chain: LotusChainDescriptor,
+  coin: LotusCoin,
+): Uint8Array {
+  return isLotusLegacyCoin(coin)
+    ? encodeLotusCoinOutput(coin)
+    : encodeLotusOutputForChain(chain, coin)
+}
+
 /** `CoinsRoot = IndexedTreeRoot(H_coinentry(Bytes(CoinOutput(coin_i))))`; a mint's entry is `Bytes(empty)`. */
 export function lotusCoinsRoot(
   chain: LotusChainDescriptor,
@@ -89,7 +100,9 @@ export function lotusCoinsRoot(
       lotusTaggedHash(
         chain,
         'coinentry',
-        lengthPrefixed(coin ? encodeLotusCoinOutput(coin) : new Uint8Array(0)),
+        lengthPrefixed(
+          coin ? encodeResolvedCoin(chain, coin) : new Uint8Array(0),
+        ),
       ),
     ),
   )
@@ -105,8 +118,8 @@ export function lotusOwnInputHash(
     chain,
     'owninput',
     concatBytes([
-      encodeLotusInput(input, true),
-      lengthPrefixed(encodeLotusCoinOutput(coin)),
+      encodeLotusInputForChain(chain, input, true),
+      lengthPrefixed(encodeResolvedCoin(chain, coin)),
     ]),
   )
 }
@@ -439,15 +452,17 @@ export function signLotusTransaction(params: {
     outputs: params.outputs,
   }
   const coins = params.inputs.map(spend => spend.coin)
+  const messages = params.inputs.map((spend, inputIndex) =>
+    lotusSignatureMessage(chain, draft, coins, {
+      inputIndex,
+      witnessIndex: 0,
+      mode: spend.mode ?? 0,
+    }),
+  )
   const inputs: LotusInput[] = unsigned.map((input, i) => {
     const spend = params.inputs[i] as LotusSpend
     const mode = spend.mode ?? 0
-    const message = lotusSignatureMessage(chain, draft, coins, {
-      inputIndex: i,
-      witnessIndex: 0,
-      mode,
-    })
-    const operand = lotusSignatureOperand(spend.signer.sign(message), mode)
+    const operand = lotusSignatureOperand(spend.signer.sign(messages[i]!), mode)
     const witness: LotusBranchWitness = isLegacySpend(spend)
       ? {
           script: new Uint8Array(0),
