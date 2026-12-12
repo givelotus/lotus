@@ -114,5 +114,18 @@ mod tests {
         assert_eq!(Transaction::decode(&encoded).unwrap(), claim);
         claim.inputs[0].sequence = 0;
         assert_eq!(claim.encode(), Err(TxError::InvalidExpiredSpendSequence));
+
+        let frame = &block.transactions[0];
+        let output = frame.transaction.outputs.last().unwrap();
+        let output_offset = frame.offset + frame.length - output.encode_to_vec().unwrap().len();
+        let max = 1u64 << 62;
+        wire[output_offset + 1..output_offset + 9].copy_from_slice(&(max + 1).to_le_bytes());
+        assert_eq!(
+            Block::decode(&wire).err(),
+            Some(BlockError::Wire(TxError::LimitExceeded {
+                value: max + 1,
+                max,
+            }))
+        );
     }
 }

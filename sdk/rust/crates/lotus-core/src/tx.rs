@@ -40,6 +40,7 @@ pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
 pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
+const MAX_MONEY_ATOMS: u64 = 1 << 62;
 
 /// Errors returned by the Lotus v7 transaction codec or sighash calculation.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -84,6 +85,16 @@ pub enum TxError {
     MissingResolvedCoin(usize),
     #[error("sighash mode {mode:?} is not valid for input kind")]
     InvalidSigModeForInput { mode: SigMode },
+}
+
+fn check_amount(value: u64) -> Result<(), TxError> {
+    if value > MAX_MONEY_ATOMS {
+        return Err(TxError::LimitExceeded {
+            value,
+            max: MAX_MONEY_ATOMS,
+        });
+    }
+    Ok(())
 }
 
 /// Safe bounded byte cursor for wire decoding.
@@ -443,6 +454,7 @@ impl Output {
 
     /// Validate structural consensus rules for this output.
     pub fn validate(&self) -> Result<(), TxError> {
+        check_amount(self.value)?;
         if (self.flags & !0x07) != 0
             || ((self.flags & OUTPUT_FLAG_IS_BURN) != 0 && (self.flags & OUTPUT_FLAG_HAS_STATE) != 0)
         {
@@ -618,6 +630,7 @@ pub struct LegacyCoinOutput {
 
 impl LegacyCoinOutput {
     pub fn encode(&self, out: &mut Vec<u8>) -> Result<(), TxError> {
+        check_amount(self.value)?;
         if self.script_pub_key.len() > MAX_LEGACY_SCRIPT_BYTES {
             return Err(TxError::LimitExceeded {
                 value: self.script_pub_key.len() as u64,
@@ -636,6 +649,7 @@ impl LegacyCoinOutput {
             return Err(TxError::InvalidOutputFlags(tag));
         }
         let value = cur.read_u64_le()?;
+        check_amount(value)?;
         let script_pub_key = cur.read_bytes(MAX_LEGACY_SCRIPT_BYTES)?;
         Ok(Self {
             value,
@@ -1068,6 +1082,58 @@ mod tests {
         branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf, own_input_hash,
     };
     use crate::schnorr::SecretKey;
+
+    #[test]
+    fn bounds_individual_output_amounts_on_the_wire() {
+        let max = 1 << 62;
+        for flags in [
+            0,
+            OUTPUT_FLAG_IS_BURN,
+            OUTPUT_FLAG_HAS_TOKEN,
+            OUTPUT_FLAG_HAS_TOKEN | OUTPUT_FLAG_IS_BURN,
+        ] {
+            let mut output = Output::native_payment(max, [1; 32]);
+            output.flags = flags;
+            if flags & OUTPUT_FLAG_HAS_TOKEN != 0 {
+                output.token_id = Some([2; 32]);
+            }
+            if flags & OUTPUT_FLAG_IS_BURN != 0 {
+                output.paths.clear();
+            }
+            let mut wire = output.encode_to_vec().unwrap();
+            assert_eq!(Output::decode(&mut Cursor::new(&wire)).unwrap(), output);
+            output.value += 1;
+            let error = TxError::LimitExceeded {
+                value: output.value,
+                max,
+            };
+            assert_eq!(output.encode_to_vec(), Err(error.clone()));
+            wire[1..9].copy_from_slice(&output.value.to_le_bytes());
+            assert_eq!(Output::decode(&mut Cursor::new(&wire)), Err(error));
+        }
+    }
+
+    #[test]
+    fn bounds_legacy_coin_amounts_on_the_wire() {
+        let max = 1 << 62;
+        let mut coin = CoinOutput::Legacy(LegacyCoinOutput {
+            value: max,
+            script_pub_key: vec![0x51],
+        });
+        let mut wire = coin.encode_to_vec().unwrap();
+        assert_eq!(CoinOutput::decode(&mut Cursor::new(&wire)).unwrap(), coin);
+        let CoinOutput::Legacy(output) = &mut coin else {
+            unreachable!();
+        };
+        output.value += 1;
+        wire[1..9].copy_from_slice(&output.value.to_le_bytes());
+        let error = TxError::LimitExceeded {
+            value: max + 1,
+            max,
+        };
+        assert_eq!(coin.encode_to_vec(), Err(error.clone()));
+        assert_eq!(CoinOutput::decode(&mut Cursor::new(&wire)), Err(error));
+    }
 
     #[test]
     fn rejects_overlong_transaction_before_decoding() {
