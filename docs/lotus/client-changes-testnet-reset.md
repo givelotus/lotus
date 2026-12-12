@@ -65,7 +65,7 @@ Client-side work that already exists is on the parent repository's branch `feat/
   | `estimatesmartfee` | `feerate_sats_per_kb` | integer number |
   | v2vm RPCs (`src/rpc/v2vm.cpp`) | `claims[].amount`, `outputs[].value`, `outputs[].claimed`, `outputs[].unclaimed` | integer atoms number |
 
-- **Already strings:** `getfeerateinfo` `rent_atoms_per_block_q32` and `rent_atoms_per_block`; every amount of `getblockmonetarystate` (`bootstrap_reserve`, `tail_subsidy`, `next_bootstrap`, `next_subsidy`, `ema_block_cost`); native PSBT `value_atoms`; `chainwork` (hex).
+- **Already strings:** `getfeerateinfo` `rent_atoms_per_block_q32` and `rent_atoms_per_block`; every amount of `getblockmonetarystate` (`bootstrap_reserve`, `tail_subsidy`, `next_bootstrap`, `next_subsidy`, and `ema_block_cost` on the development profile); native PSBT `value_atoms`; `chainwork` (hex).
 - **Chronik:** JSON is canonical Proto3 JSON, so every 64-bit field is a decimal string and no amount is a JSON number; only 32-bit counts and indices are numbers. A JavaScript client must not call `Number()` on them. The legacy-shaped routes (`chronik.proto`: `/tx`, `/script/.../utxos`, `/block`, WebSocket) are protobuf only, where `sats` fields are `int64`: generated TypeScript must map them to `bigint` or string, not `number`.
 - **Test:** round-trip `4611686018427.387904` XPI and the integer `4611686018427387904` through the client's JSON layer and compare as text.
 
@@ -247,7 +247,7 @@ Client-side work that already exists is on the parent repository's branch `feat/
 - **Changed:** the published rate is not the tip's rate.
 - **Old → new:** `indexed_feerate_per_kcu` was the rate of the tip → it is the highest rate of the last 10 tips, and the node accepts the lowest of them. The floor rate, `floor_feerate_per_kcu`, is selected the same way (floor). A fee computed from the published rates stays acceptable for the next 9 blocks. For the discount the selection runs the other way: the node publishes the tip's dust limit and accepts the highest of the window.
 - **Node:** `GetV2IndexedFeeRate`, `V2_INDEXED_FEE_WINDOW`, `src/validation.cpp` (staging `0dd9baa62b`).
-- **Test:** `p2p_launch_fee_rate_window.py`. A wallet pays `indexed_feerate_per_kcu` (RPC) or `fee_rate.atoms_per_kcu` (Chronik) and never the `…accepted…` fields. Chronik `/status` does not carry the floor rate yet; only a transaction that removes coins needs it, and it reads `floor_feerate_per_kcu` from the RPC.
+- **Test:** `p2p_launch_fee_rate_window.py`. A wallet pays `indexed_feerate_per_kcu` (RPC) or `fee_rate.atoms_per_kcu` (Chronik) and never the `…accepted…` fields. To compute a fee a wallet needs three numbers of one tip: the relay rate, the floor rate and the dust limit. Chronik `/status` gives all three (`fee_rate.atoms_per_kcu`, `fee_rate.floor_atoms_per_kcu`, `dust_limit_atoms`), as RPC `getfeerateinfo` does (`indexed_feerate_per_kcu`, `floor_feerate_per_kcu`, `dust_limit`); only a transaction that removes coins reads the floor rate.
 
 ### 5.4 The index
 
@@ -267,7 +267,7 @@ Client-side work that already exists is on the parent repository's branch `feat/
 ### 5.6 Fee vectors
 
 - **Where:** one shared file, `tools/lotus-v2-reference/vectors/fee_vectors.json`, written by `tools/lotus-v2-reference/vectors/gen_fee_vectors.py`. The node's copy is `src/test/data/fee_vectors.json`. Clients read the shared file; none keeps a private copy.
-- **Schema:** `lotus/fee-vectors/8` on this branch and on the node's floor branch; 6 on the node's cost branch; 5 on node staging; 3 on the node's `main`, on launch and on `feat/wallet-coin-expiry`. Schema 8 has `rate_vectors` (relay rate, floor rate, dust limit and rent per state and recent block cost), `fee_rule_vectors` (the relay fee for a cost, the two rates, token outputs and coins spent and created), `fee_floor_vectors` (the consensus floor: `M`, `D` and what transactions owe, for block size limits of 32 MB, 1 GB and 3.4 GB and a range of block costs) and `vectors` (whole transactions with their bytes, cost and fee). Amounts are decimal strings.
+- **Schema:** `lotus/fee-vectors/9` on this branch and on the node's floor branch (schema 9 is schema 8 without the profile's `ema_shift`, `ema_min`, `linear_shift` and `quad_shift`, and with 92-byte state records); 6 on the node's cost branch; 5 on node staging; 3 on the node's `main`, on launch and on `feat/wallet-coin-expiry`. Schema 8 has `rate_vectors` (relay rate, floor rate, dust limit and rent per state and recent block cost), `fee_rule_vectors` (the relay fee for a cost, the two rates, token outputs and coins spent and created), `fee_floor_vectors` (the consensus floor: `M`, `D` and what transactions owe, for block size limits of 32 MB, 1 GB and 3.4 GB and a range of block costs) and `vectors` (whole transactions with their bytes, cost and fee). Amounts are decimal strings.
 - **Client status:** `tools/lotus-compiler/test/fees.test.mjs` accepts only schema 3 (and the older schema 2); `sdk/typescript/lotus-wallet/test/fees.test.mjs` and `sdk/dart/test/contract_runtime_test.dart` read the same file. All three must be updated for schema 8. No Rust reader exists.
 - **Test:** run every row; fail on an unknown schema instead of skipping.
 
@@ -442,7 +442,7 @@ A removed option is no longer registered, so a node started with one is expected
 
 ### 11.1 `/status` (`LotusStatusResponse`, `lotus_index.proto`)
 
-Fields 1 to 11 are unchanged; 11 is `fee_rate { atoms_per_kcu, height }`.
+Fields 1 to 10 are unchanged; 11 is `fee_rate { atoms_per_kcu = 1, height = 2, floor_atoms_per_kcu = 3 }`, where 3 is new on the node's floor branch: the floor rate of the same tip, which a transaction that removes coins pays at least (5.3).
 
 | Number | Field | Type | Meaning | Node ref |
 | --- | --- | --- | --- | --- |
@@ -490,10 +490,10 @@ No protobuf change (3.5). `Bounds::MAX_BLOCK_BYTES` and the service limits are 6
     ```
 
     Integers are little-endian. The hash tag is in [P02's hash registry](decisions/commitments-and-state.md#hash-registry) and will be renamed once, mechanically, before the freeze.
-  - Record: 100 bytes (56 on the development profile). Staging's extra last field `chain_work:u256` (record 132 and 88 bytes, a 238-byte preimage) is gone and was never in a release.
+  - Record: 92 bytes, `bootstrap_reserve:u128 || tail_subsidy:u64 || prev_work:u256 || ref_work_acc:u288` (56 on the development profile). Its former last field `ema_block_cost:u64` is gone: no launch rule read it. `len` is `0x5c` and the `core` preimage 126 bytes. Staging's extra last field `chain_work:u256` (record 132 and 88 bytes, a 238-byte preimage) is gone and was never in a release.
   - Genesis: no exception. The genesis block commits `history_root` = 32 zero bytes like any other value. The earlier forms left something out of the hash at height zero.
   - Opening the history root from a header: was the coin tree's root plus the whole record → the 32-byte `core` alone.
-  - `getblockmonetarystate`: `core` is the record (100 bytes), `history_root` the root, and `committed` the record followed by the root (132 bytes). `committed` is a stored and sent form; it is no longer what the state root hashes.
+  - `getblockmonetarystate`: `core` is the record (92 bytes), `history_root` the root, and `committed` the record followed by the root (124 bytes). `ema_block_cost` is no longer returned on the launch rules. `committed` is a stored and sent form; it is no longer what the state root hashes.
   - Chain work has no field. The work of the chain through a block is the top node's sum in the tree it commits plus the work of its own bits (12.2).
 - **Node:** `StateCore`, `StateRootFromCore`, `StateRoot`, `VerifyHistoryOpening`, `src/lotus_v2/sparse_state.h` and `.cpp` (history `1a9a6eaeaa`, `b81b6e0178`). Staging still has the single hash with `chain_work` (`33526f2e7c`).
 - **Affects:** every state root, so every block hash; light clients, snapshot verifiers, anything that recomputes a state root or decodes `getblockmonetarystate`.
@@ -553,7 +553,7 @@ Build for these behind a switch; none is the rule until a node ref implements it
 | Removal discount | `dust × max(0, coins spent − coins created)`, never below the fee at the floor rate | implemented on `feat/consensus-fee-floor`, not merged; staging has `dust × coins spent`, no floor, coins created ignored |
 | Consensus fee floor | section 5.7 | implemented on `feat/consensus-fee-floor`, not merged; staging has no consensus fee beyond the token burn |
 | Maximum coinbase size | section 8.6 | implemented on `feat/consensus-fee-floor`, not merged; staging limits only the announcement |
-| Floor rate in Chronik `/status` | beside `fee_rate` | not built: only the RPC publishes it |
+| Floor rate in Chronik `/status` | beside `fee_rate` | built: `fee_rate.floor_atoms_per_kcu` (11.1) |
 | Finality across restart | persists | in memory only |
 | Summed history tree, two-step state root | section 12 | implemented on `feat/summed-history-tree` (`0eeaff4c9c`), not merged; staging still commits `chain_work` in the record |
 | History proofs over RPC or P2P, and the sampling verifier | a light client checks ancestry and work from one header | proof library only; nothing serves a proof |
@@ -563,7 +563,7 @@ Build for these behind a switch; none is the rule until a node ref implements it
 ## 15. Checklist by client
 
 - **Every client:** genesis hash from the node, not a constant (2.1); amounts as strings or big integers (1.3); wide integers for totals (1.4); accept input kind 04 (4.2); fee from the two published rates with `C_tx = L` (5.1, 5.2); dust limit from the node (6.1).
-- **TypeScript SDK and Vase:** regenerate Chronik codecs for fields 13 to 15 (11.3); remove the surcharge and the 546 constant (5.1, 6.1); make `planCoinRenewal` use field 15 (7.3); fee vectors schema 8 (5.6); build and decode expired spends (4.2).
+- **TypeScript SDK and Vase:** regenerate Chronik codecs for fields 13 to 15 (11.3); remove the surcharge and the 546 constant (5.1, 6.1); make `planCoinRenewal` use field 15 (7.3); fee vectors schema 9 (5.6); build and decode expired spends (4.2).
 - **Rust and Dart SDKs:** regenerate Chronik protobufs (11.3); block format (3.3); input kind 04; a fee-vector reader for Rust (5.6).
 - **Python reference users:** `tools/lotus-v2-reference` on this branch has the expired spend, the indexed dust limit and the entitlement.
 - **Explorer:** block format and transaction offsets (3.3); `expiry_height` and expired spends (11.2); supply in wide integers (1.4); block size limit (3.4); removed `gettxoutsetinfo` fields (7.1).

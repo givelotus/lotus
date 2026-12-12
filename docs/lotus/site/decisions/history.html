@@ -603,6 +603,12 @@
 <td>D02</td>
 <td>The summed header history tree and the two-step state root are final text: <a href="../header-history-tree.html">header history tree</a> section 3 and P02. Implemented on the node branch <code>feat/summed-history-tree</code> and in the reference model, which reproduce one shared vector file; the hash tags are renamed from <code>Lotus/v2/…</code> to <code>Lotus/…</code> in one commit before the freeze.</td>
 </tr>
+<tr>
+<td>2026-12-11</td>
+<td>D02, D08</td>
+<td>The launch <code>MonetaryState</code> record holds only what a launch rule reads: <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>, <code>prev_work:u256</code>, <code>ref_work_acc:u288</code>, 92 bytes. Its last field <code>ema_block_cost:u64</code> is removed with the update <span class="math-inline">$E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$</span> and the profile constants <span class="math-inline">$w$</span>, <span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$S_{\text{linear}}$</span>, <span class="math-inline">$S_{\text{quad}}$</span>; since the block burn floor went (2026-12-06) and relay stopped reading the average (fee floor, 2026-12-11) no rule read them, and a field of the record is hashed into every state root. The record was 100 bytes; the stored and sent form with the history root is 124 bytes, was 132; <code>len</code> in the <code>core</code> preimage is <code>0x5c</code>. The development profile keeps its 56-byte record with <code>ema_block_cost</code> and its burn floor. Genesis blocks of the launch profiles change. Fee vectors are schema 9.</td>
+<td><a href="commitments-and-state.html">P02</a>, <a href="resources-and-parameters.html">P05</a> section 2</td>
+</tr>
 </tbody></table></div>
 <hr/>
 <h2 id="references">References</h2>
