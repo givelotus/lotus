@@ -1,6 +1,6 @@
 """Bounded P03 VM reference slice; assigned unsupported operations fail closed.
 
-The opcode allocation is docs/lotus/tools/opcodes.json: 226 assigned bytes.
+The opcode allocation is docs/lotus/tools/opcodes.json: 227 assigned bytes.
 EMITLOG (0x6c) is rejected by the scan on-chain, and the EXT2 prefix (0xff) has
 no assigned two-byte opcodes yet, so each is still OP_SUCCESS_EXT_N.
 ENFORCEOUTPUT (0xeb) leaves its claim and state authorization in
@@ -31,7 +31,7 @@ INT_MAX = (1 << 127) - 1
 U128_MAX = (1 << 128) - 1
 ASSIGNED = frozenset().union(*(range(a, b + 1) for a, b in (
     (0x00, 0x5d), (0x60, 0x66), (0x69, 0x6d), (0x70, 0x81), (0x88, 0x94),
-    (0x98, 0xb4), (0xb8, 0xc3), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
+    (0x98, 0xb4), (0xb8, 0xc4), (0xc8, 0xdf), (0xe0, 0xef), (0xf0, 0xf6), (0xff, 0xff))))
 EMITLOG = 0x6c
 EXT2 = 0xff
 
@@ -190,6 +190,9 @@ def _verify_checksig(signature: bytes, public_key: bytes,
 MIN_NUMERIC_BYTES = 16
 MAX_NUMERIC_BYTES = 1024
 MAX_STATEHASH_ITEMS = 64
+# CHECKMULTISIG (c4): the most public keys one instruction names.
+MAX_CHECKMULTISIG_KEYS = 64
+ABSTAIN_SIGNATURE = bytes(64)
 MAX_MUL_BYTES = 2048
 BIGINT_MIN = -(1 << (8 * MAX_NUMERIC_BYTES - 1))
 BIGINT_MAX = (1 << (8 * MAX_NUMERIC_BYTES - 1)) - 1
@@ -1027,6 +1030,39 @@ def evaluate(script: bytes, args: tuple[bytes, ...], profile: VMProfile, *,
                         raise VMError("CHECKSIGVERIFY failed")
                 else:
                     push(number(int(verified)))
+            elif op == 0xc4:
+                # CHECKMULTISIG: bitfield sig_1..sig_m key_1..key_n N(m) N(n).
+                n = _numeric(pop())
+                m = _numeric(pop())
+                if not 1 <= n <= MAX_CHECKMULTISIG_KEYS or not 1 <= m <= n:
+                    raise VMError("CHECKMULTISIG counts")
+                require(n + m + 1)
+                keys = [pop() for _ in range(n)][::-1]
+                signatures = [pop() for _ in range(m)][::-1]
+                bitfield = pop()
+                if any(len(key) != 32 for key in keys):
+                    raise VMError("CHECKMULTISIG key width")
+                if len(bitfield) != (n + 7) // 8:
+                    raise VMError("CHECKMULTISIG bitfield width")
+                selected = [i for i in range(8 * len(bitfield))
+                            if bitfield[i // 8] >> (i % 8) & 1]
+                if any(i >= n for i in selected):
+                    raise VMError("CHECKMULTISIG bitfield range")
+                if len(selected) != m:
+                    raise VMError("CHECKMULTISIG bitfield count")
+                # Each signature answers the next selected key, lowest first,
+                # through CHECKSIG's own check. If every signature is the
+                # abstain value the result is false; otherwise a signature
+                # that does not verify fails the script.
+                all_abstain = all(sig == ABSTAIN_SIGNATURE for sig in signatures)
+                outcome = True
+                for index, signature in zip(selected, signatures):
+                    if _verify_checksig(signature, keys[index], signing):
+                        continue
+                    if not all_abstain:
+                        raise VMError("CHECKMULTISIG signature")
+                    outcome = False
+                push(number(int(outcome)))
             elif op == 0xbe:
                 push(branch_leaf_hash(pop()))
             elif op == 0xbf:
