@@ -207,10 +207,11 @@ async function getCompiler() {
 }
 
 async function getDemoTools(node) {
-  const [sdk, { ChronikClient }, runtime] = await Promise.all([
+  const [sdk, { ChronikClient }, runtime, compiler] = await Promise.all([
     import(pathToFileURL(join(NAKAMOTO_DIST, 'lotus.js')).href),
     import(pathToFileURL(join(CHRONIK_DIST, 'client.js')).href),
     import(pathToFileURL(join(COMPILER_DIST, 'transaction-runtime.js')).href),
+    import(pathToFileURL(join(COMPILER_DIST, 'compiler.js')).href),
   ]);
   const chronik = new ChronikClient(`http://127.0.0.1:${node.chronikPort}`);
   const [discovery, genesis, status] = await Promise.all([
@@ -229,6 +230,16 @@ async function getDemoTools(node) {
       !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu > rate.atomsPerKcu || !dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }
+  const chain = {
+    ...sdk.LOTUS_REGTEST,
+    chainId: network.chainid,
+    hash: network.kind === 'lotus' ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' } : sdk.LOTUS_REGTEST.hash,
+  };
+  const probe = Uint8Array.of(0x51);
+  const compilerLeaf = compiler.tagged('branch', compiler.concat(Uint8Array.of(0), compiler.bytes(probe)));
+  if (!Buffer.from(compilerLeaf).equals(sdk.lotusBranchLeaf(chain, probe))) {
+    throw new Error('The compiler and local regtest node use different commitment rules');
+  }
   const fee = {
     parameters: {
       relayAtomsPerKcu: rate.atomsPerKcu,
@@ -236,11 +247,11 @@ async function getDemoTools(node) {
       dustLimitAtoms,
     },
   };
-  return { sdk, chronik, runtime, fee, chainId: network.chainid };
+  return { sdk, chain, chronik, runtime, fee, chainId: network.chainid };
 }
 
-async function fundDemoContract(node, sdk, root, value) {
-  const address = sdk.encodeLotusAddress(sdk.LOTUS_REGTEST, 0, Buffer.from(root, 'hex'));
+async function fundDemoContract(node, { sdk, chain }, root, value) {
+  const address = sdk.encodeLotusAddress(chain, 0, Buffer.from(root, 'hex'));
   const amount = sdk.formatLotusAtomsToXpi(value);
   const funded = await rpcCall(node, 'walletcreatefundednativepsbt', [[{ [address]: amount }]], node.wallet);
   const signed = await rpcCall(node, 'walletprocesspsbt', [funded.psbt, true, 'DEFAULT'], node.wallet);
@@ -256,9 +267,9 @@ function demoPolicy(root, value = 0n) {
   return { flags: 0, value, branches: [root], paths: [[0]] };
 }
 
-async function demoWalletChange(node, sdk) {
+async function demoWalletChange(node, { sdk, chain }) {
   const address = await rpcCall(node, 'getnewaddress', ['', 'native'], node.wallet);
-  const decoded = sdk.decodeLotusAddress(sdk.LOTUS_REGTEST, address);
+  const decoded = sdk.decodeLotusAddress(chain, address);
   if (!decoded.ok || decoded.value.type !== 1) throw new Error('The demo wallet did not return a native key address');
   return demoPolicy(Buffer.from(decoded.value.root).toString('hex'));
 }
@@ -827,9 +838,9 @@ async function handleSendTx(body) {
     const tools = await getDemoTools(primary);
     const { compileContract } = await getCompiler();
     const artifact = compileContract(wideMath, { contract: 'WideMath', bindings: {} });
-    const change = await demoWalletChange(primary, tools.sdk);
-    const first = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 20_000_000n);
-    const second = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 30_000_000n);
+    const change = await demoWalletChange(primary, tools);
+    const first = await fundDemoContract(primary, tools, artifact.policy.root, 20_000_000n);
+    const second = await fundDemoContract(primary, tools, artifact.policy.root, 30_000_000n);
     const args = wideMathArguments();
     const inputs = [first, second].map(funding => demoInput(tools.sdk, funding, artifact, args));
     const spend = buildDemoSpend(tools, artifact, inputs, change);
@@ -859,7 +870,7 @@ async function handleSendTx(body) {
     const tokenId = mint.policy.root;
     const holding = demoPolicy(holder.policy.root);
     const tokenOutput = value => ({ ...holding, flags: 1, tokenId, value });
-    const fund = await fundDemoContract(primary, tools.sdk, holder.policy.root, 25_000_000n);
+    const fund = await fundDemoContract(primary, tools, holder.policy.root, 25_000_000n);
     const minted = buildDemoSpend(tools, mint, [
       demoInput(tools.sdk, fund, holder),
       { kind: 'mint', artifact: mint, methodName: mint.methods[0].name, args: {} },
@@ -869,7 +880,7 @@ async function handleSendTx(body) {
     const transferred = buildDemoSpend(tools, holder, [
       demoInput(tools.sdk, { txid: minted.txid, vout: 0, coin: tokenOutput(1_000_000n) }, holder),
       demoInput(tools.sdk, minted, holder),
-    ], await demoWalletChange(primary, tools.sdk), [tokenOutput(650_000n), tokenOutput(350_000n)]);
+    ], await demoWalletChange(primary, tools), [tokenOutput(650_000n), tokenOutput(350_000n)]);
     const { txid } = await tools.chronik.broadcastTx(transferred.wire);
 
     return {
@@ -896,8 +907,8 @@ async function handleSendTx(body) {
       contract: 'Hashlock',
       bindings: { Hashlock: { digest } },
     });
-    const change = await demoWalletChange(primary, tools.sdk);
-    const fund = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 15_000_000n);
+    const change = await demoWalletChange(primary, tools);
+    const fund = await fundDemoContract(primary, tools, artifact.policy.root, 15_000_000n);
     const spend = buildDemoSpend(tools, artifact, [
       demoInput(tools.sdk, fund, artifact, { preimage }),
     ], change);
@@ -930,8 +941,8 @@ async function handleBatchBurst(body) {
   const { compileContract } = await getCompiler();
   const artifact = compileContract(demoHolder, { contract: 'DemoHolder', bindings: {} });
   const change = demoPolicy(artifact.policy.root);
-  const walletChange = await demoWalletChange(primary, tools.sdk);
-  const fund = await fundDemoContract(primary, tools.sdk, artifact.policy.root, 40_000_000n);
+  const walletChange = await demoWalletChange(primary, tools);
+  const fund = await fundDemoContract(primary, tools, artifact.policy.root, 40_000_000n);
 
   const rawTxs = [];
   let previous = fund;
