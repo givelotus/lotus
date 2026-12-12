@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { LotusProto, CoreProto } from '@givelotus/chronik-client';
@@ -431,5 +432,55 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
       () => indexer.broadcast('00'),
       (err) => err instanceof chronikMod.LotusBroadcastRefused && err.feeTooLow === undefined,
     );
+  });
+});
+
+test('a pinned wallet reads fees and rent only from its chain at the indexed tip', async () => {
+  await withViteModules(async ({ chronikMod }) => {
+    const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+    const quote = vectors.rate_vectors.find(row => row.name === 'regtest-launch-h=101');
+    const binding = { chainId: bytes(1), genesis: bytes(2), profileId: bytes(3) };
+    const anchor = { blockId: bytes(4), height: 101n };
+    const status = {
+      ready: true,
+      reason: 'ready',
+      serviceEpoch: new Uint8Array(16),
+      binding,
+      indexedAnchor: anchor,
+      authoritativeAnchor: anchor,
+      feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 101n },
+      dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+      coinLifespan: { height: 101n, targetBlockIntervalSeconds: 120, minBlocks: 1_000n, maxBlocks: 21_024_000n },
+      rentAtomsPerBlockQ32: quote.rent_per_block_q32,
+    };
+    let reply = status;
+    const indexer = chronikMod.chronikLotusIndexer({
+      url: 'https://node.example/',
+      nativeRead: { chainId: '01'.repeat(32), genesis: '02'.repeat(32), indexProfile: '03'.repeat(32), rpcOrder: 'reverse-native' },
+      fetch: async (input) => {
+        assert.equal(String(input), 'https://node.example/status');
+        const body = Uint8Array.from(LotusProto.LotusStatusResponse.encode(reply).finish());
+        return new Response(body, { headers: { 'content-type': 'application/x-protobuf' } });
+      },
+    });
+
+    const rates = { relayAtomsPerKcu: status.feeRate.atomsPerKcu, floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
+      dustLimitAtoms: status.dustLimitAtoms, height: 101 };
+    assert.deepEqual(await indexer.feeRate(), rates);
+    const renewal = await indexer.coinRenewalStatus();
+    assert.deepEqual(renewal.rates, rates);
+    assert.equal(renewal.lifespan.rentAtomsPerBlockQ32, BigInt(quote.rent_per_block_q32));
+
+    for (const patch of [
+      { binding: { ...binding, genesis: bytes(9) } },
+      { authoritativeAnchor: { ...anchor, blockId: bytes(9) } },
+      { feeRate: { ...status.feeRate, height: 100n }, coinLifespan: { ...status.coinLifespan, height: 100n } },
+      { ready: false },
+    ]) {
+      reply = { ...status, ...patch };
+      assert.equal(await indexer.feeRate(), undefined);
+      assert.equal(await indexer.coinRenewalStatus(), undefined);
+    }
   });
 });

@@ -15,6 +15,7 @@ import {
   type LotusCoverage,
   type LotusOutputRecord,
   type LotusSnapshot,
+  type LotusStatusResponse,
 } from "@givelotus/chronik-client";
 import {
   coinLifespanFromStatus,
@@ -107,6 +108,22 @@ export function chronikLotusIndexer(params: {
     (view?.chainId === profile.chainId &&
       view?.genesis === profile.genesis &&
       view?.profileId === profile.indexProfile);
+
+  const readyTip = (status: LotusStatusResponse) => {
+    const anchor = status.indexedAnchor;
+    const tip = status.authoritativeAnchor;
+    if (
+      status.ready !== true || !bound(status.binding) || !anchor || !hash.test(anchor.blockId) ||
+      !tip || tip.height !== anchor.height || tip.blockId !== anchor.blockId
+    ) return undefined;
+    return anchor;
+  };
+
+  const quotedRate = (status: LotusStatusResponse) => {
+    const rates = feeRateFromStatus(status);
+    if (!rates || !profile) return rates;
+    return readyTip(status)?.height === BigInt(rates.height) ? rates : undefined;
+  };
 
   const validateObservation = (
     view?: LotusSnapshot,
@@ -510,30 +527,18 @@ export function chronikLotusIndexer(params: {
       return (await chronik.block(height)).blockInfo.hash;
     },
     async feeRate() {
-      return feeRateFromStatus(await chronik.status());
+      return quotedRate(await chronik.status());
     },
     async coinRenewalStatus() {
       const status = await chronik.status();
-      const rates = feeRateFromStatus(status);
+      const rates = quotedRate(status);
       const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
       if (!lifespan || !rates || lifespan.height !== rates.height) return undefined;
       return { lifespan, rates };
     },
     async tipHeight() {
-      const status = await chronik.status();
-      const anchor = status.indexedAnchor;
-      const tip = status.authoritativeAnchor;
-      if (
-        status.ready !== true ||
-        !bound(status.binding) ||
-        !anchor ||
-        !hash.test(anchor.blockId) ||
-        !tip ||
-        tip.height !== anchor.height ||
-        tip.blockId !== anchor.blockId
-      ) {
-        throw new Error("Lotus Chronik native index is not ready");
-      }
+      const anchor = readyTip(await chronik.status());
+      if (!anchor) throw new Error("Lotus Chronik native index is not ready");
       return safeHeight(anchor.height);
     },
   };
