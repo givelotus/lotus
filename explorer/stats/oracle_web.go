@@ -503,8 +503,6 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	_ = prevID
 	_ = height
 
-	// The node applies MAX_MONEY to each native output and their sum.
-	const maxCoinbasePayoutAtoms = 1 << 62
 	var total int64
 	qualified := true
 	var index uint64

@@ -6,7 +6,6 @@ const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
 const MAX_MONEY_ATOMS = 1n << 62n;
-const MAX_NATIVE_AMOUNT_SUM = (1n << 63n) - 1n;
 const MAX_COINBASE_OUTPUTS = 256n;
 const COINBASE_PAGE_SIZE = 32;
 const MAX_WINDOW = 720;
@@ -249,7 +248,7 @@ async function collectCoinbasePayout(get, txPath, tx, block) {
     }
   }
   if (!qualified) return null;
-  requireFact(total <= MAX_NATIVE_AMOUNT_SUM, 'Native coinbase payout sum exceeds its arithmetic range');
+  requireFact(total <= MAX_MONEY_ATOMS, 'Coinbase payout sum exceeds the native amount limit');
   return total;
 }
 

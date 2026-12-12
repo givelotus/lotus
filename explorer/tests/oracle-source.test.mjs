@@ -454,10 +454,23 @@ test('rejects inconsistent output pages instead of using a partial gross payout'
   });
 });
 
-test('rejects a gross coinbase sum outside the qualified native arithmetic range', async () => {
+test('preserves the exact native coinbase payout limit', async () => {
   const f = fixture(3);
   f.overrides.set(3, {count: 2, outputs: [
-    {value: '4611686018427387904'}, {value: '4611686018427387904'},
+    {value: '4611686018427377904'}, {value: '10000'},
   ]});
-  await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds its arithmetic range/);
+  const {blocksAsc: [block]} = await f.source().collect({windowBlocks: 1});
+  assert.equal(block.grossNativeCoinbasePayoutAtoms, 4611686018427387904n);
+  assert.equal(block.singleNativeCoinbasePayout, false);
+});
+
+test('rejects a gross coinbase sum above the native payout limit', async () => {
+  for (const outputs of [
+    [{value: '4611686018427377905'}, {value: '10000'}],
+    [{value: '4611686018427387904'}, {value: '4611686018427387904'}],
+  ]) {
+    const f = fixture(3);
+    f.overrides.set(3, {count: outputs.length, outputs});
+    await assert.rejects(f.source().collect({windowBlocks: 1}), /sum exceeds/);
+  }
 });

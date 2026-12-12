@@ -17,6 +17,8 @@ const (
 	difficultyScale  int64 = 1_000_000_000_000_000_000
 	maxNativeOutputs       = 256
 	outputPageSize         = 32
+	// MAX_MONEY applies to each native output and their sum in one transaction.
+	maxCoinbasePayoutAtoms = 1 << 62
 	// Explicit-burn coverage is separate from gross coinbase payout. Do not
 	// let unusually busy blocks hold up all chain history: leave explicit burn
 	// unknown unless every output in a safely bounded traversal was verified.
@@ -383,7 +385,7 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 	if err != nil {
 		return fact, err
 	}
-	if payout.BitLen() > 63 {
+	if payout.Cmp(big.NewInt(maxCoinbasePayoutAtoms)) > 0 {
 		return fact, errors.New("native gross payout overflow")
 	}
 	if b.height > 0 && plain {

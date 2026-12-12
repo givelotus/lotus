@@ -75,8 +75,9 @@ func fixtureOutput(b block, index int, mutation string) map[string]any {
 }
 
 type economicFixture struct {
-	fake    *fakeChronik
-	enabled bool
+	fake          *fakeChronik
+	enabled       bool
+	coinbaseAtOne []uint64
 }
 
 func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
@@ -140,7 +141,11 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			n = min(n, int(b.txs))
 			items := make([]*chronikpb.LotusTxSummary, 0, n)
 			for idx := 0; idx < n; idx++ {
-				items = append(items, jsonTxSummaryToPB(fixtureTx(b, idx, tip.height)))
+				rec := jsonTxSummaryToPB(fixtureTx(b, idx, tip.height))
+				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
+					rec.OutputCount = uint32(len(f.coinbaseAtOne))
+				}
+				items = append(items, rec)
 			}
 			exhausted := int64(n) == b.txs
 			next := ""
@@ -183,9 +188,18 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if f.fake.mutation == "economic_output" {
 					rec.OutIdx = 1
 				}
+				items := []*chronikpb.LotusOutputRecord{rec}
+				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
+					items = make([]*chronikpb.LotusOutputRecord, 0, len(f.coinbaseAtOne))
+					for i, value := range f.coinbaseAtOne {
+						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
+						out.OutIdx, out.Value = uint32(i), value
+						items = append(items, out)
+					}
+				}
 				writeProto(w, &chronikpb.LotusTxOutputsResponse{
 					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
-					Items: []*chronikpb.LotusOutputRecord{rec}, Exhausted: true,
+					Items: items, Exhausted: true,
 				})
 				return
 			}
@@ -256,6 +270,36 @@ func TestEconomicNativeFacts(t *testing.T) {
 	}
 	assertDecimal(t, p.economic[3].payout, "5003")
 	assertDecimal(t, p.economic[3].explicitBurn, "")
+}
+
+func TestEconomicCoinbasePayoutAmountRange(t *testing.T) {
+	const max = 1 << 62
+	for _, tc := range []struct {
+		name     string
+		outputs  []uint64
+		expected string
+	}{
+		{"exact split limit", []uint64{max - 10000, 10000}, "4611686018427387904"},
+		{"split payout above limit", []uint64{max - 9999, 10000}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, fixture := economicTestSource(t)
+			fixture.fake.mu.Lock()
+			fixture.coinbaseAtOne = tc.outputs
+			fixture.fake.mu.Unlock()
+			p, err := s.prepare(t.Context(), state{tipHeight: -1}, nil)
+			if tc.expected == "" {
+				if err == nil || !strings.Contains(err.Error(), "native gross payout overflow") {
+					t.Fatalf("oversized coinbase payout: got error %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertDecimal(t, p.economic[1].payout, tc.expected)
+		})
+	}
 }
 
 func TestSharedHeaderHistoryWorkVectors(t *testing.T) {
