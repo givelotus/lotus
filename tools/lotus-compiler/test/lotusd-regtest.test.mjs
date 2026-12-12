@@ -1,4 +1,3 @@
-const testRates = { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,12 +17,8 @@ import {
 
 const lotusd = process.env.LOTUS_V2_REGTEST_BIN;
 const scratch = process.env.LOTUS_V2_REGTEST_SCRATCH;
-const chainId = '00'.repeat(32);
 const scalar = unhex('00'.repeat(31) + '01'); // Public test vector, regtest only.
 const key = hex(schnorr.getPublicKey(scalar));
-// Root of the compiled payment below, encoded by the daemon's xpiaddr test helper.
-const address = 'rxpi1qkdegkkck6nx8zvqtvmkn2usglk8ngth58y6uymjw5hrl2sarsqmq62ztllzc';
-const lastSequence = 0xffffffff;
 const coinbaseMaturity = 100;
 
 async function freePort() {
@@ -54,10 +49,13 @@ async function withRegtest(run) {
   assert.ok(isAbsolute(lotusd), 'LOTUS_V2_REGTEST_BIN must be an absolute path');
   assert.ok(scratch && isAbsolute(scratch), 'set LOTUS_V2_REGTEST_SCRATCH to an existing private scratch directory');
   const port = await freePort();
+  const chronikPort = await freePort();
   const datadir = mkdtempSync(join(scratch, 'compiler-regtest-'));
   const log = openSync(join(datadir, 'lotusd.log'), 'w');
   const node = spawn(lotusd, ['-regtest', `-datadir=${datadir}`, '-server=1', '-listen=0',
-    '-networkactive=0', '-disablewallet=1', '-rpcbind=127.0.0.1', `-rpcport=${port}`, '-printtoconsole=1'],
+    '-networkactive=0', '-disablewallet=1', '-gbtwithoutpeers=1', '-regtestlaunchissuance=1',
+    '-acceptnonstdtxn=0', '-chronik=1', `-chronikbind=127.0.0.1:${chronikPort}`,
+    '-rpcbind=127.0.0.1', `-rpcport=${port}`, '-printtoconsole=1'],
   { stdio: ['ignore', log, log] });
   closeSync(log);
   let closed = false, spawnError;
@@ -78,7 +76,7 @@ async function withRegtest(run) {
     }
     const { chain } = await rpc('getblockchaininfo');
     assert.equal(chain, 'regtest');
-    await run(rpc);
+    await run(rpc, `http://127.0.0.1:${chronikPort}`);
     passed = true;
   } catch (error) {
     throw new Error(`compiler regtest node log: ${join(datadir, 'lotusd.log')}`, { cause: error });
@@ -92,57 +90,88 @@ async function withRegtest(run) {
 }
 
 test('compiler transactions pass the real node script and fee checks and mine a token mint',
-  { skip: !lotusd && 'set LOTUS_V2_REGTEST_BIN to a fresh V2 lotusd', timeout: 120_000 },
-  async () => withRegtest(async rpc => {
+  { skip: !lotusd && 'set LOTUS_V2_REGTEST_BIN to a Chronik-enabled lotusd', timeout: 120_000 },
+  async () => withRegtest(async (rpc, chronikUrl) => {
+    // The optional node test uses the same wire codecs as the clients.
+    const [sdk, { ChronikClient }] = await Promise.all([
+      import('../../../sdk/typescript/nakamoto/dist/lotus.js'),
+      import('../../../sdk/typescript/chronik-client/dist/client.js'),
+    ]);
+    const chronik = new ChronikClient(chronikUrl);
+    const chain = sdk.LOTUS_REGTEST;
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
       { contract: 'Payment', bindings: { Payment: { owner: key } } },
     );
     const native = value => ({ flags: 0, value, branches: [payment.policy.root], paths: [[0]] });
+    const address = sdk.encodeLotusAddress(chain, 0, unhex(payment.policy.root));
     const decoded = await rpc('validateaddress', address);
     assert.equal(decoded.isvalid, true);
     assert.equal(decoded.scriptPubKey, hex(encodeAssetOutput(native(0n))));
     const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
-    const { tx: [coinbase] } = await rpc('getblock', firstBlock, 2);
-    const amount = coinbase.vout[0].v2.value;
-    assert.ok(Number.isSafeInteger(amount) && amount > 0, 'regtest coinbase must resolve to an exact atom count');
-    const value = BigInt(amount);
+    const blockBytes = unhex(await rpc('getblock', firstBlock, 0));
+    const [{ transaction: coinbase }] = sdk.decodeLotusBlock(chain, blockBytes).transactions;
+    const value = coinbase.outputs[0].value;
+    const { txid: coinbaseId } = sdk.lotusTransactionIdentities(chain, coinbase);
     const spend = (prevTxid, prevIndex, coin) => ({
-      kind: 'spend', prevTxid, prevIndex, sequence: lastSequence, coin, pathIndex: 0,
+      kind: 'spend', prevTxid, prevIndex, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0,
       witnesses: [{ artifact: payment, methodName: 'spend', args: { signature: null } }],
     });
     const sign = plan => finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(request => [
       request.key, schnorr.sign(unhex(request.digest), scalar, new Uint8Array(32)),
     ])));
-    const common = { profile: payment.target, chainId, fee: { parameters: testRates } };
+    async function quotedIntent() {
+      const tip = BigInt(await rpc('getblockcount'));
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const { ready, binding, feeRate, dustLimitAtoms } = await chronik.status();
+        if (ready && feeRate?.height === tip && dustLimitAtoms) {
+          assert.equal(binding?.chainId, chain.chainId);
+          return {
+            profile: payment.target,
+            chainId: binding.chainId,
+            fee: { parameters: {
+              relayAtomsPerKcu: feeRate.atomsPerKcu,
+              floorAtomsPerKcu: feeRate.floorAtomsPerKcu,
+              dustLimitAtoms,
+            } },
+          };
+        }
+        await delay(100);
+      }
+      throw new Error('Chronik did not publish the fee quote for the mined tip');
+    }
+    const rpcId = txid => hex(unhex(txid).reverse());
     async function policy(final) {
       const wire = hex(final.wire);
       const vm = await rpc('testv2transaction', wire);
       assert.equal(vm.valid, true, JSON.stringify(vm));
-      assert.equal(vm.txid, final.txid);
+      assert.equal(vm.txid, rpcId(final.txid));
       const [result] = await rpc('testmempoolaccept', [wire]);
       return result;
     }
     async function mine(final) {
       const result = await policy(final);
       assert.equal(result.allowed, true, JSON.stringify(result));
-      assert.equal(await rpc('sendrawtransaction', hex(final.wire)), final.txid);
+      assert.equal((await chronik.broadcastTx(final.wire)).txid, rpcId(final.txid));
       const [block] = await rpc('generatetoaddress', 1, address);
-      assert.ok((await rpc('getblock', block)).tx.includes(final.txid), 'transaction was not mined');
+      assert.ok((await rpc('getblock', block)).tx.includes(rpcId(final.txid)), 'transaction was not mined');
     }
 
-    const input = spend(coinbase.txid, 0, native(value));
-    const insufficient = sign(prepareTransactionCall({
+    const common = await quotedIntent();
+    const input = spend(hex(coinbaseId), 0, native(value));
+    const plan = prepareTransactionCall({ ...common, inputs: [input], outputs: [], change: { output: native(0n) } });
+    const underpriced = prepareTransactionCall({
       ...common,
       inputs: [input],
-      outputs: [native(value - 1n)],
-      fee: { parameters: { ...testRates, minFeePerKb: 0n }, maxFeeAtoms: 1n },
-    }));
-    const rejected = await policy(insufficient);
+      outputs: [],
+      change: { output: native(0n) },
+      fee: { parameters: { ...common.fee.parameters, relayAtomsPerKcu: 1n, floorAtomsPerKcu: 1n } },
+    });
+    assert.ok(underpriced.feeAtoms < plan.feeAtoms);
+    const rejected = await policy(sign(underpriced));
     assert.equal(rejected.allowed, false, JSON.stringify(rejected));
     assert.match(rejected['reject-reason'], /fee/i);
 
-    const plan = prepareTransactionCall({ ...common, inputs: [input], outputs: [], change: { output: native(0n) } });
     const paymentTx = sign(plan);
     await mine(paymentTx);
 
@@ -151,14 +180,14 @@ test('compiler transactions pass the real node script and fee checks and mine a 
       { contract: 'TestToken', bindings: { TestToken: { issuer: key } } },
     );
     const minted = sign(prepareTransactionCall({
-      ...common,
+      ...await quotedIntent(),
       inputs: [spend(paymentTx.txid, 0, plan.intent.outputs[0]), { kind: 'mint', artifact: mint, methodName: 'issue', args: { signature: null } }],
       outputs: [{ ...native(1_000n), flags: 1, tokenId: mint.policy.root }],
       change: { output: native(0n) },
     }));
     await mine(minted);
-    const coin = await rpc('gettxout', minted.txid, 0);
-    assert.equal(coin.v2.token_id, mint.policy.root);
-    assert.equal(coin.v2.value, 1_000);
+    const { output: coin } = await chronik.output(minted.txid, 0);
+    assert.equal(coin?.tokenId, mint.policy.root);
+    assert.equal(coin?.value, 1_000n);
   }),
 );
