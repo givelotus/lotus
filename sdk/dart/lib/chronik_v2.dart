@@ -992,12 +992,13 @@ class ChronikV2Client {
       ? BigInt.parse(record.expiryHeight.toStringUnsigned())
       : null;
 
-  /// `GET /tx/:txid` for a wire-order [txid].
+  /// `GET /tx/:txid` for a digest-order [txid].
   Future<V2ChronikTx> tx(List<int> txid) async {
+    final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
-      await _protobuf('tx/${_nodeHashOrder.formatDigest(txid)}'),
+      await _protobuf('tx/${_nodeHashOrder.formatDigest(requested)}'),
     );
-    if (HEX.encode(t.txid) != HEX.encode(txid)) {
+    if (HEX.encode(t.txid) != HEX.encode(requested)) {
       throw StateError('Chronik returned a different transaction');
     }
     final outputs = <V2Output?>[];

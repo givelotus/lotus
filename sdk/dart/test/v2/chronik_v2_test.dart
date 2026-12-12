@@ -215,6 +215,36 @@ void main() {
       ]);
     });
 
+    test('tx verifies the digest sent with ${order.name} RPC', () async {
+      final original = HEX.decode('01${'02' * 31}');
+      final argument = List<int>.of(original);
+      final replacement = HEX.decode('03${'02' * 31}');
+      var reported = replacement;
+      final client = ChronikV2Client(
+        'http://h',
+        nodeHashOrder: order,
+        client: MockClient((request) async {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/tx/$pathHash');
+          argument.first = replacement.first;
+          return http.Response.bytes(
+            Tx(
+              txid: reported,
+              block: BlockMetadata(height: 10),
+            ).writeToBuffer(),
+            200,
+          );
+        }),
+      );
+
+      await expectLater(client.tx(argument), throwsStateError);
+      argument.first = original.first;
+      reported = original;
+      final transaction = await client.tx(argument);
+      expect(transaction.txid, original);
+      expect(transaction.height, 10);
+    });
+
     test(
       'block totals reject a substituted hash with ${order.name} RPC',
       () async {
