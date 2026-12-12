@@ -211,6 +211,7 @@ export function normalizeStmts(stmts: readonly Stmt[]): CanonicalIrStmt[] {
 
 const INTROSPECTION_CALLS = new Set([
   'checksig',
+  'checkmultisig',
   'checkdatasig',
   'sighash',
   'check_lock',

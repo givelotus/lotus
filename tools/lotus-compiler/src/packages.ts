@@ -62,7 +62,7 @@ export const LOCK_SCHEMA = 'lotus/package-lock/1';
 export const BUILD_GRAPH_SCHEMA = 'lotus/build-graph/1';
 const TARGET = 'P01-P02-P03-candidate-2026-10-14';
 const BUILTINS = new Set([
-  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
+  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'checkmultisig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
   'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
   'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',

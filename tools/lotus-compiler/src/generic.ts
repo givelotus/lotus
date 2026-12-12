@@ -295,10 +295,35 @@ class Compiler {
   private fatal(code: string, message: string, span?: Span, frames: Frame[] = [], extra: DiagnosticExtra = {}): never {
     this.problem(code, message, span, frames, extra); this.diag.finish();
   }
+  /**
+   * checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n): the argument
+   * types alone give m and n. Returns them, or reports the problem.
+   */
+  private multisigShape(types: readonly ValueType[], expr: Expr, frames: Frame[]): { m: number; n: number } | undefined {
+    const usage = 'checkmultisig expects a bitfield, then m Signature values, then n PublicKey values, 1 <= m <= n <= 64';
+    if (types.length < 3) { this.problem('E0502', usage, expr.span, frames); return undefined; }
+    if (!isRawBytes(types[0]!) || types[0] === 'Signature' || types[0] === 'PublicKey') {
+      this.problem('E0405', `checkmultisig's first argument is the bitfield (bytes), got ${types[0]}`, expr.args![0]!.span, frames);
+      return undefined;
+    }
+    let m = 0;
+    while (1 + m < types.length && types[1 + m] === 'Signature') m++;
+    const n = types.length - 1 - m;
+    for (let i = 1 + m; i < types.length; i++) {
+      if (types[i] !== 'PublicKey') {
+        this.problem('E0405', `${usage}; argument ${i + 1} is ${types[i]}`, expr.args![i]!.span, frames);
+        return undefined;
+      }
+    }
+    if (m < 1 || n < 1) { this.problem('E0502', usage, expr.span, frames); return undefined; }
+    if (m > n) { this.problem('E0502', `checkmultisig has ${m} signatures for ${n} keys; it needs m <= n`, expr.span, frames); return undefined; }
+    if (n > 64) { this.problem('E0502', 'checkmultisig accepts at most 64 keys', expr.span, frames); return undefined; }
+    return { m, n };
+  }
   private hint(name: string, scope?: Env): DiagnosticExtra {
     const best = suggest(name, [
       ...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
-      'checksig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
+      'checksig', 'checkmultisig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
       'leaf_hash', 'leaf_hash_bytes', 'node_hash', 'contract_root', 'merkle_root',
       'num_bytes', 'check_lock', 'check_sequence',
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
@@ -860,6 +885,11 @@ class Compiler {
             return this.problem('E0405', `node_hash expects 32-byte hashes, got ${bad}`, badSpan, frames, taggedHashHelp(bad, 'Bytes32'));
           }
           return 'Bytes32';
+        }
+        if (name === 'checkmultisig') {
+          const types: ValueType[] = [];
+          for (const arg of args) { const t = infer(arg, scope, active, frames); if (t === 'Error') return 'Error'; types.push(t); }
+          return this.multisigShape(types, expr, frames) ? 'Bool' : 'Error';
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
@@ -1478,6 +1508,19 @@ class Compiler {
           emitter.op('NODEHASH', expr.span, origin, -1);
           return 'Bytes32';
         }
+        if (name === 'checkmultisig') {
+          // bitfield sig_1..sig_m pk_1..pk_n N(m) N(n) CHECKMULTISIG. The two
+          // counts are constants directly before the opcode, which is what
+          // the static charge reads: 210 cu for each of the m signatures.
+          const types: ValueType[] = [];
+          for (const arg of args) { const t = expression(arg, scope, origin, frames); if (t === 'Error') return 'Error'; types.push(t); }
+          const shape = this.multisigShape(types, expr, frames);
+          if (!shape) return 'Error';
+          emitter.number(BigInt(shape.m), expr.span, origin);
+          emitter.number(BigInt(shape.n), expr.span, origin);
+          emitter.op('CHECKMULTISIG', expr.span, origin, -(shape.m + shape.n + 2), shape.m);
+          return 'Bool';
+        }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
           const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
@@ -1994,6 +2037,14 @@ class Compiler {
         if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
+        else if (entry.op === 'CHECKMULTISIG') {
+          // The count m is the constant two instructions before the opcode.
+          const count = finished.map[finished.map.indexOf(entry) - 2];
+          const wire = count ? script.subarray(count.byteStart, count.byteEnd) : new Uint8Array();
+          const m = wire.length === 1 && wire[0]! >= 0x4e && wire[0]! <= 0x5d ? wire[0]! - 0x4d
+            : wire.length === 17 && wire[0] === 16 && wire.subarray(2).every(b => b === 0) ? wire[1]! : 64;
+          worstCaseSignatureChecks += loopMultiplier * (m >= 1 && m <= 64 ? m : 64);
+        }
       }
       return { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,

@@ -184,7 +184,7 @@ function unusedSignatures(contract: Contract, method: Method, file: string): Dia
   return method.params.filter(p => p.type === 'Signature' && !names.has(p.name)).map(p =>
     diagnostic('W0703', `method ${method.name} never uses its Signature argument ${p.name}`, at(p.span, file), { severity: 'warning',
       notes: ['the spender must still supply it, and nothing checks what they supply'],
-      help: `check it with checksig(${p.name}, key), or remove the argument` }));
+      help: `check it with checksig(${p.name}, key) or checkmultisig, or remove the argument` }));
 }
 
 /** Lint the methods of contract `name` in an already compiled program. */

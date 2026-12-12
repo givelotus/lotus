@@ -284,6 +284,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | Builtin | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
 | `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. Fuses with `VERIFY` → `CHECKSIGVERIFY` (`0xbc`). 64 zero bytes (`ABSTAIN`) returns `false` without aborting. |
+| `checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)` | `(Bytes, Signature × m, PublicKey × n)`, `1 ≤ m ≤ n ≤ 64` | `Bool` | `N(m) N(n) CHECKMULTISIG` (`0xc4`) | m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. `bitfield` is `ceil(n/8)` bytes and names the keys that signed (bit `i` of byte `i/8` selects `pk_(i+1)`, exactly m bits set); the signatures follow in key order. `true` when all m verify, `false` only when all m slots are `ABSTAIN`, a script error otherwise. Charged `210 cu` for each of the m signatures. |
 | `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
@@ -803,6 +804,31 @@ contract Multisig2of3<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
     }
 }
 ```
+
+The same policy with `checkmultisig`: one `CHECKMULTISIG` (`0xc4`) checks the two signatures against the two keys the spender names. `signers` is a one-byte bitfield, `0x03` for keys 1 and 2, `0x05` for keys 1 and 3, `0x06` for keys 2 and 3, and the two signatures follow in key order. The signers supply nothing for the key that did not sign.
+
+```lotus
+pragma edition "2026.2";
+pragma optimizer "v2";
+
+// 2-of-3 Threshold Multisig in one CHECKMULTISIG: the bitfield names the two signing keys.
+contract Multisig2of3Bitfield<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
+    function spend(signers: Bytes(1), sig1: Signature, sig2: Signature) {
+        // m = 2 and n = 3 come from the argument types: two Signature values, three PublicKey values.
+        require(checkmultisig(signers, sig1, sig2, pk1, pk2, pk3));
+    }
+}
+```
+
+**Which to use.** Per input, as compiled (witness bytes; cost is `2 · bytes + script charge`):
+
+| Form | Script | Witness | Script charge | Input cost |
+| --- | --- | --- | --- | --- |
+| `Multisig2of3` (three `checksig`, abstain counting) | 145 B | 343 B | 865 `cu` | 1,551 `cu` |
+| `Multisig2of3Bitfield` (`checkmultisig`) | 113 B | 248 B | 565 `cu` | 1,061 `cu` |
+| One method per signer pair (`require(checksig(a, pk1)); require(checksig(b, pk2));`, three methods) | 74 B | 239 to 271 B | 510 `cu` | 988 to 1,052 `cu` |
+
+Counting with `checksig` pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. `checkmultisig` pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs `C(n, m)` methods; it costs about the same as `checkmultisig` for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with `checkmultisig` any m of the n can sign afterwards. The exact rule and a larger comparison are in [P03](decisions/vm-semantics.md#checkmultisig).
 
 #### 3. `VaultWithRecovery`
 Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the `spend` leaf), while a guardian can recover funds after `recovery_height` using `check_lock(1, recovery_height)`.
