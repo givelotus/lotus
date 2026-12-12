@@ -206,12 +206,9 @@ class ChronikV2Client {
     final checkpoint = regtestCheckpointRpc;
     if (checkpoint == null) return;
     final state = await status();
-    final binding = state.binding;
     if (!state.ready ||
         !state.hasBinding() ||
-        HEX.encode(binding.chainId) != regtestSigningDomain ||
-        HEX.encode(binding.genesis) != regtestGenesisChronik ||
-        HEX.encode(binding.profileId) != regtestChronikIndexProfile) {
+        !_matchesRegtestBinding(state.binding)) {
       throw StateError(
         'Connected node does not match the Lotus regtest profile',
       );
@@ -235,6 +232,11 @@ class ChronikV2Client {
       HEX.encode(binding.chainId) == publicTestnetChainId &&
       HEX.encode(binding.genesis) == publicTestnetGenesis &&
       HEX.encode(binding.profileId) == publicTestnetIndexProfile;
+
+  static bool _matchesRegtestBinding(li.LotusBinding binding) =>
+      HEX.encode(binding.chainId) == regtestSigningDomain &&
+      HEX.encode(binding.genesis) == regtestGenesisChronik &&
+      HEX.encode(binding.profileId) == regtestChronikIndexProfile;
 
   static bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
       HEX.encode(snapshot.chainId) == publicTestnetChainId &&
@@ -344,23 +346,39 @@ class ChronikV2Client {
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
   /// Read the relay rate, floor and dust limit from one status response.
+  /// Pinned connections also check the response's chain binding and quote tip.
   Future<FeeParameters> feeParameters() async {
     final reply = await status();
     final rate = reply.feeRate;
+    final relay = BigInt.parse(rate.atomsPerKcu.toStringUnsigned());
+    final floor = BigInt.parse(rate.floorAtomsPerKcu.toStringUnsigned());
+    final dust = BigInt.parse(reply.dustLimitAtoms.toStringUnsigned());
     if (!reply.ready ||
         !reply.hasFeeRate() ||
         !reply.hasDustLimitAtoms() ||
-        rate.atomsPerKcu <= 0 ||
-        rate.floorAtomsPerKcu <= 0 ||
-        reply.dustLimitAtoms <= 0) {
+        floor == BigInt.zero ||
+        floor > relay ||
+        dust == BigInt.zero) {
       throw const FormatException(
         'The payment fee is unavailable. Try again in a moment.',
       );
     }
+    if (isPublicTestnet || regtestCheckpointRpc != null) {
+      final matchesBinding = isPublicTestnet
+          ? _matchesPublicBinding(reply.binding)
+          : _matchesRegtestBinding(reply.binding);
+      if (!matchesBinding ||
+          !reply.hasAuthoritativeAnchor() ||
+          reply.authoritativeAnchor.height != rate.height) {
+        throw StateError(
+          'The payment fee does not match the connected network',
+        );
+      }
+    }
     return FeeParameters(
-      relayAtomsPerKcu: BigInt.parse(rate.atomsPerKcu.toString()),
-      floorAtomsPerKcu: BigInt.parse(rate.floorAtomsPerKcu.toString()),
-      dustLimitAtoms: BigInt.parse(reply.dustLimitAtoms.toString()),
+      relayAtomsPerKcu: relay,
+      floorAtomsPerKcu: floor,
+      dustLimitAtoms: dust,
     );
   }
 
@@ -592,12 +610,10 @@ class ChronikV2Client {
         }
         final nextView = _UtxoView.fromSnapshot(
           page.snapshot,
-          requireTip: isPublicTestnet,
+          requireTip: isPublicTestnet || regtestCheckpointRpc != null,
         );
         if (regtestCheckpointRpc != null &&
-            (nextView.chainId != regtestSigningDomain ||
-                nextView.profileId != regtestChronikIndexProfile ||
-                nextView.tip == null)) {
+            !_matchesRegtestSnapshot(page.snapshot)) {
           throw StateError(
             'The Chronik output snapshot belongs to another profile',
           );
