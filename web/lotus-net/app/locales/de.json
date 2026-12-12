@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Beispiel der Lotus-Sprache Edition 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "statische cu-Grenze",
-      "preAria": "Beispiel für einen Lotus-Smart-Contract (vault.lotus)",
-      "captionBefore": "Nominale 32-Byte-Hash-Domänen (",
-      "captionMid": ") verhindern domänenübergreifende Verwechslungen bereits zur Kompilierzeit mit",
-      "captionZeroVm": "0 VM-Instruktionen",
-      "captionAnd": "und",
-      "captionAfter": "Overhead."
+      "preAria": "Beispiel für einen Lotus-Smart-Contract (stateful-token.lotus)",
+      "caption": "Jedes Token-UTXO trägt seine eigenen TokenRules und seinen Inline-TokenState, sodass keine Übertragung die Regeln abstreifen kann. Nominale Typen (TokenId, BranchRoot, StateRoot) erkennen Hash-Verwechslungen bereits zur Kompilierzeit ohne Laufzeitkosten, und der Compiler meldet vor dem Senden die exakte Worst-Case-cu-Grenze."
     },
     "quickstart": {
       "heading": "Schnellstart",

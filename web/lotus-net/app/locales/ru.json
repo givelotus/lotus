@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Пример на языке Lotus редакции 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "static cu bound",
-      "preAria": "Пример смарт-контракта Lotus (vault.lotus)",
-      "captionBefore": "Номинальные 32-байтовые домены хешей (",
-      "captionMid": ") предотвращают междоменную подмену на этапе компиляции при расходах",
-      "captionZeroVm": "0 инструкций VM",
-      "captionAnd": "и",
-      "captionAfter": "."
+      "preAria": "Пример смарт-контракта Lotus (stateful-token.lotus)",
+      "caption": "Каждый токен-UTXO несёт собственные TokenRules и встроенный TokenState, поэтому ни один перевод не может сбросить правила. Номинальные типы (TokenId, BranchRoot, StateRoot) выявляют путаницу хешей на этапе компиляции без накладных расходов во время выполнения, а компилятор сообщает точную верхнюю границу cu для худшего случая до отправки транзакции."
     },
     "quickstart": {
       "heading": "Быстрый старт",

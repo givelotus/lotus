@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Lotus Language edition 2026.3 example",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "static cu bound",
-      "preAria": "Example Lotus smart contract (vault.lotus)",
-      "captionBefore": "Nominal 32-byte hash domains (",
-      "captionMid": ") prevent cross-domain substitution at compile time with",
-      "captionZeroVm": "0 VM instructions",
-      "captionAnd": "and",
-      "captionAfter": "overhead."
+      "preAria": "Example Lotus smart contract (stateful-token.lotus)",
+      "caption": "Every token UTXO carries its own TokenRules and inline TokenState, so no transfer can shed the rules. Nominal types (TokenId, BranchRoot, StateRoot) catch hash mix-ups at compile time with zero runtime cost, and the compiler reports the exact worst-case cu bound before broadcast."
     },
     "quickstart": {
       "heading": "Quickstart",

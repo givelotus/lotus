@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Lotus Language edition 2026.3 उदाहरण",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "स्थिर cu सीमा",
-      "preAria": "उदाहरण Lotus स्मार्ट कॉन्ट्रैक्ट (vault.lotus)",
-      "captionBefore": "नॉमिनल 32-बाइट हैश डोमेन (",
-      "captionMid": ") कंपाइल टाइम पर क्रॉस-डोमेन प्रतिस्थापन को रोकते हैं, और वह भी",
-      "captionZeroVm": "0 VM निर्देश",
-      "captionAnd": "और",
-      "captionAfter": "ओवरहेड के साथ।"
+      "preAria": "उदाहरण Lotus स्मार्ट कॉन्ट्रैक्ट (stateful-token.lotus)",
+      "caption": "प्रत्येक टोकन UTXO अपने स्वयं के TokenRules और इनलाइन TokenState को साथ रखता है, इसलिए कोई भी ट्रांसफर नियमों को हटा नहीं सकता। नॉमिनल टाइप (TokenId, BranchRoot, StateRoot) शून्य रनटाइम लागत के साथ कंपाइल टाइम पर हैश की गड़बड़ी पकड़ लेते हैं, और कंपाइलर ब्रॉडकास्ट से पहले सटीक सबसे खराब स्थिति वाली cu सीमा बताता है।"
     },
     "quickstart": {
       "heading": "त्वरित शुरुआत",

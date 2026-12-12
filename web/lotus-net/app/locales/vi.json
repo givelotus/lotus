@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Ví dụ ngôn ngữ Lotus ấn bản 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "giới hạn cu tĩnh",
-      "preAria": "Ví dụ hợp đồng thông minh Lotus (vault.lotus)",
-      "captionBefore": "Các miền băm 32 byte định danh (",
-      "captionMid": ") ngăn chặn việc đánh tráo chéo miền ngay lúc biên dịch với",
-      "captionZeroVm": "0 lệnh VM",
-      "captionAnd": "và",
-      "captionAfter": "chi phí phụ trội."
+      "preAria": "Ví dụ hợp đồng thông minh Lotus (stateful-token.lotus)",
+      "caption": "Mỗi UTXO token mang theo TokenRules và TokenState nội tuyến của riêng nó, nên không giao dịch chuyển nào có thể gỡ bỏ quy tắc. Các kiểu định danh (TokenId, BranchRoot, StateRoot) phát hiện nhầm lẫn hàm băm ngay lúc biên dịch với chi phí chạy bằng 0, và trình biên dịch báo chính xác giới hạn cu tối đa trước khi phát lên mạng."
     },
     "quickstart": {
       "heading": "Hướng dẫn nhanh",

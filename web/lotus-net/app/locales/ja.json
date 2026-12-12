@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Lotus Language edition 2026.3 の例",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "静的 cu 上限",
-      "preAria": "Lotus スマートコントラクトの例（vault.lotus）",
-      "captionBefore": "公称 32 バイトハッシュドメイン（",
-      "captionMid": "）は、",
-      "captionZeroVm": "0 VM 命令",
-      "captionAnd": "かつ",
-      "captionAfter": "のオーバーヘッドでコンパイル時にドメイン間の混同を防ぎます。"
+      "preAria": "Lotus スマートコントラクトの例（stateful-token.lotus）",
+      "caption": "すべてのトークン UTXO が独自の TokenRules とインラインの TokenState を保持するため、送金時にルールが外れることはありません。公称型（TokenId、BranchRoot、StateRoot）は実行時コストゼロでコンパイル時にハッシュの取り違えを防ぎ、コンパイラはブロードキャスト前に最悪ケースの正確な cu 上限を報告します。"
     },
     "quickstart": {
       "heading": "クイックスタート",

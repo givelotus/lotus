@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Contoh Lotus Language edisi 2026.3",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "batas cu statis",
-      "preAria": "Contoh kontrak pintar Lotus (vault.lotus)",
-      "captionBefore": "Domain hash 32-byte nominal (",
-      "captionMid": ") mencegah substitusi lintas domain pada waktu kompilasi dengan",
-      "captionZeroVm": "0 instruksi VM",
-      "captionAnd": "dan",
-      "captionAfter": "overhead."
+      "preAria": "Contoh kontrak pintar Lotus (stateful-token.lotus)",
+      "caption": "Setiap UTXO token membawa TokenRules dan TokenState sebarisnya sendiri, sehingga tidak ada transfer yang bisa melepaskan aturannya. Tipe nominal (TokenId, BranchRoot, StateRoot) menangkap kekeliruan hash pada waktu kompilasi tanpa biaya runtime, dan kompiler melaporkan batas cu kasus terburuk yang tepat sebelum disiarkan."
     },
     "quickstart": {
       "heading": "Panduan cepat",

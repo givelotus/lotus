@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Lotus Language 2026.3 版示例",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "静态 cu 上限",
-      "preAria": "Lotus 智能合约示例 (vault.lotus)",
-      "captionBefore": "名义 32 字节哈希域（",
-      "captionMid": "）在编译期即可防止跨域误用替换，仅带来",
-      "captionZeroVm": "0 条虚拟机指令",
-      "captionAnd": "和",
-      "captionAfter": "额外开销。"
+      "preAria": "Lotus 智能合约示例 (stateful-token.lotus)",
+      "caption": "每个代币 UTXO 都自带 TokenRules 与内联 TokenState，因此任何转账都无法绕过规则。名义类型（TokenId、BranchRoot、StateRoot）在编译期即可零运行时开销捕获哈希混用，编译器也会在广播前报告精确的最坏情况 cu 上限。"
     },
     "quickstart": {
       "heading": "快速入门",

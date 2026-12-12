@@ -1658,14 +1658,10 @@
     "showcase": {
       "aria": "Lotus Language 에디션 2026.3 예제",
       "badgeEdition": "edition \"2026.3\"",
-      "badgeNominal": "nominal BranchRoot",
+      "badgeState": "inline TokenState",
       "badgeStaticCu": "정적 cu 상한",
-      "preAria": "Lotus 스마트 컨트랙트 예제 (vault.lotus)",
-      "captionBefore": "명목 32바이트 해시 도메인(",
-      "captionMid": ")은 컴파일 타임에 도메인 간 혼용을 방지하며, 이때",
-      "captionZeroVm": "VM 명령어 0개",
-      "captionAnd": "및",
-      "captionAfter": "오버헤드로 동작합니다."
+      "preAria": "Lotus 스마트 컨트랙트 예제 (stateful-token.lotus)",
+      "caption": "모든 토큰 UTXO는 자체 TokenRules와 인라인 TokenState를 함께 지니므로 어떤 전송도 규칙을 벗어날 수 없습니다. 명목 타입(TokenId, BranchRoot, StateRoot)은 런타임 비용 없이 컴파일 타임에 해시 혼용을 잡아내며, 컴파일러는 브로드캐스트 전에 정확한 최악의 cu 상한을 보고합니다."
     },
     "quickstart": {
       "heading": "퀵스타트",
