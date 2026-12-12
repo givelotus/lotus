@@ -25,7 +25,7 @@ const fixtureCompile = contract => compileContract(fixtureSource, { contract, bi
 const fx = { wallet: fixtureCompile('TokenWallet'), rules: fixtureCompile('FungibleRules'), mint: fixtureCompile('FungibleToken') };
 
 const hex = value => Buffer.from(value).toString('hex');
-const tagged = (name, payload) => blake3(Buffer.concat([Buffer.from(`Lotus/v2/${name}\0`), payload]));
+const tagged = (name, payload) => blake3(Buffer.concat([Buffer.from(`Lotus/${name}\0`), payload]));
 function compareLE(a, b) { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }
 function proofRoot(method) {
   const script = Buffer.from(method.scriptHex, 'hex');

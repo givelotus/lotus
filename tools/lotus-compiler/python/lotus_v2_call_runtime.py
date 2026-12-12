@@ -41,7 +41,7 @@ def sized(value: bytes) -> bytes:
 
 
 def tagged(name: str, payload: bytes) -> bytes:
-    return blake3(f'Lotus/v2/{name}\0'.encode() + payload).digest()
+    return blake3(f'Lotus/{name}\0'.encode() + payload).digest()
 
 
 def node(a: bytes, b: bytes) -> bytes:
