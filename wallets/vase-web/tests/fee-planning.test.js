@@ -5,9 +5,10 @@ import { LotusProto, CoreProto } from '@givelotus/chronik-client';
 import { keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
-const RATE = 8_000n;
+const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
+const RATE = rates(8_000n);
 // The node's fee for the standard keyhash payment at 8,000 atoms per 1,000 cost units.
-const ONE_IN_TWO_OUT = 12_296n; // C_tx 1,537
+const ONE_IN_TWO_OUT = 6_640n; // 830 cost units
 const TOKEN = 'ab'.repeat(32);
 
 async function withViteModules(fn) {
@@ -41,7 +42,7 @@ const coin = (n, value, extra = {}) => ({
 async function openWallet({ walletMod, chronikMod, networkMod }, coins, seedFill = 17) {
   const checkpoint = { height: 0, hash: '11'.repeat(32) };
   const node = {
-    rate: { atomsPerKcu: RATE, height: 200 },
+    rate: { ...RATE, height: 200 },
     rateReads: 0,
     refuse: undefined,
     broadcasts: [],
@@ -88,16 +89,16 @@ const chainCoin = (n, value) => ({ txid: n.toString(16).padStart(2, '0').repeat(
 
 test('the planners price every candidate at the published rate', async () => {
   await withViteModules(async ({ walletMod, networkMod }) => {
-    const { planLotusSend, planLotusOutputs, planLotusMax, LotusInsufficientFundsError, LOTUS_DUST_ATOMS } = walletMod;
+    const { planLotusSend, planLotusOutputs, planLotusMax, LotusInsufficientFundsError } = walletMod;
 
-    // With change: one coin, payment and change. C_tx = 1,537.
+    // With change: one coin, payment and change. C_tx = 830.
     const withChange = planLotusSend([coin(1, 10_000_000n)], 3_000_000n, RATE);
     assert.equal(withChange.fee, ONE_IN_TWO_OUT);
     assert.equal(withChange.fee, keyhashPaymentFee(1, 2, RATE));
     assert.equal(withChange.change, 10_000_000n - 3_000_000n - ONE_IN_TWO_OUT);
     // The fee follows the rate, not the byte count (287 bytes in every case).
-    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, 1_000n).fee, 1_537n);
-    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, 20_000n).fee, 30_740n);
+    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(1_000n)).fee, 830n);
+    assert.equal(planLotusSend([coin(1, 10_000_000n)], 3_000_000n, rates(20_000n)).fee, 16_600n);
 
     // Without change: what is left after the one-output fee is below the minimum output.
     const oneOut = keyhashPaymentFee(1, 1, RATE);
@@ -146,24 +147,24 @@ test('the planners price every candidate at the published rate', async () => {
     assert.equal(sendMax.fee, max.fee);
     assert.equal(sendMax.change, undefined);
     // Nothing affordable.
-    assert.equal(planLotusMax([coin(1, oneOut + LOTUS_DUST_ATOMS - 1n)], RATE), undefined);
+    assert.equal(planLotusMax([coin(1, oneOut + 551n)], RATE), undefined);
     assert.equal(planLotusMax([], RATE), undefined);
 
     // Token send: a token coin and a native coin in; token to the recipient, token change and
-    // native change out. Two token outputs add 2 * 1,092 atoms to the fee.
+    // native change out. Two token outputs add the token burn and headroom.
     const root = 'cd'.repeat(32);
     const tokenSend = planLotusOutputs(
       [coin(5, 1_000n, { tokenId: TOKEN }), coin(6, 10_000_000n)],
       [{ kind: 'spendable', value: 400n, root, tokenId: TOKEN }],
       RATE,
     );
-    const tokenCoins = [{ coinOutputBytes: 77 }, { coinOutputBytes: 45 }];
+    const tokenCoins = 2;
     const tokenOutputs = [{ bytes: 77, token: true }, { bytes: 77, token: true }, { bytes: 45 }];
     assert.equal(keyhashPaymentShape(tokenCoins, tokenOutputs).tokenOutputs, 2);
     assert.equal(tokenSend.fee, keyhashPaymentFee(tokenCoins, tokenOutputs, RATE));
     assert.deepEqual(tokenSend.tokenChanges, { [TOKEN]: 600n });
-    assert.ok(tokenSend.fee > 2_184n + keyhashPaymentFee(2, 3, RATE), 'token outputs and a token coin cost more');
-    // Sending the whole token coin makes one token output: one burn of 1,092 atoms less.
+    assert.ok(tokenSend.fee > 2_184n + keyhashPaymentFee(2, 3, RATE), 'token outputs cost more');
+    // Sending the whole token coin makes one token output: one token burn less.
     const wholeToken = planLotusOutputs(
       [coin(5, 1_000n, { tokenId: TOKEN }), coin(6, 10_000_000n)],
       [{ kind: 'spendable', value: 1_000n, root, tokenId: TOKEN }],
@@ -171,7 +172,7 @@ test('the planners price every candidate at the published rate', async () => {
     );
     assert.equal(
       wholeToken.fee,
-      keyhashPaymentFee([{ coinOutputBytes: 77 }, { coinOutputBytes: 45 }], [{ bytes: 77, token: true }, { bytes: 45 }], RATE),
+      keyhashPaymentFee(2, [{ bytes: 77, token: true }, { bytes: 45 }], RATE),
     );
 
     // The byte lengths the fee model is given are the ones Nakamoto serializes.
@@ -212,28 +213,14 @@ test('a send pays exactly the fee the node asks, and signs the transaction that 
   });
 });
 
-test('the rate is read from the node for each action and reused only briefly', async (t) => {
+test('each quote reads the current relay rate, floor rate, and dust limit', async () => {
   await withViteModules(async (mods) => {
     const { wallet, node, recipient } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
-    t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
-    try {
-      assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), ONE_IN_TWO_OUT);
-      assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), ONE_IN_TWO_OUT);
-      assert.equal(node.rateReads, 1, 'steps of one action share a reading');
-
-      // A new block changed the rate. Within the reuse window the old reading still answers.
-      node.rate = { atomsPerKcu: 16_000n, height: 201 };
-      t.mock.timers.tick(mods.walletMod.LOTUS_FEE_RATE_MAX_AGE_MS - 1);
-      assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), ONE_IN_TWO_OUT);
-      assert.equal(node.rateReads, 1);
-      // After it, the node is asked again.
-      t.mock.timers.tick(1);
-      assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), 2n * ONE_IN_TWO_OUT);
-      assert.equal(node.rateReads, 2);
-      assert.deepEqual(await wallet.currentFeeRate(), { atomsPerKcu: 16_000n, height: 201 });
-    } finally {
-      t.mock.timers.reset();
-    }
+    assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), ONE_IN_TWO_OUT);
+    node.rate = { ...rates(16_000n), height: 201 };
+    assert.equal(await wallet.estimateFee({ recipient, value: 3_000_000n }), 2n * ONE_IN_TWO_OUT);
+    assert.equal(node.rateReads, 2);
+    assert.deepEqual(await wallet.currentFeeRate(), node.rate);
   });
 });
 
@@ -245,7 +232,7 @@ test('without a published rate nothing is planned, signed or recorded', async ()
       err instanceof LotusFeeRateUnavailableError &&
       err.message === 'Sending is unavailable right now because the network did not report its current fee. Try again in a moment.';
 
-    for (const silent of [undefined, { atomsPerKcu: 0n, height: 200 }]) {
+    for (const silent of [undefined, { ...rates(0n), height: 200 }]) {
       node.rate = silent;
       await assert.rejects(() => wallet.estimateFee({ recipient, value: 3_000_000n }), unavailable);
       await assert.rejects(() => wallet.planSend({ recipient, value: 3_000_000n }), unavailable);
@@ -275,15 +262,15 @@ test('a payment refused for its fee is removed and quoted again for the user to 
     const { wallet, node, recipient } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
 
     // The refusal text carries the node's figures.
-    const refusal = new LotusBroadcastRefused('indexed-fee-too-low, required=24592 paid=12296 rate=16000');
-    assert.deepEqual(refusal.feeTooLow, { required: 24_592n, paid: 12_296n, rate: 16_000n });
+    const refusal = new LotusBroadcastRefused('indexed-fee-too-low, required=13280 paid=6640 rate=16000');
+    assert.deepEqual(refusal.feeTooLow, { required: 13_280n, paid: 6_640n, rate: 16_000n });
     assert.equal(new LotusBroadcastRefused('txn-mempool-conflict').feeTooLow, undefined);
 
     const quote = await wallet.estimateFee({ recipient, value: 3_000_000n });
     assert.equal(quote, ONE_IN_TWO_OUT);
 
     // A block arrives and the rate doubles before the payment reaches the node.
-    node.refuse = 'indexed-fee-too-low, required=24592 paid=12296 rate=16000';
+    node.refuse = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
     // If the wallet looked the payment up it would learn nothing: the lookup is failing.
     let lookups = 0;
     node.stateOf = async () => {
@@ -305,7 +292,7 @@ test('a payment refused for its fee is removed and quoted again for the user to 
       },
     );
     assert.equal(requote.refused, true);
-    assert.equal(requote.actualFee, 24_592n, 'the same payment at the rate the node refused it with');
+    assert.equal(requote.actualFee, 13_280n, 'the same payment at the rate the node refused it with');
     assert.match(signedId, /^[0-9a-f]{64}$/);
     assert.equal(lookups, 0, 'a fee refusal needs no lookup to know the payment is in no mempool');
 
@@ -320,12 +307,12 @@ test('a payment refused for its fee is removed and quoted again for the user to 
 
     // The user confirms the new total: the payment goes through at the reviewed fee.
     node.stateOf = async () => 'unknown';
-    node.rate = { atomsPerKcu: 16_000n, height: 201 };
+    node.rate = { ...rates(16_000n), height: 201 };
     const sent = await wallet.sendNative({ recipient, value: 3_000_000n, expectedFee: requote.actualFee });
     assert.notEqual(sent.txHash, signedId);
     assert.equal(node.broadcasts.length, 1);
     assert.equal(wallet.pendingSends().length, 1);
-    assert.equal(JSON.parse(node.stored).sends[0].fee, '24592');
+    assert.equal(JSON.parse(node.stored).sends[0].fee, '13280');
   });
 });
 
@@ -336,11 +323,10 @@ test('the reviewed fee is paid as reviewed while it covers what the node asks', 
     const quote = await wallet.estimateFee({ recipient, value: 3_000_000n });
 
     // The rate rose after the review: stopped before signing, with the new fee to show.
-    node.rate = { atomsPerKcu: 8_001n, height: 201 };
-    wallet.feeRateReading = undefined;
+    node.rate = { ...rates(8_001n), height: 201 };
     await assert.rejects(
       () => wallet.sendNative({ recipient, value: 3_000_000n, expectedFee: quote }),
-      (err) => err instanceof LotusFeeChangedError && err.refused === false && err.actualFee === keyhashPaymentFee(1, 2, 8_001n),
+      (err) => err instanceof LotusFeeChangedError && err.refused === false && err.actualFee === keyhashPaymentFee(1, 2, rates(8_001n)),
     );
     assert.deepEqual(wallet.pendingSends(), []);
     assert.equal(node.broadcasts.length, 0);
@@ -352,9 +338,8 @@ test('the reviewed fee is paid as reviewed while it covers what the node asks', 
     );
 
     // The rate eased after the review: the user pays the total they confirmed, no second review.
-    node.rate = { atomsPerKcu: 7_990n, height: 202 };
-    wallet.feeRateReading = undefined;
-    assert.ok(keyhashPaymentFee(1, 2, 7_990n) < quote);
+    node.rate = { ...rates(7_990n), height: 202 };
+    assert.ok(keyhashPaymentFee(1, 2, rates(7_990n)) < quote);
     await wallet.sendNative({ recipient, value: 3_000_000n, expectedFee: quote });
     assert.equal(JSON.parse(node.stored).sends[0].fee, quote.toString());
     assert.equal(node.broadcasts.length, 1);
@@ -367,11 +352,10 @@ test('a reviewed fee far above what the node asks is not paid blindly', async ()
     const { wallet, node, recipient } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
     const quote = await wallet.estimateFee({ recipient, value: 3_000_000n });
     // The rate fell to less than a tenth: the node would refuse the old fee as too high.
-    node.rate = { atomsPerKcu: 700n, height: 203 };
-    wallet.feeRateReading = undefined;
+    node.rate = { ...rates(700n), height: 203 };
     await assert.rejects(
       () => wallet.sendNative({ recipient, value: 3_000_000n, expectedFee: quote }),
-      (err) => err instanceof LotusFeeChangedError && err.actualFee === keyhashPaymentFee(1, 2, 700n),
+      (err) => err instanceof LotusFeeChangedError && err.actualFee === keyhashPaymentFee(1, 2, rates(700n)),
     );
     assert.equal(node.broadcasts.length, 0);
   });
@@ -394,7 +378,7 @@ test('other refusals keep their path, and a stored payment refused for its fee i
     // it and the node refuses it for its fee, the record goes without a lookup.
     const held = await wallet.sendNative({ recipient, value: 3_000_000n, broadcast: false });
     assert.equal(wallet.pendingSends().length, 1);
-    node.refuse = 'indexed-fee-too-low, required=24592 paid=12296 rate=16000';
+    node.refuse = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
     let lookups = 0;
     node.stateOf = async () => {
       lookups += 1;
@@ -413,8 +397,8 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
     const pb = (bytes, status = 200) =>
       new Response(Uint8Array.from(bytes), { status, headers: { 'content-type': 'application/x-protobuf' } });
     const status = { ready: true, reason: 'ready', serviceEpoch: new Uint8Array(16), generation: 1n };
-    let statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 8_000n, height: 321n } }).finish();
-    let refusal = 'indexed-fee-too-low, required=24592 paid=12296 rate=16000';
+    let statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 321n }, dustLimitAtoms: 546n }).finish();
+    let refusal = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
     const requests = [];
     const indexer = chronikMod.chronikLotusIndexer({
       url: 'https://node.example/',
@@ -427,20 +411,20 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
       },
     });
 
-    assert.deepEqual(await indexer.feeRate(), { atomsPerKcu: 8_000n, height: 321 });
+    assert.deepEqual(await indexer.feeRate(), { ...RATE, height: 321 });
     assert.equal(requests[0], 'GET https://node.example/status');
 
     // A node that cannot price, or predates the field, publishes nothing.
     statusBody = LotusProto.LotusStatusResponse.encode(status).finish();
     assert.equal(await indexer.feeRate(), undefined);
-    statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 0n, height: 321n } }).finish();
+    statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 0n, floorAtomsPerKcu: 0n, height: 321n } }).finish();
     assert.equal(await indexer.feeRate(), undefined);
 
     await assert.rejects(
       () => indexer.broadcast('00'),
       (err) =>
         err instanceof chronikMod.LotusBroadcastRefused &&
-        err.feeTooLow?.required === 24_592n && err.feeTooLow.paid === 12_296n && err.feeTooLow.rate === 16_000n,
+        err.feeTooLow?.required === 13_280n && err.feeTooLow.paid === 6_640n && err.feeTooLow.rate === 16_000n,
     );
     refusal = 'bad-txns-inputs-missingorspent';
     await assert.rejects(

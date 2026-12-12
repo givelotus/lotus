@@ -43,7 +43,7 @@ function makeMockIndexer(utxosByRoot) {
       return 200;
     },
     async feeRate() {
-      return { atomsPerKcu: 8_000n, height: 200 };
+      return { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 };
     },
     async blockHash(height) {
       return height === 1 ? '11'.repeat(32) : height.toString(16).padStart(64, '0');

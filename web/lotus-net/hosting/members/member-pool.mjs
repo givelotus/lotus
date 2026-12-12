@@ -70,7 +70,10 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
         ...(!hosted && method === 'getblock' && { maxResponseBytes: Infinity }),
       })
       if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
-      const body = await response.json()
+      const body = method === 'getpoolworker'
+        ? JSON.parse(await response.text(), (key, value, context) =>
+            key === 'expected_payment_sats' && typeof value === 'number' ? context.source : value)
+        : await response.json()
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result
     } catch (error) {
@@ -262,7 +265,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       if (session.daemon !== daemon) {
         if (sessions.get(userId) === session) sessions.delete(userId)
         if (starting.get(userId) === session) starting.delete(userId)
-        throw new MemberPoolError(409, 'The mining node changed. Unpaid work may have been lost. Review pool terms to start again.', 'mining-node-changed')
+        throw new MemberPoolError(409, 'The mining node changed. Review the pool terms to start sharing work again.', 'mining-node-changed')
       }
     })
   }
@@ -392,7 +395,12 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
         }
         case 'getpoolworker': {
           const stats = await request('getpoolworker', [session.workerId])
-          return { accepted_shares: stats.accepted_shares, rejected_shares: stats.rejected_shares }
+          const { accepted_shares, rejected_shares, in_payout_window, expected_payment_sats } = stats
+          return {
+            accepted_shares, rejected_shares,
+            ...(typeof in_payout_window === 'boolean' && /^[0-9]+$/.test(expected_payment_sats ?? '')
+              ? { in_payout_window, expected_payment_sats } : {}),
+          }
         }
         case 'getminingjob': {
           if (session.working || session.submitting) throw new MemberPoolError(409, 'The previous mining request is still active.')
@@ -416,9 +424,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
             const work = Object.fromEntries(['protocol', 'worker_id', 'job_id', 'header_hex', 'chain_id',
               'nonce_prefix', 'operator_fee_bps', 'operator_address', 'network_target', 'share_target',
               'prev_block_hash'].map((key) => [key, job[key]]))
-            const estimate = job.coinbase_outputs.reduce((sum, output) =>
-              sum + payoutValue(output.script_hex, session.policy), 0n)
-            return { ...work, estimatedAtoms: String(estimate) }
+            return work
           } finally {
             session.working = false
           }

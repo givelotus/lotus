@@ -75,7 +75,7 @@ try {
 
   let wallet = await regular.open();
   const lifespan = (await wallet.coinRenewalPlan())?.lifespan
-    ?? await chronikLotusIndexer({ url: chronikUrl }).coinLifespan();
+    ?? (await chronikLotusIndexer({ url: chronikUrl }).coinRenewalStatus())?.lifespan;
   const margin = renewalMarginBlocks(lifespan);
   console.log(`node: coins live ${lifespan.minBlocks} blocks at least; the wallet renews with ${margin} blocks left`);
 

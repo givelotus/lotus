@@ -8,6 +8,7 @@
  */
 import {
   keyhashPaymentFee,
+  type FeeParameters,
   LotusUnsupportedNetworkError,
   reverseHex32,
   type KeyhashFeeOutput,
@@ -260,21 +261,16 @@ export function keyhashFeeOutputs(outputs: readonly LotusOutputSpec[]): KeyhashF
   }));
 }
 
-const NATIVE_COIN_BYTES = DUMMY_SPENDABLE_OUTPUT_SIZE;
-const TOKEN_COIN_BYTES = NATIVE_COIN_BYTES + 32;
-
 /**
- * The fee the node asks, at `rate` atoms per 1,000 cost units, for a transaction that spends
- * `coins` (type-1 keyhash coins; a token coin is stored 32 bytes larger) into `outputs`. It is
- * known before signing, so each candidate in a coin-selection loop is priced exactly.
+ * The fee for spending the chosen keyhash coins into these outputs at the published rates.
  */
 export function keyhashTransactionFee(
   coins: readonly { readonly tokenId?: string }[],
   outputs: readonly LotusOutputSpec[],
-  rate: bigint
+  rate: FeeParameters
 ): bigint {
   return keyhashPaymentFee(
-    coins.map((coin) => ({ coinOutputBytes: coin.tokenId ? TOKEN_COIN_BYTES : NATIVE_COIN_BYTES })),
+    coins.length,
     keyhashFeeOutputs(outputs),
     rate
   );

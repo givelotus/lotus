@@ -18,6 +18,7 @@ import {
 } from "@givelotus/chronik-client";
 import {
   coinLifespanFromStatus,
+  feeRateFromStatus,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
   type CoinLifespan,
@@ -63,7 +64,7 @@ export interface LotusIndexer extends LotusCoinReader {
    * The network's coin lifespan rule and the node's tip height, from `GET /status`.
    * `undefined` when the node publishes none; the wallet cannot tell when coins expire then.
    */
-  coinLifespan?(): Promise<CoinLifespan | undefined>;
+  coinRenewalStatus?(): Promise<{ lifespan: CoinLifespan; rates: LotusFeeRate } | undefined>;
   /** Snapshot-pinned Lotus Chronik API used for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -509,12 +510,14 @@ export function chronikLotusIndexer(params: {
       return (await chronik.block(height)).blockInfo.hash;
     },
     async feeRate() {
-      const rate = (await chronik.status()).feeRate;
-      if (!rate || rate.atomsPerKcu <= 0n) return undefined;
-      return { atomsPerKcu: rate.atomsPerKcu, height: safeHeight(rate.height) };
+      return feeRateFromStatus(await chronik.status());
     },
-    async coinLifespan() {
-      return coinLifespanFromStatus((await chronik.status()).coinLifespan);
+    async coinRenewalStatus() {
+      const status = await chronik.status();
+      const rates = feeRateFromStatus(status);
+      const lifespan = coinLifespanFromStatus(status.coinLifespan, status.rentAtomsPerBlockQ32);
+      if (!lifespan || !rates || lifespan.height !== rates.height) return undefined;
+      return { lifespan, rates };
     },
     async tipHeight() {
       const status = await chronik.status();

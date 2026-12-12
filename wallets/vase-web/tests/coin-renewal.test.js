@@ -4,11 +4,12 @@ import { createServer } from 'vite';
 import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
-const RATE = 8_000n;
+const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
+const RATE = rates(16_000n);
 const XPI = 1_000_000n;
 const TIP = 700_000;
 // A one-year minimum at 120-second blocks, as the node would publish it.
-const LIFESPAN = { height: TIP, targetBlockIntervalSeconds: 120, minBlocks: 262_980, maxBlocks: 21_024_000, rentAtomsPerBlock: 1n };
+const LIFESPAN = { height: TIP, targetBlockIntervalSeconds: 120, minBlocks: 262_980, maxBlocks: 21_024_000, rentAtomsPerBlockQ32: 1n << 32n };
 
 async function withViteModules(fn) {
   const server = await createServer({
@@ -39,7 +40,7 @@ async function openWallet({ walletMod, chronikMod, networkMod }, coins, { lifesp
   const checkpoint = { height: 0, hash: '11'.repeat(32) };
   const node = store ?? { stored: '' };
   Object.assign(node, {
-    rate: { atomsPerKcu: RATE, height: TIP }, refuse: undefined, broadcasts: [], states: node.states ?? new Map(),
+    rate: { ...RATE, height: TIP }, refuse: undefined, broadcasts: [], states: node.states ?? new Map(),
   });
   let firstAddress = '';
   const indexer = {
@@ -58,7 +59,7 @@ async function openWallet({ walletMod, chronikMod, networkMod }, coins, { lifesp
     blockHash: async () => checkpoint.hash,
     tipHeight: async () => TIP,
     feeRate: async () => node.rate,
-    ...(lifespan ? { coinLifespan: async () => lifespan } : {}),
+    ...(lifespan ? { coinRenewalStatus: async () => ({ lifespan, rates: node.rate }) } : {}),
   };
   const wallet = await walletMod.LotusWallet.create({
     chainIdentifier: 'lotus-regtest', seed: bytes(17), indexer, checkpoint,
@@ -133,11 +134,11 @@ test('a renewal refused for its fee is planned again at the rate the node refuse
   await withViteModules(async (mods) => {
     const { wallet, node } = await openWallet(mods, [chainCoin(1, 2n * XPI, TIP + 9_000)]);
     const atOld = keyhashPaymentFee(1, 1, RATE);
-    const atNew = keyhashPaymentFee(1, 1, 16_000n);
+    const atNew = keyhashPaymentFee(1, 1, rates(20_000n));
     // 2% of 2 XPI is 40,000 atoms, which is what the first attempt offers.
     node.refuse = () => {
-      node.rate = { atomsPerKcu: 16_000n, height: TIP };
-      return `indexed-fee-too-low, required=${atNew} paid=40000 rate=16000`;
+      node.rate = { ...rates(20_000n), height: TIP };
+      return `indexed-fee-too-low, required=${atNew} paid=40000 rate=20000`;
     };
     const outcome = await wallet.renewCoins();
     assert.equal(outcome.renewed.length, 1);

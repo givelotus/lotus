@@ -33,6 +33,7 @@ const poolError = ref('');
 const hashRate = ref(0);
 const acceptedShares = ref(null);
 const estimateAtoms = ref(null);
+const inPayoutWindow = ref(null);
 const payout = ref(null);
 const payoutStatus = ref(null);
 const atomicUnits = ref('1000000');
@@ -203,6 +204,7 @@ function stopMining(status = 'Mining stopped.') {
   activePayoutAddress.value = '';
   hashRate.value = 0;
   estimateAtoms.value = null;
+  inPayoutWindow.value = null;
   poolStatus.value = status;
   if (props.address && gpu.value && reviewed.value?.address && reviewed.value.address !== props.address) {
     reviewed.value = null;
@@ -301,6 +303,7 @@ async function startMining(event) {
   hashRate.value = 0;
   acceptedShares.value = null;
   estimateAtoms.value = null;
+  inPayoutWindow.value = null;
   payout.value = null;
   payoutStatus.value = null;
   try {
@@ -363,8 +366,10 @@ async function startMining(event) {
         if ((state.workerStats || state.shareResult) && Number.isSafeInteger(state.acceptedShares)) {
           acceptedShares.value = state.acceptedShares;
         }
-        if (/^[0-9]+$/.test(state.poolJob?.estimatedAtoms ?? '')) {
-          estimateAtoms.value = state.poolJob.estimatedAtoms;
+        if (state.workerStats) {
+          const { in_payout_window, expected_payment_sats } = state.workerStats;
+          inPayoutWindow.value = typeof in_payout_window === 'boolean' ? in_payout_window : null;
+          estimateAtoms.value = /^[0-9]+$/.test(expected_payment_sats ?? '') ? expected_payment_sats : null;
         }
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
@@ -536,8 +541,12 @@ onBeforeUnmount(() => {
             <dd>{{ acceptedShares ?? '—' }}</dd>
           </div>
           <div class="mining-stat">
-            <dt>Estimated payout</dt>
-            <dd>{{ estimateAtoms !== null ? `${formatAmount(estimateAtoms)} XPI` : '—' }}</dd>
+            <dt>Expected payment in the next pool block</dt>
+            <dd>
+              <template v-if="inPayoutWindow === true && estimateAtoms !== null">{{ formatAmount(estimateAtoms) }} XPI if the pool finds a block now</template>
+              <template v-else-if="inPayoutWindow === false">Your shares are outside the current payout window</template>
+              <template v-else>Estimate unavailable</template>
+            </dd>
           </div>
           <div class="mining-stat">
             <dt>Latest payout</dt>

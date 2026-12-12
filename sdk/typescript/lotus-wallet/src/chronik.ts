@@ -38,6 +38,22 @@ export interface LotusFeeRate extends FeeParameters {
   readonly height: number;
 }
 
+export function feeRateFromStatus(status: {
+  readonly feeRate?: {
+    readonly atomsPerKcu: bigint;
+    readonly floorAtomsPerKcu: bigint;
+    readonly height: bigint | number;
+  };
+  readonly dustLimitAtoms?: bigint;
+}): LotusFeeRate | undefined {
+  const { feeRate: rate, dustLimitAtoms } = status;
+  if (!rate || !dustLimitAtoms || dustLimitAtoms <= 0n ||
+      rate.atomsPerKcu <= 0n || !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu <= 0n) return undefined;
+  const height = Number(rate.height);
+  if (!Number.isSafeInteger(height) || height < 0) return undefined;
+  return { relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu, dustLimitAtoms, height };
+}
+
 export type { CoinLifespan as LotusCoinLifespan } from './expiry.js';
 import type { CoinLifespan } from './expiry.js';
 
@@ -293,10 +309,7 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
       } catch (err) {
         return rethrowMapped(err);
       }
-      const { feeRate: rate, dustLimitAtoms } = status;
-      if (!rate || !dustLimitAtoms || rate.atomsPerKcu <= 0n || !rate.floorAtomsPerKcu) return undefined;
-      return { relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu,
-        dustLimitAtoms, height: Number(rate.height) };
+      return feeRateFromStatus(status);
     },
     async coinLifespan(): Promise<CoinLifespan | undefined> {
       if (!client.status) return undefined;

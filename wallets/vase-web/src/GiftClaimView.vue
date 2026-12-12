@@ -8,7 +8,6 @@ import { convertAvuToAtoms, convertUsdToAtoms, formatXpiUsdEstimate } from './pr
 import {
   GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   GIFT_CLAIM_DEFAULT_THEME,
-  GIFT_CLAIM_DUST_LIMIT_ATOMS,
   GIFT_CLAIM_NOTE_MAX_LENGTH,
   assertGiftClaimNetwork,
   assertGiftFundingAmount,
@@ -150,7 +149,7 @@ const estimatedClaimFee = computed(() => {
       giftAtoms: resolvedGiftAtoms.value.atoms,
       feeRate: currentFeeRate.value,
     });
-    assertGiftFundingAmount(resolvedGiftAtoms.value.atoms, fee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
+    assertGiftFundingAmount(resolvedGiftAtoms.value.atoms, fee, currentFeeRate.value.dustLimitAtoms);
     return { fee, error: '' };
   } catch (failure) {
     return { fee: null, error: failure?.message || 'Gift amount is too small to claim.' };
@@ -204,7 +203,7 @@ async function refreshTipHeight() {
 async function refreshFeeRate() {
   if (!props.wallet?.currentFeeRate) return;
   try {
-    currentFeeRate.value = (await props.wallet.currentFeeRate()).atomsPerKcu;
+    currentFeeRate.value = await props.wallet.currentFeeRate();
   } catch {
     currentFeeRate.value = null;
   }

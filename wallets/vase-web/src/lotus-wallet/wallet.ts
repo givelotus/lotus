@@ -14,6 +14,8 @@
 import { schnorr } from "@noble/curves/secp256k1";
 import {
   LOTUS_ACCOUNT_PATH,
+  dustMargin,
+  type FeeParameters,
   LotusFeeChangedError,
   LotusFeeRateUnavailableError,
   LotusInsufficientFundsError,
@@ -93,12 +95,8 @@ export {
   LotusFeeRateUnavailableError,
   LotusInsufficientFundsError,
 };
-/** How long a fee rate read from the node is reused before it is read again. */
-export const LOTUS_FEE_RATE_MAX_AGE_MS = 5_000;
 /** A reviewed fee is still paid as reviewed while it is at most this many times what the node asks. */
 const REVIEWED_FEE_MAX_MULTIPLE = 10n;
-/** No output below this is made (the node's candidate dust limit). */
-export const LOTUS_DUST_ATOMS = 546n;
 const ADDRESS_GAP = 20;
 const DISCOVERY_BATCH_SIZE = 6;
 const SNAPSHOT_READ_ATTEMPTS = 4;
@@ -446,12 +444,13 @@ function insufficientFunds(amount: bigint, fee: bigint, available: bigint): Erro
 export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
-  rate: bigint,
+  rate: FeeParameters,
   reviewedFee?: bigint
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
   let nativeTarget = 0n;
   const tokenTargets = new Map<string, bigint>();
+  const minimumOutput = rate.dustLimitAtoms + dustMargin(rate.dustLimitAtoms);
   for (const output of outputs) {
     if (output.value < 0n) throw new RangeError("Output value must not be negative");
     if (output.tokenId) {
@@ -461,8 +460,8 @@ export function planLotusOutputs(
       }
       tokenTargets.set(tokenId, (tokenTargets.get(tokenId) ?? 0n) + output.value);
     } else {
-      if (output.kind !== "burn" && output.value < LOTUS_DUST_ATOMS) {
-        throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
+      if (output.kind !== "burn" && output.value < minimumOutput) {
+        throw new RangeError(`Amount is below the current minimum payment`);
       }
       nativeTarget += output.value;
     }
@@ -520,7 +519,7 @@ export function planLotusOutputs(
       keyhashTransactionFee(allInputs, outputsWithChange, rate),
       reviewedFee
     );
-    if (total >= nativeTarget + feeWithChange + LOTUS_DUST_ATOMS) {
+    if (total >= nativeTarget + feeWithChange + minimumOutput) {
       return {
         inputs: allInputs,
         fee: feeWithChange,
@@ -547,11 +546,9 @@ export function planLotusOutputs(
 export function planLotusSend(
   coins: readonly LotusCoin[],
   value: bigint,
-  rate: bigint,
+  rate: FeeParameters,
   reviewedFee?: bigint
 ): LotusSendPlan {
-  if (value < LOTUS_DUST_ATOMS)
-    throw new RangeError(`Amount is below the network minimum of ${LOTUS_DUST_ATOMS} atoms`);
   return planLotusOutputs(coins, [{ kind: "spendable", value, root: ZERO_BURN_COMMITMENT }], rate, reviewedFee);
 }
 
@@ -563,7 +560,7 @@ export function planLotusSend(
  */
 export function planLotusMax(
   coins: readonly LotusCoin[],
-  rate: bigint
+  rate: FeeParameters
 ): { readonly value: bigint; readonly fee: bigint } | undefined {
   const candidates = coins
     .filter((coin) => coin.state === "unspent" && !coin.tokenId)
@@ -575,7 +572,7 @@ export function planLotusMax(
     total += candidates[count - 1]!.value;
     const fee = keyhashTransactionFee(candidates.slice(0, count), payment, rate);
     const value = total - fee;
-    if (value >= LOTUS_DUST_ATOMS && (best === undefined || value > best.value)) best = { value, fee };
+    if (value >= rate.dustLimitAtoms + dustMargin(rate.dustLimitAtoms) && (best === undefined || value > best.value)) best = { value, fee };
   }
   return best;
 }
@@ -605,7 +602,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private paymentCodeScanKey: string | undefined;
   private unresolved: NativeTransactionSubmissionError | undefined;
-  private feeRateReading?: { readonly rate: LotusFeeRate; readonly readAt: number };
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
   private readonly inFlight = new Set<string>();
   private discovered = false;
@@ -1072,32 +1068,19 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return (await this.planSend(params)).fee;
   }
 
-  /**
-   * The fee rate the node asks now, in atoms per 1,000 cost units. Every plan and every send
-   * reads it from the node; a reading is reused only for {@link LOTUS_FEE_RATE_MAX_AGE_MS}, so
-   * the steps of one action agree. Throws {@link LotusFeeRateUnavailableError} when the node
-   * publishes none: the wallet never guesses a fee.
-   */
+  /** Read the relay rate, floor rate, and minimum output for one tip. */
   async currentFeeRate(): Promise<LotusFeeRate> {
-    const reading = this.feeRateReading;
-    if (reading && Date.now() - reading.readAt < LOTUS_FEE_RATE_MAX_AGE_MS) return reading.rate;
     const rate = await this.indexer.feeRate?.();
-    if (!rate || rate.atomsPerKcu <= 0n) {
-      this.feeRateReading = undefined;
+    if (!rate || rate.relayAtomsPerKcu <= 0n || rate.floorAtomsPerKcu <= 0n || rate.dustLimitAtoms <= 0n) {
       throw new LotusFeeRateUnavailableError();
     }
-    this.feeRateReading = { rate, readAt: Date.now() };
     return rate;
-  }
-
-  private async sendRate(): Promise<bigint> {
-    return (await this.currentFeeRate()).atomsPerKcu;
   }
 
   /** The plan a send of `value` would use now: its fee and the coins it spends. */
   async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.sync();
     if (parsed.paymentCode) {
       return planLotusOutputs(
@@ -1115,7 +1098,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
    * cover a payment and its fee.
    */
   async planMaxSend(): Promise<{ readonly value: bigint; readonly fee: bigint } | undefined> {
-    return planLotusMax(this.coinList, await this.sendRate());
+    return planLotusMax(this.coinList, await this.currentFeeRate());
   }
 
   /** `confirmed`/`pending` from the node; `unknown` while it lacks the transaction. */
@@ -1161,7 +1144,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       });
     }
     const recipientRoot = parsed.root!;
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
@@ -1230,7 +1213,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     } finally {
       ephemeral.fill(0);
     }
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
@@ -1293,7 +1276,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (!parsed.root) {
       throw new Error("Native token payments require a direct Lotus address");
     }
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.sync();
     return planLotusOutputs(
       this.coinList,
@@ -1328,7 +1311,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       root: parsed.root,
       tokenId,
     };
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
@@ -1417,7 +1400,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       branches: [branch],
       ...(tokenId ? { tokenId } : {}),
     };
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.sync();
     return planLotusOutputs(this.coinList, [burnOutput], rate);
   }
@@ -1452,7 +1435,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       branches: [branch],
       ...(tokenId ? { tokenId } : {}),
     };
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
@@ -1585,11 +1568,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   async coinRenewalPlan(): Promise<
     { readonly plan: CoinRenewalPlan<LotusCoin>; readonly lifespan: CoinLifespan } | undefined
   > {
-    const lifespan = await this.indexer.coinLifespan?.();
-    if (!lifespan) return undefined;
-    const rate = await this.sendRate();
+    const status = await this.indexer.coinRenewalStatus?.();
+    if (!status) return undefined;
+    const { lifespan, rates } = status;
     const coins = this.coinList.filter((coin) => coin.state === "unspent");
-    return { plan: planCoinRenewal({ coins, lifespan, rate }), lifespan };
+    return { plan: planCoinRenewal({ coins, lifespan, rates }), lifespan };
   }
 
   /**
@@ -1604,8 +1587,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
    * someone else, and the next sync shows which.
    */
   async renewCoins(): Promise<CoinRenewalOutcome> {
-    const lifespan = await this.indexer.coinLifespan?.();
-    if (!lifespan)
+    const status = await this.indexer.coinRenewalStatus?.();
+    if (!status)
       return {
         lifespan: undefined,
         renewed: [],
@@ -1621,7 +1604,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const renewed: CoinRenewalOutcome["renewed"][number][] = [];
     const handled = new Set<string>();
     let failed = 0n;
-    let plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rate: await this.sendRate() });
+    let { lifespan } = status;
+    let plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rates: status.rates });
     const first = plan;
     for (let attempt = 0; attempt < RENEWAL_FEE_ATTEMPTS && plan.transactions.length > 0; attempt += 1) {
       let feeChanged = false;
@@ -1693,7 +1677,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         }
       }
       if (!feeChanged) break;
-      plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rate: await this.sendRate() });
+      const refreshed = await this.indexer.coinRenewalStatus?.();
+      if (!refreshed) {
+        failed += plan.transactions.filter(renewal => renewal.inputs.some(coin => !handled.has(outpointKey(coin))))
+          .reduce((sum, renewal) => sum + renewal.value, 0n);
+        break;
+      }
+      lifespan = refreshed.lifespan;
+      plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rates: refreshed.rates });
       if (attempt === RENEWAL_FEE_ATTEMPTS - 1)
         failed += plan.transactions.reduce((sum, renewal) => sum + renewal.value, 0n);
     }
@@ -1738,7 +1729,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (outputs.length === 0) {
       throw new RangeError("At least one output is required");
     }
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.sync();
     return planLotusOutputs(this.coinList, outputs, rate);
   }
@@ -1755,7 +1746,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     if (params.outputs.length === 0) {
       throw new RangeError("At least one output is required");
     }
-    const rate = await this.sendRate();
+    const rate = await this.currentFeeRate();
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
@@ -1882,7 +1873,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private async broadcastSigned(
     signed: { readonly txid: string; readonly raw: string },
     onSigned: ((signed: ChainTransaction) => Promise<void>) | undefined,
-    requote: (rate: bigint) => bigint
+    requote: (rate: FeeParameters) => bigint
   ): Promise<ChainTransaction> {
     const transaction: ChainTransaction = {
       txHash: signed.txid,
@@ -1900,12 +1891,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         throw this.unresolved;
       }
       if (reason.feeTooLow) {
-        const refusedRate = reason.feeTooLow.rate;
-        this.feeRateReading = undefined;
-        const fee = await this.exclusive(async () => {
-          this.dropPending(signed.txid, false);
-          return requote(refusedRate);
-        });
+        await this.exclusive(async () => this.dropPending(signed.txid, false));
+        let fee = reason.feeTooLow.required;
+        try {
+          const freshFee = requote(await this.currentFeeRate());
+          if (freshFee > fee) fee = freshFee;
+        } catch {
+          // The node's required amount is still useful when a fresh quote is unavailable.
+        }
         throw recordWalletFailure(new LotusFeeChangedError(fee, true), {
           diagnosis: "admission-conflict",
         });
@@ -2420,7 +2413,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.ensureDiscovered(reader, reader.snapshotIdentity !== undefined, signal);
     const tip = await reader.tipHeight();
     // A node that publishes a coin lifespan reports an expiry height for every coin it holds.
-    const expires = (await this.indexer.coinLifespan?.()) !== undefined;
+    const expires = (await this.indexer.coinRenewalStatus?.()) !== undefined;
     let lostValue = 0n;
     let lostCount = 0;
     const coins: LotusCoin[] = [];

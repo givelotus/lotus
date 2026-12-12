@@ -25,7 +25,6 @@ async function withViteModules(fn) {
 test('computeRainPercentAtoms and splitRainAtoms use exact BigInt math and enforce dust limit', async () => {
   await withViteModules(async ({ rainMod }) => {
     const {
-      RAIN_DUST_LIMIT_ATOMS,
       computeRainPercentAtoms,
       resolveRainTotalAtoms,
       splitRainAtoms,
@@ -54,13 +53,13 @@ test('computeRainPercentAtoms and splitRainAtoms use exact BigInt math and enfor
     );
 
     // Exact remainder distribution without float drift
-    const shares = splitRainAtoms(10_003n, 3, RAIN_DUST_LIMIT_ATOMS);
+    const shares = splitRainAtoms(10_003n, 3, 546n);
     assert.deepEqual(shares, [3_335n, 3_334n, 3_334n]);
     assert.equal(shares.reduce((a, b) => a + b, 0n), 10_003n);
 
     // Dust limit enforcement: floor(1091 / 2) = 545 < 546
-    assert.throws(() => splitRainAtoms(1091n, 2, RAIN_DUST_LIMIT_ATOMS), /dust limit/);
-    assert.deepEqual(splitRainAtoms(1092n, 2, RAIN_DUST_LIMIT_ATOMS), [546n, 546n]);
+    assert.throws(() => splitRainAtoms(1091n, 2, 546n), /minimum payment/);
+    assert.deepEqual(splitRainAtoms(1092n, 2, 546n), [546n, 546n]);
   });
 });
 
@@ -118,7 +117,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const senderWallet = await LotusWallet.create({

@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
-import { LOTUS_DUST_ATOMS, LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
+import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
@@ -1015,7 +1015,7 @@ async function preparePaymentIntent() {
 
 function checkIntentAmount(raw) {
   const atoms = parseLiveAmount(raw);
-  if (atoms < LOTUS_DUST_ATOMS) throw new Error('Amount is below the minimum payment on this network.');
+  if (atoms <= 0n) throw new Error('Enter a payment amount greater than zero.');
   return atoms;
 }
 

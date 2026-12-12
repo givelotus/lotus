@@ -1,7 +1,6 @@
 import { instantiateContractArtifact } from '@givelotus/compiler/template';
 import giftClaimTemplate from '@givelotus/compiler/gift-claim-template.json';
 import {
-  SPEC_FEE_PARAMETERS,
   contractSpendIntent,
   estimateTransactionCuAndFee,
   finalizeTransactionCall,
@@ -17,7 +16,7 @@ import {
   encodeLotusOutput,
   signLotusTransaction,
 } from '@givelotus/nakamoto/lotus';
-import { keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
+import { dustMargin, keyhashPaymentFee, keyhashPaymentShape } from '@givelotus/lotus-wallet';
 import {
   bindLotusPaymentCodec,
   fromHex,
@@ -25,7 +24,6 @@ import {
   toHex,
 } from '#frank-lotus-wallet/network.ts';
 import {
-  LOTUS_DUST_ATOMS,
   LotusFeeRateUnavailableError,
   LotusInsufficientFundsError,
 } from '#frank-lotus-wallet/wallet.ts';
@@ -41,7 +39,6 @@ import { DEFAULT_VASE_SERVER_ORIGIN } from './server-config.js';
 export const GIFT_CLAIM_ORIGIN = 'https://xpi.cash';
 export const GIFT_CLAIM_PATH = '/c';
 export const GIFT_CLAIM_VERSION = '1';
-export const GIFT_CLAIM_DUST_LIMIT_ATOMS = LOTUS_DUST_ATOMS;
 export const GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS = 7 * 24 * 30; // ~7 days at 2-minute blocks
 export const GIFT_CLAIM_NOTE_MAX_LENGTH = 160;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
@@ -531,21 +528,23 @@ export function deriveGiftRefundKey(seed, index = 0) {
  * The fee policy of a gift sweep: the node's published rate (atoms per 1,000 cost units)
  * applied to the transaction's cost. There is no fallback rate.
  */
-function giftFeePolicy(feeParameters, feeRate) {
-  if (typeof feeRate !== 'bigint' || feeRate <= 0n) throw new LotusFeeRateUnavailableError();
-  return { parameters: feeParameters, atomsPerKcu: feeRate };
+function giftFeePolicy(feeRate) {
+  if (!feeRate || [feeRate.relayAtomsPerKcu, feeRate.floorAtomsPerKcu, feeRate.dustLimitAtoms]
+    .some(value => typeof value !== 'bigint' || value <= 0n)) {
+    throw new LotusFeeRateUnavailableError();
+  }
+  return { parameters: feeRate };
 }
 
 /** The rate a gift sweep is priced at: the caller's, or the one the node publishes now. */
 async function giftFeeRate(indexer, feeRate) {
   if (feeRate !== undefined) return feeRate;
   const published = await indexer.feeRate?.();
-  if (!published || published.atomsPerKcu <= 0n) throw new LotusFeeRateUnavailableError();
-  return published.atomsPerKcu;
+  return giftFeePolicy(published).parameters;
 }
 
 /**
- * The fee the node asks, at `feeRate` atoms per 1,000 cost units, to sweep a GiftClaim UTXO
+ * The fee the node asks, at the published rates, to sweep a GiftClaim UTXO
  * via the `claim` branch, from `@givelotus/compiler/transaction-runtime`'s
  * `estimateTransactionCuAndFee`.
  */
@@ -555,10 +554,10 @@ export function estimateGiftClaimFeeAtoms({
   giftAtoms,
   destinationRootHex,
   feeRate,
-  feeParameters = SPEC_FEE_PARAMETERS,
 }) {
   const value = BigInt(giftAtoms);
-  const dummyOut = value > 0n ? value : 1_000n;
+  const { dustLimitAtoms } = giftFeePolicy(feeRate).parameters;
+  const dummyOut = value > dustLimitAtoms ? value : dustLimitAtoms;
   const destRoot = typeof destinationRootHex === 'string' && /^[0-9a-f]{64}$/.test(destinationRootHex)
     ? destinationRootHex
     : '11'.repeat(32);
@@ -580,7 +579,7 @@ export function estimateGiftClaimFeeAtoms({
           paths: [[0]],
         },
       ],
-      fee: giftFeePolicy(feeParameters, feeRate),
+      fee: giftFeePolicy(feeRate),
     },
     { signature: 'FULL' },
   );
@@ -594,13 +593,14 @@ export function estimateGiftClaimFeeAtoms({
 export function assertGiftFundingAmount(
   giftAtoms,
   claimRequiredFeeAtoms,
-  dustLimitAtoms = GIFT_CLAIM_DUST_LIMIT_ATOMS,
+  dustLimitAtoms,
 ) {
   const amount = BigInt(giftAtoms);
-  const minRequired = BigInt(dustLimitAtoms) + BigInt(claimRequiredFeeAtoms);
+  const minimumOutput = BigInt(dustLimitAtoms) + dustMargin(BigInt(dustLimitAtoms));
+  const minRequired = minimumOutput + BigInt(claimRequiredFeeAtoms);
   if (amount < minRequired) {
     throw new Error(
-      `Gift amount must be at least ${minRequired} atoms (${dustLimitAtoms} dust + ${claimRequiredFeeAtoms} claim fee) so the recipient can sweep it.`,
+      `Gift amount must be at least ${minRequired} atoms (including the minimum payment and the claim fee) so the recipient can sweep it.`,
     );
   }
 }
@@ -842,7 +842,7 @@ function planGiftFunding(coins, amount, giftOutput, changeOutput, feeRate) {
     inputs.push(coin);
     total += coin.value;
     const feeWithChange = keyhashPaymentFee(inputs.length, [giftOutput, changeOutput], feeRate);
-    if (total >= amount + feeWithChange + LOTUS_DUST_ATOMS) {
+    if (total >= amount + feeWithChange + feeRate.dustLimitAtoms + dustMargin(feeRate.dustLimitAtoms)) {
       return { inputs, fee: feeWithChange, change: total - amount - feeWithChange };
     }
     feeWithout = keyhashPaymentFee(inputs.length, [giftOutput], feeRate);
@@ -872,7 +872,6 @@ export async function createAndFundGift({
   useShortLink = true,
   serverOrigin = DEFAULT_VASE_SERVER_ORIGIN,
   fetchImpl = globalThis.fetch,
-  feeParameters = SPEC_FEE_PARAMETERS,
   storage,
   origin = GIFT_CLAIM_ORIGIN,
   randomBytesFn = randomBytes,
@@ -890,7 +889,7 @@ export async function createAndFundGift({
 
     // The funding payment and the reserve for the recipient's sweep are priced at the rate the
     // node publishes now.
-    const feeRate = (await wallet.currentFeeRate()).atomsPerKcu;
+    const feeRate = await wallet.currentFeeRate();
     await wallet.finishPending();
     await wallet.sync();
     const tipHeight = await wallet.indexer.tipHeight();
@@ -909,9 +908,8 @@ export async function createAndFundGift({
       giftAtoms: amount,
       destinationRootHex,
       feeRate,
-      feeParameters,
     });
-    assertGiftFundingAmount(amount, claimRequiredFeeAtoms, feeParameters.dustLimitAtoms);
+    assertGiftFundingAmount(amount, claimRequiredFeeAtoms, feeRate.dustLimitAtoms);
 
     const contractOutput = {
       value: amount,
@@ -1159,7 +1157,6 @@ export async function claimGift({
   checkpoint = '',
   storage,
   feeRate: givenFeeRate,
-  feeParameters = SPEC_FEE_PARAMETERS,
 }) {
   assertGiftClaimNetwork(parsedLink.network, chainNetworkName(chain));
 
@@ -1212,9 +1209,8 @@ export async function claimGift({
     giftAtoms: utxo.valueAtoms,
     destinationRootHex: destRootHex,
     feeRate,
-    feeParameters,
   });
-  assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeParameters.dustLimitAtoms);
+  assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeRate.dustLimitAtoms);
 
   const sweepAtoms = utxo.valueAtoms - requiredFee;
   const intent = contractSpendIntent(
@@ -1234,7 +1230,7 @@ export async function claimGift({
           paths: [[0]],
         },
       ],
-      fee: giftFeePolicy(feeParameters, feeRate),
+      fee: giftFeePolicy(feeRate),
     },
     { signature: 'FULL' },
   );
@@ -1277,7 +1273,6 @@ export async function refundGift({
   destinationAddress,
   checkpoint = '',
   feeRate: givenFeeRate,
-  feeParameters = SPEC_FEE_PARAMETERS,
   storage,
 }) {
   assertGiftClaimNetwork(giftRecord.network, chainNetworkName(chain));
@@ -1331,12 +1326,12 @@ export async function refundGift({
             paths: [[0]],
           },
         ],
-        fee: giftFeePolicy(feeParameters, feeRate),
+        fee: giftFeePolicy(feeRate),
       },
       { signature: 'FULL' },
     );
     const requiredFee = estimateTransactionCuAndFee(intentForFee).requiredFeeAtoms;
-    assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeParameters.dustLimitAtoms);
+    assertGiftFundingAmount(utxo.valueAtoms, requiredFee, feeRate.dustLimitAtoms);
 
     const sweepAtoms = utxo.valueAtoms - requiredFee;
     const intent = contractSpendIntent(
@@ -1357,7 +1352,7 @@ export async function refundGift({
             paths: [[0]],
           },
         ],
-        fee: giftFeePolicy(feeParameters, feeRate),
+        fee: giftFeePolicy(feeRate),
       },
       { signature: 'FULL' },
     );

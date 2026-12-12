@@ -37,7 +37,6 @@ async function withViteModules(fn) {
 test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim fee, and strips #k from location', async () => {
   await withViteModules(async ({ giftMod, sdkMod }) => {
     const {
-      GIFT_CLAIM_DUST_LIMIT_ATOMS,
       assertGiftClaimNetwork,
       assertGiftFundingAmount,
       buildGiftClaimArtifact,
@@ -64,12 +63,12 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
       chain: LOTUS_REGTEST,
       artifact,
       giftAtoms: 100_000n,
-      feeRate: 8_000n,
+      feeRate: { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n },
     });
     assert.ok(claimFee > 0n);
     // The claim fee follows the published rate, and there is no fee without one.
     assert.equal(
-      estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n, feeRate: 16_000n }),
+      estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n, feeRate: { relayAtomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, dustLimitAtoms: 546n } }),
       2n * claimFee,
     );
     assert.throws(
@@ -79,10 +78,10 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
 
     // Reject gift below dust + claimFee
     assert.throws(
-      () => assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee - 1n, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS),
+      () => assertGiftFundingAmount(552n + claimFee - 1n, claimFee, 546n),
       /at least/,
     );
-    assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
+    assertGiftFundingAmount(552n + claimFee, claimFee, 546n);
 
     // Build & parse URL + immediate replaceState hash stripping
     const claimSecret = bytes(7);
@@ -174,7 +173,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => tipHeightValue,
-      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const seed = bytes(55);
@@ -212,9 +211,9 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     assert.equal(fundingBytes, 16 + 181 + giftOutputBytes + 45);
     assert.equal(
       created.feeAtoms,
-      keyhashPaymentFee(1, [{ bytes: giftOutputBytes }, { bytes: 45 }], 8_000n),
+      keyhashPaymentFee(1, [{ bytes: giftOutputBytes }, { bytes: 45 }], { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n }),
     );
-    assert.equal(created.feeAtoms, 12_296n);
+    assert.equal(created.feeAtoms, 6_640n);
 
     // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
     const pending = listPendingGifts(checkpoint.hash, storage);
@@ -261,7 +260,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
         artifact,
         giftAtoms: 2_000_000n,
         destinationRootHex: lotusAddressRoot('regtest', destAddr),
-        feeRate: 8_000n,
+        feeRate: { relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n },
       }),
     );
 
@@ -367,7 +366,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const seed = bytes(77);
@@ -493,7 +492,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
-      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const seed = bytes(61);
