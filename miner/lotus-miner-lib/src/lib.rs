@@ -6,6 +6,9 @@ mod sha256;
 pub mod v2_gpu;
 pub mod v2_header;
 pub mod v2_job;
+pub mod v2_mine;
+pub mod v2_rpc;
+pub mod v2_search;
 
 use eyre::Result;
 pub use miner::Miner;
@@ -490,6 +493,8 @@ mod dogecoin_rpc_tests {
             rpc_poll_interval: 3,
             kernel_size: 8,
             gpu_index: 0,
+            protocol: settings::Protocol::V1,
+            v2: settings::V2Settings::default(),
         };
         let server = Arc::new(Server::from_config(config, Duration::from_secs(10)));
         let info = rpc(&server, "getblockchaininfo").await;
