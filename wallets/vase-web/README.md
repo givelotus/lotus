@@ -65,11 +65,11 @@ On the public Lotus testnet (`lotus-public-testnet-2`, `extension_signing_enable
 
 Exercise both flows against the hosted demo page at [`merchant.html`](merchant.html) (`https://wallet.lotus.net/merchant.html`).
 
-For the isolated local regtest lab (`lotus-v2-regtest-0464de78`, where `extension_signing_enabled: false`), open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The unpacked extension verifies the exact loopback URL, top frame and click, then checks the handshake through the extension background against the generated [versioned network profile](../../docs/lotus/network-profiles/v1.json) (`bip122:1974af31d01f0a6fdc73ce1d3cd26074`, all-zero signing ChainID).
+For the isolated local regtest lab, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The page uses the active regtest entry in the [network profile registry](../../docs/lotus/network-profiles/v1.json).
 
-The content script reads the revalidated loopback gateway profile. RPC configuration and display-order genesis must match, with peer networking disabled. Both Chronik block lookups must match RPC heights 0 and 1. The operator supplies the expected block-1 checkpoint. The native and explorer status endpoints must both be ready on the same stable RPC tip and declare the pinned signing domain and index profile. Explorer genesis is verified in wire order. A stale index, wrong byte order or different checkpoint prevents any approval.
+After the page discovers the extension, it reads the profile from the loopback gateway. RPC configuration and genesis must match the active regtest profile, and peer networking must be disabled. The operator supplies the expected block-1 checkpoint. The native and Explorer status endpoints must both be ready on the same RPC tip and report the configured signing domain and index profile. The page displays a diagnostic if the gateway fails these checks.
 
-On regtest, when identity matches, the extension returns the local diagnostic `NATIVE_INTENT_UNAVAILABLE` because `extension_signing_enabled` remains `false` on regtest. Run `node tests/connect-browser.mjs` with the updated live lab and unpacked extension to verify the path. The `--fixture-gateway` mode uses the same built extension and page with synthetic responses inside the test browser. It qualifies extension behavior only.
+When the local regtest identity matches, the page displays `NATIVE_INTENT_UNAVAILABLE`. Run `node tests/connect-browser.mjs` with the local gateway and unpacked extension to verify the connection. The `--fixture-gateway` mode provides synthetic node responses to the same page and extension.
 
 ### Hosted Lotus testnet wallet and extension packaging
 
