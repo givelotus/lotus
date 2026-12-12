@@ -36,31 +36,30 @@ branch is finished. The plan it belongs to is item B2 of
   connect result's history root.
 - Existing tests repaired (`test_block.py`, `test_block_wire.py`,
   `test_regtest_chain.py`); helpers `tests/_order.py`, `tests/_history.py`.
-  Suite: 311 passed before, 311 passed after these repairs.
 - `tests/_replay.py` and `tests/node/feature_reference_roots.py`: the
   comparison with a real node (below).
 
-## In progress / next
+- `tests/test_block_rules.py` (25 tests) and `fixtures/regtest_node_blocks.json`
+  (five blocks a regtest node mined, with the node's list of their ids).
+  Suite now: 336 passed, 620 subtests (311 passed, 608 subtests before the
+  branch). Run: `PYTHONPATH=. .venv/bin/python -m pytest -q tests`.
+- README: the history root paragraph replaced; sections on the order, the two
+  phases, the pipeline and the comparison with a node added.
 
-1. New unit tests for the rules above (not yet written):
-   `tests/test_block_rules.py` — order (little-endian against byte order,
-   duplicates, every permutation of a reverse chain of three), child before
-   parent, in-block double spend, missing coin, outpoint collision, the
-   pipeline cases (block 1, block 2, coinbase with a burn and several
-   outputs, no spendable output, two candidate blocks with different
-   coinbases and the same ordinary transactions have the same coin tree root,
-   maturity counted from the coinbase's own block, disconnect restoring the
-   pending coins), the history root over a short chain, and a fixture of real
-   node blocks with several transactions (order as the node produced it).
-   Ideas: `git show ref/utxo-prefix-tree:tools/lotus-v2-reference/tests/test_coinbase_pipeline.py`
-   (do not take its byte-order comparison or its `genesis_coins`).
-2. README: the paragraph "The whole-block functions ... still commit a zero
-   history root" (about line 294) is now false; replace it and describe the
-   order, the two phases, the pipeline and the comparison test.
-3. Rerun the node comparison when the node branch `feat/coinbase-pipeline`
+## Next
+
+1. Rerun the node comparison when the node branch `feat/coinbase-pipeline`
    (worktree `/Users/shammah/repos/lotusd-worktrees/coinbase-pipeline`) has a
-   binary. It must then pass on every block.
-4. Final report: counts before and after, file:line of each change.
+   binary. It must then pass on every block. If it does not, the first
+   differing height and both sides are printed; `--dump` keeps the chain.
+2. With a passing node, consider keeping its whole chain as a fixture and
+   replaying it in the unit suite with `tests/_replay.py` (the present
+   fixture holds five blocks and is read for order only, because the node
+   that mined them put coinbase coins in the same block).
+3. Move `tests/node/feature_reference_roots.py` to the node repository as
+   `test/functional/feature_reference_roots.py` (its docstring says how it
+   finds the reference there).
+4. Delete this file.
 
 ## The comparison with a node
 
