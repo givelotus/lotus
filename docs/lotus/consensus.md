@@ -174,7 +174,7 @@ After an opcode extension, invocation limits use `C_enforce` (P05). No burn is r
 | Required parameter or algorithm family | Status |
 | --- | --- |
 | Versions/byte grammar/ranges; structural count and framing limits | P01 candidate; mainnet limits and vectors pending (no `MAX_TX_BYTES`: $C_{\text{tx}}$ of P05 prices transaction size for relay; a block is bounded by the block size limit, C25: 4 times the median size of the previous 5,040 blocks, at least 32,000,000 bytes) |
-| Opcode map, conversions, arithmetic, shifts, fixed-point math, crypto profiles | P03 candidate (`226` assigned opcodes / `30` `OP_SUCCESS_N` bytes); independent vectors/review/costs pending |
+| Opcode map, conversions, arithmetic, shifts, fixed-point math, crypto profiles | P03 candidate (`227` assigned opcodes / `29` `OP_SUCCESS_N` bytes); independent vectors/review/costs pending |
 | Signature domain and sighash preimage | P01 exact candidate; independent vectors/acceptance pending |
 | `TxID`-keyed Merklix `SubtreeA`, state map, hash domains, `MonetaryState` and `StateRoot` | P02/P04 candidates; the summed header history tree and the two-step state root are specified (P02, [header history tree](header-history-tree.md)) and implemented on the node branch `feat/summed-history-tree`; vectors/acceptance pending |
 | Header/PoW/compact target and ASERT | P04 pure tagged BLAKE3 candidate; ASERT anchored at genesis with no minimum-difficulty exception; timestamp later than the median of 11 and at most 7,200 s ahead; ASERT vectors pending |

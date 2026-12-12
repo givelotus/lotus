@@ -815,7 +815,7 @@
 <td>N(x) → N(floor(sqrt(x))); x≥0</td>
 </tr>
 </tbody></table></div>
-<h3 id="cryptography-b8-c3">Cryptography (<code>b8</code>–<code>c3</code>)</h3>
+<h3 id="cryptography-b8-c4">Cryptography (<code>b8</code>–<code>c4</code>)</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Hex</th>
 <th>Instruction</th>
@@ -890,6 +890,11 @@
 <td>CS(len(item_k))</td>
 <td></td>
 <td>item_k)<code>, item_k on top; comparable with </code>UTXOSTATEROOT<code>/</code>OUTPUTSTATEROOT<code> and the </code>STATEVERIFY<code> operand. </code>H_contractstate<code> is distinct from the block StateRoot&#x27;s </code>H_state`</td>
+</tr>
+<tr>
+<td>c4</td>
+<td>CHECKMULTISIG</td>
+<td>bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) → Boolean (<code>1 ≤ m ≤ n ≤ 64</code>): m signatures checked against the m keys the bitfield selects, in key order, each as CHECKSIG checks one; rule <a href="#checkmultisig">below</a></td>
 </tr>
 </tbody></table></div>
 <h3 id="transaction-c8-cf">Transaction (<code>c8</code>–<code>cf</code>)</h3>
@@ -1265,10 +1270,10 @@
 <li>When <code>(b0 &amp; 0x80) != 0</code> (<code>0x80</code>–<code>0xff</code>): 2-byte opcode; the decoder reads a second byte <code>b1</code> (<code>0x00</code>–<code>0xff</code>) to form a 15-bit opcode <code>((b0 &amp; 0x7f) &lt;&lt; 8) | b1</code> (<code>32,768</code> two-byte opcodes across <code>0x8000</code>–<code>0xffff</code>). A trailing <code>b0 &gt;= 0x80</code> at end-of-script without <code>b1</code> rejects at framing/scan time.</li>
 <li><strong>Candidate B (<code>EXT2</code> <code>0xff</code> Escape Prefix, compatible with current 1-byte <code>0x80</code>–<code>0xf6</code> table):</strong> Every otherwise unassigned single-byte opcode (<code>0x00</code>–<code>0xfe</code>, excluding <code>EMITLOG</code> <code>0x6c</code>) is a generic <code>OP_SUCCESS_N</code> extension point, and byte <strong><code>0xff</code> (<code>EXT2</code>)</strong> is the two-byte opcode prefix (<code>0xff &lt;ext_op&gt;</code>, forming 256 two-byte opcodes <code>0xff00</code>–<code>0xffff</code>).</li>
 <li><strong>Unassigned Single-Byte <code>OP_SUCCESS_N</code> Table (under Candidate B):</strong></li>
-<li>The current single-byte tables assign 226 bytes (including <code>EMITLOG</code> <code>0x6c</code> as <code>OP_INVALID</code> and <code>EXT2</code> <code>0xff</code>) and leave 30 single-byte success opcodes plus 256 two-byte extension opcodes (<code>0xff00</code>–<code>0xffff</code>):</li>
+<li>The current single-byte tables assign 227 bytes (including <code>EMITLOG</code> <code>0x6c</code> as <code>OP_INVALID</code> and <code>EXT2</code> <code>0xff</code>) and leave 29 single-byte success opcodes plus 256 two-byte extension opcodes (<code>0xff00</code>–<code>0xffff</code>):</li>
 </ol>
 <pre><code class="language-text">5e 5f 67 68 6e 6f 82 83 84 85 86 87 95 96 97
-b5 b6 b7 c4 c5 c6 c7 f7 f8 f9 fa fb fc fd fe</code></pre>
+b5 b6 b7 c5 c6 c7 f7 f8 f9 fa fb fc fd fe</code></pre>
 <p>The suffix N is decimal: byte 5e is <code>OP_SUCCESS_94</code> and two-byte sequence <code>ff 00</code> is <code>OP_SUCCESS_EXT_0</code> (<code>0xff00</code>). Success is for the complete script invocation, not just a Boolean result or a no-op. This follows the unconditional-success principle in <a href="https://bips.dev/342/#specification">BIP342</a>. It leaves a spend path rather than permanently stranding a coin behind an undefined instruction. Wallets and relay policy must nevertheless refuse unassigned success instructions (both single-byte and <code>0xff &lt;ext_op&gt;</code>): before activation they provide no authorization protection.</p>
 <p><strong>Validation order and scan.</strong> First enforce transaction/witness framing, script and argument byte/count limits, path/witness matching, and the script's membership proof. These are outside the VM and cannot be bypassed. Then scan the script from byte zero, at instruction boundaries, before executing any instruction or checking structured control flow:</p>
 <ol>
@@ -1279,7 +1284,7 @@ b5 b6 b7 c4 c5 c6 c7 f7 f8 f9 fa fb fc fd fe</code></pre>
 <p>Only this invocation succeeds automatically. Every other branch on the selected path, every other input/mint, conservation, locks, block commitments and enclosing resource budgets still require validation. A sole-branch policy whose revealed script contains an unassigned success opcode is effectively anyone-can-spend; a separate required owner branch remains enforced.</p>
 <p><strong>Soft-fork contract.</strong> Assigning a single-byte success opcode or a two-byte <code>0xff &lt;ext_op&gt;</code> opcode may define new operations, stack effects or suffix syntax, because old nodes accepted the whole invocation without interpreting those effects. The new valid transaction/block set MUST be a subset of the old valid set, including outer framing, limits and aggregate charges. Freeze activation and enforcement costs before assignment. The monetary accounting schedule and accounting success-byte set stay fixed at genesis (P05), so old and upgraded validators derive identical post-state roots for every newly valid block. No existing assigned opcode, push framing, CHECKDATASIG algorithm selector, version, flags, lock kind or signing mode gains implicit success behavior. CHECKDATASIG recognizes only algorithms 0..3; every other selector errors. Future cryptography can use a generic success byte or <code>0xff &lt;ext_op&gt;</code> two-byte opcode instead of reopening that closed selector set.</p>
 <p>Relay/mining policy refuses a transaction if the scan finds an unassigned single-byte or two-byte (<code>0xff &lt;ext_op&gt;</code>) success opcode in any revealed script, including skipped arms. Output roots do not reveal hidden scripts, so this policy is not a creation-time inspection guarantee. At activation, recheck affected mempool entries and caches. Activation/signalling remains a separate network-upgrade decision.</p>
-<p><strong>Charges.</strong> An automatically successful invocation pays a deterministic structural charge for its complete script bytes and the success scan, and its transaction pays for its wire bytes as any other does (P05). It executes no VM instructions and has no ordinary AST/size-pass charge. This charge is computable even when the ignored suffix is malformed. After assignment, the frozen accounting view keeps this exact baseline; the separate enforcement view must cover all additional execution work. Only frozen accounting costs update the monetary EMA (P05). CHECKDATASIG with a nonconstant selector is charged at the most expensive defined profile plus hashing at operand bounds; unknown selectors error. A new operation expressible with existing instructions remains a compiler function and needs no assignment.</p>
+<p><strong>Charges.</strong> An automatically successful invocation pays a deterministic structural charge for its complete script bytes and the success scan, and its transaction pays for its wire bytes as any other does (P05). It executes no VM instructions and has no ordinary AST/size-pass charge. This charge is computable even when the ignored suffix is malformed. After assignment, the frozen accounting view keeps this exact baseline; the separate enforcement view must cover all additional execution work. Only frozen accounting costs update the monetary EMA (P05). CHECKDATASIG with a nonconstant selector is charged at the most expensive defined profile plus hashing at operand bounds; unknown selectors error. CHECKMULTISIG whose counts are not constants is charged for 64 signatures (<a href="#checkmultisig">below</a>). A new operation expressible with existing instructions remains a compiler function and needs no assignment.</p>
 <h2 id="checkdatasig-profile-proposal">CHECKDATASIG profile proposal</h2>
 <p>Message operand is exactly 32 bytes for every defined profile (0..3). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..3 errors; there are no reserved success selectors. A wrong size or a malformed/noncanonical public key errors. Any correctly sized signature that fails the selected profile, including scalar/point canonicality, subgroup or verification checks, produces false. Application protocols must domain-separate their message construction.</p>
 <ul>
@@ -1289,6 +1294,99 @@ b5 b6 b7 c4 c5 c6 c7 f7 f8 f9 fa fb fc fd fe</code></pre>
 <li><strong>3:</strong> ECDSA over secp256k1, SEC1 compressed 33-byte key, signature r||s as two unsigned big-endian 32-byte integers; 1≤r&lt;n and 1≤s≤floor(n/2). The message is the already-computed 256-bit digest supplied to ECDSA, not hashed again. DER and high-S encodings are not accepted. This is the same curve as profile 0 with the older signature scheme, included because many signing cards, secure elements and HSMs implement secp256k1 ECDSA but not BIP340. A device that hashes its input with SHA256 before signing is accommodated by applying the SHA256 opcode to the message in script. Profile 0 remains preferred where the device supports it.</li>
 </ul>
 <p>These profiles are proposals needing independent library/edge-vector review and costs; they are not an assertion that existing Lotus libraries accept exactly this set. Dedicated key types and explicit algorithm selection prevent a 64-byte signature from ambiguously selecting two algorithms. An on-device WebAuthn assertion additionally requires the application's challenge/origin/authenticator policy and cannot be reduced to the existence of P-256 verification.</p>
+<h2 id="checkmultisig">CHECKMULTISIG</h2>
+<p><code>CHECKMULTISIG</code> (<code>c4</code>) checks m signatures against m of n public keys in one instruction (owner decision of 2026-12-11). It uses the bitfield design of the 2019 Bitcoin Cash Schnorr multisignature upgrade: the spender states which keys signed, and each signature is checked against exactly one key. Nothing is tried against a second key.</p>
+<p><strong>Stack.</strong> Bottom to top, with <code>N(n)</code> on top:</p>
+<pre><code class="language-text">bitfield  sig_1 ... sig_m  key_1 ... key_n  N(m)  N(n)   →   Boolean</code></pre>
+<p>A script normally holds the keys and the two counts, <code>&lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code>, and the witness supplies the arguments <code>bitfield, sig_1, ..., sig_m</code> in that order.</p>
+<p><strong>Rule.</strong> Apply these steps in order. A step that fails is a script error: the invocation fails, and nothing a later instruction does can change that.</p>
+<ol>
+<li>Pop <code>N(n)</code>, then <code>N(m)</code>. Require <code>1 ≤ n ≤ 64</code> and <code>1 ≤ m ≤ n</code>. Zero keys and zero signatures are both errors.</li>
+<li>Require <code>n + m + 1</code> further stack items. Pop the n keys (<code>key_n</code> is on top), then the m signatures (<code>sig_m</code> is on top), then the bitfield.</li>
+<li>Every key must be exactly 32 bytes.</li>
+<li>The bitfield must be exactly <code>ceil(n / 8)</code> bytes. Bit <code>i</code>, for <code>0 ≤ i &lt; n</code>, is bit <code>i mod 8</code> of byte <code>floor(i / 8)</code>, counting the least significant bit of a byte as bit 0; it selects <code>key_(i+1)</code>. Every bit at position n or above must be zero. Exactly m bits must be set. The bitfield is a byte string, not a number: for three keys it is one byte, never a 16-byte <code>N</code>.</li>
+<li>Pair the signatures with the selected keys in ascending key order: <code>sig_1</code> with the selected key of lowest index, <code>sig_m</code> with the highest. Check each pair, in that order, exactly as <code>CHECKSIG</code> checks its signature and key (P01): a 64-byte signature is mode 00, a 65-byte signature names partial mode 01 or 02 in its last byte, each signature is verified against the message of its own mode for this invocation, and every operand <code>CHECKSIG</code> treats as a script error is a script error here (a signature of any other length or mode byte, a partial mode in a mint, mode 02 without a paired output, a selected key that is not a valid x-only point).</li>
+<li>If every one of the m signatures is 64 zero bytes (the abstain value), push <code>N(0)</code>.</li>
+<li>Otherwise every one of the m signatures must verify. If one does not, the script fails. If all do, push <code>N(1)</code>.</li>
+</ol>
+<p>So <code>CHECKMULTISIG</code> pushes true when the m selected keys all signed, pushes false only when the spender abstains in full, and fails the script in every other case. A spend that abstains in part, with some real signatures and some zero ones, is a script error. Because a signature that does not verify can never lead to a valid invocation, an implementation may verify all of them later in a batch; <code>CHECKSIG</code> may do that only where its false result fails the script anyway.</p>
+<p><strong>What follows from the rule.</strong></p>
+<ul>
+<li>An unselected key is not parsed as a curve point. It must be 32 bytes and nothing more, so an output with a malformed key in one position can still be spent by the other keys.</li>
+<li>Positions are counted, not keys. If the same key appears in two positions and both are selected, a signature is needed for each, and the same signature serves both. A script that lists a key twice gives that key two votes.</li>
+<li>The bitfield and the signatures are witness arguments. They are not part of the TxID and no signature covers them, so the m signers need not be chosen before the transaction is signed: any m of the n can sign, and the bitfield is filled in when the witness is assembled.</li>
+<li>There is no <code>CHECKMULTISIGVERIFY</code>. <code>CHECKMULTISIG VERIFY</code> costs one more byte, and a <code>CHECKMULTISIG</code> that ends a script needs neither.</li>
+<li>The spend reveals all n keys.</li>
+</ul>
+<p><strong>Charge.</strong> The static charge of the instruction is the signature price, 210 <code>cu</code>, for each of the m signatures: <code>210 · m</code>. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before <code>CHECKMULTISIG</code>, first m and then n (a constant opcode <code>ONE</code>..<code>SIXTEEN</code>, or a 16-byte push), with <code>1 ≤ m ≤ n ≤ 64</code>. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 13,440 <code>cu</code>, just as <code>CHECKDATASIG</code> without a constant selector is charged its dearest profile. A compiler should always emit the two constants.</p>
+<p>The complete script <code>&lt;key_1&gt; ... &lt;key_n&gt; &lt;m&gt; &lt;n&gt; CHECKMULTISIG</code> with counts up to 16 is <code>33n + 3</code> bytes and is charged <code>(33n + 3) + 2(n + 2) + 210m</code> <code>cu</code>: one per script byte, two for each push or constant, and the signatures. The largest call, 64-of-64, is charged 15,719 <code>cu</code>, far below any per-invocation cap in use (1,000,000 on the node), and the charge enters the transaction's cost and the block's script budget like every other static charge (P05).</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Policy</th>
+<th>Script bytes</th>
+<th>Witness bytes</th>
+<th>Script charge (<code>cu</code>)</th>
+<th>Input cost, <code>2·bytes + charge</code> (<code>cu</code>)</th>
+</tr></thead><tbody>
+<tr>
+<td>2-of-3</td>
+<td>102</td>
+<td>237</td>
+<td>532</td>
+<td>1,006</td>
+</tr>
+<tr>
+<td>3-of-5</td>
+<td>168</td>
+<td>368</td>
+<td>812</td>
+<td>1,548</td>
+</tr>
+<tr>
+<td>11-of-15</td>
+<td>498</td>
+<td>1,221</td>
+<td>2,842</td>
+<td>5,284</td>
+</tr>
+</tbody></table></div>
+<p>Witness bytes are the whole witness: script, an empty proof, the bitfield and m 64-byte signatures, each with its length prefix.</p>
+<p><strong>Against one leaf per signer set.</strong> The older way to write m-of-n needs no opcode: every set of m keys is its own leaf, <code>&lt;k_1&gt; CHECKSIGVERIFY ... &lt;k_m&gt; CHECKSIG</code>, and a spend reveals one leaf and its membership proof. It remains valid, and wallets that use it (the <code>xpimulti/1</code> convention) keep working. Per input, with the proof depth of the best and the worst leaf of the tree:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Policy</th>
+<th>Leaves</th>
+<th>Witness bytes</th>
+<th>Script charge (<code>cu</code>)</th>
+<th>Input cost (<code>cu</code>)</th>
+<th><code>CHECKMULTISIG</code> input cost (<code>cu</code>)</th>
+</tr></thead><tbody>
+<tr>
+<td>2-of-3</td>
+<td>3</td>
+<td>233 to 265</td>
+<td>492</td>
+<td>958 to 1,022</td>
+<td>1,006</td>
+</tr>
+<tr>
+<td>3-of-5</td>
+<td>10</td>
+<td>364 to 428</td>
+<td>738</td>
+<td>1,466 to 1,594</td>
+<td>1,548</td>
+</tr>
+<tr>
+<td>11-of-15</td>
+<td>1,365</td>
+<td>1,254 to 1,446</td>
+<td>2,706</td>
+<td>5,214 to 5,598</td>
+<td>5,284</td>
+</tr>
+</tbody></table></div>
+<p>The two cost about the same to spend. The leaf form pays 32 bytes (64 <code>cu</code>) for each proof step and nothing for the keys that did not sign; <code>CHECKMULTISIG</code> pays 33 bytes and 68 <code>cu</code> for each key that did not sign and has no proof. The leaf form is cheaper when few keys are left out and the tree is shallow (2-of-3 from its shallow leaf), and reveals only the keys that signed. <code>CHECKMULTISIG</code> is cheaper when the tree is deep, costs the same whichever keys sign, needs one script instead of a tree of <code>C(n, m)</code> leaves (12,870 for 8-of-16, which is why the leaf convention stops at 16 keys), and lets the signers be chosen after the transaction is built, since in the leaf form the chosen leaf is part of the TxID.</p>
+<p><strong>Before this assignment</strong> byte <code>c4</code> was <code>OP_SUCCESS_196</code>: a script containing it succeeded without running. No network had launched with that meaning in use.</p>
+<p>Shared test vectors: <code>tools/lotus-v2-reference/vectors/checkmultisig_vectors.json</code>, checked by the reference model and by the node's unit tests.</p>
 <h2 id="cost-proof-obligations">Cost proof obligations</h2>
 <p>Ordinary invocations use decoded syntax and per-operand size bounds from P05's size pass (the maximum permitted operand where it has none), never interpreter execution to estimate a bound. Automatically successful invocations use the structural charge above. Account for pushes/copies, control frames, stack memory, proof hashing and each crypto profile. A bounded algorithm can still be too expensive; no numerical cost schedule is frozen here. Test success scanning, pushed success bytes, malformed pushes before and after success, nested condition/loop exits, boundary arithmetic and both stack caps with the reference evaluator. Assigning a success byte must satisfy the soft-fork contract above.</p>
 <hr/>

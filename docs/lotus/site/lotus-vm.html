@@ -404,9 +404,9 @@
 <td><code>1ADD</code>, <code>1SUB</code>, <code>NEGATE</code>, <code>ABS</code>, <code>NOT</code>, <code>0NOTEQUAL</code>, <code>ADD</code>, <code>SUB</code>, <code>MUL</code>, <code>DIV</code>, <code>MOD</code>, <code>MULPOW2</code>, <code>BOOLAND</code>, <code>BOOLOR</code>, <code>NUMEQUAL</code>, <code>NUMEQUALVERIFY</code>, <code>NUMNOTEQUAL</code>, <code>LESSTHAN</code>, <code>GREATERTHAN</code>, <code>LESSTHANOREQUAL</code>, <code>GREATERTHANOREQUAL</code>, <code>MIN</code>, <code>MAX</code>, <code>WITHIN</code>, <code>ADDCARRY</code>, <code>SUBCARRY</code>, <code>MUL128_WIDE</code>, <code>LOG</code>, <code>SQRT</code></td>
 </tr>
 <tr>
-<td><code>b8</code>–<code>c3</code></td>
+<td><code>b8</code>–<code>c4</code></td>
 <td>Cryptography and commitments</td>
-<td><code>SHA256</code>, <code>HASH256</code>, <code>BLAKE3</code>, <code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code>, <code>LEAFHASH</code>, <code>NODEHASH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>, <code>SIGHASH</code>, <code>STATEHASH</code></td>
+<td><code>SHA256</code>, <code>HASH256</code>, <code>BLAKE3</code>, <code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code>, <code>LEAFHASH</code>, <code>NODEHASH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>, <code>SIGHASH</code>, <code>STATEHASH</code>, <code>CHECKMULTISIG</code></td>
 </tr>
 <tr>
 <td><code>c8</code>–<code>cf</code></td>
@@ -446,6 +446,7 @@
 <li><code>INPUTWITNESSARG</code> (<code>0xdf</code>) lets N-to-1 stateful merges inspect another input's witness argument directly without <span class="math-inline">$O(N^2)$</span> witness duplication.</li>
 <li><strong>Signatures and custom schemes:</strong></li>
 <li><code>CHECKSIG</code> / <code>CHECKSIGVERIFY</code> verify BIP340 Schnorr signatures over P01's O(1) BLAKE3 sighash in mode <code>00</code> (FULL, 64 bytes), <code>01</code> (<code>OWN_INPUT_ALL_OUTPUTS</code>, 65 bytes), or <code>02</code> (<code>OWN_INPUT_ONE_OUTPUT</code>, 65 bytes).</li>
+<li><code>CHECKMULTISIG</code> (<code>0xc4</code>) checks m such signatures against m of n keys: a bitfield names the keys that signed and the signatures follow in key order (<a href="decisions/vm-semantics.html#checkmultisig">P03</a>). It is charged one signature check for each of the m signatures.</li>
 <li><code>SIGHASH</code> (<code>0xc2</code>) exposes the same 32-byte P01 signing digest to <code>CHECKDATASIG</code> (<code>0xbd</code>) for alternative signature profiles.</li>
 </ul>
 <h2 id="static-resource-bounds-and-cost-units-p05">Static resource bounds and cost units (P05)</h2>
