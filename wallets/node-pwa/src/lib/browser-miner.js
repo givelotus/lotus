@@ -39,7 +39,9 @@ export class BrowserMiner {
     if (generation !== this.generation) return;
     if (current !== work.parent) return this.next(generation);
 
-    if (work.chainid) {
+    // A child of genesis cannot have the ancestor history required by the policy.
+    // A fresh node also refuses block-template requests while its tip is genesis.
+    if (work.chainid && work.height !== 1n) {
       const template = await this.call('getblocktemplate', [{ mode: 'compact_template' }]);
       if (generation !== this.generation) return;
       const target = currentMiningTarget(work, template);

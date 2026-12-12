@@ -27,10 +27,12 @@ export function decodeMiningWork(raw, descriptor, expectedParent) {
   const parent = bytesToHex(header.slice(parentOffset, parentOffset + 32).reverse());
   if (!/^[0-9a-f]{64}$/i.test(expectedParent) || parent !== expectedParent.toLowerCase()) throw new Error('Mining template changed parent; retry.');
   const bitsOffset = pow.algorithm === 'sha256d' ? 72 : 32;
-  const bits = new DataView(header.buffer).getUint32(bitsOffset, true);
+  const fields = new DataView(header.buffer);
+  const bits = fields.getUint32(bitsOffset, true);
+  const height = pow.chainid ? fields.getBigUint64(62, true) : undefined;
   const target = bytes(raw.target, 32, 'mining target').reverse();
   if (bytesToHex(target) !== bytesToHex(compactTarget(bits))) throw new Error('Mining target differs from candidate header.');
-  return { descriptor: pow, header, target, block, parent,
+  return { descriptor: pow, header, target, block, parent, height,
     chainid: pow.chainid ? hexToBytes(pow.chainid) : undefined };
 }
 

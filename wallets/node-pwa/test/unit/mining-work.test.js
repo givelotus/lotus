@@ -12,9 +12,11 @@ function fixture() {
   new DataView(header.buffer).setUint32(72, 0x207fffff, true);
   return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).slice().reverse()) };
 }
-function nativeFixture() {
+function nativeFixture(height = 18n) {
   const header = new Uint8Array(134); header.fill(0xab, 0, 32);
-  new DataView(header.buffer).setUint32(32, 0x207fffff, true);
+  const fields = new DataView(header.buffer);
+  fields.setUint32(32, 0x207fffff, true);
+  fields.setBigUint64(62, height, true);
   return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).reverse()) };
 }
 function solution(work) {
@@ -126,6 +128,20 @@ test('a native block outside the active chain does not report a reward', async (
     await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
     assert.equal(f.calls.some(call => call.method === 'submitblock'), true);
     assert.equal(f.accepted, 0);
+  } finally {
+    f.miner.stop();
+  }
+});
+
+test('solo mining can build the first native block while the node is bootstrapping', async () => {
+  const raw = nativeFixture(1n);
+  const work = decodeMiningWork(raw, nativeDescriptor, parent);
+  const f = fake({ raw });
+  await f.miner.start('address', nativeDescriptor);
+  try {
+    await f.workers[0].onmessage({ data: { type: 'candidate', nonce: solution(work).toString(), hashes: 1024 } });
+    assert.equal(f.calls.some(call => call.method === 'getblocktemplate'), false);
+    assert.equal(f.accepted, 1);
   } finally {
     f.miner.stop();
   }
