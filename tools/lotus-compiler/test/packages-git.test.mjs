@@ -5,7 +5,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compilePackage, generateLock } from '../dist/packages.js';
+import { blake3 } from '@noble/hashes/blake3';
+import { compilePackage, generateLock, updateLock } from '../dist/packages.js';
 import { fetchPackages, forgeGitUrl, parseModulePath, updatePackages } from '../dist/package-sources.js';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -75,6 +76,132 @@ function contract(dir, source, manifest) {
   writeFiles(dir, { 'lotus.toml': manifest, 'src/main.lotus': source, 'options.json': JSON.stringify({ contract: 'Treasury', bindings: { Treasury: { owner: OWNER, budget: '1000' } } }) });
   return JSON.parse(readFileSync(join(dir, 'options.json'), 'utf8'));
 }
+
+function compactSize(size) {
+  assert.ok(size >= 0 && size <= 0xffff);
+  return size < 253 ? Buffer.from([size]) : Buffer.from([253, size & 0xff, size >> 8]);
+}
+
+function field(value) {
+  const bytes = Buffer.from(value);
+  return Buffer.concat([compactSize(bytes.length), bytes]);
+}
+
+function resetDigest(tag, ...payload) {
+  return Buffer.from(blake3(Buffer.concat([Buffer.from(`Lotus/${tag}\0`), ...payload]))).toString('hex');
+}
+
+test('schema-2 locks and builds honor an explicit reset profile across all dependency sources', async t => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-git-reset-lock-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const env = repoEnv(base);
+  const repository = join(base, 'library');
+  const remote = 'source.example/acme/library';
+  const replacement = 'source.example/acme/replacement';
+  writeFiles(repository, library({ name: remote, version: '1.0.0' }));
+  git(repository, ['init'], env);
+  git(repository, ['add', '-A'], env);
+  git(repository, ['commit', '-m', 'Fixture library'], env);
+  git(repository, ['tag', 'v1.0.0'], env);
+  const commit = git(repository, ['rev-parse', 'HEAD'], env);
+  const gitTree = git(repository, ['rev-parse', 'HEAD^{tree}'], env);
+
+  const project = join(base, 'project');
+  writeFiles(join(project, 'pathlib'), library({ name: 'pathlib', version: '1.0.0' }));
+  writeFiles(join(project, 'replacement'), library({ name: replacement, version: '1.0.0' }));
+  const options = contract(project, `
+import fetched::amounts::{checkedAdd as fetchedAdd};
+import local::amounts::{checkedAdd as localAdd};
+import replaced::amounts::{checkedAdd as replacementAdd};
+
+contract Treasury<owner: PublicKey, budget: Amount> {
+    function spend(sig: Signature) {
+        require(checksig(sig, owner));
+        require(fetchedAdd(budget, localAdd(budget, budget)) == replacementAdd(budget, fetchedAdd(budget, budget)));
+    }
+}
+`, `[package]
+name = "app"
+version = "0.1.0"
+kind = "contract"
+source = "src"
+entry = "main"
+modules = ["main"]
+
+[dependencies]
+fetched = "${remote}@v1.0.0"
+local = "pathlib@1.0.0"
+replaced = "${replacement}@v1.0.0"
+
+[sources]
+"${remote}" = "${fileUrl(repository)}"
+pathlib = "pathlib"
+
+[replace]
+"${replacement}" = "replacement"
+`);
+
+  const commissioned = fetchPackages(project);
+  assert.equal(generateLock(project, { commitmentProfile: 'commissioned' }), commissioned);
+  const commissionedArtifact = (await compilePackage(project, options)).artifact;
+  const resetOptions = { ...options, commitmentProfile: 'reset' };
+  await assert.rejects(compilePackage(project, resetOptions), { code: 'lock-mismatch' });
+
+  const resetText = fetchPackages(project, { commitmentProfile: 'reset' });
+  const reset = JSON.parse(resetText);
+  const prior = JSON.parse(commissioned);
+  assert.equal(reset.schema, 'lotus/package-lock/2');
+  assert.deepEqual(reset.root, prior.root);
+  const fetched = reset.packages.find(pkg => pkg.name === remote);
+  assert.equal(fetched.commit, commit);
+  assert.equal(fetched.gitTree, gitTree);
+  assert.deepEqual(reset.packages.map(pkg => [pkg.name, pkg.locator.kind, pkg.override]), [
+    ['pathlib', 'path', false], [remote, 'git', false], [replacement, 'path', true],
+  ]);
+  for (const [index, pkg] of reset.packages.entries()) {
+    const { files, treeDigest, ...other } = pkg;
+    const { files: oldFiles, treeDigest: oldTree, ...oldOther } = prior.packages[index];
+    assert.deepEqual(other, oldOther);
+    assert.deepEqual(files.map(file => file.path), oldFiles.map(file => file.path));
+    for (const [fileIndex, file] of files.entries()) {
+      const content = readFileSync(join(project, pkg.root, file.path));
+      assert.equal(file.digest, resetDigest('package/file', field(content)));
+      assert.notEqual(file.digest, oldFiles[fileIndex].digest);
+    }
+    const fields = files.flatMap(file => [field(file.path), Buffer.from(file.digest, 'hex')]);
+    assert.equal(treeDigest, resetDigest('package/tree', field(pkg.name), field('1.0.0'), compactSize(files.length), ...fields));
+    assert.notEqual(treeDigest, oldTree);
+  }
+
+  // Removing the origin and supplying a failing git command proves lock checks use the cache.
+  rmSync(repository, { recursive: true });
+  const noGit = poison(base);
+  const path = process.env.PATH;
+  process.env.PATH = `${noGit.bin}:${path}`;
+  try {
+    assert.equal(generateLock(project, { commitmentProfile: 'reset' }), resetText);
+    assert.equal(updateLock(project, { commitmentProfile: 'reset' }), resetText);
+    const artifact = (await compilePackage(project, resetOptions)).artifact;
+    assert.equal(artifact.commitmentProfile, 'reset');
+    assert.notEqual(artifact.policy.root, commissionedArtifact.policy.root);
+    assert.equal(artifact.build.lockDigest, resetDigest('package/lock', field(resetText)));
+    const { digest, ...graph } = artifact.build;
+    assert.equal(digest, resetDigest('build-graph', Buffer.from(JSON.stringify(graph))));
+    const module = graph.modules.find(module => module.id === `${remote}@v1.0.0/amounts`);
+    const declaration = resetDigest('package/declaration',
+      field('checkedAdd'), compactSize(2), field('a'), field('Amount'), field('b'), field('Amount'), field('Amount'));
+    assert.equal(module.exports[0].digest, declaration);
+    assert.equal(module.interfaceDigest, resetDigest('package/interface',
+      field(remote), field('amounts'), compactSize(1), Buffer.from(declaration, 'hex')));
+    assert.equal(module.sourceDigest, fetched.files.find(file => file.path === 'src/amounts.lotus').digest);
+    await assert.rejects(compilePackage(project, options), { code: 'lock-mismatch' });
+    assert.equal(updateLock(project), commissioned);
+    assert.equal((await compilePackage(project, options)).artifact.build.digest, commissionedArtifact.build.digest);
+    assert.equal(noGit.invoked(), '');
+  } finally {
+    process.env.PATH = path;
+  }
+});
 
 const MAIN = `import std::amounts::{checkedAdd as safeAdd};
 import "github.com/acme/lotus-std@v1.2.0"::amounts::{checkedAdd as alsoAdd};

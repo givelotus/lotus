@@ -18,17 +18,19 @@ The artifact records that choice, and the TypeScript and Python runtimes check
 it against the call context before preparing a signing request. Existing
 artifacts and calls can omit the field to use the commissioned commitments.
 TypeScript and Python template instantiation preserve the profile when
-substituting bindings and rebuilding proofs. Local path packages accept the
-same explicit `commitmentProfile` in the JavaScript compile and lock options. Generate a
-matching lock with `updateLock(dir, { commitmentProfile: "reset" })`. The
-compiler checks all dependency digests against that profile. Distributed
-packages, linked templates, explicit package instances, and spend bundles
-still use commissioned commitments.
+substituting bindings and rebuilding proofs. The JavaScript package build,
+fetch, and lock APIs accept the same profile for local and distributed packages.
+Generate a matching lock with `updateLock(dir, { commitmentProfile: "reset" })`.
+The compiler checks dependency digests against that profile and retains the Git
+commit and tree IDs of pinned sources. Reset support for linked templates,
+explicit package instances, and spend bundles is pending.
 
 The JavaScript named policy builder records the reset profile for policies and
 their spend branches. Supply that profile independently to `preparePolicySpend`.
 It verifies the named witnesses and the resolved coin's complete branch and path
-layout before preparing signatures.
+layout before preparing signatures. The Python runtime applies the same checks
+to named spends. For a JavaScript named mint, pass the selected profile to
+`selectMintWitness`.
 
 With a current V2 daemon, run the isolated node test from this directory:
 

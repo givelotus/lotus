@@ -368,8 +368,8 @@ function needsDistributed(info: PackageInfo): boolean {
   return false;
 }
 
-function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, online?: FetchOptions): Workspace {
-  const resolved = resolveDistributedSources(project, root, limits, budget, online);
+function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, hash: typeof tagged, online?: FetchOptions): Workspace {
+  const resolved = resolveDistributedSources(project, root, limits, budget, hash, online);
   return { project, root, packages: resolved.packages, lockText: resolved.lockText, modules: resolved.modules };
 }
 
@@ -384,10 +384,8 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
   const budget = { bytes: 0, limit: limits.maxSourceBytes };
   const root = scanPackage(project, '.', true, budget, hash);
   const fresh = (): { bytes: number; limit: number } => ({ bytes: root.files.reduce((sum, file) => sum + file.content.length, 0), limit: limits.maxSourceBytes });
-  const distributed = (remaining: typeof budget): Workspace => {
-    if (profile === 'reset') throw new Error('reset commitments require a local path package graph');
-    return finishDistributed(project, root, limits, remaining, online);
-  };
+  const distributed = (remaining: typeof budget): Workspace =>
+    finishDistributed(project, root, limits, remaining, hash, online);
   if (needsDistributed(root)) return distributed(budget);
   const packages = new Map<string, PackageInfo>();
   const queue: { id: string; from: PackageInfo }[] = [...root.manifest.dependencies.values()].map(id => ({ id, from: root }));

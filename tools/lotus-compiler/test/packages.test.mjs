@@ -183,11 +183,11 @@ test('reset linked artifacts verify the package identity and imported contract r
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
-test('reset lock generation refuses distributed package locators', () => {
+test('reset lock generation rejects unused distributed replacements', () => {
   const { base, dir } = copy();
   try {
     edit(dir, 'lotus.toml', source => source + '\n[replace]\n"example.com/library" = "packages/core"\n');
-    assert.throws(() => generateLock(dir, { commitmentProfile: 'reset' }), /local path package graph/);
+    assert.throws(() => generateLock(dir, { commitmentProfile: 'reset' }), { code: 'manifest', message: /replace.*is not used/ });
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
