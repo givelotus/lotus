@@ -7,6 +7,7 @@ export {
   LOTUS_CHAINS,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
+  lotusPublicTestnetDescriptor,
   lotusTestnetDescriptor,
 } from './chain/lotus.js'
 export type {

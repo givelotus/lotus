@@ -61,6 +61,7 @@ import {
   lotusKeyhashTemplate,
   lotusOutputLeaf,
   lotusOwnInputHash,
+  lotusPublicTestnetDescriptor,
   lotusPublicKeyTemplate,
   lotusSignatureMessage,
   lotusTaggedHash,
@@ -163,6 +164,18 @@ describe('Lotus descriptor', () => {
         expected: checkpoint.toString('hex'),
       },
     ])
+    const nativeCheckpoint = Uint8Array.from(checkpoint).reverse()
+    expect(lotusPublicTestnetDescriptor('native')).toEqual({
+      ...LOTUS_TESTNET,
+      identityProbes: [
+        {
+          kind: 'block-hash',
+          capability: 'chronik',
+          height: 1,
+          expected: Buffer.from(nativeCheckpoint).toString('hex'),
+        },
+      ],
+    })
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })

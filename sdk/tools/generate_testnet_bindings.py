@@ -36,7 +36,6 @@ def bindings(registry):
     if native_genesis != genesis:
         raise ValueError('Testnet genesis byte orders disagree')
     checkpoint = bytes.fromhex(rpc_checkpoint)[::-1].hex() if reverses_rpc else rpc_checkpoint
-    legacy_checkpoint = bytes.fromhex(checkpoint)[::-1].hex()
 
     yield 'sdk/dart/lib/src/v2/public_testnet.dart', HEADER + f"""\
 const publicTestnetGenesisRpc =
@@ -57,8 +56,8 @@ export const testnetChainId =
   '{chain_id}'
 export const testnetGenesisHash =
   '{genesis}'
-export const testnetLegacyBlockOne =
-  '{legacy_checkpoint}'
+export const testnetBlockOneDigest =
+  '{checkpoint}'
 """
     yield 'sdk/typescript/browser-connect/src/lotus-testnet.generated.ts', HEADER + f"""\
 export const LOTUS_TESTNET_CAIP2 = '{caip2}' as const

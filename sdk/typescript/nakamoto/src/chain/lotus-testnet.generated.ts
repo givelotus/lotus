@@ -3,5 +3,5 @@ export const testnetChainId =
   '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b'
 export const testnetGenesisHash =
   '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000'
-export const testnetLegacyBlockOne =
-  '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8'
+export const testnetBlockOneDigest =
+  'a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000'

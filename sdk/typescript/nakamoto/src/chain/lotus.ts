@@ -1,8 +1,11 @@
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+
+import { reverseBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from './types.js'
 import {
+  testnetBlockOneDigest,
   testnetChainId,
   testnetGenesisHash,
-  testnetLegacyBlockOne,
 } from './lotus-testnet.generated.js'
 
 // Native transaction descriptors for regtest and the commissioned temporary
@@ -60,33 +63,42 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   ]),
 })
 
-// The public descriptor follows the active, admitted testnet profile.
-export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
-  ...LOTUS_REGTEST,
-  protocolId: 'lotus-testnet',
-  network: 'testnet' as const,
-  chainId: testnetChainId,
-  genesisHash: testnetGenesisHash,
-  identityProbes: Object.freeze([
-    Object.freeze({
-      kind: 'block-hash' as const,
-      capability: 'chronik' as const,
-      height: 1,
-      // The legacy Chronik block API reports hashes in conventional display order.
-      expected: testnetLegacyBlockOne,
+/** Describe the admitted testnet using the selected core Chronik client hash order. */
+export function lotusPublicTestnetDescriptor(
+  coreHashOrder: 'native' | 'reverse-native' = 'reverse-native',
+): LotusChainDescriptor {
+  const checkpoint =
+    coreHashOrder === 'native'
+      ? testnetBlockOneDigest
+      : bytesToHex(reverseBytes(hexToBytes(testnetBlockOneDigest)))
+  return Object.freeze({
+    ...LOTUS_REGTEST,
+    protocolId: 'lotus-testnet',
+    network: 'testnet' as const,
+    chainId: testnetChainId,
+    genesisHash: testnetGenesisHash,
+    identityProbes: Object.freeze([
+      Object.freeze({
+        kind: 'block-hash' as const,
+        capability: 'chronik' as const,
+        height: 1,
+        expected: checkpoint,
+      }),
+    ]),
+    allowedProxyCapabilities: Object.freeze(['chronik' as const]),
+    address: Object.freeze({
+      ...LOTUS_REGTEST.address,
+      hrp: 'txpi',
+      checksumConstant: 0xadda0f1635n,
     }),
-  ]),
-  allowedProxyCapabilities: Object.freeze(['chronik' as const]),
-  address: Object.freeze({
-    ...LOTUS_REGTEST.address,
-    hrp: 'txpi',
-    checksumConstant: 0xadda0f1635n,
-  }),
-  sources: Object.freeze([
-    SPEC,
-    'Testnet genesis, signing identity and block one come from docs/lotus/network-profiles/v1.json.',
-  ]),
-})
+    sources: Object.freeze([
+      SPEC,
+      'Testnet genesis, signing identity and block one come from docs/lotus/network-profiles/v1.json.',
+    ]),
+  })
+}
+
+export const LOTUS_TESTNET = lotusPublicTestnetDescriptor()
 
 export const LOTUS_CHAINS: readonly LotusChainDescriptor[] = Object.freeze([
   LOTUS_REGTEST,
