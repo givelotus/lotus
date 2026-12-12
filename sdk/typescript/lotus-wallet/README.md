@@ -7,6 +7,13 @@ Chronik client adapter (compatible with both `@givelotus/chronik` and protobuf
 
 Depends on `@noble/curves@1.9.1` and `@noble/hashes@1.8.0`, and on `@givelotus/compiler` as a peer for its fee arithmetic (only the dependency-free `@givelotus/compiler/fees` entry is loaded). Ships dual ESM (`dist/`) + CJS (`dist/cjs/`); the CJS build loads that entry with `require`, which needs Node 20.19 or 22.12 and later.
 
+## Connect to Chronik
+
+Pass a protobuf `ChronikClient` to `fromOptionBChronikClient` and use the resulting adapter
+as the wallet's `chronik` option. The wallet checks the index's signing chain against its
+descriptor and reads all receive and change branches through one confirmed snapshot. If that
+snapshot expires while the scan is in progress, the read rejects with `LotusSnapshotExpired`.
+
 ## Fees
 
 Chronik `GET /status` publishes the relay rate, floor rate, and dust limit together. Both

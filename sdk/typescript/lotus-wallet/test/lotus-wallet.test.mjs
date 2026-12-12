@@ -448,6 +448,67 @@ test('a fee-too-low refusal releases the payment and re-quotes it at the refusin
   wallet.dispose();
 });
 
+test('the protobuf adapter reads a single confirmed inventory across wallet branches', async () => {
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const binding = { chainId: LOTUS_REGTEST.chainId, genesis: 'ab'.repeat(32), profileId: 'bc'.repeat(32) };
+  const snapshot = { ...binding, tip: '21'.repeat(32), height: 200n, serviceEpoch: 'ec'.repeat(16), generation: 8n };
+  const anchor = { blockId: snapshot.tip, height: snapshot.height };
+  const status = {
+    nodeUrl: 'https://index.example', ready: true, indexedAnchor: anchor, authoritativeAnchor: anchor,
+    binding, serviceEpoch: snapshot.serviceEpoch, generation: snapshot.generation,
+    coverage: { complete: true, fromHeight: 0n, throughHeight: snapshot.height },
+  };
+  const record = {
+    txid: '01' + 'ab'.repeat(31), outIdx: 0, value: 1_000_000n,
+    flags: 0, isLegacy: false, hasToken: false, hasState: false, isBurn: false,
+    branches: [lead.root], paths: [[0]], creation: { height: 10n, txIndex: 1 }, expiryHeight: 1000n,
+  };
+  let pageSnapshot = snapshot;
+  let opens = 0;
+  let queries = 0;
+  const client = {
+    async status() { return status; },
+    openSnapshot({ nodeUrl }) {
+      assert.equal(nodeUrl, status.nodeUrl);
+      opens++;
+      return {
+        async collectBranchUtxos({ anyBranch: [root] }) {
+          queries++;
+          const owned = root === lead.root ? [record, { ...record, hasToken: true, outIdx: 1 }] : [];
+          return { snapshot: pageSnapshot, items: owned.map(record => ({ record })) };
+        },
+        async collectBranchOutputs() {
+          return { snapshot: pageSnapshot, items: [{ record: {
+            ...record, expiryHeight: undefined,
+            spend: { transaction: { txid: '02' + 'cd'.repeat(31), height: 199n }, expired: true },
+          } }] };
+        },
+      };
+    },
+    async blockchainInfo() { assert.fail('wallet inventory must use the pinned index height'); },
+  };
+  const chronik = fromOptionBChronikClient(client);
+  const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+  assert.equal((await wallet.balance()).confirmed, record.value);
+  assert.equal(opens, 1);
+  assert.ok(queries > 1, 'receive and change branches share the same session');
+  assert.deepEqual(await chronik.listUnspent(lead.root), [{
+    txid: record.txid, outIdx: 0, value: record.value, height: 10, coinbase: false, expiryHeight: 1000,
+  }]);
+  const [spent] = await chronik.listOutputs(lead.root);
+  assert.deepEqual(spent.spentBy, { txid: '02' + 'cd'.repeat(31), height: 199, expired: true });
+  assert.equal(spent.expiryHeight, undefined);
+  pageSnapshot = { ...snapshot, generation: 9n };
+  await assert.rejects(() => wallet.balance(), LotusSnapshotExpired);
+  pageSnapshot = snapshot;
+  status.coverage.complete = false;
+  await assert.rejects(() => wallet.balance(), /confirmed index is not ready/);
+  status.coverage.complete = true;
+  status.binding = { ...binding, chainId: 'ff'.repeat(32) };
+  await assert.rejects(() => wallet.balance(), /different chain/);
+  wallet.dispose();
+});
+
 test('fromOptionBChronikClient uses fee and rent only at a complete authoritative tip', async () => {
   const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
   assert.equal(vectors.schema, 'lotus/fee-vectors/9');

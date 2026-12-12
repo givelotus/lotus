@@ -539,7 +539,8 @@ export class LotusWallet implements LotusWalletAdapter {
 
   async listSpendableCoins(): Promise<readonly LotusCoin[]> {
     await this.ensureLoaded();
-    const tipHeight = await this.chronik.tipHeight();
+    const reader = await this.chronik.readCoinSnapshot?.(this.descriptor.chainId) ?? this.chronik;
+    const tipHeight = await reader.tipHeight();
     const reserved = this.reservedOutpoints();
     const seen = new Set<string>();
     const coins: LotusCoin[] = [];
@@ -549,7 +550,7 @@ export class LotusWallet implements LotusWalletAdapter {
       for (let i = 0; i < scanLimit; i += 1) {
         const key = deriveLotusKey(this.descriptor, this.masterSeed, branch, i, this.encodeAddress);
         key.secret.fill(0);
-        const utxos: readonly LotusIndexedCoin[] = await this.chronik.listUnspent(key.root);
+        const utxos: readonly LotusIndexedCoin[] = await reader.listUnspent(key.root);
         for (const u of utxos) {
           if (u.coinbase && tipHeight - u.height < LOTUS_COINBASE_MATURITY) {
             continue;

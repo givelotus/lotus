@@ -118,6 +118,20 @@ export class LotusSnapshotExpired extends Error {
   }
 }
 
+function rethrowMapped(err: unknown): never {
+  if (err instanceof Error) {
+    if (err.name === 'ChronikBroadcastRefusedError' || err.name === 'LotusBroadcastRefused') {
+      throw new LotusBroadcastRefused(err.message);
+    }
+    const code = (err as { code?: unknown }).code;
+    if (err.name === 'ChronikStaleSnapshotError' || err.name === 'LotusSnapshotExpired' ||
+        code === 'stale_snapshot' || code === 'snapshot_changed') {
+      throw new LotusSnapshotExpired(err.message);
+    }
+  }
+  throw err;
+}
+
 export interface LotusCoinReader {
   readonly snapshotIdentity?: string;
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
@@ -137,6 +151,8 @@ export interface LotusWalletSnapshot extends LotusCoinReader {
  * `@givelotus/chronik-client` adapt cleanly to this interface.
  */
 export interface LotusChronikClient extends LotusCoinReader {
+  /** One confirmed view for reading the wallet's receive and change branches. */
+  readCoinSnapshot?(chainId?: string): Promise<LotusCoinReader>;
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
     signal?: AbortSignal,
@@ -222,20 +238,147 @@ export function coinRenewalStatusFromStatus(status: RenewalStatus): LotusCoinRen
   return lifespan?.height === rates.height ? { rates, lifespan } : undefined;
 }
 
-/**
- * Structural shape of Option-B's protobuf `@givelotus/chronik-client` (`ChronikClient`)
- * so `@givelotus/lotus-wallet` can wrap it without a hard compile-time dependency.
- */
-export interface OptionBChronikClientLike {
+interface ChronikRequests {
   broadcastTx(rawTx: string | Uint8Array): Promise<unknown>;
   tx(txid: string): Promise<{ readonly block?: { readonly height?: number } }>;
   block(height: number): Promise<{
     readonly blockInfo: { readonly hash: string; readonly timestamp?: number | bigint };
   }>;
   blockchainInfo(): Promise<{ readonly tipHeight: number; readonly tipHash: string }>;
+  status?(): Promise<RenewalStatus>;
+}
+
+/** An adapter that already converts branch records to wallet coins. */
+export interface OptionBChronikClientLike extends ChronikRequests {
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
-  status?(): Promise<RenewalStatus>;
+}
+
+interface NativeBinding {
+  readonly chainId: string;
+  readonly genesis: string;
+  readonly profileId: string;
+}
+
+interface NativeSnapshot extends NativeBinding {
+  readonly tip: string;
+  readonly height: bigint;
+  readonly serviceEpoch: string;
+  readonly generation: bigint;
+}
+
+interface NativeOutputRecord {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly flags: number;
+  readonly isLegacy: boolean;
+  readonly hasToken: boolean;
+  readonly hasState: boolean;
+  readonly isBurn: boolean;
+  readonly branches: readonly string[];
+  readonly paths: readonly (readonly number[])[];
+  readonly creation?: { readonly height: bigint; readonly txIndex: number };
+  readonly spend?: {
+    readonly transaction: { readonly txid: string; readonly height: bigint };
+    readonly expired: boolean;
+  };
+  readonly expiryHeight?: bigint;
+}
+
+interface NativeBranchResult {
+  readonly items: readonly { readonly record: NativeOutputRecord }[];
+  readonly snapshot?: NativeSnapshot;
+}
+
+interface NativeChronikStatus extends RenewalStatus {
+  readonly ready: boolean;
+  readonly nodeUrl: string;
+  readonly binding?: NativeBinding;
+  readonly indexedAnchor?: { readonly blockId: string; readonly height: bigint };
+  readonly serviceEpoch: string;
+  readonly generation?: bigint;
+  readonly coverage?: { readonly complete: boolean; readonly fromHeight: bigint; readonly throughHeight: bigint };
+}
+
+/** The subset of the protobuf client used by the wallet. */
+interface NativeChronikClient extends ChronikRequests {
+  openSnapshot(options: { readonly nodeUrl: string }): {
+    collectBranchUtxos(query: { readonly anyBranch: readonly string[] }): Promise<NativeBranchResult>;
+    collectBranchOutputs(query: { readonly anyBranch: readonly string[] }): Promise<NativeBranchResult>;
+  };
+  status(): Promise<NativeChronikStatus>;
+}
+
+function nativeWalletCoin(record: NativeOutputRecord, root: string, tipHeight: bigint): LotusIndexedCoin | undefined {
+  if (record.flags !== 0 || record.isLegacy || record.hasToken || record.hasState || record.isBurn ||
+      record.branches.length !== 1 || record.branches[0] !== root ||
+      record.paths.length !== 1 || record.paths[0]?.length !== 1 || record.paths[0][0] !== 0) return undefined;
+
+  const { txid, outIdx, value, creation, spend, expiryHeight } = record;
+  if (!HEX_32.test(txid) || !Number.isInteger(outIdx) || outIdx < 0 || outIdx > 0xffff_ffff ||
+      value < 0n || value > LOTUS_MAX_MONEY || !creation || creation.height < 0n || creation.height > tipHeight ||
+      !Number.isInteger(creation.txIndex) || creation.txIndex < 0) {
+    throw new Error('Lotus Chronik returned an invalid wallet output');
+  }
+  if (spend && (!HEX_32.test(spend.transaction.txid) ||
+      spend.transaction.height < creation.height || spend.transaction.height > tipHeight)) {
+    throw new Error('Lotus Chronik returned an invalid wallet spend');
+  }
+  return {
+    txid, outIdx, value,
+    height: Number(creation.height),
+    coinbase: creation.txIndex === 0,
+    ...(spend && { spentBy: {
+      txid: spend.transaction.txid, height: Number(spend.transaction.height), expired: spend.expired,
+    } }),
+    ...(!spend && expiryHeight !== undefined && expiryHeight >= creation.height &&
+      Number.isSafeInteger(Number(expiryHeight)) && { expiryHeight: Number(expiryHeight) }),
+  };
+}
+
+async function readNativeCoinSnapshot(client: NativeChronikClient, chainId?: string): Promise<LotusCoinReader> {
+  const status = await client.status().catch(rethrowMapped);
+  const { binding, indexedAnchor: tip, authoritativeAnchor, serviceEpoch, generation, coverage } = status;
+  if (!status.ready || !tip || !HEX_32.test(tip.blockId) || tip.height < 0n || !Number.isSafeInteger(Number(tip.height)) ||
+      authoritativeAnchor?.blockId !== tip.blockId || authoritativeAnchor.height !== tip.height ||
+      !binding || !HEX_32.test(binding.chainId) || !HEX_32.test(binding.genesis) || !HEX_32.test(binding.profileId) ||
+      !/^[0-9a-f]{32}$/.test(serviceEpoch) || generation === undefined ||
+      !coverage?.complete || coverage.fromHeight !== 0n || coverage.throughHeight !== tip.height) {
+    throw new Error('The Lotus confirmed index is not ready');
+  }
+  if (chainId !== undefined && binding.chainId !== chainId) {
+    throw new Error('The Lotus index is on a different chain');
+  }
+  const session = client.openSnapshot({ nodeUrl: status.nodeUrl });
+  const list = async (root: string, unspent: boolean): Promise<LotusIndexedCoin[]> => {
+    const query = { anyBranch: [root] };
+    const result = unspent ? session.collectBranchUtxos(query) : session.collectBranchOutputs(query);
+    const { snapshot, items } = await result.catch(rethrowMapped);
+    if (!snapshot || snapshot.tip !== tip.blockId || snapshot.height !== tip.height || snapshot.chainId !== binding.chainId ||
+        snapshot.genesis !== binding.genesis || snapshot.profileId !== binding.profileId ||
+        snapshot.serviceEpoch !== serviceEpoch || snapshot.generation !== generation) {
+      throw new LotusSnapshotExpired();
+    }
+    const coins: LotusIndexedCoin[] = [];
+    const outpoints = new Set<string>();
+    for (const { record } of items) {
+      if (unspent && record.spend) continue;
+      const coin = nativeWalletCoin(record, root, tip.height);
+      if (!coin) continue;
+      const key = `${coin.txid}:${coin.outIdx}`;
+      if (outpoints.has(key)) throw new Error('Lotus Chronik returned a duplicate wallet output');
+      outpoints.add(key);
+      coins.push(coin);
+    }
+    return coins;
+  };
+  return {
+    listUnspent: root => list(root, true),
+    listOutputs: root => list(root, false),
+    hasHistory: async root => (await list(root, false)).length > 0,
+    tipHeight: async () => Number(tip.height),
+  };
 }
 
 /**
@@ -243,23 +386,7 @@ export interface OptionBChronikClientLike {
  * mapping `ChronikBroadcastRefusedError` -> {@link LotusBroadcastRefused} and
  * `ChronikStaleSnapshotError` -> {@link LotusSnapshotExpired}.
  */
-export function fromOptionBChronikClient(client: OptionBChronikClientLike): LotusChronikClient {
-  const rethrowMapped = (err: unknown): never => {
-    if (err instanceof Error) {
-      if (err.name === 'ChronikBroadcastRefusedError' || err.name === 'LotusBroadcastRefused') {
-        throw new LotusBroadcastRefused(err.message);
-      }
-      if (
-        err.name === 'ChronikStaleSnapshotError' ||
-        err.name === 'LotusSnapshotExpired' ||
-        (err as { code?: unknown }).code === 'stale_snapshot'
-      ) {
-        throw new LotusSnapshotExpired(err.message);
-      }
-    }
-    throw err;
-  };
-
+export function fromOptionBChronikClient(client: OptionBChronikClientLike | NativeChronikClient): LotusChronikClient {
   const coinRenewalStatus = async (): Promise<LotusCoinRenewalStatus | undefined> => {
     if (!client.status) return undefined;
     try {
@@ -269,7 +396,13 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
     }
   };
 
-  return {
+  const inventory = 'openSnapshot' in client ? {
+    readCoinSnapshot: (chainId?: string) => readNativeCoinSnapshot(client, chainId),
+    async listUnspent(root: string) { return (await this.readCoinSnapshot()).listUnspent(root); },
+    async listOutputs(root: string) { return (await this.readCoinSnapshot()).listOutputs(root); },
+    async hasHistory(root: string) { return (await this.readCoinSnapshot()).hasHistory(root); },
+    async tipHeight() { return (await this.readCoinSnapshot()).tipHeight(); },
+  } : {
     async listUnspent(root: string): Promise<readonly LotusIndexedCoin[]> {
       if (!client.branchUtxos) return [];
       try {
@@ -298,6 +431,9 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
         return rethrowMapped(err);
       }
     },
+  };
+  return {
+    ...inventory,
     async blockHash(height: number): Promise<string> {
       try {
         const blk = await client.block(height);
