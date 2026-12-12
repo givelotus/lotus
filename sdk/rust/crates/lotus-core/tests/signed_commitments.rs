@@ -1,6 +1,8 @@
 use lotus_core::hash::{CommitmentDomain, Hash32};
 use lotus_core::schnorr::{SecretKey, XOnlyPublicKey};
-use lotus_core::tx::{CoinOutput, Cursor, InputAuth, Output, SigMode, Transaction};
+use lotus_core::tx::{
+    CoinOutput, Cursor, InputAuth, Output, SigMode, Transaction, TransactionWireProfile,
+};
 use serde_json::Value;
 
 fn decode_hex(field: &Value) -> Vec<u8> {
@@ -69,7 +71,7 @@ fn staged_signed_payment_matches_reference_txhash_and_all_spend_modes() {
     .unwrap();
     let coins = [Some(decode_coin(&coin_wire))];
     let chain_id = std::array::from_fn(|index| index as u8);
-    let mut tx = Transaction::decode(&wire).unwrap();
+    let mut tx = Transaction::decode_with_profile(&wire, TransactionWireProfile::Staged).unwrap();
     let staged = CommitmentDomain::Staged;
     let commissioned = CommitmentDomain::Commissioned;
     let txhash = tx.txhash_with_domain(&chain_id, staged).unwrap();
@@ -135,6 +137,7 @@ fn staged_schema_nine_signed_payment_wires_are_reproducible() {
     let chain_id = decode_hex(&fixture["profile"]["chain_id"])
         .try_into()
         .unwrap();
+    let profile = TransactionWireProfile::Staged;
     for (name, scalar) in [
         ("keyhash-payment-1in-2out", 1),
         ("keyhash-payment-2in-2out", 1),
@@ -147,7 +150,7 @@ fn staged_schema_nine_signed_payment_wires_are_reproducible() {
             .find(|row| row["name"] == name)
             .unwrap();
         let wire = decode_hex(&row["transaction_hex"]);
-        let mut tx = Transaction::decode(&wire).unwrap();
+        let mut tx = Transaction::decode_with_profile(&wire, profile).unwrap();
         let coins: Vec<_> = row["spent_coins"]
             .as_array()
             .unwrap()
@@ -165,7 +168,7 @@ fn staged_schema_nine_signed_payment_wires_are_reproducible() {
             &signers,
             CommitmentDomain::Staged,
         );
-        assert_eq!(tx.encode().unwrap(), wire, "{name}");
+        assert_eq!(tx.encode_with_profile(profile).unwrap(), wire, "{name}");
     }
 }
 

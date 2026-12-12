@@ -1,6 +1,6 @@
 use lotus_core::address::{Address, Network};
 use lotus_core::hash::{CommitmentDomain, Hash32};
-use lotus_core::tx::{CoinOutput, Cursor, InputAuth, Transaction};
+use lotus_core::tx::{CoinOutput, Cursor, InputAuth, Transaction, TransactionWireProfile};
 use serde_json::Value;
 
 fn shared_vectors() -> Value {
@@ -23,6 +23,7 @@ fn staged_txids_and_native_branch_proofs_match_shared_fee_vectors() {
         .try_into()
         .unwrap();
     let domain = CommitmentDomain::Staged;
+    let profile = TransactionWireProfile::Staged;
     let rows = fixture["vectors"].as_array().unwrap();
     assert!(rows.len() >= 30);
 
@@ -31,10 +32,15 @@ fn staged_txids_and_native_branch_proofs_match_shared_fee_vectors() {
     for row in rows {
         let name = row["name"].as_str().unwrap();
         let wire = decode_hex(&row["transaction_hex"]);
-        let tx = Transaction::decode(&wire).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let tx = Transaction::decode_with_profile(&wire, profile)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
         let txid = tx.txid_with_domain(&chain_id, domain).unwrap();
         let commissioned_txid = tx.txid(&chain_id).unwrap();
-        assert_eq!(tx.encode().unwrap(), wire, "{name} wire round trip");
+        assert_eq!(
+            tx.encode_with_profile(profile).unwrap(),
+            wire,
+            "{name} wire round trip"
+        );
         assert_eq!(hex::encode(txid), row["txid"].as_str().unwrap(), "{name}");
         assert_eq!(
             commissioned_txid,

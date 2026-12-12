@@ -16,7 +16,7 @@ use lotus_core::{
     schnorr::SecretKey,
     tx::{
         BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
-        TX_VERSION_V7,
+        TransactionWireProfile, TX_VERSION_V7,
     },
 };
 use serde_json::{json, Value};
@@ -31,6 +31,7 @@ async fn mines_schema_nine_payment_over_chronik() {
         chain_id,
     } = LocalNode::connect().await;
     let domain = CommitmentDomain::Staged;
+    let profile = TransactionWireProfile::Staged;
     let secret = SecretKey::from_bytes([1; 32]).unwrap();
     let public_key = secret.xonly_public_key();
     let sender = Address::from_xonly_pubkey(Network::Regtest, public_key.as_bytes());
@@ -47,7 +48,8 @@ async fn mines_schema_nine_payment_over_chronik() {
     assert_eq!(blocks.len(), 101);
     let coinbase_block = rpc.getblock(&blocks[0], 0).await.unwrap();
     let wire = hex::decode(coinbase_block.as_str().unwrap()).unwrap();
-    let coinbase = &Block::decode(&wire).unwrap().transactions[0].transaction;
+    let funding_block = Block::decode_with_profile(&wire, profile).unwrap();
+    let coinbase = &funding_block.transactions[0].transaction;
     let previous = coinbase.outputs[0].clone();
     assert_eq!(previous, Output::native_payment(previous.value, root));
     let funding_txid = coinbase.txid_with_domain(&chain_id, domain).unwrap();
@@ -140,7 +142,7 @@ async fn mines_schema_nine_payment_over_chronik() {
         secret.sign(&signature_message).unwrap().to_vec(),
         public_key.as_bytes().to_vec(),
     ];
-    let raw = payment.encode().unwrap();
+    let raw = payment.encode_with_profile(profile).unwrap();
     assert_eq!(raw.len() as u64, size);
     let txid = payment.txid_with_domain(&chain_id, domain).unwrap();
     let txhash = payment.txhash_with_domain(&chain_id, domain).unwrap();
@@ -174,7 +176,7 @@ async fn mines_schema_nine_payment_over_chronik() {
 
     let raw_block = rpc.getblock(&block, 0).await.unwrap();
     let bytes = hex::decode(raw_block.as_str().unwrap()).unwrap();
-    let decoded = Block::decode(&bytes).unwrap();
+    let decoded = Block::decode_with_profile(&bytes, profile).unwrap();
     let [coinbase, mined] = decoded.transactions.as_slice() else {
         panic!("expected only the coinbase and payment");
     };

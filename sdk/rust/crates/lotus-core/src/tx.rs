@@ -41,6 +41,17 @@ pub const MAX_SIBLINGS: usize = 64;
 pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
 const MAX_MONEY_ATOMS: u64 = 1 << 62;
+const STAGED_MAX_BRANCHES: u64 = 4;
+const STAGED_MAX_PATHS: u64 = 6;
+
+/// Topology limits for native transaction wire data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransactionWireProfile {
+    /// Historical bounds accepted by the unqualified wire codec.
+    Commissioned,
+    /// Current reset bounds reported by the node's VM profile.
+    Staged,
+}
 
 /// Errors returned by the Lotus v7 transaction codec or sighash calculation.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -63,6 +74,8 @@ pub enum TxError {
     InvalidOutputCount(usize),
     #[error("invalid input flags: 0x{0:02x}")]
     InvalidInputFlags(u8),
+    #[error("a native spend must have at least one witness")]
+    EmptySpendWitnesses,
     #[error("expired spend must use the final sequence")]
     InvalidExpiredSpendSequence,
     #[error("invalid coinbase data: {0}")]
@@ -88,11 +101,12 @@ pub enum TxError {
 }
 
 fn check_amount(value: u64) -> Result<(), TxError> {
-    if value > MAX_MONEY_ATOMS {
-        return Err(TxError::LimitExceeded {
-            value,
-            max: MAX_MONEY_ATOMS,
-        });
+    check_limit(value, MAX_MONEY_ATOMS)
+}
+
+fn check_limit(value: u64, max: u64) -> Result<(), TxError> {
+    if value > max {
+        return Err(TxError::LimitExceeded { value, max });
     }
     Ok(())
 }
@@ -452,6 +466,15 @@ impl Output {
         }
     }
 
+    fn validate_staged_topology(&self) -> Result<(), TxError> {
+        // The canonical, distinct paths can contain at most 18 indices across
+        // six paths over four branches. Even with both optional commitments
+        // this caps the encoded output at 227 bytes.
+        check_limit(self.branches.len() as u64, STAGED_MAX_BRANCHES)?;
+        check_limit(self.paths.len() as u64, STAGED_MAX_PATHS)?;
+        self.validate()
+    }
+
     /// Validate structural consensus rules for this output.
     pub fn validate(&self) -> Result<(), TxError> {
         check_amount(self.value)?;
@@ -675,6 +698,13 @@ impl CoinOutput {
         Ok(out)
     }
 
+    fn encode_for_signing(&self, domain: CommitmentDomain) -> Result<Vec<u8>, TxError> {
+        if let (CommitmentDomain::Staged, Self::Native(output)) = (domain, self) {
+            output.validate_staged_topology()?;
+        }
+        self.encode_to_vec()
+    }
+
     pub fn decode(cur: &mut Cursor<'_>) -> Result<Self, TxError> {
         if cur.remaining() == 0 {
             return Err(TxError::Truncated {
@@ -766,6 +796,14 @@ impl Transaction {
 
     /// Encode this transaction into canonical Lotus v7 wire bytes.
     pub fn encode(&self) -> Result<Vec<u8>, TxError> {
+        self.encode_with_profile(TransactionWireProfile::Commissioned)
+    }
+
+    /// Encode a transaction subject to the selected wire topology limits.
+    pub fn encode_with_profile(&self, profile: TransactionWireProfile) -> Result<Vec<u8>, TxError> {
+        if profile == TransactionWireProfile::Staged {
+            self.validate_staged_topology()?;
+        }
         self.validate_structure()?;
         let mut out = Vec::new();
         out.extend_from_slice(&self.header_core());
@@ -791,6 +829,14 @@ impl Transaction {
 
     /// Decode a canonical Lotus v7 transaction from wire bytes (rejecting trailing bytes).
     pub fn decode(bytes: &[u8]) -> Result<Self, TxError> {
+        Self::decode_with_profile(bytes, TransactionWireProfile::Commissioned)
+    }
+
+    /// Decode a complete transaction using the selected wire topology limits.
+    pub fn decode_with_profile(
+        bytes: &[u8],
+        profile: TransactionWireProfile,
+    ) -> Result<Self, TxError> {
         Self::check_wire_size(bytes.len())?;
         let mut cur = Cursor::new(bytes);
         let version = cur.read_u32_le()?;
@@ -823,12 +869,36 @@ impl Transaction {
             outputs.push(Output::decode(&mut cur)?);
         }
         cur.finish()?;
-        Ok(Self {
+        let transaction = Self {
             version,
             lock,
             inputs,
             outputs,
-        })
+        };
+        if profile == TransactionWireProfile::Staged {
+            transaction.validate_staged_topology()?;
+        }
+        Ok(transaction)
+    }
+
+    fn validate_staged_topology(&self) -> Result<(), TxError> {
+        for input in &self.inputs {
+            if let InputAuth::Spend {
+                path_index,
+                witnesses,
+            } = &input.auth
+            {
+                check_limit(*path_index, STAGED_MAX_PATHS - 1)?;
+                if witnesses.is_empty() {
+                    return Err(TxError::EmptySpendWitnesses);
+                }
+                check_limit(witnesses.len() as u64, STAGED_MAX_BRANCHES)?;
+            }
+        }
+        for output in &self.outputs {
+            output.validate_staged_topology()?;
+        }
+        Ok(())
     }
 
     /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`.
@@ -974,6 +1044,10 @@ impl Transaction {
         if !matches!(self.inputs[input_index].auth, InputAuth::Spend { .. }) {
             return Err(TxError::InvalidSigModeForInput { mode });
         }
+        if domain == CommitmentDomain::Staged {
+            self.validate_staged_topology()?;
+            check_limit(u64::from(branch_index), STAGED_MAX_BRANCHES - 1)?;
+        }
 
         // SpendSelector = 0x01 || input_index:u32 || branch_index:u32 || leaf_hash:32 (41 bytes)
         let mut selector = [0u8; 41];
@@ -995,7 +1069,7 @@ impl Transaction {
                 for (i, c) in resolved_coins.iter().enumerate() {
                     match (&self.inputs[i].auth, c) {
                         (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, Some(co)) => {
-                            encoded_coins.push(Some(co.encode_to_vec()?));
+                            encoded_coins.push(Some(co.encode_for_signing(domain)?));
                         }
                         (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, None) => {
                             return Err(TxError::MissingResolvedCoin(i));
@@ -1027,7 +1101,7 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_to_vec()?;
+                let coin_bytes = coin.encode_for_signing(domain)?;
                 let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
                 let o_root = self.outputs_root_with_domain(domain)?;
 
@@ -1055,7 +1129,7 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_to_vec()?;
+                let coin_bytes = coin.encode_for_signing(domain)?;
                 let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
                 let out_bytes = self.outputs[input_index].encode_to_vec()?;
                 let out_leaf = domain.output_leaf(&out_bytes);
