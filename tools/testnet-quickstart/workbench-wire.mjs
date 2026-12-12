@@ -1,18 +1,23 @@
 import { parseTransaction, XPI_REGTEST } from '../../sdk/typescript/nakamoto/dist/index.js';
 import * as lotus from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { ChronikClient } from '../../sdk/typescript/chronik-client/dist/client.js';
 import { convertBlock } from '../../sdk/typescript/chronik-client/dist/convert.js';
 import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
 // RPC and the core Chronik selectors still spell hashes in reverse digest order.
-const nodeUsesDigestOrder = false;
+const nodeHashOrder = 'reverse-native';
 
 // The same conversion handles node strings and digests in either direction.
-export function convertNodeHash(value, useDigestOrder = nodeUsesDigestOrder) {
+export function convertNodeHash(value, order = nodeHashOrder) {
   const bytes = typeof value === 'string' ? Buffer.from(value, 'hex') : Buffer.from(value);
-  if (!useDigestOrder) bytes.reverse();
+  if (order === 'reverse-native') bytes.reverse();
   return bytes.toString('hex');
+}
+
+export function workbenchChronikClient(baseUrl, { coreHashOrder = nodeHashOrder, fetch } = {}) {
+  return new ChronikClient({ baseUrl, coreHashOrder, fetch });
 }
 
 export function wireBytes(wireHex) {

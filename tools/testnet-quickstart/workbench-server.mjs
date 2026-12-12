@@ -44,6 +44,7 @@ import {
   inspectNativeOutput,
   inspectNativeTransaction,
   transactionOutputAtoms,
+  workbenchChronikClient,
   wireBytes,
 } from './workbench-wire.mjs';
 
@@ -51,7 +52,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
 const COMPILER_DIST = resolve(REPO_ROOT, 'tools/lotus-compiler/dist');
 const GALLERY_DIR = resolve(REPO_ROOT, 'tools/lotus-compiler/examples/gallery');
-const CHRONIK_DIST = resolve(REPO_ROOT, 'sdk/typescript/chronik-client/dist');
 const NAKAMOTO_DIST = resolve(REPO_ROOT, 'sdk/typescript/nakamoto/dist');
 
 // Parse CLI arguments
@@ -232,11 +232,8 @@ async function getCompiler() {
 }
 
 async function getLocalRegtest(node) {
-  const [sdk, { ChronikClient }] = await Promise.all([
-    import(pathToFileURL(join(NAKAMOTO_DIST, 'lotus.js')).href),
-    import(pathToFileURL(join(CHRONIK_DIST, 'client.js')).href),
-  ]);
-  const chronik = new ChronikClient(`http://127.0.0.1:${node.chronikPort}`);
+  const sdk = await import(pathToFileURL(join(NAKAMOTO_DIST, 'lotus.js')).href);
+  const chronik = workbenchChronikClient(`http://127.0.0.1:${node.chronikPort}`);
   const [discovery, genesis, status] = await Promise.all([
     rpcCall(node, 'getchainconfig'),
     rpcCall(node, 'getblockhash', [0]),

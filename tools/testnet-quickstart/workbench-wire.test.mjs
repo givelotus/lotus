@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { Block, BlockInfo, BlockMetadata, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BlockMetadata, BroadcastTxResponse, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import {
   encodeLotusOutput,
   encodeLotusTransaction,
@@ -17,16 +17,26 @@ import {
   inspectNativeBlockTotals,
   inspectNativeOutput,
   inspectNativeTransaction,
+  workbenchChronikClient,
 } from './workbench-wire.mjs';
 
-test('converts asymmetric hashes at the node boundary in both modes', () => {
+test('RPC hashes and Chronik broadcast IDs use the same spelling in both modes', async () => {
   const digest = '12' + 'ab'.repeat(30) + '00';
   const reversed = '00' + 'ab'.repeat(30) + '12';
   const bytes = Buffer.from(digest, 'hex');
-  assert.equal(convertNodeHash(bytes, false), reversed);
-  assert.equal(convertNodeHash(reversed, false), digest);
-  assert.equal(convertNodeHash(bytes, true), digest);
-  assert.equal(convertNodeHash(digest, true), digest);
+  for (const [coreHashOrder, expected] of [['reverse-native', reversed], ['native', digest]]) {
+    const chronik = workbenchChronikClient('http://127.0.0.1:1', {
+      coreHashOrder,
+      fetch: async (url) => {
+        assert.equal(String(url), 'http://127.0.0.1:1/broadcast-tx');
+        return new Response(BroadcastTxResponse.encode({ txid: bytes }).finish());
+      },
+    });
+    assert.equal(convertNodeHash(bytes, coreHashOrder), expected);
+    assert.equal(convertNodeHash(expected, coreHashOrder), digest);
+    assert.equal(chronik.coreHashFromDigest(digest), expected);
+    assert.equal((await chronik.broadcastTx('00')).txid, expected);
+  }
   assert.equal(bytes.toString('hex'), digest);
 });
 
