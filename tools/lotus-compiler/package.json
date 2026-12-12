@@ -40,6 +40,10 @@
     "./call-runtime": "./dist/call-runtime.js",
     "./template": "./dist/template.js",
     "./transaction-runtime": "./dist/transaction-runtime.js",
+    "./fees": {
+      "types": "./dist/fees.d.ts",
+      "default": "./dist/fees.js"
+    },
     "./packages": "./dist/packages.js",
     "./targets": "./dist/targets.js",
     "./semantic-ir": "./dist/semantic-ir.js",

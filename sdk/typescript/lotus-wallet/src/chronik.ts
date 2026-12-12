@@ -15,15 +15,60 @@ export interface LotusIndexedCoin {
   readonly height: number;
   /** True when created by a block's coinbase transaction (spendable only once mature). */
   readonly coinbase: boolean;
-  /** Confirmed spending transaction in this snapshot, when native read routes are used. */
-  readonly spentBy?: { readonly txid: string; readonly height: number };
+  /**
+   * Confirmed spending transaction in this snapshot, when native read routes are used.
+   * `expired` is true when that transaction took the coin under the expiry rule, without the
+   * owner's key: someone else claimed it after its expiry height.
+   */
+  readonly spentBy?: { readonly txid: string; readonly height: number; readonly expired?: boolean };
+  /**
+   * The coin's expiry height, from the node's record of it. Until this height only the owner
+   * can spend the coin; from a block at this height on, anyone may. Absent when the node sent
+   * none; see `./expiry` for what a wallet does with it.
+   */
+  readonly expiryHeight?: number;
 }
 
 export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
 
+/** The node's published relay fee rate, from Chronik `GET /status` (`fee_rate`). */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units, for a transaction entering the next block. */
+  readonly atomsPerKcu: bigint;
+  /** Height of the tip the rate was computed on. */
+  readonly height: number;
+}
+
+export type { CoinLifespan as LotusCoinLifespan } from './expiry.js';
+import type { CoinLifespan } from './expiry.js';
+
+/** What the node said when it refused a transaction for paying less than its fee floor. */
+export interface LotusFeeTooLow {
+  /** The fee the node asks for that transaction, in atoms. */
+  readonly required: bigint;
+  /** The fee the transaction paid, in atoms. */
+  readonly paid: bigint;
+  /** The node's rate when it refused, in atoms per 1,000 cost units. */
+  readonly rate: bigint;
+}
+
+const FEE_TOO_LOW = /indexed-fee-too-low\b[^]*?\brequired=(\d+)\s+paid=(\d+)\s+rate=(\d+)/;
+
+/**
+ * Read an `indexed-fee-too-low` refusal: the reject reason followed by
+ * `required=<atoms> paid=<atoms> rate=<atoms per 1,000 cost units>`. Any other text gives `undefined`.
+ */
+export function parseFeeTooLowRefusal(text: string | undefined): LotusFeeTooLow | undefined {
+  const match = text === undefined ? null : FEE_TOO_LOW.exec(text);
+  if (!match) return undefined;
+  return { required: BigInt(match[1]!), paid: BigInt(match[2]!), rate: BigInt(match[3]!) };
+}
+
 /** The node answered and refused the transaction; it was not accepted by this call. */
 export class LotusBroadcastRefused extends Error {
   readonly reason: string | undefined;
+  /** Set when the node refused the transaction for paying less than its fee floor. */
+  readonly feeTooLow: LotusFeeTooLow | undefined;
 
   constructor(reason?: string) {
     super(
@@ -33,6 +78,7 @@ export class LotusBroadcastRefused extends Error {
     );
     this.name = 'LotusBroadcastRefused';
     this.reason = reason;
+    this.feeTooLow = parseFeeTooLowRefusal(reason);
   }
 }
 
@@ -73,6 +119,17 @@ export interface LotusChronikClient extends LotusCoinReader {
   /** Throws {@link LotusBroadcastRefused} when the node explicitly refuses the tx. */
   broadcast(rawHex: string): Promise<void>;
   blockHash(height: number): Promise<string>;
+  /**
+   * The node's current relay fee rate. `undefined` when the node does not publish one; a wallet
+   * cannot price a payment then, and must not guess.
+   */
+  feeRate?(): Promise<LotusFeeRate | undefined>;
+  /**
+   * The network's coin lifespan rule and the node's tip height, from `GET /status`
+   * (`coin_lifespan`). `undefined` when the node publishes none; a wallet cannot tell when its
+   * coins expire then.
+   */
+  coinLifespan?(): Promise<CoinLifespan | undefined>;
 }
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -89,6 +146,42 @@ export function reverseHex32(hex: string): string {
   return out;
 }
 
+/** `coin_lifespan` as `@givelotus/chronik-client` decodes it from `GET /status`. */
+export interface StatusCoinLifespan {
+  readonly height: bigint | number;
+  readonly targetBlockIntervalSeconds: number;
+  readonly minBlocks: bigint | number;
+  readonly maxBlocks: bigint | number;
+  readonly rentAtomsPerBlock: bigint | number;
+}
+
+/**
+ * The published coin lifespan as the wallet uses it, or `undefined` when the node sent none or
+ * sent values no chain could have.
+ */
+export function coinLifespanFromStatus(published: StatusCoinLifespan | undefined): CoinLifespan | undefined {
+  if (!published) return undefined;
+  const lifespan: CoinLifespan = {
+    height: Number(published.height),
+    targetBlockIntervalSeconds: published.targetBlockIntervalSeconds,
+    minBlocks: Number(published.minBlocks),
+    maxBlocks: Number(published.maxBlocks),
+    rentAtomsPerBlock: BigInt(published.rentAtomsPerBlock),
+  };
+  const whole = (value: number) => Number.isSafeInteger(value) && value >= 0;
+  if (
+    !whole(lifespan.height) ||
+    !whole(lifespan.minBlocks) ||
+    !whole(lifespan.maxBlocks) ||
+    lifespan.minBlocks < 1 ||
+    lifespan.maxBlocks < lifespan.minBlocks ||
+    !(lifespan.targetBlockIntervalSeconds > 0) ||
+    lifespan.rentAtomsPerBlock < 1n
+  )
+    return undefined;
+  return lifespan;
+}
+
 /**
  * Structural shape of Option-B's protobuf `@givelotus/chronik-client` (`ChronikClient`)
  * so `@givelotus/lotus-wallet` can wrap it without a hard compile-time dependency.
@@ -102,6 +195,10 @@ export interface OptionBChronikClientLike {
   blockchainInfo(): Promise<{ readonly tipHeight: number; readonly tipHash: string }>;
   branchUtxos?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
   branchHistory?(rootHex: string): Promise<readonly LotusIndexedCoin[]>;
+  status?(): Promise<{
+    readonly feeRate?: { readonly atomsPerKcu: bigint; readonly height: bigint | number };
+    readonly coinLifespan?: StatusCoinLifespan;
+  }>;
 }
 
 /**
@@ -184,6 +281,25 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike): Lotu
     async broadcast(rawHex: string): Promise<void> {
       try {
         await client.broadcastTx(rawHex);
+      } catch (err) {
+        return rethrowMapped(err);
+      }
+    },
+    async feeRate(): Promise<LotusFeeRate | undefined> {
+      if (!client.status) return undefined;
+      let rate;
+      try {
+        rate = (await client.status()).feeRate;
+      } catch (err) {
+        return rethrowMapped(err);
+      }
+      if (!rate || rate.atomsPerKcu <= 0n) return undefined;
+      return { atomsPerKcu: rate.atomsPerKcu, height: Number(rate.height) };
+    },
+    async coinLifespan(): Promise<CoinLifespan | undefined> {
+      if (!client.status) return undefined;
+      try {
+        return coinLifespanFromStatus((await client.status()).coinLifespan);
       } catch (err) {
         return rethrowMapped(err);
       }

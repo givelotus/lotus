@@ -121,6 +121,11 @@ export interface ScriptUtxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  /**
+   * Expiry height of this coin, from the node's record of it: from a block at this height on,
+   * anyone may spend it. Absent while the UTXO is unconfirmed.
+   */
+  readonly expiryHeight?: bigint
 }
 
 export interface ScriptUtxos {
@@ -137,6 +142,11 @@ export interface Utxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  /**
+   * Expiry height of this coin, from the node's record of it: from a block at this height on,
+   * anyone may spend it. Absent while the UTXO is unconfirmed.
+   */
+  readonly expiryHeight?: bigint
 }
 
 export interface TxHistoryPage {
@@ -210,6 +220,34 @@ export interface LotusLimits {
   readonly keyReads: bigint
 }
 
+/** Relay fee rate for a transaction entering the next block. */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units. */
+  readonly atomsPerKcu: bigint
+  /** Height of the tip the rate was computed on. */
+  readonly height: bigint
+}
+
+/**
+ * How long coins live on the node's network, with what turns an expiry height into a time.
+ * A coin that is not a coinbase lives `minBlocks` plus one block for every
+ * `rentAtomsPerBlock` atoms of its fee share (its creating transaction's fee divided by the
+ * number of coins that transaction created), up to `maxBlocks`. Until its expiry height only
+ * a coin's own script can spend it; from that height on, anyone may.
+ */
+export interface LotusCoinLifespan {
+  /** Height of the node's tip when this was read. */
+  readonly height: bigint
+  /** Seconds the network aims to leave between blocks. */
+  readonly targetBlockIntervalSeconds: number
+  /** Blocks every coin lives, whatever fee its transaction paid. */
+  readonly minBlocks: bigint
+  /** The most blocks a coin can live; also what a coinbase coin lives. */
+  readonly maxBlocks: bigint
+  /** Atoms of fee share that buy one more block of life. */
+  readonly rentAtomsPerBlock: bigint
+}
+
 export interface LotusStatusResponse {
   readonly ready: boolean
   readonly reason: string
@@ -221,6 +259,16 @@ export interface LotusStatusResponse {
   readonly coverage?: LotusCoverage
   readonly capabilities?: LotusCapabilities
   readonly limits?: LotusLimits
+  /**
+   * The fee rate the node asks of a transaction entering the next block. Absent when the
+   * node cannot price (or predates the field); a wallet must not assume a rate then.
+   */
+  readonly feeRate?: LotusFeeRate
+  /**
+   * The node's coin lifespan rule and tip height. Absent when the node reports none (or
+   * predates the field); a wallet cannot tell how long its coins live then.
+   */
+  readonly coinLifespan?: LotusCoinLifespan
   /** Node URL that served this response. */
   readonly nodeUrl: string
 }
@@ -236,6 +284,11 @@ export interface LotusTxLocation {
 export interface LotusSpendInfo {
   readonly transaction: LotusTxLocation
   readonly inputIndex: number
+  /**
+   * True when the spending input took the coin under the expiry rule, without satisfying
+   * its script: someone claimed it after its expiry height.
+   */
+  readonly expired: boolean
 }
 
 export interface LotusOutputRecord {
@@ -254,6 +307,12 @@ export interface LotusOutputRecord {
   readonly legacyScript: string
   readonly creation?: LotusTxLocation
   readonly spend?: LotusSpendInfo
+  /**
+   * Expiry height of this coin, from the node's record of it. Until this height only the
+   * coin's own script can spend it; from a block at this height on, anyone may. Present only
+   * for a coin the node holds unspent.
+   */
+  readonly expiryHeight?: bigint
 }
 
 export interface LotusWireRange {

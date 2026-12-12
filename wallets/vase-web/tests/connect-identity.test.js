@@ -11,8 +11,8 @@ import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type:
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
-import { hostedPaymentBuildMarker, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile } from '../src/testnet-review-profile.js';
-import { fixtureIdentity } from './connect-fixture.js';
+import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
+import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 
 const devnet = profiles.profiles[profiles.active_profiles.devnet];
@@ -82,8 +82,68 @@ test('direct testnet payments require the hosted build and qualified registry', 
     VITE_VASE_HOSTED_PAYMENTS: '1',
     VITE_VASE_HOSTED_TESTNET: '1',
     VITE_VASE_TESTNET_REVIEW_PROFILE: 'lotus-v2-public-testnet-1',
-    VITE_VASE_TESTNET_REVIEW_CHECKPOINT: 'f1'.repeat(32),
   }), /qualified public testnet/);
+});
+
+test('a hosted payment build names its profile and carries no chain identity', () => {
+  const id = profiles.active_profiles.testnet;
+  const marker = hostedPaymentBuildMarker({
+    VITE_VASE_HOSTED_PAYMENTS: '1', VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_TESTNET_REVIEW_PROFILE: id,
+  });
+  assert.equal(marker, `<meta name="vase-testnet-payments" content="${id}">`);
+  assert.doesNotMatch(marker, /[0-9a-f]{64}/);
+  // A checkpoint left over in a build environment is ignored, whatever it says.
+  assert.equal(hostedPaymentBuildMarker({
+    VITE_VASE_HOSTED_PAYMENTS: '1', VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_TESTNET_REVIEW_PROFILE: id,
+    VITE_VASE_TESTNET_REVIEW_CHECKPOINT: 'f1'.repeat(32),
+  }), marker);
+});
+
+test('a reset testnet is accepted from the gateway at runtime and a disagreeing node is refused', () => {
+  const id = profiles.active_profiles.testnet;
+  const bundled = selectVaseTestnetProfile(id, true);
+  // A new genesis, block 1 and index profile that no registry row records.
+  const reset = { genesis: '14' + 'c3'.repeat(27) + '00000000', indexProfile: '16' + '9e'.repeat(31),
+    checkpoint: '42' + '8b'.repeat(29) + '0000' };
+  for (const value of Object.values(reset)) assert.equal(JSON.stringify(profiles).includes(value), false);
+
+  const identity = hostedGatewayIdentity(bundled, id, reset);
+  const chainProfile = gatewayChainProfile(bundled, identity);
+  assert.equal(chainProfile.genesis_chronik_hex, reset.genesis);
+  assert.equal(chainProfile.chronik_index_profile_id, reset.indexProfile);
+  assert.equal(chainProfile.block_1_rpc_hex, reset.checkpoint);
+  assert.equal(chainProfile.caip2, `bip122:${reset.genesis.slice(0, 32)}`);
+  // Network facts still come from the bundled registry row.
+  assert.equal(chainProfile.signing_chain_id_hex, bundled.signing_chain_id_hex);
+  assert.equal(chainProfile.native_address_hrp, 'txpi');
+  assert.equal(profileIdentityFailure(identity, chainProfile, true), undefined);
+  // The same observation does not satisfy the chain the registry recorded.
+  assert.equal(profileIdentityFailure(identity, bundled, true).code, 'CHAIN_IDENTITY_MISMATCH');
+
+  // The node behind the gateway is on some other chain than the one configured.
+  for (const observed of [
+    { genesis: 'aa'.repeat(32) }, { indexProfile: 'bb'.repeat(32) }, { checkpoint: 'cc'.repeat(32) },
+  ]) {
+    const wrong = hostedGatewayIdentity(bundled, id, reset, observed);
+    assert.equal(profileIdentityFailure(wrong, gatewayChainProfile(bundled, wrong), true).code,
+      'CHAIN_IDENTITY_MISMATCH');
+  }
+  // Another signing chain or address prefix is refused whatever the gateway says.
+  const otherChain = structuredClone(identity);
+  otherChain.chain.chainid = otherChain.explorer.binding.chain_id = 'dd'.repeat(32);
+  assert.equal(profileIdentityFailure(otherChain, chainProfile, true).code, 'CHAIN_IDENTITY_MISMATCH');
+  assert.equal(profileIdentityFailure({ ...identity, addressHrp: 'rxpi' }, chainProfile, true).code,
+    'CHAIN_IDENTITY_MISMATCH');
+
+  // A gateway that does not name its chain cannot be adopted.
+  for (const broken of [
+    { expectedIdentity: undefined }, { expectedCheckpoint: undefined },
+    { expectedIdentity: { ...identity.expectedIdentity, genesisChronik: '0'.repeat(64) } },
+    { expectedIdentity: { ...identity.expectedIdentity, indexProfile: 'short' } },
+  ]) {
+    assert.throws(() => gatewayChainProfile(bundled, { ...identity, ...broken }), /missing or malformed/);
+  }
+  assert.throws(() => withChainIdentity(bundled), /missing or malformed/);
 });
 
 test('Vase hosted builds use the canonical admitted profile and cannot select a provisional one', () => {
@@ -104,6 +164,7 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   const checkpoint = profile.block_1_rpc_hex;
   const registry = { schema: profiles.schema, active_profiles: { testnet: id }, profiles: { [id]: profile } };
   assert.deepEqual(qualifiedHostedVaseProfile(registry, id, checkpoint), profile);
+  assert.deepEqual(hostedVaseNetworkProfile(registry, id), profile);
   assert.throws(() => qualifiedHostedVaseProfile(registry, id, 'ab'.repeat(32)), /checkpoint differs/);
   for (const change of [
     { owner_approved: false }, { release_eligible: false }, { extension_signing_enabled: false },

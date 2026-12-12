@@ -232,6 +232,13 @@ export interface ScriptUtxo {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Expiry height of this coin, from the node's record of the coin: from a
+   * block at this height on, anyone may spend it. Absent for a UTXO still
+   * in the mempool, whose expiry is set by the block that confirms it, for
+   * a coin the node no longer holds, and on nodes without coin expiry.
+   */
+  expiryHeight?: bigint | undefined;
 }
 
 export interface ScriptUtxo_PluginsEntry {
@@ -263,6 +270,13 @@ export interface Utxo {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Expiry height of this coin, from the node's record of the coin: from a
+   * block at this height on, anyone may spend it. Absent for a UTXO still
+   * in the mempool, whose expiry is set by the block that confirms it, for
+   * a coin the node no longer holds, and on nodes without coin expiry.
+   */
+  expiryHeight?: bigint | undefined;
 }
 
 export interface Utxo_PluginsEntry {
@@ -1572,6 +1586,7 @@ function createBaseScriptUtxo(): ScriptUtxo {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiryHeight: undefined,
   };
 }
 
@@ -1603,6 +1618,12 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(104).bool(message.isLegacy);
+    }
+    if (message.expiryHeight !== undefined) {
+      if (BigInt.asUintN(64, message.expiryHeight) !== message.expiryHeight) {
+        throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
+      }
+      writer.uint32(112).uint64(message.expiryHeight);
     }
     return writer;
   },
@@ -1687,6 +1708,14 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
             message.isLegacy = reader.bool();
             continue;
           }
+          case 14: {
+            if (tag !== 112) {
+              break;
+            }
+
+            message.expiryHeight = reader.uint64() as bigint;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1768,6 +1797,7 @@ function createBaseUtxo(): Utxo {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiryHeight: undefined,
   };
 }
 
@@ -1802,6 +1832,12 @@ export const Utxo: MessageFns<Utxo> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(72).bool(message.isLegacy);
+    }
+    if (message.expiryHeight !== undefined) {
+      if (BigInt.asUintN(64, message.expiryHeight) !== message.expiryHeight) {
+        throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
+      }
+      writer.uint32(80).uint64(message.expiryHeight);
     }
     return writer;
   },
@@ -1892,6 +1928,14 @@ export const Utxo: MessageFns<Utxo> = {
             }
 
             message.isLegacy = reader.bool();
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.expiryHeight = reader.uint64() as bigint;
             continue;
           }
         }

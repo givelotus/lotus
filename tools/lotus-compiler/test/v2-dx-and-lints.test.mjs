@@ -35,6 +35,63 @@ test('W0701 catches indexed tx.outputs[k].value payout merge and stays silent wh
   assert.ok(!w2.some(d => d.code === 'W0701'), 'W0701 must not fire when input loop checks this.root');
 });
 
+test('W0701 accepts a payout bound to this coin\'s token: its inputs counted, its output selected by token_id', () => {
+  const rules = (inputs, outputs) => `
+    contract TokenRules {
+      function transfer() {
+        ${inputs}
+        out_count = 0;
+        for output in tx.outputs {
+          ${outputs}
+        }
+        require(out_count == 1);
+      }
+    }
+  `;
+  const countsToken = `
+        in_count = 0;
+        for input in tx.inputs {
+          if input.is_spend && input.coin.token_id == this.coin.token_id { in_count += 1; }
+        }
+        require(in_count == 1);`;
+  const ownTokenOutput = `
+          if output.token_id == this.coin.token_id {
+            out_count += 1;
+            require(output.value == this.coin.value);
+            require(output.requires_branch(this.root));
+          }`;
+  const lint = source => lintContract(source, { contract: 'TokenRules', bindings: {} }).filter(d => d.code === 'W0701');
+
+  // One input of this token and one output of this token: a coin of another token under
+  // the same rules is paid by a different output, so nothing is shared.
+  assert.deepEqual(lint(rules(countsToken, ownTokenOutput)), []);
+  // The same with the operands the other way round and a second condition.
+  assert.deepEqual(lint(rules(countsToken, ownTokenOutput.replace(
+    'output.token_id == this.coin.token_id', 'output.flags == this.coin.flags && this.coin.token_id == output.token_id'))), []);
+
+  // Without the input count, two coins of the token share the one output.
+  assert.equal(lint(rules('', ownTokenOutput)).length, 1);
+  // Counting this token's inputs does not bind an output of any token.
+  assert.equal(lint(rules(countsToken, `
+          out_count += 1;
+          require(output.value == this.coin.value);`)).length, 1);
+  // Nor one selected by something else, by either of two conditions, or in the else branch.
+  assert.equal(lint(rules(countsToken, ownTokenOutput.replace(
+    'output.token_id == this.coin.token_id', 'output.requires_branch(this.root)'))).length, 1);
+  assert.equal(lint(rules(countsToken, ownTokenOutput.replace(
+    'output.token_id == this.coin.token_id', 'output.token_id == this.coin.token_id || output.flags == 0'))).length, 1);
+  assert.equal(lint(rules(countsToken, `
+          if output.token_id == this.coin.token_id { out_count += 1; } else {
+            require(output.value == this.coin.value);
+          }`)).length, 1);
+  // An indexed output is not one the loop selected.
+  assert.equal(lint(rules(countsToken, `
+          if output.token_id == this.coin.token_id {
+            out_count += 1;
+            require(tx.outputs[0].value == this.coin.value);
+          }`)).length, 1);
+});
+
 test('W0704 catches unguarded dynamic DIV/MOD divisors and clears when guarded', () => {
   const unsafe = `
     contract BadDiv {

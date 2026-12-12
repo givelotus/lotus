@@ -1,13 +1,17 @@
 import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import reviewRegistry from '../../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
-import { qualifiedHostedVaseProfile } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
+import { hostedVaseNetworkProfile, qualifiedHostedVaseProfile, withChainIdentity } from '../../../../wallets/vase-web/src/testnet-review-profile.js'
 import { decodeTyped, K, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 export function selectMiningProfile(id = registry.active_profiles.regtest, {
-  hosted = false, checkpoint, profiles = registry,
+  hosted = false, checkpoint, profiles = registry, identity,
 } = {}) {
   const activeRegtest = id === registry.active_profiles.regtest
-  const selected = hosted ? qualifiedHostedVaseProfile(profiles, id, checkpoint)
+  // A hosted pool beside its node passes the identity that node reports, so a
+  // testnet reset needs no new registry row. The registry still names the network.
+  const selected = hosted
+    ? identity ? withChainIdentity(hostedVaseNetworkProfile(profiles, id), { ...identity, checkpoint })
+      : qualifiedHostedVaseProfile(profiles, id, checkpoint)
     : activeRegtest ? registry.profiles[id] : reviewRegistry.profiles[id]
   if (!selected || (!hosted && (activeRegtest ? selected.rpc_network !== 'regtest'
     : selected.rpc_network !== 'test' || selected.status !== 'provisional-daemon'))
@@ -23,7 +27,9 @@ export function selectMiningProfile(id = registry.active_profiles.regtest, {
     addressHrp: selected.native_address_hrp,
     chronikGenesis: selected.genesis_chronik_hex,
     chronikProfileId: selected.chronik_index_profile_id,
-    rpcHashOrder: selected.rpc_genesis_byte_order,
+    rpcHashOrder: identity
+      ? identity.genesisRpc === identity.genesisChronik ? 'native' : 'reverse-native'
+      : selected.rpc_genesis_byte_order,
     coinbaseMaturityBlocks: selected.coinbase_maturity_blocks ?? null,
   })
 }

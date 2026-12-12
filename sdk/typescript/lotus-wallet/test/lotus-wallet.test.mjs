@@ -15,8 +15,14 @@ import {
   LOTUS_TESTNET,
   lotusCommitmentOutput,
   lotusPaymentOutputs,
+  keyhashPaymentFee,
   LotusBroadcastRefused,
+  LotusFeeChangedError,
+  LotusFeeRateUnavailableError,
+  LotusInsufficientFundsError,
   LotusSnapshotExpired,
+  parseFeeTooLowRefusal,
+  planLotusOutputs,
   lotusStoreKey,
   LotusWallet,
   memoryLotusWalletStore,
@@ -33,10 +39,16 @@ function makeMockChronik(initialUtxosByRoot = {}) {
   const txStates = new Map();
   const broadcasts = [];
   let refuseNext = null;
+  const fee = { rate: { atomsPerKcu: 1_000n, height: 200 }, reads: 0 };
 
   return {
     broadcasts,
     txStates,
+    fee,
+    async feeRate() {
+      fee.reads += 1;
+      return fee.rate;
+    },
     setRefuseNext(reason) {
       refuseNext = reason;
     },
@@ -295,4 +307,156 @@ test('ExternalCoinRecord + ExternalInputKeyResolver + storageExtension + Option-
 
   wallet.dispose();
   wallet2.dispose();
+});
+
+const coin = (n, value) => ({
+  txid: n.toString(16).padStart(2, '0').repeat(32),
+  outIdx: 0,
+  value,
+  root: 'cd'.repeat(32),
+  source: 'hd',
+  branch: 0,
+  index: 0,
+  confirmed: true,
+});
+const pay = (value) => [{ kind: 'spendable', value, root: RECIPIENT_ROOT }];
+
+test('the planner prices each candidate at the published rate', () => {
+  // 1 input, payment + change: C_tx = 1,537; at 8,000 atoms per 1,000 cost units that is 12,296 atoms.
+  const withChange = planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), 8_000n);
+  assert.equal(withChange.fee, 12_296n);
+  assert.equal(withChange.fee, keyhashPaymentFee(1, 2, 8_000n));
+  assert.equal(withChange.change, 1_000_000n - 100_000n - 12_296n);
+
+  // The fee follows the rate.
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), 1_000n).fee, 1_537n);
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), 16_000n).fee, 24_592n);
+
+  // No change: the coin covers the amount and the one-output fee, and what is left is below dust.
+  const oneOutput = keyhashPaymentFee(1, 1, 8_000n);
+  const exact = planLotusOutputs([coin(1, 100_000n + oneOutput + 100n)], pay(100_000n), 8_000n);
+  assert.equal(exact.change, 0n);
+  assert.equal(exact.fee, oneOutput + 100n);
+
+  // A second coin is priced as a two-input payment.
+  const two = planLotusOutputs([coin(1, 60_000n), coin(2, 900_000n)], pay(100_000n), 8_000n);
+  assert.equal(two.selected.length, 2);
+  assert.equal(two.fee, keyhashPaymentFee(2, 2, 8_000n));
+
+  // A burn output is priced as a burn (no stored coin).
+  const burn = planLotusOutputs(
+    [coin(1, 1_000_000n)],
+    lotusPaymentOutputs({ recipientRoot: RECIPIENT_ROOT, value: 100_000n, commitment: new Uint8Array(32) }),
+    8_000n,
+  );
+  assert.equal(
+    burn.fee,
+    keyhashPaymentFee(1, [{ bytes: 45 }, { bytes: 43, burn: true }, { bytes: 45 }], 8_000n),
+  );
+
+  // Too little: the error carries the fee that was needed.
+  assert.throws(
+    () => planLotusOutputs([coin(1, 100_000n)], pay(99_000n), 8_000n),
+    (err) =>
+      err instanceof LotusInsufficientFundsError &&
+      err.fee === oneOutput &&
+      err.amount === 99_000n &&
+      err.available === 100_000n &&
+      describeWalletFailure(err).kind === 'insufficient-funds',
+  );
+});
+
+test('the wallet reads the rate from the node, briefly caches it, and refuses to guess', async () => {
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const chronik = makeMockChronik({
+    [lead.root]: [{ txid: '33'.repeat(32), outIdx: 0, value: 1_000_000n, height: 10, coinbase: false }],
+  });
+  chronik.fee.rate = { atomsPerKcu: 8_000n, height: 200 };
+  const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+
+  const estimate = await wallet.estimate({ to: RECIPIENT_ADDR, amount: 100_000n });
+  assert.equal(estimate.fee, 12_296n);
+  assert.equal(estimate.totalCost, 112_296n);
+  assert.equal(estimate.estimatedSize, 287);
+  const sent = await wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n });
+  assert.equal(sent.fee, 12_296n);
+  assert.equal(chronik.fee.reads, 1, 'estimate and send within a few seconds share one reading');
+
+  // No rate published: nothing is planned, signed or reserved.
+  const silent = makeMockChronik({
+    [lead.root]: [{ txid: '34'.repeat(32), outIdx: 0, value: 1_000_000n, height: 10, coinbase: false }],
+  });
+  silent.fee.rate = undefined;
+  const stuck = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik: silent });
+  await assert.rejects(() => stuck.estimate({ to: RECIPIENT_ADDR, amount: 100_000n }), LotusFeeRateUnavailableError);
+  await assert.rejects(() => stuck.send({ to: RECIPIENT_ADDR, amount: 100_000n }), LotusFeeRateUnavailableError);
+  assert.equal((await stuck.listPendingSends()).length, 0);
+  assert.equal(silent.broadcasts.length, 0);
+
+  // An indexer with no feeRate method at all is the same case.
+  const { feeRate: _omitted, ...legacy } = makeMockChronik();
+  const old = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik: legacy });
+  await assert.rejects(() => old.currentFeeRate(), LotusFeeRateUnavailableError);
+  wallet.dispose();
+  stuck.dispose();
+  old.dispose();
+});
+
+test('a fee-too-low refusal releases the payment and re-quotes it at the refusing rate', async () => {
+  assert.deepEqual(
+    parseFeeTooLowRefusal('Broadcast failed: indexed-fee-too-low, required=24592 paid=12296 rate=16000'),
+    { required: 24_592n, paid: 12_296n, rate: 16_000n },
+  );
+  assert.deepEqual(parseFeeTooLowRefusal('indexed-fee-too-low (required=9 paid=3 rate=2)'), {
+    required: 9n,
+    paid: 3n,
+    rate: 2n,
+  });
+  assert.equal(parseFeeTooLowRefusal('txn-mempool-conflict'), undefined);
+  assert.equal(parseFeeTooLowRefusal('indexed-fee-too-low'), undefined);
+  assert.equal(parseFeeTooLowRefusal(undefined), undefined);
+
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const chronik = makeMockChronik({
+    [lead.root]: [{ txid: '35'.repeat(32), outIdx: 0, value: 1_000_000n, height: 10, coinbase: false }],
+  });
+  chronik.fee.rate = { atomsPerKcu: 8_000n, height: 200 };
+  const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+
+  chronik.setRefuseNext('indexed-fee-too-low, required=24592 paid=12296 rate=16000');
+  let requote;
+  await assert.rejects(
+    () => wallet.send({ to: RECIPIENT_ADDR, amount: 100_000n }),
+    (err) => {
+      requote = err;
+      return err instanceof LotusFeeChangedError && err.refused === true;
+    },
+  );
+  assert.equal(requote.actualFee, 24_592n);
+  assert.equal((await wallet.listPendingSends()).length, 0, 'the refused payment is not left pending');
+  assert.equal((await wallet.balance()).confirmed, 1_000_000n, 'its coin is spendable again');
+
+  // The next attempt reads the rate again and goes through at the new fee.
+  chronik.fee.rate = { atomsPerKcu: 16_000n, height: 201 };
+  const sent = await wallet.sendOutputs({ outputs: pay(100_000n), expectedFee: requote.actualFee });
+  assert.equal(sent.fee, 24_592n);
+  assert.equal(chronik.fee.reads, 2);
+  assert.equal(chronik.broadcasts.length, 1);
+  wallet.dispose();
+});
+
+test('fromOptionBChronikClient exposes the status fee rate', async () => {
+  const base = {
+    broadcastTx: async () => undefined,
+    tx: async () => ({}),
+    block: async () => ({ blockInfo: { hash: '00'.repeat(32) } }),
+    blockchainInfo: async () => ({ tipHeight: 1, tipHash: '00'.repeat(32) }),
+  };
+  const priced = fromOptionBChronikClient({
+    ...base,
+    status: async () => ({ feeRate: { atomsPerKcu: 8_000n, height: 7n } }),
+  });
+  assert.deepEqual(await priced.feeRate(), { atomsPerKcu: 8_000n, height: 7 });
+  assert.equal(await fromOptionBChronikClient({ ...base, status: async () => ({}) }).feeRate(), undefined);
+  assert.equal(await fromOptionBChronikClient(base).feeRate(), undefined);
 });

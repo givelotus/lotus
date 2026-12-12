@@ -31,13 +31,13 @@ const (
 
 var (
 	oracleRoutes = map[string]bool{
-		"/stats":                      true,
-		"/stats/history":              true,
-		"/price":                      true,
-		"/price/history":              true,
-		"/electricity/history":        true,
-		"/mining/efficiency/history":  true,
-		"/oracle/methodology":         true,
+		"/stats":                     true,
+		"/stats/history":             true,
+		"/price":                     true,
+		"/price/history":             true,
+		"/electricity/history":       true,
+		"/mining/efficiency/history": true,
+		"/oracle/methodology":        true,
 	}
 	nativeHistoryRoutes = map[string]bool{
 		"/stats/history": true,
@@ -606,11 +606,11 @@ func (o *oracleService) loadDatasets(ctx context.Context, asKnownAt string, sour
 	if len(q) > 0 {
 		suffix = "?" + q.Encode()
 	}
-	elecRaw, err := o.readStats(ctx, "/v1/stats/sources/electricity"+suffix)
+	elecRaw, err := o.readStats(ctx, "/api/v1/stats/sources/electricity"+suffix)
 	if err != nil {
 		return oracleDataset{}, err
 	}
-	effRaw, err := o.readStats(ctx, "/v1/stats/sources/efficiency"+suffix)
+	effRaw, err := o.readStats(ctx, "/api/v1/stats/sources/efficiency"+suffix)
 	if err != nil {
 		return oracleDataset{}, err
 	}
@@ -1189,7 +1189,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 		if asKnownAtStr != "" {
 			sq.Set("as_known_at", asKnownAtStr)
 		}
-		raw, err := o.readStats(ctx, "/v1/stats/economic?"+sq.Encode())
+		raw, err := o.readStats(ctx, "/api/v1/stats/economic?"+sq.Encode())
 		if err != nil {
 			return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 		}
@@ -1226,7 +1226,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 				"to":       {toDay.Format(economicLayout)},
 				"interval": {"1d"},
 			}
-			if raw, err := o.readStats(ctx, "/v1/stats/economic?"+sq.Encode()); err == nil {
+			if raw, err := o.readStats(ctx, "/api/v1/stats/economic?"+sq.Encode()); err == nil {
 				var series economicSeries
 				if json.Unmarshal(raw, &series) == nil && validateDurableSeries(series, o.id, obs.snapshot, fromDay.Format(economicLayout), toDay.Format(economicLayout), "1d", 1) {
 					accounting["history_revision"] = series.Revision

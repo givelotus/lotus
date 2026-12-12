@@ -73,9 +73,11 @@ On regtest, when identity matches, the extension returns the local diagnostic `N
 
 ### Hosted Lotus testnet wallet and extension packaging
 
-`https://wallet.lotus.net/` serves the live Lotus testnet wallet directly at `/`. Its `GET /node-profile` endpoint advertises `"walletPayments": true`, CAIP-2 `bip122:73385671f9a3af0b0f7d2d31b8756ab5`, and `txpi1…` addresses bound to the active canonical testnet profile (`lotus-public-testnet-2`).
+`https://wallet.lotus.net/` serves the live Lotus testnet wallet directly at `/`. Its `GET /node-profile` endpoint advertises `"walletPayments": true`, the chain the gateway verified against its node, and `txpi1…` addresses for the active canonical testnet profile (`lotus-public-testnet-2`).
 
-With `VITE_VASE_HOSTED_TESTNET=1` and `VITE_VASE_HOSTED_PAYMENTS=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE` to the active, owner-approved and release-eligible testnet entry in `docs/lotus/network-profiles/v1.json` (`lotus-public-testnet-2`) and supply the matching block-one RPC hash through `VITE_VASE_TESTNET_REVIEW_CHECKPOINT`. Both the build and the gateway reject the provisional review registry in hosted mode. The hosted build includes full wallet setup, encrypted vault backup/recovery, signing, and broadcast, and serves the downloadable Chrome, Firefox, and Safari MV3 `browser-connect/1` extensions at `/downloads/vase-{chromium,firefox,safari}.zip`.
+With `VITE_VASE_HOSTED_TESTNET=1` and `VITE_VASE_HOSTED_PAYMENTS=1`, set `VITE_VASE_TESTNET_REVIEW_PROFILE` to the active, owner-approved and release-eligible testnet entry in `docs/lotus/network-profiles/v1.json` (`lotus-public-testnet-2`). Both the build and the gateway reject the provisional review registry in hosted mode. The hosted build includes full wallet setup, encrypted vault backup/recovery, signing, and broadcast, and serves the downloadable Chrome, Firefox, and Safari MV3 `browser-connect/1` extensions at `/downloads/vase-{chromium,firefox,safari}.zip`.
+
+No chain identity is compiled into the bundle or the image. The registry row supplies the network facts (network name, `txpi` prefix, transaction version, signing chain id). The chain instance is named at runtime by the gateway's environment: `VASE_TESTNET_CHECKPOINT` (block 1), `VASE_GENESIS_CHRONIK`, `VASE_GENESIS_RPC` and `VASE_INDEX_PROFILE`, all in Chronik wire byte order for this profile; unset genesis and index values fall back to the registry row. The gateway proves those values against its node before `/node-profile` answers, and publishes them there as `expectedCheckpoint` and `expectedIdentity`. The browser adopts the chain its own gateway reports and still refuses when the gateway fails or its observations disagree with what it reports. After a testnet reset, change the gateway's environment and restart it; no rebuild is needed. Stored wallets are keyed by block-1 checkpoint, so a wallet from the earlier chain stays in the browser untouched and the new chain gets a separate record.
 
 The peer-testnet gateway uses the native Chronik explorer API. It reads block zero and block one in a single indexed snapshot and compares both with the pinned daemon identity and current RPC tip. The private regtest wallet reads its balance and history through the native API. Pending transaction lookup and broadcast still use the qualified compatibility routes.
 
@@ -147,7 +149,7 @@ Its expected values are for the private fixture on ports 6891 and 5092.
 
 ## Live regtest lab
 
-The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusWallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live fee is 1 atom per byte under the Frank regtest policy. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
+The separate [Vase live lab](http://127.0.0.1:4181/) runs the pinned Frank `LotusWallet`, its Chronik adapter and Nakamoto signing in the browser. It uses a fresh disposable browser-generated seed and a confirmed-coin wallet. The live wallet reads the fee rate its node publishes on `GET /status` and prices each payment at the fee the node asks for that transaction; without a published rate it does not send. The ordinary fixture uses the Dart wallet's separate 1,000-atoms-per-byte policy.
 
 Use a disposable Lotus node with peer networking disabled, RPC bound to loopback port 42457 and Chronik to loopback port 42458. Mine one block locally if the node is at genesis, and obtain the hash of block 1 with `lotus-cli` against that isolated datadir. Run the following from this directory with the node's own RPC cookie file and that expected block hash.
 
@@ -250,3 +252,23 @@ Vase interoperability requires agreement on payload and derivation plus
 verification that export and import recover the same wallet on each client.
 
 The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)
+
+## Funds that expire
+
+Every coin on Lotus has an expiry date. After it, anyone can claim the coin. The wallet keeps its
+keys only while it is open and unlocked, so that is when it acts: after each sync it asks
+`planCoinRenewal` (`@givelotus/lotus-wallet/expiry`, the one place the rule lives) which coins are
+ageing and sends them back to a new address of its own, as one coin. Nothing is asked of the
+person. They are told what happened: a quiet line after a routine refresh, a warning when funds
+were close to or past their date, and a plain statement when funds are gone, are too small to be
+worth refreshing, or are tokens, which the wallet does not refresh. The locked screen says when
+funds need refreshing and asks for an unlock; it stores two dates and nothing else.
+
+All of that wording is in `src/coin-expiry.js`. This wallet has no translation catalogue, so the
+sentences are English only, like the rest of its interface.
+
+`npm test` covers the wallet's part with a stub node (`tests/coin-renewal.test.js`).
+`npm run test:coin-renewal` runs the wallet engine against a disposable regtest node, where coins
+live 1,000 blocks: set `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` and `VASE_REGTEST_COOKIE` as for the
+live lab.
+

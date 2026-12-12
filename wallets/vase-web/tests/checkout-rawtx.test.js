@@ -37,6 +37,7 @@ test('LotusWallet.sendNative with broadcast: false returns rawTx and reserves in
         broadcast: async () => undefined,
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
       },
       checkpoint,
       storeFor: () => memoryLotusWalletStore(),
@@ -56,6 +57,7 @@ test('LotusWallet.sendNative with broadcast: false returns rawTx and reserves in
       broadcast: async (raw) => { broadcasted.push(raw); },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ atomsPerKcu: 8_000n, height: 200 }),
     };
 
     const wallet = await LotusWallet.create({

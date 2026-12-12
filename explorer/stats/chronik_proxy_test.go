@@ -1,0 +1,493 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+var routeMessages = []struct {
+	route string
+	msg   proto.Message
+}{
+	{"/status", &chronikpb.LotusStatusResponse{}},
+	{"/branches/outputs", &chronikpb.BranchQueryResponse{}},
+	{"/branches/utxos", &chronikpb.BranchQueryResponse{}},
+	{"/outputs/" + zeroHash + "/0", &chronikpb.LotusOutputResponse{}},
+	{"/blocks", &chronikpb.LotusBlocksResponse{}},
+	{"/blocks/" + zeroHash + "/transactions", &chronikpb.LotusBlockTxsResponse{}},
+	{"/blocks/by-height/1", &chronikpb.LotusBlockResponse{}},
+	{"/blocks/" + zeroHash, &chronikpb.LotusBlockResponse{}},
+	{"/transactions/by-id/" + zeroHash, &chronikpb.LotusTxResponse{}},
+	{"/transactions/by-hash/" + zeroHash, &chronikpb.LotusTxResponse{}},
+	{"/transactions/by-id/" + zeroHash + "/inputs", &chronikpb.LotusTxInputsResponse{}},
+	{"/transactions/by-id/" + zeroHash + "/outputs", &chronikpb.LotusTxOutputsResponse{}},
+	{"/transactions/by-id/" + zeroHash + "/witnesses", &chronikpb.LotusTxWitnessesResponse{}},
+	{"/transactions/by-id/" + zeroHash + "/wire", &chronikpb.LotusTxWireResponse{}},
+	{"/assets", &chronikpb.LotusAssetsResponse{}},
+	{"/assets/" + zeroHash, &chronikpb.LotusAssetResponse{}},
+	{"/assets/" + zeroHash + "/events", &chronikpb.LotusAssetEventsResponse{}},
+	{"/assets/" + zeroHash + "/outputs", &chronikpb.LotusAssetOutputsResponse{}},
+}
+
+// fillRandom sets a random subset of a message's fields, so absent, default
+// and populated values of every field all occur across seeds.
+func fillRandom(rng *rand.Rand, m protoreflect.Message) {
+	scalar := func(fd protoreflect.FieldDescriptor) protoreflect.Value {
+		switch fd.Kind() {
+		case protoreflect.BoolKind:
+			return protoreflect.ValueOfBool(rng.Intn(2) == 1)
+		case protoreflect.Uint32Kind:
+			return protoreflect.ValueOfUint32([]uint32{0, 1, 7, 1 << 31, 1<<32 - 1}[rng.Intn(5)])
+		case protoreflect.Uint64Kind:
+			return protoreflect.ValueOfUint64([]uint64{0, 1, 300, 1 << 53, 1<<64 - 1}[rng.Intn(5)])
+		case protoreflect.StringKind:
+			return protoreflect.ValueOfString([]string{"", "ready", "cursor/é<&>\"", "12345678901234567890123456789"}[rng.Intn(4)])
+		case protoreflect.BytesKind:
+			b := make([]byte, []int{0, 1, 16, 32, 32, 32}[rng.Intn(6)])
+			rng.Read(b)
+			return protoreflect.ValueOfBytes(b)
+		}
+		panic("unhandled field kind " + fd.Kind().String())
+	}
+	fields := m.Descriptor().Fields()
+	for i := 0; i < fields.Len(); i++ {
+		fd := fields.Get(i)
+		if rng.Intn(4) == 0 {
+			continue
+		}
+		switch {
+		case fd.IsList():
+			list := m.Mutable(fd).List()
+			for n := rng.Intn(4); n > 0; n-- {
+				if fd.Kind() == protoreflect.MessageKind {
+					fillRandom(rng, list.AppendMutable().Message())
+				} else {
+					list.Append(scalar(fd))
+				}
+			}
+		case fd.Kind() == protoreflect.MessageKind:
+			fillRandom(rng, m.Mutable(fd).Message())
+		default:
+			m.Set(fd, scalar(fd))
+		}
+	}
+}
+
+func runNodeCodec(t *testing.T, script string, input any) []json.RawMessage {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed; the reference decoder cannot be run")
+	}
+	codec, err := filepath.Abs("../chronik-proto.mjs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin, _ := json.Marshal(input)
+	cmd := exec.Command(node, "--input-type=module", "-e",
+		"const codec = await import("+string(mustJSON(t, (&url.URL{Scheme: "file", Path: codec}).String()))+");\n"+
+			"let text = ''; for await (const chunk of process.stdin) text += chunk;\n"+
+			"const attempt = f => { try { return {ok: f()}; } catch { return {threw: true}; } };\n"+
+			"process.stdout.write(JSON.stringify(JSON.parse(text).map(c => attempt(() => {"+script+"}))));")
+	cmd.Stdin = bytes.NewReader(stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("node reference codec: %v\n%s", err, stderr.String())
+	}
+	var results []json.RawMessage
+	if err := json.Unmarshal(out, &results); err != nil {
+		t.Fatal(err)
+	}
+	return results
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// The browser client is written against the JSON the Node server produces.
+// Feed the same protobuf bytes through both decoders and require equal JSON.
+func TestChronikJSONMatchesNodeDecoder(t *testing.T) {
+	type decodeCase struct {
+		Route string `json:"route"`
+		Error bool   `json:"error"`
+		Bytes string `json:"bytes"`
+	}
+	var cases []decodeCase
+	add := func(route string, isError bool, msg proto.Message) {
+		raw, err := proto.Marshal(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, decodeCase{route, isError, base64.StdEncoding.EncodeToString(raw)})
+	}
+	rng := rand.New(rand.NewSource(1))
+	for _, rm := range routeMessages {
+		add(rm.route, false, rm.msg) // every field absent
+		for i := 0; i < 40; i++ {
+			msg := rm.msg.ProtoReflect().New()
+			fillRandom(rng, msg)
+			add(rm.route, false, msg.Interface())
+		}
+	}
+	add("", true, &chronikpb.LotusError{})
+	for i := 0; i < 20; i++ {
+		msg := (&chronikpb.LotusError{}).ProtoReflect().New()
+		fillRandom(rng, msg)
+		add("", true, msg.Interface())
+	}
+	cases = append(cases,
+		decodeCase{"/unknown/route", false, ""},
+		decodeCase{"/status", false, base64.StdEncoding.EncodeToString([]byte{0x0a, 0x05, 0x01})}, // truncated
+	)
+
+	results := runNodeCodec(t,
+		"const b = Buffer.from(c.bytes, 'base64');"+
+			"return c.error ? codec.decodeLotusError(b) : codec.decodeRouteResponse(c.route, b);", cases)
+	if len(results) != len(cases) {
+		t.Fatalf("node decoded %d of %d cases", len(results), len(cases))
+	}
+	for i, c := range cases {
+		raw, _ := base64.StdEncoding.DecodeString(c.Bytes)
+		var reply chronikReply
+		var err error
+		if c.Error {
+			reply, err = decodeLotusError(raw)
+		} else {
+			reply, err = decodeRouteResponse(c.Route, raw)
+		}
+		var want struct {
+			OK    any  `json:"ok"`
+			Threw bool `json:"threw"`
+		}
+		if json.Unmarshal(results[i], &want) != nil {
+			t.Fatalf("case %d: unreadable node result %s", i, results[i])
+		}
+		if want.Threw != (err != nil) {
+			t.Fatalf("case %d route %q: node threw=%v, go err=%v", i, c.Route, want.Threw, err)
+		}
+		if err != nil {
+			continue
+		}
+		var got any
+		if json.Unmarshal(mustJSON(t, reply.body), &got) != nil {
+			t.Fatalf("case %d: go JSON does not parse", i)
+		}
+		if !reflect.DeepEqual(got, want.OK) {
+			t.Fatalf("case %d route %q differs\n go:   %s\n node: %s", i, c.Route, mustJSON(t, got), mustJSON(t, want.OK))
+		}
+	}
+}
+
+func TestBranchQueryEncodingMatchesNodeEncoder(t *testing.T) {
+	root := strings.Repeat("ab", 32)
+	cases := []string{
+		`{}`,
+		`{"any_branch":["` + root + `"],"positions":[{"position":0,"roots":["` + root + `"]},{"position":"3","roots":[]}],"page_size":25,"cursor":"next","include_burn":false}`,
+		`{"page_size":"0","include_burn":true,"cursor":"","unknown":1}`,
+		`{"page_size":null,"cursor":null,"include_burn":null}`,
+		`{"page_size":4294967295}`,
+		`{"page_size":1e2}`,
+		`{"page_size":4294967296}`,
+		`{"page_size":1.5}`,
+		`{"page_size":-1}`,
+		`{"page_size":"01"}`,
+		`{"any_branch":null}`,
+		`{"any_branch":["` + strings.ToUpper(root) + `"]}`,
+		`{"any_branch":["abcd"]}`,
+		`{"positions":[{"roots":[]}]}`,
+		`{"positions":[{"position":1}]}`,
+		`{"positions":[null]}`,
+		`{"cursor":5}`,
+		`{"include_burn":"true"}`,
+		`[]`,
+		`null`,
+		`7`,
+		``,
+		`{} trailing`,
+	}
+	results := runNodeCodec(t, "return Buffer.from(codec.encodeBranchQueryRequest(JSON.parse(c))).toString('base64');", cases)
+	for i, c := range cases {
+		var want struct {
+			OK    string `json:"ok"`
+			Threw bool   `json:"threw"`
+		}
+		if json.Unmarshal(results[i], &want) != nil {
+			t.Fatalf("%s: unreadable node result %s", c, results[i])
+		}
+		got, err := encodeBranchQueryRequest([]byte(c))
+		if want.Threw != (err != nil) {
+			t.Fatalf("%s: node threw=%v, go err=%v", c, want.Threw, err)
+		}
+		if err == nil && base64.StdEncoding.EncodeToString(got) != want.OK {
+			t.Fatalf("%s: go %x, node %s", c, got, want.OK)
+		}
+	}
+}
+
+type upstreamCall struct {
+	method, path, query, accept, contentType string
+	body                                     []byte
+}
+
+func recordUpstream(inner http.Handler) (*httptest.Server, func() []upstreamCall) {
+	var mu sync.Mutex
+	var calls []upstreamCall
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		calls = append(calls, upstreamCall{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Accept"), r.Header.Get("Content-Type"), body})
+		mu.Unlock()
+		inner.ServeHTTP(w, r)
+	}))
+	return server, func() []upstreamCall {
+		mu.Lock()
+		defer mu.Unlock()
+		out := calls
+		calls = nil
+		return out
+	}
+}
+
+func TestProxyReadsBareRootProtobuf(t *testing.T) {
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+	// The node may sit behind a reverse proxy that mounts Chronik at /chronik.
+	for _, mount := range []string{"", "/chronik"} {
+		chronik, calls := recordUpstream(http.StripPrefix(mount, inner.Config.Handler))
+		origin, _ := url.Parse(chronik.URL)
+		handler := newExplorerHandler(webConfig{chronikOrigin: origin, chronikAPIPrefix: mount},
+			fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+		do := func(method, target, contentType string, body []byte) (*httptest.ResponseRecorder, map[string]any) {
+			req := httptest.NewRequest(method, "http://127.0.0.1:8080"+target, bytes.NewReader(body))
+			if contentType != "" {
+				req.Header.Set("Content-Type", contentType)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			var decoded map[string]any
+			_ = json.Unmarshal(rec.Body.Bytes(), &decoded)
+			return rec, decoded
+		}
+		expectCall := func(method, path, query string) upstreamCall {
+			t.Helper()
+			got := calls()
+			if len(got) != 1 || got[0].method != method || got[0].path != mount+path || got[0].query != query ||
+				got[0].accept != "application/x-protobuf" {
+				t.Fatalf("mount %q: expected one %s %s?%s accepting protobuf, got %+v", mount, method, mount+path, query, got)
+			}
+			return got[0]
+		}
+
+		rec, body := do(http.MethodGet, "/api/v1/explorer/status", "", nil)
+		expectCall(http.MethodGet, "/status", "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" ||
+			body["api_version"] != "1" || body["ready"] != true || body["generation"] != "7" ||
+			body["binding"].(map[string]any)["genesis"] != id.Binding.Genesis ||
+			body["indexed_anchor"].(map[string]any)["block_id"] != id.BlockOne || body["limits"] != nil {
+			t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
+		}
+
+		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks?page_size=1&before_height=2", "", nil)
+		expectCall(http.MethodGet, "/explorer/blocks", "page_size=1&before_height=2")
+		data, _ := body["data"].(map[string]any)
+		items, _ := data["items"].([]any)
+		if rec.Code != http.StatusOK || len(items) != 1 || items[0].(map[string]any)["block_id"] != id.BlockOne ||
+			data["next_cursor"] != nil || data["exhausted"] != false ||
+			body["snapshot"].(map[string]any)["service_epoch"] != "65706f63682d31" {
+			t.Fatalf("blocks: %d %s", rec.Code, rec.Body.String())
+		}
+
+		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks/by-height/1", "", nil)
+		expectCall(http.MethodGet, "/explorer/blocks/by-height/1", "")
+		data, _ = body["data"].(map[string]any)
+		if rec.Code != http.StatusOK || data["height"] != "1" || data["header_wire"] != headerWire ||
+			data["header"].(map[string]any)["bits"] != "486604799" {
+			t.Fatalf("block: %d %s", rec.Code, rec.Body.String())
+		}
+
+		// The node answers an absent record with a protobuf error.
+		rec, body = do(http.MethodGet, "/api/v1/explorer/outputs/"+cbTxID+"/9", "", nil)
+		expectCall(http.MethodGet, "/outputs/"+cbTxID+"/9", "")
+		if rec.Code != http.StatusNotFound || body["error"].(map[string]any)["code"] != "not_in_covered_chain" ||
+			body["snapshot"].(map[string]any)["tip"] != id.BlockOne {
+			t.Fatalf("absent output: %d %s", rec.Code, rec.Body.String())
+		}
+
+		// Browsers post branch queries as JSON; the node receives protobuf.
+		root := strings.Repeat("ab", 32)
+		rec, body = do(http.MethodPost, "/api/v1/explorer/branches/outputs?snapshot_token=tok-1", "application/json",
+			[]byte(`{"any_branch":["`+root+`"],"page_size":5}`))
+		call := expectCall(http.MethodPost, "/branches/outputs", "snapshot_token=tok-1")
+		var sent chronikpb.BranchQueryRequest
+		if call.contentType != "application/x-protobuf" || proto.Unmarshal(call.body, &sent) != nil ||
+			len(sent.GetAnyBranch()) != 1 || !bytes.Equal(sent.GetAnyBranch()[0], mustHex(root)) || sent.GetPageSize() != 5 {
+			t.Fatalf("branch query sent upstream as %q %x", call.contentType, call.body)
+		}
+		data, _ = body["data"].(map[string]any)
+		if rec.Code != http.StatusOK || data["posting_reads"] != "0" || data["work"] != "0" || data["exhausted"] != true {
+			t.Fatalf("branch query: %d %s", rec.Code, rec.Body.String())
+		}
+		// A protobuf body is passed through unchanged.
+		do(http.MethodPost, "/api/v1/explorer/branches/outputs", "application/x-protobuf", call.body)
+		if again := expectCall(http.MethodPost, "/branches/outputs", ""); !bytes.Equal(again.body, call.body) {
+			t.Fatalf("protobuf branch query was rewritten: %x", again.body)
+		}
+		rec, body = do(http.MethodPost, "/api/v1/explorer/branches/outputs", "application/json", []byte(`{"any_branch":"x"}`))
+		if rec.Code != http.StatusBadRequest || body["error"].(map[string]any)["code"] != "invalid_request" || len(calls()) != 0 {
+			t.Fatalf("malformed branch query: %d %s", rec.Code, rec.Body.String())
+		}
+		chronik.Close()
+	}
+}
+
+func TestChronikPrefixConfiguration(t *testing.T) {
+	env := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+	args := []string{"--port", "0", "--api", "http://127.0.0.1:8331"}
+	for _, prefix := range []string{"", "/chronik"} {
+		cfg, err := parseWebConfig(args, env(map[string]string{"CHRONIK_API_PREFIX": prefix}), fstest.MapFS{})
+		if err != nil || cfg.chronikAPIPrefix != prefix {
+			t.Fatalf("prefix %q: %v", prefix, err)
+		}
+	}
+	// The retired JSON API prefixes and any other mount are refused.
+	for _, prefix := range []string{"/v1/explorer", "/v2/explorer/v1", "/explorer", "/chronik/"} {
+		if _, err := parseWebConfig(args, env(map[string]string{"CHRONIK_API_PREFIX": prefix}), fstest.MapFS{}); err == nil {
+			t.Fatalf("CHRONIK_API_PREFIX=%q was accepted", prefix)
+		}
+		if _, err := parseWebConfig(append([]string{"--chronik-api-prefix", prefix}, args...), env(nil), fstest.MapFS{}); err == nil {
+			t.Fatalf("--chronik-api-prefix %q was accepted", prefix)
+		}
+	}
+}
+
+func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+
+	// rewrite, when set, replaces what the node returns for one path.
+	var mu sync.Mutex
+	rewrite := map[string]proto.Message{}
+	set := func(path string, msg proto.Message) {
+		mu.Lock()
+		defer mu.Unlock()
+		clear(rewrite)
+		if msg != nil {
+			rewrite[path] = msg
+		}
+	}
+	chronik := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		msg := rewrite[r.URL.Path]
+		mu.Unlock()
+		if msg != nil {
+			writeProto(w, msg)
+			return
+		}
+		inner.Config.Handler.ServeHTTP(w, r)
+	}))
+	origin, _ := url.Parse(chronik.URL)
+	handler := newExplorerHandler(webConfig{
+		deployed: true, canonicalHost: true, pinned: true, chronikOrigin: origin,
+		binding: id.Binding, statsIdentity: id, checkpointWire: id.BlockOne,
+	}, fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+	get := func(target string) (int, string) {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host = "explorer.lotus.net"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	expect := func(target string, status int, contains string) {
+		t.Helper()
+		if code, body := get(target); code != status || !strings.Contains(body, contains) {
+			t.Fatalf("GET %s: want %d containing %q, got %d %s", target, status, contains, code, body)
+		}
+	}
+
+	good := toPBSnapshot(snapshot{id.Binding, id.BlockOne, "1", "epoch-1", "7"})
+	cov := toPBCoverage(coverage{"0", "1", true, "canonical_confirmed"})
+	altered := func(change func(*chronikpb.LotusSnapshot)) *chronikpb.LotusSnapshot {
+		snap := proto.Clone(good).(*chronikpb.LotusSnapshot)
+		change(snap)
+		return snap
+	}
+	blockOne := func(snap *chronikpb.LotusSnapshot, blockID string) *chronikpb.LotusBlockResponse {
+		return &chronikpb.LotusBlockResponse{Snapshot: snap, Coverage: cov, Block: &chronikpb.LotusBlockDetail{
+			Summary: &chronikpb.LotusBlockSummary{BlockId: mustHex(blockID), Height: 1},
+		}}
+	}
+
+	expect("/api/v1/explorer/blocks", http.StatusOK, id.BlockOne)
+	expect("/api/v1/explorer/blocks/"+strings.Repeat("99", 32), http.StatusNotFound, "not_in_covered_chain")
+
+	// Readiness: block one, binding, epoch, generation and tip must all agree.
+	unready := "Chronik network or instance checkpoint unavailable"
+	for name, reply := range map[string]*chronikpb.LotusBlockResponse{
+		"other block one":  blockOne(good, strings.Repeat("23", 32)),
+		"other network":    blockOne(altered(func(s *chronikpb.LotusSnapshot) { s.Genesis = mustHex(strings.Repeat("12", 32)) }), id.BlockOne),
+		"other epoch":      blockOne(altered(func(s *chronikpb.LotusSnapshot) { s.ServiceEpoch = []byte("epoch-2") }), id.BlockOne),
+		"other generation": blockOne(altered(func(s *chronikpb.LotusSnapshot) { s.Generation = 8 }), id.BlockOne),
+		"other tip":        blockOne(altered(func(s *chronikpb.LotusSnapshot) { s.Height = 2 }), id.BlockOne),
+		"no snapshot":      blockOne(nil, id.BlockOne),
+	} {
+		set("/explorer/blocks/by-height/1", reply)
+		if code, body := get("/api/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, unready) {
+			t.Fatalf("%s: got %d %s", name, code, body)
+		}
+		if code, _ := get("/readyz"); code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: /readyz returned %d", name, code)
+		}
+	}
+
+	// A reply from another instance or publication than the verified one is withheld.
+	changed := "Chronik changed identity or publication"
+	for name, snap := range map[string]*chronikpb.LotusSnapshot{
+		"other network":    altered(func(s *chronikpb.LotusSnapshot) { s.ChainId = mustHex(strings.Repeat("34", 32)) }),
+		"other epoch":      altered(func(s *chronikpb.LotusSnapshot) { s.ServiceEpoch = []byte("epoch-2") }),
+		"other generation": altered(func(s *chronikpb.LotusSnapshot) { s.Generation = 8 }),
+		"other tip":        altered(func(s *chronikpb.LotusSnapshot) { s.Tip = mustHex(strings.Repeat("23", 32)) }),
+		"no snapshot":      nil,
+	} {
+		set("/explorer/blocks", &chronikpb.LotusBlocksResponse{Snapshot: snap, Coverage: cov})
+		if code, body := get("/api/v1/explorer/blocks"); code != http.StatusServiceUnavailable || !strings.Contains(body, changed) {
+			t.Fatalf("%s: got %d %s", name, code, body)
+		}
+	}
+	set("", nil)
+	expect("/readyz", http.StatusOK, "ready")
+
+	// Liveness is local; readiness and reads follow the node.
+	chronik.Close()
+	expect("/healthz", http.StatusOK, "ok")
+	expect("/readyz", http.StatusServiceUnavailable, "index_unavailable")
+	expect("/api/v1/explorer/status", http.StatusServiceUnavailable, unready)
+}

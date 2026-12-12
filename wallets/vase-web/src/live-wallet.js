@@ -1,12 +1,11 @@
 import { LOTUS_REGTEST } from '@givelotus/nakamoto/lotus';
 import { chronikLotusIndexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
-import { qualifiedHostedPaymentChain } from './payment-chain.js';
+import { hostedPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
-import { hostedPayments, profileId, expectedCheckpoint, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { hostedPayments, profileId, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
-const selected = hostedPayments ? qualifiedHostedPaymentChain(profileId, expectedCheckpoint) : null;
-export const paymentChain = selected?.chain ?? LOTUS_REGTEST;
+export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : LOTUS_REGTEST;
 
 export async function openVaseWallet(seed, onIdentity) {
   if (!hostedPayments && LOTUS_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
@@ -22,10 +21,12 @@ export async function openVaseWallet(seed, onIdentity) {
       chainIdentifier, checkpointHash: checkpoint.hash, firstAddress,
     });
   };
-  if (selected) {
+  if (hostedPayments) {
+    // Bind signing and index reads to the chain the gateway just verified.
+    const verified = verifiedChainProfile();
     return LotusWallet.createForTestnet({
-      profileId: chainIdentifier, chainId: paymentChain.chainId, genesis: selected.profile.genesis_chronik_hex,
-      indexProfile: selected.profile.chronik_index_profile_id, blockOne: checkpoint.hash,
+      profileId: chainIdentifier, chainId: paymentChain.chainId, genesis: verified.genesis_chronik_hex,
+      indexProfile: verified.chronik_index_profile_id, blockOne: checkpoint.hash,
       chronikUrl, seed, storeFor,
     });
   }

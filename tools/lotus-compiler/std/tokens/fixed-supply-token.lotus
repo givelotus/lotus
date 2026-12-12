@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Fixed-Supply Fungible Token: one-shot genesis mint bound to a unique creator seed outpoint.
@@ -14,7 +14,7 @@ token FixedSupplyToken<
     require(amount == total_supply);
     seed_spent = 0;
     for inp in tx.inputs {
-      if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
+      if inp.is_spend && bytes32(inp.txid) == seed_txid && inp.vout == seed_vout {
         seed_spent += 1;
       }
     }

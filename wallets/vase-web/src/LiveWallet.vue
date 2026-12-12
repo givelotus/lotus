@@ -1,8 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
-import { keyhashPaymentSize } from '#frank-lotus-wallet/network.ts';
-import { LOTUS_DUST_ATOMS, LOTUS_FEE_PER_BYTE, LotusFeeChangedError } from '#frank-lotus-wallet/wallet.ts';
+import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
+import { LOTUS_DUST_ATOMS, LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
@@ -66,6 +66,7 @@ import {
 } from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
+import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { explorerOrigin, hostedPayments, networkLabel, networkName, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
@@ -464,11 +465,19 @@ const externalRequest = ref(false);
 const paymentIntent = ref(null);
 const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
+/** What the payment needs, fee included, shown with the insufficient-balance notice. */
+const insufficientDetail = ref('');
+watch(insufficientBalanceHint, (shown) => {
+  if (!shown) insufficientDetail.value = '';
+});
 const busy = ref(false);
 const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
+// What the wallet did, or could not do, about funds that expire. Kept until the next result
+// that has something to say, so a line shown after a refresh does not vanish on the next block.
+const fundsExpiryNotices = ref([]);
 const chainBusy = computed(() => busy.value || syncing.value);
 const BLOCK_SYNC_DEBOUNCE_MS = 1_500;
 let wallet;
@@ -766,6 +775,16 @@ async function show(next) {
   title.value?.focus();
 }
 
+/** What a payment that the balance cannot cover needs: the amount, the network fee, and the balance. */
+function shortfallMessage(failure) {
+  return `This payment needs ${formatXpi(failure.amount + failure.fee)}: ${formatXpi(failure.amount)} plus a network fee of ${formatXpi(failure.fee)}. You have ${formatXpi(failure.available)} to spend.`;
+}
+
+function failureMessage(failure) {
+  if (failure instanceof LotusInsufficientFundsError) return `Not enough balance. ${shortfallMessage(failure)}`;
+  return failure.message;
+}
+
 async function update(action) {
   if (chainBusy.value || props.externalBusy || !mounted) return;
   busy.value = true;
@@ -775,7 +794,7 @@ async function update(action) {
     await action();
   } catch (failure) {
     if (mounted) {
-      error.value = failure.message;
+      error.value = failureMessage(failure);
     }
   } finally {
     busy.value = false;
@@ -848,6 +867,8 @@ async function sync({ background = false } = {}) {
       await updateHistory();
     });
     if (!mounted) return;
+    await refreshExpiringFunds(client);
+    if (!mounted) return;
     refreshed = true;
     if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
@@ -864,6 +885,34 @@ async function sync({ background = false } = {}) {
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+/**
+ * Refresh funds that are getting close to their expiry date. The wallet holds its keys only
+ * while it is open and unlocked, so this runs after every successful sync. Nothing here is the
+ * person's to decide or confirm; they are told what happened.
+ */
+async function refreshExpiringFunds(client) {
+  if (typeof client.renewCoins !== 'function' || unresolved.value) return;
+  let outcome;
+  try {
+    outcome = await client.renewCoins();
+  } catch {
+    // A refresh that could not be sent is tried again after the next block.
+    return;
+  }
+  if (!mounted) return;
+  rememberExpiry(outcome);
+  const notices = expiryNotices(outcome);
+  if (notices.length > 0) fundsExpiryNotices.value = notices;
+  if (outcome.renewed.length > 0) {
+    try {
+      balance.value = await client.getBalance();
+      await updateHistory();
+    } catch {
+      // The next sync shows the refreshed funds.
+    }
   }
 }
 
@@ -934,7 +983,10 @@ async function applyPaymentRequest(request) {
   } catch (failure) {
     if (!mounted) return;
     await show('send');
-    if (/insufficient/i.test(failure.message)) {
+    if (failure instanceof LotusInsufficientFundsError) {
+      insufficientBalanceHint.value = true;
+      insufficientDetail.value = shortfallMessage(failure);
+    } else if (/insufficient/i.test(failure.message)) {
       insufficientBalanceHint.value = true;
     } else {
       error.value = failure.message;
@@ -1116,26 +1168,24 @@ function home() {
   show('home');
 }
 
-function fillMaxAmount() {
+async function fillMaxAmount() {
   if (!wallet || chainBusy.value || !balanceFresh.value || balance.value === undefined || balance.value <= 0n) return;
   error.value = '';
   insufficientBalanceHint.value = false;
-  const candidates = wallet.coins()
-    .filter((coin) => coin.state === 'unspent')
-    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  let total = 0n;
-  let best = 0n;
-  for (let i = 0; i < candidates.length; i++) {
-    total += candidates[i].value;
-    const fee = BigInt(keyhashPaymentSize(i + 1, 1)) * LOTUS_FEE_PER_BYTE;
-    const net = total - fee;
-    if (net >= LOTUS_DUST_ATOMS && net > best) best = net;
+  let max;
+  try {
+    // Priced at the network's current fee: the most that can be sent once the fee is paid.
+    max = await wallet.planMaxSend();
+  } catch (failure) {
+    if (mounted) error.value = failureMessage(failure);
+    return;
   }
-  if (best <= 0n) {
+  if (!mounted) return;
+  if (!max) {
     error.value = 'Balance is too small to cover the network fee.';
     return;
   }
-  amount.value = formatAtomsInput(best);
+  amount.value = formatAtomsInput(max.value);
 }
 
 function requestFor({ recipient: address, amountAtoms }) {
@@ -1169,7 +1219,7 @@ async function readReceipt(txid) {
     await updateHistory();
     const record = history.value?.find((item) => item.txid === txid);
     if (record) {
-      const details = record.direction === 'sent' ? receiptDetails(record) : undefined;
+      const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
       receipt.value = { ...receipt.value, record, payment: details };
       if (details?.recipient && !receiptNickname.value) {
         receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
@@ -1181,7 +1231,7 @@ async function readReceipt(txid) {
 async function openReceipt(txid) {
   if (busy.value) return;
   const record = history.value?.find((item) => item.txid === txid);
-  const details = record?.direction === 'sent' ? receiptDetails(record) : undefined;
+  const details = record?.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
   receipt.value = { txid, status: 'checking', record, payment: details };
   receiptNote.value = getPaymentNote(props.checkpoint, txid);
   noteStatus.value = '';
@@ -1218,7 +1268,24 @@ async function send(event) {
     const sentNote = paymentNote.value.trim();
     const activeIntent = paymentIntent.value;
     const returnTo = activeIntent?.returnTo;
+    const balanceWasFresh = balanceFresh.value;
     let signedId;
+    // The network turned the payment down, so nothing left this wallet: take back the receipt
+    // shown while it was being sent and return to the review screen.
+    const backToReview = async (feeAtoms) => {
+      if (signedId) {
+        if (sentNote) {
+          savePaymentNote(props.checkpoint, signedId, '');
+          paymentNote.value = sentNote;
+        }
+        unresolved.value = '';
+        receipt.value = undefined;
+        balanceFresh.value = balanceWasFresh;
+        paymentIntent.value = activeIntent;
+      }
+      payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, feeAtoms);
+      await show('review');
+    };
     try {
       const result = await client.sendNative({
         ...requestFor(quoted),
@@ -1295,9 +1362,15 @@ async function send(event) {
         await show(paymentIntent.value ? 'intent' : 'send');
         throw new Error('The network changed. Your payment wasn’t sent. Review it again to continue.');
       }
-      if (!signedId && mounted && failure instanceof LotusFeeChangedError) {
-        payment.value = paymentDetails(quoted.recipient, quoted.amountAtoms, failure.actualFee);
-        throw new Error('The fee changed. Review the updated total before sending.');
+      if (mounted && failure instanceof LotusFeeChangedError) {
+        await backToReview(failure.actualFee);
+        throw new Error(failure.refused
+          ? 'The network fee went up, so this payment was not sent. Review the new total, then send again.'
+          : 'The fee changed. Review the updated total before sending.');
+      }
+      if (mounted && failure instanceof NativeTransactionRefusedError) {
+        await backToReview(quoted.feeAtoms);
+        throw new Error('The network refused this payment, so it was not sent and your balance is unchanged. Review it and try again.');
       }
       if (signedId && mounted) await readReceipt(signedId).catch(() => {});
       throw failure;
@@ -1730,6 +1803,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
+          class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
+          :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
@@ -1842,7 +1918,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
-          Insufficient balance.
+          Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
         <div v-if="savedContacts.length && !recipient.trim()" class="saved-contacts" role="region" aria-label="Saved contacts">
@@ -2435,7 +2511,7 @@ onBeforeUnmount(() => {
         <p v-else-if="receiptTime.full" class="small muted receipt-time">
           Date: <time :datetime="receiptTime.iso">{{ receiptTime.full }}</time>
         </p>
-        <form v-if="receipt.record?.direction === 'sent'" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
+        <form v-if="receipt.record?.direction === 'sent' && !receipt.record?.purpose" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
           <label for="receipt-note">Private note <span class="muted">(only in this browser)</span></label>
           <div class="receipt-contact-row"><input id="receipt-note" v-model="receiptNote" type="text" :maxlength="NOTE_MAX_LENGTH" placeholder="Dinner" :disabled="busy">
             <button type="submit" class="secondary" :disabled="busy">Save note</button></div>
@@ -2518,6 +2594,11 @@ onBeforeUnmount(() => {
           </form>
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
         </div>
+        <p v-else-if="receipt.record?.purpose === 'coin-renewal'" data-testid="receipt-funds-refreshed">{{ refreshedLine(receipt.record.fee ?? 0n) }}</p>
+        <template v-else-if="receipt.record?.purpose === 'expired-claim'">
+          <p>{{ activityCopy.claimedTitle }}: {{ formatXpi(receipt.record.value) }}</p>
+          <p class="small muted">{{ activityCopy.claimedDetail }}</p>
+        </template>
         <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
           <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
           <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
@@ -4579,4 +4660,14 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 }
+.funds-expiry-notice { margin: 0.5rem 0 0; }
+.funds-expiry-notice--quiet { color: var(--muted, #6b7280); }
+.funds-expiry-notice--warning,
+.funds-expiry-notice--loss {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+}
+.funds-expiry-notice--warning { color: var(--warning, #92400e); }
+.funds-expiry-notice--loss { color: var(--danger, #b91c1c); }
 </style>

@@ -289,9 +289,10 @@ export async function previewLotusRain({
     shares,
     chain,
   });
+  const feeRate = (await wallet.currentFeeRate()).atomsPerKcu;
   await wallet.finishPending();
   await wallet.sync();
-  const plan = planLotusOutputs(wallet.coinList, outputSpecs);
+  const plan = planLotusOutputs(wallet.coinList, outputSpecs, feeRate);
   return {
     recipients: recipientShares,
     totalAtoms,
@@ -330,12 +331,14 @@ export async function executeLotusRain({
   const shares = splitRainAtoms(totalAtoms, normalized.length, dustLimitAtoms);
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, RAIN_NOTE_MAX_LENGTH) : '';
 
+  const feeRate = (await wallet.currentFeeRate()).atomsPerKcu;
   await wallet.finishPending();
   await wallet.sync();
 
   let signed;
   let planFee = 0n;
   let recipientShares = [];
+  let outputSpecs = [];
 
   signed = await wallet.exclusive(async () => {
     const built = buildRainOutputSpecs({
@@ -345,7 +348,8 @@ export async function executeLotusRain({
       randomBytesFn,
     });
     recipientShares = built.recipientShares;
-    const plan = planLotusOutputs(wallet.coinList, built.outputSpecs);
+    outputSpecs = built.outputSpecs;
+    const plan = planLotusOutputs(wallet.coinList, built.outputSpecs, feeRate);
     planFee = plan.fee;
 
     const changeIndex = wallet.state.changeIndex;
@@ -391,7 +395,9 @@ export async function executeLotusRain({
     return tx;
   });
 
-  const broadcastResult = await wallet.broadcastSigned(signed, onSigned);
+  const broadcastResult = await wallet.broadcastSigned(signed, onSigned, (refusedRate) =>
+    planLotusOutputs(wallet.coinList, outputSpecs, refusedRate).fee,
+  );
   const txid = broadcastResult.txHash || broadcastResult.txid || signed.txid;
 
   // Bounce individual private E2E Rapture CBOR v1 payment_receipt messages.

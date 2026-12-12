@@ -41,7 +41,9 @@ export async function processStarterFunds({ payout, sign, maxGrant, fundingAddre
     return payout({ action: 'submit', id });
 }
 
-export async function signStarterFunds({ reader, codec, key, funding, address, value, maturity, maxFee, paymentSize }) {
+// `paymentFee(inputs, outputs)` is the fee in atoms the node asks for a keyhash payment of that
+// shape at its current fee rate.
+export async function signStarterFunds({ reader, codec, key, funding, address, value, maturity, maxFee, paymentFee }) {
     if (value < dust) throw new Error('Starter amount is below the native output minimum.');
     const recipient = codec.addressRoot(address);
     if (recipient === funding.root) throw new Error('The payout cannot reuse the campaign wallet address.');
@@ -54,9 +56,9 @@ export async function signStarterFunds({ reader, codec, key, funding, address, v
     for (const coin of coins) {
         inputs.push({ txid: coin.txid, outIdx: coin.outIdx, value: coin.value, secret: key });
         total += coin.value;
-        const minimumFee = BigInt(paymentSize(inputs.length, 1));
+        const minimumFee = paymentFee(inputs.length, 1);
         if (minimumFee > maxFee) break;
-        const feeWithChange = BigInt(paymentSize(inputs.length, 2));
+        const feeWithChange = paymentFee(inputs.length, 2);
         const change = total - value - feeWithChange;
         const outputs = [{ value, root: recipient }];
         if (change >= dust && feeWithChange <= maxFee) {

@@ -6,6 +6,7 @@ import {
   ChronikHttpError,
   ChronikQuorumError,
   ChronikStaleSnapshotError,
+  parseIndexedFeeTooLow,
   CoreProto,
   LotusProto,
   PROTOBUF_CONTENT_TYPE,
@@ -582,5 +583,164 @@ describe('All Lotus confirmed-index & explorer routes', () => {
       `GET /explorer/transactions/by-id/${TXID_1}/wire?offset=0&length=4`,
       `GET /explorer/assets/${TOKEN_1}`,
     ])
+  })
+})
+
+describe('Coin expiry', () => {
+  const client = (bytes: Uint8Array) =>
+    new ChronikClient({ baseUrl: 'https://n1.example', fetch: async () => pbResponse(bytes) })
+  const base = { ready: true, reason: 'ready', serviceEpoch: fromHex('11'.repeat(16)) }
+
+  test('status() exposes coin_lifespan (field 12) and leaves it absent on a node without one', async () => {
+    const lifespan = {
+      height: 5_000n,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 262_980n,
+      maxBlocks: 21_024_000n,
+      rentAtomsPerBlock: 1n,
+    }
+    const status = await client(
+      LotusProto.LotusStatusResponse.encode({ ...base, coinLifespan: lifespan }).finish(),
+    ).status()
+    assert.deepEqual(status.coinLifespan, lifespan)
+    const old = await client(LotusProto.LotusStatusResponse.encode(base).finish()).status()
+    assert.equal('coinLifespan' in old, false)
+  })
+
+  test('coin_lifespan is field 12 with its five fields numbered 1 to 5 on the wire', async () => {
+    // ready = true, then field 12 (tag 0x62), length 10:
+    // 08 07 (height 7), 10 78 (120 s), 18 02 (min 2), 20 09 (max 9), 28 01 (rent 1).
+    const wire = Uint8Array.from([
+      0x08, 0x01, 0x62, 0x0a, 0x08, 0x07, 0x10, 0x78, 0x18, 0x02, 0x20, 0x09, 0x28, 0x01,
+    ])
+    const status = await client(wire).status()
+    assert.deepEqual(status.coinLifespan, {
+      height: 7n,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 2n,
+      maxBlocks: 9n,
+      rentAtomsPerBlock: 1n,
+    })
+  })
+
+  test('an output record carries expiry_height (field 16) only when the node sent one', async () => {
+    const respond = (record: LotusProto.LotusOutputRecord) =>
+      client(
+        LotusProto.LotusOutputResponse.encode({ snapshotToken: 't', output: record }).finish(),
+      ).output(TXID_1, 0)
+    const unspent = await respond({ ...makeOutputRecord(), expiryHeight: 263_081n })
+    assert.equal(unspent.output?.expiryHeight, 263_081n)
+    const bare = await respond(makeOutputRecord())
+    assert.equal('expiryHeight' in bare.output!, false)
+    // Field 16 varint: tag 0x80 0x01.
+    const encoded = LotusProto.LotusOutputRecord.encode({ ...makeOutputRecord(), expiryHeight: 5n }).finish()
+    assert.deepEqual([...encoded.slice(-3)], [0x80, 0x01, 0x05])
+  })
+
+  test('a spend says whether it took the coin under the expiry rule (field 3)', async () => {
+    const location = {
+      blockId: fromHex(TIP_A),
+      height: 9n,
+      txIndex: 1,
+      txid: fromHex(TXID_1),
+      txhash: fromHex(TXID_1),
+    }
+    const spent = async (expired: boolean) =>
+      (
+        await client(
+          LotusProto.LotusOutputResponse.encode({
+            snapshotToken: 't',
+            output: { ...makeOutputRecord(), spend: { transaction: location, inputIndex: 0, expired } },
+          }).finish(),
+        ).output(TXID_1, 0)
+      ).output?.spend?.expired
+    assert.equal(await spent(true), true)
+    assert.equal(await spent(false), false)
+  })
+})
+
+describe('Relay fee rate and fee refusals', () => {
+  const statusClient = (bytes: Uint8Array) =>
+    new ChronikClient({
+      baseUrl: 'https://n1.example',
+      fetch: async () => pbResponse(bytes),
+    })
+  const base = {
+    ready: true,
+    reason: 'ready',
+    serviceEpoch: fromHex('11'.repeat(16)),
+    generation: 10n,
+  }
+
+  test('status() exposes fee_rate (field 11) and leaves it absent when the node cannot price', async () => {
+    const priced = await statusClient(
+      LotusProto.LotusStatusResponse.encode({
+        ...base,
+        feeRate: { atomsPerKcu: 8_000n, height: 1_234n },
+      }).finish(),
+    ).status()
+    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n })
+
+    const unpriced = await statusClient(
+      LotusProto.LotusStatusResponse.encode(base).finish(),
+    ).status()
+    assert.equal(unpriced.feeRate, undefined)
+    assert.equal('feeRate' in unpriced, false)
+  })
+
+  test('fee_rate is field 11 with atoms_per_kcu = 1 and height = 2 on the wire', async () => {
+    // ready = true (field 1), then field 11 (tag 0x5a), length 5: 08 c0 3e (8000), 10 07 (7).
+    const wire = Uint8Array.from([0x08, 0x01, 0x5a, 0x05, 0x08, 0xc0, 0x3e, 0x10, 0x07])
+    const status = await statusClient(wire).status()
+    assert.equal(status.ready, true)
+    assert.deepEqual(status.feeRate, { atomsPerKcu: 8_000n, height: 7n })
+    const encoded = LotusProto.LotusStatusResponse.encode({
+      ready: true,
+      reason: '',
+      serviceEpoch: new Uint8Array(),
+      feeRate: { atomsPerKcu: 8_000n, height: 7n },
+    }).finish()
+    assert.deepEqual([...encoded], [...wire])
+  })
+
+  test('parseIndexedFeeTooLow extracts required, paid and rate', () => {
+    assert.deepEqual(
+      parseIndexedFeeTooLow('indexed-fee-too-low, required=24592 paid=12296 rate=16000'),
+      { required: 24_592n, paid: 12_296n, atomsPerKcu: 16_000n },
+    )
+    assert.deepEqual(
+      parseIndexedFeeTooLow(
+        'Broadcast failed: Transaction rejected by mempool: indexed-fee-too-low (required=18446744073709551616 paid=1 rate=3)',
+      ),
+      { required: 18_446_744_073_709_551_616n, paid: 1n, atomsPerKcu: 3n },
+    )
+    assert.equal(parseIndexedFeeTooLow('min relay fee not met, 287 < 12296'), undefined)
+    assert.equal(parseIndexedFeeTooLow('indexed-fee-too-low'), undefined)
+    assert.equal(parseIndexedFeeTooLow('required=1 paid=1 rate=1'), undefined)
+    assert.equal(parseIndexedFeeTooLow(undefined), undefined)
+  })
+
+  test('a refused broadcast carries the parsed fee figures', async () => {
+    const refusing = (msg: string) =>
+      new ChronikClient({
+        baseUrl: 'https://n1.example',
+        fetch: async () => pbResponse(CoreProto.Error.encode({ msg }).finish(), 400),
+      })
+    await assert.rejects(
+      () =>
+        refusing('400: Broadcast failed: indexed-fee-too-low, required=24592 paid=12296 rate=16000').broadcastTx(
+          '01020304',
+        ),
+      (err: unknown) =>
+        err instanceof ChronikBroadcastRefusedError &&
+        err.indexedFeeTooLow?.required === 24_592n &&
+        err.indexedFeeTooLow.paid === 12_296n &&
+        err.indexedFeeTooLow.atomsPerKcu === 16_000n,
+    )
+    await assert.rejects(
+      () => refusing('bad-txns-inputs-missingorspent').broadcastTx('01020304'),
+      (err: unknown) =>
+        err instanceof ChronikBroadcastRefusedError && err.indexedFeeTooLow === undefined,
+    )
   })
 })

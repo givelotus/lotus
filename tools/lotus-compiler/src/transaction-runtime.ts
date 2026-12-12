@@ -605,7 +605,7 @@ function prepareExact(
     throw Error("invalid P01 lock");
   if (!intent.fee || typeof intent.fee !== "object")
     throw Error(
-      "fee policy required: { parameters, rule?, maxFeeAtoms?, invocationCu? } (see SPEC_FEE_PARAMETERS)",
+      "fee policy required: { parameters, atomsPerKcu?, rule?, maxFeeAtoms?, invocationCu? } (see SPEC_FEE_PARAMETERS)",
     );
   const dust = intent.fee.parameters?.dustLimitAtoms;
   if (
@@ -823,6 +823,7 @@ export {
   cuShareAtoms,
   feeRequirement,
   indexedByteFee,
+  publishedRateFee,
   staticInvocationCu,
   type FieldSizes,
   linearCost,

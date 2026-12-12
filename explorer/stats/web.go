@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	dailyHistoryPath = "/v1/stats/daily"
+	dailyHistoryPath = "/api/v1/stats/daily"
 	maxRequestURLLen = 32768
 )
 
@@ -197,8 +197,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	if cfg.chronikAPIPrefix == "" {
 		cfg.chronikAPIPrefix = getenv("CHRONIK_API_PREFIX")
 	}
-	if cfg.chronikAPIPrefix != "" && cfg.chronikAPIPrefix != "/v1/explorer" && cfg.chronikAPIPrefix != "/v2/explorer/v1" {
-		return cfg, errors.New("CHRONIK_API_PREFIX must be /v1/explorer or /v2/explorer/v1")
+	if !chronikMountPrefixes[cfg.chronikAPIPrefix] {
+		return cfg, errors.New("CHRONIK_API_PREFIX must be empty or /chronik")
 	}
 
 	if statsStr == "" {
@@ -533,7 +533,7 @@ func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Req
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2500*time.Millisecond)
 	defer cancel()
-	raw, err := s.statsRead(ctx, "/v1/stats/economic?"+q.Encode())
+	raw, err := s.statsRead(ctx, "/api/v1/stats/economic?"+q.Encode())
 	if err != nil {
 		writeUnavailableJSON(w, "Durable economic history has not reached the qualified native anchor", "index_unavailable")
 		return

@@ -29,3 +29,41 @@ export function fixtureIdentity() {
       indexed_anchor: { ...anchor }, authoritative_anchor: { ...anchor } },
   };
 }
+
+// What a hosted gateway reports for one instance of the public testnet when it
+// reads Chronik directly. `chain` names the instance the gateway was configured
+// for at runtime; `observed` overrides what its node actually showed.
+export function hostedGatewayIdentity(profile, profileId, chain, observed = {}) {
+  const { genesis, indexProfile, checkpoint } = { ...chain, ...observed };
+  const { kind } = fixtureIdentity().chain;
+  const tip = '5d'.repeat(32);
+  const anchor = { height: '7', block_id: tip };
+  const rpcTip = { chain: profile.rpc_network, blocks: 7, bestblockhash: tip };
+  const explorer = {
+    api_version: '1', ready: true, service_epoch: 'epoch', generation: '3',
+    binding: { chain_id: profile.signing_chain_id_hex, genesis, profile_id: indexProfile },
+    indexed_anchor: { ...anchor }, authoritative_anchor: { ...anchor },
+  };
+  return {
+    configVersion: 1,
+    chain: { family: 'bitcoin', kind, network: profile.rpc_network,
+      identifier: `${kind}-${profile.rpc_network}:${genesis}`, genesis, chainid: profile.signing_chain_id_hex },
+    addressHrp: profile.native_address_hrp,
+    networkActive: true,
+    peerCount: 1,
+    profileId,
+    rpcBefore: { ...rpcTip },
+    rpcAfter: { ...rpcTip },
+    rpcGenesis: genesis,
+    checkpoint: { height: 1, hash: checkpoint },
+    expectedCheckpoint: chain.checkpoint,
+    expectedIdentity: { genesisRpc: chain.genesis, genesisChronik: chain.genesis, indexProfile: chain.indexProfile },
+    explorer,
+    nativeCheckpoints: [genesis, checkpoint].map((blockId, height) => ({
+      version: '1', token: 'snapshot', status: 'confirmed', height: String(height), blockId,
+      snapshot: { tip, height: '7', service_epoch: 'epoch', generation: '3',
+        chain_id: profile.signing_chain_id_hex, profile_id: indexProfile, genesis },
+    })),
+    walletPayments: true,
+  };
+}

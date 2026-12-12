@@ -7,8 +7,10 @@
  * sizing for spendable + IS_BURN outputs, and legacy Chronik / JSON-RPC txid order.
  */
 import {
+  keyhashPaymentFee,
   LotusUnsupportedNetworkError,
   reverseHex32,
+  type KeyhashFeeOutput,
   type NativeBurnOutput as BaseNativeBurnOutput,
   type NativeOutput as BaseNativeOutput,
 } from "@givelotus/lotus-wallet";
@@ -247,6 +249,35 @@ export function keyhashTransactionSize(
     0
   );
   return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
+}
+
+/** The planned outputs as the fee model reads them: serialized length, burn and token flags. */
+export function keyhashFeeOutputs(outputs: readonly LotusOutputSpec[]): KeyhashFeeOutput[] {
+  return outputs.map((spec) => ({
+    bytes: encodeLotusOutput(toLotusOutput(spec)).length,
+    ...(spec.kind === "burn" ? { burn: true } : {}),
+    ...(spec.tokenId ? { token: true } : {}),
+  }));
+}
+
+const NATIVE_COIN_BYTES = DUMMY_SPENDABLE_OUTPUT_SIZE;
+const TOKEN_COIN_BYTES = NATIVE_COIN_BYTES + 32;
+
+/**
+ * The fee the node asks, at `rate` atoms per 1,000 cost units, for a transaction that spends
+ * `coins` (type-1 keyhash coins; a token coin is stored 32 bytes larger) into `outputs`. It is
+ * known before signing, so each candidate in a coin-selection loop is priced exactly.
+ */
+export function keyhashTransactionFee(
+  coins: readonly { readonly tokenId?: string }[],
+  outputs: readonly LotusOutputSpec[],
+  rate: bigint
+): bigint {
+  return keyhashPaymentFee(
+    coins.map((coin) => ({ coinOutputBytes: coin.tokenId ? TOKEN_COIN_BYTES : NATIVE_COIN_BYTES })),
+    keyhashFeeOutputs(outputs),
+    rate
+  );
 }
 
 interface KeyhashTransactionParams {

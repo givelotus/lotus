@@ -1,6 +1,6 @@
 import { liveConnectOrigin, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
-import { selectVaseTestnetProfile } from './testnet-review-profile.js';
+import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 
 export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
   globalThis.location?.protocol ?? '',
@@ -8,8 +8,28 @@ export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-ex
 export const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
 export const sharedAccountWallet = !isExtensionOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
 export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
-export const expectedCheckpoint = import.meta.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT;
-const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true, expectedCheckpoint) : null;
+// Network facts from the bundled registry row. The chain instance (genesis,
+// block 1, Chronik index profile) is whatever this wallet's own gateway
+// verified against its node, so a testnet reset needs no new build.
+const profile = hostedPayments ? selectVaseTestnetProfile(profileId, true) : null;
+let verifiedProfile = null;
+const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
+
+// The chain identity the gateway last verified in this page. Signing and
+// index reads bind to it.
+export function verifiedChainProfile() {
+  if (!verifiedProfile) throw new Error('Vase has not verified the network.');
+  return verifiedProfile;
+}
+
+// The checkpoint this browser last saw its gateway verify, for opening an
+// existing wallet record while offline.
+export function lastVerifiedCheckpoint() {
+  try {
+    const stored = localStorage.getItem(verifiedCheckpointKey);
+    return /^[0-9a-f]{64}$/.test(stored ?? '') ? stored : null;
+  } catch { return null; }
+}
 
 export const walletOrigin = isExtensionOrigin
   ? (hostedPayments ? (import.meta.env.VITE_VASE_WALLET_ORIGIN || 'https://wallet.lotus.net') : liveConnectOrigin)
@@ -30,20 +50,31 @@ export const networkLabel = networkName + ' · Test funds only';
 export async function walletCheckpoint() {
   if (isExtensionOrigin) {
     // On extension protocols (chrome-extension: / moz-extension: / safari-web-extension:),
-    // bypass location.origin !== walletOrigin and /node-profile, returning the pinned 64-hex checkpoint.
-    return { hash: expectedCheckpoint || regtestProfile.genesis_rpc_hex };
+    // the page is not served by the gateway. A hosted build asks the wallet
+    // gateway for the chain it verified; a local build keeps the regtest genesis.
+    if (!profile) return { hash: regtestProfile.genesis_rpc_hex };
+    return verifiedCheckpoint(await fetch(`${walletOrigin}/node-profile`, { cache: 'no-store' }));
   }
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
   }
-  const response = await fetch('/node-profile', { cache: 'no-store' });
+  return verifiedCheckpoint(await fetch('/node-profile', { cache: 'no-store' }));
+}
+
+async function verifiedCheckpoint(response) {
   if (!response.ok) throw new Error('Vase could not verify the network.');
   const identity = await response.json();
-  if (profile ? identity.walletPayments !== true || identity.profileId !== profileId
-      || identity.expectedCheckpoint !== expectedCheckpoint || profileIdentityFailure(identity, profile, true)
-    : regtestIdentityFailure(identity)) {
-    throw new Error('The node does not match this wallet’s network and checkpoint.');
+  const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
+  if (!profile) {
+    if (regtestIdentityFailure(identity)) throw mismatch;
+    return identity.checkpoint;
   }
+  let chainProfile;
+  try { chainProfile = gatewayChainProfile(profile, identity); } catch { throw mismatch; }
+  if (identity.walletPayments !== true || identity.profileId !== profileId
+      || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
+  verifiedProfile = chainProfile;
+  try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
   return identity.checkpoint;
 }
 
@@ -51,15 +82,15 @@ export async function walletCheckpoint() {
 // actual hosted payments. A local record may still be opened by a compatible
 // account-capable release when network availability changes.
 export function qualifiedAccountWalletChain(checkpoint) {
-  if (!sharedAccountWallet || !profile || checkpoint !== expectedCheckpoint
+  if (!sharedAccountWallet || !verifiedProfile || checkpoint !== verifiedProfile.block_1_rpc_hex
       || !walletOrigin || location.origin !== walletOrigin
       || !selectWalletAccountRealm(import.meta.env.VITE_LOTUS_ACCOUNT_REALMS, location.origin)) {
     throw new Error('This wallet network is not qualified for shared account backups.');
   }
   return {
     ProfileID: profileId,
-    ChainID: profile.signing_chain_id_hex,
-    Genesis: profile.genesis_chronik_hex,
+    ChainID: verifiedProfile.signing_chain_id_hex,
+    Genesis: verifiedProfile.genesis_chronik_hex,
     Checkpoint: checkpoint,
   };
 }

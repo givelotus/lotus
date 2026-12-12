@@ -22,6 +22,11 @@ const SAMPLE_BINDINGS = {
   'std/tokens/supply-controller': { issuer: PK1, token_id: TOKEN32, max_supply: 1000000n },
   'std/tokens/capped-supply-token': { controller: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/tokens/voucher-mint-token': { issuer: PK1, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
+  'std/tokens/lrc20': { issuer: PK1, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
+  'std/tokens/stateful-token-rules': {},
+  'std/tokens/stateful-token': { issuer: PK1 },
+  'std/tokens/upgradable-rules': { governance: PK1 },
+  'std/tokens/upgradable-token': { issuer: PK1, initial_rules: HASH32 },
   'std/nft/unique-nft': { seed_txid: HASH32, seed_vout: 0n, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/collection-authority': { creator: PK1, collection_token: TOKEN32, max_items: 1000n },
   'std/nft/collection-mint': { authority: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
@@ -42,8 +47,9 @@ test('StandardTransferRules matches universal PadmaSwap BranchRoot exactly', () 
   assert.equal(identifyStandardTemplate(artifact.policy.root)?.id, 'std/tokens/standard-transfer-rules');
 });
 
-test('all 16 canonical 95/5 standard contracts compile cleanly with zero lint warnings and reproducible SpendBundles', () => {
-  assert.equal(STANDARD_CONTRACTS.length, 16);
+test('all 21 canonical 95/5 standard contracts compile cleanly with zero lint warnings and reproducible SpendBundles', () => {
+  assert.equal(STANDARD_CONTRACTS.length, 21);
+  assert.deepEqual(STANDARD_CONTRACTS.map(spec => spec.id).sort(), Object.keys(SAMPLE_BINDINGS).sort());
   for (const spec of STANDARD_CONTRACTS) {
     const bindings = SAMPLE_BINDINGS[spec.id];
     assert.ok(bindings !== undefined, `missing sample bindings for ${spec.id}`);
