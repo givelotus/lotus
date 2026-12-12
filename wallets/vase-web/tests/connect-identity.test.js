@@ -15,7 +15,9 @@ import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 
-const devnet = profiles.profiles[profiles.active_profiles.devnet];
+const foreignGenesis = 'c3'.repeat(32);
+const foreignChainId = '3c'.repeat(32);
+const foreignCaip2 = `bip122:${foreignGenesis.slice(0, 32)}`;
 
 test('native index retry recovers contention without changing other errors or masking an outage', async () => {
   const unavailable = () => Response.json({ error: { code: 'index_unavailable' } }, { status: 503 });
@@ -199,8 +201,8 @@ test('the authoritative regtest profile agrees with the independently retained V
   assert.equal(regtestProfile.extension_signing_enabled, false);
   assert.equal(chainId, vaseFixture.signing_chain_id_hex);
   assert(supportedHandshake({ requestedChains: [caip2] }));
-  assert(!supportedHandshake({ requestedChains: [devnet.caip2] }));
-  assert(!supportedHandshake({ requestedChains: [caip2, devnet.caip2] }));
+  assert(!supportedHandshake({ requestedChains: [foreignCaip2] }));
+  assert(!supportedHandshake({ requestedChains: [caip2, foreignCaip2] }));
 });
 
 test('matching RPC and Chronik identity yields diagnostic only', () => {
@@ -211,13 +213,13 @@ test('matching RPC and Chronik identity yields diagnostic only', () => {
 });
 
 for (const [name, alter] of [
-  ['development genesis', o => { o.rpcGenesis = devnet.genesis_rpc_hex; }],
+  ['foreign RPC genesis', o => { o.rpcGenesis = foreignGenesis; }],
   ['wire-order RPC genesis', o => { o.rpcGenesis = regtestProfile.genesis_chronik_hex; }],
   ['RPC-order explorer genesis', o => { o.explorer.binding.genesis = regtestProfile.genesis_rpc_hex; }],
-  ['wrong RPC signing domain', o => { o.chain.chainid = devnet.signing_chain_id_hex; }],
-  ['wrong Chronik signing domain', o => { o.explorer.binding.chain_id = devnet.signing_chain_id_hex; }],
+  ['wrong RPC signing domain', o => { o.chain.chainid = foreignChainId; }],
+  ['wrong Chronik signing domain', o => { o.explorer.binding.chain_id = foreignChainId; }],
   ['unrelated explorer index profile', o => { o.explorer.binding.profile_id = 'ff'.repeat(32); }],
-  ['unrelated Chronik block zero', o => { o.chronikGenesis = devnet.genesis_rpc_hex; }],
+  ['unrelated Chronik block zero', o => { o.chronikGenesis = foreignGenesis; }],
   ['foreign observed checkpoint', o => { o.checkpoint.hash = '12'.repeat(32); }],
   ['foreign Chronik checkpoint', o => { o.chronikCheckpoint = '12'.repeat(32); }],
   ['enabled peer network', o => { o.networkActive = true; }],
