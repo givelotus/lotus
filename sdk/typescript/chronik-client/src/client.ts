@@ -1064,15 +1064,35 @@ export class ChronikClient {
     txid: string,
     params?: LotusWireQueryParams,
   ): Promise<LotusTxWireResponse> {
+    const expectedTxid = txid.toLowerCase()
+    const { snapshotToken, offset, length } = params ?? {}
     const qs = buildQuery({
-      snapshot_token: params?.snapshotToken,
-      offset: params?.offset,
-      length: params?.length,
+      snapshot_token: snapshotToken,
+      offset,
+      length,
     })
     const { value } = await this.transport.read({
       path: `/explorer/transactions/by-id/${encodeURIComponent(txid)}/wire${qs}`,
-      decode: (bytes, url) =>
-        convertTxWireResponse(LotusProto.LotusTxWireResponse.decode(bytes), url),
+      decode: (bytes, url) => {
+        const wire = LotusProto.LotusTxWireResponse.decode(bytes)
+        // The native wire endpoint uses this limit as its default range size.
+        const wireChunkLimit = 32_768n
+        const requestedLength = BigInt(length ?? wireChunkLimit)
+        const requestedEnd = wire.offset + requestedLength
+        const end = requestedEnd < wire.totalBytes ? requestedEnd : wire.totalBytes
+        const nextOffset = end < wire.totalBytes ? end : undefined
+        if (wire.txid.length !== 32 || coreHashHex(wire.txid, 'native') !== expectedTxid ||
+            wire.txhash.length !== 32 || wire.totalBytes === 0n ||
+            wire.offset.toString() !== String(offset ?? 0) || wire.offset > wire.totalBytes ||
+            (wire.offset > 0n && !snapshotToken) ||
+            (snapshotToken !== undefined && wire.snapshotToken !== snapshotToken) ||
+            requestedLength < 1n || requestedLength > wireChunkLimit ||
+            requestedEnd > 0xffff_ffff_ffff_ffffn ||
+            BigInt(wire.wireBytes.length) !== end - wire.offset || wire.nextOffset !== nextOffset) {
+          throw new Error('Chronik reply does not match the requested transaction wire range')
+        }
+        return convertTxWireResponse(wire, url)
+      },
       canonicalKey: resp =>
         canonicalLotusEnvelopeKey(resp, {
           txid: resp.txid,

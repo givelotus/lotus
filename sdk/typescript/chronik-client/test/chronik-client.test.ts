@@ -193,6 +193,88 @@ const TXHASH_1 = 'dd'.repeat(32)
 const BRANCH_1 = 'ee'.repeat(32)
 const TOKEN_1 = 'ff'.repeat(32)
 
+test('native wire chunks match the selected transaction, range and pinned view', async () => {
+  const vectorsPath = new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)
+  const vectors = JSON.parse(readFileSync(vectorsPath, 'utf8')) as {
+    schema: string
+    vectors: { name: string; txid: string; transaction_hex: string; size_bytes: number }[]
+  }
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9')
+  const payment = vectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out')
+  assert.ok(payment)
+  const frame = fromHex(payment.transaction_hex)
+  const total = BigInt(payment.size_bytes)
+  const token = 'one-view'
+  const whole = {
+    snapshotToken: token,
+    txid: fromHex(payment.txid),
+    txhash: fromHex(TXHASH_1),
+    totalBytes: total,
+    offset: 0n,
+    wireBytes: frame,
+  }
+  const first = { ...whole, wireBytes: frame.slice(0, 117), nextOffset: 117n }
+  const last = { ...whole, offset: 117n, wireBytes: frame.slice(117) }
+  let reply: LotusProto.LotusTxWireResponse = whole
+  let status = 200
+  const requests: URL[] = []
+  const client = new ChronikClient({
+    baseUrl: 'https://index.example',
+    coreHashOrder: 'reverse-native',
+    maxTransientRetries: 0,
+    fetch: async input => {
+      const url = new URL(String(input))
+      requests.push(url)
+      assert.equal(url.pathname, `/explorer/transactions/by-id/${payment.txid}/wire`)
+      return status === 200
+        ? pbResponse(LotusProto.LotusTxWireResponse.encode(reply).finish())
+        : pbResponse(LotusProto.LotusError.encode({ code: 'invalid_range', message: 'outside transaction' }).finish(), status)
+    },
+  })
+  assert.equal((await client.explorerTxWire(payment.txid)).wireBytes, payment.transaction_hex)
+  reply = first
+  const prefix = await client.explorerTxWire(payment.txid, { length: 117 })
+  reply = last
+  const suffixOptions = { offset: prefix.nextOffset, length: 200n, snapshotToken: prefix.snapshotToken }
+  const suffix = await client.explorerTxWire(payment.txid, suffixOptions)
+  assert.equal(prefix.wireBytes + suffix.wireBytes, payment.transaction_hex)
+  assert.deepEqual(Object.fromEntries(requests.at(-1)!.searchParams), {
+    offset: '117', length: '200', snapshot_token: token,
+  })
+  await assert.rejects(() => client.explorerTxWire(payment.txid, { offset: 117, length: 200 }),
+    /requested transaction wire/)
+
+  for (const invalid of [
+    { ...last, txid: fromHex(payment.txid).reverse() },
+    { ...last, txhash: new Uint8Array(31) },
+    { ...last, offset: 118n, wireBytes: frame.slice(118) },
+    { ...last, snapshotToken: 'other-view' },
+    { ...last, wireBytes: last.wireBytes.slice(1) },
+    { ...last, wireBytes: frame },
+    { ...last, nextOffset: total },
+  ]) {
+    reply = invalid
+    await assert.rejects(() => client.explorerTxWire(payment.txid, suffixOptions), /requested transaction wire/)
+  }
+  for (const invalid of [
+    { ...first, nextOffset: undefined },
+    { ...first, nextOffset: 116n },
+    { ...first, wireBytes: frame.slice(0, 116), nextOffset: 116n },
+  ]) {
+    reply = invalid
+    await assert.rejects(() => client.explorerTxWire(payment.txid, { length: 117 }), /requested transaction wire/)
+  }
+
+  const eof = { offset: total, snapshotToken: token }
+  reply = { ...whole, offset: total, wireBytes: new Uint8Array() }
+  assert.equal((await client.explorerTxWire(payment.txid, eof)).wireBytes, '')
+  reply = { ...whole, totalBytes: 0n, wireBytes: new Uint8Array() }
+  await assert.rejects(() => client.explorerTxWire(payment.txid), /requested transaction wire/)
+  status = 416
+  await assert.rejects(() => client.explorerTxWire(payment.txid, { ...eof, offset: total + 1n }),
+    error => error instanceof ChronikHttpError && error.status === 416)
+})
+
 function makeSnapshot(overrides: Partial<LotusProto.LotusSnapshot> = {}): LotusProto.LotusSnapshot {
   return {
     chainId: fromHex(CHAIN_ID),
