@@ -5,6 +5,7 @@ import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
+import { bytesToHex, hexToBytes, setHeaderNonce } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
 import { decodePoolJob, decodePoolWorkerReply, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { parse } from '../../../../wallets/node-pwa/src/lib/json.js'
@@ -282,7 +283,6 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
   }
 
   async function confirmPayout(result, policy, request) {
-    if (!hashPattern.test(result.block_hash)) throw new MemberPoolError(503, 'The mining node did not identify the accepted block.')
     const block = await request('getblock', [result.block_hash, 2])
     const coinbase = block.tx?.[0]
     if (block.hash !== result.block_hash || block.confirmations < 1 || coinbase?.version !== 7
@@ -445,7 +445,14 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
             const result = await request('submitminingshare', [job.job_id, session.workerId, input.nonce])
             let payout = null
             let payoutStatus = null
-            if (result.block_found) {
+            if (result.block_found === true) {
+              if (result.accepted !== true || typeof result.block_hash !== 'string' || !hashPattern.test(result.block_hash)) {
+                throw new MemberPoolError(503, 'The accepted block could not be verified.')
+              }
+              const header = bytesToHex(setHeaderNonce(hexToBytes(job.header_hex), BigInt(input.nonce)))
+              if (await request('getblockheader', [result.block_hash, false]) !== header) {
+                throw new MemberPoolError(503, 'The accepted block could not be verified.')
+              }
               try {
                 payout = await confirmPayout(result, session.policy, request)
                 payoutStatus = payout ? 'confirmed' : 'none'

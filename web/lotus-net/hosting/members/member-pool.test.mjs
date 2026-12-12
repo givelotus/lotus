@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chainDiscovery } from '../../../../wallets/node-pwa/test/helpers/chain-discovery.mjs'
 import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
+import { v2BlockHash } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
 import { decodePoolJob, POOL_JOB_RETRY, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
@@ -20,13 +21,13 @@ const selected = registry.profiles[registry.active_profiles.regtest]
 const profile = { id: registry.active_profiles.regtest, network: selected.rpc_network, genesis: selected.genesis_rpc_hex,
   signingChainId: selected.signing_chain_id_hex, addressHrp: selected.native_address_hrp }
 
-function blockNonce(work) {
-  let nonce = work.nonceStart
-  while (nonce < work.nonceStart + 1000n) {
+function blockNonce(work, start = work.nonceStart) {
+  let nonce = start
+  while (nonce < start + 1000n) {
     try { if (validatePoolCandidate(work, nonce).blockCandidate) break } catch { /* next nonce */ }
     nonce++
   }
-  assert.ok(nonce < work.nonceStart + 1000n, 'find a regtest block candidate')
+  assert.ok(nonce < start + 1000n, 'find a regtest block candidate')
   return String(nonce)
 }
 
@@ -69,6 +70,11 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   let jobParent = checkpoint
   let retryNextJob = false
   let submissions = 0
+  let heldShare = false
+  let alternateNonce = null
+  let reportedBlock
+  let headerReads = 0
+  let payoutReads = 0
   const directory = await mkdtemp(join(tmpdir(), 'lotus-hosted-pool-test-'))
   const cookie = join(directory, 'cookie')
   await writeFile(cookie, 'fixture:token')
@@ -97,9 +103,26 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
         coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
         worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: jobParent }),
-      submitminingshare: () => { submissions++; return { accepted: true, block_found: true, block_hash: block } },
-      getblock: () => ({ hash: block, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
-        vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }),
+      submitminingshare: () => {
+        submissions++
+        if (heldShare) return { accepted: true, block_found: false, block_hash: null }
+        const minedHeader = Buffer.from(header)
+        minedHeader.writeBigUInt64LE(BigInt(alternateNonce ?? params[2]), 42)
+        const hash = Buffer.from(v2BlockHash(minedHeader, Buffer.from(chainId, 'hex'))).toString('hex')
+        reportedBlock = { hash, header: minedHeader.toString('hex') }
+        return { accepted: true, block_found: true, block_hash: hash }
+      },
+      getblockheader: () => {
+        headerReads++
+        assert.deepEqual(params, [reportedBlock.hash, false])
+        return reportedBlock.header
+      },
+      getblock: () => {
+        payoutReads++
+        assert.deepEqual(params, [reportedBlock.hash, 2])
+        return { hash: reportedBlock.hash, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
+          vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }
+      },
     }[method]()
     const json = JSON.stringify({ id, result })
     response.end(json.replaceAll('"9007199254740993"', '9007199254740993'))
@@ -158,8 +181,10 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   await pool.change('member', { action: 'stop', sessionId: session.sessionId }, 'old-account-scope')
   pool.revoke('member', 'old-account-scope')
   const getJob = () => pool.change('member', { action: 'getminingjob', sessionId: session.sessionId }, 'new-account-scope')
-  const submit = job => pool.change('member', { action: 'submitminingshare', sessionId: session.sessionId,
-    jobId: job.job_id, nonce: (1n << 40n).toString() }, 'new-account-scope')
+  const poolWork = job => decodePoolJob(job, session.descriptor, session.workerId, session.terms)
+  const submit = (job, nonce = blockNonce(poolWork(job))) => pool.change('member', {
+    action: 'submitminingshare', sessionId: session.sessionId, jobId: job.job_id, nonce,
+  }, 'new-account-scope')
   jobParent = block
   header.write(block, 'hex')
   await assert.rejects(getJob(), /job on the verified tip/)
@@ -184,8 +209,30 @@ test('hosted pool uses the qualified native testnet and rejects a different Chro
   assert.equal(submissions, 0)
   await assert.rejects(getJob(), /payout index does not match/)
   indexedTip = checkpoint
+
+  heldShare = true
+  const held = await submit(await getJob())
+  assert.equal(held.accepted, true)
+  assert.equal(held.block_found, false)
+  assert.equal(held.payout, null)
+  assert.equal(headerReads, 0)
+  assert.equal(payoutReads, 0)
+  heldShare = false
+
+  const nextJob = await getJob()
+  const work = poolWork(nextJob)
+  const submittedNonce = blockNonce(work)
+  alternateNonce = blockNonce(work, BigInt(submittedNonce) + 1n)
+  await assert.rejects(submit(nextJob, submittedNonce), /accepted block could not be verified/)
+  assert.equal(headerReads, 1)
+  assert.equal(payoutReads, 0, 'An unrelated block paying the same address does not publish earnings')
+
+  alternateNonce = null
   const result = await submit(await getJob())
-  assert.equal(submissions, 1)
+  assert.equal(submissions, 3)
+  assert.equal(headerReads, 2)
+  assert.equal(payoutReads, 1)
+  assert.equal(result.payout.blockHash, result.block_hash)
   assert.equal(result.payout.txid, receipt)
   assert.equal(result.payout.rpcTxid, receipt)
   assert.equal(result.payout.atoms, '1')
