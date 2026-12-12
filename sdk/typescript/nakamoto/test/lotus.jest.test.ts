@@ -43,6 +43,8 @@ import {
   LotusScriptError,
   LotusUnsupportedError,
   decodeLotusAddress,
+  decodeLotusBlock,
+  encodeLotusInput,
   decodeLotusOutput,
   decodeLotusTransaction,
   encodeLotusAddress,
@@ -766,7 +768,7 @@ describe('Lotus strict parse rejections', () => {
     ['lock kind 3', b => void (b[4] = 3), 'transaction header'],
     ['lock kind 0 with a value', b => void (b[5] = 1), 'transaction header'],
     ['input flags 0', b => void (b[56] = 0), 'input flags'],
-    ['input flags 4', b => void (b[56] = 4), 'input flags'],
+    ['input flags 5', b => void (b[56] = 5), 'input flags'],
     [
       'reserved sequence bits',
       b => void b.set([0xfe, 0xff, 0x80, 0x00], 52),
@@ -1351,4 +1353,40 @@ describe('Lotus legacy coins (P01 "Spending a legacy coin")', () => {
       }),
     ).toThrow(new LotusFormatError('legacy redeem script'))
   })
+})
+
+test('decodes an expired claim within an exact block transaction frame', () => {
+  const input: LotusInput = {
+    kind: 'expired_spend',
+    prevTxid: new Uint8Array(32).fill(1),
+    prevIndex: 2,
+  }
+  const encoded = encodeLotusInput(input)
+  expect(encoded.length).toBe(41)
+  expect(encoded).toEqual(encodeLotusInput(input, true))
+  expect([...encoded.subarray(36)]).toEqual([255, 255, 255, 255, 4])
+
+  const raw = encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK,
+    inputs: [input],
+    outputs: [{ value: 20_000n, branches: [new Uint8Array(32)], paths: [[0]] }],
+  })
+  const block = new Uint8Array(139 + raw.length)
+  const fields = new DataView(block.buffer)
+  fields.setBigUint64(54, BigInt(block.length), true)
+  fields.setUint32(134, 1, true)
+  block[138] = raw.length
+  block.set(raw, 139)
+  const [frame] = decodeLotusBlock(LOTUS_REGTEST, block).transactions
+  expect(frame?.offset).toBe(139)
+  expect(frame?.length).toBe(raw.length)
+  expect(frame?.transaction.inputs).toEqual([input])
+
+  block[139 + 16 + 36] = 0
+  expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow(
+    /expired spend sequence/,
+  )
+  block[139 + 16 + 36] = 255
+  block[138] -= 1
+  expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow()
 })

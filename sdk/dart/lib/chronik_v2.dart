@@ -773,7 +773,9 @@ class ChronikV2Client {
   }
 }
 
-/// WebSocket subscription to a V2 branch root (both receives and spends).
+const _branchSubscriptionType = 'v2-branch';
+
+/// WebSocket subscription to a branch root (both receives and spends).
 Uint8List v2BranchSubscription(
   List<int> branchRoot, {
   bool unsubscribe = false,
@@ -781,7 +783,7 @@ Uint8List v2BranchSubscription(
   if (branchRoot.length != 32) throw ArgumentError('branch roots are 32 bytes');
   return pb.WsSub(
     isUnsub: unsubscribe,
-    script: pb.WsSubScript(scriptType: 'v2-branch', payload: branchRoot),
+    script: pb.WsSubScript(scriptType: _branchSubscriptionType, payload: branchRoot),
   ).writeToBuffer();
 }
 

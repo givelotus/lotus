@@ -27,7 +27,8 @@ void _checkCoins(V2Transaction tx, List<V2Output?> coins) {
   }
   for (var i = 0; i < coins.length; i++) {
     final kind = tx.inputs[i].flags;
-    if (kind == V2InputFlags.spend && (coins[i] == null || coins[i]!.isBurn)) {
+    if ((kind == V2InputFlags.spend || kind == V2InputFlags.expiredSpend) &&
+        (coins[i] == null || coins[i]!.isBurn)) {
       throw ArgumentError('input $i needs its resolved, spendable coin');
     }
     if (kind == V2InputFlags.mint && coins[i] != null) {

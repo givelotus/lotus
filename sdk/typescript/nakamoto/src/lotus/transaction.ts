@@ -94,6 +94,11 @@ export type LotusInput =
       readonly tokenId: Uint8Array
       readonly witness: LotusBranchWitness
     }
+  | {
+      readonly kind: 'expired_spend'
+      readonly prevTxid: Uint8Array
+      readonly prevIndex: number
+    }
 
 /** `lock_kind` 0 disabled (value 0), 1 height, 2 parent median time; value is 56 bits. */
 export interface LotusLock {
@@ -302,6 +307,14 @@ export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
       writeWitness(w, input.witness, core)
       break
     }
+    case 'expired_spend': {
+      u32(input.prevIndex, 'prev index')
+      w.write(hash32(input.prevTxid, 'prev txid'))
+        .writeUInt32LE(input.prevIndex)
+        .writeUInt32LE(LOTUS_SEQUENCE_FINAL)
+        .writeUInt8(4)
+      break
+    }
     default: {
       const unexpected: never = input
       throw new LotusFormatError(`input flags ${String(unexpected)}`)
@@ -349,7 +362,7 @@ function validateShape(tx: LotusTransaction): void {
     )
   } else {
     check(
-      tx.inputs.some(i => i.kind === 'spend'),
+      tx.inputs.some(i => i.kind === 'spend' || i.kind === 'expired_spend'),
       'ordinary input mix',
     )
   }
@@ -449,6 +462,10 @@ function readInput(r: ByteReader): LotusInput {
       'mint pseudo-outpoint',
     )
     return { kind: 'mint', tokenId: prevTxid, witness: readWitness(r) }
+  }
+  if (flags === 4) {
+    check(sequence === LOTUS_SEQUENCE_FINAL, 'expired spend sequence')
+    return { kind: 'expired_spend', prevTxid, prevIndex }
   }
   throw new LotusFormatError('input flags')
 }

@@ -19,6 +19,7 @@ pub const TX_VERSION_V7: u32 = 7;
 pub const INPUT_FLAG_SPEND: u8 = 0x01;
 pub const INPUT_FLAG_COINBASE: u8 = 0x02;
 pub const INPUT_FLAG_MINT: u8 = 0x03;
+pub const INPUT_FLAG_EXPIRED_SPEND: u8 = 0x04;
 
 /// Output flags.
 pub const OUTPUT_FLAG_HAS_TOKEN: u8 = 0x01;
@@ -61,6 +62,8 @@ pub enum TxError {
     InvalidOutputCount(usize),
     #[error("invalid input flags: 0x{0:02x}")]
     InvalidInputFlags(u8),
+    #[error("expired spend must use the final sequence")]
+    InvalidExpiredSpendSequence,
     #[error("invalid coinbase data: {0}")]
     InvalidCoinbaseData(&'static str),
     #[error("invalid output flags: 0x{0:02x}")]
@@ -273,6 +276,8 @@ pub enum InputAuth {
     Coinbase { data: Option<Vec<u8>> },
     /// `0x03`: Mint input (single `BranchWitness`).
     Mint { witness: BranchWitness },
+    /// `0x04`: Expired coin claim with no authorization payload.
+    ExpiredSpend,
 }
 
 /// Lotus v7 transaction input.
@@ -289,6 +294,7 @@ impl Input {
             InputAuth::Spend { .. } => INPUT_FLAG_SPEND,
             InputAuth::Coinbase { .. } => INPUT_FLAG_COINBASE,
             InputAuth::Mint { .. } => INPUT_FLAG_MINT,
+            InputAuth::ExpiredSpend => INPUT_FLAG_EXPIRED_SPEND,
         }
     }
 
@@ -296,7 +302,7 @@ impl Input {
     pub fn witness_count(&self) -> usize {
         match &self.auth {
             InputAuth::Spend { witnesses, .. } => witnesses.len(),
-            InputAuth::Coinbase { .. } => 0,
+            InputAuth::Coinbase { .. } | InputAuth::ExpiredSpend => 0,
             InputAuth::Mint { .. } => 1,
         }
     }
@@ -327,6 +333,7 @@ impl Input {
             InputAuth::Mint { witness } => {
                 witness.encode_core(out);
             }
+            InputAuth::ExpiredSpend => {}
         }
     }
 
@@ -356,6 +363,7 @@ impl Input {
             InputAuth::Mint { witness } => {
                 witness.encode_full(out);
             }
+            InputAuth::ExpiredSpend => {}
         }
     }
 
@@ -392,6 +400,12 @@ impl Input {
             INPUT_FLAG_MINT => {
                 let witness = BranchWitness::decode(cur)?;
                 InputAuth::Mint { witness }
+            }
+            INPUT_FLAG_EXPIRED_SPEND => {
+                if sequence != u32::MAX {
+                    return Err(TxError::InvalidExpiredSpendSequence);
+                }
+                InputAuth::ExpiredSpend
             }
             other => return Err(TxError::InvalidInputFlags(other)),
         };
@@ -725,6 +739,11 @@ impl Transaction {
         if self.outputs.len() > MAX_OUTPUTS {
             return Err(TxError::InvalidOutputCount(self.outputs.len()));
         }
+        for input in &self.inputs {
+            if input.auth == InputAuth::ExpiredSpend && input.sequence != u32::MAX {
+                return Err(TxError::InvalidExpiredSpendSequence);
+            }
+        }
         for output in &self.outputs {
             output.validate()?;
         }
@@ -893,10 +912,10 @@ impl Transaction {
                     Vec::with_capacity(resolved_coins.len());
                 for (i, c) in resolved_coins.iter().enumerate() {
                     match (&self.inputs[i].auth, c) {
-                        (InputAuth::Spend { .. }, Some(co)) => {
+                        (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, Some(co)) => {
                             encoded_coins.push(Some(co.encode_to_vec()?));
                         }
-                        (InputAuth::Spend { .. }, None) => {
+                        (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, None) => {
                             return Err(TxError::MissingResolvedCoin(i));
                         }
                         (InputAuth::Mint { .. }, _) => encoded_coins.push(None),

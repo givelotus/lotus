@@ -33,6 +33,7 @@ abstract final class V2InputFlags {
   static const spend = 1;
   static const coinbase = 2;
   static const mint = 3;
+  static const expiredSpend = 4;
 }
 
 Uint8List _copy(List<int> b) => Uint8List.fromList(b);
@@ -319,6 +320,10 @@ class V2Input {
             this.coinbaseData != null) {
           throw const V2FormatException('mint pseudo-outpoint');
         }
+      case V2InputFlags.expiredSpend:
+        if (sequence != sequenceFinal) {
+          throw const V2FormatException('expired spend sequence');
+        }
       default:
         throw const V2FormatException('input flags');
     }
@@ -343,6 +348,19 @@ class V2Input {
   );
 
   bool get isCoinbase => flags == V2InputFlags.coinbase;
+
+  factory V2Input.expiredSpend({
+    required List<int> prevTxid,
+    required int prevIndex,
+  }) => V2Input._(
+    prevTxid,
+    prevIndex,
+    sequenceFinal,
+    V2InputFlags.expiredSpend,
+    0,
+    const [],
+    null,
+  );
 
   void write(V2Writer w, {required bool core}) {
     w
@@ -404,6 +422,8 @@ class V2Input {
         return V2Input._(prev, index, sequence, flags, 0, [
           V2Witness.read(r),
         ], null);
+      case V2InputFlags.expiredSpend:
+        return V2Input._(prev, index, sequence, flags, 0, const [], null);
       default:
         throw const V2FormatException('input flags');
     }
@@ -487,7 +507,10 @@ class V2Transaction {
           outputs.any((o) => o.hasToken || o.hasState)) {
         throw const V2FormatException('coinbase shape');
       }
-    } else if (!inputs.any((i) => i.flags == V2InputFlags.spend)) {
+    } else if (!inputs.any(
+      (i) =>
+          i.flags == V2InputFlags.spend || i.flags == V2InputFlags.expiredSpend,
+    )) {
       throw const V2FormatException('ordinary input mix');
     }
   }

@@ -846,7 +846,7 @@ type LotusStatusResponse struct {
 	Limits       *LotusLimits       `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
 	// Absent when the node cannot price.
 	FeeRate *LotusFeeRate `protobuf:"bytes,11,opt,name=fee_rate,json=feeRate,proto3,oneof" json:"fee_rate,omitempty"`
-	// Absent when the node has no coin expiry rule to report.
+	// Absent when the node has no chain tip.
 	CoinLifespan *LotusCoinLifespan `protobuf:"bytes,12,opt,name=coin_lifespan,json=coinLifespan,proto3,oneof" json:"coin_lifespan,omitempty"`
 	// Absent when the node has no chain tip.
 	BlockSizeLimit *LotusBlockSizeLimit `protobuf:"bytes,13,opt,name=block_size_limit,json=blockSizeLimit,proto3,oneof" json:"block_size_limit,omitempty"`

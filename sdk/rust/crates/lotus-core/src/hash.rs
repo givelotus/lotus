@@ -12,20 +12,26 @@ pub type Hash32 = [u8; 32];
 pub const ZERO32: Hash32 = [0u8; 32];
 
 /// Exact P02 domain-separation tags (wire-frozen ASCII strings).
-pub const TAG_BRANCH: &str = "Lotus/v2/branch";
-pub const TAG_TXID: &str = "Lotus/v2/txid";
-pub const TAG_TXHASH: &str = "Lotus/v2/txhash";
-pub const TAG_SIGHASH: &str = "Lotus/v2/sighash";
-pub const TAG_INPUTCORE: &str = "Lotus/v2/inputcore";
-pub const TAG_INPUTFULL: &str = "Lotus/v2/inputfull";
-pub const TAG_COINENTRY: &str = "Lotus/v2/coinentry";
-pub const TAG_OWNINPUT: &str = "Lotus/v2/owninput";
-pub const TAG_OUTPUT: &str = "Lotus/v2/output";
-pub const TAG_TXROOT: &str = "Lotus/v2/txroot";
-pub const TAG_UTXO: &str = "Lotus/v2/utxo";
-pub const TAG_STATE: &str = "Lotus/v2/state";
-pub const TAG_CONTRACTSTATE: &str = "Lotus/v2/contractstate";
-pub const TAG_MERKLEIDX: &str = "Lotus/v2/merkleidx";
+macro_rules! lotus_domain {
+    ($name:literal) => {
+        concat!("Lotus/v2/", $name)
+    };
+}
+
+pub const TAG_BRANCH: &str = lotus_domain!("branch");
+pub const TAG_TXID: &str = lotus_domain!("txid");
+pub const TAG_TXHASH: &str = lotus_domain!("txhash");
+pub const TAG_SIGHASH: &str = lotus_domain!("sighash");
+pub const TAG_INPUTCORE: &str = lotus_domain!("inputcore");
+pub const TAG_INPUTFULL: &str = lotus_domain!("inputfull");
+pub const TAG_COINENTRY: &str = lotus_domain!("coinentry");
+pub const TAG_OWNINPUT: &str = lotus_domain!("owninput");
+pub const TAG_OUTPUT: &str = lotus_domain!("output");
+pub const TAG_TXROOT: &str = lotus_domain!("txroot");
+pub const TAG_UTXO: &str = lotus_domain!("utxo");
+pub const TAG_STATE: &str = lotus_domain!("state");
+pub const TAG_CONTRACTSTATE: &str = lotus_domain!("contractstate");
+pub const TAG_MERKLEIDX: &str = lotus_domain!("merkleidx");
 
 /// Unkeyed 32-byte BLAKE3 hash.
 #[inline]

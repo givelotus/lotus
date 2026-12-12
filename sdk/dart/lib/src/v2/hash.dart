@@ -10,16 +10,17 @@ import 'bytes.dart';
 
 /// Hash-domain tags. `H_name(x) = BLAKE3(ASCII(tag) || 00 || x)`.
 abstract final class V2Tag {
-  static const branch = 'Lotus/v2/branch';
-  static const inputCore = 'Lotus/v2/inputcore';
-  static const inputFull = 'Lotus/v2/inputfull';
-  static const ownInput = 'Lotus/v2/owninput';
-  static const sighash = 'Lotus/v2/sighash';
-  static const output = 'Lotus/v2/output';
-  static const coinEntry = 'Lotus/v2/coinentry';
-  static const merkleIndex = 'Lotus/v2/merkleidx';
-  static const txid = 'Lotus/v2/txid';
-  static const txhash = 'Lotus/v2/txhash';
+  static const _prefix = 'Lotus/v2/';
+  static const branch = '${_prefix}branch';
+  static const inputCore = '${_prefix}inputcore';
+  static const inputFull = '${_prefix}inputfull';
+  static const ownInput = '${_prefix}owninput';
+  static const sighash = '${_prefix}sighash';
+  static const output = '${_prefix}output';
+  static const coinEntry = '${_prefix}coinentry';
+  static const merkleIndex = '${_prefix}merkleidx';
+  static const txid = '${_prefix}txid';
+  static const txhash = '${_prefix}txhash';
 }
 
 Uint8List taggedHash(String tag, List<int> payload) =>

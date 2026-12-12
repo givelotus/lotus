@@ -10,6 +10,35 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
+  test('decodes an expired claim and its block transaction position', () {
+    final input = V2Input.expiredSpend(
+      prevTxid: Uint8List.fromList(List.filled(32, 1)),
+      prevIndex: 2,
+    );
+    expect(input.encodeFull(), input.encodeCore());
+    expect(input.encodeFull().length, 41);
+    expect(input.encodeFull().sublist(36), [255, 255, 255, 255, 4]);
+    final raw = V2Transaction(
+      inputs: [input],
+      outputs: [V2Output.payment(BigInt.from(20000), Uint8List(32))],
+    ).encode();
+    final length = 139 + raw.length;
+    final writer = V2Writer()
+      ..raw(Uint8List(54))
+      ..u64(BigInt.from(length))
+      ..raw(Uint8List(72))
+      ..u32(1)
+      ..bytes(raw);
+    final wire = writer.toBytes();
+    final frame = LotusBlock.decode(wire).transactions.single;
+    expect(frame.offset, 139);
+    expect(frame.length, raw.length);
+    expect(frame.transaction.inputs.single.flags, V2InputFlags.expiredSpend);
+
+    wire[139 + 16 + 36] = 0;
+    expect(() => LotusBlock.decode(wire), throwsA(isA<V2FormatException>()));
+  });
+
   final d =
       jsonDecode(
             File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),

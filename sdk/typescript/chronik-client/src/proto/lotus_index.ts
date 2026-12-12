@@ -187,7 +187,7 @@ export interface LotusStatusResponse {
   feeRate?:
     | LotusFeeRate
     | undefined;
-  /** Absent when the node has no coin expiry rule to report. */
+  /** Absent when the node has no chain tip. */
   coinLifespan?:
     | LotusCoinLifespan
     | undefined;

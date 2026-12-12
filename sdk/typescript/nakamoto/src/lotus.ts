@@ -188,3 +188,5 @@ export type {
   LotusPaymentUriResult,
   LotusPaymentUriScheme,
 } from './lotus/payment-uri.js'
+export { decodeLotusBlock } from './lotus/block.js'
+export type { LotusBlock, LotusBlockTransaction } from './lotus/block.js'

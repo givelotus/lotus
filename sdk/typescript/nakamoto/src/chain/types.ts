@@ -187,7 +187,7 @@ export interface LotusChainDescriptor extends ChainIdentity {
   /** `H_name(x) = BLAKE3(tagPrefix + name || 00 || x)` (P02 hash registry). */
   readonly hash: {
     readonly kind: 'blake3-tagged'
-    readonly tagPrefix: 'Lotus/v2/'
+    readonly tagPrefix: string
   }
   /** P02 `IndexedTreeRoot`: layer-numbered nodes, odd levels padded with 32 zero bytes. */
   readonly merkle: {

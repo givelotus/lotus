@@ -67,7 +67,7 @@ function resolvedFor(tx: LotusTransaction, coins: LotusResolvedCoins): void {
     if (input.kind === 'coinbase')
       throw new LotusFormatError('unsupported input kind for signing')
     if (
-      input.kind === 'spend' &&
+      (input.kind === 'spend' || input.kind === 'expired_spend') &&
       (!coin || (!isLotusLegacyCoin(coin) && coin.burn))
     )
       throw new LotusFormatError('spend resolved coin')

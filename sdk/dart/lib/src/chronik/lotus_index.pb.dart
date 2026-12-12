@@ -1378,7 +1378,7 @@ class LotusStatusResponse extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   LotusFeeRate ensureFeeRate() => $_ensure(10);
 
-  /// Absent when the node has no coin expiry rule to report.
+  /// Absent when the node has no chain tip.
   @$pb.TagNumber(12)
   LotusCoinLifespan get coinLifespan => $_getN(11);
   @$pb.TagNumber(12)
