@@ -120,30 +120,27 @@ Campaign delivery is a separate workflow.
 ## Receiving address
 
 Migration 012 adds the optional authenticated `GET` and `PUT`
-`/api/member/wallet-address` route. Enable it only with the active
-owner-approved registry selected for the wallet and Explorer. Set
-`LOTUS_CITIZENS_WALLET_REGISTRY` to the mounted registry path,
-`LOTUS_CITIZENS_WALLET_REGISTRY_SHA256` to its lowercase checksum, and
-`LOTUS_CITIZENS_WALLET_CHECKPOINT` to the exact block-one RPC hash.
-Without all three settings the hosted API cannot enable the route.
+`/api/member/wallet-address` route. It is on when two settings are
+present: `LOTUS_CITIZENS_NETWORK`, which names the network (`testnet`;
+`mainnet` is accepted and leaves wallet linking off until it exists
+there), and `LOTUS_CITIZENS_MINING_CHRONIK_ORIGIN`, the Chronik index of
+the node Citizens uses on that network.
 
-The testnet is reset from time to time, and a reset replaces its genesis
-block, block one and Chronik index profile. A deployment names the
-running chain by also setting `LOTUS_CITIZENS_WALLET_GENESIS` and
-`LOTUS_CITIZENS_WALLET_INDEX_PROFILE`, taking all three values from the
-one place the deployment keeps them (in the cluster, the
-`lotus-testnet-chain` ConfigMap). The registry entry is then checked as
-before except for those three values, so a reset needs no new registry
-and no new image. Set both or neither: one without the other is refused.
-Wallet links, mining payouts and test funds are recorded per block one,
-so they start empty on a reset chain.
+Citizens holds no genesis hash, block-one hash or index profile. It asks
+the node's index for block one and takes the answer: the testnet is reset
+from time to time, and a reset needs no new setting, registry or image.
+The answer is re-read every 30 seconds. Until the node has answered once,
+the wallet, mining and test funds routes return 503; start-up and
+`/readyz` do not wait for the node. Wallet links, mining payouts and test
+funds are recorded per block one, so they start empty on a reset chain.
 
-A GET returns the pinned profile, current public receiving address or
-null, and an opaque session scope. PUT accepts only `address` and
-`scope`. Use a native testnet key-hash address to save, or JSON null to
-unlink. A stale scope returns 409 and requires a fresh GET. The scope is
-specific to the session, verified email, receiving-address revision and
-checkpoint. Changing email verification retires any previous links.
+A GET returns the network profile with the node's block one, the current
+public receiving address or null, and an opaque session scope. PUT
+accepts only `address` and `scope`. Use a native testnet key-hash address
+to save, or JSON null to unlink. A stale scope returns 409 and requires a
+fresh GET. The scope is specific to the session, verified email,
+receiving-address revision and block one. Changing email verification
+retires any previous links.
 
 The staging API role needs SELECT, INSERT and UPDATE on
 `citizens.wallet_links` and SELECT on `accounts.wallet_link_generation`.
