@@ -11,6 +11,11 @@
  */
 import { ChronikClient } from "chronik-client";
 import {
+  convertCoreHashOrder,
+  DEFAULT_CORE_HASH_ORDER,
+  UPSTREAM_CORE_HASH_ORDER,
+} from "./hash-order.ts";
+import {
   LOTUS_MAX_MONEY,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
@@ -104,8 +109,11 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   const base = options.url.replace(/\/+$/, "");
   const doFetch = options.fetch ?? globalThis.fetch;
   const maxMoney = options.maxMoney ?? LOTUS_MAX_MONEY;
-  const chronik: LotusChronikClientLike =
-    options.chronikClient ?? (new ChronikClient([base]) as unknown as LotusChronikClientLike);
+  const injectedChronik = options.chronikClient;
+  const chronik: LotusChronikClientLike = injectedChronik ?? new ChronikClient([base]);
+  const coreHashOrder = injectedChronik
+    ? UPSTREAM_CORE_HASH_ORDER
+    : options.coreHashOrder ?? DEFAULT_CORE_HASH_ORDER;
   const profile = options.nativeRead ? { ...options.nativeRead } : undefined;
 
   const request = async (
@@ -474,7 +482,8 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
 
   const legacyTransactionState: LotusChronikIndexer["transactionState"] = async (txid) => {
     try {
-      const tx = await chronik.tx(reverseHex32(txid));
+      if (!HASH_RE.test(txid)) throw new Error("Expected 32-byte lowercase hex string");
+      const tx = await chronik.tx(convertCoreHashOrder(txid, "native", coreHashOrder));
       return tx.block === undefined ? "pending" : "confirmed";
     } catch (error) {
       if (error instanceof Error && /: 404: /.test(error.message)) return "unknown";
@@ -600,7 +609,8 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
         const { data } = await nativeBlock(height);
         return rpcBlockHash(data.block_id);
       }
-      return (await chronik.block(height)).blockInfo.hash;
+      const { blockInfo } = await chronik.block(height);
+      return convertCoreHashOrder(blockInfo.hash, UPSTREAM_CORE_HASH_ORDER, coreHashOrder);
     },
     async tipHeight() {
       if (profile) {

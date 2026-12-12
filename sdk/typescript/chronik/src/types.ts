@@ -1,6 +1,7 @@
 /**
  * Shared types, errors, and byte-order helpers for `@givelotus/chronik`.
  */
+import type { ChronikCoreHashOrder } from "./hash-order.ts";
 
 /** Maximum valid native Lotus (XPI) output amount in base units (`1n << 62n`). */
 export const LOTUS_MAX_MONEY = 1n << 62n;
@@ -85,7 +86,7 @@ export interface LotusChronikIndexer extends LotusCoinReader {
   transactionState(txid: string): Promise<LotusTransactionState>;
   /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
   broadcast(rawHex: string): Promise<void>;
-  /** Hash of the block at `height`, in the node's display order. */
+  /** Hash of the block at `height`, in the configured node’s order. */
   blockHash(height: number): Promise<string>;
   /** Snapshot-pinned Lotus Explorer API used for verified payment-code recovery. */
   readonly paymentCodeApi?: LotusPaymentCodeApi;
@@ -110,6 +111,8 @@ export interface LotusChronikOptions {
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: LotusNativeReadProfile;
+  /** Hash order for default core Chronik requests and responses. Defaults to display order. */
+  readonly coreHashOrder?: ChronikCoreHashOrder;
   /** Optional pre-constructed `ChronikClient` (or test double). */
   readonly chronikClient?: LotusChronikClientLike;
   /** Override maximum allowed output value (defaults to {@link LOTUS_MAX_MONEY}). */
