@@ -10,6 +10,7 @@
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
+use lotus_core::fees::FeeRates;
 use prost::Message;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
@@ -36,6 +37,38 @@ pub use proto::{
 };
 
 const PROTOBUF_MIME: &str = "application/x-protobuf";
+
+/// Relay pricing for a transaction entering the next block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FeeQuote {
+    pub tip_height: u64,
+    pub rates: FeeRates,
+}
+
+impl LotusStatusResponse {
+    /// Read the complete fee quote for the authoritative tip in this response.
+    /// An absent rate, absent dust limit or mismatched tip means the quote is unavailable.
+    pub fn fee_quote(&self) -> Option<FeeQuote> {
+        let rate = self.fee_rate.as_ref()?;
+        let dust_limit_atoms = self.dust_limit_atoms?;
+        let tip_height = self.authoritative_anchor.as_ref()?.height;
+        if rate.height != tip_height
+            || rate.floor_atoms_per_kcu == 0
+            || rate.floor_atoms_per_kcu > rate.atoms_per_kcu
+            || dust_limit_atoms == 0
+        {
+            return None;
+        }
+        Some(FeeQuote {
+            tip_height,
+            rates: FeeRates {
+                relay_atoms_per_kcu: rate.atoms_per_kcu,
+                floor_atoms_per_kcu: rate.floor_atoms_per_kcu,
+                dust_limit_atoms,
+            },
+        })
+    }
+}
 
 /// Typed errors returned by [`ChronikClient`].
 #[derive(Debug, Error)]
@@ -535,6 +568,71 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn status_quote_prices_a_removal_at_the_shared_floor() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
+        ))
+        .unwrap();
+        assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+        let row = vectors["fee_rule_vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| {
+                row["rate_vector"] == "mainnet-block-1"
+                    && row["coins_removed"].as_u64().unwrap() > 0
+                    && row["floor_fee_atoms"] == row["fee_atoms"]
+                    && row["fee_atoms"] != "0"
+            })
+            .unwrap();
+        let decimal = |key: &str| row[key].as_str().unwrap().parse::<u64>().unwrap();
+        let count = |key: &str| u16::try_from(row[key].as_u64().unwrap()).unwrap();
+        let status = LotusStatusResponse {
+            authoritative_anchor: Some(LotusAnchor {
+                block_id: vec![0x03; 32],
+                height: 1,
+            }),
+            fee_rate: Some(proto::LotusFeeRate {
+                atoms_per_kcu: decimal("rate_per_kcu"),
+                height: 1,
+                floor_atoms_per_kcu: decimal("floor_rate_per_kcu"),
+            }),
+            dust_limit_atoms: Some(decimal("dust_limit_atoms")),
+            ..Default::default()
+        };
+        let body = status.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, "GET /status HTTP/1.1");
+            (200, body.clone())
+        })
+        .await;
+        let mut decoded = ChronikClient::new(url).status().await.unwrap();
+        let quote = decoded.fee_quote().unwrap();
+        assert_eq!(quote.tip_height, 1);
+        assert_eq!(
+            quote.rates.relay_fee(
+                decimal("transaction_cost_cu"),
+                count("token_outputs"),
+                count("coins_spent"),
+                count("coins_created"),
+            ),
+            u128::from(decimal("fee_atoms")),
+        );
+
+        decoded.authoritative_anchor.as_mut().unwrap().height += 1;
+        assert!(decoded.fee_quote().is_none());
+        decoded.authoritative_anchor = status.authoritative_anchor;
+        decoded.fee_rate.as_mut().unwrap().floor_atoms_per_kcu = 0;
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate = status.fee_rate;
+        decoded.dust_limit_atoms = None;
+        assert!(decoded.fee_quote().is_none());
+        decoded.dust_limit_atoms = status.dust_limit_atoms;
+        decoded.fee_rate = None;
+        assert!(decoded.fee_quote().is_none());
     }
 
     #[tokio::test]
