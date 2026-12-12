@@ -1419,9 +1419,11 @@ test('round-trips and identifies every shared fee transaction under the staged c
     schema: string
     profile: { chain_id: string }
     vectors: {
+      name: string
       transaction_hex: string
       size_bytes: number
       txid: string
+      spent_coins: { coin_output_hex: string }[]
     }[]
   }
   expect(feeVectors.schema).toBe('lotus/fee-vectors/9')
@@ -1431,13 +1433,6 @@ test('round-trips and identifies every shared fee transaction under the staged c
     chainId: feeVectors.profile.chain_id,
     hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
   }
-  const script = Uint8Array.of(0x51)
-  expect(hex(lotusBranchLeaf(staged, script))).toBe(
-    '106f23ac5ac1916f3f28e37eed7453a79ef5732e244eb145296d4777f8223181',
-  )
-  expect(hex(lotusBranchLeaf(LOTUS_REGTEST, script))).not.toBe(
-    hex(lotusBranchLeaf(staged, script)),
-  )
   const header = new Uint8Array(134)
   const frames = new ByteWriter().writeUInt32LE(feeVectors.vectors.length)
   const positions = feeVectors.vectors.map(vector => {
@@ -1485,6 +1480,9 @@ test('round-trips and identifies every shared fee transaction under the staged c
   const input = transaction.inputs[0]
   if (input?.kind !== 'spend') throw new Error('Expected a payment spend')
   const witness = input.witnesses[0]!
+  const spentCoin = decodeLotusOutput(bytes(payment.spent_coins[0]!.coin_output_hex))
+  expect(lotusBranchLeaf(staged, witness.script)).toEqual(spentCoin.branches[0])
+  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(spentCoin.branches[0])
   const range = inputRanges[0]!.witnesses[0]!
   const slice = ({ offset, length }: { offset: number; length: number }) =>
     raw.slice(offset, offset + length)
