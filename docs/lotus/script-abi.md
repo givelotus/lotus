@@ -43,6 +43,89 @@ The [compiler and ABI implementation plan](research/plans/lotus-v2-compiler-abi.
 
 The first client targets are **Python and TypeScript**, generated from the same versioned interface model with matching runtime libraries and exact-byte cross-language tests. The compiler is written in TypeScript as a small Finch-spec-inspired typed stack pipeline; Python remains an independent reference and generated-client target. Finch implementation code is not treated as conformance evidence.
 
+## Interface metadata and wallet execution rules
+
+Contracts and tokens may declare compile-time interface conformance via `interface` / `implements` (see [`lotus-language.md`](lotus-language.md#68-interfaces-interface--implements)). Interface declarations have **zero consensus representation**: they never alter method scripts, MAST leaves, `policy.root` (`BranchRoot` / `TokenId`), or static/runtime `cu`. Instead, the compiler emits an optional top-level `implements` array on `lotus/contract-artifact/2`.
+
+### `implements` schema in `lotus/contract-artifact/2`
+
+When a `contract` or `token` declares one or more interfaces, `lotus/contract-artifact/2` includes an optional `implements` array sorted deterministically by `(id, digest)`. Artifacts with no `implements` clause omit the field for full backwards compatibility.
+
+Each entry has the following shape:
+
+```json
+{
+  "id": "lotus/interface/inline-stateful-transfer-rules/1",
+  "name": "InlineStatefulTransferRules",
+  "digest": "<64-lowercase-hex-blake3>",
+  "methods": [
+    {
+      "name": "transfer",
+      "params": [
+        { "name": "unlock_height", "type": "Int" }
+      ]
+    }
+  ],
+  "stateBindings": {
+    "transfer": [
+      {
+        "param": "unlock_height",
+        "state": "TokenState",
+        "field": "unlock_height",
+        "fieldIndex": 0,
+        "type": "Int"
+      }
+    ]
+  }
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | Yes | Canonical interface identifier (e.g., `lotus/interface/lrc20-transfer-rules/1`, or empty string `""` for local unnamed interfaces). |
+| `name` | Yes | Declared interface identifier in source (e.g., `InlineStatefulTransferRules`). |
+| `digest` | Yes | 64-character lowercase hex deterministic BLAKE3 interface fingerprint (defined below). |
+| `methods` | Yes | Array of conforming method descriptors `{ name, params: [{ name, type }] }`, sorted lexicographically by UTF-8 `name`. Parameter `type` strings use canonical nominal Lotus types (`Int`, `Amount`, `PublicKey`, `Bytes32`, `Bytes(N)`, `TokenId`, `ContractRootHash`, etc.). |
+| `stateBindings` | No | Optional map from method name to an ordered array of `{ param, state, field, fieldIndex, type }` entries linking witness parameters to fields of a declared `state inline` schema verified via `<State>.verify(...)`. |
+
+`verifyArtifactSource` deterministically recompiles `artifact.source` and verifies that every `implements` entry—including `id`, `name`, `digest`, `methods`, and `stateBindings`—matches the recompiled result byte-for-byte.
+
+### Deterministic interface digest
+
+The interface `digest` is computed with the tagged BLAKE3 domain-separation convention:
+
+```text
+interface_digest = BLAKE3(
+    "Lotus/v2/interface\0"
+    || len_u32_le(utf8(id)) || utf8(id)
+    || u8(kind)                                   // 0x00 = contract (spend), 0x01 = token (mint)
+    || u32_le(methods.length)
+    || concat over m in sort_utf8_asc(methods, by = m.name): (
+           len_u32_le(utf8(m.name)) || utf8(m.name)
+           || u32_le(m.params.length)
+           || concat over p in m.params (declared order): (
+                  len_u32_le(utf8(p.type)) || utf8(p.type)
+              )
+       )
+)
+```
+
+- All length prefixes and counts are unsigned 32-bit little-endian integers (`u32_le`).
+- Methods are sorted lexicographically by UTF-8 byte order of `m.name` so source declaration order does not alter `digest`.
+- Parameters are hashed by their canonical nominal `type` string in declared position order—not by local parameter name—so renaming a local parameter preserves ABI compatibility while nominal type differences (`Bytes32` vs. `TokenId`, `Int` vs. `Amount`) produce distinct digests.
+- `interface_digest` is strictly an off-chain ABI and dispatch fingerprint; it is never committed in consensus scripts or `policy.root`.
+
+### Fail-closed wallet security invariant
+
+> **Security invariant:** An `implements` declaration or interface `digest` is a **UX and witness-dispatch hint, never a security attestation**.
+
+A contract can truthfully satisfy an interface's method signatures—passing compile-time checks and producing a valid `digest`—while still imposing arbitrary spending conditions, diverting outputs, or burning value inside its method body. Before signing any transaction dispatched via `artifact.implements`, wallets **must** enforce all of the following fail-closed checks:
+
+1. **Verify consensus root and source provenance:** Recompute and verify `policy.root` (`BranchRoot` / `TokenId`) and `verifyArtifactSource(artifact)` against the actual on-chain UTXO policy (`coin.branches` / `coin.token_id`). Never trust an unverified registry or dApp artifact.
+2. **Execute all `walletChecks` locally:** Run every compiled `wallet invariant`, `wallet in`, and `wallet out` script from `artifact.semantics` in the local wallet VM against the exact planned transaction and witness stack, and abort if any check fails.
+3. **Authenticate `stateBindings` preimages:** When populating witness arguments from `stateBindings`, decode the UTXO's inline `state_data` and verify `STATEHASH(decoded_fields) == coin.state_root` locally. If `state_data` is missing, malformed, or does not hash to `coin.state_root`, fail closed—never guess or substitute default witness values.
+4. **Display exact asset deltas and maximum fee:** Compute and present exact native XPI and token deltas across all inputs and outputs (including any royalty, change, or burn outputs) together with the exact maximum transaction fee for explicit user approval before signing.
+
 ## Composition proposal LC-1 (not implemented)
 
 This section specifies the next language surface and its lowering contract. It does not change C01–C25, P01–P06, CABI-07/08, the current schema-2 compiler, or the explicit eCash target. Implement it behind a new language version; legacy source continues to have precisely its existing meaning. [Implementation work and acceptance gates](research/plans/lotus-v2-language-composition.md) are separate from this specification. No `OP_DEFINE` or `OP_INVOKE` is introduced: bytes `89` and `8a` already mean SPLIT and NUM2BIN.

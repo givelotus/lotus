@@ -67,9 +67,10 @@ A `.lotus` module is parsed top-to-bottom in strict order (`E0135` / `E0113` if 
    - `ALIAS` is a dependency alias from `lotus.toml`, the keyword `package` (same package), or a quoted module selector (`"host/owner/repo@vX.Y.Z"`).
 3. **Declarations** with optional visibility modifier (`private` by default; `package` for same-package access; `export` for cross-package access; explicit `private` keyword requires `languageVersion: 1`):
    - **State schema:** `state [separate | inline] Name { field1: T1, ... }` (1..64 fields; defaults to `separate`).
+   - **Interface declaration:** `interface Name { function method(p1: T1, ...); ... }` (compile-time ABI contract; zero consensus bytecode; see §6.8).
    - **Pure helper:** `function name(p1: T1, ...): ReturnType { ... }` (inlined at call sites; never emitted as a VM call).
-   - **Contract tree:** `contract Name<c1: T1, ...> { function method(...) { ... } ... }` (constructor list `<...>` is optional; methods execute in `spend` invocation context; LC-1 `languageVersion: 1` uses `entry` instead of `function`).
-   - **Token tree:** `token Name<c1: T1, ...> { function mint(amount: Amount, ...) { ... } ... }` (MAST root is the 32-byte `TokenId`; the **first parameter must be `Amount`** (`E0118`), pushed by the node as the positive mint delta and omitted from witness `method.args`; LC-1 uses `mint` instead of `function`).
+   - **Contract tree:** `contract Name<c1: T1, ...> [implements I1, I2] { function method(...) { ... } ... }` (constructor list `<...>` and `implements` clause are optional; methods execute in `spend` invocation context; LC-1 `languageVersion: 1` uses `entry` instead of `function`).
+   - **Token tree:** `token Name<c1: T1, ...> [implements I1, I2] { function mint(amount: Amount, ...) { ... } ... }` (MAST root is the 32-byte `TokenId`; the **first parameter must be `Amount`** (`E0118`), pushed by the node as the positive mint delta and omitted from witness `method.args`; LC-1 uses `mint` instead of `function`).
 
 ### 2.3 Structural & compiler limits
 
@@ -388,6 +389,7 @@ Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/l
 | `compiler` | `{ name, version, edition, optimizerVersion }`. |
 | `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (`verifyArtifactSource`) before planning a call. |
 | `semantics` | Optional `lotus/contract-semantics/1` provenance, assumption, invariant, and method `in`/`out` IR metadata emitted in Edition `"2026.3"`. Verified deterministically by `verifyArtifactSource`. |
+| `implements` | Optional array of verified interface conformance entries (`{ id, name, digest, methods, stateBindings? }`) emitted when a `contract` or `token` declares `implements`. Zero consensus impact; see §6.8 and [Script and wallet ABI](script-abi.md#interface-metadata-and-wallet-execution-rules). |
 | `links`, `build` | Optional CABI-08 linked library contracts and CABI-07 `lotus/build-graph/1` metadata. |
 
 ### 6.4 Compiler CLI & JavaScript / TypeScript API
@@ -657,6 +659,112 @@ void runVaultPreserve({
 <!-- sdk-tabs:end -->
 
 > **Rust SDK status:** `sdk/rust/` currently provides the core, RPC, and Chronik crates (`lotus-core`, `lotus-rpc`, `lotus-chronik`); contract runtime bindings and `walletChecks` VM helpers are planned.
+
+### 6.8 Interfaces (`interface` / `implements`)
+
+Interfaces declare named, compile-time-checked method signatures that a `contract` or `token` explicitly adopts via `implements`. They give wallets (such as Vase) and tooling a deterministic ABI dispatch hint and `state inline` witness auto-binding table while adding **zero consensus overhead**.
+
+#### Grammar & semantics
+
+```lotus-fragment
+/// @interface lotus/interface/lrc20-transfer-rules/1
+export interface LRC20TransferRules {
+    function transfer();
+}
+
+contract StandardTransferRules implements LRC20TransferRules {
+    function transfer() { ... }
+}
+
+token GovernedToken<issuer: PublicKey> implements IssueInterface, BurnInterface {
+    function issue(amount: Amount, signature: Signature) { ... }
+    ...
+}
+```
+
+- **Declaration syntax:** `[private | package | export] interface <Name> { function <method>(<param1>: <T1>, ...); ... }`. Interface declarations take no constructor parameters, contain only semicolon-terminated method signatures (no bodies), and follow the same module/package visibility rules as `state` and `contract`.
+- **Implementation clause:** Both `contract <Name><...> implements <I1>, <I2> { ... }` and `token <Name><...> implements <I1>, <I2> { ... }` accept a comma-separated list of one or more interfaces (local or imported via `import`).
+- **No inheritance or dynamic dispatch:** Interfaces do not extend other interfaces, do not provide default method bodies, and introduce no virtual tables, runtime method lookup, or `delegatecall` semantics.
+
+#### Zero consensus cost
+
+- Interface conformance is purely a **compile-time check** plus metadata emission into `artifact.implements` on `lotus/contract-artifact/2`.
+- Adding, removing, or reordering `interface` declarations or `implements` clauses emits **0 VM opcodes**, consumes **0 `cu`**, and leaves compiled method scripts, method leaves, and MAST `policy.root` (`BranchRoot` or `TokenId`) **byte-for-byte identical**.
+
+#### Compile-time conformance rules
+
+The compiler rejects non-conforming declarations before code generation:
+
+1. **Exact method match:** Every method declared in each implemented interface must exist on the `contract` or `token` with the exact method name, exact parameter arity, and exact **nominal parameter types** in order (e.g., `Bytes32` does not satisfy `TokenId` or `ContractRootHash`, and `Int` does not satisfy `Amount`). Parameter names in the implementation need not match the interface parameter names.
+2. **Token mint delta parameter:** On a `token` implementing an interface, the mandatory leading `Amount` mint-delta parameter is matched explicitly as parameter `0`.
+3. **Explicit opt-in only:** Conformance is strictly opt-in via `implements`. A contract that happens to expose matching method names without listing the interface does **not** emit that interface in `artifact.implements` (no accidental duck-typing).
+4. **Open method sets:** A `contract` or `token` may define additional methods beyond those required by its implemented interfaces (for example, `UpgradableRules` can implement `LRC20TransferRules` while also exposing `upgrade_contract(...)`).
+5. **Uniqueness & resolution:** Unresolved interface names, references to non-interface declarations (`contract`, `token`, `state`, or helper `function`), and duplicate interfaces in the same `implements` list fail compilation.
+
+#### `state inline` witness auto-binding (`stateBindings`)
+
+A stateless transfer covenant (`function transfer()`) takes no witness arguments, so any wallet can invoke it during a standard Send. A stateful transfer covenant backed by `state inline`—for example, `state inline TokenState { unlock_height: Int }` with `function transfer(unlock_height: Int)`—requires the current inline state fields as witness arguments so the script can execute `TokenState.verify(unlock_height)` against `this.coin.state_root`.
+
+When a contract declares `state inline S { f_0: T_0, ..., f_{k-1}: T_{k-1} }` and an implemented interface method passes parameters `p_0, ..., p_{k-1}` directly to `S.verify(p_0, ..., p_{k-1})` (verifying `this.coin`'s inline state commitment), the compiler deterministically records those parameter-to-field mappings in `artifact.implements[].stateBindings`:
+
+- Each binding records `{ param, state, field, fieldIndex, type }` in declaration order.
+- During a standard Send, a wallet (such as Vase) inspects `stateBindings`, decodes the UTXO's authenticated inline `state_data` (verifying `STATEHASH(decoded_fields) == this.coin.state_root`), and populates the method's witness stack automatically—without requiring a custom dApp or hand-written wallet integration.
+- If a method takes additional non-state arguments (such as a signature or user-chosen split weights), only the verified `state inline` parameters are recorded in `stateBindings`; remaining parameters are supplied by the wallet's signer or intent planner as usual.
+- `stateBindings` are a witness-population hint only: on-chain consensus still enforces `S.verify(...)`, and the wallet still enforces the fail-closed signing rules in [Script and wallet ABI](script-abi.md#interface-metadata-and-wallet-execution-rules).
+
+#### Canonical wallet interfaces (`std/`)
+
+The standard library (`std::interfaces`) defines three canonical token-rule interfaces recognized by wallets and explorers:
+
+| Interface | Canonical ID | Required Signature(s) | Wallet Behavior |
+| --- | --- | --- | --- |
+| `LRC20TransferRules` | `lotus/interface/lrc20-transfer-rules/1` | `function transfer();` | Standard fungible token Send with 0-argument transfer-rules witness (e.g., `StandardTransferRules`, `UpgradableRules`). |
+| `InlineStatefulTransferRules` | `lotus/interface/inline-stateful-transfer-rules/1` | `function transfer(<state_params>);` (bound to `state inline` fields via `stateBindings`), with optional `split(...)` / `merge(...)` for additive or monotonic state | Standard Send auto-populates `transfer` witness args from decoded `state_data` via `stateBindings`; wallets supporting consolidation/change can also dispatch `split` / `merge` when present. |
+| `RoyaltyTransferRules` | `lotus/interface/royalty-transfer-rules/1` | `function transfer();` | Standard Send that surfaces the covenant's mandatory creator royalty output (recipient and exact amount) in the wallet confirmation screen before signing. |
+
+#### Example: `TokenRules implements InlineStatefulTransferRules`
+
+```lotus-fragment
+pragma edition "2026.3";
+pragma optimizer "v2";
+
+import std::interfaces::{InlineStatefulTransferRules};
+
+state inline TokenState {
+    unlock_height: Int,
+}
+
+/// @notice Transfers a time-locked token while preserving its unlock height.
+contract TokenRules implements InlineStatefulTransferRules {
+    function transfer(unlock_height: Int) {
+        require(unlock_height >= 0);
+        require(TokenState.verify(unlock_height));
+        require(check_locktime(0, unlock_height));
+
+        in_count = 0;
+        for input in tx.inputs {
+            if input.is_spend && input.coin.token_id == this.coin.token_id {
+                in_count += 1;
+            }
+        }
+        require(in_count == 1);
+
+        out_count = 0;
+        for output in tx.outputs {
+            if output.token_id == this.coin.token_id {
+                out_count += 1;
+                require(output.value == this.coin.value);
+                require(output.requires_branch(this.root));
+                require(!output.exclusive_branch(this.root));
+                require(TokenState.matches(output, unlock_height));
+            }
+        }
+        require(out_count == 1);
+    }
+}
+```
+
+Compiling `TokenRules` emits the exact same P03 bytecode and `policy.root` as an identical contract without `implements`, while recording `InlineStatefulTransferRules` (`lotus/interface/inline-stateful-transfer-rules/1`) and `stateBindings.transfer = [{ param: "unlock_height", state: "TokenState", field: "unlock_height", fieldIndex: 0, type: "Int" }]` in `artifact.implements`.
 
 ---
 
@@ -1703,7 +1811,7 @@ token UpgradableToken<issuer: PublicKey, initial_rules: ContractRootHash> {
 
 ### 8.6 Built-in `std@0.2.0` Package & LRC-20 Token Metadata (`lotus-token`)
 
-Starting with `@givelotus/compiler@0.2.0`, the compiler bundles an importable **`std@0.2.0`** library package (`lrc20`, `stateful_token`, `upgradable`) that resolves offline with **zero `[sources]` boilerplate** while remaining pinned by exact content digests in `lotus.lock`:
+Starting with `@givelotus/compiler@0.2.0`, the compiler bundles an importable **`std@0.2.0`** library package (`lrc20`, `stateful_token`, `upgradable`, and canonical wallet `interfaces` specified in §6.8) that resolves offline with **zero `[sources]` boilerplate** while remaining pinned by exact content digests in `lotus.lock`:
 
 **`lotus.toml`**
 ```toml
