@@ -384,7 +384,7 @@
 <td>2026-10-15</td>
 <td>D14</td>
 <td>Separate development-only profile proposed (<code>lotus-v2-devnet-20261015-absolute1</code>).</td>
-<td><a href="../development-profile.html">development profile</a></td>
+<td>The profile's page was removed when the profile was deleted (entry of 2026-12-11 below)</td>
 </tr>
 <tr>
 <td>2026-10-16</td>
@@ -608,6 +608,12 @@
 <td>D02, D08</td>
 <td>The launch <code>MonetaryState</code> record holds only what a launch rule reads: <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>, <code>prev_work:u256</code>, <code>ref_work_acc:u288</code>, 92 bytes. Its last field <code>ema_block_cost:u64</code> is removed with the update <span class="math-inline">$E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$</span> and the profile constants <span class="math-inline">$w$</span>, <span class="math-inline">$E_{\min}$</span>, <span class="math-inline">$S_{\text{linear}}$</span>, <span class="math-inline">$S_{\text{quad}}$</span>; since the block burn floor went (2026-12-06) and relay stopped reading the average (fee floor, 2026-12-11) no rule read them, and a field of the record is hashed into every state root. The record was 100 bytes; the stored and sent form with the history root is 124 bytes, was 132; <code>len</code> in the <code>core</code> preimage is <code>0x5c</code>. The development profile keeps its 56-byte record with <code>ema_block_cost</code> and its burn floor. Genesis blocks of the launch profiles change. Fee vectors are schema 9.</td>
 <td><a href="commitments-and-state.html">P02</a>, <a href="resources-and-parameters.html">P05</a> section 2</td>
+</tr>
+<tr>
+<td>2026-12-11</td>
+<td>D08, D10</td>
+<td>The development profile is deleted and regtest runs the launch rules (owner decision). There is now one set of rules. Gone with the profile: its toy anchors, the tail against a fixed reference (formula version 1), the 56-byte <code>MonetaryState</code> record with <code>ema_block_cost</code>, the block burn floor and its constants, the stand-in transaction cost, the opcode charges of 1, the constant 3-atom dust limit, the flat rent, the per-kilobyte byte fee as a block rule and the coinbase paid by a height schedule. Regtest keeps only a trivial target (<code>0x207fffff</code>, no retargeting, so <span class="math-inline">$W_g = 2$</span>), its own genesis block (<code>43e1c389eca17072a45b755a1430bbd40f6df18c4a0a870619b0efbe22bf23d5</code>) with the all-zero chain id, start-up options for the block size floor and window, and its inherited test-chain parameters. The node option <code>-regtestlaunchissuance</code> no longer exists. The reference model (<code>tools/lotus-v2-reference</code>) holds one rule set and reproduces the regtest genesis block.</td>
+<td><a href="../consensus.html#what-regtest-keeps-different">consensus</a>, <a href="resources-and-parameters.html">P05</a>, <a href="issuance-and-time.html">P06</a></td>
 </tr>
 </tbody></table></div>
 <hr/>

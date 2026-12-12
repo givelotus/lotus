@@ -8,12 +8,14 @@ from dataclasses import replace
 
 from lotus_v2_reference import calibration as cal
 from lotus_v2_reference.asert import compact_decode
-from lotus_v2_reference.monetary import (INT64_MAX, MAX_MONEY, U64, MonetaryState, absolute_tail, initialize_genesis,
+from lotus_v2_reference.calibration import fixed_reference_tail as absolute_tail
+from lotus_v2_reference.monetary import (INT64_MAX, MAX_MONEY, U64, MonetaryState, initialize_genesis,
                                          money_range, moving_tail, next_reference, state_tail)
 
 
 class FixedReferenceTests(unittest.TestCase):
-    """Formula version 1 and the fixed-reference set accepted earlier on 2026-12-05."""
+    """The fixed-reference candidates accepted earlier on 2026-12-05 and
+    since replaced: a record of those studies, not a rule of any network."""
 
     def test_genesis_anchors(self):
         bits, work, tail = cal.FIXED_2026_12_05.genesis()
@@ -124,7 +126,7 @@ class WorkingDefaultTests(unittest.TestCase):
 
     def genesis_state(self) -> MonetaryState:
         return initialize_genesis(self.p, bootstrap_reserve=self.c.reserve0, tail_subsidy=self.tail,
-                                  genesis_work=self.work, ema_block_cost=0)
+                                  genesis_work=self.work)
 
     def test_constants(self):
         self.assertEqual(self.c.reserve0, 42_000_000_000_000 * cal.ATOMS_PER_XPI)
@@ -142,12 +144,9 @@ class WorkingDefaultTests(unittest.TestCase):
         self.assertEqual(state_tail(self.p, state), self.tail)
         wire = state.to_bytes()
         self.assertEqual(len(wire), 92)
-        # It holds no average of block cost, and a step keeps none.
-        with self.assertRaisesRegex(ValueError, "average of block cost"):
-            replace(state, ema_block_cost=1)
+        # It holds no average of block cost.
+        self.assertFalse(hasattr(state, "ema_block_cost"))
         self.assertEqual(MonetaryState.from_bytes(wire), state)
-        # The development profile keeps the 56-byte record.
-        self.assertEqual(len(MonetaryState(1, 2, 3, 4).to_bytes()), 56)
 
     def test_steady_work_pays_the_base_tail_at_any_level(self):
         for mult in (1, 1_000, 10**9):

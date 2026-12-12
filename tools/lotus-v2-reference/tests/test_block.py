@@ -3,20 +3,23 @@
 import unittest
 
 from lotus_v2_reference.block import (
-    OP_TRUE_COST, Coin, Parent, Payment, connect_ordinary_block, disconnect,
+    OP_TRUE_COST, Coin, Parent, Payment, _payment_linear_cost, connect_ordinary_block, disconnect,
     encode_native_output, encode_spend_core, load_snapshot, state_root,
     transaction_id, utxo_root, write_snapshot, branch_leaf,
 )
-from lotus_v2_reference.monetary import MonetaryState, Profile
+from lotus_v2_reference.monetary import (
+    STANDALONE_BLOCK_SIZE_LIMIT, MonetaryState, Profile, fee_floor,
+)
 
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
-MONEY = MonetaryState(9, 200, 9, 4)
-# A development-style profile (no index tail), so its frozen burn floor
-# applies. E_min = 64 keeps these toy two-spend blocks (36 cu) below the
-# concentration branch of that floor; the default development value 4 would
-# price them at about 64 subsidies.
-MONETARY = Profile(2, 2, 64, 3, 5, 3, 1000, 200, 9)
+# Small illustrative values. The bootstrap shift is so large that any reserve
+# pays one atom a block, so the reference subsidy is 1 + 200 and the index of
+# this state is exactly 1: the dust limit is 3 atoms and the fee floor's base
+# rate 3,700 atoms per 1,000 cost units.
+MONETARY = Profile(boot_shift=70, dust_limit=3, genesis_tail=200, genesis_work=9,
+                   ref_shift=2, index_tail=200)
+MONEY = MonetaryState(9, 200, 9, 9 << 2)
 
 
 def _coin(tag: int, index: int, value: int) -> Coin:
@@ -51,7 +54,7 @@ def reference_report() -> dict[str, str]:
     cap = OP_TRUE_COST * 2
     connected = connect_ordinary_block(
         (first, second), parent, coins, MONEY, MONETARY,
-        candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
+        candidate_height=100, parent_mtp=50000, block_cap=cap,
     )
     image = write_snapshot(coins, connected.transition.state)
     restored = disconnect(connected.undo, coins)
@@ -62,7 +65,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (over_first, over_second, over_third), over_parent, over_coins, MONEY,
-            MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
+            MONETARY, candidate_height=100, parent_mtp=50000, block_cap=cap,
         )
     except ValueError as exc:
         over_error = str(exc)
@@ -70,7 +73,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (Payment(bytes(32), 0, 1, "coinbase"),), coin_parent, coin_coins, MONEY,
-            MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=cap,
+            MONETARY, candidate_height=100, parent_mtp=50000, block_cap=cap,
         )
         coinbase = ""
     except ValueError as exc:
@@ -79,7 +82,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (Payment(bytes([0x71]) + bytes(31), 3, 15000, "mint"),), mint_parent,
-            mint_coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
+            mint_coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
             block_cap=cap,
         )
         mint = ""
@@ -90,7 +93,7 @@ def reference_report() -> dict[str, str]:
     try:
         connect_ordinary_block(
             (bad_first, Payment(bytes([0x99]) + bytes(31), 9, 1000)), bad_parent,
-            bad_coins, MONEY, MONETARY, candidate_height=100, fee_index_state=MONEY, parent_mtp=50000,
+            bad_coins, MONEY, MONETARY, candidate_height=100, parent_mtp=50000,
             block_cap=cap,
         )
         bad = ""
@@ -109,7 +112,7 @@ def reference_report() -> dict[str, str]:
         "bootstrap_issued": str(transition.bootstrap_issued),
         "reserve": str(transition.state.bootstrap_reserve),
         "tail": str(transition.state.tail_subsidy),
-        "ema": str(transition.state.ema_block_cost),
+        "reference": str(transition.state.ref_work_acc),
         "work": str(transition.state.prev_work),
         "parent_utxo": parent_root.hex(),
         "parent_state": parent.state_root.hex(),
@@ -141,20 +144,25 @@ def reference_report() -> dict[str, str]:
 class OrdinaryBlockTests(unittest.TestCase):
     def test_two_payments_undo_snapshot_and_over_cap(self):
         report = reference_report()
-        self.assertEqual(OP_TRUE_COST, 18)
-        self.assertEqual(report["invocation_cost"], "36")
+        # One OP_TRUE witness: one structural byte and the opcode's charge.
+        self.assertEqual(OP_TRUE_COST, 3)
+        self.assertEqual(report["invocation_cost"], "6")
         self.assertEqual(report["total_fees"], "10000")
         self.assertEqual(report["token_burn"], "0")
         self.assertEqual(report["burned_fees"], "5000")
-        self.assertEqual(report["required_underclaim"], "138")
-        self.assertEqual(report["actual_underclaim"], "5202")
+        # Nothing is owed beyond the burned half of the fees. The coinbase
+        # claims nothing here, so the whole entitlement, the subsidy of 201
+        # and the other half of the fees, goes unclaimed.
+        self.assertEqual(report["required_underclaim"], "0")
+        self.assertEqual(report["actual_underclaim"], "5201")
         self.assertEqual(report["spendable_supply_delta"], "-10000")
-        self.assertEqual(report["subsidy"], "202")
-        self.assertEqual(report["bootstrap_issued"], "2")
-        self.assertEqual(report["reserve"], "7")
+        self.assertEqual(report["subsidy"], "201")
+        self.assertEqual(report["bootstrap_issued"], "1")
+        self.assertEqual(report["reserve"], "8")
         self.assertEqual(report["tail"], "200")
-        self.assertEqual(report["ema"], "12")
+        self.assertEqual(report["reference"], "36")
         self.assertEqual(report["work"], "9")
+        self.assertEqual(len(bytes.fromhex(report["connected_monetary"])), 92)
         self.assertEqual(report["undo_utxo"], report["parent_utxo"])
         self.assertEqual(report["undo_state"], report["parent_state"])
         self.assertEqual(report["undo_monetary"], report["parent_monetary"])
@@ -179,69 +187,43 @@ class OrdinaryBlockTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             connect_ordinary_block(
                 (second,), parent, coins, MONEY, MONETARY,
-                candidate_height=100, fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
+                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
             )
         self.assertEqual(str(caught.exception), "unresolved spend")
         self.assertEqual(utxo_root(coins), root)
 
-    def test_indexed_profile_reads_no_fee_index_ancestor(self):
-        from dataclasses import replace
-        # Height 100 with maturity 2 prices development byte fees from the
-        # state at height 97, which the caller must supply.
-        coins, parent, root = _world()
-        first, second, *_ = _chain(parent)
-        with self.assertRaisesRegex(ValueError, "fee index ancestor state required"):
-            connect_ordinary_block(
-                (first, second), parent, coins, MONEY, MONETARY,
-                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2,
-            )
-        self.assertEqual(utxo_root(coins), root)
-        # A profile with an index tail has no byte-fee floor in a block, so
-        # the same block connects from the parent state alone, and a supplied
-        # ancestor state changes nothing.
-        indexed = replace(MONETARY, index_tail=200)
-        results = []
-        for extra in ({}, {"fee_index_state": MonetaryState(0, 400, 36, 4)}):
-            coins, parent, _ = _world()
-            first, second, *_ = _chain(parent)
-            results.append(connect_ordinary_block(
-                (first, second), parent, coins, MONEY, indexed,
-                candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST * 2, **extra,
-            ))
-        self.assertEqual(results[0].state_root, results[1].state_root)
-        transition = results[0].transition
-        self.assertEqual(transition.required_underclaim, 0)
-        self.assertEqual(transition.burned_fees, transition.total_fees - transition.total_fees // 2)
+    def test_a_payment_owes_the_fee_floor_of_its_block(self):
+        # A payment is 108 bytes and reveals one OP_TRUE script, whose static
+        # charge is 3: L = 2 * 108 + 3 = 219 cost units. Alone in a block of
+        # 64,000,000 cu capacity it owes the base rate, 3.7 atoms per cu:
+        # 810.3, rounded up to 811.
+        funding = bytes([0x71]) + bytes(31)
+        coins, parent, _ = _world()
+        spent = coins[(funding, 3)]
+        self.assertEqual(_payment_linear_cost(Payment(funding, 3, 20000), spent), 219)
+        self.assertEqual(fee_floor(MONETARY, MONEY, STANDALONE_BLOCK_SIZE_LIMIT, 219).fee(219), 811)
 
-    def test_indexed_profile_accepts_a_transaction_that_pays_nothing(self):
-        from dataclasses import replace
-        # The whole coin goes to the output: a fee of zero. The development
-        # profile refuses it for its byte fee; a profile with an index tail
-        # has no fee rule in a block, so the block connects and burns nothing.
-        free = Payment(bytes([0x71]) + bytes(31), 3, 20000)
-        coins, parent, root = _world()
-        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
-            connect_ordinary_block(
-                (free,), parent, coins, MONEY, MONETARY, candidate_height=100,
-                fee_index_state=MONEY, parent_mtp=50000, block_cap=OP_TRUE_COST,
-            )
-        self.assertEqual(utxo_root(coins), root)
-        coins, parent, _ = _world()
-        connected = connect_ordinary_block(
-            (free,), parent, coins, MONEY, replace(MONETARY, index_tail=200),
-            candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
-        )
-        transition = connected.transition
+        def connect(value):
+            coins, parent, root = _world()
+            try:
+                return connect_ordinary_block(
+                    (Payment(funding, 3, value),), parent, coins, MONEY, MONETARY,
+                    candidate_height=100, parent_mtp=50000, block_cap=OP_TRUE_COST,
+                )
+            except ValueError:
+                self.assertEqual(utxo_root(coins), root)
+                raise
+
+        # The whole coin goes to the output: a fee of zero is below the floor.
+        for value in (20000, 20000 - 810):
+            with self.assertRaisesRegex(ValueError, "transaction fee below the floor"):
+                connect(value)
+        transition = connect(20000 - 811).transition
         self.assertEqual((transition.total_fees, transition.burned_fees,
-                          transition.required_underclaim), (0, 0, 0))
-        # Creating more than was spent is invalid on every profile.
-        coins, parent, _ = _world()
+                          transition.required_underclaim), (811, 406, 0))
+        # Creating more than was spent is invalid.
         with self.assertRaisesRegex(ValueError, "native inflation"):
-            connect_ordinary_block(
-                (Payment(bytes([0x71]) + bytes(31), 3, 20001),), parent, coins, MONEY,
-                replace(MONETARY, index_tail=200), candidate_height=100, parent_mtp=50000,
-                block_cap=OP_TRUE_COST,
-            )
+            connect(20001)
 
 
 if __name__ == "__main__":

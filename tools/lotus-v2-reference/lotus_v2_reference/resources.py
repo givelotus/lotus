@@ -13,9 +13,9 @@ labelled inputs and are floats.
 
 The block burn floor this module calibrated (section 4: `Burn.required`,
 `block_outcome`, the G3 threshold and the precheck) was removed from the
-launch profiles on 2026-12-06: fees are relay policy there, and consensus only
-burns half of them. Those functions are kept as the record of the calibration
-and for the development profile, whose floor is frozen.
+rules on 2026-12-06 and is a rule of no network: a block owes the fee floor
+of `monetary.fee_floor` and burns half of its fees. Those functions are kept
+only as the record of the calibration.
 
 The outer schedule this module calibrated (`Schedule`, `linear_cost`: hashes,
 coin reads, coin bytes, state keys) was replaced on 2026-12-11. The launch
@@ -27,10 +27,7 @@ tables are kept as the record of the calibration.
 
 Everything is computed from transaction *shapes*: byte lengths and counts.
 L(tx) never depends on hash values, so a shape gives exactly the integer a
-validator computes for a real transaction of that shape. ``dev_linear_cost``
-reproduces the development profile's ``conservative-block-cost-1`` from the
-same shapes, which checks the shape arithmetic against the published
-development numbers (L = 5,437 and envelope 993 for its coinbase example).
+validator computes for a real transaction of that shape.
 
 Timings come from daemon/docs/evidence/resource-calibration/bench_cu.tsv
 (Apple M5 Max, one core, lotusd 080ad66f2c). Model limits, stated once:
@@ -538,7 +535,6 @@ def cpu_dense_spend() -> TxShape:
 # suggested 2^22 = 4,194,304 cu; that was not adopted. The constant is still an
 # open parameter of P05.
 INVOCATION_CAP = 1_000_000
-DEV_INVOCATION_CAP = 100_000_000
 
 
 def max_transaction(invocation_cap: int) -> TxShape:
@@ -590,9 +586,9 @@ SLOW_STORAGE = replace(RECOMMENDED, name="slow storage (4x the reads)", coin_rea
 
 
 def linear_cost(tx: TxShape, s: Schedule = RECOMMENDED) -> int:
-    """L(tx) under the recommended recipe. Same structure as the development
-    recipe (conservative-block-cost-1) with calibrated weights, block-granular
-    hashing, priced storage reads, and a linear asset model."""
+    """L(tx) under the calibration note's recipe: calibrated weights,
+    block-granular hashing, priced storage reads, and a linear asset model.
+    The record of the calibration; the rule is `launch_linear_cost`."""
     total = s.wire_byte * tx.wire + tx.invocation + 2 * s.h(112)
     spends = 0
     coinbase_tx = tx.inputs[0].kind == 2
@@ -682,55 +678,6 @@ def miner_byte_fee(coinbase_wire: int, frame_bytes: int, fee_per_kb: int,
     return byte_fee(coinbase_wire + 134 + 4 + frame_bytes, fee_per_kb)
 
 
-def dev_linear_cost(tx: TxShape) -> int:
-    """The development profile's conservative-block-cost-1 (all four
-    coefficients 1) from a shape; reproduces block_cost.py's integers."""
-    h = lambda n: 1 + n + 64  # noqa: E731
-    key = lambda n: h(36) + h(33 + cs(n) + n) + 27 * h(67)  # noqa: E731
-    total = tx.wire + tx.invocation + 2 * h(112)
-    spends = 0
-    for inp in tx.inputs:
-        total += h(inp.core) + h(inp.full)
-        for w in inp.witnesses:
-            total += h(1 + cs(w.script) + w.script) + w.siblings * h(65)
-        if inp.kind == 1:
-            spends += 1
-            out = inp.coin
-            total += out.coin_length + h(cs(out.length) + out.length)
-            total += h(inp.core + cs(out.length) + out.length) + 256 + key(out.coin_length)
-        elif inp.kind == 3:
-            total += h(0)
-    trees = 4 if tx.inputs[0].kind == 2 else 6
-    total += (trees * max(len(tx.inputs), 1) + 2 * max(len(tx.outputs), 1)) * h(66)
-    for out in tx.outputs:
-        total += h(cs(out.length) + out.length)
-        if not out.burn:
-            total += key(out.coin_length)
-    r = len(tx.inputs) + len(tx.outputs)
-    return total + r * r + r + spends
-
-
-def dev_envelope_cost(tx_count: int, frame_bytes: int) -> int:
-    h = lambda n: 1 + n + 64  # noqa: E731
-    return (138 + frame_bytes + tx_count * tx_count + tx_count + (2 * tx_count - 1) * h(65)
-            + h(37) + sum(h(n) for n in (130, 116, 50, 64)))
-
-
-def standin_linear_cost(tx: TxShape) -> int:
-    """The daemon's placeholder: bytes + 64 x (inputs + outputs)."""
-    return tx.wire + 64 * (len(tx.inputs) + len(tx.outputs))
-
-
-def standin_envelope_cost(tx_count: int) -> int:
-    return 138 + 64 * tx_count
-
-
-def dev_invocation_bare_key() -> int:
-    """The development schedule's charge for the bare-key script: 34 structural
-    bytes, PUSH32 (base 1 + 32 result bytes), CHECKSIG (50,000 + 64 + 32 + 16)."""
-    return 34 + (1 + 32) + (50_000 + 64 + 32 + 16)
-
-
 # --------------------------------------------------------------------------
 # 4. Burn floor parameters, EMA and the block requirement
 # --------------------------------------------------------------------------
@@ -764,8 +711,6 @@ class Burn:
 REC_100K = Burn("recommended")
 APPROVED_BURN = REC_100K  # w 10, E_0 = E_min = 2^34, S_linear = S_quad = 32 (approved)
 REC_1K = Burn("case C: E_min 2^28 for the 1,000 atoms/kB floor", e_min=1 << 28, e0=1 << 28)
-DEV = Burn("development-profile shifts (64, 32), E_min 65,536", 10, 65_536, 65_536, 64, 32)
-TOY = Burn("lotusd toy values (32, 60), w 2, E_min 4", 2, 4, 4, 32, 60)
 CASES = (
     ("A: recommended, MIN_FEE_PER_KB 100,000", None, 100_000),
     ("B: recommended shifts, MIN_FEE_PER_KB 1,000", None, 1_000),
@@ -1265,7 +1210,7 @@ def shape_rows(s: Schedule = RECOMMENDED, burn: Burn = REC_100K):
     rows = []
     for t in shapes:
         lin = linear_cost(t, s)
-        rows.append((t.name, t.wire, lin, burn.tx_cost(lin), standin_linear_cost(t)))
+        rows.append((t.name, t.wire, lin, burn.tx_cost(lin)))
     return rows
 
 
@@ -1376,17 +1321,16 @@ def report() -> str:
     p("\nOpcode fit: case | cu needed (margin x measured) | scheduled | covered")
     for name, need, sched, ok in fit_opcodes():
         p(f"  {name:34s} {need:>8,} {sched:>8,} {'yes' if ok else 'NO'}")
-    p(f"\nTransaction shapes: name | wire bytes | L | C_tx | stand-in L")
+    p(f"\nTransaction shapes: name | wire bytes | L | C_tx")
     for row in shape_rows():
-        p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,} {row[4]:>9,}")
+        p(f"  {row[0]:44s} {row[1]:>7,} {row[2]:>10,} {row[3]:>12,}")
     pay = payment()
     p(f"\nPayment L by storage model: recommended {linear_cost(pay):,}, RAM {linear_cost(pay, RAM_UTXO):,}, "
-      f"slow {linear_cost(pay, SLOW_STORAGE):,}; development recipe {dev_linear_cost(replace_inv(pay, dev_invocation_bare_key())):,}")
+      f"slow {linear_cost(pay, SLOW_STORAGE):,}")
     for n in (1, 120, 12_000_000):
         p(f"  envelope N={n:,}: calibration note {envelope_cost(n, 3 * n):,}, approved weights "
           f"{envelope_cost(n, 3 * n, replace(RECOMMENDED, wire_byte=WIRE_BYTE)):,}, as launched "
-          f"0 (not charged), development "
-          f"{dev_envelope_cost(n, 3 * n):,}, stand-in {standin_envelope_cost(n):,}")
+          f"0 (not charged)")
     for label, burn, fee_kb in cases():
         p(f"\nBlocks, {label} (S_lin {burn.s_lin}, S_quad {burn.s_quad}, E_min 2^{burn.e_min.bit_length() - 1})")
         for tps in (0, 1, 100, 1_000, 10_000, 100_000, 200_000):
@@ -1395,7 +1339,7 @@ def report() -> str:
               f"{_fmt(xpi(o.burned_min))} XPI, fee/payment {o.fee_needed:,} atoms "
               f"(min {o.min_fee:,}); tail payout if users pay: {_fmt(xpi(o.payout_users_pay))} XPI")
     p("\nSpike cost from a quiet chain (E at E_min), R in XPI")
-    for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
+    for burn in (REC_100K, REC_1K, *ALTERNATIVES):
         cells = []
         for mult in (1, 2, 10):
             o = block_outcome(DESIGN_TPS * mult, burn, 100_000, SET_A.launch, ema=0)
@@ -1447,7 +1391,7 @@ def report() -> str:
         pts = [e[d * BLOCKS_PER_DAY - 1] for d in (1, 2, 3, 5, 10)]
         p(f"  {name:36s} " + ", ".join(f"{v:.3e}" for v in pts))
     p(f"\nLiveness, G3 (coinbase with 4 outputs, approved schedule, tail with work at a millionth of its average, {_fmt(xpi(DEPRESSED_TAIL))} XPI):")
-    for burn in (REC_100K, REC_1K, *ALTERNATIVES, DEV, TOY):
+    for burn in (REC_100K, REC_1K, *ALTERNATIVES):
         lv = liveness(burn)
         p(f"  {burn.name:44s} C {lv['coinbase_block_cost']:,} cu, quiet-chain payout {_fmt(xpi(lv['payout']))} XPI, "
           f"ok {lv['ok']}; decayed burn that breaks it D* = {lv['threshold'] / SET_A.reserve:.2f} R_0")
@@ -1474,7 +1418,7 @@ def report() -> str:
     for w, hours, e_end, burned, d_star, x2, x4 in w_rows():
         p(f"  w={w}: {hours:.1f} h, E {e_end:.3e}, burned {_fmt(xpi(burned))}, G3 D* {d_star / SET_A.reserve:.2f} R_0, "
           f"crossing {x2:.1f} h / {x4:.1f} h")
-    for cap in (INVOCATION_CAP, DEV_INVOCATION_CAP):
+    for cap in (INVOCATION_CAP,):
         t = max_transaction(cap)
         lin = linear_cost(t)
         p(f"Largest transaction, invocation cap {cap:,}: wire {t.wire:,} B, L 2^{lin.bit_length()}, "

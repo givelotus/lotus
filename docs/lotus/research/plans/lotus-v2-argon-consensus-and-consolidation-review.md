@@ -43,7 +43,7 @@ worst-case bound.
 [P05](../../decisions/resources-and-parameters.md), item 7 of transaction
 base cost, explicitly permits a conservative per-key charge. Its primitive
 weights and economic shifts remain subject to calibration. The
-[development profile](../../development-profile.md), section 3, explicitly
+[development profile](../../decisions/history.md), section 3, explicitly
 selects `conservative-block-cost-1` and gives its complete state-key formula:
 
 ```

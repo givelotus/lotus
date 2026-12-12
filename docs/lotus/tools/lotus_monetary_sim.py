@@ -701,17 +701,15 @@ def selfcheck() -> None:
         print(f"exact vs float, {k}: max relative difference {dev:.2e}")
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "lotus-v2-reference"))
-        from lotus_v2_reference import monetary as ref
-        prof = ref.Profile(boot_shift=20, ema_shift=10, ema_min=E_MIN,
-                           linear_shift=32, quad_shift=32, dust_limit=546, min_fee_per_kb=1000,
-                           genesis_tail=c.tg, genesis_work=c.wg)
-        for work, sub, ntx in ((c.wg, c.tg, 1000), (77 * c.wg, 5 * c.tg, 4_000_000),
-                               (c.wg // 9, c.b0 + c.tg, 12_000_000)):
-            assert ref.absolute_tail(prof, work) == tail_exact(c, work)
-            cost = COINBASE_ONLY_CU + PAYMENT_CU * ntx
-            want = ref.required_block_burn(COINBASE_ONLY_CU, cost, E_MIN, ref.FeeIndex(sub, work), prof)
-            assert want == burn_floor_exact(c, ntx, sub, work), (want, ntx)
-        print("matches tools/lotus-v2-reference (tail, burn floor)")
+        # This simulation models the fixed-reference tail and the block burn
+        # floor studied before 2026-12-05. Neither is a rule any more; the
+        # reference keeps the tail formula as a record in its calibration
+        # module, and has no burn floor to compare with.
+        from lotus_v2_reference import calibration as ref
+        anchors = ref.FixedReference(c.tg, c.wg)
+        for work in (c.wg, 77 * c.wg, c.wg // 9):
+            assert ref.fixed_reference_tail(anchors, work) == tail_exact(c, work)
+        print("matches tools/lotus-v2-reference (fixed-reference tail)")
     except ImportError:
         print("reference package not importable; skipped the cross-check")
     print("selfcheck ok")

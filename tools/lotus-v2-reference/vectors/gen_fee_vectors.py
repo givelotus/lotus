@@ -98,7 +98,7 @@ from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: 
 OUTPUT_FILE = HERE / "fee_vectors.json"
 SCHEMA = "lotus/fee-vectors/9"
 
-PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
+PROFILE = cal.RECOMMENDED.profile()  # the launch values: moving reference, k_ref 19
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
 OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
 CHAIN_ID = hashlib.sha256(b"lotus-v2-fee-vectors/chain-id").digest()
@@ -447,7 +447,7 @@ def parent_state(work: int, reserve: int = 0, tail: int | None = None) -> m.Mone
     average equals the work, the tail is the base tail); otherwise the average is the one at
     which the version 2 formula pays exactly `tail`."""
     average = work if tail is None else BASE_TAIL * BASE_TAIL * work // (tail * tail)
-    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, 0, average << K_REF)
+    state = m.MonetaryState(reserve, BASE_TAIL if tail is None else tail, work, average << K_REF)
     assert m.state_tail(PROFILE, state) == state.tail_subsidy
     return state
 
@@ -455,7 +455,7 @@ def parent_state(work: int, reserve: int = 0, tail: int | None = None) -> m.Mone
 def genesis_state(network: str) -> m.MonetaryState:
     profile = PROFILES[network]
     return m.initialize_genesis(profile, bootstrap_reserve=R_0, tail_subsidy=profile.genesis_tail,
-                                genesis_work=profile.genesis_work, ema_block_cost=0)
+                                genesis_work=profile.genesis_work)
 
 
 def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
@@ -491,7 +491,7 @@ def launch_at(work: int) -> m.MonetaryState:
     if work == W_G:
         return parent_state(W_G, R_0)
     tail = m.moving_tail(PROFILE, work, W_G << K_REF)
-    state = m.MonetaryState((S_REF - tail) << PROFILE.boot_shift, tail, work, 0, W_G << K_REF)
+    state = m.MonetaryState((S_REF - tail) << PROFILE.boot_shift, tail, work, W_G << K_REF)
     assert m.subsidy_index(state, PROFILE).subsidy == S_REF
     return state
 
@@ -813,7 +813,7 @@ def rate_vectors() -> list[dict]:
          "times the base tail and every indexed amount about a seventh of its steady value."),
         ("mainnet-work-max", "mainnet",
          m.MonetaryState(0, m.moving_tail(PROFILE, 10**9 * W_G, 10**9 * W_G), 10**9 * W_G,
-                         0, 10**9 * W_G),
+                         10**9 * W_G),
          "Bootstrap spent, and the carried average holds nothing but the tip's own work: "
          "the reference is the tip work / 2^k_ref, the least it can be. The lowest factor "
          "a mainnet state can read."),
@@ -1013,7 +1013,9 @@ def build() -> dict:
         ],
         "profile": {
             "wire_byte_cu": r.WIRE_BYTE,
-            "min_fee_per_kb": PROFILE.min_fee_per_kb,
+            # Kept so that the file's layout does not change. No rule reads a
+            # fee per kilobyte: a transaction owes the fee floor on its cost.
+            "min_fee_per_kb": 1000,
             "dust_limit": PROFILE.dust_limit,
             "fee_floor_exponent": m.FEE_FLOOR_EXPONENT,
             "fee_floor_base_per_kcu": m.FEE_FLOOR_BASE_PER_KCU,

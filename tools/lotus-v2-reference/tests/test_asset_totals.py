@@ -10,11 +10,12 @@ from lotus_v2_reference.block import (
     Coin, OP_TRUE, PAYMENT_TX_PROFILE as TX, PAYMENT_VM, Parent, _complete_ordinary,
     asset_totals, branch_leaf, state_root, utxo_root)
 from lotus_v2_reference.block_seal import Header, block_id
-from lotus_v2_reference.dev_genesis import DEVELOPMENT_GENESIS
 from lotus_v2_reference.encoding import Output
 from lotus_v2_reference.monetary import (
     INT64_MAX, MAX_MONEY, MonetaryState, OrdinaryTx, advance, asset_total)
 from lotus_v2_reference.signing import Input, Transaction, Witness
+
+from _money import TOY_PROFILE, TOY_STATE
 
 CHAIN = bytes(32)
 BRANCH = (branch_leaf(OP_TRUE),)
@@ -100,8 +101,8 @@ class AssetTotalTests(unittest.TestCase):
 class TransactionValidationTests(unittest.TestCase):
     """The same rule through the complete ordinary-transaction check."""
 
-    def complete(self, coins, outputs, profile=DEVELOPMENT_GENESIS):
-        money = MonetaryState(9, 94, 2, 4)
+    def complete(self, coins, outputs, profile=TOY_PROFILE):
+        money = TOY_STATE
         genesis = Header(bytes(32), 0x207fffff, 1000, 0, 2, 134, 0, bytes(32), bytes(32))
         table = {coin.key(): coin for coin in coins}
         header = replace(genesis, height=1, time=1120, prev_id=block_id(CHAIN, genesis),
@@ -127,21 +128,19 @@ class TransactionValidationTests(unittest.TestCase):
                                      (native(MAX_MONEY - fee),))
         self.assertEqual((record.native_inputs, record.native_outputs), (MAX_MONEY, MAX_MONEY - fee))
 
-    def test_no_byte_fee_in_a_block_on_a_profile_with_an_index_tail(self):
-        # A transaction that pays nothing: refused by the development
-        # profile's byte fee, valid where the byte fee is relay policy. The
-        # token burn (C14a) is owed on both.
-        indexed = replace(DEVELOPMENT_GENESIS, index_tail=200)
+    def test_the_token_burn_is_owed_and_the_fee_floor_is_the_blocks(self):
+        # A transaction that pays nothing passes this per-transaction check:
+        # what it owes for its cost is the fee floor of its block, which
+        # `advance` checks once the block is known. The token burn (C14a),
+        # twice the block's dust limit for each token output, is owed here.
         coin = self.coin(1, 100_000)
-        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
-            self.complete([coin], (native(100_000),))
-        record, _, _ = self.complete([coin], (native(100_000),), indexed)
+        record, _, _ = self.complete([coin], (native(100_000),))
         self.assertEqual(record.native_inputs - record.native_outputs, 0)
-        burn = 2 * indexed.dust_limit
+        burn = 2 * 3
         held = self.coin(2, 5, A)
-        with self.assertRaisesRegex(ValueError, "native fee below byte or token-output floor"):
-            self.complete([coin, held], (native(100_000 - burn + 1), token(A, 5)), indexed)
-        self.complete([coin, held], (native(100_000 - burn), token(A, 5)), indexed)
+        with self.assertRaisesRegex(ValueError, "native fee below the token burn"):
+            self.complete([coin, held], (native(100_000 - burn + 1), token(A, 5)))
+        self.complete([coin, held], (native(100_000 - burn), token(A, 5)))
 
     def test_token(self):
         funding = self.coin(9, 100_000)
@@ -162,8 +161,7 @@ class BlockTotalTests(unittest.TestCase):
         # Five transactions, each inside the cap, pay 5 * (2^62 - 1) atoms of
         # fees between them: more than 2^62, and more than a u64. The block is
         # valid; half is burned and the coinbase may claim the other half.
-        profile = replace(DEVELOPMENT_GENESIS, index_tail=200)
-        parent = MonetaryState(9, 94, 2, 4)
+        profile, parent = TOY_PROFILE, TOY_STATE
         fee = MAX_MONEY - 1
         txs = tuple(OrdinaryTx(MAX_MONEY, 1, 300, 0, 0) for _ in range(5))
         total = 5 * fee

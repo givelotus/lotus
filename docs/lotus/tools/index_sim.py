@@ -30,7 +30,6 @@ from lotus_v2_reference import monetary as m
 
 PROFILE = cal.RECOMMENDED.profile()
 W_G = PROFILE.genesis_work
-E_MIN = PROFILE.ema_min
 S_REF = m.index_reference_subsidy(PROFILE)
 BLOCKS_PER_YEAR = 365 * 720
 PAYMENT_CU = 830
@@ -71,14 +70,13 @@ def run(numerator: int, denominator: int):
         acc = m.next_reference(PROFILE, acc, work)
         if block in wanted:
             tail = m.moving_tail(PROFILE, work, acc)
-            out.append((wanted[block], m.MonetaryState(reserve, tail, work, E_MIN, acc)))
+            out.append((wanted[block], m.MonetaryState(reserve, tail, work, acc)))
     return out
 
 
 def main() -> None:
     genesis = m.initialize_genesis(PROFILE, bootstrap_reserve=m.LAUNCH_BOOTSTRAP_RESERVE,
-                                   tail_subsidy=PROFILE.genesis_tail, genesis_work=W_G,
-                                   ema_block_cost=E_MIN)
+                                   tail_subsidy=PROFILE.genesis_tail, genesis_work=W_G)
     fee, rent, dust = amounts(genesis, True)
     assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 10_000)
     print(f"At genesis: payment {fee} atoms, rent {rent:,.0f} atoms per output-year, "
