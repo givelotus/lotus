@@ -87,30 +87,22 @@ Nonce changes do not require recomputing body/transaction/state commitments in t
 
 Interpret BlockID as an unsigned little-endian 256-bit integer; valid PoW requires `value <= T`. Compact target encoding uses unsigned exponent e (high byte) and 23-bit mantissa m (low bits); the sign bit must be zero. Decode T as `m >> (8*(3−e))` when e≤3 and `m << (8*(e−3))` otherwise. Reject zero, overflow beyond 256 bits and T>POW_LIMIT. Require canonical re-encoding: set e=ceil(bit_length(T)/8); set m=T<<[8*(3−e)] if e≤3, otherwise m=T>>[8*(e−3)]; if m has bit 23 set, shift m right by eight and increment e. Return (e<<24)|m. Decoding and re-encoding must reproduce bits.
 
-Per-block chainwork is `floor(2^256/(T+1))`, with mathematical or sufficiently wide intermediates. Accumulate without wrapping. The currently implemented development slice prefers greatest accumulated work among fully valid eligible chains and retains its current valid tip at equal work. The selected Avalanche integration direction below supersedes the earlier proposal that advisory voting could never override a heavier chain; that integration is not yet implemented. The candidate ASERT arithmetic below fixes the algorithm and anchor. Half-life/powLimit and future-time eligibility values still need acceptance/calibration.
+Per-block chainwork is `floor(2^256/(T+1))`, with mathematical or sufficiently wide intermediates. Accumulate without wrapping. A node follows the valid chain with the greatest accumulated work and keeps its current tip at equal work, subject to the Avalanche policy below. The ASERT arithmetic below fixes the algorithm and its anchor, each network's genesis block.
 
-## Selected Avalanche/PoW integration direction
+## Avalanche and proof of work (policy)
 
-Follow Bitcoin ABC's existing Avalanche/PoW
-chain-selection rules and default settings at the pinned V2 base
-`1fb7db17c176cdea8a2c60d887891589382ee4e3`. Do not design a separate Lotus work
-override threshold or assume a ten-block override. This selects the upstream
-behavior, not an automatically changing dependency on future upstream revisions.
+Avalanche decides nothing about whether a block is valid. It is node policy over valid blocks: which of them a node follows, parks and treats as final. Polling knowledge is never an input to block validation, `UtxoRoot` or `MonetaryState`.
 
-The source anchors are `src/validation.cpp` (chain selection and finalized-block
-protection), `src/node/chainstatemanager_args.cpp` (automatic-unparking defaults),
-and `test/functional/abc_p2p_avalanche_voting.py` (finalization behavior).
-Automatic unparking defaults off with Avalanche enabled. The optional upstream
-work-based unparking rule has a fork-relative work threshold and shallow-fork
-exceptions; it is not an unconditional promise that additional PoW overrides
-Avalanche finalization under default settings.
+**Stakes and the quorum.** A stake is a native key-hash coin of the stake key ([peering](../peering.md#avalanche-stake-ownership)). On mainnet and testnet a staked coin holds at least 100,000 XPI and has 5,040 confirmations (a week of blocks). A node has a quorum once the stake of the proofs it knows totals at least 62,500,000,000 XPI (about 5,040 blocks of issuance at launch) and at least 1% of the issued supply. These are per-network chain parameters; regtest uses small values.
 
-Integration must preserve the pinned behavior for acceptance, parking,
-finalization, conflicting forks, restart and explicit operator overrides, with
-V2-specific tests. Polling knowledge remains distinct from deterministic block
-validity and monetary state. This decision does not import eCash issuance,
-transaction formats or payout amounts. The present local playground still uses
-its tested PoW-only selector; it does not demonstrate Avalanche integration.
+**Parked blocks.** The rule depends on one thing, whether the node has a quorum at the moment it looks for its best chain:
+
+- With a quorum, a parked chain is released only by an Avalanche vote or by the operator (`unparkblock`). No amount of work releases it. A block that would rewind more than one block of the active chain is parked on arrival, for the quorum to vote on.
+- Without a quorum nobody can vote, so nothing is parked for a vote: a deep reorganisation is an ordinary candidate, and a parked chain that competes with the active chain is released once it has more than twice the work the active chain has added since the two split (half of that or less for a split one to three blocks deep). The node then follows the valid chain with the most work.
+
+A node whose quorum goes away returns to the work rule, and one that gains a quorum leaves its parked chains to the votes. There is no setting for this: the node's actual state decides.
+
+**Finality.** A block the quorum finalizes is never reorganised away: a chain that leaves out a finalized block is not released by any amount of work. *Pending in node:* finality and the quorum are held in memory, so after a restart a node has neither until it has a quorum again, and in that interval the work rule applies. Finality is to persist across a restart.
 
 ## ASERT arithmetic candidate
 
@@ -131,7 +123,7 @@ clamped = min(POW_LIMIT, max(1, raw_target))
 required_bits = CompactEncode(clamped)
 ```
 
-This fixes the integer approximation itself, not just a real-valued exponential. Require block.bits=required_bits. Use the **decoded** target from those bits for PoW and work, since compact encoding can round the unclipped integer downward. Genesis uses its manifest's fixed target and is not passed through this non-genesis rule. An on-schedule parent's drift is zero, so block one and subsequent on-schedule blocks retain T0. There is no timestamp-triggered testnet minimum-difficulty exception; different development chains use explicit separate parameters.
+This fixes the integer approximation itself, not just a real-valued exponential. Require block.bits=required_bits. Use the **decoded** target from those bits for PoW and work, since compact encoding can round the unclipped integer downward. Genesis uses its manifest's fixed target and is not passed through this non-genesis rule. Mainnet's genesis target is `0x1a280830` and its time 2026-12-21T20:50:00Z (1797886200); its nonce is still to be found, and the node refuses to start on mainnet until it is set. An on-schedule parent's drift is zero, so block one and subsequent on-schedule blocks retain T0. There is no minimum-difficulty exception on mainnet or testnet: every block after genesis takes the target this rule gives, and block 1 is not a special case. Regtest never retargets. (The node at `staging/testnet-reset` still has testnet's earlier exception, an easiest-target block more than four minutes after its parent; it is removed on `fix/launch-parameters`, where testnet starts from the easier genesis target `0x1d050000` instead.)
 
 Signed time/height drift uses at least signed 128-bit arithmetic; do not subtract u64 fields in unsigned arithmetic. V needs at most 273 bits when T0<2^256. Huge exponent values must **not** allocate exponentially sized integers: for a nonnegative shift, compare to POW_LIMIT before shifting (a shift ≥256 already saturates); for a negative shift with magnitude ≥bit_length(V), raw_target is zero. Remaining shifts/intermediates have bounded size. Round the exponent toward zero, then decompose it with floor division: those two operations are intentionally different for negative drift.
 
@@ -139,9 +131,11 @@ Test zero drift, exact ±H drift, negative fractional exponents, powLimit satura
 
 ## Timestamp eligibility candidate and open parameters
 
+**As built.** The inherited rule is unchanged: a block's timestamp is later than the median of the previous 11 blocks' timestamps, and a header more than 7,200 seconds ahead of the node's clock is not accepted yet (`FUTURE_SKEW_SECONDS = 7200`). The rest of this section is the reasoning and what remains to document.
+
 Width is independent of timestamp incentive design. Recommend the median rule: `time > MTP(parent)`, with MTP as defined in P01 (median of up to the last eleven ancestor timestamps including the parent). A timestamp may therefore be earlier than its parent's. This matters when a miner dates a block ahead of real time: under a nondecreasing-parent rule every later miner would have to copy that false time until the clock caught up, while under the median rule they can report the true time at once. A rule that consults the node's present time to choose between the two is not a consensus rule, because nodes validating later see a different present. The parent-derived DAA above uses signed drift and accepts decreasing timestamps. The current miner's timestamp does not select its own required target. That helps define the economic analysis but is not a truthfulness proof.
 
-Distinguish deterministic header/transition validity from **temporary future-time eligibility**. A proposed network rule defers a header whose timestamp exceeds the node's current UTC plus a frozen FUTURE_SKEW_SECONDS; it does not mark the header permanently invalid or discard descendants as consensus-invalid. Reconsider when time advances. The implementation must document clock rollback, restart, eligibility of ancestor chains and timestamp overflow. Exact skew, clock source/assumptions and those operational semantics remain OPEN. Do not quietly call a local wall-clock predicate a pure function of chain history.
+Distinguish deterministic header/transition validity from **temporary future-time eligibility**. A proposed network rule defers a header whose timestamp exceeds the node's current UTC plus a frozen FUTURE_SKEW_SECONDS; it does not mark the header permanently invalid or discard descendants as consensus-invalid. Reconsider when time advances. The implementation must document clock rollback, restart, eligibility of ancestor chains and timestamp overflow. The clock source, its assumptions and those operational semantics remain to be documented. Do not quietly call a local wall-clock predicate a pure function of chain history.
 
 A selected future-time rule must be shared by the economic/network model and node tests. Until then, reference transition evaluation can implement the deterministic part with eligibility as an explicit external result, but cannot claim a complete production chain-selection implementation.
 

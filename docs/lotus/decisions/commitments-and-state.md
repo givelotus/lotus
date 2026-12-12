@@ -137,6 +137,8 @@ A transaction proof against `TxRoot` begins with a 1-byte selector `is_coinbase:
 
 ## UTXO map: prefix-compressed binary tree
 
+This is the tree of the node's `fix/compressed-tree-persisted` branch. The node at `staging/testnet-reset` still commits the earlier tree, which keeps a node at every level two keys share, so its `UtxoRoot` differs for every non-empty set until that branch is merged. The node keeps the tree's nodes and each block's state in a store of their own (`<datadir>/utxo_tree`), written as blocks connect and made durable in bulk when the chain state is flushed, ahead of the coins database; that is storage and changes no root.
+
 Use a 256-bit keyed binary tree with shared-prefix compression as the normative `UtxoRoot` algorithm: an interior node exists only where two non-empty subtrees split, a subtree of one entry is its leaf hash, and a node with one non-empty child is never formed. Updating or proving a key therefore hashes its leaf and one node per actual split on its path, about $\log_2 n + 1.3$ hashes for $n$ coins with random transaction IDs (about 23 at $3 \times 10^6$ coins, 28 at $10^8$, 31 at $10^9$), however long the prefix a key shares with its neighbours. This commitment is strictly for block headers, RPC queries, snapshot verification, and optional transport-layer `ProvenTx` relay packages—never a VM opcode (`OP_UTXOPROOFVERIFY` is rejected; see [rationale](../rationale.md#2-op_utxoproofverify-in-script-global-utxo-state-proofs)).
 
 ```text
@@ -151,7 +153,7 @@ UtxoNode(d,P,l,r)  = H_utxo(03 || u16(d) || P || l || r)   # d=0..255
 EmptyRoot = H_utxo(02)
 ```
 
-`Bytes(x)` is the shortest CompactSize of `len(x)` followed by `x`, so the leaf hashes the Coin record's own length prefix, and the record holds its Output's. There is one Coin encoding, and every field is always present: `encoding_version` is `2`; `fee_per_output` is the creating transaction's native fee (native inputs less native outputs, burns included) divided by its number of spendable outputs, rounded down, and `0` for a coinbase coin; `expiration_height` is `creation_height + lifespan`, saturating at $2^{64} - 1$, where `lifespan` is `UTXO_MAX_LIFESPAN_BLOCKS = 21,024,000` for a coinbase coin and otherwise `min(21,024,000, UTXO_MIN_LIFESPAN_BLOCKS + fee_per_output / UTXO_RENT_ATOMS_PER_BLOCK)` with `UTXO_MIN_LIFESPAN_BLOCKS = 131,400` and `UTXO_RENT_ATOMS_PER_BLOCK = 1`. Block connection computes `fee_per_output` and `expiration_height` when it creates the coin, and they never change. A record is canonical only if it decodes completely, `coinbase` is `0` or `1`, `encoding_version` is `2`, `expiration_height` is nonzero, and it re-encodes to the same bytes. A decoder does not recompute `expiration_height` (the minimum lifespan is a network parameter); a record received with a proof is authenticated by its leaf. This is the encoding `EncodeCoin` produces and `DecodeCoinBytes` accepts (`src/lotus_v2/sparse_state.cpp`), and the reference model's `coin.py`. The shared vector in both test suites is the 116-byte Coin for outpoint `00..1f:5`, value 1000 on one branch of `11` bytes, height 7, parent MTP 1234, not a coinbase, `fee_per_output = 250,000` (so `expiration_height = 381,407`):
+`Bytes(x)` is the shortest CompactSize of `len(x)` followed by `x`, so the leaf hashes the Coin record's own length prefix, and the record holds its Output's. There is one Coin encoding, and every field is always present: `encoding_version` is `2`; `fee_per_output` is the creating transaction's native fee (native inputs less native outputs, burns included) divided by its number of spendable outputs, rounded down, and `0` for a coinbase coin; `expiration_height` is `creation_height + lifespan`, saturating at $2^{64} - 1$, with the lifespan that [C16b](../consensus.md#coin-expiry) gives the coin from `fee_per_output` and the rent of the block that creates it. Block connection computes `fee_per_output` and `expiration_height` when it creates the coin, and they never change. A record is canonical only if it decodes completely, `coinbase` is `0` or `1`, `encoding_version` is `2`, `expiration_height` is nonzero, and it re-encodes to the same bytes. A decoder does not recompute `expiration_height` (the lifespan depends on network parameters and on the rent of the creating block); a record received with a proof is authenticated by its leaf. This is the encoding `EncodeCoin` produces and `DecodeCoinBytes` accepts (`src/lotus_v2/sparse_state.cpp`), and the reference model's `coin.py`. The shared vector in both test suites is the 116-byte Coin for outpoint `00..1f:5`, value 1000 on one branch of `11` bytes, height 7, parent MTP 1234, not a coinbase, `fee_per_output = 250,000` and `expiration_height = 381,407` (an encoding example; a record's expiry is whatever its creating block computed):
 
 ```text
 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f 05000000
@@ -221,7 +223,7 @@ A TxID-based proof is not a substitute: a TxID with its transaction-tree path an
 
 Limits of this candidate. Proof size is about one sibling per doubling of the coin set (about 27 siblings at 10^8 coins, 1 to 1.8 KB per input with the Coin). A proof expires when its anchor leaves the window; any state-holding node can reissue it and need not be trusted. Checking a block's new state_root without state additionally needs the paths of every key the block inserts; these are absence proofs (presence 2 or 3) for each inserted key against the parent root, from which the verifier rebuilds the new root. All outputs of a transaction share a 224-bit `txid` prefix and are co-located on the shard owning that prefix; the levels of that prefix where no other coin's key splits off contain no node, so a transaction's outputs add hashed nodes only where they split from one another or from other coins. Block producers need the coin set or a complete set of proofs.
 
-## Full state root and canonical `MonetaryState` (`132B` at every height)
+## Full state root and canonical `MonetaryState`
 
 A UTXO root alone omits the protocol's stateful issuance, dynamic fee-burn recurrences, and historical header accumulator ([P05](resources-and-parameters.md), [P06](issuance-and-time.md), [Header History Tree](../header-history-tree.md)). Commit a versioned state envelope:
 
@@ -246,6 +248,10 @@ StateRoot         = H_state(00 || ChainID || height:u64
 4. `ref_work_acc:u288` ($\text{acc}_{n-1}$): the carried average of per-block work scaled by $2^{k_{\text{ref}}}$, 36 bytes little-endian, initialized at genesis to $W_g \ll k_{\text{ref}}$ and updated after issuance step $n$ to $\text{acc}_n = \text{acc}_{n-1} + W_n - (\text{acc}_{n-1} \gg k_{\text{ref}})$. It already includes `prev_work`. It is the reference the tail compares work with ([P06](issuance-and-time.md)), and unlike the two fields above it cannot be recomputed from the parent header.
 5. `ema_block_cost:u64` ($E_n$): rolling integer exponential moving average of whole-block frozen accounting cost units $C_{\text{block}}$, updated after issuance step $n$ via $E_{n+1} = E_n - (E_n \gg w) + (C_{\text{block}} \gg w)$ and read by relay policy to price a `cu` ([P05](resources-and-parameters.md)); no consensus rule compares a block with it.
 
+**As built on `staging/testnet-reset`.** The node's core record has one more field after `ema_block_cost`: `chain_work:u256`, the chain's cumulative work through the block, little-endian (the parent's value plus the block's own work $\lfloor 2^{256} / (\text{target} + 1) \rfloor$; the genesis value is the genesis block's own work). The core record is therefore 132 bytes (88 on the development profile), `Bytes(MonetaryState)` is `0xa4` followed by 164 bytes at every height above zero and the `StateRoot` preimage is 238 bytes; at height zero the field is left out of the hash, so the genesis root is as stated above (`StateRoot` and `VerifyStateOpening` in `src/lotus_v2/sparse_state.cpp`). The pending change below removes the field again and carries the work in the header history tree. A client that decodes the record from today's node finds 132 bytes and must expect that to change before the rules freeze.
+
+**One transition.** One state-transition function produces `UtxoRoot` and `MonetaryState` for every path that needs them: connecting a block, the `SnapBlock` fast path, building a block template and loading a snapshot. No path keeps its own copy of a rule.
+
 The header's former `hashUtxoMerklixRoot` is therefore renamed **state_root**. RPCs must expose both the 100-byte `MonetaryState` envelope and UTXO proofs so clients can connect a coin proof to the header's `state_root`. `height` must match the validated block context.
 
 Header ancestry supplies validated time/target context; a standalone UTXO snapshot does not. Snapshot admission must check the envelope, unique entries, canonical `Coin` encodings, root reconstruction, the `MonetaryState` record and selected chain context, and clearly state which historical transitions were actually verified. Retained undo data must restore every field of the prior `MonetaryState` envelope on disconnect.
@@ -255,6 +261,31 @@ Header ancestry supplies validated time/target context; a standalone UTXO snapsh
 So that light clients, bridges, and FastSync / Snapshot verifiers can authenticate any historical block header at height $h < H$ against the current block header at height $H$ in $O(\log H)$ space and time, every post-genesis block ($H \ge 1$) commits to `history_root` inside `MonetaryState`: the root of an append-only binary Merkle mountain / carry-chain frontier over all prior canonical block hashes $(0, \text{BlockID}_0), (1, \text{BlockID}_1), \dots, (H-1, \text{BlockID}_{H-1})$.
 
 [The header history tree specification](../header-history-tree.md) defines the leaf, internal-node and count-binding hashes, the frontier and its append, the root fold and the inclusion-proof check (its §3). It is the only definition; this section does not restate it. In particular, `history_root = HeaderCountBinding(ChainID, count, tree_root)` binds the leaf count, and genesis (`count == 0`) has the null root, which `MonetaryStateHash` omits.
+
+## Pending: summed header history and two-step state root
+
+**Pending.** Decided by the owner and awaiting a final independent check; not in the node, and not settled text. If it is confirmed, it replaces the `StateRoot` formula above, the `chain_work` field and the node hashes of the [header history tree](../header-history-tree.md), and every block's state root changes.
+
+1. **The header history tree carries work.** Every node of the tree is a pair `(h, w)`: a hash and a 256-bit sum of work. A leaf's `w` is the work of its block, $\lfloor 2^{256} / (\text{target} + 1) \rfloor$. An internal node's sum is the sum of its children's, and its hash commits to both children's hashes and sums:
+
+   ```text
+   internal.h = H(ChainID || 0x01 || level || L.h || L.w || R.h || R.w)
+   internal.w = L.w + R.w
+   root       = H(ChainID || 0x02 || count || top.h || top.w)
+   ```
+
+   An inclusion proof for a block then also proves the work of every block on either side of it, so a client holding one recent header can check the work behind any ancestor.
+2. **`chain_work` leaves the monetary record.** The core record is 100 bytes again (56 on the development profile).
+3. **The state root is computed in two steps.**
+
+   ```text
+   core      = H(0x01 || UtxoRoot || len || record)
+   StateRoot = H(0x00 || ChainID || height || core || history_root)
+   ```
+
+   The header history root is no longer inside `Bytes(MonetaryState)`: a proof about history opens the outer hash with one 32-byte value, `core`, and never needs the coin tree's root or the record.
+
+Still to be pinned when this is confirmed: the hash domain of each step, the widths and byte order of `level`, `count`, `len`, `height` and the sums, the leaf hash, how a missing right child is summed, and the genesis values.
 
 ## Genesis and monetary indexing
 

@@ -54,11 +54,24 @@ Every data route accepts optional `snapshot_token` to pin multi-request views to
 
 It is absent when the node has no chain tip. The node's RPCs report the same numbers: `getblockchaininfo` and `getmininginfo` as `block_size_limit`, `block_size_median` and `block_size_window`, and `getblocktemplate` as `sizelimit` (with `sigchecklimit`, one check per 141 bytes of it). A wallet does not need the limit to build a payment: a node relays a transaction of at most 100,000 bytes, far below the floor of the limit, so any transaction a node relays fits a block.
 
+### Fee rate, dust limit, rent and coin lifespan (`/status`)
+
+Four fields of the status message give a wallet what it needs to price a transaction and to know how long its coins live. All are for the block that follows the tip named by `fee_rate.height`, and all are absent when the node cannot price.
+
+| Field | Number | Meaning |
+| --- | --- | --- |
+| `fee_rate { atoms_per_kcu, height }` | 11 | The relay fee rate to pay, in atoms per 1,000 cost units: the highest of the last 10 tips (P05). |
+| `coin_lifespan { height, target_block_interval_seconds, min_blocks, max_blocks, rent_atoms_per_block }` | 12 | The network's coin lifespan parameters (C16b): 120 seconds, 262,980 and 21,024,000 blocks on mainnet and testnet. Its `rent_atoms_per_block` is the launch constant; the rate a new coin is charged is field 15. |
+| `dust_limit_atoms` | 14 | The consensus dust limit of the next block (C14c). |
+| `rent_atoms_per_block_q32` | 15 | The rent of the next block: atoms per block per coin times $2^{32}$, a decimal string of a value up to 128 bits. A coin lives `min_blocks + floor(fee_share · 2^32 / rent)` blocks, at most `max_blocks`. |
+
+Output and UTXO records carry `expiry_height`, the height from which anyone may spend the coin, for coins the node holds unspent. The [client changes](client-changes-testnet-reset.md) give the field numbers, the node branch that adds each, and how to test them.
+
 ## Core chain routes
 
 | Route | Query / Body | Description |
 | --- | --- | --- |
-| `GET /status` | none | Readiness, anchors, binding, coverage, capabilities, limits, the relay fee rate (`fee_rate`) and the size limit of the next block (`block_size_limit`). |
+| `GET /status` | none | Readiness, anchors, binding, coverage, capabilities, limits, the relay fee rate (`fee_rate`), the coin lifespan (`coin_lifespan`), the size limit of the next block (`block_size_limit`), the dust limit (`dust_limit_atoms`) and the coin rent (`rent_atoms_per_block_q32`). |
 | `GET /blocks` | `before_height`, `page_size`, `cursor` | Descending canonical block summaries. |
 | `GET /blocks/by-height/:height` | none | Canonical block detail at height. |
 | `GET /blocks/:block_id` | none | Canonical block detail by block ID. |

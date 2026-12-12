@@ -73,6 +73,8 @@ Because half of all integers have bit $0 = 0$, **50% of blocks require zero inte
 
 ## 3. WHAT: Exact Cryptographic Specification
 
+**Pending change.** A decided change, awaiting a final check, gives every node of this tree a 256-bit sum of work beside its hash and moves `history_root` out of `Bytes(MonetaryState)` into an outer step of the state root. [P02](decisions/commitments-and-state.md#pending-summed-header-history-and-two-step-state-root) holds the one statement of it. Until it is confirmed, this section describes the tree as the node builds it.
+
 ### 3.1 Domain-Separated Leaf and Internal Hashes
 
 All hashes use unkeyed 32-byte **BLAKE3** (`C08`, `C26`) with domain tag `"Lotus/v2/header/history"` (`H_header_history(x) = BLAKE3("Lotus/v2/header/history" || 0x00 || x)` in `src/lotus_v2/tagged_hash.cpp`):

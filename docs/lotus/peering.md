@@ -293,7 +293,7 @@ validated. A proof that an arbitrary supplied update list changes root A into
 root B is insufficient. It must bind the updates to the actual committed block
 and account for required consumed coins, creation/nonmembership checks,
 in-block dependencies and applicable delayed coinbase effects. Exact treatment
-of expired-coin sweeps, deterministic sweep selection and completeness, omitted
+of omitted
 or extra updates, and all required witnesses is still a design obligation.
 Authentication covers the full `StateRoot` envelope and its non-UTXO components,
 including `MonetaryState`, not just a pair of UTXO roots. Authenticating monetary
@@ -329,7 +329,7 @@ and invalid-history handling need an explicit implementation policy.
 
 Acceptance tests must distinguish valid root updates containing unauthorized
 historical spends from successful script execution; reject update/block
-mismatches, missing/extra proof elements and unproven sweep completeness; cover
+mismatches and missing/extra proof elements; cover
 non-UTXO envelope tampering; and preserve separate provenance across restart.
 Disabling full historical execution must leave mandatory forward validation
 intact. These tests and proof completeness are open requirements, not evidence
