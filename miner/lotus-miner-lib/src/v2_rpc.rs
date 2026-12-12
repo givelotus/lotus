@@ -29,6 +29,8 @@ use crate::v2_search::SearchJob;
 
 /// Low nonce bits a pool worker may vary under its 24-bit prefix.
 pub const POOL_NONCE_BITS: u32 = 40;
+/// The `protocol` number of a `getminingjob` reply this miner implements.
+pub const POOL_PROTOCOL: u64 = 1;
 const SIZE_OFFSET: usize = 54;
 const HEIGHT_OFFSET: usize = 62;
 
@@ -47,7 +49,7 @@ impl ChainProfile {
         let pow = &config["mining"]["pow"];
         let expect = [
             ("version", json!(1)),
-            ("algorithm", json!("lotus-v2-blockid")),
+            ("algorithm", json!("lotus-blockid")),
             ("headerbytes", json!(HEADER_LEN)),
             ("nonceoffset", json!(NONCE_OFFSET)),
             ("noncebytes", json!(8)),
@@ -121,9 +123,10 @@ impl NetworkJob {
 
     /// Parse a `getminingjob` result.
     pub fn from_pool_job(job: &Value, profile: &ChainProfile) -> Result<Self> {
-        if job["protocol"] != "v2" {
+        // The pool protocol's own version, a JSON number.
+        if job["protocol"] != json!(POOL_PROTOCOL) {
             bail!(
-                "mining job protocol is {}, expected \"v2\"",
+                "mining job protocol is {}, this miner implements {POOL_PROTOCOL}",
                 job["protocol"]
             );
         }
@@ -395,7 +398,7 @@ mod tests {
         header
     }
 
-    /// Shape of a phase6-legacy `getminingjob` reply on regtest.
+    /// Shape of the reset node's `getminingjob` reply on regtest.
     fn pool_job() -> Value {
         let bits = 0x207f_ffffu32;
         let header_bytes = header(bits, 1, 5, 400);
@@ -406,7 +409,7 @@ mod tests {
         share[31] = 0xbf;
         let share = target_to_rpc_hex(&share);
         json!({
-            "job_id": "3", "job_id_num": 3, "protocol": "v2", "worker_id": "rig1",
+            "job_id": "3", "job_id_num": 3, "protocol": 1, "worker_id": "rig1",
             "height": 5, "prev_block_hash": "ab".repeat(32),
             "header_hex": header, "header": header,
             "body_hash": hex::encode(body_hash), "chain_id": "00".repeat(32),
@@ -466,6 +469,8 @@ mod tests {
     fn rejects_inconsistent_pool_jobs() {
         let cases: Vec<(&str, Value)> = vec![
             ("protocol", json!("v1")),
+            ("protocol", json!("v2")),
+            ("protocol", json!(2)),
             ("job_id", json!("0x3")),
             ("header", json!("00".repeat(160))),
             ("chain_id", json!("11".repeat(32))),
@@ -519,7 +524,7 @@ mod tests {
     #[test]
     fn chain_profile_requires_the_v2_descriptor() {
         let pow = json!({
-            "version": 1, "algorithm": "lotus-v2-blockid", "headerbytes": 134,
+            "version": 1, "algorithm": "lotus-blockid", "headerbytes": 134,
             "nonceoffset": 42, "noncebytes": 8, "noncebyteorder": "little",
             "hashbyteorder": "little", "targetbyteorder": "big",
             "chainid": "00".repeat(32), "template_rpc": "getrawunsolvedblock",
@@ -529,6 +534,7 @@ mod tests {
         assert_eq!(ChainProfile::from_chain_config(&config).unwrap(), profile());
         for (key, value) in [
             ("algorithm", json!("sha256d")),
+            ("algorithm", json!("lotus-v2-blockid")),
             ("targetbyteorder", json!("little")),
             ("headerbytes", json!(160)),
         ] {
