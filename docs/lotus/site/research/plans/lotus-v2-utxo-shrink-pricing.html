@@ -724,9 +724,7 @@ fee      = max( IndexedByteFee_h(len(Tx)),  T_tok + cuShare )</code></pre>
 <li>Real wallet behaviour. Section 6's chunk sizes assume a wallet that minimises fee alone and pays nothing extra for chained transactions.</li>
 </ul>
 <h2 id="reproduce">Reproduce</h2>
-<p>From the monorepo root, using the reference's own virtual environment (blake3 is needed to decode the vector transactions):</p>
-<pre><code class="language-sh">PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
-    tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py</code></pre>
+<p>The numbers were produced by <code>tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py</code>, run from the monorepo root with the reference's own virtual environment. The script modelled the size surcharge on transaction cost, which no longer exists, and was deleted with it on 2026-12-11; check out an earlier revision to run it against the rules it modelled.</p>
 <p>The script asserts that every "today" fee equals <code>recommended_fee_atoms</code> in <code>vectors/fee_vectors.json</code>. The sections it prints:</p>
 <ol>
 <li>Where a payment's cu go.</li>

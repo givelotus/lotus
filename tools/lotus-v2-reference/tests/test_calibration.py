@@ -26,10 +26,6 @@ class FixedReferenceTests(unittest.TestCase):
         # 700 XPI is 50/27 of the cost-model tail the previous values used.
         self.assertEqual(cal.PREVIOUS.genesis(), (bits, work, 378_000_000))
 
-    def test_profile_uses_the_approved_knee(self):
-        # C24/P05: S_tx_knee = 18 (approved 2026-11-18).
-        self.assertEqual(cal.FIXED_2026_12_05.profile().tx_knee_shift, 18)
-
     def test_reserve_and_first_block(self):
         c = cal.FIXED_2026_12_05
         self.assertEqual(c.reserve0, 4_194_304_000_000_000_000)

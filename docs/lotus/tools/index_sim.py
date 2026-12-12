@@ -78,7 +78,7 @@ def main() -> None:
                                    tail_subsidy=PROFILE.genesis_tail, genesis_work=W_G,
                                    ema_block_cost=E_MIN)
     fee, rent, dust = amounts(genesis, True)
-    assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 546)
+    assert (fee, rent, dust) == amounts(genesis, False) == (12_284, BLOCKS_PER_YEAR, 10_000)
     print(f"At genesis: payment {fee} atoms, rent {rent:,.0f} atoms per output-year, "
           f"dust {dust} atoms (1 XPI = 1,000,000 atoms).\n")
     for name, numerator, denominator in HISTORIES:

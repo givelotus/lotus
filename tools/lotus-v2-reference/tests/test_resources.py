@@ -40,7 +40,7 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
 
     def test_burn_formulas_agree_with_monetary_module(self):
-        profile = Profile(20, 18, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
+        profile = Profile(20, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
             self.assertEqual(r.REC_100K.tx_cost(lin), block_cost(0, (lin,), profile))
         # The calibration model is the approved fixed rule: the P05 rule at the

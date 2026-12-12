@@ -4,10 +4,14 @@ These vectors are NOT consensus. They give the fee a node asks before it
 accepts or relays a transaction, and the fee a wallet should therefore pay
 (P05 "Relay and wallet fee policy"):
 
-    fee = 2 * DUST_LIMIT * token_outputs + ceil(C_tx * rate / 1000)
+    fee = 2 * dust_limit * token_outputs
+          + max(ceil(C_tx * rate / 4000),
+                ceil(C_tx * rate / 1000) - dust_limit * coins_removed)
 
 with `rate` the one integer a node publishes per chain tip
-(`monetary.indexed_fee_rate`, atoms per 1,000 cost units). No block is invalid for what its
+(`monetary.indexed_fee_rate`, atoms per 1,000 cost units), `dust_limit` the
+dust limit of the block built on that tip (`monetary.indexed_dust_limit`) and
+`coins_removed` the coins the transaction spends beyond the coins it creates. No block is invalid for what its
 transactions paid: consensus burns half of a block's fees and enforces the
 token burn, and nothing else about fees (owner decision 2026-12-06).
 
@@ -92,7 +96,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/6"
+SCHEMA = "lotus/fee-vectors/7"
 
 PROFILE = cal.RECOMMENDED.profile()  # approved P05 shifts; tail formula version 2 (k_ref 19)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -255,15 +259,15 @@ def plans() -> dict[str, Plan]:
              _bare_key_spends("pay22", 2, 10 * XPI, 1), [native(15 * XPI, k2), native(0, k1)]),
         Plan("consolidation-100in-1out", "Bare-key consolidation: one hundred 1 XPI coins into one.",
              _bare_key_spends("cons", 100, XPI, 1), [native(0, k1)]),
-        Plan("token-transfer", "Token transfer: a 1,000-unit token coin and a 10 XPI fee coin in; "
+        Plan("token-transfer", "Token transfer: a 1,000-unit token coin and a 100 XPI fee coin in; "
              "600 units paid, 400 units and the native change back (resources.token_transfer "
              "shape, bare-key coins and outputs).",
-             [Spend("tok/token", token(1_000, k1), 1), Spend("tok/fee", native(10 * XPI, k1), 1)],
+             [Spend("tok/token", token(1_000, k1), 1), Spend("tok/fee", native(100 * XPI, k1), 1)],
              [token(600, k2), token(400, k1), native(0, k1)]),
-        Plan("token-mint", "Token mint: the issuer (key 3) spends a 10 XPI coin and mints "
+        Plan("token-mint", "Token mint: the issuer (key 3) spends a 100 XPI coin and mints "
              "1,000,000 units of the token whose ID is the `Issued` mint root to key 1 "
              "(bare-key coins and outputs).",
-             [Spend("mint/fee", native(10 * XPI, k3), 3)], [token(1_000_000, k1), native(0, k3)],
+             [Spend("mint/fee", native(100 * XPI, k3), 3)], [token(1_000_000, k1), native(0, k3)],
              mints=(Mint(MINT_ISSUE, 3, 1_000_000),), mint_at=1),
         Plan("htlc-claim", "HTLC claim: the recipient (key 1) reveals the preimage and signs; "
              "a 5 XPI HTLC coin paid to key 1's bare-key script.",
@@ -578,7 +582,12 @@ def _token_outputs(tx: Transaction) -> int:
 
 
 def _coins_spent(tx: Transaction) -> int:
-    return sum(1 for i in tx.inputs if i.flags == 1)
+    return sum(1 for i in tx.inputs if i.flags in (1, 4))
+
+
+def _coins_created(tx: Transaction) -> int:
+    """Outputs that become coins: every output but a burn output."""
+    return sum(1 for o in tx.outputs if isinstance(o, LegacyOutput) or not o.flags & 2)
 
 
 def _ceil_isqrt(value: int) -> int:
@@ -625,7 +634,8 @@ def _two_step_fee(profile: m.Profile, state: m.MonetaryState, cost: int,
     reference = state.ref_work_acc >> profile.ref_shift
     x_up = -(-cost * max(state.ema_block_cost, profile.ema_min) // (1 << profile.linear_shift))
     radicand = x_up * x_up * index.subsidy * reference // index.work // S_REF
-    return 2 * profile.dust_limit * tokens + 2 * _ceil_isqrt(radicand)
+    return (m.token_output_burn(m.indexed_dust_limit(profile, state), tokens)
+            + 2 * _ceil_isqrt(radicand))
 
 
 def price(plan: Plan, scenario: str) -> dict:
@@ -651,16 +661,19 @@ def price(plan: Plan, scenario: str) -> dict:
     linear = linear_cost(draft, charges)
     cost = linear  # a transaction's cost is its linear cost
 
-    tokens = _token_outputs(draft)
-    token_burn = 2 * PROFILE.dust_limit * tokens
-
     # The relay fee (policy): the reference's own function, the one the node's
-    # mempool admission is checked against.
-    coins = _coins_spent(draft)
+    # mempool admission is checked against. The token burn inside it is the
+    # consensus burn of the block built on this tip.
+    tokens = _token_outputs(draft)
     dust = int(rate_terms["dust_limit_atoms"])
-    recommended = m.relay_fee(profile, cost, rate, tokens, coins, dust)
+    token_burn = m.token_output_burn(dust, tokens)
+    coins = _coins_spent(draft)
+    created = _coins_created(draft)
+    removed = m.coins_removed(coins, created)
+    recommended = m.relay_fee(cost, rate, token_burn, removed, dust)
     cost_fee = -(-cost * rate // 1000)
-    discount = min(cost_fee, dust * coins)
+    floor_fee = m.relay_floor_fee(cost, rate)
+    discount = min(cost_fee - floor_fee, dust * removed)
     assert recommended == token_burn + cost_fee - discount
 
     # The one-transaction block: coinbase plus this transaction.
@@ -677,8 +690,8 @@ def price(plan: Plan, scenario: str) -> dict:
     outputs = list(plan.outputs)
     native_in = _native_sum(c for c in resolved if c is not None)
     change = native_in - _native_sum(outputs[:-1]) - recommended
-    if change < PROFILE.dust_limit:
-        raise ValueError(f"{plan.name}: change below DUST_LIMIT")
+    if change < dust:
+        raise ValueError(f"{plan.name}@{scenario}: change {change} below the dust limit {dust}")
     last = outputs[-1]
     outputs[-1] = Output(last.flags, change, last.token_id, last.branches, last.paths)
     tx = build_signed(plan, outputs)
@@ -742,7 +755,10 @@ def price(plan: Plan, scenario: str) -> dict:
         "token_outputs": tokens,
         "token_burn_atoms": _s(token_burn),
         "coins_spent": coins,
-        "spend_discount_atoms": _s(discount),
+        "coins_created": created,
+        "coins_removed": removed,
+        "floor_fee_atoms": _s(floor_fee),
+        "removal_discount_atoms": _s(discount),
         "relay_fee_atoms": _s(recommended),
         "fee_paid_atoms": _s(fee),
         "consensus_block_alone": {
@@ -819,29 +835,36 @@ def rate_vectors() -> list[dict]:
     assert by_name["mainnet-E=E_min+1"]["rate_per_kcu"] == "14801"
     for name in ("mainnet-block-1", "testnet-genesis", "regtest-launch-genesis"):
         assert (by_name[name]["rate_per_kcu"], by_name[name]["dust_limit_atoms"],
-                by_name[name]["rent_per_block_q32"]) == ("14800", "546", str(1 << 32)), name
+                by_name[name]["rent_per_block_q32"]) == ("14800", "10000", str(1 << 32)), name
     return out
 
 
 def fee_rule_vectors(rates: list[dict]) -> list[dict]:
-    """Cost, rate and token outputs to fee: ceil(C_tx * rate / 1000) plus the token burn.
+    """Cost, rate, token outputs and coins removed to fee (monetary.relay_fee).
 
     The costs include the first ones, at each rate, where the rule this one
     replaced (two roundings, `two_step_fee_atoms`) asked a different fee."""
     by_name = {row["name"]: row for row in rates}
     fixed = (
-        # (C_tx, token outputs, coins spent)
-        (0, 0, 0), (1, 0, 0), (1, 1, 0), (101, 0, 0), (389, 0, 0), (999, 0, 0),
-        (1_000, 0, 0), (1_001, 0, 0), (1_454, 0, 0), (1_537, 0, 0), (1_537, 1, 0),
-        (2_377, 0, 0), (2_441, 2, 0), (2_441, 3, 0), (122_908, 0, 0), (122_908, 255, 0),
-        ((1 << 18) + (1 << 18), 0, 0), (544_871, 256, 0), ((1 << 32) - 1, 0, 0),
-        ((1 << 64) - 1, 65_535, 0),
-        # The discount for coins spent: the standard payment, a consolidation,
-        # a cost the discount covers exactly, by one atom less, and more than
-        # covers, with and without a token burn beside it.
-        (0, 0, 1), (1, 0, 1), (37, 0, 1), (38, 0, 1), (832, 0, 1), (832, 2, 1),
-        (1_455, 0, 2), (1_510, 1, 2), (6_453, 0, 10), (76_548, 0, 100),
-        (76_548, 3, 65_535), (258_296, 0, 256), ((1 << 64) - 1, 65_535, 65_535),
+        # (C_tx, token outputs, coins spent, coins created)
+        (0, 0, 0, 0), (1, 0, 0, 1), (1, 1, 0, 1), (101, 0, 0, 1), (389, 0, 0, 1),
+        (999, 0, 0, 1), (1_000, 0, 0, 1), (1_001, 0, 0, 1), (1_454, 0, 0, 2),
+        (1_537, 0, 0, 2), (1_537, 1, 0, 2), (2_377, 0, 0, 2), (2_441, 2, 0, 3),
+        (2_441, 3, 0, 3), (122_908, 0, 0, 1), (122_908, 255, 0, 256),
+        ((1 << 18) + (1 << 18), 0, 0, 1), (544_871, 256, 0, 256),
+        ((1 << 32) - 1, 0, 0, 1), ((1 << 64) - 1, 65_535, 0, 65_535),
+        # Transactions that remove no coin pay in full: the standard payment
+        # (one in, two out), two in and two out, a large batch.
+        (830, 0, 1, 2), (830, 2, 1, 2), (1_448, 0, 2, 2), (160_288, 0, 256, 256),
+        (1, 0, 1, 1), (1, 0, 1, 65_535),
+        # The discount for coins removed: one coin, a consolidation of ten
+        # and of a hundred, a sweep with no output, the removal count at
+        # which the quarter floor takes over and the count before it, a
+        # count far past it, and a token burn beside a discount.
+        (0, 0, 1, 0), (1, 0, 1, 0), (37, 0, 1, 0), (38, 0, 1, 0), (472, 0, 2, 1),
+        (1_294, 0, 2, 1), (1_356, 1, 3, 2), (6_302, 0, 10, 1), (61_922, 0, 100, 1),
+        (61_922, 0, 68, 0), (61_922, 0, 69, 0), (61_922, 3, 65_535, 3),
+        (53_722, 0, 100, 1), ((1 << 64) - 1, 65_535, 65_535, 0),
     )
     out = []
     for name in ("mainnet-block-1", "mainnet-I=1/2", "mainnet-I=2", "mainnet-steady",
@@ -856,27 +879,32 @@ def fee_rule_vectors(rates: list[dict]) -> list[dict]:
         differing = []
         for cost in range(1, 50_000):
             if _two_step_fee(profile, state, cost, 0) != -(-cost * rate // 1000):
-                differing.append((cost, 0, 0))
+                differing.append((cost, 0, 0, 1))
                 if len(differing) == 3:
                     break
-        for cost, tokens, coins in sorted(set(fixed + tuple(differing))):
-            fee = m.relay_fee(profile, cost, rate, tokens, coins, dust)
+        for cost, tokens, coins, created in sorted(set(fixed + tuple(differing))):
+            token_burn = m.token_output_burn(dust, tokens)
+            removed = m.coins_removed(coins, created)
+            fee = m.relay_fee(cost, rate, token_burn, removed, dust)
             cost_fee = (cost * rate + 999) // 1000
-            discount = min(cost_fee, dust * coins)
-            assert fee == 2 * profile.dust_limit * tokens + cost_fee - discount
+            floor_fee = (cost * rate + 3999) // 4000
+            discount = min(cost_fee - floor_fee, dust * removed)
+            assert fee == token_burn + cost_fee - discount
             two_step = _two_step_fee(profile, state, cost, 0)
             out.append({
                 "rate_vector": name,
                 "rate_per_kcu": _s(rate),
                 "transaction_cost_cu": _s(cost),
                 "token_outputs": tokens,
-                "token_burn_atoms": _s(2 * profile.dust_limit * tokens),
+                "token_burn_atoms": _s(token_burn),
                 "coins_spent": coins,
+                "coins_created": created,
+                "coins_removed": removed,
                 "dust_limit_atoms": _s(dust),
-                "spend_discount_atoms": _s(discount),
+                "floor_fee_atoms": _s(floor_fee),
+                "removal_discount_atoms": _s(discount),
                 "fee_atoms": _s(fee),
-                "two_step_fee_atoms": _s(2 * profile.dust_limit * tokens
-                                         + max(0, two_step - dust * coins)),
+                "two_step_fee_atoms": _s(token_burn + max(floor_fee, two_step - dust * removed)),
             })
     assert any(row["fee_atoms"] != row["two_step_fee_atoms"] for row in out)
     return out
@@ -896,9 +924,12 @@ def build() -> dict:
                   "Only token_burn_atoms (C14a) and consensus_block_alone (C16) are consensus.",
         "rules": "docs/lotus decisions/resources-and-parameters.md (P05, relay and wallet "
                  "fee policy); consensus.md C14a, C14b, C16, C24",
-        "rule": "fee = token_burn + ceil(C_tx * rate / 1000); rate = one integer per chain "
-                "tip, atoms per 1,000 cost units, published by the node (RPC getfeerateinfo "
-                "indexed_feerate_per_kcu, Chronik GET /status fee_rate)",
+        "rule": "fee = token_burn + max(ceil(C_tx * rate / 4000), ceil(C_tx * rate / 1000) "
+                "- dust_limit * coins_removed); rate = one integer per chain "
+                "tip, atoms per 1,000 cost units, and dust_limit the dust limit of the next "
+                "block, both published by the node (RPC getfeerateinfo "
+                "indexed_feerate_per_kcu and dust_limit, Chronik GET /status fee_rate and "
+                "dust_limit_atoms)",
         "conventions": [
             "Amounts, costs above 2^53, E, work and index terms are decimal strings; "
             "sizes, counts and per-transaction cu are JSON numbers.",
@@ -907,7 +938,8 @@ def build() -> dict:
             "randomness by secret keys 1, 2, 3 and 4 (big-endian scalars).",
             "inputs holds the tip state the rate is computed on (monetary_state_hex) and "
             "every integer term of the rate. The fee needs "
-            "only rate_per_kcu, cost.transaction_cost_cu and token_outputs.",
+            "only rate_per_kcu, dust_limit_atoms, cost.transaction_cost_cu, token_outputs "
+            "and the counts of coins spent and created.",
             "rate_vectors pins the rate on its own (network names: mainnet, testnet, "
             "regtest-launch; genesis_work is that network's issuance anchor), with the dust "
             "limit (dust_limit_atoms) and the rent per output per block in atoms times 2^32 "
@@ -928,6 +960,7 @@ def build() -> dict:
             "quad_shift": PROFILE.quad_shift,
             "min_fee_per_kb": PROFILE.min_fee_per_kb,
             "dust_limit": PROFILE.dust_limit,
+            "relay_floor_divisor": m.RELAY_FLOOR_DIVISOR,
             "genesis_tail": _s(BASE_TAIL),
             "index_tail": _s(T_G),
             "ref_shift": K_REF,
@@ -955,11 +988,17 @@ def build() -> dict:
                                 "/ tip_work) / reference_subsidy))) (monetary.indexed_dust_limit)",
             "rent_per_block_q32": "max(1, the same with (rent_atoms_per_block << rent_shift) in place "
                                   "of dust_limit) (monetary.indexed_rent_per_block)",
-            "token_burn_atoms": "2 * dust_limit * token_outputs (C14a, consensus)",
-            "spend_discount_atoms": "min(ceil(C_tx * rate / 1000), dust_limit_atoms * coins_spent); "
-                                    "coins_spent counts the inputs that spend a coin and "
-                                    "dust_limit_atoms is the indexed dust limit of the same tip",
-            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) - spend_discount "
+            "token_burn_atoms": "2 * dust_limit_atoms * token_outputs (C14a, consensus; "
+                                "monetary.token_output_burn)",
+            "coins_removed": "max(0, coins_spent - coins_created); coins_spent counts the inputs "
+                             "that spend a coin (not a coinbase or mint input) and coins_created "
+                             "the outputs that become coins (every output but a burn output)",
+            "floor_fee_atoms": f"ceil(C_tx * rate / {1000 * m.RELAY_FLOOR_DIVISOR}) "
+                               "(monetary.relay_floor_fee)",
+            "removal_discount_atoms": "min(ceil(C_tx * rate / 1000) - floor_fee, "
+                                      "dust_limit_atoms * coins_removed); dust_limit_atoms is "
+                                      "the indexed dust limit of the same tip",
+            "relay_fee_atoms": "token_burn + ceil(C_tx * rate / 1000) - removal_discount "
                                "(relay policy; monetary.relay_fee)",
             "burned_fees_atoms": "ceil((fee - token_burn) / 2) (C16, consensus)",
             "coinbase_payout_atoms": "subsidy + floor((fee - token_burn) / 2) (C16, consensus)",

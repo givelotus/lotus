@@ -8,7 +8,8 @@ from lotus_v2_reference.monetary import (
     index_reference_subsidy, indexed_amount, indexed_dust_limit, indexed_rent_lifetime, indexed_rent_per_block,
     moving_tail,
     Profile, advance, block_cost, byte_fee, concentration, fee_index_ancestor_height,
-    indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
+    coins_removed, indexed_byte_fee, indexed_fee_rate, indexed_linear, initialize_genesis, relay_fee,
+    relay_floor_fee, token_output_burn,
     required_block_burn, subsidy_index,
 )
 
@@ -16,7 +17,7 @@ from lotus_v2_reference.monetary import (
 # Small illustrative values make every rounding boundary auditable by hand.
 # P names no index tail, so it is a development-style profile: frozen with the
 # byte-fee floor, the coinbase byte charge K and the block burn floor.
-P = Profile(boot_shift=2, tx_knee_shift=3, ema_shift=2, ema_min=4,
+P = Profile(boot_shift=2, ema_shift=2, ema_min=4,
             linear_shift=3, quad_shift=5,
             dust_limit=3, min_fee_per_kb=1000, genesis_tail=200, genesis_work=9)
 # The same numbers as a launch-style profile: an index tail makes fees a relay
@@ -207,11 +208,11 @@ class MonetaryTests(unittest.TestCase):
 
     def test_widths_invalid_profile_and_insufficient_entitlement(self):
         with self.assertRaises(ValueError):
-            Profile(2, 3, 2, 4, 3, 5, 3, 999, 200, 9)
+            Profile(2, 2, 4, 3, 5, 3, 999, 200, 9)
         with self.assertRaises(ValueError):
-            Profile(2, 3, 2, 0, 3, 5, 3, 1000, 200, 9)  # E_min divides Q
+            Profile(2, 2, 0, 3, 5, 3, 1000, 200, 9)  # E_min divides Q
         with self.assertRaises(ValueError):
-            Profile(2, 3, 2, 4, 3, 5, 3, 1000, 200, 1 << 128)  # u384 index radicand
+            Profile(2, 2, 4, 3, 5, 3, 1000, 200, 1 << 128)  # u384 index radicand
         with self.assertRaises(ValueError):
             MonetaryState(0, 2, 0, 0)
         with self.assertRaises(ValueError):
@@ -427,24 +428,38 @@ class LaunchProfileFeeTests(unittest.TestCase):
         self.assertEqual(indexed_amount(moving, tip(), 10**6, up=True), 10**6)
         self.assertEqual(indexed_dust_limit(moving, tip()), 3)
         self.assertEqual(indexed_rent_per_block(moving, tip()), 1 << 32)
-        # fee = token burn + ceil(C_tx * rate / 1000); a token burn adds 2 * dust each.
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 0, 3), 1850)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 0, 3), 1862)
-        self.assertEqual(relay_fee(INDEXED, 0, rate, 1, 0, 3), 6)
-        # Each coin spent takes the dust limit it is given (the indexed one of
-        # the tip) off the cost part, never below zero and never off the token
-        # burn, which stays on the profile's fixed dust limit.
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 1, 3), 1847)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 100, 3), 1562)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 616, 3), 2)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 0, 617, 3), 0)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 10_000, 3), 12)
-        self.assertEqual(relay_fee(INDEXED, 1000, rate, 2, 100, 5), 1362)
+        # fee = token burn + ceil(C_tx * rate / 1000); a token output burns
+        # twice the dust limit of its block.
+        self.assertEqual(token_output_burn(3, 2), 12)
+        self.assertEqual(token_output_burn(10_000, 1), 20_000)
+        self.assertEqual(relay_fee(1000, rate, 0, 0, 3), 1850)
+        self.assertEqual(relay_fee(1000, rate, 12, 0, 3), 1862)
+        self.assertEqual(relay_fee(0, rate, 6, 0, 3), 6)
+        # Coins removed are the coins spent beyond the coins created.
+        self.assertEqual([coins_removed(*pair) for pair in ((1, 2), (2, 2), (2, 1), (100, 1), (0, 0), (1, 0))],
+                         [0, 0, 1, 99, 0, 1])
+        # Each coin removed takes the dust limit it is given (the indexed one
+        # of the tip) off the cost part, down to a quarter of the undiscounted
+        # fee (rounded up: 463 of 1,850) and never off the token burn.
+        self.assertEqual(relay_floor_fee(1000, rate), 463)
+        self.assertEqual(relay_fee(1000, rate, 0, 1, 3), 1847)
+        self.assertEqual(relay_fee(1000, rate, 12, 100, 3), 1562)
+        self.assertEqual(relay_fee(1000, rate, 0, 462, 3), 464)
+        self.assertEqual(relay_fee(1000, rate, 0, 463, 3), 463)
+        self.assertEqual(relay_fee(1000, rate, 0, 617, 3), 463)
+        self.assertEqual(relay_fee(1000, rate, 12, 10_000, 3), 475)
+        self.assertEqual(relay_fee(1000, rate, 20, 100, 5), 1370)
+        # At launch (rate 14,800, dust 10,000): the standard payment removes
+        # no coin and pays in full; two coins into one earn one dust limit;
+        # a hundred into one pay the quarter.
+        self.assertEqual(relay_fee(830, 14_800, 0, coins_removed(1, 2), 10_000), 12_284)
+        self.assertEqual(relay_fee(1_358, 14_800, 0, coins_removed(2, 1), 10_000), 10_099)
+        self.assertEqual(relay_fee(61_922, 14_800, 0, coins_removed(100, 1), 10_000), 229_112)
         # A reference of twice the work doubles the index (the tail, 141 of a
         # subsidy of 10^19, does not show): ceil(14800 * sqrt(2) / 8) = 2,617.
         doubled = indexed_fee_rate(moving, tip(reference=18))
         self.assertEqual(doubled, 2617)
-        self.assertEqual(relay_fee(INDEXED, 1001, doubled, 0, 0, 5), 2620)  # ceil(2619.617)
+        self.assertEqual(relay_fee(1001, doubled, 0, 0, 5), 2620)  # ceil(2619.617)
         self.assertEqual(indexed_dust_limit(moving, tip(reference=18)), 5)  # ceil(4.24)
         self.assertEqual(indexed_rent_per_block(moving, tip(reference=18)), 6074001000)
         # Work at four times the reference halves it, rounding up.
@@ -463,7 +478,8 @@ class LaunchProfileFeeTests(unittest.TestCase):
         self.assertEqual(indexed_fee_rate(moving, spent), 1)
         self.assertEqual(indexed_dust_limit(moving, spent), 1)
         self.assertEqual(indexed_rent_per_block(moving, spent), 1)
-        self.assertEqual(relay_fee(INDEXED, 1, 1, 0, 0, 1), 1)
+        self.assertEqual(relay_fee(1, 1, 0, 0, 1), 1)
+        self.assertEqual(relay_fee(1, 1, 0, 1, 1), 1)  # the floor of one atom is one atom
         # Lifetime rounds down; rent below one atom still counts.
         self.assertEqual(indexed_rent_lifetime(6157, 1 << 32), 6157)
         self.assertEqual(indexed_rent_lifetime(10, (3 << 32) + 1), 3)
@@ -480,9 +496,9 @@ class LaunchProfileFeeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             indexed_amount(moving, tip(), U128 + 1, up=True)
         with self.assertRaises(ValueError):
-            relay_fee(INDEXED, U64 + 1, 1000, 0, 0, 3)
+            relay_fee(U64 + 1, 1000, 0, 0, 3)
         with self.assertRaises(ValueError):
-            relay_fee(INDEXED, 1000, 0, 0, 0, 3)
+            relay_fee(1000, 0, 0, 0, 3)
 
 
 if __name__ == "__main__":

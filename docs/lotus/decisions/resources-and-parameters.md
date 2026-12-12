@@ -160,7 +160,7 @@ There is no separate byte fee. The earlier policy asked the larger of a cost pri
 **What consensus requires of fees.** Three things, and nothing else:
 
 1. **Conservation** ([C14](../consensus.md)): a transaction's native outputs do not exceed its native inputs. The difference, zero included, is its fee.
-2. **The token burn** (C14a): the fee is at least `2 × DUST_LIMIT` per token output created. That amount is burned in full.
+2. **The token burn** (C14a): the fee is at least twice the block's dust limit per token output created (20,000 atoms at launch). That amount is burned in full.
 3. **Half of the rest is burned** (C16). With `F` the block's total fees, `T_tok` its token burns, `G = F - T_tok`, expiry bounty `Bounty` from [C16](../consensus.md#expiry-sweep), `BurnedFees = ceil(G/2) - Bounty` and actual coinbase output sum `C`:
 
 ```text
@@ -237,24 +237,24 @@ Three amounts are read through it, each from one named launch constant:
 | Amount | Launch value | Rounding | Function |
 | --- | --- | --- | --- |
 | Relay fee rate | 14,800 atoms per 1,000 `cu` at $E = E_{\min}$ | up, never 0 | `indexed_fee_rate` / `IndexedFeeRatePerKcu` |
-| Dust limit | 546 atoms (`DUST_LIMIT`) | up, never 0 | `indexed_dust_limit` / `IndexedDustLimit` |
+| Dust limit | 10,000 atoms (`DUST_LIMIT`, 0.01 XPI) | up, never 0 | `indexed_dust_limit` / `IndexedDustLimit` |
 | Coin rent per block per output | 1 atom (`RENT_ATOMS_PER_BLOCK`) | up, never 0 | `indexed_rent_per_block` / `IndexedRentPerBlock` |
 
-Rent is carried as atoms times $2^{32}$ so that it does not round to zero or move in whole-atom steps when the index is below 1. The number of blocks an amount pays for is `floor(atoms · 2^32 / rent)`, rounded down (`indexed_rent_lifetime` / `IndexedRentLifetime`). Only the fee rate is wired into a rule on this branch; the dust limit and rent functions are provided for the rules that will call them.
+Rent is carried as atoms times $2^{32}$ so that it does not round to zero or move in whole-atom steps when the index is below 1. The number of blocks an amount pays for is `floor(atoms · 2^32 / rent)`, rounded down (`indexed_rent_lifetime` / `IndexedRentLifetime`). The dust limit is one number per block with three uses: the least a spendable native output may hold ([C14c](../consensus.md)), half of what a token output burns ([C14a](../consensus.md)), and what each coin a transaction removes takes off its relay fee ([section 5](#5-discount-for-removing-coins)).
 
-**Range.** The carried average includes the tip's own work, so $\bar W / W \ge 2^{-k_{\text{ref}}}$ and the tail is at most $T_g \cdot 2^{k_{\text{ref}}/2}$. With the bootstrap spent the index factor is therefore never below about 0.016 on mainnet: the rate never falls under 242, the dust limit never under 9 atoms.
+**Range.** The carried average includes the tip's own work, so $\bar W / W \ge 2^{-k_{\text{ref}}}$ and the tail is at most $T_g \cdot 2^{k_{\text{ref}}/2}$. With the bootstrap spent the index factor is therefore never below about 0.016 on mainnet: the rate never falls under 242, the dust limit never under 164 atoms. At steady work with the bootstrap spent they are 6,508 and 4,398.
 
 **What a change in work does** (mainnet constants, quiet chain; fee of the standard payment / rent per output per year / dust limit, in atoms; `docs/lotus/tools/index_sim.py`):
 
 | Scenario | Reference | At once | 1 month | 6 months | 2 years | 5 years |
 | --- | --- | --- | --- | --- | --- | --- |
-| Steady work | either | 12,284 / 262,800 / 546 | 12,259 / 262,247 / 545 | 12,131 / 259,510 / 540 | 11,687 / 250,004 / 520 | 10,871 / 232,551 / 484 |
-| Work × 100 | moving | 2,034 / 43,504 / 91 | 3,560 / 76,155 / 159 | 6,407 / 137,062 / 285 | 9,575 / 204,814 / 426 | 10,478 / 224,144 / 466 |
-| | fixed (deleted) | 2,034 / 43,500 / 91 | 1,585 / 33,888 / 71 | 1,338 / 28,612 / 60 | 1,201 / 25,668 / 54 | 1,094 / 23,378 / 49 |
-| Work × 10 | moving | 4,627 / 98,963 / 206 | 5,231 / 111,900 / 233 | 7,163 / 153,230 / 319 | 9,789 / 209,391 / 436 | 10,514 / 224,923 / 468 |
-| | fixed (deleted) | 4,627 / 98,962 / 206 | 4,473 / 95,666 / 199 | 4,140 / 88,539 / 184 | 3,783 / 80,911 / 169 | 3,455 / 73,891 / 154 |
-| Work ÷ 10 | moving | 36,188 / 774,168 / 1,609 | 35,453 / 758,449 / 1,576 | 32,045 / 685,553 / 1,425 | 22,860 / 489,050 / 1,017 | 13,884 / 297,004 / 618 |
-| | fixed (deleted) | 36,188 / 774,169 / 1,609 | 36,125 / 772,810 / 1,606 | 35,817 / 766,240 / 1,592 | 34,851 / 745,566 / 1,550 | 33,338 / 713,211 / 1,482 |
+| Steady work | either | 12,284 / 262,800 / 10,000 | 12,259 / 262,247 / 9,979 | 12,131 / 259,510 / 9,875 | 11,687 / 250,004 / 9,514 | 10,871 / 232,551 / 8,849 |
+| Work × 100 | moving | 2,034 / 43,504 / 1,656 | 3,560 / 76,155 / 2,898 | 6,407 / 137,062 / 5,216 | 9,575 / 204,814 / 7,794 | 10,478 / 224,144 / 8,530 |
+| | fixed (deleted) | 2,034 / 43,500 / 1,656 | 1,585 / 33,888 / 1,290 | 1,338 / 28,612 / 1,089 | 1,201 / 25,668 / 977 | 1,094 / 23,378 / 890 |
+| Work × 10 | moving | 4,627 / 98,963 / 3,766 | 5,231 / 111,900 / 4,259 | 7,163 / 153,230 / 5,831 | 9,789 / 209,391 / 7,968 | 10,514 / 224,923 / 8,559 |
+| | fixed (deleted) | 4,627 / 98,962 / 3,766 | 4,473 / 95,666 / 3,641 | 4,140 / 88,539 / 3,370 | 3,783 / 80,911 / 3,079 | 3,455 / 73,891 / 2,812 |
+| Work ÷ 10 | moving | 36,188 / 774,168 / 29,459 | 35,453 / 758,449 / 28,861 | 32,045 / 685,553 / 26,087 | 22,860 / 489,050 / 18,610 | 13,884 / 297,004 / 11,302 |
+| | fixed (deleted) | 36,188 / 774,169 / 29,459 | 36,125 / 772,810 / 29,407 | 35,817 / 766,240 / 29,157 | 34,851 / 745,566 / 28,371 | 33,338 / 713,211 / 27,139 |
 
 The slow fall under steady work is the bootstrap decaying, the same under both forms.
 
@@ -267,33 +267,35 @@ The slow fall under steady work is the bootstrap decaying, the same under both f
 | Relay fee rate, including the congestion premium (policy) | by $\sqrt{I_n}$, the index of the block the transaction is priced for, from the state of the chain tip |
 | The coinbase-output dust limit | no (liveness) |
 | $E_{\min}$, $E_n$, the shifts, the `cu` schedule | no (they measure capacity, not price) |
-| Ordinary-output dust (C14c) | Indexing is approved. The formula remains open. |
-| Token burn (C14a), lifespan rent, the cleaning-crew bounty | Fixed atoms in the current schedule. |
+| The dust limit: the native output minimum (C14c) and the token burn (C14a) | by $\sqrt{I_n}$, from the parent state of the block the transaction is in |
+| The cleaning-crew bounty | Fixed atoms in the current schedule. |
 
-**Ordinary-output dust.** The minimum must follow the cost to spend a coin.
-The [sweep pricing study](../research/plans/lotus-v2-dust-and-sweep-pricing.md)
-models one derivation using the indexed fee for a standard spend. The current
-output rule stays at its fixed threshold until a derivation is specified and
-implemented. Coinbase dust stays fixed. Indexing token burn, lifespan rent or
-the cleaning-crew bounty remains open.
+**The dust limit.** One launch constant, 10,000 atoms (owner decision
+2026-12-11), read through the index from the parent's state. It is the native
+output minimum, half of the token burn per token output, and the unit of the
+discount for removing coins. There is no separate relay constant for dust.
+Indexing the cleaning-crew bounty remains open.
 
 **Design goals.** With these rules:
 
-- **G1, ordinary use stays cheap, stated in `cu`.** A transaction pays for its cost and nothing else. On a quiet chain the rate is $14{,}800\sqrt{I}$ atoms per 1,000 `cu`, so the standard 1-in/2-out keyhash payment (830 `cu`, 287 bytes) pays $12{,}284\sqrt{I}$ atoms: 12,284 atoms (0.012284 XPI) in mainnet block 1, where $I = 1$, and 5,402 atoms at steady work once the bootstrap is spent (`fee_vectors.json`, before any discount for coins spent). A bare-key payment (748 `cu`, 251 bytes) pays $11{,}071\sqrt{I}$. The fee does not depend on how full the block is. Sustained load moves it only through $E_n$, and only once the average block costs more than $E_{\min} = 2^{34}$ `cu`, the cost of about 20.7 million standard payments. A 32 MiB block of standard payments holds about 116,900 of them and costs $9.7 \times 10^7$ `cu`, about 0.6% of $E_{\min}$, so the congestion premium does not engage at 32 MB.
+- **G1, ordinary use stays cheap, stated in `cu`.** A transaction pays for its cost and nothing else. On a quiet chain the rate is $14{,}800\sqrt{I}$ atoms per 1,000 `cu`, so the standard 1-in/2-out keyhash payment (830 `cu`, 287 bytes) pays $12{,}284\sqrt{I}$ atoms: 12,284 atoms (0.012284 XPI) in mainnet block 1, where $I = 1$, and 5,402 atoms at steady work once the bootstrap is spent (`fee_vectors.json`; it removes no coin, so it earns no discount). A bare-key payment (748 `cu`, 251 bytes) pays $11{,}071\sqrt{I}$. The fee does not depend on how full the block is. Sustained load moves it only through $E_n$, and only once the average block costs more than $E_{\min} = 2^{34}$ `cu`, the cost of about 20.7 million standard payments. A 32 MiB block of standard payments holds about 116,900 of them and costs $9.7 \times 10^7$ `cu`, about 0.6% of $E_{\min}$, so the congestion premium does not engage at 32 MB.
 - **G2, no fee rises with the size of a block.** The earlier goal, that a large block should cost more than it is worth, was the concentration term $Q$ and is withdrawn with it. A block is bounded by its maximum size, not by a price, and a transaction's fee is the same whether it lands in an empty block or a full one.
 - **G3, no block owes a burn.** A coinbase-only block burns nothing, and so does any other block beyond half of the fees its transactions happened to pay. A valid coinbase therefore always exists, at any tail and any `ema_block_cost`: liveness no longer depends on the tail being large enough to fund a floor. Indexing the coinbase dust limit would break liveness at low work, which is why it stays fixed.
-- **Atom constants are not rescaled.** The tenfold issuance scale of 2026-12-05 leaves `MIN_FEE_PER_KB`, `DUST_LIMIT`, $E_{\min}$, the price shifts and the stake minimums as they were. They were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts already mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the relay reference subsidy, so that a payment costs about 0.012 XPI at launch ([above](#3-the-subsidy-index)), and the earlier question of a 700 or a 7,000 XPI `index_tail` no longer bears on what a payment costs.
+- **Atom constants are not rescaled.** The tenfold issuance scale of 2026-12-05 leaves `MIN_FEE_PER_KB`, $E_{\min}$, the price shifts and the stake minimums as they were (`DUST_LIMIT` was left too, and was later set to 10,000 atoms by the decision of 2026-12-11). They were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts already mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the relay reference subsidy, so that a payment costs about 0.012 XPI at launch ([above](#3-the-subsidy-index)), and the earlier question of a 700 or a 7,000 XPI `index_tail` no longer bears on what a payment costs.
 
 ### 4. Relay and wallet fee policy (not consensus)
 
 This section is policy. It is what the reference node asks before it accepts a transaction into its mempool or relays it, what it publishes for wallets, and what its own wallet pays. It changes no block's validity: a transaction that pays less, down to its token burn, is valid in a block, and a miner may include it.
 
-**The fee.** A transaction owes its token burn plus its cost at the node's current rate, in exact integers, rounded up once:
+**The fee.** A transaction owes its token burn plus its cost at the node's current rate, in exact integers, rounded up once, less the [discount for removing coins](#5-discount-for-removing-coins):
 
 ```text
-T_tok = 2 × DUST_LIMIT × n                    n = token outputs created (C14a)
-fee   = T_tok + ceil(C_tx · rate / 1000)
+T_tok = 2 × dust × n                          n = token outputs created (C14a)
+fee   = T_tok + max( ceil(C_tx · rate / 4000),
+                     ceil(C_tx · rate / 1000) − dust × removed )
 ```
+
+`dust` is the dust limit of the next block and `removed` the number of coins the transaction spends beyond the number it creates, zero if it creates as many or more. A transaction that removes no coin pays `T_tok + ceil(C_tx · rate / 1000)`. This is the only fee rule the node applies on a launch network: the inherited minimum relay fee per kilobyte (`-minrelaytxfee`) is zero there and cannot be set; it remains the rule of the development chain, which has no indexed fee.
 
 $C_{\text{tx}} = L(\text{tx})$ is the transaction's cost under the frozen schedule and the size pass above. `rate` is in atoms per 1,000 `cu`. `T_tok` is burned in full, outside C16's 50% split, so the cost is paid from the rest of the fee: hence the sum. A node refuses a transaction that pays one atom less, and the fee does not depend on the other transactions in the mempool or in the block.
 
@@ -323,21 +325,40 @@ The shared vectors in `tools/lotus-v2-reference/vectors/fee_vectors.json` pin th
 
 **Residuals.** Consensus puts no price on block space. A miner can fill a block, up to the maximum block size, with transactions that pay nothing, its own included, and what stops other people's cheap transactions is only that nodes will not relay them. The size limit and the structural limits are therefore the whole of the protection against large blocks, which is why the maximum block size has to be frozen as a consensus constant. A block's cost still raises $E_n$, so a miner that stuffs blocks raises the relay fee everyone is asked for about the averaging period (1,024 blocks), without paying for it. A step in mining efficiency lowers $I$ and so every indexed amount, by up to the square root of the step, and the moving reference brings them back over about two years.
 
-### 5. Discount for spending coins (awaiting decision)
+### 5. Discount for removing coins
 
-The owner intends a third term in what a transaction pays: a reward for transactions that reduce the number of coins. The form of that reward has not been chosen. Two variants are on the table, and neither is the rule today; until one is chosen the fee is the two-part form of [section 4](#4-relay-and-wallet-fee-policy-not-consensus).
-
-**Variant A, a smaller relay fee.** The cost part of the relay fee is reduced by the dust limit for every coin the transaction spends, never below zero:
+Relay policy, like the rest of [section 4](#4-relay-and-wallet-fee-policy-not-consensus). A transaction that leaves the coin set smaller than it found it pays less for its cost:
 
 ```text
-fee = 2 × DUST_LIMIT × token_outputs + max(0, ceil(C_tx · rate / 1000) − dust × coins_spent)
+removed  = max(0, coins spent − coins created)
+discount = dust × removed
+fee      = T_tok + max( ceil(C_tx · rate / 4000), ceil(C_tx · rate / 1000) − discount )
 ```
 
-`dust` is the [indexed dust limit](#3-the-subsidy-index) of the tip the rate is read from (546 atoms at launch; the launch value is to be raised, level undecided), passed to the fee function as one parameter. The token burn keeps the profile's fixed `DUST_LIMIT`. At the launch rate a further keyhash input adds 9,147 atoms of fee, so a dust limit at or above that makes added inputs free.
+- **Coins spent** are the inputs that spend a coin: an owner's spend and a spend of an expired coin. A coinbase input and a mint input spend none.
+- **Coins created** are the outputs the state transition stores as coins, native and token alike. A burn output is not stored and does not count.
+- **`dust`** is the [indexed dust limit](#3-the-subsidy-index) of the tip the rate is read from, 10,000 atoms at launch.
+- **The floor.** The discount stops at a quarter of the undiscounted cost fee, rounded up. The quarter is the base of the fee floor that blocks are to enforce (floor rate = relay rate ÷ 4 when blocks are quiet); it is written in one function (`relay_floor_fee` / `IndexedFloorFee`) so that the floor replaces it there.
+- The token burn is consensus and is not discounted.
 
-Under it, at launch conditions, the standard payment would owe 11,738 atoms instead of 12,284, and the 100-input keyhash consolidation 861,846 instead of 916,446. The node carries this variant as a separate change that can be dropped without touching anything else.
+A discount per coin spent, the form first tried, made ordinary spends free at a dust limit of 10,000 atoms, because one more keyhash input adds 9,147 atoms of fee, and it rewarded transactions that remove nothing. Counting only the net removal pays for what the discount is for.
 
-**Variant B, no change to the fee.** The discount is simply that the value locked in a coin, including the minimum the dust rule forces into it, comes back to the spender when the coin is spent. This is already how the node behaves: a spent coin's whole value funds the transaction's outputs and fee, and nothing is withheld. Two things do not come back. The extension of a coin's lifespan beyond the minimum 131,400 blocks was bought by the fee of the transaction that created the coin, at 1 atom per block, and is not refunded. And a coin that expires unspent is swept: its value is burned, and the miner earns a bounty of 2,000 atoms per swept coin, capped by the block's fees ([C16](../consensus.md#expiry-sweep)).
+At launch (rate 14,800, dust 10,000; keyhash coins unless noted):
+
+| Transaction | Cost, `cu` | Undiscounted | Removed | Fee, atoms |
+| --- | ---: | ---: | ---: | ---: |
+| 1 in, 2 out (the standard payment) | 830 | 12,284 | 0 | 12,284 |
+| 2 in, 2 out | 1,448 | 21,431 | 0 | 21,431 |
+| 2 in, 1 out | 1,358 | 20,099 | 1 | 10,099 |
+| 10 in, 1 out | 6,302 | 93,270 | 9 | 23,318 (the floor) |
+| 100 in, 1 out | 61,922 | 916,446 | 99 | 229,112 (the floor) |
+| 256 in, 256 out (bare-key batch) | 160,288 | 2,372,263 | 0 | 2,372,263 |
+| 1 expired coin in, 1 out, by anyone (102 bytes, no script) | 204 | 3,020 | 0 | 3,020 |
+| 100 expired coins in, 1 out, by anyone (4,161 bytes) | 8,322 | 123,166 | 99 | 30,792 (the floor) |
+
+The discount is selected over the node's window of recent tips the same way round as the rate: a wallet is told the tip's dust limit, and the node accepts the highest dust limit of the window, so a fee computed from published values stays acceptable while the block it was computed on is in the window. The token burn is different: it is a block rule at the dust limit of the block that includes the transaction, so a transaction with token outputs made just before the dust limit rises can fall short and is dropped from the mempool.
+
+What a coin's value does on its own is unchanged: the value locked in a coin, including the minimum the dust rule forces into it, comes back to the spender when the coin is spent. The extension of a coin's lifespan beyond the minimum was bought by the fee of the transaction that created it and is not refunded.
 
 ## Parameter manifest to freeze
 
