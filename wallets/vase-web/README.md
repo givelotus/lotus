@@ -71,6 +71,14 @@ After the page discovers the extension, it reads the profile from the loopback g
 
 When the local regtest identity matches, the page displays `NATIVE_INTENT_UNAVAILABLE`. Run `node tests/connect-browser.mjs` with the local gateway and unpacked extension to verify the connection. The `--fixture-gateway` mode provides synthetic node responses to the same page and extension.
 
+To check the downloadable Chromium extension against a local fixture, run
+`npm run build:live` without the hosted flags, then run
+`node tests/extension-local-browser.mjs`. The test uses the package in
+`dist-live/downloads`, checks that the wallet opens on the verified block-one
+checkpoint, and approves a challenge from a local test page using a disposable
+wallet. The fixture supplies the gateway data and keeps the wallet in a fresh
+browser profile.
+
 ### Hosted Lotus testnet wallet and extension packaging
 
 The hosted wallet uses the commissioned testnet profile (`lotus-public-testnet-2`). Its `GET /node-profile` endpoint advertises `"walletPayments": true`, the chain the gateway verified against its node, and `txpi1…` addresses for that profile.

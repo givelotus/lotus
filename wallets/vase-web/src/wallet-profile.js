@@ -77,11 +77,12 @@ export const networkLabel = profile ? (network ? labelFor(network) : 'No network
 
 export async function walletCheckpoint() {
   if (isExtensionOrigin) {
-    // On extension protocols (chrome-extension: / moz-extension: / safari-web-extension:),
-    // the page is not served by the gateway. A hosted build asks the wallet
-    // gateway for the chain it verified; a local build keeps the regtest genesis.
-    if (!profile) return { hash: regtestProfile.genesis_rpc_hex };
-    return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, { cache: 'no-store' }));
+    // The extension page has its own origin. Ask its wallet gateway for the
+    // verified checkpoint before opening the wallet or its vault.
+    return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, {
+      cache: 'no-store',
+      ...(!profile && { redirect: 'error' }),
+    }));
   }
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
