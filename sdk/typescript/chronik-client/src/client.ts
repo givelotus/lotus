@@ -387,8 +387,13 @@ export class ChronikClient {
   async tx(txid: string, options?: RequestOptions): Promise<Tx> {
     const { value } = await this.transport.read({
       path: `/tx/${encodeURIComponent(txid)}`,
-      decode: bytes =>
-        convertTx(CoreProto.Tx.decode(bytes), this.encodeCoreHash),
+      decode: bytes => {
+        const tx = convertTx(CoreProto.Tx.decode(bytes), this.encodeCoreHash)
+        if (tx.txid.length !== 64 || tx.txid !== txid.toLowerCase()) {
+          throw new Error('Chronik reply does not match the requested transaction')
+        }
+        return tx
+      },
       canonicalKey: t =>
         stableCanonicalKey({
           txid: t.txid,

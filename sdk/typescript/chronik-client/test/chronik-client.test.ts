@@ -80,6 +80,23 @@ test('block totals must match the requested height or block hash in either core 
   }
 })
 
+test('transaction metadata must match the requested transaction ID in either core order', async () => {
+  const digest = 'ab' + '23'.repeat(30) + '89'
+  const tx = CoreProto.Tx.decode(new Uint8Array())
+  for (const coreHashOrder of ['native', 'reverse-native'] as const) {
+    tx.txid = fromHex(digest)
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      coreHashOrder,
+      fetch: async () => pbResponse(CoreProto.Tx.encode(tx).finish()),
+    })
+    const expected = client.coreHashFromDigest(digest)
+    assert.equal((await client.tx(expected.toUpperCase())).txid, expected)
+    tx.txid = new Uint8Array(32).fill(0x56)
+    await assert.rejects(() => client.tx(expected), /requested transaction/)
+  }
+})
+
 test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
   const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
   const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
@@ -780,6 +797,7 @@ describe('Coin expiry', () => {
 
   test('core transaction and history responses expose inputs spent under the expiry rule', async () => {
     const tx = Uint8Array.from([
+      0x0a, 0x20, ...fromReversedHex(TXID_1), // Tx.txid (1)
       0x1a, 0x02, 0x58, 0x01, // Tx.inputs (3), expired_spend (11) true
       0x1a, 0x02, 0x58, 0x00, // Ordinary spend with an explicit false
       0x1a, 0x02, 0x50, 0x01, // Inherited spend with is_legacy (10) and no expired_spend
