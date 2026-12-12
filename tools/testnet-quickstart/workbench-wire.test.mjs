@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { Block, BlockInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import {
+  encodeLotusOutput,
+  encodeLotusTransaction,
+  LOTUS_MAX_MONEY,
+  LOTUS_NO_LOCK,
+  LOTUS_REGTEST,
+  LOTUS_SEQUENCE_FINAL,
+} from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import {
+  inspectBlockHeader,
+  inspectBlockTotals,
+  inspectNativeOutput,
+  inspectNativeTransaction,
+} from './workbench-wire.mjs';
+
+test('renders the shared payment and mint vectors with exact witness slices', () => {
+  const { vectors } = JSON.parse(readFileSync(
+    new URL('../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
+    'utf8',
+  ));
+  for (const name of ['keyhash-payment-1in-2out', 'token-mint']) {
+    const wire = vectors.find(vector => vector.name === name).transaction_hex;
+    const transaction = inspectNativeTransaction(wire);
+    assert.ok(transaction);
+    assert.equal(transaction.wire_size, String(wire.length / 2));
+    const slice = ({ offset, length }) =>
+      wire.slice(Number(offset) * 2, (Number(offset) + Number(length)) * 2);
+    for (const input of transaction.inputs) {
+      for (const witness of input.witnesses) {
+        assert.equal(slice(witness.script), witness.script_hex);
+        assert.deepEqual(witness.arguments.inline.map(slice), witness.arguments.hex_values);
+      }
+    }
+    assert.equal(inspectNativeTransaction(wire + '00'), null);
+  }
+});
+
+test('shows an expired spend and a state-bearing output with a large amount', () => {
+  const state = new Uint8Array(32).fill(2);
+  const input = { kind: 'expired_spend', prevTxid: new Uint8Array(32).fill(3), prevIndex: 0 };
+  const output = {
+    value: LOTUS_MAX_MONEY - 1n,
+    stateRoot: state,
+    branches: [new Uint8Array(32).fill(4)],
+    paths: [[0]],
+  };
+  const wire = Buffer.from(encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK, inputs: [input], outputs: [output],
+  })).toString('hex');
+  const inspected = inspectNativeTransaction(wire);
+  assert.equal(inspected.inputs[0].kind, 'expired_spend');
+  assert.equal(inspected.inputs[0].sequence, String(LOTUS_SEQUENCE_FINAL));
+  assert.deepEqual(inspected.inputs[0].witnesses, []);
+  const { out_idx, ...record } = inspected.outputs[0];
+  assert.equal(out_idx, '0');
+  assert.equal(record.value, String(output.value));
+  assert.equal(record.flags, '4');
+  assert.equal(record.has_state, true);
+  assert.equal(record.state_root, Buffer.from(state).toString('hex'));
+  const outputWire = Buffer.from(encodeLotusOutput(output)).toString('hex');
+  assert.deepEqual(inspectNativeOutput(outputWire), record);
+  assert.deepEqual(inspectNativeOutput('6a' + outputWire), record);
+});
+
+test('renders 64-bit header fields and wider Chronik totals as exact decimals', () => {
+  const nonce = (1n << 61n) + 7n;
+  const header = Buffer.alloc(134);
+  header.writeBigUInt64LE(nonce, 42);
+  assert.equal(inspectBlockHeader(header.toString('hex')).nonce, String(nonce));
+
+  const total = String(10n * LOTUS_MAX_MONEY);
+  const info = {
+    ...BlockInfo.decode(new Uint8Array()),
+    sumInputSats: total,
+    sumCoinbaseOutputSats: '1',
+    sumNormalOutputSats: total,
+    sumBurnedSats: '0',
+  };
+  const wire = Block.encode({ blockInfo: info }).finish();
+  assert.deepEqual(inspectBlockTotals({ status: 200, buffer: wire }), {
+    spent_atoms: total,
+    reward_atoms: '1',
+    sent_atoms: total,
+    burned_atoms: '0',
+  });
+});

@@ -31,6 +31,16 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
+import {
+  inspectBlockHeader,
+  inspectBlockTotals,
+  inspectNativeOutput,
+  inspectNativeTransaction,
+  transactionOutputAtoms,
+} from './workbench-wire.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -73,268 +83,11 @@ function reverseHex(hexStr) {
   return Buffer.from(hexStr, 'hex').reverse().toString('hex');
 }
 
-function decode134ByteHeader(hdrHex) {
-  if (!hdrHex || hdrHex.length !== 268) return null;
-  const buf = Buffer.from(hdrHex, 'hex');
-  const prevBlockLe = buf.subarray(0, 32);
-  const nBits = buf.readUInt32LE(32);
-  const nTime = buf.readUIntLE(36, 6);
-  const nReserved = buf.readUInt16LE(42);
-  const nNonce = buf.readBigUInt64LE(44);
-  const nVersion = buf.readUInt32LE(52);
-  const nSize = buf.readBigUInt64LE(56);
-  const nHeight = buf.readUIntLE(64, 6);
-  const txRootLe = buf.subarray(70, 102);
-  const stateRootLe = buf.subarray(102, 134);
-  return {
-    raw_hex: hdrHex,
-    byte_length: buf.length,
-    prev_block_hash_display: Buffer.from(prevBlockLe).reverse().toString('hex'),
-    prev_id_wire: prevBlockLe.toString('hex'),
-    bits_u32: nBits.toString(),
-    bits_hex: nBits.toString(16).padStart(8, '0'),
-    time: nTime.toString(),
-    reserved: nReserved,
-    nonce: nNonce.toString(),
-    version: nVersion.toString(),
-    size: nSize.toString(),
-    height: nHeight.toString(),
-    tx_root_display: Buffer.from(txRootLe).reverse().toString('hex'),
-    tx_root_wire: txRootLe.toString('hex'),
-    state_root_display: Buffer.from(stateRootLe).reverse().toString('hex'),
-    state_root_wire: stateRootLe.toString('hex'),
-  };
-}
-
-function readCompactSize(buf, offset) {
-  if (offset >= buf.length) throw new Error('CompactSize EOF');
-  const ch = buf[offset];
-  if (ch < 253) return { value: ch, size: 1 };
-  if (ch === 253) return { value: buf.readUInt16LE(offset + 1), size: 3 };
-  if (ch === 254) return { value: buf.readUInt32LE(offset + 1), size: 5 };
-  return { value: Number(buf.readBigUInt64LE(offset + 1)), size: 9 };
-}
-
-function tryDecodeV2OutputWire(buf, startOffset = 0) {
-  try {
-    let off = startOffset;
-    if (buf[off] === 0x6a && buf.length - off >= 44) off += 1;
-    const flags = buf.readUInt8(off);
-    if (flags > 3) return null;
-    off += 1;
-    const value = buf.readBigUInt64LE(off);
-    off += 8;
-    let tokenId = '00'.repeat(32);
-    const hasToken = (flags & 1) !== 0;
-    const isBurn = (flags & 2) !== 0;
-    if (hasToken) {
-      if (off + 32 > buf.length) return null;
-      tokenId = buf.subarray(off, off + 32).toString('hex');
-      off += 32;
-    }
-    const brCount = readCompactSize(buf, off);
-    off += brCount.size;
-    if (brCount.value < 1 || brCount.value > 16) return null;
-    const branches = [];
-    for (let i = 0; i < brCount.value; i++) {
-      if (off + 32 > buf.length) return null;
-      branches.push(buf.subarray(off, off + 32).toString('hex'));
-      off += 32;
-    }
-    const pathCount = readCompactSize(buf, off);
-    off += pathCount.size;
-    if (isBurn && pathCount.value !== 0) return null;
-    if (!isBurn && (pathCount.value < 1 || pathCount.value > 16)) return null;
-    const paths = [];
-    for (let i = 0; i < pathCount.value; i++) {
-      const pLen = readCompactSize(buf, off);
-      off += pLen.size;
-      if (pLen.value < 1 || pLen.value > 16) return null;
-      const p = [];
-      for (let j = 0; j < pLen.value; j++) {
-        const idx = readCompactSize(buf, off);
-        off += idx.size;
-        p.push(idx.value.toString());
-      }
-      paths.push(p);
-    }
-    if (off !== buf.length) return null;
-    return {
-      flags: flags.toString(),
-      value: value.toString(),
-      has_token: hasToken,
-      token_id: tokenId,
-      is_burn: isBurn,
-      branches,
-      paths,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function tryDecodeV7TxWire(hexStr) {
-  try {
-    const buf = Buffer.from(hexStr, 'hex');
-    if (buf.length < 16) return null;
-    const version = buf.readUInt32LE(0);
-    if (version !== 7) return null;
-    const lock = buf.readBigUInt64LE(4);
-    const inCount = buf.readUInt16LE(12);
-    const outCount = buf.readUInt16LE(14);
-    let off = 16;
-    const inputs = [];
-    for (let i = 0; i < inCount; i++) {
-      const prevTxidWire = buf.subarray(off, off + 32).toString('hex');
-      const prevTxidDisplay = Buffer.from(buf.subarray(off, off + 32)).reverse().toString('hex');
-      off += 32;
-      const prevIndex = buf.readUInt32LE(off);
-      const sequence = buf.readUInt32LE(off + 4);
-      const flags = buf.readUInt8(off + 8);
-      off += 9;
-      let pathIndex = null;
-      let coinbaseData = { present: false, wire_ref: null, hex: null };
-      const witnesses = [];
-      const readWitness = (wIdx) => {
-        const scLen = readCompactSize(buf, off);
-        const scOffset = off + scLen.size;
-        const scriptHex = buf.subarray(scOffset, scOffset + scLen.value).toString('hex');
-        off = scOffset + scLen.value;
-        const sibTableStart = off;
-        const sibCount = readCompactSize(buf, off);
-        off += sibCount.size;
-        const siblings = [];
-        for (let s = 0; s < sibCount.value; s++) {
-          siblings.push(buf.subarray(off, off + 32).toString('hex'));
-          off += 32;
-        }
-        const sibTableEnd = off;
-        const argTableStart = off;
-        const argCount = readCompactSize(buf, off);
-        off += argCount.size;
-        const argsInline = [];
-        const argsHex = [];
-        for (let a = 0; a < argCount.value; a++) {
-          const aLen = readCompactSize(buf, off);
-          const aStart = off + aLen.size;
-          argsInline.push({ offset: aStart.toString(), length: aLen.value.toString() });
-          argsHex.push(buf.subarray(aStart, aStart + aLen.value).toString('hex'));
-          off = aStart + aLen.value;
-        }
-        const argTableEnd = off;
-        return {
-          witness_index: wIdx.toString(),
-          script: { offset: scOffset.toString(), length: scLen.value.toString() },
-          script_hex: scriptHex,
-          siblings: {
-            count: sibCount.value.toString(),
-            table_ref: { offset: sibTableStart.toString(), length: (sibTableEnd - sibTableStart).toString() },
-            inline: siblings,
-          },
-          arguments: {
-            count: argCount.value.toString(),
-            table_ref: { offset: argTableStart.toString(), length: (argTableEnd - argTableStart).toString() },
-            inline: argsInline,
-            hex_values: argsHex,
-          },
-        };
-      };
-
-      if (flags === 1) {
-        const pi = readCompactSize(buf, off);
-        pathIndex = pi.value.toString();
-        off += pi.size;
-        const wCount = readCompactSize(buf, off);
-        off += wCount.size;
-        for (let w = 0; w < wCount.value; w++) {
-          witnesses.push(readWitness(w));
-        }
-      } else if (flags === 2) {
-        const cbLen = readCompactSize(buf, off);
-        const cbStart = off + cbLen.size;
-        coinbaseData = {
-          present: true,
-          wire_ref: { offset: cbStart.toString(), length: cbLen.value.toString() },
-          hex: buf.subarray(cbStart, cbStart + cbLen.value).toString('hex'),
-        };
-        off = cbStart + cbLen.value;
-      } else if (flags === 3) {
-        witnesses.push(readWitness(0));
-      }
-      inputs.push({
-        input_index: i.toString(),
-        flags: flags.toString(),
-        kind: flags === 1 ? 'spend' : flags === 2 ? 'coinbase' : 'mint',
-        prev_txid_wire: prevTxidWire,
-        prev_txid_display: prevTxidDisplay,
-        prev_index: prevIndex.toString(),
-        sequence: sequence.toString(),
-        path_index: pathIndex,
-        witness_count: witnesses.length.toString(),
-        coinbase_data: coinbaseData,
-        witnesses,
-      });
-    }
-    const outputs = [];
-    for (let i = 0; i < outCount; i++) {
-      const flags = buf.readUInt8(off);
-      const value = buf.readBigUInt64LE(off + 1);
-      off += 9;
-      let tokenId = '00'.repeat(32);
-      const hasToken = (flags & 1) !== 0;
-      const isBurn = (flags & 2) !== 0;
-      if (hasToken) {
-        tokenId = buf.subarray(off, off + 32).toString('hex');
-        off += 32;
-      }
-      const brCount = readCompactSize(buf, off);
-      off += brCount.size;
-      const branches = [];
-      for (let b = 0; b < brCount.value; b++) {
-        branches.push(buf.subarray(off, off + 32).toString('hex'));
-        off += 32;
-      }
-      const pathCount = readCompactSize(buf, off);
-      off += pathCount.size;
-      const paths = [];
-      for (let p = 0; p < pathCount.value; p++) {
-        const pLen = readCompactSize(buf, off);
-        off += pLen.size;
-        const pathArr = [];
-        for (let k = 0; k < pLen.value; k++) {
-          const idx = readCompactSize(buf, off);
-          off += idx.size;
-          pathArr.push(idx.value.toString());
-        }
-        paths.push(pathArr);
-      }
-      outputs.push({
-        out_idx: i.toString(),
-        flags: flags.toString(),
-        value: value.toString(),
-        has_token: hasToken,
-        token_id: tokenId,
-        is_burn: isBurn,
-        branches,
-        paths,
-      });
-    }
-    return {
-      is_v7: true,
-      version: '7',
-      lock: lock.toString(),
-      wire_size: buf.length.toString(),
-      inputs,
-      outputs,
-    };
-  } catch {
-    return null;
-  }
-}
-
 // =============================================================================
 // JSON-RPC & Chronik HTTP Clients
 // =============================================================================
+const exactRpcMethods = new Set(['getblock', 'getblockheader', 'getblocktemplate', 'getrawtransaction', 'gettxout']);
+
 async function rpcCall(node, method, params = [], walletName = null) {
   const path = walletName ? `/wallet/${encodeURIComponent(walletName)}` : '/';
   const auth = Buffer.from(`${RPC_USER}:${RPC_PASS}`).toString('base64');
@@ -347,7 +100,7 @@ async function rpcCall(node, method, params = [], walletName = null) {
     body: JSON.stringify({ jsonrpc: '1.0', id: 'workbench', method, params }),
     signal: AbortSignal.timeout(10000),
   });
-  const json = await res.json();
+  const json = exactRpcMethods.has(method) ? parseExactJson(await res.text()) : await res.json();
   if (json.error) {
     const err = new Error(json.error.message || JSON.stringify(json.error));
     err.code = json.error.code;
@@ -438,42 +191,9 @@ async function chronikFetch(node, path) {
   return { status: res.status, buffer: buf, hex: buf.toString('hex') };
 }
 
-function decodeChronikBlockchainInfo(buf) {
-  // Simple protobuf decoder for Chronik BlockchainInfo { bytes tip_hash = 1; int32 tip_height = 2; }
-  let off = 0;
-  let tipHashHex = '';
-  let tipHeight = 0;
-  while (off < buf.length) {
-    const tag = buf[off++];
-    const field = tag >> 3;
-    const wire = tag & 7;
-    if (wire === 2) {
-      let len = 0, shift = 0;
-      while (off < buf.length) {
-        const b = buf[off++];
-        len |= (b & 0x7f) << shift;
-        if (!(b & 0x80)) break;
-        shift += 7;
-      }
-      const slice = buf.subarray(off, off + len);
-      off += len;
-      if (field === 1 && slice.length === 32) {
-        tipHashHex = Buffer.from(slice).reverse().toString('hex');
-      }
-    } else if (wire === 0) {
-      let val = 0, shift = 0;
-      while (off < buf.length) {
-        const b = buf[off++];
-        val |= (b & 0x7f) << shift;
-        if (!(b & 0x80)) break;
-        shift += 7;
-      }
-      if (field === 2) tipHeight = val;
-    } else {
-      break;
-    }
-  }
-  return { tipHashHex, tipHeight };
+function decodeChronikBlockchainInfo(bytes) {
+  const { tipHash, tipHeight } = BlockchainInfo.decode(bytes);
+  return { tipHashHex: Buffer.from(tipHash).reverse().toString('hex'), tipHeight };
 }
 
 // =============================================================================
@@ -750,7 +470,7 @@ async function handleOverview() {
         rpcCall(primary, 'getblockheader', [bhash, true]),
         rpcCall(primary, 'getblockheader', [bhash, false]),
       ]);
-      const v2Hdr = decode134ByteHeader(hdrHex);
+      const v2Hdr = inspectBlockHeader(hdrHex);
       return {
         height: h,
         hash: bhash,
@@ -773,27 +493,20 @@ async function handleOverview() {
   );
 
   const tipBlock = recentBlocks[0] || null;
-  const coinbaseSplit = gbt
-    ? {
-        totalCoinbaseSats: gbt.coinbasevalue,
-        minerFundSats: gbt.coinbasetxn?.minerfund?.minimumvalue
-          ? Math.round(Number(gbt.coinbasetxn.minerfund.minimumvalue) * 100)
-          : Math.floor(gbt.coinbasevalue * 0.25),
-        stakingRewardSats: gbt.coinbasetxn?.stakingrewards?.minimumvalue
-          ? Math.round(Number(gbt.coinbasetxn.stakingrewards.minimumvalue) * 100)
-          : Math.floor(gbt.coinbasevalue * 0.25),
-        minerNetSats:
-          gbt.coinbasevalue -
-          (gbt.coinbasetxn?.minerfund?.minimumvalue
-            ? Math.round(Number(gbt.coinbasetxn.minerfund.minimumvalue) * 100)
-            : 0) -
-          (gbt.coinbasetxn?.stakingrewards?.minimumvalue
-            ? Math.round(Number(gbt.coinbasetxn.stakingrewards.minimumvalue) * 100)
-            : 0),
-        treasuryAddresses: gbt.coinbasetxn?.minerfund?.addresses || [],
-      }
-    : null;
-
+  let coinbaseSplit = null;
+  if (gbt) {
+    const reward = BigInt(String(gbt.coinbasevalue));
+    const treasury = (gbt.treasuryrewards ?? [])
+      .reduce((total, output) => total + BigInt(String(output.amount)), 0n);
+    const staking = BigInt(String(gbt.stakingrewards?.amount ?? gbt.coinbasetxn?.stakingrewards?.minimumvalue ?? 0));
+    coinbaseSplit = {
+      totalCoinbaseSats: String(reward),
+      minerFundSats: String(treasury),
+      stakingRewardSats: String(staking),
+      minerNetSats: String(reward - treasury - staking),
+      treasuryAddresses: gbt.coinbasetxn?.minerfund?.addresses ?? [],
+    };
+  }
   const wInfo = await rpcCall(primary, 'getwalletinfo', [], primary.wallet).catch(() => ({
     balance: nodeStatuses[0]?.walletBalanceXpi || 0,
     immature_balance: 0,
@@ -848,7 +561,7 @@ async function handleOverview() {
           txCount: (gbt.transactions || []).length,
           coinbaseSplit,
           coinbasetxn: {
-            coinbasevalue: gbt.coinbasevalue,
+            coinbasevalue: coinbaseSplit.totalCoinbaseSats,
             minerfund: coinbaseSplit.minerFundSats,
             stakingrewards: coinbaseSplit.stakingRewardSats,
           },
@@ -885,53 +598,20 @@ async function handleBlockDetail(idOrHeight) {
   if (/^\d+$/.test(idOrHeight)) {
     bhash = await rpcCall(primary, 'getblockhash', [Number(idOrHeight)]);
   }
-  const [block, hdrHex, gbt, chronikBlk, chronikTxs] = await Promise.all([
+  const [block, hdrHex, chronikBlk, chronikTxs] = await Promise.all([
     rpcCall(primary, 'getblock', [bhash, 2]),
     rpcCall(primary, 'getblockheader', [bhash, false]),
-    rpcCall(primary, 'getblocktemplate', [{ mode: 'template' }]).catch(() => null),
     chronikFetch(primary, `/block/${bhash}`).catch(() => null),
     chronikFetch(primary, `/block-txs/${bhash}`).catch(() => null),
   ]);
 
-  const v2Header = decode134ByteHeader(hdrHex);
-  const cbTx = block.tx?.[0] || null;
-  let coinbaseBreakdown = null;
-  if (cbTx) {
-    const outputs = (cbTx.vout || []).map((o) => ({
-      n: o.n,
-      valueXpi: o.value,
-      valueSats: Math.round(Number(o.value) * 100),
-      type: o.scriptPubKey?.type || 'unknown',
-      addresses: o.scriptPubKey?.addresses || [],
-      hex: o.scriptPubKey?.hex || '',
-    }));
-    const totalSats = outputs.reduce((acc, o) => acc + o.valueSats, 0);
-    coinbaseBreakdown = {
-      txid: cbTx.txid,
-      totalSats,
-      totalXpi: (totalSats / 100).toFixed(2),
-      outputs,
-      policyNote:
-        outputs.length >= 2
-          ? 'Miner + Treasury/Staker split active'
-          : 'Regtest single-output coinbase (50/25/25 split activates with MinerFund/Avalanche Staking Winner)',
-      expectedSplitModel: {
-        minerShare50PctSats: Math.floor(totalSats * 0.5),
-        stakerShare25PctSats: Math.floor(totalSats * 0.25),
-        treasuryShare25PctSats: totalSats - Math.floor(totalSats * 0.5) - Math.floor(totalSats * 0.25),
-      },
-    };
-  }
-
+  const v2Header = inspectBlockHeader(hdrHex);
   const decodedTxs = (block.tx || []).map((tx, idx) => {
-    const v7 = tx.hex ? tryDecodeV7TxWire(tx.hex) : null;
-    const v2Outputs = (tx.vout || [])
-      .map((vo) => {
-        const spkHex = vo.scriptPubKey?.hex || '';
-        const decodedV2 = spkHex ? tryDecodeV2OutputWire(Buffer.from(spkHex, 'hex')) : null;
-        return decodedV2 ? { vout: vo.n, ...decodedV2 } : null;
-      })
-      .filter(Boolean);
+    const v7 = tx.hex ? inspectNativeTransaction(tx.hex) : null;
+    const v2Outputs = (tx.vout || []).flatMap(vo => {
+      const output = v7?.outputs[vo.n] ?? inspectNativeOutput(vo.scriptPubKey?.hex);
+      return output ? [{ vout: vo.n, ...output }] : [];
+    });
     return {
       index: idx,
       txid: tx.txid,
@@ -949,6 +629,24 @@ async function handleBlockDetail(idOrHeight) {
       raw: tx,
     };
   });
+
+  const totals = inspectBlockTotals(chronikBlk);
+  const cbTx = block.tx?.[0];
+  const cbAmounts = cbTx && transactionOutputAtoms(cbTx.hex, decodedTxs[0]?.v7Details);
+  const coinbaseAtoms = cbAmounts?.reduce((sum, value) => sum + value, 0n);
+  const coinbaseBreakdown = cbAmounts ? {
+    txid: cbTx.txid,
+    totalSats: String(coinbaseAtoms),
+    totalXpi: formatLotusAtomsToXpi(coinbaseAtoms),
+    outputs: (cbTx.vout || []).map(o => ({
+      n: o.n,
+      valueXpi: formatLotusAtomsToXpi(cbAmounts[o.n]),
+      valueSats: String(cbAmounts[o.n]),
+      type: o.scriptPubKey?.type || 'unknown',
+      addresses: o.scriptPubKey?.addresses || [],
+      hex: o.scriptPubKey?.hex || '',
+    })),
+  } : null;
 
   return {
     ok: true,
@@ -969,6 +667,7 @@ async function handleBlockDetail(idOrHeight) {
       chainwork: block.chainwork,
       nTx: block.nTx,
       tx: decodedTxs,
+      ...(totals && { totals }),
       previousblockhash: block.previousblockhash || null,
       nextblockhash: block.nextblockhash || null,
     },
@@ -1000,10 +699,9 @@ async function handleTxDetail(txid) {
     chronikFetch(primary, `/tx/${txid}`).catch(() => null),
   ]);
 
-  const v7 = rawTx.hex ? tryDecodeV7TxWire(rawTx.hex) : null;
+  const v7 = rawTx.hex ? inspectNativeTransaction(rawTx.hex) : null;
   const decodedVout = (rawTx.vout || []).map((vo) => {
-    const spkHex = vo.scriptPubKey?.hex || '';
-    const v2Out = spkHex ? tryDecodeV2OutputWire(Buffer.from(spkHex, 'hex')) : null;
+    const v2Out = v7?.outputs[vo.n] ?? inspectNativeOutput(vo.scriptPubKey?.hex);
     return {
       ...vo,
       v2Output: v2Out,
@@ -1035,7 +733,7 @@ async function handleUtxoDetail(txid, vout) {
     chronikFetch(primary, `/tx/${txid}`).catch(() => null),
   ]);
   const spkHex = txout?.scriptPubKey?.hex || rawTx?.vout?.[Number(vout)]?.scriptPubKey?.hex || '';
-  const v2Output = spkHex ? tryDecodeV2OutputWire(Buffer.from(spkHex, 'hex')) : null;
+  const v2Output = inspectNativeTransaction(rawTx?.hex)?.outputs[Number(vout)] ?? inspectNativeOutput(spkHex);
 
   return {
     ok: true,
@@ -1330,35 +1028,35 @@ function wrapEnvelope(ctx, data) {
   };
 }
 
-async function buildExplorerTxOutputRecord(primary, tx, blockHashDisplay, blockHeight, txIndex, outIdx) {
+function buildExplorerTxOutputRecord(
+  tx, blockHashDisplay, blockHeight, txIndex, outIdx, v7 = inspectNativeTransaction(tx.hex),
+) {
   const blockIdWire = reverseHex(blockHashDisplay);
   const txidWire = reverseHex(tx.txid);
   const txhashWire = reverseHex(tx.hash);
-  const v7 = tx.hex ? tryDecodeV7TxWire(tx.hex) : null;
   const vo = tx.vout?.[outIdx];
   const spkHex = vo?.scriptPubKey?.hex || '';
-  const v2Out =
-    v7?.outputs?.[outIdx] ||
-    (spkHex ? tryDecodeV2OutputWire(Buffer.from(spkHex, 'hex')) : null) || {
+  let output = v7?.outputs?.[outIdx] ?? inspectNativeOutput(spkHex);
+  if (!output) {
+    const value = transactionOutputAtoms(tx.hex, v7)?.[outIdx];
+    if (value === undefined) throw new Error('The node did not return a decodable transaction output');
+    output = {
       flags: '0',
-      value: String(Math.max(0, Math.round(Number(vo?.value || 0) * 100))),
+      value: String(value),
       has_token: false,
       token_id: '00'.repeat(32),
       is_burn: false,
+      has_state: false,
+      state_root: '00'.repeat(32),
       branches: [crypto.createHash('sha256').update(Buffer.from(spkHex, 'hex')).digest('hex')],
       paths: [['0']],
     };
+  }
 
   return {
     txid: txidWire,
+    ...output,
     out_idx: String(outIdx),
-    flags: v2Out.flags,
-    value: v2Out.value,
-    has_token: v2Out.has_token,
-    token_id: v2Out.token_id,
-    is_burn: v2Out.is_burn,
-    branches: v2Out.branches,
-    paths: v2Out.paths,
     creation: {
       block_id: blockIdWire,
       height: String(blockHeight),
@@ -1486,18 +1184,10 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       const bhash = await rpcCall(primary, 'getblockhash', [h]);
       const blk = await rpcCall(primary, 'getblock', [bhash, 2]);
       const bits = BigInt('0x' + String(blk.bits || '1d00ffff'));
-      const coinbase = blk.tx?.[0];
-      let totalSubsidyAtoms = 0n;
-      let minerRewardAtoms = 0n;
-      let burnedAtoms = 0n;
-      if (coinbase?.vout) {
-        for (let i = 0; i < coinbase.vout.length; i++) {
-          const atoms = BigInt(Math.max(0, Math.round(Number(coinbase.vout[i]?.value || 0) * 1_000_000)));
-          totalSubsidyAtoms += atoms;
-          if (i === 0) minerRewardAtoms += atoms;
-        }
-      }
-      if (minerRewardAtoms === 0n) minerRewardAtoms = totalSubsidyAtoms;
+      const values = transactionOutputAtoms(blk.tx?.[0]?.hex) ?? [];
+      const totalSubsidyAtoms = values.reduce((sum, amount) => sum + amount, 0n);
+      const minerRewardAtoms = values[0] ?? 0n;
+      const burnedAtoms = 0n;
       metrics.push({
         height: BigInt(blk.height),
         time: Number(blk.time),
@@ -1572,33 +1262,35 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
         bhashDisplay = param;
       }
     }
-    const [hdr, hdrHex] = await Promise.all([
+    const [hdr, hdrHex, indexed] = await Promise.all([
       rpcCall(primary, 'getblockheader', [bhashDisplay, true]),
       rpcCall(primary, 'getblockheader', [bhashDisplay, false]),
+      chronikFetch(primary, `/block/${bhashDisplay}`).catch(() => null),
     ]);
-    const v2Hdr = decode134ByteHeader(hdrHex);
+    const v2Hdr = inspectBlockHeader(hdrHex);
+    const totals = inspectBlockTotals(indexed);
     const blockIdReply = isByHeight ? reverseHex(bhashDisplay) : param;
-    const prevWire = hdr.previousblockhash ? reverseHex(hdr.previousblockhash) : '00'.repeat(32);
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
         block_id: blockIdReply,
-        prev_id: prevWire,
-        height: String(hdr.height),
-        time: String(hdr.time),
-        size: String(hdr.size),
+        prev_id: v2Hdr.prev_id_wire,
+        height: v2Hdr.height,
+        time: v2Hdr.time,
+        size: v2Hdr.size,
         tx_count: String(hdr.nTx),
         status: 'confirmed',
         confirmations: String(Math.max(1, hdr.confirmations)),
         header_wire: hdrHex,
+        ...(totals && { totals }),
         header: {
-          prev_id: prevWire,
+          prev_id: v2Hdr.prev_id_wire,
           bits: v2Hdr.bits_u32,
-          time: String(hdr.time),
-          nonce: String(hdr.nonce),
-          version: String(hdr.version),
-          size: String(hdr.size),
-          height: String(hdr.height),
+          time: v2Hdr.time,
+          nonce: v2Hdr.nonce,
+          version: v2Hdr.version,
+          size: v2Hdr.size,
+          height: v2Hdr.height,
           tx_root: v2Hdr.tx_root_wire,
           state_root: v2Hdr.state_root_wire,
         },
@@ -1644,7 +1336,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       kind,
       ctx.chainInfo.blocks,
     );
-    const v7 = rawTx.hex ? tryDecodeV7TxWire(rawTx.hex) : null;
+    const v7 = rawTx.hex ? inspectNativeTransaction(rawTx.hex) : null;
     return {
       status: 200,
       json: wrapEnvelope(ctx, {
@@ -1679,7 +1371,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       'id',
       ctx.chainInfo.blocks,
     );
-    const v7 = rawTx.hex ? tryDecodeV7TxWire(rawTx.hex) : null;
+    const v7 = rawTx.hex ? inspectNativeTransaction(rawTx.hex) : null;
 
     if (sectionName === 'wire') {
       const hexBytes = rawTx.hex || '';
@@ -1704,7 +1396,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
     if (sectionName === 'outputs') {
       const items = [];
       for (let i = 0; i < (rawTx.vout || []).length; i++) {
-        const rec = await buildExplorerTxOutputRecord(primary, rawTx, rawTx.blockhash, blk.height, txIdx, i);
+        const rec = buildExplorerTxOutputRecord(rawTx, rawTx.blockhash, blk.height, txIdx, i, v7);
         rec.txid = param;
         rec.creation.txid = param;
         items.push(rec);
@@ -1716,12 +1408,11 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       if (v7) {
         const items = await Promise.all(
           v7.inputs.map(async (inp) => {
-            if (inp.kind === 'spend') {
+            if (inp.kind === 'spend' || inp.kind === 'expired_spend') {
               const prevTx = await rpcCall(primary, 'getrawtransaction', [inp.prev_txid_display, true]);
               const prevBlk = await rpcCall(primary, 'getblock', [prevTx.blockhash, 1]);
               const prevTxIdx = Math.max(0, (prevBlk.tx || []).indexOf(prevTx.txid));
-              const resolvedRec = await buildExplorerTxOutputRecord(
-                primary,
+              const resolvedRec = buildExplorerTxOutputRecord(
                 prevTx,
                 prevTx.blockhash,
                 prevBlk.height,
@@ -1733,8 +1424,8 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
               resolvedRec.creation.txid = inp.prev_txid_wire;
               return {
                 input_index: inp.input_index,
-                flags: inp.flags,
-                kind: 'spend',
+                flags: inp.kind === 'expired_spend' ? '6' : inp.flags,
+                kind: inp.kind,
                 prev_txid: inp.prev_txid_wire,
                 prev_index: inp.prev_index,
                 sequence: inp.sequence,
@@ -1792,8 +1483,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
           const prevTx = await rpcCall(primary, 'getrawtransaction', [vin.txid, true]);
           const prevBlk = await rpcCall(primary, 'getblock', [prevTx.blockhash, 1]);
           const prevTxIdx = Math.max(0, (prevBlk.tx || []).indexOf(prevTx.txid));
-          const resolvedRec = await buildExplorerTxOutputRecord(
-            primary,
+          const resolvedRec = buildExplorerTxOutputRecord(
             prevTx,
             prevTx.blockhash,
             prevBlk.height,
@@ -1864,7 +1554,7 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
         },
       };
     }
-    const rec = await buildExplorerTxOutputRecord(primary, rawTx, rawTx.blockhash, blk.height, txIdx, outIdx);
+    const rec = buildExplorerTxOutputRecord(rawTx, rawTx.blockhash, blk.height, txIdx, outIdx);
     rec.txid = param;
     rec.creation.txid = param;
     return { status: 200, json: wrapEnvelope(ctx, rec) };
