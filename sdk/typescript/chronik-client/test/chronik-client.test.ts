@@ -232,6 +232,9 @@ test('native wire chunks match the selected transaction, range and pinned view',
     },
   })
   assert.equal((await client.explorerTxWire(payment.txid)).wireBytes, payment.transaction_hex)
+  reply = { ...whole, snapshotToken: '' }
+  await assert.rejects(() => client.explorerTxWire(payment.txid, { snapshotToken: '' }),
+    /requested transaction wire/)
   reply = first
   const prefix = await client.explorerTxWire(payment.txid, { length: 117 })
   reply = last

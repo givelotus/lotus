@@ -1081,11 +1081,13 @@ export class ChronikClient {
         const requestedEnd = wire.offset + requestedLength
         const end = requestedEnd < wire.totalBytes ? requestedEnd : wire.totalBytes
         const nextOffset = end < wire.totalBytes ? end : undefined
+        const matchesSnapshot = snapshotToken === undefined
+          ? wire.offset === 0n
+          : snapshotToken !== '' && wire.snapshotToken === snapshotToken
         if (wire.txid.length !== 32 || coreHashHex(wire.txid, 'native') !== expectedTxid ||
             wire.txhash.length !== 32 || wire.totalBytes === 0n ||
             wire.offset.toString() !== String(offset ?? 0) || wire.offset > wire.totalBytes ||
-            (wire.offset > 0n && !snapshotToken) ||
-            (snapshotToken !== undefined && wire.snapshotToken !== snapshotToken) ||
+            !matchesSnapshot ||
             requestedLength < 1n || requestedLength > wireChunkLimit ||
             requestedEnd > 0xffff_ffff_ffff_ffffn ||
             BigInt(wire.wireBytes.length) !== end - wire.offset || wire.nextOffset !== nextOffset) {

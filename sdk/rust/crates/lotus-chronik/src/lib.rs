@@ -38,6 +38,7 @@ pub use proto::{
 };
 
 const PROTOBUF_MIME: &str = "application/x-protobuf";
+const MAX_WIRE_CHUNK_BYTES: u64 = 32_768;
 
 /// Relay pricing for a transaction entering the next block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +131,11 @@ pub enum ChronikError {
     /// The decoded transaction does not identify the requested digest.
     #[error("transaction response does not identify the requested ID")]
     InvalidTransactionResponse,
+    /// The returned wire chunk does not identify the requested transaction, snapshot, or range.
+    #[error(
+        "transaction wire response does not match the requested transaction, snapshot, or range"
+    )]
+    InvalidTransactionWireResponse,
     /// The decoded output does not identify the requested outpoint.
     #[error("output response does not identify the requested outpoint")]
     InvalidOutputResponse,
@@ -424,7 +430,7 @@ impl ChronikClient {
         .await
     }
 
-    /// `GET /explorer/transactions/by-id/:txid/wire`
+    /// `GET /explorer/transactions/by-id/:txid/wire` with the returned ID and range checked.
     pub async fn transaction_wire(
         &self,
         txid: &str,
@@ -439,8 +445,41 @@ impl ChronikClient {
         if let Some(len) = length {
             params.push(("length", len.to_string()));
         }
-        self.get_proto(&format!("/explorer/transactions/by-id/{txid}/wire"), &params)
-            .await
+        let response: LotusTxWireResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/wire"),
+                &params,
+            )
+            .await?;
+
+        let start = offset.unwrap_or(0);
+        let length = length.unwrap_or(MAX_WIRE_CHUNK_BYTES);
+        if !(1..=MAX_WIRE_CHUNK_BYTES).contains(&length) {
+            return Err(ChronikError::InvalidTransactionWireResponse);
+        }
+        let end = start
+            .checked_add(length)
+            .ok_or(ChronikError::InvalidTransactionWireResponse)?
+            .min(response.total_bytes);
+        let expected_bytes = end
+            .checked_sub(start)
+            .ok_or(ChronikError::InvalidTransactionWireResponse)?;
+        let expected_next = (end < response.total_bytes).then_some(end);
+        let matches_snapshot = match snapshot_token {
+            Some(token) => !token.is_empty() && response.snapshot_token == token,
+            None => start == 0,
+        };
+        if !matches_native_digest(txid, &response.txid)
+            || response.txhash.len() != 32
+            || response.total_bytes == 0
+            || !matches_snapshot
+            || response.offset != start
+            || response.wire_bytes.len() as u64 != expected_bytes
+            || response.next_offset != expected_next
+        {
+            return Err(ChronikError::InvalidTransactionWireResponse);
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/assets`
@@ -1122,6 +1161,230 @@ mod tests {
         assert!(matches!(
             client.transaction_by_hash(&id_hex, Some("snap-42")).await,
             Err(ChronikError::InvalidTransactionResponse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn native_wire_rejects_mismatched_chunk_metadata() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let matching = LotusTxWireResponse {
+            snapshot_token: "snap-42".into(),
+            txid: digest.to_vec(),
+            txhash: vec![2; 32],
+            total_bytes: 8,
+            offset: 3,
+            wire_bytes: vec![0xab, 0xcd],
+            next_offset: Some(5),
+            ..Default::default()
+        };
+        let mut accepted = Vec::new();
+        for (label, response) in [
+            ("matching chunk", matching.clone()),
+            (
+                "reversed ID",
+                LotusTxWireResponse {
+                    txid: digest.iter().rev().copied().collect(),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "missing full hash",
+                LotusTxWireResponse {
+                    txhash: vec![],
+                    ..matching.clone()
+                },
+            ),
+            (
+                "different snapshot",
+                LotusTxWireResponse {
+                    snapshot_token: "other-snapshot".into(),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "shifted chunk",
+                LotusTxWireResponse {
+                    offset: 4,
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "short chunk",
+                LotusTxWireResponse {
+                    wire_bytes: vec![0xab],
+                    next_offset: Some(4),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "oversized chunk",
+                LotusTxWireResponse {
+                    wire_bytes: vec![0xab, 0xcd, 0xef],
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "past declared end",
+                LotusTxWireResponse {
+                    total_bytes: 2,
+                    ..matching.clone()
+                },
+            ),
+            (
+                "jumped continuation",
+                LotusTxWireResponse {
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "premature end",
+                LotusTxWireResponse {
+                    next_offset: None,
+                    ..matching.clone()
+                },
+            ),
+            (
+                "continuation at end",
+                LotusTxWireResponse {
+                    total_bytes: 5,
+                    ..matching.clone()
+                },
+            ),
+        ] {
+            let expected = format!(
+                "GET /explorer/transactions/by-id/{id}/wire?snapshot_token=snap-42&offset=3&length=2 HTTP/1.1"
+            );
+            let body = response.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .transaction_wire(&id, Some(3), Some(2), Some("snap-42"))
+                .await;
+            if label == "matching chunk" {
+                assert_eq!(result.unwrap(), response);
+            } else if !matches!(result, Err(ChronikError::InvalidTransactionWireResponse)) {
+                accepted.push(label);
+            }
+        }
+        assert!(
+            accepted.is_empty(),
+            "invalid wire replies accepted: {accepted:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn native_wire_accepts_default_chunks_and_empty_eof() {
+        let digest = [1; 32];
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let total = 32_769;
+        for (offset, query, bytes, next_offset) in [
+            (None, "", vec![0; 32_768], Some(32_768)),
+            (
+                Some(32_768),
+                "?snapshot_token=snap-42&offset=32768",
+                vec![0x12],
+                None,
+            ),
+            (
+                Some(total),
+                "?snapshot_token=snap-42&offset=32769",
+                vec![],
+                None,
+            ),
+        ] {
+            let expected = format!("GET /explorer/transactions/by-id/{id}/wire{query} HTTP/1.1");
+            let response = LotusTxWireResponse {
+                snapshot_token: "snap-42".into(),
+                txid: digest.to_vec(),
+                txhash: vec![2; 32],
+                total_bytes: total,
+                offset: offset.unwrap_or(0),
+                wire_bytes: bytes,
+                next_offset,
+                ..Default::default()
+            };
+            let body = response.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .transaction_wire(&id, offset, None, offset.map(|_| "snap-42"))
+                .await;
+            assert_eq!(result.unwrap(), response);
+        }
+    }
+
+    #[tokio::test]
+    async fn native_wire_rejects_impossible_eof_replies() {
+        let digest = [1; 32];
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        for (offset, length, token) in [
+            (8, 0, Some("snap-42")),
+            (8, 32_769, Some("snap-42")),
+            (u64::MAX, 1, Some("snap-42")),
+            (8, 1, None),
+            (0, 1, None),
+        ] {
+            let pin = token.map_or("", |_| "snapshot_token=snap-42&");
+            let expected = format!(
+                "GET /explorer/transactions/by-id/{id}/wire?{pin}offset={offset}&length={length} HTTP/1.1"
+            );
+            let body = LotusTxWireResponse {
+                snapshot_token: "snap-42".into(),
+                txid: digest.to_vec(),
+                txhash: vec![2; 32],
+                offset,
+                total_bytes: offset,
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            assert!(matches!(
+                ChronikClient::new(url)
+                    .transaction_wire(&id, Some(offset), Some(length), token)
+                    .await,
+                Err(ChronikError::InvalidTransactionWireResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_wire_preserves_http_range_error() {
+        let id = NodeHashTextOrder::Digest.format(&[1; 32]);
+        let expected = format!(
+            "GET /explorer/transactions/by-id/{id}/wire?snapshot_token=snap-42&offset=9&length=2 HTTP/1.1"
+        );
+        let body = LotusError {
+            code: "invalid_range".into(),
+            message: "range past end".into(),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, expected);
+            (416, body.clone())
+        })
+        .await;
+        let result = ChronikClient::new(url)
+            .transaction_wire(&id, Some(9), Some(2), Some("snap-42"))
+            .await;
+        assert!(matches!(
+            result,
+            Err(ChronikError::HttpStatus { status: 416, code: Some(code), message })
+                if code == "invalid_range" && message == "range past end"
         ));
     }
 
