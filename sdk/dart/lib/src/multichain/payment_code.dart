@@ -9,6 +9,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../chronik/lotus_index.pb.dart' as li;
+import '../v2/public_testnet.dart'
+    show publicTestnetChainId, publicTestnetGenesis;
+import '../v2/regtest.g.dart' show regtestGenesisChronik, regtestSigningDomain;
 import 'hd.dart';
 import 'keys.dart';
 import 'curve.dart' as curve;
@@ -55,17 +58,15 @@ class LotusPaymentCodeNetwork {
   });
   static const regtest = LotusPaymentCodeNetwork(
     protocolId: 'lotus-v2-regtest',
-    chainId: '0000000000000000000000000000000000000000000000000000000000000000',
-    genesisHash:
-        'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
+    chainId: regtestSigningDomain,
+    genesisHash: regtestGenesisChronik,
     hrp: 'rxpi',
     checksumConstantHex: '8172b45d63',
   );
   static const testnet = LotusPaymentCodeNetwork(
     protocolId: 'lotus-v2-testnet',
-    chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-    genesisHash:
-        '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
+    chainId: publicTestnetChainId,
+    genesisHash: publicTestnetGenesis,
     hrp: 'txpi',
     checksumConstantHex: 'adda0f1635',
   );
