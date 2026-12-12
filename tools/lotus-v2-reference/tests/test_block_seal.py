@@ -12,13 +12,14 @@ from lotus_v2_reference.monetary import MonetaryState
 # The header layout is the node's (lotus_v2_block_seal_test recorded this
 # parent, connect result, tx root, version, time, size and bits). Its last 32
 # bytes are the state root, which is StateRoot in two steps, not utxo_root:
-# that value is computed here, since the node test that recorded the earlier
-# one-step root was deleted with the prototype block model.
+# that value is computed here over the 92-byte monetary record, since the node
+# test that recorded the earlier one-step root was deleted with the prototype
+# block model.
 NATIVE_HEADER = (
     "097e8dc58f4a3e803318cb94ba94b61e9aeeb1ccf25dd480e70c9c260d201729"
     "ffff001dc8c30000000000000000000000000200000090010000000000006400000000000000"
     "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
-    "cf8eb51640a4bf865013350952590bb87ba2bb1341d04ed82b8bcf8a903a06f0"
+    "0af733065fa337d73fcaa3b371ca821868a97b5925feac6ea5b9a1158ed61ea0"
 )
 
 
@@ -26,7 +27,7 @@ def _pattern(start: int) -> bytes:
     return bytes((start + i) & 0xFF for i in range(32))
 
 
-MONEY = MonetaryState(9, 200, 9, 4)
+MONEY = MonetaryState(9, 200, 9, 9 << 2)
 POW_LIMIT = bytes(31) + bytes([0xFF])
 
 

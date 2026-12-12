@@ -5,7 +5,7 @@ claim that lotusd accepted the header.
 
 ``header.state_root`` is the connect result's ``state_root``. That value is
 ``state_root()`` in ``block.py`` (the ``StateRoot`` commitment: chain id, child
-height, UTXO root, and the 56-byte monetary record). The UTXO root is not the
+height, UTXO root, and the 92-byte monetary record). The UTXO root is not the
 header state commitment. The connect result has no transaction root; the caller
 passes that commitment and it is copied unchanged.
 """

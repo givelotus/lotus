@@ -2,20 +2,26 @@ import unittest
 from dataclasses import replace
 from lotus_v2_reference.block import (Parent, Coin, OP_TRUE, OUTPUT_PROFILE,
     connect_complete_block, encode_native_output, state_root, utxo_root, branch_leaf)
-from lotus_v2_reference.block_cost import (BlockCostProfile, authenticated_transaction_costs,
-    authenticated_envelope_cost)
+from lotus_v2_reference import approved_cost
 from lotus_v2_reference.block_wire import (complete_transaction_root, encode_block_wire,
     decode_block_wire)
 from lotus_v2_reference.block_seal import Header, block_id, serialize_header
 from lotus_v2_reference.signing import Input, Witness, Transaction, encode_transaction
 from lotus_v2_reference.encoding import Output, encode_compact_size
 from lotus_v2_reference.block import PAYMENT_TX_PROFILE as TX
-from lotus_v2_reference.dev_genesis import make_development_genesis, DEVELOPMENT_GENESIS
+from lotus_v2_reference.block import PAYMENT_VM as VM
 from lotus_v2_reference.header_context import HeaderChainProfile
-from lotus_v2_reference.monetary import advance, block_cost, subsidy_index
+from lotus_v2_reference.monetary import (STANDALONE_BLOCK_SIZE_LIMIT, advance, block_cost,
+    fee_floor)
 
-COST = BlockCostProfile(1, 1, 1, 1)  # explicit unit schedule, not launch values
+from _money import TOY_PROFILE, TOY_STATE
+
 CHAIN = bytes(32)
+
+def linear_cost(tx):
+    """L(tx): 2 cost units per wire byte plus the static charge of its scripts."""
+    return approved_cost.transaction_linear_cost(
+        tx, TX, approved_cost.static_invocation_charges(tx, VM, OUTPUT_PROFILE))
 
 def cb(parent=bytes(32), height=1, *, burn=True, data=None):
     output = Output(2 if burn else 0, 0, None, (bytes(32),), () if burn else ((0,),))
@@ -40,12 +46,11 @@ class BlockWireTests(unittest.TestCase):
         self.assertEqual(block.transactions, (tx,))
         self.assertEqual(block.frame_prefix_bytes, (1,))
         self.assertEqual(len(wire), 240)
-        charges = authenticated_transaction_costs(tx, TX, {}, 1, 0, 0, COST)
-        envelope = authenticated_envelope_cost(1, 1, COST)
-        self.assertEqual(charges.account_linear, charges.enforce_linear)
-        self.assertEqual(charges.account_linear, 1570)
-        self.assertEqual(envelope, 993)
-        self.assertEqual(block_cost(envelope, (1570,), DEVELOPMENT_GENESIS),2563)
+        # A coinbase reveals no script: its 101 bytes cost 2 cu each. Nothing
+        # is charged for the header, the count or the framing.
+        self.assertEqual(len(encode_transaction(tx, TX)), 101)
+        self.assertEqual(linear_cost(tx), 202)
+        self.assertEqual(block_cost(0, (202,), TOY_PROFILE), 202)
 
     def test_empty_missing_misplaced_and_duplicate_ids(self):
         for txs in ((), (ordinary(),), (ordinary(), cb()), (cb(), cb())):
@@ -95,38 +100,22 @@ class BlockWireTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode_block_wire(wire[:cut], TX, CHAIN)
 
-    def test_cost_includes_coinbase_data_state_and_proof(self):
+    def test_cost_is_two_per_byte_plus_the_static_script_charge(self):
         bare, data, created = cb(), cb(data=b'x'*253), cb(burn=False)
-        charge = lambda tx: authenticated_transaction_costs(tx, TX, {}, 1, 0, 0, COST).account_linear
-        self.assertGreater(charge(data), charge(bare)+253)
-        self.assertGreater(charge(created), charge(bare)+256)
-        huge = BlockCostProfile((1<<64)-1, 1, 1, 1)
-        with self.assertRaisesRegex(ValueError, 'linear cost'):
-            authenticated_transaction_costs(bare, TX, {}, 1, 0, 0, huge)
-
-    def test_existing_genesis_cannot_fund_first_complete_block(self):
-        # Minimum burn coinbase is 101 bytes; K = 101+134+4+1 =240 >202.
-        from lotus_v2_reference.dev_genesis import initial_test_state, HEADER_BITS
-        state = initial_test_state()
-        tx = cb()
-        self.assertEqual(len(encode_transaction(tx,TX)),101)
-        self.assertEqual((state.bootstrap_reserve>>DEVELOPMENT_GENESIS.boot_shift)+state.tail_subsidy,202)
-        with self.assertRaisesRegex(ValueError, 'insufficient .*entitlement'):
-            advance(DEVELOPMENT_GENESIS,state,work=state.prev_work,transactions=(),
-                coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
-                tx_frame_prefix_bytes=1,account_block_cost=0,enforce_block_cost=0,
-                enforce_own_cost=0,fee_index=subsidy_index(state,DEVELOPMENT_GENESIS))
-        # Existing genesis also uses toy prev_work9, not target-derived work.
-        from lotus_v2_reference.asert import compact_decode
-        self.assertEqual((1<<256)//(compact_decode(HEADER_BITS,(1<<256)-1)+1),4295032833)
-        self.assertEqual(state.prev_work,9)
+        for tx in (bare, data, created):
+            self.assertEqual(linear_cost(tx), 2 * len(encode_transaction(tx, TX)))
+        # 101 bytes bare; 357 with 253 bytes of coinbase data.
+        self.assertEqual((linear_cost(bare), linear_cost(data)), (202, 714))
+        # An OP_TRUE witness adds its static charge of 3 to the bytes.
+        burned = Output(2, 0, None, (bytes(32),), ())
+        spend = ordinary(outputs=(burned,))
+        self.assertEqual(linear_cost(spend), 2 * len(encode_transaction(spend, TX)) + 3)
 
     def test_ordinary_completion_applies_the_deferred_checks(self):
         # Module fixture only: a funded coin whose single branch is `script`.
         from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
-        from lotus_v2_reference.monetary import MonetaryState
         from lotus_v2_reference.vm import number
-        money = MonetaryState(9, 94, 2, 4)
+        money = TOY_STATE
         genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
         state = bytes([0x5e]) * 32
         # ENFORCEOUTPUT template: every mode off except state_mode 1 with `state`.
@@ -140,7 +129,7 @@ class BlockWireTests(unittest.TestCase):
             parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
             spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
                 (Witness(script,(),()),)),),outputs)
-            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+            return _complete_ordinary(spend,parent,coins,TOY_PROFILE,height=2,
                 mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
 
         stateful = Output(4,1000,None,(bytes([9])*32,),((0,),),state)
@@ -160,8 +149,7 @@ class BlockWireTests(unittest.TestCase):
     def test_native_outputs_hold_at_least_the_dust_limit(self):
         # C14c with the module profile's DUST_LIMIT = 3.
         from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
-        from lotus_v2_reference.monetary import MonetaryState
-        money = MonetaryState(9, 94, 2, 4)
+        money = TOY_STATE
         genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
         funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
         coins = {funding.key(): funding}
@@ -172,7 +160,7 @@ class BlockWireTests(unittest.TestCase):
         def complete(*outputs):
             spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,
                 (Witness(OP_TRUE,(),()),)),),outputs)
-            return _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,height=2,
+            return _complete_ordinary(spend,parent,coins,TOY_PROFILE,height=2,
                 mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=10**6)
 
         branch, path = (funding.branch,), ((0,),)
@@ -188,9 +176,8 @@ class BlockWireTests(unittest.TestCase):
     def test_synthetic_funded_parent_complete_acceptance_and_atomic_mutations(self):
         # Module fixture only: this funding is not attributed to genesis issuance.
         from lotus_v2_reference.block import _complete_ordinary, PAYMENT_VM
-        from lotus_v2_reference.monetary import MonetaryState
         from lotus_v2_reference.signing import identity_digests
-        money = MonetaryState(9, 94, 2, 4)
+        money = TOY_STATE
         funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
         coins = {funding.key():funding}
         genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
@@ -201,20 +188,20 @@ class BlockWireTests(unittest.TestCase):
         coinbase = cb(block_id(CHAIN,parent_header),2)
         output = Output(0,1000,None,(funding.branch,),((0,),))
         spend = Transaction(0,(Input(funding.tx_id,0,0xffffffff,1,0,(Witness(OP_TRUE,(),()),)),),(output,))
-        record, vm, spent = _complete_ordinary(spend,parent,coins,DEVELOPMENT_GENESIS,
+        record, vm, spent = _complete_ordinary(spend,parent,coins,TOY_PROFILE,
             height=2,mtp=1120,maturity=2,vm_profile=PAYMENT_VM,tx_profile=TX,block_cap=1000000)
-        self.assertEqual(vm,18)
-        c = authenticated_transaction_costs(coinbase,TX,coins,2,1120,0,COST)
-        s = authenticated_transaction_costs(spend,TX,coins,2,1120,vm,COST)
-        # The spend resolves one 116-byte canonical Coin (version and lifespan provenance included).
-        self.assertEqual((c.account_linear,s.account_linear),(1570,10337))
-        cost = block_cost(authenticated_envelope_cost(2,2,COST),(1570,10337),DEVELOPMENT_GENESIS)
-        self.assertEqual(cost,13165)
-        trans = advance(DEVELOPMENT_GENESIS,money,work=2,transactions=(record,),
+        self.assertEqual(vm,3)
+        # The block's cost is the cost of its transactions other than the
+        # coinbase: the spend's 108 bytes at 2 cu and its OP_TRUE script, 3.
+        self.assertEqual(len(encode_transaction(spend,TX)),108)
+        cost = linear_cost(spend)
+        self.assertEqual(cost,219)
+        # The spend pays far more than its fee floor, 811 atoms.
+        self.assertEqual(fee_floor(TOY_PROFILE,money,STANDALONE_BLOCK_SIZE_LIMIT,cost).fee(cost),811)
+        trans = advance(TOY_PROFILE,money,work=2,transactions=(replace(record,cost=cost),),
             coinbase_native_outputs=0,coinbase_native_burn=0,coinbase_bytes=101,
             tx_frame_prefix_bytes=2,account_block_cost=cost,enforce_block_cost=cost,
-            enforce_own_cost=block_cost(authenticated_envelope_cost(1,1,COST),(1570,),DEVELOPMENT_GENESIS),
-            fee_index=subsidy_index(money,DEVELOPMENT_GENESIS))
+            block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT)
         txid = identity_digests(spend,TX,CHAIN).txid
         # The spend's whole fee is its one output's lifespan provenance.
         created = Coin(txid,0,1000,funding.branch,2,1120,False,output,10**18-1000)
@@ -234,7 +221,7 @@ class BlockWireTests(unittest.TestCase):
         bad_wire[139]=8
         with self.assertRaisesRegex(ValueError,'proof of work'):
             connect_complete_block(bytes(bad_wire),parent,[parent_header,genesis],hp,
-                coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
+                coins,money,TOY_PROFILE,block_cap=1000000)
         self.assertEqual(coins,before)
         def reject(h,txs=(coinbase,spend)):
             h = replace(h,tx_root=complete_transaction_root(txs,TX,CHAIN))
@@ -243,7 +230,7 @@ class BlockWireTests(unittest.TestCase):
             mutated = encode_block_wire(h,txs,TX)
             with self.assertRaises(ValueError):
                 connect_complete_block(mutated,parent,[parent_header,genesis],hp,
-                    coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
+                    coins,money,TOY_PROFILE,block_cap=1000000)
             self.assertEqual(coins,before)
         reject(replace(header,state_root=bytes(32)))
         reject(replace(header,prev_id=bytes(32)))
@@ -259,10 +246,20 @@ class BlockWireTests(unittest.TestCase):
             h=replace(h,nonce=h.nonce+1)
         with self.assertRaisesRegex(ValueError,'native output below dust limit'):
             connect_complete_block(encode_block_wire(h,(dust_cb,spend),TX),parent,
-                [parent_header,genesis],hp,coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
+                [parent_header,genesis],hp,coins,money,TOY_PROFILE,block_cap=1000000)
+        self.assertEqual(coins,before)
+        # A spend that pays one atom less than its fee floor leaves no valid block.
+        cheap = replace(spend,outputs=(replace(output,value=10**18-810),))
+        h = replace(header,tx_root=complete_transaction_root((coinbase,cheap),TX,CHAIN),
+            size=138 + sum(len(encode_transaction(t,TX))+1 for t in (coinbase,cheap)))
+        while int.from_bytes(block_id(CHAIN,h),'little') > 0x7fffff << (8*29):
+            h=replace(h,nonce=h.nonce+1)
+        with self.assertRaisesRegex(ValueError,'transaction fee below the floor'):
+            connect_complete_block(encode_block_wire(h,(coinbase,cheap),TX),parent,
+                [parent_header,genesis],hp,coins,money,TOY_PROFILE,block_cap=1000000)
         self.assertEqual(coins,before)
         result = connect_complete_block(wire,parent,[parent_header,genesis],hp,
-            coins,money,DEVELOPMENT_GENESIS,COST,block_cap=1000000,fee_index_state=money)
+            coins,money,TOY_PROFILE,block_cap=1000000)
         self.assertEqual(result.state_root,header.state_root)
         self.assertEqual(result.monetary_bytes,trans.state.to_bytes())
         from lotus_v2_reference.block import disconnect

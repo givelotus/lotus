@@ -9,24 +9,10 @@ import unittest
 from dataclasses import replace
 
 from lotus_v2_reference import resources as r
-from lotus_v2_reference.monetary import (
-    MAX_MONEY, U64, U128, FeeIndex, Profile, required_block_burn, block_cost,
-)
+from lotus_v2_reference.monetary import MAX_MONEY, U64, U128
 
 
 class ShapeArithmetic(unittest.TestCase):
-    def test_development_profile_numbers_are_reproduced(self):
-        # development-profile.md section 2: the 103-byte coinbase has L = 5,454
-        # (its output's Coin includes the 17-byte lifespan suffix), envelope 993
-        # and C_block = 6,447 under conservative-block-cost-1.
-        cb = r.coinbase(1)
-        self.assertEqual(cb.wire, 103)
-        self.assertEqual(r.dev_linear_cost(cb), 5_454)
-        self.assertEqual(r.dev_envelope_cost(1, r.cs(cb.wire)), 993)
-        self.assertEqual(r.DEV.tx_cost(5_454) + 993, 6_447)
-        self.assertEqual(r.DEV.required(6_447, 65_536), 0)
-        self.assertEqual(r.DEV.required(6_560, U64), 6_559)
-
     def test_wire_sizes_match_the_grammar(self):
         self.assertEqual(r.NATIVE.length, 45)
         self.assertEqual(r.TOKEN.length, 77)
@@ -39,19 +25,24 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual(big.outputs[0].length, 844)  # MAX_OUTPUT_BYTES with state
         self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
 
-    def test_burn_formulas_agree_with_monetary_module(self):
-        profile = Profile(20, 10, 1 << 34, 32, 32, 546, 1000, 1, 1)
+    def test_the_retired_burn_floor_is_a_record_only(self):
+        # `Burn` is the calibration record of the block burn floor that was
+        # removed from the rules on 2026-12-06. A transaction's cost is its
+        # linear cost, and the retired floor's two terms are computed here
+        # alone: the rules in `monetary` have no such function.
+        from lotus_v2_reference import monetary
         for lin in (0, 1, 1_183, 74_827, 1 << 40):
-            self.assertEqual(r.REC_100K.tx_cost(lin), block_cost(0, (lin,), profile))
-        # The calibration model is the approved fixed rule: the P05 rule at the
-        # calibration point (S = T_g, W = W_g) for blocks up to E_min, where the
-        # subsidy branch of Q is zero.
-        calibration = FeeIndex(subsidy=1, work=1)
+            self.assertEqual(r.REC_100K.tx_cost(lin), lin)
         for c, e in ((1_060, 0), (14_290_000_000, 1 << 34), (1 << 34, U64)):
             self.assertEqual(r.REC_100K.required(c, e),
-                             required_block_burn(0, c, e, calibration, profile))
-            self.assertEqual(r.REC_100K.required(c, e),
-                             required_block_burn(c, c, e, FeeIndex(U64, 1), profile))
+                             ((c * max(e, 1 << 34)) >> 32) + ((c * c) >> 32))
+        for name in ("required_block_burn", "concentration", "indexed_byte_fee", "byte_fee",
+                     "absolute_tail"):
+            self.assertFalse(hasattr(monetary, name), name)
+        # Nothing of the retired development rules is left here either.
+        for name in ("DEV", "TOY", "DEV_INVOCATION_CAP", "dev_linear_cost", "dev_envelope_cost",
+                     "standin_linear_cost", "standin_envelope_cost", "dev_invocation_bare_key"):
+            self.assertFalse(hasattr(r, name), name)
 
 
 class Schedule(unittest.TestCase):
@@ -134,10 +125,6 @@ class Recommendation(unittest.TestCase):
                 below = r.liveness(burn, decayed_burn=live["threshold"] * 99 // 100)
                 self.assertGreaterEqual(below["payout"], 0)
 
-    def test_development_shifts_would_fail_the_spike_guard_only_by_design(self):
-        # S_linear 64 turns the EMA term off; the development profile is not a mainnet candidate.
-        o = r.block_outcome(r.DESIGN_TPS, r.DEV, 1_000, r.SET_A.tail, ema=1 << 34)
-        self.assertEqual((o.block_cost * (1 << 34)) >> 64, 13)
 
 
 class ApprovedPrices(unittest.TestCase):
@@ -244,7 +231,7 @@ class ApprovedPrices(unittest.TestCase):
 
 class IntegerSafety(unittest.TestCase):
     def test_precheck_makes_u128_sufficient(self):
-        for burn in (r.REC_100K, r.REC_1K, r.ALTERNATIVES[0], r.DEV):
+        for burn in (r.REC_100K, r.REC_1K, r.ALTERNATIVES[0]):
             self.assertEqual(r.precheck_threshold(burn), 1 << 64)
             b = r.integer_bounds(burn)
             self.assertLessEqual(b["product_lin_bits"], 128)
@@ -258,7 +245,7 @@ class IntegerSafety(unittest.TestCase):
         self.assertLessEqual((c - 1) * U64, U128)
 
     def test_largest_transaction_fits(self):
-        for cap in (r.INVOCATION_CAP, r.DEV_INVOCATION_CAP):
+        for cap in (r.INVOCATION_CAP,):
             lin = r.linear_cost(r.max_transaction(cap))
             self.assertLessEqual(r.REC_100K.tx_cost(lin), U64)
 

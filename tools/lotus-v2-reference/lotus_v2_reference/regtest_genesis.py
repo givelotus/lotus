@@ -39,8 +39,7 @@ HEADER_VERSION = 2
 REGTEST_GENESIS_WORK = (1 << 256) // (compact_decode(REGTEST_BITS, REGTEST_POW_LIMIT) + 1)
 
 # The launch values at regtest's genesis work.
-REGTEST_PROFILE = Profile(boot_shift=22, ema_shift=0, ema_min=0, linear_shift=0, quad_shift=0,
-                          dust_limit=10_000, min_fee_per_kb=1000,
+REGTEST_PROFILE = Profile(boot_shift=22, dust_limit=10_000,
                           genesis_tail=2_400_000 * XPI, genesis_work=REGTEST_GENESIS_WORK,
                           ref_shift=19, index_tail=7_000 * XPI)
 # The node's transaction limits.
@@ -68,7 +67,7 @@ def regtest_genesis_state() -> MonetaryState:
     bootstrap reserve, the genesis tail, and a reference work equal to W_g."""
     return initialize_genesis(REGTEST_PROFILE, bootstrap_reserve=LAUNCH_BOOTSTRAP_RESERVE,
                               tail_subsidy=REGTEST_PROFILE.genesis_tail,
-                              genesis_work=REGTEST_GENESIS_WORK, ema_block_cost=0)
+                              genesis_work=REGTEST_GENESIS_WORK)
 
 
 def regtest_genesis() -> GenesisBlock:

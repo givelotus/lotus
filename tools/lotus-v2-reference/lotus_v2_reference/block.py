@@ -1,15 +1,17 @@
 """Ordinary-block connect and disconnect for the Python reference.
 
-This mirrors the standalone C++ model: ordered ordinary transactions, one
-invocation-cost sum, rollback when that sum exceeds the block cap, and an undo
-object that restores the UTXO root and 56-byte monetary record. It does not
-parse a block wire, mine, run ASERT, or claim that lotusd accepted a block.
+Ordered transactions, one invocation-cost sum, rollback when that sum exceeds
+the block cap, and an undo object that restores the UTXO root and the 92-byte
+monetary record. It does not mine, run ASERT, or claim that lotusd accepted a
+block.
 
-A first payment with kind ``coinbase`` is a development-profile coinbase when
-the parent carries a header. Its wire is the flags-2 transaction codec, and
-``advance`` receives that output value and encoded length. Ordinary blocks
-still pass a zero coinbase payout. The parent work integer is not a new work
-rule.
+There is one rule set. Every transaction is priced at L(tx), 2 cost units per
+wire byte plus the static charge of its scripts under the approved opcode
+charges (`approved_cost`), and owes the fee floor of its block on that cost
+(`monetary.advance`). A first payment with kind ``coinbase`` is the block's
+coinbase when the parent carries a header: it names the parent's block id and
+the block's height, and it may claim at most the entitlement `advance` gives
+it.
 
 A CHECKSIG witness is retried with the mode-0 sighash from
 ``lotus_v2_reference.signing``. This is the reference connector, not lotusd
@@ -24,53 +26,21 @@ import blake3
 
 from . import coin as coin_record, utxo_tree
 from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
+from . import approved_cost
 from .monetary import (
     STANDALONE_BLOCK_SIZE_LIMIT,
-    MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance,
-    fee_index_ancestor_height, indexed_dust_limit, subsidy_index,
+    MonetaryState, OrdinaryTx, Profile as MonetaryProfile, advance, indexed_dust_limit,
 )
-
-
-def _byte_fee_index(fee_index_state, parent_height, monetary, monetary_profile,
-                    height, coinbase_maturity):
-    """Development-profile byte-fee index: the state committed
-    COINBASE_MATURITY + 1 blocks back.
-
-    A profile with an index tail has no byte-fee floor in a block (the indexed
-    byte fee is relay policy there), so block validation reads no ancestor
-    state: `fee_index_state` is accepted and ignored, and None is returned.
-    On the development profile the caller supplies that ancestor state, as it
-    supplies header history; it may be omitted only when the ancestor is the
-    parent itself."""
-    if monetary_profile.index_tail:
-        return None
-    if fee_index_state is None:
-        if fee_index_ancestor_height(height, coinbase_maturity) != parent_height:
-            raise ValueError('fee index ancestor state required')
-        fee_index_state = monetary
-    return subsidy_index(fee_index_state, monetary_profile)
 from .signing import (
     Input, Transaction, TxProfile, Witness, encode_transaction, identity_digests,
     signing_message,
 )
-from .vm import (
-    ASSIGNED, SigningContext, UnsupportedFeature, VMError, VMProfile,
-    branch_leaf_hash, evaluate,
-)
+from .vm import SigningContext, UnsupportedFeature, VMError, branch_leaf_hash, evaluate
 
 OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
 OP_TRUE = b"\x4e"
-# OP_1 pushes a numeric result bounded at 16 bytes. With base = per-result = 1
-# and one structural unit per script byte, one empty-argument witness costs 18.
-OP_TRUE_COST = 1 + 16 + 1
-
-
-def _unit_witness_price(operands: tuple[int, ...], results: tuple[int, ...]) -> int:
-    return 1 + sum(operands) + sum(results)
-
-
-# Native ordinary schedule: base 1, per operand byte 1, per result byte 1.
-PAYMENT_VM = VMProfile(
+# The limits of the small payment model, with the approved opcode charges.
+PAYMENT_VM = approved_cost.approved_vm_profile(
     max_script_bytes=512,
     max_arguments=8,
     max_element_bytes=8192,
@@ -79,9 +49,9 @@ PAYMENT_VM = VMProfile(
     max_vm_bytes=65536,
     max_ast_depth=16,
     max_invocation_cost=1_000_000,
-    structural_byte_cost=1,
-    opcode_costs={op: _unit_witness_price for op in ASSIGNED},
 )
+# What one OP_TRUE witness with no arguments is charged when it runs.
+OP_TRUE_COST = evaluate(OP_TRUE, (), PAYMENT_VM, input_count=1, output_count=1).charged_cost
 
 
 def tagged(tag: str, payload: bytes) -> bytes:
@@ -190,10 +160,10 @@ def utxo_root(coins: dict[tuple[bytes, int], Coin]) -> bytes:
 
 def state_core(root: bytes, record: bytes) -> bytes:
     """core = H(01 || utxo_root || len:u8 || record): the coin tree's root and
-    the monetary record (56 or 92 bytes)."""
+    the 92-byte monetary record."""
     if len(root) != 32:
         raise ValueError("utxo root")
-    if len(record) not in (56, 92):
+    if len(record) != 92:
         raise ValueError("monetary record width")
     return tagged("Lotus/v2/state", bytes([1]) + root + bytes([len(record)]) + record)
 
@@ -212,7 +182,7 @@ def state_root(chain_id: bytes, height: int, root: bytes, monetary: MonetaryStat
     """The state root a header commits, in two steps (P02). `history_root` is
     the root of the header history tree over the block's ancestors
     (header_history): 32 zero bytes for the genesis block, which has none.
-    The rule is the same at every height and for both record widths. That a
+    The rule is the same at every height. That a
     zero root is valid at height 0 alone belongs to header-history
     validation, not to this hash."""
     return state_root_from_core(chain_id, height, state_core(root, monetary.to_bytes()),
@@ -284,7 +254,8 @@ class Parent:
     time: int
     state_root: bytes
     monetary: MonetaryState
-    # Sealer header. Required only for a development coinbase block id.
+    # The parent's header. A block with a coinbase needs it: the coinbase
+    # names the parent's block id.
     header: object | None = None
 
 
@@ -358,7 +329,16 @@ def _payment_output(value: int, branch: bytes) -> Output:
 
 
 def _mode0_context(tx: Payment, parent: Parent, spent: Coin) -> SigningContext:
-    transaction = Transaction(
+    transaction = _payment_transaction(tx, spent)
+    message = signing_message(
+        transaction, PAYMENT_TX_PROFILE, parent.chain_id,
+        (_payment_output(spent.value, spent.branch),), 0, 0, 0,
+    )
+    return SigningContext(branch_leaf_hash(tx.script), {0: message}, "spend", 0, 1)
+
+
+def _payment_transaction(tx: Payment, spent: Coin) -> Transaction:
+    return Transaction(
         0,
         (Input(
             spent.tx_id, spent.index, 0xFFFFFFFF, 1, 0,
@@ -366,11 +346,14 @@ def _mode0_context(tx: Payment, parent: Parent, spent: Coin) -> SigningContext:
         ),),
         (_payment_output(tx.value, spent.branch),),
     )
-    message = signing_message(
-        transaction, PAYMENT_TX_PROFILE, parent.chain_id,
-        (_payment_output(spent.value, spent.branch),), 0, 0, 0,
-    )
-    return SigningContext(branch_leaf_hash(tx.script), {0: message}, "spend", 0, 1)
+
+
+def _payment_linear_cost(tx: Payment, spent: Coin) -> int:
+    """L(tx) of a payment: 2 cu per wire byte plus the static charge of its
+    script, read from the transaction alone."""
+    transaction = _payment_transaction(tx, spent)
+    charges = approved_cost.static_invocation_charges(transaction, PAYMENT_VM, OUTPUT_PROFILE)
+    return approved_cost.transaction_linear_cost(transaction, PAYMENT_TX_PROFILE, charges)
 
 
 def _witness_charge(tx: Payment, parent: Parent, spent: Coin) -> int:
@@ -405,7 +388,6 @@ def _apply_one(
     candidate_height: int,
     parent_mtp: int,
     coinbase_maturity: int,
-    byte_floor: bool = True,
 ) -> int:
     if tx.kind == "coinbase":
         raise ValueError("coinbase is not an ordinary transaction")
@@ -420,11 +402,10 @@ def _apply_one(
     output = encode_native_output(tx.value, spent.branch)
     core = encode_spend_core(tx.spent_tx, tx.spent_index, tx.script)
     wire = full_payment_bytes(core, output, tx.arguments)
-    # The byte fee is a block rule on the development profile only; a profile
-    # with an index tail asks no fee of a transaction in a block.
-    if tx.value > spent.value or (byte_floor and spent.value - tx.value < len(wire)):
-        raise ValueError("native fee below byte or token-output floor" if tx.value <= spent.value
-                         else "native inflation")
+    # What the transaction owes for its cost is the fee floor of the block,
+    # which `advance` checks once the whole block is known.
+    if tx.value > spent.value:
+        raise ValueError("native inflation")
     if tx.kind == "mint":
         raise ValueError("mint without matching positive token delta")
     if tx.kind != "spend":
@@ -438,7 +419,8 @@ def _apply_one(
     coins[created.key()] = created
     undo.steps.append(UndoStep(False, spent))
     undo.steps.append(UndoStep(True, created))
-    accounted.append(OrdinaryTx(spent.value, tx.value, len(wire), 0, 0))
+    accounted.append(OrdinaryTx(spent.value, tx.value, len(wire), 0, 0,
+                                _payment_linear_cost(tx, spent)))
     return witness_cost
 
 
@@ -451,10 +433,11 @@ def _apply_coinbase(
     candidate_height: int,
     parent_mtp: int,
 ) -> int:
-    """Create one coinbase coin. Returns the encoded transaction length.
+    """Create the coinbase's one coin. Returns the encoded transaction length.
 
-    No witness VM and no spent coin. Callers without a parent header keep the
-    ordinary-transaction rejection; the block id is not invented.
+    No witness VM and no spent coin. The coinbase names the parent's block
+    id, so a parent without a header cannot carry one. What it may claim is
+    checked by `advance`.
     """
     if parent.header is None:
         raise ValueError("coinbase is not an ordinary transaction")
@@ -494,7 +477,6 @@ def connect_ordinary_block(
     parent_mtp: int,
     block_cap: int,
     coinbase_maturity: int = 2,
-    fee_index_state: MonetaryState | None = None,
 ) -> Connected:
     """Apply ``transactions`` or leave ``coins`` unchanged.
 
@@ -531,7 +513,6 @@ def connect_ordinary_block(
                     tx, parent, coins, undo, accounted,
                     candidate_height=candidate_height, parent_mtp=parent_mtp,
                     coinbase_maturity=coinbase_maturity,
-                    byte_floor=not monetary_profile.index_tail,
                 )
             if total_cost > (1 << 128) - 1 - cost:
                 raise ValueError("block invocation cost overflow")
@@ -544,13 +525,9 @@ def connect_ordinary_block(
             coinbase_native_outputs=coinbase_outputs,
             coinbase_native_burn=0, coinbase_bytes=coinbase_bytes,
             tx_frame_prefix_bytes=0,
-            account_block_cost=total_cost, enforce_block_cost=total_cost,
+            account_block_cost=sum(tx.cost for tx in accounted),
+            enforce_block_cost=sum(tx.cost for tx in accounted),
             block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
-            # No envelope or coinbase cost is charged here, so nothing is own cost.
-            enforce_own_cost=0,
-            fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
-                                      monetary_profile, candidate_height,
-                                      coinbase_maturity),
         )
     except ValueError:
         disconnect(undo, coins)
@@ -602,7 +579,7 @@ def _decode_coin(raw: bytes) -> Coin:
 
 
 def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryState]:
-    if len(blob) < 8 + 56 or blob[:4] != b"LV2S":
+    if len(blob) < 8 + 92 or blob[:4] != b"LV2S":
         raise ValueError("snapshot header")
     count = int.from_bytes(blob[4:8], "little")
     if count > 65535:
@@ -623,7 +600,7 @@ def load_snapshot(blob: bytes) -> tuple[dict[tuple[bytes, int], Coin], MonetaryS
             raise ValueError("snapshot coin rejected")
         coins[coin.key()] = coin
     record = blob[offset:]
-    if len(record) != 56:
+    if len(record) != 92:
         raise ValueError("snapshot monetary frame")
     return coins, MonetaryState.from_bytes(record)
 
@@ -633,16 +610,10 @@ def _coin_output(coin: Coin) -> Output:
 
 
 def block_dust_limit(profile: MonetaryProfile, parent_monetary: MonetaryState) -> int:
-    """The dust limit of the block built on the state `parent_monetary`.
-
-    On a launch profile (an index tail and a moving reference) it is
-    `indexed_dust_limit` of that state: the profile's constant at launch
-    conditions, following the chain's index from there. Any other profile has
-    no index to follow and keeps its constant. (A profile with an index tail
-    and a fixed reference is a test construction; no network has one.)"""
-    if profile.index_tail and profile.ref_shift:
-        return indexed_dust_limit(profile, parent_monetary)
-    return profile.dust_limit
+    """The dust limit of the block built on the state `parent_monetary`:
+    `indexed_dust_limit` of that state, the profile's constant at launch
+    conditions, following the chain's index from there."""
+    return indexed_dust_limit(profile, parent_monetary)
 
 
 def _check_native_minimum(outputs, dust_limit: int) -> None:
@@ -723,14 +694,15 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
     token_count = sum(1 for output in tx.outputs if output.flags & 1)
     explicit_burn = sum(output.value for output in tx.outputs
                         if not output.flags & 1 and output.flags & 2)
-    _check_native_minimum(tx.outputs, block_dust_limit(profile, parent.monetary))
+    dust_limit = block_dust_limit(profile, parent.monetary)
+    _check_native_minimum(tx.outputs, dust_limit)
     if native_inputs < native_outputs:
         raise ValueError('native inflation')
     fee = native_inputs-native_outputs
-    # C14a's token burn is consensus on every profile. The byte fee is a block
-    # rule on the development profile only (C14b: relay policy elsewhere).
-    if (not profile.index_tail and fee < len(raw)) or fee < 2*profile.dust_limit*token_count:
-        raise ValueError('native fee below byte or token-output floor')
+    # C14a: the token burn, twice the block's dust limit for each token
+    # output. The fee floor on the transaction's cost is checked by `advance`.
+    if fee < 2*dust_limit*token_count:
+        raise ValueError('native fee below the token burn')
     deltas = {key: amount-inputs.get(key, 0) for key, amount in outputs.items()
               if amount > inputs.get(key, 0)}
     mints = {inp.prev_txid for inp in tx.inputs if inp.flags == 3}
@@ -761,18 +733,22 @@ def _complete_ordinary(tx, parent, coins, profile, *, height, mtp,
 
 def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
                            coins: dict, monetary: MonetaryState,
-                           monetary_profile: MonetaryProfile, cost_profile, *,
+                           monetary_profile: MonetaryProfile, *,
                            tx_profile=PAYMENT_TX_PROFILE, vm_profile=PAYMENT_VM,
                            block_cap: int, coinbase_maturity: int = 2,
-                           fee_index_state: MonetaryState | None = None) -> Connected:
-    """Atomic full framed-block candidate validation, genesis opcode allocation.
+                           block_size_limit: int = STANDALONE_BLOCK_SIZE_LIMIT) -> Connected:
+    """Atomic validation of a whole framed block.
 
-    Authenticated oldest history is the caller's responsibility. Development
-    copying is an oracle implementation, not a storage-I/O resource proof.
-    No persistent state is touched and this is not lotusd acceptance.
+    Each transaction is priced at L(tx): 2 cu per wire byte plus the static
+    charge of its scripts under `vm_profile`
+    (`approved_cost.transaction_linear_cost`). The block's cost is the sum
+    over its transactions other than the coinbase, and each of them owes the
+    fee floor at that cost and `block_size_limit`.
+
+    Authenticated oldest history is the caller's responsibility. No
+    persistent state is touched and this is not lotusd acceptance.
     """
     from .block_wire import decode_block_wire
-    from .block_cost import authenticated_transaction_costs, authenticated_envelope_cost
     from .header_context import parent_median_time, validate_child_header
     from .asert import compact_decode
     from .monetary import U128, block_cost, uint
@@ -805,7 +781,7 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
     undo = Undo(prior_monetary=monetary, prior_utxo_root=before,
                 prior_monetary_bytes=monetary.to_bytes())
     staged = dict(coins)
-    accounted, account_linear, enforce_linear = [], [], []
+    accounted, linear = [], []
     total_vm = coinbase_outputs = coinbase_burn = coinbase_bytes = 0
     for n, tx in enumerate(block.transactions):
         spent, invocation = [], 0
@@ -821,13 +797,13 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             record, invocation, spent = _complete_ordinary(tx, parent, staged,
                 monetary_profile, height=height, mtp=mtp, maturity=coinbase_maturity,
                 vm_profile=vm_profile, tx_profile=tx_profile, block_cap=block_cap)
-        charges = authenticated_transaction_costs(tx, tx_profile, staged, height,
-                                                  mtp, invocation, cost_profile)
-        if n:
-            # The cost the fee floor prices the transaction at.
-            accounted.append(replace(record, cost=charges.enforce_linear))
-        account_linear.append(charges.account_linear)
-        enforce_linear.append(charges.enforce_linear)
+            # L(tx), the cost the fee floor prices the transaction at. The
+            # coinbase pays no fee and its bytes are not part of the block's cost.
+            cost = approved_cost.transaction_linear_cost(
+                tx, tx_profile,
+                approved_cost.static_invocation_charges(tx, vm_profile, OUTPUT_PROFILE))
+            accounted.append(replace(record, cost=cost))
+            linear.append(cost)
         total_vm = uint(total_vm+invocation, U128, 'invocation cost')
         if total_vm > block_cap:
             raise ValueError('block invocation cost over cap')
@@ -851,21 +827,12 @@ def connect_complete_block(wire: bytes, parent: Parent, history, header_profile,
             staged[coin.key()] = coin
             undo.steps.append(UndoStep(True, coin))
     frames = sum(block.frame_prefix_bytes)
-    envelope = authenticated_envelope_cost(frames, len(block.transactions), cost_profile)
-    # Development profile only: the coinbase-only envelope plus the coinbase
-    # is the unindexed part of its burn floor. Ignored on an indexed profile.
-    own = block_cost(authenticated_envelope_cost(block.frame_prefix_bytes[0], 1, cost_profile),
-                     (enforce_linear[0],), monetary_profile)
+    cost = block_cost(0, tuple(linear), monetary_profile)
     transition = advance(monetary_profile, monetary, work=child_work,
         transactions=tuple(accounted), coinbase_native_outputs=coinbase_outputs,
         coinbase_native_burn=coinbase_burn, coinbase_bytes=coinbase_bytes,
-        tx_frame_prefix_bytes=frames,
-        account_block_cost=block_cost(envelope, tuple(account_linear), monetary_profile),
-        enforce_block_cost=block_cost(envelope, tuple(enforce_linear), monetary_profile),
-        block_size_limit=STANDALONE_BLOCK_SIZE_LIMIT,
-        enforce_own_cost=own,
-        fee_index=_byte_fee_index(fee_index_state, parent.height, monetary,
-                                  monetary_profile, height, coinbase_maturity))
+        tx_frame_prefix_bytes=frames, account_block_cost=cost, enforce_block_cost=cost,
+        block_size_limit=block_size_limit)
     root = utxo_root(staged)
     state = state_root(parent.chain_id, height, root, transition.state)
     validate_child_header(header_profile, header, history, block.header,

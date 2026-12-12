@@ -17,7 +17,6 @@ from lotus_v2_reference.block_seal import Header, block_id
 from lotus_v2_reference.coin import (
     MAIN_UTXO_LIFESPAN, REGTEST_UTXO_LIFESPAN, WORKED_UTXO_LIFESPAN, LifespanParams,
     coin_terms, expiration_height, fee_per_output, is_expired, lifespan_blocks)
-from lotus_v2_reference.dev_genesis import DEVELOPMENT_GENESIS
 from lotus_v2_reference.encoding import Output
 from lotus_v2_reference.monetary import (
     LAUNCH_BOOTSTRAP_RESERVE, MonetaryState, indexed_dust_limit, indexed_rent_per_block,
@@ -27,6 +26,8 @@ from lotus_v2_reference.signing import (
     _input_wire, coins_root, decode_transaction, encode_transaction, identity_digests,
     signing_message, spends_coin)
 from lotus_v2_reference.vm_context import authenticated_context
+
+from _money import TOY_PROFILE, TOY_STATE
 
 CHAIN = bytes(32)
 BRANCH = (branch_leaf(OP_TRUE),)
@@ -94,7 +95,7 @@ class LifespanTests(unittest.TestCase):
         profile = cal.RECOMMENDED.profile()
         work = profile.genesis_work
         genesis = MonetaryState(LAUNCH_BOOTSTRAP_RESERVE, profile.genesis_tail, work,
-                                0, work << profile.ref_shift)
+                                work << profile.ref_shift)
         self.assertEqual(indexed_rent_per_block(profile, genesis), MAIN_UTXO_LIFESPAN.flat_rent)
 
 
@@ -174,13 +175,13 @@ class ExpiredSpendRuleTests(unittest.TestCase):
         self.coin = Coin(bytes([0x11]) + bytes(31), 0, 50_000, BRANCH[0], 10, 1000)
         self.assertEqual(self.coin.expiration_height, 131_410)
         self.table = {self.coin.key(): self.coin}
-        self.money = MonetaryState(9, 94, 2, 4)
+        self.money = TOY_STATE
 
     def tx(self, kind):
         return Transaction(0, (spend(self.coin.tx_id, kind),), (native(49_000),))
 
     def complete(self, kind, height):
-        return _complete(self.tx(kind), self.table, DEVELOPMENT_GENESIS, self.money, height)
+        return _complete(self.tx(kind), self.table, TOY_PROFILE, self.money, height)
 
     def test_anyone_may_spend_from_the_expiry_height_and_the_owner_at_any_height(self):
         # One block before expiry: the owner may spend, a stranger may not.
@@ -200,14 +201,14 @@ class ExpiredSpendRuleTests(unittest.TestCase):
 
     def test_an_expired_spend_needs_the_coin(self):
         with self.assertRaisesRegex(ValueError, "unresolved spend"):
-            _complete(self.tx(4), {}, DEVELOPMENT_GENESIS, self.money, 131_410)
+            _complete(self.tx(4), {}, TOY_PROFILE, self.money, 131_410)
 
     def test_an_explicit_expiry_is_the_one_checked(self):
         paid = replace(self.coin, expiration=500_000)
         table = {paid.key(): paid}
         with self.assertRaisesRegex(ValueError, "bad-txns-input-not-expired"):
-            _complete(self.tx(4), table, DEVELOPMENT_GENESIS, self.money, 499_999)
-        _complete(self.tx(4), table, DEVELOPMENT_GENESIS, self.money, 500_000)
+            _complete(self.tx(4), table, TOY_PROFILE, self.money, 499_999)
+        _complete(self.tx(4), table, TOY_PROFILE, self.money, 500_000)
 
 
 class BlockDustLimitTests(unittest.TestCase):
@@ -218,7 +219,7 @@ class BlockDustLimitTests(unittest.TestCase):
         self.profile = cal.RECOMMENDED.profile()
         work = self.profile.genesis_work
         self.genesis = MonetaryState(LAUNCH_BOOTSTRAP_RESERVE, self.profile.genesis_tail, work,
-                                     0, work << self.profile.ref_shift)
+                                     work << self.profile.ref_shift)
         # A parent whose reference work is a quarter of its own work: the
         # tail doubles and the factor is sqrt(S / S_ref / 4).
         quarter = replace(self.genesis, ref_work_acc=(work // 4) << self.profile.ref_shift)
@@ -233,11 +234,15 @@ class BlockDustLimitTests(unittest.TestCase):
         if launch == 546:
             self.assertEqual(block_dust_limit(self.profile, self.quarter), 299)
         self.assertLess(block_dust_limit(self.profile, self.quarter), launch)
-        # A profile without an index keeps its constant, whatever the state.
-        self.assertEqual(indexed_dust_limit(DEVELOPMENT_GENESIS, MonetaryState(9, 94, 2, 4)),
-                         DEVELOPMENT_GENESIS.dust_limit)
-        self.assertEqual(block_dust_limit(DEVELOPMENT_GENESIS, MonetaryState(9, 94, 2, 4)),
-                         DEVELOPMENT_GENESIS.dust_limit)
+        # Every profile follows the index: there is no constant dust limit.
+        # The small test state's index is 1. With work at four times its
+        # reference the tail doubles, the block pays 401 of a reference
+        # subsidy of 201, and N = floor(floor(3^2 * 401 * 2 / 8) / 201) = 4:
+        # the limit of 3 atoms falls to 2.
+        self.assertEqual(block_dust_limit(TOY_PROFILE, TOY_STATE), TOY_PROFILE.dust_limit)
+        lower = replace(TOY_STATE, tail_subsidy=400, prev_work=8)
+        self.assertEqual(state_tail(TOY_PROFILE, lower), 400)
+        self.assertEqual(block_dust_limit(TOY_PROFILE, lower), 2)
 
     def test_an_output_below_the_blocks_limit_is_invalid(self):
         coin = Coin(bytes([0x21]) + bytes(31), 0, 100_000, BRANCH[0], 0, 1000)
