@@ -9,11 +9,12 @@ grammar in this package. All template values are deterministic public examples.
 cd tools/lotus-compiler
 npm ci
 npm run build
-python3.13 -m venv /tmp/lotus-gallery-venv
-/tmp/lotus-gallery-venv/bin/python -m pip install -r ../lotus-v2-reference/requirements-vm.txt -r test/requirements-vm.txt
-export LOTUS_V2_PYTHON=/tmp/lotus-gallery-venv/bin/python
-node examples/gallery/run-gallery.mjs /tmp/lotus-gallery
-npm test
+gallery_scratch="$PWD/../../.scratch/contract-gallery"
+mkdir -p "$gallery_scratch"
+python3.13 -m venv "$gallery_scratch/venv"
+export LOTUS_V2_PYTHON="$gallery_scratch/venv/bin/python"
+"$LOTUS_V2_PYTHON" -m pip install -r ../lotus-v2-reference/requirements-vm.txt -r test/requirements-vm.txt
+node examples/gallery/run-gallery.mjs "$gallery_scratch/commissioned"
 ```
 
 Without a profile flag, the gallery preserves the commissioned artifacts and
@@ -21,7 +22,7 @@ uses the archived commissioned reference for VM checks when supplied. Set
 `LOTUS_V2_REFERENCE` to that reference or pass its directory as a second argument:
 
 ```sh
-node examples/gallery/run-gallery.mjs /tmp/lotus-gallery \
+node examples/gallery/run-gallery.mjs "$gallery_scratch/commissioned" \
   "$VM_REFERENCE_PACKAGE"
 ```
 
@@ -29,7 +30,7 @@ Run the reset gallery to verify against the checked reset Payment and the
 repository's current reference VM:
 
 ```sh
-node examples/gallery/run-gallery.mjs /tmp/lotus-reset-gallery --commitment-profile reset
+node examples/gallery/run-gallery.mjs "$gallery_scratch/reset" --commitment-profile reset
 ```
 
 With a matching reference the gallery executes the signed Payment, hashlock
