@@ -225,6 +225,7 @@ export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
   rates: FeeParameters,
+  descriptor?: LotusChainDescriptor,
 ): LotusSendPlan {
   if (outputs.length === 0) {
     throw new Error('At least one output is required');
@@ -244,8 +245,8 @@ export function planLotusOutputs(
     value: 0n,
     root: '00'.repeat(32),
   };
-  const priced = keyhashFeeOutputs(outputs);
-  const pricedWithChange = keyhashFeeOutputs([...outputs, dummyChange]);
+  const priced = keyhashFeeOutputs(outputs, descriptor);
+  const pricedWithChange = [...priced, ...keyhashFeeOutputs([dummyChange], descriptor)];
   let feeNoChange = 0n;
 
   for (const coin of ordered) {
@@ -686,6 +687,7 @@ export class LotusWallet implements LotusWalletAdapter {
       coins,
       [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
       await this.currentFeeRate(),
+      this.descriptor,
     );
     return {
       fee: plan.fee,
@@ -696,6 +698,7 @@ export class LotusWallet implements LotusWalletAdapter {
         plan.change > 0n
           ? [...plan.outputs, { kind: 'spendable', value: plan.change, root: '00'.repeat(32) }]
           : plan.outputs,
+        this.descriptor,
       ),
     };
   }
@@ -716,10 +719,10 @@ export class LotusWallet implements LotusWalletAdapter {
   ): Promise<LotusSendResult> {
     const specs: LotusOutputSpec[] = request.outputs.map((o) => {
       if ('kind' in o && o.kind === 'burn') {
-        return o;
+        return { ...o, branches: [...o.branches] };
       }
       if ('root' in o) {
-        return o;
+        return { ...o };
       }
       const root = o.scriptHex ?? (o.address ? this.addressToRoot(o.address) : undefined);
       if (!root) {
@@ -743,7 +746,7 @@ export class LotusWallet implements LotusWalletAdapter {
       await this.ensureLoaded();
       const coins = await this.listSpendableCoins();
       const rate = req.feeQuote ?? await this.currentFeeRate();
-      const plan = planLotusOutputs(coins, req.outputs, rate);
+      const plan = planLotusOutputs(coins, req.outputs, rate, this.descriptor);
 
       if (req.expectedFee !== undefined && plan.fee > req.expectedFee) {
         throw new NativeFeeExceededError(plan.fee);
@@ -856,7 +859,7 @@ export class LotusWallet implements LotusWalletAdapter {
               // rate the node refused it with, for the caller to confirm and send again.
               let fee = err.feeTooLow.required;
               try {
-                const requoted = planLotusOutputs(coins, req.outputs, await this.currentFeeRate());
+                const requoted = planLotusOutputs(coins, req.outputs, await this.currentFeeRate(), this.descriptor);
                 if (requoted.fee > fee) fee = requoted.fee;
               } catch {
                 // The coins no longer cover the payment at the new rate; report the node's figure.

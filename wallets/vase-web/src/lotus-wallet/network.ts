@@ -21,6 +21,7 @@ import {
   decodeLotusAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusBranchLeaf,
@@ -242,23 +243,27 @@ export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
  */
 export function keyhashTransactionSize(
   inputCount: number,
-  outputs: readonly LotusOutputSpec[]
+  outputs: readonly LotusOutputSpec[],
+  chain?: LotusChainDescriptor
 ): number {
   const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1);
-  const outputsBytes = outputs.reduce(
-    (sum, spec) => sum + encodeLotusOutput(toLotusOutput(spec)).length,
-    0
-  );
+  const outputsBytes = keyhashFeeOutputs(outputs, chain).reduce((sum, output) => sum + output.bytes, 0);
   return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
 }
 
 /** The planned outputs as the fee model reads them: serialized length, burn and token flags. */
-export function keyhashFeeOutputs(outputs: readonly LotusOutputSpec[]): KeyhashFeeOutput[] {
-  return outputs.map((spec) => ({
-    bytes: encodeLotusOutput(toLotusOutput(spec)).length,
-    ...(spec.kind === "burn" ? { burn: true } : {}),
-    ...(spec.tokenId ? { token: true } : {}),
-  }));
+export function keyhashFeeOutputs(
+  outputs: readonly LotusOutputSpec[],
+  chain?: LotusChainDescriptor
+): KeyhashFeeOutput[] {
+  return outputs.map((spec) => {
+    const output = toLotusOutput(spec);
+    return {
+      bytes: (chain ? encodeLotusOutputForChain(chain, output) : encodeLotusOutput(output)).length,
+      ...(spec.kind === "burn" ? { burn: true } : {}),
+      ...(spec.tokenId ? { token: true } : {}),
+    };
+  });
 }
 
 /**
@@ -267,11 +272,12 @@ export function keyhashFeeOutputs(outputs: readonly LotusOutputSpec[]): KeyhashF
 export function keyhashTransactionFee(
   coins: readonly { readonly tokenId?: string }[],
   outputs: readonly LotusOutputSpec[],
-  rate: FeeParameters
+  rate: FeeParameters,
+  chain?: LotusChainDescriptor
 ): bigint {
   return keyhashPaymentFee(
     coins.length,
-    keyhashFeeOutputs(outputs),
+    keyhashFeeOutputs(outputs, chain),
     rate
   );
 }
@@ -332,7 +338,7 @@ function signTransaction(
       inputs,
       outputs: encodedOutputs,
     });
-    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs);
+    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs, chain);
     if (signed.raw.length !== expectedSize) {
       throw new Error(`Unexpected native transaction size (${signed.raw.length} !== ${expectedSize})`);
     }

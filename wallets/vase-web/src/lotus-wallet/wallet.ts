@@ -440,7 +440,8 @@ export function planLotusOutputs(
   coins: readonly LotusCoin[],
   outputs: readonly LotusOutputSpec[],
   rate: FeeParameters,
-  reviewedFee?: bigint
+  reviewedFee?: bigint,
+  chain?: LotusChainDescriptor
 ): LotusSendPlan {
   if (outputs.length === 0) throw new RangeError("At least one output is required");
   let nativeTarget = 0n;
@@ -504,14 +505,15 @@ export function planLotusOutputs(
   let feeWithout = keyhashTransactionFee(
     [...tokenInputs, ...(candidates.length > 0 ? candidates.slice(0, 1) : [{}])],
     plannedOutputs,
-    rate
+    rate,
+    chain
   );
   for (const coin of candidates) {
     nativeInputs.push(coin);
     total += coin.value;
     const allInputs = [...tokenInputs, ...nativeInputs];
     const feeWithChange = candidateFee(
-      keyhashTransactionFee(allInputs, outputsWithChange, rate),
+      keyhashTransactionFee(allInputs, outputsWithChange, rate, chain),
       reviewedFee
     );
     if (total >= nativeTarget + feeWithChange + minimumOutput) {
@@ -522,7 +524,7 @@ export function planLotusOutputs(
         ...(hasTokenChanges ? { tokenChanges } : {}),
       };
     }
-    feeWithout = keyhashTransactionFee(allInputs, plannedOutputs, rate);
+    feeWithout = keyhashTransactionFee(allInputs, plannedOutputs, rate, chain);
     if (total >= nativeTarget + feeWithout) {
       return {
         inputs: allInputs,
@@ -1132,8 +1134,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const rate = await this.currentFeeRate();
     await this.sync();
     if (parsed.paymentCode) {
-      return planLotusOutputs(
-        this.coinList,
+      return this.planOutputsAtRate(
         this.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
         rate
       );
@@ -1266,7 +1267,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, paymentOutputs, rate, params.expectedFee);
+      const plan = this.planOutputsAtRate(paymentOutputs, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1309,7 +1310,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
     return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
-      planLotusOutputs(this.coinList, paymentOutputs, refusedRate).fee
+      this.planOutputsAtRate(paymentOutputs, refusedRate).fee
     );
   }
 
@@ -1327,8 +1328,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }
     const rate = await this.currentFeeRate();
     await this.sync();
-    return planLotusOutputs(
-      this.coinList,
+    return this.planOutputsAtRate(
       [{ kind: "spendable", value: params.value, root: parsed.root, tokenId }],
       rate
     );
@@ -1364,7 +1364,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, [tokenOutput], rate, params.expectedFee);
+      const plan = this.planOutputsAtRate([tokenOutput], rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1423,7 +1423,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
     return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
-      planLotusOutputs(this.coinList, [tokenOutput], refusedRate).fee
+      this.planOutputsAtRate([tokenOutput], refusedRate).fee
     );
   }
 
@@ -1451,7 +1451,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
     const rate = await this.currentFeeRate();
     await this.sync();
-    return planLotusOutputs(this.coinList, [burnOutput], rate);
+    return this.planOutputsAtRate([burnOutput], rate);
   }
 
   /**
@@ -1488,7 +1488,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, [burnOutput], rate, params.expectedFee);
+      const plan = this.planOutputsAtRate([burnOutput], rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1547,7 +1547,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
     return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
-      planLotusOutputs(this.coinList, [burnOutput], refusedRate).fee
+      this.planOutputsAtRate([burnOutput], refusedRate).fee
     );
   }
 
@@ -1771,6 +1771,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.coinList.filter((coin) => coin.state === "unspent" && !except.has(outpointKey(coin)));
   }
 
+  private planOutputsAtRate(outputs: readonly LotusOutputSpec[], rate: FeeParameters, reviewedFee?: bigint): LotusSendPlan {
+    return planLotusOutputs(this.coinList, outputs, rate, reviewedFee, this.chain);
+  }
+
   /** Plan funding arbitrary Lotus outputs (e.g. deploying or funding a contract covenant) from wallet UTXOs. */
   async planOutputs(outputs: readonly LotusOutputSpec[]): Promise<LotusSendPlan> {
     if (outputs.length === 0) {
@@ -1778,7 +1782,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }
     const rate = await this.currentFeeRate();
     await this.sync();
-    return planLotusOutputs(this.coinList, outputs, rate);
+    return this.planOutputsAtRate(outputs, rate);
   }
 
   /** Construct, sign, and optionally broadcast a transaction funding arbitrary Lotus outputs. */
@@ -1797,7 +1801,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.finishPending();
     await this.sync();
     const signed = await this.exclusive(async () => {
-      const plan = planLotusOutputs(this.coinList, params.outputs, rate, params.expectedFee);
+      const plan = this.planOutputsAtRate(params.outputs, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
       if (params.maxFee !== undefined && plan.fee > params.maxFee)
@@ -1862,7 +1866,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       return this.finalizeUnbroadcastSigned(signed, params.onSigned);
     }
     return this.broadcastSigned(signed, params.onSigned, (refusedRate) =>
-      planLotusOutputs(this.coinList, params.outputs, refusedRate).fee
+      this.planOutputsAtRate(params.outputs, refusedRate).fee
     );
   }
 

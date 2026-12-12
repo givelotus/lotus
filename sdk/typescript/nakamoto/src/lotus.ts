@@ -117,6 +117,7 @@ export {
   decodeLotusTransactionWithRanges,
   encodeLotusInput,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
   encodeLotusTransaction,
   lotusMoneyRange,
   lotusOutputFlags,

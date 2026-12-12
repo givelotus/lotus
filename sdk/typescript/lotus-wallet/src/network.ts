@@ -19,6 +19,7 @@ import {
   lotusBranchLeaf,
   lotusKeyhash,
   lotusKeyhashTemplate,
+  lotusTransactionLimits,
   signLotusTransaction,
   type LotusChainDescriptor as NakamotoLotusChain,
   type LotusOutput,
@@ -43,6 +44,7 @@ export interface LotusChainDescriptor {
   readonly genesisHash: string;
   /** Native commitment capability of a caller-qualified chain. Omit for existing profiles. */
   readonly hash?: NakamotoLotusChain['hash'];
+  readonly transactionProfile?: NakamotoLotusChain['transactionProfile'];
   readonly symbol: string;
   readonly decimals: number;
 }
@@ -119,7 +121,10 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
     throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
   }
-  return descriptor.hash === undefined
+  if (descriptor.transactionProfile !== undefined && descriptor.transactionProfile !== 'reset') {
+    throw new Error('Unsupported Lotus transaction profile');
+  }
+  return descriptor.hash === undefined && descriptor.transactionProfile === undefined
     ? descriptor
     : Object.freeze({ ...descriptor, hash: commitmentHash(descriptor.hash) });
 }
@@ -141,6 +146,7 @@ function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
     chainId: descriptor.chainId,
     genesisHash: descriptor.genesisHash,
     hash: commitmentHash(descriptor.hash),
+    transactionProfile: descriptor.transactionProfile ?? NAKAMOTO_REGTEST.transactionProfile,
     address: {
       ...NAKAMOTO_REGTEST.address,
       hrp: descriptor.hrp,
@@ -166,7 +172,7 @@ export interface NativeOutput {
   readonly root: string;
 }
 
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` 32-byte branches. */
+/** A native `IS_BURN` commitment output with zero paths and 32-byte branch commitments. */
 export interface NativeBurnOutput {
   readonly kind: 'burn';
   readonly value: bigint;
@@ -372,16 +378,21 @@ export type LotusTransactionSigner = (params: {
  */
 export function keyhashFeeOutputs(
   outputs: readonly (LotusOutputSpec & { readonly tokenId?: string })[],
+  descriptor: LotusChainDescriptor = LOTUS_REGTEST,
 ): KeyhashFeeOutput[] {
+  const { maxOutputBranches, maxOutputBytes } = lotusTransactionLimits(nativeChain(descriptor));
   return outputs.map((spec) => {
     const token = spec.tokenId !== undefined;
-    if (spec.kind === 'burn') {
-      if (spec.branches.length === 0 || spec.branches.length > 16) {
-        throw new Error('Lotus IS_BURN output requires 1..16 branch commitments');
-      }
-      return { bytes: burnOutputBytes(spec.branches.length, { token }), burn: true, token };
+    const burn = spec.kind === 'burn';
+    if (burn && (spec.branches.length === 0 || spec.branches.length > maxOutputBranches)) {
+      throw new Error(`A burn output requires 1..${maxOutputBranches} branch commitments`);
     }
-    return { bytes: spendableOutputBytes({ token }), token };
+    // Wallet outputs have zero paths for burns and one path for keyhash payments.
+    const bytes = burn ? burnOutputBytes(spec.branches.length, { token }) : spendableOutputBytes({ token });
+    if (bytes > maxOutputBytes) {
+      throw new Error(`A transaction output exceeds ${maxOutputBytes} bytes`);
+    }
+    return { bytes, ...(burn ? { burn } : {}), token };
   });
 }
 
@@ -389,8 +400,9 @@ export function keyhashFeeOutputs(
 export function keyhashTransactionSize(
   inputCount: number,
   outputs: readonly LotusOutputSpec[],
+  descriptor?: LotusChainDescriptor,
 ): number {
-  return keyhashPaymentShape(inputCount, keyhashFeeOutputs(outputs)).wireBytes;
+  return keyhashPaymentShape(inputCount, keyhashFeeOutputs(outputs, descriptor)).wireBytes;
 }
 
 function nativeSpendableOutput(value: bigint, root: Uint8Array): LotusOutput {
@@ -430,7 +442,7 @@ export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
       };
     });
     const signed = signLotusTransaction({ chain, inputs: spends, outputs: nativeOutputs });
-    const expectedSize = keyhashTransactionSize(inputs.length, outputs);
+    const expectedSize = keyhashTransactionSize(inputs.length, outputs, descriptor);
     if (signed.raw.length !== expectedSize) {
       throw new Error(`Unexpected native transaction size (${signed.raw.length} instead of ${expectedSize})`);
     }

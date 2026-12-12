@@ -711,6 +711,18 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.equal(await wallet.getBalance(), value);
       assert.ok(roots.has(lead.root));
 
+      const burn = count => ({ kind: 'burn', value: 0n,
+        branches: Array.from({ length: count }, (_, i) => hex(bytes(i))) });
+      assert.ok((await wallet.planOutputs([burn(4)])).fee > 0n);
+      if (chain === LOTUS_REGTEST) {
+        assert.ok((await wallet.planOutputs([burn(5)])).fee > 0n);
+      } else {
+        await assert.rejects(() => wallet.planOutputs([burn(5)]), /branch count/);
+        await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(5)], broadcast: false,
+          onSigned: () => assert.fail('invalid output must fail before signing') }), /branch count/);
+        assert.deepEqual(wallet.pendingSends(), []);
+      }
+
       const recipient = encodeLotusAddress(chain, 1, bytes(14));
       const result = await wallet.send({ to: recipient, amount: 30_000n, deferBroadcast: true });
       assert.equal(result.broadcast, false);

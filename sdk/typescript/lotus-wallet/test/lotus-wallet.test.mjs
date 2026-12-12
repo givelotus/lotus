@@ -17,6 +17,7 @@ import {
 import {
   DEFAULT_NATIVE_LOCK_PREFIX,
   DEFAULT_WALLET_STORAGE_PREFIX,
+  defaultLotusTransactionSigner,
   deriveLotusLeadReceiveAddress,
   describeWalletFailure,
   fromOptionBChronikClient,
@@ -192,6 +193,39 @@ test('a caller-qualified descriptor keeps its commitment domain for recovery and
     assert.equal(verifyLotusSignature(commissionedChain, tx, coins, target, signature, recovered.xOnlyPubkey), false);
   } finally {
     wallet.dispose();
+  }
+});
+
+test('a reset wallet rejects excess burn commitments before invoking its injected signer', async () => {
+  const burn = (count) => ({
+    kind: 'burn', value: 0n,
+    branches: Array.from({ length: count }, (_, i) => i.toString(16).padStart(2, '0').repeat(32)),
+  });
+  const modes = [
+    { descriptor: LOTUS_REGTEST, max: 16 },
+    { descriptor: { ...LOTUS_REGTEST, transactionProfile: 'reset' }, max: 4 },
+    { descriptor: { ...LOTUS_REGTEST, hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' } }, max: 4 },
+  ];
+  for (const { descriptor, max } of modes) {
+    const lead = deriveLotusLeadReceiveAddress(descriptor, SEED);
+    const chronik = makeMockChronik({ [lead.root]: [
+      { txid: '11'.repeat(32), outIdx: 0, value: 100_000n, height: 10, coinbase: false },
+    ] });
+    let signCount = 0;
+    const wallet = new LotusWallet({ descriptor, masterSeed: SEED, chronik, txSigner: (params) => {
+      signCount += 1;
+      return defaultLotusTransactionSigner(params);
+    } });
+    try {
+      await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(max + 1)] }), /branch commitments/);
+      assert.equal(signCount, 0);
+      assert.equal((await wallet.listPendingSends()).length, 0);
+      const result = await wallet.sendOutputs({ outputs: [burn(max)], broadcastMode: 'external' });
+      assert.equal(result.broadcast, false);
+      assert.equal(signCount, 1);
+    } finally {
+      wallet.dispose();
+    }
   }
 });
 
