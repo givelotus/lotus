@@ -17,10 +17,12 @@
     "policy": { "type": "object", "required": ["branches", "paths", "root", "treeRecipe"], "additionalProperties": false, "properties": { "branches": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/$defs/h32" } }, "paths": { "const": [[0]] }, "root": { "$ref": "#/$defs/h32" }, "treeRecipe": { "const": "sorted-leaves-largest-power-split-v1" } } },
     "build": { "$ref": "#/$defs/buildGraph" },
     "links": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/linkedContract" } },
-    "compiler": { "description": "The compiler that produced the artifact; a runtime rejects an artifact from another compiler or version.", "type": "object", "required": ["name", "version", "edition", "optimizerVersion"], "additionalProperties": false, "properties": { "name": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 }, "edition": { "enum": ["2026.1", "2026.2"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] } } },
+    "implements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/implementsEntry" } },
+    "semantics": { "type": "object" },
+    "compiler": { "description": "The compiler that produced the artifact; a runtime rejects an artifact from another compiler or version.", "type": "object", "required": ["name", "version", "edition", "optimizerVersion"], "additionalProperties": false, "properties": { "name": { "type": "string", "minLength": 1 }, "version": { "type": "string", "minLength": 1 }, "edition": { "enum": ["2026.1", "2026.2", "2026.3"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] } } },
     "source": { "description": "What the artifact was compiled from: one source file, or for package builds the linked program after import resolution; with the constructor values of every tree. A runtime recompiles it and rejects the artifact unless every field matches.", "oneOf": [
       { "type": "object", "required": ["text", "file", "bindings"], "additionalProperties": false, "properties": { "text": { "type": "string" }, "file": { "type": "string" }, "bindings": { "$ref": "#/$defs/sourceBindings" } } },
-      { "type": "object", "required": ["program", "bindings"], "additionalProperties": false, "properties": { "program": { "type": "object", "required": ["helpers", "contracts"], "additionalProperties": false, "properties": { "languageVersion": { "const": 1 }, "edition": { "enum": ["2026.1", "2026.2"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] }, "states": { "type": "array", "items": { "type": "object" } }, "helpers": { "type": "array", "items": { "type": "object" } }, "contracts": { "type": "array", "minItems": 1, "items": { "type": "object" } } } }, "bindings": { "$ref": "#/$defs/sourceBindings" } } }
+      { "type": "object", "required": ["program", "bindings"], "additionalProperties": false, "properties": { "program": { "type": "object", "required": ["helpers", "contracts"], "additionalProperties": false, "properties": { "languageVersion": { "const": 1 }, "edition": { "enum": ["2026.1", "2026.2", "2026.3"] }, "optimizerVersion": { "enum": ["none", "v1", "v2"] }, "states": { "type": "array", "items": { "type": "object" } }, "interfaces": { "type": "array", "items": { "type": "object" } }, "helpers": { "type": "array", "items": { "type": "object" } }, "contracts": { "type": "array", "minItems": 1, "items": { "type": "object" } } } }, "bindings": { "$ref": "#/$defs/sourceBindings" } } }
     ] }
   },
   "allOf": [
@@ -53,6 +55,12 @@
     "linkedContract": { "type": "object", "required": ["name", "kind", "package", "module", "packageDigest", "root", "methods"], "additionalProperties": false, "properties": {
       "name": { "$ref": "#/$defs/name" }, "kind": { "enum": ["contract", "token"] }, "package": { "$ref": "#/$defs/packageId" }, "module": { "$ref": "#/$defs/moduleId" },
       "packageDigest": { "$ref": "#/$defs/h32" }, "root": { "$ref": "#/$defs/h32" },
-      "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "leaf"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "leaf": { "$ref": "#/$defs/h32" } } } } } }
+      "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "leaf"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "leaf": { "$ref": "#/$defs/h32" } } } } } },
+    "implementsEntry": { "type": "object", "required": ["id", "name", "digest", "methods"], "additionalProperties": false, "properties": {
+      "id": { "type": "string" },
+      "name": { "$ref": "#/$defs/name" },
+      "digest": { "$ref": "#/$defs/h32" },
+      "methods": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "type": "object", "required": ["name", "params"], "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/name" }, "params": { "type": "array", "items": { "$ref": "#/$defs/typedName" } } } } },
+      "stateBindings": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "object", "required": ["param", "state", "field", "fieldIndex", "type"], "additionalProperties": false, "properties": { "param": { "$ref": "#/$defs/name" }, "state": { "$ref": "#/$defs/name" }, "field": { "$ref": "#/$defs/name" }, "fieldIndex": { "type": "integer", "minimum": 0 }, "type": { "$ref": "#/$defs/valueType" } } } } } } }
   }
 }
