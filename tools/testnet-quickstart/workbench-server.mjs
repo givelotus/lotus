@@ -227,14 +227,16 @@ async function getDemoTools(node) {
       status.binding.genesis !== reverseHex(genesis)) {
     throw new Error('The demonstration needs a local regtest node and its matching index');
   }
-  if (!status.ready || !status.feeRate?.atomsPerKcu || !status.feeRate.floorAtomsPerKcu || !status.dustLimitAtoms) {
+  const { authoritativeAnchor: tip, feeRate: rate, dustLimitAtoms } = status;
+  if (!status.ready || !tip || !/^[a-f0-9]{64}$/.test(tip.blockId) || !rate || rate.height !== tip.height ||
+      !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu > rate.atomsPerKcu || !dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }
   const fee = {
     parameters: {
-      relayAtomsPerKcu: status.feeRate.atomsPerKcu,
-      floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
-      dustLimitAtoms: status.dustLimitAtoms,
+      relayAtomsPerKcu: rate.atomsPerKcu,
+      floorAtomsPerKcu: rate.floorAtomsPerKcu,
+      dustLimitAtoms,
     },
   };
   return { sdk, chronik, runtime, fee, chainId: network.chainid };

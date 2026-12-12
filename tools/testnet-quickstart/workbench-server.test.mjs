@@ -128,6 +128,7 @@ test('contract demo checks the live regtest identity and quote before wallet cal
     reason: 'ready',
     serviceEpoch: bytes('45'.repeat(16)),
     binding: { chainId: bytes(chainId), genesis: bytes(genesis).reverse(), profileId: bytes('34'.repeat(32)) },
+    authoritativeAnchor: { blockId: bytes(genesis).reverse(), height: 0n },
     feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
     dustLimitAtoms: BigInt(quote.dust_limit_atoms),
   };
@@ -165,8 +166,16 @@ test('contract demo checks the live regtest identity and quote before wallet cal
     status = { ...ready, binding };
     assert.match(await runDemo(), /matching index/);
   }
-  status = { ...ready, feeRate: undefined };
-  assert.match(await runDemo(), /current fee quote/);
+  for (const patch of [
+    { feeRate: undefined },
+    { authoritativeAnchor: undefined },
+    { authoritativeAnchor: { ...ready.authoritativeAnchor, blockId: bytes('ab'.repeat(31)) } },
+    { authoritativeAnchor: { ...ready.authoritativeAnchor, height: 1n } },
+    { feeRate: { ...ready.feeRate, floorAtomsPerKcu: ready.feeRate.atomsPerKcu + 1n } },
+  ]) {
+    status = { ...ready, ...patch };
+    assert.match(await runDemo(), /current fee quote/);
+  }
   status = ready;
   rpcGenesis = '32'.repeat(32);
   assert.match(await runDemo(), /matching index/);
