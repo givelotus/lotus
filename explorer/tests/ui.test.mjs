@@ -9,7 +9,7 @@ const coinbaseId='90'.repeat(32), coinbaseText='<img src=x onerror=alert(2)>';
 const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(coinbaseText).toString('hex');
 const messageLength=String(messageHex.length/2);
 const coinbaseTx={...tx,txid:coinbaseId,wire_size:'150'};
-const output={txid:h,out_idx:'0',flags:'1',value:'340282366920938463463374607431768211455',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
+const output={txid:h,out_idx:'0',flags:'1',value:'4611686018427387904',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
 const asset={token_id:token,first_seen:fullLocation,event_count:'1',output_count:'1',metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}};
 const page=items=>({items,next_cursor:null,exhausted:true});
 const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain_id:h,genesis:h,profile_id:h,tip:h,height:'0',service_epoch:'synthetic-epoch',generation:'1'},coverage:{from_height:'0',through_height:'0',complete:true,scope:'canonical_confirmed'},data});
@@ -241,7 +241,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.match(payment, /Included in block 0 · 1 confirmation/);
  assert.match(payment, /Network fee unavailable/);
  assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
- await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/340282366920938463463374607431768211455/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
+ await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/4611686018427387904 asset units/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Witnesses: input 0').click();await wait();assert.match(content.textContent,/Public witnesses/);
  const clickWire=async label=>{[...content.querySelectorAll('button')].find(b=>b.textContent===label).click();await wait();};
  const wireHeadings=()=>[...content.querySelectorAll('h3')].map(heading=>heading.textContent).filter(text=>text.startsWith('Exact wire bytes at '));

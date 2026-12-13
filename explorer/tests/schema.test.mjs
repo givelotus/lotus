@@ -33,6 +33,24 @@ test('independent review malformed response regressions remain rejected',()=>{
  validateRoute('/outputs/'+h+'/0',{...out,has_token:false,token_id:h});
  validateRoute('/blocks',{items:[],next_cursor:'next',exhausted:false});
 });
+test('individual confirmed output amounts have an inclusive 2^62 limit', async () => {
+  const native = {...out, flags: '0', has_token: false, token_id: '00'.repeat(32)};
+  const read = (route, data) => new Client('http://localhost', async () => Response.json(env(data)))
+    .request(route, new AbortController().signal);
+  const max = '4611686018427387904';
+  const aboveMax = '4611686018427387905';
+  for (const [route, record] of [
+    ['/outputs/' + h + '/0', value => ({...native, value})],
+    ['/transactions/by-id/' + h + '/outputs', value => page([{...out, value}])],
+    ['/transactions/by-id/' + h + '/inputs', value => page([{
+      ...input, resolved_coin: {...input.resolved_coin, output: {...input.resolved_coin.output, value}},
+    }])],
+  ]) {
+    const atLimit = record(max);
+    assert.deepEqual((await read(route, atLimit)).data, atLimit, route);
+    await assert.rejects(read(route, record(aboveMax)), /Invalid canonical unsigned integer/, route);
+  }
+});
 test('witness table counts, proof hashes, byte ranges and arguments are strict',()=>{for(const mutate of [w=>w.siblings.inline=['bad'],w=>w.siblings.count='2',w=>w.arguments.inline=['bad'],w=>w.arguments.inline[0].length=null,w=>w.script={offset:'18446744073709551615',length:'1'}]){const w=structuredClone(witness);mutate(w);assert.throws(()=>validateRoute('/transactions/by-id/'+h+'/witnesses',page([w])));}});
 test('wire replies fill the requested range up to the confirmed transaction end', () => {
   const path = '/transactions/by-id/' + h + '/wire';

@@ -145,6 +145,7 @@ export class PinnedView {
 }
 
 const U8=255n,U32=4294967295n,U64=18446744073709551615n,U256=(1n<<256n)-1n;
+const MAX_OUTPUT_VALUE = 1n << 62n;
 function requireFields(o:ObjectValue,fields:string[]){for(const f of fields)if(!(f in o))throw new Error('Missing response field: '+f);}
 function bool(v:unknown){if(typeof v!=='boolean')throw new Error('Expected boolean');}
 function literal(v:unknown,want:string|boolean|null){if(v!==want)throw new Error('Expected '+String(want));}
@@ -164,7 +165,7 @@ function publishedFinality(value: unknown) {
 }
 function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:U32,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','reward_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);}}}
 function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);publishedFinality(o.finality);literal(object(o.accounting).availability,'unknown');}}
-function output(v:unknown,frozen=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}location(o.creation,true);
+function output(v:unknown,frozen=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value,MAX_OUTPUT_VALUE);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}location(o.creation,true);
  if('expiry_height' in o){u64(o.expiry_height);if(frozen||o.spend!==null||o.is_burn===true)throw new Error('Unexpected expiry on a spent or burned output');}
  if(frozen){if('spend' in o)throw new Error('Frozen creation cannot contain spend state');}
  else {requireFields(o,['spend']);if(o.spend!==null){const s=object(o.spend);location(s.transaction,true);decimal(s.input_index,U32);if('expired' in s)bool(s.expired);}}
