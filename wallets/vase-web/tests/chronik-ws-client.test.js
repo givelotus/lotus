@@ -23,6 +23,7 @@ test('validatedSameOriginChronikUrl accepts exact same-origin http/https and rej
 
 test('subscribeChronikBlocks subscribes to blocks, forwards block messages, and unsubscribes on close', async () => {
   let capturedUrl = '';
+  let capturedOrder;
   let capturedConfig;
   let subscribed = false;
   let unsubscribed = false;
@@ -32,9 +33,11 @@ test('subscribeChronikBlocks subscribes to blocks, forwards block messages, and 
   const sub = subscribeChronikBlocks({
     origin: 'https://wallet.lotus.net',
     currentOrigin: 'https://wallet.lotus.net',
+    coreHashOrder: 'native',
     onBlock: (msg) => received.push(msg),
-    clientFactory: (url) => {
+    clientFactory: (url, order) => {
       capturedUrl = url;
+      capturedOrder = order;
       return {
         ws(config) {
           capturedConfig = config;
@@ -51,6 +54,7 @@ test('subscribeChronikBlocks subscribes to blocks, forwards block messages, and 
 
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(capturedUrl, 'https://wallet.lotus.net/api/v1/chronik');
+  assert.equal(capturedOrder, 'native');
   assert.equal(subscribed, true);
   assert.equal(capturedConfig.autoReconnect, false);
 

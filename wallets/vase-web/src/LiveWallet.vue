@@ -67,7 +67,7 @@ import {
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
-import { explorerOrigin, hostedPayments, networkLabel, networkName, walletOrigin } from './wallet-profile.js';
+import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
@@ -863,6 +863,7 @@ function startBlockSubscription() {
     try {
       blockSubscription = subscribeChronikBlocks({
         origin: walletOrigin,
+        coreHashOrder: regtestCapture?.profile.rpc_genesis_byte_order,
         onBlock: scheduleBlockSync,
         onReconnect: scheduleBlockSync,
       });

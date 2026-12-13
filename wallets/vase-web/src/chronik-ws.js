@@ -19,9 +19,10 @@ export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis
 
 export function subscribeChronikBlocks({
   origin,
+  coreHashOrder,
   onBlock,
   onReconnect,
-  clientFactory = (url) => new ChronikClient({ baseUrl: url }),
+  clientFactory = (url, order) => new ChronikClient({ baseUrl: url, coreHashOrder: order }),
   initialDelayMs = DEFAULT_INITIAL_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
   currentOrigin = globalThis.location?.origin,
@@ -54,7 +55,7 @@ export function subscribeChronikBlocks({
     if (closed) return;
     let endpoint;
     try {
-      const client = clientFactory(chronikUrl);
+      const client = clientFactory(chronikUrl, coreHashOrder);
       endpoint = client.ws({
         autoReconnect: false,
         onMessage: (msg) => {
