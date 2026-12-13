@@ -35,6 +35,10 @@ function blockNonce(work, start = work.nonceStart) {
   return String(nonce)
 }
 
+function convertRpcHash(hash, rpcHashOrder) {
+  return rpcHashOrder === 'reverse-native' ? Buffer.from(hash, 'hex').reverse().toString('hex') : hash
+}
+
 async function assertCanonicalPayout(rpc, reward, address, rpcHashOrder) {
   assert.ok(reward, 'Expected to find the member payout in the indexed history')
   const height = Number(reward.height)
@@ -45,10 +49,7 @@ async function assertCanonicalPayout(rpc, reward, address, rpcHashOrder) {
   const block = await rpc('getblock', [blockHash, 2])
   assert.equal(block.height, height)
   const coinbase = block.tx[0]
-  const rpcTxid = rpcHashOrder === 'reverse-native'
-    ? Buffer.from(reward.txid, 'hex').reverse().toString('hex')
-    : reward.txid
-  assert.equal(coinbase.txid, rpcTxid)
+  assert.equal(convertRpcHash(coinbase.txid, rpcHashOrder), reward.txid)
   const output = coinbase.vout.find(({ n }) => String(n) === reward.output)
   assert.ok(output, 'The canonical coinbase must contain the claimed output index')
   const wire = output.scriptPubKey.hex
@@ -190,6 +191,8 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   assert.equal(openMemberPool({ ...options, env: { ...env, LOTUS_MEMBER_POOL_HOSTED: '' } }), null)
   const pool = openMemberPool(options)
   const review = await pool.review('member')
+  assert.equal(convertRpcHash(env.LOTUS_MEMBER_POOL_CHECKPOINT, selected.rpcHashOrder), checkpoint)
+  assert.equal(review.checkpoint, checkpoint)
   config.chain.chainid = config.mining.pow.chainid = 'ef'.repeat(32)
   await assert.rejects(pool.review('member'), /no longer matches this private chain/)
   config.chain.chainid = config.mining.pow.chainid = chainId
@@ -372,8 +375,10 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const hex = value => Buffer.from(value, 'base64').toString('hex')
   const indexedGenesis = hex(snapshot.genesis)
   assert.equal(hex(snapshot.chain_id), (await node.rpc('getchainconfig')).chain.chainid)
-  assert.ok([genesis, Buffer.from(genesis, 'hex').reverse().toString('hex')].includes(indexedGenesis))
+  assert.ok([genesis, convertRpcHash(genesis, 'reverse-native')].includes(indexedGenesis))
   const localGenesisOrder = indexedGenesis === genesis ? 'native' : 'reverse-native'
+  const rpcBlockHash = browserHash => localGenesisOrder === 'native'
+    ? convertRpcHash(browserHash, 'reverse-native') : browserHash
   const localProfile = { ...profile, genesis, signingChainId: hex(snapshot.chain_id) }
   const profiles = { ...registry, profiles: {
     ...registry.profiles, [profile.id]: {
@@ -414,13 +419,15 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.equal(result.accepted, true)
   assert.equal(result.block_found, true)
   assert.equal(result.payout.height, 2)
-  const block = await node.rpc('getblock', [result.block_hash, 2])
+  assert.equal(rpcBlockHash(result.block_hash), result.payout.blockHash)
+  const block = await node.rpc('getblock', [result.payout.blockHash, 2])
   const script = (await node.rpc('validateaddress', [address])).scriptPubKey
   assert.equal(result.payout.rpcTxid, block.tx[0].txid)
-  assert.equal(result.payout.txid, Buffer.from(block.tx[0].txid, 'hex').reverse().toString('hex'))
+  assert.equal(result.payout.txid, convertRpcHash(block.tx[0].txid, localGenesisOrder))
   const [index] = result.payout.outputIndexes
-  assert.equal(block.tx[0].vout[index].scriptPubKey.hex.slice(18), script.slice(18))
-  assert.equal(Math.round(block.tx[0].vout[index].value * Number(session.atomicUnitsPerCoin)), Number(result.payout.atoms))
+  const output = block.tx[0].vout[index].scriptPubKey.hex
+  assert.equal(output.slice(18), script.slice(18))
+  assert.equal(Buffer.from(output.slice(2, 18), 'hex').readBigUInt64LE().toString(), result.payout.atoms)
   await assert.rejects(change('getminingjob'), /Start mining/)
 
   // The next block can pay another address's carried work.
@@ -444,12 +451,14 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   assert.deepEqual(firstPayout, { txid: result.payout.txid, output: String(index),
     height: '2', atoms: result.payout.atoms, blocksToMaturity: 98 })
   await assertCanonicalPayout(node.rpc, firstPayout, address, localGenesisOrder)
-  const paidBySecond = await node.rpc('getblock', [secondResult.block_hash, 2])
-  assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid, Buffer.from(paidBySecond.tx[0].txid, 'hex').reverse().toString('hex'))
+  const secondBlockHash = rpcBlockHash(secondResult.block_hash)
+  const paidBySecond = await node.rpc('getblock', [secondBlockHash, 2])
+  assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid,
+    convertRpcHash(paidBySecond.tx[0].txid, localGenesisOrder))
   assert.deepEqual((await pool.payoutHistory('different', null)).payouts, [])
   await assert.rejects(pool.payoutHistory('unlinked', null), /key-hash/)
 
-  await node.rpc('invalidateblock', [secondResult.block_hash])
+  await node.rpc('invalidateblock', [secondBlockHash])
   const reorganized = await pool.payoutHistory('member', null)
   assert.equal(reorganized.throughHeight, '2')
   assert.deepEqual(reorganized.payouts, firstHistory.payouts.filter((payout) => payout.height === '2')
@@ -584,7 +593,7 @@ test('peer testnet admits the pinned mining node and rejects an index on another
   const wrongLink = openMemberPool({ env, getAddress: () => ({ profile, address: encodeTyped(profile.addressHrp, new Uint8Array(32).fill(9), 1) }) })
   await assert.rejects(wrongLink.review('member'), /no longer matches/)
   const review = await pool.review('member')
-  assert.equal(review.checkpoint, env.LOTUS_MEMBER_POOL_CHECKPOINT)
+  assert.equal(review.checkpoint, convertRpcHash(env.LOTUS_MEMBER_POOL_CHECKPOINT, selected.rpcHashOrder))
   await assert.rejects(wrongIndex.change('member', { action: 'start', ...review }), /different chain tips/)
   const session = await pool.change('member', { action: 'start', ...review })
   try {
