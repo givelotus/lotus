@@ -104,8 +104,6 @@ function candidatePaymentKeysForChain(chain, payments) {
   } else if (chain?.network === 'testnet') {
     addKey('bip122:73385671f9a3af0b0f7d2d31b8756ab5');
     addKey('bip122:00000000080a6c9633aae9d24b9acda1');
-  } else if (chain?.network === 'mainnet') {
-    addKey('bip122:000000000abc0cde58ee7e919d3d4de1');
   }
   addKey(chain?.protocolId);
   if (typeof chain?.network === 'string' && chain.network) {

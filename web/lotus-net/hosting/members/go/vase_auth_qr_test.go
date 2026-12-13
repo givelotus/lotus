@@ -117,12 +117,28 @@ func (m *memVaseAuthStore) ClaimApprovedChallenge(_ context.Context, challengeID
 	return *rec, nil
 }
 
+const (
+	testVaseAuthGenesis = "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440"
+	testVaseAuthCAIP2   = "bip122:a5333ff94c5e5c1d82649917d3f6ed5d"
+)
+
+func testVaseAuthWalletChain() *walletChain {
+	return fixedWalletChain(walletLinkProfile{
+		ID:         "lotus-test-fixture",
+		Genesis:    testVaseAuthGenesis,
+		Checkpoint: strings.Repeat("d", 64),
+		AddressHRP: "txpi",
+		Network:    "test",
+	})
+}
+
 func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	origin, _ := url.Parse("https://lotus.net")
 	store := newMemVaseAuthStore()
 	s := &signup{
 		origin:    origin,
 		listen:    "127.0.0.1:8080",
+		chain:     testVaseAuthWalletChain(),
 		vaseStore: store,
 	}
 	mux := http.NewServeMux()
@@ -140,18 +156,22 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	}
 
 	var chResp struct {
-		Origin      string `json:"origin"`
-		Nonce       string `json:"nonce"`
-		IssuedAt    string `json:"issuedAt"`
-		ExpiresAt   string `json:"expiresAt"`
-		Action      string `json:"action"`
-		ChallengeID string `json:"challengeId"`
-		PollToken   string `json:"pollToken"`
-		QRURL       string `json:"qrUrl"`
-		WebVaseURL  string `json:"webVaseUrl"`
+		Origin          string   `json:"origin"`
+		Nonce           string   `json:"nonce"`
+		IssuedAt        string   `json:"issuedAt"`
+		ExpiresAt       string   `json:"expiresAt"`
+		Action          string   `json:"action"`
+		ChallengeID     string   `json:"challengeId"`
+		PollToken       string   `json:"pollToken"`
+		QRURL           string   `json:"qrUrl"`
+		WebVaseURL      string   `json:"webVaseUrl"`
+		RequestedChains []string `json:"requestedChains"`
 	}
 	if err := json.Unmarshal(chRec.Body.Bytes(), &chResp); err != nil {
 		t.Fatalf("decode challenge: %v", err)
+	}
+	if len(chResp.RequestedChains) != 1 || chResp.RequestedChains[0] != testVaseAuthCAIP2 {
+		t.Fatalf("expected requestedChains [%s], got %+v", testVaseAuthCAIP2, chResp.RequestedChains)
 	}
 	if len(chResp.ChallengeID) != 32 || chResp.PollToken == "" {
 		t.Fatalf("expected challengeId and pollToken, got %+v", chResp)
@@ -163,8 +183,8 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	if err != nil || qrParsed.Host != "xpi.cash" || qrParsed.Path != "/a" {
 		t.Fatalf("unexpected qrUrl: %q", chResp.QRURL)
 	}
-	if qrParsed.Query().Get("responseMode") != "post" || qrParsed.Query().Get("state") != chResp.ChallengeID {
-		t.Fatalf("qrUrl missing post/state params: %q", chResp.QRURL)
+	if qrParsed.Query().Get("responseMode") != "post" || qrParsed.Query().Get("state") != chResp.ChallengeID || qrParsed.Query().Get("requestedChains") != testVaseAuthCAIP2 {
+		t.Fatalf("qrUrl missing post/state/requestedChains params: %q", chResp.QRURL)
 	}
 	if !strings.Contains(chResp.WebVaseURL, "responseMode=fragment") {
 		t.Fatalf("expected fragment responseMode in webVaseUrl: %q", chResp.WebVaseURL)
@@ -225,7 +245,7 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 			"expiresAt": chResp.ExpiresAt,
 			"action":    chResp.Action,
 			"chainAddresses": map[string]string{
-				browserconnect.LotusMainnetCAIP2: canonicalAddr,
+				testVaseAuthCAIP2: canonicalAddr,
 			},
 		},
 	})
@@ -285,6 +305,7 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 	s := &signup{
 		origin:    origin,
 		listen:    "127.0.0.1:8080",
+		chain:     testVaseAuthWalletChain(),
 		vaseStore: store,
 	}
 	mux := http.NewServeMux()
@@ -373,7 +394,7 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 		"expiresAt": expiresAt,
 		"action":    action,
 		"chainAddresses": map[string]string{
-			browserconnect.LotusMainnetCAIP2: canonicalAddr,
+			testVaseAuthCAIP2: canonicalAddr,
 		},
 	})
 	req3 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(validBody))
@@ -387,5 +408,37 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 	}
 	if !strings.Contains(rec3.Body.String(), canonicalAddr) {
 		t.Fatalf("expected canonical address stored, got %s", rec3.Body.String())
+	}
+
+	// 4. An address keyed under a different bip122:* chain id is ignored even if it has an xpi1 prefix.
+	nonce4, issuedAt4, expiresAt4, action4 := issue()
+	digest4, _ := browserconnect.ChallengeDigest("https://lotus.net", nonce4, issuedAt4, expiresAt4, action4, false)
+	sk4 := sha256.Sum256([]byte("other-chain-key"))
+	pub4, sig4 := signBIP340TestHelper(sk4, digest4)
+	otherChainAddr := "xpi1zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz4t7w3n"
+	otherChainBody, _ := json.Marshal(map[string]any{
+		"scheme":    browserconnect.AuthScheme,
+		"pubkey":    hex.EncodeToString(pub4[:]),
+		"signature": hex.EncodeToString(sig4[:]),
+		"origin":    "https://lotus.net",
+		"nonce":     nonce4,
+		"issuedAt":  issuedAt4,
+		"expiresAt": expiresAt4,
+		"action":    action4,
+		"chainAddresses": map[string]string{
+			"bip122:5041555a85275ac0428b7aa9c65b65f7": otherChainAddr,
+		},
+	})
+	req4 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(otherChainBody))
+	req4.Host = "lotus.net"
+	req4.Header.Set("Origin", "https://lotus.net")
+	req4.Header.Set("Content-Type", "application/json")
+	rec4 := httptest.NewRecorder()
+	mux.ServeHTTP(rec4, req4)
+	if rec4.Code != http.StatusOK {
+		t.Fatalf("expected 200 on other-chain verify, got %d: %s", rec4.Code, rec4.Body.String())
+	}
+	if strings.Contains(rec4.Body.String(), otherChainAddr) {
+		t.Fatalf("must not store address from a different CAIP-2 chain id: %s", rec4.Body.String())
 	}
 }

@@ -26,24 +26,40 @@ export interface LotusChainDescriptor {
   readonly decimals: number;
 }
 
-export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
-  network: 'mainnet',
-  chainIdentifier: 'lotus-mainnet',
-  caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
-  hrp: 'xpi',
-  chainId: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-  genesisHash: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
-  symbol: 'XPI',
-  decimals: 6,
-});
+function throwMainnetUnavailable(): never {
+  throw new LotusUnsupportedNetworkError('mainnet');
+}
+
+/**
+ * Mainnet genesis does not exist yet. Any property access or use of
+ * `LOTUS_MAINNET` fails loudly until the mainnet genesis block is mined.
+ */
+export const LOTUS_MAINNET: LotusChainDescriptor = new Proxy(
+  Object.freeze({}) as LotusChainDescriptor,
+  {
+    get(_target, prop) {
+      if (prop === Symbol.toStringTag) return 'LotusMainnetUnavailable';
+      throwMainnetUnavailable();
+    },
+    ownKeys() {
+      throwMainnetUnavailable();
+    },
+    getOwnPropertyDescriptor() {
+      throwMainnetUnavailable();
+    },
+    has() {
+      throwMainnetUnavailable();
+    },
+  },
+);
 
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
   chainIdentifier: 'lotus-testnet',
-  caip2: 'bip122:00000000080a6c9633aae9d24b9acda1',
+  caip2: 'bip122:5041555a85275ac0428b7aa9c65b65f7',
   hrp: 'txpi',
   chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesisHash: '00000000080a6c9633aae9d24b9acda100000000000000000000000000000000',
+  genesisHash: '5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000',
   symbol: 'tXPI',
   decimals: 6,
 });
@@ -51,10 +67,10 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   network: 'regtest',
   chainIdentifier: 'lotus-regtest',
-  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  caip2: 'bip122:a5333ff94c5e5c1d82649917d3f6ed5d',
   hrp: 'rxpi',
   chainId: '0000000000000000000000000000000000000000000000000000000000000000',
-  genesisHash: 'b585aa892e1c53863bcb5810074a187f00000000000000000000000000000000',
+  genesisHash: 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440',
   symbol: 'rXPI',
   decimals: 6,
 });
@@ -69,7 +85,7 @@ export class LotusUnsupportedNetworkError extends Error {
 export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDescriptor {
   switch (network) {
     case 'mainnet':
-      return LOTUS_MAINNET;
+      throwMainnetUnavailable();
     case 'testnet':
       return LOTUS_TESTNET;
     case 'regtest':
@@ -78,6 +94,9 @@ export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDesc
       throw new LotusUnsupportedNetworkError(String(network));
   }
 }
+
+const CAIP2_BIP122_RE = /^bip122:[0-9a-f]{32}$/;
+const HEX64_RE = /^[0-9a-f]{64}$/;
 
 export function validateChainDescriptor(descriptor: LotusChainDescriptor): LotusChainDescriptor {
   if (!descriptor || typeof descriptor !== 'object') {
@@ -92,6 +111,12 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   }
   if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
     throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
+  }
+  if (!CAIP2_BIP122_RE.test(descriptor.caip2)) {
+    throw new Error('LotusChainDescriptor.caip2 must be a canonical bip122:<32-hex> identifier');
+  }
+  if (!HEX64_RE.test(descriptor.genesisHash)) {
+    throw new Error('LotusChainDescriptor.genesisHash must be a 64-character lowercase hex digest');
   }
   return descriptor;
 }

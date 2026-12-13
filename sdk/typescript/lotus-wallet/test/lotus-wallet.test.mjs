@@ -14,14 +14,17 @@ import {
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusCommitmentOutput,
+  lotusDescriptorForNetwork,
   lotusPaymentOutputs,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
+  LotusUnsupportedNetworkError,
   lotusStoreKey,
   LotusWallet,
   memoryLotusWalletStore,
   NativeFeeExceededError,
   NativeTransactionRefusedError,
+  validateChainDescriptor,
 } from '../dist/index.js';
 
 const SEED = new Uint8Array(32).map((_, i) => (i + 1) & 0xff);
@@ -94,14 +97,47 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(paymentOuts.length, 2);
   assert.equal(paymentOuts[1].kind, 'burn');
 
-  const leadMain = deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED);
+  assert.throws(() => LOTUS_MAINNET.caip2, LotusUnsupportedNetworkError);
+  assert.throws(() => LOTUS_MAINNET.genesisHash, LotusUnsupportedNetworkError);
+  assert.throws(() => JSON.stringify(LOTUS_MAINNET), LotusUnsupportedNetworkError);
+  assert.throws(() => lotusDescriptorForNetwork('mainnet'), LotusUnsupportedNetworkError);
+  assert.throws(() => deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED), LotusUnsupportedNetworkError);
+  assert.throws(
+    () =>
+      validateChainDescriptor({
+        ...LOTUS_TESTNET,
+        caip2: '',
+        genesisHash: '',
+      }),
+    /caip2/,
+  );
+
+  assert.equal(LOTUS_TESTNET.caip2, 'bip122:5041555a85275ac0428b7aa9c65b65f7');
+  assert.equal(
+    LOTUS_TESTNET.genesisHash,
+    '5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000',
+  );
+  assert.equal(LOTUS_REGTEST.caip2, 'bip122:a5333ff94c5e5c1d82649917d3f6ed5d');
+  assert.equal(
+    LOTUS_REGTEST.genesisHash,
+    'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440',
+  );
+
   const leadTest = deriveLotusLeadReceiveAddress(LOTUS_TESTNET, SEED);
   const leadReg = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
-  assert.ok(leadMain.address.startsWith('xpi1'));
   assert.ok(leadTest.address.startsWith('txpi1'));
   assert.ok(leadReg.address.startsWith('rxpi1'));
 
   const chronik = makeMockChronik();
+  assert.throws(
+    () =>
+      new LotusWallet({
+        descriptor: LOTUS_MAINNET,
+        masterSeed: SEED,
+        chronik,
+      }),
+    LotusUnsupportedNetworkError,
+  );
   const wallet = new LotusWallet({
     descriptor: LOTUS_REGTEST,
     masterSeed: SEED,

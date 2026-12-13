@@ -361,7 +361,7 @@ func (s *signup) protectVaseVerify(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func buildVaseAuthQRURL(origin, nonce, issuedAt, expiresAt, action, challengeID string) string {
+func buildVaseAuthQRURL(origin, nonce, issuedAt, expiresAt, action, challengeID, caip2 string) string {
 	q := url.Values{}
 	q.Set("v", "1")
 	q.Set("action", action)
@@ -372,10 +372,13 @@ func buildVaseAuthQRURL(origin, nonce, issuedAt, expiresAt, action, challengeID 
 	q.Set("state", challengeID)
 	q.Set("responseMode", "post")
 	q.Set("callback", origin+"/api/member/vase-auth/verify")
+	if caip2 != "" {
+		q.Set("requestedChains", caip2)
+	}
 	return vaseShortAuthOrigin + "/a?" + q.Encode()
 }
 
-func buildVaseAuthWebURL(origin, nonce, issuedAt, expiresAt, action, challengeID string) string {
+func buildVaseAuthWebURL(origin, nonce, issuedAt, expiresAt, action, challengeID, caip2 string) string {
 	q := url.Values{}
 	q.Set("v", "1")
 	q.Set("action", action)
@@ -386,7 +389,21 @@ func buildVaseAuthWebURL(origin, nonce, issuedAt, expiresAt, action, challengeID
 	q.Set("state", challengeID)
 	q.Set("responseMode", "fragment")
 	q.Set("callback", origin+"/citizens/")
+	if caip2 != "" {
+		q.Set("requestedChains", caip2)
+	}
 	return vaseShortAuthOrigin + "/a?" + q.Encode()
+}
+
+func (s *signup) vaseAuthChainCAIP2(ctx context.Context) string {
+	if s.chain == nil {
+		return ""
+	}
+	profile, err := s.chain.profile(ctx)
+	if err != nil {
+		return ""
+	}
+	return profile.CAIP2
 }
 
 func (s *signup) registerVaseAuth(mux *http.ServeMux) {
@@ -458,8 +475,9 @@ func (s *signup) vaseAuthChallenge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	caip2 := s.vaseAuthChainCAIP2(r.Context())
 	s.setVasePollCookie(w, pollToken, int(vaseAuthChallengeTTL.Seconds()))
-	authJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"protocol":    challenge.Protocol,
 		"method":      challenge.Method,
 		"origin":      challenge.Origin,
@@ -469,9 +487,13 @@ func (s *signup) vaseAuthChallenge(w http.ResponseWriter, r *http.Request) {
 		"action":      challenge.Action,
 		"challengeId": challengeID,
 		"pollToken":   pollToken,
-		"qrUrl":       buildVaseAuthQRURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID),
-		"webVaseUrl":  buildVaseAuthWebURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID),
-	})
+		"qrUrl":       buildVaseAuthQRURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID, caip2),
+		"webVaseUrl":  buildVaseAuthWebURL(challenge.Origin, challenge.Nonce, challenge.IssuedAt, challenge.ExpiresAt, challenge.Action, challengeID, caip2),
+	}
+	if caip2 != "" {
+		resp["requestedChains"] = []string{caip2}
+	}
+	authJSON(w, http.StatusOK, resp)
 }
 
 // vaseChallengeStoreAdapter bridges vaseAuthStore into browserconnect.ChallengeStore
@@ -631,15 +653,17 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read Lotus address solely from canonical CAIP-2 `bip122:000000000abc0cde58ee7e919d3d4de1`
-	// (unauthenticated wallet-supplied metadata outside the BIP-340 signature).
+	// Read Lotus address solely from the CAIP-2 chain id of Citizens' active
+	// walletChain (unauthenticated wallet-supplied metadata outside the BIP-340 signature).
 	lotusAddress := ""
-	if addr, ok := verified.ChainAddresses[browserconnect.LotusMainnetCAIP2]; ok {
-		if len(addr) < 14 || len(addr) > 128 {
-			authError(w, http.StatusBadRequest, "Invalid Lotus address.")
-			return
+	if caip2 := s.vaseAuthChainCAIP2(ctx); caip2 != "" {
+		if addr, ok := verified.ChainAddresses[caip2]; ok {
+			if len(addr) < 14 || len(addr) > 128 {
+				authError(w, http.StatusBadRequest, "Invalid Lotus address.")
+				return
+			}
+			lotusAddress = addr
 		}
-		lotusAddress = addr
 	}
 
 	// Cross-device QR callback (mobile wallet HTTP POST without browser Origin or
