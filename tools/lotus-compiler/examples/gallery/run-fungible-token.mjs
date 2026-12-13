@@ -138,7 +138,7 @@ if (vmPackage) {
   const profile = { max_script_bytes: 8192, max_arguments: 16, max_element_bytes: 8192, max_stack_items: 128,
     max_altstack_items: 64, max_vm_bytes: 65536, max_ast_depth: 32, max_invocation_cost: 1000000,
     structural_byte_cost: 1, opcode_costs: opcodeCosts };
-  const outputProfile = { max_output_branches: 16, max_output_paths: 16, max_output_bytes: 812, max_bytes_field: 8192 };
+  const { OUTPUT_PROFILE: outputProfile } = await import('../../dist/runtime.js');
   function vmAmount(value) {
     const n = BigInt(value);
     if (n < 0n || n > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('gallery JSON amount exceeds exact JavaScript integer range');

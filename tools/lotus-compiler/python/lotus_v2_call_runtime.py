@@ -85,6 +85,10 @@ def valid_type(kind: str) -> bool:
 
 
 MAX_MONEY = 1 << 62
+# P01/C09 output bounds (matches node output.h).
+MAX_OUTPUT_BRANCHES = 4
+MAX_OUTPUT_PATHS = 6
+MAX_OUTPUT_BYTES = 227
 
 
 def money_range(value: int, what: str) -> None:
@@ -97,17 +101,19 @@ def encode_output(output: dict) -> bytes:
     flags = output.get('flags', 0)
     if flags != 0: raise ValueError('only native spendable output supported')
     branches, paths = output['branches'], output['paths']
-    if not 1 <= len(branches) <= 16 or not 1 <= len(paths) <= 16: raise ValueError('output branch/path count')
+    if not 1 <= len(branches) <= MAX_OUTPUT_BRANCHES or not 1 <= len(paths) <= MAX_OUTPUT_PATHS: raise ValueError('output branch/path count')
     if len(set(branches)) != len(branches): raise ValueError('duplicate branches')
     previous = None
     encoded_paths = []
     for path in paths:
-        if not 1 <= len(path) <= 16 or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
+        if not 1 <= len(path) <= MAX_OUTPUT_BRANCHES or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
             raise ValueError('invalid path')
         if previous is not None and not previous < path: raise ValueError('path order')
         previous = path
         encoded_paths.append(cs(len(path)) + b''.join(cs(x) for x in path))
-    return b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    encoded = b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    if len(encoded) > MAX_OUTPUT_BYTES: raise ValueError('output byte length')
+    return encoded
 
 
 def indexed_root(leaves: list[bytes]) -> bytes:

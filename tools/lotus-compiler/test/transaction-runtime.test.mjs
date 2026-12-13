@@ -6,6 +6,7 @@ import { compileContract } from "../dist/generic.js";
 import { prepareContractCall } from "../dist/call-runtime.js";
 import { hex, unhex } from "../dist/compiler.js";
 import {
+  encodeAssetOutput,
   finalizeTransactionCall,
   prepareTransactionCall,
   SPEC_FEE_PARAMETERS,
@@ -429,4 +430,36 @@ test("C14c rejects a spendable native output below the dust limit", () => {
     /native output 1 holds 499 atoms, below the dust limit of 500 \(C14c\)/,
   );
   prepareTransactionCall({ ...intent, outputs: [token(1000n), native(500n)] });
+});
+
+test("P01/C09 output bounds cap branches at 4, paths at 6, and wire at 227 bytes", () => {
+  const branches4 = ["11", "22", "33", "44"].map((b) => b.repeat(32));
+  const branches5 = [...branches4, "55".repeat(32)];
+  const paths6 = [[0, 1, 2], [0, 1, 2, 3], [0, 1, 3], [0, 2, 3], [1, 2], [1, 2, 3]];
+  const paths7 = [[0], ...paths6];
+  const maxStateless = encodeAssetOutput({
+    flags: 1,
+    value: 1000n,
+    tokenId: "aa".repeat(32),
+    branches: branches4,
+    paths: paths6,
+  });
+  assert.equal(maxStateless.length, 195);
+  const maxStateful = encodeAssetOutput({
+    flags: 5,
+    value: 1000n,
+    tokenId: "aa".repeat(32),
+    stateRoot: "bb".repeat(32),
+    branches: branches4,
+    paths: paths6,
+  });
+  assert.equal(maxStateful.length, 227);
+  assert.throws(
+    () => encodeAssetOutput({ flags: 0, value: 1000n, branches: branches5, paths: [[0]] }),
+    /output branch count or duplicate/,
+  );
+  assert.throws(
+    () => encodeAssetOutput({ flags: 0, value: 1000n, branches: branches4, paths: paths7 }),
+    /output path count/,
+  );
 });

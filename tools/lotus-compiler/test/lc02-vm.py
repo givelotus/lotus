@@ -1,11 +1,14 @@
 """LC02 emitted bytecode: real invocation contexts, including wrong-kind attacks."""
 import json
+from pathlib import Path
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
+from lotus_v2_call_runtime import MAX_OUTPUT_BRANCHES, MAX_OUTPUT_BYTES, MAX_OUTPUT_PATHS
 from lotus_v2_reference.encoding import Output, Profile
 from lotus_v2_reference.vm import ASSIGNED, VMError, VMProfile, evaluate, number
 from lotus_v2_reference.vm_context import InputView, InvocationContext
 profile = VMProfile(8192, 8, 8192, 128, 16, 16384, 32, 1_000_000, 1, {op: 1 for op in ASSIGNED})
-output_profile = Profile(16, 16, 812, 8192)
+output_profile = Profile(MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS, MAX_OUTPUT_BYTES, 8192)
 count = 0
 for case in json.load(sys.stdin):
     root = bytes.fromhex(case['method']['root'])
