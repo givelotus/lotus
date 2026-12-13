@@ -7,6 +7,8 @@ import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/p
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
 const nodeHashOrder = 'native';
+const resetWireProfile = { ...lotus.LOTUS_REGTEST, transactionProfile: 'reset' };
+const resetLimits = lotus.lotusTransactionLimits(resetWireProfile);
 
 // The same conversion handles node strings and digests in either direction.
 export function convertNodeHash(value, order = nodeHashOrder) {
@@ -71,6 +73,9 @@ export function inspectNativeOutput(wireHex) {
     const bytes = wireBytes(wireHex);
     // An RPC script view may prefix the native output with OP_RETURN.
     const output = lotus.decodeLotusOutput(bytes[0] === 0x6a ? bytes.subarray(1) : bytes);
+    if (output.branches.length > resetLimits.maxOutputBranches || output.paths.length > resetLimits.maxOutputPaths) {
+      return null;
+    }
     return outputRecord(output);
   } catch {
     return null;
@@ -125,7 +130,7 @@ function inputRecord(input, ranges, index) {
 export function inspectNativeTransaction(wireHex) {
   try {
     const bytes = wireBytes(wireHex);
-    const { transaction, inputRanges } = lotus.decodeLotusTransactionWithRanges(lotus.LOTUS_REGTEST, bytes);
+    const { transaction, inputRanges } = lotus.decodeLotusTransactionWithRanges(resetWireProfile, bytes);
     return {
       is_v7: true,
       version: String(lotus.LOTUS_REGTEST.transactionVersion),
@@ -171,23 +176,30 @@ export function inspectNativeBlockTotals(response, { blockId, height, transactio
     indexedTransactions.delete(txid);
 
     if (!tx.isCoinbase) {
-      // Chronik leaves mint inputs out. Match resolved coins by outpoint.
-      const spent = native.inputs.filter(input => input.kind !== 'mint');
-      if (indexed.inputs.length !== spent.length || indexed.inputs.some(input => !input.prevOut)) return null;
-      const coins = new Map(indexed.inputs.map(input => [`${hex(input.prevOut.txid)}:${input.prevOut.outIdx}`, input]));
-      for (const input of spent) {
-        const outpoint = `${input.prev_txid_wire}:${input.prev_index}`;
-        const coin = coins.get(outpoint);
-        if (!coin) return null;
-        coins.delete(outpoint);
+      if (indexed.inputs.length !== native.inputs.length) return null;
+      for (const [i, input] of native.inputs.entries()) {
+        const coin = indexed.inputs[i];
+        const isMint = input.kind === 'mint';
+        if (!coin.prevOut || hex(coin.prevOut.txid) !== input.prev_txid_wire ||
+          String(coin.prevOut.outIdx) !== input.prev_index || Boolean(coin.isMint) !== isMint) return null;
+        if (isMint) {
+          if (coin.sats !== 0n || coin.outputScript.length !== 0 || coin.isLegacy || coin.token) return null;
+          continue;
+        }
         if (coin.isLegacy) {
           if (coin.sats < 0n || coin.sats > lotus.LOTUS_MAX_MONEY) return null;
           totals.spent_atoms += coin.sats;
           continue;
         }
         const output = inspectNativeOutput(hex(coin.outputScript));
-        if (!output || BigInt(output.value) !== coin.sats) return null;
-        if (!output.has_token) totals.spent_atoms += coin.sats;
+        if (!output) return null;
+        if (output.has_token) {
+          if (coin.sats !== 0n || coin.token?.tokenId !== output.token_id ||
+            coin.token.atoms !== BigInt(output.value)) return null;
+        } else {
+          if (coin.token || coin.sats !== BigInt(output.value)) return null;
+          totals.spent_atoms += coin.sats;
+        }
       }
     }
 

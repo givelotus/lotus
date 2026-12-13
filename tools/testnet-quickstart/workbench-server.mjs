@@ -245,7 +245,8 @@ async function getDemoTools(node) {
     import(pathToFileURL(join(COMPILER_DIST, 'compiler.js')).href),
   ]);
   const { authoritativeAnchor: tip, feeRate: rate, dustLimitAtoms } = status;
-  if (!status.ready || !tip || !/^[a-f0-9]{64}$/.test(tip.blockId) || !rate || rate.height !== tip.height ||
+  if (!status.ready || !tip || !/^[a-f0-9]{64}$/.test(tip.blockId) || !rate ||
+      rate.height !== tip.height || rate.blockId !== tip.blockId ||
       !rate.floorAtomsPerKcu || rate.floorAtomsPerKcu > rate.atomsPerKcu || !dustLimitAtoms) {
     throw new Error('The demonstration needs a local regtest node with a current fee quote');
   }

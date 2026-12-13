@@ -179,9 +179,11 @@ test('workbench distinguishes a refused wallet payment from a missing record', {
 });
 
 function readFeeVectors() {
-  return JSON.parse(readFileSync(new URL(
+  const fixture = JSON.parse(readFileSync(new URL(
     '../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
   ), 'utf8'));
+  assert.equal(fixture.schema, 'lotus/fee-vectors/11');
+  return fixture;
 }
 
 test('workbench can read confirmed token transactions when the verbose block fee fails', { timeout: 10_000 }, async (t) => {
@@ -286,7 +288,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   assert.match(details.block.totals_note, /XPI atoms and token units/);
 
   indexedBlock = blockInfo;
-  const [spent] = mint.spent_coins;
+  const [spent, minted] = mint.spent_coins;
   const metadata = { ...BlockMetadata.decode(new Uint8Array()), hash: blockInfo.hash, height: block.height };
   const emptyTx = Tx.decode(new Uint8Array());
   const emptyInput = TxInput.decode(new Uint8Array());
@@ -296,6 +298,11 @@ test('workbench can read confirmed token transactions when the verbose block fee
       prevOut: { txid: Buffer.from(spent.outpoint_txid, 'hex'), outIdx: spent.outpoint_index },
       outputScript: Buffer.from(spent.coin_output_hex, 'hex'),
       sats: BigInt(spent.value),
+    },
+    {
+      ...emptyInput,
+      prevOut: { txid: Buffer.from(minted.token_id, 'hex'), outIdx: 0 },
+      isMint: true,
     },
   ];
   const indexedMint = { ...emptyTx, txid: Buffer.from(mint.txid, 'hex'), block: metadata, inputs };
@@ -315,8 +322,11 @@ test('workbench can read confirmed token transactions when the verbose block fee
   for (const replacement of [
     { ...transactionPage, numPages: 2 },
     { ...transactionPage, txs: [{ ...indexedMint, block: { ...metadata, height: 118 } }, transactionPage.txs[1]] },
-    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], outputScript: new Uint8Array() }] }, transactionPage.txs[1]] },
-    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], prevOut: { ...inputs[0].prevOut, outIdx: 1 } }] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [inputs[0]] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [inputs[1], inputs[0]] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], outputScript: new Uint8Array() }, inputs[1]] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [{ ...inputs[0], prevOut: { ...inputs[0].prevOut, outIdx: 1 } }, inputs[1]] }, transactionPage.txs[1]] },
+    { ...transactionPage, txs: [{ ...indexedMint, inputs: [inputs[0], { ...inputs[1], sats: 1n }] }, transactionPage.txs[1]] },
   ]) {
     transactionPage = replacement;
     qualified = (await (await read()).json()).block;
@@ -335,7 +345,6 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   };
   let discovery = discoveryFor(false);
   const vectors = readFeeVectors();
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
   const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-genesis');
   const bytes = hex => Buffer.from(hex, 'hex');
   const ready = {
@@ -344,7 +353,7 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
     serviceEpoch: bytes('45'.repeat(16)),
     binding: { chainId: bytes(chainId), genesis: bytes(convertNodeHash(genesis)), profileId: bytes('34'.repeat(32)) },
     authoritativeAnchor: { blockId: bytes(convertNodeHash(genesis)), height: 0n },
-    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
+    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n, blockId: bytes(convertNodeHash(genesis)) },
     dustLimitAtoms: BigInt(quote.dust_limit_atoms),
   };
   let status = ready;
@@ -404,6 +413,8 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
     { authoritativeAnchor: undefined },
     { authoritativeAnchor: { ...ready.authoritativeAnchor, blockId: bytes('ab'.repeat(31)) } },
     { authoritativeAnchor: { ...ready.authoritativeAnchor, height: 1n } },
+    { feeRate: { ...ready.feeRate, blockId: bytes('56'.repeat(32)) } },
+    { feeRate: { ...ready.feeRate, blockId: new Uint8Array() } },
     { feeRate: { ...ready.feeRate, floorAtomsPerKcu: ready.feeRate.atomsPerKcu + 1n } },
   ]) {
     status = { ...ready, ...patch };
@@ -445,7 +456,7 @@ test('the token demo verifies funding outputs and broadcast IDs', { timeout: 10_
     serviceEpoch: bytes('45'.repeat(16)),
     binding: { chainId: bytes(chainId), genesis: bytes(convertNodeHash(genesis)), profileId: bytes('34'.repeat(32)) },
     authoritativeAnchor: { blockId: bytes(convertNodeHash(genesis)), height: 0n },
-    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n },
+    feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 0n, blockId: bytes(convertNodeHash(genesis)) },
     dustLimitAtoms: BigInt(quote.dust_limit_atoms),
   };
   let reset = false;

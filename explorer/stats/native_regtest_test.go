@@ -161,7 +161,7 @@ func checkNativeLaunchQuote(t *testing.T, status, monetaryState string) {
 		Schema string       `json:"schema"`
 		Rates  []rateVector `json:"rate_vectors"`
 	}
-	if err := json.Unmarshal(data, &vectors); err != nil || vectors.Schema != "lotus/fee-vectors/9" {
+	if err := json.Unmarshal(data, &vectors); err != nil || vectors.Schema != "lotus/fee-vectors/11" {
 		t.Fatalf("invalid shared fee vectors: %v", err)
 	}
 	var got struct {

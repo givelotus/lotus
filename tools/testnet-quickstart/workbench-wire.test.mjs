@@ -53,10 +53,16 @@ test('RPC and core Chronik use digest order by default and can read prior-order 
   assert.equal(bytes.toString('hex'), digest);
 });
 
-test('native totals exclude token amounts and retain explicit native burns', () => {
-  const { vectors } = JSON.parse(readFileSync(
+function readFeeVectors() {
+  const fixture = JSON.parse(readFileSync(
     new URL('../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8',
   ));
+  assert.equal(fixture.schema, 'lotus/fee-vectors/11');
+  return fixture;
+}
+
+test('native totals exclude token amounts and retain explicit native burns', () => {
+  const { vectors } = readFeeVectors();
   const transfer = vectors.find(vector => vector.name === 'token-transfer');
   const blockId = 'ab'.repeat(32);
   const height = 117;
@@ -76,11 +82,15 @@ test('native totals exclude token amounts and retain explicit native burns', () 
   const [token, native] = transfer.spent_coins;
   assert.equal(token.is_token, true);
   assert.equal(native.is_token, false);
-  const resolved = [native, token].map(coin => ({
+  const tokenId = inspectNativeOutput(token.coin_output_hex).token_id;
+  const resolved = [token, native].map(coin => ({
     ...emptyInput,
     prevOut: { txid: Buffer.from(coin.outpoint_txid, 'hex'), outIdx: coin.outpoint_index },
     outputScript: Buffer.from(coin.coin_output_hex, 'hex'),
-    sats: BigInt(coin.value),
+    sats: coin.is_token ? 0n : BigInt(coin.value),
+    token: coin.is_token
+      ? { tokenId, atoms: BigInt(coin.value), entryIdx: -1, isMintBaton: false }
+      : undefined,
   }));
   const page = {
     numPages: 1, numTxs: 2,
@@ -98,15 +108,23 @@ test('native totals exclude token amounts and retain explicit native burns', () 
     sent_atoms: (BigInt(native.value) - BigInt(transfer.fee_paid_atoms)).toString(),
     burned_atoms: '123',
   });
-  resolved[0] = resolved[1];
+  for (const replacement of [
+    { ...resolved[0], sats: BigInt(token.value) },
+    { ...resolved[0], token: undefined },
+    { ...resolved[0], token: { ...resolved[0].token, atoms: BigInt(token.value) + 1n } },
+    resolved[1],
+  ]) {
+    const original = resolved[0];
+    resolved[0] = replacement;
+    assert.equal(inspect(), null);
+    resolved[0] = original;
+  }
+  resolved.reverse();
   assert.equal(inspect(), null);
 });
 
 test('renders the shared payment and mint vectors with exact witness slices', () => {
-  const { vectors } = JSON.parse(readFileSync(
-    new URL('../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
-    'utf8',
-  ));
+  const { vectors } = readFeeVectors();
   for (const name of ['keyhash-payment-1in-2out', 'token-mint']) {
     const wire = vectors.find(vector => vector.name === name).transaction_hex;
     const transaction = inspectNativeTransaction(wire);
