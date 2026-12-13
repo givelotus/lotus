@@ -5,6 +5,11 @@
     "regtest": "lotus-v2-regtest-0464de78",
     "testnet": "lotus-public-testnet-2"
   },
+  "signing_profiles": {
+    "mainnet": "lotus-mainnet",
+    "testnet": "lotus-testnet",
+    "regtest": "lotus-regtest-40c4d549"
+  },
   "profiles": {
     "lotus-v2-regtest-0464de78": {
       "status": "implemented-regtest",
@@ -42,7 +47,8 @@
         "retargeting": false,
         "state_root_rpc_hex": "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4",
         "merkle_root_rpc_hex": "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4"
-      }
+      },
+      "signing_network_name": "Lotus regtest"
     },
     "lotus-public-testnet-2": {
       "status": "implemented-testnet",
@@ -62,6 +68,31 @@
       "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",
       "chronik_index_profile_id": "7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4",
       "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
+    },
+    "lotus-mainnet": {
+      "status": "uncommissioned-mainnet",
+      "rpc_network": "main",
+      "signing_network_name": "Lotus mainnet",
+      "signing_chain_id_hex": "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
+      "native_address_hrp": "xpi",
+      "native_transaction_version": 7,
+      "extension_signing_enabled": false
+    },
+    "lotus-testnet": {
+      "status": "prepared-testnet",
+      "source_commit": "a71ad626b1",
+      "owner_approved": false,
+      "release_eligible": false,
+      "rpc_network": "test",
+      "signing_network_name": "Lotus testnet",
+      "signing_chain_id_hex": "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806",
+      "native_address_hrp": "txpi",
+      "native_transaction_version": 7,
+      "genesis_rpc_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "genesis_chronik_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "caip2": "bip122:5041555a85275ac0428b7aa9c65b65f7",
+      "rpc_genesis_byte_order": "native",
+      "extension_signing_enabled": false
     }
   }
 }
