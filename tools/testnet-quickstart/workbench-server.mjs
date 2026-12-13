@@ -1026,7 +1026,7 @@ async function handleBatchBurst(body) {
 
   let minedBlocks = [];
   if (body.mine) {
-    const mineRes = await handleMine({ count: 1 });
+    const mineRes = await handleMine({ count: 2 });
     minedBlocks = mineRes.blockHashes || [];
   }
 

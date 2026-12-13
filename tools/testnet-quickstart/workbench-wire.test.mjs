@@ -169,6 +169,22 @@ test('shows an expired spend and a state-bearing output with a large amount', ()
   assert.deepEqual(inspectNativeOutput('6a' + outputWire), record);
 });
 
+test('the reset inspector enforces the branch and path bounds', () => {
+  const branches = Array.from({ length: 5 }, (_, i) => new Uint8Array(32).fill(i + 1));
+  const paths = [[0], [0, 1], [0, 2], [0, 3], [1], [1, 2], [1, 3]];
+  const prefix = Buffer.alloc(9);
+  prefix.writeBigUInt64LE(1n, 1);
+  const inspect = (branchCount, pathCount) => inspectNativeOutput(Buffer.concat([
+    prefix, Buffer.of(branchCount), ...branches.slice(0, branchCount), Buffer.of(pathCount),
+    ...paths.slice(0, pathCount).map(path => Buffer.of(path.length, ...path)),
+  ]).toString('hex'));
+  const maximum = inspect(4, 6);
+  assert.equal(maximum.branches.length, 4);
+  assert.equal(maximum.paths.length, 6);
+  assert.equal(inspect(5, 6), null);
+  assert.equal(inspect(4, 7), null);
+});
+
 test('renders 64-bit header fields as exact decimals', () => {
   const nonce = (1n << 61n) + 7n;
   const header = Buffer.alloc(134);

@@ -7,8 +7,6 @@ import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/p
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
 const nodeHashOrder = 'native';
-const resetWireProfile = { ...lotus.LOTUS_REGTEST, transactionProfile: 'reset' };
-const resetLimits = lotus.lotusTransactionLimits(resetWireProfile);
 
 // The same conversion handles node strings and digests in either direction.
 export function convertNodeHash(value, order = nodeHashOrder) {
@@ -73,9 +71,6 @@ export function inspectNativeOutput(wireHex) {
     const bytes = wireBytes(wireHex);
     // An RPC script view may prefix the native output with OP_RETURN.
     const output = lotus.decodeLotusOutput(bytes[0] === 0x6a ? bytes.subarray(1) : bytes);
-    if (output.branches.length > resetLimits.maxOutputBranches || output.paths.length > resetLimits.maxOutputPaths) {
-      return null;
-    }
     return outputRecord(output);
   } catch {
     return null;
@@ -130,7 +125,7 @@ function inputRecord(input, ranges, index) {
 export function inspectNativeTransaction(wireHex) {
   try {
     const bytes = wireBytes(wireHex);
-    const { transaction, inputRanges } = lotus.decodeLotusTransactionWithRanges(resetWireProfile, bytes);
+    const { transaction, inputRanges } = lotus.decodeLotusTransactionWithRanges(lotus.LOTUS_REGTEST, bytes);
     return {
       is_v7: true,
       version: String(lotus.LOTUS_REGTEST.transactionVersion),

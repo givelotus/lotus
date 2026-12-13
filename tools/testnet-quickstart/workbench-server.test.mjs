@@ -567,6 +567,54 @@ test('the token demo verifies funding outputs and broadcast IDs', { timeout: 10_
   }
 });
 
+test('the contract helper verifies the spend after giving it a second block', { timeout: 10_000 }, async (t) => {
+  const txid = '12'.repeat(32);
+  const blockhash = '34'.repeat(32);
+  const root = '56'.repeat(32);
+  let mined = 0;
+  let confirm = true;
+  const port = await listen(t, async (req, res) => {
+    let body;
+    if (req.url === '/api/overview') body = { presets: [{ id: 'hashlock', contract: 'Hashlock', source: '', bindings: {} }] };
+    if (req.url === '/api/compile') body = { ok: true, artifact: { branches: [{ asm: [] }], commitments: { rootHex: root } } };
+    if (req.url === '/api/send-tx') body = { ok: true, branchRoot: root, spendTxid: txid };
+    if (req.url === '/api/mine') {
+      assert.equal((await readJsonBody(req)).count, 1);
+      mined += 1;
+      body = { blocks: [blockhash], height: mined };
+    }
+    if (req.url === '/api/tx/' + txid) {
+      body = { tx: { txid, confirmations: confirm && mined === 2 ? 1 : 0, blockhash } };
+    }
+    res.writeHead(body ? 200 : 404).end(JSON.stringify(body));
+  });
+  const script = fileURLToPath(new URL('./compile-and-deploy-contract.sh', import.meta.url));
+  async function run() {
+    const output = [];
+    const child = spawn('bash', [script], {
+      env: { ...process.env, WORKBENCH_PORT: String(port) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    t.after(() => child.kill());
+    child.stdout.on('data', bytes => output.push(bytes));
+    child.stderr.on('data', bytes => output.push(bytes));
+    const [code] = await once(child, 'close');
+    return { code, output: Buffer.concat(output).toString() };
+  }
+  const success = await run();
+  assert.equal(success.code, 0, success.output);
+  assert.match(success.output, new RegExp('Confirmed in block ' + blockhash));
+  assert.equal(mined, 2);
+
+  confirm = false;
+  mined = 0;
+  const pending = await run();
+  assert.equal(pending.code, 1, pending.output);
+  assert.match(pending.output, /still pending after two blocks/);
+  assert.doesNotMatch(pending.output, /Contract transaction confirmed/);
+  assert.equal(mined, 2);
+});
+
 test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {
   const reversedGenesis = '01' + 'ab'.repeat(30) + '02';
   const genesis = '02' + 'ab'.repeat(30) + '01';

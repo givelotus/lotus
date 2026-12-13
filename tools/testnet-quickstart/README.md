@@ -30,7 +30,7 @@ What `start-testnet.sh` does automatically:
 3. Requires standard transactions on all three nodes, creates their wallets, and mines **115 blocks** so some mining rewards can be spent.
 4. Starts the **Lotus V2 Testnet Workbench & API Server** on **`http://127.0.0.1:32180`**.
 5. Starts the **Explorer V2 Server (`explorer/server.mjs`)** on **`http://127.0.0.1:32181`**.
-6. Runs a wallet payment, a wide-integer contract spend, a Hashlock spend, and a token mint and transfer. It mines a block to confirm the transactions.
+6. Runs a wallet payment, a wide-integer contract spend, a Hashlock spend, and a token mint and transfer. It mines two blocks to allow for a payment held until the second template.
 
 ### Private single-node regtest
 
@@ -48,6 +48,21 @@ Use the printed port with the companion scripts.
 
 Press Ctrl+C to stop the node and Workbench. The data and logs stay in the
 printed run directory.
+
+### Retest with supplied endpoints
+
+Use the [reset client retest](../../docs/lotus/client-reset-retest.md) with the
+caller-provided node, Chronik, and Explorer base URLs. On the same verified
+private chain, check the spent and sent totals for a block containing a token
+mint and transfer. Each mint input stays in transaction order, has no resolved
+coin, and still contributes to the input count. The token quantity remains
+visible on the asset view and contributes zero to native totals.
+
+Check that the Explorer shows a recorded spend after it mines. The branch's
+unconfirmed history and Chronik's transaction lookup provide the pre-block
+checks. Allow one extra block when the node holds a newly frozen payment out of
+the next template. Quickstart sends require the fee quote's height and block ID
+to match the authoritative tip.
 
 ---
 

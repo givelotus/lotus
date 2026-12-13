@@ -167,7 +167,7 @@ for mode in wallet_payment v2_bigint v2_contract_hashlock v2_token_mint_and_tran
 done
 curl -sf -X POST "http://127.0.0.1:${WORKBENCH_PORT}/api/mine" \
   -H "Content-Type: application/json" \
-  -d '{"count":1}' >/dev/null
+  -d '{"count":2}' >/dev/null
 
 # Also send a couple of unconfirmed transactions so the mempool has live entries
 curl -sf -X POST "http://127.0.0.1:${WORKBENCH_PORT}/api/send-tx" \
