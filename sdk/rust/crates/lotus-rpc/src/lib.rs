@@ -116,7 +116,7 @@ impl RpcClient {
 
     /// Set the hash text order used by typed digest selectors for this endpoint.
     ///
-    /// Use [`NodeHashTextOrder::Digest`] when the node uses C04 hash text.
+    /// Digest order is the default. Use [`NodeHashTextOrder::Reversed`] for older nodes.
     /// Methods accepting or returning hash text preserve the caller or node spelling.
     pub fn with_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
         self.hash_text_order = order;
@@ -297,8 +297,8 @@ mod tests {
         let url = spawn_mock_rpc(move |_, body| {
             let params = &body["params"];
             match body["method"].as_str().unwrap() {
-                "getblock" if params[1] == 2 => assert_eq!(params[0], reversed_hex),
-                "getblock" if params[1] == 0 => assert_eq!(params[0], digest_hex),
+                "getblock" if params[1] == 2 => assert_eq!(params[0], digest_hex),
+                "getblock" if params[1] == 0 => assert_eq!(params[0], reversed_hex),
                 "getblock" => assert_eq!(*params, json!(["00Aa", 1])),
                 "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
                 method => panic!("unexpected method: {method}"),
@@ -308,8 +308,9 @@ mod tests {
         .await;
         let client = RpcClient::new(&url, RpcAuth::None);
         assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
+        assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
         let client =
-            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Digest);
+            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Reversed);
         assert_eq!(client.getblock_by_digest(&digest, 0).await.unwrap()[1], 0);
         assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
         let params = json!({"hash": "aBcD", "chainwork": "0005"});

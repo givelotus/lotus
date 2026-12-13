@@ -11,7 +11,7 @@ use lotus_core::{
     address::{Address, Network},
     block::Block,
     fees::FeeRates,
-    hash::{keyhash, keyhash_program, CommitmentDomain, Hash32, NODE_HASH_TEXT_ORDER},
+    hash::{keyhash, keyhash_program, CommitmentDomain, Hash32},
     schnorr::SecretKey,
     tx::{
         BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
@@ -187,7 +187,7 @@ async fn confirm(node: &LocalNode, tx: &Transaction, miner: &str, fee: u64) -> (
     );
     let blocks = mine(node, miner, 1).await;
     let block = &blocks[0];
-    let rpc_txid = NODE_HASH_TEXT_ORDER.format(&txid);
+    let rpc_txid = node.hash_text_order.format(&txid);
     let decoded: Value = node
         .rpc
         .call("getrawtransaction", json!([rpc_txid, true, block]))
@@ -240,7 +240,7 @@ async fn check_unspent(
     assert_eq!(row.branches, expected.branches);
     assert_eq!(row.expiry_height, Some(expiry));
     assert!(row.spend.is_none());
-    let rpc_id = NODE_HASH_TEXT_ORDER.format(txid);
+    let rpc_id = node.hash_text_order.format(txid);
     let rpc = node
         .rpc
         .gettxout(&rpc_id, index, false)

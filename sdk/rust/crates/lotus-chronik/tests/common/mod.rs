@@ -1,7 +1,7 @@
 use std::{env, net::IpAddr, time::Duration};
 
 use lotus_chronik::{ChronikClient, LotusBinding};
-use lotus_core::hash::{tagged_hash, Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
+use lotus_core::hash::{tagged_hash, Hash32, NodeHashTextOrder};
 use lotus_rpc::{RpcAuth, RpcClient};
 use reqwest::{redirect::Policy, Client, Url};
 use serde_json::{json, Value};
@@ -11,6 +11,7 @@ pub struct LocalNode {
     pub chronik: ChronikClient,
     pub binding: LotusBinding,
     pub chain_id: Hash32,
+    pub hash_text_order: NodeHashTextOrder,
 }
 
 impl LocalNode {
@@ -35,7 +36,17 @@ impl LocalNode {
         let config: Value = rpc.call("getchainconfig", json!([])).await.unwrap();
         let genesis_hex = rpc.getblockhash(0).await.unwrap();
         assert_eq!(config["chain"]["genesis"], genesis_hex);
-        let genesis = NODE_HASH_TEXT_ORDER.parse(&genesis_hex).unwrap();
+        let genesis: Hash32 = chronik
+            .core_block_by_height(0)
+            .await
+            .unwrap()
+            .block_info
+            .unwrap()
+            .hash
+            .try_into()
+            .unwrap();
+        let hash_text_order = genesis_hash_text_order(&genesis_hex, &genesis)
+            .expect("RPC genesis text must match the Chronik genesis digest in one order");
         let chain_id = NodeHashTextOrder::Digest
             .parse(config["chain"]["chainid"].as_str().unwrap())
             .unwrap();
@@ -46,12 +57,43 @@ impl LocalNode {
         };
 
         Self {
-            rpc,
-            chronik,
+            rpc: rpc.with_hash_text_order(hash_text_order),
+            chronik: chronik.with_core_hash_text_order(hash_text_order),
             binding,
             chain_id,
+            hash_text_order,
         }
     }
+}
+
+fn genesis_hash_text_order(rpc_text: &str, genesis: &Hash32) -> Option<NodeHashTextOrder> {
+    let digest = NodeHashTextOrder::Digest;
+    let reversed = NodeHashTextOrder::Reversed;
+    match (
+        rpc_text == digest.format(genesis),
+        rpc_text == reversed.format(genesis),
+    ) {
+        (true, false) => Some(digest),
+        (false, true) => Some(reversed),
+        _ => None,
+    }
+}
+
+#[test]
+fn rpc_genesis_identifies_only_one_hash_text_order() {
+    let genesis = std::array::from_fn(|index| index as u8);
+    let digest = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+    let reversed = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
+    assert_eq!(
+        genesis_hash_text_order(digest, &genesis),
+        Some(NodeHashTextOrder::Digest)
+    );
+    assert_eq!(
+        genesis_hash_text_order(reversed, &genesis),
+        Some(NodeHashTextOrder::Reversed)
+    );
+    assert_eq!(genesis_hash_text_order(&"11".repeat(32), &genesis), None);
+    assert_eq!(genesis_hash_text_order(&"11".repeat(32), &[0x11; 32]), None);
 }
 
 pub fn fee_vectors() -> Value {

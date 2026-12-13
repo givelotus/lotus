@@ -12,7 +12,7 @@ use lotus_chronik::ChronikError;
 use lotus_core::{
     address::{Address, Network},
     block::Block,
-    hash::{keyhash, keyhash_program, CommitmentDomain, NODE_HASH_TEXT_ORDER},
+    hash::{keyhash, keyhash_program, CommitmentDomain},
     schnorr::SecretKey,
     tx::{
         BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
@@ -29,6 +29,7 @@ async fn mines_schema_nine_payment_over_chronik() {
         chronik,
         binding,
         chain_id,
+        hash_text_order,
     } = LocalNode::connect().await;
     let domain = CommitmentDomain::Staged;
     let profile = TransactionWireProfile::Staged;
@@ -54,7 +55,7 @@ async fn mines_schema_nine_payment_over_chronik() {
     assert_eq!(previous, Output::native_payment(previous.value, root));
     let funding_txid = coinbase.txid_with_domain(&chain_id, domain).unwrap();
     let funding = rpc.getblock(&blocks[0], 1).await.unwrap();
-    assert_eq!(funding["tx"][0], NODE_HASH_TEXT_ORDER.format(&funding_txid));
+    assert_eq!(funding["tx"][0], hash_text_order.format(&funding_txid));
 
     let vectors = fee_vectors();
     let vector = vectors["vectors"]
@@ -70,7 +71,7 @@ async fn mines_schema_nine_payment_over_chronik() {
     assert_eq!(quote.tip_height, blocks.len() as u64);
     assert_eq!(
         status.authoritative_anchor.unwrap().block_id,
-        NODE_HASH_TEXT_ORDER.parse(blocks.last().unwrap()).unwrap(),
+        hash_text_order.parse(blocks.last().unwrap()).unwrap(),
     );
     let node_rate: Value = rpc.call("getfeerateinfo", json!([])).await.unwrap();
     let rates = quote.rates;
@@ -153,7 +154,7 @@ async fn mines_schema_nine_payment_over_chronik() {
         .call("generatetoaddress", json!([1, sender.encode()]))
         .await
         .unwrap();
-    let rpc_txid = NODE_HASH_TEXT_ORDER.format(&txid);
+    let rpc_txid = hash_text_order.format(&txid);
     let confirmed: Value = rpc
         .call("getrawtransaction", json!([rpc_txid, true, block]))
         .await
@@ -210,7 +211,7 @@ async fn mines_schema_nine_payment_over_chronik() {
     })
     .await
     .expect("Chronik indexed the mined payment block");
-    assert_eq!(indexed.hash, NODE_HASH_TEXT_ORDER.parse(&block).unwrap());
+    assert_eq!(indexed.hash, hash_text_order.parse(&block).unwrap());
     assert_eq!(indexed.num_txs, 2);
     assert_eq!(indexed.sum_input_sats, previous.value.to_string());
     assert_eq!(indexed.sum_coinbase_output_sats, reward.to_string());

@@ -15,8 +15,8 @@ pub enum NodeHashTextOrder {
     Digest,
 }
 
-/// Hash text convention used by the node. Protobuf and wire hashes are digest bytes.
-pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Reversed;
+/// Hash text convention for current Lotus nodes. Protobuf and wire hashes are digest bytes.
+pub const NODE_HASH_TEXT_ORDER: NodeHashTextOrder = NodeHashTextOrder::Digest;
 
 impl NodeHashTextOrder {
     /// Format a digest as lowercase node hash text.

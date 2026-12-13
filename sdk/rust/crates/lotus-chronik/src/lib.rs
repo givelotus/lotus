@@ -179,7 +179,7 @@ impl ChronikClient {
 
     /// Set the hash text order of core Chronik selectors for this endpoint.
     ///
-    /// Use [`NodeHashTextOrder::Digest`] when the node uses C04 hash text.
+    /// Digest order is the default. Use [`NodeHashTextOrder::Reversed`] for older nodes.
     /// Native explorer selectors and Protobuf digest bytes keep their wire order.
     pub fn with_core_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
         self.core_hash_text_order = order;
@@ -829,10 +829,9 @@ mod tests {
     #[tokio::test]
     async fn core_tx_formats_digest_inputs_and_preserves_proto_bytes() {
         let digest = std::array::from_fn(|index| index as u8);
-        let route_hex = NODE_HASH_TEXT_ORDER.format(&digest);
-        let uppercase = route_hex.to_ascii_uppercase();
-        let digest_hex = NodeHashTextOrder::Digest.format(&digest);
-        let core_path = format!("GET /tx/{route_hex} HTTP/1.1");
+        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let uppercase = digest_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{digest_hex} HTTP/1.1");
         let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
         let native_path = format!("GET /explorer/transactions/by-id/{digest_hex} HTTP/1.1");
         let tx = proto::Tx {
@@ -867,18 +866,15 @@ mod tests {
         let client = ChronikClient::new(url);
         assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
         assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
-        client
-            .transaction_by_id(&digest_hex, None)
-            .await
-            .unwrap();
+        client.transaction_by_id(digest_hex, None).await.unwrap();
     }
 
     #[tokio::test]
-    async fn digest_order_core_tx_preserves_raw_selectors_and_checks_reply_bytes() {
+    async fn reversed_order_core_tx_preserves_raw_selectors_and_checks_reply_bytes() {
         let digest = std::array::from_fn(|index| index as u8);
-        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-        let uppercase = digest_hex.to_ascii_uppercase();
-        let core_path = format!("GET /tx/{digest_hex} HTTP/1.1");
+        let reversed_hex = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
+        let uppercase = reversed_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{reversed_hex} HTTP/1.1");
         let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
         let tx = proto::Tx {
             txid: digest.to_vec(),
@@ -902,16 +898,16 @@ mod tests {
             path => panic!("unexpected request: {path}"),
         })
         .await;
-        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Digest);
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
         assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
         assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
 
         let url = spawn_mock_server(move |req| {
-            assert_eq!(req.first_line, format!("GET /tx/{digest_hex} HTTP/1.1"));
+            assert_eq!(req.first_line, format!("GET /tx/{reversed_hex} HTTP/1.1"));
             (200, wrong_body.clone())
         })
         .await;
-        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Digest);
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
         assert!(matches!(
             client.core_tx_by_digest(&digest).await,
             Err(ChronikError::InvalidTransactionResponse)
@@ -921,7 +917,7 @@ mod tests {
     #[tokio::test]
     async fn core_tx_rejects_a_different_digest_in_a_successful_reply() {
         let requested = std::array::from_fn(|index| index as u8);
-        let route_hex = NODE_HASH_TEXT_ORDER.format(&requested);
+        let route_hex = NodeHashTextOrder::Digest.format(&requested);
         let uppercase = route_hex.to_ascii_uppercase();
         let core_path = format!("GET /tx/{route_hex} HTTP/1.1");
         let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
