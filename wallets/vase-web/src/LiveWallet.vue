@@ -67,7 +67,7 @@ import {
 import { openVaseWallet, paymentChain } from './live-wallet.js';
 import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
-import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, walletOrigin } from './wallet-profile.js';
+import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCapture, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
@@ -848,17 +848,35 @@ async function update(action) {
 
 function scheduleBlockSync() {
   if (!mounted || !walletReady.value) return;
-  if (syncInFlight) {
+  if (syncInFlight || busy.value || props.externalBusy) {
     pendingBlockSync = true;
     return;
   }
   if (blockSyncTimer !== undefined) return;
   blockSyncTimer = setTimeout(() => {
     blockSyncTimer = undefined;
-    if (!mounted || busy.value || props.externalBusy) return;
+    if (!mounted) return;
+    if (syncInFlight || busy.value || props.externalBusy) {
+      pendingBlockSync = true;
+      return;
+    }
+    pendingBlockSync = false;
     void sync({ background: true });
   }, BLOCK_SYNC_DEBOUNCE_MS);
 }
+
+function updateChronikWatches() {
+  if (!blockSubscription || !wallet) return;
+  const { branchRoots, txids } = wallet.chronikWatchTargets();
+  const shown = screen.value === 'receipt' && /^[0-9a-f]{64}$/.test(receipt.value?.txid ?? '')
+    ? receipt.value.txid : undefined;
+  blockSubscription.setWatches({ branchRoots, txids: shown ? [...txids, shown] : txids });
+}
+
+watch([screen, () => receipt.value?.txid], updateChronikWatches);
+watch([busy, () => props.externalBusy], ([busyNow, externallyBusy]) => {
+  if (!busyNow && !externallyBusy && pendingBlockSync) scheduleBlockSync();
+});
 
 function startBlockSubscription() {
   if (!mounted) return;
@@ -866,10 +884,14 @@ function startBlockSubscription() {
     try {
       blockSubscription = subscribeChronikBlocks({
         origin: walletOrigin,
-        coreHashOrder: regtestCapture?.profile.rpc_genesis_byte_order,
+        coreHashOrder: hostedPayments ? verifiedChainProfile().rpc_genesis_byte_order
+          : regtestCapture?.profile.rpc_genesis_byte_order,
         onBlock: scheduleBlockSync,
+        onTransaction: scheduleBlockSync,
+        onConnect: scheduleBlockSync,
         onReconnect: scheduleBlockSync,
       });
+      updateChronikWatches();
     } catch {
       // Fail gracefully when WebSocket push is unavailable; periodic poll + manual refresh still work.
     }
@@ -939,6 +961,9 @@ async function sync({ background = false } = {}) {
     if (!mounted) return;
     await runWithSnapshotRetry(async () => {
       await updateHistory();
+      if (screen.value === 'receipt' && receipt.value?.txid) {
+        await refreshWatchedReceipt(receipt.value.txid);
+      }
     });
     if (!mounted) return;
     await refreshExpiringFunds(client);
@@ -958,7 +983,6 @@ async function sync({ background = false } = {}) {
     syncInFlight = false;
     if (foreground) syncing.value = false;
     if (pendingBlockSync && mounted && walletReady.value) {
-      pendingBlockSync = false;
       scheduleBlockSync();
     }
   }
@@ -1113,6 +1137,7 @@ async function updateHistory() {
   }
   if (!mounted) return;
   history.value = activity;
+  updateChronikWatches();
   refreshNotes();
   unresolved.value = unknownPayment;
   historyFresh.value = true;
@@ -1292,21 +1317,24 @@ async function review() {
 
 async function readReceipt(txid) {
   await runWithSnapshotRetry(async () => {
-    const status = await checkStatus(txid);
-    if (!mounted) return;
     await updateHistory();
-    if (!mounted) return;
-    const record = history.value?.find((item) => item.txid === txid);
-    const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
-    receipt.value = { ...receipt.value, txid, status: currentStatus, record };
-    if (record) {
-      const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
-      receipt.value = { ...receipt.value, record, payment: details };
-      if (details?.recipient && !receiptNickname.value) {
-        receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
-      }
-    }
+    await refreshWatchedReceipt(txid);
   });
+}
+
+async function refreshWatchedReceipt(txid) {
+  const status = await wallet.readWatchedTransactionStatus(txid);
+  if (!mounted || screen.value !== 'receipt' || receipt.value?.txid !== txid) return;
+  const record = history.value?.find((item) => item.txid === txid);
+  const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
+  receipt.value = { ...receipt.value, txid, status: currentStatus, record };
+  if (record) {
+    const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
+    receipt.value = { ...receipt.value, record, payment: details };
+    if (details?.recipient && !receiptNickname.value) {
+      receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+    }
+  }
 }
 
 async function openReceipt(txid) {

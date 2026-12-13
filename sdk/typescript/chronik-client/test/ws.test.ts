@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises'
 import {
   ChronikClient,
   CoreProto,
+  decodeWsMsg,
   fromHex,
   fromReversedHex,
   type WebSocketLike,
@@ -53,6 +54,14 @@ class FakeWebSocket implements WebSocketLike {
 }
 
 describe('ChronikWsEndpoint', () => {
+  test('dispatches an unfamiliar transaction event without assigning a known state', () => {
+    const txid = '01' + 'cc'.repeat(31)
+    const event = CoreProto.WsMsg.encode({
+      tx: { msgType: CoreProto.TxMsgType.UNRECOGNIZED, txid: fromHex(txid) },
+    }).finish()
+    assert.deepEqual(decodeWsMsg(event, 'native'), { type: 'Tx', msgType: 'UNKNOWN', txid })
+  })
+
   test('watches native branches and assets with their digest bytes', async () => {
     FakeWebSocket.instances = []
     const client = new ChronikClient({

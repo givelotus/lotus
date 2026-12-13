@@ -177,6 +177,48 @@ void main() {
     await wallet.close();
   });
 
+  test(
+    'reconnect reloads watched addresses without a transaction event',
+    () async {
+      final resumed = FakeSocket();
+      final firstRead = Completer<void>();
+      final caughtUp = Completer<void>();
+      var connections = 0;
+      wallet = Wallet(
+        keys,
+        chronik: chronik.client,
+        socketFactory: (_) async => connections++ == 0 ? socket : resumed,
+        reconnectDelay: const Duration(milliseconds: 1),
+        balanceUpdateHandler: (balance) {
+          if (socket.sent.isNotEmpty && !firstRead.isCompleted)
+            firstRead.complete();
+          if (resumed.sent.isNotEmpty &&
+              balance.frozenBalance == xpi &&
+              !caughtUp.isCompleted) {
+            caughtUp.complete();
+          }
+        },
+      );
+      addTearDown(wallet.close);
+      wallet.initialize();
+      await firstRead.future.timeout(const Duration(seconds: 5));
+      chronik.unconfirmed.add(
+        FakeCoin(
+          _txid(9),
+          0,
+          V2Output.payment(xpi, keys.receiveKey.branchRoot),
+          -1,
+          0,
+          status: TxStatus.TX_STATUS_FROZEN,
+        ),
+      );
+      await socket.close();
+      await caughtUp.future.timeout(const Duration(seconds: 5));
+      expect(connections, 2);
+      expect(wallet.balanceSatoshis(), xpi);
+    },
+  );
+
   test('the regtest wallet socket sends the configured branch group', () async {
     await wallet.close();
     chronik = FakeChronik(
@@ -409,6 +451,35 @@ void main() {
     );
     expect(wallet.balanceSatoshis(), BigInt.zero);
   });
+
+  test(
+    'wallet uses the HTTP transaction status when a watch wakes it',
+    () async {
+      final incoming = _txid(9);
+      final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+      final indexed = FakeChronik.pbTx(
+        incoming,
+        [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
+        [V2Outpoint(_txid(8), 0)],
+      );
+      chronik.mempool[lookup] = indexed;
+      await wallet.handleSocketMessage(
+        txMsg(TxMsgType.TX_ADDED_TO_MEMPOOL, incoming),
+      );
+      expect(updates.last.unconfirmedBalance, xpi);
+
+      indexed.txStatus = TxStatus.TX_STATUS_FROZEN;
+      await wallet.handleSocketMessage(
+        txMsg(TxMsgType.TX_REMOVED_FROM_MEMPOOL, incoming),
+      );
+      expect(updates.last.frozenBalance, xpi);
+
+      indexed.txStatus = TxStatus.TX_STATUS_UNCONFIRMED;
+      await wallet.handleSocketMessage(txMsg(TxMsgType.TX_FINALIZED, incoming));
+      expect(updates.last.frozenBalance, BigInt.zero);
+      expect(updates.last.unconfirmedBalance, xpi);
+    },
+  );
 
   test('send signs, broadcasts and leaves only pending change', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));

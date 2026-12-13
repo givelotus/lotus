@@ -923,8 +923,12 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.equal(await wallet.getNativeTransactionStatus({ txHash: result.txid }), 'pending', rpcOrder);
       assert.equal(requests.slice(firstLookup).filter(path => path === `/explorer/transactions/by-id/${result.txid}`).length, 2);
       assert.equal((await wallet.getNativeTransfers()).find(row => row.txid === result.txid).txStatus, 'unconfirmed');
+      assert.equal(await wallet.readWatchedTransactionStatus(result.txid), 'unconfirmed');
       pendingStatus = 1;
       assert.equal((await wallet.getNativeTransfers()).find(row => row.txid === result.txid).txStatus, 'frozen');
+      assert.equal(await wallet.readWatchedTransactionStatus(result.txid), 'frozen');
+      pendingStatus = 0;
+      assert.equal(await wallet.readWatchedTransactionStatus(result.txid), 'unconfirmed');
       assert.equal(wallet.pendingSends().length, 1);
       assert.equal((await wallet.balance()).spendable, 0n);
       const [signature] = tx.inputs[0].witnesses[0].arguments;

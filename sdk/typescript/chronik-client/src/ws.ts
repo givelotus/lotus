@@ -34,6 +34,7 @@ export type WsMsgClient =
         | 'TX_CONFIRMED'
         | 'TX_FINALIZED'
         | 'TX_INVALIDATED'
+        | 'UNKNOWN'
       readonly txid: string
       readonly finalizationReason?: 'POST_CONSENSUS' | 'PRE_CONSENSUS'
     }
@@ -158,7 +159,8 @@ function mapTxMsgType(
   | 'TX_REMOVED_FROM_MEMPOOL'
   | 'TX_CONFIRMED'
   | 'TX_FINALIZED'
-  | 'TX_INVALIDATED' {
+  | 'TX_INVALIDATED'
+  | 'UNKNOWN' {
   switch (t) {
     case TxMsgType.TX_REMOVED_FROM_MEMPOOL:
       return 'TX_REMOVED_FROM_MEMPOOL'
@@ -169,8 +171,9 @@ function mapTxMsgType(
     case TxMsgType.TX_INVALIDATED:
       return 'TX_INVALIDATED'
     case TxMsgType.TX_ADDED_TO_MEMPOOL:
-    default:
       return 'TX_ADDED_TO_MEMPOOL'
+    default:
+      return 'UNKNOWN'
   }
 }
 

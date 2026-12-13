@@ -501,43 +501,34 @@ class Wallet {
       updateBalance(WalletBalance(error: msg.error.msg));
     } else if (msg.hasTx()) {
       final txid = Uint8List.fromList(msg.tx.txid);
-      switch (msg.tx.msgType) {
-        case TxMsgType.TX_ADDED_TO_MEMPOOL:
-          await _trackPending(txid);
-          if (keys.paymentCodeKeys != null) await _refreshFromNotification();
-        case TxMsgType.TX_REMOVED_FROM_MEMPOOL:
-        case TxMsgType.TX_INVALIDATED:
-          final id = HEX.encode(txid);
-          await _withWalletState(() async {
-            _pending.remove(id);
-            _locatedPayments.remove(id);
-            _indexedPending.removeWhere((key, _) => key.startsWith('$id:'));
-            refreshBalanceLocal();
-          });
-          await _refreshFromNotification();
-        default:
-          await _refreshFromNotification();
-      }
+      if (txid.length == 32) await _refreshWatchedTransaction(txid);
+      await _refreshFromNotification();
     } else if (msg.hasBlock()) {
       await _refreshFromNotification();
     }
   }
 
-  Future<void> _trackPending(Uint8List txid) async {
+  Future<void> _refreshWatchedTransaction(Uint8List txid) async {
     try {
-      final confirmed = await _withWalletState(() async {
-        final tx = await _requireChronik().tx(txid);
-        if (tx.isConfirmed) return true;
+      await _withWalletState(() async {
+        V2ChronikTx? tx;
+        try {
+          tx = await _requireChronik().tx(txid);
+        } on ChronikV2Exception catch (error) {
+          if (error.statusCode != 404) rethrow;
+        }
         final id = HEX.encode(txid);
-        if (_reservations.containsKey(id)) {
+        if (tx == null || tx.isConfirmed) {
+          _pending.remove(id);
+          _locatedPayments.remove(id);
+          _indexedPending.removeWhere((key, _) => key.startsWith('$id:'));
+        } else if (_reservations.containsKey(id)) {
           _locatedPayments[id] = _pendingFromIndex(tx);
         } else {
           _pending[id] = _pendingFromIndex(tx);
         }
         refreshBalanceLocal();
-        return false;
       });
-      if (confirmed) await _refreshFromNotification();
     } catch (error) {
       updateBalance(WalletBalance(error: error));
     }

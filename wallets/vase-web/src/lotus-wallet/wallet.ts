@@ -632,6 +632,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
+  private pendingPaymentCodeWatchRoots: readonly string[] = [];
   private coinSnapshotIdentity?: string;
   private unresolved: NativeTransactionSubmissionError | undefined;
   /** Sends this process is broadcasting right now; nobody else re-sends them meanwhile. */
@@ -932,6 +933,20 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   pendingSends(): readonly PendingSend[] {
     this.reload();
     return this.state.pending;
+  }
+
+  /** Public branch roots and transaction IDs currently observed by the wallet. */
+  chronikWatchTargets(): { branchRoots: string[]; txids: string[] } {
+    const { receiveIndex, changeIndex, pending, paymentCodeTargets } = this.state;
+    return {
+      branchRoots: [
+        ...Array.from({ length: receiveIndex + 1 }, (_, i) => this.rootAt(0, i)),
+        ...Array.from({ length: changeIndex + 1 }, (_, i) => this.rootAt(1, i)),
+        ...(paymentCodeTargets ?? []).map(target => target.destinationRoot),
+        ...this.pendingPaymentCodeWatchRoots,
+      ],
+      txids: pending.map(payment => payment.txid),
+    };
   }
 
   getUnresolvedNativeTransaction(): ChainTransaction | undefined {
@@ -1239,6 +1254,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     } catch {
       return "unknown";
     }
+  }
+
+  async readWatchedTransactionStatus(txid: string): Promise<LotusCoinStatus | "unknown"> {
+    return this.readConfirmed(async reader => {
+      if (reader.transactionStatus) return reader.transactionStatus(txid);
+      const state = await this.transactionState(txid);
+      return state === "pending" ? "unconfirmed" : state;
+    });
   }
 
   /**
@@ -2616,7 +2639,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     const changeEnd = changeIndex + (reader.listAvailable ? 1 : 0);
     for (let index = 0; index < changeEnd; index++) await read(1, index);
-    const { coins: recoveredCoins } = await this.recoverPaymentCodeOutputs(reader, tip);
+    const { coins: recoveredCoins, pendingRoots } = await this.recoverPaymentCodeOutputs(reader, tip);
     const seenOutpoints = new Set(coins.map(outpointKey));
     for (const recoveredCoin of recoveredCoins) {
       const key = outpointKey(recoveredCoin);
@@ -2629,6 +2652,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if (receiveIndex > this.state.receiveIndex)
         this.persist({ ...this.state, receiveIndex });
       this.coinList = coins;
+      this.pendingPaymentCodeWatchRoots = pendingRoots;
       this.coinSnapshotIdentity = reader.snapshotIdentity;
       this.markClaims();
       return this.coinList;

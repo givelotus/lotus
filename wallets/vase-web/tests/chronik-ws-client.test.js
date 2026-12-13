@@ -109,3 +109,50 @@ test('subscribeChronikBlocks fails gracefully and reconnects with backoff when W
     sub.close();
   }
 });
+
+test('watched branches and payments are restored before reloading after reconnect', async () => {
+  const root = 'ab'.repeat(32);
+  const txid = 'cd'.repeat(32);
+  const otherId = 'ef'.repeat(32);
+  const sockets = [];
+  const inbox = [];
+  let finishReconnect;
+  const reconciled = new Promise(resolve => { finishReconnect = resolve; });
+  const subscription = subscribeChronikBlocks({
+    origin: 'http://127.0.0.1:4181',
+    currentOrigin: 'http://127.0.0.1:4181',
+    initialDelayMs: 0,
+    onTransaction: (msg) => inbox.push(msg.txid),
+    onReconnect: () => finishReconnect(sockets.at(-1).calls),
+    clientFactory: () => ({
+      ws(config) {
+        const calls = [];
+        sockets.push({ config, calls });
+        return {
+          subscribeToBlocks() { calls.push(['blocks']); },
+          unsubscribeFromBlocks() {},
+          subscribeToScript(type, payload) { calls.push([type, payload]); },
+          unsubscribeFromScript(type, payload) { calls.push(['remove', type, payload]); },
+          subscribeToTxid(id) { calls.push(['txid', id]); },
+          unsubscribeFromTxid(id) { calls.push(['remove', 'txid', id]); },
+          async waitForOpen() { config.onConnect(); },
+          close() {},
+        };
+      },
+    }),
+  });
+  try {
+    subscription.setWatches({ branchRoots: [root], txids: [txid] });
+    subscription.setWatches({ branchRoots: [root, root], txids: [otherId] });
+    assert.deepEqual(sockets[0].calls, [
+      ['blocks'], ['branch', root], ['txid', txid], ['remove', 'txid', txid], ['txid', otherId],
+    ]);
+    sockets[0].config.onEnd();
+    assert.deepEqual(await reconciled, [['blocks'], ['branch', root], ['txid', otherId]]);
+    sockets[0].config.onMessage({ type: 'Tx', txid });
+    sockets[1].config.onMessage({ type: 'Tx', txid: otherId });
+    assert.deepEqual(inbox, [otherId]);
+  } finally {
+    subscription.close();
+  }
+});
