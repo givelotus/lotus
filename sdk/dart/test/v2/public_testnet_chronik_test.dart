@@ -17,6 +17,9 @@ void main() {
   late List<http.Request> captured;
   late String statusProfileId;
   late String checkpoint;
+  late String checkpointTip;
+  late int checkpointTipHeight;
+  late int staleCheckpointResponses;
   late String branchToken;
   late bool stopAfterFirstPage;
   late int staleResponses;
@@ -29,6 +32,9 @@ void main() {
     captured = [];
     statusProfileId = publicTestnetIndexProfile;
     checkpoint = publicTestnetBlockOne;
+    checkpointTip = tip;
+    checkpointTipHeight = 400;
+    staleCheckpointResponses = 0;
     branchToken = token;
     stopAfterFirstPage = false;
     staleResponses = 0;
@@ -38,13 +44,14 @@ void main() {
     repeatCursor = false;
   });
 
-  LotusSnapshot makeSnapshot(String tipHex) => LotusSnapshot(
-    genesis: HEX.decode(publicTestnetGenesis),
-    chainId: HEX.decode(publicTestnetChainId),
-    profileId: HEX.decode(publicTestnetIndexProfile),
-    tip: HEX.decode(tipHex),
-    height: Int64(400),
-  );
+  LotusSnapshot makeSnapshot(String tipHex, {int height = 400}) =>
+      LotusSnapshot(
+        genesis: HEX.decode(publicTestnetGenesis),
+        chainId: HEX.decode(publicTestnetChainId),
+        profileId: HEX.decode(publicTestnetIndexProfile),
+        tip: HEX.decode(tipHex),
+        height: Int64(height),
+      );
 
   ChronikV2Client create() => ChronikV2Client.publicTestnet(
     client: MockClient((request) async {
@@ -66,11 +73,20 @@ void main() {
         return http.Response.bytes(resp.writeToBuffer(), 200);
       }
       if (path.startsWith('/api/v1/chronik/explorer/blocks/by-height/')) {
-        expect(request.url.hasQuery, false);
         final height = int.parse(request.url.pathSegments.last);
+        if (height == 1 && staleCheckpointResponses > 0) {
+          staleCheckpointResponses--;
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         final resp = LotusBlockResponse(
           snapshotToken: token,
-          snapshot: makeSnapshot(tip),
+          snapshot: makeSnapshot(checkpointTip, height: checkpointTipHeight),
           block: LotusBlockDetail(
             summary: LotusBlockSummary(
               height: Int64(height),
@@ -162,6 +178,8 @@ void main() {
         'POST',
         'POST',
       ]);
+      expect(captured[1].url.queryParameters, isEmpty);
+      expect(captured[2].url.queryParameters, {'snapshot_token': token});
     },
   );
 
@@ -184,6 +202,59 @@ void main() {
     branchToken = '1234';
     await expectLater(client.branchUtxos([branch]), throwsStateError);
   });
+
+  test(
+    'refuses checkpoints inconsistent with the canonical snapshot tip',
+    () async {
+      final client = create();
+      for (final (height, hash) in [(0, publicTestnetGenesis), (1, tip)]) {
+        checkpointTipHeight = height;
+        checkpointTip = hash;
+        await expectLater(client.verifyIdentity(), throwsStateError);
+        await expectLater(client.branchUtxos([branch]), throwsStateError);
+        expect(captured.map((request) => request.method), everyElement('GET'));
+      }
+      checkpointTip = publicTestnetBlockOne;
+      await client.verifyIdentity();
+    },
+  );
+
+  test(
+    'a stale block-one pin retains the typed error and refreshes reads',
+    () async {
+      final client = create();
+      staleCheckpointResponses = 1;
+      await expectLater(
+        client.verifyIdentity(),
+        throwsA(
+          isA<ChronikV2Exception>()
+              .having((error) => error.statusCode, 'status', 409)
+              .having((error) => error.code, 'code', 'stale_snapshot'),
+        ),
+      );
+
+      captured.clear();
+      staleCheckpointResponses = 1;
+      stopAfterFirstPage = true;
+      final page = await client.branchUtxos([branch]);
+      expect(page.utxos, hasLength(1));
+      expect(captured.map((request) => request.method), [
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'POST',
+      ]);
+      for (final offset in [0, 3]) {
+        expect(captured[offset + 1].url.queryParameters, isEmpty);
+        expect(captured[offset + 2].url.queryParameters, {
+          'snapshot_token': token,
+        });
+      }
+    },
+  );
 
   test(
     'an expired snapshot refreshes the checkpoint before retrying',

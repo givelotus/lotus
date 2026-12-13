@@ -412,8 +412,9 @@ class ChronikV2Client {
       (0, publicTestnetGenesis),
       (1, publicTestnetBlockOne),
     ]) {
+      final path = 'explorer/blocks/by-height/$height';
       final resp = li.LotusBlockResponse.fromBuffer(
-        await _protobuf('explorer/blocks/by-height/$height'),
+        await _protobuf(token == null ? path : '$path?snapshot_token=$token'),
       );
       if (!resp.hasSnapshot() ||
           !_matchesPublicSnapshot(resp.snapshot) ||
@@ -437,6 +438,12 @@ class ChronikV2Client {
           409,
           'stale_snapshot',
           'Network advanced during checkpoint verification',
+        );
+      }
+      if (nextView.height < height ||
+          (nextView.height == height && nextView.tip != expected)) {
+        throw StateError(
+          'The Chronik snapshot tip does not match the Lotus testnet checkpoint',
         );
       }
       token = resp.snapshotToken;
