@@ -4,6 +4,7 @@
 // and encodes `BranchQueryRequest` payloads for `POST /branches/{outputs,utxos}`.
 
 const ZERO_HASH = '0'.repeat(64);
+export const MAX_BLOCK_TRANSACTIONS = 1n << 25n;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true});
 
@@ -410,7 +411,7 @@ function decodeBlockHeader(buf) {
 function decodeBlockSummary(buf, selector) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), prevId = new Uint8Array(0), height = 0n;
-  let time = 0n, size = 0n, txCount = 0, status = '', confirmations = 0n;
+  let time = 0n, size = 0n, txCount = 0n, status = '', confirmations = 0n;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) blockId = r.bytes();
@@ -418,7 +419,7 @@ function decodeBlockSummary(buf, selector) {
     else if (field === 3 && wire === 0) height = r.u64();
     else if (field === 4 && wire === 0) time = r.u64();
     else if (field === 5 && wire === 0) size = r.u64();
-    else if (field === 6 && wire === 0) txCount = r.u32();
+    else if (field === 6 && wire === 0) txCount = r.u64();
     else if (field === 7 && wire === 2) status = r.string();
     else if (field === 8 && wire === 0) confirmations = r.u64();
     else r.skip(wire);
@@ -428,6 +429,7 @@ function decodeBlockSummary(buf, selector) {
   if (selector && (blockId.length !== 32 || (selector[1] ? heightText : id) !== selector[2])) {
     throw new Error('Block does not match the requested selector');
   }
+  if (txCount > MAX_BLOCK_TRANSACTIONS) throw new Error('Block transaction count exceeds the limit');
   return {
     block_id: id, prev_id: toHex32(prevId), height: heightText,
     time: time.toString(), size: size.toString(), tx_count: String(txCount),
@@ -984,23 +986,38 @@ export function encodeLotusStatusResponse(s) {
   return w.finish();
 }
 
+function encodeBlockSummary(block) {
+  const w = new Writer();
+  if (block.block_id) w.bytes(1, fromHex(block.block_id, 32));
+  if (block.prev_id) w.bytes(2, fromHex(block.prev_id, 32));
+  if (block.height !== undefined) w.u64(3, BigInt(block.height));
+  if (block.time !== undefined) w.u64(4, BigInt(block.time));
+  if (block.size !== undefined) w.u64(5, BigInt(block.size));
+  if (block.tx_count !== undefined) w.u32(6, parseU32(block.tx_count));
+  if (block.status) w.string(7, block.status);
+  if (block.confirmations !== undefined) w.u64(8, BigInt(block.confirmations));
+  return w.finish();
+}
+
+export function encodeLotusBlocksResponse(env) {
+  const w = new Writer();
+  if (env.snapshot_token) w.string(1, env.snapshot_token);
+  if (env.snapshot) w.message(2, encodeSnapshot(env.snapshot));
+  if (env.coverage) w.message(3, encodeCoverage(env.coverage));
+  for (const block of env.data.items) w.message(4, encodeBlockSummary(block));
+  if (env.data.next_cursor) w.string(5, env.data.next_cursor);
+  w.bool(6, env.data.exhausted ?? true);
+  return w.finish();
+}
+
 export function encodeLotusBlockResponse(env) {
   const w = new Writer();
   if (env.snapshot_token) w.string(1, env.snapshot_token);
   if (env.snapshot) w.message(2, encodeSnapshot(env.snapshot));
   if (env.coverage) w.message(3, encodeCoverage(env.coverage));
   if (env.data) {
-    const sw = new Writer();
-    if (env.data.block_id) sw.bytes(1, fromHex(env.data.block_id, 32));
-    if (env.data.prev_id) sw.bytes(2, fromHex(env.data.prev_id, 32));
-    if (env.data.height !== undefined) sw.u64(3, BigInt(env.data.height));
-    if (env.data.time !== undefined) sw.u64(4, BigInt(env.data.time));
-    if (env.data.size !== undefined) sw.u64(5, BigInt(env.data.size));
-    if (env.data.tx_count !== undefined) sw.u32(6, parseU32(env.data.tx_count));
-    if (env.data.status) sw.string(7, env.data.status);
-    if (env.data.confirmations !== undefined) sw.u64(8, BigInt(env.data.confirmations));
     const dw = new Writer();
-    dw.message(1, sw.finish());
+    dw.message(1, encodeBlockSummary(env.data));
     if (env.data.header_wire) dw.bytes(2, fromHex(env.data.header_wire));
     if (env.data.body_availability) dw.string(3, env.data.body_availability);
     if (env.data.finality) dw.string(4, env.data.finality);

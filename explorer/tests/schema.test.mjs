@@ -1,5 +1,6 @@
 // Synthetic fixtures conform to the reviewed contract, including full native locations.
 import {test} from 'node:test';import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {Client,validateRoute,validateStatus,ApiError} from '../dist/client.js';
 const h='ab'.repeat(32),x='cd'.repeat(32),loc={block_id:h,height:'0',tx_index:'0'},full={...loc,txid:h,txhash:x};
 const out={txid:h,out_idx:'0',flags:'1',value:'1',has_token:true,token_id:h,is_burn:false,branches:[h],paths:[['0']],creation:full,spend:null};
@@ -49,6 +50,29 @@ test('individual confirmed output amounts have an inclusive 2^62 limit', async (
     const atLimit = record(max);
     assert.deepEqual((await read(route, atLimit)).data, atLimit, route);
     await assert.rejects(read(route, record(aboveMax)), /Invalid canonical unsigned integer/, route);
+  }
+});
+test('confirmed block summaries accept up to the full transaction-count limit', () => {
+  const archive = JSON.parse(readFileSync(new URL('../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json', import.meta.url)));
+  const captured = archive.blocks.find(item => item.height === 115);
+  const wire = Buffer.from(captured.wire, 'hex');
+  const header = {
+    prev_id: wire.subarray(0, 32).toString('hex'), bits: String(wire.readUInt32LE(32)),
+    time: String(wire.readUIntLE(36, 6)), nonce: String(wire.readBigUInt64LE(42)), version: String(wire.readUInt32LE(50)),
+    size: String(wire.readBigUInt64LE(54)), height: String(wire.readBigUInt64LE(62)),
+    tx_root: wire.subarray(70, 102).toString('hex'), state_root: wire.subarray(102, 134).toString('hex'),
+  };
+  const summary = {...block, prev_id: header.prev_id, height: header.height, time: header.time, size: header.size,
+    header_wire: wire.subarray(0, 134).toString('hex'), header, tx_count: String(wire.readUInt32LE(134))};
+  assert.equal(summary.tx_count, '2');
+  for (const [route, wrap] of [
+    ['/blocks', record => page([record])],
+    ['/blocks/by-height/115', record => record],
+    ['/blocks/' + h, record => record],
+  ]) {
+    validateRoute(route, wrap(summary));
+    validateRoute(route, wrap({...summary, tx_count: '33554432'}));
+    assert.throws(() => validateRoute(route, wrap({...summary, tx_count: '33554433'})), /Invalid canonical unsigned integer/, route);
   }
 });
 test('witness table counts, proof hashes, byte ranges and arguments are strict',()=>{for(const mutate of [w=>w.siblings.inline=['bad'],w=>w.siblings.count='2',w=>w.arguments.inline=['bad'],w=>w.arguments.inline[0].length=null,w=>w.script={offset:'18446744073709551615',length:'1'}]){const w=structuredClone(witness);mutate(w);assert.throws(()=>validateRoute('/transactions/by-id/'+h+'/witnesses',page([w])));}});

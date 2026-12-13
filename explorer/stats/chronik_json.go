@@ -21,6 +21,8 @@ import (
 
 type jsonObject = map[string]any
 
+const maxBlockTransactions = 1 << 25
+
 var (
 	routeOutput        = regexp.MustCompile(`^/outputs/([0-9a-f]{64})/([0-9]+)$`)
 	routeBlockTxs      = regexp.MustCompile(`^/blocks/[^/]+/transactions$`)
@@ -36,6 +38,7 @@ var (
 	lowerHexPattern    = regexp.MustCompile(`^(?:[0-9a-f]{2})*$`)
 	errUnknownRoute    = errors.New("unknown confirmed-index route")
 	errBranchQueryJSON = errors.New("malformed branch query request")
+	errBlockTxCount    = errors.New("block transaction count exceeds the limit")
 )
 
 // chronikReply is one decoded upstream reply: the JSON served to the browser
@@ -457,7 +460,17 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		return envelopeReply(&response, liveOutputJSON(output)), nil
 	case routePath == "/blocks":
-		return decodePaged(raw, &chronikpb.LotusBlocksResponse{}, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
+		response := &chronikpb.LotusBlocksResponse{}
+		reply, err := decodePaged(raw, response, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
+		if err != nil {
+			return reply, err
+		}
+		for _, item := range response.GetItems() {
+			if item.GetTxCount() > maxBlockTransactions {
+				return chronikReply{}, errBlockTxCount
+			}
+		}
+		return reply, nil
 	case routeBlockTxs.MatchString(routePath):
 		return decodePaged(raw, &chronikpb.LotusBlockTxsResponse{}, (*chronikpb.LotusBlockTxsResponse).GetItems, txSummaryJSON)
 	case routeBlock.MatchString(routePath):
@@ -475,6 +488,9 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		if len(id) != 32 || actual != selector[2] {
 			return chronikReply{}, errors.New("block does not match the requested selector")
+		}
+		if summary.GetTxCount() > maxBlockTransactions {
+			return chronikReply{}, errBlockTxCount
 		}
 		if err := validateBlockDetailHeader(block); err != nil {
 			return chronikReply{}, err

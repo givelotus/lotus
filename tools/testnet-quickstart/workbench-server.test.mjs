@@ -570,6 +570,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   };
   let status = ready;
   let advanceDuringRead = false;
+  let capturedHeaderWire;
   let requestedTxid;
   let requestedBlockId;
   const rpc = {
@@ -583,7 +584,9 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     if (method === 'getrawtransaction') requestedTxid = params[0];
     if (method === 'getblock') requestedBlockId = params[0];
     if (advanceDuringRead && method === 'getblockheader') status = { ...ready, generation: '9007199254740994' };
-    res.end(JSON.stringify({ result: rpc[method] }));
+    const result = method === 'getblockheader' && params[1] === false && capturedHeaderWire
+      ? capturedHeaderWire : rpc[method];
+    res.end(JSON.stringify({ result }));
   });
   const expectedSnapshot = {
     ...binding, tip: genesis, height: '0', service_epoch: ready.service_epoch, generation: ready.generation,
@@ -593,6 +596,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     snapshot: expectedSnapshot, coverage: ready.coverage,
   };
   const chronikPort = await listen(t, (req, res) => {
+    if (req.url.startsWith('/block/')) return res.writeHead(404).end();
     assert.equal(req.headers.accept, 'application/x-protobuf');
     res.setHeader('Content-Type', 'application/x-protobuf');
     if (req.url === '/status' && status) return res.end(encodeLotusStatusResponse(status));
@@ -611,6 +615,15 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   assert.deepEqual(blocks.json.snapshot, expectedSnapshot);
   assert.deepEqual(blocks.json.coverage, ready.coverage);
   assert.equal(blocks.json.data.items[0].block_id, genesis);
+  rpc.getblockheader.nTx = 33_554_432;
+  const listAtLimit = await read('/blocks');
+  assert.equal(listAtLimit.status, 200);
+  assert.equal(listAtLimit.json.data.items[0].tx_count, '33554432');
+  rpc.getblockheader.nTx++;
+  const invalidList = await read('/blocks');
+  assert.equal(invalidList.status, 503);
+  assert.equal(invalidList.json.error.code, 'index_unavailable');
+  rpc.getblockheader.nTx = 1;
   assert.deepEqual(await read('/blocks/absent'), { status: 404, json: missing });
   assert.equal((await read('/assets')).status, 503);
 
@@ -670,7 +683,33 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   assert.equal(overview.json.data.witness_available, false);
   assert.equal(overview.json.data.wire_available, true);
 
+  const archive = JSON.parse(readFileSync(new URL('../lotus-v2-reference/fixtures/regtest_node_blocks.json', import.meta.url)));
+  const captured = archive.blocks.find(block => block.height === 115);
+  const wire = Buffer.from(captured.wire, 'hex');
+  const capturedCount = wire.readUInt32LE(134);
+  assert.equal(capturedCount, 2);
+  capturedHeaderWire = wire.subarray(0, 134).toString('hex');
+  rpc.getblockchaininfo = { blocks: captured.height, bestblockhash: tipDisplay };
+  rpc.getblockhash = tipDisplay;
+  const archivedAnchor = { block_id: convertNodeHash(tipDisplay), height: String(captured.height) };
+  status = { ...ready, indexed_anchor: archivedAnchor, authoritative_anchor: archivedAnchor,
+    coverage: { ...ready.coverage, through_height: archivedAnchor.height } };
+  for (const [count, expectedStatus] of [[capturedCount, 200], [33_554_432, 200], [33_554_433, 503]]) {
+    rpc.getblockheader.nTx = count;
+    const detail = await read('/blocks/by-height/115');
+    assert.equal(detail.status, expectedStatus);
+    if (expectedStatus === 200) {
+      assert.equal(detail.json.data.header_wire, capturedHeaderWire);
+      assert.equal(detail.json.data.height, '115');
+      assert.equal(detail.json.data.tx_count, String(count));
+    } else {
+      assert.equal(detail.json.error.code, 'index_unavailable');
+    }
+  }
+
   rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesis };
+  rpc.getblockhash = genesis;
+  rpc.getblockheader.nTx = 1;
   status = ready;
   advanceDuringRead = true;
   assert.equal((await read('/blocks')).status, 503);

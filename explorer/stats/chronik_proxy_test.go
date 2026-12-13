@@ -600,7 +600,7 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	byHashPath := "/transactions/by-hash/" + txHash
 	blockHeightPath := "/blocks/by-height/0"
 	blockDigestPath := "/blocks/" + id.BlockOne
-	blockRecord := func(blockID []byte, height uint64) proto.Message {
+	blockRecord := func(blockID []byte, height uint64) *chronikpb.LotusBlockResponse {
 		return &chronikpb.LotusBlockResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
 			Block: &chronikpb.LotusBlockDetail{Summary: &chronikpb.LotusBlockSummary{BlockId: blockID, Height: height}}}
 	}
@@ -622,6 +622,21 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	wrongFields := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Header.Nonce++ })
 	wrongSummary := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Summary.Time++ })
 	shortWire := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.HeaderWire = d.HeaderWire[1:] })
+	genesisWithCount := func(count uint32) *chronikpb.LotusBlockResponse {
+		reply := blockRecord(mustHex(id.Binding.Genesis), 0)
+		reply.Block.Summary.TxCount = count
+		return reply
+	}
+	for _, count := range []uint32{33_554_432, 33_554_433} {
+		item := proto.Clone(complete.GetBlock().GetSummary()).(*chronikpb.LotusBlockSummary)
+		item.TxCount = count
+		set("/explorer/blocks", &chronikpb.LotusBlocksResponse{Snapshot: good, Coverage: cov, Items: []*chronikpb.LotusBlockSummary{item}})
+		if count == 33_554_432 {
+			expect("/api/v1/explorer/blocks", http.StatusOK, `"tx_count":"33554432"`)
+		} else {
+			expect("/api/v1/explorer/blocks", http.StatusServiceUnavailable, "index_unavailable")
+		}
+	}
 	pruned := withBlockChange(func(d *chronikpb.LotusBlockDetail) {
 		d.HeaderWire, d.Header = nil, nil
 		d.BodyAvailability = "pruned"
@@ -641,6 +656,8 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	}{
 		{"matching block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 0), http.StatusOK},
 		{"matching block digest", blockDigestPath, "/explorer" + blockDigestPath, &complete, http.StatusOK},
+		{"block transaction count at limit", blockHeightPath, "/explorer" + blockHeightPath, genesisWithCount(33_554_432), http.StatusOK},
+		{"block transaction count over limit", blockHeightPath, "/explorer" + blockHeightPath, genesisWithCount(33_554_433), http.StatusServiceUnavailable},
 		{"inconsistent header wire", blockDigestPath, "/explorer" + blockDigestPath, wrongWire, http.StatusServiceUnavailable},
 		{"inconsistent typed header", blockDigestPath, "/explorer" + blockDigestPath, wrongFields, http.StatusServiceUnavailable},
 		{"inconsistent summary", blockDigestPath, "/explorer" + blockDigestPath, wrongSummary, http.StatusServiceUnavailable},

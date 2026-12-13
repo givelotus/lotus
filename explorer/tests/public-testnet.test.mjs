@@ -10,6 +10,7 @@ import {
   decodeRouteResponse,
   encodeEmptyPagedResponse,
   encodeLotusBlockResponse,
+  encodeLotusBlocksResponse,
   encodeLotusError,
   encodeLotusStatusResponse,
 } from '../chronik-proto.mjs';
@@ -183,6 +184,10 @@ async function checkPublicReads(t, deployed, order) {
       response.end(encodeLotusBlockResponse({snapshot_token: 'same-snapshot', snapshot, data: returnedBlock}));
       return;
     }
+    if (incoming.url === '/explorer/blocks') {
+      response.end(encodeLotusBlocksResponse({snapshot_token: 'same-snapshot', snapshot, data: {items: [returnedBlock]}}));
+      return;
+    }
     if (incoming.url.startsWith('/explorer/blocks/')) {
       response.statusCode = 404;
       response.end(encodeLotusError({error: {code: 'not_in_covered_chain', meaning: 'Missing'}, snapshot}));
@@ -243,6 +248,8 @@ async function checkPublicReads(t, deployed, order) {
   for (const [route, reply, code] of [
     [blockByHeight, block, 200],
     [blockByDigest, block, 200],
+    [blockByHeight, {...block, tx_count: '33554432'}, 200],
+    [blockByHeight, {...block, tx_count: '33554433'}, 503],
     [blockByHeight, {...block, height: '4'}, 503],
     [blockByDigest, {...block, block_id: checkpoint}, 503],
     [blockByHeight, {...block, header_wire: modifiedWire.toString('hex')}, 503],
@@ -263,12 +270,21 @@ async function checkPublicReads(t, deployed, order) {
     if (code === 200) {
       assert.equal(body.data.block_id, block.block_id);
       assert.equal(body.data.height, block.height);
+      assert.equal(body.data.tx_count, reply.tx_count);
       assert.equal(body.data.header_wire, reply.header_wire);
       assert.deepEqual(body.data.header, reply.header);
       assert.equal(body.snapshot_token, 'same-snapshot');
     } else {
       assert.equal(body.error.code, code === 404 ? 'not_in_covered_chain' : 'index_unavailable');
     }
+  }
+  for (const [count, code] of [[block.tx_count, 200], ['33554432', 200], ['33554433', 503]]) {
+    returnedBlock = {...block, tx_count: count};
+    const response = await staticAsset(port, api + '/blocks');
+    assert.equal(response.status, code, count);
+    const body = JSON.parse(response.body);
+    if (code === 200) assert.equal(body.data.items[0].tx_count, count);
+    else assert.equal(body.error.code, 'index_unavailable');
   }
   const transaction = api + transactionPath;
   assert.equal(await status(port, transaction), 200);

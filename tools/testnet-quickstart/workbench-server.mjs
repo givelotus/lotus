@@ -35,7 +35,7 @@ import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/c
 import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { ChainConfig } from '../../wallets/node-pwa/src/lib/chainconfig.js';
 import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
-import { decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest } from '../../explorer/chronik-proto.mjs';
+import { MAX_BLOCK_TRANSACTIONS, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest } from '../../explorer/chronik-proto.mjs';
 import {
   convertNodeHash,
   inspectBlockHeader,
@@ -1149,6 +1149,13 @@ function wrapEnvelope(ctx, data) {
   };
 }
 
+function explorerBlockTransactionCount(count) {
+  if (count == null) return String(count);
+  if (typeof count !== 'number' && typeof count !== 'string') return null;
+  const text = String(count);
+  return /^(0|[1-9][0-9]{0,7})$/.test(text) && BigInt(text) <= MAX_BLOCK_TRANSACTIONS ? text : null;
+}
+
 function buildExplorerTxOutputRecord(
   tx, blockHashDisplay, blockHeight, txIndex, outIdx, v7 = inspectNativeTransaction(tx.hex),
 ) {
@@ -1325,13 +1332,15 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
     for (let h = tipH; h >= Math.max(0, tipH - 14); h--) {
       const bhash = await rpcCall(primary, 'getblockhash', [h]);
       const hdr = await rpcCall(primary, 'getblockheader', [bhash, true]);
+      const txCount = explorerBlockTransactionCount(hdr.nTx);
+      if (txCount === null) return indexUnavailable('The node returned an invalid block transaction count.');
       items.push({
         block_id: convertNodeHash(bhash),
         prev_id: hdr.previousblockhash ? convertNodeHash(hdr.previousblockhash) : '00'.repeat(32),
         height: String(hdr.height),
         time: String(hdr.time),
         size: String(hdr.size),
-        tx_count: String(hdr.nTx),
+        tx_count: txCount,
         status: 'confirmed',
         confirmations: String(Math.max(1, hdr.confirmations)),
       });
@@ -1354,6 +1363,8 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       rpcCall(primary, 'getblockheader', [bhashDisplay, false]),
       chronikFetch(primary, `/block/${bhashDisplay}`).catch(() => null),
     ]);
+    const txCount = explorerBlockTransactionCount(hdr.nTx);
+    if (txCount === null) return indexUnavailable('The node returned an invalid block transaction count.');
     const v2Hdr = inspectBlockHeader(hdrHex);
     const totals = inspectBlockTotals(indexed, { blockId: convertNodeHash(bhashDisplay), height: v2Hdr.height });
     const blockIdReply = isByHeight ? convertNodeHash(bhashDisplay) : param;
@@ -1365,7 +1376,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         height: v2Hdr.height,
         time: v2Hdr.time,
         size: v2Hdr.size,
-        tx_count: String(hdr.nTx),
+        tx_count: txCount,
         status: 'confirmed',
         confirmations: String(Math.max(1, hdr.confirmations)),
         header_wire: hdrHex,
