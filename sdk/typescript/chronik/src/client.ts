@@ -10,6 +10,7 @@
  *   `POST /broadcast-tx`).
  */
 import { ChronikClient } from "chronik-client";
+import { normalizeLotusCoinStatus, spendableLotusBranchItems } from "@givelotus/nakamoto/lotus";
 import {
   nodeBlock, nodeEnvelope, nodeHttpError, nodeObservation, nodePage, nodeReceipt, nodeStatus, readNode,
 } from "./node-client.ts";
@@ -29,6 +30,7 @@ import {
   type LotusCoinReader,
   type LotusIndexedCoin,
   type LotusTransactionState,
+  type LotusUnconfirmedSpend,
   type LotusWalletSnapshot,
 } from "./types.ts";
 
@@ -69,10 +71,12 @@ type NativeRecord = Omit<LegacyOutputRecord, "out_idx" | "flags" | "paths" | "cr
   out_idx: string;
   flags: string;
   paths: string[][];
-  creation?: { height: string; tx_index: string };
+  creation?: { height: string; tx_index: string } | null;
   has_token: boolean;
   has_state: boolean;
   is_burn: boolean;
+  tx_status?: unknown;
+  unconfirmed_spend?: unknown;
 };
 
 interface Snapshot {
@@ -81,8 +85,13 @@ interface Snapshot {
   signal?: AbortSignal;
 }
 
+interface NativeBranchMatch {
+  readonly record: NativeRecord;
+}
+
 interface NativePage {
-  items: { record: NativeRecord }[];
+  items: NativeBranchMatch[];
+  unconfirmed_items?: NativeBranchMatch[];
   next_cursor: string | null;
   exhausted: boolean;
 }
@@ -110,6 +119,20 @@ const DECIMAL_RE = /^(0|[1-9][0-9]*)$/;
 
 function decimalString(value: unknown): value is string {
   return typeof value === "string" && value.length <= 20 && DECIMAL_RE.test(value);
+}
+
+function readUnconfirmedSpend(raw: unknown): LotusUnconfirmedSpend | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const { txid, input_index: index, tx_status: status } = raw as {
+    txid?: unknown; input_index?: unknown; tx_status?: unknown;
+  };
+  const txStatus = normalizeLotusCoinStatus(status, "unconfirmed");
+  const inputIndex = typeof index === "number" || decimalString(index) ? Number(index) : -1;
+  if (typeof txid !== "string" || !HASH_RE.test(txid) || !Number.isInteger(inputIndex) ||
+    inputIndex < 0 || inputIndex > 0xffff_ffff || txStatus === "confirmed") {
+    throw new Error("Lotus Chronik returned an invalid unconfirmed spend");
+  }
+  return { txid, inputIndex, txStatus };
 }
 
 function validHeight(value: unknown): boolean {
@@ -274,6 +297,28 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     signal?: AbortSignal
   ) => decodeNative<T>(await read(NATIVE_API + path, body, token, signal), token);
 
+  const decodeBranchPage = (json: unknown, token?: string, cursor?: string) => {
+    const result = decodeNative<NativePage>(json, token);
+    const pending = result.data.unconfirmed_items;
+    if (pending === undefined) return result;
+    if (!Array.isArray(pending) || (cursor && pending.length > 0)) {
+      throw new Error("Lotus Chronik returned an invalid unconfirmed page");
+    }
+    const unconfirmed = pending.map(item => {
+      const record = item?.record;
+      if (!record || !HASH_RE.test(record.txid) || !decimalString(record.out_idx) ||
+        Number(record.out_idx) > 0xffff_ffff || !decimalString(record.value) ||
+        BigInt(record.value) > maxMoney || record.creation != null || record.spend != null) {
+        throw new Error("Lotus Chronik returned an invalid unconfirmed output");
+      }
+      const txStatus = normalizeLotusCoinStatus(record.tx_status, "unconfirmed");
+      if (txStatus === "confirmed") throw new Error("Lotus Chronik returned a confirmed output in the unconfirmed view");
+      readUnconfirmedSpend(record.unconfirmed_spend);
+      return { ...item, record: { ...record, creation: null, tx_status: txStatus } };
+    });
+    return { ...result, data: { ...result.data, unconfirmed_items: unconfirmed } };
+  };
+
   const nativeBranch = async (
     route: string,
     root: string,
@@ -287,14 +332,13 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
       const opts = { snapshotToken: token, signal };
       const result = await readNode(route === "/branches/utxos"
         ? node.branchUtxos(query, opts) : node.branchOutputs(query, opts));
-      return decodeNative<NativePage>(nodeEnvelope(result, nodePage(result)), token);
+      return decodeBranchPage(nodeEnvelope(result, nodePage(result)), token, cursor);
     }
-    return nativeData<NativePage>(
-      route,
+    return decodeBranchPage(await read(
+      NATIVE_API + route,
       { any_branch: [root], page_size: pageSize, ...(cursor ? { cursor } : {}) },
-      token,
-      signal
-    );
+      token, signal
+    ), token, cursor);
   };
 
   const readNativeBlock = async (height: number, token?: string, signal?: AbortSignal) => {
@@ -357,67 +401,79 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     unspentOnly: boolean,
     snapshot?: Snapshot
   ): Promise<readonly LotusIndexedCoin[]> => {
+    const confirmed: NativeBranchMatch[] = [];
+    let unconfirmed: readonly NativeBranchMatch[] | undefined;
+    let tipHeight = 0;
+    for await (const { data, view } of nativePages(route, root, "100", snapshot)) {
+      confirmed.push(...data.items);
+      unconfirmed ??= data.unconfirmed_items;
+      tipHeight = Number(view.height);
+    }
+    const matches = unspentOnly
+      ? spendableLotusBranchItems(confirmed, unconfirmed, item => item?.record)
+      : [...confirmed, ...(unconfirmed ?? [])];
     const coins: LotusIndexedCoin[] = [];
     const outpoints = new Set<string>();
-    for await (const result of nativePages(route, root, "100", snapshot)) {
-      for (const { record } of result.data.items) {
-        if (
-          (unspentOnly && record.spend !== null) ||
-          record.flags !== "0" ||
-          record.token_id !== ZERO_TOKEN ||
-          record.has_token !== false ||
-          record.has_state !== false ||
-          record.is_burn !== false ||
-          record.branches.length !== 1 ||
-          record.branches[0] !== root ||
-          record.paths.length !== 1 ||
-          record.paths[0]?.length !== 1 ||
-          record.paths[0][0] !== "0"
-        ) {
-          continue;
-        }
-        const key = record.txid + ":" + record.out_idx;
-        if (
-          !HASH_RE.test(record.txid) ||
-          !decimalString(record.out_idx) ||
-          Number(record.out_idx) > 0xffff_ffff ||
-          !decimalString(record.value) ||
-          BigInt(record.value) > maxMoney ||
-          !record.creation ||
-          !validHeight(record.creation.height) ||
-          Number(record.creation.height) > Number(result.view.height) ||
-          !decimalString(record.creation.tx_index) ||
-          outpoints.has(key)
-        ) {
-          throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
-        }
-        outpoints.add(key);
-        let spentBy: LotusIndexedCoin["spentBy"];
-        if (record.spend !== null) {
-          const spend = record.spend as
-            | { transaction?: { txid?: string; height?: unknown } }
-            | undefined;
-          const spending = spend?.transaction;
-          if (
-            typeof spending?.txid !== "string" ||
-            !HASH_RE.test(spending.txid) ||
-            !validHeight(spending.height) ||
-            Number(spending.height) < Number(record.creation.height) ||
-            Number(spending.height) > Number(result.view.height)
-          ) {
-            throw new Error("Lotus Chronik returned an invalid wallet spend");
-          }
-          spentBy = { txid: spending.txid, height: Number(spending.height) };
-        }
-        coins.push({
-          txid: record.txid,
-          outIdx: Number(record.out_idx),
-          value: BigInt(record.value),
-          height: Number(record.creation.height),
-          coinbase: record.creation.tx_index === "0",
-          ...(spentBy ? { spentBy } : {}),
-        });
+    for (const { record } of matches) {
+      if (
+        record.flags !== "0" ||
+        record.token_id !== ZERO_TOKEN ||
+        record.has_token !== false ||
+        record.has_state !== false ||
+        record.is_burn !== false ||
+        record.branches.length !== 1 ||
+        record.branches[0] !== root ||
+        record.paths.length !== 1 ||
+        record.paths[0]?.length !== 1 ||
+        record.paths[0][0] !== "0"
+      ) {
+        continue;
       }
+      const key = record.txid + ":" + record.out_idx;
+      const txStatus = normalizeLotusCoinStatus(record.tx_status, "confirmed");
+      const { creation } = record;
+      if (
+        !HASH_RE.test(record.txid) ||
+        !decimalString(record.out_idx) ||
+        Number(record.out_idx) > 0xffff_ffff ||
+        !decimalString(record.value) ||
+        BigInt(record.value) > maxMoney ||
+        (txStatus === "confirmed"
+          ? !creation || !validHeight(creation.height) || Number(creation.height) > tipHeight ||
+            !decimalString(creation.tx_index)
+          : creation != null || record.spend != null) ||
+        outpoints.has(key)
+      ) {
+        throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
+      }
+      outpoints.add(key);
+      const height = creation ? Number(creation.height) : -1;
+      let spentBy: LotusIndexedCoin["spentBy"];
+      if (record.spend != null) {
+        const spend = record.spend as { transaction?: { txid?: string; height?: unknown } };
+        const spending = spend.transaction;
+        if (
+          typeof spending?.txid !== "string" ||
+          !HASH_RE.test(spending.txid) ||
+          !validHeight(spending.height) ||
+          Number(spending.height) < height ||
+          Number(spending.height) > tipHeight
+        ) {
+          throw new Error("Lotus Chronik returned an invalid wallet spend");
+        }
+        spentBy = { txid: spending.txid, height: Number(spending.height) };
+      }
+      const unconfirmedSpend = readUnconfirmedSpend(record.unconfirmed_spend);
+      coins.push({
+        txid: record.txid,
+        outIdx: Number(record.out_idx),
+        value: BigInt(record.value),
+        height,
+        coinbase: creation?.tx_index === "0",
+        txStatus,
+        ...(spentBy ? { spentBy } : {}),
+        ...(unconfirmedSpend ? { unconfirmedSpend } : {}),
+      });
     }
     return coins;
   };
@@ -638,7 +694,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
           includeBurn: body.include_burn,
           cursor: body.cursor,
         }, { snapshotToken: token, signal }));
-        const page = decodeNative<NativePage>(nodeEnvelope(result, nodePage(result)), token);
+        const page = decodeBranchPage(nodeEnvelope(result, nodePage(result)), token, body.cursor);
         return Response.json({ snapshot_token: page.token, ...page.data });
       }
       throw new Error("Unsupported Lotus payment-code request");

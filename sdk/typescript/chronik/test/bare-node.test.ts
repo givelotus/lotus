@@ -40,6 +40,8 @@ test("bare-node wrapper follows the captured checkpoint across typed wallet call
   let mode: "pending" | "confirmed" | "missing" | "bad-core" | "stale" |
     "changed" | "bad-receipt" | "oversized" = "pending";
   let broadcastRefused = false;
+  let mempool = false;
+  let invalidPending = false;
   const selectors: string[] = [];
   const queries: { route: string; cursor: string; token: string | null; includeBurn?: boolean }[] = [];
   const binding = { chainId: hex(profile.chainId), genesis: hex(profile.genesis), profileId: hex(profile.indexProfile) };
@@ -78,17 +80,33 @@ test("bare-node wrapper follows the captured checkpoint across typed wallet call
       assert.equal(supplied, req.includeBurn && !req.cursor ? null : token);
       if (mode === "stale") return encoded(LotusProto.LotusError, { code: "stale_snapshot" }, 409);
       assert.equal(req.pageSize, 100);
-      const spent = req.cursor !== "" && route === "/branches/outputs" && !req.includeBurn;
+      const spent = req.cursor !== "" && route === "/branches/outputs" && !req.includeBurn && !mempool;
+      const pendingSpend = {
+        txid: Buffer.alloc(32, 0x31), inputIndex: 2, txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+      };
       const record = message(LotusProto.LotusOutputRecord, {
         txid: hex(txid), outIdx: req.cursor ? 1 : 0,
         value: mode === "oversized" ? amount + 1n : amount, tokenId: Buffer.alloc(32),
         branches: [hex(root)], paths: [{ indices: [0] }], creation: location,
         expiryHeight: spent ? undefined : 50_000n,
         ...(spent ? { spend: { transaction: location, inputIndex: 0, expired: true } } : {}),
+        ...(mempool && req.cursor ? { unconfirmedSpend: pendingSpend } : {}),
+      });
+      const unconfirmed = (byte: number, outIdx: number, frozen: boolean) => ({
+        record: message(LotusProto.LotusOutputRecord, {
+          ...record, txid: Buffer.alloc(32, byte), outIdx, value: 1000n,
+          creation: invalidPending ? location : undefined, expiryHeight: undefined,
+          txStatus: frozen ? CoreProto.TxStatus.TX_STATUS_FROZEN : CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+          unconfirmedSpend: frozen ? undefined : pendingSpend,
+        }),
+        matchingPositions: [0],
       });
       return encoded(LotusProto.BranchQueryResponse, { ...envelope(),
         items: [{ record, matchingPositions: [0] }], nextCursor: req.cursor ? "" : "next-page",
         exhausted: req.cursor !== "",
+        ...(mempool && !req.cursor ? { unconfirmedItems: [
+          unconfirmed(0x32, 2, true), unconfirmed(0x33, 3, false),
+        ] } : {}),
       });
     }
     if (route === `/explorer/transactions/by-id/${txid}`) {
@@ -172,6 +190,28 @@ test("bare-node wrapper follows the captured checkpoint across typed wallet call
   assert.equal(first.items[0].record.expiry_height, "50000");
   assert.equal((await paymentPage(first.next_cursor)).exhausted, true);
   assert.equal(queries.at(-1)?.includeBurn, true);
+
+  mempool = true;
+  const available = await snapshot.listUnspent(root);
+  assert.deepEqual(available.map(coin => [coin.outIdx, coin.height, coin.txStatus]), [
+    [0, Number(height), "confirmed"], [2, -1, "frozen"],
+  ]);
+  const history = await snapshot.listOutputs(root);
+  assert.deepEqual(history.map(coin => [coin.outIdx, coin.txStatus, coin.unconfirmedSpend?.txStatus]), [
+    [0, "confirmed", undefined], [1, "confirmed", "frozen"],
+    [2, "frozen", undefined], [3, "unconfirmed", "frozen"],
+  ]);
+  const pendingView = await paymentPage();
+  assert.deepEqual(pendingView.unconfirmed_items.map(({ record }: { record: Record<string, unknown> }) =>
+    [record.out_idx, record.creation, record.tx_status]), [["2", null, "frozen"], ["3", null, "unconfirmed"]]);
+  const followingPage = await paymentPage(pendingView.next_cursor);
+  assert.deepEqual(followingPage.unconfirmed_items, []);
+  assert.deepEqual(followingPage.items[0].record.unconfirmed_spend, {
+    txid: "31".repeat(32), input_index: 2, tx_status: "frozen",
+  });
+  invalidPending = true;
+  await assert.rejects(() => paymentPage(), /invalid unconfirmed output/);
+
   await indexer.broadcast("0700");
   broadcastRefused = true;
   await assert.rejects(indexer.broadcast("0700"), LotusBroadcastRefused);

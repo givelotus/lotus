@@ -48,12 +48,16 @@
   "dependencies": {
     "chronik-client": "4.3.1"
   },
+  "peerDependencies": {
+    "@givelotus/nakamoto": "^0.2.0"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
+    "@givelotus/nakamoto": "file:../nakamoto",
     "typescript": "5.9.3"
   },
   "engines": {

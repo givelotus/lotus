@@ -31,5 +31,7 @@ export {
   type LotusNativeReadProfile,
   type LotusPaymentCodeApi,
   type LotusTransactionState,
+  type LotusTxStatus,
+  type LotusUnconfirmedSpend,
   type LotusWalletSnapshot,
 } from "./types.ts";

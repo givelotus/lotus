@@ -1,4 +1,4 @@
-import { LotusSnapshotExpired } from "./types.ts";
+import { LotusSnapshotExpired, type LotusTxStatus, type LotusUnconfirmedSpend } from "./types.ts";
 
 interface NodeBinding {
   readonly chainId: string;
@@ -52,10 +52,18 @@ interface NodeOutput {
   readonly creation?: NodeLocation;
   readonly spend?: { readonly transaction: NodeLocation & { readonly txid: string }; readonly expired: boolean };
   readonly expiryHeight?: bigint;
+  readonly txStatus?: LotusTxStatus;
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend;
+}
+
+interface NodeBranchMatch {
+  readonly record: NodeOutput;
+  readonly matchingPositions?: readonly number[];
 }
 
 interface NodeBranchPage extends NodeEnvelope {
-  readonly items: readonly { readonly record: NodeOutput }[];
+  readonly items: readonly NodeBranchMatch[];
+  readonly unconfirmedItems?: readonly NodeBranchMatch[];
   readonly nextCursor: string;
   readonly exhausted: boolean;
 }
@@ -134,9 +142,9 @@ function nodeLocation(location: NodeLocation) {
   return { ...nodeAnchor(location), tx_index: String(location.txIndex) };
 }
 
-export function nodePage(page: NodeBranchPage) {
+function nodeBranchMatch({ record, matchingPositions }: NodeBranchMatch, pending: boolean) {
   return {
-    items: page.items.map(({ record }) => ({ record: {
+    record: {
       txid: record.txid,
       out_idx: String(record.outIdx),
       flags: String(record.flags),
@@ -147,13 +155,29 @@ export function nodePage(page: NodeBranchPage) {
       has_state: record.hasState,
       branches: record.branches,
       paths: record.paths.map(path => path.map(String)),
-      creation: record.creation && nodeLocation(record.creation),
+      creation: pending && !record.creation ? null : record.creation && nodeLocation(record.creation),
       spend: record.spend ? {
         transaction: { ...nodeLocation(record.spend.transaction), txid: record.spend.transaction.txid },
         expired: record.spend.expired,
       } : null,
+      tx_status: record.txStatus ?? (pending ? "unconfirmed" : "confirmed"),
+      ...(record.unconfirmedSpend ? { unconfirmed_spend: {
+        txid: record.unconfirmedSpend.txid,
+        input_index: record.unconfirmedSpend.inputIndex,
+        tx_status: record.unconfirmedSpend.txStatus,
+      } } : {}),
       expiry_height: record.expiryHeight?.toString(),
-    } })),
+    },
+    ...(matchingPositions ? { matching_positions: matchingPositions } : {}),
+  };
+}
+
+export function nodePage(page: NodeBranchPage) {
+  return {
+    items: page.items.map(item => nodeBranchMatch(item, false)),
+    ...(page.unconfirmedItems ? {
+      unconfirmed_items: page.unconfirmedItems.map(item => nodeBranchMatch(item, true)),
+    } : {}),
     next_cursor: page.nextCursor === "" ? null : page.nextCursor,
     exhausted: page.exhausted,
   };
