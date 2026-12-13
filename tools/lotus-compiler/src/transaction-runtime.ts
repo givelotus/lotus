@@ -210,7 +210,7 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     if (prev && comparePath(prev, p) >= 0) throw Error("output path order");
     prev = p;
   }
-  const encoded = concat(
+  return concat(
     Uint8Array.of(o.flags),
     uint(o.value, 8),
     ...(token ? [unhex(o.tokenId!, 32)] : []),
@@ -220,8 +220,6 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     cs(o.paths.length),
     ...o.paths.map((p) => concat(cs(p.length), ...p.map(cs))),
   );
-  if (encoded.length > MAX_OUTPUT_BYTES) throw Error("output byte length");
-  return encoded;
 }
 function indexedRoot(leaves: Uint8Array[]): Uint8Array {
   if (!leaves.length) return tagged("merkleidx", Uint8Array.of(2));

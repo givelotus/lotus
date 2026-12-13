@@ -19,7 +19,6 @@ from lotus_v2_call_runtime import (
 from lotus_v2_call_runtime import (
     MAX_MONEY,
     MAX_OUTPUT_BRANCHES,
-    MAX_OUTPUT_BYTES,
     MAX_OUTPUT_PATHS,
     money_range,
 )
@@ -74,7 +73,7 @@ def encode_asset_output(output: dict) -> bytes:
         if previous is not None and previous >= path:
             raise ValueError("output path order")
         previous = path
-    encoded = (
+    return (
         bytes([flags])
         + ui(output["value"], 8)
         + (hx(token_id, 32) if token else b"")
@@ -83,9 +82,6 @@ def encode_asset_output(output: dict) -> bytes:
         + cs(len(paths))
         + b"".join(cs(len(path)) + b"".join(cs(v) for v in path) for path in paths)
     )
-    if len(encoded) > MAX_OUTPUT_BYTES:
-        raise ValueError("output byte length")
-    return encoded
 
 
 def _witnesses(item: dict) -> list[dict]:

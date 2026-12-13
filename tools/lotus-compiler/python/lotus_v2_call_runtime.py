@@ -111,9 +111,7 @@ def encode_output(output: dict) -> bytes:
         if previous is not None and not previous < path: raise ValueError('path order')
         previous = path
         encoded_paths.append(cs(len(path)) + b''.join(cs(x) for x in path))
-    encoded = b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
-    if len(encoded) > MAX_OUTPUT_BYTES: raise ValueError('output byte length')
-    return encoded
+    return b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
 
 
 def indexed_root(leaves: list[bytes]) -> bytes:

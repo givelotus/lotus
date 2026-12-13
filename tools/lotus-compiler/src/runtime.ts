@@ -39,9 +39,7 @@ function validateOutput(o: PaymentOutput, what = 'output value'): void {
 }
 export function encodeOutput(o: PaymentOutput): Uint8Array {
   validateOutput(o);
-  const encoded = concat(Uint8Array.of(0), uint(o.value, 8), cs(o.branches.length), ...o.branches.map(x => unhex(x, 32)), cs(o.paths.length), ...o.paths.map(path => concat(cs(path.length), ...path.map(cs))));
-  if (encoded.length > MAX_OUTPUT_BYTES) throw new Error('output byte length');
-  return encoded;
+  return concat(Uint8Array.of(0), uint(o.value, 8), cs(o.branches.length), ...o.branches.map(x => unhex(x, 32)), cs(o.paths.length), ...o.paths.map(path => concat(cs(path.length), ...path.map(cs))));
 }
 function indexedRoot(leaves: Uint8Array[]): Uint8Array {
   if (!leaves.length) return tagged('merkleidx', Uint8Array.of(2));
