@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use thiserror::Error;
 
@@ -52,9 +52,29 @@ struct RpcRequest<'a> {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct RpcResponse<T> {
-    result: Option<T>,
+    // The outer option records whether the response included the field.
+    #[serde(default, deserialize_with = "deserialize_present_result")]
+    result: Option<Option<T>>,
     error: Option<RpcErrorObject>,
+}
+
+fn deserialize_present_result<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+impl<T: DeserializeOwned> RpcResponse<T> {
+    fn into_result(self) -> Result<T, RpcError> {
+        match self.result.ok_or(RpcError::MissingResult)? {
+            Some(value) => Ok(value),
+            None => serde_json::from_value(Value::Null).map_err(|_| RpcError::MissingResult),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -141,7 +161,7 @@ impl RpcClient {
                 });
             }
             if status.is_success() {
-                return parsed.result.ok_or(RpcError::MissingResult);
+                return parsed.into_result();
             }
         }
 
@@ -154,7 +174,7 @@ impl RpcClient {
 
         // Fallback to surface exact serde_json decode error
         let parsed: RpcResponse<T> = serde_json::from_str(&body)?;
-        parsed.result.ok_or(RpcError::MissingResult)
+        parsed.into_result()
     }
 
     /// `getblockchaininfo`
@@ -284,6 +304,28 @@ mod tests {
             client.call::<Value>("example", params.clone()).await.unwrap(),
             params
         );
+    }
+
+    #[tokio::test]
+    async fn gettxout_distinguishes_explicit_null_from_missing_result() {
+        let url = spawn_mock_rpc(|_, body| {
+            assert_eq!(body["method"], "gettxout");
+            let id = &body["id"];
+            let response = match body["params"][1].as_u64() {
+                Some(0) => json!({"result": null, "error": null, "id": id}),
+                Some(1) => json!({"error": null, "id": id}),
+                index => panic!("unexpected outpoint index: {index:?}"),
+            };
+            (200, response.to_string())
+        })
+        .await;
+        let client = RpcClient::new(url, RpcAuth::None);
+
+        assert_eq!(client.gettxout("00Aa", 0, true).await.unwrap(), None);
+        assert!(matches!(
+            client.gettxout("00Aa", 1, true).await,
+            Err(RpcError::MissingResult)
+        ));
     }
 
     #[tokio::test]
