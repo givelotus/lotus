@@ -92,9 +92,9 @@ designed to keep QR codes small:
 
 | Network | Canonical CAIP-2 (`chain`) | Compact Alias | Address HRP | `ChainID[32]` |
 | :--- | :--- | :--- | :--- | :--- |
-| **Lotus Mainnet** | `bip122:000000000abc0cde58ee7e919d3d4de1` | `lotus:mainnet` | `xpi` | `960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597` |
-| **Lotus Testnet** | `bip122:00000000080a6c9633aae9d24b9acda1` | `lotus:testnet` | `txpi` | `5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b` |
-| **Lotus Regtest** | `bip122:b585aa892e1c53863bcb5810074a187f` | `lotus:regtest` | `rxpi` | `0000000000000000000000000000000000000000000000000000000000000000` |
+| **Lotus Mainnet** | `bip122:` and the first 32 hex characters of the genesis block id; the genesis nonce is not chosen yet | `lotus:mainnet` | `xpi` | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` |
+| **Lotus Testnet** | `bip122:5041555a85275ac0428b7aa9c65b65f7` | `lotus:testnet` | `txpi` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` |
+| **Lotus Regtest** | `bip122:a5333ff94c5e5c1d82649917d3f6ed5d` | `lotus:regtest` | `rxpi` | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` |
 
 When signing a `lotus-receive-callback/1` proof (Section 3.4), the canonical CAIP-2
 identifier MUST always be used in the signed statement regardless of whether the URI
@@ -370,14 +370,14 @@ trampoline server never receives the URI parameters):
 
 ### 7.2 Vector 2 — Canonical `lotus-receive-callback/1` Statement & Digest (Regtest)
 
-- Network: Regtest (`ChainID[32]` = 32 zero bytes, `chain` = `bip122:b585aa892e1c53863bcb5810074a187f`)
-- Exact UTF-8 `statement` (254 bytes, LF line endings, no trailing newline):
+- Network: Regtest (`ChainID[32]` = `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a`, `chain` = `bip122:a5333ff94c5e5c1d82649917d3f6ed5d`)
+- Exact UTF-8 `statement` (257 bytes, LF line endings, no trailing newline):
 
 ```text
 lotus-receive-callback/1
 origin: https://bot.example.com
-chain: bip122:b585aa892e1c53863bcb5810074a187f
-address: rxpi1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqsv2v46r
+chain: bip122:a5333ff94c5e5c1d82649917d3f6ed5d
+address: rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v
 nonce: 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c
 issued_at: 1796584800
 exp: 1796585100
@@ -386,7 +386,7 @@ exp: 1796585100
 - Exact `lotus-chain-bound-compact-ecdsa-v1` digest (`SHA256(SHA256(preimage))`, raw order):
 
 ```text
-c552f3dbe4c3c6bbc9db8fffe494225f8457bee16f6985276ea2e9d39fad6942
+e5fbb884eea4d8848803f41197a2d0ecede4cfb9eef42ed8ae70f326c4f3fe41
 ```
 
 ### 7.3 Vector 3 — Reject Cases (MUST Fail)

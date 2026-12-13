@@ -131,8 +131,8 @@ chains).
 | Chain family | Network | Canonical `caip2` identifier | Lotus `ChainID[32]` / native binding |
 | --- | --- | --- | --- |
 | Lotus (`xpi`) | Mainnet | `bip122:` and the first 32 hex characters of the genesis block id; the genesis nonce is not chosen yet | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
-| Lotus (`xpi`) | Testnet | `bip122:00000003bcd153666757a5cfe795200b` | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
-| Lotus (`xpi`) | Regtest | `bip122:40c4d549e3c74ebfafa991bdee3f79ef` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
+| Lotus (`xpi`) | Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` (the first 32 hex characters of `getblockhash 0`, in digest order) | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
+| Lotus (`xpi`) | Regtest | `bip122:a5333ff94c5e5c1d82649917d3f6ed5d` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
 | Solana (`solana`) | Mainnet / Devnet / Testnet | `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` / `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` | 32-byte genesis hash |
 | Bitcoin (`btc`) | Mainnet / Testnet3 / Testnet4 / Regtest | `bip122:000000000019d6689c085ae165831e93` / `bip122:000000000933ea01ad0ee984209779ba` / `bip122:00000000da84f2bafbbc53dee25a72ae` / `bip122:btc-regtest` | Genesis hash prefix |
@@ -329,8 +329,8 @@ to the merchant over `MessagePort` without broadcasting to the P2P network:
 
 ### Lotus native integration with `@lotus/compiler/transaction-runtime` and `psbt.md`
 
-On Lotus (`bip122:000000000abc0cde58ee7e919d3d4de1`,
-`bip122:00000000080a6c9633aae9d24b9acda1`, `bip122:b585aa892e1c53863bcb5810074a187f`), a dApp
+On Lotus (any of the Lotus identifiers in the table of
+[CAIP-2 chain identification](#caip-2-chain-identification)), a dApp
 submits either a structured **Partial `TransactionIntent`** compatible with
 `@lotus/compiler/transaction-runtime` (`prepareTransactionCall` /
 `finalizeTransactionCall`) or a binary **[Lotus PSBT Profile 1 (`0x4c560001`)](psbt.md)**
