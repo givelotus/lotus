@@ -2,7 +2,7 @@
 //!
 //! Specification: `docs/lotus/decisions/encoding-and-signatures.md` (P01).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use thiserror::Error;
 
@@ -103,6 +103,21 @@ pub enum TxError {
 
 fn check_amount(value: u64) -> Result<(), TxError> {
     check_limit(value, MAX_MONEY_ATOMS)
+}
+
+fn validate_asset_totals(
+    amounts: impl Iterator<Item = (Option<Hash32>, u64)>,
+) -> Result<(), TxError> {
+    let mut totals = HashMap::new();
+    for (token_id, value) in amounts {
+        check_amount(value)?;
+        let total = totals.entry(token_id).or_insert(0);
+        // Both operands are at most 2^62, so the sum fits in u64.
+        let next = *total + value;
+        check_amount(next)?;
+        *total = next;
+    }
+    Ok(())
 }
 
 fn check_limit(value: u64, max: u64) -> Result<(), TxError> {
@@ -795,15 +810,24 @@ impl Transaction {
         Ok(())
     }
 
+    pub(crate) fn validate_output_totals(&self) -> Result<(), TxError> {
+        validate_asset_totals(
+            self.outputs
+                .iter()
+                .map(|output| (output.token_id, output.value)),
+        )
+    }
+
     /// Encode this transaction into canonical Lotus v7 wire bytes.
     pub fn encode(&self) -> Result<Vec<u8>, TxError> {
         self.encode_with_profile(TransactionWireProfile::Commissioned)
     }
 
-    /// Encode a transaction subject to the selected wire topology limits.
+    /// Encode a transaction subject to the selected wire profile limits.
     pub fn encode_with_profile(&self, profile: TransactionWireProfile) -> Result<Vec<u8>, TxError> {
         if profile == TransactionWireProfile::Staged {
             self.validate_staged_topology()?;
+            self.validate_output_totals()?;
         }
         self.validate_structure()?;
         let mut out = Vec::new();
@@ -999,8 +1023,8 @@ impl Transaction {
     /// Compute the 32-byte `SigMessage` for a spend input under signing mode `0x00`, `0x01`, or `0x02`.
     ///
     /// `leaf_hash` is `branch_leaf(script)` for a native spend or `legacy_bridge_leaf(...)` for a legacy bridge spend.
-    /// `resolved_coins` must have length `self.inputs.len()`, with `Some(coin_output)` for each spend input
-    /// and `None` for each mint input.
+    /// Full mode requires one `resolved_coins` entry per input, with each spend coin resolved and
+    /// `None` for mint inputs. Partial modes require the selected input's coin.
     pub fn signature_message(
         &self,
         chain_id: &Hash32,
@@ -1025,6 +1049,8 @@ impl Transaction {
     ///
     /// Derive `leaf_hash` in the same domain with [`CommitmentDomain::branch_leaf`]
     /// or [`CommitmentDomain::legacy_bridge_leaf`].
+    /// Output totals and totals of all supplied spend coins must fit the per-asset amount cap.
+    /// The partial modes allow unresolved coins for other inputs.
     #[allow(clippy::too_many_arguments)]
     pub fn signature_message_with_domain(
         &self,
@@ -1049,6 +1075,23 @@ impl Transaction {
             self.validate_staged_topology()?;
             check_limit(u64::from(branch_index), STAGED_MAX_BRANCHES - 1)?;
         }
+        self.validate_output_totals()?;
+        let input_amounts = self
+            .inputs
+            .iter()
+            .zip(resolved_coins)
+            .filter(|(input, _)| {
+                matches!(
+                    input.auth,
+                    InputAuth::Spend { .. } | InputAuth::ExpiredSpend
+                )
+            })
+            .filter_map(|(_, coin)| match coin {
+                Some(CoinOutput::Native(output)) => Some((output.token_id, output.value)),
+                Some(CoinOutput::Legacy(output)) => Some((None, output.value)),
+                None => None,
+            });
+        validate_asset_totals(input_amounts)?;
 
         // SpendSelector = 0x01 || input_index:u32 || branch_index:u32 || leaf_hash:32 (41 bytes)
         let mut selector = [0u8; 41];
@@ -1157,6 +1200,130 @@ mod tests {
         branch_leaf, coin_leaf, keyhash, keyhash_program, legacy_bridge_leaf, own_input_hash,
     };
     use crate::schnorr::SecretKey;
+
+    #[test]
+    fn signing_bounds_totals_on_each_side_for_each_asset() {
+        use crate::psbt::{Psbt, PsbtError};
+
+        let maximum = 1_u64 << 62;
+        let domain = CommitmentDomain::Staged;
+        let chain_id = [1; 32];
+        let script = vec![0x51];
+        let leaf = domain.branch_leaf(&script);
+        let native = |value| Output::native_payment(value, leaf);
+        let asset = |id, value| Output {
+            flags: OUTPUT_FLAG_HAS_TOKEN,
+            token_id: Some([id; 32]),
+            ..native(value)
+        };
+        let spend = |index| Input {
+            prev_out: OutPoint {
+                txid: [index; 32],
+                index: 0,
+            },
+            sequence: u32::MAX,
+            auth: InputAuth::Spend {
+                path_index: 0,
+                witnesses: vec![BranchWitness {
+                    script: script.clone(),
+                    siblings: vec![],
+                    args: vec![],
+                }],
+            },
+        };
+        let mut tx = Transaction {
+            version: TX_VERSION_V7,
+            lock: 0,
+            inputs: vec![
+                spend(1),
+                spend(2),
+                spend(3),
+                Input {
+                    auth: InputAuth::ExpiredSpend,
+                    ..spend(4)
+                },
+                spend(5),
+            ],
+            outputs: vec![
+                native(maximum - 1),
+                native(1),
+                asset(1, maximum - 1),
+                asset(1, 1),
+                asset(2, maximum),
+            ],
+        };
+        let mut coins: Vec<_> = tx
+            .outputs
+            .iter()
+            .cloned()
+            .map(|output| Some(CoinOutput::Native(output)))
+            .collect();
+        coins[1] = Some(CoinOutput::Legacy(LegacyCoinOutput {
+            value: 1,
+            script_pub_key: script.clone(),
+        }));
+        tx.outputs[3].flags |= OUTPUT_FLAG_IS_BURN;
+        tx.outputs[3].paths.clear();
+        let profile = TransactionWireProfile::Staged;
+        tx.encode_with_profile(profile).unwrap();
+        let error = TxError::LimitExceeded {
+            value: maximum + 1,
+            max: maximum,
+        };
+        let mut template = tx.clone();
+        template.inputs[3] = spend(4);
+        Psbt::from_template(chain_id, template.clone()).unwrap();
+        for index in [1, 3] {
+            let mut excessive_output = tx.clone();
+            excessive_output.outputs[index].value += 1;
+            assert_eq!(
+                excessive_output.encode_with_profile(profile),
+                Err(error.clone())
+            );
+            let raw = excessive_output.encode().unwrap();
+            assert_eq!(
+                Transaction::decode_with_profile(&raw, profile).unwrap(),
+                excessive_output
+            );
+            let mut excessive_template = template.clone();
+            excessive_template.outputs = excessive_output.outputs;
+            assert_eq!(
+                Psbt::from_template(chain_id, excessive_template),
+                Err(PsbtError::Wire(error.clone()))
+            );
+        }
+        for mode in [
+            SigMode::Full,
+            SigMode::OwnInputAllOutputs,
+            SigMode::OwnInputOneOutput,
+        ] {
+            let sign = |tx: &Transaction, coins: &[Option<CoinOutput>]| {
+                tx.signature_message_with_domain(&chain_id, mode, 0, 0, &leaf, coins, domain)
+            };
+            sign(&tx, &coins).unwrap();
+            if mode != SigMode::Full {
+                sign(&tx, &coins[..1]).unwrap();
+            }
+            for index in [1, 3] {
+                let mut excessive_output = tx.clone();
+                excessive_output.outputs[index].value += 1;
+                assert_eq!(sign(&excessive_output, &coins), Err(error.clone()));
+
+                let mut excessive_input = coins.clone();
+                excessive_input[index] = Some(match excessive_input[index].take().unwrap() {
+                    CoinOutput::Native(mut output) => {
+                        output.value += 1;
+                        CoinOutput::Native(output)
+                    }
+                    CoinOutput::Legacy(mut output) => {
+                        output.value += 1;
+                        CoinOutput::Legacy(output)
+                    }
+                });
+                assert_eq!(sign(&tx, &excessive_input), Err(error.clone()));
+            }
+        }
+    }
 
     #[test]
     fn bounds_individual_output_amounts_on_the_wire() {
