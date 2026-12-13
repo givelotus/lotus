@@ -6,6 +6,8 @@ For the **canonical normative specification** (RFC 2119 requirements, exact ABNF
 
 This guide specifies how Lotus web applications and mobile wallets connect across iOS and Android without vendor lock-in, broken custom-scheme dead ends, or ambient `window.*` tracking.
 
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
+
 ---
 
 ## 1. Two-Layer Link Strategy: Neutral Schemes + HTTPS Universal Links
@@ -89,7 +91,7 @@ See [`browser-connect.md` §2.1](../browser-connect.md#21-route-1-auth-and-lotus
 | `nonce` | For `login`/`signup`/`link`/`login+payout` | Server-issued single-use challenge (`>= 128` bits entropy) |
 | `issuedAt` / `expiresAt` | Yes (`issuedAt` optional for `payout`-only) | RFC 3339 UTC timestamps (`expiresAt` TTL `<= 600 s`) |
 | `state` | Yes | Opaque CSRF correlation token (`>= 128` bits entropy) echoed unchanged |
-| `chainId` / `requestedChains` | For `payout` / `login+payout` | Target CAIP-2 chain ID(s) (e.g. `bip122:000000000abc0cde58ee7e919d3d4de1`) |
+| `chainId` / `requestedChains` | For `payout` / `login+payout` | Target CAIP-2 chain ID(s) (e.g. `bip122:<genesis-id-prefix>`) |
 | `destinationKind` | Optional | `address` (default, `xpi1...`) or `payment-code` (reusable BIP-47 payment code) |
 
 ### 3.2 Wallet Verification & Return Rules

@@ -6,6 +6,8 @@ callback protocol, not a consensus change. It complements
 [Browser Connect (`lotus-connect/1`)](browser-connect.md) and
 [Lotus Application Message Signing (`lotus-chain-bound-compact-ecdsa-v1`)](message-signing.md).
 
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
+
 ---
 
 ## 1. Scope & Relationship to Browser Connect
@@ -143,13 +145,13 @@ Accept: application/json
 ```json
 {
   "version": 1,
-  "chain": "bip122:000000000abc0cde58ee7e919d3d4de1",
+  "chain": "bip122:<genesis-id-prefix>",
   "address": "xpi1q...",
   "nonce": "9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c",
   "issued_at": 1796584800,
   "proof": {
     "scheme": "lotus-chain-bound-compact-ecdsa-v1",
-    "statement": "lotus-receive-callback/1\norigin: https://bot.example.com\nchain: bip122:000000000abc0cde58ee7e919d3d4de1\naddress: xpi1q...\nnonce: 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c\nissued_at: 1796584800\nexp: 1796585100",
+    "statement": "lotus-receive-callback/1\norigin: https://bot.example.com\nchain: bip122:<genesis-id-prefix>\naddress: xpi1q...\nnonce: 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c\nissued_at: 1796584800\nexp: 1796585100",
     "signature": "<canonical-65-byte-base64>"
   }
 }
@@ -207,7 +209,7 @@ There are two modes for `ret`:
      the query string (`?...`), so HTTP servers, reverse proxies, and `Referer` headers
      never log the address or proof:
      ```text
-     https://app.example.com/receive#version=1&chain=bip122%3A000000000abc0cde58ee7e919d3d4de1&address=xpi1q...&nonce=...&issued_at=...&sig=...
+     https://app.example.com/receive#version=1&chain=bip122%3A%3Cgenesis-id-prefix%3E&address=xpi1q...&nonce=...&issued_at=...&sig=...
      ```
    - When `proof=1` is used in stateless `ret`-only mode, `origin` in the signed statement
      is the verified `https://` origin of `ret`.
@@ -357,15 +359,15 @@ trampoline server never receives the URI parameters):
 
 ## 7. Normative Test Vectors
 
-### 7.1 Vector 1 — Compact `lotus:receive` QR URI Length
+### 7.1 Vector 1 — Compact `lotus:receive` QR URI Length (Regtest)
 
 - Full CAIP-2 URI (181 bytes, well within 350-byte QR budget):
   ```text
-  lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&chain=bip122%3A000000000abc0cde58ee7e919d3d4de1&nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&exp=1796585100&proof=1&label=Example%20Bot
+  lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&chain=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&exp=1796585100&proof=1&label=Example%20Bot
   ```
 - Compact alias URI (155 bytes):
   ```text
-  lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&chain=lotus%3Amainnet&nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&exp=1796585100&proof=1&label=Example%20Bot
+  lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&chain=lotus%3Aregtest&nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&exp=1796585100&proof=1&label=Example%20Bot
   ```
 
 ### 7.2 Vector 2 — Canonical `lotus-receive-callback/1` Statement & Digest (Regtest)

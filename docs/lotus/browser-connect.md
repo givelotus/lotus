@@ -13,6 +13,8 @@ how origin-bound personas and [application message signatures (`lotus-chain-boun
 prevent cross-site tracking, and how the same envelope dispatches across
 multi-chain CAIP-2 namespaces (`bip122:*`, `eip155:*`, `solana:*`).
 
+In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
+
 ## Why legacy Web3 attachment protocols fail
 
 Existing browser wallet injection standards (`window.ethereum` / EIP-1193,
@@ -81,7 +83,7 @@ window.postMessage(
     protocol: "browser-connect/1",
     type: "handshake-init",
     requestedChains: [
-      "bip122:000000000abc0cde58ee7e919d3d4de1", // Lotus mainnet
+      "bip122:<genesis-id-prefix>",            // the network's chain id
       "eip155:143",                              // Monad mainnet
       "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", // Solana mainnet
     ],
@@ -1001,7 +1003,7 @@ auth-query         = param *( "&" param )
 | `issuedAt` | RFC 3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) | 32 | REQUIRED | OPTIONAL | REQUIRED | Challenge issuance time. |
 | `expiresAt` | RFC 3339 UTC timestamp (`expiresAt > issuedAt`, TTL <= `600 s`) | 32 | REQUIRED | REQUIRED | REQUIRED | Hard request expiration; wallets MUST reject when `now > expiresAt`. |
 | `statement` | UTF-8 human-readable prompt (single-line, no control chars) | 280 | OPTIONAL | OPTIONAL | OPTIONAL | Displayed verbatim in the wallet approval sheet. |
-| `chainId` | Single CAIP-2 chain ID (e.g. `bip122:000000000abc0cde58ee7e919d3d4de1`) | 64 | OMITTED | REQUIRED (if `requestedChains` omitted) | OPTIONAL | Primary target chain for single payout destination return. |
+| `chainId` | Single CAIP-2 chain ID (e.g. `bip122:<genesis-id-prefix>`) | 64 | OMITTED | REQUIRED (if `requestedChains` omitted) | OPTIONAL | Primary target chain for single payout destination return. |
 | `requestedChains` | Comma-separated CAIP-2 chain IDs (1..8 entries) | 512 | OPTIONAL (MUST be omitted for identity-only login) | OPTIONAL (alternative to `chainId`) | REQUIRED (if `chainId` omitted) | Chains for which the RP requests origin-isolated payout/persona destinations. |
 | `destinationKind` | Enum: `"address"` \| `"payment-code"` | 12 | OMITTED | OPTIONAL (default `"address"`) | OPTIONAL (default `"address"`) | Requests a fresh receive address (`xpi1...`) or reusable BIP-47 payment code (`PM8T...`). |
 | `requestedFields` | Comma-separated standard customer profile field names (`name,email,phone,shippingAddress`) | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Optional off-chain standard profile fields. |
@@ -1401,40 +1403,40 @@ Uses the exact canonical BIP-340 test vector from
 
 #### Example B: Payout-address return (`action=payout`, Universal Link -> fragment return)
 
-1. **Universal Link request (mining pool requesting a Lotus mainnet payout address):**
+1. **Universal Link request (mining pool requesting a payout address; the vector is for regtest):**
    ```text
-   https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fpool.example.org&chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&destinationKind=address&expiresAt=2026-12-08T00%3A05%3A00Z&callback=https%3A%2F%2Fpool.example.org%2Fpayouts&responseMode=fragment&state=st_payout_0123456789abcdef0123456789abcdef
+   https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fpool.example.org&chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&destinationKind=address&expiresAt=2026-12-08T00%3A05%3A00Z&callback=https%3A%2F%2Fpool.example.org%2Fpayouts&responseMode=fragment&state=st_payout_0123456789abcdef0123456789abcdef
    ```
 2. **Wallet-approved fragment bounce-back to `callback`:**
    ```text
-   https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&status=ok&result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOjAwMDAwMDAwMGFiYzBjZGU1OGVlN2U5MTlkM2Q0ZGUxIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoieHBpMXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXE0dDd3M24ifQ
+   https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&status=ok&result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOmE1MzMzZmY5NGM1ZTVjMWQ4MjY0OTkxN2QzZjZlZDVkIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoicnhwaTFxcXFxc3lxY3lxNXJxd3pxZnBnOXNjcmd3cHVncHp5c256czIzdjljY3J5ZHBrOHFhcmMwczVucHRzNjN2In0
    ```
 3. **Decoded `result` JSON:**
    ```json
    {
      "action": "payout",
      "origin": "https://pool.example.org",
-     "chainId": "bip122:000000000abc0cde58ee7e919d3d4de1",
+     "chainId": "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
      "destinationKind": "address",
-     "receiveAddress": "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
+     "receiveAddress": "rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v"
    }
    ```
 
 #### Example C: Payment request (`/send`, Universal Link -> fragment return with `txid`)
 
-1. **Universal Link request (merchant checkout for `25 XPI`):**
+1. **Universal Link request (merchant checkout for `25 XPI`; the vector is for regtest):**
    ```text
-   https://wallet.lotus.net/send?to=xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n&amount=25&chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&origin=https%3A%2F%2Fshop.example.org&callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&responseMode=fragment&broadcast=true&intentId=inv_20261208_0042&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_pay_fedcba9876543210fedcba9876543210
+   https://wallet.lotus.net/send?to=rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v&amount=25&chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&origin=https%3A%2F%2Fshop.example.org&callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&responseMode=fragment&broadcast=true&intentId=inv_20261208_0042&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_pay_fedcba9876543210fedcba9876543210
    ```
 2. **Wallet-approved fragment bounce-back to `callback`:**
    ```text
-   https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&status=ok&result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjowMDAwMDAwMDBhYmMwY2RlNThlZTdlOTE5ZDNkNGRlMSIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ
+   https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&status=ok&result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjphNTMzM2ZmOTRjNWU1YzFkODI2NDk5MTdkM2Y2ZWQ1ZCIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ
    ```
 3. **Decoded `result` JSON:**
    ```json
    {
      "intentId": "inv_20261208_0042",
-     "chainId": "bip122:000000000abc0cde58ee7e919d3d4de1",
+     "chainId": "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
      "broadcast": true,
      "txid": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
    }
