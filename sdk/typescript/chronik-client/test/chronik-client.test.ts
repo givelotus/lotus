@@ -408,6 +408,43 @@ test('native lookups bind outpoints, transaction IDs and full hashes in digest o
   await assert.rejects(() => client.explorerTxById(txid), /requested transaction/)
 })
 
+test('native output and branch queries enforce the inclusive per-output amount limit', async () => {
+  const max = 1n << 62n
+  let record = makeOutputRecord(max)
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    fetch: async input => {
+      const path = new URL(input.toString()).pathname
+      const envelope = { snapshotToken: 'snapshot', snapshot: makeSnapshot(), coverage: makeCoverage() }
+      if (path === `/outputs/${TXID_1}/0`) {
+        return pbResponse(LotusProto.LotusOutputResponse.encode({ ...envelope, output: record }).finish())
+      }
+      assert.ok(path === '/branches/utxos' || path === '/branches/outputs')
+      return pbResponse(LotusProto.BranchQueryResponse.encode({
+        ...envelope,
+        items: [{ record, matchingPositions: [0] }],
+        nextCursor: '', exhausted: true, postingReads: 1n, work: 1n,
+      }).finish())
+    },
+  })
+  const query = { anyBranch: [BRANCH_1] }
+  const reads = [
+    async () => (await client.output(TXID_1, 0)).output?.value,
+    async () => (await client.branchUtxos(query)).items[0]?.record.value,
+    async () => (await client.branchOutputs(query)).items[0]?.record.value,
+  ]
+  for (const kind of [
+    {},
+    { flags: 1, hasToken: true, tokenId: fromHex(TXID_1) },
+    { isLegacy: true, legacyScript: Uint8Array.of(0x51) },
+  ]) {
+    record = { ...makeOutputRecord(max), ...kind }
+    for (const read of reads) assert.equal(await read(), max)
+    record = { ...record, value: max + 1n }
+    for (const read of reads) await assert.rejects(read, /output amount exceeds the consensus limit/)
+  }
+})
+
 describe('URL normalization & WS derivation', () => {
   test('strips trailing slashes and deduplicates URLs', () => {
     assert.equal(normalizeBaseUrl('https://chronik.example///'), 'https://chronik.example')

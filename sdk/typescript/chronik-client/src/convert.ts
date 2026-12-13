@@ -57,6 +57,7 @@ import type {
 } from './types.js'
 
 const textDecoder = new TextDecoder()
+const MAX_OUTPUT_AMOUNT = 1n << 62n
 
 function bytesToUtf8(b: Uint8Array): string {
   return textDecoder.decode(b)
@@ -436,6 +437,9 @@ function convertSpendInfo(p: LotusProto.LotusSpendInfo): LotusSpendInfo {
 }
 
 export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutputRecord {
+  if (p.value > MAX_OUTPUT_AMOUNT) {
+    throw new RangeError('Lotus output amount exceeds the consensus limit')
+  }
   return {
     txid: toHex(p.txid),
     outIdx: p.outIdx,
