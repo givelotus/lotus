@@ -8,10 +8,13 @@ import { test } from 'node:test'
 import { chainDiscovery } from '../../../../wallets/node-pwa/test/helpers/chain-discovery.mjs'
 import { freePort, startNode } from '../../../../wallets/node-pwa/test/smoke/regtest.mjs'
 import { v2BlockHash } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
+import { BrowserPoolMiner } from '../../../../wallets/node-pwa/src/lib/browser-pool-miner.js'
+import { encodeLotusRpcHash } from '../../../../wallets/node-pwa/src/lib/lotus-rpc-hash.js'
 import { decodePoolJob, POOL_JOB_RETRY, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { openMemberPool } from './member-pool.mjs'
+import { createMiningWorker, readNodeIdentity } from './mining-worker.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
 import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
@@ -38,8 +41,9 @@ test('pool configuration is disabled by default and rejects incomplete configura
 
 test('hosted pool verifies the established native testnet', t => verifyHostedPool(t, false))
 test('hosted pool accepts staged work and refuses a different signing identity', t => verifyHostedPool(t, true))
+test('hosted pool returns the confirmed share to the browser with reversed RPC', t => verifyHostedPool(t, true, true))
 
-async function verifyHostedPool(t, reset) {
+async function verifyHostedPool(t, reset, reverseRpc = false) {
   const id = 'lotus-v2-public-testnet-1'
   const genesis = 'ab' + 'cd'.repeat(31)
   const checkpoint = 'a1' + 'b2'.repeat(31)
@@ -47,19 +51,21 @@ async function verifyHostedPool(t, reset) {
   const indexId = 'd4'.repeat(32)
   const block = '12' + '34'.repeat(31)
   const receipt = '98' + '76'.repeat(31)
+  const rpcHash = digest => reverseRpc ? Buffer.from(digest, 'hex').reverse().toString('hex') : digest
   const profiles = {
     schema: 'lotus-v2/network-profiles/1', active_profiles: { testnet: id }, profiles: {
       [id]: { status: 'implemented-testnet', owner_approved: true, release_eligible: true,
         rpc_network: 'test', native_address_hrp: 'txpi', extension_signing_enabled: true,
-        native_transaction_version: 7, rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesis,
+        native_transaction_version: 7, rpc_genesis_byte_order: reverseRpc ? 'reverse-native' : 'native',
+        genesis_rpc_hex: rpcHash(genesis),
         genesis_chronik_hex: genesis, signing_chain_id_hex: chainId, chronik_index_profile_id: indexId,
-        block_1_rpc_hex: checkpoint, daemon_sha256: 'a9'.repeat(32), source_commit: 'b8'.repeat(20),
-        source_tree: 'c7'.repeat(20), caip2: 'bip122:' + genesis.slice(0, 32) },
+        block_1_rpc_hex: rpcHash(checkpoint), daemon_sha256: 'a9'.repeat(32), source_commit: 'b8'.repeat(20),
+        source_tree: 'c7'.repeat(20), caip2: 'bip122:' + rpcHash(genesis).slice(0, 32) },
     },
   }
-  const selected = selectMiningProfile(id, { hosted: true, checkpoint, profiles })
+  const selected = selectMiningProfile(id, { hosted: true, checkpoint: rpcHash(checkpoint), profiles })
   const address = encodeTyped('txpi', new Uint8Array(32).fill(2), 1)
-  const config = chainDiscovery({ native: true, reset, nativeMessageSigning: reset, network: 'test', genesis })
+  const config = chainDiscovery({ native: true, reset, nativeMessageSigning: reset, network: 'test', genesis: rpcHash(genesis) })
   config.chain.chainid = config.mining.pow.chainid = chainId
   const terms = { enabled: true, payout_ready: true, pool_address: address, operator_address: '',
     operator_fee_bps: 0, unpaid_weight: '9007199254740997', block_held: true, blocks_found: 2, pool_hashrate: 3 }
@@ -95,9 +101,9 @@ async function verifyHostedPool(t, reset) {
     }
     const result = {
       getchainconfig: () => config,
-      getblockhash: () => params[0] === 0 ? genesis : checkpoint,
+      getblockhash: () => rpcHash(params[0] === 0 ? genesis : checkpoint),
       getnetworkinfo: () => ({ networkactive: true, connections: 1 }),
-      getblockchaininfo: () => ({ blocks: 1, bestblockhash: checkpoint }),
+      getblockchaininfo: () => ({ blocks: 1, bestblockhash: rpcHash(checkpoint) }),
       getpoolinfo: () => terms,
       getpoolworker: () => ({ accepted_shares: 2, rejected_shares: 0,
         unpaid_weight: '9007199254740995', paid_next_block: true, expected_payment_sats: '9007199254740993' }),
@@ -105,14 +111,14 @@ async function verifyHostedPool(t, reset) {
       getminingjob: () => ({ ...terms, protocol: reset ? 1 : 'v2', header_hex: header.toString('hex'), job_id: '1',
         worker_id: params[0], chain_id: chainId, nonce_prefix: 1, network_target: target, share_target: target,
         coinbase_outputs: [{ value_sats: '9007199254740993', script_hex: '', branch_root: policy.slice(2, 66) }],
-        worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: jobParent }),
+        worker_reward_sats: '9007199254740993', operator_commission_sats: 0, prev_block_hash: rpcHash(jobParent) }),
       submitminingshare: () => {
         submissions++
         if (heldShare) return { accepted: true, block_found: false, block_hash: null }
         const minedHeader = Buffer.from(header)
         minedHeader.writeBigUInt64LE(BigInt(alternateNonce ?? params[2]), 42)
         const digest = v2BlockHash(minedHeader, Buffer.from(chainId, 'hex'), config.mining.pow.algorithm)
-        const hash = Buffer.from(digest).toString('hex')
+        const hash = rpcHash(Buffer.from(digest).toString('hex'))
         reportedBlock = { hash, header: minedHeader.toString('hex') }
         return { accepted: true, block_found: true, block_hash: hash }
       },
@@ -124,7 +130,7 @@ async function verifyHostedPool(t, reset) {
       getblock: () => {
         payoutReads++
         assert.deepEqual(params, [reportedBlock.hash, 2])
-        return { hash: reportedBlock.hash, height: 2, confirmations: 1, tx: [{ version: 7, txid: receipt,
+        return { hash: reportedBlock.hash, height: 2, confirmations: 1, tx: [{ version: 7, txid: rpcHash(receipt),
           vin: [{ coinbase: '00' }], vout: [{ n: 0, scriptPubKey: { hex: '000100000000000000' + policy } }] }] }
       },
     }[method]()
@@ -143,7 +149,7 @@ async function verifyHostedPool(t, reset) {
   t.after(() => { rpc.close(); chronik.close() })
   await Promise.all([once(rpc, 'listening'), once(chronik, 'listening')])
   const env = {
-    LOTUS_MEMBER_POOL_HOSTED: '1', LOTUS_MEMBER_POOL_PROFILE: id, LOTUS_MEMBER_POOL_CHECKPOINT: checkpoint,
+    LOTUS_MEMBER_POOL_HOSTED: '1', LOTUS_MEMBER_POOL_PROFILE: id, LOTUS_MEMBER_POOL_CHECKPOINT: rpcHash(checkpoint),
     LOTUS_MEMBER_POOL_RPC_PORT: String(rpc.address().port), LOTUS_MEMBER_POOL_COOKIE: cookie,
     LOTUS_MEMBER_POOL_CHRONIK_PORT: String(chronik.address().port),
   }
@@ -238,13 +244,62 @@ async function verifyHostedPool(t, reset) {
   assert.equal(payoutReads, 0, 'An unrelated block paying the same address does not publish earnings')
 
   alternateNonce = null
-  const result = await submit(await getJob())
+  const identity = await readNodeIdentity({
+    rpcPort: env.LOTUS_MEMBER_POOL_RPC_PORT, chronikPort: env.LOTUS_MEMBER_POOL_CHRONIK_PORT, cookie,
+  })
+  assert.equal(identity.checkpoint, rpcHash(checkpoint))
+  assert.equal(identity.wireCheckpoint, checkpoint)
+  const secret = Buffer.alloc(32, 7).toString('base64url')
+  const endpoint = createMiningWorker({ env, secret, profiles, identity }).listen(0, '127.0.0.1')
+  t.after(() => endpoint.close())
+  await once(endpoint, 'listening')
+  const url = `http://127.0.0.1:${endpoint.address().port}/internal/mining/v1`
+  async function workerAction(input) {
+    const response = await fetch(url, {
+      method: 'POST', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        account: '10000000-0000-0000-0000-000000000001',
+        scope: Buffer.alloc(32, 8).toString('base64url'),
+        epoch: Buffer.alloc(32, 9).toString('base64url'),
+        profile: id, checkpoint, address, input,
+      }),
+    })
+    const result = await response.json()
+    assert.equal(response.status, 200, result.error)
+    return result
+  }
+  const workerReview = await workerAction({ action: 'review' })
+  const { sessionId, workerId, descriptor, terms: browserTerms } =
+    await workerAction({ action: 'start', ...workerReview })
+  let browserJob, gpu, result, finalStatus
+  const browser = new BrowserPoolMiner({
+    rpc: { async call(action, params) {
+      const response = await workerAction({ action, sessionId, ...(action === 'submitminingshare'
+        && { jobId: params[0], nonce: params[2] }) })
+      if (action === 'getminingjob') browserJob = response
+      return response
+    } },
+    createWorker() { return (gpu = { terminate() {}, postMessage() {} }) },
+    onState(state) {
+      result = state.shareResult ?? result
+      finalStatus = state.status ?? finalStatus
+    },
+    onBlock() { browser.stop() },
+  })
+  t.after(() => browser.stop())
+  await browser.start(workerId, descriptor, browserTerms)
+  const browserWork = decodePoolJob(browserJob, descriptor, workerId, browserTerms)
+  const nonce = blockNonce(browserWork)
+  const candidate = validatePoolCandidate(browserWork, BigInt(nonce))
+  await gpu.onmessage({ data: { type: 'candidate', nonce, hashes: 1024 } })
+  assert.ok(result?.block_found, finalStatus)
   assert.equal(submissions, 3)
   assert.equal(headerReads, 2)
   assert.equal(payoutReads, 1)
-  assert.equal(result.payout.blockHash, result.block_hash)
+  assert.equal(result.block_hash, encodeLotusRpcHash(candidate.digest, descriptor.algorithm))
+  assert.equal(result.payout.blockHash, reportedBlock.hash)
   assert.equal(result.payout.txid, receipt)
-  assert.equal(result.payout.rpcTxid, receipt)
+  assert.equal(result.payout.rpcTxid, rpcHash(receipt))
   assert.equal(result.payout.atoms, '1')
 }
 

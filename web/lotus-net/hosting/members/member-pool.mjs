@@ -5,6 +5,7 @@ import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
+import { encodeLotusRpcHash } from '../../../../wallets/node-pwa/src/lib/lotus-rpc-hash.js'
 import { bytesToHex, hexToBytes, setHeaderNonce } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
 import {
   decodePoolJob, decodePoolWorkerReply, memberPoolInfo, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId,
@@ -462,7 +463,11 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
               }
               if (sessions.get(userId) === session) sessions.delete(userId)
             }
-            const { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason } = result
+            const { accepted, block_found, accepted_shares, rejected_shares, reason } = result
+            // Keep the node's hash for verification above. Match the browser's job format in the reply.
+            const block_hash = block_found === true
+              ? encodeLotusRpcHash(hexToBytes(toWireHash(result.block_hash)), session.descriptor.algorithm)
+              : result.block_hash
             if (payoutStatus === 'node-changed') return { accepted, block_found, block_hash, reason, payout, payoutStatus }
             return { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason, payout, payoutStatus }
           } finally {
