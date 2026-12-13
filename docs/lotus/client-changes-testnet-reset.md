@@ -579,7 +579,7 @@ In the node at `44e9532708`.
   recent_block_cost = 2 × floor((sum of the sizes declared by the last 8 blocks ending at the tip) / 8)
   ```
 
-  On a quiet chain at the launch index: `rate` 14,800 and `floor_rate` 3,700, so the standard payment owes 12,284 atoms (0.012284 XPI). Both rise when recent blocks have been full.
+  With `recent_block_cost` 0 at the launch index, the quiet case of the fee vectors: `rate` 14,800 and `floor_rate` 3,700, so the standard payment owes 12,284 atoms (0.012284 XPI). Both rise when recent blocks have been full. A running chain's recent cost is never 0: the window counts the declared size of every block in it, the genesis block's too while it is among the last 8. A regtest node at height 2 publishes `recent_block_cost` 186, `floor_feerate_per_kcu` 3,701 and `indexed_feerate_per_kcu` 14,800; the standard payment still owes 12,284 atoms. Compare a node with the vectors by its inputs, not by assuming a zero cost.
 - **Refusal:** `indexed-fee-too-low`, with the debug text `required=<atoms> paid=<atoms> rate=<accepted rate>`. If the node cannot price, the refusal is `indexed fee floor unavailable`. The `rpc-fee-hysteresis-insufficient` reason and the `(required_fee_sats=…)` suffix are gone from the node.
 - **Cap on a broadcast:** when the caller names no maximum, a node refuses a fee above 100 times what it requires (`max-fee-exceeded`). This applies to `sendrawtransaction` and the batch RPCs, to the native PSBT wallet RPC and to Chronik broadcast.
 - **Nothing bypasses it:** a transaction returned by a reorganisation or reloaded from disk is priced the same way, and a fee delta set with `prioritisetransaction` does not count toward it.
