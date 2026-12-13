@@ -201,8 +201,7 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 		t.Fatalf("expected 401 for mismatched pollToken, got %d", badPollRec.Code)
 	}
 
-	// 4. Phone POSTs normative browser-connect/1 callback envelope with full WalletAuthenticateResult
-	// and canonical Lotus mainnet CAIP-2 address (NO Origin header and NO cookies).
+	// 4. The phone sends the callback envelope without an Origin header or cookies.
 	digest, err := browserconnect.ChallengeDigest(chResp.Origin, chResp.Nonce, chResp.IssuedAt, chResp.ExpiresAt, chResp.Action, false)
 	if err != nil {
 		t.Fatalf("ChallengeDigest: %v", err)
@@ -210,7 +209,6 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	sk := sha256.Sum256([]byte("phone-slip13-citizens-key"))
 	pub, sig := signBIP340TestHelper(sk, digest)
 
-	canonicalAddr := "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
 	verifyBody, _ := json.Marshal(map[string]any{
 		"protocol": browserconnect.Protocol,
 		"state":    chResp.ChallengeID,
@@ -224,9 +222,6 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 			"issuedAt":  chResp.IssuedAt,
 			"expiresAt": chResp.ExpiresAt,
 			"action":    chResp.Action,
-			"chainAddresses": map[string]string{
-				browserconnect.LotusMainnetCAIP2: canonicalAddr,
-			},
 		},
 	})
 	phoneReq := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(verifyBody))
@@ -240,8 +235,8 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 	if !strings.Contains(phoneRec.Body.String(), `"crossDevice":true`) {
 		t.Fatalf("expected crossDevice:true on phone verify, got %s", phoneRec.Body.String())
 	}
-	if !strings.Contains(phoneRec.Body.String(), canonicalAddr) {
-		t.Fatalf("expected canonical lotusAddress in response, got %s", phoneRec.Body.String())
+	if strings.Contains(phoneRec.Body.String(), "\"lotusAddress\"") {
+		t.Fatalf("expected no Lotus mainnet address, got %s", phoneRec.Body.String())
 	}
 	for _, c := range phoneRec.Result().Cookies() {
 		if c.Name == s.sessionCookieName() {
@@ -361,8 +356,7 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 		t.Fatalf("expected 400 rejecting bip122:lotus shorthand, got %d: %s", rec2.Code, rec2.Body.String())
 	}
 
-	// 3. Valid direct browser WalletAuthenticateResult with canonical CAIP-2 succeeds and mints session cookie.
-	canonicalAddr := "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
+	// 3. A direct browser authentication can still create a session.
 	validBody, _ := json.Marshal(map[string]any{
 		"scheme":    browserconnect.AuthScheme,
 		"pubkey":    hex.EncodeToString(pub[:]),
@@ -372,9 +366,6 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 		"issuedAt":  issuedAt,
 		"expiresAt": expiresAt,
 		"action":    action,
-		"chainAddresses": map[string]string{
-			browserconnect.LotusMainnetCAIP2: canonicalAddr,
-		},
 	})
 	req3 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(validBody))
 	req3.Host = "lotus.net"
@@ -385,7 +376,7 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 	if rec3.Code != http.StatusOK {
 		t.Fatalf("expected 200 on valid direct verify, got %d: %s", rec3.Code, rec3.Body.String())
 	}
-	if !strings.Contains(rec3.Body.String(), canonicalAddr) {
-		t.Fatalf("expected canonical address stored, got %s", rec3.Body.String())
+	if strings.Contains(rec3.Body.String(), "\"lotusAddress\"") {
+		t.Fatalf("expected no Lotus mainnet address, got %s", rec3.Body.String())
 	}
 }

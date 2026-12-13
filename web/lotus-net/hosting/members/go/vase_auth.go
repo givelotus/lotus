@@ -511,7 +511,9 @@ func (a *vaseChallengeStoreAdapter) Take(ctx context.Context, nonce string) (bro
 
 // unwrapVerifyPayload accepts either a direct WalletAuthenticateResult JSON object
 // OR a normative responseMode=post callback envelope:
-//   {"protocol":"browser-connect/1","state":"<challengeId>","status":"ok","result":{...}}
+//
+//	{"protocol":"browser-connect/1","state":"<challengeId>","status":"ok","result":{...}}
+//
 // It rejects oversized, non-UTF-8, duplicate-key, or unknown-key envelopes strictly.
 func unwrapVerifyPayload(raw []byte) (resultJSON []byte, state string, isCallbackEnvelope bool, err error) {
 	if len(raw) == 0 || len(raw) > browserconnect.MaxJSONBytes || !utf8.Valid(raw) {
@@ -631,10 +633,9 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read Lotus address solely from canonical CAIP-2 `bip122:000000000abc0cde58ee7e919d3d4de1`
-	// (unauthenticated wallet-supplied metadata outside the BIP-340 signature).
+	// Lotus mainnet wallet metadata is available after the profile has a genesis.
 	lotusAddress := ""
-	if addr, ok := verified.ChainAddresses[browserconnect.LotusMainnetCAIP2]; ok {
+	if addr, ok := verified.ChainAddresses[browserconnect.LotusMainnetCAIP2]; browserconnect.LotusMainnetCAIP2 != "" && ok {
 		if len(addr) < 14 || len(addr) > 128 {
 			authError(w, http.StatusBadRequest, "Invalid Lotus address.")
 			return
