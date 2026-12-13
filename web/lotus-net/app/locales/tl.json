@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "{fee}% ang bayad sa pool. Itinatabi ng pool ang trabahong hindi pa nababayaran para sa mga susunod na block.",
     "unpaid": "Trabahong hindi pa nababayaran para sa address na ito",
-    "estimate": "Tinatayang bayad sa susunod na block ng pool"
+    "estimate": "Tinatayang bayad kung makahanap ng block ang pool ngayon",
+    "noExpectedPayment": "Walang inaasahang bayad.",
+    "heldBlock": "Naghihintay ang pool na maisumite ang isang block sa network."
   },
   "accountSecurity": {
     "heading": "Seguridad at mga device",

@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Comisión del grupo: {fee} %. El grupo conserva el trabajo sin pagar para futuros bloques.",
     "unpaid": "Trabajo sin pagar de esta dirección",
-    "estimate": "Pago estimado en el próximo bloque del grupo"
+    "estimate": "Pago estimado si el grupo encuentra un bloque ahora",
+    "noExpectedPayment": "No se espera ningún pago.",
+    "heldBlock": "El grupo está esperando para enviar un bloque a la red."
   },
   "accountSecurity": {
     "heading": "Seguridad y dispositivos",

@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Taxa do pool: {fee}%. O pool guarda o trabalho ainda não pago para os próximos blocos.",
     "unpaid": "Trabalho ainda não pago para este endereço",
-    "estimate": "Pagamento estimado no próximo bloco do pool"
+    "estimate": "Pagamento estimado se o pool encontrar um bloco agora",
+    "noExpectedPayment": "Não há pagamento previsto.",
+    "heldBlock": "O pool está aguardando para enviar um bloco à rede."
   },
   "accountSecurity": {
     "heading": "Segurança e dispositivos",

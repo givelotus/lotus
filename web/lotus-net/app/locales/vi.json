@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Phí nhóm đào là {fee}%. Nhóm lưu phần đóng góp chưa được trả thưởng cho các khối sau.",
     "unpaid": "Phần đóng góp chưa được trả thưởng cho địa chỉ này",
-    "estimate": "Khoản trả thưởng ước tính trong khối tiếp theo của nhóm đào"
+    "estimate": "Khoản trả thưởng ước tính nếu nhóm đào tìm được một khối ngay bây giờ",
+    "noExpectedPayment": "Dự kiến chưa có khoản trả thưởng.",
+    "heldBlock": "Nhóm đào đang chờ để gửi một khối lên mạng."
   },
   "accountSecurity": {
     "heading": "Bảo mật và thiết bị",

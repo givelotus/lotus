@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Pool fee {fee}%. The pool keeps unpaid work for future blocks.",
     "unpaid": "Unpaid work for this address",
-    "estimate": "Estimated payment in the next pool block"
+    "estimate": "Estimated payment if the pool finds a block now",
+    "noExpectedPayment": "No payment expected.",
+    "heldBlock": "The pool is waiting to submit a block to the network."
   },
   "accountSecurity": {
     "heading": "Security and devices",

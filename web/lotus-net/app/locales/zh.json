@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "矿池手续费为 {fee}%。矿池会为后续区块保留尚未结算的工作量。",
     "unpaid": "此地址尚未结算的工作量",
-    "estimate": "矿池下一个区块的预计付款"
+    "estimate": "如果矿池现在找到区块，预计可获得的付款",
+    "noExpectedPayment": "预计不会获得付款。",
+    "heldBlock": "矿池正在等待向网络提交一个区块。"
   },
   "accountSecurity": {
     "heading": "安全与设备",

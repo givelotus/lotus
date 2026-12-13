@@ -42,7 +42,8 @@ const poolErrorElement = ref(null)
 const retryControl = ref(null)
 const poolError = ref('')
 const accepted = ref(null)
-const estimate = ref(null)
+const nextPayout = ref(null)
+const blockHeld = ref(false)
 const unpaidWeight = ref(null)
 const payout = ref(null)
 const payoutStatus = ref(null)
@@ -147,7 +148,8 @@ function stopMining(status = 'Mining stopped.') {
   running.value = false
   poolBusy.value = false
   poolStatus.value = status
-  estimate.value = null
+  nextPayout.value = null
+  blockHeld.value = false
   unpaidWeight.value = null
 }
 
@@ -236,7 +238,8 @@ async function startMining(event) {
   accepted.value = null
   payout.value = null
   payoutStatus.value = null
-  estimate.value = null
+  nextPayout.value = null
+  blockHeld.value = false
   try {
     let sessionStarted = performance.now()
     const reservation = reserveSession(attempt)
@@ -292,8 +295,9 @@ async function startMining(event) {
         }
         if (state.workerStats) {
           unpaidWeight.value = poolUnpaidWeight(state.workerStats)
-          estimate.value = poolWorkerPayout(state.workerStats)?.atoms ?? null
+          nextPayout.value = poolWorkerPayout(state.workerStats)
         }
+        if (state.poolInfo) blockHeld.value = state.poolInfo.block_held === true
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
             payout.value = state.shareResult.payout
@@ -407,7 +411,6 @@ async function save(value) {
   payoutStatus.value = null
   accepted.value = null
   unpaidWeight.value = null
-  estimate.value = null
   busy.value = true
   try {
     showLink(await requestMining(endpoint, {
@@ -490,15 +493,20 @@ async function save(value) {
           <button v-if="canStop" ref="stopControl" type="button" @click="stopFromControl">Stop mining</button>
         </div>
         <p v-if="poolStatus" ref="poolStatusElement" tabindex="-1" role="status">{{ poolStatus }}</p>
+        <p v-if="running && blockHeld" role="status">{{ t('memberMining.heldBlock') }}</p>
         <template v-if="releaseState === 'failed'">
           <p role="alert">Mining has stopped here. The pool did not confirm that it released this session.</p>
           <button ref="retryControl" type="button" class="secondary-action" @click="retryRelease">Retry releasing session</button>
         </template>
         <p v-if="poolError" ref="poolErrorElement" role="alert" tabindex="-1">{{ poolError }}</p>
-        <dl v-if="accepted !== null || payout || unpaidWeight !== null">
+        <dl v-if="accepted !== null || payout || unpaidWeight !== null || nextPayout">
           <div v-if="accepted !== null"><dt>Shares accepted for this worker</dt><dd>{{ accepted }}</dd></div>
           <div v-if="unpaidWeight !== null"><dt>{{ t('memberMining.unpaid') }}</dt><dd>{{ unpaidWeight }}</dd></div>
-          <div v-if="estimate !== null"><dt>{{ t('memberMining.estimate') }}</dt><dd>{{ formatAmount(estimate) }} test XPI</dd></div>
+          <div v-if="nextPayout">
+            <dt>{{ t('memberMining.estimate') }}</dt>
+            <dd v-if="nextPayout.eligible">{{ formatAmount(nextPayout.atoms) }} test XPI</dd>
+            <dd v-else>{{ t('memberMining.noExpectedPayment') }}</dd>
+          </div>
           <div><dt>Latest payout from this tab</dt><dd>{{ payout ? formatAmount(payout.atoms) + ' test XPI' : payoutStatus === 'unavailable' ? 'Could not verify' : 'None yet' }}</dd></div>
           <div v-if="payout">
             <dt>Reward transaction at block {{ payout.height }}</dt>

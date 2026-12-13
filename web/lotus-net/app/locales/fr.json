@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Frais du pool : {fee} %. Le pool conserve le travail non rémunéré pour les prochains blocs.",
     "unpaid": "Travail non rémunéré pour cette adresse",
-    "estimate": "Paiement estimé dans le prochain bloc du pool"
+    "estimate": "Paiement estimé si le pool trouve un bloc maintenant",
+    "noExpectedPayment": "Aucun paiement prévu.",
+    "heldBlock": "Le pool attend de pouvoir soumettre un bloc au réseau."
   },
   "accountSecurity": {
     "heading": "Sécurité et appareils",

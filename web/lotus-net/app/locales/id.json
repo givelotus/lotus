@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Biaya pool {fee}%. Pool menyimpan pekerjaan yang belum dibayar untuk blok berikutnya.",
     "unpaid": "Pekerjaan yang belum dibayar untuk alamat ini",
-    "estimate": "Perkiraan pembayaran pada blok pool berikutnya"
+    "estimate": "Perkiraan pembayaran jika pool menemukan blok sekarang",
+    "noExpectedPayment": "Tidak ada pembayaran yang diperkirakan.",
+    "heldBlock": "Pool sedang menunggu untuk mengirimkan blok ke jaringan."
   },
   "accountSecurity": {
     "heading": "Keamanan dan perangkat",

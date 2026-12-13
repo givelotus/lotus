@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "Poolgebühr: {fee} %. Der Pool speichert unbezahlte Arbeit für künftige Blöcke.",
     "unpaid": "Unbezahlte Arbeit für diese Adresse",
-    "estimate": "Voraussichtliche Auszahlung im nächsten Poolblock"
+    "estimate": "Voraussichtliche Auszahlung, wenn der Pool jetzt einen Block findet",
+    "noExpectedPayment": "Es wird keine Auszahlung erwartet.",
+    "heldBlock": "Der Pool wartet darauf, einen Block an das Netzwerk zu senden."
   },
   "accountSecurity": {
     "heading": "Sicherheit und Geräte",

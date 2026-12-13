@@ -2,7 +2,9 @@
   "memberMining": {
     "terms": "풀 수수료는 {fee}%입니다. 풀은 지급되지 않은 작업을 이후 블록으로 넘깁니다.",
     "unpaid": "이 주소의 미지급 작업",
-    "estimate": "풀의 다음 블록 예상 지급액"
+    "estimate": "풀이 지금 블록을 찾을 경우 예상 지급액",
+    "noExpectedPayment": "예상되는 지급액이 없습니다.",
+    "heldBlock": "풀이 네트워크에 블록을 제출할 때까지 기다리고 있습니다."
   },
   "accountSecurity": {
     "heading": "보안 및 기기",
