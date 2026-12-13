@@ -474,6 +474,18 @@ export function decodeBlockTotals(buf) {
   return {blockId, height, totals};
 }
 
+// RawTx from the core /raw-tx route in chronik.proto.
+export function decodeCoreRawTransaction(buf) {
+  const response = new Reader(buf);
+  let transaction;
+  while (!response.eof) {
+    const {field, wire} = response.tag();
+    if (field === 1 && wire === 2) transaction = response.bytes();
+    else response.skip(wire);
+  }
+  return transaction;
+}
+
 function decodeBlockTxLocation(buf) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), height = 0n, txIndex = 0;

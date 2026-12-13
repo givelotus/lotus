@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { decodeBlockTotals, decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
+import { decodeBlockTotals, decodeCoreRawTransaction, decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import { compactTarget } from '../../wallets/node-pwa/src/lib/mining-work.js';
 import { encode } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
@@ -120,6 +120,14 @@ function verifyCoinbase(transaction, header, chainId) {
   return { txid: Buffer.from(txid).toString('hex'), txhash: Buffer.from(txhash).toString('hex') };
 }
 
+function coinbaseFrame(bytes) {
+  if (bytes.length < HEADER_BYTES + 4) throw new Error('Missing raw block transaction count');
+  requireEqual(bytes.readUInt32LE(HEADER_BYTES), 1, 'Raw block-one transaction count');
+  const frame = readCoinbaseLength(bytes, HEADER_BYTES + 4, 'block transaction frame');
+  requireEqual(frame.next + frame.size, bytes.length, 'Coinbase frame and raw block length');
+  return bytes.subarray(frame.next);
+}
+
 async function captureBlockOne(rpc, header, order, chainId) {
   const [raw, verbose] = await Promise.all([
     rpc('getblock', [header.rpc_block_id_hex, 0]),
@@ -128,11 +136,7 @@ async function captureBlockOne(rpc, header, order, chainId) {
   const bytes = Buffer.from(hex(raw, undefined, 'raw block one'), 'hex');
   requireEqual(bytes.subarray(0, HEADER_BYTES).toString('hex'), header.raw_header_hex, 'Raw block one and verified header');
   requireEqual(BigInt(bytes.length), bytes.readBigUInt64LE(54), 'Raw block length and header size');
-  if (bytes.length < HEADER_BYTES + 4) throw new Error('Missing raw block transaction count');
-  requireEqual(bytes.readUInt32LE(HEADER_BYTES), 1, 'Raw block-one transaction count');
-  const frame = readCoinbaseLength(bytes, HEADER_BYTES + 4, 'block transaction frame');
-  requireEqual(frame.next + frame.size, bytes.length, 'Coinbase frame and raw block length');
-  const transaction = bytes.subarray(frame.next);
+  const transaction = coinbaseFrame(bytes);
   const { txid, txhash } = verifyCoinbase(transaction, header, chainId);
 
   requireEqual(verbose.hash, header.rpc_block_id_hex, 'Verbose block-one ID');
@@ -322,6 +326,20 @@ export async function verifyChronikDigestSelector(port, block) {
   requireEqual(height, String(block.height), 'Chronik digest selector height');
 }
 
+export async function verifyChronikCoinbaseSelector(port, block) {
+  const digest = hex(block.coinbase_txid_hex, ID_BYTES, 'coinbase digest');
+  const response = await fetch(`http://127.0.0.1:${port}/raw-tx/${digest}`, {
+    headers: { Accept: 'application/x-protobuf' },
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) throw new Error(`Chronik digest-order raw transaction lookup returned HTTP ${response.status}`);
+  const transaction = decodeCoreRawTransaction(await response.arrayBuffer());
+  const expected = coinbaseFrame(Buffer.from(block.raw_block_hex, 'hex'));
+  if (!transaction || !expected.equals(transaction)) {
+    throw new Error('Chronik digest selector did not return the captured coinbase bytes');
+  }
+}
+
 export async function renderCandidateBindings(candidate) {
   await execFileAsync('python3', [profileRenderer, '--candidate', candidate, '--output', join(dirname(candidate), 'bindings')]);
 }
@@ -334,7 +352,7 @@ async function main() {
   } });
   const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd [--require-digest-order]';
   if (values.help) {
-    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to require digest-order RPC hashes and Chronik block lookup.`);
+    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to require digest-order RPC hashes and Chronik block and raw transaction lookups.`);
     return;
   }
   if (!values.node) throw new Error(usage);
@@ -366,6 +384,7 @@ async function main() {
     });
     if (values['require-digest-order']) {
       await verifyChronikDigestSelector(chronikPort, checkpoint.block_one);
+      await verifyChronikCoinbaseSelector(chronikPort, checkpoint.block_one);
     }
   } finally {
     await node.stop();

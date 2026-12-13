@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import {
-  blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings, verifyChronikDigestSelector,
+  blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings,
+  verifyChronikCoinbaseSelector, verifyChronikDigestSelector,
 } from './capture_regtest_checkpoint.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
@@ -249,7 +250,7 @@ test('enforces digest-order RPC hashes when explicitly required', async () => {
 
 test('accepts and documents the digest-order option in the capture command', async () => {
   const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--require-digest-order', '--help']);
-  assert.match(stdout, /--require-digest-order to require digest-order RPC hashes and Chronik block lookup/);
+  assert.match(stdout, /--require-digest-order to require digest-order RPC hashes and Chronik block and raw transaction lookups/);
 });
 
 test('qualifies a Chronik digest selector only when it returns the captured block', async t => {
@@ -278,6 +279,36 @@ test('qualifies a Chronik digest selector only when it returns the captured bloc
   response = reply(digest, checkpoint.height + 1);
   await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest selector height/);
   assert.deepEqual(requests, Array(4).fill(`/block/${checkpoint.block_id_hex}`));
+});
+
+test('qualifies the Chronik transaction selector against the exact mined coinbase', async t => {
+  const mock = mockNode('native', { multiplePayouts: true });
+  const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
+  const coinbase = mockCoinbase(mock.genesis.id, 5);
+  assert.ok(coinbase.length > 127 && coinbase.length < 16384);
+  const rawPrefix = Buffer.from([0x0a, (coinbase.length & 0x7f) | 0x80, coinbase.length >> 7]);
+  const rawTx = Buffer.concat([rawPrefix, coinbase]);
+  let body = rawTx;
+  let status = 200;
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push(req.url);
+    res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(body);
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const { port } = server.address();
+  await verifyChronikCoinbaseSelector(port, checkpoint);
+
+  status = 404;
+  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /raw transaction lookup returned HTTP 404/);
+  status = 200;
+  body = Buffer.from(rawTx);
+  body[body.length - 1] ^= 1;
+  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /did not return the captured coinbase bytes/);
+  body = rawTx.subarray(0, -1);
+  await assert.rejects(verifyChronikCoinbaseSelector(port, checkpoint), /Truncated protobuf bytes/);
+  assert.deepEqual(requests, Array(4).fill(`/raw-tx/${coinbaseDigests[5].txid}`));
 });
 
 test('refuses a wrong RPC family or identifier before capturing block one', async () => {
