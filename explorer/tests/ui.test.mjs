@@ -246,7 +246,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await go('/watches');
  assert.equal(win.document.querySelector('.primary-nav a[href="#/watches"]').getAttribute('aria-current'), 'page');
  assert.match(win.document.querySelector('.watch-list').textContent, /Included in block 0.*Last checked/);
- assert.match(win.document.querySelector('#results').textContent, /Follow confirmed XPI received and spent/);
+ assert.match(win.document.querySelector('#results').textContent, /Follow payments received and spent/);
  win.document.querySelector('.watch-list button').click();
  assert.match(win.document.querySelector('.watch-list').textContent, /No transactions watched/);
  await go('/transactions/by-id/'+h);
