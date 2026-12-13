@@ -128,6 +128,53 @@ fn staged_signed_payment_matches_reference_txhash_and_all_spend_modes() {
 }
 
 #[test]
+fn staged_checkmultisig_messages_match_shared_vectors() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../../tools/lotus-v2-reference/vectors/checkmultisig_vectors.json"
+    ))
+    .unwrap();
+    let chain_id: Hash32 = decode_hex(&fixture["chain_id"]).try_into().unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+
+    let profile = TransactionWireProfile::Staged;
+    let domain = CommitmentDomain::Staged;
+    let modes = [
+        SigMode::Full,
+        SigMode::OwnInputAllOutputs,
+        SigMode::OwnInputOneOutput,
+    ];
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let wire = decode_hex(&case["transaction"]);
+        let tx = Transaction::decode_with_profile(&wire, profile)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(tx.encode_with_profile(profile).unwrap(), wire, "{name}");
+        let coins = [Some(decode_coin(&decode_hex(&case["coin"])))];
+        let InputAuth::Spend { witnesses, .. } = &tx.inputs[0].auth else {
+            panic!("{name}: expected a spend input");
+        };
+        let [witness] = witnesses.as_slice() else {
+            panic!("{name}: expected one branch witness");
+        };
+        let leaf = domain.branch_leaf(&witness.script);
+
+        let messages = case["messages"].as_array().unwrap();
+        assert_eq!(messages.len(), modes.len(), "{name}");
+        for (mode, expected) in modes.into_iter().zip(messages) {
+            let digest = tx
+                .signature_message_with_domain(&chain_id, mode, 0, 0, &leaf, &coins, domain)
+                .unwrap_or_else(|error| panic!("{name} {mode:?}: {error}"));
+            assert_eq!(
+                hex::encode(digest),
+                expected.as_str().unwrap(),
+                "{name} {mode:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn staged_schema_nine_signed_payment_wires_are_reproducible() {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
