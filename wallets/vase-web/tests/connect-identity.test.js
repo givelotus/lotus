@@ -24,6 +24,14 @@ const foreignGenesis = 'c3'.repeat(32);
 const foreignChainId = '3c'.repeat(32);
 const foreignCaip2 = `bip122:${foreignGenesis.slice(0, 32)}`;
 const vaseRoot = fileURLToPath(new URL('../', import.meta.url));
+const json = 'application/json';
+const protobuf = 'application/x-protobuf';
+const indexUnavailable = { code: 'index_unavailable', message: 'Native output index is busy' };
+
+function indexErrorBody(accept, problem = indexUnavailable, legacy = false) {
+  return accept === protobuf ? Buffer.from(LotusProto.LotusError.encode({ message: '', ...problem }).finish())
+    : Buffer.from(JSON.stringify(legacy ? { error: problem } : problem));
+}
 
 const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
 const genesisDigest = '01' + '12'.repeat(31);
@@ -105,12 +113,23 @@ test('the live gateway and normal wallet startup both require the independently 
   let nativeSnapshot = snapshot;
   const miningRequests = [];
   const calls = [];
+  const forwarded = [];
+  let contention;
   const node = createServer(async (request, response) => {
     const proto = data => {
       response.setHeader('content-type', 'application/x-protobuf');
       response.end(data);
     };
     calls.push(request.url);
+    if (request.url === contention?.path && request.method === contention.method) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      forwarded.push({ accept: request.headers.accept, body: Buffer.concat(chunks) });
+      const held = forwarded.length === 1;
+      response.writeHead(held ? contention.status : 200, { 'content-type': contention.accept });
+      response.end(held ? contention.error : contention.success);
+      return;
+    }
     switch (request.url) {
       case '/': {
         let body = '';
@@ -217,6 +236,52 @@ test('the live gateway and normal wallet startup both require the independently 
   assert.deepEqual(identity.checkpoint, { height: 1, hash: expectedCheckpoint });
   assert.equal(identity.walletPayments, undefined);
   assert.equal(pinnedRegtestIdentityFailure(identity, configuredRegtestCapture(env)), undefined);
+
+  const { BranchQueryRequest, BranchQueryResponse } = LotusProto;
+  const queryBody = Buffer.from(BranchQueryRequest.encode({ anyBranch: [blockOne], positions: [] }).finish());
+  const branchResponse = Buffer.from(BranchQueryResponse.encode({
+    ...BranchQueryResponse.decode(new Uint8Array()),
+    snapshot, coverage, snapshotToken: 'local-capture-fixture', exhausted: true,
+  }).finish());
+  for (const [path, accept, legacy, body, success] of [
+    ['/status', json, false, undefined, Buffer.from(JSON.stringify({ ready: true }))],
+    ['/status', json, true, undefined, Buffer.from(JSON.stringify({ ready: true }))],
+    ['/branches/utxos', protobuf, false, queryBody, branchResponse],
+  ]) {
+    forwarded.length = 0;
+    contention = { path, accept, method: body ? 'POST' : 'GET', status: 503,
+      error: indexErrorBody(accept, indexUnavailable, legacy), success };
+    const reply = await networkFetch(origin + '/api/v1/chronik' + path, {
+      method: contention.method, headers: { accept, ...(body && { origin, 'content-type': protobuf }) }, body,
+    });
+    assert.equal(reply.status, 200, `expected recovery for ${path} with ${accept}`);
+    assert.equal(reply.headers.get('content-type'), accept);
+    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), success);
+    assert.deepEqual(forwarded, Array(2).fill({ accept, body: body ?? Buffer.alloc(0) }));
+  }
+
+  // A broadcast mutation and a stale Explorer snapshot must keep their original responses.
+  const { BroadcastTxRequest } = CoreProto;
+  const broadcastBody = Buffer.from(BroadcastTxRequest.encode({
+    ...BroadcastTxRequest.decode(new Uint8Array()), rawTx: Uint8Array.of(1),
+  }).finish());
+  for (const [path, method, status, problem, body] of [
+    ['/broadcast-tx', 'POST', 503, indexUnavailable, broadcastBody],
+    ['/explorer/blocks/by-height/1?snapshot_token=stale', 'GET', 409, { code: 'stale_snapshot' }],
+  ]) {
+    forwarded.length = 0;
+    const error = indexErrorBody(protobuf, problem);
+    contention = { path, method, status, accept: protobuf, error };
+    const reply = await networkFetch(origin + '/api/v1/chronik' + path, {
+      method, headers: { accept: protobuf, ...(body && { origin, 'content-type': protobuf }) }, body,
+    });
+    assert.equal(reply.status, status);
+    assert.equal(reply.headers.get('content-type'), protobuf);
+    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), error);
+    assert.deepEqual(forwarded, [{ accept: protobuf, body: body ?? Buffer.alloc(0) }]);
+  }
+  contention = undefined;
+
   assert.equal((await networkFetch(origin + '/node-profile', {
     headers: { origin: 'chrome-extension://fixture' },
   })).status, 403);
@@ -306,23 +371,46 @@ test('the live gateway and normal wallet startup both require the independently 
 });
 
 test('native index retry recovers contention without changing other errors or masking an outage', async () => {
-  const unavailable = () => Response.json({ error: { code: 'index_unavailable' } }, { status: 503 });
-  let attempts = 0;
-  const recovered = await retryNativeIndexRead(async () => ++attempts === 1 ? unavailable() : Response.json({ ready: true }));
-  assert.equal(attempts, 2);
-  assert.deepEqual(await recovered.json(), { ready: true });
+  const unavailable = (accept, legacy) => new Response(indexErrorBody(accept, indexUnavailable, legacy), {
+    status: 503, headers: { 'content-type': accept + (accept === json ? '; charset=utf-8' : '') },
+  });
+  for (const [accept, legacy] of [[json, false], [json, true], [protobuf, false]]) {
+    let attempts = 0;
+    const recovered = await retryNativeIndexRead(async () => ++attempts === 1
+      ? unavailable(accept, legacy) : Response.json({ ready: true }));
+    assert.equal(attempts, 2);
+    assert.deepEqual(await recovered.json(), { ready: true });
+  }
 
-  attempts = 0;
-  const exhausted = await retryNativeIndexRead(async () => { attempts++; return unavailable(); });
+  let attempts = 0;
+  const exhausted = await retryNativeIndexRead(async () => { attempts++; return unavailable(protobuf); });
   assert.equal(attempts, 5);
   assert.equal(exhausted.status, 503);
-  assert.deepEqual(await exhausted.json(), { error: { code: 'index_unavailable' } });
+  assert.deepEqual(Buffer.from(await exhausted.arrayBuffer()), indexErrorBody(protobuf));
 
-  for (const failure of [Response.json({ error: { code: 'stale_snapshot' } }, { status: 409 }), new Response('outage', { status: 503 })]) {
+  for (const [status, accept, body] of [
+    [409, json, indexErrorBody(json, { code: 'stale_snapshot' })],
+    [502, protobuf, indexErrorBody(protobuf)],
+    [503, protobuf, indexErrorBody(protobuf, { code: 'different_error' })],
+    [503, protobuf, Buffer.of(0x0a, 0xff)],
+    [503, json, Buffer.from('!')],
+    [503, 'text/plain', indexErrorBody(json)],
+  ]) {
     attempts = 0;
+    const failure = new Response(body, { status, headers: { 'content-type': accept } });
     assert.equal(await retryNativeIndexRead(async () => { attempts++; return failure; }), failure);
+    assert.deepEqual(Buffer.from(await failure.arrayBuffer()), body);
     assert.equal(attempts, 1);
   }
+
+  attempts = 0;
+  const controller = new AbortController();
+  await assert.rejects(retryNativeIndexRead(async () => {
+    attempts++;
+    controller.abort();
+    return unavailable(protobuf);
+  }, controller.signal), { name: 'AbortError' });
+  assert.equal(attempts, 1);
 });
 
 test('hosted node requests keep RPC auth and Chronik reads off environment proxies', async t => {
