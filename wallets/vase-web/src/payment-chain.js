@@ -1,6 +1,16 @@
 import { LOTUS_REGTEST, lotusTestnetDescriptor } from '@givelotus/nakamoto/lotus';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
+import { regtestProfile } from './connect-check.js';
 import { hostedVaseNetworkProfile, qualifiedHostedVaseProfile } from './testnet-review-profile.js';
+
+// The default Vase loopback gateway and practice fixtures are each pinned to
+// the admitted regtest profile. A captured current chain is selected separately.
+export const admittedRegtestPaymentChain = Object.freeze({
+  ...LOTUS_REGTEST,
+  chainId: regtestProfile.signing_chain_id_hex,
+  genesisHash: regtestProfile.genesis_chronik_hex,
+  caip2: regtestProfile.caip2,
+});
 
 export function capturedRegtestPaymentChain(capture) {
   return Object.freeze({

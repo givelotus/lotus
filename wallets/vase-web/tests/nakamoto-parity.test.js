@@ -14,6 +14,7 @@ import {
 } from '@givelotus/nakamoto/lotus';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { regtestProfile } from '../src/connect-check.js';
+import { admittedRegtestPaymentChain } from '../src/payment-chain.js';
 import { profile } from '../src/profile.js';
 import { parseLiveAmount } from '../src/live-amount.js';
 
@@ -24,16 +25,19 @@ test('the shared payment amount parser matches the Nakamoto per-amount limit', (
 });
 
 const registry = JSON.parse(await readFile(new URL('../../../docs/lotus/network-profiles/v1.json', import.meta.url)));
-test('Nakamoto matches the selected Lotus registry byte-for-byte', () => {
+test('Nakamoto matches the selected practice and current regtest profiles byte-for-byte', () => {
   const profileId = registry.active_profiles.regtest;
   const p = registry.profiles[profileId];
   assert.deepEqual(regtestProfile, p);
-  assert.equal(LOTUS_REGTEST.genesisHash, p.genesis_chronik_hex);
-  const genesisRpcHex = bytesToHex(hexToBytes(LOTUS_REGTEST.genesisHash).reverse());
+  assert.equal(admittedRegtestPaymentChain.genesisHash, p.genesis_chronik_hex);
+  const genesisRpcHex = bytesToHex(hexToBytes(admittedRegtestPaymentChain.genesisHash).reverse());
   assert.equal(genesisRpcHex, p.genesis_rpc_hex);
   assert.equal(`bip122:${genesisRpcHex.slice(0, 32)}`, p.caip2);
-  assert.equal(LOTUS_REGTEST.chainId, p.signing_chain_id_hex);
-  assert.equal(LOTUS_REGTEST.address.hrp, p.native_address_hrp);
+  assert.equal(admittedRegtestPaymentChain.chainId, p.signing_chain_id_hex);
+  assert.equal(admittedRegtestPaymentChain.address.hrp, p.native_address_hrp);
+  const current = registry.profiles[registry.signing_profiles.regtest];
+  assert.equal(LOTUS_REGTEST.chainId, current.signing_chain_id_hex);
+  assert.equal(LOTUS_REGTEST.genesisHash, current.genesis_chronik_hex);
 });
 
 const file = new URL('../../../sdk/fixtures/vase-v2-regtest/v2_transactions.json', import.meta.url);
@@ -47,7 +51,8 @@ function output(value, root) {
 for (const vector of JSON.parse(data).scenarios) {
   test(`Nakamoto signing reproduces the Dart fixture for ${vector.name}`, () => {
     // The non-regtest vector overrides the descriptor solely to test domain separation.
-    const chain = vector.name.endsWith(', regtest') ? LOTUS_REGTEST : { ...LOTUS_REGTEST, chainId: vector.chain_id };
+    const chain = vector.name.endsWith(', regtest') ? admittedRegtestPaymentChain
+      : { ...admittedRegtestPaymentChain, chainId: vector.chain_id };
     assert.equal(chain.chainId, vector.chain_id);
     const lockWord = BigInt(vector.lock);
     const inputs = vector.inputs.map((input) => {
@@ -78,7 +83,7 @@ for (const vector of JSON.parse(data).scenarios) {
     assert.equal(bytesToHex(signed.txhash), vector.txhash);
     assert.equal(bytesToHex(encodeLotusTransaction(chain, decodeLotusTransaction(chain, signed.raw))), vector.wire);
     assert.equal(lotusTemplatePaymentSize(inputs[0].template, inputs.length, outputs.length), signed.raw.length);
-    if (chain.chainId === LOTUS_REGTEST.chainId) {
+    if (chain.chainId === admittedRegtestPaymentChain.chainId) {
       assert.equal(signed.raw.length, profile.observed_payment.bytes);
     }
     const valueIn = coins.reduce((sum, coin) => sum + coin.value, 0n);

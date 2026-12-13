@@ -370,6 +370,68 @@ test('the live gateway and normal wallet startup both require the independently 
   assert.ok(calls.every(path => path.startsWith('/')), 'node traffic bypasses the process-wide proxy');
 });
 
+test('default loopback wallet keeps the admitted signing profile through node and index checks', async t => {
+  const identity = fixtureIdentity();
+  const origin = 'http://127.0.0.1:4181';
+  const profile = profiles.profiles[profiles.active_profiles.regtest];
+  const current = profiles.profiles[profiles.signing_profiles.regtest];
+  assert.notEqual(profile.signing_chain_id_hex, current.signing_chain_id_hex);
+  const wire = hex => Buffer.from(hex, 'hex');
+  const block = wire(reverse(identity.checkpoint.hash));
+  const binding = {
+    genesis: wire(profile.genesis_chronik_hex), profileId: wire(profile.chronik_index_profile_id),
+    chainId: wire(profile.signing_chain_id_hex),
+  };
+  let snapshot = { ...binding, tip: block, height: 1n, serviceEpoch: Buffer.alloc(16, 1), generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+  const proto = data => new Response(data, { headers: { 'content-type': protobuf } });
+  const vite = await createViteServer({
+    root: vaseRoot, configFile: resolve(vaseRoot, 'vite.live.config.js'),
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
+  });
+  t.after(() => vite.close());
+  const restore = ['location', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of restore) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  Object.defineProperty(globalThis, 'location', { value: new URL(origin), configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
+  t.mock.method(globalThis, 'fetch', async input => {
+    const { pathname } = new URL(input, origin);
+    if (pathname === '/node-profile') return Response.json(identity);
+    if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
+      return proto(LotusProto.LotusBlockResponse.encode({
+        snapshot, coverage, snapshotToken: 'local-regtest-fixture',
+        block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId: block, prevId: binding.genesis, height: 1n, time: 1n, size: 134n,
+            txCount: 1, confirmations: 1n, status: 'confirmed' } },
+      }).finish());
+    }
+    if (pathname === '/api/v1/chronik/branches/utxos' || pathname === '/api/v1/chronik/branches/outputs') {
+      return proto(LotusProto.BranchQueryResponse.encode({
+        ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+        snapshot, coverage, snapshotToken: 'local-regtest-fixture', exhausted: true,
+      }).finish());
+    }
+    return new Response(null, { status: 404 });
+  });
+  const { openVaseWallet, paymentChain } = await vite.ssrLoadModule('/src/live-wallet.js');
+  const seed = new Uint8Array(32).fill(3);
+  const wallet = await openVaseWallet(seed, opened => {
+    assert.equal(opened.chainId, profile.signing_chain_id_hex);
+    assert.equal(opened.checkpoint, identity.checkpoint.hash);
+  });
+  assert.equal(paymentChain.genesisHash, profile.genesis_chronik_hex);
+  assert.equal(wallet.chain.chainId, paymentChain.chainId);
+  assert.equal(wallet.chain.genesisHash, paymentChain.genesisHash);
+  snapshot = { ...snapshot, chainId: wire(current.signing_chain_id_hex) };
+  await assert.rejects(openVaseWallet(seed, () => assert.fail('nonmatching index opened wallet storage')),
+    /unbound native snapshot/);
+});
+
 test('native index retry recovers contention without changing other errors or masking an outage', async () => {
   const unavailable = (accept, legacy) => new Response(indexErrorBody(accept, indexUnavailable, legacy), {
     status: 503, headers: { 'content-type': accept + (accept === json ? '; charset=utf-8' : '') },
