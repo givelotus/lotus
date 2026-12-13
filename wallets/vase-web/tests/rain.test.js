@@ -87,7 +87,7 @@ test('pickRandomRainRecipients deduplicates and bounds 1..100 contacts', async (
   });
 });
 
-test('executeLotusRain builds one atomic multi-output tx and sends private per-recipient CBOR receipts', async () => {
+test('executeLotusRain sends each recipient their exact share in private payment details', async () => {
   await withViteModules(async ({ rainMod, walletMod, networkMod, sdkMod, cborMod }) => {
     const { executeLotusRain } = rainMod;
     const { LotusWallet, memoryLotusWalletStore } = walletMod;
@@ -101,13 +101,14 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
     const { decryptPayreqEnvelope, payreqTopicHashHex } = cborMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    const firstShare = 9_007_199_254_740_993n;
     let firstAddress = '';
     const broadcastedRaw = [];
 
     const indexer = {
       listUnspent: async (root) =>
         root === lotusAddressRoot('regtest', firstAddress)
-          ? [{ txid: '22'.repeat(32), outIdx: 0, value: 50_000_000n, height: 1, coinbase: false }]
+          ? [{ txid: '22'.repeat(32), outIdx: 0, value: 50_000_000_000_000_000n, height: 1, coinbase: false }]
           : [],
       hasHistory: async () => false,
       listOutputs: async () => [],
@@ -175,7 +176,7 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
         { address: r2Code, label: 'Bob' },
         { address: r3Addr, label: 'Charlie' },
       ],
-      totalAtoms: 3_000_002n,
+      totalAtoms: firstShare * 3n - 1n,
       note: 'Rain check!',
       senderName: 'Sender',
       senderPaymentCode,
@@ -195,7 +196,6 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
     assert.equal(result.failedNotifications.length, 1);
     assert.equal(result.failedNotifications[0].address, r2Code);
 
-    // Verify r1 received private E2E CBOR receipt with ONLY their share (1_000_001n) and zero other recipients
     const r1Post = postedBodies.find((b) => b.topicHash === r1Topic);
     assert.ok(r1Post);
     const decrypted = decryptPayreqEnvelope({
@@ -204,11 +204,13 @@ test('executeLotusRain builds one atomic multi-output tx and sends private per-r
       recipientXOnlyPubkey: r1Keys.code.scanPublicKey,
     });
     assert.equal(decrypted.kind, 'payment_receipt');
-    assert.equal(decrypted.body.amountSats, 1_000_001);
-    assert.equal(decrypted.body.txid, result.txid);
-    assert.equal(decrypted.body.memo, 'Rain check!');
-    assert.equal(JSON.stringify(decrypted).includes(r2Code), false);
-    assert.equal(JSON.stringify(decrypted).includes(r3Addr), false);
+    assert.deepEqual(decrypted.body, {
+      amountSats: firstShare,
+      txid: result.txid,
+      memo: 'Rain check!',
+      replyDestination: senderPaymentCode,
+    });
+    assert.equal(decrypted.sender.paymentCode, senderPaymentCode);
 
     senderKeys.scanSecret.fill(0);
     senderKeys.spendSecret.fill(0);

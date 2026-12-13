@@ -1,3 +1,4 @@
+import { LOTUS_MAX_MONEY } from '@givelotus/nakamoto/lotus';
 import { gcm } from '@noble/ciphers/aes';
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hkdf } from '@noble/hashes/hkdf';
@@ -657,6 +658,10 @@ function kindCodeToString(code) {
   return `kind_${code}`;
 }
 
+function isPaymentAmountKind(code) {
+  return code === PAYREQ_KIND_CODE_PAYMENT_REQUEST || code === PAYREQ_KIND_CODE_PAYMENT_RECEIPT;
+}
+
 function toDate(value) {
   if (value instanceof Date) return value;
   if (typeof value === 'string' || typeof value === 'number') return new Date(value);
@@ -702,6 +707,20 @@ function decodeRaptureTimestamp(value) {
   throw new Error('Invalid envelope timestamp');
 }
 
+export function isValidPayreqAmount(amount) {
+  if (typeof amount === 'bigint') return amount > 0n && amount <= LOTUS_MAX_MONEY;
+  return Number.isSafeInteger(amount) && amount > 0;
+}
+
+function requirePayreqAmount(amount) {
+  if (!isValidPayreqAmount(amount)) {
+    throw new RangeError('Enter a positive amount within the Lotus limit.');
+  }
+  return typeof amount === 'bigint' && amount <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(amount)
+    : amount;
+}
+
 /**
  * Constructs a `payment_request` envelope (`type_id = 1`).
  */
@@ -715,10 +734,7 @@ export function createPaymentRequestEnvelope({
   createdAt = new Date(),
   ttlSeconds = PAYREQ_DEFAULT_TTL_SECONDS,
 }) {
-  const amount = typeof amountSats === 'bigint' ? Number(amountSats) : amountSats;
-  if (!Number.isInteger(amount) || amount <= 0) {
-    throw new Error('amountSats must be a positive integer');
-  }
+  const amount = requirePayreqAmount(amountSats);
   const reply = typeof replyDestination === 'string' ? replyDestination.trim() : '';
   if (!reply) throw new Error('replyDestination must be a non-empty string');
   const created = toDate(createdAt);
@@ -761,10 +777,7 @@ export function createPaymentReceiptEnvelope({
   createdAt = new Date(),
   ttlSeconds = PAYREQ_DEFAULT_TTL_SECONDS,
 }) {
-  const amount = typeof amountSats === 'bigint' ? Number(amountSats) : amountSats;
-  if (!Number.isInteger(amount) || amount <= 0) {
-    throw new Error('amountSats must be a positive integer');
-  }
+  const amount = requirePayreqAmount(amountSats);
   const cleanTxid = typeof txid === 'string' ? txid.trim().toLowerCase() : '';
   if (!cleanTxid) throw new Error('txid must be a non-empty string');
   const created = toDate(createdAt);
@@ -860,7 +873,7 @@ export function encodePayreqEnvelopeCbor(envelope, { senderSecretKey, sigAuxRand
   for (const [key, value] of Object.entries(body)) {
     if (value === null || value === undefined) continue;
     if (key === 'amountSats') {
-      cborBody.set(0, typeof value === 'bigint' ? Number(value) : value);
+      cborBody.set(0, requirePayreqAmount(value));
     } else if (key === 'memo' || key === 'note') {
       if (typeof value === 'string' && value.length > 0) cborBody.set(1, value);
     } else if (key === 'tag') {
@@ -1000,7 +1013,7 @@ export function decodePayreqEnvelopeCbor(bytes, { supportedVersion = PAYREQ_ENVE
   if (bodyRaw instanceof Map) {
     for (const [k, val] of bodyRaw.entries()) {
       if (k === 0) {
-        parsedBody.amountSats = val;
+        parsedBody.amountSats = isPaymentAmountKind(typeIdRaw) ? requirePayreqAmount(val) : val;
       } else if (k === 1) {
         parsedBody.memo = val;
       } else if (k === 2) {
@@ -1090,11 +1103,20 @@ function decodeLegacyJsonEnvelope(raw) {
     throw new Error('Envelope body must be a JSON object');
   }
   const trimmedKind = kind.trim();
+  const kindCode = kindStringToCode(trimmedKind);
+  const parsedBody = { ...body };
+  if (isPaymentAmountKind(kindCode) && Object.hasOwn(parsedBody, 'amountSats')) {
+    const amount = parsedBody.amountSats;
+    const exactAmount = typeof amount === 'string' && /^[1-9][0-9]*$/.test(amount)
+      ? BigInt(amount)
+      : amount;
+    parsedBody.amountSats = requirePayreqAmount(exactAmount);
+  }
   return {
     v,
     minReaderVersion: PAYREQ_ENVELOPE_VERSION,
     kind: trimmedKind,
-    kindCode: kindStringToCode(trimmedKind),
+    kindCode,
     id: id.trim(),
     createdAt: decodeRaptureTimestamp(createdAt),
     expiresAt: decodeRaptureTimestamp(expiresAt),
@@ -1102,7 +1124,7 @@ function decodeLegacyJsonEnvelope(raw) {
       name: typeof sender?.name === 'string' ? sender.name : undefined,
       paymentCode: typeof sender?.paymentCode === 'string' ? sender.paymentCode : undefined,
     },
-    body: { ...body },
+    body: parsedBody,
     stamp: '',
     senderVerified: false,
     senderSignature: null,

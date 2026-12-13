@@ -410,7 +410,7 @@ export async function executeLotusRain({
         sendPaymentReceipt({
           serverOrigin: payreqServerOrigin,
           recipientPaymentCode: entry.address,
-          amountSats: Number(entry.amountAtoms),
+          amountSats: entry.amountAtoms,
           txid,
           note: cleanNote,
           senderName: typeof senderName === 'string' ? senderName.trim() : '',

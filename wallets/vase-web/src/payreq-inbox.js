@@ -13,6 +13,7 @@ import {
   decryptPayreqEnvelope,
   encryptPayreqEnvelope,
   generatePayreqId,
+  isValidPayreqAmount,
   payreqTopicHashHex,
   signPayreqInboxAuthHeaders,
 } from './rapture-cbor.js';
@@ -609,11 +610,11 @@ export async function ingestDecryptedInboxItems({
     const isGiftClaimed = kindCode === PAYREQ_KIND_CODE_GIFT_CLAIMED || envelope.kind === PAYREQ_KIND_GIFT_CLAIMED;
 
     if (isRequest) {
-      const amountSats = Number(envelope.body?.amountSats);
+      const amountSats = envelope.body?.amountSats;
       const replyDestination = typeof envelope.body?.replyDestination === 'string'
         ? envelope.body.replyDestination.trim()
         : '';
-      if (!Number.isInteger(amountSats) || amountSats <= 0 || !replyDestination) continue;
+      if (!isValidPayreqAmount(amountSats) || !replyDestination) continue;
 
       const senderPaymentCode = envelope.sender?.paymentCode || replyDestination;
       if (isSenderBlocked(checkpoint, senderPaymentCode, storage)) {
@@ -646,9 +647,9 @@ export async function ingestDecryptedInboxItems({
     }
 
     if (isReceipt) {
-      const amountSats = Number(envelope.body?.amountSats);
+      const amountSats = envelope.body?.amountSats;
       const txid = typeof envelope.body?.txid === 'string' ? envelope.body.txid.trim().toLowerCase() : '';
-      if (!Number.isInteger(amountSats) || amountSats <= 0 || !txid) continue;
+      if (!isValidPayreqAmount(amountSats) || !txid) continue;
 
       const replyDestination = typeof envelope.body?.replyDestination === 'string'
         ? envelope.body.replyDestination.trim()

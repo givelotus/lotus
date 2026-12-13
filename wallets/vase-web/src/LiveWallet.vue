@@ -1388,7 +1388,7 @@ async function send(event) {
           void sendPaymentReceipt({
             serverOrigin: payreqServerOrigin.value,
             recipientPaymentCode: quoted.recipient,
-            amountSats: Number(quoted.amountAtoms),
+            amountSats: quoted.amountAtoms,
             txid: result.txHash,
             note: sentNote,
             senderName: shippingName.value.trim(),
