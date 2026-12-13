@@ -124,6 +124,14 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 			"key_reads": dec64(l.GetKeyReads()),
 		}
 	}
+	if f := s.GetFeeRate(); f != nil {
+		out["fee_rate"] = jsonObject{
+			"atoms_per_kcu":       dec64(f.GetAtomsPerKcu()),
+			"height":              dec64(f.GetHeight()),
+			"floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()),
+			"block_id":            hex32(f.GetBlockId()),
+		}
+	}
 	return out
 }
 

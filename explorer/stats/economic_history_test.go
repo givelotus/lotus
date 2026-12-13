@@ -158,14 +158,20 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					InputIndex:   0,
 					Flags:        2,
 					Kind:         "coinbase",
-					PrevTxid:     mustHex(zeroHash),
-					PrevIndex:    4294967295,
+					PrevTxid:     mustHex(b.parent),
+					PrevIndex:    uint32(b.height),
 					Sequence:     4294967295,
 					WitnessCount: 0,
 					ResolvedCoin: &chronikpb.LotusResolvedCoin{Availability: "not_applicable"},
 				}
-				if f.fake.mutation == "economic_input" {
+				switch f.fake.mutation {
+				case "economic_input":
 					rec.Kind = "spend"
+				case "economic_sentinel_coinbase":
+					rec.PrevTxid = mustHex(zeroHash)
+					rec.PrevIndex = 4294967295
+				case "economic_coinbase_height":
+					rec.PrevIndex = uint32(b.height + 1)
 				}
 				writeProto(w, &chronikpb.LotusTxInputsResponse{
 					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
@@ -232,7 +238,7 @@ func TestEconomicNativeFacts(t *testing.T) {
 	assertDecimal(t, p.economic[2].work, "4295032833")
 	assertDecimal(t, p.economic[2].payout, "5002")
 	assertDecimal(t, p.economic[2].explicitBurn, "7") // Token burn of 9 is not native XPI.
-	for _, mutation := range []string{"economic_wire", "economic_pin", "economic_input", "economic_output"} {
+	for _, mutation := range []string{"economic_wire", "economic_pin", "economic_input", "economic_sentinel_coinbase", "economic_coinbase_height", "economic_output"} {
 		fixture.set(testChain(), mutation, true)
 		if _, err = s.prepare(ctx, state{tipHeight: -1}, nil); err == nil {
 			t.Fatalf("accepted %s", mutation)
@@ -280,6 +286,14 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 	id := identity{"lotus-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
 	obs := observation{snapshot: fixture.Seed.Snapshot, token: fixture.Seed.Token, economic: true}
 	obs.height, _ = strconv.ParseInt(obs.snapshot.Height, 10, 64)
+	// Archived pre-reset capture predates Chronik serving coinbase inputs as mined.
+	coinbaseSelectors := map[string]struct {
+		parent string
+		height uint32
+	}{
+		"transactions/by-id/7884aea8589a013e788d054c1860c9c7287c5abf3c95d4d52f088a425acbfe14/inputs": {zeroHash, 0},
+		"transactions/by-id/62e1a87b5cbd0f5372fb7783b9af23d2363b86e61fe630822eb731b5cde959e6/inputs": {id.Binding.Genesis, 1},
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("snapshot_token") != obs.token {
 			http.Error(w, "stale", 409)
@@ -291,7 +305,14 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		writeProto(w, capturedRecordToProto(path, body))
+		msg := capturedRecordToProto(path, body)
+		if sel, ok := coinbaseSelectors[path]; ok {
+			if resp, ok := msg.(*chronikpb.LotusTxInputsResponse); ok && len(resp.Items) == 1 {
+				resp.Items[0].PrevTxid = mustHex(sel.parent)
+				resp.Items[0].PrevIndex = sel.height
+			}
+		}
+		writeProto(w, msg)
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
@@ -340,11 +361,29 @@ func TestPinnedResetTestnetGenesisProtobuf(t *testing.T) {
 	id := identity{"lotus-public-testnet-2", snap.binding, blockOne}
 	obs := observation{snapshot: snap, token: seed.GetSnapshotToken(), economic: true}
 	obs.height = int64(seed.GetSnapshot().GetHeight())
+	// Archived capture predates Chronik serving coinbase inputs as mined.
+	coinbaseSelectors := map[string]struct {
+		parent string
+		height uint32
+	}{
+		"transactions/by-id/7b22ce0f313449b13728e279b18512c2dd8d68db91386640170c1082614b2aa3/inputs": {zeroHash, 0},
+		"transactions/by-id/5969c1021e6298aa3062ad07511f0d2273214a36d02d184eb140220da0b610a3/inputs": {id.Binding.Genesis, 1},
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, ok := fixture.Records[strings.TrimPrefix(r.URL.Path, "/explorer/")]
+		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
+		body, ok := fixture.Records[path]
 		if !ok || r.URL.Query().Get("snapshot_token") != obs.token {
 			http.NotFound(w, r)
 			return
+		}
+		if sel, ok := coinbaseSelectors[path]; ok {
+			var resp chronikpb.LotusTxInputsResponse
+			if err := proto.Unmarshal(body, &resp); err == nil && len(resp.Items) == 1 {
+				resp.Items[0].PrevTxid = mustHex(sel.parent)
+				resp.Items[0].PrevIndex = sel.height
+				writeProto(w, &resp)
+				return
+			}
 		}
 		_, _ = w.Write(body)
 	}))
