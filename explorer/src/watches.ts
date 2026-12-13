@@ -1,7 +1,8 @@
 import { ApiError, hash, object, type Client, type Snapshot } from './client.js';
-import { link, node } from './records.js';
+import { link, node, transactionStatusLabel } from './records.js';
 
 export type Observation = { kind: 'confirmed'; height: string; block: string }
+  | { kind: 'unconfirmed' | 'frozen' }
   | { kind: 'missing' } | { kind: 'unavailable' };
 export type TransactionWatch = {
   kind: 'transaction';
@@ -18,7 +19,8 @@ const interval = 30_000;
 function validObservation(value: unknown): value is Observation | null {
   if (value === null) return true;
   if (!value || typeof value !== 'object' || !('kind' in value)) return false;
-  if (value.kind === 'missing' || value.kind === 'unavailable') return true;
+  if (value.kind === 'missing' || value.kind === 'unavailable'
+    || value.kind === 'unconfirmed' || value.kind === 'frozen') return true;
   return value.kind === 'confirmed'
     && 'height' in value && typeof value.height === 'string' && /^\d{1,20}$/.test(value.height)
     && 'block' in value && typeof value.block === 'string' && idPattern.test(value.block);
@@ -82,16 +84,22 @@ async function observe(client: Client, store: TransactionWatches, id: string, si
     const location = object(response.data.location);
     return {kind: 'confirmed', height: String(location.height), block: hash(location.block_id)};
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404 && error.code === 'not_in_covered_chain'
-      && error.completeCoverage && matches(error.snapshot)) {
-      return {kind: 'missing'};
-    }
+    if (!(error instanceof ApiError && error.status === 404 && error.code === 'not_in_covered_chain'
+      && error.completeCoverage && matches(error.snapshot))) return {kind: 'unavailable'};
+  }
+  try {
+    const pending = await client.pendingTransaction(id, signal);
+    return {kind: pending?.tx_status ?? 'missing'};
+  } catch {
     return {kind: 'unavailable'};
   }
 }
 
 function describe(watch: TransactionWatch): string {
   if (watch.observation?.kind === 'confirmed') return 'Included in block ' + watch.observation.height;
+  if (watch.observation?.kind === 'unconfirmed' || watch.observation?.kind === 'frozen') {
+    return transactionStatusLabel(watch.observation.kind);
+  }
   if (watch.observation?.kind === 'missing') {
     return watch.lastBlock
       ? 'Previously seen. Absent from the current indexed chain.'
@@ -153,6 +161,7 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
   row.append(input, node('button', 'Watch transaction'));
   form.append(label, row);
   let running = false;
+  let again = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const labels = new Map<string, HTMLElement>();
   const showObservation = (watch: TransactionWatch) => {
@@ -189,7 +198,8 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
   };
   const refresh = async () => {
     clearTimeout(timer);
-    if (running || signal.aborted || document.hidden) return;
+    if (signal.aborted || document.hidden) return;
+    if (running) { again = true; return; }
     running = true;
     try {
       const watches = store.list();
@@ -203,7 +213,8 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
     } catch { if (!signal.aborted) status.textContent = 'Watches are unavailable in this browser.'; }
     finally {
       running = false;
-      if (!signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), interval);
+      if (!signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), again ? 0 : interval);
+      again = false;
     }
   };
   form.addEventListener('submit', event => {

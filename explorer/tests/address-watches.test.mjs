@@ -79,6 +79,8 @@ test('address history follows a pinned cursor and filters out tokens and expande
   assert.deepEqual(check, { state: 'ready', activity: {
     received: { txid: 'a3'.repeat(32), height: '6', position: '0', index: '0' },
     spent: { txid: spentId, height: '9', position: '0', index: '0' },
+    pendingReceives: new Map(),
+    pendingSpends: new Map(),
   } });
 });
 
@@ -96,6 +98,50 @@ test('address watch labels confirmed incoming activity and spends', async () => 
     const activity = panel.querySelector('[aria-live="polite"]');
     assert.equal(activity.children[0].textContent, 'Latest incoming activity in block 4 · View transaction');
     assert.equal(activity.children[1].textContent, 'Latest spend in block 9 · View transaction');
+  } finally {
+    controller.abort();
+    delete globalThis.document;
+    delete globalThis.window;
+    await window.close();
+  }
+});
+
+test('address watch rereads first-page receives and later-page spends on reconnect', async () => {
+  const window = new Window({ url: 'http://127.0.0.1/' });
+  const controller = new AbortController();
+  globalThis.window = window;
+  globalThis.document = window.document;
+  try {
+    const watches = new AddressWatches(scope, 'txpi', window.localStorage);
+    watches.add(address);
+    let status = 'frozen';
+    const reads = [];
+    const client = { async request(_route, _signal, _token, body) {
+      reads.push(body.cursor);
+      if (body.cursor) {
+        return envelope([output({ spend: null, unconfirmed_spend: { txid: spentId, tx_status: status } })]);
+      }
+      const page = envelope([], 'next');
+      const pending = output({ txid, creation: null, spend: null, tx_status: status });
+      page.data.unconfirmed_items = [
+        { record: pending },
+        { record: { ...pending, out_idx: '1' } },
+        { record: { ...pending, txid: 'ff'.repeat(32), has_token: true } },
+      ];
+      return page;
+    } };
+    const panel = addressWatchPanel(client, watches, controller.signal);
+    await setImmediate();
+    assert.match(panel.textContent, /Incoming payments · 1 frozen/);
+    assert.match(panel.textContent, /Outgoing payments · 1 frozen/);
+
+    status = 'unconfirmed';
+    window.dispatchEvent(new window.Event('online'));
+    await setImmediate();
+    assert.deepEqual(reads, [undefined, 'next', undefined, 'next']);
+    assert.match(panel.textContent, /Incoming payments · 1 unconfirmed/);
+    assert.match(panel.textContent, /Outgoing payments · 1 unconfirmed/);
+    assert.doesNotMatch(panel.textContent, /frozen/);
   } finally {
     controller.abort();
     delete globalThis.document;

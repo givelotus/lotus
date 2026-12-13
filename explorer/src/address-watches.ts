@@ -1,9 +1,15 @@
 import { nativeAddress } from './address-codec.js';
-import { decimal, hash, object, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
+import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue, type PendingTransaction } from './client.js';
 import { link, node } from './records.js';
 
 type Activity = { txid: string; height: string; position: string; index: string };
-type AddressActivity = { received: Activity | null; spent: Activity | null };
+type PendingStatus = PendingTransaction['tx_status'];
+type AddressActivity = {
+  received: Activity | null;
+  spent: Activity | null;
+  pendingReceives: Map<string, PendingStatus>;
+  pendingSpends: Map<string, PendingStatus>;
+};
 type Check = { state: 'ready'; activity: AddressActivity } | { state: 'too-large' } | { state: 'unavailable' };
 const watchLimit = 4;
 
@@ -23,9 +29,15 @@ function latest(previous: Activity | null, candidate: Activity): Activity {
   return previous;
 }
 
+function recordPending(transactions: Map<string, PendingStatus>, record: ObjectValue) {
+  transactions.set(hash(record.txid), pendingStatus(record.tx_status));
+}
+
 export async function observeAddress(client: Client, scope: string, root: string, signal: AbortSignal): Promise<Check> {
   const view = new PinnedView(client, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
-  const result: AddressActivity = { received: null, spent: null };
+  const result: AddressActivity = {
+    received: null, spent: null, pendingReceives: new Map(), pendingSpends: new Map(),
+  };
   let cursor: string | undefined;
   const cursors = new Set<string>();
   for (let page = 0; page < 12; page++) {
@@ -37,17 +49,25 @@ export async function observeAddress(client: Client, scope: string, root: string
         coverage.complete !== true || coverage.through_height !== snapshot.height) {
       return { state: 'unavailable' };
     }
-    for (const item of data.items as Json[]) {
+    const pending = page === 0 ? (data.unconfirmed_items ?? []) as Json[] : [];
+    for (const item of (data.items as Json[]).concat(pending)) {
       const output = object(object(item).record);
       const branches = output.branches as Json[];
       const paths = output.paths as Json[][];
       if (output.flags !== '0' || output.has_token !== false || output.is_burn !== false ||
           branches.length !== 1 || branches[0] !== root || paths.length !== 1 ||
           paths[0]?.length !== 1 || paths[0][0] !== '0') continue;
-      result.received = latest(result.received, activity(object(output.creation), output.out_idx));
+      if (output.creation === null) {
+        recordPending(result.pendingReceives, output);
+      } else {
+        result.received = latest(result.received, activity(object(output.creation), output.out_idx));
+      }
       if (output.spend !== null) {
         const spend = object(output.spend);
         result.spent = latest(result.spent, activity(object(spend.transaction), spend.input_index));
+      }
+      if (output.unconfirmed_spend !== undefined) {
+        recordPending(result.pendingSpends, object(output.unconfirmed_spend));
       }
     }
     if (data.exhausted === true) return { state: 'ready', activity: result };
@@ -98,6 +118,16 @@ function activityRow(title: string, record: Activity | null): HTMLElement {
   return line;
 }
 
+function pendingActivityRow(title: string, transactions: Map<string, PendingStatus>): HTMLElement {
+  const counts = { unconfirmed: 0, frozen: 0 };
+  for (const status of transactions.values()) counts[status]++;
+  const statuses = [
+    counts.unconfirmed ? counts.unconfirmed + ' unconfirmed' : '',
+    counts.frozen ? counts.frozen + ' frozen' : '',
+  ].filter(Boolean);
+  return node('p', title + ' · ' + statuses.join(' · '));
+}
+
 export function addressWatchPanel(client: Client, store: AddressWatches | undefined, signal: AbortSignal, draft = ''): HTMLElement {
   const section = node('section');
   section.append(node('h3', 'Addresses'));
@@ -105,7 +135,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     section.append(node('p', 'Address watches require browser storage and a pinned test network.'));
     return section;
   }
-  section.append(node('p', 'Follow confirmed XPI received and spent at one Vase address. Updates run while this page is open.'));
+  section.append(node('p', 'Follow payments received and spent at one Vase address. Updates run while this page is open.'));
   const form = node('form');
   const label = node('label', 'Vase receiving address') as HTMLLabelElement;
   label.htmlFor = 'watch-address';
@@ -134,13 +164,15 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     if (!item) return;
     const result = checks.get(address);
     item.replaceChildren();
-    if (!result) item.append(node('p', 'Checking confirmed activity…'));
+    if (!result) item.append(node('p', 'Checking payment activity…'));
     else if (result.state === 'too-large') item.append(node('p', 'This address has too much history to check here.'));
     else if (result.state === 'unavailable') item.append(node('p', 'Current address activity is unavailable.'));
     const saved = lastGood.get(address);
     if (saved) {
       if (result?.state !== 'ready') item.append(node('p', 'Last verified activity'));
       item.append(activityRow('Latest incoming activity', saved.received), activityRow('Latest spend', saved.spent));
+      if (saved.pendingReceives.size) item.append(pendingActivityRow('Incoming payments', saved.pendingReceives));
+      if (saved.pendingSpends.size) item.append(pendingActivityRow('Outgoing payments', saved.pendingSpends));
     }
   };
   const render = () => {
