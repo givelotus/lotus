@@ -144,7 +144,7 @@
       "eyebrow": "Free to join · Mine on your own computer · Zero buy-in",
       "headingPrefix": "Money is what ",
       "headingEmphasis": "we make it.",
-      "tagline": "Turn your laptop into a money printer only you control. Open, peer-to-peer digital cash with $0 buy-in.",
+      "tagline": "Mine your own sound money on the laptop you already own. Open, peer-to-peer digital cash with $0 buy-in.",
       "missionHeading": "You haven’t failed. The system has failed you.",
       "promise": "You work 40 hours a week and still check your bank app before buying groceries. The people near the money printer never do. Our financial system is rigged at the root: big finance prints new money and hands it to itself and its friends first, while you bleed out working two jobs. Nothing changes because the people who stand to lose from change hold all the power, and the people who stand to gain hold none of it. Lotus puts that power back in our hands.",
       "promise2": "Bitcoin gave us the tools to walk away from an unfair system, then Satoshi vanished before the job was finished. Instead of setting people free, Bitcoin got folded right back into the financial powers running the old game. Lotus finishes what Satoshi started: any two people should be able to pay each other directly, and nobody should sit in a privileged seat over how new money gets created. Because Lotus launches without a pre-mine, venture backers, or buy-in, you don’t need inherited wealth or Wall Street connections to be early this time. The early holders are simply the people who show up with time, a computer, and the will to use it: young people priced out of a future, and families across the Global South locked out of Western banking. When that network catches on, it isn’t merely faster checkout. It is a peaceful, bottom-up wealth transfer away from the money-printer class and back to the people who actually built it. Mine your own coins on your own computer, spend them with people you trust, and help build money nobody can print, freeze, or shut off.",
@@ -168,7 +168,7 @@
       "everyone": {
         "label": "Everyone",
         "eyebrow": "Free to join · Mine on your PC · Zero buy-in",
-        "tagline": "Turn your laptop into a money printer only you control. Open, peer-to-peer digital cash with $0 buy-in.",
+        "tagline": "Mine your own sound money on the laptop you already own. Open, peer-to-peer digital cash with $0 buy-in.",
         "missionHeading": "You haven’t failed. The system has failed you.",
         "promise": "You work 40 hours a week and still check your bank app before buying groceries. The people near the money printer never do. Our financial system is rigged at the root: big finance prints new money and hands it to itself and its friends first, while you bleed out working two jobs. Nothing changes because the people who stand to lose from change hold all the power, and the people who stand to gain hold none of it. Lotus puts that power back in our hands.",
         "promise2": "Bitcoin gave us the tools to walk away from an unfair system, then Satoshi vanished before the job was finished. Instead of setting people free, Bitcoin got folded right back into the financial powers running the old game. Lotus finishes what Satoshi started: any two people should be able to pay each other directly, and nobody should sit in a privileged seat over how new money gets created. Because Lotus launches without a pre-mine, venture backers, or buy-in, you don’t need inherited wealth or Wall Street connections to be early this time. The early holders are simply the people who show up with time, a computer, and the will to use it: young people priced out of a future, and families across the Global South locked out of Western banking. When that network catches on, it isn’t merely faster checkout. It is a peaceful, bottom-up wealth transfer away from the money-printer class and back to the people who actually built it. Mine your own coins on your own computer, spend them with people you trust, and help build money nobody can print, freeze, or shut off."
@@ -176,7 +176,7 @@
       "builders": {
         "label": "Builders",
         "eyebrow": "C++ & Rust · Adaptive PoW · MAST Covenants",
-        "tagline": "Open-source Proof-of-Work cash built to scale on-chain, with zero pre-mine, zero VC cap table, and full verification from genesis.",
+        "tagline": "Open-source Proof-of-Work cash built to scale on-chain, fairly launched without a pre-mine and verifiable from genesis.",
         "primaryCta": "Developer portal →",
         "missionHeading": "Real protocol engineering, not another VC token.",
         "promise": "Bitcoin proved permissionless digital cash works, then froze at tiny blocks, 4-year halving shocks, and custodial L2s. Almost every chain built since has leaned on VC allocations, insider unlocks, or centralized sequencers sold as progress. Lotus is a clean-slate Proof-of-Work engine built to finish the whitepaper: difficulty-anchored Adaptive PoW issuance with no price oracles, sub-second Snowstorm finality, native tokens, and statically bounded MAST covenants.",
@@ -3195,7 +3195,7 @@
       "whyNotBitcoinLink": "Why not Bitcoin?",
       "p2": "Lotus is a direct descendant of Bitcoin, built on the Bitcoin codebase and pulling together a decade of battle-tested engineering from across crypto. It combines sub-second finality, on-chain scaling, fraction-of-a-cent fees, supply governed by mining work, native tokens, and programmable smart money that fixes Satoshi's early scripting gaps. Everyday payments stay on-chain rather than getting pushed back to custodians. We are building Bitcoin++, what we hope is the last cryptocurrency anyone needs.",
       "p3": "Self-custody only succeeds when ordinary people can use it without fear. That is why Lotus wallets like Vase stay dead simple on the surface while enforcing strict security underneath. Your keys stay isolated on your own device, every line of code is open source, and clear transaction prompts help you spot scams, backed by passkey protection and split Recovery Shares.",
-      "p4": "Lotus launched with zero pre-mine, zero VC allocation, and zero insider presale. Open Vase in any browser, mine on your own computer, and audit every rule in the open-source code.",
+      "p4": "Lotus launched fairly through Proof-of-Work with no pre-mine or insider allocation. Open Vase in any browser, mine on your own computer, and audit every rule in the open-source code.",
       "historyCta": "Read the History of Money",
       "whyLotusCta": "Why Lotus",
       "tourCta": "Take the 2-Minute Tour"
