@@ -872,6 +872,10 @@ const MAX_CONTRACT_INPUTS = 16
 const MAX_CONTRACT_OUTPUTS = 64
 const MAX_U32 = 0xffffffff
 const MAX_U64 = (1n << 64n) - 1n
+// The node's output bounds (C09): branches per output, paths per output; a
+// path holds at most MAX_OUTPUT_BRANCHES indices, each below it.
+const MAX_OUTPUT_BRANCHES = 4
+const MAX_OUTPUT_PATHS = 6
 
 export const SESSION_ALLOWANCE_ALLOWED_KINDS = Object.freeze([
   'payment',
@@ -1250,9 +1254,6 @@ function validateContractCallOutput(
 ): ValidatedContractCallOutput {
   const obj = assertPlainRecord(raw, `Invalid ${label}.`)
   const value = parseIntentAmountAtoms(obj.value, true, label)
-const MAX_OUTPUT_BRANCHES = 4
-const MAX_OUTPUT_PATHS = 6
-
   let branches: readonly string[] | undefined
   if (obj.branches !== undefined) {
     if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > MAX_OUTPUT_BRANCHES) {
@@ -1284,7 +1285,7 @@ const MAX_OUTPUT_PATHS = 6
         }
         return Object.freeze(
           path.map((idx) => {
-            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= 16) {
+            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= MAX_OUTPUT_BRANCHES) {
               throw invalid(`${label}.paths[${pathIdx}] contains an invalid branch index.`)
             }
             return idx

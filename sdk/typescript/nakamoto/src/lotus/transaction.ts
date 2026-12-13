@@ -26,7 +26,6 @@ export const LOTUS_MAX_INPUTS = 256
 export const LOTUS_MAX_OUTPUTS = 256
 export const LOTUS_MAX_OUTPUT_BRANCHES = 4
 export const LOTUS_MAX_OUTPUT_PATHS = 6
-export const LOTUS_MAX_OUTPUT_BYTES = 227
 export const LOTUS_MAX_COINBASE_DATA = 8192
 /**
  * C16a `MAX_MONEY`: `MoneyRange(v)` is `0 <= v <= MAX_MONEY`. It bounds every

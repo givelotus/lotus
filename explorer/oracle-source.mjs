@@ -6,6 +6,9 @@ const U64_MAX = 0xffff_ffff_ffff_ffffn;
 const MAX_MONEY_ATOMS = 1n << 62n;
 const MAX_NATIVE_AMOUNT_SUM = (1n << 63n) - 1n;
 const MAX_COINBASE_OUTPUTS = 256n;
+// The node's output bounds (C09); a path holds at most MAX_OUTPUT_BRANCHES indices.
+const MAX_OUTPUT_BRANCHES = 4;
+const MAX_OUTPUT_PATHS = 6;
 const COINBASE_PAGE_SIZE = 32;
 const MAX_WINDOW = 720;
 const PAGE_SIZE = 100;
@@ -203,13 +206,13 @@ function validateCoinbaseOutput(value, tx, block, index) {
   requireFact(output.has_token === token && output.is_burn === burned && output.has_state === state &&
     (hash(output.token_id) !== ZERO_HASH) === token && (hash(output.state_root) !== ZERO_HASH) === state,
     'Native coinbase output flags disagree with record');
-  requireFact(Array.isArray(output.branches) && output.branches.length >= 1 && output.branches.length <= 16,
+  requireFact(Array.isArray(output.branches) && output.branches.length >= 1 && output.branches.length <= MAX_OUTPUT_BRANCHES,
     'Invalid native coinbase output branches');
   output.branches.forEach(hash);
-  requireFact(Array.isArray(output.paths) && output.paths.length <= 16 &&
+  requireFact(Array.isArray(output.paths) && output.paths.length <= MAX_OUTPUT_PATHS &&
     (burned ? output.paths.length === 0 : output.paths.length >= 1), 'Invalid native coinbase output paths');
   for (const path of output.paths) {
-    requireFact(Array.isArray(path) && path.length >= 1 && path.length <= 16,
+    requireFact(Array.isArray(path) && path.length >= 1 && path.length <= MAX_OUTPUT_BRANCHES,
       'Invalid native coinbase branch path');
     let previous = -1n;
     for (const index of path) {

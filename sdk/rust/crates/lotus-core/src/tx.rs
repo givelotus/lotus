@@ -33,7 +33,6 @@ pub const MAX_INPUTS: usize = 256;
 pub const MAX_OUTPUTS: usize = 256;
 pub const MAX_OUTPUT_BRANCHES: usize = 4;
 pub const MAX_OUTPUT_PATHS: usize = 6;
-pub const MAX_OUTPUT_BYTES: usize = 227;
 pub const MAX_WITNESSES_PER_INPUT: usize = MAX_OUTPUT_BRANCHES;
 pub const MAX_SCRIPT_BYTES: usize = 8_192;
 pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;

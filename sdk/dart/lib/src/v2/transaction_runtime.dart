@@ -10,6 +10,7 @@ import 'bytes.dart';
 import 'contract_artifact.dart';
 import 'fees.dart';
 import 'hash.dart';
+import 'transaction.dart' show maxOutputBranches, maxOutputPaths;
 import 'vm_cost.dart';
 
 final BigInt _u128Max = (BigInt.one << 128) - BigInt.one;
@@ -444,18 +445,18 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   }
 
   if (o.branches.isEmpty ||
-      o.branches.length > 16 ||
+      o.branches.length > maxOutputBranches ||
       o.branches.toSet().length != o.branches.length) {
     throw ArgumentError('output branch count or duplicate');
   }
   final branchBytes = [for (final b in o.branches) unhexLower(b, 32)];
 
-  if (burn ? o.paths.isNotEmpty : (o.paths.isEmpty || o.paths.length > 16)) {
+  if (burn ? o.paths.isNotEmpty : (o.paths.isEmpty || o.paths.length > maxOutputPaths)) {
     throw ArgumentError('output path count');
   }
   List<int>? prev;
   for (final p in o.paths) {
-    if (p.isEmpty || p.length > 16) {
+    if (p.isEmpty || p.length > maxOutputBranches) {
       throw ArgumentError('invalid output path');
     }
     for (var i = 0; i < p.length; i++) {
