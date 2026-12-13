@@ -223,7 +223,9 @@ void main() {
     (tester) async {
       final wallet = _TestWalletModel(initialMaterial);
       addTearDown(wallet.dispose);
-      final service = CloudBackupService(autoLoadNative: false);
+      final service = CloudBackupService(
+        autoLoadNative: const bool.fromEnvironment('dart.library.js_interop'),
+      );
 
       await tester.pumpWidget(
         ChangeNotifierProvider<WalletModel>.value(
