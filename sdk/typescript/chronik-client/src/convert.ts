@@ -1,4 +1,5 @@
 import type * as CoreProto from './proto/chronik.js'
+import { TxStatus as ProtoTxStatus } from './proto/chronik.js'
 import type * as LotusProto from './proto/lotus_index.js'
 import { fromHex, toHex } from './hex.js'
 import type {
@@ -43,6 +44,7 @@ import type {
   LotusTxSummary,
   LotusTxWireResponse,
   LotusTxWitnessesResponse,
+  LotusUnconfirmedSpend,
   LotusWireRange,
   LotusWitnessRecord,
   ScriptUtxo,
@@ -53,6 +55,7 @@ import type {
   TxHistoryPage,
   TxInput,
   TxOutput,
+  TxStatus,
   Utxo,
 } from './types.js'
 
@@ -170,6 +173,20 @@ function convertToken(p: CoreProto.Token): Token {
   }
 }
 
+export function convertTxStatus(value: CoreProto.TxStatus, wasConfirmed: boolean): TxStatus {
+  switch (value) {
+    case ProtoTxStatus.TX_STATUS_UNCONFIRMED:
+      // Proto3 decodes omitted status as zero on older servers.
+      return wasConfirmed ? 'confirmed' : 'unconfirmed'
+    case ProtoTxStatus.TX_STATUS_FROZEN:
+      return 'frozen'
+    case ProtoTxStatus.TX_STATUS_CONFIRMED:
+      return 'confirmed'
+    default:
+      throw new Error('Chronik returned an unknown transaction status')
+  }
+}
+
 export function convertTokenInfo(
   p: CoreProto.TokenInfo,
   encodeHash: EncodeCoreHash,
@@ -252,6 +269,7 @@ export function convertTx(
     size: p.size,
     isCoinbase: p.isCoinbase,
     isFinal: p.isFinal,
+    txStatus: convertTxStatus(p.txStatus, p.block !== undefined),
   }
 }
 
@@ -281,6 +299,7 @@ function convertScriptUtxo(
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    txStatus: convertTxStatus(p.txStatus, p.blockHeight >= 0),
     ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
@@ -311,6 +330,7 @@ export function convertUtxo(
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    txStatus: convertTxStatus(p.txStatus, p.blockHeight >= 0),
     ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
@@ -445,7 +465,18 @@ function convertSpendInfo(p: LotusProto.LotusSpendInfo): LotusSpendInfo {
   }
 }
 
-export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutputRecord {
+function convertUnconfirmedSpend(p: LotusProto.LotusUnconfirmedSpend): LotusUnconfirmedSpend {
+  const txStatus = convertTxStatus(p.txStatus, false)
+  if (txStatus === 'confirmed') {
+    throw new Error('Lotus Chronik returned a confirmed transaction as an unconfirmed spend')
+  }
+  return { txid: toHex(p.txid), inputIndex: p.inputIndex, txStatus }
+}
+
+export function convertOutputRecord(
+  p: LotusProto.LotusOutputRecord,
+  confirmedIndex = true,
+): LotusOutputRecord {
   if (p.value > MAX_OUTPUT_AMOUNT) {
     throw new RangeError('Lotus output amount exceeds the consensus limit')
   }
@@ -465,6 +496,8 @@ export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutpu
     legacyScript: toHex(p.legacyScript),
     ...(p.creation ? { creation: convertTxLocation(p.creation) } : {}),
     ...(p.spend ? { spend: convertSpendInfo(p.spend) } : {}),
+    txStatus: convertTxStatus(p.txStatus, confirmedIndex),
+    ...(p.unconfirmedSpend ? { unconfirmedSpend: convertUnconfirmedSpend(p.unconfirmedSpend) } : {}),
     ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
@@ -488,12 +521,12 @@ export function encodeBranchQueryInput(
   }
 }
 
-function convertBranchMatch(p: LotusProto.BranchMatch): BranchMatch {
+function convertBranchMatch(p: LotusProto.BranchMatch, confirmedIndex: boolean): BranchMatch {
   if (!p.record) {
     throw new Error('BranchMatch missing record')
   }
   return {
-    record: convertOutputRecord(p.record),
+    record: convertOutputRecord(p.record, confirmedIndex),
     matchingPositions: [...p.matchingPositions],
   }
 }
@@ -506,7 +539,8 @@ export function convertBranchQueryResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertBranchMatch),
+    items: p.items.map(item => convertBranchMatch(item, true)),
+    unconfirmedItems: p.unconfirmedItems.map(item => convertBranchMatch(item, false)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     postingReads: p.postingReads,
@@ -754,7 +788,7 @@ export function convertTxOutputsResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertOutputRecord),
+    items: p.items.map(item => convertOutputRecord(item)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     nodeUrl,
@@ -907,7 +941,7 @@ export function convertAssetOutputsResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertOutputRecord),
+    items: p.items.map(item => convertOutputRecord(item)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     nodeUrl,

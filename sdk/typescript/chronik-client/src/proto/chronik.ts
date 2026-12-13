@@ -25,6 +25,28 @@ export enum TokenStatus {
   UNRECOGNIZED = -1,
 }
 
+/**
+ * Where a transaction stands at the node answering, read when the response is
+ * built. A freeze changes it without the tx entering or leaving the mempool,
+ * so it is never stored. The Avalanche flag `is_final` is separate and keeps
+ * its meaning.
+ */
+export enum TxStatus {
+  /**
+   * TX_STATUS_UNCONFIRMED - In the mempool, not frozen. Also what a reader sees from a server that
+   * does not report the status.
+   */
+  TX_STATUS_UNCONFIRMED = 0,
+  /**
+   * TX_STATUS_FROZEN - In the mempool and a member of a complete frozen Snowstorm layer on this
+   * node's current tip. Never set while Snowstorm is off for the tip.
+   */
+  TX_STATUS_FROZEN = 1,
+  /** TX_STATUS_CONFIRMED - In a block of the chain this node indexes. */
+  TX_STATUS_CONFIRMED = 2,
+  UNRECOGNIZED = -1,
+}
+
 /** ALP token type */
 export enum AlpTokenType {
   /** ALP_TOKEN_TYPE_STANDARD - Standard ALP token type */
@@ -212,6 +234,11 @@ export interface Tx {
   tokenStatus: TokenStatus;
   /** Whether the transaction has been finalized by avalanche */
   isFinal: boolean;
+  /**
+   * Where the tx stands at this node when the response is built: in a
+   * block, frozen by Snowstorm, or only in the mempool. Read at query time.
+   */
+  txStatus: TxStatus;
 }
 
 /** UTXO of a script. */
@@ -245,7 +272,11 @@ export interface ScriptUtxo {
    * in the mempool, whose expiry is set by the block that confirms it, for
    * a coin the node no longer holds, and on nodes without coin expiry.
    */
-  expiryHeight?: bigint | undefined;
+  expiryHeight?:
+    | bigint
+    | undefined;
+  /** Status of the tx that created the UTXO (see TxStatus). */
+  txStatus: TxStatus;
 }
 
 export interface ScriptUtxo_PluginsEntry {
@@ -286,7 +317,11 @@ export interface Utxo {
    * in the mempool, whose expiry is set by the block that confirms it, for
    * a coin the node no longer holds, and on nodes without coin expiry.
    */
-  expiryHeight?: bigint | undefined;
+  expiryHeight?:
+    | bigint
+    | undefined;
+  /** Status of the tx that created the UTXO (see TxStatus). */
+  txStatus: TxStatus;
 }
 
 export interface Utxo_PluginsEntry {
@@ -376,7 +411,7 @@ export interface TxOutput {
   /** Data attached to this output by plugins */
   plugins: { [key: string]: PluginEntry };
   /**
-   * Lotus V2: the 32-byte state root of a HAS_STATE output (native wire
+   * Lotus: the 32-byte state root of a HAS_STATE output (native wire
    * order), empty for every other output.
    */
   stateRoot: Uint8Array;
@@ -1423,6 +1458,7 @@ function createBaseTx(): Tx {
     tokenFailedParsings: [],
     tokenStatus: 0,
     isFinal: false,
+    txStatus: 0,
   };
 }
 
@@ -1469,6 +1505,9 @@ export const Tx: MessageFns<Tx> = {
     }
     if (message.isFinal !== false) {
       writer.uint32(128).bool(message.isFinal);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(136).int32(message.txStatus);
     }
     return writer;
   },
@@ -1590,6 +1629,14 @@ export const Tx: MessageFns<Tx> = {
             message.isFinal = reader.bool();
             continue;
           }
+          case 17: {
+            if (tag !== 136) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1614,6 +1661,7 @@ function createBaseScriptUtxo(): ScriptUtxo {
     plugins: {},
     isLegacy: false,
     expiryHeight: undefined,
+    txStatus: 0,
   };
 }
 
@@ -1651,6 +1699,9 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
         throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
       }
       writer.uint32(112).uint64(message.expiryHeight);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(120).int32(message.txStatus);
     }
     return writer;
   },
@@ -1743,6 +1794,14 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
             message.expiryHeight = reader.uint64() as bigint;
             continue;
           }
+          case 15: {
+            if (tag !== 120) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1825,6 +1884,7 @@ function createBaseUtxo(): Utxo {
     plugins: {},
     isLegacy: false,
     expiryHeight: undefined,
+    txStatus: 0,
   };
 }
 
@@ -1865,6 +1925,9 @@ export const Utxo: MessageFns<Utxo> = {
         throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
       }
       writer.uint32(80).uint64(message.expiryHeight);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(88).int32(message.txStatus);
     }
     return writer;
   },
@@ -1963,6 +2026,14 @@ export const Utxo: MessageFns<Utxo> = {
             }
 
             message.expiryHeight = reader.uint64() as bigint;
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
             continue;
           }
         }

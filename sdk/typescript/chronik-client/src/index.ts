@@ -54,6 +54,7 @@ export {
 } from './hex.js'
 
 export type * from './types.js'
+export { convertTxStatus } from './convert.js'
 
 export * as CoreProto from './proto/chronik.js'
 export * as LotusProto from './proto/lotus_index.js'

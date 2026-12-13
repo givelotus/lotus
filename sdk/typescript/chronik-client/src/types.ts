@@ -105,6 +105,9 @@ export interface TxOutput {
   readonly isLegacy: boolean
 }
 
+/** Query-time transaction status at the answering node. */
+export type TxStatus = 'unconfirmed' | 'frozen' | 'confirmed'
+
 export interface Tx {
   readonly txid: string
   readonly version: number
@@ -116,6 +119,7 @@ export interface Tx {
   readonly size: number
   readonly isCoinbase: boolean
   readonly isFinal: boolean
+  readonly txStatus: TxStatus
 }
 
 export interface ScriptUtxo {
@@ -126,6 +130,7 @@ export interface ScriptUtxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  readonly txStatus: TxStatus
   /**
    * Expiry height of this coin, from the node's record of it: from a block at this height on,
    * anyone may spend it. Absent while the UTXO is unconfirmed.
@@ -167,6 +172,7 @@ export interface Utxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  readonly txStatus: TxStatus
   /**
    * Expiry height of this coin, from the node's record of it: from a block at this height on,
    * anyone may spend it. Absent while the UTXO is unconfirmed.
@@ -341,12 +347,22 @@ export interface LotusOutputRecord {
   readonly legacyScript: string
   readonly creation?: LotusTxLocation
   readonly spend?: LotusSpendInfo
+  /** Query-time status of the transaction that created the output. */
+  readonly txStatus: TxStatus
+  /** An in-memory spend observed by the node serving the page. */
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend
   /**
    * Expiry height of this coin, from the node's record of it. Until this height only the
    * coin's own script can spend it; from a block at this height on, anyone may. Present only
    * for a coin the node holds unspent.
    */
   readonly expiryHeight?: bigint
+}
+
+export interface LotusUnconfirmedSpend {
+  readonly txid: string
+  readonly inputIndex: number
+  readonly txStatus: Exclude<TxStatus, 'confirmed'>
 }
 
 export interface LotusWireRange {
@@ -384,6 +400,8 @@ export interface LotusSnapshotMeta {
 
 export interface BranchQueryResponse extends LotusSnapshotMeta {
   readonly items: readonly BranchMatch[]
+  /** The complete mempool matches on the first page, separate from the pinned confirmed view. */
+  readonly unconfirmedItems: readonly BranchMatch[]
   readonly nextCursor: string
   readonly exhausted: boolean
   readonly postingReads: bigint

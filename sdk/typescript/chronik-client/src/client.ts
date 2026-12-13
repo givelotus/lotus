@@ -190,6 +190,14 @@ function canonicalLotusEnvelopeKey(
   })
 }
 
+function canonicalBranchPageKey(resp: BranchQueryResponse): string {
+  // Confirmed rows can agree even when nodes observe different mempools.
+  return canonicalLotusEnvelopeKey(resp, resp.items.map(({ record, matchingPositions }) => {
+    const { unconfirmedSpend: _, ...confirmed } = record
+    return { record: confirmed, matchingPositions }
+  }))
+}
+
 function matchesCoreBlock(selector: string, { hash, height }: { hash: string; height: number }): boolean {
   if (hash.length !== 64) return false
   if (/^[0-9a-f]{64}$/i.test(selector)) return hash === selector.toLowerCase()
@@ -858,7 +866,7 @@ export class ChronikClient {
       body,
       decode: (bytes, url) =>
         convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
-      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      canonicalKey: canonicalBranchPageKey,
       decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
@@ -883,7 +891,7 @@ export class ChronikClient {
       body,
       decode: (bytes, url) =>
         convertBranchQueryResponse(LotusProto.BranchQueryResponse.decode(bytes), url),
-      canonicalKey: resp => canonicalLotusEnvelopeKey(resp, resp.items),
+      canonicalKey: canonicalBranchPageKey,
       decodeError: decodeLotusError,
       options: {
         signal: options?.signal,
@@ -1391,22 +1399,14 @@ export class LotusSnapshotSession {
   async collectBranchUtxos(
     query: Omit<BranchQueryInput, 'cursor'>,
     options?: CollectBranchOptions,
-  ): Promise<{
-    readonly items: readonly BranchMatch[]
-    readonly snapshotToken: string
-    readonly snapshot?: LotusSnapshot
-  }> {
+  ): Promise<Pick<BranchQueryResponse, 'items' | 'unconfirmedItems' | 'snapshotToken' | 'snapshot'>> {
     return this.collectBranch('utxos', query, options)
   }
 
   async collectBranchOutputs(
     query: Omit<BranchQueryInput, 'cursor'>,
     options?: CollectBranchOptions,
-  ): Promise<{
-    readonly items: readonly BranchMatch[]
-    readonly snapshotToken: string
-    readonly snapshot?: LotusSnapshot
-  }> {
+  ): Promise<Pick<BranchQueryResponse, 'items' | 'unconfirmedItems' | 'snapshotToken' | 'snapshot'>> {
     return this.collectBranch('outputs', query, options)
   }
 
@@ -1414,13 +1414,10 @@ export class LotusSnapshotSession {
     kind: 'utxos' | 'outputs',
     query: Omit<BranchQueryInput, 'cursor'>,
     options?: CollectBranchOptions,
-  ): Promise<{
-    readonly items: readonly BranchMatch[]
-    readonly snapshotToken: string
-    readonly snapshot?: LotusSnapshot
-  }> {
+  ): Promise<Pick<BranchQueryResponse, 'items' | 'unconfirmedItems' | 'snapshotToken' | 'snapshot'>> {
     const maxPages = options?.maxPages ?? 100
     const items: BranchMatch[] = []
+    let unconfirmedItems: readonly BranchMatch[] = []
     const seenCursors = new Set<string>()
     let cursor: string | undefined
 
@@ -1434,9 +1431,11 @@ export class LotusSnapshotSession {
           ? await this.branchUtxos(req, { signal: options?.signal })
           : await this.branchOutputs(req, { signal: options?.signal })
       items.push(...resp.items)
+      if (page === 0) unconfirmedItems = resp.unconfirmedItems
       if (resp.exhausted) {
         return {
           items,
+          unconfirmedItems,
           snapshotToken: this._snapshotToken!,
           ...(this._snapshot ? { snapshot: this._snapshot } : {}),
         }

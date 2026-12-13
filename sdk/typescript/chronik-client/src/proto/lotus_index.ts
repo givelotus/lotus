@@ -6,6 +6,7 @@
 
 /* eslint-disable */
 import { BinaryReader, BinaryWriter } from "@bufbuild/protobuf/wire";
+import { TxStatus } from "./chronik.js";
 
 export const protobufPackage = "chronik";
 
@@ -246,7 +247,16 @@ export interface LotusBranchPath {
   indices: number[];
 }
 
-/** Confirmed output record (native or legacy). */
+/** A spend of an output by a transaction still in the mempool. */
+export interface LotusUnconfirmedSpend {
+  /** 32-byte spending txid. */
+  txid: Uint8Array;
+  inputIndex: number;
+  /** TX_STATUS_UNCONFIRMED or TX_STATUS_FROZEN. */
+  txStatus: TxStatus;
+}
+
+/** Output record (native or legacy). */
 export interface LotusOutputRecord {
   /** 32-byte creating txid. */
   txid: Uint8Array;
@@ -278,7 +288,20 @@ export interface LotusOutputRecord {
    * this height on, anyone may. Present only for a coin the node holds
    * unspent; absent for spent outputs and burns.
    */
-  expiryHeight?: bigint | undefined;
+  expiryHeight?:
+    | bigint
+    | undefined;
+  /**
+   * Status of the creating tx: TX_STATUS_CONFIRMED on every record of the
+   * confirmed index; only `unconfirmed_items` of /branches/* carry the
+   * other two, and those records have no `creation`.
+   */
+  txStatus: TxStatus;
+  /**
+   * Set on /branches/* records when a mempool tx spends the output. A
+   * wallet must not spend such a coin again.
+   */
+  unconfirmedSpend: LotusUnconfirmedSpend | undefined;
 }
 
 /** Byte range within a serialized transaction wire frame. */
@@ -325,6 +348,14 @@ export interface BranchQueryResponse {
   exhausted: boolean;
   postingReads: bigint;
   work: bigint;
+  /**
+   * Outputs created by mempool txs that match the filter, in outpoint
+   * order, on the first page only (a request without a cursor), complete.
+   * A cursor and the snapshot token cover `items` alone. For
+   * /branches/utxos an unconfirmed output spent in the mempool is still
+   * listed, marked by `unconfirmed_spend`, like a confirmed one.
+   */
+  unconfirmedItems: BranchMatch[];
 }
 
 /** Response for GET /outputs/:txid/:out_idx. */
@@ -2047,6 +2078,74 @@ export const LotusBranchPath: MessageFns<LotusBranchPath> = {
   },
 };
 
+function createBaseLotusUnconfirmedSpend(): LotusUnconfirmedSpend {
+  return { txid: new Uint8Array(0), inputIndex: 0, txStatus: 0 };
+}
+
+export const LotusUnconfirmedSpend: MessageFns<LotusUnconfirmedSpend> = {
+  encode(message: LotusUnconfirmedSpend, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
+    if (message.txid.length !== 0) {
+      writer.uint32(10).bytes(message.txid);
+    }
+    if (message.inputIndex !== 0) {
+      writer.uint32(16).uint32(message.inputIndex);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(24).int32(message.txStatus);
+    }
+    return writer;
+  },
+
+  decode(input: BinaryReader | Uint8Array, length?: number): LotusUnconfirmedSpend {
+    const reader = input instanceof BinaryReader ? input : new BinaryReader(input);
+    const previousRecursionDepth = (reader as any).__tsProtoDecodeDepth ?? 0;
+    if (previousRecursionDepth >= 100) {
+      throw new globalThis.Error("protobuf decode recursion limit exceeded");
+    }
+    (reader as any).__tsProtoDecodeDepth = previousRecursionDepth + 1;
+    try {
+      const end = length === undefined ? reader.len : reader.pos + length;
+      const message = createBaseLotusUnconfirmedSpend();
+      while (reader.pos < end) {
+        const tag = reader.uint32();
+        switch (tag >>> 3) {
+          case 1: {
+            if (tag !== 10) {
+              break;
+            }
+
+            message.txid = reader.bytes();
+            continue;
+          }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.inputIndex = reader.uint32();
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
+        }
+        if ((tag & 7) === 4 || tag === 0) {
+          break;
+        }
+        reader.skip(tag & 7);
+      }
+      return message;
+    } finally {
+      (reader as any).__tsProtoDecodeDepth = previousRecursionDepth;
+    }
+  },
+};
+
 function createBaseLotusOutputRecord(): LotusOutputRecord {
   return {
     txid: new Uint8Array(0),
@@ -2065,6 +2164,8 @@ function createBaseLotusOutputRecord(): LotusOutputRecord {
     creation: undefined,
     spend: undefined,
     expiryHeight: undefined,
+    txStatus: 0,
+    unconfirmedSpend: undefined,
   };
 }
 
@@ -2123,6 +2224,12 @@ export const LotusOutputRecord: MessageFns<LotusOutputRecord> = {
         throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
       }
       writer.uint32(128).uint64(message.expiryHeight);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(136).int32(message.txStatus);
+    }
+    if (message.unconfirmedSpend !== undefined) {
+      LotusUnconfirmedSpend.encode(message.unconfirmedSpend, writer.uint32(146).fork()).join();
     }
     return writer;
   },
@@ -2266,6 +2373,22 @@ export const LotusOutputRecord: MessageFns<LotusOutputRecord> = {
             }
 
             message.expiryHeight = reader.uint64() as bigint;
+            continue;
+          }
+          case 17: {
+            if (tag !== 136) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
+          case 18: {
+            if (tag !== 146) {
+              break;
+            }
+
+            message.unconfirmedSpend = LotusUnconfirmedSpend.decode(reader, reader.uint32());
             continue;
           }
         }
@@ -2572,6 +2695,7 @@ function createBaseBranchQueryResponse(): BranchQueryResponse {
     exhausted: false,
     postingReads: 0n,
     work: 0n,
+    unconfirmedItems: [],
   };
 }
 
@@ -2606,6 +2730,9 @@ export const BranchQueryResponse: MessageFns<BranchQueryResponse> = {
         throw new globalThis.Error("value provided for field message.work of type uint64 too large");
       }
       writer.uint32(64).uint64(message.work);
+    }
+    for (const v of message.unconfirmedItems) {
+      BranchMatch.encode(v!, writer.uint32(74).fork()).join();
     }
     return writer;
   },
@@ -2685,6 +2812,14 @@ export const BranchQueryResponse: MessageFns<BranchQueryResponse> = {
             }
 
             message.work = reader.uint64() as bigint;
+            continue;
+          }
+          case 9: {
+            if (tag !== 74) {
+              break;
+            }
+
+            message.unconfirmedItems.push(BranchMatch.decode(reader, reader.uint32()));
             continue;
           }
         }

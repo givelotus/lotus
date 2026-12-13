@@ -227,6 +227,47 @@ test('native script aliases work on the core single and batch routes without cou
   assert.throws(() => client.script('branch', 'ab'), /32 bytes/)
 })
 
+test('core transaction and UTXO statuses keep protocol values and recover old confirmation provenance', async () => {
+  const txid = 'fe'.repeat(32)
+  const confirmed = {
+    ...CoreProto.Tx.decode(new Uint8Array()),
+    txid: fromHex(txid),
+    block: { hash: fromHex('01'.repeat(32)), height: 7, timestamp: 1n, isFinal: false },
+  }
+  const status = CoreProto.TxStatus
+  const statuses = [
+    { blockHeight: 7, txStatus: status.TX_STATUS_UNCONFIRMED },
+    { blockHeight: -1, txStatus: status.TX_STATUS_UNCONFIRMED },
+    { blockHeight: -1, txStatus: status.TX_STATUS_FROZEN },
+    { blockHeight: 7, txStatus: status.TX_STATUS_CONFIRMED },
+  ]
+  let tx = confirmed
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    fetch: async input => {
+      const path = new URL(String(input)).pathname
+      if (path === `/tx/${txid}`) return pbResponse(CoreProto.Tx.encode(tx).finish())
+      if (path.startsWith('/script/')) {
+        const utxos = statuses.map(fields => ({ ...CoreProto.ScriptUtxo.decode(new Uint8Array()), ...fields }))
+        return pbResponse(CoreProto.ScriptUtxos.encode({ script: new Uint8Array(), utxos }).finish())
+      }
+      const utxos = statuses.map(fields => ({ ...CoreProto.Utxo.decode(new Uint8Array()), ...fields }))
+      return pbResponse(CoreProto.Utxos.encode({ utxos }).finish())
+    },
+  })
+  assert.equal((await client.tx(txid)).txStatus, 'confirmed')
+  tx = { ...confirmed, block: undefined } as typeof tx
+  assert.equal((await client.tx(txid)).txStatus, 'unconfirmed')
+  tx = { ...tx, txStatus: status.TX_STATUS_FROZEN }
+  assert.equal((await client.tx(txid)).txStatus, 'frozen')
+  tx = { ...confirmed, txStatus: status.TX_STATUS_CONFIRMED }
+  assert.equal((await client.tx(txid)).txStatus, 'confirmed')
+  const expected = ['confirmed', 'unconfirmed', 'frozen', 'confirmed']
+  const { utxos } = await client.script('branch', 'ab'.repeat(32)).utxos()
+  assert.deepEqual(utxos.map(coin => coin.txStatus), expected)
+  assert.deepEqual((await client.tokenId('cd'.repeat(32)).utxos()).map(coin => coin.txStatus), expected)
+})
+
 test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
   const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
   const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
@@ -445,6 +486,7 @@ function makeOutputRecord(value = 500_000n): LotusProto.LotusOutputRecord {
     paths: [{ indices: [0] }],
     isLegacy: false,
     legacyScript: new Uint8Array(0),
+    txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
     creation: {
       blockId: fromHex(TIP_A),
       height: 100n,
@@ -525,6 +567,7 @@ test('native output and branch queries enforce the inclusive per-output amount l
       return pbResponse(LotusProto.BranchQueryResponse.encode({
         ...envelope,
         items: [{ record, matchingPositions: [0] }],
+        unconfirmedItems: [],
         nextCursor: '', exhausted: true, postingReads: 1n, work: 1n,
       }).finish())
     },
@@ -719,10 +762,15 @@ describe('Multi-node strategies: failover, random, quorum', () => {
               coverage: makeCoverage(isN1 || isN2 ? 100n : 99n),
               items: [
                 {
-                  record: makeOutputRecord(isN1 || isN2 ? 500_000n : 123n),
+                  record: { ...makeOutputRecord(isN1 || isN2 ? 500_000n : 123n),
+                    ...(isN1 ? { unconfirmedSpend: {
+                      txid: fromHex(TXID_1), inputIndex: 1, txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+                    } } : {}),
+                  },
                   matchingPositions: [0],
                 },
               ],
+              unconfirmedItems: [],
               nextCursor: '',
               exhausted: true,
               postingReads: isN1 ? 1n : 9n,
@@ -741,6 +789,7 @@ describe('Multi-node strategies: failover, random, quorum', () => {
     const utxos = await client.branchUtxos({ anyBranch: [BRANCH_1] })
     assert.equal(utxos.items.length, 1)
     assert.equal(utxos.items[0]!.record.value, 500_000n)
+    assert.deepEqual(utxos.items[0]?.record.unconfirmedSpend, { txid: TXID_1, inputIndex: 1, txStatus: 'frozen' })
   })
 
   test('quorum throws ChronikQuorumError when nodes disagree on canonical chain fields', async () => {
@@ -790,6 +839,10 @@ describe('Pinned snapshot pagination & stale snapshot handling', () => {
               snapshot: makeSnapshot(),
               coverage: makeCoverage(),
               items: [{ record: makeOutputRecord(100n), matchingPositions: [0] }],
+              unconfirmedItems: [
+                { record: { ...makeOutputRecord(7n), creation: undefined }, matchingPositions: [0] },
+                { record: { ...makeOutputRecord(8n), creation: undefined, txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN }, matchingPositions: [0] },
+              ],
               nextCursor: 'cursor-page-2',
               exhausted: false,
               postingReads: 1n,
@@ -804,7 +857,10 @@ describe('Pinned snapshot pagination & stale snapshot handling', () => {
             snapshotToken: 'pin-abc',
             snapshot: makeSnapshot(),
             coverage: makeCoverage(),
-            items: [{ record: makeOutputRecord(200n), matchingPositions: [0] }],
+            items: [{ record: { ...makeOutputRecord(200n), unconfirmedSpend: {
+              txid: fromHex(TXID_1), inputIndex: 2, txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+            } }, matchingPositions: [0] }],
+            unconfirmedItems: [],
             nextCursor: '',
             exhausted: true,
             postingReads: 1n,
@@ -824,7 +880,13 @@ describe('Pinned snapshot pagination & stale snapshot handling', () => {
     assert.equal(result.snapshotToken, 'pin-abc')
     assert.equal(result.items.length, 2)
     assert.equal(result.items[0]!.record.value, 100n)
+    assert.equal(result.items[0]!.record.txStatus, 'confirmed')
     assert.equal(result.items[1]!.record.value, 200n)
+    assert.deepEqual(result.items[1]!.record.unconfirmedSpend,
+      { txid: TXID_1, inputIndex: 2, txStatus: 'unconfirmed' })
+    assert.deepEqual(result.unconfirmedItems.map(item => [item.record.value, item.record.txStatus]),
+      [[7n, 'unconfirmed'], [8n, 'frozen']])
+    assert.ok(result.unconfirmedItems.every(item => item.record.creation === undefined))
     assert.deepEqual(calls, [
       'https://n2.example/branches/outputs',
       'https://n2.example/branches/outputs?snapshot_token=pin-abc',
