@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 import {
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
-  LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
   LOTUS_TESTNET_CAIP2,
   LOTUS_TOKEN_CAIP19_NAMESPACE,
   SESSION_ALLOWANCE_MAX_TTL_MS,
@@ -93,17 +93,17 @@ describe('strict JSON parser & object allowlists (C3)', () => {
 
 describe('protocol invariants (C1, C7)', () => {
   it('enforces canonical CAIP-2 and rejects deprecated bip122:lotus shorthand', () => {
-    assert.equal(LOTUS_MAINNET_CAIP2, 'bip122:000000000abc0cde58ee7e919d3d4de1')
-    assert.equal(CAIP2_CHAINS.LOTUS_MAINNET, LOTUS_MAINNET_CAIP2)
-    assert.equal(validateCaip2ChainId(LOTUS_MAINNET_CAIP2), LOTUS_MAINNET_CAIP2)
+    assert.equal(LOTUS_REGTEST_CAIP2, 'bip122:a5333ff94c5e5c1d82649917d3f6ed5d')
+    assert.equal(CAIP2_CHAINS.LOTUS_REGTEST, LOTUS_REGTEST_CAIP2)
+    assert.equal(validateCaip2ChainId(LOTUS_REGTEST_CAIP2), LOTUS_REGTEST_CAIP2)
     assert.throws(() => validateCaip2ChainId('bip122:lotus'), WalletConnectError)
     assert.throws(
       () => validateChainAddresses({ 'bip122:lotus': 'xpi1example' }),
       WalletConnectError,
     )
     assert.deepEqual(
-      { ...validateChainAddresses({ [LOTUS_MAINNET_CAIP2]: 'xpi1example' }) },
-      { [LOTUS_MAINNET_CAIP2]: 'xpi1example' },
+      { ...validateChainAddresses({ [LOTUS_REGTEST_CAIP2]: 'xpi1example' }) },
+      { [LOTUS_REGTEST_CAIP2]: 'xpi1example' },
     )
   })
 
@@ -215,20 +215,20 @@ describe('protocol invariants (C1, C7)', () => {
   it('validates CAIP-19 token assets, commitmentHex, and payment/burn fulfillIntent requests', () => {
     const tokenId = '12'.repeat(32)
     const upperTokenId = 'AB'.repeat(32)
-    const caip19 = formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, upperTokenId)
-    assert.equal(caip19, `${LOTUS_MAINNET_CAIP2}/${LOTUS_TOKEN_CAIP19_NAMESPACE}:${'ab'.repeat(32)}`)
+    const caip19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, upperTokenId)
+    assert.equal(caip19, `${LOTUS_REGTEST_CAIP2}/${LOTUS_TOKEN_CAIP19_NAMESPACE}:${'ab'.repeat(32)}`)
 
-    const parsedCaip19 = validateCaip19AssetId(caip19, LOTUS_MAINNET_CAIP2)
-    assert.equal(parsedCaip19.chainId, LOTUS_MAINNET_CAIP2)
+    const parsedCaip19 = validateCaip19AssetId(caip19, LOTUS_REGTEST_CAIP2)
+    assert.equal(parsedCaip19.chainId, LOTUS_REGTEST_CAIP2)
     assert.equal(parsedCaip19.namespace, 'lrc20')
     assert.equal(parsedCaip19.reference, 'ab'.repeat(32))
 
-    const parsedLotus = parseLotusTokenAsset(caip19, LOTUS_MAINNET_CAIP2)
+    const parsedLotus = parseLotusTokenAsset(caip19, LOTUS_REGTEST_CAIP2)
     assert.equal(parsedLotus.tokenId, 'ab'.repeat(32))
     assert.equal(parseLotusTokenAsset(tokenId).tokenId, tokenId)
 
     // Rejects zero tokenId, cross-chain CAIP-19, malformed CAIP-19, invalid commitmentHex
-    assert.throws(() => formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, ZERO_TOKEN_ID), WalletConnectError)
+    assert.throws(() => formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, ZERO_TOKEN_ID), WalletConnectError)
     assert.throws(() => parseLotusTokenAsset(ZERO_TOKEN_ID), WalletConnectError)
     assert.throws(() => parseLotusTokenAsset(caip19, LOTUS_TESTNET_CAIP2), WalletConnectError)
     assert.throws(() => validateCaip19AssetId('bip122:lotus/lrc20:' + tokenId), WalletConnectError)
@@ -246,7 +246,7 @@ describe('protocol invariants (C1, C7)', () => {
         memo: 'USDL payment',
         expiresAt: now + 60_000,
       },
-      LOTUS_MAINNET_CAIP2,
+      LOTUS_REGTEST_CAIP2,
       now,
     )
     assert.equal(payIntent.amountAtoms, 2_500_000n)
@@ -259,7 +259,7 @@ describe('protocol invariants (C1, C7)', () => {
         commitmentHex: 'DE'.repeat(32),
         memo: 'Hash commitment',
       },
-      LOTUS_MAINNET_CAIP2,
+      LOTUS_REGTEST_CAIP2,
       now,
     )
     assert.equal(burnIntent.amountAtoms, 0n)
@@ -270,7 +270,7 @@ describe('protocol invariants (C1, C7)', () => {
       () =>
         validateBurnIntent(
           { kind: 'burn', amountAtoms: 1000n, expiresAt: now - 1 },
-          LOTUS_MAINNET_CAIP2,
+          LOTUS_REGTEST_CAIP2,
           now,
         ),
       (err) => err instanceof WalletConnectError && err.code === 'expired',
@@ -282,7 +282,7 @@ describe('protocol invariants (C1, C7)', () => {
         protocol: 'browser-connect/1',
         id: 'burn-1',
         method: 'wallet_fulfillIntent',
-        caip2: LOTUS_MAINNET_CAIP2,
+        caip2: LOTUS_REGTEST_CAIP2,
         broadcast: false,
         intent: {
           kind: 'burn',
@@ -301,7 +301,7 @@ describe('protocol invariants (C1, C7)', () => {
 
   it('validates contractCall intents and rejects malformed artifacts, methods, inputs, and cross-chain assets', () => {
     const now = 1_700_000_000_000
-    const tokenCaip19 = formatLotusTokenCaip19(LOTUS_MAINNET_CAIP2, 'cd'.repeat(32))
+    const tokenCaip19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, 'cd'.repeat(32))
     const artifact = {
       schema: 'lotus/contract-artifact/2',
       target: 'P01-P02-P03-candidate-2026-10-14',
@@ -331,7 +331,7 @@ describe('protocol invariants (C1, C7)', () => {
         memo: 'Release escrow',
         expiresAt: now + 60_000,
       },
-      LOTUS_MAINNET_CAIP2,
+      LOTUS_REGTEST_CAIP2,
       now,
     )
     assert.equal(validated.kind, 'contractCall')
@@ -348,7 +348,7 @@ describe('protocol invariants (C1, C7)', () => {
         protocol: BROWSER_CONNECT_PROTOCOL,
         id: 'req-cc-1',
         method: 'wallet_fulfillIntent',
-        caip2: LOTUS_MAINNET_CAIP2,
+        caip2: LOTUS_REGTEST_CAIP2,
         intent: {
           kind: 'contractCall',
           artifact,
@@ -401,7 +401,7 @@ describe('protocol invariants (C1, C7)', () => {
         protocol: BROWSER_CONNECT_PROTOCOL,
         id: 'allow-1',
         method: 'wallet_requestSessionAllowance',
-        caip2: LOTUS_MAINNET_CAIP2,
+        caip2: LOTUS_REGTEST_CAIP2,
         maxPerTxAtoms: '100000',
         maxTotalAtoms: 1_000_000n,
         allowedKinds: ['payment', 'burn', 'contractCall', 'payment'],

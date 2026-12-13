@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import {
-  LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
   signAuthChallenge,
 } from '../dist/index.js'
 import {
@@ -42,7 +42,7 @@ describe('server verification & QrSessionStore (C1, C3, C4, C20)', () => {
       issuedAt: ch.issuedAt,
       expiresAt: ch.expiresAt,
       action: 'login',
-      chainAddresses: { [LOTUS_MAINNET_CAIP2]: 'xpi1testaddress' },
+      chainAddresses: { [LOTUS_REGTEST_CAIP2]: 'xpi1testaddress' },
       customerInfo: { name: 'Ada', email: 'ada@example.org' },
     })
 
@@ -88,7 +88,7 @@ describe('server verification & QrSessionStore (C1, C3, C4, C20)', () => {
     assert.equal(takeCalls, 1)
     assert.equal(verified.pubkey, proof.pubkey)
     assert.deepEqual(verified.subject, { origin, pubkey: proof.pubkey })
-    assert.equal(verified.chainAddresses?.[LOTUS_MAINNET_CAIP2], 'xpi1testaddress')
+    assert.equal(verified.chainAddresses?.[LOTUS_REGTEST_CAIP2], 'xpi1testaddress')
     assert.equal(verified.customerInfo?.email, 'ada@example.org')
 
     // Replay rejected

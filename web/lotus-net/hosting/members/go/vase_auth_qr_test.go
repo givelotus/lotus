@@ -225,7 +225,7 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 			"expiresAt": chResp.ExpiresAt,
 			"action":    chResp.Action,
 			"chainAddresses": map[string]string{
-				browserconnect.LotusMainnetCAIP2: canonicalAddr,
+				"bip122:a5333ff94c5e5c1d82649917d3f6ed5d": canonicalAddr,
 			},
 		},
 	})
@@ -373,7 +373,7 @@ func TestVaseAuthVerifyRejectsLegacyFieldsAndShorthandCAIP2(t *testing.T) {
 		"expiresAt": expiresAt,
 		"action":    action,
 		"chainAddresses": map[string]string{
-			browserconnect.LotusMainnetCAIP2: canonicalAddr,
+			"bip122:a5333ff94c5e5c1d82649917d3f6ed5d": canonicalAddr,
 		},
 	})
 	req3 := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/verify", bytes.NewReader(validBody))

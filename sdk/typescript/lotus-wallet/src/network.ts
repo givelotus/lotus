@@ -26,13 +26,14 @@ export interface LotusChainDescriptor {
   readonly decimals: number;
 }
 
+// Mainnet genesis is not mined yet; callers obtain caip2 and genesisHash from the node.
 export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
-  caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
+  caip2: '',
   hrp: 'xpi',
   chainId: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-  genesisHash: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
+  genesisHash: '',
   symbol: 'XPI',
   decimals: 6,
 });

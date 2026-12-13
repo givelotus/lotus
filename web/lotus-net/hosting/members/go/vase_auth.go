@@ -15,7 +15,9 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -631,10 +633,11 @@ func (s *signup) vaseAuthVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read Lotus address solely from canonical CAIP-2 `bip122:000000000abc0cde58ee7e919d3d4de1`
+	// Read Lotus address from the configured CAIP-2 chain id (LOTUS_CITIZENS_CAIP2),
+	// or from a validated bip122:* entry carrying a Lotus Bech32m address
 	// (unauthenticated wallet-supplied metadata outside the BIP-340 signature).
 	lotusAddress := ""
-	if addr, ok := verified.ChainAddresses[browserconnect.LotusMainnetCAIP2]; ok {
+	if addr, ok := selectLotusChainAddress(verified.ChainAddresses, strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_CAIP2"))); ok {
 		if len(addr) < 14 || len(addr) > 128 {
 			authError(w, http.StatusBadRequest, "Invalid Lotus address.")
 			return
@@ -784,4 +787,26 @@ func (s *signup) vaseAuthStatus(w http.ResponseWriter, r *http.Request) {
 		resp["lotusAddress"] = claimed.ApprovedAddress
 	}
 	authJSON(w, http.StatusOK, resp)
+}
+
+func selectLotusChainAddress(chainAddresses map[string]string, configuredCAIP2 string) (string, bool) {
+	if configuredCAIP2 != "" {
+		addr, ok := chainAddresses[configuredCAIP2]
+		return addr, ok
+	}
+	keys := make([]string, 0, len(chainAddresses))
+	for k := range chainAddresses {
+		if strings.HasPrefix(k, "bip122:") {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		addr := chainAddresses[k]
+		lower := strings.ToLower(addr)
+		if strings.HasPrefix(lower, "xpi1") || strings.HasPrefix(lower, "txpi1") || strings.HasPrefix(lower, "rxpi1") {
+			return addr, true
+		}
+	}
+	return "", false
 }

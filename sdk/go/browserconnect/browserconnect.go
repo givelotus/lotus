@@ -25,8 +25,6 @@ const (
 	AuthScheme = "browser-connect-auth/1"
 	// AuthMethod is the RPC method name for wallet authentication.
 	AuthMethod = "wallet_authenticate"
-	// LotusMainnetCAIP2 is the canonical Lotus mainnet CAIP-2 chain identifier.
-	LotusMainnetCAIP2 = "bip122:000000000abc0cde58ee7e919d3d4de1"
 
 	// ActionLogin, ActionSignup, and ActionLink are the allowed authentication actions.
 	ActionLogin  = "login"
@@ -286,7 +284,7 @@ func ValidateAction(action string) error {
 // ValidateCAIP2 validates a CAIP-2 chain identifier and rejects legacy "bip122:lotus" shorthand.
 func ValidateCAIP2(chainID string) error {
 	if chainID == "bip122:lotus" {
-		return newAuthError(ErrInvalidChallenge, "Legacy CAIP-2 shorthand bip122:lotus is not allowed; use bip122:000000000abc0cde58ee7e919d3d4de1.")
+		return newAuthError(ErrInvalidChallenge, "Legacy CAIP-2 shorthand bip122:lotus is not allowed; use bip122:<32-hex-genesis-id-prefix>.")
 	}
 	if !caip2Re.MatchString(chainID) {
 		return newAuthError(ErrInvalidChallenge, fmt.Sprintf("Invalid CAIP-2 chain identifier %q.", chainID))

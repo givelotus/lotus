@@ -15,12 +15,11 @@ export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
 export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 
-export const LOTUS_MAINNET_CAIP2 = 'bip122:000000000abc0cde58ee7e919d3d4de1' as const
-export const LOTUS_TESTNET_CAIP2 = 'bip122:00000000080a6c9633aae9d24b9acda1' as const
-export const LOTUS_REGTEST_CAIP2 = 'bip122:b585aa892e1c53863bcb5810074a187f' as const
+// Mainnet genesis is not mined yet; mainnet CAIP-2 is derived from the node's getblockhash 0.
+export const LOTUS_TESTNET_CAIP2 = 'bip122:5041555a85275ac0428b7aa9c65b65f7' as const
+export const LOTUS_REGTEST_CAIP2 = 'bip122:a5333ff94c5e5c1d82649917d3f6ed5d' as const
 
 export const CAIP2_CHAINS = Object.freeze({
-  LOTUS_MAINNET: LOTUS_MAINNET_CAIP2,
   LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,
   LOTUS_REGTEST: LOTUS_REGTEST_CAIP2,
   BITCOIN_MAINNET: 'bip122:000000000019d6689c085ae165831e93',

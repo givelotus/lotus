@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   BROWSER_CONNECT_PROTOCOL,
-  LOTUS_MAINNET_CAIP2,
+  LOTUS_REGTEST_CAIP2,
   WalletConnectError,
   deriveSlip13Identity,
 } from '../dist/index.js'
@@ -70,7 +70,7 @@ describe('wallet engine async custody & assertLive (C6)', () => {
           return {
             approved: true,
             rememberOrigin: true,
-            chainAddresses: { [LOTUS_MAINNET_CAIP2]: 'xpi1approved' },
+            chainAddresses: { [LOTUS_REGTEST_CAIP2]: 'xpi1approved' },
             customerInfo: { name: 'Grace' },
           }
         },
@@ -79,7 +79,7 @@ describe('wallet engine async custody & assertLive (C6)', () => {
     assert.ok('result' in first)
     assert.equal(keyTouchesBeforeApprove, 0, 'Must never touch keys before consent when no grant exists')
     assert.equal(sawPubkeyInApproval, undefined, 'AuthApproval.pubkey is omitted pre-consent')
-    assert.equal(first.result.chainAddresses?.[LOTUS_MAINNET_CAIP2], 'xpi1approved')
+    assert.equal(first.result.chainAddresses?.[LOTUS_REGTEST_CAIP2], 'xpi1approved')
     assert.equal(first.result.customerInfo?.name, 'Grace')
 
     // Second identity-only login uses remembered grant without prompting
@@ -318,11 +318,11 @@ describe('wallet transport hardening (C5, C6)', () => {
         source: opener,
         origin: 'https://app.example',
         ports: [ch.port2],
-        data: { protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-init', requestedChains: [LOTUS_MAINNET_CAIP2] },
+        data: { protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-init', requestedChains: [LOTUS_REGTEST_CAIP2] },
       })
       assert.ok(accepted)
       assert.equal(accepted.origin, 'https://app.example')
-      assert.deepEqual(accepted.requestedChains, [LOTUS_MAINNET_CAIP2])
+      assert.deepEqual(accepted.requestedChains, [LOTUS_REGTEST_CAIP2])
       assert.equal(listeners.size, 0)
     } finally {
       ch.port1.close()

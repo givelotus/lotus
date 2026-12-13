@@ -28,8 +28,8 @@ async function makeVaseScope(seed = SEED) {
     AccountID: ACCOUNT_ID,
     ProfileID: 'lotus-mainnet',
     ChainID: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-    Genesis: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
-    Checkpoint: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000001',
+    Genesis: 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440',
+    Checkpoint: '1111111111111111111111111111111111111111111111111111111111111111',
   };
   const WalletID = await deriveAccountWalletId(base, seed);
   return { ...base, WalletID };
