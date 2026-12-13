@@ -70,7 +70,7 @@ enum V2Network {
       publicTestnetRpcReversesHashes
           ? LotusNodeHashOrder.reverseDigest
           : LotusNodeHashOrder.digest,
-    regtest => lotusNodeHashOrder,
+    regtest => LotusNodeHashOrder.reverseDigest,
     mainnet => throw UnsupportedError(
       'No admitted transaction ID profile for $name',
     ),
@@ -94,7 +94,7 @@ enum V2Network {
   }) => switch (this) {
     regtest =>
       rpcGenesis ==
-              lotusNodeHashOrder.formatDigest(
+              LotusNodeHashOrder.reverseDigest.formatDigest(
                 HEX.decode(regtestGenesisChronik),
               ) &&
           chronikGenesis == regtestGenesisChronik &&

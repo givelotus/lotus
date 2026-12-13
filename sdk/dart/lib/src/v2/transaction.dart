@@ -451,8 +451,8 @@ class V2TxIdentities {
     this.outputLeaves,
   );
 
-  /// Transaction ID in the node's RPC and core Chronik text order.
-  /// For a network-specific display ID use `V2Network.transactionIdHex`.
+  /// Transaction ID in the reset node's RPC and core Chronik text order.
+  /// For a registered network's display ID use `V2Network.transactionIdHex`.
   String get txidRpcHex => txidToRpcHex(txid);
 }
 
@@ -479,11 +479,11 @@ Uint8List coinEntryLeaf(
   (V2Writer()..bytes(encodedCoin)).toBytes(),
 );
 
-/// Format a digest for the node's RPC and core Chronik routes.
+/// Format a digest for the reset node's RPC and core Chronik routes.
 String txidToRpcHex(List<int> wireOrder) =>
     lotusNodeHashOrder.formatDigest(wireOrder);
 
-/// Decode a node RPC or core Chronik transaction ID to digest bytes.
+/// Decode a reset node RPC or core Chronik transaction ID to digest bytes.
 Uint8List txidFromRpcHex(String rpcHex) =>
     lotusNodeHashOrder.parseDigest(rpcHex);
 

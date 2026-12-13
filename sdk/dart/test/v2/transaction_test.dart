@@ -323,6 +323,7 @@ void main() {
     test('TxID and TxHash', () {
       final ids = V2Transaction.decode(wire).identities(chainId);
       expect(_h(ids.txid), payment['txid']);
+      expect(ids.txidRpcHex, payment['txid']);
       expect(_h(ids.txhash), payment['txhash']);
     });
 
@@ -449,8 +450,10 @@ void main() {
     expect(V2Output.decode(out.encode()).branches.single, Uint8List(32));
   });
 
-  test('RPC txid hex round-trips to the digest bytes', () {
+  test('staged RPC txid hex preserves digest byte order', () {
     final wire = Uint8List.fromList(List.generate(32, (i) => i));
-    expect(txidFromRpcHex(txidToRpcHex(wire)), wire);
+    final rpcHex = _h(wire);
+    expect(txidToRpcHex(wire), rpcHex);
+    expect(txidFromRpcHex(rpcHex), wire);
   });
 }

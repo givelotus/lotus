@@ -35,6 +35,8 @@ class FakeCoin {
 /// the wallet uses. Broadcast decodes the wire with the SDK, so a malformed
 /// transaction fails here as it would on a node.
 class FakeChronik {
+  static const hashOrder = LotusNodeHashOrder.reverseDigest;
+
   final confirmed = <FakeCoin>[];
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
@@ -61,6 +63,7 @@ class FakeChronik {
   late final client = ChronikV2Client(
     'http://chronik.invalid',
     client: MockClient(_handle),
+    nodeHashOrder: hashOrder,
     branchSubscriptions: branchSubscriptions,
   );
   http.Client get paymentCodeHttpClient => MockClient(_handle);
@@ -212,7 +215,7 @@ class FakeChronik {
       }
       final tx = V2Transaction.decode(wire);
       final txid = tx.identities(network.chainId).txid;
-      mempool[txidToRpcHex(txid)] = pbTx(txid, tx.outputs, [
+      mempool[hashOrder.formatDigest(txid)] = pbTx(txid, tx.outputs, [
         for (final i in tx.inputs) V2Outpoint(i.prevTxid, i.prevIndex),
       ]);
       if (loseBroadcastResponse) {

@@ -16,7 +16,9 @@ void main() {
     'RPC and Chronik genesis representations and signing domain match the registry',
     () {
       expect(
-        txidToRpcHex(HEX.decode(profile['genesis_chronik_hex'])),
+        V2Network.regtest.transactionIdHex(
+          HEX.decode(profile['genesis_chronik_hex']),
+        ),
         profile['genesis_rpc_hex'],
       );
       expect(

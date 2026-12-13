@@ -455,7 +455,7 @@ void main() {
     'pinned Chronik requires loopback, native binding and block one',
     () async {
       final checkpointWire = '01${'02' * 31}';
-      final checkpoint = txidToRpcHex(HEX.decode(checkpointWire));
+      final checkpoint = '${'02' * 31}01';
       expect(
         () => ChronikV2Client(
           'https://public.example',

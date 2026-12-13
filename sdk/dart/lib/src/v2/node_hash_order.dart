@@ -27,5 +27,5 @@ enum LotusNodeHashOrder {
       this == reverseDigest ? bytes.reversed.toList() : bytes;
 }
 
-/// Keep this in sync with the RPC and core Chronik routes on the reset node.
-const lotusNodeHashOrder = LotusNodeHashOrder.reverseDigest;
+/// Hash order of the reset node's RPC and core Chronik routes.
+const lotusNodeHashOrder = LotusNodeHashOrder.digest;

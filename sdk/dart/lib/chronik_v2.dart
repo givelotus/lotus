@@ -219,13 +219,15 @@ class ChronikV2Client {
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
 
+  /// Format a digest for this client's core Chronik paths.
   String formatRpcHash(List<int> digest) => _nodeHashOrder.formatDigest(digest);
 
+  /// Defaults to the commissioned regtest's core Chronik hash order.
   ChronikV2Client(
     String url, {
     http.Client? client,
     String? regtestCheckpointRpc,
-    LotusNodeHashOrder nodeHashOrder = lotusNodeHashOrder,
+    LotusNodeHashOrder nodeHashOrder = LotusNodeHashOrder.reverseDigest,
     ChronikBranchSubscriptionType branchSubscriptions =
         ChronikBranchSubscriptionType.commissioned,
     Duration timeout = const Duration(seconds: 30),
@@ -300,13 +302,13 @@ class ChronikV2Client {
   }
 
   /// The approved public testnet's wallet gateway exposes bare-root Chronik
-  /// protobuf reads and broadcast at `/api/v1/chronik/`. The trust origin
-  /// cannot be overridden.
+  /// protobuf reads and broadcast at `/api/v1/chronik/`. Its core Chronik
+  /// paths use reversed digests. The trust origin cannot be overridden.
   ChronikV2Client.publicTestnet({
     http.Client? client,
     this.timeout = const Duration(seconds: 30),
   }) : isPublicTestnet = true,
-       _nodeHashOrder = lotusNodeHashOrder,
+       _nodeHashOrder = LotusNodeHashOrder.reverseDigest,
        _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
        regtestProfile = null,

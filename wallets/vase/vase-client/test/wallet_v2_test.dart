@@ -256,7 +256,8 @@ void main() {
 
   test('a mempool receive counts once, before and after it confirms', () async {
     final incoming = _txid(9);
-    chronik.mempool[txidToRpcHex(incoming)] = FakeChronik.pbTx(
+    final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+    chronik.mempool[lookup] = FakeChronik.pbTx(
       incoming,
       [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
       [V2Outpoint(_txid(8), 0)],
@@ -273,7 +274,8 @@ void main() {
 
   test('a mempool receive that is removed stops counting', () async {
     final incoming = _txid(9);
-    chronik.mempool[txidToRpcHex(incoming)] = FakeChronik.pbTx(
+    final lookup = FakeChronik.hashOrder.formatDigest(incoming);
+    chronik.mempool[lookup] = FakeChronik.pbTx(
       incoming,
       [V2Output.payment(xpi, keys.receiveKey.branchRoot)],
       [V2Outpoint(_txid(8), 0)],
@@ -796,7 +798,7 @@ void main() {
     expect(wallet.spendableCoins, hasLength(1));
     final recovered = wallet.spendableCoins.single;
     expect(recovered.key.branchRoot, target.destinationRoot);
-    expect(recovered.outpointKey, '${txidToRpcHex(_txid(55))}:1');
+    expect(recovered.outpointKey, '${'00' * 31}37:1');
     final payment = wallet.constructTransaction([
       V2Recipient(fixtureKey(3).address(V2Network.regtest), xpi),
     ]);
@@ -947,7 +949,10 @@ void main() {
         }
         if (request.url.pathSegments.contains('tx')) {
           final payment = indexedPayment!;
-          expect(path, txidToRpcHex(payment.txid));
+          expect(
+            path,
+            LotusNodeHashOrder.reverseDigest.formatDigest(payment.txid),
+          );
           if (failPendingLookup) {
             return http.Response.bytes(
               LotusError(
@@ -1262,7 +1267,7 @@ void main() {
       expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
       expect(
         regtestWallet.receiptTransactionId(asymmetrical),
-        txidToRpcHex(asymmetrical),
+        'fe${'00' * 30}01',
       );
       testChronik.confirmed.add(
         coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
@@ -1276,7 +1281,10 @@ void main() {
       );
       final indexed = testChronik.mempool.values.single;
       final displayId = HEX.encode(indexed.txid);
-      expect(testChronik.mempool.keys.single, txidToRpcHex(indexed.txid));
+      expect(
+        testChronik.mempool.keys.single,
+        HEX.encode(indexed.txid.reversed.toList()),
+      );
       expect(await testWallet.checkPendingPayment(), displayId);
       expect(testChronik.broadcasts, hasLength(1));
     },
@@ -1384,7 +1392,7 @@ void main() {
       addTearDown(firstWallet.close);
       await firstWallet.updateUtxosChronik();
       final first = await firstWallet.sendTransaction(payee, xpi);
-      final ref = txidToRpcHex(first.txid);
+      final ref = FakeChronik.hashOrder.formatDigest(first.txid);
       final indexed = chronik.mempool.remove(ref)!;
       await firstWallet.close();
 

@@ -40,9 +40,12 @@ void main() {
   test(
     'startup without a reset capture retains both historical modes',
     () async {
+      final digest = HEX.decode(_blockOne);
+      final reversed = '${'78' * 31}56';
       final public = (await openConfiguredChronik(network: V2Network.testnet))!;
       addTearDown(public.close);
       expect(public.isPublicTestnet, isTrue);
+      expect(public.formatRpcHash(digest), reversed);
       expect(
         public.nativeExplorerBase,
         'https://wallet.lotus.net/api/v1/chronik',
@@ -51,10 +54,11 @@ void main() {
       final legacy = (await openConfiguredChronik(
         network: V2Network.regtest,
         url: 'http://127.0.0.1:1',
-        checkpoint: _blockOne,
+        checkpoint: reversed,
       ))!;
       addTearDown(legacy.close);
-      expect(legacy.checkpoint, _blockOne);
+      expect(legacy.checkpoint, reversed);
+      expect(legacy.formatRpcHash(digest), reversed);
       expect(legacy.regtestProfile, isNull);
       expect(
         legacy.branchSubscription(HEX.decode(_genesis)),

@@ -17,6 +17,7 @@ import 'address.dart';
 import 'fees.dart';
 import 'hash.dart';
 import 'network.dart';
+import 'node_hash_order.dart';
 import 'sighash.dart';
 import 'transaction.dart';
 import 'vm_cost.dart';
@@ -270,7 +271,9 @@ class V2SpendableCoin {
       (!isCoinbase ||
           (height != null && tipHeight + 1 - height! >= v2CoinbaseMaturity));
 
-  String get outpointKey => '${txidToRpcHex(txid)}:$outIndex';
+  /// Stable outpoint key using the wallet's historical reversed TxID text.
+  String get outpointKey =>
+      '${LotusNodeHashOrder.reverseDigest.formatDigest(txid)}:$outIndex';
 }
 
 bool _equal(List<int> a, List<int> b) {
