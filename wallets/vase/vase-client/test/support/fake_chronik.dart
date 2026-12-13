@@ -47,6 +47,11 @@ class FakeChronik {
   final V2Network network;
   final ChronikBranchSubscriptionType branchSubscriptions;
   int tipHeight = 200;
+  String tipHash = 'dd' * 32;
+  String? feeTipHash;
+  int feeRelayAtomsPerKcu = 14800;
+  int feeFloorAtomsPerKcu = 3701;
+  int feeDustAtoms = 10000;
   bool failUtxos = false;
   bool omitFeeQuote = false;
   String? rejectBroadcast;
@@ -77,17 +82,17 @@ class FakeChronik {
         ),
         capabilities: LotusCapabilities(branches: true, outputs: true),
         authoritativeAnchor: LotusAnchor(
-          blockId: HEX.decode('dd' * 32),
+          blockId: HEX.decode(feeTipHash ?? tipHash),
           height: Int64(tipHeight),
         ),
         feeRate: omitFeeQuote
             ? null
             : LotusFeeRate(
-                atomsPerKcu: Int64(14800),
-                floorAtomsPerKcu: Int64(3701),
+                atomsPerKcu: Int64(feeRelayAtomsPerKcu),
+                floorAtomsPerKcu: Int64(feeFloorAtomsPerKcu),
                 height: Int64(tipHeight),
               ),
-        dustLimitAtoms: omitFeeQuote ? null : Int64(10000),
+        dustLimitAtoms: omitFeeQuote ? null : Int64(feeDustAtoms),
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
     }
@@ -129,7 +134,7 @@ class FakeChronik {
             chainId: HEX.decode(descriptor.chainId),
             genesis: HEX.decode(descriptor.genesisHash),
             profileId: HEX.decode(regtestChronikIndexProfile),
-            tip: HEX.decode('dd' * 32),
+            tip: HEX.decode(tipHash),
             height: Int64(tipHeight),
             generation: Int64(1),
           ),
@@ -169,7 +174,7 @@ class FakeChronik {
           chainId: HEX.decode('00' * 32),
           genesis: HEX.decode(descriptor.genesisHash),
           profileId: HEX.decode('11' * 32),
-          tip: HEX.decode('dd' * 32),
+          tip: HEX.decode(tipHash),
           height: Int64(tipHeight),
           generation: Int64(1),
         ),

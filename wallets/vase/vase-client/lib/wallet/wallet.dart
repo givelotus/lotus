@@ -316,6 +316,7 @@ class Wallet {
   final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
   final Map<String, _Pending> _pending = {};
   int _tipHeight = 0;
+  ({int height, String blockId})? _confirmedTip;
   int _changeCounter = 0;
   BigInt _balance = BigInt.zero;
 
@@ -703,6 +704,10 @@ class Wallet {
         oldKey.destroy();
       }
       _tipHeight = page.tipHeight;
+      final tip = page.tip;
+      _confirmedTip = tip == null
+          ? null
+          : (height: page.tipHeight, blockId: HEX.encode(tip));
       _pending.removeWhere((txid, _) => settled.contains(txid));
     } finally {
       for (final target in paymentRecovery?.targets ?? const []) {
@@ -938,6 +943,24 @@ class Wallet {
     }
   }
 
+  Future<V2FeePolicy> _indexedSendPolicy(ChronikV2Client client) async {
+    var quote = await client.feeParameters();
+    final pinned =
+        client.isPublicTestnet || client.regtestCheckpointRpc != null;
+    if (quote is ChronikFeeQuote &&
+        (pinned || _confirmedTip != null) &&
+        quote.reportedTip != _confirmedTip) {
+      await _updateUtxosChronik();
+      quote = await client.feeParameters();
+      if (quote is! ChronikFeeQuote || quote.reportedTip != _confirmedTip) {
+        throw StateError(
+          'The wallet is still updating. Try again in a moment.',
+        );
+      }
+    }
+    return V2FeePolicy.indexed(quote);
+  }
+
   Future<V2BuiltTransaction> _sendTransaction(
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
@@ -965,7 +988,7 @@ class Wallet {
           extraOutputs: extraOutputs,
           feePolicy: _explicitProfile == null && policy != null
               ? policy
-              : V2FeePolicy.indexed(await client.feeParameters()),
+              : await _indexedSendPolicy(client),
         );
         final txidHex = HEX.encode(built.txid);
         final spent = {

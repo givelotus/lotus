@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fixnum/fixnum.dart';
@@ -312,6 +313,83 @@ void main() {
     expect(wallet.balanceSatoshis(), change);
     expect(wallet.spendableCoins.single.txid, built.txid);
   });
+
+  for (final staysMismatched in [false, true]) {
+    test(
+      staysMismatched
+          ? 'send leaves no reservation when the fee tip still differs after a refresh'
+          : 'send refreshes its inputs when the fee tip changes at the same height',
+      () async {
+        await wallet.close();
+        final storage = _MemoryPaymentStorage();
+        var signatures = 0;
+        wallet = Wallet(
+          keys,
+          chronik: chronik.client,
+          paymentStorage: storage,
+          auxRand: () {
+            signatures++;
+            return Uint8List(32);
+          },
+        );
+        addTearDown(wallet.close);
+        final vectors =
+            jsonDecode(
+                  File(
+                    '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+                  ).readAsStringSync(),
+                )
+                as Map<String, dynamic>;
+        expect(vectors['schema'], 'lotus/fee-vectors/9');
+        final rate = (vectors['rate_vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == 'regtest-launch-h=101');
+        final payment = (vectors['vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere(
+              (row) =>
+                  row['name'] == 'keyhash-payment-1in-2out' &&
+                  row['scenario'] == 'I=1',
+            );
+        chronik.feeRelayAtomsPerKcu = int.parse(rate['rate_per_kcu'] as String);
+        chronik.feeFloorAtomsPerKcu = int.parse(
+          rate['floor_rate_per_kcu'] as String,
+        );
+        chronik.feeDustAtoms = int.parse(rate['dust_limit_atoms'] as String);
+        chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(10)));
+        await refresh();
+        final height = wallet.tipHeight;
+        final reads = chronik.requestedRoots.length;
+        expect(wallet.spendableCoins.single.txid, _txid(1));
+
+        chronik.tipHash = '01${'ee' * 31}';
+        chronik.confirmed
+          ..clear()
+          ..add(coinTo(keys.receiveKey, xpi * BigInt.from(10), n: 2));
+        if (staysMismatched) {
+          chronik.feeTipHash = '02${'ee' * 31}';
+          await expectLater(
+            wallet.sendTransaction(payee, xpi * BigInt.from(3)),
+            throwsStateError,
+          );
+          expect(chronik.requestedRoots, hasLength(reads + 1));
+          expect(signatures, 0);
+          expect(storage.values, isEmpty);
+          expect(chronik.broadcasts, isEmpty);
+          chronik.feeTipHash = null;
+        }
+
+        final sent = await wallet.sendTransaction(payee, xpi * BigInt.from(3));
+        expect(chronik.requestedRoots, hasLength(reads + 1));
+        expect(wallet.tipHeight, height);
+        expect(sent.spent.single.txid, _txid(2));
+        expect(sent.wire, hasLength(payment['size_bytes'] as int));
+        expect(sent.fee, BigInt.parse(payment['relay_fee_atoms'] as String));
+        expect(signatures, 1);
+        expect(chronik.broadcasts.single, sent.wire);
+      },
+    );
+  }
 
   test('send requires the node fee quote before broadcasting', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));

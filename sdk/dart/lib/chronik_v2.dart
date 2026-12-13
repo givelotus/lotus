@@ -87,6 +87,18 @@ class V2UtxoPage {
   V2UtxoPage(this.tipHeight, this.tip, this.utxos, this.unsupported);
 }
 
+/// Fee parameters and the authoritative tip reported in the same status response.
+final class ChronikFeeQuote extends FeeParameters {
+  final ({int height, String blockId}) reportedTip;
+
+  const ChronikFeeQuote({
+    required super.relayAtomsPerKcu,
+    required super.floorAtomsPerKcu,
+    required super.dustLimitAtoms,
+    required this.reportedTip,
+  });
+}
+
 /// An outpoint in wire order.
 class V2Outpoint {
   final Uint8List txid;
@@ -503,8 +515,8 @@ class ChronikV2Client {
   Future<li.LotusStatusResponse> status() async =>
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
-  /// Read the relay rate, floor and dust limit from one status response.
-  /// The quote must match the authoritative tip.
+  /// Read a [ChronikFeeQuote] from one status response.
+  /// The quote height must match the reported authoritative tip height.
   /// Pinned connections also check the chain binding.
   Future<FeeParameters> feeParameters() async {
     final reply = await status();
@@ -537,10 +549,14 @@ class ChronikV2Client {
         );
       }
     }
-    return FeeParameters(
+    return ChronikFeeQuote(
       relayAtomsPerKcu: relay,
       floorAtomsPerKcu: floor,
       dustLimitAtoms: dust,
+      reportedTip: (
+        height: reply.authoritativeAnchor.height.toInt(),
+        blockId: HEX.encode(reply.authoritativeAnchor.blockId),
+      ),
     );
   }
 
