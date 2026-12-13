@@ -218,6 +218,59 @@ void main() {
     },
   );
 
+  test('round-trips the shared historical regtest blocks', () {
+    final fixture =
+        jsonDecode(
+              File(
+                '../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final blocks = (fixture['blocks'] as List).cast<Map<String, dynamic>>();
+    expect(blocks, isNotEmpty);
+    // The reference derives the staged regtest ChainID from the network name.
+    final chainId = taggedHash('Lotus/chain', ascii.encode('Lotus regtest'));
+    for (final entry in blocks) {
+      final height = entry['height'] as int;
+      final wire = _hex(entry['wire'] as String);
+      final rpcTxids = (entry['txids'] as List).cast<String>();
+      final block = LotusBlock.decode(wire);
+      expect(block.header, hasLength(134), reason: 'block $height header');
+      final header = V2Reader(block.header)..take(54);
+      expect(
+        header.u64(),
+        BigInt.from(wire.length),
+        reason: 'block $height size',
+      );
+      expect(header.u64(), BigInt.from(height), reason: 'block $height height');
+      expect(
+        block.transactions,
+        hasLength(rpcTxids.length),
+        reason: 'block $height count',
+      );
+
+      // This capture predates the delayed-coinbase roots. Preserve its header
+      // verbatim and check the transaction framing and identities.
+      final rebuilt = V2Writer()
+        ..raw(block.header)
+        ..u32(block.transactions.length);
+      for (final (index, frame) in block.transactions.indexed) {
+        final reason = 'block $height transaction $index';
+        final raw = frame.transaction.encode();
+        expect(frame.length, raw.length, reason: reason);
+        rebuilt.compactSize(raw.length);
+        expect(frame.offset, rebuilt.length, reason: reason);
+        rebuilt.raw(raw);
+        final txid = frame.transaction
+            .identities(chainId, commitments: LotusCommitmentDomain.reset)
+            .txid;
+        // The archived RPC printed hashes in reverse digest order.
+        expect(_h(txid.reversed.toList()), rpcTxids[index], reason: reason);
+      }
+      expect(rebuilt.toBytes(), wire, reason: 'block $height wire bytes');
+    }
+  });
+
   final d =
       jsonDecode(
             File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),
