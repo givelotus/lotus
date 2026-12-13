@@ -25,6 +25,7 @@ void main() {
   late int staleResponses;
   late int pages;
   late int pageSize;
+  late Int64 coinAmount;
   late String branchTip;
   late bool repeatCursor;
 
@@ -40,6 +41,7 @@ void main() {
     staleResponses = 0;
     pages = 2;
     pageSize = 100;
+    coinAmount = Int64(2000001);
     branchTip = tip;
     repeatCursor = false;
   });
@@ -139,14 +141,16 @@ void main() {
               record: LotusOutputRecord(
                 txid: HEX.decode(pageIndex.toRadixString(16).padLeft(64, '0')),
                 outIdx: 2,
-                value: Int64(2000001),
+                value: coinAmount,
                 flags: 0,
                 tokenId: List.filled(32, 0),
                 hasToken: false,
                 hasState: false,
                 isBurn: false,
                 branches: [HEX.decode(root)],
-                paths: [LotusBranchPath(indices: [0])],
+                paths: [
+                  LotusBranchPath(indices: [0]),
+                ],
                 creation: LotusTxLocation(
                   height: Int64(10),
                   blockId: HEX.decode(tip),
@@ -194,6 +198,27 @@ void main() {
       checkpoint = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), everyElement('GET'));
+    },
+  );
+
+  test(
+    'public coin reads reject amounts above the inclusive output cap',
+    () async {
+      stopAfterFirstPage = true;
+      final limit = BigInt.one << 62;
+      final client = create();
+      final reads = [
+        () => client.branchUtxos([branch]),
+        () => client.branchUtxosAtSnapshot([branch], snapshotToken: token),
+      ];
+      coinAmount = Int64.parseInt(limit.toString());
+      for (final read in reads) {
+        expect((await read()).utxos.single.output.value, limit);
+      }
+      coinAmount = Int64.parseInt((limit + BigInt.one).toString());
+      for (final read in reads) {
+        await expectLater(read(), throwsA(isA<StateError>()));
+      }
     },
   );
 

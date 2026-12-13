@@ -972,13 +972,12 @@ class ChronikV2Client {
     final height = creation.height.toInt();
     final index = record.outIdx;
     final txIndex = creation.txIndex;
-    final value = BigInt.parse(record.value.toStringUnsigned());
+    final value = _confirmedOutputValue(record);
     if (height < 0 ||
         height > tipHeight ||
         index < 0 ||
         index > 0xffffffff ||
         txIndex < 0 ||
-        value < BigInt.zero ||
         record.txid.length != 32 ||
         creation.blockId.length != 32) {
       throw StateError('Chronik returned a malformed unspent output');
@@ -1010,7 +1009,7 @@ class ChronikV2Client {
     }
     final output = V2Output(
       flags: flags,
-      value: BigInt.parse(record.value.toStringUnsigned()),
+      value: _confirmedOutputValue(record),
       tokenId: flags & V2OutputFlags.hasToken != 0
           ? Uint8List.fromList(record.tokenId)
           : null,
@@ -1027,6 +1026,14 @@ class ChronikV2Client {
       creation.txIndex == 0,
       expiryHeight: _coinExpiryHeight(record),
     );
+  }
+
+  static BigInt _confirmedOutputValue(li.LotusOutputRecord record) {
+    final value = BigInt.parse(record.value.toStringUnsigned());
+    if (value > maxMoney) {
+      throw StateError('Chronik output amount exceeds the consensus limit');
+    }
+    return value;
   }
 
   static BigInt? _coinExpiryHeight(li.LotusOutputRecord record) =>
