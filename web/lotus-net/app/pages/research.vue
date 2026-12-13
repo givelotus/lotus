@@ -171,7 +171,7 @@ const papers = computed(() => [
       <p>
         Lotus pairs a deterministic UTXO virtual machine with a statically
         typed contract language (<strong>edition &quot;2026.2&quot;</strong>). Coins commit to up to
-        16 independent MAST spending branches, validity is monotone so mempool validation scales in
+        4 independent MAST spending branches, validity is monotone so mempool validation scales in
         parallel with Snowstorm, nominal 32-byte hash types prevent domain mix-ups at zero runtime
         cost, and bounded loops yield exact worst-case <code>cu</code> costs at compile time.
       </p>
