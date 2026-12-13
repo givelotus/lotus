@@ -1714,7 +1714,7 @@
       "vm": {
         "title": "Lotus VM & cu Pricing",
         "meta": "Lotus VM bytecode · Deterministic cu fees",
-        "body": "Deterministic UTXO virtual machine with 16-branch MAST spending paths, monotone validity, and bounded loops. Every execution path has an exact worst-case cu cost before broadcast.",
+        "body": "Deterministic UTXO virtual machine with 4-branch MAST spending paths, monotone validity, and bounded loops. Every execution path has an exact worst-case cu cost before broadcast.",
         "linkLabel": "VM specification"
       },
       "chronik": {
