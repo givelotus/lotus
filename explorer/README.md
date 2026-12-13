@@ -157,6 +157,20 @@ Both readiness and the read proxy require the indexed checkpoint and selected
 chain, genesis and index profile. For private local review, add `--pinned` to
 the loopback server invocation and supply the same environment variables.
 
+To review a captured regtest chain, point `LOTUS_PROFILE_REGISTRY` at the
+`candidate.json` from `sdk/tools/capture_regtest_checkpoint.mjs` and use the
+loopback Chronik instance for that chain:
+
+```sh
+LOTUS_PROFILE_REGISTRY=/absolute/path/to/candidate.json \
+  node server.mjs --pinned --port 4180 --api http://127.0.0.1:42458
+```
+
+The private server derives the profile ID from the captured RPC genesis and
+checks the captured genesis, signing chain, index profile and block one against
+Chronik. Any supplied `LOTUS_PROFILE` or `LOTUS_BLOCK_ONE_RPC` must agree with
+the capture.
+
 For the public testnet, pass `web --deployed --public-testnet` as container
 arguments to the image entrypoint `/explorer`. The image must bundle a
 canonical, qualified testnet registry revision and the configured checkpoint

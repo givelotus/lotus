@@ -49,6 +49,34 @@ let watchHrp;
 let checkpointWire;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
+  const {profile_pins: profile, genesis, block_one: blockOne} = capture;
+  const order = profile?.rpc_genesis_byte_order;
+  const checkpoint = blockOne?.rpc_block_id_hex;
+  if (profile?.rpc_chain_kind !== 'lotus' || profile.rpc_network !== 'regtest' ||
+      profile.native_address_hrp !== 'rxpi' || profile.native_transaction_version !== 7 ||
+      !['native', 'reverse-native'].includes(order) ||
+      ![capture.daemon_sha256, profile.genesis_rpc_hex, profile.genesis_chronik_hex,
+        profile.signing_chain_id_hex, profile.chronik_index_profile_id, checkpoint, blockOne?.block_id_hex]
+        .every(value => isHash(value) && value !== '0'.repeat(64)) ||
+      genesis?.height !== 0 || genesis.rpc_block_id_hex !== profile.genesis_rpc_hex ||
+      genesis.block_id_hex !== profile.genesis_chronik_hex ||
+      profile.caip2 !== 'bip122:' + profile.genesis_rpc_hex.slice(0, 32) ||
+      convertNodeHash(profile.genesis_rpc_hex, order) !== genesis.block_id_hex ||
+      blockOne.height !== 1 || convertNodeHash(checkpoint, order) !== blockOne.block_id_hex ||
+      genesis.block_id_hex === blockOne.block_id_hex) {
+    throw new Error('Use a verified Lotus regtest capture with genesis and block one.');
+  }
+  const id = 'lotus-regtest-' + profile.genesis_rpc_hex.slice(0, 8);
+  if (configuredProfile !== undefined && configuredProfile !== id) {
+    throw new Error('The configured Explorer profile differs from the capture.');
+  }
+  if (configuredCheckpoint !== undefined && configuredCheckpoint !== checkpoint) {
+    throw new Error('The configured Explorer block one differs from the capture.');
+  }
+  return {id, profile, checkpoint};
+}
+
 if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
@@ -58,9 +86,14 @@ if (pinned) {
   const registryPath = publicTestnet ? bundledRegistry
     : process.env.LOTUS_PROFILE_REGISTRY ?? (deployed ? bundledRegistry : repositoryRegistry);
   const registry = JSON.parse(await readFile(registryPath, 'utf8'));
-  const id = process.env.LOTUS_PROFILE;
-  const profile = Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined;
-  const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
+  const configuredProfile = process.env.LOTUS_PROFILE;
+  const configuredCheckpoint = process.env.LOTUS_BLOCK_ONE_RPC;
+  const captured = !deployed && !canonicalHost && process.env.LOTUS_PROFILE_REGISTRY &&
+    !Object.hasOwn(registry, 'schema') && Object.hasOwn(registry, 'profile_pins')
+    ? readRegtestCapture(registry, configuredProfile, configuredCheckpoint) : null;
+  const id = captured?.id ?? configuredProfile;
+  const profile = captured?.profile ?? (Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined);
+  const checkpoint = captured?.checkpoint ?? configuredCheckpoint;
   const privateTestnetReview = !deployed && !publicTestnet && registry.schema === 'lotus-v2/release-testnet-review/1'
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
@@ -79,10 +112,12 @@ if (pinned) {
   if (publicTestnet && checkpoint !== profile.block_1_rpc_hex) {
     throw new Error('The explorer checkpoint differs from the canonical public testnet.');
   }
-  if (!api || (hosted && !privateTestnetReview) || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
-      !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
-      ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
-        checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
+  const validRegistryProfile = (!hosted || privateTestnetReview) &&
+    (registry.schema === 'lotus-v2/network-profiles/1' || privateTestnetReview) &&
+    profile?.source_commit && ['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) &&
+    [profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
+      checkpoint].every(isHash);
+  if (!api || !(captured || validRegistryProfile)) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
   testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;

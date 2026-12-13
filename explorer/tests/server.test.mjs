@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
+import {promisify} from 'node:util';
 import {convertNodeHash} from '../node-hash.mjs';
 import {
   encodeBranchQueryRequest,
@@ -258,6 +259,101 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     await once(child, 'exit');
     await new Promise(resolve => upstream.close(resolve));
   }
+});
+
+test('private pinned Explorer uses the captured digest-order block one and binding', async (t) => {
+  const {createServer} = await import('node:http');
+  const {mkdtemp, rm, writeFile} = await import('node:fs/promises');
+  const {tmpdir} = await import('node:os');
+  const {join} = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'explorer-regtest-capture-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const path = join(dir, 'candidate.json');
+  // The staged regtest genesis and signing domain with a synthetic index and block one.
+  const genesis = 'a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440';
+  const chainId = '244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a';
+  const indexProfile = '13'.repeat(32);
+  const blockOne = '12' + 'ab'.repeat(31);
+  const reverseBlockOne = 'ab'.repeat(31) + '12';
+  const capture = {
+    daemon_sha256: '56'.repeat(32),
+    profile_pins: {
+      rpc_chain_kind: 'lotus', rpc_network: 'regtest', native_address_hrp: 'rxpi', native_transaction_version: 7,
+      rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesis, genesis_chronik_hex: genesis,
+      caip2: 'bip122:' + genesis.slice(0, 32), signing_chain_id_hex: chainId, chronik_index_profile_id: indexProfile,
+    },
+    genesis: {height: 0, block_id_hex: genesis, rpc_block_id_hex: genesis},
+    block_one: {height: 1, block_id_hex: blockOne, rpc_block_id_hex: blockOne},
+    mining_inputs: {block_time: 1296688722},
+  };
+  await writeFile(path, JSON.stringify(capture));
+  const expectedBinding = {genesis, chain_id: chainId, profile_id: indexProfile};
+  const anchor = {block_id: blockOne, height: '1'};
+  let binding = expectedBinding;
+  let checkpoint = blockOne;
+  const upstream = createServer((request, response) => {
+    const snapshot = {...binding, generation: '1', service_epoch: 'aa'.repeat(16), tip: blockOne, height: '1'};
+    response.writeHead(200, {'Content-Type': 'application/x-protobuf'});
+    if (request.url === '/status') {
+      response.end(encodeLotusStatusResponse({
+        ready: true, binding, generation: snapshot.generation, service_epoch: snapshot.service_epoch,
+        indexed_anchor: anchor, authoritative_anchor: anchor,
+      }));
+    } else if (request.url === '/explorer/blocks/by-height/1') {
+      response.end(encodeLotusBlockResponse({snapshot, data: {height: '1', block_id: checkpoint}}));
+    } else {
+      response.end(encodeEmptyPagedResponse({snapshot}));
+    }
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => upstream.close(resolve)));
+  await once(upstream, 'listening');
+  const upstreamURL = 'http://127.0.0.1:' + upstream.address().port;
+  const args = ['server.mjs', '--pinned', '--port', '0', '--api', upstreamURL];
+  const env = {...process.env, LOTUS_PROFILE_REGISTRY: path, LOTUS_PROFILE: undefined, LOTUS_BLOCK_ONE_RPC: undefined};
+  const child = spawn(process.execPath, args, {env, stdio: ['ignore', 'pipe', 'pipe']});
+  t.after(async () => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.kill();
+    await once(child, 'exit');
+  });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const output = await Promise.race([
+    once(child.stdout, 'data').then(([chunk]) => String(chunk)),
+    once(child, 'close').then(() => assert.fail(stderr)),
+  ]);
+  const url = output.match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+  const status = async path => (await fetch(url + path)).status;
+  const expectPinnedStatus = async expected => {
+    assert.equal(await status('/readyz'), expected);
+    assert.equal(await status('/api/v1/explorer/blocks'), expected);
+  };
+  await expectPinnedStatus(200);
+  for (const key of Object.keys(expectedBinding)) {
+    binding = {...expectedBinding, [key]: '99'.repeat(32)};
+    await expectPinnedStatus(503);
+  }
+  binding = expectedBinding;
+  checkpoint = reverseBlockOne;
+  await expectPinnedStatus(503);
+  checkpoint = blockOne;
+  await expectPinnedStatus(200);
+
+  const launch = promisify(execFile);
+  await assert.rejects(launch(process.execPath, args, {env: {...env, LOTUS_BLOCK_ONE_RPC: reverseBlockOne}, timeout: 2000}),
+    /configured Explorer block one differs from the capture/);
+  await assert.rejects(launch(process.execPath, args, {env: {...env, LOTUS_PROFILE: 'unrelated-profile'}, timeout: 2000}),
+    /configured Explorer profile differs from the capture/);
+  await assert.rejects(launch(process.execPath, [...args, '--hosted-review'], {env, timeout: 2000}),
+    /Select a generated Lotus profile/);
+  await assert.rejects(launch(process.execPath, [...args, '--deployed'], {
+    env: {...env, PORT: '0', CHRONIK_ORIGIN: upstreamURL}, timeout: 2000,
+  }), /Select a generated Lotus profile/);
+  await assert.rejects(launch(process.execPath, [...args, '--public-testnet'], {env, timeout: 2000}),
+    /The public testnet explorer uses the canonical registry/);
+  capture.block_one.rpc_block_id_hex = reverseBlockOne;
+  await writeFile(path, JSON.stringify(capture));
+  await assert.rejects(launch(process.execPath, args, {env, timeout: 2000}), /Use a verified Lotus regtest capture/);
 });
 
 test('pinned proxy maps /api/v1/explorer/* to bare-root and /explorer/* upstream and supports /chronik mount', async (t) => {
