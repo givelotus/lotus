@@ -33,9 +33,11 @@ import {
   ChronikError,
 } from './errors.js'
 import {
+  assertHexBytes,
   coreHashHex,
   DEFAULT_CORE_HASH_ORDER,
   fromHex,
+  toHex,
   type ChronikCoreHashOrder,
 } from './hex.js'
 import {
@@ -79,6 +81,10 @@ import type {
   LotusTxWitnessesResponse,
   LotusWireQueryParams,
   RawTx,
+  ScriptBatchSummaryRow,
+  ScriptBatchUtxosRow,
+  ScriptRef,
+  ScriptType,
   ScriptUtxos,
   TokenInfo,
   Tx,
@@ -88,7 +94,6 @@ import type {
 import {
   ChronikWsEndpoint,
   type WsEndpointConfig,
-  type WsScriptType,
 } from './ws.js'
 
 function decodeCoreError(resp: RawHttpResponse): DecodedErrorPayload | undefined {
@@ -200,6 +205,30 @@ function buildQuery(params: Record<string, string | number | bigint | undefined>
   }
   const qs = sp.toString()
   return qs ? `?${qs}` : ''
+}
+
+function scriptPayload(scriptType: ScriptType, payload: string): Uint8Array {
+  if (scriptType === 'branch' || scriptType === 'taproot' || scriptType === 'asset') {
+    return assertHexBytes(payload, 32, scriptType)
+  }
+  return fromHex(payload)
+}
+
+function matchScriptRows(
+  requested: readonly CoreProto.ScriptRef[],
+  rows: readonly { readonly script?: CoreProto.ScriptRef }[],
+): ScriptRef[] {
+  if (requested.length !== rows.length) {
+    throw new Error('Chronik script batch does not match the requested scripts')
+  }
+  return requested.map(({ scriptType, payload }, index) => {
+    const script = rows[index]?.script
+    const expected = toHex(payload)
+    if (script?.scriptType !== scriptType || toHex(script.payload) !== expected) {
+      throw new Error('Chronik script batch does not match the requested scripts')
+    }
+    return { scriptType: scriptType as ScriptType, payload: expected }
+  })
 }
 
 function toRawBytes(input: string | Uint8Array): Uint8Array {
@@ -454,7 +483,10 @@ export class ChronikClient {
     return value
   }
 
-  script(scriptType: WsScriptType, payloadHex: string) {
+  script(scriptType: ScriptType, payloadHex: string) {
+    if (scriptType === 'branch' || scriptType === 'taproot' || scriptType === 'asset') {
+      scriptPayload(scriptType, payloadHex)
+    }
     const prefix = `/script/${encodeURIComponent(scriptType)}/${encodeURIComponent(payloadHex)}`
     return {
       utxos: async (options?: RequestOptions): Promise<ScriptUtxos> => {
@@ -512,6 +544,54 @@ export class ChronikClient {
         return value
       },
     }
+  }
+
+  async scriptBatchUtxos(
+    scripts: readonly ScriptRef[],
+    options?: RequestOptions,
+  ): Promise<readonly ScriptBatchUtxosRow[]> {
+    const refs = scripts.map(({ scriptType, payload }) => ({ scriptType, payload: scriptPayload(scriptType, payload) }))
+    const { value } = await this.transport.read({
+      path: '/script/batch/utxos',
+      method: 'POST',
+      body: CoreProto.ScriptBatchUtxosRequest.encode({ params: { scripts: refs } }).finish(),
+      decode: bytes => {
+        const { rows } = CoreProto.ScriptBatchUtxosResponse.decode(bytes)
+        const matched = matchScriptRows(refs, rows)
+        return rows.map(({ utxos }, index) => {
+          if (!utxos) throw new Error('Chronik script batch omitted a UTXO set')
+          return { script: matched[index]!, utxos: convertScriptUtxos(utxos, this.encodeCoreHash) }
+        })
+      },
+      canonicalKey: stableCanonicalKey,
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
+  }
+
+  async scriptBatchSummary(
+    scripts: readonly ScriptRef[],
+    options?: RequestOptions,
+  ): Promise<readonly ScriptBatchSummaryRow[]> {
+    const refs = scripts.map(({ scriptType, payload }) => ({ scriptType, payload: scriptPayload(scriptType, payload) }))
+    const { value } = await this.transport.read({
+      path: '/script/batch/summary',
+      method: 'POST',
+      body: CoreProto.ScriptBatchSummaryRequest.encode({ params: { scripts: refs } }).finish(),
+      decode: bytes => {
+        const { rows } = CoreProto.ScriptBatchSummaryResponse.decode(bytes)
+        const matched = matchScriptRows(refs, rows)
+        return rows.map(({ numTxs, numUtxos, latestTx }, index) => ({
+          script: matched[index]!, numTxs, numUtxos,
+          ...(latestTx ? { latestTx: convertTx(latestTx, this.encodeCoreHash) } : {}),
+        }))
+      },
+      canonicalKey: stableCanonicalKey,
+      decodeError: decodeCoreError,
+      options,
+    })
+    return value
   }
 
   tokenId(tokenId: string) {

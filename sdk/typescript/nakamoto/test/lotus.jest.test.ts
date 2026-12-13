@@ -840,12 +840,12 @@ describe('Lotus reset transaction topology', () => {
     outputs: [output],
   })
 
-  test('accepts the 227-byte node boundary in both reset descriptors', () => {
+  test('accepts the 227-byte node boundary under each commitment domain', () => {
     const outputWire = encodeLotusOutput(maximal)
     expect(outputWire.length).toBe(227)
     const transaction = tx(maximal)
     const historical = encodeLotusTransaction(commissioned, transaction)
-    expect(lotusTransactionLimits(commissioned).maxOutputBytes).toBe(844)
+    expect(lotusTransactionLimits(commissioned).maxOutputBytes).toBe(227)
     expect(lotusTransactionLimits(reset).maxOutputBytes).toBe(227)
     for (const chain of [reset, earlyReset]) {
       const wire = encodeLotusTransaction(chain, transaction)
@@ -858,7 +858,7 @@ describe('Lotus reset transaction topology', () => {
     )
   })
 
-  test('rejects the fifth branch and seventh path only under reset limits', () => {
+  test('rejects a fifth branch or seventh path under each commitment domain', () => {
     const tooManyBranches = {
       ...maximal,
       branches: [...maximal.branches, secret(4)],
@@ -876,15 +876,8 @@ describe('Lotus reset transaction topology', () => {
       [burn, 'branch'],
     ] as const) {
       const transaction = tx(output)
-      const historical = encodeLotusTransaction(commissioned, transaction)
-      expect(decodeLotusTransaction(commissioned, historical)).toEqual(
-        transaction,
-      )
-      for (const chain of [reset, earlyReset]) {
+      for (const chain of [commissioned, reset, earlyReset]) {
         expect(() => encodeLotusTransaction(chain, transaction)).toThrow(reason)
-        expect(() =>
-          decodeLotusTransactionWithRanges(chain, historical),
-        ).toThrow(reason)
         expect(() => lotusTransactionIdentities(chain, transaction)).toThrow(
           reason,
         )
@@ -898,15 +891,12 @@ describe('Lotus reset transaction topology', () => {
       [{ ...input, witnesses: [...input.witnesses, witness] }, 'witness count'],
     ] as const) {
       const transaction = tx(maximal, spend)
-      const historical = encodeLotusTransaction(commissioned, transaction)
-      expect(decodeLotusTransaction(commissioned, historical)).toEqual(
-        transaction,
-      )
-      expect(() => encodeLotusTransaction(reset, transaction)).toThrow(reason)
-      expect(() => decodeLotusTransaction(reset, historical)).toThrow(reason)
-      expect(() => lotusTransactionIdentities(reset, transaction)).toThrow(
-        reason,
-      )
+      for (const chain of [commissioned, reset, earlyReset]) {
+        expect(() => encodeLotusTransaction(chain, transaction)).toThrow(reason)
+        expect(() => lotusTransactionIdentities(chain, transaction)).toThrow(
+          reason,
+        )
+      }
     }
   })
 
@@ -1652,7 +1642,7 @@ test('round-trips and identifies every shared fee transaction under the staged c
       spent_coins: { coin_output_hex: string }[]
     }[]
   }
-  expect(feeVectors.schema).toBe('lotus/fee-vectors/9')
+  expect(feeVectors.schema).toBe('lotus/fee-vectors/11')
   const staged: LotusChainDescriptor = {
     ...LOTUS_REGTEST,
     // These signed fixtures share a synthetic ChainID, even across rate scenarios.

@@ -716,7 +716,7 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
 
 test('native wallet estimates and payments use the quote from the confirmed coin snapshot', async () => {
   const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11');
   const payment = vectors.vectors.find(({ name, scenario }) => name === 'keyhash-payment-1in-2out' && scenario === 'I=1');
   const quote = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
   const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
@@ -777,12 +777,17 @@ test('native wallet estimates and payments use the quote from the confirmed coin
     assert.equal(broadcasts.length, 0);
     assert.equal(statuses, 2);
 
+    status = { ...firstStatus, feeRate: { ...firstStatus.feeRate, blockId: replacement.blockId } };
+    await assert.rejects(() => wallet.send(request), LotusFeeRateUnavailableError);
+    assert.equal(broadcasts.length, 0);
+    assert.equal(statuses, 3);
+
     status = firstStatus;
     const sent = await wallet.send(request);
     assert.equal(sent.fee, BigInt(payment.relay_fee_atoms));
     assert.equal(broadcasts.length, 1);
     assert.equal(broadcasts[0].length, payment.size_bytes);
-    assert.equal(statuses, 3);
+    assert.equal(statuses, 4);
   } finally {
     wallet.dispose();
   }
@@ -790,7 +795,7 @@ test('native wallet estimates and payments use the quote from the confirmed coin
 
 test('fromOptionBChronikClient uses fee and rent only at a complete authoritative tip', async () => {
   const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11');
   const row = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
   const feeRate = {
     atomsPerKcu: BigInt(row.rate_per_kcu),
@@ -818,6 +823,10 @@ test('fromOptionBChronikClient uses fee and rent only at a complete authoritativ
     height: 101,
   };
   assert.deepEqual(await withStatus(status).feeRate(), expectedRates);
+  const blockId = status.authoritativeAnchor.blockId;
+  assert.deepEqual(await withStatus({ ...status, feeRate: { ...feeRate, blockId } }).feeRate(), {
+    ...expectedRates, blockId,
+  });
   const expectedLifespan = {
     height: 101,
     targetBlockIntervalSeconds: 120,
@@ -857,6 +866,8 @@ test('fromOptionBChronikClient uses fee and rent only at a complete authoritativ
     { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, height: 102n } },
     { ...status, authoritativeAnchor: { ...status.authoritativeAnchor, blockId: 'ab'.repeat(31) } },
     { ...status, authoritativeAnchor: undefined },
+    { ...status, feeRate: { ...feeRate, blockId: 'cd'.repeat(32) } },
+    { ...status, feeRate: { ...feeRate, blockId: 'ab'.repeat(31) } },
     { ...status, feeRate: { ...feeRate, floorAtomsPerKcu: feeRate.atomsPerKcu + 1n } },
   ]) {
     assert.equal(await withStatus(reply).feeRate(), undefined);

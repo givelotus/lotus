@@ -16,8 +16,8 @@ const rates = row => ({
   dustLimitAtoms: BigInt(row.dust_limit_atoms),
 });
 
-test('the wallet uses the shared schema 9 relay fee rule for every row', () => {
-  assert.equal(shared.schema, 'lotus/fee-vectors/9');
+test('the wallet uses the shared schema 11 relay fee rule for every row', () => {
+  assert.equal(shared.schema, 'lotus/fee-vectors/11');
   assert.ok(shared.fee_rule_vectors.length);
   for (const row of shared.fee_rule_vectors) {
     const fee = relayFee(BigInt(row.transaction_cost_cu), row.token_outputs,

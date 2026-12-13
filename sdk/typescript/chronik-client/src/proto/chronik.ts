@@ -224,7 +224,10 @@ export interface ScriptUtxo {
   blockHeight: number;
   /** Whether the UTXO has been created in a coinbase tx. */
   isCoinbase: boolean;
-  /** Value of the output, in satoshis. */
+  /**
+   * Native value of the output, in satoshis; 0 for a Lotus token coin,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** Whether the UTXO has been finalized by Avalanche. */
   isFinal: boolean;
@@ -260,7 +263,10 @@ export interface Utxo {
   blockHeight: number;
   /** Whether the UTXO has been created in a coinbase tx. */
   isCoinbase: boolean;
-  /** Value of the output, in satoshis. */
+  /**
+   * Native value of the output, in satoshis; 0 for a Lotus token coin,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** Bytecode of the script of the output */
   script: Uint8Array;
@@ -314,7 +320,10 @@ export interface TxInput {
   inputScript: Uint8Array;
   /** scriptPubKey, script of the output locking the coin. */
   outputScript: Uint8Array;
-  /** value of the output being spent, in satoshis. */
+  /**
+   * Native value of the output being spent, in satoshis; 0 for a Lotus
+   * token coin, whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** nSequence of the input. */
   sequenceNo: number;
@@ -332,6 +341,14 @@ export interface TxInput {
    * coin and has no script. False for a spend by the coin's own script.
    */
   expiredSpend: boolean;
+  /**
+   * Whether this is a mint input (Lotus input flags 3): it names a token
+   * and spends no coin. prev_out is as the node has it (txid = the token
+   * id, out_idx = 0), input_script is the mint witness script, and
+   * output_script, sats and is_legacy are unset. A coinbase input is told
+   * by Tx.is_coinbase instead.
+   */
+  isMint: boolean;
 }
 
 export interface TxInput_PluginsEntry {
@@ -341,7 +358,10 @@ export interface TxInput_PluginsEntry {
 
 /** CTxOut, creates a new coin. */
 export interface TxOutput {
-  /** Value of the coin, in satoshis. */
+  /**
+   * Native value of the coin, in satoshis; 0 for a Lotus token output,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** scriptPubKey, script locking the output. */
   outputScript: Uint8Array;
@@ -469,7 +489,11 @@ export interface GenesisInfo {
   decimals: number;
 }
 
-/** Token coloring an input or output */
+/**
+ * Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+ * served with token_id = the token id in hex as the node writes it, atoms =
+ * its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
+ */
 export interface Token {
   /** Hex token_id of the token, see `TokenInfo` for details */
   tokenId: string;
@@ -557,13 +581,18 @@ export interface ScriptUtxos {
 
 /** Script identity by type and payload. Same field layout as `WsSubScript`. */
 export interface ScriptRef {
-  /** Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other"). */
+  /**
+   * Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+   * "taproot" and "asset"): the types of /script/:type/:payload.
+   */
   scriptType: string;
   /**
    * Payload for the given script type:
    * - 20-byte hash for "p2pkh" and "p2sh"
    * - 33-byte or 65-byte pubkey for "p2pk"
    * - Serialized script for "other"
+   * - 32-byte branch root for "branch" and "taproot" (a native address)
+   * - 32-byte token id for "asset"
    */
   payload: Uint8Array;
 }
@@ -2131,6 +2160,7 @@ function createBaseTxInput(): TxInput {
     plugins: {},
     isLegacy: false,
     expiredSpend: false,
+    isMint: false,
   };
 }
 
@@ -2165,6 +2195,9 @@ export const TxInput: MessageFns<TxInput> = {
     }
     if (message.expiredSpend !== false) {
       writer.uint32(88).bool(message.expiredSpend);
+    }
+    if (message.isMint !== false) {
+      writer.uint32(96).bool(message.isMint);
     }
     return writer;
   },
@@ -2255,6 +2288,14 @@ export const TxInput: MessageFns<TxInput> = {
             }
 
             message.expiredSpend = reader.bool();
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.isMint = reader.bool();
             continue;
           }
         }

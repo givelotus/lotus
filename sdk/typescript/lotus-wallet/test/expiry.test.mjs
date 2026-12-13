@@ -223,7 +223,7 @@ function sharedFeeVectors() {
     new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
     'utf8',
   ));
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11');
   return vectors;
 }
 

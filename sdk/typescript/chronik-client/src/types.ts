@@ -75,7 +75,8 @@ export interface TokenInfo {
 
 export interface Token {
   readonly tokenId: string
-  readonly tokenType: { readonly protocol: 'SLP' | 'ALP'; readonly type: number }
+  /** Native Lotus token coins carry a token ID and quantity without an SLP or ALP type. */
+  readonly tokenType?: { readonly protocol: 'SLP' | 'ALP'; readonly type: number }
   readonly entryIdx: number
   readonly atoms: bigint
   readonly isMintBaton: boolean
@@ -91,6 +92,8 @@ export interface TxInput {
   readonly isLegacy: boolean
   /** Present when the input took a coin under the expiry rule. */
   readonly expiredSpend?: boolean
+  /** A mint names a token in prevOut and spends no coin. */
+  readonly isMint?: boolean
 }
 
 export interface TxOutput {
@@ -133,6 +136,26 @@ export interface ScriptUtxo {
 export interface ScriptUtxos {
   readonly script: string
   readonly utxos: readonly ScriptUtxo[]
+}
+
+/** Script groups served by the HTTP routes. */
+export type ScriptType = 'p2pkh' | 'p2sh' | 'p2pk' | 'other' | 'branch' | 'taproot' | 'asset'
+
+export interface ScriptRef {
+  readonly scriptType: ScriptType
+  readonly payload: string
+}
+
+export interface ScriptBatchUtxosRow {
+  readonly script: ScriptRef
+  readonly utxos: ScriptUtxos
+}
+
+export interface ScriptBatchSummaryRow {
+  readonly script: ScriptRef
+  readonly numTxs: number
+  readonly numUtxos: number
+  readonly latestTx?: Tx
 }
 
 export interface Utxo {
@@ -229,6 +252,8 @@ export interface LotusFeeRate {
   readonly floorAtomsPerKcu: bigint
   /** Height of the tip the rate was computed on. */
   readonly height: bigint
+  /** Digest of the tip used to compute the rate, absent on older nodes. */
+  readonly blockId?: string
 }
 
 /**

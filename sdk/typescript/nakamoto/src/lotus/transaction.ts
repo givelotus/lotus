@@ -30,23 +30,15 @@ export const LOTUS_MAX_OUTPUT_BRANCHES = 4
 export const LOTUS_MAX_OUTPUT_PATHS = 6
 export const LOTUS_MAX_COINBASE_DATA = 8192
 
-const COMMISSIONED_LIMITS = Object.freeze({
+const OUTPUT_LIMITS = Object.freeze({
   maxOutputBranches: LOTUS_MAX_OUTPUT_BRANCHES,
   maxOutputPaths: LOTUS_MAX_OUTPUT_PATHS,
-  maxOutputBytes: 844,
-})
-const RESET_LIMITS = Object.freeze({
-  maxOutputBranches: 4,
-  maxOutputPaths: 6,
   maxOutputBytes: 227,
 })
 
-/** Output and spend framing limits for a qualified Lotus descriptor. */
-export function lotusTransactionLimits(chain: LotusChainDescriptor) {
-  return chain.transactionProfile === 'reset' ||
-    chain.hash.tagPrefix === 'Lotus/'
-    ? RESET_LIMITS
-    : COMMISSIONED_LIMITS
+/** Output and spend framing limits for native Lotus transactions. */
+export function lotusTransactionLimits(_chain: LotusChainDescriptor) {
+  return OUTPUT_LIMITS
 }
 
 type TransactionLimits = ReturnType<typeof lotusTransactionLimits>
@@ -209,7 +201,7 @@ function comparePaths(a: readonly number[], b: readonly number[]): number {
 
 /** C05/P01 output rules (lotusd output.cpp `Valid`). */
 export function validateLotusOutput(output: LotusOutput): void {
-  validateOutput(output, COMMISSIONED_LIMITS)
+  validateOutput(output, OUTPUT_LIMITS)
 }
 
 function validateOutput(output: LotusOutput, limits: TransactionLimits): void {
@@ -266,7 +258,7 @@ export function lotusOutputFlags(output: LotusOutput): number {
 
 /** `Bytes(Output)` content: `flags || value || token_id? || state_root? || Vec(branch) || Vec(Vec(CS))`. */
 export function encodeLotusOutput(output: LotusOutput): Uint8Array {
-  return encodeOutput(output, COMMISSIONED_LIMITS)
+  return encodeOutput(output, OUTPUT_LIMITS)
 }
 
 export function encodeLotusOutputForChain(
@@ -334,7 +326,7 @@ function validSequence(sequence: number): boolean {
 
 /** `Input(i)` (`core = false`) or `InputCore(i)`: every witness without its argument vector. */
 export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
-  return encodeInput(input, core, COMMISSIONED_LIMITS)
+  return encodeInput(input, core, OUTPUT_LIMITS)
 }
 
 export function encodeLotusInputForChain(
@@ -639,7 +631,7 @@ function readOutput(r: ByteReader, limits: TransactionLimits): LotusOutput {
 /** Parse `Bytes(Output)` content exactly (no trailing bytes). */
 export function decodeLotusOutput(bytes: Uint8Array): LotusOutput {
   const r = new ByteReader(bytes)
-  const output = readOutput(r, COMMISSIONED_LIMITS)
+  const output = readOutput(r, OUTPUT_LIMITS)
   check(r.finished(), 'output bytes')
   return output
 }

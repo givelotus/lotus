@@ -125,6 +125,108 @@ test('transaction metadata must match the requested transaction ID in either cor
   }
 })
 
+test('native token coins carry their quantity without a legacy type and mint inputs stay in wire order', async () => {
+  const txid = 'ad'.repeat(32)
+  const tokenId = '01' + '23'.repeat(30) + '89'
+  const token = {
+    ...CoreProto.Token.decode(new Uint8Array()),
+    tokenId, atoms: 7n, entryIdx: -1,
+  }
+  const nativeSpend = {
+    ...CoreProto.TxInput.decode(new Uint8Array()),
+    prevOut: { txid: fromHex('aa'.repeat(32)), outIdx: 5 }, sats: 1_000n,
+  }
+  const mint = {
+    ...CoreProto.TxInput.decode(new Uint8Array()), isMint: true,
+    prevOut: { txid: fromHex(tokenId), outIdx: 0 }, inputScript: fromHex('51'),
+  }
+  const tokenSpend = { ...nativeSpend, prevOut: { ...nativeSpend.prevOut, outIdx: 6 }, sats: 0n, token }
+  const tx = {
+    ...CoreProto.Tx.decode(new Uint8Array()), txid: fromHex(txid),
+    inputs: [nativeSpend, mint, tokenSpend],
+    outputs: [{ ...CoreProto.TxOutput.decode(new Uint8Array()), token }],
+  }
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example', coreHashOrder: 'native',
+    fetch: async () => pbResponse(CoreProto.Tx.encode(tx).finish()),
+  })
+  const found = await client.tx(txid)
+  assert.deepEqual(found.inputs.map(input => input.prevOut.outIdx), [5, 0, 6])
+  assert.deepEqual(found.inputs.map(input => input.isMint), [undefined, true, undefined])
+  assert.deepEqual(found.inputs[1]?.prevOut, { txid: tokenId, outIdx: 0 })
+  assert.equal(found.inputs[1]?.sats, 0n)
+  assert.equal(found.inputs[1]?.outputScript, '')
+  assert.equal(found.inputs[2]?.token?.atoms, 7n)
+  assert.equal(found.outputs[0]?.token?.tokenId, tokenId)
+  assert.equal(found.outputs[0]?.token?.tokenType, undefined)
+  assert.equal(found.outputs[0]?.sats, 0n)
+})
+
+test('native script aliases work on the core single and batch routes without counting token atoms as sats', async () => {
+  const refs = [
+    { scriptType: 'branch', payload: '01'.repeat(32) },
+    { scriptType: 'taproot', payload: '01'.repeat(32) },
+    { scriptType: 'asset', payload: 'ab'.repeat(32) },
+  ] as const
+  const token = {
+    ...CoreProto.Token.decode(new Uint8Array()),
+    tokenId: refs[2].payload, atoms: 5n, entryIdx: -1,
+  }
+  const utxos = {
+    script: new Uint8Array(),
+    utxos: [
+      { ...CoreProto.ScriptUtxo.decode(new Uint8Array()), sats: 3_001n },
+      { ...CoreProto.ScriptUtxo.decode(new Uint8Array()), token },
+    ],
+  }
+  const tx = { ...CoreProto.Tx.decode(new Uint8Array()), txid: fromHex('fe'.repeat(32)) }
+  const scriptRefs = refs.map(ref => ({ ...ref, payload: fromHex(ref.payload) }))
+  const requests: string[] = []
+  let wrongOrder = false
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    fetch: async (input, init) => {
+      const path = new URL(String(input)).pathname
+      requests.push(path)
+      if (path.startsWith('/script/batch/')) {
+        assert.equal(init?.method, 'POST')
+        const body = new Uint8Array(init?.body as Uint8Array)
+        if (path.endsWith('/utxos')) {
+          assert.deepEqual(CoreProto.ScriptBatchUtxosRequest.decode(body).params?.scripts, scriptRefs)
+          const returned = wrongOrder ? [...scriptRefs].reverse() : scriptRefs
+          return pbResponse(CoreProto.ScriptBatchUtxosResponse.encode({
+            rows: returned.map(script => ({ script, utxos })),
+          }).finish())
+        }
+        assert.deepEqual(CoreProto.ScriptBatchSummaryRequest.decode(body).params?.scripts, scriptRefs)
+        return pbResponse(CoreProto.ScriptBatchSummaryResponse.encode({
+          rows: scriptRefs.map(script => ({ script, numTxs: 1, numUtxos: 2, latestTx: tx })),
+        }).finish())
+      }
+      return path.endsWith('/utxos')
+        ? pbResponse(CoreProto.ScriptUtxos.encode(utxos).finish())
+        : pbResponse(CoreProto.TxHistoryPage.encode({ txs: [tx], numPages: 1, numTxs: 1 }).finish())
+    },
+  })
+  for (const { scriptType, payload } of refs) {
+    const view = client.script(scriptType, payload)
+    const { utxos: coins } = await view.utxos()
+    assert.equal(coins.reduce((sum, coin) => sum + coin.sats, 0n), 3_001n)
+    assert.equal(coins[1]?.token?.atoms, 5n)
+    assert.equal((await view.history()).numTxs, 1)
+    assert.equal((await view.confirmedTxs()).numTxs, 1)
+    assert.equal((await view.unconfirmedTxs()).numTxs, 1)
+    for (const route of ['utxos', 'history', 'confirmed-txs', 'unconfirmed-txs']) {
+      assert.ok(requests.includes(`/script/${scriptType}/${payload}/${route}`))
+    }
+  }
+  assert.deepEqual((await client.scriptBatchUtxos(refs)).map(row => row.script), refs)
+  assert.deepEqual((await client.scriptBatchSummary(refs)).map(row => row.latestTx?.txid), refs.map(() => 'fe'.repeat(32)))
+  wrongOrder = true
+  await assert.rejects(() => client.scriptBatchUtxos(refs), /requested scripts/)
+  assert.throws(() => client.script('branch', 'ab'), /32 bytes/)
+})
+
 test('uses the selected identifier order for core HTTP while keeping native hashes in digest order', async () => {
   const digest = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f'
   const display = '1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100'
@@ -186,7 +288,7 @@ test('raw-tx preserves the native transaction bytes in either hash text order', 
     schema: string
     vectors: { name: string; txid: string; transaction_hex: string }[]
   }
-  assert.equal(fixture.schema, 'lotus/fee-vectors/9')
+  assert.equal(fixture.schema, 'lotus/fee-vectors/11')
   const payment = fixture.vectors.find(vector => vector.name === 'keyhash-payment-1in-2out')
   assert.ok(payment)
   const rawTx = fromHex(payment.transaction_hex)
@@ -227,7 +329,7 @@ test('native wire chunks match the selected transaction, range and pinned view',
     schema: string
     vectors: { name: string; txid: string; transaction_hex: string; size_bytes: number }[]
   }
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9')
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11')
   const payment = vectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out')
   assert.ok(payment)
   const frame = fromHex(payment.transaction_hex)
@@ -1216,16 +1318,17 @@ describe('Relay fee rate and fee refusals', () => {
   }
 
   test('status() exposes fee_rate (field 11) and leaves it absent when the node cannot price', async () => {
+    const blockId = '01' + '23'.repeat(30) + 'ab'
     const priced = await statusClient(
       LotusProto.LotusStatusResponse.encode({
         ...base,
-        feeRate: { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n },
+        feeRate: { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n, blockId: fromHex(blockId) },
         blockSizeLimit: { limit: 32_000_000n, median: 0n, window: 5040, height: 1_234n },
         dustLimitAtoms: 10_000n,
         rentAtomsPerBlockQ32: '18446744073709551616',
       }).finish(),
     ).status()
-    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n })
+    assert.deepEqual(priced.feeRate, { atomsPerKcu: 8_000n, height: 1_234n, floorAtomsPerKcu: 2_000n, blockId })
     assert.deepEqual(priced.blockSizeLimit, { limit: 32_000_000n, median: 0n, window: 5040, height: 1_234n })
     assert.equal(priced.dustLimitAtoms, 10_000n)
     assert.equal(priced.rentAtomsPerBlockQ32, '18446744073709551616')
@@ -1247,7 +1350,7 @@ describe('Relay fee rate and fee refusals', () => {
       ready: true,
       reason: '',
       serviceEpoch: new Uint8Array(),
-      feeRate: { atomsPerKcu: 8_000n, height: 7n, floorAtomsPerKcu: 0n },
+      feeRate: { atomsPerKcu: 8_000n, height: 7n, floorAtomsPerKcu: 0n, blockId: new Uint8Array() },
     }).finish()
     assert.deepEqual([...encoded], [...wire])
   })

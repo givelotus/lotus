@@ -163,7 +163,7 @@ function convertTokenType(p?: CoreProto.TokenType): {
 function convertToken(p: CoreProto.Token): Token {
   return {
     tokenId: p.tokenId,
-    tokenType: convertTokenType(p.tokenType),
+    ...(p.tokenType ? { tokenType: convertTokenType(p.tokenType) } : {}),
     entryIdx: p.entryIdx,
     atoms: p.atoms,
     isMintBaton: p.isMintBaton,
@@ -212,6 +212,7 @@ function convertTxInput(
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
     ...(p.expiredSpend ? { expiredSpend: true } : {}),
+    ...(p.isMint ? { isMint: true } : {}),
   }
 }
 
@@ -397,7 +398,14 @@ export function convertStatusResponse(
     ...(p.capabilities ? { capabilities: convertCapabilities(p.capabilities) } : {}),
     ...(p.limits ? { limits: convertLimits(p.limits) } : {}),
     ...(p.feeRate
-      ? { feeRate: { atomsPerKcu: p.feeRate.atomsPerKcu, height: p.feeRate.height, floorAtomsPerKcu: p.feeRate.floorAtomsPerKcu } }
+      ? {
+          feeRate: {
+            atomsPerKcu: p.feeRate.atomsPerKcu,
+            floorAtomsPerKcu: p.feeRate.floorAtomsPerKcu,
+            height: p.feeRate.height,
+            ...(p.feeRate.blockId.length > 0 ? { blockId: toHex(p.feeRate.blockId) } : {}),
+          },
+        }
       : {}),
     ...(p.coinLifespan
       ? {

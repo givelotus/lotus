@@ -36,6 +36,8 @@ export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
 export interface LotusFeeRate extends FeeParameters {
   /** Height of the tip the rate was computed on. */
   readonly height: number;
+  /** Digest of the tip used to compute the rate, absent on older nodes. */
+  readonly blockId?: string;
 }
 
 interface FeeStatus {
@@ -43,6 +45,7 @@ interface FeeStatus {
     readonly atomsPerKcu: bigint;
     readonly floorAtomsPerKcu: bigint;
     readonly height: bigint | number;
+    readonly blockId?: string;
   };
   readonly authoritativeAnchor?: { readonly blockId: string; readonly height: bigint | number };
   readonly binding?: Pick<NativeBinding, 'chainId' | 'genesis'>;
@@ -55,12 +58,17 @@ export function feeRateFromStatus(status: FeeStatus, chainId?: string, genesisHa
   if ((chainId !== undefined && binding?.chainId !== chainId) ||
       (genesisHash !== undefined && binding?.genesis !== genesisHash)) return undefined;
   if (!rate || !tip || typeof tip.blockId !== 'string' || !/^[a-f0-9]{64}$/i.test(tip.blockId)) return undefined;
+  if (rate.blockId !== undefined &&
+      (!/^[a-f0-9]{64}$/i.test(rate.blockId) || rate.blockId.toLowerCase() !== tip.blockId.toLowerCase())) return undefined;
   if (!dustLimitAtoms || dustLimitAtoms <= 0n ||
       !rate.atomsPerKcu || !rate.floorAtomsPerKcu ||
       rate.floorAtomsPerKcu <= 0n || rate.floorAtomsPerKcu > rate.atomsPerKcu) return undefined;
   const height = Number(rate.height);
   if (!Number.isSafeInteger(height) || height < 0 || (tip.height !== height && tip.height !== BigInt(height))) return undefined;
-  return { relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu, dustLimitAtoms, height };
+  return {
+    relayAtomsPerKcu: rate.atomsPerKcu, floorAtomsPerKcu: rate.floorAtomsPerKcu, dustLimitAtoms, height,
+    ...(rate.blockId !== undefined && { blockId: tip.blockId.toLowerCase() }),
+  };
 }
 
 export type { CoinLifespan as LotusCoinLifespan } from './expiry.js';

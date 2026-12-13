@@ -115,6 +115,11 @@ export interface LotusFeeRate {
    * never less than its cost at this rate. Both products round up.
    */
   floorAtomsPerKcu: bigint;
+  /**
+   * 32-byte block ID (digest bytes) of the tip at `height`: the block the
+   * rate was computed on. Read with the rate and the height from one tip.
+   */
+  blockId: Uint8Array;
 }
 
 /**
@@ -1336,7 +1341,7 @@ export const LotusLimits: MessageFns<LotusLimits> = {
 };
 
 function createBaseLotusFeeRate(): LotusFeeRate {
-  return { atomsPerKcu: 0n, height: 0n, floorAtomsPerKcu: 0n };
+  return { atomsPerKcu: 0n, height: 0n, floorAtomsPerKcu: 0n, blockId: new Uint8Array(0) };
 }
 
 export const LotusFeeRate: MessageFns<LotusFeeRate> = {
@@ -1358,6 +1363,9 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
         throw new globalThis.Error("value provided for field message.floorAtomsPerKcu of type uint64 too large");
       }
       writer.uint32(24).uint64(message.floorAtomsPerKcu);
+    }
+    if (message.blockId.length !== 0) {
+      writer.uint32(34).bytes(message.blockId);
     }
     return writer;
   },
@@ -1397,6 +1405,14 @@ export const LotusFeeRate: MessageFns<LotusFeeRate> = {
             }
 
             message.floorAtomsPerKcu = reader.uint64() as bigint;
+            continue;
+          }
+          case 4: {
+            if (tag !== 34) {
+              break;
+            }
+
+            message.blockId = reader.bytes();
             continue;
           }
         }
