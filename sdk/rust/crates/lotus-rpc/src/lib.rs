@@ -1,4 +1,6 @@
 //! Async JSON-RPC 1.0 client for `lotusd`.
+//!
+//! Enable the `raw-result` feature to read exact result JSON with `RpcClient::call_raw`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -6,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+#[cfg(feature = "raw-result")]
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use thiserror::Error;
 
@@ -177,6 +181,15 @@ impl RpcClient {
         parsed.into_result()
     }
 
+    /// Invoke a JSON-RPC method and return the original JSON of its `result` value.
+    ///
+    /// Use this for exact decimal amounts. Parsing results into [`Value`], as the
+    /// convenience methods do, can round bare JSON decimals.
+    #[cfg(feature = "raw-result")]
+    pub async fn call_raw(&self, method: &str, params: Value) -> Result<Box<RawValue>, RpcError> {
+        self.call(method, params).await
+    }
+
     /// `getblockchaininfo`
     pub async fn getblockchaininfo(&self) -> Result<Value, RpcError> {
         self.call("getblockchaininfo", json!([])).await
@@ -325,6 +338,77 @@ mod tests {
         assert!(matches!(
             client.gettxout("00Aa", 1, true).await,
             Err(RpcError::MissingResult)
+        ));
+    }
+
+    #[cfg(feature = "raw-result")]
+    #[tokio::test]
+    async fn raw_call_preserves_exact_amounts_and_rpc_errors() {
+        #[derive(Deserialize)]
+        struct Output<'a> {
+            #[serde(borrow)]
+            value: &'a RawValue,
+        }
+
+        const XPI: &str = "4611686018427.387904";
+        const ATOMS: u64 = 4_611_686_018_427_387_904;
+        let url = spawn_mock_rpc(|_, body| {
+            let id = &body["id"];
+            match body["method"].as_str().unwrap() {
+                "gettxout" if body["params"][1] == 1 => (
+                    200,
+                    json!({"result": null, "error": null, "id": id}).to_string(),
+                ),
+                "gettxout" if body["params"][1] == 2 => (
+                    200,
+                    json!({"error": null, "id": id}).to_string(),
+                ),
+                "gettxout" => (
+                    200,
+                    format!(r#"{{"result":{{ "value" : {XPI} }},"error":null,"id":{id}}}"#),
+                ),
+                "getblocktemplate" => (
+                    200,
+                    format!(r#"{{"result":{{"coinbasevalue":{ATOMS}}},"error":null,"id":{id}}}"#),
+                ),
+                "sendrawtransaction" => (
+                    500,
+                    json!({"result": null, "error": {"code": -26, "message": "min relay fee not met"}, "id": id})
+                        .to_string(),
+                ),
+                "getrawtransaction" => (500, "unavailable".to_owned()),
+                method => panic!("unexpected method: {method}"),
+            }
+        })
+        .await;
+        let client = RpcClient::new(url, RpcAuth::None);
+
+        let raw = client
+            .call_raw("gettxout", json!(["00Aa", 0, true]))
+            .await
+            .unwrap();
+        assert_eq!(raw.get(), format!(r#"{{ "value" : {XPI} }}"#));
+        let output: Output<'_> = serde_json::from_str(raw.get()).unwrap();
+        assert_eq!(output.value.get(), XPI);
+        let raw = client.call_raw("getblocktemplate", json!([])).await.unwrap();
+        let template: Value = serde_json::from_str(raw.get()).unwrap();
+        assert_eq!(template["coinbasevalue"].as_u64(), Some(ATOMS));
+        let raw = client
+            .call_raw("gettxout", json!(["00Aa", 1, true]))
+            .await
+            .unwrap();
+        assert_eq!(raw.get(), "null");
+        assert!(matches!(
+            client.call_raw("gettxout", json!(["00Aa", 2, true])).await,
+            Err(RpcError::MissingResult)
+        ));
+        assert!(matches!(
+            client.call_raw("sendrawtransaction", json!(["deadbeef"])).await,
+            Err(RpcError::Rpc { code: -26, .. })
+        ));
+        assert!(matches!(
+            client.call_raw("getrawtransaction", json!(["00Aa", false])).await,
+            Err(RpcError::HttpStatus { status: 500, .. })
         ));
     }
 
