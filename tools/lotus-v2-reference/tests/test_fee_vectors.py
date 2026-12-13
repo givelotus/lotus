@@ -135,18 +135,18 @@ class FeeVectors(unittest.TestCase):
         # Mainnet block 1 is the calibration point: the default scenario.
         self.assertIn("Mainnet block 1", pay["scenario_description"])
         self.assertEqual(pay["inputs"]["subsidy"], pay["inputs"]["reference_subsidy"])
-        # Once the bootstrap is spent, and the public testnet at its proof-of-work limit.
+        # Once the bootstrap is spent, and the public testnet under ASERT (30-minute spacing).
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=steady"]["relay_fee_atoms"],
                          "5402")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4"]["relay_fee_atoms"],
                          "24568")
-        # Its reference work starts 32,768 times above the work it is mined at.
+        # After 115 blocks at 30-minute spacing, ASERT eases difficulty just past half of genesis.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1998245")
+                         "17474")
 
     def test_vectors_label_what_is_consensus_and_pay_the_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/9")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/11")
         self.assertIn("Consensus: token_burn_atoms", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):
@@ -234,7 +234,11 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(rates["mainnet-steady"]["rate_per_kcu"], "6508")
         self.assertEqual(rates["mainnet-steady"]["floor_rate_per_kcu"], "1627")
         self.assertEqual(rates["testnet-genesis"]["rate_per_kcu"], "14800")
-        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407524")
+        self.assertEqual(rates["testnet-h=1"]["tip_work"], str(self.generator.TESTNET_GENESIS_WORK))
+        self.assertEqual(rates["testnet-h=1"]["rate_per_kcu"], "14800")
+        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "21052")
+        self.assertEqual(rates["testnet-h=115"]["floor_rate_per_kcu"], "5263")
+        self.assertEqual(rates["testnet-h=115"]["dust_limit_atoms"], "14224")
         # Recent blocks half full: 4 * (3,700 + 1000 * 2 S / K / 2^9), and the
         # floor rate a quarter of it, rounded up.
         self.assertEqual((rates["mainnet-F=1/2"]["rate_per_kcu"],

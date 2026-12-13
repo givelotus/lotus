@@ -45,7 +45,7 @@ import blake3
 
 from . import coin as coin_record, utxo_tree
 from .header_history import Frontier, work_of_bits
-from .encoding import Output, Profile, decode_output, encode_compact_size, encode_output
+from .encoding import LAUNCH_PROFILE, Output, Profile, decode_output, encode_compact_size, encode_output
 from . import approved_cost
 from .monetary import (
     STANDALONE_BLOCK_SIZE_LIMIT,
@@ -58,7 +58,7 @@ from .signing import (
 )
 from .vm import SigningContext, UnsupportedFeature, VMError, branch_leaf_hash, evaluate
 
-OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
+OUTPUT_PROFILE = LAUNCH_PROFILE
 OP_TRUE = b"\x4e"
 # The limits of the small payment model, with the approved opcode charges.
 PAYMENT_VM = approved_cost.approved_vm_profile(

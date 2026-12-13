@@ -20,7 +20,7 @@ export const decimal = (value:unknown, max:bigint=340282366920938463463374607431
 export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid native-order identity'); return value; };
 export const object = (value:unknown):ObjectValue => { if(!value || typeof value!=='object'||Array.isArray(value)) throw new Error('Invalid object'); return value as ObjectValue; };
 const u64=(v:unknown)=>decimal(v,18446744073709551615n);
-const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version']);
+const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu']);
 const hashes=new Set(['block_id','prev_id','txid','txhash','prev_txid','token_id','tx_root','state_root','chain_id','genesis','profile_id','tip']);
 // All wire integers must stay strings; arbitrary metadata text is never interpreted as markup.
 export function validateTree(value:unknown,key='',depth=0): asserts value is Json {
@@ -283,7 +283,7 @@ export function validateStatus(value:unknown):ObjectValue{
  for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history'])literal(caps[k],false);
  for(const k of ['stats','pool_telemetry','price_oracle'])if(k in caps)bool(caps[k]);
  const limits=object(o.limits);for(const [k,max] of Object.entries({request_bytes:32768n,response_bytes:262144n,page_size:100n,cursor_bytes:2048n,wire_chunk_bytes:32768n,examined_records:1024n,key_reads:4096n})){decimal(limits[k],max);if(limits[k]==='0')throw new Error('Invalid zero service limit');}
- if('fee_rate' in o)fields(object(o.fee_rate),[],{atoms_per_kcu:U64,floor_atoms_per_kcu:U64,height:U64});
+ if('fee_rate' in o&&o.fee_rate!==null){const f=object(o.fee_rate);fields(f,['block_id'],{atoms_per_kcu:U64,height:U64,floor_atoms_per_kcu:U64});}
  if('coin_lifespan' in o)fields(object(o.coin_lifespan),[],{height:U64,target_block_interval_seconds:U32,min_blocks:U64,max_blocks:U64});
  if('block_size_limit' in o)fields(object(o.block_size_limit),[],{limit:U64,median:U64,window:U32,height:U64});
  if('dust_limit_atoms' in o)u64(o.dust_limit_atoms);

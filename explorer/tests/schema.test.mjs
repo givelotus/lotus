@@ -91,7 +91,10 @@ test('wire replies fill the requested range up to the confirmed transaction end'
 });
 test('status requires complete typed anchors/binding/limits/capabilities and known readiness',()=>{
  validateStatus(status);for(const key of Object.keys(status)){const bad=structuredClone(status);delete bad[key];assert.throws(()=>validateStatus(bad),'missing '+key);}
- for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
+ for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.finality=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
+ const withFee={...status,fee_rate:{atoms_per_kcu:'14800',height:'1',floor_atoms_per_kcu:'3700',block_id:h}};
+ validateStatus(withFee);
+ for(const mutate of [s=>delete s.fee_rate.block_id,s=>s.fee_rate.block_id='abcd',s=>s.fee_rate.atoms_per_kcu=14800,s=>delete s.fee_rate.floor_atoms_per_kcu]){const bad=structuredClone(withFee);mutate(bad);assert.throws(()=>validateStatus(bad));}
  const unavailable={...status,ready:false,reason:'authority_unknown',indexed_anchor:null,authoritative_anchor:null,generation:null,coverage:null};validateStatus(unavailable);
 });
 test('published finality metadata preserves the confirmed-record checks', () => {
@@ -127,9 +130,12 @@ test('non-schema HTTP 500 surfaces clean ApiError instead of raw schema failure'
  }
 });
 test('coinbase input descriptors validate with and without coinbase_data wire_ref',()=>{
- const base={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),prev_index:'4294967295',sequence:'4294967295',path_index:null,witness_count:'0',resolved_coin:{availability:'not_applicable'}};
- validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:false,wire_ref:null}}]));
- validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:true,wire_ref:{offset:'0',length:'4'}}}]));
+ const genesis={input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),prev_index:'0',sequence:'4294967295',path_index:null,witness_count:'0',resolved_coin:{availability:'not_applicable'}};
+ const mined={...genesis,prev_txid:h,prev_index:'1'};
+ for(const base of [genesis,mined]){
+  validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:false,wire_ref:null}}]));
+  validateRoute('/transactions/by-id/'+h+'/inputs',page([{...base,coinbase_data:{present:true,wire_ref:{offset:'0',length:'4'}}}]));
+ }
 });
 test('the index kind identifies expired spends irrespective of the numeric flag',()=>{
  const route='/transactions/by-id/'+h+'/inputs';

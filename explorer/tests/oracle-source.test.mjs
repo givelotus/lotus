@@ -74,8 +74,8 @@ function fixture(tipHeight = 5) {
     location: {height: String(b.height), block_id: b.id, tx_index: '0'},
     input_count: '1', output_count: String(overrides.get(b.height)?.count ?? 1), wire_size: '112',
   });
-  const input = () => ({
-    input_index: '0', kind: 'coinbase', flags: '2', prev_txid: ZERO, prev_index: '4294967295',
+  const input = b => ({
+    input_index: '0', kind: 'coinbase', flags: '2', prev_txid: b.prevId, prev_index: String(b.height),
     sequence: '4294967295', path_index: null, witness_count: '0', resolved_coin: {availability: 'not_applicable'},
   });
   const payout = (b, index) => ({
@@ -126,7 +126,7 @@ function fixture(tipHeight = 5) {
       assert.ok(b);
       if (parts[3] === 'inputs') {
         assert.equal(url.searchParams.get('page_size'), '1');
-        result = envelope(page([input()], true));
+        result = envelope(page([input(b)], true));
       } else {
         assert.equal(parts[3], 'outputs');
         const count = Number(overrides.get(b.height)?.count ?? 1);
@@ -237,6 +237,9 @@ test('rejects malformed or contradictory native evidence and never substitutes a
     ['wrong transaction location', '/blocks/BLOCK/transactions', value => value.data.items[0].location.tx_index = '1'],
     ['wrong transaction confirmation', '/blocks/BLOCK/transactions', value => value.data.items[0].confirmations = '4'],
     ['input is a spend', '/transactions/by-id/TX/inputs', value => value.data.items[0].kind = 'spend'],
+    ['normalized sentinel coinbase rejected', '/transactions/by-id/TX/inputs', value => { value.data.items[0].prev_txid = ZERO; value.data.items[0].prev_index = '4294967295'; }],
+    ['wrong coinbase parent selector', '/transactions/by-id/TX/inputs', value => value.data.items[0].prev_txid = nativeHash('wrong-parent')],
+    ['wrong coinbase height selector', '/transactions/by-id/TX/inputs', value => value.data.items[0].prev_index = '99'],
     ['no exact coinbase input', '/transactions/by-id/TX/inputs', value => value.data.exhausted = false],
     ['wrong output token', '/transactions/by-id/TX/outputs', value => value.snapshot_token = 'different token'],
     ['wrong output creation', '/transactions/by-id/TX/outputs', value => value.data.items[0].creation.block_id = nativeHash('wrong-creation')],

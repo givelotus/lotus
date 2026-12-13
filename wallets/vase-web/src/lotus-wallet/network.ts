@@ -22,6 +22,7 @@ import {
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
   encodeLotusOutputForChain,
+  LOTUS_MAX_OUTPUT_BRANCHES,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusBranchLeaf,
@@ -223,8 +224,8 @@ const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
 /** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
 export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   if (spec.kind === "burn") {
-    if (spec.branches.length === 0 || spec.branches.length > 16) {
-      throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
+    if (spec.branches.length === 0 || spec.branches.length > LOTUS_MAX_OUTPUT_BRANCHES) {
+      throw new Error(`Lotus IS_BURN output requires 1..${LOTUS_MAX_OUTPUT_BRANCHES} branch commitments`);
     }
     return {
       value: spec.value,

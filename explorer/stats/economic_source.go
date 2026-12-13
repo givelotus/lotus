@@ -16,7 +16,10 @@ import (
 const (
 	difficultyScale  int64 = 1_000_000_000_000_000_000
 	maxNativeOutputs       = 256
-	outputPageSize         = 32
+	// The node's output bounds (C09); a path holds at most maxOutputBranches indices.
+	maxOutputBranches = 4
+	maxOutputPaths    = 6
+	outputPageSize    = 32
 	// MAX_MONEY applies to each native output and their sum in one transaction.
 	maxCoinbasePayoutAtoms = 1 << 62
 	// Explicit-burn coverage is separate from gross coinbase payout. Do not
@@ -173,10 +176,9 @@ func validCoinbaseInput(b block, i *chronikpb.LotusTxInputRecord) bool {
 	if !ok {
 		return false
 	}
-	sentinel := prev == zeroHash && i.GetPrevIndex() == math.MaxUint32
-	contextual := prev == b.parent && int64(i.GetPrevIndex()) == b.height
+	matchesBlock := prev == b.parent && int64(i.GetPrevIndex()) == b.height
 	return i.GetInputIndex() == 0 && i.GetFlags() == 2 && i.GetKind() == "coinbase" &&
-		(sentinel || contextual) && i.GetSequence() == math.MaxUint32 && i.PathIndex == nil &&
+		matchesBlock && i.GetSequence() == math.MaxUint32 && i.PathIndex == nil &&
 		i.GetWitnessCount() == 0 && i.GetResolvedCoin().GetAvailability() == "not_applicable"
 }
 
@@ -222,7 +224,7 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 		return 0, int64(rawAmount), true, nil
 	}
 	if len(o.GetLegacyScript()) != 0 ||
-		len(o.GetBranches()) < 1 || len(o.GetBranches()) > 16 || len(o.GetPaths()) > 16 || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
+		len(o.GetBranches()) < 1 || len(o.GetBranches()) > maxOutputBranches || len(o.GetPaths()) > maxOutputPaths || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
 		return 0, 0, false, invalid
 	}
 	for _, branch := range o.GetBranches() {
@@ -231,7 +233,7 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 		}
 	}
 	for _, path := range o.GetPaths() {
-		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > 16 {
+		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > maxOutputBranches {
 			return 0, 0, false, errors.New("invalid native output path")
 		}
 		previous := int64(-1)

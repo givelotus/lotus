@@ -874,6 +874,10 @@ const MAX_CONTRACT_INPUTS = 16
 const MAX_CONTRACT_OUTPUTS = 64
 const MAX_U32 = 0xffffffff
 const MAX_U64 = (1n << 64n) - 1n
+// The node's output bounds (C09): branches per output, paths per output; a
+// path holds at most MAX_OUTPUT_BRANCHES indices, each below it.
+const MAX_OUTPUT_BRANCHES = 4
+const MAX_OUTPUT_PATHS = 6
 
 export const SESSION_ALLOWANCE_ALLOWED_KINDS = Object.freeze([
   'payment',
@@ -1254,8 +1258,8 @@ function validateContractCallOutput(
   const value = parseIntentAmountAtoms(obj.value, true, label)
   let branches: readonly string[] | undefined
   if (obj.branches !== undefined) {
-    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > 16) {
-      throw invalid(`${label} branches must be an array of 1..16 32-byte hex roots.`)
+    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > MAX_OUTPUT_BRANCHES) {
+      throw invalid(`${label} branches must be an array of 1..${MAX_OUTPUT_BRANCHES} 32-byte hex roots.`)
     }
     branches = Object.freeze(
       obj.branches.map((entry, idx) => validateHex32(entry, `${label}.branches[${idx}]`)),
@@ -1273,17 +1277,17 @@ function validateContractCallOutput(
   }
   let paths: readonly (readonly number[])[] | undefined
   if (obj.paths !== undefined) {
-    if (!Array.isArray(obj.paths) || obj.paths.length > 16) {
-      throw invalid(`${label} paths must be an array of at most 16 branch paths.`)
+    if (!Array.isArray(obj.paths) || obj.paths.length > MAX_OUTPUT_PATHS) {
+      throw invalid(`${label} paths must be an array of at most ${MAX_OUTPUT_PATHS} branch paths.`)
     }
     paths = Object.freeze(
       obj.paths.map((path, pathIdx) => {
-        if (!Array.isArray(path) || path.length === 0 || path.length > 16) {
+        if (!Array.isArray(path) || path.length === 0 || path.length > MAX_OUTPUT_BRANCHES) {
           throw invalid(`${label}.paths[${pathIdx}] must be a non-empty array of branch indices.`)
         }
         return Object.freeze(
           path.map((idx) => {
-            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= 16) {
+            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= MAX_OUTPUT_BRANCHES) {
               throw invalid(`${label}.paths[${pathIdx}] contains an invalid branch index.`)
             }
             return idx

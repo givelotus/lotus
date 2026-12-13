@@ -23,11 +23,11 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 
-from .encoding import DecodeError, Output, Profile, Reader, decode_output, encode_bytes, encode_output
+from .encoding import LAUNCH_PROFILE, DecodeError, Output, Profile, Reader, decode_output, encode_bytes, encode_output
 
 LEGACY_COIN_PREFIX = 0x80
 MAX_LEGACY_COIN_SCRIPT_BYTES = 10_000
-_OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
+_OUTPUT_PROFILE = LAUNCH_PROFILE
 
 
 class BridgeError(ValueError):

@@ -201,7 +201,19 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 		default:
 			if record, ok := captured.Records[path]; ok {
 				rawRec, _ := json.Marshal(record)
-				writeProto(w, capturedRecordToProto(path, rawRec))
+				msg := capturedRecordToProto(path, rawRec)
+				// Archived pre-reset capture predates Chronik serving coinbase inputs as mined.
+				if resp, ok := msg.(*chronikpb.LotusTxInputsResponse); ok && len(resp.Items) == 1 {
+					switch path {
+					case "transactions/by-id/7884aea8589a013e788d054c1860c9c7287c5abf3c95d4d52f088a425acbfe14/inputs":
+						resp.Items[0].PrevTxid = mustHex(zeroHash)
+						resp.Items[0].PrevIndex = 0
+					case "transactions/by-id/62e1a87b5cbd0f5372fb7783b9af23d2363b86e61fe630822eb731b5cde959e6/inputs":
+						resp.Items[0].PrevTxid = mustHex(id.Binding.Genesis)
+						resp.Items[0].PrevIndex = 1
+					}
+				}
+				writeProto(w, msg)
 			} else {
 				http.NotFound(w, r)
 			}

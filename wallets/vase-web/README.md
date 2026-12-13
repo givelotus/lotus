@@ -296,4 +296,3 @@ sentences are English only, like the rest of its interface.
 `npm run test:coin-renewal` runs the wallet engine against a disposable regtest node, where coins
 live 1,000 blocks: set `VASE_RPC_PORT`, `VASE_CHRONIK_PORT` and `VASE_REGTEST_COOKIE` as for the
 live lab.
-

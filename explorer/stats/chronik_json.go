@@ -128,7 +128,12 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 		}
 	}
 	if f := s.GetFeeRate(); f != nil {
-		out["fee_rate"] = jsonObject{"atoms_per_kcu": dec64(f.GetAtomsPerKcu()), "floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()), "height": dec64(f.GetHeight())}
+		out["fee_rate"] = jsonObject{
+			"atoms_per_kcu":       dec64(f.GetAtomsPerKcu()),
+			"height":              dec64(f.GetHeight()),
+			"floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()),
+			"block_id":            hex32(f.GetBlockId()),
+		}
 	}
 	if l := s.GetCoinLifespan(); l != nil {
 		out["coin_lifespan"] = jsonObject{"height": dec64(l.GetHeight()), "target_block_interval_seconds": dec32(l.GetTargetBlockIntervalSeconds()),

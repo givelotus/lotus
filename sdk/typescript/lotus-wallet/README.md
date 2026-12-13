@@ -90,4 +90,3 @@ fresh coin list, and broadcast what it returns. The policy it applies (`COIN_REN
 
 `coinExpiry(expiryHeight, lifespan)` gives one coin's state and blocks left, and
 `blocksToSeconds(blocks, lifespan)` turns blocks into time with the published interval.
-

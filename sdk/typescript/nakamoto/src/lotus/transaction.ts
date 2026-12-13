@@ -26,8 +26,8 @@ export const LOTUS_MAX_TRANSACTION_BYTES = 33_554_432
 /** C06 consensus caps; the wire's u16 counts could say more. */
 export const LOTUS_MAX_INPUTS = 256
 export const LOTUS_MAX_OUTPUTS = 256
-export const LOTUS_MAX_OUTPUT_BRANCHES = 16
-export const LOTUS_MAX_OUTPUT_PATHS = 16
+export const LOTUS_MAX_OUTPUT_BRANCHES = 4
+export const LOTUS_MAX_OUTPUT_PATHS = 6
 export const LOTUS_MAX_COINBASE_DATA = 8192
 
 const COMMISSIONED_LIMITS = Object.freeze({

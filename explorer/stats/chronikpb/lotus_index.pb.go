@@ -614,8 +614,11 @@ type LotusFeeRate struct {
 	// atoms_per_kcu, less the dust limit for each coin it removes, and
 	// never less than its cost at this rate. Both products round up.
 	FloorAtomsPerKcu uint64 `protobuf:"varint,3,opt,name=floor_atoms_per_kcu,json=floorAtomsPerKcu,proto3" json:"floor_atoms_per_kcu,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 32-byte block ID (digest bytes) of the tip at `height`: the block the
+	// rate was computed on. Read with the rate and the height from one tip.
+	BlockId       []byte `protobuf:"bytes,4,opt,name=block_id,json=blockId,proto3" json:"block_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LotusFeeRate) Reset() {
@@ -667,6 +670,13 @@ func (x *LotusFeeRate) GetFloorAtomsPerKcu() uint64 {
 		return x.FloorAtomsPerKcu
 	}
 	return 0
+}
+
+func (x *LotusFeeRate) GetBlockId() []byte {
+	if x != nil {
+		return x.BlockId
+	}
+	return nil
 }
 
 // How long coins live on this network, and what a wallet needs to turn an
@@ -4050,11 +4060,12 @@ const file_lotus_index_proto_rawDesc = "" +
 	"\fcursor_bytes\x18\x04 \x01(\x04R\vcursorBytes\x12(\n" +
 	"\x10wire_chunk_bytes\x18\x05 \x01(\x04R\x0ewireChunkBytes\x12)\n" +
 	"\x10examined_records\x18\x06 \x01(\x04R\x0fexaminedRecords\x12\x1b\n" +
-	"\tkey_reads\x18\a \x01(\x04R\bkeyReads\"y\n" +
+	"\tkey_reads\x18\a \x01(\x04R\bkeyReads\"\x94\x01\n" +
 	"\fLotusFeeRate\x12\"\n" +
 	"\ratoms_per_kcu\x18\x01 \x01(\x04R\vatomsPerKcu\x12\x16\n" +
 	"\x06height\x18\x02 \x01(\x04R\x06height\x12-\n" +
-	"\x13floor_atoms_per_kcu\x18\x03 \x01(\x04R\x10floorAtomsPerKcu\"\xac\x01\n" +
+	"\x13floor_atoms_per_kcu\x18\x03 \x01(\x04R\x10floorAtomsPerKcu\x12\x19\n" +
+	"\bblock_id\x18\x04 \x01(\fR\ablockId\"\xac\x01\n" +
 	"\x11LotusCoinLifespan\x12\x16\n" +
 	"\x06height\x18\x01 \x01(\x04R\x06height\x12A\n" +
 	"\x1dtarget_block_interval_seconds\x18\x02 \x01(\rR\x1atargetBlockIntervalSeconds\x12\x1d\n" +

@@ -11,7 +11,8 @@ from dataclasses import dataclass
 import blake3
 
 from .encoding import (
-    MAX_INPUTS, MAX_OUTPUTS, DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
+    LAUNCH_PROFILE, MAX_INPUTS, MAX_OUTPUT_BRANCHES, MAX_OUTPUT_BYTES, MAX_OUTPUT_PATHS, MAX_OUTPUTS,
+    DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
     encode_compact_size, encode_output,
 )
 from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
@@ -19,7 +20,7 @@ from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
 # A resolved spend coin: a V2 output or a legacy coin (P01 "Spending a legacy coin").
 Coin = Output | LegacyOutput
 
-_OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
+_OUTPUT_PROFILE = LAUNCH_PROFILE
 
 
 class SigningError(ValueError):
@@ -151,7 +152,7 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
     encoded += _u32(inp.sequence, "sequence") + bytes([inp.flags])
     if inp.flags == 1:
         if (inp.coinbase_data is not None or type(inp.path_index) is not int
-                or inp.path_index >= 16 or not inp.witnesses or len(inp.witnesses) > 16
+                or inp.path_index >= MAX_OUTPUT_PATHS or not inp.witnesses or len(inp.witnesses) > MAX_OUTPUT_BRANCHES
                 or (inp.sequence != 0xFFFFFFFF and (inp.sequence & ~0x40FFFF))):
             raise SigningError("spend authorization")
         encoded += encode_compact_size(inp.path_index) + encode_compact_size(len(inp.witnesses))
@@ -488,20 +489,20 @@ def _read_output(reader: Reader) -> Output:
         raise DecodeError("output prefix")
     # HAS_STATE outputs decode here; C12a's deferred checks authorize them.
     reader.take(8 + (32 if flags & 1 else 0) + (32 if flags & 4 else 0))
-    branches = reader.compact_size(max_value=16)
+    branches = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
     if branches > reader.remaining // 32:
         raise DecodeError("output branches")
     reader.take(branches * 32)
-    paths = reader.compact_size(max_value=16)
+    paths = reader.compact_size(max_value=MAX_OUTPUT_PATHS)
     if paths > reader.remaining:
         raise DecodeError("output paths")
     for _ in range(paths):
-        length = reader.compact_size(max_value=16)
+        length = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
         if length > reader.remaining:
             raise DecodeError("output path length")
         for _ in range(length):
-            reader.compact_size(max_value=15)
-    if reader.offset - start > 844:
+            reader.compact_size(max_value=MAX_OUTPUT_BRANCHES - 1)
+    if reader.offset - start > MAX_OUTPUT_BYTES:
         raise DecodeError("output bytes")
     return decode_output(reader.frame[start:reader.offset], _OUTPUT_PROFILE)
 
@@ -512,8 +513,8 @@ def _read_input(reader: Reader, profile: TxProfile) -> Input:
     sequence = reader.integer(4)
     flags = reader.integer(1)
     if flags == 1:
-        path_index = reader.compact_size(max_value=15)
-        count = reader.compact_size(max_value=16)
+        path_index = reader.compact_size(max_value=MAX_OUTPUT_PATHS - 1)
+        count = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
         if count > reader.remaining // 3:
             raise DecodeError("witness count")
         witnesses = tuple(_read_witness(reader, profile) for _ in range(count))

@@ -238,6 +238,25 @@ export function decodeLotusError(buf) {
   return {api_version: '1', error: {code, meaning: message}, snapshot, coverage};
 }
 
+function decodeFeeRate(buf) {
+  const r = new Reader(buf);
+  let atomsPerKcu = 0n, height = 0n, floorAtomsPerKcu = 0n, blockId = new Uint8Array(0);
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 0) atomsPerKcu = r.u64();
+    else if (field === 2 && wire === 0) height = r.u64();
+    else if (field === 3 && wire === 0) floorAtomsPerKcu = r.u64();
+    else if (field === 4 && wire === 2) blockId = r.bytes();
+    else r.skip(wire);
+  }
+  return {
+    atoms_per_kcu: atomsPerKcu.toString(),
+    height: height.toString(),
+    floor_atoms_per_kcu: floorAtomsPerKcu.toString(),
+    block_id: toHex32(blockId),
+  };
+}
+
 function decodeStatusNumbers(buf, names) {
   const reader = new Reader(buf);
   const fields = Object.fromEntries(names.map(name => [name, '0']));
@@ -254,7 +273,7 @@ export function decodeLotusStatusResponse(buf) {
   const r = new Reader(buf);
   let ready = false, reason = '', indexedAnchor = null, authoritativeAnchor = null;
   let serviceEpoch = new Uint8Array(0), generation = null;
-  let binding = null, coverage = null, capabilities = null, limits = null;
+  let binding = null, coverage = null, capabilities = null, limits = null, feeRate = null;
   const params = {};
   while (!r.eof) {
     const {field, wire} = r.tag();
@@ -268,18 +287,20 @@ export function decodeLotusStatusResponse(buf) {
     else if (field === 8 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 9 && wire === 2) capabilities = decodeCapabilities(r.bytes());
     else if (field === 10 && wire === 2) limits = decodeLimits(r.bytes());
-    else if (field === 11 && wire === 2) params.fee_rate = decodeStatusNumbers(r.bytes(), ['atoms_per_kcu', 'height', 'floor_atoms_per_kcu']);
+    else if (field === 11 && wire === 2) feeRate = decodeFeeRate(r.bytes());
     else if (field === 12 && wire === 2) params.coin_lifespan = decodeStatusNumbers(r.bytes(), ['height', 'target_block_interval_seconds', 'min_blocks', 'max_blocks']);
     else if (field === 13 && wire === 2) params.block_size_limit = decodeStatusNumbers(r.bytes(), ['limit', 'median', 'window', 'height']);
     else if (field === 14 && wire === 0) params.dust_limit_atoms = r.u64().toString();
     else if (field === 15 && wire === 2) params.rent_atoms_per_block_q32 = r.string();
     else r.skip(wire);
   }
-  return {
+  const out = {
     api_version: '1', ready, reason, indexed_anchor: indexedAnchor,
     authoritative_anchor: authoritativeAnchor, service_epoch: toHex(serviceEpoch),
     generation, binding, coverage, capabilities, limits, ...params,
   };
+  if (feeRate !== null) out.fee_rate = feeRate;
+  return out;
 }
 
 function decodeTxLocation(buf) {
@@ -982,6 +1003,14 @@ export function encodeLotusStatusResponse(s) {
     ];
     for (const [f, k] of map) if (s.limits[k] !== undefined) lw.u64(f, BigInt(s.limits[k]));
     w.message(10, lw.finish());
+  }
+  if (s.fee_rate) {
+    const fw = new Writer();
+    if (s.fee_rate.atoms_per_kcu !== undefined) fw.u64(1, BigInt(s.fee_rate.atoms_per_kcu));
+    if (s.fee_rate.height !== undefined) fw.u64(2, BigInt(s.fee_rate.height));
+    if (s.fee_rate.floor_atoms_per_kcu !== undefined) fw.u64(3, BigInt(s.fee_rate.floor_atoms_per_kcu));
+    if (s.fee_rate.block_id) fw.bytes(4, fromHex(s.fee_rate.block_id, 32));
+    w.message(11, fw.finish());
   }
   return w.finish();
 }

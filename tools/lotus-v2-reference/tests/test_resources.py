@@ -22,8 +22,8 @@ class ShapeArithmetic(unittest.TestCase):
         self.assertEqual((spend.core, spend.full), (79, 145))
         self.assertEqual(r.payment().wire, 251)
         big = r.max_transaction(1)
-        self.assertEqual(big.outputs[0].length, 844)  # MAX_OUTPUT_BYTES with state
-        self.assertEqual(big.outputs[0].coin_length, 917)  # MAX_COIN_BYTES with state
+        self.assertEqual(big.outputs[0].length, 227)  # MAX_OUTPUT_BYTES
+        self.assertEqual(big.outputs[0].coin_length, 298)  # MAX_NATIVE_COIN_BYTES
 
     def test_the_retired_burn_floor_is_a_record_only(self):
         # `Burn` is the calibration record of the block burn floor that was

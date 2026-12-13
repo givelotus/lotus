@@ -25,7 +25,7 @@ COMPILED_RULES_SCRIPT = bytes.fromhex("ca69007de2d0d79161007df2e8656364796a4e")
 COMPILED_ISSUE_SCRIPT = bytes.fromhex(
     "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc"
     "ca69007de2f29161007d20" + COMPILED_RULES.hex() + "e8656364796a79794e")
-OUTPUT_PROFILE = OutputProfile(16, 16, 812, 8192)
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 VM_PROFILE = VMProfile(512, 8, 128, 32, 8, 512, 8, 100_000, 1,
                        {op: 1 for op in ASSIGNED})
 
@@ -77,8 +77,8 @@ def invocation_json(ctx):
             "outputs": [output_json(out) for out in ctx.outputs],
             "invocation_kind": ctx.invocation_kind, "input_index": ctx.input_index,
             "branch_root": ctx.branch_root.hex(),
-            "output_profile": dict(max_output_branches=16, max_output_paths=16,
-                                   max_output_bytes=812, max_bytes_field=8192),
+            "output_profile": dict(max_output_branches=4, max_output_paths=6,
+                                   max_output_bytes=227, max_bytes_field=8192),
             "selected_path_index": ctx.selected_path_index,
             "selected_branch_index": ctx.selected_branch_index,
             "mint_delta": ctx.mint_delta}

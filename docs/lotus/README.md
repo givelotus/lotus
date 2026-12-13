@@ -46,7 +46,7 @@ Legacy UTXO protocols inherited 2009 serialization bugs, unindexed linear Merkle
 <div class="lens-card lens-engineer">
 
 #### Under the Hood
-- **Multi-Branch AND/OR Matrix ([`consensus.md` C05/C09](consensus.md), [`P01`](decisions/encoding-and-signatures.md)):** Each output commits `1..16` distinct 32-byte MAST roots (`branches`) and `1..16` spending `paths` (each a subset of branch indices representable as a single `uint16_t` bitmask). Spending via `path_index` requires satisfying **every** branch in `paths[path_index]`, giving native compositional covenants (e.g. `OwnerAuth ∧ VaultStateInvariant`) without script duplication.
+- **Multi-Branch AND/OR Matrix ([`consensus.md` C05/C09](consensus.md), [`P01`](decisions/encoding-and-signatures.md)):** Each output commits `1..MAX_OUTPUT_BRANCHES` distinct 32-byte MAST roots (`branches`) and `1..MAX_OUTPUT_PATHS` spending `paths` (each a subset of branch indices), bounded by C09. Spending via `path_index` requires satisfying **every** branch in `paths[path_index]`, giving native compositional covenants (e.g. `OwnerAuth ∧ VaultStateInvariant`) without script duplication.
 - **Separate Mint-Root Token Identity (`C15`):** A token's 32-byte `token_id` is the MAST root of its minting scripts. Positive token deltas require a dedicated `mint` input (`flags = 0x03`); transfers require zero mint inputs and conserve sums purely via `I_a >= O_a`.
 
 </div>
