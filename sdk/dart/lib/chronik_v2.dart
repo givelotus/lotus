@@ -710,10 +710,12 @@ class ChronikV2Client {
       for (final r in branchRoots) HEX.encode(r): Uint8List.fromList(r),
     };
     final uniqueHex = uniqueMap.keys.toList();
-    for (var start = 0; start < uniqueHex.length; start += 100) {
+    // The hosted gateway caps a branch query at 64 roots.
+    final batchSize = isPublicTestnet ? 64 : 100;
+    for (var start = 0; start < uniqueHex.length; start += batchSize) {
       final batchHex = uniqueHex.sublist(
         start,
-        (start + 100).clamp(0, uniqueHex.length),
+        (start + batchSize).clamp(0, uniqueHex.length),
       );
       final batchBytes = [for (final h in batchHex) uniqueMap[h]!];
       String? cursor;
@@ -802,8 +804,8 @@ class ChronikV2Client {
   ) async {
     if (regtestProfile != null) await verifyIdentity();
     final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
-    // The hosted wallet gateway admits one root per query. A directly
-    // connected regtest instance supports up to 256 roots per filter.
+    // Ordinary public scans use one root per request. Direct regtest supports
+    // up to 256 roots per filter.
     final batchSize = isPublicTestnet ? 1 : 256;
     final all = <String, V2ChronikUtxo>{};
     var view = snapshot?.view;

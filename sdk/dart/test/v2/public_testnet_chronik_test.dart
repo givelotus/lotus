@@ -204,6 +204,66 @@ void main() {
   });
 
   test(
+    'public payment-code inventory splits 65 roots in one snapshot',
+    () async {
+      final roots = List.generate(
+        65,
+        (index) => Uint8List(32)..[0] = index + 1,
+      );
+      final batches = <List<List<int>>>[];
+      final client = ChronikV2Client.publicTestnet(
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/v1/chronik/branches/utxos');
+          expect(request.url.queryParameters, {'snapshot_token': token});
+          final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+          batches.add(query.anyBranch);
+          if (query.anyBranch.length > 64) return http.Response('', 400);
+
+          final branch = query.anyBranch.last;
+          final page = BranchQueryResponse(
+            snapshot: makeSnapshot(tip),
+            snapshotToken: token,
+            coverage: LotusCoverage(
+              complete: true,
+              scope: 'canonical_confirmed',
+              throughHeight: Int64(400),
+            ),
+            items: [
+              BranchMatch(
+                record: LotusOutputRecord(
+                  txid: branch,
+                  value: Int64(2000001),
+                  branches: [branch],
+                  paths: [
+                    LotusBranchPath(indices: [0]),
+                  ],
+                  creation: LotusTxLocation(
+                    height: Int64(10),
+                    blockId: HEX.decode(tip),
+                    txIndex: 1,
+                  ),
+                ),
+              ),
+            ],
+            exhausted: true,
+          );
+          return http.Response.bytes(page.writeToBuffer(), 200);
+        }),
+      );
+      addTearDown(client.close);
+
+      final page = await client.branchUtxosAtSnapshot(
+        roots,
+        snapshotToken: token,
+      );
+      expect(batches, [roots.sublist(0, 64), roots.sublist(64)]);
+      expect(page.tip, HEX.decode(tip));
+      expect(page.utxos.map((coin) => coin.txid), [roots[63], roots[64]]);
+    },
+  );
+
+  test(
     'refuses checkpoints inconsistent with the canonical snapshot tip',
     () async {
       final client = create();

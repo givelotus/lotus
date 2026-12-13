@@ -669,12 +669,22 @@ void main() {
   });
 
   test(
-    'pinned payment-code inventory preserves the coin expiry height',
+    'direct payment-code inventory accepts 65 roots and preserves coin expiry',
     () async {
+      final roots = [
+        HEX.decode(root),
+        for (var index = 0; index < 64; index++) Uint8List(32)..[0] = index + 1,
+      ];
+      var calls = 0;
       final client = ChronikV2Client(
         'http://localhost',
         client: MockClient((request) async {
+          calls++;
           expect(request.url.queryParameters['snapshot_token'], 'aabb');
+          expect(
+            BranchQueryRequest.fromBuffer(request.bodyBytes).anyBranch,
+            roots,
+          );
           return http.Response.bytes(
             BranchQueryResponse(
               snapshotToken: 'aabb',
@@ -703,9 +713,11 @@ void main() {
           );
         }),
       );
-      final page = await client.branchUtxosAtSnapshot([
-        HEX.decode(root),
-      ], snapshotToken: 'aabb');
+      final page = await client.branchUtxosAtSnapshot(
+        roots,
+        snapshotToken: 'aabb',
+      );
+      expect(calls, 1);
       expect(page.utxos.single.expiryHeight, BigInt.from(1100));
     },
   );
