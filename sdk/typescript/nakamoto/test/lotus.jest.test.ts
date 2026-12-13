@@ -1658,6 +1658,46 @@ test('round-trips and identifies every shared fee transaction under the staged c
   expect(range.argumentItems.map(slice)).toEqual(witness.arguments)
 })
 
+test('preserves the frames and transaction order of captured regtest blocks', () => {
+  const capturedBlocks = join(
+    __dirname,
+    '../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json',
+  )
+  const registry = join(__dirname, '../../../../docs/lotus/network-profiles/v1.json')
+  const { blocks } = JSON.parse(readFileSync(capturedBlocks, 'utf8')) as {
+    blocks: { height: number; wire: string; txids: string[] }[]
+  }
+  const { profiles } = JSON.parse(readFileSync(registry, 'utf8')) as {
+    profiles: Record<string, { signing_chain_id_hex: string }>
+  }
+  const captureChain: LotusChainDescriptor = {
+    ...LOTUS_REGTEST,
+    chainId: profiles['lotus-regtest-40c4d549']!.signing_chain_id_hex,
+    hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+    transactionProfile: 'reset',
+  }
+  expect(blocks.length).toBeGreaterThan(0)
+  for (const { height, wire, txids } of blocks) {
+    const original = bytes(wire)
+    const { header, transactions } = decodeLotusBlock(captureChain, original)
+    expect(decodeLotusBlockHeader(header).height).toBe(BigInt(height))
+    const rebuilt = new ByteWriter()
+      .write(header)
+      .writeUInt32LE(transactions.length)
+    const ids = transactions.map(({ transaction, offset, length }) => {
+      const encoded = encodeLotusTransaction(captureChain, transaction)
+      expect(encoded).toEqual(original.slice(offset, offset + length))
+      rebuilt.writeVarint(BigInt(encoded.length)).write(encoded)
+      // These blocks predate delayed coinbase insertion. Their IDs use the historical RPC order.
+      return hex(
+        lotusTransactionIdentities(captureChain, transaction).txid.reverse(),
+      )
+    })
+    expect(ids).toEqual(txids)
+    expect(rebuilt.finish()).toEqual(original)
+  }
+})
+
 test('reads the headers recorded by Explorer without rounding their integers', () => {
   const path = join(
     __dirname,
