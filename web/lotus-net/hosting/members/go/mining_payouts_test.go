@@ -19,6 +19,7 @@ import (
 
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/zeebo/blake3"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -27,8 +28,30 @@ import (
 const minedTestAddress = "txpi1py3ne5vhyr8ffdyemxeag3yzmgc26ada4ja8um2lsg2u7nk6yj7vq3zgpmcvy"
 const minedTestBranch = "1512f44495c940c04bc0874789a76c3d0f99b5f5a2d67d3b5edea772001f21d9"
 
-const historicalPayoutChain = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
-const renamedPayoutChain = "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806"
+func TestPayoutSigningProfilesMatchCanonicalRegistry(t *testing.T) {
+	data, err := os.ReadFile("../../../../../docs/lotus/network-profiles/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registry struct {
+		SigningProfiles map[string]string `json:"signing_profiles"`
+		Profiles        map[string]struct {
+			Name string `json:"signing_network_name"`
+			ID   string `json:"signing_chain_id_hex"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal(data, &registry); err != nil {
+		t.Fatal(err)
+	}
+	reset := registry.Profiles[registry.SigningProfiles["testnet"]]
+	derived := blake3.Sum256([]byte("Lotus/chain\x00" + reset.Name))
+	if resetPayoutChainID != reset.ID || hex.EncodeToString(derived[:]) != reset.ID {
+		t.Fatal("reset payout signing ID differs from the registry or the network name")
+	}
+	if historicalPayoutChainID != registry.Profiles["lotus-public-testnet-2"].ID {
+		t.Fatal("historical payout signing ID differs from the registry")
+	}
+}
 
 func mustDecodeHex(t *testing.T, s string) []byte {
 	t.Helper()
@@ -41,7 +64,7 @@ func mustDecodeHex(t *testing.T, s string) []byte {
 
 func TestMiningRewardBranchMatchesDaemon(t *testing.T) {
 	profile := walletNetworks["testnet"]
-	chainID := mustDecodeHex(t, historicalPayoutChain)
+	chainID := mustDecodeHex(t, historicalPayoutChainID)
 	root, valid := miningRewardBranch(minedTestAddress, profile, chainID)
 	if !valid || hex.EncodeToString(root[:]) != minedTestBranch {
 		t.Fatalf("wallet branch = %s, valid = %v", root, valid)
@@ -71,7 +94,7 @@ func TestMiningRewardBranchMatchesSharedAddressVectors(t *testing.T) {
 		t.Fatalf("expected nine address vectors, got %d", len(fixture.Vectors))
 	}
 	profile := walletNetworks["testnet"]
-	chainID := mustDecodeHex(t, historicalPayoutChain)
+	chainID := mustDecodeHex(t, historicalPayoutChainID)
 	for _, v := range fixture.Vectors {
 		canonical, accepted := canonicalWalletLinkAddress(strings.ToUpper(v.Address), profile)
 		root, valid := miningRewardBranch(v.Address, profile, chainID)
@@ -116,7 +139,7 @@ func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
 				}
 				snapshot := &chronikpb.LotusSnapshot{
 					Genesis:      mustDecodeHex(t, strings.Repeat("a", 64)),
-					ChainId:      mustDecodeHex(t, historicalPayoutChain),
+					ChainId:      mustDecodeHex(t, historicalPayoutChainID),
 					ProfileId:    mustDecodeHex(t, strings.Repeat("c", 64)),
 					Tip:          mustDecodeHex(t, strings.Repeat("e", 64)),
 					Height:       2,
@@ -232,7 +255,7 @@ func TestPayoutPageReadsOneSnapshotAndCountsMaturity(t *testing.T) {
 func TestMiningRewardBranchMatchesStagedVector(t *testing.T) {
 	address, expected := stagedRewardVector(t)
 	profile := walletNetworks["testnet"]
-	chainID := mustDecodeHex(t, renamedPayoutChain)
+	chainID := mustDecodeHex(t, resetPayoutChainID)
 	branch, valid := miningRewardBranch(address, profile, chainID)
 	if !valid || !bytes.Equal(branch[:], expected) {
 		t.Fatalf("renamed payout branch = %x, want %x", branch, expected)
@@ -308,8 +331,8 @@ func TestMiningPayoutRouteUsesSessionChainDomain(t *testing.T) {
 		name, chainID, address string
 		branch                 []byte
 	}{
-		{"historical", historicalPayoutChain, minedTestAddress, mustDecodeHex(t, minedTestBranch)},
-		{"renamed", renamedPayoutChain, stagedAddress, stagedBranch},
+		{"historical", historicalPayoutChainID, minedTestAddress, mustDecodeHex(t, minedTestBranch)},
+		{"renamed", resetPayoutChainID, stagedAddress, stagedBranch},
 		{"foreign", "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a", stagedAddress, nil},
 	} {
 		t.Run(example.name, func(t *testing.T) {

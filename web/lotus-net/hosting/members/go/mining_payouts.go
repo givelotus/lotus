@@ -27,11 +27,6 @@ const miningPayoutMaxBody = 2 << 20
 var errMiningSnapshotChanged = errors.New("the chain changed while looking up mining payouts")
 var errMiningInvalidResponse = errors.New("invalid mining payout index response")
 
-// The earlier signing profile remains supported for already pinned checkpoints.
-const historicalPayoutChainID = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
-
-var renamedPayoutChainID = blake3.Sum256([]byte("Lotus/chain\x00Lotus testnet"))
-
 type miningPayoutIndex struct {
 	origin *url.URL
 	client *http.Client
@@ -100,10 +95,10 @@ func miningRewardBranch(address string, profile walletLinkProfile, chainID []byt
 	// The node changed the signing ChainID and branch tag together. The
 	// chain ID in the bound snapshot chooses the corresponding tag.
 	var branchTag string
-	switch {
-	case hex.EncodeToString(chainID) == historicalPayoutChainID:
+	switch hex.EncodeToString(chainID) {
+	case historicalPayoutChainID:
 		branchTag = "Lotus/v2/branch"
-	case bytes.Equal(chainID, renamedPayoutChainID[:]):
+	case resetPayoutChainID:
 		branchTag = "Lotus/branch"
 	default:
 		return [32]byte{}, false
