@@ -1,8 +1,9 @@
 // Opt-in proof against a newly created isolated regtest node only.
 // NODE_PWA_POOL_BINARY=/absolute/lotusd NODE_PWA_POOL_OUT=/persistent/evidence node test/smoke/pool-node-proof.mjs
+// NODE_PWA_POOL_PRIOR_RPC_HASHES=1 presents earlier pool replies in digest order.
 import { execFileSync } from 'node:child_process';
 import { ChainConfig } from '../../src/lib/chainconfig.js';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,15 +12,19 @@ import { fileURLToPath } from 'node:url';
 import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { encode } from '../../src/lib/xpiaddr.js';
+import { decodePoolJob, poolTerms, validatePoolCandidate } from '../../src/lib/pool-mining.js';
+import { routePriorPoolHashes } from './pool-proof-rpc.mjs';
 const binary = process.env.NODE_PWA_POOL_BINARY, out = process.env.NODE_PWA_POOL_OUT;
 if (!binary || !out) throw new Error('Explicit integration binary and persistent evidence directory required.');
+const priorRpcHashes = process.env.NODE_PWA_POOL_PRIOR_RPC_HASHES === '1';
 mkdirSync(out, { recursive: true });
 const operator = encode('rxpi', new Uint8Array(32).fill(1));
 const frontendRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const frontendCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: frontendRoot, encoding: 'utf8' }).trim();
 const receipt = { frontend_commit: frontendCommit, started: new Date().toISOString(), binary, binary_sha256: createHash('sha256').update(readFileSync(binary)).digest('hex'), status: 'running' };
+receipt.rpc_hash_transport = priorRpcHashes ? 'earlier-node hash strings adapted to digest order' : 'direct node digest order';
 let node, server, browser, page;
-const calls = [], jobs = [], shares = [];
+const calls = [], jobs = [], shares = [], projections = [];
 try {
   const chronikPort = await freePort();
   const extraArgs = [
@@ -44,6 +49,10 @@ try {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   browser = await chromium.launch({ channel: 'chrome', headless: true }); receipt.browser = await browser.version();
   page = await browser.newPage();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  if (priorRpcHashes) {
+    await page.route(`${origin}/**`, route => routePriorPoolHashes(route, projection => projections.push(projection)));
+  }
   page.on('response', async (response) => {
     try {
       const request = response.request(); if (request.method() !== 'POST') return;
@@ -54,7 +63,7 @@ try {
       if (body.method === 'submitminingshare' && result) shares.push({ params: body.params, result });
     } catch {}
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/wallet/#/mining?w=pool-proof`);
+  await page.goto(`${origin}/wallet/#/mining?w=pool-proof`);
   await page.getByLabel('Mining mode').selectOption('pool');
   await page.getByRole('button', { name: 'Create native payout address', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('#pool-address')?.value.startsWith('rxpi1'));
@@ -78,13 +87,34 @@ try {
     if (!await page.getByRole('button', { name: 'Stop mining', exact: true }).isEnabled()) throw new Error(`Mining stopped before a block: ${await page.locator('.mining [role="status"]').textContent()}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  await page.getByRole('button', { name: 'Stop mining', exact: true }).click();
   assert.ok(info.blocks_found > 0, 'Browser must produce a node-accepted pool block');
+  const displayedBlocks = page.getByText('Pool blocks found', { exact: true }).locator('xpath=following-sibling::dd[1]');
+  await expect(displayedBlocks).toHaveText(/^[1-9]\d*$/, { timeout: 5000 });
+  await page.getByRole('button', { name: 'Stop mining', exact: true }).click();
   const id = `${payout}.proof`; const stats = await node.rpc('getpoolworker', [id]); assert.ok(stats.accepted_shares > 0);
   const accepted = shares.find((s) => s.result.accepted && s.result.block_found); assert.ok(accepted);
   const job = jobs.find((j) => j.job_id === accepted.params[0]); assert.ok(job);
+  const work = decodePoolJob(job, actualConfig.mining.descriptor, id, poolTerms(receipt.pool_before_start), 'digest');
+  const nonce = BigInt(accepted.params[2]);
+  const candidate = validatePoolCandidate(work, nonce);
+  const blockDigest = Buffer.from(candidate.digest).toString('hex');
+  assert.equal(candidate.blockCandidate, true);
+  assert.equal(accepted.result.block_hash, blockDigest);
+  let nodeBlockHash = blockDigest;
+  if (priorRpcHashes) {
+    const jobProjection = projections.find(({ method, digest }) => method === 'getminingjob' && digest === job.prev_block_hash);
+    const acceptedProjection = projections.find(({ method, digest }) => method === 'submitminingshare' && digest === blockDigest);
+    assert.ok(jobProjection && acceptedProjection);
+    nodeBlockHash = acceptedProjection.nodeHash;
+    receipt.verified_hash_projections = [jobProjection, acceptedProjection];
+  }
+  const expectedHeader = Buffer.from(job.header_hex, 'hex');
+  expectedHeader.writeBigUInt64LE(nonce, 42);
+  const minedHeader = await node.rpc('getblockheader', [nodeBlockHash, false]);
+  assert.equal(minedHeader, expectedHeader.toString('hex'));
   const decoded = await node.rpc('decoderawtransaction', [job.coinbase_tx_hex]);
-  const block = await node.rpc('getblock', [accepted.result.block_hash]);
+  const block = await node.rpc('getblock', [nodeBlockHash]);
+  assert.equal(block.hash, nodeBlockHash);
   assert.equal(block.tx[0], decoded.txid);
   const total = job.coinbase_outputs.reduce((sum, output) => sum + BigInt(output.value_sats), 0n);
   assert.equal(BigInt(job.operator_commission_sats), total * 125n / 10000n);
@@ -97,15 +127,29 @@ try {
   receipt.discovery = discovery; receipt.discovery_calls = calls.filter((m) => m === 'getchainconfig').length;
   assert.equal(receipt.discovery_calls, 1); assert.equal(discovery.native_receiving, true);
   receipt.worker = stats; receipt.pool = info; receipt.accepted_share = accepted; receipt.accepted_job = job;
-  receipt.accepted_height = block.height; receipt.accepted_block = accepted.result.block_hash;
+  receipt.accepted_height = block.height; receipt.accepted_block = blockDigest;
+  receipt.node_rpc_block_hash = nodeBlockHash; receipt.accepted_header_hex = minedHeader;
   receipt.no_implicit_start = true; receipt.explicit_stop = true; receipt.status = 'ok';
 } catch (error) { receipt.status = 'failed'; receipt.error = error.stack; process.exitCode = 1; }
 finally {
   receipt.observed_calls = calls; receipt.observed_jobs = jobs.length; receipt.observed_shares = shares;
   if (page) { try { receipt.final_ui_status = await page.locator('.mining [role="status"]').textContent(); } catch {} }
-  await browser?.close();
-  if (server) { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
-  await node?.stop(); receipt.finished = new Date().toISOString();
+  for (const cleanup of [
+    () => browser?.close(),
+    () => {
+      if (!server) return;
+      server.closeAllConnections();
+      return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    },
+    () => node?.stop(),
+  ]) {
+    try { await cleanup(); } catch (error) {
+      (receipt.cleanup_errors ??= []).push(error.message);
+      receipt.status = 'failed';
+      process.exitCode = 1;
+    }
+  }
+  receipt.finished = new Date().toISOString();
   writeFileSync(join(out, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n');
   console.log(JSON.stringify(receipt, null, 2));
 }
