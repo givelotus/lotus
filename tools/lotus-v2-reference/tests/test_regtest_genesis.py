@@ -16,19 +16,19 @@ XPI = 10**6
 
 
 def shown(digest: bytes) -> str:
-    """A hash as the node's RPC prints it: byte-reversed hex."""
-    return digest[::-1].hex()
+    """A hash as the node's RPC prints it: its bytes, in order."""
+    return digest.hex()
 
 
 class RegtestGenesisTests(unittest.TestCase):
     def test_the_block_the_node_builds(self):
         genesis = regtest_genesis()
         self.assertEqual(shown(genesis.block_id),
-                         "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5")
+                         "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440")
         self.assertEqual(shown(genesis.header.state_root),
-                         "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4")
+                         "e4296fc83db7d7299f9a7a0f0c1b3db04b2932b6af2e818f321da0c0907ef638")
         self.assertEqual(shown(genesis.header.tx_root),
-                         "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4")
+                         "c4d11d3dea01f1f8504bd7eda30ef112c3c4ad928cc1fb0d908f559a33bc48b4")
         header = genesis.header
         self.assertEqual((header.bits, header.time, header.nonce, header.version, header.height),
                          (0x207FFFFF, 1296688602, 1, 2, 0))
