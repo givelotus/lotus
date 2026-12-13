@@ -128,12 +128,15 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 		}
 	}
 	if f := s.GetFeeRate(); f != nil {
-		out["fee_rate"] = jsonObject{
+		fee := jsonObject{
 			"atoms_per_kcu":       dec64(f.GetAtomsPerKcu()),
 			"height":              dec64(f.GetHeight()),
 			"floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()),
-			"block_id":            hex32(f.GetBlockId()),
 		}
+		if blockID := f.GetBlockId(); len(blockID) != 0 {
+			fee["block_id"] = hex.EncodeToString(blockID)
+		}
+		out["fee_rate"] = fee
 	}
 	if l := s.GetCoinLifespan(); l != nil {
 		out["coin_lifespan"] = jsonObject{"height": dec64(l.GetHeight()), "target_block_interval_seconds": dec32(l.GetTargetBlockIntervalSeconds()),
@@ -442,6 +445,9 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		status := &chronikpb.LotusStatusResponse{}
 		if err := proto.Unmarshal(raw, status); err != nil {
 			return chronikReply{}, err
+		}
+		if blockID := status.GetFeeRate().GetBlockId(); len(blockID) != 0 && len(blockID) != 32 {
+			return chronikReply{}, errors.New("invalid fee quote block identity")
 		}
 		return chronikReply{body: statusJSON(status), status: status}, nil
 	case branchQueryRoutes[routePath]:

@@ -283,7 +283,7 @@ export function validateStatus(value:unknown):ObjectValue{
  for(const k of ['blocks','transactions','transaction_wire','outputs','assets','asset_events','branches','accepted_pool','detached_history','finality'])bool(caps[k]);for(const k of ['accepted_pool','detached_history'])literal(caps[k],false);
  for(const k of ['stats','pool_telemetry','price_oracle'])if(k in caps)bool(caps[k]);
  const limits=object(o.limits);for(const [k,max] of Object.entries({request_bytes:32768n,response_bytes:262144n,page_size:100n,cursor_bytes:2048n,wire_chunk_bytes:32768n,examined_records:1024n,key_reads:4096n})){decimal(limits[k],max);if(limits[k]==='0')throw new Error('Invalid zero service limit');}
- if('fee_rate' in o&&o.fee_rate!==null){const f=object(o.fee_rate);fields(f,['block_id'],{atoms_per_kcu:U64,height:U64,floor_atoms_per_kcu:U64});}
+ if('fee_rate' in o&&o.fee_rate!==null){const f=object(o.fee_rate);fields(f,[],{atoms_per_kcu:U64,height:U64,floor_atoms_per_kcu:U64});if('block_id' in f)hash(f.block_id);}
  if('coin_lifespan' in o)fields(object(o.coin_lifespan),[],{height:U64,target_block_interval_seconds:U32,min_blocks:U64,max_blocks:U64});
  if('block_size_limit' in o)fields(object(o.block_size_limit),[],{limit:U64,median:U64,window:U32,height:U64});
  if('dust_limit_atoms' in o)u64(o.dust_limit_atoms);

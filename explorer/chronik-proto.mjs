@@ -240,7 +240,7 @@ export function decodeLotusError(buf) {
 
 function decodeFeeRate(buf) {
   const r = new Reader(buf);
-  let atomsPerKcu = 0n, height = 0n, floorAtomsPerKcu = 0n, blockId = new Uint8Array(0);
+  let atomsPerKcu = 0n, height = 0n, floorAtomsPerKcu = 0n, blockId;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 0) atomsPerKcu = r.u64();
@@ -249,11 +249,12 @@ function decodeFeeRate(buf) {
     else if (field === 4 && wire === 2) blockId = r.bytes();
     else r.skip(wire);
   }
+  if (blockId?.length && blockId.length !== 32) throw new Error('Invalid fee quote block identity');
   return {
     atoms_per_kcu: atomsPerKcu.toString(),
     height: height.toString(),
     floor_atoms_per_kcu: floorAtomsPerKcu.toString(),
-    block_id: toHex32(blockId),
+    ...(blockId?.length ? {block_id: toHex(blockId)} : {}),
   };
 }
 

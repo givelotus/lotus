@@ -91,10 +91,11 @@ test('wire replies fill the requested range up to the confirmed transaction end'
 });
 test('status requires complete typed anchors/binding/limits/capabilities and known readiness',()=>{
  validateStatus(status);for(const key of Object.keys(status)){const bad=structuredClone(status);delete bad[key];assert.throws(()=>validateStatus(bad),'missing '+key);}
- for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.finality=true,s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
+ for(const mutate of [s=>s.reason='invented',s=>s.capabilities.accepted_pool=true,s=>s.capabilities.finality='unknown',s=>s.capabilities.detached_history=true,s=>s.indexed_anchor.height=null,s=>s.authoritative_anchor.block_id=x,s=>s.limits.page_size='101',s=>s.binding.chain_id=null]){const bad=structuredClone(status);mutate(bad);assert.throws(()=>validateStatus(bad));}
  const withFee={...status,fee_rate:{atoms_per_kcu:'14800',height:'1',floor_atoms_per_kcu:'3700',block_id:h}};
  validateStatus(withFee);
- for(const mutate of [s=>delete s.fee_rate.block_id,s=>s.fee_rate.block_id='abcd',s=>s.fee_rate.atoms_per_kcu=14800,s=>delete s.fee_rate.floor_atoms_per_kcu]){const bad=structuredClone(withFee);mutate(bad);assert.throws(()=>validateStatus(bad));}
+ const olderFee=structuredClone(withFee);delete olderFee.fee_rate.block_id;validateStatus(olderFee);
+ for(const mutate of [s=>s.fee_rate.block_id='abcd',s=>s.fee_rate.block_id=null,s=>s.fee_rate.atoms_per_kcu=14800,s=>delete s.fee_rate.floor_atoms_per_kcu]){const bad=structuredClone(withFee);mutate(bad);assert.throws(()=>validateStatus(bad));}
  const unavailable={...status,ready:false,reason:'authority_unknown',indexed_anchor:null,authoritative_anchor:null,generation:null,coverage:null};validateStatus(unavailable);
 });
 test('published finality metadata preserves the confirmed-record checks', () => {

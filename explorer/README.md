@@ -130,6 +130,9 @@ for `--api`. The Connect form also supports a direct loopback API origin if
 the service permits the browser origin through CORS.
 
 Run the embedded native Chronik explorer with schema 3 and a compatible index.
+When starting a node with Chronik index version 14 on a retained version 13
+volume, rebuild the index with `-chronikreindex`. Wait until Chronik is ready
+and its indexed anchor agrees with the node tip before running explorer checks.
 The proxy serves the static application and the `/api/v1/explorer/` read API.
 It accepts GET and the two read-only branch query POST routes. Incoming proxy
 bodies and upstream requests have absolute 15-second deadlines. Status and data

@@ -205,6 +205,43 @@ func TestChronikJSONMatchesNodeDecoder(t *testing.T) {
 	}
 }
 
+func TestStatusFeeBlockIdentity(t *testing.T) {
+	digest := strings.Repeat("12", 31) + "34"
+	for _, test := range []struct {
+		name    string
+		blockID []byte
+		want    string
+		invalid bool
+	}{
+		{name: "earlier reply"},
+		{name: "exact digest", blockID: append(bytes.Repeat([]byte{0x12}, 31), 0x34), want: digest},
+		{name: "short digest", blockID: []byte{0x12}, invalid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			wire, err := proto.Marshal(&chronikpb.LotusStatusResponse{
+				FeeRate: &chronikpb.LotusFeeRate{Height: 73, BlockId: test.blockID},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reply, err := decodeRouteResponse("/status", wire)
+			if test.invalid {
+				if err == nil {
+					t.Fatal("accepted a short fee quote block identity")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, present := reply.body["fee_rate"].(jsonObject)["block_id"]
+			if present != (test.want != "") || (present && got != test.want) {
+				t.Fatalf("fee quote block identity = %q, present = %t", got, present)
+			}
+		})
+	}
+}
+
 func TestBranchQueryEncodingMatchesNodeEncoder(t *testing.T) {
 	root := strings.Repeat("ab", 32)
 	cases := []string{
