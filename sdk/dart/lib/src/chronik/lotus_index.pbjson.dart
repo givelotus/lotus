@@ -422,6 +422,29 @@ const LotusBranchPath$json = {
 final $typed_data.Uint8List lotusBranchPathDescriptor = $convert.base64Decode(
     'Cg9Mb3R1c0JyYW5jaFBhdGgSGAoHaW5kaWNlcxgBIAMoDVIHaW5kaWNlcw==');
 
+@$core.Deprecated('Use lotusUnconfirmedSpendDescriptor instead')
+const LotusUnconfirmedSpend$json = {
+  '1': 'LotusUnconfirmedSpend',
+  '2': [
+    {'1': 'txid', '3': 1, '4': 1, '5': 12, '10': 'txid'},
+    {'1': 'input_index', '3': 2, '4': 1, '5': 13, '10': 'inputIndex'},
+    {
+      '1': 'tx_status',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.chronik.TxStatus',
+      '10': 'txStatus'
+    },
+  ],
+};
+
+/// Descriptor for `LotusUnconfirmedSpend`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List lotusUnconfirmedSpendDescriptor = $convert.base64Decode(
+    'ChVMb3R1c1VuY29uZmlybWVkU3BlbmQSEgoEdHhpZBgBIAEoDFIEdHhpZBIfCgtpbnB1dF9pbm'
+    'RleBgCIAEoDVIKaW5wdXRJbmRleBIuCgl0eF9zdGF0dXMYAyABKA4yES5jaHJvbmlrLlR4U3Rh'
+    'dHVzUgh0eFN0YXR1cw==');
+
 @$core.Deprecated('Use lotusOutputRecordDescriptor instead')
 const LotusOutputRecord$json = {
   '1': 'LotusOutputRecord',
@@ -471,6 +494,22 @@ const LotusOutputRecord$json = {
       '10': 'expiryHeight',
       '17': true
     },
+    {
+      '1': 'tx_status',
+      '3': 17,
+      '4': 1,
+      '5': 14,
+      '6': '.chronik.TxStatus',
+      '10': 'txStatus'
+    },
+    {
+      '1': 'unconfirmed_spend',
+      '3': 18,
+      '4': 1,
+      '5': 11,
+      '6': '.chronik.LotusUnconfirmedSpend',
+      '10': 'unconfirmedSpend'
+    },
   ],
   '8': [
     {'1': '_expiry_height'},
@@ -488,7 +527,10 @@ final $typed_data.Uint8List lotusOutputRecordDescriptor = $convert.base64Decode(
     'ZWdhY3kYDCABKAhSCGlzTGVnYWN5EiMKDWxlZ2FjeV9zY3JpcHQYDSABKAxSDGxlZ2FjeVNjcm'
     'lwdBI0CghjcmVhdGlvbhgOIAEoCzIYLmNocm9uaWsuTG90dXNUeExvY2F0aW9uUghjcmVhdGlv'
     'bhItCgVzcGVuZBgPIAEoCzIXLmNocm9uaWsuTG90dXNTcGVuZEluZm9SBXNwZW5kEigKDWV4cG'
-    'lyeV9oZWlnaHQYECABKARIAFIMZXhwaXJ5SGVpZ2h0iAEBQhAKDl9leHBpcnlfaGVpZ2h0');
+    'lyeV9oZWlnaHQYECABKARIAFIMZXhwaXJ5SGVpZ2h0iAEBEi4KCXR4X3N0YXR1cxgRIAEoDjIR'
+    'LmNocm9uaWsuVHhTdGF0dXNSCHR4U3RhdHVzEksKEXVuY29uZmlybWVkX3NwZW5kGBIgASgLMh'
+    '4uY2hyb25pay5Mb3R1c1VuY29uZmlybWVkU3BlbmRSEHVuY29uZmlybWVkU3BlbmRCEAoOX2V4'
+    'cGlyeV9oZWlnaHQ=');
 
 @$core.Deprecated('Use lotusWireRangeDescriptor instead')
 const LotusWireRange$json = {
@@ -626,6 +668,14 @@ const BranchQueryResponse$json = {
     {'1': 'exhausted', '3': 6, '4': 1, '5': 8, '10': 'exhausted'},
     {'1': 'posting_reads', '3': 7, '4': 1, '5': 4, '10': 'postingReads'},
     {'1': 'work', '3': 8, '4': 1, '5': 4, '10': 'work'},
+    {
+      '1': 'unconfirmed_items',
+      '3': 9,
+      '4': 3,
+      '5': 11,
+      '6': '.chronik.BranchMatch',
+      '10': 'unconfirmedItems'
+    },
   ],
 };
 
@@ -636,7 +686,9 @@ final $typed_data.Uint8List branchQueryResponseDescriptor = $convert.base64Decod
     'dBIyCghjb3ZlcmFnZRgDIAEoCzIWLmNocm9uaWsuTG90dXNDb3ZlcmFnZVIIY292ZXJhZ2USKg'
     'oFaXRlbXMYBCADKAsyFC5jaHJvbmlrLkJyYW5jaE1hdGNoUgVpdGVtcxIfCgtuZXh0X2N1cnNv'
     'chgFIAEoCVIKbmV4dEN1cnNvchIcCglleGhhdXN0ZWQYBiABKAhSCWV4aGF1c3RlZBIjCg1wb3'
-    'N0aW5nX3JlYWRzGAcgASgEUgxwb3N0aW5nUmVhZHMSEgoEd29yaxgIIAEoBFIEd29yaw==');
+    'N0aW5nX3JlYWRzGAcgASgEUgxwb3N0aW5nUmVhZHMSEgoEd29yaxgIIAEoBFIEd29yaxJBChF1'
+    'bmNvbmZpcm1lZF9pdGVtcxgJIAMoCzIULmNocm9uaWsuQnJhbmNoTWF0Y2hSEHVuY29uZmlybW'
+    'VkSXRlbXM=');
 
 @$core.Deprecated('Use lotusOutputResponseDescriptor instead')
 const LotusOutputResponse$json = {

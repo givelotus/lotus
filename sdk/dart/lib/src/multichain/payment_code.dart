@@ -9,8 +9,10 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../chronik_v2.dart' show ChronikRegtestProfile, ChronikV2Client;
+import '../chronik/chronik.pb.dart' show TxStatus;
 import '../chronik/confirmed_coverage.dart';
 import '../chronik/lotus_index.pb.dart' as li;
+import '../chronik/output_status.dart';
 import '../v2/address.dart' show keyHashProgram, nativeKeyHash;
 import '../v2/hash.dart' show LotusCommitmentDomain, branchLeaf;
 import '../v2/public_testnet.dart'
@@ -198,6 +200,11 @@ class LotusPaymentCodeTarget {
 
 class LotusPaymentCodeRecovery {
   final List<LotusPaymentCodeTarget> targets;
+
+  /// Discovery from this scan's pending notifications. Keep these targets
+  /// in memory and discard them on refresh if the notification disappeared.
+  /// Destroy each target after taking its spend key, as with [targets].
+  final List<({LotusPaymentCodeTarget target, TxStatus status})> pendingTargets;
   final List<Map<String, Object?>> notifications;
   final List<Map<String, Object?>> outputs;
   final String snapshotToken;
@@ -208,7 +215,10 @@ class LotusPaymentCodeRecovery {
     required List<Map<String, Object?>> outputs,
     required this.snapshotToken,
     required List<String> activeNotificationOutpoints,
+    List<({LotusPaymentCodeTarget target, TxStatus status})> pendingTargets =
+        const [],
   }) : targets = List.unmodifiable(targets),
+       pendingTargets = List.unmodifiable(pendingTargets),
        notifications = List.unmodifiable(notifications),
        outputs = List.unmodifiable(outputs),
        activeNotificationOutpoints = List.unmodifiable(
@@ -534,6 +544,7 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
     includeBurn: true,
   );
   final targets = <LotusPaymentCodeTarget>[];
+  final pendingTargets = <({LotusPaymentCodeTarget target, TxStatus status})>[];
   try {
     final notifications = <Map<String, Object?>>[];
     final seenEphemeral = <String>{};
@@ -542,9 +553,14 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
         .toSet();
     final active = <String>{};
     final uncachedTargets = <String>{};
-    for (final item in notificationHistory.items) {
-      if (!item.hasRecord()) continue;
+    for (final entry in [
+      for (final item in notificationHistory.items)
+        (match: item, status: TxStatus.TX_STATUS_CONFIRMED),
+      ...notificationHistory.pending,
+    ]) {
+      final item = entry.match;
       final record = item.record;
+      final confirmed = entry.status == TxStatus.TX_STATUS_CONFIRMED;
       if (!record.isBurn) continue;
       if (record.branches.length != 3 ||
           !_equal(Uint8List.fromList(record.branches[0]), markerBytes) ||
@@ -581,7 +597,7 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
       );
       if (target == null) continue;
       try {
-        active.add(outpoint);
+        if (confirmed) active.add(outpoint);
         if (!seenEphemeral.add(_hex(ephemeral))) continue;
         final targetWithOutpoint = LotusPaymentCodeTarget(
           notificationMarker: target.notificationMarker,
@@ -593,11 +609,18 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
           destinationSecret: target.destinationSecret,
           notificationOutpoint: outpoint,
         );
-        if (!known.contains(outpoint)) {
-          uncachedTargets.add(_hex(target.destinationRoot));
+        if (confirmed) {
+          if (!known.contains(outpoint)) {
+            uncachedTargets.add(_hex(target.destinationRoot));
+          }
+          targets.add(targetWithOutpoint);
+          notifications.add(_branchMatchToMap(item));
+        } else {
+          pendingTargets.add((
+            target: targetWithOutpoint,
+            status: entry.status,
+          ));
         }
-        targets.add(targetWithOutpoint);
-        notifications.add(_branchMatchToMap(item));
       } finally {
         target.destroy();
       }
@@ -628,6 +651,7 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
     }
     return LotusPaymentCodeRecovery(
       targets: targets,
+      pendingTargets: pendingTargets,
       notifications: notifications,
       outputs: recoveredOutputs,
       snapshotToken: notificationHistory.snapshotToken,
@@ -637,14 +661,18 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
     for (final target in targets) {
       target.destroy();
     }
+    for (final entry in pendingTargets) {
+      entry.target.destroy();
+    }
     rethrow;
   }
 }
 
 class _PaymentCodeHistoryPage {
   final List<li.BranchMatch> items;
+  final List<({li.BranchMatch match, TxStatus status})> pending;
   final String snapshotToken;
-  _PaymentCodeHistoryPage(this.items, this.snapshotToken);
+  _PaymentCodeHistoryPage(this.items, this.pending, this.snapshotToken);
 }
 
 Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
@@ -658,6 +686,7 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
   final seenCursors = <String>{};
   String? pinnedToken = snapshotToken;
   final items = <li.BranchMatch>[];
+  final pending = <({li.BranchMatch match, TxStatus status})>[];
   do {
     final page = await readPage(
       li.BranchQueryRequest(
@@ -676,7 +705,13 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
       );
     }
     pinnedToken ??= responseToken;
-    items.addAll(page.items);
+    for (final entry in checkedBranchOutputs(page, firstPage: cursor == null)) {
+      if (entry.status == TxStatus.TX_STATUS_CONFIRMED) {
+        items.add(entry.match);
+      } else {
+        pending.add(entry);
+      }
+    }
     final exhausted = page.exhausted;
     final nextCursor = page.nextCursor;
     if (!exhausted && nextCursor.isEmpty) {
@@ -687,7 +722,7 @@ Future<_PaymentCodeHistoryPage> _fetchPaymentCodeHistory(
       throw FormatException('Chronik repeated a payment-code scan cursor');
     }
   } while (cursor != null);
-  return _PaymentCodeHistoryPage(items, pinnedToken);
+  return _PaymentCodeHistoryPage(items, pending, pinnedToken);
 }
 
 Future<li.BranchQueryResponse> _readPaymentCodeHistoryPage(

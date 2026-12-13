@@ -15,6 +15,8 @@ import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
+import 'chronik.pbenum.dart' as $0;
+
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 /// Confirmed-index anchor (block ID + height).
@@ -1696,7 +1698,95 @@ class LotusBranchPath extends $pb.GeneratedMessage {
   $pb.PbList<$core.int> get indices => $_getList(0);
 }
 
-/// Confirmed output record (native or legacy).
+/// A spend of an output by a transaction still in the mempool.
+class LotusUnconfirmedSpend extends $pb.GeneratedMessage {
+  factory LotusUnconfirmedSpend({
+    $core.List<$core.int>? txid,
+    $core.int? inputIndex,
+    $0.TxStatus? txStatus,
+  }) {
+    final result = LotusUnconfirmedSpend._();
+    if (txid != null) result.txid = txid;
+    if (inputIndex != null) result.inputIndex = inputIndex;
+    if (txStatus != null) result.txStatus = txStatus;
+    return result;
+  }
+
+  LotusUnconfirmedSpend._();
+
+  factory LotusUnconfirmedSpend.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusUnconfirmedSpend()..mergeFromBuffer(data, registry);
+  factory LotusUnconfirmedSpend.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      LotusUnconfirmedSpend()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'LotusUnconfirmedSpend',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'chronik'),
+      createEmptyInstance: LotusUnconfirmedSpend.$_createMessage)
+    ..a<$core.List<$core.int>>(
+        1, _omitFieldNames ? '' : 'txid', $pb.PbFieldType.OY)
+    ..aI(2, _omitFieldNames ? '' : 'inputIndex', fieldType: $pb.PbFieldType.OU3)
+    ..aE<$0.TxStatus>(3, _omitFieldNames ? '' : 'txStatus',
+        enumValues: $0.TxStatus.values)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusUnconfirmedSpend clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  LotusUnconfirmedSpend copyWith(
+          void Function(LotusUnconfirmedSpend) updates) =>
+      super.copyWith((message) => updates(message as LotusUnconfirmedSpend))
+          as LotusUnconfirmedSpend;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use LotusUnconfirmedSpend() / LotusUnconfirmedSpend.new instead')
+  static LotusUnconfirmedSpend create() => LotusUnconfirmedSpend._();
+  static $pb.GeneratedMessage $_createMessage() => LotusUnconfirmedSpend._();
+  @$core.override
+  LotusUnconfirmedSpend createEmptyInstance() => LotusUnconfirmedSpend._();
+  @$core.pragma('dart2js:noInline')
+  static LotusUnconfirmedSpend getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<LotusUnconfirmedSpend>(
+          LotusUnconfirmedSpend.$_createMessage);
+  static LotusUnconfirmedSpend? _defaultInstance;
+
+  /// 32-byte spending txid.
+  @$pb.TagNumber(1)
+  $core.List<$core.int> get txid => $_getN(0);
+  @$pb.TagNumber(1)
+  set txid($core.List<$core.int> value) => $_setBytes(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasTxid() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearTxid() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.int get inputIndex => $_getIZ(1);
+  @$pb.TagNumber(2)
+  set inputIndex($core.int value) => $_setUnsignedInt32(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasInputIndex() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearInputIndex() => $_clearField(2);
+
+  /// TX_STATUS_UNCONFIRMED or TX_STATUS_FROZEN.
+  @$pb.TagNumber(3)
+  $0.TxStatus get txStatus => $_getN(2);
+  @$pb.TagNumber(3)
+  set txStatus($0.TxStatus value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTxStatus() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTxStatus() => $_clearField(3);
+}
+
+/// Output record (native or legacy).
 class LotusOutputRecord extends $pb.GeneratedMessage {
   factory LotusOutputRecord({
     $core.List<$core.int>? txid,
@@ -1715,6 +1805,8 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
     LotusTxLocation? creation,
     LotusSpendInfo? spend,
     $fixnum.Int64? expiryHeight,
+    $0.TxStatus? txStatus,
+    LotusUnconfirmedSpend? unconfirmedSpend,
   }) {
     final result = LotusOutputRecord._();
     if (txid != null) result.txid = txid;
@@ -1733,6 +1825,8 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
     if (creation != null) result.creation = creation;
     if (spend != null) result.spend = spend;
     if (expiryHeight != null) result.expiryHeight = expiryHeight;
+    if (txStatus != null) result.txStatus = txStatus;
+    if (unconfirmedSpend != null) result.unconfirmedSpend = unconfirmedSpend;
     return result;
   }
 
@@ -1776,6 +1870,10 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         16, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aE<$0.TxStatus>(17, _omitFieldNames ? '' : 'txStatus',
+        enumValues: $0.TxStatus.values)
+    ..aOM<LotusUnconfirmedSpend>(18, _omitFieldNames ? '' : 'unconfirmedSpend',
+        subBuilder: LotusUnconfirmedSpend.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1944,6 +2042,31 @@ class LotusOutputRecord extends $pb.GeneratedMessage {
   $core.bool hasExpiryHeight() => $_has(15);
   @$pb.TagNumber(16)
   void clearExpiryHeight() => $_clearField(16);
+
+  /// Status of the creating tx: TX_STATUS_CONFIRMED on every record of the
+  /// confirmed index; only `unconfirmed_items` of /branches/* carry the
+  /// other two, and those records have no `creation`.
+  @$pb.TagNumber(17)
+  $0.TxStatus get txStatus => $_getN(16);
+  @$pb.TagNumber(17)
+  set txStatus($0.TxStatus value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasTxStatus() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearTxStatus() => $_clearField(17);
+
+  /// Set on /branches/* records when a mempool tx spends the output. A
+  /// wallet must not spend such a coin again.
+  @$pb.TagNumber(18)
+  LotusUnconfirmedSpend get unconfirmedSpend => $_getN(17);
+  @$pb.TagNumber(18)
+  set unconfirmedSpend(LotusUnconfirmedSpend value) => $_setField(18, value);
+  @$pb.TagNumber(18)
+  $core.bool hasUnconfirmedSpend() => $_has(17);
+  @$pb.TagNumber(18)
+  void clearUnconfirmedSpend() => $_clearField(18);
+  @$pb.TagNumber(18)
+  LotusUnconfirmedSpend ensureUnconfirmedSpend() => $_ensure(17);
 }
 
 /// Byte range within a serialized transaction wire frame.
@@ -2265,6 +2388,7 @@ class BranchQueryResponse extends $pb.GeneratedMessage {
     $core.bool? exhausted,
     $fixnum.Int64? postingReads,
     $fixnum.Int64? work,
+    $core.Iterable<BranchMatch>? unconfirmedItems,
   }) {
     final result = BranchQueryResponse._();
     if (snapshotToken != null) result.snapshotToken = snapshotToken;
@@ -2275,6 +2399,8 @@ class BranchQueryResponse extends $pb.GeneratedMessage {
     if (exhausted != null) result.exhausted = exhausted;
     if (postingReads != null) result.postingReads = postingReads;
     if (work != null) result.work = work;
+    if (unconfirmedItems != null)
+      result.unconfirmedItems.addAll(unconfirmedItems);
     return result;
   }
 
@@ -2305,6 +2431,8 @@ class BranchQueryResponse extends $pb.GeneratedMessage {
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..a<$fixnum.Int64>(8, _omitFieldNames ? '' : 'work', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..pPM<BranchMatch>(9, _omitFieldNames ? '' : 'unconfirmedItems',
+        subBuilder: BranchMatch.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2399,6 +2527,14 @@ class BranchQueryResponse extends $pb.GeneratedMessage {
   $core.bool hasWork() => $_has(7);
   @$pb.TagNumber(8)
   void clearWork() => $_clearField(8);
+
+  /// Outputs created by mempool txs that match the filter, in outpoint
+  /// order, on the first page only (a request without a cursor), complete.
+  /// A cursor and the snapshot token cover `items` alone. For
+  /// /branches/utxos an unconfirmed output spent in the mempool is still
+  /// listed, marked by `unconfirmed_spend`, like a confirmed one.
+  @$pb.TagNumber(9)
+  $pb.PbList<BranchMatch> get unconfirmedItems => $_getList(8);
 }
 
 /// Response for GET /outputs/:txid/:out_idx.

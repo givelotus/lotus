@@ -656,6 +656,7 @@ class Tx extends $pb.GeneratedMessage {
     $core.Iterable<TokenFailedParsing>? tokenFailedParsings,
     TokenStatus? tokenStatus,
     $core.bool? isFinal,
+    TxStatus? txStatus,
   }) {
     final result = Tx._();
     if (txid != null) result.txid = txid;
@@ -672,6 +673,7 @@ class Tx extends $pb.GeneratedMessage {
       result.tokenFailedParsings.addAll(tokenFailedParsings);
     if (tokenStatus != null) result.tokenStatus = tokenStatus;
     if (isFinal != null) result.isFinal = isFinal;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -708,6 +710,8 @@ class Tx extends $pb.GeneratedMessage {
     ..aE<TokenStatus>(15, _omitFieldNames ? '' : 'tokenStatus',
         enumValues: TokenStatus.values)
     ..aOB(16, _omitFieldNames ? '' : 'isFinal')
+    ..aE<TxStatus>(17, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -838,6 +842,17 @@ class Tx extends $pb.GeneratedMessage {
   $core.bool hasIsFinal() => $_has(12);
   @$pb.TagNumber(16)
   void clearIsFinal() => $_clearField(16);
+
+  /// Where the tx stands at this node when the response is built: in a
+  /// block, frozen by Snowstorm, or only in the mempool. Read at query time.
+  @$pb.TagNumber(17)
+  TxStatus get txStatus => $_getN(13);
+  @$pb.TagNumber(17)
+  set txStatus(TxStatus value) => $_setField(17, value);
+  @$pb.TagNumber(17)
+  $core.bool hasTxStatus() => $_has(13);
+  @$pb.TagNumber(17)
+  void clearTxStatus() => $_clearField(17);
 }
 
 /// UTXO of a script.
@@ -852,6 +867,7 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
     $core.bool? isLegacy,
     $fixnum.Int64? expiryHeight,
+    TxStatus? txStatus,
   }) {
     final result = ScriptUtxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -863,6 +879,7 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     if (plugins != null) result.plugins.addEntries(plugins);
     if (isLegacy != null) result.isLegacy = isLegacy;
     if (expiryHeight != null) result.expiryHeight = expiryHeight;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -898,6 +915,8 @@ class ScriptUtxo extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         14, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aE<TxStatus>(15, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1011,6 +1030,16 @@ class ScriptUtxo extends $pb.GeneratedMessage {
   $core.bool hasExpiryHeight() => $_has(8);
   @$pb.TagNumber(14)
   void clearExpiryHeight() => $_clearField(14);
+
+  /// Status of the tx that created the UTXO (see TxStatus).
+  @$pb.TagNumber(15)
+  TxStatus get txStatus => $_getN(9);
+  @$pb.TagNumber(15)
+  set txStatus(TxStatus value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasTxStatus() => $_has(9);
+  @$pb.TagNumber(15)
+  void clearTxStatus() => $_clearField(15);
 }
 
 /// UTXO, but with a script attached.
@@ -1026,6 +1055,7 @@ class Utxo extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
     $core.bool? isLegacy,
     $fixnum.Int64? expiryHeight,
+    TxStatus? txStatus,
   }) {
     final result = Utxo._();
     if (outpoint != null) result.outpoint = outpoint;
@@ -1038,6 +1068,7 @@ class Utxo extends $pb.GeneratedMessage {
     if (plugins != null) result.plugins.addEntries(plugins);
     if (isLegacy != null) result.isLegacy = isLegacy;
     if (expiryHeight != null) result.expiryHeight = expiryHeight;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -1075,6 +1106,8 @@ class Utxo extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         10, _omitFieldNames ? '' : 'expiryHeight', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aE<TxStatus>(11, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1198,6 +1231,16 @@ class Utxo extends $pb.GeneratedMessage {
   $core.bool hasExpiryHeight() => $_has(9);
   @$pb.TagNumber(10)
   void clearExpiryHeight() => $_clearField(10);
+
+  /// Status of the tx that created the UTXO (see TxStatus).
+  @$pb.TagNumber(11)
+  TxStatus get txStatus => $_getN(10);
+  @$pb.TagNumber(11)
+  set txStatus(TxStatus value) => $_setField(11, value);
+  @$pb.TagNumber(11)
+  $core.bool hasTxStatus() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearTxStatus() => $_clearField(11);
 }
 
 /// COutPoint, points to a coin being spent by an input.

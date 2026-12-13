@@ -4,6 +4,7 @@ library;
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'src/chronik/chronik.pb.dart' as pb;
+import 'src/chronik/output_status.dart';
 export 'src/chronik/chronik.pb.dart';
 
 /// A non-successful Chronik response.
@@ -48,10 +49,11 @@ class ChronikClient {
       if (body != null) 'content-type': 'application/x-protobuf',
     };
     final uri = _base.resolve(path);
-    final response = await (body == null
-            ? _http.get(uri, headers: headers)
-            : _http.post(uri, headers: headers, body: body))
-        .timeout(timeout);
+    final response =
+        await (body == null
+                ? _http.get(uri, headers: headers)
+                : _http.post(uri, headers: headers, body: body))
+            .timeout(timeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String message;
       try {
@@ -75,11 +77,13 @@ class ChronikClient {
   Future<pb.BlockchainInfo> blockchainInfo() async =>
       pb.BlockchainInfo.fromBuffer(await _request('blockchain-info'));
   Future<pb.Tx> tx(String txid) async =>
-      pb.Tx.fromBuffer(await _request('tx/${_hex(txid, 32)}'));
+      _withTxStatus(pb.Tx.fromBuffer(await _request('tx/${_hex(txid, 32)}')));
   Future<pb.TxHistoryPage> blockTxs(int height, {int page = 0}) async {
     if (height < 0 || page < 0) throw ArgumentError('Negative height or page');
-    return pb.TxHistoryPage.fromBuffer(
-      await _request('block-txs/$height?page=$page'),
+    return _withHistoryStatuses(
+      pb.TxHistoryPage.fromBuffer(
+        await _request('block-txs/$height?page=$page'),
+      ),
     );
   }
 
@@ -110,8 +114,10 @@ class ChronikClient {
       'script/$type/${_scriptPayload(type, payload)}';
 
   Future<pb.ScriptUtxos> scriptUtxos(String type, String payload) async =>
-      pb.ScriptUtxos.fromBuffer(
-        await _request('${_scriptPath(type, payload)}/utxos'),
+      _withCoinStatuses(
+        pb.ScriptUtxos.fromBuffer(
+          await _request('${_scriptPath(type, payload)}/utxos'),
+        ),
       );
 
   Future<pb.TxHistoryPage> _scriptTxs(
@@ -130,10 +136,12 @@ class ChronikClient {
         if (pageSize != null) 'page_size': '$pageSize',
       },
     ).query;
-    return pb.TxHistoryPage.fromBuffer(
-      await _request(
-        '${_scriptPath(type, payload)}/$route'
-        '${query.isEmpty ? '' : '?$query'}',
+    return _withHistoryStatuses(
+      pb.TxHistoryPage.fromBuffer(
+        await _request(
+          '${_scriptPath(type, payload)}/$route'
+          '${query.isEmpty ? '' : '?$query'}',
+        ),
       ),
     );
   }
@@ -172,7 +180,7 @@ class ChronikClient {
     List<pb.ScriptRef> scripts,
   ) async {
     _validateScripts(scripts);
-    return pb.ScriptBatchUtxosResponse.fromBuffer(
+    final reply = pb.ScriptBatchUtxosResponse.fromBuffer(
       await _request(
         'script/batch/utxos',
         body: pb.ScriptBatchUtxosRequest(
@@ -180,13 +188,17 @@ class ChronikClient {
         ).writeToBuffer(),
       ),
     );
+    for (final row in reply.rows) {
+      if (row.hasUtxos()) _withCoinStatuses(row.utxos);
+    }
+    return reply;
   }
 
   Future<pb.ScriptBatchSummaryResponse> scriptBatchSummary(
     List<pb.ScriptRef> scripts,
   ) async {
     _validateScripts(scripts);
-    return pb.ScriptBatchSummaryResponse.fromBuffer(
+    final reply = pb.ScriptBatchSummaryResponse.fromBuffer(
       await _request(
         'script/batch/summary',
         body: pb.ScriptBatchSummaryRequest(
@@ -194,6 +206,33 @@ class ChronikClient {
         ).writeToBuffer(),
       ),
     );
+    for (final row in reply.rows) {
+      if (row.hasLatestTx()) _withTxStatus(row.latestTx);
+    }
+    return reply;
+  }
+
+  static pb.Tx _withTxStatus(pb.Tx tx) => tx
+    ..txStatus = effectiveTxStatus(
+      tx.hasTxStatus() ? tx.txStatus : null,
+      confirmed: tx.hasBlock(),
+    );
+
+  static pb.TxHistoryPage _withHistoryStatuses(pb.TxHistoryPage history) {
+    for (final tx in history.txs) {
+      _withTxStatus(tx);
+    }
+    return history;
+  }
+
+  static pb.ScriptUtxos _withCoinStatuses(pb.ScriptUtxos result) {
+    for (final coin in result.utxos) {
+      coin.txStatus = effectiveTxStatus(
+        coin.hasTxStatus() ? coin.txStatus : null,
+        confirmed: coin.blockHeight >= 0,
+      );
+    }
+    return result;
   }
 
   Future<String> broadcast(List<int> rawTx) async {
