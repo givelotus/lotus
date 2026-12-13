@@ -103,7 +103,10 @@ export interface NativeOutput {
   readonly root: string;
 }
 
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` 32-byte branches. */
+/** Maximum branches in a Lotus output (consensus limit). */
+const LOTUS_MAX_OUTPUT_BRANCHES = 4;
+
+/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=4` 32-byte branches. */
 export interface NativeBurnOutput {
   readonly kind: 'burn';
   readonly value: bigint;
@@ -317,8 +320,8 @@ export function keyhashTransactionSize(
   const inputsBytes = inputCount * 138;
   const outputsBytes = outputs.reduce((sum, spec) => {
     if (spec.kind === 'burn') {
-      if (spec.branches.length === 0 || spec.branches.length > 16) {
-        throw new Error('Lotus IS_BURN output requires 1..16 branch commitments');
+      if (spec.branches.length === 0 || spec.branches.length > LOTUS_MAX_OUTPUT_BRANCHES) {
+        throw new Error(`Lotus IS_BURN output requires 1..${LOTUS_MAX_OUTPUT_BRANCHES} branch commitments`);
       }
       return sum + 12 + spec.branches.length * 32;
     }
