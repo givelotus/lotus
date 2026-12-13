@@ -254,6 +254,126 @@ void main() {
     expect(wallet.balanceSatoshis(), BigInt.zero);
   });
 
+  test(
+    'native payment state and pending spends follow index updates',
+    () async {
+      final original = BigInt.parse('9007199254740993');
+      final received = xpi * BigInt.from(2);
+      final root = keys.receiveKey.branchRoot;
+      final firstSpend = LotusUnconfirmedSpend(
+        txid: _txid(2),
+        txStatus: TxStatus.TX_STATUS_UNCONFIRMED,
+      );
+      final nextSpend = LotusUnconfirmedSpend(
+        txid: _txid(3),
+        txStatus: TxStatus.TX_STATUS_UNCONFIRMED,
+      );
+      chronik.confirmed.add(
+        FakeCoin(
+          _txid(1),
+          0,
+          V2Output.payment(original, root),
+          10,
+          1,
+          unconfirmedSpend: firstSpend,
+        ),
+      );
+      chronik.unconfirmed.addAll([
+        FakeCoin(
+          _txid(2),
+          0,
+          V2Output.payment(received * BigInt.two, root),
+          -1,
+          0,
+          status: TxStatus.TX_STATUS_UNCONFIRMED,
+          unconfirmedSpend: nextSpend,
+        ),
+        FakeCoin(
+          _txid(3),
+          0,
+          V2Output.payment(received, root),
+          -1,
+          0,
+          status: TxStatus.TX_STATUS_UNCONFIRMED,
+        ),
+      ]);
+
+      await refresh();
+      expect(updates.last.confirmedBalance, original);
+      expect(updates.last.unconfirmedBalance, received);
+      expect(updates.last.frozenBalance, BigInt.zero);
+      expect(wallet.balanceSatoshis(), received);
+      expect(wallet.spendableCoins.single.txid, _txid(3));
+      expect(wallet.spendableCoins.single.height, isNull);
+      expect(wallet.spendableCoins.single.isCoinbase, isFalse);
+      expect(
+        wallet
+            .constructTransaction([V2Recipient(payee, xpi)])
+            .spent
+            .single
+            .txid,
+        _txid(3),
+      );
+
+      final connected = Completer<void>();
+      final frozenUpdate = Completer<WalletBalance>();
+      wallet = Wallet(
+        keys,
+        chronik: chronik.client,
+        socketFactory: (_) async => socket,
+        pollingInterval: const Duration(milliseconds: 20),
+        balanceUpdateHandler: (balance) {
+          updates.add(balance);
+          if (socket.sent.isNotEmpty && !connected.isCompleted) {
+            connected.complete();
+          }
+          if (balance.frozenBalance == received && !frozenUpdate.isCompleted) {
+            frozenUpdate.complete(balance);
+          }
+        },
+      );
+      addTearDown(wallet.close);
+      wallet.initialize();
+      await connected.future.timeout(const Duration(seconds: 5));
+      chronik.unconfirmed[1] = FakeCoin(
+        _txid(3),
+        0,
+        V2Output.payment(received, root),
+        -1,
+        0,
+        status: TxStatus.TX_STATUS_FROZEN,
+      );
+      final frozen = await frozenUpdate.future.timeout(
+        const Duration(seconds: 5),
+      );
+      expect(frozen.confirmedBalance, original);
+      expect(frozen.unconfirmedBalance, BigInt.zero);
+      expect(frozen.frozenBalance, received);
+      expect(wallet.spendableCoins.single.txid, _txid(3));
+      expect(
+        wallet
+            .constructTransaction([V2Recipient(payee, xpi)])
+            .spent
+            .single
+            .txid,
+        _txid(3),
+      );
+
+      chronik.confirmed
+        ..clear()
+        ..add(
+          coinTo(keys.receiveKey, received, n: 3, height: chronik.tipHeight),
+        );
+      chronik.unconfirmed.clear();
+      await refresh();
+      expect(updates.last.confirmedBalance, received);
+      expect(updates.last.unconfirmedBalance, BigInt.zero);
+      expect(updates.last.frozenBalance, BigInt.zero);
+      expect(wallet.balanceSatoshis(), received);
+      expect(wallet.spendableCoins.single.height, chronik.tipHeight);
+    },
+  );
+
   test('a mempool receive counts once, before and after it confirms', () async {
     final incoming = _txid(9);
     final lookup = FakeChronik.hashOrder.formatDigest(incoming);
@@ -448,14 +568,16 @@ void main() {
     final destinationQueries = <List<int>>[];
     var blockOne = pins.blockOne;
     V2BuiltTransaction? confirmed;
+    V2BuiltTransaction? pending;
     String? incompleteRoute;
 
     BranchMatch record(
       List<int> txid,
       int outIndex,
       V2Output output,
-      int height,
-    ) => BranchMatch(
+      int? height, {
+      TxStatus status = TxStatus.TX_STATUS_CONFIRMED,
+    }) => BranchMatch(
       record: LotusOutputRecord(
         txid: txid,
         outIdx: outIndex,
@@ -466,11 +588,14 @@ void main() {
         paths: [
           for (final path in output.paths) LotusBranchPath(indices: path),
         ],
-        creation: LotusTxLocation(
-          blockId: _txid(2),
-          height: Int64(height),
-          txIndex: 1,
-        ),
+        creation: height == null
+            ? null
+            : LotusTxLocation(
+                blockId: _txid(2),
+                height: Int64(height),
+                txIndex: 1,
+              ),
+        txStatus: status,
       ),
     );
 
@@ -479,6 +604,7 @@ void main() {
       paths.add(path);
       expect(request.followRedirects, isFalse);
       final payment = confirmed;
+      final waiting = pending;
       final tipHeight = payment == null ? 200 : 201;
       final tip = _txid(payment == null ? 99 : 100);
       final complete = path != incompleteRoute;
@@ -555,6 +681,16 @@ void main() {
             snapshotToken: 'aabb',
             coverage: coverage,
             items: complete ? items : [],
+            unconfirmedItems: [
+              if (complete && query.includeBurn && waiting != null)
+                record(
+                  waiting.txid,
+                  1,
+                  waiting.tx.outputs[1],
+                  null,
+                  status: TxStatus.TX_STATUS_FROZEN,
+                ),
+            ],
             exhausted: true,
           ).writeToBuffer();
         }(),
@@ -579,6 +715,21 @@ void main() {
                         HEX.encode(payment.tx.outputs[i].branches.single),
                       ))
                     record(payment.txid, i, payment.tx.outputs[i], tipHeight),
+            ],
+            unconfirmedItems: [
+              if (complete && waiting != null)
+                for (var i = 0; i < waiting.tx.outputs.length; i++)
+                  if (!waiting.tx.outputs[i].isBurn &&
+                      roots.contains(
+                        HEX.encode(waiting.tx.outputs[i].branches.single),
+                      ))
+                    record(
+                      waiting.txid,
+                      i,
+                      waiting.tx.outputs[i],
+                      null,
+                      status: TxStatus.TX_STATUS_FROZEN,
+                    ),
             ],
             exhausted: true,
           ).writeToBuffer();
@@ -658,23 +809,45 @@ void main() {
     expect(built.tx.outputs[1].value, BigInt.zero);
     expect(built.tx.outputs[1].branches.first, marker);
     expect(built.change!.branches.single, senderKeys.changeKey(0).branchRoot);
+    final receiverStorage = _MemoryPaymentStorage();
+    final receiverUpdates = <WalletBalance>[];
+    final receiver = Wallet(
+      receiverKeys,
+      chronik: client,
+      paymentStorage: receiverStorage,
+      balanceUpdateHandler: receiverUpdates.add,
+    );
+    addTearDown(receiver.close);
+    pending = built;
+    await receiver.updateUtxosChronik();
+    receiver.refreshBalanceLocal();
+    expect(receiver.spendableCoins.single.txid, built.txid);
+    expect(receiver.spendableCoins.single.height, isNull);
+    expect(receiverUpdates.last.confirmedBalance, BigInt.zero);
+    expect(receiverUpdates.last.frozenBalance, xpi);
+    expect(destinationQueries, isEmpty);
+    expect(jsonDecode(receiverStorage.values.values.single), {
+      'version': 1,
+      'outpoints': [],
+    });
+
+    pending = null;
+    await receiver.updateUtxosChronik();
+    receiver.refreshBalanceLocal();
+    expect(receiver.spendableCoins, isEmpty);
+    expect(receiverUpdates.last.frozenBalance, BigInt.zero);
+
     confirmed = built;
     await sender.updateUtxosChronik();
     sender.refreshBalanceLocal();
     expect(sender.spendableCoins.single.height, 201);
     expect(sender.balanceSatoshis(), built.change!.value);
 
-    final receiverStorage = _MemoryPaymentStorage();
-    final receiver = Wallet(
-      receiverKeys,
-      chronik: client,
-      paymentStorage: receiverStorage,
-    );
-    addTearDown(receiver.close);
     await receiver.updateUtxosChronik();
     receiver.refreshBalanceLocal();
     expect(destinationQueries.single, built.tx.outputs.first.branches.single);
     expect(receiver.balanceSatoshis(), xpi);
+    expect(receiverUpdates.last.confirmedBalance, xpi);
     expect(receiver.spendableCoins.single.txid, built.txid);
 
     final recoveredStorage = Map.of(receiverStorage.values);

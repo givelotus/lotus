@@ -27,8 +27,17 @@ import 'pinned_chronik_socket.dart';
 class WalletBalance {
   BigInt? balance;
   dynamic error;
+  final BigInt? confirmedBalance;
+  final BigInt? unconfirmedBalance;
+  final BigInt? frozenBalance;
 
-  WalletBalance({this.balance, this.error});
+  WalletBalance({
+    this.balance,
+    this.error,
+    this.confirmedBalance,
+    this.unconfirmedBalance,
+    this.frozenBalance,
+  });
 }
 
 class PendingPaymentException implements Exception {
@@ -68,12 +77,18 @@ Future<WalletSocket> connectWalletSocket(Uri uri) async {
   return _ChannelSocket(channel);
 }
 
-/// A transaction this wallet has seen in the mempool (or sent itself) that
-/// the confirmed-only `/v2` index does not yet reflect.
+typedef _WalletCoin = ({V2SpendableCoin coin, TxStatus status});
+
+/// A payment observed through a socket or a local broadcast.
 class _Pending {
-  _Pending(this.spent, this.outputs);
+  _Pending(
+    this.spent,
+    this.outputs, {
+    this.status = TxStatus.TX_STATUS_UNCONFIRMED,
+  });
   final Set<String> spent;
   final List<V2SpendableCoin> outputs;
+  final TxStatus status;
 }
 
 class _PaymentReservation {
@@ -313,6 +328,8 @@ class Wallet {
       : _requireChronik().formatRpcHash(txid);
 
   final Map<String, V2SpendableCoin> _confirmed = {};
+  final Map<String, _WalletCoin> _indexedPending = {};
+  final Set<String> _indexedSpent = {};
   final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
   final Map<String, _Pending> _pending = {};
   int _tipHeight = 0;
@@ -487,12 +504,16 @@ class Wallet {
       switch (msg.tx.msgType) {
         case TxMsgType.TX_ADDED_TO_MEMPOOL:
           await _trackPending(txid);
+          if (keys.paymentCodeKeys != null) await _refreshFromNotification();
         case TxMsgType.TX_REMOVED_FROM_MEMPOOL:
         case TxMsgType.TX_INVALIDATED:
           final id = HEX.encode(txid);
-          _pending.remove(id);
-          _locatedPayments.remove(id);
-          refreshBalanceLocal();
+          await _withWalletState(() async {
+            _pending.remove(id);
+            _locatedPayments.remove(id);
+            _indexedPending.removeWhere((key, _) => key.startsWith('$id:'));
+            refreshBalanceLocal();
+          });
           await _refreshFromNotification();
         default:
           await _refreshFromNotification();
@@ -504,25 +525,22 @@ class Wallet {
 
   Future<void> _trackPending(Uint8List txid) async {
     try {
-      final tx = await _requireChronik().tx(txid);
-      await _acceptIndexedTransaction(txid, tx);
+      final confirmed = await _withWalletState(() async {
+        final tx = await _requireChronik().tx(txid);
+        if (tx.isConfirmed) return true;
+        final id = HEX.encode(txid);
+        if (_reservations.containsKey(id)) {
+          _locatedPayments[id] = _pendingFromIndex(tx);
+        } else {
+          _pending[id] = _pendingFromIndex(tx);
+        }
+        refreshBalanceLocal();
+        return false;
+      });
+      if (confirmed) await _refreshFromNotification();
     } catch (error) {
       updateBalance(WalletBalance(error: error));
     }
-  }
-
-  Future<void> _acceptIndexedTransaction(Uint8List txid, V2ChronikTx tx) async {
-    if (tx.isConfirmed) {
-      await _refreshFromNotification();
-      return;
-    }
-    final id = HEX.encode(txid);
-    if (_reservations.containsKey(id)) {
-      _locatedPayments[id] = _pendingFromIndex(tx);
-    } else {
-      _pending[id] = _pendingFromIndex(tx);
-    }
-    refreshBalanceLocal();
   }
 
   _Pending _pendingFromIndex(
@@ -540,7 +558,11 @@ class Wallet {
         V2SpendableCoin(txid: tx.txid, outIndex: i, output: out, key: key),
       );
     }
-    return _Pending({for (final s in tx.spent) s.key}, outputs);
+    return _Pending(
+      {for (final s in tx.spent) s.key},
+      outputs,
+      status: tx.status,
+    );
   }
 
   Future<void> _refreshFromNotification() async {
@@ -596,7 +618,10 @@ class Wallet {
                 client: _paymentCodeHttpClient,
                 knownNotificationOutpoints: cachedNotifications,
               );
-        for (final target in paymentRecovery.targets) {
+        for (final target in [
+          ...paymentRecovery.targets,
+          for (final pending in paymentRecovery.pendingTargets) pending.target,
+        ]) {
           final secret = target.destinationSecret;
           if (secret == null) {
             throw StateError('Recovered payment omitted its spend key');
@@ -609,7 +634,11 @@ class Wallet {
               'Recovered payment spend key does not match target',
             );
           }
-          recoveredSpendKeys[root] = spendKey;
+          if (recoveredSpendKeys.containsKey(root)) {
+            spendKey.destroy();
+          } else {
+            recoveredSpendKeys[root] = spendKey;
+          }
         }
       }
       final roots = [
@@ -622,24 +651,18 @@ class Wallet {
               roots,
               snapshotToken: paymentRecovery.snapshotToken,
             );
-      final next = <String, V2SpendableCoin>{};
-      for (final u in page.utxos) {
-        if (u.output.branches.length != 1) continue;
-        final key = _keyForBranchRoot(
-          u.output.branches.single,
-          recoveredSpendKeys,
-        );
-        if (key == null) continue;
-        next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
-          txid: u.txid,
-          outIndex: u.outIndex,
-          output: u.output,
-          key: key,
-          height: u.height,
-          isCoinbase: u.isCoinbase,
-          expiryHeight: u.expiryHeight,
-        );
-      }
+      final next = <String, V2SpendableCoin>{
+        for (final output in page.confirmedUtxos)
+          _key(output.txid, output.outIndex): ?_ownedOutput(
+            output,
+            recoveredSpendKeys,
+          ),
+      };
+      final nextIndexedPending = <String, _WalletCoin>{
+        for (final output in page.unconfirmedUtxos)
+          if (_ownedOutput(output, recoveredSpendKeys) case final coin?)
+            _key(coin.txid, coin.outIndex): (coin: coin, status: output.status),
+      };
       final located = <String, _Pending>{};
       final nextReservations = {..._reservations};
       for (final entry in _reservations.entries) {
@@ -676,18 +699,24 @@ class Wallet {
         }
       }
 
-      final settled = <String>{};
-      for (final txid in _pending.keys.toList()) {
-        if (_reservations.containsKey(txid)) {
-          settled.add(txid);
-          continue;
-        }
+      final nextPending = <String, _Pending>{};
+      for (final entry in _pending.entries) {
+        final txid = entry.key;
+        if (_reservations.containsKey(txid)) continue;
         try {
-          if ((await chronik.tx(HEX.decode(txid))).isConfirmed) {
-            settled.add(txid);
+          final tx = await chronik.tx(HEX.decode(txid));
+          if (!tx.isConfirmed) {
+            nextPending[txid] = _pendingFromIndex(
+              tx,
+              paymentCodeSpendKeys: recoveredSpendKeys,
+            );
           }
         } on ChronikV2Exception catch (e) {
-          if (e.statusCode == 404) settled.add(txid);
+          if (e.statusCode != 404) {
+            // The branch snapshot can still update. Retain the known spend
+            // until a later lookup can settle it or verify its change.
+            nextPending[txid] = _Pending(entry.value.spent, const []);
+          }
         }
       }
       // Apply recovered notifications and keys after reconciling pending payments.
@@ -712,6 +741,15 @@ class Wallet {
       _confirmed
         ..clear()
         ..addAll(next);
+      _indexedPending
+        ..clear()
+        ..addAll(nextIndexedPending);
+      _indexedSpent
+        ..clear()
+        ..addAll(page.unconfirmedSpentOutpoints);
+      _pending
+        ..clear()
+        ..addAll(nextPending);
       for (final oldKey in oldPaymentKeys) {
         oldKey.destroy();
       }
@@ -720,10 +758,12 @@ class Wallet {
       _confirmedTip = tip == null
           ? null
           : (height: page.tipHeight, blockId: HEX.encode(tip));
-      _pending.removeWhere((txid, _) => settled.contains(txid));
     } finally {
       for (final target in paymentRecovery?.targets ?? const []) {
         target.destroy();
+      }
+      for (final pending in paymentRecovery?.pendingTargets ?? const []) {
+        pending.target.destroy();
       }
       if (!handedOffSpendKeys) {
         for (final key in recoveredSpendKeys.values) {
@@ -731,6 +771,27 @@ class Wallet {
         }
       }
     }
+  }
+
+  V2SpendableCoin? _ownedOutput(
+    V2ChronikUtxo output,
+    Map<String, V2KeyPair> paymentCodeSpendKeys,
+  ) {
+    if (output.output.branches.length != 1) return null;
+    final key = _keyForBranchRoot(
+      output.output.branches.single,
+      paymentCodeSpendKeys,
+    );
+    if (key == null) return null;
+    return V2SpendableCoin(
+      txid: output.txid,
+      outIndex: output.outIndex,
+      output: output.output,
+      key: key,
+      height: output.isConfirmed ? output.height : null,
+      isCoinbase: output.isCoinbase,
+      expiryHeight: output.expiryHeight,
+    );
   }
 
   V2KeyPair? _keyForBranchRoot(
@@ -741,54 +802,93 @@ class Wallet {
     return regular?.key ?? paymentCodeSpendKeys[HEX.encode(root)];
   }
 
-  /// Coins the wallet may spend now, including pending outputs it received.
-  List<V2SpendableCoin> get spendableCoins {
+  /// Coins to consider for a payment. Selection checks coinbase maturity.
+  List<V2SpendableCoin> get spendableCoins => [
+    for (final entry in _availableCoins()) entry.coin,
+  ];
+
+  Iterable<_WalletCoin> _availableCoins() {
     final hidden = _reservations.keys.toSet()..removeAll(_locatedPayments.keys);
     bool blockedByParent(String input) =>
         hidden.contains(input.split(':').first);
     var added = true;
     while (added) {
       added = false;
-      for (final entry in _locatedPayments.entries) {
-        if (entry.value.spent.any(blockedByParent) && hidden.add(entry.key)) {
-          added = true;
+      for (final payments in [_pending, _locatedPayments]) {
+        for (final entry in payments.entries) {
+          if (entry.value.spent.any(blockedByParent) && hidden.add(entry.key)) {
+            added = true;
+          }
         }
       }
     }
     final pending = [
       for (final entry in _pending.entries)
         if (!_reservations.containsKey(entry.key) &&
-            !entry.value.spent.any(blockedByParent))
+            !hidden.contains(entry.key))
           entry.value,
       for (final entry in _locatedPayments.entries)
         if (!hidden.contains(entry.key)) entry.value,
     ];
     final spent = {
+      ..._indexedSpent,
       for (final payment in pending) ...payment.spent,
       for (final entry in _reservations.entries)
         ...entry.value.inputs ??
             _locatedPayments[entry.key]?.spent ??
             const <String>{},
     };
-    final coins = <String, V2SpendableCoin>{
+    final coins = <String, _WalletCoin>{
       for (final p in pending)
-        for (final o in p.outputs) _key(o.txid, o.outIndex): o,
+        for (final o in p.outputs)
+          _key(o.txid, o.outIndex): (coin: o, status: p.status),
+      for (final entry in _indexedPending.entries)
+        if (!blockedByParent(entry.key)) entry.key: entry.value,
       // A confirmed entry wins over the same pending output.
-      ..._confirmed,
+      for (final entry in _confirmed.entries)
+        entry.key: (coin: entry.value, status: TxStatus.TX_STATUS_CONFIRMED),
     };
     coins.removeWhere(
-      (key, coin) =>
-          spent.contains(key) || !coin.isKeyHashCoinFor(keys.commitments),
+      (key, entry) =>
+          spent.contains(key) || !entry.coin.isKeyHashCoinFor(keys.commitments),
     );
-    return coins.values.toList();
+    return coins.values;
   }
 
   void refreshBalanceLocal() {
-    _balance = spendableCoins.fold(
-      BigInt.zero,
-      (sum, c) => sum + c.output.value,
+    final confirmed = _confirmed.values
+        .where((coin) => coin.isKeyHashCoinFor(keys.commitments))
+        .fold(BigInt.zero, (sum, coin) => sum + coin.output.value);
+    _balance = BigInt.zero;
+    var unconfirmed = BigInt.zero;
+    var frozen = BigInt.zero;
+    for (final entry in _availableCoins()) {
+      final value = entry.coin.output.value;
+      _balance += value;
+      if (entry.status == TxStatus.TX_STATUS_UNCONFIRMED) unconfirmed += value;
+      if (entry.status == TxStatus.TX_STATUS_FROZEN) frozen += value;
+    }
+    if (_socket != null) {
+      // A payment can freeze or thaw without a socket event.
+      if (_indexedPending.isNotEmpty ||
+          _pending.isNotEmpty ||
+          _indexedSpent.isNotEmpty ||
+          _locatedPayments.values.any(
+            (payment) => payment.outputs.isNotEmpty,
+          )) {
+        _startPolling();
+      } else {
+        _stopPolling();
+      }
+    }
+    updateBalance(
+      WalletBalance(
+        balance: _balance,
+        confirmedBalance: confirmed,
+        unconfirmedBalance: unconfirmed,
+        frozenBalance: frozen,
+      ),
     );
-    updateBalance(WalletBalance(balance: _balance));
   }
 
   BigInt balanceSatoshis() => _balance;

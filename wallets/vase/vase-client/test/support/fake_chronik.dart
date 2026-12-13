@@ -21,6 +21,8 @@ class FakeCoin {
     this.height,
     this.txIndex, {
     this.expiryHeight,
+    this.status = TxStatus.TX_STATUS_CONFIRMED,
+    this.unconfirmedSpend,
   });
   final Uint8List txid;
   final int outIndex;
@@ -28,6 +30,8 @@ class FakeCoin {
   final int height;
   final int txIndex;
   final int? expiryHeight;
+  final TxStatus status;
+  final LotusUnconfirmedSpend? unconfirmedSpend;
 }
 
 /// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
@@ -38,6 +42,7 @@ class FakeChronik {
   static const hashOrder = LotusNodeHashOrder.reverseDigest;
 
   final confirmed = <FakeCoin>[];
+  final unconfirmed = <FakeCoin>[];
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
@@ -154,6 +159,7 @@ class FakeChronik {
               ))
                 BranchMatch(record: _record(coin), matchingPositions: [0]),
           ],
+          unconfirmedItems: _unconfirmedItems(roots),
           exhausted: true,
         );
         return http.Response.bytes(resp.writeToBuffer(), 200);
@@ -186,6 +192,7 @@ class FakeChronik {
             if (roots.contains(HEX.encode(c.output.branches.single)))
               BranchMatch(record: _record(c), matchingPositions: [0]),
         ],
+        unconfirmedItems: _unconfirmedItems(roots),
         exhausted: true,
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
@@ -254,6 +261,14 @@ class FakeChronik {
     );
   }
 
+  List<BranchMatch> _unconfirmedItems(Set<String> roots) => [
+    for (final coin in unconfirmed)
+      if (coin.output.branches.any(
+        (branch) => roots.contains(HEX.encode(branch)),
+      ))
+        BranchMatch(record: _record(coin), matchingPositions: [0]),
+  ];
+
   static LotusOutputRecord _record(FakeCoin c) => LotusOutputRecord(
     txid: c.txid,
     outIdx: c.outIndex,
@@ -266,13 +281,17 @@ class FakeChronik {
     branches: [for (final branch in c.output.branches) branch],
     paths: [for (final path in c.output.paths) LotusBranchPath(indices: path)],
     expiryHeight: c.expiryHeight == null ? null : Int64(c.expiryHeight!),
-    creation: LotusTxLocation(
-      blockId: HEX.decode('bb' * 32),
-      height: Int64(c.height),
-      txIndex: c.txIndex,
-      txid: c.txid,
-      txhash: HEX.decode('cc' * 32),
-    ),
+    creation: c.status == TxStatus.TX_STATUS_CONFIRMED
+        ? LotusTxLocation(
+            blockId: HEX.decode('bb' * 32),
+            height: Int64(c.height),
+            txIndex: c.txIndex,
+            txid: c.txid,
+            txhash: HEX.decode('cc' * 32),
+          )
+        : null,
+    txStatus: c.status,
+    unconfirmedSpend: c.unconfirmedSpend,
   );
 
   static Tx pbTx(
@@ -294,6 +313,9 @@ class FakeChronik {
         TxOutput(sats: Int64.parseInt('${o.value}'), outputScript: o.encode()),
     ],
     block: height == null ? null : BlockMetadata(height: height),
+    txStatus: height == null
+        ? TxStatus.TX_STATUS_UNCONFIRMED
+        : TxStatus.TX_STATUS_CONFIRMED,
   );
 
   /// Mines every mempool transaction: spent coins leave the confirmed set
@@ -320,6 +342,7 @@ class FakeChronik {
         );
       }
       tx.block = BlockMetadata(height: tipHeight);
+      tx.txStatus = TxStatus.TX_STATUS_CONFIRMED;
     }
   }
 }
