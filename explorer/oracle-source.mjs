@@ -1,6 +1,7 @@
 // Native Chronik is the trusted source of canonical block facts. This reader
 // qualifies a bounded, snapshot-pinned window before exposing any metrics.
 import {compactBitsToTarget} from './dist/oracle.js';
+import {validateNativeBlockHeader} from './chronik-proto.mjs';
 
 const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
@@ -128,21 +129,10 @@ function readHeader(detail, summary, tipHeight) {
   const header = record(detail.header);
   requireFact(typeof detail.header_wire === 'string' && /^[0-9a-f]{268}$/.test(detail.header_wire),
     'Missing exact native header');
-  const wire = Buffer.from(detail.header_wire, 'hex');
   const bits = uint(header.bits, U32_MAX);
   requireFact(compactBitsToTarget(bits) > 0n, 'Invalid native compact target');
-  requireFact(
-    header.prev_id === summary.prevId && wire.subarray(0, 32).toString('hex') === summary.prevId &&
-    bits === BigInt(wire.readUInt32LE(32)) &&
-    uint(header.time) === BigInt(summary.time) && wire.readUIntLE(36, 6) === summary.time &&
-    uint(header.nonce) === wire.readBigUInt64LE(42) &&
-    header.version === '2' && wire.readUInt32LE(50) === 2 &&
-    uint(header.size) === summary.size && wire.readBigUInt64LE(54) === summary.size &&
-    uint(header.height) === summary.height && wire.readBigUInt64LE(62) === summary.height &&
-    hash(header.tx_root) === wire.subarray(70, 102).toString('hex') &&
-    hash(header.state_root) === wire.subarray(102, 134).toString('hex'),
-    'Native header fields disagree with wire bytes',
-  );
+  requireFact(header.version === '2', 'Unexpected native block header version');
+  validateNativeBlockHeader(detail, header, Buffer.from(detail.header_wire, 'hex'));
   return bits;
 }
 

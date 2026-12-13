@@ -435,6 +435,27 @@ function decodeBlockSummary(buf, selector) {
   };
 }
 
+function decodeNativeBlockHeader(wire) {
+  if (wire.length !== 134) throw new Error('Missing exact native header');
+  const view = new DataView(wire.buffer, wire.byteOffset, wire.byteLength);
+  const time = view.getUint32(36, true) + view.getUint16(40, true) * 2 ** 32;
+  return {
+    prev_id: toHex(wire.subarray(0, 32)), bits: String(view.getUint32(32, true)), time: String(time),
+    nonce: view.getBigUint64(42, true).toString(), version: String(view.getUint32(50, true)),
+    size: view.getBigUint64(54, true).toString(), height: view.getBigUint64(62, true).toString(),
+    tx_root: toHex(wire.subarray(70, 102)), state_root: toHex(wire.subarray(102, 134)),
+  };
+}
+
+export function validateNativeBlockHeader(summary, header, wireBytes) {
+  const wire = wireBytes.length ? decodeNativeBlockHeader(wireBytes) : null;
+  const summaryFields = ['prev_id', 'time', 'size', 'height'];
+  if ([header, wire].some(record => record && summaryFields.some(key => record[key] !== summary[key])) ||
+      (header && wire && Object.keys(wire).some(key => header[key] !== wire[key]))) {
+    throw new Error('Native header fields disagree with wire bytes or block summary');
+  }
+}
+
 function decodeBlockDetail(buf, selector) {
   const r = new Reader(buf);
   let summary, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
@@ -448,6 +469,7 @@ function decodeBlockDetail(buf, selector) {
     else r.skip(wire);
   }
   if (!summary) throw new Error('Block detail is missing its summary');
+  validateNativeBlockHeader(summary, header, headerWire);
   return {
     ...summary, header_wire: toHex(headerWire), body_availability: bodyAvailability,
     finality, header,
@@ -982,6 +1004,20 @@ export function encodeLotusBlockResponse(env) {
     if (env.data.header_wire) dw.bytes(2, fromHex(env.data.header_wire));
     if (env.data.body_availability) dw.string(3, env.data.body_availability);
     if (env.data.finality) dw.string(4, env.data.finality);
+    const header = env.data.header;
+    if (header) {
+      const hw = new Writer();
+      hw.bytes(1, fromHex(header.prev_id, 32));
+      hw.u32(2, parseU32(header.bits));
+      hw.u64(3, BigInt(header.time));
+      hw.u64(4, BigInt(header.nonce));
+      hw.u32(5, parseU32(header.version));
+      hw.u64(6, BigInt(header.size));
+      hw.u64(7, BigInt(header.height));
+      hw.bytes(8, fromHex(header.tx_root, 32));
+      hw.bytes(9, fromHex(header.state_root, 32));
+      dw.message(5, hw.finish());
+    }
     w.message(4, dw.finish());
   }
   return w.finish();

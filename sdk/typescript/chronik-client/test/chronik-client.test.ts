@@ -1051,6 +1051,11 @@ test('native block details keep the summary and typed header tied to the shared 
   block = { ...matching, summary: { ...summary, size: summary.size + 1n } }
   await assert.rejects(readBlock, /block header/)
 
+  block = { ...matching, headerWire: new Uint8Array() }
+  assert.equal((await readBlock()).block?.header?.height, header.height)
+  block = { ...block, header: { ...header, height: header.height + 1n } }
+  await assert.rejects(readBlock, /block header/)
+
   block = { ...matching, headerWire: headerWire.slice(0, -1) }
   await assert.rejects(readBlock, /block header/)
 })

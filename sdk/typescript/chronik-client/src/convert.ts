@@ -551,6 +551,10 @@ function checkNativeBlockHeader(
   summary: LotusBlockSummary,
   header?: LotusBlockHeader,
 ): void {
+  const summaryFields = ['prevId', 'time', 'size', 'height'] as const
+  if (header && summaryFields.some(field => header[field] !== summary[field])) {
+    throw new Error('Lotus block header does not match its summary')
+  }
   if (wire.length === 0) return
   if (wire.length !== 134) throw new Error('Invalid Lotus block header length')
 
@@ -564,7 +568,6 @@ function checkNativeBlockHeader(
     throw new Error('Lotus block header does not match its summary')
   }
   if (header && (
-    header.prevId !== prevId || header.time !== time || header.size !== size || header.height !== height ||
     header.bits !== fields.getUint32(32, true) || header.nonce !== fields.getBigUint64(42, true) ||
     header.version !== fields.getUint32(50, true) || header.txRoot !== toHex(wire.subarray(70, 102)) ||
     header.stateRoot !== toHex(wire.subarray(102, 134))

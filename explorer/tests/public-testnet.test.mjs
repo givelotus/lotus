@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {
+  decodeRouteResponse,
   encodeEmptyPagedResponse,
   encodeLotusBlockResponse,
   encodeLotusError,
@@ -133,9 +134,13 @@ async function checkPublicReads(t, deployed, order) {
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
   const tip = {block_id: 'aa'.repeat(32), height: '5'};
-  const blockByHeight = '/blocks/by-height/' + tip.height;
-  const blockByDigest = '/blocks/' + tip.block_id;
-  let returnedBlock = tip;
+  const {records} = JSON.parse(await readFile(new URL('../stats/testdata/public-testnet-reset-blocks-0-1.pb.json', import.meta.url)));
+  const block = Object.entries(records).filter(([path]) => /^blocks\/[a-f0-9]{64}$/.test(path))
+    .map(([path, raw]) => decodeRouteResponse('/' + path, Buffer.from(raw, 'base64')).data)
+    .find(item => item.height === '0');
+  const blockByHeight = '/blocks/by-height/' + block.height;
+  const blockByDigest = '/blocks/' + block.block_id;
+  let returnedBlock = block;
   const txid = '12' + 'ab'.repeat(31);
   const transactionPath = '/transactions/by-id/' + txid;
   const txSummary = Buffer.concat([
@@ -232,11 +237,19 @@ async function checkPublicReads(t, deployed, order) {
   assert.deepEqual(icon.body, expectedIcon);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
+  const modifiedWire = Buffer.from(block.header_wire, 'hex');
+  modifiedWire[42] ^= 1;
+  const pruned = {...block, header: null, header_wire: '', body_availability: 'pruned'};
   for (const [route, reply, code] of [
-    [blockByHeight, tip, 200],
-    [blockByDigest, tip, 200],
-    [blockByHeight, {...tip, height: '4'}, 503],
-    [blockByDigest, {...tip, block_id: checkpoint}, 503],
+    [blockByHeight, block, 200],
+    [blockByDigest, block, 200],
+    [blockByHeight, {...block, height: '4'}, 503],
+    [blockByDigest, {...block, block_id: checkpoint}, 503],
+    [blockByHeight, {...block, header_wire: modifiedWire.toString('hex')}, 503],
+    [blockByDigest, {...block, header: {...block.header, tx_root: '00'.repeat(32)}}, 503],
+    [blockByDigest, {...block, size: '0'}, 503],
+    [blockByHeight, {...block, header_wire: block.header_wire.slice(2)}, 503],
+    [blockByHeight, pruned, 200],
     [blockByHeight, null, 503],
     ['/blocks/' + 'bb'.repeat(32), null, 404],
   ]) {
@@ -245,11 +258,13 @@ async function checkPublicReads(t, deployed, order) {
     const response = await staticAsset(port, api + route);
     assert.equal(response.status, code, route);
     assert.deepEqual(calls.slice(before).filter(path => path.startsWith('/block/')),
-      code === 200 ? ['/block/5'] : [], route);
+      code === 200 ? ['/block/' + block.height] : [], route);
     const body = JSON.parse(response.body);
     if (code === 200) {
-      assert.equal(body.data.block_id, tip.block_id);
-      assert.equal(body.data.height, tip.height);
+      assert.equal(body.data.block_id, block.block_id);
+      assert.equal(body.data.height, block.height);
+      assert.equal(body.data.header_wire, reply.header_wire);
+      assert.deepEqual(body.data.header, reply.header);
       assert.equal(body.snapshot_token, 'same-snapshot');
     } else {
       assert.equal(body.error.code, code === 404 ? 'not_in_covered_chain' : 'index_unavailable');

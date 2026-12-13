@@ -604,6 +604,28 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		return &chronikpb.LotusBlockResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
 			Block: &chronikpb.LotusBlockDetail{Summary: &chronikpb.LotusBlockSummary{BlockId: blockID, Height: height}}}
 	}
+	blockRequest := httptest.NewRequest(http.MethodGet, "/explorer"+blockDigestPath, nil)
+	blockRequest.Header.Set("Accept", "application/x-protobuf")
+	blockResponse := httptest.NewRecorder()
+	inner.Config.Handler.ServeHTTP(blockResponse, blockRequest)
+	var complete chronikpb.LotusBlockResponse
+	if err := proto.Unmarshal(blockResponse.Body.Bytes(), &complete); blockResponse.Code != http.StatusOK || err != nil {
+		t.Fatalf("failed reading block header fixture: %d %v", blockResponse.Code, err)
+	}
+	complete.SnapshotToken = "opaque"
+	withBlockChange := func(mutate func(*chronikpb.LotusBlockDetail)) proto.Message {
+		reply := proto.Clone(&complete).(*chronikpb.LotusBlockResponse)
+		mutate(reply.Block)
+		return reply
+	}
+	wrongWire := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.HeaderWire[42] ^= 1 })
+	wrongFields := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Header.Nonce++ })
+	wrongSummary := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Summary.Time++ })
+	shortWire := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.HeaderWire = d.HeaderWire[1:] })
+	pruned := withBlockChange(func(d *chronikpb.LotusBlockDetail) {
+		d.HeaderWire, d.Header = nil, nil
+		d.BodyAvailability = "pruned"
+	})
 	output := func(id []byte, index uint32) proto.Message {
 		return &chronikpb.LotusOutputResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
 			Output: &chronikpb.LotusOutputRecord{Txid: id, OutIdx: index}}
@@ -618,7 +640,12 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		status                   int
 	}{
 		{"matching block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 0), http.StatusOK},
-		{"matching block digest", blockDigestPath, "/explorer" + blockDigestPath, blockRecord(mustHex(id.BlockOne), 1), http.StatusOK},
+		{"matching block digest", blockDigestPath, "/explorer" + blockDigestPath, &complete, http.StatusOK},
+		{"inconsistent header wire", blockDigestPath, "/explorer" + blockDigestPath, wrongWire, http.StatusServiceUnavailable},
+		{"inconsistent typed header", blockDigestPath, "/explorer" + blockDigestPath, wrongFields, http.StatusServiceUnavailable},
+		{"inconsistent summary", blockDigestPath, "/explorer" + blockDigestPath, wrongSummary, http.StatusServiceUnavailable},
+		{"short header wire", blockDigestPath, "/explorer" + blockDigestPath, shortWire, http.StatusServiceUnavailable},
+		{"header omitted by pruned response", blockDigestPath, "/explorer" + blockDigestPath, pruned, http.StatusOK},
 		{"wrong block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
 		{"wrong block digest", blockDigestPath, "/explorer" + blockDigestPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
 		{"missing block digest at genesis", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(nil, 0), http.StatusServiceUnavailable},

@@ -206,6 +206,36 @@ func blockSummaryInto(out jsonObject, s *chronikpb.LotusBlockSummary) jsonObject
 
 func blockSummaryJSON(s *chronikpb.LotusBlockSummary) any { return blockSummaryInto(jsonObject{}, s) }
 
+func validateBlockDetailHeader(d *chronikpb.LotusBlockDetail) error {
+	s := d.GetSummary()
+	matchesSummary := func(header nativeBlockHeader) bool {
+		return header.prevID == hex32(s.GetPrevId()) && header.time == s.GetTime() &&
+			header.size == s.GetSize() && header.height == s.GetHeight()
+	}
+	h := d.GetHeader()
+	var typed nativeBlockHeader
+	if h != nil {
+		typed = nativeBlockHeader{
+			prevID: hex32(h.GetPrevId()), bits: h.GetBits(), time: h.GetTime(), nonce: h.GetNonce(),
+			version: h.GetVersion(), size: h.GetSize(), height: h.GetHeight(),
+			txRoot: hex32(h.GetTxRoot()), stateRoot: hex32(h.GetStateRoot()),
+		}
+		if !matchesSummary(typed) {
+			return errors.New("native header fields disagree with block summary")
+		}
+	}
+	if raw := d.GetHeaderWire(); len(raw) != 0 {
+		wire, err := decodeNativeBlockHeader(raw)
+		if err != nil {
+			return err
+		}
+		if !matchesSummary(wire) || (h != nil && wire != typed) {
+			return errors.New("native header wire bytes disagree with typed fields or block summary")
+		}
+	}
+	return nil
+}
+
 func blockDetailJSON(d *chronikpb.LotusBlockDetail) any {
 	out := jsonObject{}
 	if s := d.GetSummary(); s != nil {
@@ -445,6 +475,9 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		}
 		if len(id) != 32 || actual != selector[2] {
 			return chronikReply{}, errors.New("block does not match the requested selector")
+		}
+		if err := validateBlockDetailHeader(block); err != nil {
+			return chronikReply{}, err
 		}
 		return envelopeReply(&response, blockDetailJSON(block)), nil
 	case routeTx.MatchString(routePath):
