@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 
 #[tokio::test]
 #[ignore = "requires a fresh disposable regtest node with launch rules, Chronik, and standard transaction policy"]
-async fn mines_schema_nine_payment_over_chronik() {
+async fn mines_shared_fee_payment_over_chronik() {
     let LocalNode {
         rpc,
         chronik,

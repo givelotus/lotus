@@ -8,7 +8,7 @@ fn shared_vectors() -> Value {
         "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
     ))
     .unwrap();
-    assert_eq!(fixture["schema"], "lotus/fee-vectors/9");
+    assert_eq!(fixture["schema"], "lotus/fee-vectors/11");
     fixture
 }
 

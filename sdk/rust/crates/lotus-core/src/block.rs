@@ -124,7 +124,7 @@ mod tests {
             "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
         ))
         .unwrap();
-        assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+        assert_eq!(vectors["schema"], "lotus/fee-vectors/11");
         let vectors = vectors["vectors"].as_array().unwrap();
         let mut wire = vec![0; HEADER_BYTES];
         wire.extend_from_slice(&(vectors.len() as u32).to_le_bytes());

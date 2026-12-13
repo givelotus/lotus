@@ -2103,7 +2103,7 @@ mod tests {
             "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
         ))
         .unwrap();
-        assert_eq!(vectors["schema"], "lotus/fee-vectors/9");
+        assert_eq!(vectors["schema"], "lotus/fee-vectors/11");
         let row = vectors["fee_rule_vectors"]
             .as_array()
             .unwrap()

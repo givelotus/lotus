@@ -175,12 +175,12 @@ fn staged_checkmultisig_messages_match_shared_vectors() {
 }
 
 #[test]
-fn staged_schema_nine_signed_payment_wires_are_reproducible() {
+fn staged_shared_signed_payment_wires_are_reproducible() {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
     ))
     .unwrap();
-    assert_eq!(fixture["schema"], "lotus/fee-vectors/9");
+    assert_eq!(fixture["schema"], "lotus/fee-vectors/11");
     let chain_id = decode_hex(&fixture["profile"]["chain_id"])
         .try_into()
         .unwrap();

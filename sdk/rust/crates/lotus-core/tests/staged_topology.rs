@@ -116,7 +116,7 @@ fn staged_wire_profile_accepts_the_node_topology_boundary() {
 }
 
 #[test]
-fn staged_wire_and_signing_reject_topologies_the_commissioned_codec_can_read() {
+fn wire_profiles_reject_oversized_topologies_and_staged_requires_witnesses() {
     let valid = transaction();
     let coin = CoinOutput::Native(valid.outputs[0].clone());
     let mut branches = valid.clone();
@@ -146,27 +146,21 @@ fn staged_wire_and_signing_reject_topologies_the_commissioned_codec_can_read() {
         (spend_witnesses, TxError::LimitExceeded { value: 5, max: 4 }),
         (empty_spend, TxError::EmptySpendWitnesses),
     ] {
-        let archived = transaction.encode().unwrap();
-        assert_eq!(Transaction::decode(&archived).unwrap(), transaction);
         assert_eq!(transaction.encode_with_profile(PROFILE), Err(error.clone()));
-        assert_eq!(
-            Transaction::decode_with_profile(&archived, PROFILE),
-            Err(error.clone())
-        );
-        let framed = block_with_transaction(&archived);
-        assert!(Block::decode(&framed).is_ok());
-        assert_eq!(
-            Block::decode_with_profile(&framed, PROFILE),
-            Err(BlockError::Wire(error.clone())),
-        );
-        assert!(digest(
-            &transaction,
-            SigMode::Full,
-            3,
-            &coin,
-            CommitmentDomain::Commissioned
-        )
-        .is_ok());
+        if error == TxError::EmptySpendWitnesses {
+            let wire = transaction.encode().unwrap();
+            assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
+            assert_eq!(
+                Transaction::decode_with_profile(&wire, PROFILE),
+                Err(error.clone())
+            );
+            assert_eq!(
+                Block::decode_with_profile(&block_with_transaction(&wire), PROFILE),
+                Err(BlockError::Wire(error.clone())),
+            );
+        } else {
+            assert!(transaction.encode().is_err());
+        }
         assert_eq!(
             digest(
                 &transaction,

@@ -43,9 +43,6 @@ pub const MAX_ARG_BYTES: usize = 8_192;
 /// Inclusive bound on one native or token amount in atoms.
 pub const MAX_MONEY_ATOMS: u64 = 1 << 62;
 const RELATIVE_SEQUENCE_MASK: u32 = (1 << 22) | u16::MAX as u32;
-const STAGED_MAX_BRANCHES: u64 = 4;
-const STAGED_MAX_PATHS: u64 = 6;
-
 /// Topology limits for native transaction wire data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransactionWireProfile {
@@ -356,6 +353,18 @@ impl Input {
         }
     }
 
+    fn validate_spend_bounds(&self) -> Result<(), TxError> {
+        if let InputAuth::Spend {
+            path_index,
+            witnesses,
+        } = &self.auth
+        {
+            check_limit(*path_index, (MAX_OUTPUT_PATHS - 1) as u64)?;
+            check_limit(witnesses.len() as u64, MAX_WITNESSES_PER_INPUT as u64)?;
+        }
+        Ok(())
+    }
+
     /// Number of branch witnesses carried by this input (0 for coinbase, 1 for mint).
     pub fn witness_count(&self) -> usize {
         match &self.auth {
@@ -500,8 +509,8 @@ impl Output {
         // The canonical, distinct paths can contain at most 18 indices across
         // six paths over four branches. Even with both optional commitments
         // this caps the encoded output at 227 bytes.
-        check_limit(self.branches.len() as u64, STAGED_MAX_BRANCHES)?;
-        check_limit(self.paths.len() as u64, STAGED_MAX_PATHS)?;
+        check_limit(self.branches.len() as u64, MAX_OUTPUT_BRANCHES as u64)?;
+        check_limit(self.paths.len() as u64, MAX_OUTPUT_PATHS as u64)?;
         self.validate()
     }
 
@@ -815,6 +824,7 @@ impl Transaction {
         }
         for input in &self.inputs {
             input.validate_sequence()?;
+            input.validate_spend_bounds()?;
         }
         for output in &self.outputs {
             output.validate()?;
@@ -920,16 +930,9 @@ impl Transaction {
 
     fn validate_staged_topology(&self) -> Result<(), TxError> {
         for input in &self.inputs {
-            if let InputAuth::Spend {
-                path_index,
-                witnesses,
-            } = &input.auth
-            {
-                check_limit(*path_index, STAGED_MAX_PATHS - 1)?;
-                if witnesses.is_empty() {
-                    return Err(TxError::EmptySpendWitnesses);
-                }
-                check_limit(witnesses.len() as u64, STAGED_MAX_BRANCHES)?;
+            input.validate_spend_bounds()?;
+            if matches!(&input.auth, InputAuth::Spend { witnesses, .. } if witnesses.is_empty()) {
+                return Err(TxError::EmptySpendWitnesses);
             }
         }
         for output in &self.outputs {
@@ -1085,7 +1088,7 @@ impl Transaction {
         }
         if domain == CommitmentDomain::Staged {
             self.validate_staged_topology()?;
-            check_limit(u64::from(branch_index), STAGED_MAX_BRANCHES - 1)?;
+            check_limit(u64::from(branch_index), (MAX_OUTPUT_BRANCHES - 1) as u64)?;
         }
         self.validate_output_totals()?;
         let input_amounts = self
