@@ -140,7 +140,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     const saved = lastGood.get(address);
     if (saved) {
       if (result?.state !== 'ready') item.append(node('p', 'Last verified activity'));
-      item.append(activityRow('Latest receipt', saved.received), activityRow('Latest spend', saved.spent));
+      item.append(activityRow('Latest incoming activity', saved.received), activityRow('Latest spend', saved.spent));
     }
   };
   const render = () => {

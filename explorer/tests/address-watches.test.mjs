@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
+import { Window } from 'happy-dom';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 import { nativeAddress } from '../dist/address-codec.js';
-import { AddressWatches, observeAddress } from '../dist/address-watches.js';
+import { AddressWatches, addressWatchPanel, observeAddress } from '../dist/address-watches.js';
 
 const keyhash = Uint8Array.from({ length: 32 }, (_, i) => i);
 const address = encodeTyped('txpi', keyhash, 1);
@@ -70,6 +72,28 @@ test('address history follows a pinned cursor and filters out tokens and expande
     received: { txid: 'a3'.repeat(32), height: '6', position: '0', index: '0' },
     spent: { txid: spentId, height: '9', position: '0', index: '0' },
   } });
+});
+
+test('address watch labels confirmed incoming activity and spends', async () => {
+  const window = new Window({ url: 'http://127.0.0.1/' });
+  const controller = new AbortController();
+  globalThis.window = window;
+  globalThis.document = window.document;
+  try {
+    const watches = new AddressWatches(scope, 'txpi', window.localStorage);
+    watches.add(address);
+    const client = { request: async () => envelope([output()]) };
+    const panel = addressWatchPanel(client, watches, controller.signal);
+    await setImmediate();
+    const activity = panel.querySelector('[aria-live="polite"]');
+    assert.equal(activity.children[0].textContent, 'Latest incoming activity in block 4 · View transaction');
+    assert.equal(activity.children[1].textContent, 'Latest spend in block 9 · View transaction');
+  } finally {
+    controller.abort();
+    delete globalThis.document;
+    delete globalThis.window;
+    await window.close();
+  }
 });
 
 test('incomplete coverage, mixed snapshots and repeated cursors cannot report a clean result', async () => {

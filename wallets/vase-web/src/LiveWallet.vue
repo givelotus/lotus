@@ -688,7 +688,7 @@ const screenTitle = computed(() => ({
   'more-install': 'App installation',
   'more-network': 'Network & Server',
   'more-help': 'Help & Community',
-  receipt: 'Payment receipt',
+  receipt: 'Payment details',
 })[screen.value]);
 const unifiedServerOrigin = ref(getVaseServerOrigin());
 const unifiedServerHost = computed(() => formatVaseServerDisplayHost(unifiedServerOrigin.value));
@@ -2756,7 +2756,7 @@ onBeforeUnmount(() => {
           <button type="button" class="text-button" @click="copyExplorerLink">Copy explorer link</button>
         </div>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="refreshReceipt">Refresh receipt</button>
+          <button type="button" :disabled="busy" @click="refreshReceipt">Refresh payment status</button>
           <button v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
             type="button" class="secondary" :disabled="busy || !!unresolved" @click="payAgain(receipt.record)">Pay again</button>
           <button type="button" class="secondary" :disabled="busy" @click="home">Back to payments</button>

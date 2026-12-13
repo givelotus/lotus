@@ -101,7 +101,7 @@ async function pay(sender, recipient, value, minerAddress, label) {
   assert.equal(feeQuote, formatXpi(fee));
 
   const [minedBlock] = await rpc('generatetoaddress', [1, minerAddress]);
-  await button(page, 'Refresh receipt').click();
+  await button(page, 'Refresh payment status').click();
   await waitText(page, '[role="status"]', /^Confirmed$/);
   assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
     `${explorerOrigin}/#/transactions/by-id/${txid}`);
