@@ -37,7 +37,8 @@ pub use proto::{
     LotusOutputResponse, LotusResolvedCoin, LotusSnapshot, LotusSpendInfo, LotusStatusResponse,
     LotusTxDetail, LotusTxInputRecord, LotusTxInputsResponse, LotusTxLocation,
     LotusTxOutputsResponse, LotusTxResponse, LotusTxSummary, LotusTxWireResponse,
-    LotusTxWitnessesResponse, LotusWireRange, LotusWitnessRecord, LotusWitnessTableRef,
+    LotusTxWitnessesResponse, LotusUnconfirmedSpend, LotusWireRange, LotusWitnessRecord,
+    LotusWitnessTableRef, TxStatus,
 };
 
 const PROTOBUF_MIME: &str = "application/x-protobuf";
@@ -377,6 +378,7 @@ impl ChronikClient {
     }
 
     /// `POST /branches/utxos` with optional `snapshot_token` query parameter.
+    /// Check `unconfirmed_spend` before using a returned coin as an input.
     pub async fn branch_utxos(
         &self,
         request: &BranchQueryRequest,
@@ -387,6 +389,8 @@ impl ChronikClient {
     }
 
     /// `POST /branches/outputs` with optional `snapshot_token` query parameter.
+    /// The first page carries the separate `unconfirmed_items` list. The
+    /// snapshot token and cursor cover confirmed `items` only.
     pub async fn branch_outputs(
         &self,
         request: &BranchQueryRequest,
@@ -408,6 +412,7 @@ impl ChronikClient {
             response
                 .items
                 .iter()
+                .chain(&response.unconfirmed_items)
                 .filter_map(|item| item.record.as_ref()),
         )?;
         Ok(response)
@@ -885,6 +890,46 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn decodes_native_status_and_separate_pending_branch_items() {
+        assert_eq!(
+            proto::Tx::decode(&[0x88, 0x01, 0x02][..]).unwrap().tx_status(),
+            TxStatus::Confirmed,
+        );
+        assert_eq!(
+            proto::ScriptUtxo::decode(&[0x78, 0x01][..]).unwrap().tx_status(),
+            TxStatus::Frozen,
+        );
+        assert_eq!(
+            proto::Utxo::decode(&[0x58, 0x02][..]).unwrap().tx_status(),
+            TxStatus::Confirmed,
+        );
+        assert_eq!(proto::Utxo::default().tx_status(), TxStatus::Unconfirmed);
+
+        let page = BranchQueryResponse::decode(
+            &[
+                // Field 4: one confirmed record with value 7 and a creation height.
+                0x22u8, 0x0b, 0x0a, 0x09, 0x20, 0x07, 0x72, 0x02, 0x10, 0x0b, 0x88, 0x01, 0x02,
+                // Field 9: one frozen record with value 3 and an unconfirmed spend.
+                0x4a, 0x0c, 0x0a, 0x0a, 0x20, 0x03, 0x88, 0x01, 0x01, 0x92, 0x01, 0x02, 0x10, 0x05,
+            ][..],
+        )
+        .unwrap();
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.unconfirmed_items.len(), 1);
+        let confirmed = page.items[0].record.as_ref().unwrap();
+        assert_eq!(confirmed.value, 7);
+        assert_eq!(confirmed.tx_status(), TxStatus::Confirmed);
+        assert_eq!(confirmed.creation.as_ref().unwrap().height, 11);
+        let frozen = page.unconfirmed_items[0].record.as_ref().unwrap();
+        assert_eq!(frozen.value, 3);
+        assert_eq!(frozen.tx_status(), TxStatus::Frozen);
+        assert!(frozen.creation.is_none());
+        let spend: &LotusUnconfirmedSpend = frozen.unconfirmed_spend.as_ref().unwrap();
+        assert_eq!(spend.input_index, 5);
+        assert_eq!(spend.tx_status(), TxStatus::Unconfirmed);
+    }
 
     fn sample_snapshot() -> LotusSnapshot {
         LotusSnapshot {
@@ -2262,6 +2307,7 @@ mod tests {
                     exhausted: true,
                     posting_reads: 1,
                     work: 1,
+                    unconfirmed_items: vec![],
                 };
                 return (200, msg.encode_to_vec());
             }
@@ -2286,6 +2332,7 @@ mod tests {
                     exhausted: true,
                     posting_reads: 1,
                     work: 1,
+                    unconfirmed_items: vec![],
                 };
                 return (200, msg.encode_to_vec());
             }
