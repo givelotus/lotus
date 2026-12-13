@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
+import { decodeBlockTotals, decodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
 import { compactTarget } from '../../wallets/node-pwa/src/lib/mining-work.js';
 import { encode } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
@@ -310,6 +310,18 @@ async function readChronikStatus(port) {
   throw new Error('Chronik did not index regtest block one');
 }
 
+export async function verifyChronikDigestSelector(port, block) {
+  const digest = hex(block.block_id_hex, ID_BYTES, 'block digest');
+  const response = await fetch(`http://127.0.0.1:${port}/block/${digest}`, {
+    headers: { Accept: 'application/x-protobuf' },
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) throw new Error(`Chronik digest-order block lookup returned HTTP ${response.status}`);
+  const { blockId, height } = decodeBlockTotals(await response.arrayBuffer());
+  requireEqual(blockId, digest, 'Chronik digest selector and raw header');
+  requireEqual(height, String(block.height), 'Chronik digest selector height');
+}
+
 export async function renderCandidateBindings(candidate) {
   await execFileAsync('python3', [profileRenderer, '--candidate', candidate, '--output', join(dirname(candidate), 'bindings')]);
 }
@@ -322,7 +334,7 @@ async function main() {
   } });
   const usage = 'Usage: node sdk/tools/capture_regtest_checkpoint.mjs --node /path/to/prebuilt/lotusd [--require-digest-order]';
   if (values.help) {
-    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to enforce C04 RPC hash order.`);
+    console.log(`${usage}\nWrites a candidate checkpoint and SDK bindings under .scratch/ in this worktree. Requires Python 3 and a node with the coinbase pipeline.\nUse --require-digest-order to require digest-order RPC hashes and Chronik block lookup.`);
     return;
   }
   if (!values.node) throw new Error(usage);
@@ -352,6 +364,9 @@ async function main() {
     checkpoint = await captureRegtestCheckpoint(node.rpc, () => readChronikStatus(chronikPort), {
       requireDigestOrder: values['require-digest-order'],
     });
+    if (values['require-digest-order']) {
+      await verifyChronikDigestSelector(chronikPort, checkpoint.block_one);
+    }
   } finally {
     await node.stop();
   }

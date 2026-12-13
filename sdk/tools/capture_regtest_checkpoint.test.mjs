@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { LOTUS_MINING_ALGORITHM, taggedBlake3, v2BlockHash as hashLotusHeader } from '../../wallets/node-pwa/src/lib/mining-hashes.js';
-import { blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings } from './capture_regtest_checkpoint.mjs';
+import {
+  blockOneHistoryRoot, captureRegtestCheckpoint, renderCandidateBindings, verifyChronikDigestSelector,
+} from './capture_regtest_checkpoint.mjs';
 
 const CHAIN_ID = '35'.repeat(32);
 const GENESIS_TIME = 1296688602;
@@ -245,7 +249,35 @@ test('enforces digest-order RPC hashes when explicitly required', async () => {
 
 test('accepts and documents the digest-order option in the capture command', async () => {
   const { stdout } = await execFileAsync(process.execPath, [CAPTURE_COMMAND, '--require-digest-order', '--help']);
-  assert.match(stdout, /--require-digest-order/);
+  assert.match(stdout, /--require-digest-order to require digest-order RPC hashes and Chronik block lookup/);
+});
+
+test('qualifies a Chronik digest selector only when it returns the captured block', async t => {
+  const mock = mockNode('native');
+  const { block_one: checkpoint } = await captureRegtestCheckpoint(mock.rpc, mock.status);
+  const digest = Buffer.from(checkpoint.block_id_hex, 'hex');
+  // Block.block_info contains the raw hash in field 1 and the height in field 3.
+  const reply = (hash, height) => Buffer.from([0x0a, 36, 0x0a, 32, ...hash, 0x18, height]);
+  let response = reply(digest, checkpoint.height);
+  let status = 200;
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push(req.url);
+    res.writeHead(status, { 'Content-Type': 'application/x-protobuf' }).end(response);
+  }).listen(0, '127.0.0.1');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  await once(server, 'listening');
+  const { port } = server.address();
+  await verifyChronikDigestSelector(port, checkpoint);
+
+  status = 404;
+  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest-order block lookup returned HTTP 404/);
+  status = 200;
+  response = reply(Buffer.from(digest).reverse(), checkpoint.height);
+  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest selector and raw header/);
+  response = reply(digest, checkpoint.height + 1);
+  await assert.rejects(verifyChronikDigestSelector(port, checkpoint), /Chronik digest selector height/);
+  assert.deepEqual(requests, Array(4).fill(`/block/${checkpoint.block_id_hex}`));
 });
 
 test('refuses a wrong RPC family or identifier before capturing block one', async () => {
