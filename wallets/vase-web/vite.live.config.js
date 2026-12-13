@@ -73,5 +73,5 @@ export default defineConfig({
   build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,
     rollupOptions: { input: { wallet: 'index.html',
       ...(testnetReview && { status: 'testnet-status.html' }),
-      ...(!testnetReview && !regtestCapture && { connect: 'connect.html' }) } } },
+      ...(!testnetReview && { connect: 'connect.html' }) } } },
 });

@@ -5,6 +5,7 @@ const livePort = import.meta.env ? import.meta.env.VITE_VASE_LIVE_PORT : process
 export const liveConnectOrigin = `http://127.0.0.1:${Number(livePort ?? 4181)}`;
 export const liveConnectUrl = `${liveConnectOrigin}/connect.html`;
 export const regtestProfile = Object.freeze(profiles.profiles[profiles.active_profiles.regtest]);
+export const regtestCapture = typeof __VASE_REGTEST_CAPTURE__ === 'undefined' ? null : __VASE_REGTEST_CAPTURE__;
 
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const commissionedChainKind = 'lotus' + '-v2';
@@ -156,8 +157,17 @@ export function pinnedRegtestIdentityFailure(identity, capture, options) {
   return profileIdentityFailure(identity, capture.profile, false, options);
 }
 
-export function checkConnectIdentity(identity) {
-  return regtestIdentityFailure(identity) ?? {
+export function checkConnectIdentity(identity, capture = regtestCapture) {
+  if (!isHash(identity?.expectedCheckpoint)) return unavailable;
+  const failure = capture ? pinnedRegtestIdentityFailure(identity, capture) : regtestIdentityFailure(identity);
+  if (capture && failure?.code === mismatch.code && !failure.candidateGenesis) {
+    return {
+      ...failure,
+      candidateGenesis: capture.profile.genesis_chronik_hex,
+      observedGenesisWire: rpcHashToNative(identity.rpcGenesis, capture.profile),
+    };
+  }
+  return failure ?? {
     code: 'NATIVE_INTENT_UNAVAILABLE',
     error: 'This preview has no native intent capability.',
   };

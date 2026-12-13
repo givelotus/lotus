@@ -2,20 +2,23 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
-import { checkConnectIdentity, liveConnectOrigin, liveConnectUrl, regtestProfile } from '../src/connect-check.js';
+import { checkConnectIdentity, configuredRegtestCapture, liveConnectOrigin, liveConnectUrl, regtestProfile } from '../src/connect-check.js';
 import { fixtureIdentity } from './connect-fixture.js';
 
 const alternateHost = liveConnectOrigin.replace('127.0.0.1', 'localhost');
 const fixtureGateway = process.argv.includes('--fixture-gateway');
-const node = fixtureGateway ? fixtureIdentity()
+const capture = configuredRegtestCapture(process.env);
+const profile = capture?.profile ?? regtestProfile;
+const output = resolve(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live');
+const node = fixtureGateway ? fixtureIdentity(capture)
   : await fetch(`${liveConnectOrigin}/node-profile`).then(async response => {
     assert(response.ok, 'The reconciled gateway must be running on its owned origin');
     return response.json();
   });
-assert.equal(checkConnectIdentity(node).code, 'NATIVE_INTENT_UNAVAILABLE');
-const wrongProfile = structuredClone(node);
-wrongProfile.explorer.binding.genesis = regtestProfile.genesis_rpc_hex;
-assert.equal(checkConnectIdentity(wrongProfile).code, 'CHAIN_IDENTITY_MISMATCH');
+assert.equal(checkConnectIdentity(node, capture).code, 'NATIVE_INTENT_UNAVAILABLE');
+const wrongProfile = capture ? fixtureIdentity() : structuredClone(node);
+if (!capture) wrongProfile.explorer.binding.genesis = regtestProfile.genesis_rpc_hex;
+assert.equal(checkConnectIdentity(wrongProfile, capture).code, 'CHAIN_IDENTITY_MISMATCH');
 
 const data = await mkdtemp(resolve('artifacts', 'vase-live-connect-'));
 const extension = resolve('artifacts/chromium');
@@ -27,7 +30,8 @@ try {
     headless: true,
     ignoreDefaultArgs: ['--disable-extensions'],
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
-      '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-first-run'],
+      '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-first-run',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
   });
   let presentedIdentity;
   await context.route('**/*', async route => {
@@ -41,7 +45,7 @@ try {
     }
     const asset = /^\/assets\/[A-Za-z0-9_.-]+\.(?:js|css|otf)$/.test(url.pathname);
     if (url.origin !== liveConnectOrigin || !(asset || url.pathname === '/connect.html')) return route.abort();
-    const path = resolve('dist-live', url.pathname.slice(1));
+    const path = resolve(output, url.pathname.slice(1));
     return route.fulfill({ path, body: await readFile(path) });
   });
   const page = context.pages()[0];
@@ -75,7 +79,16 @@ try {
   presentedIdentity = wrongProfile;
   await button.click();
   await diagnostic('CHAIN_IDENTITY_MISMATCH').waitFor({ timeout: 10_000 });
-  assert.equal(await page.locator('#connect-candidate').textContent(), regtestProfile.genesis_chronik_hex);
+  assert.equal(await page.locator('#connect-candidate').textContent(), profile.genesis_chronik_hex);
+
+  if (capture) {
+    const checkpoint = { height: 1, hash: 'ab'.repeat(31) + '91' };
+    presentedIdentity = fixtureIdentity({ ...capture, checkpoint });
+    await button.click();
+    await diagnostic('CHAIN_IDENTITY_MISMATCH').waitFor({ timeout: 10_000 });
+    assert.equal(await page.locator('#connect-candidate').textContent(), profile.genesis_chronik_hex);
+    assert.equal(await page.locator('#connect-observed').textContent(), profile.genesis_chronik_hex);
+  }
 
   presentedIdentity = null;
   await button.click();
@@ -86,7 +99,7 @@ try {
   assert.equal(alternate.status(), 403);
   assert.equal(context.pages().length, 1);
   assert.ok(!paths.includes('/api/v1/chronik/broadcast-tx'));
-  console.log(`Chromium verified the ${fixtureGateway ? 'synthetic' : 'real'} gateway, identity mismatch, unavailable status, and the click and loopback origin checks.`);
+  console.log(`Chromium verified the ${capture ? 'captured ' : ''}${fixtureGateway ? 'synthetic' : 'real'} gateway, identity mismatch, unavailable status, and the click and loopback origin checks.`);
 } finally {
   await context?.close();
   await rm(data, { recursive: true, force: true });

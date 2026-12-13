@@ -527,6 +527,28 @@ test('matching RPC and Chronik identity yields diagnostic only', () => {
   assert.equal(checkConnectIdentity(observation).code, 'NATIVE_INTENT_UNAVAILABLE');
 });
 
+test('Browser Connect checks the selected capture and refuses a different checkpoint or chain', () => {
+  const native = structuredClone(captureFixture);
+  Object.assign(native.profile_pins, {
+    rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesisDigest,
+    caip2: `bip122:${genesisDigest.slice(0, 32)}`,
+  });
+  native.block_one.rpc_block_id_hex = blockOneDigest;
+  const capture = configuredRegtestCapture({ VASE_REGTEST_PROFILE: JSON.stringify(native) });
+  const identity = fixtureIdentity(capture);
+  assert.equal(pinnedRegtestIdentityFailure(identity, capture), undefined);
+  assert.equal(checkConnectIdentity(identity, capture).code, 'NATIVE_INTENT_UNAVAILABLE');
+  assert.equal(checkConnectIdentity(undefined, capture).code, 'CHECKPOINT_UNAVAILABLE');
+
+  const foreign = fixtureIdentity();
+  assert.equal(checkConnectIdentity(foreign).code, 'NATIVE_INTENT_UNAVAILABLE');
+  for (const other of [foreign, fixtureIdentity({ ...capture, checkpoint: { height: 1, hash: foreignGenesis } })]) {
+    const failure = checkConnectIdentity(other, capture);
+    assert.equal(failure.code, 'CHAIN_IDENTITY_MISMATCH');
+    assert.equal(failure.candidateGenesis, genesisDigest);
+  }
+});
+
 test('the RPC kind and full identifier must match the pinned profile', () => {
   const commissioned = fixtureIdentity();
   const capture = { ...regtestProfile, rpc_chain_kind: 'lotus' };

@@ -65,9 +65,9 @@ On the public Lotus testnet (`lotus-public-testnet-2`, `extension_signing_enable
 
 Exercise both flows against the hosted demo page at [`merchant.html`](merchant.html) (`https://wallet.lotus.net/merchant.html`).
 
-For the isolated local regtest lab, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The page uses the active regtest entry in the [network profile registry](../../docs/lotus/network-profiles/v1.json).
+For the isolated local regtest lab, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The page uses the regtest capture supplied at build time when one is configured. The default build uses the active regtest entry in the [network profile registry](../../docs/lotus/network-profiles/v1.json).
 
-After the page discovers the extension, it reads the profile from the loopback gateway. RPC configuration and genesis must match the active regtest profile, and peer networking must be disabled. The operator supplies the expected block-1 checkpoint. The native and Explorer status endpoints must both be ready on the same RPC tip and report the configured signing domain and index profile. The page displays a diagnostic if the gateway fails these checks.
+After the page discovers the extension, it reads the profile from the loopback gateway. RPC configuration and genesis must match the selected regtest profile, and peer networking must be disabled. The capture provides the expected block-1 checkpoint in captured builds. For the default build, the operator supplies the checkpoint to the gateway. The native and Explorer status endpoints must both be ready on the same RPC tip and report the configured signing domain and index profile. The page displays a diagnostic if the gateway fails these checks.
 
 When the local regtest identity matches, the page displays `NATIVE_INTENT_UNAVAILABLE`. Run `node tests/connect-browser.mjs` with the local gateway and unpacked extension to verify the connection. The `--fixture-gateway` mode provides synthetic node responses to the same page and extension.
 

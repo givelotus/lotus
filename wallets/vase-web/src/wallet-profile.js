@@ -1,4 +1,4 @@
-import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from './connect-check.js';
+import { liveConnectOrigin, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestCapture, regtestIdentityFailure, regtestProfile } from './connect-check.js';
 import { resolveWalletOrigin, selectWalletAccountRealm } from './account-realm.js';
 import { gatewayChainProfile, selectVaseTestnetProfile } from './testnet-review-profile.js';
 import { chainBoundBackupChain, networkBackupChain } from './account-backup-network.js';
@@ -14,7 +14,7 @@ export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-ex
 export const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
 export const sharedAccountWallet = !isExtensionOrigin && hostedPayments && import.meta.env.VITE_VASE_SHARED_ACCOUNT === '1';
 export const profileId = import.meta.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
-export const regtestCapture = typeof __VASE_REGTEST_CAPTURE__ === 'undefined' ? null : __VASE_REGTEST_CAPTURE__;
+export { regtestCapture };
 // Network facts from the bundled registry row. The chain instance (genesis,
 // block 1, Chronik index profile) is whatever this wallet's own gateway
 // verified against its node, so a testnet reset needs no new build.
