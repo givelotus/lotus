@@ -28,7 +28,9 @@ const props = defineProps({
 });
 const emit = defineEmits(['open', 'pay-again', 'update-annotation', 'export-csv']);
 
-const statuses = { pending: 'Pending', confirmed: 'Confirmed', simulated: 'Practice' };
+const statuses = {
+  pending: 'Pending', unconfirmed: 'Unconfirmed', frozen: 'Frozen', confirmed: 'Confirmed', simulated: 'Practice',
+};
 
 const storageRevision = ref(0);
 const editingTxid = ref('');
@@ -126,7 +128,7 @@ function contactFor(address) {
 function statusLabel(record) {
   if (record.txid === props.unresolvedPayment) return 'Submission unverified';
   if (record.maturing) return 'Maturing';
-  return statuses[record.state] ?? 'Confirmed';
+  return statuses[record.txStatus ?? record.state] ?? 'Confirmed';
 }
 
 function statusClass(record) {

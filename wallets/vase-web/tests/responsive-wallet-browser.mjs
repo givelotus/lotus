@@ -83,7 +83,7 @@ const server = createServer(async (request, response) => {
         await fixture.discovery.release.promise;
       }
       return protoReply(response, LotusProto.BranchQueryResponse.encode({
-        ...protoMeta, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+        ...protoMeta, exhausted: true, items: [], unconfirmedItems: [], nextCursor: '', postingReads: 0n, work: 0n,
       }).finish());
     }
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
@@ -108,7 +108,7 @@ const server = createServer(async (request, response) => {
     }
     const next = items.length && !cursor ? 'continued' : '';
     return protoReply(response, LotusProto.BranchQueryResponse.encode({
-      ...protoMeta, exhausted: !next, nextCursor: next, items, postingReads: 0n, work: 0n,
+      ...protoMeta, exhausted: !next, nextCursor: next, items, unconfirmedItems: [], postingReads: 0n, work: 0n,
     }).finish());
   }
   fixture.unexpected.push(pathname);

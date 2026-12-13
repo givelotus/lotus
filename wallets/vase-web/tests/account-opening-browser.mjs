@@ -27,7 +27,8 @@ const syntheticWallet = {
       export async function openVaseWallet() {
         window.opens++;
         return {
-          async getBalance() { window.balances++; return 0n; },
+          localReceiveAddress() { return { raw: 'wallet-address' }; },
+          async balance() { window.balances++; return { confirmed: 0n, spendable: 0n }; },
           async getNativeTransfers() { window.histories++; return []; }
         };
       }

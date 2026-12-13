@@ -150,7 +150,7 @@ export function digestExtensionFixture(capture) {
         }),
         matchingPositions: [0],
       }] : [];
-      return protobufReply(response, LotusProto.BranchQueryResponse, { ...view, exhausted: true, items });
+      return protobufReply(response, LotusProto.BranchQueryResponse, { ...view, exhausted: true, items, unconfirmedItems: [] });
     }
     if (path === '/broadcast-tx') {
       assert.equal(request.method, 'POST');

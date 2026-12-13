@@ -70,7 +70,7 @@ const server = createServer((request, response) => {
   if (/^\/api\/v1\/chronik\/branches\/(utxos|outputs)$/.test(pathname)) {
     request.resume();
     return reply(response, LotusProto.BranchQueryResponse.encode, {
-      ...view, items: [], exhausted: true, nextCursor: '', postingReads: 0n, work: 0n,
+      ...view, items: [], unconfirmedItems: [], exhausted: true, nextCursor: '', postingReads: 0n, work: 0n,
     });
   }
   response.writeHead(404).end();

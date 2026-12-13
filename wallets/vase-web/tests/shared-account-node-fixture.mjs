@@ -103,7 +103,7 @@ export async function startSyntheticWalletReads(profile, cookiePath) {
         }
         return proto(response, 200, LotusProto.BranchQueryResponse.encode({
           snapshotToken: token, snapshot, coverage,
-          items: [], nextCursor: '', exhausted: true, postingReads: 0n, work: 0n,
+          items: [], unconfirmedItems: [], nextCursor: '', exhausted: true, postingReads: 0n, work: 0n,
         }).finish());
       } catch {
         return proto(response, 400, LotusProto.LotusError.encode({ code: 'invalid_request', message: 'invalid' }).finish());

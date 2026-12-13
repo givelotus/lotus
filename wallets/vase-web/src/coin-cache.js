@@ -39,7 +39,8 @@ export function cachedBalance(identity) {
 
 export function cacheConfirmedCoins(identity, coins, balance) {
   try {
-    const rows = coins.filter(coin => coin.state === 'unspent')
+    const rows = coins.filter(coin => coin.state === 'unspent' && !coin.tokenId
+      && (coin.txStatus === undefined || coin.txStatus === 'confirmed'))
       .map(({ txid, outIdx, value }) => ({ txid, outIdx, value: value.toString() }));
     if (inspect(rows) !== balance) return;
     const encoded = JSON.stringify(rows);

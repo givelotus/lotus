@@ -794,8 +794,11 @@ const historyStatus = computed(() => {
 });
 const statusText = {
   pending: 'Sent · Waiting for confirmation',
+  unconfirmed: 'Unconfirmed',
+  frozen: 'Frozen',
   confirmed: 'Confirmed',
   unknown: 'Sending to network… (outcome unverified)',
+  unavailable: 'Payment unavailable',
   checking: 'Checking payment…',
 };
 
@@ -926,12 +929,12 @@ async function sync({ background = false } = {}) {
       ? client.getPaymentCodeAddress() : undefined;
     paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
     await runWithSnapshotRetry(async () => {
-      const nextBalance = await client.getBalance();
+      const nextBalance = await client.balance();
       if (!mounted) return;
-      balance.value = nextBalance;
+      balance.value = nextBalance.spendable;
       immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
       balanceFresh.value = true;
-      if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance);
+      if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
     });
     if (!mounted) return;
     await runWithSnapshotRetry(async () => {
@@ -984,7 +987,7 @@ async function refreshExpiringFunds(client) {
   if (notices.length > 0) fundsExpiryNotices.value = notices;
   if (outcome.renewed.length > 0) {
     try {
-      balance.value = await client.getBalance();
+      balance.value = (await client.balance()).spendable;
       await updateHistory();
     } catch {
       // The next sync shows the refreshed funds.
@@ -1101,7 +1104,8 @@ async function updateHistory() {
   const activity = readActivity(transfers);
   let unknownPayment = '';
   for (const record of activity) {
-    if (record.direction === 'sent' && record.state === 'pending' && await checkStatus(record.txid) === 'unknown') {
+    if (record.direction === 'sent' && record.state === 'pending' && record.txStatus === undefined
+        && await checkStatus(record.txid) === 'unknown') {
       unknownPayment = record.txid;
       break;
     }
@@ -1290,10 +1294,11 @@ async function readReceipt(txid) {
   await runWithSnapshotRetry(async () => {
     const status = await checkStatus(txid);
     if (!mounted) return;
-    receipt.value = { ...receipt.value, txid, status };
-    if (status === 'unknown') unresolved.value = txid;
     await updateHistory();
+    if (!mounted) return;
     const record = history.value?.find((item) => item.txid === txid);
+    const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
+    receipt.value = { ...receipt.value, txid, status: currentStatus, record };
     if (record) {
       const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
       receipt.value = { ...receipt.value, record, payment: details };
@@ -2642,7 +2647,7 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'receipt'">
         <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">
           <span v-if="receipt.status === 'pending' || receipt.status === 'confirmed'" :key="receipt.status" class="payment-check" aria-hidden="true">✓</span>
-          {{ statusText[receipt.status] }}
+          {{ statusText[receipt.status === 'pending' ? receipt.record?.txStatus ?? 'pending' : receipt.status] }}
         </p>
         <a v-if="manualCheckoutReturn" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
         <label for="live-txid">Transaction ID</label>

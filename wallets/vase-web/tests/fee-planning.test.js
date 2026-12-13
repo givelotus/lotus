@@ -717,7 +717,8 @@ test('confirmed wallet reads restart acquisition and discovery after an unavaila
           if (anchors === 2) return busy();
         }
         return proto(LotusProto.BranchQueryResponse.encode({
-          snapshot, coverage, snapshotToken: token, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+          snapshot, coverage, snapshotToken: token, exhausted: true, items: [], unconfirmedItems: [],
+          nextCursor: '', postingReads: 0n, work: 0n,
         }).finish());
       },
     });
@@ -774,6 +775,7 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const statusViews = [];
       const incompatibleTips = [];
       let pendingTxid;
+      let pendingStatus = 0;
       const proto = (bytes, status = 200) => new Response(Uint8Array.from(bytes), {
         status,
         headers: { 'content-type': 'application/x-protobuf' },
@@ -814,7 +816,9 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
           const digest = fromHex(pendingTxid);
           const lookup = rpcOrder === 'native' ? pendingTxid : hex(digest.slice().reverse());
           assert.equal(url.pathname, `/tx/${lookup}`);
-          return proto(CoreProto.Tx.encode({ ...CoreProto.Tx.decode(new Uint8Array()), txid: digest }).finish());
+          return proto(CoreProto.Tx.encode({
+            ...CoreProto.Tx.decode(new Uint8Array()), txid: digest, txStatus: pendingStatus,
+          }).finish());
         }
         assert.ok(['/branches/outputs', '/branches/utxos'].includes(url.pathname));
         const query = LotusProto.BranchQueryRequest.decode(init.body);
@@ -918,6 +922,11 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const firstLookup = requests.length;
       assert.equal(await wallet.getNativeTransactionStatus({ txHash: result.txid }), 'pending', rpcOrder);
       assert.equal(requests.slice(firstLookup).filter(path => path === `/explorer/transactions/by-id/${result.txid}`).length, 2);
+      assert.equal((await wallet.getNativeTransfers()).find(row => row.txid === result.txid).txStatus, 'unconfirmed');
+      pendingStatus = 1;
+      assert.equal((await wallet.getNativeTransfers()).find(row => row.txid === result.txid).txStatus, 'frozen');
+      assert.equal(wallet.pendingSends().length, 1);
+      assert.equal((await wallet.balance()).spendable, 0n);
       const [signature] = tx.inputs[0].witnesses[0].arguments;
       const coins = [{ value, branches: [branch], paths: [[0]] }];
       const target = { inputIndex: 0, witnessIndex: 0 };

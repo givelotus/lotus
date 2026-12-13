@@ -20,8 +20,14 @@ beforeEach(() => {
   });
 });
 
-test('stores only public outpoints and exact values, excluding claimed coins', () => {
-  cacheConfirmedCoins(identity, [coin, { ...coin, outIdx: 2, state: 'pending' }], coin.value);
+test('stores only public confirmed native outpoints and exact values', () => {
+  cacheConfirmedCoins(identity, [
+    coin,
+    { ...coin, outIdx: 2, state: 'pending' },
+    { ...coin, outIdx: 3, txStatus: 'unconfirmed' },
+    { ...coin, outIdx: 4, txStatus: 'frozen' },
+    { ...coin, outIdx: 5, tokenId: 'cc'.repeat(32) },
+  ], coin.value);
   assert.deepEqual(JSON.parse(storage.get(coinCacheKey(identity))), [
     { txid: coin.txid, outIdx: 1, value: coin.value.toString() },
   ]);

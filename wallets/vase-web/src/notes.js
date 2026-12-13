@@ -238,7 +238,7 @@ export function buildTransactionsCsv(records, { annotations = {}, notes = {}, co
     const amountXpi = formatSignedDecimalXpi(absAtoms, record?.direction);
 
     const status = record?.state === 'pending'
-      ? 'pending'
+      ? record.txStatus ?? 'pending'
       : record?.maturing
         ? 'maturing'
         : 'confirmed';
