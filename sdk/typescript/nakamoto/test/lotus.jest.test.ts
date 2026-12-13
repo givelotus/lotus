@@ -1726,10 +1726,7 @@ test('preserves the frames and transaction order of captured regtest blocks', ()
       const encoded = encodeLotusTransaction(captureChain, transaction)
       expect(encoded).toEqual(original.slice(offset, offset + length))
       rebuilt.writeVarint(BigInt(encoded.length)).write(encoded)
-      // These blocks predate delayed coinbase insertion. Their IDs use the historical RPC order.
-      return hex(
-        lotusTransactionIdentities(captureChain, transaction).txid.reverse(),
-      )
+      return hex(lotusTransactionIdentities(captureChain, transaction).txid)
     })
     expect(ids).toEqual(txids)
     expect(rebuilt.finish()).toEqual(original)

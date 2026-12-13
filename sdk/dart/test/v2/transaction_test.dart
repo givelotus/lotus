@@ -233,7 +233,7 @@ void main() {
     for (final entry in blocks) {
       final height = entry['height'] as int;
       final wire = _hex(entry['wire'] as String);
-      final rpcTxids = (entry['txids'] as List).cast<String>();
+      final expectedTxids = (entry['txids'] as List).cast<String>();
       final block = LotusBlock.decode(wire);
       expect(block.header, hasLength(134), reason: 'block $height header');
       final header = V2Reader(block.header)..take(54);
@@ -245,7 +245,7 @@ void main() {
       expect(header.u64(), BigInt.from(height), reason: 'block $height height');
       expect(
         block.transactions,
-        hasLength(rpcTxids.length),
+        hasLength(expectedTxids.length),
         reason: 'block $height count',
       );
 
@@ -264,8 +264,7 @@ void main() {
         final txid = frame.transaction
             .identities(chainId, commitments: LotusCommitmentDomain.reset)
             .txid;
-        // The archived RPC printed hashes in reverse digest order.
-        expect(_h(txid.reversed.toList()), rpcTxids[index], reason: reason);
+        expect(_h(txid), expectedTxids[index], reason: reason);
       }
       expect(rebuilt.toBytes(), wire, reason: 'block $height wire bytes');
     }
