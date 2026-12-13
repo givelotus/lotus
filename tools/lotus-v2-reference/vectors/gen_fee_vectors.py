@@ -79,6 +79,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE.parent) not in sys.path:
     sys.path.insert(0, str(HERE.parent))
 
+from lotus_v2_reference import asert  # noqa: E402
 from lotus_v2_reference import calibration as cal  # noqa: E402
 from lotus_v2_reference import monetary as m  # noqa: E402
 from lotus_v2_reference import resources as r  # noqa: E402
@@ -96,7 +97,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/10"
+SCHEMA = "lotus/fee-vectors/11"
 
 PROFILE = cal.RECOMMENDED.profile()  # the launch values: moving reference, k_ref 19
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -437,11 +438,15 @@ def work_of_bits(bits: int) -> int:
     return (1 << 256) // (target + 1)
 
 
-# The testnet's genesis block nBits (the node's chain parameters): its genesis work
-# is the work of this target, and nothing else gives it.
+# The testnet's genesis block nBits and ASERT parameters (the node's chain parameters):
+# its genesis work is the work of this target, and testnet follows ASERT with no
+# minimum-difficulty exception.
 TESTNET_GENESIS_BITS = 0x1D050000
-# The testnet proof-of-work limit, the easiest target its blocks can be mined at.
-TESTNET_POW_LIMIT_BITS = 0x1E7FFFFF
+TESTNET_POW_LIMIT = (1 << 239) - 1
+TESTNET_GENESIS_TIME = 1_796_947_200
+TESTNET_SPACING = 120
+TESTNET_HALF_LIFE = 172_800
+TESTNET_SCENARIO_STEP = 1_800  # 30 minutes per block: slow initial mining under ASERT
 TESTNET_GENESIS_WORK = work_of_bits(TESTNET_GENESIS_BITS)
 # The issuance profile of each network differs only in its genesis work. The
 # reference work of each starts at that genesis work.
@@ -450,8 +455,6 @@ PROFILES = {
     "testnet": replace(PROFILE, genesis_work=TESTNET_GENESIS_WORK),
     "regtest-launch": replace(PROFILE, genesis_work=2),
 }
-TESTNET_POW_LIMIT_WORK = work_of_bits(TESTNET_POW_LIMIT_BITS)
-assert TESTNET_POW_LIMIT_WORK == 131_072
 
 
 def parent_state(work: int, reserve: int = 0, tail: int | None = None) -> m.MonetaryState:
@@ -483,6 +486,37 @@ def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
     return state
 
 
+def mined_asert_testnet(blocks: int, block_spacing: int) -> tuple[m.MonetaryState, int]:
+    """The testnet state after `blocks` coinbase-only blocks mined `block_spacing` seconds
+    apart under genesis-anchored ASERT (no minimum-difficulty exception)."""
+    profile = PROFILES["testnet"]
+    state = genesis_state("testnet")
+    genesis_target = asert.compact_decode(TESTNET_GENESIS_BITS, TESTNET_POW_LIMIT)
+    parent = asert.Parent(time=TESTNET_GENESIS_TIME, height=0)
+    last_bits = TESTNET_GENESIS_BITS
+    for height in range(1, blocks + 1):
+        bits = asert.required_bits(
+            parent,
+            t0=TESTNET_GENESIS_TIME,
+            genesis_target=genesis_target,
+            spacing=TESTNET_SPACING,
+            half_life=TESTNET_HALF_LIFE,
+            pow_limit=TESTNET_POW_LIMIT,
+        )
+        target = asert.compact_decode(bits, TESTNET_POW_LIMIT)
+        work = (1 << 256) // (target + 1)
+        subsidy = m.subsidy_index(state, profile).subsidy
+        state = m.advance(
+            profile, state, work=work, transactions=(),
+            coinbase_native_outputs=subsidy, coinbase_native_burn=0,
+            coinbase_bytes=103, tx_frame_prefix_bytes=1,
+            account_block_cost=389, enforce_block_cost=389,
+        ).state
+        parent = asert.Parent(time=TESTNET_GENESIS_TIME + height * block_spacing, height=height)
+        last_bits = bits
+    return state, last_bits
+
+
 LAUNCH = parent_state(W_G, R_0)
 assert LAUNCH == genesis_state("mainnet")
 # The reference subsidy is what block 1 of every launch network pays.
@@ -492,8 +526,12 @@ assert R_0 == m.LAUNCH_BOOTSTRAP_RESERVE
 for _network in PROFILES:
     assert m.index_reference_subsidy(PROFILES[_network]) == S_REF
     assert m.subsidy_index(genesis_state(_network), PROFILES[_network]).subsidy == S_REF
-# The public testnet after 115 blocks at its proof-of-work limit.
-TESTNET_115 = mined_state("testnet", 115, TESTNET_POW_LIMIT_WORK)
+# The public testnet after 1 and 115 blocks under ASERT (30-minute block spacing).
+TESTNET_1, TESTNET_1_BITS = mined_asert_testnet(1, TESTNET_SCENARIO_STEP)
+assert TESTNET_1_BITS == TESTNET_GENESIS_BITS
+assert TESTNET_1.prev_work == TESTNET_GENESIS_WORK
+TESTNET_115, TESTNET_115_BITS = mined_asert_testnet(115, TESTNET_SCENARIO_STEP)
+assert TESTNET_115_BITS == 0x1D0AC7EC
 
 
 def launch_at(work: int) -> m.MonetaryState:
@@ -547,12 +585,13 @@ SCENARIOS = {
                   "the base rate.", launch_at(W_G)),
     "I=4,F=1/4": ("I = 4 with recent blocks a quarter full.", launch_at(W_G // 4)),
     "I=1/2,F=1/4": ("I = 1/2 with recent blocks a quarter full.", launch_at(2 * W_G)),
-    "testnet,h=115": ("The public testnet 115 blocks after genesis, every block mined at the "
-                      "proof-of-work limit 0x1e7fffff (work 131,072). Its reference work starts "
-                      "at the work of its genesis target 0x1d050000, about 6,554 times higher, and "
-                      "has barely moved, so I is about 5,300 and every indexed amount about 73 "
-                      "times its "
-                      "launch value, until the average comes down over 2^19 blocks.",
+    "testnet,h=115": ("The public testnet 115 blocks after genesis, mined at one block every "
+                      "30 minutes under genesis-anchored ASERT (spacing 120 s, half-life 2 days, "
+                      "no minimum-difficulty exception). Block 1 keeps the genesis target "
+                      "0x1d050000 (work 858,993,459); by block 115 (~2.2 days behind schedule) "
+                      "ASERT eases the target to 0x1d0ac7ec (work 398,385,054) while the moving "
+                      "reference stays near 858,936,600, so I is about 2.02 and every indexed "
+                      "amount about 1.42 times its launch value.",
                       TESTNET_115, "testnet"),
 }
 assert W_G % 4 == 0
@@ -832,10 +871,12 @@ def rate_vectors() -> list[dict]:
          "a mainnet state can read."),
         ("testnet-genesis", "testnet", genesis_state("testnet"),
          "Testnet genesis state: the tip work is the reference work, so the factor is 1."),
-        ("testnet-h=1", "testnet", mined_state("testnet", 1, TESTNET_POW_LIMIT_WORK),
-         "Testnet after one block at the proof-of-work limit."),
+        ("testnet-h=1", "testnet", TESTNET_1,
+         "Testnet after one block: genesis-anchored ASERT keeps the genesis target 0x1d050000 "
+         "on block 1 (no minimum-difficulty exception)."),
         ("testnet-h=115", "testnet", TESTNET_115,
-         "Testnet after 115 blocks at the proof-of-work limit."),
+         "Testnet after 115 blocks mined every 30 minutes under ASERT (target eases from "
+         "0x1d050000 to 0x1d0ac7ec)."),
         ("testnet-h=115-F=1/2", "testnet",
          TESTNET_115, "The same tip with recent blocks half full."),
         ("regtest-launch-genesis", "regtest-launch", genesis_state("regtest-launch"),
