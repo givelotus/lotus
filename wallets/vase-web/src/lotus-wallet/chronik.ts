@@ -48,6 +48,8 @@ export {
 export interface LotusCoinReader extends BaseLotusCoinReader {
   /** Read the current fee only if it applies to this reader's confirmed view. */
   readFeeRate?(): Promise<LotusFeeRate | undefined>;
+  /** Read the renewal fee and lifespan for this reader's confirmed view. */
+  readCoinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
 }
 
 export interface LotusIndexer extends LotusCoinReader {
@@ -549,21 +551,29 @@ export function chronikLotusIndexer(params: {
           );
         }
         const snapshot: Snapshot = { view: block.view, token: block.token, signal };
+        const readStatus = async () => {
+          const status = await chronik.status({ signal }).catch(rethrowSnapshot);
+          const tip = readyTip(status);
+          if (!tip) return undefined;
+          if (
+            tip.blockId !== snapshot.view.tip || tip.height !== snapshot.view.height ||
+            status.serviceEpoch !== snapshot.view.serviceEpoch || status.generation !== snapshot.view.generation
+          ) {
+            throw new LotusSnapshotExpired();
+          }
+          return status;
+        };
         return {
           ...nativeCoins(snapshot),
           snapshotIdentity: snapshot.token,
           tipHeight: async () => safeHeight(snapshot.view.height),
           async readFeeRate() {
-            const status = await chronik.status({ signal }).catch(rethrowSnapshot);
-            const tip = readyTip(status);
-            if (!tip) return undefined;
-            if (
-              tip.blockId !== snapshot.view.tip || tip.height !== snapshot.view.height ||
-              status.serviceEpoch !== snapshot.view.serviceEpoch || status.generation !== snapshot.view.generation
-            ) {
-              throw new LotusSnapshotExpired();
-            }
-            return feeRateFromStatus(status);
+            const status = await readStatus();
+            return status && feeRateFromStatus(status);
+          },
+          async readCoinRenewalStatus() {
+            const status = await readStatus();
+            return status && coinRenewalStatusFromStatus(status);
           },
           async transactionState(txid) {
             if (await nativeConfirmed(txid, snapshot)) return "confirmed";

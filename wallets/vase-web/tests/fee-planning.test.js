@@ -499,6 +499,7 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
       ready: true,
       reason: 'ready',
       serviceEpoch: new Uint8Array(16),
+      generation: 7n,
       binding,
       indexedAnchor: anchor,
       authoritativeAnchor: anchor,
@@ -512,9 +513,24 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
       url: 'https://node.example/',
       nativeRead: { chainId: '01'.repeat(32), genesis: '02'.repeat(32), indexProfile: '03'.repeat(32), rpcOrder: 'reverse-native' },
       fetch: async (input) => {
-        assert.equal(String(input), 'https://node.example/status');
-        const body = Uint8Array.from(LotusProto.LotusStatusResponse.encode(reply).finish());
-        return new Response(body, { headers: { 'content-type': 'application/x-protobuf' } });
+        const path = new URL(input).pathname;
+        if (path === '/explorer/blocks/by-height/1') {
+          const block = LotusProto.LotusBlockResponse.encode({
+            snapshot: { ...binding, tip: anchor.blockId, height: anchor.height,
+              serviceEpoch: status.serviceEpoch, generation: status.generation },
+            coverage: { fromHeight: 0n, throughHeight: anchor.height, complete: true, scope: 'canonical_confirmed' },
+            snapshotToken: 'renewal-view',
+            block: {
+              summary: { blockId: bytes(6), prevId: binding.genesis, height: 1n,
+                time: 1n, size: 134n, txCount: 1, confirmations: 101n, status: 'confirmed' },
+              headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+            },
+          }).finish();
+          return new Response(Uint8Array.from(block), { headers: { 'content-type': 'application/x-protobuf' } });
+        }
+        assert.equal(path, '/status');
+        return new Response(Uint8Array.from(LotusProto.LotusStatusResponse.encode(reply).finish()),
+          { headers: { 'content-type': 'application/x-protobuf' } });
       },
     });
 
@@ -524,6 +540,17 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
     const renewal = await indexer.coinRenewalStatus();
     assert.deepEqual(renewal.rates, rates);
     assert.equal(renewal.lifespan.rentAtomsPerBlockQ32, BigInt(quote.rent_per_block_q32));
+    const reader = await indexer.readSnapshot({ height: 1, hash: '06'.repeat(32) });
+    assert.deepEqual(await reader.readCoinRenewalStatus(), renewal);
+    const otherTip = { ...anchor, blockId: bytes(9) };
+    for (const patch of [
+      { indexedAnchor: otherTip, authoritativeAnchor: otherTip },
+      { serviceEpoch: new Uint8Array(16).fill(9) },
+      { generation: 8n },
+    ]) {
+      reply = { ...status, ...patch };
+      await assert.rejects(reader.readCoinRenewalStatus(), chronikMod.LotusSnapshotExpired);
+    }
 
     for (const patch of [
       { binding: { ...binding, genesis: bytes(9) } },

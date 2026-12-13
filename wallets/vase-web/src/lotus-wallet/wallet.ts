@@ -1613,18 +1613,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
-   * Which of this wallet's coins need renewing and by when, from the coins it last read, and
-   * the transactions that would renew them at the fee rate the node asks now. `undefined` when
-   * the node publishes no coin lifespan. The rule is `planCoinRenewal` of
+   * Which of this wallet's confirmed coins need renewing and by when, at the rate and lifespan
+   * reported for their view. `undefined` when the node publishes no coin lifespan. The rule is `planCoinRenewal` of
    * `@givelotus/lotus-wallet`; nothing about it is decided here.
    */
   async coinRenewalPlan(): Promise<
     { readonly plan: CoinRenewalPlan<LotusCoin>; readonly lifespan: CoinLifespan } | undefined
   > {
-    const status = await this.indexer.coinRenewalStatus?.();
-    if (!status) return undefined;
-    const { lifespan, rates } = status;
-    const coins = this.coinList.filter((coin) => coin.state === "unspent");
+    const view = await this.readRenewalView();
+    if (!view) return undefined;
+    const { lifespan, rates } = view;
+    const coins = this.unspentCoins(view.coins, new Set());
     return { plan: planCoinRenewal({ coins, lifespan, rates }), lifespan };
   }
 
@@ -1640,8 +1639,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
    * someone else, and the next sync shows which.
    */
   async renewCoins(): Promise<CoinRenewalOutcome> {
-    const status = await this.indexer.coinRenewalStatus?.();
-    if (!status)
+    let view = await this.readRenewalView();
+    if (!view)
       return {
         lifespan: undefined,
         renewed: [],
@@ -1652,20 +1651,22 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         earliestExpirySeconds: undefined,
       };
     await this.finishPending();
-    await this.sync();
+    if (this.unresolved) throw this.unresolved;
     const renewed: CoinRenewalOutcome["renewed"][number][] = [];
     const handled = new Set<string>();
     let failed = 0n;
-    let { lifespan } = status;
-    let plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rates: status.rates });
-    const first = plan;
+    let plan = planCoinRenewal({ coins: this.unspentCoins(view.coins, handled), lifespan: view.lifespan, rates: view.rates });
     for (let attempt = 0; attempt < RENEWAL_FEE_ATTEMPTS && plan.transactions.length > 0; attempt += 1) {
-      let feeChanged = false;
+      const snapshotIdentity = view.snapshotIdentity;
+      let refreshNeeded = false;
       for (const renewal of plan.transactions) {
         const signed = await this.exclusive(async () => {
+          if (this.coinSnapshotIdentity !== snapshotIdentity) return "stale" as const;
           // Another tab may have spent some of these since the plan was made.
           const claimed = this.claimed();
           if (renewal.inputs.some((coin) => claimed.has(outpointKey(coin)))) return undefined;
+          const currentOutpoints = new Set(this.coinList.map(outpointKey));
+          if (renewal.inputs.some((coin) => !currentOutpoints.has(outpointKey(coin)))) return "stale" as const;
           const changeIndex = this.state.changeIndex;
           const tx = this.withResolvedInputSecrets(renewal.inputs, (inputs) =>
             this.paymentCodec.signPayment({
@@ -1700,6 +1701,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           this.markClaims();
           return tx;
         });
+        if (signed === "stale") {
+          refreshNeeded = true;
+          break;
+        }
         if (!signed) continue;
         try {
           await this.broadcastSigned(signed, undefined, () => renewal.fee);
@@ -1715,9 +1720,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           });
         } catch (reason) {
           if (reason instanceof LotusFeeChangedError) {
-            // Nothing was sent and the coins are free again: plan once more at the new rate.
-            feeChanged = true;
-            continue;
+            // Stop using the old plan. Earlier successful renewals stay handled.
+            refreshNeeded = true;
+            break;
           }
           if (reason instanceof NativeTransactionRefusedError) {
             // A coin was spent meanwhile. The next sync says by whom.
@@ -1728,40 +1733,45 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           throw reason;
         }
       }
-      if (!feeChanged) break;
-      const refreshed = await this.indexer.coinRenewalStatus?.();
+      if (!refreshNeeded) break;
+      const refreshed = await this.readRenewalView().catch((error) => {
+        if (error instanceof LotusSnapshotExpired ||
+            (error instanceof DOMException && error.name === "TimeoutError")) return undefined;
+        throw error;
+      });
       if (!refreshed) {
-        failed += plan.transactions.filter(renewal => renewal.inputs.some(coin => !handled.has(outpointKey(coin))))
-          .reduce((sum, renewal) => sum + renewal.value, 0n);
+        const remaining = new Set(this.unspentCoins(this.coinList, handled).map(outpointKey));
+        for (const { inputs } of plan.transactions) {
+          for (const coin of inputs) if (remaining.has(outpointKey(coin))) failed += coin.value;
+        }
         break;
       }
-      lifespan = refreshed.lifespan;
-      plan = planCoinRenewal({ coins: this.unspentCoins(handled), lifespan, rates: refreshed.rates });
+      view = refreshed;
+      plan = planCoinRenewal({ coins: this.unspentCoins(view.coins, handled), lifespan: view.lifespan, rates: view.rates });
       if (attempt === RENEWAL_FEE_ATTEMPTS - 1)
         failed += plan.transactions.reduce((sum, renewal) => sum + renewal.value, 0n);
     }
+    const { lifespan } = view;
     const seconds = (rows: readonly { readonly expiry: { readonly secondsLeft: number } }[]) =>
       Math.min(...rows.map((row) => row.expiry.secondsLeft));
-    const held = this.coinList.filter(
-      (coin) => coin.expiryHeight !== undefined && !handled.has(outpointKey(coin)) && coin.state === "unspent"
-    );
+    const held = this.unspentCoins(view.coins, handled).filter((coin) => coin.expiryHeight !== undefined);
     return {
       lifespan,
       renewed,
       failed,
       tooSmall:
-        first.tooSmall.length > 0
+        plan.tooSmall.length > 0
           ? {
-              value: first.tooSmall.reduce((sum, row) => sum + row.coin.value, 0n),
-              coins: first.tooSmall.length,
-              secondsLeft: seconds(first.tooSmall),
+              value: plan.tooSmall.reduce((sum, row) => sum + row.coin.value, 0n),
+              coins: plan.tooSmall.length,
+              secondsLeft: seconds(plan.tooSmall),
             }
           : undefined,
       tokens:
-        first.tokens.length > 0 ? { coins: first.tokens.length, secondsLeft: seconds(first.tokens) } : undefined,
+        plan.tokens.length > 0 ? { coins: plan.tokens.length, secondsLeft: seconds(plan.tokens) } : undefined,
       nextRenewalSeconds:
-        first.nextRenewalHeight !== undefined
-          ? Math.max(0, first.nextRenewalHeight - lifespan.height) * lifespan.targetBlockIntervalSeconds
+        plan.nextRenewalHeight !== undefined
+          ? Math.max(0, plan.nextRenewalHeight - lifespan.height) * lifespan.targetBlockIntervalSeconds
           : undefined,
       earliestExpirySeconds:
         held.length > 0
@@ -1771,8 +1781,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
   }
 
-  private unspentCoins(except: ReadonlySet<string>): LotusCoin[] {
-    return this.coinList.filter((coin) => coin.state === "unspent" && !except.has(outpointKey(coin)));
+  private unspentCoins(coins: readonly LotusCoin[], except: ReadonlySet<string>): LotusCoin[] {
+    const claimed = this.claimed();
+    return coins.filter((coin) => {
+      const key = outpointKey(coin);
+      return !claimed.has(key) && !except.has(key);
+    });
   }
 
   private planOutputsAtRate(outputs: readonly LotusOutputSpec[], rate: FeeParameters, reviewedFee?: bigint): LotusSendPlan {
@@ -2347,6 +2361,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       const rate = await this.currentFeeRate(reader);
       const coins = await this.sync(reader, signal);
       return { coins, rate, snapshotIdentity: reader.snapshotIdentity };
+    });
+  }
+
+  private readRenewalView() {
+    return this.readConfirmed(async (reader, signal) => {
+      const status = reader.readCoinRenewalStatus
+        ? await reader.readCoinRenewalStatus()
+        : await this.indexer.coinRenewalStatus?.();
+      if (!status) return undefined;
+      const coins = await this.sync(reader, signal);
+      return { ...status, coins, snapshotIdentity: reader.snapshotIdentity };
     });
   }
 

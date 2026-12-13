@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
@@ -36,19 +37,22 @@ const chainCoin = (n, value, expiryHeight, extra = {}) => ({
 });
 
 /** A wallet over a stub node that publishes a fee rate and, unless `lifespan` is null, a coin lifespan. */
-async function openWallet({ walletMod, chronikMod, networkMod }, coins, { lifespan = LIFESPAN, store } = {}) {
+async function openWallet({ walletMod, chronikMod, networkMod }, coins, { lifespan = LIFESPAN, store, pinned = false } = {}) {
   const checkpoint = { height: 0, hash: '11'.repeat(32) };
   const node = store ?? { stored: '' };
   Object.assign(node, {
     rate: { ...RATE, height: TIP }, refuse: undefined, broadcasts: [], states: node.states ?? new Map(),
+    view: 'initial', coins, onBroadcast: undefined,
   });
   let firstAddress = '';
+  const unspentAt = (root, inventory) => root === networkMod.lotusAddressRoot('regtest', firstAddress) ? inventory : [];
   const indexer = {
-    listUnspent: async (root) => (root === networkMod.lotusAddressRoot('regtest', firstAddress) ? coins : []),
+    listUnspent: async (root) => unspentAt(root, node.coins),
     hasHistory: async () => false,
     listOutputs: async () => [],
     transactionState: async (txid) => node.states.get(txid) ?? 'unknown',
     broadcast: async (raw) => {
+      await node.onBroadcast?.(raw);
       if (node.refuse !== undefined) {
         const reason = typeof node.refuse === 'function' ? node.refuse() : node.refuse;
         node.refuse = undefined;
@@ -61,6 +65,20 @@ async function openWallet({ walletMod, chronikMod, networkMod }, coins, { lifesp
     feeRate: async () => node.rate,
     ...(lifespan ? { coinRenewalStatus: async () => ({ lifespan, rates: node.rate }) } : {}),
   };
+  if (pinned) {
+    indexer.readSnapshot = async () => {
+      const { view, coins } = node;
+      return {
+        ...indexer,
+        snapshotIdentity: view,
+        listUnspent: async (root) => unspentAt(root, coins),
+        readCoinRenewalStatus: async () => {
+          if (view !== node.view) throw new chronikMod.LotusSnapshotExpired();
+          return node.statusUnavailable ? undefined : { lifespan, rates: node.rate };
+        },
+      };
+    };
+  }
   const wallet = await walletMod.LotusWallet.create({
     chainIdentifier: 'lotus-regtest', seed: bytes(17), indexer, checkpoint,
     storeFor: (address) => {
@@ -150,6 +168,79 @@ test('a renewal refused for its fee is planned again at the rate the node refuse
     assert.equal(stored(node).sends.length, 1);
   });
 });
+
+for (const change of ['new confirmed view', 'higher fee', 'missing quote', 'unknown broadcast']) {
+  test(`partial renewal keeps the accepted batch after ${change}`, async () => {
+    await withViteModules(async (mods) => {
+      const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+      assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+      const row = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
+      const initial = {
+        relayAtomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+        dustLimitAtoms: BigInt(row.dust_limit_atoms), height: TIP,
+      };
+      const large = Array.from({ length: 50 }, (_, i) => chainCoin(i + 1, 4n * XPI, TIP + 1_000));
+      const small = chainCoin(51, 600_000n, TIP + 2_000);
+      const { wallet, node } = await openWallet(mods, [...large, small], { pinned: true });
+      node.rate = initial;
+      await wallet.getBalance();
+      let attempts = 0;
+      const replacement = chainCoin(52, small.value, small.expiryHeight);
+      node.onBroadcast = async () => {
+        attempts++;
+        if (attempts === 1 && (change === 'new confirmed view' || change === 'missing quote')) {
+          node.view = 'replacement';
+          node.coins = [...large, change === 'new confirmed view' ? replacement : small];
+          if (change === 'missing quote') node.statusUnavailable = true;
+          await wallet.getBalance();
+        }
+        if (attempts === 2 && change === 'higher fee') {
+          node.view = 'replacement';
+          node.rate = {
+            ...initial, relayAtomsPerKcu: initial.relayAtomsPerKcu * 2n,
+            floorAtomsPerKcu: initial.floorAtomsPerKcu * 2n,
+          };
+          const required = keyhashPaymentFee(1, 1, node.rate);
+          throw new mods.chronikMod.LotusBroadcastRefused(`indexed-fee-too-low, required=${required} paid=${small.value / 50n} rate=${node.rate.relayAtomsPerKcu}`);
+        }
+        if (attempts === 2 && change === 'unknown broadcast') throw new Error('Connection closed');
+      };
+
+      if (change === 'unknown broadcast') {
+        await assert.rejects(() => wallet.renewCoins(), mods.chainTypesMod.NativeTransactionSubmissionError);
+        const journal = stored(node);
+        assert.equal(attempts, 2);
+        assert.equal(node.broadcasts.length, 1);
+        assert.equal(journal.sends.length, 2);
+        assert.equal(journal.pending.length, 2);
+        assert.equal(journal.pending[0].raw, node.broadcasts[0]);
+        assert.equal(wallet.getUnresolvedNativeTransaction()?.rawTransactions[0], journal.pending[1].raw);
+        return;
+      }
+
+      const result = await wallet.renewCoins();
+      const journal = stored(node);
+      assert.equal(result.renewed[0].coins, 50);
+      assert.equal(journal.pending[0].inputs.length, 50);
+      assert.equal(journal.pending[0].raw, node.broadcasts[0]);
+      if (change === 'new confirmed view') {
+        assert.equal(result.renewed.length, 2);
+        assert.deepEqual(journal.pending[1].inputs, [{ txid: replacement.txid, outIdx: 0 }]);
+        assert.equal(result.failed, 0n);
+      } else {
+        assert.equal(result.renewed.length, 1);
+        assert.equal(journal.pending.length, 1);
+        if (change === 'higher fee') {
+          assert.deepEqual(result.tooSmall?.value, small.value);
+          assert.equal(result.failed, 0n);
+        } else {
+          assert.equal(attempts, 1);
+          assert.equal(result.failed, small.value);
+        }
+      }
+    });
+  });
+}
 
 test('a renewal refused because a coin is gone is dropped and reported, not retried in a loop', async () => {
   await withViteModules(async (mods) => {
