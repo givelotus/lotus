@@ -105,7 +105,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
-	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletChain != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
+	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletChain != nil, chain: c.walletChain, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
 	service.registerSessions(mux)
 	service.registerVaseAuth(mux)
 	if c.sharedAuth != nil {

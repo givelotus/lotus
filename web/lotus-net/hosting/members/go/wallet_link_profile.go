@@ -13,6 +13,8 @@ import (
 
 type walletLinkProfile struct {
 	ID               string `json:"id"`
+	Genesis          string `json:"genesis,omitempty"`
+	CAIP2            string `json:"caip2,omitempty"`
 	Checkpoint       string `json:"checkpoint"`
 	AddressHRP       string `json:"addressHrp"`
 	Network          string `json:"network"`
@@ -31,34 +33,44 @@ const walletChainMaxAge = 30 * time.Second
 
 var errWalletChainUnavailable = errors.New("Citizens cannot read the chain from its node")
 
-// walletChain is the chain Citizens serves on its configured network. Block
-// one is whatever the node reports. It labels the wallet links, payouts and
-// test funds that belong to the running chain, so after a testnet reset they
-// start empty and nothing has to be changed here.
+type walletChainAnchor struct {
+	genesis  string
+	blockOne string
+}
+
+// walletChain is the chain Citizens serves on its configured network. Genesis
+// and block one are whatever the node reports. They label the wallet links,
+// payouts, test funds, and wallet-auth chain requests that belong to the
+// running chain, so after a testnet reset they follow the node automatically.
 type walletChain struct {
 	network walletLinkProfile
-	read    func(context.Context) (string, error)
+	read    func(context.Context) (walletChainAnchor, error)
 	now     func() time.Time
 
 	mu       sync.Mutex
+	genesis  string
 	blockOne string
 	readAt   time.Time
 }
 
-func newWalletChain(network walletLinkProfile, read func(context.Context) (string, error)) *walletChain {
+func newWalletChain(network walletLinkProfile, read func(context.Context) (walletChainAnchor, error)) *walletChain {
 	return &walletChain{network: network, read: read, now: time.Now}
 }
 
-// profile returns the network with the node's current block one. The node is
-// asked again once the last answer is older than walletChainMaxAge. While the
-// node cannot be reached the last answer stays in use.
+// profile returns the network with the node's current genesis and block one.
+// The node is asked again once the last answer is older than walletChainMaxAge.
+// While the node cannot be reached the last answer stays in use.
 func (c *walletChain) profile(ctx context.Context) (walletLinkProfile, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.blockOne == "" || c.now().Sub(c.readAt) >= walletChainMaxAge {
-		blockOne, err := c.read(ctx)
-		if err == nil && walletLinkHash.MatchString(blockOne) {
-			c.blockOne = blockOne
+		anchor, err := c.read(ctx)
+		if err == nil && walletLinkHash.MatchString(anchor.blockOne) &&
+			(anchor.genesis == "" || walletLinkHash.MatchString(anchor.genesis)) {
+			c.blockOne = anchor.blockOne
+			if anchor.genesis != "" {
+				c.genesis = anchor.genesis
+			}
 		}
 		if c.blockOne == "" {
 			return walletLinkProfile{}, errWalletChainUnavailable
@@ -68,6 +80,10 @@ func (c *walletChain) profile(ctx context.Context) (walletLinkProfile, error) {
 	}
 	profile := c.network
 	profile.Checkpoint = c.blockOne
+	if c.genesis != "" {
+		profile.Genesis = c.genesis
+		profile.CAIP2 = "bip122:" + c.genesis[:32]
+	}
 	return profile, nil
 }
 
