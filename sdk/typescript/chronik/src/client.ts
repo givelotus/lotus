@@ -2,14 +2,17 @@
  * Native Lotus Chronik HTTP client and indexer.
  *
  * - Confirmed unspent coins, branch outputs, block headers, and receipts use the
- *   pinned native explorer API (`/v2/explorer/v1/*`) when `nativeRead` is configured,
- *   or fallback JSON routes (`/v2/*`) otherwise.
+ *   typed bare-node routes when `nodeClient` is supplied. Gateway mode uses
+ *   `/v2/explorer/v1/*` with `nativeRead` and `/v2/*` otherwise.
  * - Payment-code discovery exposes `paymentCodeApi` with automatic HTTP 409
  *   `stale_snapshot` translation to {@link LotusSnapshotExpired}.
  * - Mempool/block tx state and broadcasting use `ChronikClient` (`GET /tx/:id`,
  *   `POST /broadcast-tx`).
  */
 import { ChronikClient } from "chronik-client";
+import {
+  nodeBlock, nodeEnvelope, nodeHttpError, nodeObservation, nodePage, nodeReceipt, nodeStatus, readNode,
+} from "./node-client.ts";
 import {
   convertCoreHashOrder,
   DEFAULT_CORE_HASH_ORDER,
@@ -25,6 +28,7 @@ import {
   type LotusChronikOptions,
   type LotusCoinReader,
   type LotusIndexedCoin,
+  type LotusTransactionState,
   type LotusWalletSnapshot,
 } from "./types.ts";
 
@@ -65,7 +69,7 @@ type NativeRecord = Omit<LegacyOutputRecord, "out_idx" | "flags" | "paths" | "cr
   out_idx: string;
   flags: string;
   paths: string[][];
-  creation: { height: string; tx_index: string };
+  creation?: { height: string; tx_index: string };
   has_token: boolean;
   has_state: boolean;
   is_burn: boolean;
@@ -75,6 +79,28 @@ interface Snapshot {
   view: NativeView;
   token: string;
   signal?: AbortSignal;
+}
+
+interface NativePage {
+  items: { record: NativeRecord }[];
+  next_cursor: string | null;
+  exhausted: boolean;
+}
+
+interface NativeBlock {
+  height: string;
+  block_id: string;
+  status: string;
+  time?: string;
+  timestamp?: string | number;
+}
+
+interface NativeStatus {
+  ready: boolean;
+  api_version: string;
+  binding?: Pick<NativeView, "chain_id" | "genesis" | "profile_id">;
+  indexed_anchor?: { height: string; block_id: string };
+  authoritative_anchor?: { height: string; block_id: string };
 }
 
 const ZERO_TOKEN = "00".repeat(32);
@@ -109,12 +135,24 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   const base = options.url.replace(/\/+$/, "");
   const doFetch = options.fetch ?? globalThis.fetch;
   const maxMoney = options.maxMoney ?? LOTUS_MAX_MONEY;
+  const node = options.nodeClient;
+  const profile = options.nativeRead ? { ...options.nativeRead } : undefined;
+  if (node) {
+    if (!profile || ![profile.chainId, profile.genesis, profile.indexProfile].every(id => HASH_RE.test(id)) ||
+        (profile.rpcOrder !== "native" && profile.rpcOrder !== "reverse-native") ||
+        options.chronikClient || options.coreHashOrder || node.urls.length !== 1 || node.urls[0] !== base) {
+      throw new Error("A bare Chronik node client requires its single URL and nativeRead profile");
+    }
+    const expectedGenesis = convertCoreHashOrder(profile.genesis, "native", profile.rpcOrder);
+    if (node.coreHashFromDigest(profile.genesis) !== expectedGenesis) {
+      throw new Error("The bare Chronik node client's hash text order disagrees with nativeRead.rpcOrder");
+    }
+  }
   const injectedChronik = options.chronikClient;
   const chronik: LotusChronikClientLike = injectedChronik ?? new ChronikClient([base]);
   const coreHashOrder = injectedChronik
     ? UPSTREAM_CORE_HASH_ORDER
     : options.coreHashOrder ?? DEFAULT_CORE_HASH_ORDER;
-  const profile = options.nativeRead ? { ...options.nativeRead } : undefined;
 
   const request = async (
     path: string,
@@ -236,20 +274,36 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     signal?: AbortSignal
   ) => decodeNative<T>(await read(NATIVE_API + path, body, token, signal), token);
 
-  const nativeBranch = (
+  const nativeBranch = async (
     route: string,
     root: string,
     pageSize: string,
     cursor?: string,
     token?: string,
     signal?: AbortSignal
-  ) =>
-    nativeData<{ items: { record: NativeRecord }[]; next_cursor: string | null; exhausted: boolean }>(
+  ) => {
+    if (node) {
+      const query = { anyBranch: [root], pageSize: Number(pageSize), cursor };
+      const opts = { snapshotToken: token, signal };
+      const result = await readNode(route === "/branches/utxos"
+        ? node.branchUtxos(query, opts) : node.branchOutputs(query, opts));
+      return decodeNative<NativePage>(nodeEnvelope(result, nodePage(result)), token);
+    }
+    return nativeData<NativePage>(
       route,
       { any_branch: [root], page_size: pageSize, ...(cursor ? { cursor } : {}) },
       token,
       signal
     );
+  };
+
+  const readNativeBlock = async (height: number, token?: string, signal?: AbortSignal) => {
+    if (node) {
+      const result = await readNode(node.explorerBlockByHeight(height, { snapshotToken: token, signal }));
+      return decodeNative<NativeBlock>(nodeBlock(result), token);
+    }
+    return nativeData<NativeBlock>("/blocks/by-height/" + height, undefined, token, signal);
+  };
 
   const assertSameView = (actual: NativeView, expected: NativeView) => {
     if (
@@ -329,6 +383,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
           Number(record.out_idx) > 0xffff_ffff ||
           !decimalString(record.value) ||
           BigInt(record.value) > maxMoney ||
+          !record.creation ||
           !validHeight(record.creation.height) ||
           Number(record.creation.height) > Number(result.view.height) ||
           !decimalString(record.creation.tx_index) ||
@@ -422,13 +477,8 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     if (blockTimestamps.has(height)) return blockTimestamps.get(height);
     try {
       if (profile) {
-        const result = await nativeData<{
-          height: string;
-          block_id: string;
-          status: string;
-          time?: string;
-          timestamp?: string | number;
-        }>("/blocks/by-height/" + height, undefined, snapshot?.token, snapshot?.signal);
+        const result = await readNativeBlock(height, snapshot?.token, snapshot?.signal);
+        if (node && snapshot) assertSameView(result.view, snapshot.view);
         return cacheBlockTimestamp(
           height,
           parseUnixSeconds(result.data.time ?? result.data.timestamp)
@@ -455,17 +505,11 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   });
 
   const nativeBlock = async (height: number, signal?: AbortSignal) => {
-    const result = await nativeData<{
-      height: string;
-      block_id: string;
-      status: string;
-      time?: string;
-      timestamp?: string | number;
-    }>("/blocks/by-height/" + height, undefined, undefined, signal);
+    const result = await readNativeBlock(height, undefined, signal);
     const { data, view } = result;
     const tipHeight = Number(view.height);
     if (
-      data.height !== String(height) ||
+      data?.height !== String(height) ||
       !HASH_RE.test(data.block_id) ||
       data.status !== "confirmed" ||
       tipHeight < height ||
@@ -480,7 +524,22 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   const rpcBlockHash = (id: string) =>
     profile?.rpcOrder === "reverse-native" ? reverseHex32(id) : id;
 
-  const legacyTransactionState: LotusChronikIndexer["transactionState"] = async (txid) => {
+  const coreTransactionState = async (
+    txid: string,
+    signal?: AbortSignal
+  ): Promise<LotusTransactionState> => {
+    if (node) {
+      const selector = node.coreHashFromDigest(txid);
+      try {
+        const tx = await node.tx(selector, { signal });
+        return tx.block === undefined ? "pending" : "confirmed";
+      } catch (error) {
+        const response = nodeHttpError(error);
+        if (response?.status === 404 &&
+            response.message === `404: Transaction ${selector} not found in the index`) return "unknown";
+        throw error;
+      }
+    }
     try {
       if (!HASH_RE.test(txid)) throw new Error("Expected 32-byte lowercase hex string");
       const tx = await chronik.tx(convertCoreHashOrder(txid, "native", coreHashOrder));
@@ -493,34 +552,48 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
 
   const nativeConfirmed = async (txid: string, snapshot: Snapshot): Promise<boolean> => {
     if (!HASH_RE.test(txid)) throw new Error("Invalid Lotus transaction ID");
-    const response = await request(
-      NATIVE_API + "/transactions/by-id/" + txid,
-      undefined,
-      snapshot.token,
-      snapshot.signal
-    );
-    if (response.status === 404) {
-      const missing = (await response.json()) as NativeObservation & {
-        error?: { code: string };
-      };
-      if (missing.error?.code !== "not_in_covered_chain") {
-        throw new Error("Lotus Chronik receipt route unavailable");
+    let envelope: unknown;
+    if (node) {
+      try {
+        envelope = nodeReceipt(await readNode(node.explorerTxById(txid, {
+          snapshotToken: snapshot.token, signal: snapshot.signal,
+        })));
+      } catch (error) {
+        const response = nodeHttpError(error);
+        if (response?.status !== 404) throw error;
+        if (response.code !== "not_in_covered_chain" || !response.details) {
+          throw new Error("Lotus Chronik receipt route unavailable");
+        }
+        assertSameView(validateObservation(nodeObservation(response.details) as NativeObservation), snapshot.view);
+        return false;
       }
-      assertSameView(validateObservation(missing), snapshot.view);
-      return false;
-    }
-    if (!response.ok) {
-      throw new Error(`Lotus Chronik transaction lookup: HTTP ${response.status}`);
+    } else {
+      const response = await request(
+        NATIVE_API + "/transactions/by-id/" + txid,
+        undefined,
+        snapshot.token,
+        snapshot.signal
+      );
+      if (response.status === 404) {
+        const missing = (await response.json()) as NativeObservation & { error?: { code: string } };
+        if (missing.error?.code !== "not_in_covered_chain") {
+          throw new Error("Lotus Chronik receipt route unavailable");
+        }
+        assertSameView(validateObservation(missing), snapshot.view);
+        return false;
+      }
+      if (!response.ok) throw new Error(`Lotus Chronik transaction lookup: HTTP ${response.status}`);
+      envelope = await response.json();
     }
     const { view, data } = decodeNative<{
       txid: string;
       status: string;
       location: { block_id: string; height: string; tx_index: string };
-    }>(await response.json(), snapshot.token);
+    }>(envelope, snapshot.token);
     assertSameView(view, snapshot.view);
-    const { location } = data;
+    const location = data?.location;
     if (
-      data.txid !== txid ||
+      data?.txid !== txid ||
       data.status !== "confirmed" ||
       !location ||
       !HASH_RE.test(location.block_id) ||
@@ -544,6 +617,32 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
   };
 
   const paymentCodeFetcher: typeof doFetch = async (input, init) => {
+    if (node) {
+      const request = new Request(input, init);
+      const { origin, pathname, searchParams } = new URL(request.url);
+      const path = origin + pathname;
+      const { signal } = request;
+      if (path === `${base}/status` && request.method === "GET") {
+        const status = nodeStatus(await readNode(node.status({ signal })));
+        if (!bound(status.binding)) throw new Error("Lotus Chronik returned an unbound native status");
+        return Response.json(status);
+      }
+      if (path === `${base}/branches/outputs` && request.method === "POST") {
+        const body = (await request.json()) as {
+          any_branch: string[]; page_size: number; include_burn: boolean; cursor?: string;
+        };
+        const token = searchParams.get("snapshot_token") ?? undefined;
+        const result = await readNode(node.branchOutputs({
+          anyBranch: body.any_branch.map(root => Uint8Array.from(atob(root), c => c.charCodeAt(0))),
+          pageSize: body.page_size,
+          includeBurn: body.include_burn,
+          cursor: body.cursor,
+        }, { snapshotToken: token, signal }));
+        const page = decodeNative<NativePage>(nodeEnvelope(result, nodePage(result)), token);
+        return Response.json({ snapshot_token: page.token, ...page.data });
+      }
+      throw new Error("Unsupported Lotus payment-code request");
+    }
     const response = await doFetch(input, init);
     if (response.status === 409) {
       const body = (await response.json().catch(() => undefined)) as
@@ -580,7 +679,7 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
               tipHeight: async () => Number(snapshot.view.height),
               async transactionState(txid) {
                 if (await nativeConfirmed(txid, snapshot)) return "confirmed";
-                const state = await legacyTransactionState(txid);
+                const state = await coreTransactionState(txid, snapshot.signal);
                 // Fence the compatibility lookup with the native view. Only native can confirm.
                 if (await nativeConfirmed(txid, snapshot)) return "confirmed";
                 if (state === "confirmed") {
@@ -592,11 +691,15 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
           },
         }
       : {}),
-    transactionState: legacyTransactionState,
+    transactionState: coreTransactionState,
     async broadcast(rawHex) {
       try {
-        await chronik.broadcastTx(rawHex);
+        await (node ?? chronik).broadcastTx(rawHex);
       } catch (error) {
+        const response = node && nodeHttpError(error);
+        if (response && response.status === 400 && response.name === "ChronikBroadcastRefusedError") {
+          throw new LotusBroadcastRefused(response.message);
+        }
         const message = error instanceof Error ? error.message : String(error);
         // Chronik answers 400 when the node's mempool rejected the transaction.
         const refused = /: 400: (.*)$/s.exec(message);
@@ -614,13 +717,8 @@ export function createLotusChronikClient(options: LotusChronikOptions): LotusChr
     },
     async tipHeight() {
       if (profile) {
-        const status = (await read(NATIVE_API + "/status")) as {
-          ready: boolean;
-          api_version: string;
-          binding: Pick<NativeView, "chain_id" | "genesis" | "profile_id">;
-          indexed_anchor: { height: string; block_id: string };
-          authoritative_anchor: { height: string; block_id: string };
-        };
+        const status = node ? nodeStatus(await readNode(node.status()))
+          : (await read(NATIVE_API + "/status")) as NativeStatus;
         const { indexed_anchor: anchor, authoritative_anchor: tip } = status;
         if (
           status.api_version !== "1" ||

@@ -1,4 +1,5 @@
 export { createLotusChronikClient } from "./client.ts";
+export type { LotusNodeChronikClient } from "./node-client.ts";
 export {
   DEFAULT_SNAPSHOT_RETRY_DELAYS_MS,
   isTransientSnapshotError,

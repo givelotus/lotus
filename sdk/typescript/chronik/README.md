@@ -4,7 +4,7 @@ Native Lotus (`XPI`) Chronik HTTP and WebSocket client for browser and Node runt
 
 ## Features
 
-- **Snapshot-pinned native reads (`/v2/explorer/v1/*`)**: Bind branch UTXO queries, branch output history, block headers, block timestamps, and transaction receipts to a single verified confirmed index snapshot (`snapshot_token`).
+- **Snapshot-pinned native reads**: Bind branch UTXO queries, branch output history, block headers, block timestamps, and transaction receipts to a single verified confirmed index snapshot (`snapshot_token`).
 - **Automatic transient retry**: Retries HTTP 502/503 (`index_unavailable`) with `AbortSignal` support and provides `runWithSnapshotRetry` / `isTransientSnapshotError` for transient HTTP 409 `stale_snapshot` block advances.
 - **Explicit broadcast classification**: Distinguishes node mempool refusals (`LotusBroadcastRefused`) from unknown transport or timeout failures.
 - **Bounded block timestamp cache**: Caches confirmed block Unix timestamps (seconds) in memory for fast wallet activity rendering.
@@ -12,7 +12,7 @@ Native Lotus (`XPI`) Chronik HTTP and WebSocket client for browser and Node runt
 
 ## Usage
 
-### Confirmed Reads & Snapshot-Pinned Sync
+### Confirmed Reads Through a JSON Gateway
 
 ```ts
 import {
@@ -39,6 +39,32 @@ const coins = await runWithSnapshotRetry(async () => {
 })
 ```
 
+### Confirmed Reads From a Lotus Node
+
+For a current node with bare-root Protobuf routes, supply a typed client bound to
+one URL. Use the signing ID, genesis digest, index profile ID and block checkpoint
+from an independently verified capture.
+
+```ts
+import { createLotusChronikClient } from '@givelotus/chronik'
+import { ChronikClient } from '@givelotus/chronik-client'
+
+const url = 'http://127.0.0.1:19444'
+const nodeClient = new ChronikClient({ baseUrl: url, coreHashOrder: 'native' })
+const chronik = createLotusChronikClient({
+  url,
+  nodeClient,
+  nativeRead: { chainId, genesis, indexProfile, rpcOrder: 'native' },
+})
+
+const snapshot = await chronik.readSnapshot!({ height: checkpointHeight, hash: checkpointDigest })
+const coins = await snapshot.listUnspent(branchRootHex)
+```
+
+Configure the typed client's core selector order to match `nativeRead.rpcOrder`.
+The wrapper uses that order when comparing the checkpoint hash.
+For the historic JSON gateway, use the first example with its gateway URL.
+
 ### WebSocket Block Subscriptions
 
 ```ts
@@ -57,6 +83,7 @@ sub.close()
 ## Development
 
 ```bash
+npm --prefix ../chronik-client run build
 npm test
 npm run typecheck
 npm run build

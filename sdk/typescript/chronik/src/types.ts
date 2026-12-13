@@ -2,6 +2,7 @@
  * Shared types, errors, and byte-order helpers for `@givelotus/chronik`.
  */
 import type { ChronikCoreHashOrder } from "./hash-order.ts";
+import type { LotusNodeChronikClient } from "./node-client.ts";
 
 /** Maximum valid native Lotus (XPI) output amount in base units (`1n << 62n`). */
 export const LOTUS_MAX_MONEY = 1n << 62n;
@@ -107,7 +108,7 @@ export interface LotusChronikClientLike {
 export interface LotusChronikOptions {
   /** Chronik base URL, with or without a trailing slash. */
   readonly url: string;
-  /** Custom `fetch` implementation (defaults to `globalThis.fetch`). */
+  /** Gateway `fetch` implementation. Configure fetch on `nodeClient` for a direct node. */
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: LotusNativeReadProfile;
@@ -115,6 +116,8 @@ export interface LotusChronikOptions {
   readonly coreHashOrder?: ChronikCoreHashOrder;
   /** Optional pre-constructed `ChronikClient` (or test double). */
   readonly chronikClient?: LotusChronikClientLike;
+  /** Typed bare-node client with one URL and an explicit core selector order. Requires `nativeRead`. */
+  readonly nodeClient?: LotusNodeChronikClient;
   /** Override maximum allowed output value (defaults to {@link LOTUS_MAX_MONEY}). */
   readonly maxMoney?: bigint;
 }
