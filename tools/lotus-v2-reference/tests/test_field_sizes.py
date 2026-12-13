@@ -18,7 +18,7 @@ def wide_profile():
                      {op: price for op in ASSIGNED})
 
 
-OUTPUT_PROFILE = OutputProfile(16, 16, 812, 8192)
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 
 
 def native_output(value, branch, paths=((0,),)):

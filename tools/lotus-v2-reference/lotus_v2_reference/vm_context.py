@@ -7,7 +7,7 @@ asset conservation or contextual block validity.
 
 from dataclasses import dataclass
 
-from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
+from .encoding import LAUNCH_PROFILE, MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
 
 
 def _h32(value: bytes, name: str) -> None:
@@ -182,7 +182,7 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     inputs = tuple(InputView(i.flags, c, i.prev_txid if i.flags == 3 else None)
                    for i, c in zip(tx.inputs, resolved))
     invocation = InvocationContext(inputs, tx.outputs, "mint" if mint else "spend",
-        input_index, root, OutputProfile(16, 16, 844, 8192),
+        input_index, root, LAUNCH_PROFILE,
         None if mint else active.path_index, branch, delta, tx, chain_id,
         identity_digests(tx, profile, chain_id).txid)
     modes = (0,) if mint else ((0, 1, 2) if input_index < len(tx.outputs) else (0, 1))

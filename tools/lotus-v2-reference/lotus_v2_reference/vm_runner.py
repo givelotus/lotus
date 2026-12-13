@@ -5,7 +5,7 @@ import json
 import sys
 from typing import Any
 
-from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile
+from .encoding import LAUNCH_PROFILE, MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile
 from .vm import (SigningContext, UnsupportedFeature, VMError, VMProfile,
                  decode, evaluate, static_cost, success_scan,
                  validate_invocation_inputs)
@@ -137,7 +137,7 @@ def run_invocation(case: dict[str, Any]) -> dict[str, Any]:
             tx_profile = TxProfile(**raw["profile"])
             tx = decode_transaction(_hex(raw["full_tx"], "full_tx"), tx_profile)
             chain = _hex(raw["chain_id"], "chain_id")
-            output_profile = OutputProfile(16, 16, 844, 8192)
+            output_profile = LAUNCH_PROFILE
             coins = tuple(None if item is None else decode_output(_hex(item, "coin"), output_profile)
                           for item in raw["coins"])
             invocation, signing = authenticated_context(tx, tx_profile, chain, coins,

@@ -100,7 +100,7 @@ SCHEMA = "lotus/fee-vectors/9"
 
 PROFILE = cal.RECOMMENDED.profile()  # the launch values: moving reference, k_ref 19
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
-OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 CHAIN_ID = hashlib.sha256(b"lotus-v2-fee-vectors/chain-id").digest()
 PARENT_BLOCK_ID = hashlib.sha256(b"lotus-v2-fee-vectors/parent-block").digest()
 BLOCK_HEIGHT = 2_000  # coinbase height field; also satisfies the HTLC refund lock

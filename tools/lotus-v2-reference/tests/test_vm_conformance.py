@@ -9,7 +9,7 @@ from lotus_v2_reference.vm_context import authenticated_context
 
 PROFILE = VMProfile(8192, 32, 8192, 64, 64, 65536, 16, 10000000, 1, {op: 1 for op in ASSIGNED})
 TP = TxProfile(32, 32, 8, 8192, 32, 8192, 64)
-OP = Profile(16, 16, 812, 8192)
+OP = Profile(4, 6, 227, 8192)
 CHAIN = bytes(range(32))
 
 

@@ -7,7 +7,7 @@ from lotus_v2_reference import resources as r
 from lotus_v2_reference.encoding import Output, Profile as OutputProfile
 from lotus_v2_reference.signing import Input, Transaction, TxProfile, Witness, encode_transaction
 
-OUTPUT_PROFILE = OutputProfile(16, 16, 844, 8192)
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
 VM = ac.approved_vm_profile()
 KEYHASH = bytes.fromhex("7aba20") + bytes(32) + bytes.fromhex("92bb")

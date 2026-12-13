@@ -12,7 +12,7 @@ from lotus_v2_reference.vm_context import InputView, InvocationContext
 A, B, C = (bytes([n]) * 32 for n in (0xa1, 0xb2, 0xc3))
 TOKEN = bytes([0x44]) * 32
 PROFILE = VMProfile(512, 8, 128, 32, 8, 1024, 8, 100_000, 1, {op: 1 for op in ASSIGNED})
-OUTPUTS = OutputProfile(16, 16, 812, 8192)
+OUTPUTS = OutputProfile(4, 6, 227, 8192)
 
 
 def spend_context(*, path=1, branch=2, coins=None, outputs=()):

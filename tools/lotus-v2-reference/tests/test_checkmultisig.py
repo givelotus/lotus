@@ -34,7 +34,7 @@ REGISTRY = ROOT.parent.parent / "docs" / "lotus" / "tools" / "opcodes.json"
 # The node's launch limits with the approved schedule.
 VM = approved_vm_profile(max_script_bytes=10000, max_arguments=65535,
                          max_vm_bytes=65536, max_invocation_cost=1_000_000)
-OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+OUTPUT_PROFILE = Profile(4, 6, 227, 8192)
 
 
 def _generator():

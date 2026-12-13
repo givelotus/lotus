@@ -539,12 +539,14 @@ INVOCATION_CAP = 1_000_000
 
 def max_transaction(invocation_cap: int) -> TxShape:
     """The largest transaction P05's framing caps allow: 256 spends, each with
-    16 witnesses of an 8,192-byte script, 64 siblings and 64 arguments of
-    8,192 bytes, each invocation at the cap; 0 outputs is invalid, so one."""
+    4 witnesses (one per branch, MAX_OUTPUT_BRANCHES) of an 8,192-byte script,
+    64 siblings and 64 arguments of 8,192 bytes, each invocation at the cap;
+    0 outputs is invalid, so one."""
     w = WitnessShape(8192, 64, (8192,) * 64, invocation_cap)
-    # 16 distinct sorted paths: the full set and the fifteen 15-element sets.
-    big = OutputShape(token=True, state=True, branches=16, path_entries=(16,) + (15,) * 15)
-    return TxShape("maximum framing", tuple(InputShape(1, (w,) * 16, big) for _ in range(256)),
+    # The largest output, 227 bytes: token, state, 4 branches and 6 distinct
+    # sorted paths, one of 4 indices, four of 3 and one of 2.
+    big = OutputShape(token=True, state=True, branches=4, path_entries=(4, 3, 3, 3, 3, 2))
+    return TxShape("maximum framing", tuple(InputShape(1, (w,) * 4, big) for _ in range(256)),
                    (big,) * 256)
 
 

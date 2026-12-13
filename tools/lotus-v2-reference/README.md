@@ -1,6 +1,6 @@
 # Lotus V2 encoding reference: first output slice
 
-This is an independent Python reference for candidate C04/P01 fixed-width integers, shortest CompactSize, bounded `Bytes`/`Vec`, and the complete `Output` grammar. It accepts an **explicit** `Profile`; the profile in `fixtures/outputs-v1.json` exercises the candidate's 16-branch, 16-path and 812-byte hard caps and an illustrative 8192-byte `Bytes` cap. It is a test profile, not a production parameter selection. Callers may select stricter bounds. An output decoder consumes exactly one frame and rejects surplus bytes.
+This is an independent Python reference for candidate C04/P01 fixed-width integers, shortest CompactSize, bounded `Bytes`/`Vec`, and the complete `Output` grammar. It accepts an **explicit** `Profile`; the profile in `fixtures/outputs-v1.json` holds C09's output bounds, 4 branches, 6 paths and 227 bytes, and an illustrative 8192-byte `Bytes` cap. Its `invalid` rows are one past each bound. Callers may select stricter bounds, not wider ones. An output decoder consumes exactly one frame and rejects surplus bytes.
 
 It does not decode transactions, coinbase or input authorization, calculate commitments, run scripts, verify signatures, check asset accounting, or decide whether an output is valid in block context. Burn outputs are syntactically valid; state pruning happens elsewhere. This is validation support for future ABC daemon changes and is not an ABC patch.
 

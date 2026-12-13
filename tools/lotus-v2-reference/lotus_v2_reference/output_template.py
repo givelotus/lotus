@@ -20,11 +20,8 @@ template, including trailing bytes, raises TemplateError.
 
 from dataclasses import dataclass
 
-from .encoding import DecodeError, Output, Reader
+from .encoding import MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS, DecodeError, Output, Reader
 from .vm_context import requires_branch
-
-MAX_OUTPUT_BRANCHES = 16
-MAX_OUTPUT_PATHS = 16
 
 VALUE_ANY, VALUE_EXACT, VALUE_MIN, VALUE_FROM_STACK = range(4)
 TOKEN_ANY, TOKEN_NATIVE, TOKEN_EXACT, TOKEN_SELF = range(4)

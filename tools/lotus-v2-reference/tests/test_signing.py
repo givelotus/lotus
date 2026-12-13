@@ -26,7 +26,7 @@ COIN_WIRE = bytes.fromhex(
     "00d007000000000000015a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460"
     "bd25f2dc9e454facd3010100")
 PROFILE = TxProfile(32, 32, 8, 8192, 16, 8192, 64)
-OUTPUTS = Profile(16, 16, 812, 8192)
+OUTPUTS = Profile(4, 6, 227, 8192)
 CHAIN = bytes(range(32))
 PUBKEY = bytes.fromhex("f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9")
 EXPECTED = (

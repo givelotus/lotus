@@ -45,7 +45,7 @@ MAX_KEYS = 64
 SIG_PRICE = 210          # one BIP340 signature check
 ABSTAIN = bytes(64)
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 1024, 8192, 64)
-OUTPUT_PROFILE = Profile(16, 16, 812, 8192)
+OUTPUT_PROFILE = Profile(4, 6, 227, 8192)
 CHAIN_ID = bytes(range(32))
 
 SECRETS = [PrivateKey((i + 1).to_bytes(32, "big")) for i in range(MAX_KEYS)]

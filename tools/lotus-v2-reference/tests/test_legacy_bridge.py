@@ -25,7 +25,7 @@ from lotus_v2_reference.signing import (
 from lotus_v2_reference.vm import branch_leaf_hash
 
 PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
-OUTPUTS = Profile(16, 16, 844, 8192)
+OUTPUTS = Profile(4, 6, 227, 8192)
 CHAIN = bytes(32)
 
 P2PKH = bytes.fromhex("76a914751e76e8199196d454941c45d1b3a323f1433bd688ac")
