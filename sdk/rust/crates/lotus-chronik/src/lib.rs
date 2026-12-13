@@ -12,6 +12,7 @@
 
 use lotus_core::fees::FeeRates;
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
+use lotus_core::tx::MAX_MONEY_ATOMS;
 use prost::Message;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
@@ -136,8 +137,8 @@ pub enum ChronikError {
         "transaction wire response does not match the requested transaction, snapshot, or range"
     )]
     InvalidTransactionWireResponse,
-    /// The decoded output does not identify the requested outpoint.
-    #[error("output response does not identify the requested outpoint")]
+    /// A decoded output has an invalid amount or does not identify the requested outpoint.
+    #[error("invalid output record in Chronik response")]
     InvalidOutputResponse,
 }
 
@@ -248,8 +249,8 @@ impl ChronikClient {
         request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
     ) -> Result<BranchQueryResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.post_proto("/branches/utxos", request, &params).await
+        self.branch_query("/branches/utxos", request, snapshot_token)
+            .await
     }
 
     /// `POST /branches/outputs` with optional `snapshot_token` query parameter.
@@ -258,11 +259,28 @@ impl ChronikClient {
         request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
     ) -> Result<BranchQueryResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.post_proto("/branches/outputs", request, &params).await
+        self.branch_query("/branches/outputs", request, snapshot_token)
+            .await
     }
 
-    /// `GET /outputs/:txid/:out_idx` with the returned outpoint checked.
+    async fn branch_query(
+        &self,
+        path: &str,
+        request: &BranchQueryRequest,
+        snapshot_token: Option<&str>,
+    ) -> Result<BranchQueryResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: BranchQueryResponse = self.post_proto(path, request, &params).await?;
+        validate_output_amounts(
+            response
+                .items
+                .iter()
+                .filter_map(|item| item.record.as_ref()),
+        )?;
+        Ok(response)
+    }
+
+    /// `GET /outputs/:txid/:out_idx` with the returned outpoint and amount checked.
     pub async fn output_by_outpoint(
         &self,
         txid: &str,
@@ -278,6 +296,7 @@ impl ChronikClient {
         }) {
             return Err(ChronikError::InvalidOutputResponse);
         }
+        validate_output_amounts(&response.output)?;
         Ok(response)
     }
 
@@ -409,11 +428,18 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusTxInputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(
-            &format!("/explorer/transactions/by-id/{txid}/inputs"),
-            &params,
-        )
-        .await
+        let response: LotusTxInputsResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/inputs"),
+                &params,
+            )
+            .await?;
+        validate_output_amounts(response.items.iter().filter_map(|item| {
+            item.resolved_coin
+                .as_ref()
+                .and_then(|coin| coin.output.as_ref())
+        }))?;
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/outputs`
@@ -423,11 +449,14 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusTxOutputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(
-            &format!("/explorer/transactions/by-id/{txid}/outputs"),
-            &params,
-        )
-        .await
+        let response: LotusTxOutputsResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/outputs"),
+                &params,
+            )
+            .await?;
+        validate_output_amounts(&response.items)?;
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/witnesses`
@@ -531,8 +560,11 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusAssetOutputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(&format!("/explorer/assets/{token_id}/outputs"), &params)
-            .await
+        let response: LotusAssetOutputsResponse = self
+            .get_proto(&format!("/explorer/assets/{token_id}/outputs"), &params)
+            .await?;
+        validate_output_amounts(&response.items)?;
+        Ok(response)
     }
 
     async fn get_proto<T: Message + Default>(
@@ -641,6 +673,18 @@ fn matches_native_digest(selector: &str, digest: &[u8]) -> bool {
     NodeHashTextOrder::Digest
         .parse(selector)
         .is_ok_and(|expected| digest == expected)
+}
+
+fn validate_output_amounts<'a>(
+    outputs: impl IntoIterator<Item = &'a LotusOutputRecord>,
+) -> Result<(), ChronikError> {
+    if outputs
+        .into_iter()
+        .any(|output| output.value > MAX_MONEY_ATOMS)
+    {
+        return Err(ChronikError::InvalidOutputResponse);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1171,6 +1215,122 @@ mod tests {
                 client.output_by_outpoint(selector, index, Some("snap-42")).await,
                 Err(ChronikError::InvalidOutputResponse)
             ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_output_routes_enforce_the_single_amount_cap() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let txid = NodeHashTextOrder::Digest.format(&digest);
+        let maximum = 1_u64 << 62;
+        let request = BranchQueryRequest {
+            any_branch: vec![vec![0xaa; 32]],
+            ..Default::default()
+        };
+        for value in [maximum, maximum + 1] {
+            let url = spawn_mock_server(move |req| {
+                let output = LotusOutputRecord {
+                    txid: digest.to_vec(),
+                    value,
+                    branches: vec![vec![0xaa; 32]],
+                    ..Default::default()
+                };
+                let body = match req.first_line.as_str() {
+                    line if line.starts_with("GET /outputs/") => LotusOutputResponse {
+                        output: Some(output),
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    "POST /branches/utxos HTTP/1.1" | "POST /branches/outputs HTTP/1.1" => {
+                        BranchQueryResponse {
+                            items: vec![BranchMatch {
+                                record: Some(output),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }
+                        .encode_to_vec()
+                    }
+                    line if line.starts_with("GET /explorer/assets/") => {
+                        LotusAssetOutputsResponse {
+                            items: vec![LotusOutputRecord {
+                                has_token: true,
+                                token_id: vec![0xbb; 32],
+                                ..output
+                            }],
+                            ..Default::default()
+                        }
+                        .encode_to_vec()
+                    }
+                    line if line.ends_with("/inputs HTTP/1.1") => LotusTxInputsResponse {
+                        items: vec![LotusTxInputRecord {
+                            resolved_coin: Some(LotusResolvedCoin {
+                                output: Some(output),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    line if line.ends_with("/outputs HTTP/1.1") => LotusTxOutputsResponse {
+                        items: vec![LotusOutputRecord {
+                            is_legacy: true,
+                            legacy_script: vec![0x51],
+                            branches: vec![],
+                            ..output
+                        }],
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    line => panic!("unexpected request: {line}"),
+                };
+                (200, body)
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            let outpoint = client.output_by_outpoint(&txid, 0, None).await;
+            let utxos = client.branch_utxos(&request, None).await;
+            let branch_outputs = client.branch_outputs(&request, None).await;
+            let inputs = client
+                .transaction_inputs(&txid, QueryOptions::default())
+                .await;
+            let outputs = client
+                .transaction_outputs(&txid, QueryOptions::default())
+                .await;
+            let asset = client
+                .asset_outputs(&"bb".repeat(32), QueryOptions::default())
+                .await;
+            let results = [
+                ("outpoint", outpoint.map(|r| r.output.unwrap().value)),
+                (
+                    "branch UTXOs",
+                    utxos.map(|r| r.items[0].record.as_ref().unwrap().value),
+                ),
+                (
+                    "branch outputs",
+                    branch_outputs.map(|r| r.items[0].record.as_ref().unwrap().value),
+                ),
+                (
+                    "resolved coins",
+                    inputs.map(|r| {
+                        let coin = r.items[0].resolved_coin.as_ref().unwrap();
+                        coin.output.as_ref().unwrap().value
+                    }),
+                ),
+                ("transaction outputs", outputs.map(|r| r.items[0].value)),
+                ("asset outputs", asset.map(|r| r.items[0].value)),
+            ];
+            for (route, result) in results {
+                if value == maximum {
+                    assert_eq!(result.unwrap(), maximum, "{route}");
+                } else {
+                    assert!(
+                        matches!(result, Err(ChronikError::InvalidOutputResponse)),
+                        "{route}: {result:?}"
+                    );
+                }
+            }
         }
     }
 

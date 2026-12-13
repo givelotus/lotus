@@ -40,7 +40,8 @@ pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
 pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
-const MAX_MONEY_ATOMS: u64 = 1 << 62;
+/// Inclusive bound on one native or token amount in atoms.
+pub const MAX_MONEY_ATOMS: u64 = 1 << 62;
 const STAGED_MAX_BRANCHES: u64 = 4;
 const STAGED_MAX_PATHS: u64 = 6;
 
