@@ -894,6 +894,10 @@ async function consumeVaseFragmentAuth() {
 
 async function signInWithVase() {
   if (busy.value) return
+  if (!LOTUS_MAINNET_CAIP2) {
+    error.value = t('citizensAuth.vaseAuthFailed')
+    return
+  }
   busy.value = true
   error.value = ''
   let challenge = null

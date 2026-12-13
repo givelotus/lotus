@@ -16,6 +16,7 @@ import {
   encodeLotusKeyhashAddress,
   LOTUS_ADDRESS_PREFIXES,
   LOTUS_REGTEST as NAKAMOTO_REGTEST,
+  LOTUS_SIGNING_PROFILES,
   lotusBranchLeaf,
   lotusKeyhash,
   lotusKeyhashTemplate,
@@ -54,24 +55,22 @@ const STAGED_COMMITMENTS: NakamotoLotusChain['hash'] = Object.freeze({
   tagPrefix: 'Lotus/',
 });
 
-export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
+export const LOTUS_MAINNET = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
-  caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
   hrp: 'xpi',
-  chainId: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-  genesisHash: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.mainnet.chainId,
   symbol: 'XPI',
   decimals: 6,
-});
+} satisfies Omit<LotusChainDescriptor, 'genesisHash' | 'caip2'>);
 
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
   chainIdentifier: 'lotus-testnet',
-  caip2: 'bip122:00000000080a6c9633aae9d24b9acda1',
+  caip2: LOTUS_SIGNING_PROFILES.testnet.caip2,
   hrp: 'txpi',
-  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesisHash: '00000000080a6c9633aae9d24b9acda100000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
   symbol: 'tXPI',
   decimals: 6,
 });
@@ -79,17 +78,19 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   network: 'regtest',
   chainIdentifier: 'lotus-regtest',
-  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  caip2: LOTUS_SIGNING_PROFILES.regtest.caip2,
   hrp: 'rxpi',
-  chainId: '0000000000000000000000000000000000000000000000000000000000000000',
-  genesisHash: 'b585aa892e1c53863bcb5810074a187f00000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.regtest.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.regtest.genesisHash,
   symbol: 'rXPI',
   decimals: 6,
 });
 
 export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
-    super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
+    super(requested === 'mainnet'
+      ? 'Lotus mainnet is unavailable until its genesis is published'
+      : `Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
     this.name = 'LotusUnsupportedNetworkError';
   }
 }
@@ -97,7 +98,7 @@ export class LotusUnsupportedNetworkError extends Error {
 export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDescriptor {
   switch (network) {
     case 'mainnet':
-      return LOTUS_MAINNET;
+      throw new LotusUnsupportedNetworkError(network);
     case 'testnet':
       return LOTUS_TESTNET;
     case 'regtest':
@@ -111,8 +112,10 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor || typeof descriptor !== 'object') {
     throw new LotusUnsupportedNetworkError('undefined');
   }
+  if (descriptor.network === 'mainnet') {
+    throw new LotusUnsupportedNetworkError(descriptor.network);
+  }
   if (
-    descriptor.network !== 'mainnet' &&
     descriptor.network !== 'testnet' &&
     descriptor.network !== 'regtest'
   ) {
@@ -139,6 +142,9 @@ function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain[
 }
 
 function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
+  if (descriptor.network === 'mainnet') {
+    throw new LotusUnsupportedNetworkError(descriptor.network);
+  }
   return {
     ...NAKAMOTO_REGTEST,
     network: descriptor.network,
@@ -156,9 +162,10 @@ function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
 }
 
 export function lotusRecipientRoot(descriptor: LotusChainDescriptor, address: string): string {
+  const chain = nativeChain(descriptor);
   const input = address.trim();
   if (/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
-  const decoded = decodeLotusAddress(nativeChain(descriptor), input);
+  const decoded = decodeLotusAddress(chain, input);
   if (!decoded.ok || decoded.value.type === 2) {
     throw new Error(`Invalid Lotus recipient address for ${descriptor.chainIdentifier}`);
   }

@@ -5,9 +5,13 @@ import { ChronikClient, CoreProto, LotusProto } from "../../chronik-client/dist/
 import { createLotusChronikClient, LotusBroadcastRefused, LotusSnapshotExpired } from "../src/index.ts";
 
 const base = "http://127.0.0.1:18443";
+const registry = JSON.parse(readFileSync(new URL(
+  "../../../../docs/lotus/network-profiles/v1.json", import.meta.url,
+), "utf8"));
+const regtest = registry.profiles[registry.signing_profiles.regtest];
 const profile = {
-  chainId: "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
-  genesis: "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
+  chainId: regtest.signing_chain_id_hex,
+  genesis: regtest.genesis_chronik_hex,
   indexProfile: "22".repeat(32),
   rpcOrder: "native" as const,
 };

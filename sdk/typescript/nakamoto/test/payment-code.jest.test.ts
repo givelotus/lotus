@@ -22,6 +22,7 @@ import {
 import { publicFromPrivate } from '../src/keys.js'
 import { polymod40 } from '../src/cashaddr.js'
 import { LOTUS_ADDRESS_PREFIXES } from '../src/lotus/address.js'
+import { commissionedRegtest } from './commissioned-profile.js'
 
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], v => Number.parseInt(v, 16))
@@ -94,10 +95,14 @@ describe('Lotus payment-code prototype', () => {
   })
 
   test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
+    const commissionedBinding = {
+      chainId: commissionedRegtest.chainId,
+      genesis: commissionedRegtest.genesisHash,
+    }
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       key(7),
     )
@@ -120,8 +125,8 @@ describe('Lotus payment-code prototype', () => {
       'rxpi1p06aruz95a6xznk4xvqxe2e3s6zyrnescgsnjar7xj68wh3l0q5asl24ag3t6',
     )
     const recovered = recoverLotusPaymentCodeKey(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       keys.scanSecret,
       keys.spendSecret,
@@ -129,8 +134,8 @@ describe('Lotus payment-code prototype', () => {
     )
     expect(hex(recovered)).toBe(hex(sent.destinationKey))
     const recoveredSpendKey = recoverLotusPaymentCodeSpendKey(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       keys.scanSecret,
       keys.spendSecret,
@@ -141,15 +146,15 @@ describe('Lotus payment-code prototype', () => {
     if (recoveredPublicKey.ok)
       expect(hex(recoveredPublicKey.value.xOnly)).toBe(hex(sent.destinationKey))
     recoveredSpendKey.bytes.fill(0)
-    const address = decodeLotusAddress(LOTUS_REGTEST, sent.destinationAddress)
+    const address = decodeLotusAddress(commissionedRegtest, sent.destinationAddress)
     expect(address.ok && address.value.type).toBe(1)
     expect(hex(sent.destinationRoot)).not.toBe(
       hex(sent.notificationBranches[0]!),
     )
     expect(() =>
       recoverLotusPaymentCodeKey(
-        LOTUS_REGTEST,
-        binding,
+        commissionedRegtest,
+        commissionedBinding,
         keys.code,
         key(13),
         key(17),

@@ -26,10 +26,10 @@ const CRED_PRF_2 = '44444444-4444-4444-8444-444444444444';
 async function makeVaseScope(seed = SEED) {
   const base = {
     AccountID: ACCOUNT_ID,
-    ProfileID: 'lotus-mainnet',
-    ChainID: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-    Genesis: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
-    Checkpoint: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000001',
+    ProfileID: 'envelope-test-fixture',
+    ChainID: '12'.repeat(32),
+    Genesis: '34'.repeat(32),
+    Checkpoint: '56'.repeat(32),
   };
   const WalletID = await deriveAccountWalletId(base, seed);
   return { ...base, WalletID };

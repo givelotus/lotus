@@ -27,6 +27,7 @@ import {
   type LotusTransaction,
   LOTUS_ADDRESS_PREFIXES,
   LOTUS_CHAINS,
+  LOTUS_SIGNING_PROFILES,
   LOTUS_NO_LOCK,
   LOTUS_MAX_MONEY,
   LOTUS_MAX_TRANSACTION_BYTES,
@@ -63,6 +64,7 @@ import {
   lotusOutputLeaf,
   lotusOwnInputHash,
   lotusPublicTestnetDescriptor,
+  lotusChainIdFromName,
   lotusPublicKeyTemplate,
   lotusSignatureMessage,
   lotusTaggedHash,
@@ -145,23 +147,27 @@ const xOnly = (n: number) => {
 }
 
 describe('Lotus descriptor', () => {
-  test('regtest and the commissioned testnet both use native Lotus', () => {
+  test('derives every signing identity from its consensus name and the shared profile', () => {
     const registry = JSON.parse(
       readFileSync(
         join(__dirname, '../../../../docs/lotus/network-profiles/v1.json'),
         'utf8',
       ),
     )
-    const testnet = registry.profiles[registry.active_profiles.testnet]
-    const checkpoint = Buffer.from(testnet.block_1_rpc_hex, 'hex')
-    if (testnet.rpc_genesis_byte_order === 'native') checkpoint.reverse()
+    for (const network of ['mainnet', 'testnet', 'regtest'] as const) {
+      const profile = registry.profiles[registry.signing_profiles[network]]
+      expect(LOTUS_SIGNING_PROFILES[network].name).toBe(profile.signing_network_name)
+      expect(hex(lotusChainIdFromName(profile.signing_network_name))).toBe(profile.signing_chain_id_hex)
+      expect(LOTUS_SIGNING_PROFILES[network].chainId).toBe(profile.signing_chain_id_hex)
+    }
+    const testnet = registry.profiles[registry.signing_profiles.testnet]
+    const regtest = registry.profiles[registry.signing_profiles.regtest]
     expect(LOTUS_REGTEST).toMatchObject({
       format: 'lotus',
       protocolId: 'lotus-regtest',
       network: 'regtest',
-      chainId: '00'.repeat(32),
-      genesisHash:
-        'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
+      chainId: regtest.signing_chain_id_hex,
+      genesisHash: regtest.genesis_chronik_hex,
       transactionVersion: 7,
       address: { hrp: 'rxpi', checksumConstant: 0x8172b45d63n },
     })
@@ -171,29 +177,15 @@ describe('Lotus descriptor', () => {
       network: 'testnet',
       genesisHash: testnet.genesis_chronik_hex,
       address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
-      allowedProxyCapabilities: ['chronik'],
+      allowedProxyCapabilities: [],
     })
     expect(LOTUS_TESTNET.chainId).toBe(testnet.signing_chain_id_hex)
-    expect(LOTUS_TESTNET.identityProbes).toEqual([
-      {
-        kind: 'block-hash',
-        capability: 'chronik',
-        height: 1,
-        expected: checkpoint.toString('hex'),
-      },
-    ])
-    const nativeCheckpoint = Uint8Array.from(checkpoint).reverse()
-    expect(lotusPublicTestnetDescriptor('native')).toEqual({
-      ...LOTUS_TESTNET,
-      identityProbes: [
-        {
-          kind: 'block-hash',
-          capability: 'chronik',
-          height: 1,
-          expected: Buffer.from(nativeCheckpoint).toString('hex'),
-        },
-      ],
-    })
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('genesisHash')
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('blockOneDigest')
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('indexProfile')
+    expect(LOTUS_TESTNET.identityProbes).toEqual([])
+    expect(() => lotusPublicTestnetDescriptor()).toThrow(/verified block-one/)
+    expect(() => lotusPublicTestnetDescriptor('native')).toThrow(/verified block-one/)
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })
@@ -1288,6 +1280,7 @@ describe('Lotus legacy coins (P01 "Spending a legacy coin")', () => {
 
   test('the P2PKH worked example: coin wire, bridge leaf, CoinLeaf, OwnInputHash, TxID', () => {
     const v = vectors[0]!
+    const chain = withChainId(v.chain_id)
     const tx = decodeLotusTransaction(chain, bytes(v.tx))
     const wire = encodeLotusCoinOutput(legacyCoin)
     expect(hex(wire)).toBe(`808096980000000000` + `19${P2PKH}`)

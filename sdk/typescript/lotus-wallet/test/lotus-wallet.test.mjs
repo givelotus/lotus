@@ -6,6 +6,7 @@ import {
   encodeLotusAddress,
   LOTUS_REGTEST as NAKAMOTO_REGTEST,
   lotusBranchLeaf,
+  lotusChainIdFromName,
   lotusKeyhashTemplate,
   lotusTransactionIdentities,
   verifyLotusSignature,
@@ -25,6 +26,7 @@ import {
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusCommitmentOutput,
+  lotusDescriptorForNetwork,
   lotusPaymentOutputs,
   lotusRecipientRoot,
   keyhashPaymentFee,
@@ -121,13 +123,10 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(paymentOuts.length, 2);
   assert.equal(paymentOuts[1].kind, 'burn');
 
-  const leadMain = deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED);
   const leadTest = deriveLotusLeadReceiveAddress(LOTUS_TESTNET, SEED);
   const leadReg = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
-  assert.ok(leadMain.address.startsWith('xpi1'));
   assert.ok(leadTest.address.startsWith('txpi1'));
   assert.ok(leadReg.address.startsWith('rxpi1'));
-  assert.equal(lotusRecipientRoot(LOTUS_MAINNET, leadMain.address), leadMain.root);
   assert.equal(lotusRecipientRoot(LOTUS_TESTNET, leadTest.address), leadTest.root);
   assert.equal(lotusRecipientRoot(LOTUS_REGTEST, leadReg.address), leadReg.root);
   assert.throws(() => lotusRecipientRoot(LOTUS_TESTNET, leadReg.address), /Invalid Lotus recipient address/);
@@ -143,6 +142,24 @@ test('ChainWalletAdapter conformance, brand-neutral keys, and pure commitment ou
   assert.equal(isLotusWalletAdapter(wallet), true);
   assert.doesNotThrow(() => assertValidWalletAdapter(wallet));
   wallet.dispose();
+});
+
+test('wallet signing domains match the network names and mainnet fails without genesis', () => {
+  const registry = JSON.parse(readFileSync(new URL(
+    '../../../../docs/lotus/network-profiles/v1.json', import.meta.url,
+  ), 'utf8'));
+  for (const [network, descriptor] of Object.entries({
+    mainnet: LOTUS_MAINNET, testnet: LOTUS_TESTNET, regtest: LOTUS_REGTEST,
+  })) {
+    const profile = registry.profiles[registry.signing_profiles[network]];
+    const derived = lotusChainIdFromName(profile.signing_network_name);
+    assert.equal(Buffer.from(derived).toString('hex'), profile.signing_chain_id_hex);
+    assert.equal(descriptor.chainId, profile.signing_chain_id_hex);
+    assert.equal(descriptor.genesisHash, profile.genesis_chronik_hex);
+  }
+  assert.throws(() => lotusDescriptorForNetwork('mainnet'), /mainnet.*genesis/);
+  assert.throws(() => deriveLotusLeadReceiveAddress(LOTUS_MAINNET, SEED), /mainnet.*genesis/);
+  assert.throws(() => lotusRecipientRoot(LOTUS_MAINNET, RECIPIENT_ROOT), /mainnet.*genesis/);
 });
 
 test('a caller-qualified descriptor keeps its commitment domain for recovery and payments', async () => {

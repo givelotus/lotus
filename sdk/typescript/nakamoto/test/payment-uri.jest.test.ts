@@ -186,8 +186,11 @@ describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () 
       lotusTestnetDescriptor('lotus-regtest', '11'.repeat(32)),
     ).toThrow(/distinct Lotus testnet/)
     expect(() =>
-      lotusTestnetDescriptor('lotus-testnet-x', '00'.repeat(32)),
+      lotusTestnetDescriptor('lotus-testnet-x', LOTUS_REGTEST.chainId),
     ).toThrow(/distinct Lotus testnet/)
+    expect(() =>
+      lotusTestnetDescriptor('lotus-testnet', '11'.repeat(32)),
+    ).toThrow(/differs from the reset profile/)
   })
 
   test('message signing rejects type-0 branch-root and type-2 payment-code addresses with address-not-keyhash', () => {

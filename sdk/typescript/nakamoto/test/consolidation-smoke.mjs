@@ -50,7 +50,11 @@ test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotu
       'utf8',
     ),
   )
-  const regtest = registry.profiles[registry.active_profiles.regtest]
+  const regtest = registry.profiles[registry.signing_profiles.regtest]
+  const commissioned = Object.values(registry.profiles).find(
+    profile => profile.source_commit === '0464de78596d78db30c769b09f7241ad15a99eb5',
+  )
+  assert.ok(commissioned)
 
   const secretOne = new Uint8Array(32)
   secretOne[31] = 1
@@ -65,10 +69,15 @@ test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotu
     assert.equal(mod.LOTUS_REGTEST.genesisHash, regtest.genesis_chronik_hex)
     const addr = mod.lotusKeyhashAddressOfSecret(mod.LOTUS_REGTEST, secretOne)
     assert.equal(addr, expectedAddr)
-    const sig = mod.signLotusMessage(mod.LOTUS_REGTEST, secretOne, message)
+    const historicalChain = {
+      ...mod.LOTUS_REGTEST,
+      chainId: commissioned.signing_chain_id_hex,
+      genesisHash: commissioned.genesis_chronik_hex,
+    }
+    const sig = mod.signLotusMessage(historicalChain, secretOne, message)
     assert.equal(sig.base64, expectedSig)
     assert.equal(
-      mod.verifyLotusMessage(mod.LOTUS_REGTEST, addr, sig.base64, message).ok,
+      mod.verifyLotusMessage(historicalChain, addr, sig.base64, message).ok,
       true,
     )
 

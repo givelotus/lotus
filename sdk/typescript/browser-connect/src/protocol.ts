@@ -2,7 +2,10 @@
 // (docs/lotus/browser-connect.md).
 
 import { sha256 } from '@noble/hashes/sha256.js'
-import { LOTUS_TESTNET_CAIP2 } from './lotus-testnet.generated.js'
+import {
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+} from './lotus-networks.generated.js'
 
 import {
   assertExactObject,
@@ -16,12 +19,9 @@ export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
 export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 
-export const LOTUS_MAINNET_CAIP2 = 'bip122:000000000abc0cde58ee7e919d3d4de1' as const
-export { LOTUS_TESTNET_CAIP2 }
-export const LOTUS_REGTEST_CAIP2 = 'bip122:b585aa892e1c53863bcb5810074a187f' as const
+export { LOTUS_MAINNET_CAIP2, LOTUS_REGTEST_CAIP2, LOTUS_TESTNET_CAIP2 } from './lotus-networks.generated.js'
 
 export const CAIP2_CHAINS = Object.freeze({
-  LOTUS_MAINNET: LOTUS_MAINNET_CAIP2,
   LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,
   LOTUS_REGTEST: LOTUS_REGTEST_CAIP2,
   BITCOIN_MAINNET: 'bip122:000000000019d6689c085ae165831e93',

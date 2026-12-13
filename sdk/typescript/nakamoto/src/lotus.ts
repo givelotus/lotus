@@ -10,6 +10,7 @@ export {
   lotusPublicTestnetDescriptor,
   lotusTestnetDescriptor,
 } from './chain/lotus.js'
+export { LOTUS_SIGNING_PROFILES } from './chain/lotus-signing.generated.js'
 export type {
   AnyChainDescriptor,
   ChainFormat,
@@ -22,6 +23,7 @@ export {
   lotusBranchLeaf,
   lotusBranchNode,
   lotusBranchProofRoot,
+  lotusChainIdFromName,
   lotusIndexedTreeRoot,
   lotusTaggedHash,
 } from './lotus/hash.js'

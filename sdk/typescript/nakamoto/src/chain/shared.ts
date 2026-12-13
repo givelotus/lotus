@@ -60,6 +60,7 @@ const PUBLIC_CHECKPOINTS = Object.freeze({
     1421481,
     '00000000062c7f32591d883c99fc89ebe74a83287c0f2b7ffeef72e62217d40b',
   ],
+  // These genesis hashes belong to the Bitcoin-format Lotus Legacy chains.
   'xpi-mainnet': [
     0,
     '000000000abc0cde58ee7e919d3d4de183e6844add1fd5d14b4eac89d958f470',

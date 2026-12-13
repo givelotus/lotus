@@ -1,6 +1,6 @@
 # @givelotus/nakamoto
 
-Typed chain library for BTC, BCH, XEC, XPI (Lotus Legacy), DOGE, LTC, and Lotus (regtest and the commissioned temporary testnet).
+Typed chain library for BTC, BCH, XEC, Lotus Legacy (XPI), DOGE, LTC, and Lotus regtest and testnet.
 Consensus bytes follow those chains. The public API does not follow bitcore-lib. Lotus owns this SDK. Browser-safe: the public modules do not use Node
 built-ins.
 
@@ -25,9 +25,11 @@ Merkle tree, typed `xpi1`/`txpi1`/`rxpi1` addresses, and BIP340 x-only
 signatures with three signing modes. Their capability fields (`chainId`,
 `transactionVersion`, `hash`, `merkle`, `address`, `signature`) drive
 `src/lotus/`; nothing switches on a chain name. `LOTUS_REGTEST` and
-`LOTUS_TESTNET` define the supported native networks. The temporary testnet
-descriptor is scoped to the commissioned digest-order profile. The address
-codec reports well-formed mainnet addresses as `network-not-defined`. Its
+`LOTUS_TESTNET` define the profiles for native signing. The signing IDs come
+from the consensus network names in the shared network profile.
+`lotusPublicTestnetDescriptor()` requires verified block-one and index
+checkpoints before admitting a public node. The address codec reports
+well-formed mainnet addresses as `network-not-defined` pending genesis. Its
 optional `known` list defaults to the caller’s descriptor. Pass
 `LOTUS_CHAINS` to distinguish a supported network from an undefined one
 when decoding an address for another network. The
