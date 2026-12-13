@@ -185,6 +185,12 @@ function canonicalLotusEnvelopeKey(
   })
 }
 
+function matchesCoreBlock(selector: string, { hash, height }: { hash: string; height: number }): boolean {
+  if (hash.length !== 64) return false
+  if (/^[0-9a-f]{64}$/i.test(selector)) return hash === selector.toLowerCase()
+  return /^[+-]?[0-9]+$/.test(selector) && height === Number(selector)
+}
+
 function buildQuery(params: Record<string, string | number | bigint | undefined>): string {
   const sp = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
@@ -279,16 +285,11 @@ export class ChronikClient {
 
   async block(hashOrHeight: string | number, options?: RequestOptions): Promise<Block> {
     const selector = String(hashOrHeight)
-    const requestedHash = /^[0-9a-f]{64}$/i.test(selector) ? selector.toLowerCase() : undefined
     const { value } = await this.transport.read({
       path: `/block/${encodeURIComponent(selector)}`,
       decode: bytes => {
         const block = convertBlock(CoreProto.Block.decode(bytes), this.encodeCoreHash)
-        const { hash, height } = block.blockInfo
-        const matches = requestedHash !== undefined
-          ? hash === requestedHash
-          : /^[+-]?[0-9]+$/.test(selector) && height === Number(selector)
-        if (!matches || hash.length !== 64) {
+        if (!matchesCoreBlock(selector, block.blockInfo)) {
           throw new Error('Chronik reply does not match the requested block')
         }
         return block
@@ -323,11 +324,20 @@ export class ChronikClient {
     pageSize?: number,
     options?: RequestOptions,
   ): Promise<TxHistoryPage> {
+    const selector = String(hashOrHeight)
     const qs = buildQuery({ page, page_size: pageSize })
     const { value } = await this.transport.read({
-      path: `/block-txs/${encodeURIComponent(String(hashOrHeight))}${qs}`,
-      decode: bytes =>
-        convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash),
+      path: `/block-txs/${encodeURIComponent(selector)}${qs}`,
+      decode: bytes => {
+        const history = convertTxHistoryPage(CoreProto.TxHistoryPage.decode(bytes), this.encodeCoreHash)
+        const blockHash = history.txs[0]?.block?.hash
+        if (history.txs.some(({ block }) =>
+          !block || !matchesCoreBlock(selector, block) || block.hash !== blockHash,
+        )) {
+          throw new Error('Chronik transaction page does not match the requested block')
+        }
+        return history
+      },
       canonicalKey: p => stableCanonicalKey(p),
       decodeError: decodeCoreError,
       options,

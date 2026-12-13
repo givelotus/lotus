@@ -80,6 +80,34 @@ test('block totals must match the requested height or block hash in either core 
   }
 })
 
+test('core block transaction pages keep every row in the requested block', async () => {
+  const digest = '01' + '23'.repeat(30) + '89'
+  const original = { hash: fromHex(digest), height: 10, timestamp: 1n, isFinal: false }
+  const otherFork = { ...original, hash: new Uint8Array(32).fill(0x34) }
+  const transaction = { ...CoreProto.Tx.decode(new Uint8Array()), block: original }
+  for (const coreHashOrder of ['native', 'reverse-native'] as const) {
+    let txs: CoreProto.Tx[] = [transaction]
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      coreHashOrder,
+      fetch: async () => pbResponse(CoreProto.TxHistoryPage.encode({ txs, numPages: 1, numTxs: 1 }).finish()),
+    })
+    const hash = client.coreHashFromDigest(digest)
+    assert.equal((await client.blockTxs(hash.toUpperCase())).txs[0]?.block?.hash, hash)
+    assert.equal((await client.blockTxs(10)).txs[0]?.block?.height, 10)
+    txs = [{ ...transaction, block: otherFork }]
+    await assert.rejects(() => client.blockTxs(hash), /requested block/)
+    txs = [transaction, { ...transaction, block: otherFork }]
+    await assert.rejects(() => client.blockTxs(10), /requested block/)
+    txs = [{ ...transaction, block: { ...original, height: 11 } }]
+    await assert.rejects(() => client.blockTxs(10), /requested block/)
+    txs = [{ ...transaction, block: undefined }]
+    await assert.rejects(() => client.blockTxs(10), /requested block/)
+    txs = []
+    assert.deepEqual((await client.blockTxs(10, 1)).txs, [])
+  }
+})
+
 test('transaction metadata must match the requested transaction ID in either core order', async () => {
   const digest = 'ab' + '23'.repeat(30) + '89'
   const tx = CoreProto.Tx.decode(new Uint8Array())
