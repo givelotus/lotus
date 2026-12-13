@@ -617,7 +617,7 @@ test('confirmed wallet reads restart acquisition and discovery after an unavaila
 });
 
 test('a pinned local regtest opens and recovers the wallet in its own commitment domain', async () => {
-  await withViteModules(async ({ walletMod, sdkMod }) => {
+  await withViteModules(async ({ walletMod, chronikMod, sdkMod }) => {
     const { LotusWallet, memoryLotusWalletStore } = walletMod;
     const { LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, encodeLotusAddress,
       lotusTransactionIdentities, verifyLotusSignature } = sdkMod;
@@ -760,6 +760,27 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const recipient = { raw: encodeLotusAddress(chain, 1, bytes(14)) };
       const expectedView = { height: tipHeight, block: hex(tip) };
       const payment = { recipient, value: 30_000n };
+      const paymentCodeSend = { ...payment, recipient: wallet.getPaymentCodeAddress() };
+      const fork = { height: tipHeight, blockId: bytes(21) };
+      const otherView = { height: tipHeight, block: hex(fork.blockId) };
+      for (const plan of [
+        () => wallet.planSend(paymentCodeSend),
+        () => wallet.planMaxSend(),
+        () => wallet.planBurn({ amountAtoms: 30_000n }),
+        () => wallet.planOutputs([burn(4)]),
+      ]) {
+        incompatibleTips.push(fork);
+        statusViews.length = 0;
+        assert.ok((await plan()).fee > 0n);
+        assert.deepEqual(statusViews, [otherView, expectedView]);
+      }
+      incompatibleTips.push(fork, fork, fork, fork);
+      statusViews.length = 0;
+      await assert.rejects(() => wallet.sendNative({ ...paymentCodeSend, broadcast: false,
+        onSigned: () => assert.fail('a foreign tip must not reach signing') }), chronikMod.LotusSnapshotExpired);
+      assert.deepEqual(statusViews, Array(4).fill(otherView));
+      assert.deepEqual(wallet.pendingSends(), []);
+
       const lagging = { height: tipHeight - 1n, blockId: bytes(18) };
       incompatibleTips.push(lagging);
       statusViews.length = 0;
@@ -769,7 +790,6 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.deepEqual(wallet.pendingSends(), []);
 
       const ahead = { height: tipHeight + 1n, blockId: bytes(20) };
-      const fork = { height: tipHeight, blockId: bytes(21) };
       incompatibleTips.push(ahead, fork);
       statusViews.length = 0;
       let signatures = 0;
