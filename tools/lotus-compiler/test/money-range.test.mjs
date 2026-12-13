@@ -12,8 +12,7 @@ import { preparePayment } from "../dist/runtime.js";
 import { MAX_MONEY, prepareTransactionCall } from "../dist/transaction-runtime.js";
 import { pythonWith } from "./support.mjs";
 
-// C16a: every amount, native or token, in an output, a spent coin or a mint, and every
-// native fee, is in MoneyRange: 0 <= v <= MAX_MONEY = 2^62.
+// C16a bounds each amount and each asset's input and output totals at 2^62.
 const here = dirname(fileURLToPath(import.meta.url));
 const owner = hex(schnorr.getPublicKey(unhex("00".repeat(31) + "03")));
 const wallet = compileContract(
@@ -39,17 +38,31 @@ const cases = [
   ["token burn output", [spend(token(10n)), spend(native(100_000n), 1)], [token(big, 3), native(1000n)], /output 0 value .* outside MoneyRange/],
   ["spent native coin", [spend(native(big))], [native(1000n)], /input 0 coin value .* outside MoneyRange/],
   ["spent token coin", [spend(token(big)), spend(native(100_000n), 1)], [token(1n), native(1000n)], /input 0 coin value .* outside MoneyRange/],
-  // Two token outputs of 2^62 each are fine, but the mint amount is their sum.
-  ["mint amount", [spend(native(100_000n)), mint], [token(MAX_MONEY), token(MAX_MONEY), native(1000n)], /mint amount .* outside MoneyRange/],
-  ["native fee", [spend(native(MAX_MONEY)), spend(native(MAX_MONEY), 1)], [native(1000n)], /native fee .* outside MoneyRange/],
+  ["native input total", [spend(native(MAX_MONEY - 999n)), spend(native(1000n), 1)],
+    [native(MAX_MONEY - 10_000n)], /native input total .* outside MoneyRange/],
+  ["native output total includes a burn", [spend(native(MAX_MONEY))],
+    [native(MAX_MONEY - 499n), native(500n, 2)], /native output total .* outside MoneyRange/],
+  ["token input total", [spend(token(MAX_MONEY)), spend(token(1n), 1), spend(native(100_000n), 2)],
+    [token(MAX_MONEY), native(1000n)], /input total for token .* outside MoneyRange/],
+  ["token output total exceeds the cap even if its mint delta fits", [spend(token(1n)), spend(native(100_000n), 1), mint],
+    [token(MAX_MONEY), token(1n, 3), native(1000n)], /output total for token .* outside MoneyRange/],
 ];
 
-test("the planner enforces MoneyRange on every amount (C16a)", () => {
+const otherToken = (value) => ({ ...token(value), tokenId: "22".repeat(32) });
+const validTotals = intent([
+  spend(native(MAX_MONEY - 1000n)), spend(native(1000n), 1),
+  spend(token(MAX_MONEY - 1n), 2), spend(token(1n), 3), spend(otherToken(MAX_MONEY), 4),
+], [native(MAX_MONEY - 10_000n), token(MAX_MONEY - 1n), token(1n, 3), otherToken(MAX_MONEY)]);
+
+test("the planner enforces MoneyRange on each amount and asset total (C16a)", () => {
   for (const [name, inputs, outputs, pattern] of cases)
     assert.throws(() => prepareTransactionCall(intent(inputs, outputs)), pattern, name);
   // The limit itself is in range.
   prepareTransactionCall(intent([spend(native(MAX_MONEY))], [native(MAX_MONEY - 10_000n)]));
   prepareTransactionCall(intent([spend(native(100_000n)), mint], [token(MAX_MONEY), native(1000n)]));
+  const plan = prepareTransactionCall(validTotals);
+  assert.equal(plan.feeAtoms, 10_000n);
+  assert.equal(plan.tokenBurns[tokenId], 1n);
 });
 
 test("the Python planner enforces the same limits", (t) => {
@@ -72,8 +85,7 @@ for intent in rows:
         out.append(str(e))
 print(json.dumps(out))
 `;
-  const rows = [...cases.map(([, i, o]) => intent(i, o)),
-    intent([spend(native(MAX_MONEY))], [native(MAX_MONEY - 10_000n)])];
+  const rows = [...cases.map(([, i, o]) => intent(i, o)), validTotals];
   const input = JSON.stringify(rows, (_, v) => (typeof v === "bigint" ? v.toString() : v));
   const run = spawnSync(python, ["-c", script], { input, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);

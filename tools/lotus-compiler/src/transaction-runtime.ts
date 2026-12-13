@@ -1,6 +1,6 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, uint, unhex, type CommitmentProfile } from "./compiler.js";
-import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
+import { assertMoneyRange } from "./runtime.js";
 import { checkTransactionWireSize, outputPolicyLimits } from "./limits.js";
 import {
   assertContractArtifact,
@@ -17,8 +17,7 @@ import {
   type FeePolicy,
   type FeeRequirement,
 } from "./fees.js";
-const PROFILE = "P01-P02-P03-candidate-2026-10-14",
-  U128 = (1n << 128n) - 1n;
+const PROFILE = "P01-P02-P03-candidate-2026-10-14";
 export type AssetOutput = {
   flags: 0 | 1 | 2 | 3 | 4 | 5;
   value: bigint;
@@ -136,11 +135,6 @@ export type TransactionFinal = {
 function u32(n: number) {
   if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw Error("u32 range");
   return uint(BigInt(n), 4);
-}
-function add(a: bigint, b: bigint) {
-  const x = a + b;
-  if (x > U128) throw Error("u128 aggregate overflow");
-  return x;
 }
 function snapshot(x: unknown) {
   return JSON.stringify(x, (_, v) =>
@@ -448,40 +442,36 @@ function accounting(intent: TransactionIntent) {
     nativeOut = 0n,
     tokenOutputs = 0;
   const record = (m: Map<string, bigint>, id: string, v: bigint) =>
-    m.set(id, add(m.get(id) ?? 0n, v));
+    m.set(id, (m.get(id) ?? 0n) + v);
   for (const input of intent.inputs)
     if (input.kind === "spend") {
       const c = input.coin;
       if (c.flags & 2) throw Error("burn output cannot be spent");
       if (c.flags & 1) record(ins, c.tokenId!, c.value);
-      else nativeIn = add(nativeIn, c.value);
+      else nativeIn += c.value;
     }
   for (const o of intent.outputs) {
     if (o.flags & 1) {
       record(outs, o.tokenId!, o.value);
       tokenOutputs++;
       if (o.flags & 2) record(explicit, o.tokenId!, o.value);
-    } else nativeOut = add(nativeOut, o.value);
+    } else nativeOut += o.value;
   }
+  assertMoneyRange(nativeIn, "native input total");
+  assertMoneyRange(nativeOut, "native output total");
   if (nativeOut > nativeIn) throw Error("negative native fee");
   const deltas: Record<string, bigint> = {},
     burns: Record<string, bigint> = {};
   for (const id of new Set([...ins.keys(), ...outs.keys()])) {
     const a = ins.get(id) ?? 0n,
       b = outs.get(id) ?? 0n;
-    if (b > a) {
-      const delta = b - a;
-      // C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
-      if (delta > MAX_MONEY)
-        throw Error(`mint amount ${delta} for token ${id} is outside MoneyRange 0..2^62 (C16a)`);
-      deltas[id] = delta;
-    }
+    assertMoneyRange(a, `input total for token ${id}`);
+    assertMoneyRange(b, `output total for token ${id}`);
+    if (b > a) deltas[id] = b - a;
     const burn = (a > b ? a - b : 0n) + (explicit.get(id) ?? 0n);
     if (burn) burns[id] = burn;
   }
-  const fee = nativeIn - nativeOut;
-  if (fee > MAX_MONEY) throw Error(`native fee ${fee} is outside MoneyRange 0..2^62 (C16a)`);
-  return { fee, deltas, burns, tokenOutputs };
+  return { fee: nativeIn - nativeOut, deltas, burns, tokenOutputs };
 }
 export function prepareTransactionCall(
   intent: TransactionIntent,

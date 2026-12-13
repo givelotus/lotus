@@ -14,22 +14,13 @@ from lotus_v2_call_runtime import (
     hx,
     indexed_root,
     instantiate_contract_artifact,
+    money_range,
     output_policy_limits,
     selected,
     sized,
     ui,
 )
-from lotus_v2_call_runtime import MAX_MONEY, money_range
 from lotus_v2_fees import fee_policy, fee_requirement, static_invocation_cu
-
-U128_MAX = (1 << 128) - 1
-
-
-def _checked_add(a: int, b: int) -> int:
-    result = a + b
-    if result > U128_MAX:
-        raise ValueError("u128 aggregate overflow")
-    return result
 
 
 def _seal(value: Any) -> str:
@@ -324,7 +315,7 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
     native_in = native_out = token_outputs = 0
 
     def record(table: dict[str, int], token_id: str, value: int) -> None:
-        table[token_id] = _checked_add(table.get(token_id, 0), value)
+        table[token_id] = table.get(token_id, 0) + value
 
     for item in intent["inputs"]:
         if item["kind"] != "spend":
@@ -335,7 +326,7 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
         if coin["flags"] & 1:
             record(incoming, coin["tokenId"], coin["value"])
         else:
-            native_in = _checked_add(native_in, coin["value"])
+            native_in += coin["value"]
     for output in intent["outputs"]:
         if output["flags"] & 1:
             record(outgoing, output["tokenId"], output["value"])
@@ -343,7 +334,9 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
             if output["flags"] & 2:
                 record(explicit, output["tokenId"], output["value"])
         else:
-            native_out = _checked_add(native_out, output["value"])
+            native_out += output["value"]
+    money_range(native_in, "native input total")
+    money_range(native_out, "native output total")
     if native_out > native_in:
         raise ValueError("negative native fee")
     deltas, burns = {}, {}
@@ -351,19 +344,14 @@ def _accounting(intent: dict) -> tuple[int, dict[str, int], dict[str, int], int]
         input_amount, output_amount = incoming.get(token_id, 0), outgoing.get(
             token_id, 0
         )
+        money_range(input_amount, f"input total for token {token_id}")
+        money_range(output_amount, f"output total for token {token_id}")
         if output_amount > input_amount:
-            delta = output_amount - input_amount
-            # C16a: a mint amount is an amount; 2^62 also fits the VM's int128.
-            if delta > MAX_MONEY:
-                raise ValueError(f"mint amount {delta} for token {token_id} is outside MoneyRange 0..2^62 (C16a)")
-            deltas[token_id] = delta
+            deltas[token_id] = output_amount - input_amount
         burn = max(0, input_amount - output_amount) + explicit.get(token_id, 0)
         if burn:
             burns[token_id] = burn
-    fee = native_in - native_out
-    if fee > MAX_MONEY:
-        raise ValueError(f"native fee {fee} is outside MoneyRange 0..2^62 (C16a)")
-    return fee, deltas, burns, token_outputs
+    return native_in - native_out, deltas, burns, token_outputs
 
 
 @dataclass(frozen=True)
