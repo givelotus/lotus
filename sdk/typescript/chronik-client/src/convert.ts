@@ -546,16 +546,46 @@ function convertBlockSummary(p: LotusProto.LotusBlockSummary): LotusBlockSummary
   }
 }
 
+function checkNativeBlockHeader(
+  wire: Uint8Array,
+  summary: LotusBlockSummary,
+  header?: LotusBlockHeader,
+): void {
+  if (wire.length === 0) return
+  if (wire.length !== 134) throw new Error('Invalid Lotus block header length')
+
+  const fields = new DataView(wire.buffer, wire.byteOffset, wire.byteLength)
+  const prevId = toHex(wire.subarray(0, 32))
+  const time = fields.getBigUint64(36, true) & 0xffff_ffff_ffffn
+  const size = fields.getBigUint64(54, true)
+  const height = fields.getBigUint64(62, true)
+  if (summary.prevId !== prevId || summary.time !== time ||
+      summary.size !== size || summary.height !== height) {
+    throw new Error('Lotus block header does not match its summary')
+  }
+  if (header && (
+    header.prevId !== prevId || header.time !== time || header.size !== size || header.height !== height ||
+    header.bits !== fields.getUint32(32, true) || header.nonce !== fields.getBigUint64(42, true) ||
+    header.version !== fields.getUint32(50, true) || header.txRoot !== toHex(wire.subarray(70, 102)) ||
+    header.stateRoot !== toHex(wire.subarray(102, 134))
+  )) {
+    throw new Error('Lotus block header fields do not match the wire bytes')
+  }
+}
+
 function convertBlockDetail(p: LotusProto.LotusBlockDetail): LotusBlockDetail {
   if (!p.summary) {
     throw new Error('LotusBlockDetail missing summary')
   }
+  const summary = convertBlockSummary(p.summary)
+  const header = p.header ? convertBlockHeaderLotus(p.header) : undefined
+  checkNativeBlockHeader(p.headerWire, summary, header)
   return {
-    summary: convertBlockSummary(p.summary),
+    summary,
     headerWire: toHex(p.headerWire),
     bodyAvailability: p.bodyAvailability,
     finality: p.finality,
-    ...(p.header ? { header: convertBlockHeaderLotus(p.header) } : {}),
+    ...(header ? { header } : {}),
   }
 }
 

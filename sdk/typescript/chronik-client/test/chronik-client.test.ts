@@ -867,6 +867,12 @@ describe('All Lotus confirmed-index & explorer routes', () => {
           )
         }
         if (url.pathname === '/explorer/blocks/by-height/100') {
+          const headerWire = new Uint8Array(134)
+          headerWire.set(fromHex(TIP_B))
+          const fields = new DataView(headerWire.buffer)
+          fields.setBigUint64(36, 1700000000n, true)
+          fields.setBigUint64(54, 1024n, true)
+          fields.setBigUint64(62, 100n, true)
           return pbResponse(
             LotusProto.LotusBlockResponse.encode({
               snapshotToken: 's1',
@@ -883,7 +889,7 @@ describe('All Lotus confirmed-index & explorer routes', () => {
                   status: 'confirmed',
                   confirmations: 1n,
                 },
-                headerWire: new Uint8Array(134).fill(0xab),
+                headerWire,
                 bodyAvailability: 'complete',
                 finality: 'none',
               },
@@ -992,6 +998,61 @@ test('native block details bind exact height and digest independently of the cor
   notFound = true
   await assert.rejects(() => client.explorerBlock(blockId, opts),
     error => error instanceof ChronikHttpError && error.status === 404)
+})
+
+test('native block details keep the summary and typed header tied to the shared block wire', async () => {
+  const archive = new URL('../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json', import.meta.url)
+  const { blocks } = JSON.parse(readFileSync(archive, 'utf8'))
+  const headerWire = fromHex(blocks[0].wire.slice(0, 268))
+  const view = new DataView(headerWire.buffer, headerWire.byteOffset, headerWire.byteLength)
+  const header = {
+    prevId: headerWire.slice(0, 32),
+    bits: view.getUint32(32, true),
+    time: view.getBigUint64(36, true) & 0xffff_ffff_ffffn,
+    nonce: view.getBigUint64(42, true),
+    version: view.getUint32(50, true),
+    size: BigInt(blocks[0].wire.length / 2),
+    height: BigInt(blocks[0].height),
+    txRoot: headerWire.slice(70, 102),
+    stateRoot: headerWire.slice(102, 134),
+  }
+  const summary = {
+    ...LotusProto.LotusBlockSummary.decode(new Uint8Array()),
+    blockId: fromHex(TIP_A),
+    prevId: header.prevId,
+    time: header.time,
+    size: header.size,
+    height: header.height,
+    status: 'confirmed',
+    confirmations: 1n,
+  }
+  const matching = { summary, headerWire, header, bodyAvailability: 'complete', finality: 'unknown' }
+  let block = matching
+  const client = new ChronikClient({
+    baseUrl: 'https://chronik.example',
+    maxTransientRetries: 0,
+    fetch: async () => pbResponse(LotusProto.LotusBlockResponse.encode({
+      snapshotToken: 'block-view', block,
+    }).finish()),
+  })
+
+  const options = { snapshotToken: 'block-view' }
+  const readBlock = () => client.explorerBlockByHeight(header.height, options)
+  assert.equal((await readBlock()).block?.header?.size, header.size)
+
+  const wrongWire = headerWire.slice()
+  wrongWire[36] = (wrongWire[36] ?? 0) ^ 1
+  block = { ...matching, headerWire: wrongWire }
+  await assert.rejects(readBlock, /block header/)
+
+  block = { ...matching, header: { ...header, stateRoot: new Uint8Array(32) } }
+  await assert.rejects(readBlock, /block header/)
+
+  block = { ...matching, summary: { ...summary, size: summary.size + 1n } }
+  await assert.rejects(readBlock, /block header/)
+
+  block = { ...matching, headerWire: headerWire.slice(0, -1) }
+  await assert.rejects(readBlock, /block header/)
 })
 
 test('native block transaction pages require every row to name the selected block', async () => {
