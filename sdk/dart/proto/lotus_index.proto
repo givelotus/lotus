@@ -104,6 +104,9 @@ message LotusFeeRate {
     // atoms_per_kcu, less the dust limit for each coin it removes, and
     // never less than its cost at this rate. Both products round up.
     uint64 floor_atoms_per_kcu = 3;
+    // 32-byte block ID (digest bytes) of the tip at `height`: the block the
+    // rate was computed on. Read with the rate and the height from one tip.
+    bytes block_id = 4;
 }
 
 // How long coins live on this network, and what a wallet needs to turn an
@@ -160,7 +163,7 @@ message LotusStatusResponse {
     LotusLimits limits = 10;
     // Absent when the node cannot price.
     optional LotusFeeRate fee_rate = 11;
-    // Absent when the node has no coin expiry rule to report.
+    // Absent when the node has no chain tip.
     optional LotusCoinLifespan coin_lifespan = 12;
     // Absent when the node has no chain tip.
     optional LotusBlockSizeLimit block_size_limit = 13;

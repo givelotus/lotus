@@ -368,6 +368,9 @@ void main() {
       final sharedFees = _readJson(
         'tools/lotus-v2-reference/vectors/fee_vectors.json',
       );
+      if (sharedFees['schema'] != 'lotus/fee-vectors/11') {
+        throw const FormatException('Expected fee vectors schema 11');
+      }
       BigInt integer(Map<String, dynamic> row, String key) =>
           BigInt.parse('${row[key]}');
       FeeParameters rates(Map<String, dynamic> row) => FeeParameters(
@@ -396,7 +399,6 @@ void main() {
       });
 
       test('transaction and relay fee vectors match', () {
-        expect(sharedFees['schema'], 'lotus/fee-vectors/9');
         expect(sharedFees['vectors'], isNotEmpty);
         expect(sharedFees['fee_rule_vectors'], isNotEmpty);
         for (final row

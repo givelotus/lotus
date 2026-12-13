@@ -846,11 +846,13 @@ class LotusFeeRate extends $pb.GeneratedMessage {
     $fixnum.Int64? atomsPerKcu,
     $fixnum.Int64? height,
     $fixnum.Int64? floorAtomsPerKcu,
+    $core.List<$core.int>? blockId,
   }) {
     final result = LotusFeeRate._();
     if (atomsPerKcu != null) result.atomsPerKcu = atomsPerKcu;
     if (height != null) result.height = height;
     if (floorAtomsPerKcu != null) result.floorAtomsPerKcu = floorAtomsPerKcu;
+    if (blockId != null) result.blockId = blockId;
     return result;
   }
 
@@ -875,6 +877,8 @@ class LotusFeeRate extends $pb.GeneratedMessage {
     ..a<$fixnum.Int64>(
         3, _omitFieldNames ? '' : 'floorAtomsPerKcu', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$core.List<$core.int>>(
+        4, _omitFieldNames ? '' : 'blockId', $pb.PbFieldType.OY)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -931,6 +935,17 @@ class LotusFeeRate extends $pb.GeneratedMessage {
   $core.bool hasFloorAtomsPerKcu() => $_has(2);
   @$pb.TagNumber(3)
   void clearFloorAtomsPerKcu() => $_clearField(3);
+
+  /// 32-byte block ID (digest bytes) of the tip at `height`: the block the
+  /// rate was computed on. Read with the rate and the height from one tip.
+  @$pb.TagNumber(4)
+  $core.List<$core.int> get blockId => $_getN(3);
+  @$pb.TagNumber(4)
+  set blockId($core.List<$core.int> value) => $_setBytes(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasBlockId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearBlockId() => $_clearField(4);
 }
 
 /// How long coins live on this network, and what a wallet needs to turn an

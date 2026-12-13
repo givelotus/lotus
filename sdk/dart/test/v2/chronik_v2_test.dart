@@ -525,7 +525,7 @@ void main() {
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
-      expect(vectors['schema'], 'lotus/fee-vectors/9');
+      expect(vectors['schema'], 'lotus/fee-vectors/11');
       final row = (vectors['rate_vectors'] as List)
           .cast<Map<String, dynamic>>()
           .singleWhere((row) => row['name'] == 'regtest-launch-h=101');
@@ -545,6 +545,7 @@ void main() {
           atomsPerKcu: fee('rate_per_kcu'),
           floorAtomsPerKcu: fee('floor_rate_per_kcu'),
           height: Int64(101),
+          blockId: HEX.decode('dd' * 32),
         ),
         dustLimitAtoms: fee('dust_limit_atoms'),
       );
@@ -564,6 +565,12 @@ void main() {
         expect(quote.floorAtomsPerKcu.toString(), row['floor_rate_per_kcu']);
         expect(quote.dustLimitAtoms.toString(), row['dust_limit_atoms']);
       }
+
+      reply.feeRate.blockId = HEX.decode('cc' * 32);
+      await expectLater(unpinned.feeParameters(), throwsStateError);
+      await expectLater(pinned.feeParameters(), throwsStateError);
+      reply.feeRate.clearBlockId();
+      expect(await unpinned.feeParameters(), isA<ChronikFeeQuote>());
 
       reply.binding.genesis = HEX.decode('aa' * 32);
       await expectLater(pinned.feeParameters(), throwsStateError);
@@ -904,36 +911,48 @@ void main() {
     );
   });
 
-  test('tx decodes native output frames and spent outpoints', () async {
-    final out = V2Output.payment(BigInt.from(1234), List.filled(32, 0xab));
-    final pbTx = Tx(
-      txid: List.filled(32, 5),
-      version: 7,
-      inputs: [
-        TxInput(prevOut: OutPoint(txid: List.filled(32, 6), outIdx: 2)),
-        TxInput(
-          prevOut: OutPoint(txid: List.filled(32, 7), outIdx: 3),
-          expiredSpend: true,
-        ),
-      ],
-      outputs: [TxOutput(sats: Int64(1234), outputScript: out.encode())],
-    );
-    final client = MockClient((req) async {
-      expect(req.url.path, '/tx/${'05' * 32}');
-      return http.Response.bytes(pbTx.writeToBuffer(), 200);
-    });
-    final tx = await ChronikV2Client(
-      'http://h',
-      client: client,
-    ).tx(Uint8List.fromList(List.filled(32, 5)));
-    expect(tx.version, 7);
-    expect(tx.outputs.single!.encode(), out.encode());
-    expect(tx.spent.map((item) => item.outIndex), [2, 3]);
-    expect(tx.spent.first.txid, List.filled(32, 6));
-    expect(tx.spent.last.txid, List.filled(32, 7));
-    expect(tx.spent.map((item) => item.isExpiredSpend), [false, true]);
-    expect(tx.isConfirmed, isFalse);
-  });
+  test(
+    'tx preserves mint input positions without inventing a spent coin',
+    () async {
+      final out = V2Output.payment(BigInt.from(1234), List.filled(32, 0xab));
+      final pbTx = Tx(
+        txid: List.filled(32, 5),
+        version: 7,
+        inputs: [
+          TxInput(prevOut: OutPoint(txid: List.filled(32, 6), outIdx: 2)),
+          TxInput(
+            prevOut: OutPoint(txid: List.filled(32, 8), outIdx: 0),
+            inputScript: [0x51],
+            isMint: true,
+          ),
+          TxInput(
+            prevOut: OutPoint(txid: List.filled(32, 7), outIdx: 3),
+            expiredSpend: true,
+          ),
+        ],
+        outputs: [TxOutput(sats: Int64(1234), outputScript: out.encode())],
+      );
+      final client = MockClient((req) async {
+        expect(req.url.path, '/tx/${'05' * 32}');
+        return http.Response.bytes(pbTx.writeToBuffer(), 200);
+      });
+      final tx = await ChronikV2Client(
+        'http://h',
+        client: client,
+      ).tx(Uint8List.fromList(List.filled(32, 5)));
+      expect(tx.version, 7);
+      expect(tx.outputs.single!.encode(), out.encode());
+      expect(tx.inputs.map((input) => input.prevOut.outIdx), [2, 0, 3]);
+      expect(tx.inputs[1].isMint, isTrue);
+      expect(tx.inputs[1].hasOutputScript(), isFalse);
+      expect(tx.inputs[1].hasSats(), isFalse);
+      expect(tx.spent.map((item) => item.outIndex), [2, 3]);
+      expect(tx.spent.first.txid, List.filled(32, 6));
+      expect(tx.spent.last.txid, List.filled(32, 7));
+      expect(tx.spent.map((item) => item.isExpiredSpend), [false, true]);
+      expect(tx.isConfirmed, isFalse);
+    },
+  );
 
   test('WebSocket subscription bytes for a V2 branch', () {
     final sub = WsSub.fromBuffer(v2BranchSubscription(Uint8List(32)..[0] = 1));

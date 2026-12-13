@@ -375,7 +375,7 @@ void main() {
         File('../../../tools/lotus-v2-reference/vectors/fee_vectors.json')
             .readAsStringSync(),
       ) as Map<String, dynamic>;
-      expect(vector['schema'], 'lotus/fee-vectors/9');
+      expect(vector['schema'], 'lotus/fee-vectors/11');
       FeeParameters feeQuote(String name) {
         final row = (vector['rate_vectors'] as List)
             .cast<Map<String, dynamic>>()

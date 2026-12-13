@@ -10,7 +10,7 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
-  test('reset signing enforces staged output and spend topology', () {
+  test('the active wire limits apply to both commitment domains', () {
     const reset = LotusCommitmentDomain.reset;
     const commissioned = LotusCommitmentDomain.commissioned;
     const sixPaths = [
@@ -46,9 +46,8 @@ void main() {
       LotusCommitmentDomain commitments,
       int branchCount,
       List<List<int>> coinPaths,
-      int pathIndex, {
-      V2Output? destination,
-    }) {
+      int pathIndex,
+    ) {
       final coin = output(commitments, branchCount, coinPaths);
       final tx = V2Transaction(
         inputs: [
@@ -62,7 +61,7 @@ void main() {
             ],
           ),
         ],
-        outputs: [destination ?? coin],
+        outputs: [coin],
       );
       final wire = tx.encode();
       final decoded = V2Transaction.decode(wire);
@@ -77,54 +76,46 @@ void main() {
       );
     }
 
-    expect(output(reset, 4, sixPaths).encode(), hasLength(227));
-    expect(message(reset, 4, sixPaths, 1), hasLength(32));
-    expect(message(reset, 4, sixPaths, 5), hasLength(32));
-
-    for (final (branches, paths, pathIndex, reason) in [
-      (
-        5,
-        const [
-          [0],
-        ],
-        0,
-        'reset output branch count',
-      ),
-      (4, sevenPaths, 0, 'reset output path count'),
-      (4, sevenPaths, 6, 'reset spend path index'),
-      (
-        5,
-        const [
-          [0, 1, 2, 3, 4],
-        ],
-        0,
-        'reset spend witness count',
-      ),
-    ]) {
+    for (final commitments in [commissioned, reset]) {
+      expect(output(commitments, 4, sixPaths).encode(), hasLength(227));
+      expect(message(commitments, 4, sixPaths, 1), hasLength(32));
+      expect(message(commitments, 4, sixPaths, 5), hasLength(32));
       expect(
-        () => message(reset, branches, paths, pathIndex),
+        () => output(commitments, 5, sixPaths),
         throwsA(
           isA<V2FormatException>().having(
             (error) => error.reason,
             'reason',
-            reason,
+            'output branches',
           ),
         ),
       );
-      expect(message(commissioned, branches, paths, pathIndex), hasLength(32));
+      expect(
+        () => output(commitments, 4, sevenPaths),
+        throwsA(
+          isA<V2FormatException>().having(
+            (error) => error.reason,
+            'reason',
+            'output paths',
+          ),
+        ),
+      );
     }
-    expect(
-      () => message(
-        reset,
-        4,
-        sixPaths,
-        1,
-        destination: output(reset, 5, [
-          [0],
-        ]),
-      ),
-      throwsA(isA<V2FormatException>()),
-    );
+    final witness = V2Witness(script: [0x51]);
+    for (final (path, witnesses) in [
+      (6, [witness]),
+      (0, List.filled(5, witness)),
+    ]) {
+      expect(
+        () => V2Input.spend(
+          prevTxid: Uint8List(32)..[0] = 3,
+          prevIndex: 0,
+          pathIndex: path,
+          witnesses: witnesses,
+        ),
+        throwsA(isA<V2FormatException>()),
+      );
+    }
   });
 
   test('rejects a transaction larger than a block can carry', () {
@@ -179,7 +170,7 @@ void main() {
                 ).readAsStringSync(),
               )
               as Map<String, dynamic>;
-      expect(fixture['schema'], 'lotus/fee-vectors/9');
+      expect(fixture['schema'], 'lotus/fee-vectors/11');
       final vectors = (fixture['vectors'] as List).cast<Map<String, dynamic>>();
       final frames = V2Writer()..u32(vectors.length);
       final expected = <({int offset, Uint8List raw})>[];

@@ -567,6 +567,7 @@ const TxInput$json = {
     },
     {'1': 'is_legacy', '3': 10, '4': 1, '5': 8, '10': 'isLegacy'},
     {'1': 'expired_spend', '3': 11, '4': 1, '5': 8, '10': 'expiredSpend'},
+    {'1': 'is_mint', '3': 12, '4': 1, '5': 8, '10': 'isMint'},
   ],
   '3': [TxInput_PluginsEntry$json],
 };
@@ -596,8 +597,9 @@ final $typed_data.Uint8List txInputDescriptor = $convert.base64Decode(
     'gNUgpzZXF1ZW5jZU5vEiQKBXRva2VuGAggASgLMg4uY2hyb25pay5Ub2tlblIFdG9rZW4SNwoH'
     'cGx1Z2lucxgJIAMoCzIdLmNocm9uaWsuVHhJbnB1dC5QbHVnaW5zRW50cnlSB3BsdWdpbnMSGw'
     'oJaXNfbGVnYWN5GAogASgIUghpc0xlZ2FjeRIjCg1leHBpcmVkX3NwZW5kGAsgASgIUgxleHBp'
-    'cmVkU3BlbmQaUAoMUGx1Z2luc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EioKBXZhbHVlGAIgAS'
-    'gLMhQuY2hyb25pay5QbHVnaW5FbnRyeVIFdmFsdWU6AjgB');
+    'cmVkU3BlbmQSFwoHaXNfbWludBgMIAEoCFIGaXNNaW50GlAKDFBsdWdpbnNFbnRyeRIQCgNrZX'
+    'kYASABKAlSA2tleRIqCgV2YWx1ZRgCIAEoCzIULmNocm9uaWsuUGx1Z2luRW50cnlSBXZhbHVl'
+    'OgI4AQ==');
 
 @$core.Deprecated('Use txOutputDescriptor instead')
 const TxOutput$json = {

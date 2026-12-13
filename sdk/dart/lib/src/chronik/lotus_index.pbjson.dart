@@ -175,6 +175,7 @@ const LotusFeeRate$json = {
       '5': 4,
       '10': 'floorAtomsPerKcu'
     },
+    {'1': 'block_id', '3': 4, '4': 1, '5': 12, '10': 'blockId'},
   ],
 };
 
@@ -182,7 +183,7 @@ const LotusFeeRate$json = {
 final $typed_data.Uint8List lotusFeeRateDescriptor = $convert.base64Decode(
     'CgxMb3R1c0ZlZVJhdGUSIgoNYXRvbXNfcGVyX2tjdRgBIAEoBFILYXRvbXNQZXJLY3USFgoGaG'
     'VpZ2h0GAIgASgEUgZoZWlnaHQSLQoTZmxvb3JfYXRvbXNfcGVyX2tjdRgDIAEoBFIQZmxvb3JB'
-    'dG9tc1BlcktjdQ==');
+    'dG9tc1BlcktjdRIZCghibG9ja19pZBgEIAEoDFIHYmxvY2tJZA==');
 
 @$core.Deprecated('Use lotusCoinLifespanDescriptor instead')
 const LotusCoinLifespan$json = {

@@ -119,9 +119,21 @@ class V2ChronikTx {
 
   /// Native outputs in order; null where the output is not a native frame.
   final List<V2Output?> outputs;
+
+  /// Input records in wire order, including inputs that spend no coin.
+  final List<pb.TxInput> inputs;
+
+  /// Outpoints spent by this transaction. A mint's identifier is not a coin.
   final List<V2Outpoint> spent;
   final int? height;
-  V2ChronikTx(this.txid, this.version, this.outputs, this.spent, this.height);
+  V2ChronikTx(
+    this.txid,
+    this.version,
+    this.outputs,
+    this.spent,
+    this.height, {
+    this.inputs = const [],
+  });
   bool get isConfirmed => height != null;
 }
 
@@ -519,7 +531,8 @@ class ChronikV2Client {
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
   /// Read a [ChronikFeeQuote] from one status response.
-  /// The quote height must match the reported authoritative tip height.
+  /// The quote must match the reported authoritative tip, including its block
+  /// ID when provided by the server.
   /// Pinned connections also check the chain binding.
   Future<FeeParameters> feeParameters() async {
     final reply = await status();
@@ -539,7 +552,10 @@ class ChronikV2Client {
     }
     if (!reply.hasAuthoritativeAnchor() ||
         reply.authoritativeAnchor.blockId.length != 32 ||
-        reply.authoritativeAnchor.height != rate.height) {
+        reply.authoritativeAnchor.height != rate.height ||
+        (rate.hasBlockId() &&
+            HEX.encode(rate.blockId) !=
+                HEX.encode(reply.authoritativeAnchor.blockId))) {
       throw StateError('The payment fee does not match the connected network');
     }
     if (isPublicTestnet || regtestCheckpointRpc != null) {
@@ -1064,15 +1080,23 @@ class ChronikV2Client {
         outputs.add(null);
       }
     }
-    return V2ChronikTx(Uint8List.fromList(t.txid), t.version, outputs, [
-      for (final i in t.inputs)
-        if (i.hasPrevOut())
-          V2Outpoint(
-            Uint8List.fromList(i.prevOut.txid),
-            i.prevOut.outIdx,
-            isExpiredSpend: i.expiredSpend,
-          ),
-    ], t.hasBlock() ? t.block.height : null);
+    return V2ChronikTx(
+      Uint8List.fromList(t.txid),
+      t.version,
+      outputs,
+      [
+        if (!t.isCoinbase)
+          for (final i in t.inputs)
+            if (!i.isMint && i.hasPrevOut())
+              V2Outpoint(
+                Uint8List.fromList(i.prevOut.txid),
+                i.prevOut.outIdx,
+                isExpiredSpend: i.expiredSpend,
+              ),
+      ],
+      t.hasBlock() ? t.block.height : null,
+      inputs: List.unmodifiable(t.inputs),
+    );
   }
 
   /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.

@@ -952,7 +952,8 @@ class ScriptUtxo extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearIsCoinbase() => $_clearField(3);
 
-  /// Value of the output, in satoshis.
+  /// Native value of the output, in satoshis; 0 for a Lotus token coin,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(5)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(5)
@@ -1128,7 +1129,8 @@ class Utxo extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearIsCoinbase() => $_clearField(3);
 
-  /// Value of the output, in satoshis.
+  /// Native value of the output, in satoshis; 0 for a Lotus token coin,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(4)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(4)
@@ -1352,6 +1354,7 @@ class TxInput extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, PluginEntry>>? plugins,
     $core.bool? isLegacy,
     $core.bool? expiredSpend,
+    $core.bool? isMint,
   }) {
     final result = TxInput._();
     if (prevOut != null) result.prevOut = prevOut;
@@ -1363,6 +1366,7 @@ class TxInput extends $pb.GeneratedMessage {
     if (plugins != null) result.plugins.addEntries(plugins);
     if (isLegacy != null) result.isLegacy = isLegacy;
     if (expiredSpend != null) result.expiredSpend = expiredSpend;
+    if (isMint != null) result.isMint = isMint;
     return result;
   }
 
@@ -1398,6 +1402,7 @@ class TxInput extends $pb.GeneratedMessage {
         packageName: const $pb.PackageName('chronik'))
     ..aOB(10, _omitFieldNames ? '' : 'isLegacy')
     ..aOB(11, _omitFieldNames ? '' : 'expiredSpend')
+    ..aOB(12, _omitFieldNames ? '' : 'isMint')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1452,7 +1457,8 @@ class TxInput extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearOutputScript() => $_clearField(3);
 
-  /// value of the output being spent, in satoshis.
+  /// Native value of the output being spent, in satoshis; 0 for a Lotus
+  /// token coin, whose token id and quantity are in `token`.
   @$pb.TagNumber(4)
   $fixnum.Int64 get sats => $_getI64(3);
   @$pb.TagNumber(4)
@@ -1509,6 +1515,20 @@ class TxInput extends $pb.GeneratedMessage {
   $core.bool hasExpiredSpend() => $_has(8);
   @$pb.TagNumber(11)
   void clearExpiredSpend() => $_clearField(11);
+
+  /// Whether this is a mint input (Lotus input flags 3): it names a token
+  /// and spends no coin. prev_out is as the node has it (txid = the token
+  /// id, out_idx = 0), input_script is the mint witness script, and
+  /// output_script, sats and is_legacy are unset. A coinbase input is told
+  /// by Tx.is_coinbase instead.
+  @$pb.TagNumber(12)
+  $core.bool get isMint => $_getBF(9);
+  @$pb.TagNumber(12)
+  set isMint($core.bool value) => $_setBool(9, value);
+  @$pb.TagNumber(12)
+  $core.bool hasIsMint() => $_has(9);
+  @$pb.TagNumber(12)
+  void clearIsMint() => $_clearField(12);
 }
 
 /// CTxOut, creates a new coin.
@@ -1585,7 +1605,8 @@ class TxOutput extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<TxOutput>(TxOutput.$_createMessage);
   static TxOutput? _defaultInstance;
 
-  /// Value of the coin, in satoshis.
+  /// Native value of the coin, in satoshis; 0 for a Lotus token output,
+  /// whose token id and quantity are in `token`.
   @$pb.TagNumber(1)
   $fixnum.Int64 get sats => $_getI64(0);
   @$pb.TagNumber(1)
@@ -2301,7 +2322,9 @@ class GenesisInfo extends $pb.GeneratedMessage {
   void clearDecimals() => $_clearField(8);
 }
 
-/// Token coloring an input or output
+/// Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+/// served with token_id = the token id in hex as the node writes it, atoms =
+/// its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
 class Token extends $pb.GeneratedMessage {
   factory Token({
     $core.String? tokenId,
@@ -2964,7 +2987,8 @@ class ScriptRef extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<ScriptRef>(ScriptRef.$_createMessage);
   static ScriptRef? _defaultInstance;
 
-  /// Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other").
+  /// Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+  /// "taproot" and "asset"): the types of /script/:type/:payload.
   @$pb.TagNumber(1)
   $core.String get scriptType => $_getSZ(0);
   @$pb.TagNumber(1)
@@ -2978,6 +3002,8 @@ class ScriptRef extends $pb.GeneratedMessage {
   /// - 20-byte hash for "p2pkh" and "p2sh"
   /// - 33-byte or 65-byte pubkey for "p2pk"
   /// - Serialized script for "other"
+  /// - 32-byte branch root for "branch" and "taproot" (a native address)
+  /// - 32-byte token id for "asset"
   @$pb.TagNumber(2)
   $core.List<$core.int> get payload => $_getN(1);
   @$pb.TagNumber(2)

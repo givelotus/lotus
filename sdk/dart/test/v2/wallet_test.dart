@@ -11,13 +11,9 @@ String _h(List<int> b) => HEX.encode(b);
 final _zeroAux = Uint8List(32);
 
 void main() {
-  final fixture =
-      jsonDecode(
-            File(
-              '../fixtures/vase-v2-regtest/v2_transactions.json',
-            ).readAsStringSync(),
-          )
-          as Map<String, dynamic>;
+  final fixture = jsonDecode(
+    File('../fixtures/vase-v2-regtest/v2_transactions.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
   final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
   late final sharedFees =
       jsonDecode(
@@ -26,6 +22,11 @@ void main() {
             ).readAsStringSync(),
           )
           as Map<String, dynamic>;
+  setUpAll(() {
+    if (sharedFees['schema'] != 'lotus/fee-vectors/11') {
+      throw const FormatException('Expected fee vectors schema 11');
+    }
+  });
 
   group('compiler transaction-runtime vectors', () {
     for (final s in scenarios) {
@@ -147,7 +148,6 @@ void main() {
         final reset = (sharedFees['vectors'] as List)
             .cast<Map<String, dynamic>>()
             .singleWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
-        expect(sharedFees['schema'], 'lotus/fee-vectors/9');
         const network = V2Network.regtest;
         final commissionedProfile = LotusWalletProfile.explicit(
           network: network,

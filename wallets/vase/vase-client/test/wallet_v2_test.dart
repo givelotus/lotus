@@ -342,7 +342,7 @@ void main() {
                   ).readAsStringSync(),
                 )
                 as Map<String, dynamic>;
-        expect(vectors['schema'], 'lotus/fee-vectors/9');
+        expect(vectors['schema'], 'lotus/fee-vectors/11');
         final rate = (vectors['rate_vectors'] as List)
             .cast<Map<String, dynamic>>()
             .singleWhere((row) => row['name'] == 'regtest-launch-h=101');
