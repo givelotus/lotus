@@ -4,6 +4,7 @@ import { compactTarget, currentMiningTarget, decodeMiningWork, validateCandidate
 import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes, meetsTarget, setHeaderNonce, sha256d, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { BrowserMiner } from '../../src/lib/browser-miner.js';
+import { createRpc } from '../../src/lib/rpc.js';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 const descriptor = { version: 1, algorithm: 'sha256d', headerbytes: 80, nonceoffset: 76, noncebytes: 4, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
 const nativeDescriptor = chainDiscovery({ native: true, reset: true }).mining.pow;
@@ -15,8 +16,8 @@ function fixture() {
   new DataView(header.buffer).setUint32(72, 0x207fffff, true);
   return { blockhex: bytesToHex(header) + '01ffdeadbeef', target: bytesToHex(compactTarget(0x207fffff).slice().reverse()) };
 }
-function nativeFixture(height = 18n) {
-  const header = new Uint8Array(134); header.set(parentDigest);
+function nativeFixture(height = 18n, digest = parentDigest) {
+  const header = new Uint8Array(134); header.set(digest);
   const fields = new DataView(header.buffer);
   fields.setUint32(32, 0x207fffff, true);
   fields.setBigUint64(62, height, true);
@@ -42,12 +43,13 @@ test('work target and parent must match the exact node candidate; only nonce cha
   assert.throws(() => compactTarget(0), /Invalid/);
   assert.throws(() => compactTarget(0x2300ffff), /out of range/);
 });
-function fake({ changed = false, reject = null, raw = fixture(), tip = ecashParent, template, confirmations = 1 } = {}) {
+function fake({ changed = false, reject = null, raw = fixture(), tip = ecashParent, template, confirmations = 1, wire } = {}) {
   const calls = []; const workers = []; const states = [];
   let accepted = 0;
   const miner = new BrowserMiner({
-    rpc: { async call(method, params) {
+    rpc: { async call(method, params, options) {
       calls.push({ method, params });
+      if (wire) return wire.call(method, params, options);
       if (method === 'getbestblockhash') return changed && calls.filter((c) => c.method === method).length > 1 ? 'cc'.repeat(32) : tip;
       if (method === 'getrawunsolvedblock') return raw;
       if (method === 'getblocktemplate') return template;
@@ -58,6 +60,32 @@ function fake({ changed = false, reject = null, raw = fixture(), tip = ecashPare
     onState(s) { states.push(s); }, onBlock() { accepted++; },
   });
   return { miner, calls, workers, states, get accepted() { return accepted; } };
+}
+
+const staleTemplateError = { code: -25, message: 'Template parent changed during assembly; retry' };
+
+function nativeWire(t, overrides) {
+  const raw = nativeFixture();
+  const replies = {
+    getbestblockhash: () => ({ result: parent }),
+    getrawunsolvedblock: () => ({ result: raw }),
+    getblocktemplate: () => ({ result: { chainid: nativeDescriptor.chainid, previousblockhash: parent } }),
+    ...overrides,
+  };
+  const wire = createRpc({
+    auth: { headers: () => ({}) },
+    fetch: async (_url, options) => {
+      const { id, method } = JSON.parse(options.body);
+      assert.ok(Object.hasOwn(replies, method), `Unexpected RPC method ${method}`);
+      const reply = await replies[method](options.signal);
+      return Response.json({ id, result: null, error: null, ...reply }, { status: reply.error ? 500 : 200 });
+    },
+  });
+  const { miner, calls, workers, states } = fake({ wire });
+  t.after(() => miner.stop());
+  const nonce = solution(decodeMiningWork(raw, nativeDescriptor, parent)).toString();
+  const dispatch = () => workers[0].onmessage({ data: { type: 'candidate', nonce, hashes: 1024 } });
+  return { miner, calls, workers, states, dispatch };
 }
 test('mining never starts implicitly and Stop ignores late worker candidates', async () => {
   const f = fake(); assert.equal(f.workers.length, 0);
@@ -137,6 +165,72 @@ test('a valid native candidate waits for the real-time target before submission'
     f.miner.stop();
   }
 });
+
+test('a stale compact template discards the native candidate and requests fresh work', async t => {
+  const nextDigest = hexToBytes('a1' + 'b2'.repeat(31));
+  const nextParent = encodeLotusRpcHash(nextDigest, nativeDescriptor.algorithm);
+  let advanced = false;
+  const f = nativeWire(t, {
+    getbestblockhash: () => ({ result: advanced ? nextParent : parent }),
+    getrawunsolvedblock: () => ({ result: advanced ? nativeFixture(19n, nextDigest) : nativeFixture() }),
+    getblocktemplate: () => {
+      advanced = true;
+      return { error: staleTemplateError };
+    },
+  });
+  await f.miner.start('address', nativeDescriptor);
+  await f.dispatch();
+  assert.deepEqual(f.calls, [
+    { method: 'getbestblockhash', params: [] },
+    { method: 'getrawunsolvedblock', params: ['address'] },
+    { method: 'getbestblockhash', params: [] },
+    { method: 'getblocktemplate', params: [{ mode: 'compact_template' }] },
+    { method: 'getbestblockhash', params: [] },
+    { method: 'getrawunsolvedblock', params: ['address'] },
+  ]);
+  assert.equal(f.workers[0].terminated, true);
+  assert.equal(f.workers.length, 2);
+  assert.deepEqual(f.workers[1].work.header.subarray(0, 32), nextDigest);
+  assert.equal(f.states.at(-1).running, true);
+});
+
+test('stopping during the compact template request cancels stale-work recovery', async t => {
+  const requested = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  const f = nativeWire(t, {
+    getblocktemplate: signal => {
+      requested.resolve(signal);
+      return reply.promise;
+    },
+  });
+  await f.miner.start('address', nativeDescriptor);
+  const dispatch = f.dispatch();
+  const signal = await requested.promise;
+  f.miner.stop();
+  reply.resolve({ error: staleTemplateError });
+  await dispatch;
+  assert.equal(signal.aborted, true);
+  assert.equal(f.workers.length, 1);
+  assert.equal(f.calls.at(-1).method, 'getblocktemplate');
+  assert.equal(f.states.at(-1).status, 'Stopped');
+});
+
+for (const [method, error] of [
+  ['getblocktemplate', { ...staleTemplateError, code: -8 }],
+  ['getblocktemplate', { code: -25, message: 'getblocktemplate: bad-block' }],
+  ['submitblock', staleTemplateError],
+]) {
+  test(`${method} preserves terminal RPC error ${error.code}: ${error.message}`, async t => {
+    const f = nativeWire(t, { [method]: () => ({ error }) });
+    await f.miner.start('address', nativeDescriptor);
+    await f.dispatch();
+    assert.equal(f.workers.length, 1);
+    assert.equal(f.calls.at(-1).method, method);
+    assert.equal(f.calls.filter(call => call.method === method).length, 1);
+    assert.equal(f.states.at(-1).running, false);
+    assert.equal(f.states.at(-1).status, error.message);
+  });
+}
 
 test('a native block outside the active chain does not report a reward', async () => {
   const raw = nativeFixture();

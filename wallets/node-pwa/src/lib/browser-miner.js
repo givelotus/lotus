@@ -1,6 +1,9 @@
 import { currentMiningTarget, decodeMiningWork, validateCandidate } from './mining-work.js';
 import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { meetsTarget } from './mining-hashes.js';
+import { RpcError } from './rpc.js';
+
+const RPC_VERIFY_ERROR = -25;
 
 // Lifecycle owner for one explicitly started mining session. No persistence,
 // automatic start, or automatic resume after hidden tabs/device failures.
@@ -43,7 +46,15 @@ export class BrowserMiner {
     // A child of genesis cannot have the ancestor history required by the policy.
     // A fresh node also refuses block-template requests while its tip is genesis.
     if (work.chainid && work.height !== 1n) {
-      const template = await this.call('getblocktemplate', [{ mode: 'compact_template' }]);
+      let template;
+      try {
+        template = await this.call('getblocktemplate', [{ mode: 'compact_template' }]);
+      } catch (error) {
+        // Some nodes report a changed parent as a verification error.
+        if (error instanceof RpcError && error.code === RPC_VERIFY_ERROR &&
+            error.message === 'Template parent changed during assembly; retry') return this.next(generation);
+        throw error;
+      }
       if (generation !== this.generation) return;
       const target = currentMiningTarget(work, template);
       if (!target) return this.next(generation);
