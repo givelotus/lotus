@@ -9,7 +9,7 @@ import test from 'node:test';
 import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
-import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput, TxStatus } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
 import { LOTUS_NO_LOCK, LOTUS_REGTEST, LOTUS_SEQUENCE_FINAL, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, encodeLotusTransaction, lotusTransactionIdentities, parseLotusXpiToAtoms } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
@@ -142,6 +142,72 @@ test('workbench forwards exact payment amounts to the wallet', { timeout: 10_000
     { method: 'getnewaddress', params: ['', 'native'], route: '/wallet/demo' },
     { method: 'sendtoaddress', params: ['native-demo-address', '4.567891'], route: '/wallet/demo' },
   ]);
+});
+
+test('workbench shows payment status and hides a funding coin spent in the mempool', { timeout: 10_000 }, async (t) => {
+  const fundingId = 'ab'.repeat(31) + '01';
+  const paymentId = 'cd'.repeat(31) + '02';
+  let paymentStatus;
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method, params } = await readJsonBody(req);
+    const [id, vout, includeMempool] = params;
+    let result = null;
+    switch (method) {
+      case 'getrawtransaction':
+        result = { txid: id, vout: [] };
+        break;
+      case 'getmempoolentry':
+        if (id === paymentId && paymentStatus !== TxStatus.TX_STATUS_CONFIRMED) result = {};
+        break;
+      case 'gettxout':
+        if (vout === 0 && (id === paymentId || paymentStatus === undefined || !includeMempool)) {
+          result = { value: 10, scriptPubKey: {} };
+        }
+        break;
+    }
+    res.end(JSON.stringify({ result }));
+  });
+  const chronikPort = await listen(t, (req, res) => {
+    const id = req.url.slice('/tx/'.length);
+    if (id !== fundingId && id !== paymentId) {
+      res.writeHead(404).end();
+      return;
+    }
+    // An old Chronik reply with a block and no status still means confirmed.
+    const txStatus = id === fundingId ? TxStatus.TX_STATUS_UNCONFIRMED : paymentStatus;
+    const block = id === fundingId || txStatus === TxStatus.TX_STATUS_CONFIRMED
+      ? { ...BlockMetadata.decode(new Uint8Array()), height: 42, hash: Buffer.alloc(32, 1) }
+      : undefined;
+    const tx = { ...Tx.decode(new Uint8Array()), txid: Buffer.from(id, 'hex'), txStatus, block };
+    res.end(Buffer.from(Tx.encode(tx).finish()));
+  });
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const read = async path => {
+    const response = await fetch(new URL(path, baseUrl));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const fundingPath = `api/utxo/${fundingId}/0`;
+  const funding = await read(fundingPath);
+  assert.equal(funding.txStatus, 'confirmed');
+  assert.equal(funding.unspent, true);
+  for (const [status, label] of [
+    [TxStatus.TX_STATUS_UNCONFIRMED, 'unconfirmed'],
+    [TxStatus.TX_STATUS_FROZEN, 'frozen'],
+    [TxStatus.TX_STATUS_CONFIRMED, 'confirmed'],
+  ]) {
+    paymentStatus = status;
+    const payment = await read(`api/tx/${paymentId}`);
+    assert.equal(payment.txStatus, label);
+    assert.equal(payment.inMempool, label !== 'confirmed');
+    assert.ok(payment.chronik.protobufBytes > 0);
+    const incoming = await read(`api/utxo/${paymentId}/0`);
+    assert.equal(incoming.txStatus, label);
+    assert.equal(incoming.unspent, true);
+    const spent = await read(fundingPath);
+    assert.equal(spent.txStatus, 'confirmed');
+    assert.equal(spent.unspent, false);
+  }
 });
 
 test('workbench distinguishes a refused wallet payment from a missing record', { timeout: 10_000 }, async (t) => {
@@ -629,6 +695,9 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   };
   let status = ready;
   let advanceDuringRead = false;
+  const pendingId = 'ab'.repeat(31) + '42';
+  let pendingStatus = TxStatus.TX_STATUS_FROZEN;
+  let pendingReads = 0;
   let capturedHeaderWire;
   let requestedTxid;
   let requestedBlockId;
@@ -656,6 +725,16 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   };
   const chronikPort = await listen(t, (req, res) => {
     if (req.url.startsWith('/block/')) return res.writeHead(404).end();
+    if (req.url === `/tx/${pendingId}`) {
+      pendingReads++;
+      if (advanceDuringRead) status = { ...ready, generation: '9007199254740994' };
+      const tx = {
+        ...Tx.decode(new Uint8Array()),
+        txid: Buffer.from(pendingId, 'hex'),
+        txStatus: pendingStatus,
+      };
+      return res.end(Buffer.from(Tx.encode(tx).finish()));
+    }
     assert.equal(req.headers.accept, 'application/x-protobuf');
     res.setHeader('Content-Type', 'application/x-protobuf');
     if (req.url === '/status' && status) return res.end(encodeLotusStatusResponse(status));
@@ -669,6 +748,21 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   };
 
   assert.deepEqual(await read('/status'), { status: 200, json: ready });
+  const pendingRoute = `/transactions/by-id/${pendingId}/pending`;
+  assert.deepEqual(await read(pendingRoute), {
+    status: 200, json: { api_version: '1', txid: pendingId, tx_status: 'frozen' },
+  });
+  pendingStatus = TxStatus.TX_STATUS_CONFIRMED;
+  assert.equal((await read(pendingRoute)).status, 404);
+  assert.equal((await read(pendingRoute + '?cursor=1')).status, 400);
+  pendingStatus = TxStatus.TX_STATUS_FROZEN;
+  advanceDuringRead = true;
+  assert.equal((await read(pendingRoute)).status, 503);
+  advanceDuringRead = false;
+  status = { ...ready, binding: { ...binding, genesis: reversedGenesis } };
+  assert.equal((await read(pendingRoute)).status, 503);
+  assert.equal(pendingReads, 3);
+  status = ready;
   const blocks = await read('/blocks');
   assert.equal(blocks.status, 200);
   assert.deepEqual(blocks.json.snapshot, expectedSnapshot);

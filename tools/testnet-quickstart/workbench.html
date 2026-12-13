@@ -500,13 +500,19 @@
       out.textContent = JSON.stringify(data, null, 2);
     }
 
+    function showTransactionDetails(output, data) {
+      const status = { unconfirmed: 'Unconfirmed', frozen: 'Frozen', confirmed: 'Confirmed' }[data.txStatus];
+      const unavailable = data.unspent === false ? 'Unavailable to spend' : '';
+      output.textContent = [status, unavailable, JSON.stringify(data, null, 2)].filter(Boolean).join('\n\n');
+    }
+
     async function inspectTx(txid) {
       document.getElementById('inspect-input').value = txid;
       const out = document.getElementById('inspector-output');
       out.textContent = `Fetching transaction ${txid}...`;
       const res = await fetch(`/api/tx/${encodeURIComponent(txid)}`);
       const data = await res.json();
-      out.textContent = JSON.stringify(data, null, 2);
+      showTransactionDetails(out, data);
     }
 
     async function inspectTarget() {
@@ -516,14 +522,14 @@
       if (val.includes(':')) {
         const [txid, vout] = val.split(':');
         const res = await fetch(`/api/utxo/${encodeURIComponent(txid)}/${encodeURIComponent(vout)}`);
-        out.textContent = JSON.stringify(await res.json(), null, 2);
+        showTransactionDetails(out, await res.json());
       } else if (/^\d+$/.test(val)) {
         await inspectBlock(val);
       } else if (val.length === 64) {
         const txRes = await fetch(`/api/tx/${encodeURIComponent(val)}`);
         const txData = await txRes.json();
         if (txData.ok) {
-          out.textContent = JSON.stringify(txData, null, 2);
+          showTransactionDetails(out, txData);
         } else {
           await inspectBlock(val);
         }

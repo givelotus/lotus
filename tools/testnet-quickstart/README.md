@@ -58,11 +58,20 @@ mint and transfer. Each mint input stays in transaction order, has no resolved
 coin, and still contributes to the input count. The token quantity remains
 visible on the asset view and contributes zero to native totals.
 
-Check that the Explorer shows a recorded spend after it mines. The branch's
-unconfirmed history and Chronik's transaction lookup provide the pre-block
-checks. Allow one extra block when the node holds a newly frozen payment out of
-the next template. Quickstart sends require the fee quote's height and block ID
-to match the authoritative tip.
+On those same endpoints, inspect a new payment in Workbench and Chronik before
+mining. Check that it shows Unconfirmed, then Frozen when peers running
+Snowstorm freeze it, then Confirmed after it mines. Record the freeze check as
+pending if the supplied node cannot run Snowstorm. Allow one extra block when
+the node holds a newly frozen payment out of the next template.
+
+Before mining, inspect the original funding outpoint in Workbench. It should
+show Unavailable to spend, and the wallet should exclude it from another
+payment. On the cursorless branch query, check that incoming mempool coins are
+in `unconfirmed_items` and that the funding outpoint remains present with
+`unconfirmed_spend`. A core script UTXO query omits the funding outpoint while
+the spend is pending. After mining, confirm the Explorer shows the recorded
+spend. Quickstart sends require the fee quote's height and block ID to match the
+authoritative tip.
 
 ---
 

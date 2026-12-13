@@ -31,7 +31,8 @@ import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BlockchainInfo } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { convertTxStatus } from '../../sdk/typescript/chronik-client/dist/index.js';
+import { BlockchainInfo, Tx } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { formatLotusAtomsToXpi } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { ChainConfig } from '../../wallets/node-pwa/src/lib/chainconfig.js';
 import { Decimal, parse as parseExactJson } from '../../wallets/node-pwa/src/lib/json.js';
@@ -199,6 +200,17 @@ async function chronikFetch(node, path) {
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
   const buf = Buffer.from(await res.arrayBuffer());
   return { status: res.status, buffer: buf, hex: buf.toString('hex') };
+}
+
+function chronikTransactionStatus(response, txid) {
+  if (response?.status !== 200) return null;
+  try {
+    const tx = Tx.decode(response.buffer);
+    if (convertNodeHash(tx.txid) !== txid.toLowerCase()) return null;
+    return convertTxStatus(tx.txStatus, tx.block !== undefined);
+  } catch {
+    return null;
+  }
 }
 
 function decodeChronikBlockchainInfo(bytes) {
@@ -781,6 +793,7 @@ async function handleTxDetail(txid) {
       vout: decodedVout,
     },
     v7,
+    txStatus: chronikTransactionStatus(chronikTx, txid),
     inMempool: Boolean(mempoolEntry),
     mempoolEntry,
     chronik: {
@@ -804,6 +817,7 @@ async function handleUtxoDetail(txid, vout) {
   return {
     ok: true,
     outpoint: `${txid}:${vout}`,
+    txStatus: chronikTransactionStatus(chronikTx, txid),
     unspent: Boolean(txout),
     txout,
     v2Output,
@@ -1200,6 +1214,13 @@ function buildExplorerTxOutputRecord(
 async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
   const primary = NODES[0];
   const sub = urlObj.pathname.replace(/^\/api\/v1\/explorer/, '');
+  const pending = req.method === 'GET' && sub.match(/^\/transactions\/by-id\/([0-9a-f]{64})\/pending$/);
+  if (pending && urlObj.search) {
+    return {
+      status: 400,
+      json: { api_version: '1', error: { code: 'invalid_request', meaning: 'Unexpected pending lookup parameters.' } },
+    };
+  }
   let body;
   if (req.method === 'POST' && (sub === '/branches/outputs' || sub === '/branches/utxos')) {
     try {
@@ -1216,23 +1237,42 @@ async function handleCanonicalExplorerV1(req, urlObj, bodyBuf) {
       };
     }
   }
-  try {
-    const upstream = await fetchExplorer(primary, sub, urlObj.search, req.method, body);
-    if (upstream.status === 200 || upstream.json.error?.meaning) return upstream;
-    if (upstream.status !== 404) return indexUnavailable();
-  } catch {
-    // Some demo routes are served by the workbench when Chronik lacks them.
+  if (!pending) {
+    try {
+      const upstream = await fetchExplorer(primary, sub, urlObj.search, req.method, body);
+      if (upstream.status === 200 || upstream.json.error?.meaning) return upstream;
+      if (upstream.status !== 404) return indexUnavailable();
+    } catch {
+      // Some demo routes are served by the workbench when Chronik lacks them.
+    }
   }
   if (sub === '/status') return indexUnavailable();
 
   const ctx = await buildExplorerSnapshot(primary).catch(() => null);
   if (!ctx) return indexUnavailable();
-  const response = await handleRpcExplorerFallback(primary, sub, urlObj, ctx);
+  const response = pending
+    ? await handleExplorerPendingTx(primary, pending[1])
+    : await handleRpcExplorerFallback(primary, sub, urlObj, ctx);
   const current = await fetchExplorer(primary, '/status').catch(() => null);
   if (current?.status !== 200 || !statusMatchesTip(current.json, ctx.snapshot.tip, ctx.snapshot.height) ||
       current.json.service_epoch !== ctx.snapshot.service_epoch ||
       current.json.generation !== ctx.snapshot.generation) return indexUnavailable();
   return response;
+}
+
+async function handleExplorerPendingTx(primary, txid) {
+  const response = await chronikFetch(primary, `/tx/${txid}`).catch(() => null);
+  const txStatus = chronikTransactionStatus(response, txid);
+  if (txStatus === 'unconfirmed' || txStatus === 'frozen') {
+    return { status: 200, json: { api_version: '1', txid, tx_status: txStatus } };
+  }
+  if (response?.status === 404 || txStatus === 'confirmed') {
+    return {
+      status: 404,
+      json: { api_version: '1', error: { code: 'not_found', meaning: 'Pending transaction not found.' } },
+    };
+  }
+  return indexUnavailable('Pending transaction lookup unavailable.');
 }
 
 async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
