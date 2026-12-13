@@ -53,6 +53,33 @@ class FakeWebSocket implements WebSocketLike {
 }
 
 describe('ChronikWsEndpoint', () => {
+  test('watches native branches and assets with their digest bytes', async () => {
+    FakeWebSocket.instances = []
+    const client = new ChronikClient({
+      urls: ['http://index.example'],
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      fetch: async () => new Response(),
+    })
+    const ws = client.ws({ autoReconnect: false })
+    const root = '01' + 'bb'.repeat(31)
+    const asset = '02' + 'cc'.repeat(31)
+    ws.subscribeToScript('taproot', root)
+    ws.subscribeToScript('branch', root)
+    ws.subscribeToScript('asset', asset)
+    const socket = FakeWebSocket.instances[0]!
+    socket.emitOpen()
+    await ws.waitForOpen()
+    assert.deepEqual(socket.sent.map(bytes => CoreProto.WsSub.decode(bytes).script), [
+      { scriptType: 'branch', payload: fromHex(root) },
+      { scriptType: 'asset', payload: fromHex(asset) },
+    ])
+    ws.unsubscribeFromScript('taproot', root)
+    const unsubscribe = CoreProto.WsSub.decode(socket.sent[2]!)
+    assert.equal(unsubscribe.isUnsub, true)
+    assert.deepEqual(unsubscribe.script, { scriptType: 'taproot', payload: fromHex(root) })
+    ws.close()
+  })
+
   test('connects to /ws, encodes WsSub, decodes WsMsg, fails over on close and re-subscribes', async () => {
     FakeWebSocket.instances = []
     const received: WsMsgClient[] = []

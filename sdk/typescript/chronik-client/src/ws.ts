@@ -8,7 +8,7 @@ import {
 import { coreHashHex, fromHex, toHex, type ChronikCoreHashOrder } from './hex.js'
 import { deriveWsUrl } from './transport.js'
 
-export type WsScriptType = 'p2pkh' | 'p2sh' | 'p2pk' | 'other'
+export type WsScriptType = 'p2pkh' | 'p2sh' | 'p2pk' | 'other' | 'branch' | 'taproot' | 'asset'
 
 export type WsMsgClient =
   | {
@@ -80,8 +80,10 @@ function subKey(spec: SubSpec): string {
       return 'blocks'
     case 'txs':
       return 'txs'
-    case 'script':
-      return `script:${spec.scriptType}:${spec.payload.toLowerCase()}`
+    case 'script': {
+      const scriptType = spec.scriptType === 'taproot' ? 'branch' : spec.scriptType
+      return `script:${scriptType}:${spec.payload.toLowerCase()}`
+    }
     case 'tokenId':
       return `tokenId:${spec.tokenId.toLowerCase()}`
     case 'lokadId':
