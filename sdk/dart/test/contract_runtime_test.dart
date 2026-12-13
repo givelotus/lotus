@@ -879,6 +879,101 @@ void main() {
         ],
       );
 
+      test('checks input and output totals separately for each asset', () {
+        final half = maxMoney ~/ BigInt.two;
+        final fee = BigInt.from(10000);
+        final tokenA = 'ab' * 32;
+        final tokenB = 'cd' * 32;
+        AssetOutput tokenOut(String id, BigInt value, {bool burn = false}) =>
+            AssetOutput(
+              flags: burn ? 3 : 1,
+              value: value,
+              tokenId: id,
+              branches: [wallet.policy.root],
+              paths: burn
+                  ? const []
+                  : const [
+                      [0],
+                    ],
+            );
+        TransactionPlan prepare(
+          List<AssetOutput> inputs,
+          List<AssetOutput> outputs,
+        ) => prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: FeePolicy(parameters: testRates, maxFeeAtoms: fee),
+            inputs: [
+              for (var index = 0; index < inputs.length; index++)
+                SpendInput(
+                  prevTxid: '11' * 32,
+                  prevIndex: index,
+                  coin: inputs[index],
+                  witnesses: [
+                    SelectedWitness(
+                      artifact: wallet,
+                      methodName: 'spend',
+                      args: const {'signature': null},
+                    ),
+                  ],
+                ),
+            ],
+            outputs: outputs,
+          ),
+        );
+
+        final inputs = [
+          nativeOut(half),
+          nativeOut(half),
+          tokenOut(tokenA, half),
+          tokenOut(tokenA, half),
+          tokenOut(tokenB, maxMoney),
+        ];
+        final outputs = [
+          nativeOut(maxMoney - fee),
+          tokenOut(tokenA, half),
+          tokenOut(tokenA, half, burn: true),
+          tokenOut(tokenB, maxMoney),
+        ];
+        expect(prepare(inputs, outputs).feeAtoms, fee);
+
+        Matcher outsideRange(String total) => throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('$total '),
+          ),
+        );
+        expect(
+          () => prepare([...inputs, nativeOut(BigInt.one)], outputs),
+          outsideRange('native input total'),
+        );
+        expect(
+          () => prepare(inputs, [
+            nativeOut(maxMoney),
+            AssetOutput(
+              flags: 2,
+              value: BigInt.one,
+              branches: [wallet.policy.root],
+              paths: const [],
+            ),
+            ...outputs.skip(1),
+          ]),
+          outsideRange('native output total'),
+        );
+        expect(
+          () => prepare([...inputs, tokenOut(tokenA, BigInt.one)], outputs),
+          outsideRange('input total for token $tokenA'),
+        );
+        expect(
+          () => prepare(inputs, [
+            ...outputs,
+            tokenOut(tokenA, BigInt.one, burn: true),
+          ]),
+          outsideRange('output total for token $tokenA'),
+        );
+      });
+
       test(
         'rejects MoneyRange overflow (> 2^62), duplicate outpoints, dust, and bad lock',
         () {

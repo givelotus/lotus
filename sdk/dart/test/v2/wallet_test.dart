@@ -548,6 +548,81 @@ void main() {
       );
     });
 
+    test(
+      'payment totals respect the exact native money limit before signing',
+      () {
+        final cap = maxNativePaymentAtoms;
+        final half = cap ~/ BigInt.two;
+        final amount = cap - BigInt.from(10000000);
+        var signatures = 0;
+
+        V2SpendableCoin at(int index, BigInt value) => V2SpendableCoin(
+          txid: coin.txid,
+          outIndex: index,
+          output: V2Output.payment(value, key.branchRoot),
+          key: key,
+          height: index,
+        );
+        V2BuiltTransaction build(
+          List<V2SpendableCoin> coins, {
+          List<V2Recipient>? recipients,
+          List<V2Output> extras = const [],
+        }) => buildV2Payment(
+          policy: V2FeePolicy.recommended,
+          network: V2Network.regtest,
+          coins: coins,
+          recipients: recipients ?? [V2Recipient(recipient, amount)],
+          extraOutputs: extras,
+          changeBranchRoot: change.branchRoot,
+          tipHeight: 200,
+          auxRand: () {
+            signatures++;
+            return _zeroAux;
+          },
+        );
+
+        final exact = build([at(1, half), at(2, half)]);
+        expect(exact.spent, hasLength(2));
+        expect(
+          exact.tx.outputs.fold(BigInt.zero, (sum, o) => sum + o.value),
+          cap - exact.fee,
+        );
+        expect(signatures, 2);
+
+        expect(
+          () => build([at(1, half), at(2, half + BigInt.one)]),
+          throwsA(isA<V2PaymentException>()),
+        );
+        expect(
+          () => build(
+            [at(1, cap)],
+            recipients: [V2Recipient(recipient, cap)],
+            extras: [
+              V2Output(
+                flags: V2OutputFlags.isBurn,
+                value: BigInt.one,
+                branches: [key.branchRoot],
+                paths: const [],
+              ),
+            ],
+          ),
+          throwsA(
+            isA<V2PaymentException>().having(
+              (error) => error.reason,
+              'reason',
+              'Amount exceeds the Lotus payment limit.',
+            ),
+          ),
+        );
+        expect(signatures, 2);
+
+        final large = at(2, cap);
+        final funded = build([at(1, half), large]);
+        expect(funded.spent, [large]);
+        expect(signatures, 3);
+      },
+    );
+
     test('drops change below the dust limit into the fee', () {
       final amount =
           BigInt.from(5000000000) - BigInt.from(246000) - BigInt.from(500000);

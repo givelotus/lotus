@@ -13,7 +13,6 @@ import 'hash.dart';
 import 'reset_topology.dart';
 import 'vm_cost.dart';
 
-final BigInt _u128Max = (BigInt.one << 128) - BigInt.one;
 final String _zero32Hex = '00' * 32;
 
 /// An asset output (`flags` 0..5, `value`, optional `tokenId`/`stateRoot`,
@@ -323,12 +322,6 @@ class FeeSimulationResult {
 
 // ---------------------------------------------------------------------------
 // Internal helpers
-
-BigInt _addU128(BigInt a, BigInt b) {
-  final x = a + b;
-  if (x > _u128Max) throw ArgumentError('u128 aggregate overflow');
-  return x;
-}
 
 void _checkU32(int n) {
   if (n < 0 || n > 0xffffffff) throw ArgumentError('u32 range');
@@ -804,7 +797,7 @@ _accounting(TransactionIntent intent) {
   var tokenOutputs = 0;
 
   void record(Map<String, BigInt> m, String id, BigInt v) {
-    m[id] = _addU128(m[id] ?? BigInt.zero, v);
+    m[id] = (m[id] ?? BigInt.zero) + v;
   }
 
   for (final input in intent.inputs) {
@@ -816,7 +809,7 @@ _accounting(TransactionIntent intent) {
       if ((c.flags & 1) != 0) {
         record(ins, c.tokenId!, c.value);
       } else {
-        nativeIn = _addU128(nativeIn, c.value);
+        nativeIn += c.value;
       }
     }
   }
@@ -826,9 +819,11 @@ _accounting(TransactionIntent intent) {
       tokenOutputs++;
       if ((o.flags & 2) != 0) record(explicit, o.tokenId!, o.value);
     } else {
-      nativeOut = _addU128(nativeOut, o.value);
+      nativeOut += o.value;
     }
   }
+  assertMoneyRange(nativeIn, 'native input total');
+  assertMoneyRange(nativeOut, 'native output total');
   if (nativeOut > nativeIn) throw ArgumentError('negative native fee');
 
   final deltas = <String, BigInt>{};
@@ -837,24 +832,21 @@ _accounting(TransactionIntent intent) {
   for (final id in ids) {
     final a = ins[id] ?? BigInt.zero;
     final b = outs[id] ?? BigInt.zero;
+    assertMoneyRange(a, 'input total for token $id');
+    assertMoneyRange(b, 'output total for token $id');
     if (b > a) {
-      final delta = b - a;
-      if (delta > maxMoney) {
-        throw ArgumentError(
-          'mint amount $delta for token $id is outside MoneyRange 0..2^62 (C16a)',
-        );
-      }
-      deltas[id] = delta;
+      deltas[id] = b - a;
     }
     final burn = (a > b ? a - b : BigInt.zero) + (explicit[id] ?? BigInt.zero);
     if (burn > BigInt.zero) burns[id] = burn;
   }
 
-  final fee = nativeIn - nativeOut;
-  if (fee > maxMoney) {
-    throw ArgumentError('native fee $fee is outside MoneyRange 0..2^62 (C16a)');
-  }
-  return (fee: fee, deltas: deltas, burns: burns, tokenOutputs: tokenOutputs);
+  return (
+    fee: nativeIn - nativeOut,
+    deltas: deltas,
+    burns: burns,
+    tokenOutputs: tokenOutputs,
+  );
 }
 
 TransactionPlan _prepareExact(

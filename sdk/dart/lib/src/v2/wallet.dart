@@ -19,7 +19,6 @@ import 'hash.dart';
 import 'network.dart';
 import 'sighash.dart';
 import 'transaction.dart';
-import 'units.dart';
 import 'vm_cost.dart';
 
 /// BIP32 account path for V2 keys: BIP86's purpose (single-key BIP340
@@ -400,9 +399,6 @@ V2BuiltTransaction _buildV2Payment({
         'Amount is below the Lotus payment minimum.',
       );
     }
-    if (r.amount > maxNativePaymentAtoms) {
-      throw const V2PaymentException('Amount exceeds the Lotus payment limit.');
-    }
     amount += r.amount;
   }
   for (final output in extraOutputs) {
@@ -420,55 +416,70 @@ V2BuiltTransaction _buildV2Payment({
     }
     amount += output.value;
   }
+  if (amount > maxMoney) {
+    throw const V2PaymentException('Amount exceeds the Lotus payment limit.');
+  }
   final candidates =
       coins
           .where((c) => c.isSpendableAt(tipHeight, commitments: commitments))
           .toList()
         ..sort((a, b) => (a.height ?? 1 << 30).compareTo(b.height ?? 1 << 30));
   final selected = <V2SpendableCoin>[];
-  final seen = <String>{};
   final created =
       recipients.length + extraOutputs.where((output) => !output.isBurn).length;
   final tokens = extraOutputs.where((output) => output.hasToken).length;
-  var total = BigInt.zero;
   BigInt? fee;
   BigInt change = BigInt.zero;
-  for (final c in candidates) {
-    if (!seen.add(c.outpointKey)) continue;
-    if (selected.length == maxV2Inputs) break;
-    selected.add(c);
-    total += c.output.value;
-    final n = selected.length;
-    final withChange = policy.requiredFee(
-      _estimatePaymentOutputSize(
+  for (var attempt = 0; attempt < 2; attempt++) {
+    final seen = <String>{};
+    var total = BigInt.zero;
+    var skippedForLimit = false;
+    for (final c in candidates) {
+      if (!seen.add(c.outpointKey)) continue;
+      if (selected.length == maxV2Inputs) break;
+      final nextTotal = total + c.output.value;
+      if (nextTotal > maxMoney) {
+        skippedForLimit = true;
+        continue;
+      }
+      selected.add(c);
+      total = nextTotal;
+      final n = selected.length;
+      final withChange = policy.requiredFee(
+        _estimatePaymentOutputSize(
+          n,
+          recipients.length + extraOutputs.length + 1,
+          extraOutputs,
+        ),
         n,
-        recipients.length + extraOutputs.length + 1,
-        extraOutputs,
-      ),
-      n,
-      coinsCreated: created + 1,
-      tokenOutputs: tokens,
-    );
-    if (total >= amount + withChange + policy.dustLimit) {
-      fee = withChange;
-      change = total - amount - withChange;
-      break;
-    }
-    final without = policy.requiredFee(
-      _estimatePaymentOutputSize(
+        coinsCreated: created + 1,
+        tokenOutputs: tokens,
+      );
+      if (total >= amount + withChange + policy.dustLimit) {
+        fee = withChange;
+        change = total - amount - withChange;
+        break;
+      }
+      final without = policy.requiredFee(
+        _estimatePaymentOutputSize(
+          n,
+          recipients.length + extraOutputs.length,
+          extraOutputs,
+        ),
         n,
-        recipients.length + extraOutputs.length,
-        extraOutputs,
-      ),
-      n,
-      coinsCreated: created,
-      tokenOutputs: tokens,
-    );
-    if (total >= amount + without) {
-      fee = total - amount;
-      change = BigInt.zero;
-      break;
+        coinsCreated: created,
+        tokenOutputs: tokens,
+      );
+      if (total >= amount + without) {
+        fee = total - amount;
+        break;
+      }
     }
+    if (fee != null || !skippedForLimit || attempt > 0) break;
+    // Oldest-first can take a small coin before a larger coin covers the send
+    // by itself. Try the larger coins once when the total limit blocked it.
+    selected.clear();
+    candidates.sort((a, b) => b.output.value.compareTo(a.output.value));
   }
   if (fee == null) throw const V2PaymentException('insufficient funds');
 
