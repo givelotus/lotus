@@ -31,9 +31,10 @@ pub const LEGACY_COIN_OUTPUT_TAG: u8 = 0x80;
 /// Consensus bounds (C06 / P01 / P05).
 pub const MAX_INPUTS: usize = 256;
 pub const MAX_OUTPUTS: usize = 256;
-pub const MAX_OUTPUT_BRANCHES: usize = 16;
-pub const MAX_OUTPUT_PATHS: usize = 16;
-pub const MAX_WITNESSES_PER_INPUT: usize = 16;
+pub const MAX_OUTPUT_BRANCHES: usize = 4;
+pub const MAX_OUTPUT_PATHS: usize = 6;
+pub const MAX_OUTPUT_BYTES: usize = 227;
+pub const MAX_WITNESSES_PER_INPUT: usize = MAX_OUTPUT_BRANCHES;
 pub const MAX_SCRIPT_BYTES: usize = 8_192;
 pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
@@ -452,7 +453,7 @@ impl Output {
         }
 
         if self.branches.is_empty() || self.branches.len() > MAX_OUTPUT_BRANCHES {
-            return Err(TxError::InvalidBranches("branch count must be 1..=16"));
+            return Err(TxError::InvalidBranches("branch count must be 1..=4"));
         }
         let mut seen = HashSet::with_capacity(self.branches.len());
         for b in &self.branches {
@@ -467,7 +468,7 @@ impl Output {
             }
         } else {
             if self.paths.is_empty() || self.paths.len() > MAX_OUTPUT_PATHS {
-                return Err(TxError::InvalidPaths("spendable path count must be 1..=16"));
+                return Err(TxError::InvalidPaths("spendable path count must be 1..=6"));
             }
             let mut prev_path: Option<&[u8]> = None;
             for path in &self.paths {
@@ -559,7 +560,7 @@ impl Output {
         };
         let branch_count = cur.read_compact_size(MAX_OUTPUT_BRANCHES as u64)? as usize;
         if branch_count == 0 {
-            return Err(TxError::InvalidBranches("branch count must be 1..=16"));
+            return Err(TxError::InvalidBranches("branch count must be 1..=4"));
         }
         if cur.remaining() < branch_count * 32 {
             return Err(TxError::Truncated {
