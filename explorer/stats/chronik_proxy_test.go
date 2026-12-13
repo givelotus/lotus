@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -492,6 +493,7 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 
 	// rewrite, when set, replaces what the node returns for one path.
 	var mu sync.Mutex
+	var totalsReads atomic.Int32
 	rewrite := map[string]proto.Message{}
 	set := func(path string, msg proto.Message) {
 		mu.Lock()
@@ -502,6 +504,9 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		}
 	}
 	chronik := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/block/") {
+			totalsReads.Add(1)
+		}
 		mu.Lock()
 		msg := rewrite[r.URL.Path]
 		mu.Unlock()
@@ -544,7 +549,11 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	}
 
 	expect("/api/v1/explorer/blocks", http.StatusOK, id.BlockOne)
+	beforeMissing := totalsReads.Load()
 	expect("/api/v1/explorer/blocks/"+strings.Repeat("99", 32), http.StatusNotFound, "not_in_covered_chain")
+	if totalsReads.Load() != beforeMissing {
+		t.Fatal("looked up totals after a block was not found")
+	}
 
 	// Readiness: block one, binding, epoch, generation and tip must all agree.
 	unready := "Chronik network or instance checkpoint unavailable"
@@ -589,6 +598,12 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	zeroOutputPath := "/outputs/" + zeroHash + "/0"
 	byIDPath := "/transactions/by-id/" + txID
 	byHashPath := "/transactions/by-hash/" + txHash
+	blockHeightPath := "/blocks/by-height/0"
+	blockDigestPath := "/blocks/" + id.BlockOne
+	blockRecord := func(blockID []byte, height uint64) proto.Message {
+		return &chronikpb.LotusBlockResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Block: &chronikpb.LotusBlockDetail{Summary: &chronikpb.LotusBlockSummary{BlockId: blockID, Height: height}}}
+	}
 	output := func(id []byte, index uint32) proto.Message {
 		return &chronikpb.LotusOutputResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
 			Output: &chronikpb.LotusOutputRecord{Txid: id, OutIdx: index}}
@@ -602,6 +617,11 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		msg                      proto.Message
 		status                   int
 	}{
+		{"matching block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 0), http.StatusOK},
+		{"matching block digest", blockDigestPath, "/explorer" + blockDigestPath, blockRecord(mustHex(id.BlockOne), 1), http.StatusOK},
+		{"wrong block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
+		{"wrong block digest", blockDigestPath, "/explorer" + blockDigestPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
+		{"missing block digest at genesis", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(nil, 0), http.StatusServiceUnavailable},
 		{"matching output", outputPath, outputPath, output(mustHex(txID), 7), http.StatusOK},
 		{"wrong output txid", outputPath, outputPath, output(mustHex(txHash), 7), http.StatusServiceUnavailable},
 		{"wrong output index", outputPath, outputPath, output(mustHex(txID), 8), http.StatusServiceUnavailable},
@@ -614,12 +634,20 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set(tc.upstreamPath, tc.msg)
+			before := totalsReads.Load()
 			want := `"snapshot_token":"opaque"`
 			if tc.status == http.StatusServiceUnavailable {
 				want = `"code":"index_unavailable"`
 			}
 			if code, body := get("/api/v1/explorer" + tc.path); code != tc.status || !strings.Contains(body, want) {
 				t.Fatalf("want %d containing %s, got %d %s", tc.status, want, code, body)
+			}
+			var wantTotals int32
+			if tc.status == http.StatusOK && strings.HasPrefix(tc.path, "/blocks/") {
+				wantTotals = 1
+			}
+			if got := totalsReads.Load() - before; got != wantTotals {
+				t.Fatalf("totals requests: got %d, want %d", got, wantTotals)
 			}
 		})
 	}

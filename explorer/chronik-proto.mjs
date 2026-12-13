@@ -407,7 +407,7 @@ function decodeBlockHeader(buf) {
   };
 }
 
-function decodeBlockSummary(buf) {
+function decodeBlockSummary(buf, selector) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), prevId = new Uint8Array(0), height = 0n;
   let time = 0n, size = 0n, txCount = 0, status = '', confirmations = 0n;
@@ -423,25 +423,31 @@ function decodeBlockSummary(buf) {
     else if (field === 8 && wire === 0) confirmations = r.u64();
     else r.skip(wire);
   }
+  const id = toHex32(blockId);
+  const heightText = height.toString();
+  if (selector && (blockId.length !== 32 || (selector[1] ? heightText : id) !== selector[2])) {
+    throw new Error('Block does not match the requested selector');
+  }
   return {
-    block_id: toHex32(blockId), prev_id: toHex32(prevId), height: height.toString(),
+    block_id: id, prev_id: toHex32(prevId), height: heightText,
     time: time.toString(), size: size.toString(), tx_count: String(txCount),
     status, confirmations: confirmations.toString(),
   };
 }
 
-function decodeBlockDetail(buf) {
+function decodeBlockDetail(buf, selector) {
   const r = new Reader(buf);
-  let summary = {}, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
+  let summary, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes());
+    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes(), selector);
     else if (field === 2 && wire === 2) headerWire = r.bytes();
     else if (field === 3 && wire === 2) bodyAvailability = r.string();
     else if (field === 4 && wire === 2) finality = r.string();
     else if (field === 5 && wire === 2) header = decodeBlockHeader(r.bytes());
     else r.skip(wire);
   }
+  if (!summary) throw new Error('Block detail is missing its summary');
   return {
     ...summary, header_wire: toHex(headerWire), body_availability: bodyAvailability,
     finality, header,
@@ -807,8 +813,9 @@ export function decodeRouteResponse(routePath, buf) {
   if (/^\/blocks\/[^/]+\/transactions$/.test(routePath)) {
     return decodePagedEnvelope(buf, decodeTxSummary);
   }
-  if (/^\/blocks\/(?:by-height\/[^/]+|[^/]+)$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, decodeBlockDetail);
+  const blockSelector = /^\/blocks\/(by-height\/)?([^/]+)$/.exec(routePath);
+  if (blockSelector) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeBlockDetail(b, blockSelector));
   }
   const selector = /^\/transactions\/by-(id|hash)\/([0-9a-f]{64})$/.exec(routePath);
   if (selector) {

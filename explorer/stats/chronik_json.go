@@ -24,7 +24,7 @@ type jsonObject = map[string]any
 var (
 	routeOutput        = regexp.MustCompile(`^/outputs/([0-9a-f]{64})/([0-9]+)$`)
 	routeBlockTxs      = regexp.MustCompile(`^/blocks/[^/]+/transactions$`)
-	routeBlock         = regexp.MustCompile(`^/blocks/(?:by-height/[^/]+|[^/]+)$`)
+	routeBlock         = regexp.MustCompile(`^/blocks/(by-height/)?([^/]+)$`)
 	routeTx            = regexp.MustCompile(`^/transactions/by-(id|hash)/([0-9a-f]{64})$`)
 	routeTxInputs      = regexp.MustCompile(`^/transactions/by-id/[^/]+/inputs$`)
 	routeTxOutputs     = regexp.MustCompile(`^/transactions/by-id/[^/]+/outputs$`)
@@ -431,7 +431,22 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 	case routeBlockTxs.MatchString(routePath):
 		return decodePaged(raw, &chronikpb.LotusBlockTxsResponse{}, (*chronikpb.LotusBlockTxsResponse).GetItems, txSummaryJSON)
 	case routeBlock.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusBlockResponse{}, (*chronikpb.LotusBlockResponse).GetBlock, blockDetailJSON)
+		var response chronikpb.LotusBlockResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		selector := routeBlock.FindStringSubmatch(routePath)
+		block := response.GetBlock()
+		summary := block.GetSummary()
+		id := summary.GetBlockId()
+		actual := hex.EncodeToString(id)
+		if selector[1] != "" {
+			actual = dec64(summary.GetHeight())
+		}
+		if len(id) != 32 || actual != selector[2] {
+			return chronikReply{}, errors.New("block does not match the requested selector")
+		}
+		return envelopeReply(&response, blockDetailJSON(block)), nil
 	case routeTx.MatchString(routePath):
 		var response chronikpb.LotusTxResponse
 		if err := proto.Unmarshal(raw, &response); err != nil {

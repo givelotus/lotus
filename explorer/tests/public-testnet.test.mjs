@@ -133,6 +133,9 @@ async function checkPublicReads(t, deployed, order) {
   const binding = {chain_id: proposal.signing_chain_id_hex, genesis: proposal.genesis_chronik_hex,
     profile_id: proposal.chronik_index_profile_id};
   const tip = {block_id: 'aa'.repeat(32), height: '5'};
+  const blockByHeight = '/blocks/by-height/' + tip.height;
+  const blockByDigest = '/blocks/' + tip.block_id;
+  let returnedBlock = tip;
   const txid = '12' + 'ab'.repeat(31);
   const transactionPath = '/transactions/by-id/' + txid;
   const txSummary = Buffer.concat([
@@ -169,6 +172,15 @@ async function checkPublicReads(t, deployed, order) {
       response.end(encodeLotusBlockResponse({
         data: {height: '1', block_id: reportedCheckpoint}, snapshot,
       }));
+      return;
+    }
+    if (incoming.url === '/explorer' + blockByHeight || incoming.url === '/explorer' + blockByDigest) {
+      response.end(encodeLotusBlockResponse({snapshot_token: 'same-snapshot', snapshot, data: returnedBlock}));
+      return;
+    }
+    if (incoming.url.startsWith('/explorer/blocks/')) {
+      response.statusCode = 404;
+      response.end(encodeLotusError({error: {code: 'not_in_covered_chain', meaning: 'Missing'}, snapshot}));
       return;
     }
     const respSnap = changed ? {...snapshot, generation: '2'} : snapshot;
@@ -220,6 +232,29 @@ async function checkPublicReads(t, deployed, order) {
   assert.deepEqual(icon.body, expectedIcon);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
+  for (const [route, reply, code] of [
+    [blockByHeight, tip, 200],
+    [blockByDigest, tip, 200],
+    [blockByHeight, {...tip, height: '4'}, 503],
+    [blockByDigest, {...tip, block_id: checkpoint}, 503],
+    [blockByHeight, null, 503],
+    ['/blocks/' + 'bb'.repeat(32), null, 404],
+  ]) {
+    returnedBlock = reply;
+    const before = calls.length;
+    const response = await staticAsset(port, api + route);
+    assert.equal(response.status, code, route);
+    assert.deepEqual(calls.slice(before).filter(path => path.startsWith('/block/')),
+      code === 200 ? ['/block/5'] : [], route);
+    const body = JSON.parse(response.body);
+    if (code === 200) {
+      assert.equal(body.data.block_id, tip.block_id);
+      assert.equal(body.data.height, tip.height);
+      assert.equal(body.snapshot_token, 'same-snapshot');
+    } else {
+      assert.equal(body.error.code, code === 404 ? 'not_in_covered_chain' : 'index_unavailable');
+    }
+  }
   const transaction = api + transactionPath;
   assert.equal(await status(port, transaction), 200);
   changeReadPublication = true;
