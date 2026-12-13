@@ -15,7 +15,6 @@ const int maxV2Inputs = 256;
 const int maxV2Outputs = 256;
 const int maxOutputBranches = 4;
 const int maxOutputPaths = 6;
-const int maxOutputBytes = 227;
 const int maxScriptBytes = 10000;
 const int maxBranchProofDepth = 64;
 const int maxWitnessArguments = 65535;

@@ -18,7 +18,10 @@ import (
 const (
 	difficultyScale  int64 = 1_000_000_000_000_000_000
 	maxNativeOutputs       = 256
-	outputPageSize         = 32
+	// The node's output bounds (C09); a path holds at most maxOutputBranches indices.
+	maxOutputBranches = 4
+	maxOutputPaths    = 6
+	outputPageSize    = 32
 	// Explicit-burn coverage is separate from gross coinbase payout. Do not
 	// let unusually busy blocks hold up all chain history: leave explicit burn
 	// unknown unless every output in a safely bounded traversal was verified.
@@ -220,7 +223,7 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 		return 0, int64(rawAmount), true, nil
 	}
 	if len(o.GetLegacyScript()) != 0 ||
-		len(o.GetBranches()) < 1 || len(o.GetBranches()) > 16 || len(o.GetPaths()) > 16 || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
+		len(o.GetBranches()) < 1 || len(o.GetBranches()) > maxOutputBranches || len(o.GetPaths()) > maxOutputPaths || (len(o.GetPaths()) == 0) != o.GetIsBurn() {
 		return 0, 0, false, invalid
 	}
 	for _, branch := range o.GetBranches() {
@@ -229,7 +232,7 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 		}
 	}
 	for _, path := range o.GetPaths() {
-		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > 16 {
+		if path == nil || len(path.GetIndices()) < 1 || len(path.GetIndices()) > maxOutputBranches {
 			return 0, 0, false, errors.New("invalid native output path")
 		}
 		previous := int64(-1)
