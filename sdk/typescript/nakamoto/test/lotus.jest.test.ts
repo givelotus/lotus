@@ -43,6 +43,7 @@ import {
   decodeLotusAddress,
   decodeLotusBlock,
   decodeLotusBlockHeader,
+  decodeLotusRawAddress,
   encodeLotusInput,
   decodeLotusOutput,
   decodeLotusTransaction,
@@ -270,18 +271,27 @@ describe('Lotus addresses', () => {
         ),
         'utf8',
       ),
-    ) as { branch_roots: Record<string, string> }
+    ) as {
+      branch_roots: Record<string, string>
+      vectors: { hrp: string; payload: string; address: string }[]
+    }
     expect(hex(leaf)).toBe(fixture.branch_roots[hex(keyhash)])
-    const address = encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)
-    expect(address).toBe(
-      'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',
-    )
+    const address = fixture.vectors.find(
+      v => v.hrp === 'rxpi' && v.payload === hex(keyhash),
+    )!.address
+    expect(encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)).toBe(address)
     for (const text of [address, address.toUpperCase()]) {
       const decoded = decodeLotusAddress(LOTUS_REGTEST, text)
       if (!decoded.ok || decoded.value.type !== 1) throw new Error('decode')
       expect(hex(decoded.value.keyhash)).toBe(hex(keyhash))
       expect(hex(decoded.value.root)).toBe(hex(leaf))
     }
+    const uppercase = address.toUpperCase()
+    const kelvin = uppercase.replace('K', '\u212a')
+    expect(kelvin).not.toBe(uppercase)
+    const invalid = { ok: false, error: { code: 'bad-character' } }
+    expect(decodeLotusAddress(LOTUS_REGTEST, kelvin)).toEqual(invalid)
+    expect(decodeLotusRawAddress(kelvin, 'rxpi')).toEqual(invalid)
   })
 
   test('a well-formed address of a network with no descriptor is network-not-defined', () => {

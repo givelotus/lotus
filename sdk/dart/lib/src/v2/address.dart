@@ -138,7 +138,10 @@ class V2Address {
     final hasLower = text.contains(RegExp('[a-z]'));
     final hasUpper = text.contains(RegExp('[A-Z]'));
     if (hasLower && hasUpper) throw const V2AddressException('mixed case');
-    final lower = text.toLowerCase();
+    final lower = text.replaceAllMapped(
+      RegExp('[A-Z]'),
+      (match) => match[0]!.toLowerCase(),
+    );
     final sep = lower.lastIndexOf('1');
     final found = sep < 0 ? null : V2Network.fromHrp(lower.substring(0, sep));
     if (found == null) throw const V2AddressException('unknown prefix');

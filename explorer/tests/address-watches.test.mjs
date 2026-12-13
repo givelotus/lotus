@@ -33,6 +33,14 @@ test('address lookup derives the node-verified branch for each shared key-hash a
   for (const {address, hrp, payload} of vectors) {
     assert.deepEqual(nativeAddress(address.toUpperCase(), hrp), {address, root: branch_roots[payload]});
   }
+  const keyhash = 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
+  const vector = vectors.find(({hrp, payload}) => hrp === 'rxpi' && payload === keyhash);
+  assert.ok(vector);
+  const uppercase = vector.address.toUpperCase();
+  const kelvin = uppercase.replace('K', '\u212a');
+  assert.notEqual(kelvin, uppercase);
+  assert.throws(() => nativeAddress(kelvin, vector.hrp));
+  assert.throws(() => nativeAddress('r' + uppercase.slice(1), vector.hrp));
 });
 
 test('canonical testnet address checks checksum, network and wallet type before storing', () => {

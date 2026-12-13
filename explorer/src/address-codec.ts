@@ -4,6 +4,7 @@ import { decodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 export function nativeAddress(value: string, hrp: string): { address: string; root: string } {
   try {
     const address = value.trim();
+    if (/[^\x00-\x7f]/.test(address)) throw new Error('Non-ASCII address');
     const decoded = decodeTyped(address, hrp);
     if (decoded.type !== 1) throw new Error('Type 1 required');
     const program = new Uint8Array(37);

@@ -111,6 +111,19 @@ void main() {
     final decoded = V2Address.decode(text);
     expect(decoded.type, V2AddressType.keyHash);
     expect(decoded.branchRoot, address.branchRoot);
+    final uppercase = text.toUpperCase();
+    final kelvin = uppercase.replaceFirst('K', '\u212a');
+    expect(kelvin, isNot(uppercase));
+    expect(
+      () => V2Address.decode(kelvin),
+      throwsA(
+        isA<V2AddressException>().having(
+          (e) => e.reason,
+          'reason',
+          'bad character',
+        ),
+      ),
+    );
   });
 
   test('a known network mismatch is reported as wrong network', () {
