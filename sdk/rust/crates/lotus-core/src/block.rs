@@ -1,10 +1,10 @@
 //! Decoder for native block framing and transaction byte positions.
 
+use crate::hash::Hash32;
 use crate::tx::{Cursor, Transaction, TransactionWireProfile, TxError, MAX_TRANSACTION_BYTES};
 use thiserror::Error;
 
 const HEADER_BYTES: usize = 134;
-const SIZE_OFFSET: usize = 54;
 const MAX_TRANSACTIONS: u32 = 33_554_432;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -15,6 +15,42 @@ pub enum BlockError {
     TransactionCount(u32),
     #[error(transparent)]
     Wire(#[from] TxError),
+}
+
+/// Fixed fields of the 134-byte native block header.
+#[derive(Debug, PartialEq, Eq)]
+pub struct BlockHeader {
+    pub prev_id: Hash32,
+    pub bits: u32,
+    pub time: u64,
+    pub nonce: u64,
+    pub version: u32,
+    pub size: u64,
+    pub height: u64,
+    pub tx_root: Hash32,
+    pub state_root: Hash32,
+}
+
+impl BlockHeader {
+    pub fn decode(wire: &[u8]) -> Result<Self, BlockError> {
+        let mut reader = Cursor::new(wire);
+        let prev_id = reader.read_h32()?;
+        let bits = reader.read_u32_le()?;
+        let time = u64::from(reader.read_u32_le()?) | (u64::from(reader.read_u16_le()?) << 32);
+        let header = Self {
+            prev_id,
+            bits,
+            time,
+            nonce: reader.read_u64_le()?,
+            version: reader.read_u32_le()?,
+            size: reader.read_u64_le()?,
+            height: reader.read_u64_le()?,
+            tx_root: reader.read_h32()?,
+            state_root: reader.read_h32()?,
+        };
+        reader.finish()?;
+        Ok(header)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -44,8 +80,7 @@ impl<'a> Block<'a> {
     ) -> Result<Self, BlockError> {
         let mut reader = Cursor::new(wire);
         let header = reader.take(HEADER_BYTES)?;
-        let size = Cursor::new(&header[SIZE_OFFSET..]).read_u64_le()?;
-        if size != wire.len() as u64 {
+        if BlockHeader::decode(header)?.size != wire.len() as u64 {
             return Err(BlockError::SizeMismatch);
         }
         let count = reader.read_u32_le()?;
@@ -78,6 +113,8 @@ mod tests {
     use crate::hash::encode_compact_size;
     use crate::tx::InputAuth;
     use serde_json::Value;
+
+    const SIZE_OFFSET: usize = 54;
 
     #[test]
     fn round_trips_every_shared_fee_transaction_at_its_block_byte_position() {

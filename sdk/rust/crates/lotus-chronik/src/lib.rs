@@ -10,6 +10,7 @@
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
+use lotus_core::block::BlockHeader;
 use lotus_core::fees::FeeRates;
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use lotus_core::tx::MAX_MONEY_ATOMS;
@@ -123,8 +124,8 @@ pub enum ChronikError {
     /// The decoded block is missing the requested height or a complete hash.
     #[error("block response must identify requested height {height} with a 32-byte hash")]
     InvalidBlockResponse { height: u64 },
-    /// The decoded native block detail does not identify the requested block.
-    #[error("block detail does not identify the requested block")]
+    /// The native block detail does not match the selector or its supplied header.
+    #[error("block detail does not match the request or its header")]
     InvalidBlockDetailResponse,
     /// A transaction in the decoded page does not identify the requested block.
     #[error("block transaction page contains an item without the requested block ID")]
@@ -344,11 +345,15 @@ impl ChronikClient {
     ) -> Result<LotusBlockResponse, ChronikError> {
         let params = snapshot_params(snapshot_token);
         let response: LotusBlockResponse = self.get_proto(path, &params).await?;
-        let summary = response
+        let block = response
             .block
             .as_ref()
-            .and_then(|block| block.summary.as_ref());
-        if !summary.is_some_and(matches_summary) {
+            .ok_or(ChronikError::InvalidBlockDetailResponse)?;
+        let summary = block
+            .summary
+            .as_ref()
+            .ok_or(ChronikError::InvalidBlockDetailResponse)?;
+        if !matches_summary(summary) || !block_header_matches(block, summary) {
             return Err(ChronikError::InvalidBlockDetailResponse);
         }
         Ok(response)
@@ -667,6 +672,35 @@ fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
         }
     }
     (None, String::from_utf8_lossy(bytes).into_owned())
+}
+
+fn block_header_matches(block: &LotusBlockDetail, summary: &LotusBlockSummary) -> bool {
+    let matches_summary = |prev_id: &[u8], time, size, height| {
+        prev_id == summary.prev_id && time == summary.time && size == summary.size &&
+            height == summary.height
+    };
+
+    let typed = block.header.as_ref();
+    if typed.is_some_and(|header| {
+        !matches_summary(&header.prev_id, header.time, header.size, header.height)
+    }) {
+        return false;
+    }
+
+    if block.header_wire.is_empty() {
+        return true;
+    }
+    let Ok(wire) = BlockHeader::decode(&block.header_wire) else {
+        return false;
+    };
+    matches_summary(&wire.prev_id, wire.time, wire.size, wire.height)
+        && typed.is_none_or(|header| {
+            header.bits == wire.bits
+                && header.nonce == wire.nonce
+                && header.version == wire.version
+                && header.tx_root == wire.tx_root
+                && header.state_root == wire.state_root
+        })
 }
 
 fn matches_native_digest(selector: &str, digest: &[u8]) -> bool {
@@ -1040,6 +1074,93 @@ mod tests {
         ]
         .map(|result| matches!(result, Err(ChronikError::InvalidBlockDetailResponse)));
         assert_eq!(rejected, [true, true], "wrong height and reversed ID");
+    }
+
+    #[tokio::test]
+    async fn native_block_details_require_consistent_header_projections() {
+        let archive: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json"
+        ))
+        .unwrap();
+        let capture = &archive["blocks"][0];
+        let bytes = hex::decode(capture["wire"].as_str().unwrap()).unwrap();
+        let wire = bytes[..134].to_vec();
+        let height = capture["height"].as_u64().unwrap();
+        let size = bytes.len() as u64;
+        let time = u64::from_le_bytes(wire[36..44].try_into().unwrap()) & 0xffff_ffff_ffff;
+        let header = LotusBlockHeader {
+            prev_id: wire[..32].to_vec(),
+            bits: u32::from_le_bytes(wire[32..36].try_into().unwrap()),
+            time,
+            nonce: u64::from_le_bytes(wire[42..50].try_into().unwrap()),
+            version: u32::from_le_bytes(wire[50..54].try_into().unwrap()),
+            size,
+            height,
+            tx_root: wire[70..102].to_vec(),
+            state_root: wire[102..134].to_vec(),
+        };
+        let summary = LotusBlockSummary {
+            block_id: vec![0x27; 32],
+            prev_id: header.prev_id.clone(),
+            height,
+            time,
+            size,
+            ..Default::default()
+        };
+        let matching = LotusBlockDetail {
+            summary: Some(summary),
+            header: Some(header),
+            header_wire: wire,
+            ..Default::default()
+        };
+
+        let mut changed_wire = matching.clone();
+        changed_wire.header_wire[42] ^= 1;
+        let mut changed_summary = matching.clone();
+        changed_summary.summary.as_mut().unwrap().size += 1;
+        let mut typed_only = matching.clone();
+        typed_only.header_wire.clear();
+        let mut changed_typed = typed_only.clone();
+        changed_typed.header.as_mut().unwrap().time += 1;
+        let mut short_wire = matching.clone();
+        short_wire.header_wire.pop();
+
+        for (case, block, expected) in [
+            ("matching", matching, true),
+            ("changed wire", changed_wire, false),
+            ("changed summary", changed_summary, false),
+            ("typed only", typed_only, true),
+            ("changed typed", changed_typed, false),
+            ("short wire", short_wire, false),
+        ] {
+            let reply = LotusBlockResponse {
+                block: Some(block),
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(
+                    req.first_line,
+                    format!(
+                        "GET /explorer/blocks/by-height/{height}?snapshot_token=snap-42 HTTP/1.1"
+                    ),
+                );
+                (200, reply.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .block_by_height(height, Some("snap-42"))
+                .await;
+            if expected {
+                assert!(result.is_ok(), "{case}: {result:?}");
+            } else {
+                assert!(
+                    matches!(result, Err(ChronikError::InvalidBlockDetailResponse)),
+                    "{case}"
+                );
+            }
+        }
     }
 
     #[tokio::test]

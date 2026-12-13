@@ -220,6 +220,19 @@ async fn mines_schema_nine_payment_over_chronik() {
     );
     assert_eq!(indexed.sum_burned_sats, "0");
 
+    let native_block = retry_index_read(|| chronik.block_by_height(height, None))
+        .await
+        .unwrap();
+    let digest = hex::encode(&indexed.hash);
+    let same_block = chronik
+        .block_by_id(&digest, Some(&native_block.snapshot_token))
+        .await
+        .unwrap();
+    assert_eq!(same_block, native_block);
+    let native_detail = same_block.block.unwrap();
+    assert_eq!(native_detail.header_wire, decoded.header);
+    assert_eq!(native_detail.header.unwrap().height, height);
+
     let native_id = hex::encode(txid);
     let native_hash = hex::encode(txhash);
     let output = retry_index_read(|| chronik.output_by_outpoint(&native_id, 0, None))
