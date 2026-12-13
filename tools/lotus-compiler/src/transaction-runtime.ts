@@ -1,6 +1,19 @@
 /** Offline P01 multi-input planner. Execution and chain context are outside this module. */
 import { bytes, concat, cs, hex, tagged, uint, unhex } from "./compiler.js";
-import { MAX_MONEY, assertMoneyRange } from "./runtime.js";
+import {
+  MAX_MONEY,
+  MAX_OUTPUT_BRANCHES,
+  MAX_OUTPUT_BYTES,
+  MAX_OUTPUT_PATHS,
+  OUTPUT_PROFILE,
+  assertMoneyRange,
+} from "./runtime.js";
+export {
+  MAX_OUTPUT_BRANCHES,
+  MAX_OUTPUT_BYTES,
+  MAX_OUTPUT_PATHS,
+  OUTPUT_PROFILE,
+};
 import {
   assertContractArtifact,
   encodeCallValue,
@@ -172,19 +185,19 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
   } else if (o.stateRoot !== undefined) throw Error("stateless output has state root");
   if (
     o.branches.length < 1 ||
-    o.branches.length > 16 ||
+    o.branches.length > MAX_OUTPUT_BRANCHES ||
     new Set(o.branches).size !== o.branches.length
   )
     throw Error("output branch count or duplicate");
   o.branches.forEach((x) => unhex(x, 32));
-  if (burn ? o.paths.length !== 0 : o.paths.length < 1 || o.paths.length > 16)
+  if (burn ? o.paths.length !== 0 : o.paths.length < 1 || o.paths.length > MAX_OUTPUT_PATHS)
     throw Error("output path count");
   let prev: number[] | undefined;
   for (const p of o.paths) {
     if (
       !Array.isArray(p) ||
       p.length < 1 ||
-      p.length > 16 ||
+      p.length > MAX_OUTPUT_BRANCHES ||
       p.some(
         (v, i) =>
           !Number.isInteger(v) ||
@@ -197,7 +210,7 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     if (prev && comparePath(prev, p) >= 0) throw Error("output path order");
     prev = p;
   }
-  return concat(
+  const encoded = concat(
     Uint8Array.of(o.flags),
     uint(o.value, 8),
     ...(token ? [unhex(o.tokenId!, 32)] : []),
@@ -207,6 +220,8 @@ export function encodeAssetOutput(o: AssetOutput): Uint8Array {
     cs(o.paths.length),
     ...o.paths.map((p) => concat(cs(p.length), ...p.map(cs))),
   );
+  if (encoded.length > MAX_OUTPUT_BYTES) throw Error("output byte length");
+  return encoded;
 }
 function indexedRoot(leaves: Uint8Array[]): Uint8Array {
   if (!leaves.length) return tagged("merkleidx", Uint8Array.of(2));

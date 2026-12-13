@@ -16,7 +16,13 @@ from lotus_v2_call_runtime import (
     tagged,
     ui,
 )
-from lotus_v2_call_runtime import MAX_MONEY, money_range
+from lotus_v2_call_runtime import (
+    MAX_MONEY,
+    MAX_OUTPUT_BRANCHES,
+    MAX_OUTPUT_BYTES,
+    MAX_OUTPUT_PATHS,
+    money_range,
+)
 from lotus_v2_fees import fee_policy, fee_requirement, static_invocation_cu
 
 U128_MAX = (1 << 128) - 1
@@ -50,17 +56,17 @@ def encode_asset_output(output: dict) -> bytes:
     elif token_id is not None:
         raise ValueError("native output has token ID")
     branches, paths = output["branches"], output["paths"]
-    if not 1 <= len(branches) <= 16 or len(set(branches)) != len(branches):
+    if not 1 <= len(branches) <= MAX_OUTPUT_BRANCHES or len(set(branches)) != len(branches):
         raise ValueError("output branch count or duplicate")
     if burn:
         if paths:
             raise ValueError("output path count")
-    elif not 1 <= len(paths) <= 16:
+    elif not 1 <= len(paths) <= MAX_OUTPUT_PATHS:
         raise ValueError("output path count")
     previous = None
     for path in paths:
         if (
-            not 1 <= len(path) <= 16
+            not 1 <= len(path) <= MAX_OUTPUT_BRANCHES
             or any(type(v) is not int or v < 0 or v >= len(branches) for v in path)
             or path != sorted(set(path))
         ):
@@ -68,7 +74,7 @@ def encode_asset_output(output: dict) -> bytes:
         if previous is not None and previous >= path:
             raise ValueError("output path order")
         previous = path
-    return (
+    encoded = (
         bytes([flags])
         + ui(output["value"], 8)
         + (hx(token_id, 32) if token else b"")
@@ -77,6 +83,9 @@ def encode_asset_output(output: dict) -> bytes:
         + cs(len(paths))
         + b"".join(cs(len(path)) + b"".join(cs(v) for v in path) for path in paths)
     )
+    if len(encoded) > MAX_OUTPUT_BYTES:
+        raise ValueError("output byte length")
+    return encoded
 
 
 def _witnesses(item: dict) -> list[dict]:

@@ -1,6 +1,7 @@
 /** LC-1 companion policy metadata; diagnostic hashes add no consensus fields. */
 import { bytes, concat, cs, hex, tagged, unhex } from './compiler.js';
 import { assertContractArtifact, encodeCallValue, type ContractArtifact, type CallValue } from './call-runtime.js';
+import { MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS } from './runtime.js';
 export type PolicyBranch = {
     name: string;
     index: number;
@@ -85,7 +86,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     fields(spec, ['name', 'branches', 'paths']);
     fields(metadata, metadataKeys);
     name(spec.name);
-    if (!Array.isArray(spec.branches) || spec.branches.length < 1 || spec.branches.length > 16 || !Array.isArray(spec.paths) || spec.paths.length < 1 || spec.paths.length > 16)
+    if (!Array.isArray(spec.branches) || spec.branches.length < 1 || spec.branches.length > MAX_OUTPUT_BRANCHES || !Array.isArray(spec.paths) || spec.paths.length < 1 || spec.paths.length > MAX_OUTPUT_PATHS)
         fail('policy branch/path count');
     hash(metadata.targetDigest);
     hash(metadata.profileDigest);
@@ -98,7 +99,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
     for (const branch of spec.branches) {
         if (!branch || typeof branch !== 'object' || Array.isArray(branch)) fail('policy artifact structure');
         fields(branch, branchKeys);
-        if (!Number.isInteger(branch.index) || branch.index < 0 || branch.index > 15) fail('policy slots');
+        if (!Number.isInteger(branch.index) || branch.index < 0 || branch.index >= MAX_OUTPUT_BRANCHES) fail('policy slots');
     }
     for (const path of spec.paths) {
         if (!path || typeof path !== 'object' || Array.isArray(path)) fail('policy artifact structure');
@@ -115,7 +116,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
         fail('data artifact digest'); });
     const pn = new Set<string>();
     const paths = spec.paths.map(p => { name(p.name); if (pn.has(p.name.toLowerCase()))
-        fail('duplicate path name'); pn.add(p.name.toLowerCase()); if (!Array.isArray(p.branches) || !p.branches.length || p.branches.length > 16)
+        fail('duplicate path name'); pn.add(p.name.toLowerCase()); if (!Array.isArray(p.branches) || !p.branches.length || p.branches.length > MAX_OUTPUT_BRANCHES)
         fail('policy path'); const slots = p.branches.map(n => { const b = branches.find(b => b.name === n); if (!b)
         return fail('unknown branch'); if (b.kind !== 'spend')
         fail('data branch in path'); return b.index; }).sort((a, b) => a - b); if (new Set(slots).size !== slots.length)
