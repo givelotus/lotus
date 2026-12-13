@@ -68,6 +68,9 @@ test('invalid payloads leave the existing address intact', context => {
   context.after(() => db.close())
   const store = initialize(db)
   store.update('member-a', { profileId, address: first })
+  const vector = vectors.find(vector => vector.hrp === expected.native_address_hrp && vector.address.includes('k'))
+  const nonAscii = vector.address.toUpperCase().replace('K', 'K')
+  assert.throws(() => store.update('member-a', { profileId, address: nonAscii }), InvalidMiningLink)
   const badChecksum = second.slice(0, -1) + (second.endsWith('q') ? 'p' : 'q')
   const replacedHrp = expected.native_address_hrp + wrongNetwork.slice(wrongNetwork.indexOf('1'))
   for (const address of [

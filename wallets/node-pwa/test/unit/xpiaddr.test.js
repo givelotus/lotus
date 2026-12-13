@@ -47,7 +47,9 @@ test('typed native keyhash addresses match independent backend oracle on all net
     const value = decodeTyped(v.address, v.hrp);
     assert.equal(value.type, 1); assert.equal(hex(value.payload), v.payload);
     assert.equal(encodeTyped(v.hrp, Buffer.from(v.payload, 'hex'), 1), v.address);
-    assert.equal(decodeTyped(v.address.toUpperCase()).type, 1);
+    const uppercase = v.address.toUpperCase();
+    assert.equal(decodeTyped(uppercase).type, 1);
+    if (uppercase.includes('K')) assert.throws(() => decodeTyped(uppercase.replace('K', 'K')), /bad character/);
     assert.throws(() => decode(v.address), /unknown version/); // key hash is not an explicit branch root
     const broken = v.address.slice(0, -1) + (v.address.endsWith('q') ? 'p' : 'q');
     assert.throws(() => decodeTyped(broken), /bad checksum/);
