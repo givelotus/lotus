@@ -15,7 +15,7 @@ import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type:
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
 import { checkConnectIdentity, configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
-import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
+import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, testnetStatusEntry, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 
@@ -595,6 +595,155 @@ test('private testnet review requires its exact network and a connected peer', (
   assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-regtest-5e8fa08f'));
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
+});
+
+test('the private live gateway serves a native-order review without enabling wallet access', async t => {
+  const id = 'private-native-review-fixture';
+  const profile = {
+    status: 'provisional-daemon',
+    rpc_chain_kind: 'lotus', rpc_network: 'test', rpc_genesis_byte_order: 'native',
+    native_address_hrp: 'txpi', source_commit: 'cd'.repeat(20),
+    owner_approved: false, release_eligible: false, extension_signing_enabled: false,
+    genesis_rpc_hex: genesisDigest, genesis_chronik_hex: genesisDigest,
+    signing_chain_id_hex: foreignChainId, chronik_index_profile_id: 'ab'.repeat(32),
+  };
+  const excluded = {
+    'wrong-order': { rpc_genesis_byte_order: 'unknown' },
+    'wrong-genesis': { genesis_rpc_hex: reverse(genesisDigest) },
+    'malformed-genesis': { genesis_rpc_hex: 'short', genesis_chronik_hex: 'short' },
+    'proposal-only': { status: 'proposal-owner-approval-required' },
+    'owner-approved': { owner_approved: true },
+    'release-eligible': { release_eligible: true },
+    'extension-enabled': { extension_signing_enabled: true },
+  };
+  const registry = { ...testnetRegistry, profiles: {
+    [id]: profile,
+    ...Object.fromEntries(Object.entries(excluded).map(([name, change]) => [name, { ...profile, ...change }])),
+  } };
+  // The synthetic row exists only in child test processes.
+  const registryUrl = new URL('../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json', import.meta.url);
+  const loadRegistry = 'data:text/javascript,' + encodeURIComponent(`
+    import { registerHooks } from 'node:module';
+    registerHooks({ load(url, context, nextLoad) {
+      if (url === ${JSON.stringify(registryUrl.href)}) {
+        return { format: 'json', source: ${JSON.stringify(JSON.stringify(registry))}, shortCircuit: true };
+      }
+      return nextLoad(url, context);
+    } });
+  `);
+
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const genesis = bytes(genesisDigest);
+  const blockOne = bytes(blockOneDigest);
+  const binding = { genesis, chainId: bytes(profile.signing_chain_id_hex), profileId: bytes(profile.chronik_index_profile_id) };
+  const anchor = { height: 1n, blockId: blockOne };
+  const serviceEpoch = Buffer.alloc(16, 1);
+  const snapshot = { ...binding, tip: blockOne, height: 1n, serviceEpoch, generation: 1n };
+  let checkpointObserved = blockOneDigest;
+  const upstream = createServer(async (request, response) => {
+    const [path, search] = request.url.split('?');
+    if (path === '/') {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const { method, params } = JSON.parse(body);
+      response.end(JSON.stringify({ result: {
+        getblockchaininfo: { chain: 'test', blocks: 1, bestblockhash: blockOneDigest },
+        getchainconfig: { version: 1, address: { nativehrp: 'txpi' }, chain: {
+          family: 'bitcoin', kind: 'lotus', network: 'test', identifier: 'lotus-test:' + genesisDigest,
+          genesis: genesisDigest, chainid: profile.signing_chain_id_hex,
+        } },
+        getnetworkinfo: { networkactive: true, connections: 1 },
+        getblockhash: params?.[0] === 0 ? genesisDigest : checkpointObserved,
+      }[method] }));
+      return;
+    }
+    response.setHeader('content-type', 'application/x-protobuf');
+    if (path === '/status') {
+      response.end(LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor, serviceEpoch, generation: 1n,
+      }).finish());
+      return;
+    }
+    const height = /^\/explorer\/blocks\/by-height\/([01])$/.exec(path)?.[1];
+    if (height === '0' || (height === '1' && new URLSearchParams(search).get('snapshot_token') === 'private-review-fixture')) {
+      const blockId = height === '0' ? genesis : blockOne;
+      response.end(LotusProto.LotusBlockResponse.encode({
+        snapshot, snapshotToken: 'private-review-fixture',
+        coverage: { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' },
+        block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId, prevId: genesis, height: BigInt(height), time: 1n, size: 134n,
+            txCount: 1, confirmations: 1n, status: 'confirmed' } },
+      }).finish());
+      return;
+    }
+    response.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  t.after(() => upstream.close());
+  const portHolder = createServer().listen(0, '127.0.0.1');
+  await Promise.all([once(upstream, 'listening'), once(portHolder, 'listening')]);
+  const port = portHolder.address().port;
+  await promisify(portHolder.close.bind(portHolder))();
+  const origin = `http://127.0.0.1:${port}`;
+  const out = await mkdtemp(resolve(vaseRoot, 'tests', '.native-review-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const cookie = resolve(out, '.cookie');
+  await writeFile(cookie, '__cookie__:disposable');
+  await writeFile(resolve(out, 'testnet-status.html'), '<h1>Private review fixture</h1>');
+  const gateway = spawn(process.execPath, ['--import', loadRegistry, 'scripts/live-server.mjs'], {
+    cwd: vaseRoot,
+    env: {
+      PATH: process.env.PATH,
+      VASE_TESTNET_COOKIE: cookie, VASE_TESTNET_CHECKPOINT: blockOneDigest, VASE_LIVE_OUT_DIR: out,
+      VITE_VASE_TESTNET_REVIEW_PROFILE: id, VITE_VASE_LIVE_PORT: String(port),
+      VASE_RPC_PORT: String(upstream.address().port), VASE_CHRONIK_PORT: String(upstream.address().port),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exit = once(gateway, 'exit');
+  t.after(async () => { gateway.kill(); await exit; });
+  let log = '';
+  gateway.stdout.on('data', chunk => { log += chunk; });
+  gateway.stderr.on('data', chunk => { log += chunk; });
+  let response;
+  for (let i = 0; i < 100 && gateway.exitCode === null; i++) {
+    response = await fetch(origin + '/node-profile').catch(() => undefined);
+    if (response) break;
+    await delay(25);
+  }
+  assert.equal(response?.status, 200, log);
+  const identity = await response.json();
+  assert.equal(identity.profileId, id);
+  assert.equal(identity.walletPayments, undefined);
+  assert.deepEqual(identity.checkpoint, { height: 1, hash: blockOneDigest });
+  assert.equal(profileIdentityFailure(identity, gatewayChainProfile(profile, identity), true), undefined);
+  assert.throws(() => gatewayChainProfile(profile, {
+    ...identity, expectedIdentity: { ...identity.expectedIdentity, genesisChronik: reverse(genesisDigest) },
+  }), /missing or malformed/);
+  const status = await fetch(origin + testnetStatusEntry(id, blockOneDigest));
+  assert.equal(status.status, 200);
+  assert.match(await status.text(), /Private review fixture/);
+  for (const path of [
+    testnetStatusEntry('wrong-review', blockOneDigest),
+    testnetStatusEntry(id, reverse(blockOneDigest)),
+    '/connect.html',
+    '/api/v1/chronik/status',
+  ]) {
+    assert.equal((await fetch(origin + path)).status, 404, path);
+  }
+  assert.equal((await fetch(origin + '/api/v1/chronik/broadcast-tx', { method: 'POST' })).status, 404);
+  checkpointObserved = reverse(blockOneDigest);
+  assert.equal((await fetch(origin + '/node-profile')).status, 503);
+
+  await promisify(execFile)(process.execPath, ['--import', loadRegistry, '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { selectTestnetReviewProfile, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
+    assert.equal(selectTestnetReviewProfile(${JSON.stringify(id)}).rpc_genesis_byte_order, 'native');
+    for (const id of ${JSON.stringify([...Object.keys(excluded), 'unknown', 'constructor'])}) {
+      assert.throws(() => selectTestnetReviewProfile(id), /exact provisional Lotus testnet/);
+    }
+    assert.throws(() => selectVaseTestnetProfile(${JSON.stringify(id)}, true), /qualified public testnet/);
+  `], { cwd: vaseRoot });
 });
 
 test('native-order peer RPC checks the native Chronik snapshot alone', () => {
