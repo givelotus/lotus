@@ -10,7 +10,7 @@ import { bytesToHex, hexToBytes, setHeaderNonce } from '../../../../wallets/node
 import {
   decodePoolJob, decodePoolWorkerReply, memberPoolInfo, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId,
 } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
-import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
+import { RPC_IN_WARMUP, RPC_MISC_ERROR } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { parse } from '../../../../wallets/node-pwa/src/lib/json.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
@@ -20,6 +20,11 @@ const maxSessions = 8
 const portPattern = /^[1-9][0-9]{0,4}$/
 const decimalPattern = /^(0|[1-9][0-9]{0,19})$/
 const nativeKeyPolicy = /^01([a-f0-9]{64})010100$/
+const poolRpcMethods = new Set(['getpoolinfo', 'getpoolworker', 'getminingjob', 'submitminingshare'])
+const terminalPoolErrors = new Map([
+  ['Built-in mining pool is disabled', 'disabled'],
+  ['Built-in mining pool is unavailable', 'unavailable'],
+])
 
 export class MemberPoolError extends Error {
   constructor(status, message, code) {
@@ -79,8 +84,14 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles, iden
       const body = method === 'getpoolworker'
         ? decodePoolWorkerReply(await response.text())
         : method === 'getminingjob' ? parse(await response.text()) : await response.json()
-      if (body.id === 'member-pool' && method === 'getminingjob' && body.error?.code === RPC_IN_WARMUP) {
-        throw new MemberPoolError(503, 'The private mining node could not answer.', POOL_JOB_RETRY)
+      if (body.id === 'member-pool' && body.error) {
+        if (method === 'getminingjob' && body.error.code === RPC_IN_WARMUP) {
+          throw new MemberPoolError(503, 'The private mining node could not answer.', POOL_JOB_RETRY)
+        }
+        if (body.error.code === RPC_MISC_ERROR && poolRpcMethods.has(method)) {
+          const terminal = terminalPoolErrors.get(body.error.message)
+          if (terminal) throw new MemberPoolError(503, 'The private pool cannot issue paying work.', terminal)
+        }
       }
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result

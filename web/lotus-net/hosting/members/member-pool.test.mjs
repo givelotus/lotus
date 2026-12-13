@@ -78,6 +78,7 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   let indexedTip = checkpoint
   let jobParent = checkpoint
   let retryNextJob = false
+  let rpcFailure
   let submissions = 0
   let heldShare = false
   let alternateNonce = null
@@ -97,6 +98,11 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
       retryNextJob = false
       response.statusCode = 503
       response.end(JSON.stringify({ id, error: { code: RPC_IN_WARMUP, message: 'Fixture job refusal' } }))
+      return
+    }
+    if (method === rpcFailure?.method) {
+      response.statusCode = 500
+      response.end(JSON.stringify({ id, error: rpcFailure.error }))
       return
     }
     const result = {
@@ -254,7 +260,7 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   t.after(() => endpoint.close())
   await once(endpoint, 'listening')
   const url = `http://127.0.0.1:${endpoint.address().port}/internal/mining/v1`
-  async function workerAction(input) {
+  async function workerAction(input, expectedStatus = 200) {
     const response = await fetch(url, {
       method: 'POST', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -265,12 +271,25 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
       }),
     })
     const result = await response.json()
-    assert.equal(response.status, 200, result.error)
+    assert.equal(response.status, expectedStatus, result.error)
     return result
   }
   const workerReview = await workerAction({ action: 'review' })
   const { sessionId, workerId, descriptor, terms: browserTerms } =
     await workerAction({ action: 'start', ...workerReview })
+  for (const [method, state, code] of [
+    ['getpoolinfo', 'disabled', 'disabled'],
+    ['getpoolworker', 'unavailable', 'unavailable'],
+    ['getminingjob', 'unavailable', 'unavailable'],
+    ['getminingjob', 'unavailable during verification', undefined],
+  ]) {
+    rpcFailure = { method, error: { code: -1, message: 'Built-in mining pool is ' + state } }
+    const response = await workerAction({ action: method, sessionId }, 503)
+    assert.equal(response.code, code)
+  }
+  rpcFailure = undefined
+  retryNextJob = true
+  assert.equal((await workerAction({ action: 'getminingjob', sessionId }, 503)).code, POOL_JOB_RETRY)
   let browserJob, gpu, result, finalStatus
   const browser = new BrowserPoolMiner({
     rpc: { async call(action, params) {

@@ -28,6 +28,7 @@ export class HttpError extends Error {
 /** The node could not be reached (connection refused, timeout, offline). */
 export class NetworkError extends Error {}
 
+export const RPC_MISC_ERROR = -1;
 export const RPC_IN_WARMUP = -28;
 export const RPC_WALLET_NOT_FOUND = -18;
 export const RPC_WALLET_NOT_SPECIFIED = -19;
