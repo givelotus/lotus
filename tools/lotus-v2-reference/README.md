@@ -291,8 +291,70 @@ both steps of the state root from this model and compares them with it. The
 node has no vectors for proofs, so the proof tests check this model against
 itself.
 
-The whole-block functions (`connect_ordinary_block`, `connect_complete_block`,
-`block_seal`) still commit a zero history root: they do not carry a frontier
-from block to block. The coin tree needs nothing: `utxo_tree` is already the
-prefix-compressed tree, and the node's branch that adopts it pins this model's
-values.
+The whole-block functions commit this root. `block.Parent.history` is the
+frontier the parent committed, the tree over blocks 0 to its height less one;
+`connect_ordinary_block` and `connect_complete_block` extend it by the
+parent's leaf (its block id, the work of its bits, its median time past),
+commit the root in the state root and return the new frontier in
+`Connected.history`. `block_seal.seal_child_header` writes the header over
+the same root. A `Parent` given without a header has no block id and so no
+leaf: that is the small payment model with no chain behind it, and it alone
+still commits the zero root. The coin tree needs nothing: `utxo_tree` is
+already the prefix-compressed tree, and the node's branch that adopts it pins
+this model's values.
+
+## Block order, two-phase spends and the coinbase pipeline
+
+`block.check_transaction_order` is C07's order: a block's transactions other
+than its coinbase are in strict ascending order of their ids, compared as
+unsigned little-endian 256-bit integers. The 32 bytes of an id here are the
+hash output in order, which is what the node keeps in a `uint256` (the hex
+the node prints is those bytes reversed), so `block.txid_order_key` is the
+node's comparison. `block_wire.decode_block_wire` refuses a block out of
+order with "transaction order"; the transaction root is the same for every
+order of the same transactions, so this is a check of its own.
+
+Spends are resolved in two phases (C12). Every spendable output of the
+block's ordinary transactions is registered, then every input is resolved
+against the parent's coins and those outputs, so a child may come before its
+parent in the block. A coin created and spent in the same block never enters
+the coin tree. A spend of a coin that does not exist and a second spend of
+one outpoint are both "unresolved spend" (the node names both
+`bad-txns-inputs-missingorspent`).
+
+A block's own coinbase coins are not in its coin tree (C17). The connect
+result returns them in `Connected.pending_coinbase`, the caller hands them to
+the next block in `Parent.pending_coinbase`, and that block inserts them with
+the height of the block that created them. The genesis block creates no
+coins, so block 1 inserts none. A block's coin tree root therefore does not
+depend on its own coinbase. `disconnect` takes the parent's coinbase coins
+back out of the tree; `Undo.prior_pending_coinbase` holds them.
+
+`block.complete_block_state` is `connect_complete_block` without the last
+check: it returns the state root the block commits and does not compare it
+with the header's. With `lifespan=` both give every coin the expiry the node
+gives it. `tests/test_block_rules.py` covers these rules on short chains and
+on blocks a regtest node mined (`fixtures/regtest_node_blocks.json`).
+
+## Comparison with a node
+
+`tests/node/feature_reference_roots.py` is run against a node's functional
+test framework, not by the unit suite:
+
+```sh
+LOTUS_FUNCTIONAL_PATH=<lotusd source>/test/functional \
+    tools/lotus-v2-reference/.venv/bin/python \
+    tools/lotus-v2-reference/tests/node/feature_reference_roots.py \
+    --configfile=<lotusd build>/test/config.ini
+```
+
+It mines a regtest chain past coinbase maturity (blocks with a coinbase
+alone, payments that spend matured coinbase coins, a child before its parent
+in one block, a chain of three in reverse, coins created and spent in one
+block), checks that every block the node built is in this model's order and
+that the node refuses a reordered copy, and then connects every block here
+(`tests/_replay.py`) and compares the state root in the node's header, the
+monetary record and the history root with this model's. It fails at the
+first height that differs and prints both sides. The node publishes no coin
+tree root; a state root that differs while the record and the history root
+agree is a coin tree that differs.
