@@ -8,7 +8,7 @@ mod common;
 use std::{future::Future, time::Duration};
 
 use common::{decimal_atoms, fee_vectors, LocalNode};
-use lotus_chronik::ChronikError;
+use lotus_chronik::{ChronikError, NativeScript, ScriptHistory};
 use lotus_core::{
     address::{Address, Network},
     block::Block,
@@ -56,6 +56,24 @@ async fn mines_schema_nine_payment_over_chronik() {
     let funding_txid = coinbase.txid_with_domain(&chain_id, domain).unwrap();
     let funding = rpc.getblock(&blocks[0], 1).await.unwrap();
     assert_eq!(funding["tx"][0], hash_text_order.format(&funding_txid));
+    let indexed_coinbase = retry_index_read(|| chronik.core_raw_tx_by_digest(&funding_txid))
+        .await
+        .unwrap();
+    assert_eq!(
+        indexed_coinbase.raw_tx,
+        coinbase.encode_with_profile(profile).unwrap()
+    );
+    let sender_coins = retry_index_read(|| chronik.native_script_utxos(NativeScript::Branch(root)))
+        .await
+        .unwrap();
+    assert!(sender_coins.utxos.iter().any(|coin| {
+        coin.sats == i64::try_from(previous.value).unwrap()
+            && coin.token.is_none()
+            && coin
+                .outpoint
+                .as_ref()
+                .is_some_and(|outpoint| outpoint.txid == funding_txid && outpoint.out_idx == 0)
+    }));
 
     let vectors = fee_vectors();
     let vector = vectors["vectors"]
@@ -70,7 +88,7 @@ async fn mines_schema_nine_payment_over_chronik() {
         .expect("complete quote from the bound node");
     assert_eq!(quote.tip_height, blocks.len() as u64);
     assert_eq!(
-        status.authoritative_anchor.unwrap().block_id,
+        quote.tip_block_id,
         hash_text_order.parse(blocks.last().unwrap()).unwrap(),
     );
     let node_rate: Value = rpc.call("getfeerateinfo", json!([])).await.unwrap();
@@ -102,8 +120,8 @@ async fn mines_schema_nine_payment_over_chronik() {
     assert_eq!(vector["relay_fee_atoms"], fee.to_string());
 
     let amount = 4_567_891;
-    let recipient_output =
-        Output::native_payment(amount, recipient.branch_root_with_domain(domain));
+    let recipient_root = recipient.branch_root_with_domain(domain);
+    let recipient_output = Output::native_payment(amount, recipient_root);
     let change = Output::native_payment(previous.value - amount - fee, root);
     let mut payment = Transaction {
         version: TX_VERSION_V7,
@@ -149,6 +167,23 @@ async fn mines_schema_nine_payment_over_chronik() {
     let txhash = payment.txhash_with_domain(&chain_id, domain).unwrap();
     assert_ne!(txid, txhash);
     assert_eq!(chronik.broadcast_tx(raw.clone()).await.unwrap().txid, txid);
+    let pending = retry_index_read(|| {
+        chronik.native_script_history(
+            NativeScript::Branch(recipient_root),
+            ScriptHistory::Unconfirmed,
+            None,
+            None,
+        )
+    })
+    .await
+    .unwrap();
+    let indexed_pending = pending.txs.iter().find(|tx| tx.txid == txid).unwrap();
+    assert!(indexed_pending.block.is_none());
+    assert_eq!(
+        indexed_pending.outputs[0].sats,
+        i64::try_from(amount).unwrap()
+    );
+    assert!(indexed_pending.outputs[0].token.is_none());
 
     let [block]: [String; 1] = rpc
         .call("generatetoaddress", json!([1, sender.encode()]))

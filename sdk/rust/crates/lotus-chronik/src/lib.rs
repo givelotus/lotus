@@ -5,7 +5,8 @@
 //!   `POST /branches/outputs`, `GET /outputs/:txid/:out_idx`
 //! - Lotus confirmed explorer: `GET /explorer/blocks*`,
 //!   `GET /explorer/transactions*`, `GET /explorer/assets*`
-//! - Core Chronik: `GET /blockchain-info`, `GET /tx/:txid`, `POST /broadcast-tx`
+//! - Core Chronik: `GET /blockchain-info`, `GET /tx/:txid`, `POST /broadcast-tx`,
+//!   native branch and asset history and UTXOs
 //!
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
@@ -46,6 +47,7 @@ const MAX_WIRE_CHUNK_BYTES: u64 = 32_768;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FeeQuote {
     pub tip_height: u64,
+    pub tip_block_id: Hash32,
     pub rates: FeeRates,
 }
 
@@ -56,8 +58,9 @@ impl LotusStatusResponse {
         let rate = self.fee_rate.as_ref()?;
         let dust_limit_atoms = self.dust_limit_atoms?;
         let tip = self.authoritative_anchor.as_ref()?;
-        if tip.block_id.len() != 32
-            || rate.height != tip.height
+        let tip_block_id: Hash32 = tip.block_id.as_slice().try_into().ok()?;
+        if rate.height != tip.height
+            || rate.block_id != tip_block_id
             || rate.floor_atoms_per_kcu == 0
             || rate.floor_atoms_per_kcu > rate.atoms_per_kcu
             || dust_limit_atoms == 0
@@ -66,6 +69,7 @@ impl LotusStatusResponse {
         }
         Some(FeeQuote {
             tip_height: tip.height,
+            tip_block_id,
             rates: FeeRates {
                 relay_atoms_per_kcu: rate.atoms_per_kcu,
                 floor_atoms_per_kcu: rate.floor_atoms_per_kcu,
@@ -144,6 +148,55 @@ pub enum ChronikError {
     /// A decoded output has an invalid amount or does not identify the requested outpoint.
     #[error("invalid output record in Chronik response")]
     InvalidOutputResponse,
+    /// A batch response omitted, reordered, or substituted a requested script.
+    #[error("script batch response does not match the requested scripts")]
+    InvalidScriptBatchResponse,
+}
+
+/// A native group keyed by the exact 32 digest bytes used by Chronik.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeScript {
+    Branch(Hash32),
+    /// Compatibility alias for the same native branch root.
+    Taproot(Hash32),
+    Asset(Hash32),
+}
+
+impl NativeScript {
+    fn parts(&self) -> (&'static str, &Hash32) {
+        match self {
+            Self::Branch(root) => ("branch", root),
+            Self::Taproot(root) => ("taproot", root),
+            Self::Asset(id) => ("asset", id),
+        }
+    }
+
+    fn path(&self, endpoint: &str) -> String {
+        let (kind, payload) = self.parts();
+        format!(
+            "/script/{kind}/{}/{endpoint}",
+            NodeHashTextOrder::Digest.format(payload)
+        )
+    }
+
+    fn reference(&self) -> proto::ScriptRef {
+        let (kind, payload) = self.parts();
+        proto::ScriptRef {
+            script_type: kind.into(),
+            payload: payload.to_vec(),
+        }
+    }
+}
+
+/// History selection for a native script group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptHistory {
+    /// Combined history in the server's page order.
+    All,
+    /// Confirmed history in the server's page order.
+    Confirmed,
+    /// All current unconfirmed transactions for the group.
+    Unconfirmed,
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -229,6 +282,82 @@ impl ChronikClient {
     /// `GET /tx/:txid` with a transaction ID in digest order.
     pub async fn core_tx_by_digest(&self, txid: &Hash32) -> Result<proto::Tx, ChronikError> {
         self.core_tx(&self.core_hash_text_order.format(txid)).await
+    }
+
+    /// `GET /raw-tx/:txid` with a transaction ID in digest order.
+    pub async fn core_raw_tx_by_digest(&self, txid: &Hash32) -> Result<proto::RawTx, ChronikError> {
+        self.get_proto(
+            &format!("/raw-tx/{}", self.core_hash_text_order.format(txid)),
+            &[],
+        )
+        .await
+    }
+
+    /// `GET /script/:type/:payload/{history,confirmed-txs,unconfirmed-txs}`.
+    /// The unconfirmed route returns the full mempool view and ignores pagination.
+    pub async fn native_script_history(
+        &self,
+        script: NativeScript,
+        history: ScriptHistory,
+        page: Option<u32>,
+        page_size: Option<u32>,
+    ) -> Result<proto::TxHistoryPage, ChronikError> {
+        let mut params = Vec::new();
+        let endpoint = match history {
+            ScriptHistory::All => "history",
+            ScriptHistory::Confirmed => "confirmed-txs",
+            ScriptHistory::Unconfirmed => "unconfirmed-txs",
+        };
+        if history != ScriptHistory::Unconfirmed {
+            if let Some(page) = page {
+                params.push(("page", page.to_string()));
+            }
+            if let Some(size) = page_size {
+                params.push(("page_size", size.to_string()));
+            }
+        }
+        self.get_proto(&script.path(endpoint), &params).await
+    }
+
+    /// `GET /script/:type/:payload/utxos`. Native coin value is in `sats`.
+    /// Lotus token coins have zero native value and a separate `token` quantity.
+    pub async fn native_script_utxos(
+        &self,
+        script: NativeScript,
+    ) -> Result<proto::ScriptUtxos, ChronikError> {
+        self.get_proto(&script.path("utxos"), &[]).await
+    }
+
+    /// `POST /script/batch/utxos` for native script groups in request order.
+    pub async fn native_script_batch_utxos(
+        &self,
+        scripts: &[NativeScript],
+    ) -> Result<proto::ScriptBatchUtxosResponse, ChronikError> {
+        let req = proto::ScriptBatchUtxosRequest {
+            params: Some(proto::ScriptBatchUtxosParams {
+                scripts: scripts.iter().map(NativeScript::reference).collect(),
+            }),
+        };
+        let response: proto::ScriptBatchUtxosResponse =
+            self.post_proto("/script/batch/utxos", &req, &[]).await?;
+        check_script_batch(scripts, response.rows.iter().map(|row| row.script.as_ref()))?;
+        Ok(response)
+    }
+
+    /// `POST /script/batch/summary` for native script groups in request order.
+    pub async fn native_script_batch_summary(
+        &self,
+        scripts: &[NativeScript],
+    ) -> Result<proto::ScriptBatchSummaryResponse, ChronikError> {
+        let req = proto::ScriptBatchSummaryRequest {
+            params: Some(proto::ScriptBatchSummaryParams {
+                scripts: scripts.iter().map(NativeScript::reference).collect(),
+            }),
+        };
+        let response: proto::ScriptBatchSummaryResponse =
+            self.post_proto("/script/batch/summary", &req, &[]).await?;
+        check_script_batch(scripts, response.rows.iter().map(|row| row.script.as_ref()))?;
+        Ok(response)
     }
 
     /// `POST /broadcast-tx`
@@ -615,6 +744,21 @@ impl ChronikClient {
     }
 }
 
+fn check_script_batch<'a>(
+    scripts: &[NativeScript],
+    rows: impl ExactSizeIterator<Item = Option<&'a proto::ScriptRef>>,
+) -> Result<(), ChronikError> {
+    if scripts.len() != rows.len()
+        || !scripts.iter().zip(rows).all(|(expected, row)| {
+            let (kind, payload) = expected.parts();
+            row.is_some_and(|row| row.script_type == kind && row.payload.as_slice() == payload)
+        })
+    {
+        return Err(ChronikError::InvalidScriptBatchResponse);
+    }
+    Ok(())
+}
+
 fn snapshot_params(snapshot_token: Option<&str>) -> Vec<(&'static str, String)> {
     match snapshot_token {
         Some(tok) => vec![("snapshot_token", tok.to_string())],
@@ -839,6 +983,166 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn native_script_routes_preserve_mint_inputs_and_token_value() {
+        let mut branch = [0; 32];
+        branch[0] = 0x21;
+        branch[31] = 0x72;
+        let mut asset = [0; 32];
+        asset[0] = 0x0e;
+        asset[31] = 0x18;
+        let group = NativeScript::Branch(branch);
+        let alias = NativeScript::Taproot(branch);
+        let token_group = NativeScript::Asset(asset);
+        let scripts = [group, alias, token_group];
+        let token = proto::Token {
+            token_id: hex::encode(asset),
+            atoms: 4_567_891,
+            entry_idx: -1,
+            ..Default::default()
+        };
+        let tx = proto::Tx {
+            inputs: vec![
+                proto::TxInput {
+                    sats: 12_284,
+                    ..Default::default()
+                },
+                proto::TxInput {
+                    prev_out: Some(proto::OutPoint {
+                        txid: asset.to_vec(),
+                        out_idx: 0,
+                    }),
+                    is_mint: true,
+                    ..Default::default()
+                },
+                proto::TxInput {
+                    token: Some(token.clone()),
+                    ..Default::default()
+                },
+            ],
+            outputs: vec![proto::TxOutput {
+                token: Some(token.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let history = proto::TxHistoryPage {
+            txs: vec![tx.clone()],
+            num_txs: 1,
+            num_pages: 1,
+        };
+        let utxos = proto::ScriptUtxos {
+            utxos: vec![
+                proto::ScriptUtxo {
+                    sats: 1_000_001,
+                    ..Default::default()
+                },
+                proto::ScriptUtxo {
+                    token: Some(token),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let refs: Vec<_> = scripts.iter().map(NativeScript::reference).collect();
+        let url = spawn_mock_server(move |request| {
+            let branch_hex = hex::encode(branch);
+            let asset_hex = hex::encode(asset);
+            if request.first_line
+                == format!("GET /script/branch/{branch_hex}/history?page=2&page_size=5 HTTP/1.1")
+                || request.first_line
+                    == format!("GET /script/taproot/{branch_hex}/confirmed-txs HTTP/1.1")
+                || request.first_line
+                    == format!("GET /script/asset/{asset_hex}/unconfirmed-txs HTTP/1.1")
+            {
+                return (200, history.encode_to_vec());
+            }
+            if request.first_line == format!("GET /script/branch/{branch_hex}/utxos HTTP/1.1") {
+                return (200, utxos.encode_to_vec());
+            }
+            if request.first_line == "POST /script/batch/utxos HTTP/1.1" {
+                let body = proto::ScriptBatchUtxosRequest::decode(request.body.as_slice()).unwrap();
+                assert_eq!(body.params.unwrap().scripts, refs);
+                let rows = refs
+                    .iter()
+                    .map(|script| proto::ScriptBatchUtxosRow {
+                        script: Some(script.clone()),
+                        utxos: Some(utxos.clone()),
+                    })
+                    .collect();
+                return (
+                    200,
+                    proto::ScriptBatchUtxosResponse { rows }.encode_to_vec(),
+                );
+            }
+            if request.first_line == "POST /script/batch/summary HTTP/1.1" {
+                let body =
+                    proto::ScriptBatchSummaryRequest::decode(request.body.as_slice()).unwrap();
+                let requested = body.params.unwrap().scripts;
+                let mut rows: Vec<_> = refs
+                    .iter()
+                    .map(|script| proto::ScriptBatchSummaryRow {
+                        script: Some(script.clone()),
+                        num_txs: 1,
+                        num_utxos: 2,
+                        latest_tx: Some(tx.clone()),
+                    })
+                    .collect();
+                if requested == refs {
+                    return (
+                        200,
+                        proto::ScriptBatchSummaryResponse { rows }.encode_to_vec(),
+                    );
+                }
+                rows.pop();
+                return (
+                    200,
+                    proto::ScriptBatchSummaryResponse { rows }.encode_to_vec(),
+                );
+            }
+            panic!("unexpected route: {}", request.first_line);
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
+        for (script, kind, page, page_size) in [
+            (group, ScriptHistory::All, Some(2), Some(5)),
+            (alias, ScriptHistory::Confirmed, None, None),
+            (token_group, ScriptHistory::Unconfirmed, Some(2), Some(5)),
+        ] {
+            let history = client
+                .native_script_history(script, kind, page, page_size)
+                .await
+                .unwrap();
+            let tx = history.txs.first().unwrap();
+            assert_eq!(
+                tx.inputs
+                    .iter()
+                    .map(|input| input.is_mint)
+                    .collect::<Vec<_>>(),
+                [false, true, false]
+            );
+            let mint = &tx.inputs[1];
+            assert_eq!(mint.prev_out.as_ref().unwrap().txid, asset);
+            assert!(mint.output_script.is_empty());
+            assert_eq!(mint.sats, 0);
+            assert_eq!(tx.inputs[2].token.as_ref().unwrap().atoms, 4_567_891);
+            assert_eq!(tx.outputs[0].sats, 0);
+            assert!(tx.outputs[0].token.as_ref().unwrap().token_type.is_none());
+        }
+        let coins = client.native_script_utxos(group).await.unwrap().utxos;
+        assert_eq!(coins.iter().map(|coin| coin.sats).sum::<i64>(), 1_000_001);
+        assert_eq!(coins[1].token.as_ref().unwrap().atoms, 4_567_891);
+        assert!(coins[1].token.as_ref().unwrap().token_type.is_none());
+        let batch = client.native_script_batch_utxos(&scripts).await.unwrap();
+        assert_eq!(batch.rows[2].utxos.as_ref().unwrap().utxos, coins);
+        let summary = client.native_script_batch_summary(&scripts).await.unwrap();
+        assert!(summary.rows[0].latest_tx.as_ref().unwrap().inputs[1].is_mint);
+        assert!(matches!(
+            client.native_script_batch_summary(&[token_group]).await,
+            Err(ChronikError::InvalidScriptBatchResponse)
+        ));
     }
 
     #[tokio::test]
@@ -1828,6 +2132,7 @@ mod tests {
                 atoms_per_kcu: decimal("rate_per_kcu"),
                 height: 1,
                 floor_atoms_per_kcu: decimal("floor_rate_per_kcu"),
+                block_id: vec![0x03; 32],
             }),
             dust_limit_atoms: Some(decimal("dust_limit_atoms")),
             ..Default::default()
@@ -1841,6 +2146,7 @@ mod tests {
         let mut decoded = ChronikClient::new(url).status().await.unwrap();
         let quote = decoded.fee_quote_for(&binding).unwrap();
         assert_eq!(quote.tip_height, 1);
+        assert_eq!(quote.tip_block_id, [0x03; 32]);
         assert_eq!(
             quote.rates.relay_fee(
                 decimal("transaction_cost_cu"),
@@ -1867,12 +2173,22 @@ mod tests {
         assert!(decoded.fee_quote_for(&binding).is_none());
         decoded.binding = status.binding;
 
-        decoded.authoritative_anchor.as_mut().unwrap().block_id.truncate(31);
+        decoded
+            .authoritative_anchor
+            .as_mut()
+            .unwrap()
+            .block_id
+            .truncate(31);
         assert!(decoded.fee_quote().is_none());
         decoded.authoritative_anchor = status.authoritative_anchor.clone();
         decoded.authoritative_anchor.as_mut().unwrap().height += 1;
         assert!(decoded.fee_quote().is_none());
         decoded.authoritative_anchor = status.authoritative_anchor;
+        decoded.fee_rate.as_mut().unwrap().block_id[0] ^= 1;
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate.as_mut().unwrap().block_id.clear();
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate = status.fee_rate.clone();
         decoded.fee_rate.as_mut().unwrap().floor_atoms_per_kcu = 0;
         assert!(decoded.fee_quote().is_none());
         decoded.fee_rate = status.fee_rate;
