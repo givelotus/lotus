@@ -567,15 +567,16 @@ class NodeBlockTests(unittest.TestCase):
     def _decoded(self, entry):
         return decode_block_wire(bytes.fromhex(entry["wire"]), TX, CHAIN)
 
-    def test_the_references_ids_are_the_nodes_reversed(self):
+    def test_the_references_ids_are_the_nodes(self):
         for entry in self.blocks:
             with self.subTest(height=entry["height"]):
                 ids = [txid(tx) for tx in self._decoded(entry).transactions]
-                # The node prints an id as a 256-bit number, most significant
-                # byte first: the bytes the reference hashes, reversed.
-                self.assertEqual([i[::-1].hex() for i in ids], entry["txids"])
+                # The node prints an id as the bytes the reference hashes, and
+                # orders ids by those bytes read least significant first.
+                self.assertEqual([i.hex() for i in ids], entry["txids"])
                 self.assertEqual([txid_order_key(i) for i in ids],
-                                 [int(printed, 16) for printed in entry["txids"]])
+                                 [int.from_bytes(bytes.fromhex(printed), "little")
+                                  for printed in entry["txids"]])
 
     def test_the_nodes_blocks_are_in_the_references_order(self):
         several = 0
@@ -585,7 +586,7 @@ class NodeBlockTests(unittest.TestCase):
                 check_transaction_order(ids)
                 self.assertEqual(ids, sorted(ids, key=txid_order_key))
                 self.assertEqual(entry["txids"][1:],
-                                 sorted(entry["txids"][1:], key=lambda printed: int(printed, 16)))
+                                 sorted(entry["txids"][1:], key=lambda printed: int.from_bytes(bytes.fromhex(printed), "little")))
                 several += len(ids) > 1
         self.assertGreaterEqual(several, 4)
 
