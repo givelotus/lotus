@@ -11,9 +11,11 @@ import {
   fetchLotusPaymentNotifications,
   lotusPaymentCodePublicKeys,
   lotusPaymentCodeNotificationTag,
+  normalizeLotusCoinStatus,
   recoverLotusPaymentCodeKey,
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
+  spendableLotusBranchItems,
   type PaymentCodeFetch,
 } from '../src/lotus'
 import { publicFromPrivate } from '../src/keys.js'
@@ -30,6 +32,21 @@ const binding = {
   chainId: LOTUS_REGTEST.chainId,
   genesis: LOTUS_REGTEST.genesisHash,
 }
+
+test('branch inventory includes pending coins and removes marked outpoints across pages', () => {
+  const old = { record: { txid: 'ac'.repeat(32), out_idx: '0' } }
+  const marked = { record: { txid: 'AC'.repeat(32), outIdx: 0, unconfirmedSpend: {} } }
+  const remaining = { record: { txid: 'bc'.repeat(32), out_idx: 1 } }
+  const pending = { record: { txid: 'cd'.repeat(32), outIdx: 0 } }
+  const pendingSpent = { record: { txid: 'ef'.repeat(32), outIdx: 0, unconfirmed_spend: {} } }
+  expect(spendableLotusBranchItems(
+    [old, remaining, marked], [pending, pending, pendingSpent], item => item.record,
+  )).toEqual([remaining, pending])
+  expect(normalizeLotusCoinStatus(undefined, 'confirmed')).toBe('confirmed')
+  expect(normalizeLotusCoinStatus('TX_STATUS_FROZEN', 'unconfirmed')).toBe('frozen')
+  expect(normalizeLotusCoinStatus(0, 'confirmed')).toBe('unconfirmed')
+  expect(() => normalizeLotusCoinStatus(3, 'unconfirmed')).toThrow('unknown Lotus transaction status')
+})
 
 describe('Lotus payment-code prototype', () => {
   const code = lotusPaymentCodePublicKeys(key(3), key(5))
