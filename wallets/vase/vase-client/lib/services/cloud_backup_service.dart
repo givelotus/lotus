@@ -4,17 +4,24 @@ import 'package:http/http.dart' as http;
 import 'package:lotus_dart/account_backup_client.dart';
 import 'package:lotus_dart/account_wallet_envelope.dart';
 import 'package:lotus_dart/opaque_client.dart';
-import 'package:vase/config/constants.dart';
+import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/vase_server_config.dart';
 
-/// Canonical chain identity for `lotus-public-testnet-2` from
-/// `docs/lotus/network-profiles/v1.json`.
-const publicTestnetBackupChain = WalletChainIdentity(
-  profileId: publicTestnetProfileId,
-  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesis: '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
-  checkpoint: 'a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000',
-);
+const cloudBackupTestnetResetMessage =
+    'The Lotus testnet was reset. Backups from the old testnet can’t be '
+    'opened on the new one. Cloud backup is unavailable until the new '
+    'testnet is ready.';
+
+WalletChainIdentity? _resetTestnetBackupChain() {
+  final checkpoint = publicTestnetBlockOne;
+  if (checkpoint == null) return null;
+  return WalletChainIdentity(
+    profileId: publicTestnetSigningProfileId,
+    chainId: publicTestnetChainId,
+    genesis: publicTestnetGenesis,
+    checkpoint: checkpoint,
+  );
+}
 
 const _frankRootPrefix = 'vase-frank-root-v1:';
 final _hex64Pattern = RegExp(r'^[0-9a-f]{64}$');
@@ -65,14 +72,14 @@ class CloudBackupService {
     http.Client? httpClient,
     String? expectedServerPublicKeyBase64Url,
   })  : _serverConfig = serverConfig ?? vaseServerConfig,
-        _chain = chain ?? publicTestnetBackupChain,
+        _chain = chain ?? _resetTestnetBackupChain(),
         _bridge = opaqueBridge ??
             (autoLoadNative ? NativeOpaqueClientBridge.tryOpen() : null),
         _customHttpClient = httpClient,
         _expectedServerKey = expectedServerPublicKeyBase64Url;
 
   final VaseServerConfig _serverConfig;
-  final WalletChainIdentity _chain;
+  final WalletChainIdentity? _chain;
   final OpaqueClientBridge? _bridge;
   final http.Client? _customHttpClient;
   final String? _expectedServerKey;
@@ -84,7 +91,10 @@ class CloudBackupService {
   /// Human-readable suite identifier when native OPAQUE is available.
   String? get opaqueSuiteId => _bridge?.configId;
 
-  WalletChainIdentity get chain => _chain;
+  bool get isNetworkReady => _chain != null;
+
+  WalletChainIdentity get chain =>
+      _chain ?? (throw StateError(cloudBackupTestnetResetMessage));
 
   String get backupOrigin => _serverConfig.endpoints.backupOrigin;
 
@@ -135,6 +145,7 @@ class CloudBackupService {
     required Uint8List seed,
     Uint8List? stateBytes,
   }) async {
+    final chain = this.chain;
     final bridge = _requireBridge();
     final accountClient = LotusAccountClient(
       baseOrigin: authorityOrigin,
@@ -148,23 +159,23 @@ class CloudBackupService {
       auth = await accountClient.loginOpaque(email, password);
       final walletId = deriveAccountWalletId(
         accountId: auth.accountId,
-        chain: _chain,
+        chain: chain,
         seed: seed,
       );
       final scope = WalletScope(
         accountId: auth.accountId,
         walletId: walletId,
-        profileId: _chain.profileId,
-        chainId: _chain.chainId,
-        genesis: _chain.genesis,
-        checkpoint: _chain.checkpoint,
+        profileId: chain.profileId,
+        chainId: chain.chainId,
+        genesis: chain.genesis,
+        checkpoint: chain.checkpoint,
       );
 
       backupClient = AccountBackupClient(
         authority: accountClient,
         accountId: auth.accountId,
         credentialEpoch: auth.credentialEpoch,
-        chain: _chain,
+        chain: chain,
         serverOrigin: backupOrigin,
         httpClient: _customHttpClient,
       );
@@ -222,6 +233,7 @@ class CloudBackupService {
     required String password,
     String? targetWalletId,
   }) async {
+    final chain = this.chain;
     final bridge = _requireBridge();
     final accountClient = LotusAccountClient(
       baseOrigin: authorityOrigin,
@@ -237,7 +249,7 @@ class CloudBackupService {
         authority: accountClient,
         accountId: auth.accountId,
         credentialEpoch: auth.credentialEpoch,
-        chain: _chain,
+        chain: chain,
         serverOrigin: backupOrigin,
         httpClient: _customHttpClient,
       );

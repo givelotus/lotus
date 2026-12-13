@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:lotus_dart/account_wallet_envelope.dart';
 import 'package:lotus_dart/lotus.dart' show HDPrivateKey, NetworkType;
 import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeKeys;
 import 'package:lotus_dart/v2.dart';
@@ -31,3 +32,11 @@ final fixtureAddress = fixtureKey(3).address(constants.v2Network).encode();
 /// `lotus:` payment URI for [atoms] to [fixtureAddress].
 String fixtureUri(int atoms) =>
     'lotus:$fixtureAddress?amount=${atomsToXpi(BigInt.from(atoms))}';
+
+/// Local cloud backup fixture with the reset identity and a synthetic checkpoint.
+const fixtureTestnetBackupChain = WalletChainIdentity(
+  profileId: publicTestnetSigningProfileId,
+  chainId: publicTestnetChainId,
+  genesis: publicTestnetGenesis,
+  checkpoint: '0909090909090909090909090909090909090909090909090909090909090909',
+);

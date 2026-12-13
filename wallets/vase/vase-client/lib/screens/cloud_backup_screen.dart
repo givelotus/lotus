@@ -159,6 +159,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
   @override
   Widget build(BuildContext context) {
     final nativeReady = _service.isNativeOpaqueAvailable;
+    final canBackUp = nativeReady && _service.isNetworkReady && !_busy;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -180,6 +181,13 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
           vertical: LotusTokens.space2,
         ),
         children: [
+          if (!_service.isNetworkReady) ...[
+            const Text(
+              cloudBackupTestnetResetMessage,
+              key: ValueKey('cloud-backup-testnet-reset-banner'),
+            ),
+            const SizedBox(height: LotusTokens.space3),
+          ],
           if (!nativeReady) ...[
             Material(
               key: const ValueKey('cloud-backup-native-unavailable-banner'),
@@ -240,7 +248,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                   TextField(
                     key: const ValueKey('cloud-backup-email-input'),
                     controller: _emailController,
-                    enabled: nativeReady && !_busy,
+                    enabled: canBackUp,
                     keyboardType: TextInputType.emailAddress,
                     autocorrect: false,
                     enableSuggestions: false,
@@ -253,7 +261,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                   TextField(
                     key: const ValueKey('cloud-backup-password-input'),
                     controller: _passwordController,
-                    enabled: nativeReady && !_busy,
+                    enabled: canBackUp,
                     obscureText: _obscurePassword,
                     autocorrect: false,
                     enableSuggestions: false,
@@ -298,7 +306,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                   const SizedBox(height: LotusTokens.space4),
                   FilledButton.icon(
                     key: const ValueKey('cloud-backup-upload-btn'),
-                    onPressed: nativeReady && !_busy ? _handleCreateBackup : null,
+                    onPressed: canBackUp ? _handleCreateBackup : null,
                     style: FilledButton.styleFrom(
                       backgroundColor: LotusTokens.darkAccentPrimary,
                       foregroundColor: LotusTokens.darkInkOnAccent,
@@ -320,8 +328,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
                   const SizedBox(height: LotusTokens.space2),
                   OutlinedButton.icon(
                     key: const ValueKey('cloud-backup-restore-btn'),
-                    onPressed:
-                        nativeReady && !_busy ? _handleRestoreBackup : null,
+                    onPressed: canBackUp ? _handleRestoreBackup : null,
                     style: OutlinedButton.styleFrom(
                       shape: const StadiumBorder(),
                       padding: const EdgeInsets.symmetric(vertical: 14),
