@@ -377,6 +377,7 @@ export class ChronikWsEndpoint {
       if (this.ws !== socket || this.manuallyClosed) return
       try {
         const raw = await toUint8Array(ev.data)
+        if (this.ws !== socket || this.manuallyClosed) return
         const msg = decodeWsMsg(raw, this.config.coreHashOrder)
         if (
           msg.type === 'Block' &&
@@ -388,6 +389,7 @@ export class ChronikWsEndpoint {
             blockHeight: msg.blockHeight,
             sourceWsUrl: wsUrl,
           })
+          if (this.ws !== socket || this.manuallyClosed) return
           if (!ok) {
             this.config.onError?.(
               new Error(
@@ -399,7 +401,7 @@ export class ChronikWsEndpoint {
         }
         this.config.onMessage?.(msg)
       } catch (err) {
-        this.config.onError?.(err)
+        if (this.ws === socket && !this.manuallyClosed) this.config.onError?.(err)
       }
     }
 

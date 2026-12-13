@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { setImmediate } from 'node:timers/promises'
 import {
   ChronikClient,
   CoreProto,
@@ -240,5 +241,52 @@ describe('ChronikWsEndpoint', () => {
     assert.equal(received.length, 1)
     assert.equal(received[0]?.type, 'Block')
     ws.close()
+  })
+
+  test('discards delayed block checks from a closed connection', async () => {
+    const digest = '01' + '23'.repeat(30) + '89'
+    for (const outcome of [true, false, new Error('peer disconnected')]) {
+      FakeWebSocket.instances = []
+      const messages: WsMsgClient[] = []
+      const errors: unknown[] = []
+      let markStarted!: () => void
+      const started = new Promise<void>(resolve => { markStarted = resolve })
+      let finish!: () => void
+      const check = new Promise<boolean>((resolve, reject) => {
+        finish = () => typeof outcome === 'boolean' ? resolve(outcome) : reject(outcome)
+      })
+      const client = new ChronikClient({
+        baseUrl: 'https://n1.example',
+        coreHashOrder: 'native',
+        WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      })
+      const ws = client.ws({
+        autoReconnect: false,
+        crossCheckBlock: ({ blockHash }) => {
+          assert.equal(blockHash, digest)
+          markStarted()
+          return check
+        },
+        onMessage: msg => messages.push(msg),
+        onError: err => errors.push(err),
+      })
+      const socket = FakeWebSocket.instances[0]!
+      socket.emitOpen()
+      socket.emitBinary(CoreProto.WsMsg.encode({
+        block: {
+          msgType: CoreProto.BlockMsgType.BLK_CONNECTED,
+          blockHash: fromHex(digest),
+          blockHeight: 77,
+          blockTimestamp: 1n,
+        },
+      }).finish())
+      await started
+      socket.emitClose()
+      finish()
+      await setImmediate()
+      ws.close()
+      assert.deepEqual(messages, [])
+      assert.deepEqual(errors, [])
+    }
   })
 })
