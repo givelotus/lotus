@@ -96,7 +96,7 @@ function nativeCheckpointsMatch(blocks, explorer, tip, height, genesis, checkpoi
 
 // The gateway projects public identity fields from its fixed RPC and Chronik routes.
 // Readiness and stable anchors are instance checks, separate from the network constants.
-export function profileIdentityFailure(identity, profile, peerEnabled) {
+export function profileIdentityFailure(identity, profile, peerEnabled, { pinNativeCheckpoints = false } = {}) {
   const { chain, rpcBefore, rpcAfter, snapshot, explorer, checkpoint } = identity ?? {};
   if (!chain || !rpcBefore || !rpcAfter || !checkpoint || !isHash(identity.expectedCheckpoint)
       || (!peerEnabled && (snapshot?.ready !== true || !snapshot.snapshot)) || explorer?.ready !== true
@@ -142,18 +142,18 @@ export function profileIdentityFailure(identity, profile, peerEnabled) {
         .some(anchor => anchor.height !== height || anchor.block_id !== tip)) {
     return unavailable;
   }
-  if (peerEnabled && !nativeCheckpointsMatch(identity.nativeCheckpoints, explorer, tip, height,
+  if ((peerEnabled || pinNativeCheckpoints) && !nativeCheckpointsMatch(identity.nativeCheckpoints, explorer, tip, height,
     nativeGenesis, nativeCheckpoint)) return unavailable;
   return undefined;
 }
 
-export function regtestIdentityFailure(identity) {
-  return profileIdentityFailure(identity, regtestProfile, false);
+export function regtestIdentityFailure(identity, options) {
+  return profileIdentityFailure(identity, regtestProfile, false, options);
 }
 
-export function pinnedRegtestIdentityFailure(identity, capture) {
+export function pinnedRegtestIdentityFailure(identity, capture, options) {
   if (identity?.expectedCheckpoint !== capture.checkpoint.hash) return mismatch;
-  return profileIdentityFailure(identity, capture.profile, false);
+  return profileIdentityFailure(identity, capture.profile, false, options);
 }
 
 export function checkConnectIdentity(identity) {

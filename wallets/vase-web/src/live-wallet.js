@@ -1,16 +1,11 @@
 import { LOTUS_REGTEST } from '@givelotus/nakamoto/lotus';
 import { chronikLotusIndexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
-import { hostedPaymentChain } from './payment-chain.js';
+import { capturedRegtestPaymentChain, hostedPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
 import { hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
-const resetChain = regtestCapture && Object.freeze({
-  ...LOTUS_REGTEST,
-  chainId: regtestCapture.profile.signing_chain_id_hex,
-  genesisHash: regtestCapture.profile.genesis_chronik_hex,
-  hash: Object.freeze({ kind: 'blake3-tagged', tagPrefix: 'Lotus/' }),
-});
+const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture);
 export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : resetChain ?? LOTUS_REGTEST;
 
 export async function openVaseWallet(seed, onIdentity) {

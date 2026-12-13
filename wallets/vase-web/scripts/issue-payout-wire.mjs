@@ -3,7 +3,8 @@ import { coreHashHex } from '@givelotus/chronik-client'
 import {
   LOTUS_REGTEST, decodeLotusAddress, decodeLotusTransaction, lotusTransactionIdentities,
 } from '@givelotus/nakamoto/lotus'
-import { qualifiedHostedPaymentChain } from '../src/payment-chain.js'
+import { capturedRegtestPaymentChain, qualifiedHostedPaymentChain } from '../src/payment-chain.js'
+import { regtestProfile } from '../src/connect-check.js'
 
 const hex = bytes => Buffer.from(bytes).toString('hex')
 
@@ -81,14 +82,20 @@ function inspectPayout(chain, decode, signedHex, changeAddress) {
 function payoutInspector(chain, rpcHashOrder) {
   const decode = signedHex => decodeWire(chain, rpcHashOrder, signedHex)
   return Object.freeze({
+    rpcHashOrder,
     decodeIssuePayout: decode,
     inspectFirstFundsPayment: (signedHex, address, amount) => inspectPayment(chain, decode, signedHex, address, amount),
     inspectIssuePayout: (signedHex, changeAddress) => inspectPayout(chain, decode, signedHex, changeAddress),
   })
 }
 
-export const { decodeIssuePayout, inspectFirstFundsPayment, inspectIssuePayout } =
-  payoutInspector(LOTUS_REGTEST, 'reverse-native')
+export function regtestPayoutInspector(capture) {
+  const profile = capture?.profile ?? regtestProfile
+  const chain = capture ? capturedRegtestPaymentChain(capture) : LOTUS_REGTEST
+  return payoutInspector(chain, profile.rpc_genesis_byte_order)
+}
+
+export const { decodeIssuePayout, inspectFirstFundsPayment, inspectIssuePayout } = regtestPayoutInspector()
 
 /** Inspect transaction bytes using the exact hosted profile. A node must still validate the spend. */
 export function hostedPayoutInspector(id, checkpoint, profiles) {

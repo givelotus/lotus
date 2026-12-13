@@ -160,7 +160,7 @@ async function readNativeCheckpoints() {
   }));
 }
 
-export async function checkIdentity(request = rpc) {
+export async function checkIdentity(request = rpc, options) {
   if (directChronikOrigin) {
     const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
     const explorer = toExplorerStatusView(status);
@@ -236,7 +236,8 @@ export async function checkIdentity(request = rpc) {
       },
     };
     indexed = { snapshot, chronikGenesis: indexedGenesis.blockInfo?.hash,
-      chronikCheckpoint: indexedBlock.blockInfo?.hash };
+      chronikCheckpoint: indexedBlock.blockInfo?.hash,
+      ...(options?.pinNativeCheckpoints && { nativeCheckpoints: await readNativeCheckpoints() }) };
   }
   const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
@@ -257,8 +258,8 @@ export async function checkIdentity(request = rpc) {
     ...indexed,
   };
   const failure = testnetProfile ? profileIdentityFailure(identity, testnetProfile, true)
-    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture)
-      : regtestIdentityFailure(identity);
+    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture, options)
+      : regtestIdentityFailure(identity, options);
   if (failure) throw new Error(failure.error);
   return identity;
 }

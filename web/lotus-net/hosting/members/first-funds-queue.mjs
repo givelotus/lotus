@@ -115,9 +115,10 @@ async function main() {
       const prepared = preparedFirstFunds(db, profile, id)
       return prepared ? { ...publicPayment(prepared), sha256: prepared.sha256 } : null
     }
-    const wire = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
-    const { inspectFirstFundsPayment, inspectIssuePayout } = hosted ? wire.hostedPayoutInspector(profile.id, profile.checkpoint) : wire
     const node = hosted ? await openHostedPayoutNode(profile) : await openRegtestPayoutNode(profile.checkpoint)
+    const { hostedPayoutInspector } = await import('../../../../wallets/vase-web/scripts/issue-payout-wire.mjs')
+    const { inspectFirstFundsPayment, inspectIssuePayout } = hosted
+      ? hostedPayoutInspector(profile.id, profile.checkpoint) : node.inspector
     if (reconcilePage) {
       const { payments, next } = firstFundsReconciliationPage(db, profile, id ?? '')
       const results = []
