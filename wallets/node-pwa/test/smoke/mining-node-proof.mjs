@@ -7,14 +7,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startNode } from './regtest.mjs';
+import { freePort, startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
-import { ChainConfig } from '../../src/lib/chainconfig.js';
+import { ChainConfig, receivingAddressParams } from '../../src/lib/chainconfig.js';
 import { DIRECT_NODE_RPC_HASH_ORDER } from '../../src/lib/lotus-rpc-hash.js';
 import { v2BlockHash, sha256d, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
 const binary = process.env.NODE_PWA_MINING_BINARY;
 const out = process.env.NODE_PWA_MINING_OUT;
 const rpcHashOrder = process.env.NODE_PWA_MINING_RPC_HASH_ORDER ?? DIRECT_NODE_RPC_HASH_ORDER;
+const allowReference = process.env.NODE_PWA_MINING_ALLOW_REFERENCE === '1';
 if (!binary || !out) throw new Error('Explicit binary and persistent evidence directory required.');
 if (rpcHashOrder !== 'digest' && rpcHashOrder !== 'reversed') throw new Error('Invalid mining RPC hash order.');
 mkdirSync(out, { recursive: true });
@@ -22,21 +23,33 @@ const digest = createHash('sha256').update(readFileSync(binary)).digest('hex');
 let node, browser, server;
 const receipt = { binary, binary_sha256: digest, started: new Date().toISOString(), status: 'running' };
 try {
-  node = await startNode(binary, { datadirBase: out, rpcPort: Number(process.env.NODE_PWA_MINING_RPC_PORT ?? 59004), p2pPort: Number(process.env.NODE_PWA_MINING_P2P_PORT ?? 59005) });
+  const extraArgs = ['-networkactive=0', '-acceptnonstdtxn=0', '-gbtwithoutpeers=1'];
+  if (!allowReference) {
+    extraArgs.push('-chronik=1', '-chronikpubliconrpcport=0', `-chronikbind=127.0.0.1:${await freePort()}`);
+  }
+  node = await startNode(binary, {
+    datadirBase: out,
+    rpcPort: Number(process.env.NODE_PWA_MINING_RPC_PORT ?? 59004),
+    p2pPort: Number(process.env.NODE_PWA_MINING_P2P_PORT ?? 59005),
+    launchRules: !allowReference,
+    extraArgs,
+  });
+  const network = await node.rpc('getnetworkinfo');
+  if (network.networkactive !== false || network.connections !== 0) throw new Error('The proof node has peer networking enabled.');
   receipt.datadir = node.datadir; receipt.rpc_port = node.rpcPort;
+  receipt.launch_rules = !allowReference; receipt.standard_transactions = true;
   await node.rpc('createwallet', ['gpu-proof']);
-  const address = await node.rpc('getnewaddress', ['GPU proof'], 'gpu-proof');
   const chain = await node.rpc('getblockchaininfo');
   if (chain.chain !== 'regtest' || chain.blocks !== 0) throw new Error('Fresh isolated regtest required.');
-  let descriptor;
+  let config, descriptor;
   try {
     const discovery = await node.rpc('getchainconfig');
-    const config = new ChainConfig(discovery);
+    config = new ChainConfig(discovery);
     descriptor = config.mining.descriptor;
     receipt.discovery = discovery;
     receipt.descriptor_provenance = 'One getchainconfig RPC and validated immutable ChainConfig';
   } catch (error) {
-    if (process.env.NODE_PWA_MINING_ALLOW_REFERENCE !== '1') throw error;
+    if (!allowReference) throw error;
     receipt.discovery_error = error.message;
   }
   if (!descriptor) {
@@ -52,6 +65,8 @@ try {
     receipt.descriptor_provenance = 'Reference artifact only: audited SHA256D/V2-zero-chain-id regtest descriptor independently verified against actual genesis. Public UI requires getchainconfig; no new descriptor RPC, combined stack, or clean new-build validation.';
   }
   receipt.descriptor = descriptor;
+  const receive = config ? receivingAddressParams(config, 'GPU proof') : ['GPU proof'];
+  const address = await node.rpc('getnewaddress', receive, 'gpu-proof');
   ({ server } = createDevServer({ root: fileURLToPath(new URL('../../src/', import.meta.url)), rpcUrl: node.rpcUrl, cookieFile: node.cookieFile, auth: 'proxy' }));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   browser = await chromium.launch({ channel: 'chrome', headless: true });
