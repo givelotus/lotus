@@ -196,17 +196,17 @@ test('a caller-qualified descriptor keeps its commitment domain for recovery and
   }
 });
 
-test('a reset wallet rejects excess burn commitments before invoking its injected signer', async () => {
+test('the wallet rejects excess burn commitments before invoking its injected signer', async () => {
   const burn = (count) => ({
     kind: 'burn', value: 0n,
     branches: Array.from({ length: count }, (_, i) => i.toString(16).padStart(2, '0').repeat(32)),
   });
-  const modes = [
-    { descriptor: LOTUS_REGTEST, max: 16 },
-    { descriptor: { ...LOTUS_REGTEST, transactionProfile: 'reset' }, max: 4 },
-    { descriptor: { ...LOTUS_REGTEST, hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' } }, max: 4 },
+  const descriptors = [
+    LOTUS_REGTEST,
+    { ...LOTUS_REGTEST, transactionProfile: 'reset' },
+    { ...LOTUS_REGTEST, hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' } },
   ];
-  for (const { descriptor, max } of modes) {
+  for (const descriptor of descriptors) {
     const lead = deriveLotusLeadReceiveAddress(descriptor, SEED);
     const chronik = makeMockChronik({ [lead.root]: [
       { txid: '11'.repeat(32), outIdx: 0, value: 100_000n, height: 10, coinbase: false },
@@ -217,10 +217,10 @@ test('a reset wallet rejects excess burn commitments before invoking its injecte
       return defaultLotusTransactionSigner(params);
     } });
     try {
-      await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(max + 1)] }), /branch commitments/);
+      await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(5)] }), /branch commitments/);
       assert.equal(signCount, 0);
       assert.equal((await wallet.listPendingSends()).length, 0);
-      const result = await wallet.sendOutputs({ outputs: [burn(max)], broadcastMode: 'external' });
+      const result = await wallet.sendOutputs({ outputs: [burn(4)], broadcastMode: 'external' });
       assert.equal(result.broadcast, false);
       assert.equal(signCount, 1);
     } finally {

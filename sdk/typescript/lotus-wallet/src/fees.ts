@@ -1,4 +1,5 @@
 /** Sizes and script charges for standard keyhash payments. The compiler prices the shape. */
+import { LOTUS_MAX_OUTPUT_BRANCHES } from '@givelotus/nakamoto/lotus';
 import {
   feeRequirement,
   transactionCost,
@@ -24,8 +25,8 @@ export function spendableOutputBytes(options: { token?: boolean } = {}): number 
 
 /** Serialized length of an IS_BURN output committing to `branches` 32-byte values (it has no paths). */
 export function burnOutputBytes(branches: number, options: { token?: boolean } = {}): number {
-  if (!Number.isSafeInteger(branches) || branches < 1 || branches > 16) {
-    throw new RangeError('a burn output has 1..16 branch commitments');
+  if (!Number.isSafeInteger(branches) || branches < 1 || branches > LOTUS_MAX_OUTPUT_BRANCHES) {
+    throw new RangeError(`a burn output has 1..${LOTUS_MAX_OUTPUT_BRANCHES} branch commitments`);
   }
   return 1 + 8 + (options.token ? 32 : 0) + 1 + 32 * branches + 1;
 }

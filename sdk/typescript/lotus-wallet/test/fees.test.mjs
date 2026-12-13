@@ -9,6 +9,7 @@ const shared = JSON.parse(
     'utf8',
   ),
 );
+assert.equal(shared.schema, 'lotus/fee-vectors/11');
 
 const rates = row => ({
   relayAtomsPerKcu: BigInt(row.rate_per_kcu),
@@ -17,7 +18,6 @@ const rates = row => ({
 });
 
 test('the wallet uses the shared schema 11 relay fee rule for every row', () => {
-  assert.equal(shared.schema, 'lotus/fee-vectors/11');
   assert.ok(shared.fee_rule_vectors.length);
   for (const row of shared.fee_rule_vectors) {
     const fee = relayFee(BigInt(row.transaction_cost_cu), row.token_outputs,
