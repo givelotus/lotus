@@ -75,6 +75,7 @@ const publicTestnetGenesisRpc =
 const publicTestnetGenesis =
     '{testnet['genesisHash']}';
 const publicTestnetChainId = testnetSigningChainId;
+const publicTestnetSigningProfileId = '{registry['signing_profiles']['testnet']}';
 const String? publicTestnetIndexProfile = {json.dumps(testnet.get('indexProfile'))};
 const String? publicTestnetBlockOne = {json.dumps(testnet.get('blockOneDigest'))};
 const publicTestnetCaip2 = '{testnet['caip2']}';

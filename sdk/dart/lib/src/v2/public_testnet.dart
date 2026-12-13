@@ -6,6 +6,7 @@ const publicTestnetGenesisRpc =
 const publicTestnetGenesis =
     '5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000';
 const publicTestnetChainId = testnetSigningChainId;
+const publicTestnetSigningProfileId = 'lotus-testnet';
 const String? publicTestnetIndexProfile = null;
 const String? publicTestnetBlockOne = null;
 const publicTestnetCaip2 = 'bip122:5041555a85275ac0428b7aa9c65b65f7';
