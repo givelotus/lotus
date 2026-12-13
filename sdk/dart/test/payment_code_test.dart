@@ -777,6 +777,95 @@ void main() {
       expect(second.targets, hasLength(1));
     },
   );
+
+  test(
+    'pending code notifications never become confirmed cache evidence',
+    () async {
+      final chain = LotusPaymentCodeNetwork.regtest;
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      final sent = createLotusPaymentCodePayment(
+        chain,
+        binding,
+        keys.code,
+        bytes('00' * 31 + '07'),
+      );
+      final outpoint = '${'ab' * 32}:0';
+      TxStatus? status = TxStatus.TX_STATUS_FROZEN;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
+            200,
+          );
+        }
+        final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+        final match = BranchMatch(
+          record: LotusOutputRecord(
+            isBurn: true,
+            txid: bytes('ab' * 32),
+            branches: sent.notificationBranches,
+            txStatus: status,
+          ),
+        );
+        final confirmed = status == TxStatus.TX_STATUS_CONFIRMED;
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: 'pending-state',
+            exhausted: true,
+            items: query.includeBurn && confirmed ? [match] : [],
+            unconfirmedItems: query.includeBurn && !confirmed && status != null
+                ? [match]
+                : [],
+          ).writeToBuffer(),
+          200,
+        );
+      });
+      addTearDown(client.close);
+
+      Future<LotusPaymentCodeRecovery> fetch() => fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        chain,
+        binding,
+        keys,
+        client: client,
+      );
+
+      for (final pending in [
+        TxStatus.TX_STATUS_FROZEN,
+        TxStatus.TX_STATUS_UNCONFIRMED,
+      ]) {
+        status = pending;
+        final recovery = await fetch();
+        expect(recovery.activeNotificationOutpoints, isEmpty);
+        expect(recovery.targets, isEmpty);
+        final pendingTarget = recovery.pendingTargets.single;
+        expect(pendingTarget.status, pending);
+        expect(pendingTarget.target.notificationOutpoint, outpoint);
+        expect(pendingTarget.target.destinationRoot, sent.destinationRoot);
+        pendingTarget.target.destroy();
+      }
+
+      status = null;
+      final dropped = await fetch();
+      expect(dropped.pendingTargets, isEmpty);
+      expect(dropped.activeNotificationOutpoints, isEmpty);
+
+      status = TxStatus.TX_STATUS_CONFIRMED;
+      final mined = await fetch();
+      expect(mined.pendingTargets, isEmpty);
+      expect(mined.activeNotificationOutpoints, [outpoint]);
+      expect(mined.targets.single.destinationRoot, sent.destinationRoot);
+      mined.targets.single.destroy();
+    },
+  );
 }
 
 Uint8List curveEcdh(Uint8List secret, Uint8List publicKey) =>
