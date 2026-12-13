@@ -348,14 +348,54 @@ function decodeBranchPath(buf) {
   return indices.map(String);
 }
 
-function decodeOutputRecord(buf, frozen = false, outpoint) {
+function txStatus(value, hasLocation = false) {
+  if (value === 0) return hasLocation ? 'confirmed' : 'unconfirmed';
+  if (value === 1) return 'frozen';
+  if (value === 2) return 'confirmed';
+  return 'unknown';
+}
+
+// The core transaction reply has no confirmed-index snapshot. Only project a
+// pending observation for the exact requested digest.
+export function decodeCorePendingTx(buf, expectedTxid) {
+  const r = new Reader(buf);
+  let txid = '', hasBlock = false, status = 0;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 2) txid = toHex(r.bytes());
+    else if (field === 8 && wire === 2) { r.bytes(); hasBlock = true; }
+    else if (field === 17 && wire === 0) status = r.u32();
+    else r.skip(wire);
+  }
+  if (txid !== expectedTxid) throw new Error('Core transaction does not match the requested ID');
+  const state = txStatus(status, hasBlock);
+  if (state === 'unknown' || hasBlock !== (state === 'confirmed')) {
+    throw new Error('Core transaction status disagrees with its block metadata');
+  }
+  return hasBlock ? null : {api_version: '1', txid, tx_status: state};
+}
+
+function decodeUnconfirmedSpend(buf) {
+  const r = new Reader(buf);
+  let txid = new Uint8Array(), inputIndex = 0, status = 0;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 2) txid = r.bytes();
+    else if (field === 2 && wire === 0) inputIndex = r.u32();
+    else if (field === 3 && wire === 0) status = r.u32();
+    else r.skip(wire);
+  }
+  return {txid: toHex(txid), input_index: String(inputIndex), tx_status: txStatus(status)};
+}
+
+function decodeOutputRecord(buf, omitSpend = false, outpoint) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), outIdx = 0, flags = 0, value = 0n;
   let hasToken = false, tokenId = new Uint8Array(0), isBurn = false;
   let hasState = false, stateRoot = new Uint8Array(0);
   const branches = [], paths = [];
   let isLegacy = false, legacyScript = new Uint8Array(0);
-  let creation = null, spend = null, expiryHeight;
+  let creation = null, spend = null, expiryHeight, status = 0, unconfirmedSpend;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) txid = r.bytes();
@@ -374,6 +414,8 @@ function decodeOutputRecord(buf, frozen = false, outpoint) {
     else if (field === 14 && wire === 2) creation = decodeTxLocation(r.bytes());
     else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes());
     else if (field === 16 && wire === 0) expiryHeight = r.u64().toString();
+    else if (field === 17 && wire === 0) status = r.u32();
+    else if (field === 18 && wire === 2) unconfirmedSpend = decodeUnconfirmedSpend(r.bytes());
     else r.skip(wire);
   }
   if (outpoint && (toHex(txid) !== outpoint[1] || String(outIdx) !== outpoint[2])) {
@@ -383,13 +425,17 @@ function decodeOutputRecord(buf, frozen = false, outpoint) {
     txid: toHex32(txid), out_idx: String(outIdx), flags: String(flags), value: value.toString(),
     has_token: hasToken, token_id: toHex32(tokenId), is_burn: isBurn,
     has_state: hasState, state_root: toHex32(stateRoot), branches, paths, creation,
+    tx_status: txStatus(status, creation !== null),
   };
   if (isLegacy) {
     out.is_legacy = true;
     out.legacy_script = toHex(legacyScript);
   }
   if (expiryHeight !== undefined) out.expiry_height = expiryHeight;
-  if (!frozen) out.spend = spend;
+  if (!omitSpend) {
+    out.spend = spend;
+    if (unconfirmedSpend) out.unconfirmed_spend = unconfirmedSpend;
+  }
   return out;
 }
 
@@ -772,12 +818,13 @@ function decodeBranchMatch(buf) {
   return {record, matching_positions: matchingPositions.map(String)};
 }
 
-function decodePagedEnvelope(buf, itemDecoder, extraFields = null) {
+function decodePagedEnvelope(buf, itemDecoder, branchQuery = false) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null;
   const items = [];
+  const unconfirmedItems = [];
   let nextCursor = '', exhausted = false;
-  const extra = {};
+  let postingReads = 0n, work = 0n;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) snapshotToken = r.string();
@@ -786,12 +833,16 @@ function decodePagedEnvelope(buf, itemDecoder, extraFields = null) {
     else if (field === 4 && wire === 2) items.push(itemDecoder(r.bytes()));
     else if (field === 5 && wire === 2) nextCursor = r.string();
     else if (field === 6 && wire === 0) exhausted = r.bool();
-    else if (extraFields && extraFields[field] && wire === 0) extra[extraFields[field]] = r.u64().toString();
+    else if (branchQuery && field === 7 && wire === 0) postingReads = r.u64();
+    else if (branchQuery && field === 8 && wire === 0) work = r.u64();
+    else if (branchQuery && field === 9 && wire === 2) unconfirmedItems.push(itemDecoder(r.bytes()));
     else r.skip(wire);
   }
   return {
     api_version: '1', snapshot_token: snapshotToken, snapshot, coverage,
-    data: {items, next_cursor: nextCursor || null, exhausted, ...extra},
+    data: {items, next_cursor: nextCursor || null, exhausted, ...(branchQuery ? {
+      unconfirmed_items: unconfirmedItems, posting_reads: postingReads.toString(), work: work.toString(),
+    } : {})},
   };
 }
 
@@ -846,10 +897,7 @@ function decodeTxWireResponse(buf) {
 export function decodeRouteResponse(routePath, buf) {
   if (routePath === '/status') return decodeLotusStatusResponse(buf);
   if (routePath === '/branches/outputs' || routePath === '/branches/utxos') {
-    const resp = decodePagedEnvelope(buf, decodeBranchMatch, {7: 'posting_reads', 8: 'work'});
-    resp.data.posting_reads ??= '0';
-    resp.data.work ??= '0';
-    return resp;
+    return decodePagedEnvelope(buf, decodeBranchMatch, true);
   }
   const outpoint = /^\/outputs\/([0-9a-f]{64})\/([0-9]+)$/.exec(routePath);
   if (outpoint) {

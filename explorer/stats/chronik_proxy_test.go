@@ -59,6 +59,8 @@ func fillRandom(rng *rand.Rand, m protoreflect.Message) {
 			return protoreflect.ValueOfUint32([]uint32{0, 1, 7, 1 << 31, 1<<32 - 1}[rng.Intn(5)])
 		case protoreflect.Uint64Kind:
 			return protoreflect.ValueOfUint64([]uint64{0, 1, 300, 1 << 53, 1<<64 - 1}[rng.Intn(5)])
+		case protoreflect.EnumKind:
+			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(rng.Intn(fd.Enum().Values().Len() + 1)))
 		case protoreflect.StringKind:
 			return protoreflect.ValueOfString([]string{"", "ready", "cursor/é<&>\"", "12345678901234567890123456789"}[rng.Intn(4)])
 		case protoreflect.BytesKind:
@@ -129,6 +131,52 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func TestPendingBranchOutputProjection(t *testing.T) {
+	confirmedID := strings.Repeat("12", 32)
+	pendingID := "01" + strings.Repeat("ab", 30) + "02"
+	pendingSpend := &chronikpb.LotusUnconfirmedSpend{
+		Txid: mustHex(pendingID), InputIndex: 3, TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN,
+	}
+	confirmed := &chronikpb.LotusOutputRecord{
+		Txid: mustHex(confirmedID), Creation: &chronikpb.LotusTxLocation{Txid: mustHex(confirmedID)},
+		UnconfirmedSpend: pendingSpend,
+	}
+	inMempool := &chronikpb.LotusOutputRecord{
+		Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN,
+	}
+	msg := &chronikpb.BranchQueryResponse{
+		Items:            []*chronikpb.BranchMatch{{Record: confirmed}},
+		UnconfirmedItems: []*chronikpb.BranchMatch{{Record: inMempool}},
+		Exhausted:        true,
+	}
+	raw, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/branches/outputs", "/branches/utxos"} {
+		reply, err := decodeRouteResponse(route, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := reply.body["data"].(jsonObject)
+		confirmedJSON := data["items"].([]any)[0].(jsonObject)["record"].(jsonObject)
+		pendingJSON := data["unconfirmed_items"].([]any)[0].(jsonObject)["record"].(jsonObject)
+		want := jsonObject{"txid": pendingID, "input_index": "3", "tx_status": "frozen"}
+		if confirmedJSON["tx_status"] != "confirmed" || !reflect.DeepEqual(confirmedJSON["unconfirmed_spend"], want) {
+			t.Fatalf("%s: wrong confirmed record: %v", route, confirmedJSON)
+		}
+		if pendingJSON["tx_status"] != "frozen" || pendingJSON["txid"] != pendingID || pendingJSON["creation"] != nil {
+			t.Fatalf("%s: wrong pending record: %v", route, pendingJSON)
+		}
+	}
+	resolved := outputJSON(confirmed, true)
+	for _, field := range []string{"spend", "unconfirmed_spend"} {
+		if _, found := resolved[field]; found {
+			t.Fatalf("historical resolved coin contains %s", field)
+		}
+	}
 }
 
 // The browser client is written against the JSON the Node server produces.
@@ -627,6 +675,35 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	}
 	set("", nil)
 	expect("/readyz", http.StatusOK, "ready")
+
+	pendingID := "06" + strings.Repeat("ab", 30) + "07"
+	corePath := "/tx/" + pendingID
+	pendingPath := "/api/v1/explorer/transactions/by-id/" + pendingID + "/pending"
+	for _, tc := range []struct {
+		name string
+		tx   *chronikpb.Tx
+		code int
+		body string
+	}{
+		{"unconfirmed", &chronikpb.Tx{Txid: mustHex(pendingID)}, http.StatusOK, `"tx_status":"unconfirmed"`},
+		{"frozen", &chronikpb.Tx{Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN}, http.StatusOK, `"tx_status":"frozen"`},
+		{"old confirmed wire", &chronikpb.Tx{Txid: mustHex(pendingID), Block: &chronikpb.BlockMetadata{}}, http.StatusNotFound, ""},
+		{"different digest", &chronikpb.Tx{Txid: mustHex(zeroHash)}, http.StatusServiceUnavailable, "index_unavailable"},
+		{"confirmed without block", &chronikpb.Tx{Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_CONFIRMED}, http.StatusServiceUnavailable, "index_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set(corePath, tc.tx)
+			code, body := get(pendingPath)
+			if code != tc.code || !strings.Contains(body, tc.body) {
+				t.Fatalf("expected %d with %q, got %d %s", tc.code, tc.body, code, body)
+			}
+			if tc.code == http.StatusOK && (!strings.Contains(body, pendingID) || strings.Contains(body, "snapshot")) {
+				t.Fatalf("wrong pending observation: %s", body)
+			}
+		})
+	}
+	expect(pendingPath+"?snapshot_token=confirmed", http.StatusBadRequest, "")
+	set("", nil)
 
 	// A coherent snapshot does not establish that the record is the requested one.
 	txID := "01" + strings.Repeat("ab", 30) + "02"

@@ -79,6 +79,64 @@ func (TokenStatus) EnumDescriptor() ([]byte, []int) {
 	return file_chronik_proto_rawDescGZIP(), []int{0}
 }
 
+// Where a transaction stands at the node answering, read when the response is
+// built. A freeze changes it without the tx entering or leaving the mempool,
+// so it is never stored. The Avalanche flag `is_final` is separate and keeps
+// its meaning.
+type TxStatus int32
+
+const (
+	// In the mempool, not frozen. Also what a reader sees from a server that
+	// does not report the status.
+	TxStatus_TX_STATUS_UNCONFIRMED TxStatus = 0
+	// In the mempool and a member of a complete frozen Snowstorm layer on this
+	// node's current tip. Never set while Snowstorm is off for the tip.
+	TxStatus_TX_STATUS_FROZEN TxStatus = 1
+	// In a block of the chain this node indexes.
+	TxStatus_TX_STATUS_CONFIRMED TxStatus = 2
+)
+
+// Enum value maps for TxStatus.
+var (
+	TxStatus_name = map[int32]string{
+		0: "TX_STATUS_UNCONFIRMED",
+		1: "TX_STATUS_FROZEN",
+		2: "TX_STATUS_CONFIRMED",
+	}
+	TxStatus_value = map[string]int32{
+		"TX_STATUS_UNCONFIRMED": 0,
+		"TX_STATUS_FROZEN":      1,
+		"TX_STATUS_CONFIRMED":   2,
+	}
+)
+
+func (x TxStatus) Enum() *TxStatus {
+	p := new(TxStatus)
+	*p = x
+	return p
+}
+
+func (x TxStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TxStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_chronik_proto_enumTypes[1].Descriptor()
+}
+
+func (TxStatus) Type() protoreflect.EnumType {
+	return &file_chronik_proto_enumTypes[1]
+}
+
+func (x TxStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use TxStatus.Descriptor instead.
+func (TxStatus) EnumDescriptor() ([]byte, []int) {
+	return file_chronik_proto_rawDescGZIP(), []int{1}
+}
+
 // ALP token type
 type AlpTokenType int32
 
@@ -108,11 +166,11 @@ func (x AlpTokenType) String() string {
 }
 
 func (AlpTokenType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[1].Descriptor()
+	return file_chronik_proto_enumTypes[2].Descriptor()
 }
 
 func (AlpTokenType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[1]
+	return &file_chronik_proto_enumTypes[2]
 }
 
 func (x AlpTokenType) Number() protoreflect.EnumNumber {
@@ -121,7 +179,7 @@ func (x AlpTokenType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AlpTokenType.Descriptor instead.
 func (AlpTokenType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{1}
+	return file_chronik_proto_rawDescGZIP(), []int{2}
 }
 
 // SLP token type
@@ -169,11 +227,11 @@ func (x SlpTokenType) String() string {
 }
 
 func (SlpTokenType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[2].Descriptor()
+	return file_chronik_proto_enumTypes[3].Descriptor()
 }
 
 func (SlpTokenType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[2]
+	return &file_chronik_proto_enumTypes[3]
 }
 
 func (x SlpTokenType) Number() protoreflect.EnumNumber {
@@ -182,7 +240,7 @@ func (x SlpTokenType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SlpTokenType.Descriptor instead.
 func (SlpTokenType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{2}
+	return file_chronik_proto_rawDescGZIP(), []int{3}
 }
 
 // SLP/ALP tx type
@@ -234,11 +292,11 @@ func (x TokenTxType) String() string {
 }
 
 func (TokenTxType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[3].Descriptor()
+	return file_chronik_proto_enumTypes[4].Descriptor()
 }
 
 func (TokenTxType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[3]
+	return &file_chronik_proto_enumTypes[4]
 }
 
 func (x TokenTxType) Number() protoreflect.EnumNumber {
@@ -247,7 +305,7 @@ func (x TokenTxType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TokenTxType.Descriptor instead.
 func (TokenTxType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{3}
+	return file_chronik_proto_rawDescGZIP(), []int{4}
 }
 
 // Type of message for the block
@@ -291,11 +349,11 @@ func (x BlockMsgType) String() string {
 }
 
 func (BlockMsgType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[4].Descriptor()
+	return file_chronik_proto_enumTypes[5].Descriptor()
 }
 
 func (BlockMsgType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[4]
+	return &file_chronik_proto_enumTypes[5]
 }
 
 func (x BlockMsgType) Number() protoreflect.EnumNumber {
@@ -304,7 +362,7 @@ func (x BlockMsgType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use BlockMsgType.Descriptor instead.
 func (BlockMsgType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{4}
+	return file_chronik_proto_rawDescGZIP(), []int{5}
 }
 
 // Type of tx finalization
@@ -340,11 +398,11 @@ func (x TxFinalizationReasonType) String() string {
 }
 
 func (TxFinalizationReasonType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[5].Descriptor()
+	return file_chronik_proto_enumTypes[6].Descriptor()
 }
 
 func (TxFinalizationReasonType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[5]
+	return &file_chronik_proto_enumTypes[6]
 }
 
 func (x TxFinalizationReasonType) Number() protoreflect.EnumNumber {
@@ -353,7 +411,7 @@ func (x TxFinalizationReasonType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TxFinalizationReasonType.Descriptor instead.
 func (TxFinalizationReasonType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{5}
+	return file_chronik_proto_rawDescGZIP(), []int{6}
 }
 
 // Type of message for a tx
@@ -401,11 +459,11 @@ func (x TxMsgType) String() string {
 }
 
 func (TxMsgType) Descriptor() protoreflect.EnumDescriptor {
-	return file_chronik_proto_enumTypes[6].Descriptor()
+	return file_chronik_proto_enumTypes[7].Descriptor()
 }
 
 func (TxMsgType) Type() protoreflect.EnumType {
-	return &file_chronik_proto_enumTypes[6]
+	return &file_chronik_proto_enumTypes[7]
 }
 
 func (x TxMsgType) Number() protoreflect.EnumNumber {
@@ -414,7 +472,7 @@ func (x TxMsgType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TxMsgType.Descriptor instead.
 func (TxMsgType) EnumDescriptor() ([]byte, []int) {
-	return file_chronik_proto_rawDescGZIP(), []int{6}
+	return file_chronik_proto_rawDescGZIP(), []int{7}
 }
 
 // Block on the blockchain
@@ -914,7 +972,10 @@ type Tx struct {
 	// or something unexpected, like failed parsings etc.
 	TokenStatus TokenStatus `protobuf:"varint,15,opt,name=token_status,json=tokenStatus,proto3,enum=chronik.TokenStatus" json:"token_status,omitempty"`
 	// Whether the transaction has been finalized by avalanche
-	IsFinal       bool `protobuf:"varint,16,opt,name=is_final,json=isFinal,proto3" json:"is_final,omitempty"`
+	IsFinal bool `protobuf:"varint,16,opt,name=is_final,json=isFinal,proto3" json:"is_final,omitempty"`
+	// Where the tx stands at this node when the response is built: in a
+	// block, frozen by Snowstorm, or only in the mempool. Read at query time.
+	TxStatus      TxStatus `protobuf:"varint,17,opt,name=tx_status,json=txStatus,proto3,enum=chronik.TxStatus" json:"tx_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1040,6 +1101,13 @@ func (x *Tx) GetIsFinal() bool {
 	return false
 }
 
+func (x *Tx) GetTxStatus() TxStatus {
+	if x != nil {
+		return x.TxStatus
+	}
+	return TxStatus_TX_STATUS_UNCONFIRMED
+}
+
 // UTXO of a script.
 type ScriptUtxo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1049,7 +1117,8 @@ type ScriptUtxo struct {
 	BlockHeight int32 `protobuf:"varint,2,opt,name=block_height,json=blockHeight,proto3" json:"block_height,omitempty"`
 	// Whether the UTXO has been created in a coinbase tx.
 	IsCoinbase bool `protobuf:"varint,3,opt,name=is_coinbase,json=isCoinbase,proto3" json:"is_coinbase,omitempty"`
-	// Value of the output, in satoshis.
+	// Native value of the output, in satoshis; 0 for a Lotus token coin,
+	// whose token id and quantity are in `token`.
 	Sats int64 `protobuf:"varint,5,opt,name=sats,proto3" json:"sats,omitempty"`
 	// Whether the UTXO has been finalized by Avalanche.
 	IsFinal bool `protobuf:"varint,10,opt,name=is_final,json=isFinal,proto3" json:"is_final,omitempty"`
@@ -1063,7 +1132,9 @@ type ScriptUtxo struct {
 	// block at this height on, anyone may spend it. Absent for a UTXO still
 	// in the mempool, whose expiry is set by the block that confirms it, for
 	// a coin the node no longer holds, and on nodes without coin expiry.
-	ExpiryHeight  *uint64 `protobuf:"varint,14,opt,name=expiry_height,json=expiryHeight,proto3,oneof" json:"expiry_height,omitempty"`
+	ExpiryHeight *uint64 `protobuf:"varint,14,opt,name=expiry_height,json=expiryHeight,proto3,oneof" json:"expiry_height,omitempty"`
+	// Status of the tx that created the UTXO (see TxStatus).
+	TxStatus      TxStatus `protobuf:"varint,15,opt,name=tx_status,json=txStatus,proto3,enum=chronik.TxStatus" json:"tx_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1161,6 +1232,13 @@ func (x *ScriptUtxo) GetExpiryHeight() uint64 {
 	return 0
 }
 
+func (x *ScriptUtxo) GetTxStatus() TxStatus {
+	if x != nil {
+		return x.TxStatus
+	}
+	return TxStatus_TX_STATUS_UNCONFIRMED
+}
+
 // UTXO, but with a script attached.
 type Utxo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1170,7 +1248,8 @@ type Utxo struct {
 	BlockHeight int32 `protobuf:"varint,2,opt,name=block_height,json=blockHeight,proto3" json:"block_height,omitempty"`
 	// Whether the UTXO has been created in a coinbase tx.
 	IsCoinbase bool `protobuf:"varint,3,opt,name=is_coinbase,json=isCoinbase,proto3" json:"is_coinbase,omitempty"`
-	// Value of the output, in satoshis.
+	// Native value of the output, in satoshis; 0 for a Lotus token coin,
+	// whose token id and quantity are in `token`.
 	Sats int64 `protobuf:"varint,4,opt,name=sats,proto3" json:"sats,omitempty"`
 	// Bytecode of the script of the output
 	Script []byte `protobuf:"bytes,5,opt,name=script,proto3" json:"script,omitempty"`
@@ -1186,7 +1265,9 @@ type Utxo struct {
 	// block at this height on, anyone may spend it. Absent for a UTXO still
 	// in the mempool, whose expiry is set by the block that confirms it, for
 	// a coin the node no longer holds, and on nodes without coin expiry.
-	ExpiryHeight  *uint64 `protobuf:"varint,10,opt,name=expiry_height,json=expiryHeight,proto3,oneof" json:"expiry_height,omitempty"`
+	ExpiryHeight *uint64 `protobuf:"varint,10,opt,name=expiry_height,json=expiryHeight,proto3,oneof" json:"expiry_height,omitempty"`
+	// Status of the tx that created the UTXO (see TxStatus).
+	TxStatus      TxStatus `protobuf:"varint,11,opt,name=tx_status,json=txStatus,proto3,enum=chronik.TxStatus" json:"tx_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1289,6 +1370,13 @@ func (x *Utxo) GetExpiryHeight() uint64 {
 		return *x.ExpiryHeight
 	}
 	return 0
+}
+
+func (x *Utxo) GetTxStatus() TxStatus {
+	if x != nil {
+		return x.TxStatus
+	}
+	return TxStatus_TX_STATUS_UNCONFIRMED
 }
 
 // COutPoint, points to a coin being spent by an input.
@@ -1410,7 +1498,8 @@ type TxInput struct {
 	InputScript []byte `protobuf:"bytes,2,opt,name=input_script,json=inputScript,proto3" json:"input_script,omitempty"`
 	// scriptPubKey, script of the output locking the coin.
 	OutputScript []byte `protobuf:"bytes,3,opt,name=output_script,json=outputScript,proto3" json:"output_script,omitempty"`
-	// value of the output being spent, in satoshis.
+	// Native value of the output being spent, in satoshis; 0 for a Lotus
+	// token coin, whose token id and quantity are in `token`.
 	Sats int64 `protobuf:"varint,4,opt,name=sats,proto3" json:"sats,omitempty"`
 	// nSequence of the input.
 	SequenceNo uint32 `protobuf:"varint,5,opt,name=sequence_no,json=sequenceNo,proto3" json:"sequence_no,omitempty"`
@@ -1423,7 +1512,13 @@ type TxInput struct {
 	// Whether this input took the coin under the expiry rule: from a coin's
 	// expiry height on, anyone may spend it with an input that names the
 	// coin and has no script. False for a spend by the coin's own script.
-	ExpiredSpend  bool `protobuf:"varint,11,opt,name=expired_spend,json=expiredSpend,proto3" json:"expired_spend,omitempty"`
+	ExpiredSpend bool `protobuf:"varint,11,opt,name=expired_spend,json=expiredSpend,proto3" json:"expired_spend,omitempty"`
+	// Whether this is a mint input (Lotus input flags 3): it names a token
+	// and spends no coin. prev_out is as the node has it (txid = the token
+	// id, out_idx = 0), input_script is the mint witness script, and
+	// output_script, sats and is_legacy are unset. A coinbase input is told
+	// by Tx.is_coinbase instead.
+	IsMint        bool `protobuf:"varint,12,opt,name=is_mint,json=isMint,proto3" json:"is_mint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1521,10 +1616,18 @@ func (x *TxInput) GetExpiredSpend() bool {
 	return false
 }
 
+func (x *TxInput) GetIsMint() bool {
+	if x != nil {
+		return x.IsMint
+	}
+	return false
+}
+
 // CTxOut, creates a new coin.
 type TxOutput struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Value of the coin, in satoshis.
+	// Native value of the coin, in satoshis; 0 for a Lotus token output,
+	// whose token id and quantity are in `token`.
 	Sats int64 `protobuf:"varint,1,opt,name=sats,proto3" json:"sats,omitempty"`
 	// scriptPubKey, script locking the output.
 	OutputScript []byte `protobuf:"bytes,2,opt,name=output_script,json=outputScript,proto3" json:"output_script,omitempty"`
@@ -2106,7 +2209,9 @@ func (x *GenesisInfo) GetDecimals() uint32 {
 	return 0
 }
 
-// Token coloring an input or output
+// Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+// served with token_id = the token id in hex as the node writes it, atoms =
+// its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
 type Token struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Hex token_id of the token, see `TokenInfo` for details
@@ -2589,12 +2694,15 @@ func (x *ScriptUtxos) GetUtxos() []*ScriptUtxo {
 // Script identity by type and payload. Same field layout as `WsSubScript`.
 type ScriptRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other").
+	// Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+	// "taproot" and "asset"): the types of /script/:type/:payload.
 	ScriptType string `protobuf:"bytes,1,opt,name=script_type,json=scriptType,proto3" json:"script_type,omitempty"`
 	// Payload for the given script type:
 	// - 20-byte hash for "p2pkh" and "p2sh"
 	// - 33-byte or 65-byte pubkey for "p2pk"
 	// - Serialized script for "other"
+	// - 32-byte branch root for "branch" and "taproot" (a native address)
+	// - 32-byte token id for "asset"
 	Payload       []byte `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4357,7 +4465,7 @@ const file_chronik_proto_rawDesc = "" +
 	"\x18sum_coinbase_output_sats\x18\x10 \x01(\tR\x15sumCoinbaseOutputSats\x123\n" +
 	"\x16sum_normal_output_sats\x18\x11 \x01(\tR\x13sumNormalOutputSats\x12&\n" +
 	"\x0fsum_burned_sats\x18\x12 \x01(\tR\rsumBurnedSatsJ\x04\b\n" +
-	"\x10\x0e\"\x90\x04\n" +
+	"\x10\x0e\"\xc0\x04\n" +
 	"\x02Tx\x12\x12\n" +
 	"\x04txid\x18\x01 \x01(\fR\x04txid\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\rR\aversion\x12(\n" +
@@ -4372,7 +4480,8 @@ const file_chronik_proto_rawDesc = "" +
 	"\rtoken_entries\x18\r \x03(\v2\x13.chronik.TokenEntryR\ftokenEntries\x12O\n" +
 	"\x15token_failed_parsings\x18\x0e \x03(\v2\x1b.chronik.TokenFailedParsingR\x13tokenFailedParsings\x127\n" +
 	"\ftoken_status\x18\x0f \x01(\x0e2\x14.chronik.TokenStatusR\vtokenStatus\x12\x19\n" +
-	"\bis_final\x18\x10 \x01(\bR\aisFinal\"\xbb\x03\n" +
+	"\bis_final\x18\x10 \x01(\bR\aisFinal\x12.\n" +
+	"\ttx_status\x18\x11 \x01(\x0e2\x11.chronik.TxStatusR\btxStatus\"\xeb\x03\n" +
 	"\n" +
 	"ScriptUtxo\x12-\n" +
 	"\boutpoint\x18\x01 \x01(\v2\x11.chronik.OutPointR\boutpoint\x12!\n" +
@@ -4385,11 +4494,12 @@ const file_chronik_proto_rawDesc = "" +
 	"\x05token\x18\v \x01(\v2\x0e.chronik.TokenR\x05token\x12:\n" +
 	"\aplugins\x18\f \x03(\v2 .chronik.ScriptUtxo.PluginsEntryR\aplugins\x12\x1b\n" +
 	"\tis_legacy\x18\r \x01(\bR\bisLegacy\x12(\n" +
-	"\rexpiry_height\x18\x0e \x01(\x04H\x00R\fexpiryHeight\x88\x01\x01\x1aP\n" +
+	"\rexpiry_height\x18\x0e \x01(\x04H\x00R\fexpiryHeight\x88\x01\x01\x12.\n" +
+	"\ttx_status\x18\x0f \x01(\x0e2\x11.chronik.TxStatusR\btxStatus\x1aP\n" +
 	"\fPluginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
 	"\x05value\x18\x02 \x01(\v2\x14.chronik.PluginEntryR\x05value:\x028\x01B\x10\n" +
-	"\x0e_expiry_height\"\xc7\x03\n" +
+	"\x0e_expiry_height\"\xf7\x03\n" +
 	"\x04Utxo\x12-\n" +
 	"\boutpoint\x18\x01 \x01(\v2\x11.chronik.OutPointR\boutpoint\x12!\n" +
 	"\fblock_height\x18\x02 \x01(\x05R\vblockHeight\x12\x1f\n" +
@@ -4402,7 +4512,8 @@ const file_chronik_proto_rawDesc = "" +
 	"\aplugins\x18\b \x03(\v2\x1a.chronik.Utxo.PluginsEntryR\aplugins\x12\x1b\n" +
 	"\tis_legacy\x18\t \x01(\bR\bisLegacy\x12(\n" +
 	"\rexpiry_height\x18\n" +
-	" \x01(\x04H\x00R\fexpiryHeight\x88\x01\x01\x1aP\n" +
+	" \x01(\x04H\x00R\fexpiryHeight\x88\x01\x01\x12.\n" +
+	"\ttx_status\x18\v \x01(\x0e2\x11.chronik.TxStatusR\btxStatus\x1aP\n" +
 	"\fPluginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
 	"\x05value\x18\x02 \x01(\v2\x14.chronik.PluginEntryR\x05value:\x028\x01B\x10\n" +
@@ -4412,7 +4523,7 @@ const file_chronik_proto_rawDesc = "" +
 	"\aout_idx\x18\x02 \x01(\rR\x06outIdx\":\n" +
 	"\aSpentBy\x12\x12\n" +
 	"\x04txid\x18\x01 \x01(\fR\x04txid\x12\x1b\n" +
-	"\tinput_idx\x18\x02 \x01(\rR\binputIdx\"\xa7\x03\n" +
+	"\tinput_idx\x18\x02 \x01(\rR\binputIdx\"\xc0\x03\n" +
 	"\aTxInput\x12,\n" +
 	"\bprev_out\x18\x01 \x01(\v2\x11.chronik.OutPointR\aprevOut\x12!\n" +
 	"\finput_script\x18\x02 \x01(\fR\vinputScript\x12#\n" +
@@ -4424,7 +4535,8 @@ const file_chronik_proto_rawDesc = "" +
 	"\aplugins\x18\t \x03(\v2\x1d.chronik.TxInput.PluginsEntryR\aplugins\x12\x1b\n" +
 	"\tis_legacy\x18\n" +
 	" \x01(\bR\bisLegacy\x12#\n" +
-	"\rexpired_spend\x18\v \x01(\bR\fexpiredSpend\x1aP\n" +
+	"\rexpired_spend\x18\v \x01(\bR\fexpiredSpend\x12\x17\n" +
+	"\ais_mint\x18\f \x01(\bR\x06isMint\x1aP\n" +
 	"\fPluginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
 	"\x05value\x18\x02 \x01(\v2\x14.chronik.PluginEntryR\x05value:\x028\x01\"\xde\x02\n" +
@@ -4609,7 +4721,11 @@ const file_chronik_proto_rawDesc = "" +
 	"\vTokenStatus\x12\x1a\n" +
 	"\x16TOKEN_STATUS_NON_TOKEN\x10\x00\x12\x17\n" +
 	"\x13TOKEN_STATUS_NORMAL\x10\x01\x12\x1b\n" +
-	"\x17TOKEN_STATUS_NOT_NORMAL\x10\x02*+\n" +
+	"\x17TOKEN_STATUS_NOT_NORMAL\x10\x02*T\n" +
+	"\bTxStatus\x12\x19\n" +
+	"\x15TX_STATUS_UNCONFIRMED\x10\x00\x12\x14\n" +
+	"\x10TX_STATUS_FROZEN\x10\x01\x12\x17\n" +
+	"\x13TX_STATUS_CONFIRMED\x10\x02*+\n" +
 	"\fAlpTokenType\x12\x1b\n" +
 	"\x17ALP_TOKEN_TYPE_STANDARD\x10\x00*\xa2\x01\n" +
 	"\fSlpTokenType\x12\x17\n" +
@@ -4652,148 +4768,152 @@ func file_chronik_proto_rawDescGZIP() []byte {
 	return file_chronik_proto_rawDescData
 }
 
-var file_chronik_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_chronik_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
 var file_chronik_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_chronik_proto_goTypes = []any{
 	(TokenStatus)(0),                   // 0: chronik.TokenStatus
-	(AlpTokenType)(0),                  // 1: chronik.AlpTokenType
-	(SlpTokenType)(0),                  // 2: chronik.SlpTokenType
-	(TokenTxType)(0),                   // 3: chronik.TokenTxType
-	(BlockMsgType)(0),                  // 4: chronik.BlockMsgType
-	(TxFinalizationReasonType)(0),      // 5: chronik.TxFinalizationReasonType
-	(TxMsgType)(0),                     // 6: chronik.TxMsgType
-	(*Block)(nil),                      // 7: chronik.Block
-	(*Blocks)(nil),                     // 8: chronik.Blocks
-	(*BlockHeader)(nil),                // 9: chronik.BlockHeader
-	(*BlockHeaders)(nil),               // 10: chronik.BlockHeaders
-	(*BlockchainInfo)(nil),             // 11: chronik.BlockchainInfo
-	(*ChronikInfo)(nil),                // 12: chronik.ChronikInfo
-	(*BlockInfo)(nil),                  // 13: chronik.BlockInfo
-	(*Tx)(nil),                         // 14: chronik.Tx
-	(*ScriptUtxo)(nil),                 // 15: chronik.ScriptUtxo
-	(*Utxo)(nil),                       // 16: chronik.Utxo
-	(*OutPoint)(nil),                   // 17: chronik.OutPoint
-	(*SpentBy)(nil),                    // 18: chronik.SpentBy
-	(*TxInput)(nil),                    // 19: chronik.TxInput
-	(*TxOutput)(nil),                   // 20: chronik.TxOutput
-	(*BlockMetadata)(nil),              // 21: chronik.BlockMetadata
-	(*TokenType)(nil),                  // 22: chronik.TokenType
-	(*TokenInfo)(nil),                  // 23: chronik.TokenInfo
-	(*TokenEntry)(nil),                 // 24: chronik.TokenEntry
-	(*GenesisInfo)(nil),                // 25: chronik.GenesisInfo
-	(*Token)(nil),                      // 26: chronik.Token
-	(*TokenFailedParsing)(nil),         // 27: chronik.TokenFailedParsing
-	(*TokenFailedColoring)(nil),        // 28: chronik.TokenFailedColoring
-	(*PluginEntry)(nil),                // 29: chronik.PluginEntry
-	(*PluginGroup)(nil),                // 30: chronik.PluginGroup
-	(*PluginGroups)(nil),               // 31: chronik.PluginGroups
-	(*TxHistoryPage)(nil),              // 32: chronik.TxHistoryPage
-	(*ScriptUtxos)(nil),                // 33: chronik.ScriptUtxos
-	(*ScriptRef)(nil),                  // 34: chronik.ScriptRef
-	(*ScriptBatchUtxosParams)(nil),     // 35: chronik.ScriptBatchUtxosParams
-	(*ScriptBatchUtxosRequest)(nil),    // 36: chronik.ScriptBatchUtxosRequest
-	(*ScriptBatchUtxosRow)(nil),        // 37: chronik.ScriptBatchUtxosRow
-	(*ScriptBatchUtxosResponse)(nil),   // 38: chronik.ScriptBatchUtxosResponse
-	(*ScriptBatchSummaryParams)(nil),   // 39: chronik.ScriptBatchSummaryParams
-	(*ScriptBatchSummaryRequest)(nil),  // 40: chronik.ScriptBatchSummaryRequest
-	(*ScriptBatchSummaryRow)(nil),      // 41: chronik.ScriptBatchSummaryRow
-	(*ScriptBatchSummaryResponse)(nil), // 42: chronik.ScriptBatchSummaryResponse
-	(*Utxos)(nil),                      // 43: chronik.Utxos
-	(*BroadcastTxRequest)(nil),         // 44: chronik.BroadcastTxRequest
-	(*BroadcastTxResponse)(nil),        // 45: chronik.BroadcastTxResponse
-	(*BroadcastTxsRequest)(nil),        // 46: chronik.BroadcastTxsRequest
-	(*BroadcastTxsResponse)(nil),       // 47: chronik.BroadcastTxsResponse
-	(*RawTx)(nil),                      // 48: chronik.RawTx
-	(*WsSub)(nil),                      // 49: chronik.WsSub
-	(*WsSubBlocks)(nil),                // 50: chronik.WsSubBlocks
-	(*WsSubTxs)(nil),                   // 51: chronik.WsSubTxs
-	(*WsSubScript)(nil),                // 52: chronik.WsSubScript
-	(*WsSubTokenId)(nil),               // 53: chronik.WsSubTokenId
-	(*WsSubLokadId)(nil),               // 54: chronik.WsSubLokadId
-	(*WsPlugin)(nil),                   // 55: chronik.WsPlugin
-	(*WsSubTxId)(nil),                  // 56: chronik.WsSubTxId
-	(*WsMsg)(nil),                      // 57: chronik.WsMsg
-	(*CoinbaseData)(nil),               // 58: chronik.CoinbaseData
-	(*MsgBlock)(nil),                   // 59: chronik.MsgBlock
-	(*TxFinalizationReason)(nil),       // 60: chronik.TxFinalizationReason
-	(*MsgTx)(nil),                      // 61: chronik.MsgTx
-	(*Empty)(nil),                      // 62: chronik.Empty
-	(*Error)(nil),                      // 63: chronik.Error
-	nil,                                // 64: chronik.ScriptUtxo.PluginsEntry
-	nil,                                // 65: chronik.Utxo.PluginsEntry
-	nil,                                // 66: chronik.TxInput.PluginsEntry
-	nil,                                // 67: chronik.TxOutput.PluginsEntry
+	(TxStatus)(0),                      // 1: chronik.TxStatus
+	(AlpTokenType)(0),                  // 2: chronik.AlpTokenType
+	(SlpTokenType)(0),                  // 3: chronik.SlpTokenType
+	(TokenTxType)(0),                   // 4: chronik.TokenTxType
+	(BlockMsgType)(0),                  // 5: chronik.BlockMsgType
+	(TxFinalizationReasonType)(0),      // 6: chronik.TxFinalizationReasonType
+	(TxMsgType)(0),                     // 7: chronik.TxMsgType
+	(*Block)(nil),                      // 8: chronik.Block
+	(*Blocks)(nil),                     // 9: chronik.Blocks
+	(*BlockHeader)(nil),                // 10: chronik.BlockHeader
+	(*BlockHeaders)(nil),               // 11: chronik.BlockHeaders
+	(*BlockchainInfo)(nil),             // 12: chronik.BlockchainInfo
+	(*ChronikInfo)(nil),                // 13: chronik.ChronikInfo
+	(*BlockInfo)(nil),                  // 14: chronik.BlockInfo
+	(*Tx)(nil),                         // 15: chronik.Tx
+	(*ScriptUtxo)(nil),                 // 16: chronik.ScriptUtxo
+	(*Utxo)(nil),                       // 17: chronik.Utxo
+	(*OutPoint)(nil),                   // 18: chronik.OutPoint
+	(*SpentBy)(nil),                    // 19: chronik.SpentBy
+	(*TxInput)(nil),                    // 20: chronik.TxInput
+	(*TxOutput)(nil),                   // 21: chronik.TxOutput
+	(*BlockMetadata)(nil),              // 22: chronik.BlockMetadata
+	(*TokenType)(nil),                  // 23: chronik.TokenType
+	(*TokenInfo)(nil),                  // 24: chronik.TokenInfo
+	(*TokenEntry)(nil),                 // 25: chronik.TokenEntry
+	(*GenesisInfo)(nil),                // 26: chronik.GenesisInfo
+	(*Token)(nil),                      // 27: chronik.Token
+	(*TokenFailedParsing)(nil),         // 28: chronik.TokenFailedParsing
+	(*TokenFailedColoring)(nil),        // 29: chronik.TokenFailedColoring
+	(*PluginEntry)(nil),                // 30: chronik.PluginEntry
+	(*PluginGroup)(nil),                // 31: chronik.PluginGroup
+	(*PluginGroups)(nil),               // 32: chronik.PluginGroups
+	(*TxHistoryPage)(nil),              // 33: chronik.TxHistoryPage
+	(*ScriptUtxos)(nil),                // 34: chronik.ScriptUtxos
+	(*ScriptRef)(nil),                  // 35: chronik.ScriptRef
+	(*ScriptBatchUtxosParams)(nil),     // 36: chronik.ScriptBatchUtxosParams
+	(*ScriptBatchUtxosRequest)(nil),    // 37: chronik.ScriptBatchUtxosRequest
+	(*ScriptBatchUtxosRow)(nil),        // 38: chronik.ScriptBatchUtxosRow
+	(*ScriptBatchUtxosResponse)(nil),   // 39: chronik.ScriptBatchUtxosResponse
+	(*ScriptBatchSummaryParams)(nil),   // 40: chronik.ScriptBatchSummaryParams
+	(*ScriptBatchSummaryRequest)(nil),  // 41: chronik.ScriptBatchSummaryRequest
+	(*ScriptBatchSummaryRow)(nil),      // 42: chronik.ScriptBatchSummaryRow
+	(*ScriptBatchSummaryResponse)(nil), // 43: chronik.ScriptBatchSummaryResponse
+	(*Utxos)(nil),                      // 44: chronik.Utxos
+	(*BroadcastTxRequest)(nil),         // 45: chronik.BroadcastTxRequest
+	(*BroadcastTxResponse)(nil),        // 46: chronik.BroadcastTxResponse
+	(*BroadcastTxsRequest)(nil),        // 47: chronik.BroadcastTxsRequest
+	(*BroadcastTxsResponse)(nil),       // 48: chronik.BroadcastTxsResponse
+	(*RawTx)(nil),                      // 49: chronik.RawTx
+	(*WsSub)(nil),                      // 50: chronik.WsSub
+	(*WsSubBlocks)(nil),                // 51: chronik.WsSubBlocks
+	(*WsSubTxs)(nil),                   // 52: chronik.WsSubTxs
+	(*WsSubScript)(nil),                // 53: chronik.WsSubScript
+	(*WsSubTokenId)(nil),               // 54: chronik.WsSubTokenId
+	(*WsSubLokadId)(nil),               // 55: chronik.WsSubLokadId
+	(*WsPlugin)(nil),                   // 56: chronik.WsPlugin
+	(*WsSubTxId)(nil),                  // 57: chronik.WsSubTxId
+	(*WsMsg)(nil),                      // 58: chronik.WsMsg
+	(*CoinbaseData)(nil),               // 59: chronik.CoinbaseData
+	(*MsgBlock)(nil),                   // 60: chronik.MsgBlock
+	(*TxFinalizationReason)(nil),       // 61: chronik.TxFinalizationReason
+	(*MsgTx)(nil),                      // 62: chronik.MsgTx
+	(*Empty)(nil),                      // 63: chronik.Empty
+	(*Error)(nil),                      // 64: chronik.Error
+	nil,                                // 65: chronik.ScriptUtxo.PluginsEntry
+	nil,                                // 66: chronik.Utxo.PluginsEntry
+	nil,                                // 67: chronik.TxInput.PluginsEntry
+	nil,                                // 68: chronik.TxOutput.PluginsEntry
 }
 var file_chronik_proto_depIdxs = []int32{
-	13, // 0: chronik.Block.block_info:type_name -> chronik.BlockInfo
-	13, // 1: chronik.Blocks.blocks:type_name -> chronik.BlockInfo
-	9,  // 2: chronik.BlockHeaders.headers:type_name -> chronik.BlockHeader
-	19, // 3: chronik.Tx.inputs:type_name -> chronik.TxInput
-	20, // 4: chronik.Tx.outputs:type_name -> chronik.TxOutput
-	21, // 5: chronik.Tx.block:type_name -> chronik.BlockMetadata
-	24, // 6: chronik.Tx.token_entries:type_name -> chronik.TokenEntry
-	27, // 7: chronik.Tx.token_failed_parsings:type_name -> chronik.TokenFailedParsing
+	14, // 0: chronik.Block.block_info:type_name -> chronik.BlockInfo
+	14, // 1: chronik.Blocks.blocks:type_name -> chronik.BlockInfo
+	10, // 2: chronik.BlockHeaders.headers:type_name -> chronik.BlockHeader
+	20, // 3: chronik.Tx.inputs:type_name -> chronik.TxInput
+	21, // 4: chronik.Tx.outputs:type_name -> chronik.TxOutput
+	22, // 5: chronik.Tx.block:type_name -> chronik.BlockMetadata
+	25, // 6: chronik.Tx.token_entries:type_name -> chronik.TokenEntry
+	28, // 7: chronik.Tx.token_failed_parsings:type_name -> chronik.TokenFailedParsing
 	0,  // 8: chronik.Tx.token_status:type_name -> chronik.TokenStatus
-	17, // 9: chronik.ScriptUtxo.outpoint:type_name -> chronik.OutPoint
-	26, // 10: chronik.ScriptUtxo.token:type_name -> chronik.Token
-	64, // 11: chronik.ScriptUtxo.plugins:type_name -> chronik.ScriptUtxo.PluginsEntry
-	17, // 12: chronik.Utxo.outpoint:type_name -> chronik.OutPoint
-	26, // 13: chronik.Utxo.token:type_name -> chronik.Token
-	65, // 14: chronik.Utxo.plugins:type_name -> chronik.Utxo.PluginsEntry
-	17, // 15: chronik.TxInput.prev_out:type_name -> chronik.OutPoint
-	26, // 16: chronik.TxInput.token:type_name -> chronik.Token
-	66, // 17: chronik.TxInput.plugins:type_name -> chronik.TxInput.PluginsEntry
-	18, // 18: chronik.TxOutput.spent_by:type_name -> chronik.SpentBy
-	26, // 19: chronik.TxOutput.token:type_name -> chronik.Token
-	67, // 20: chronik.TxOutput.plugins:type_name -> chronik.TxOutput.PluginsEntry
-	2,  // 21: chronik.TokenType.slp:type_name -> chronik.SlpTokenType
-	1,  // 22: chronik.TokenType.alp:type_name -> chronik.AlpTokenType
-	22, // 23: chronik.TokenInfo.token_type:type_name -> chronik.TokenType
-	25, // 24: chronik.TokenInfo.genesis_info:type_name -> chronik.GenesisInfo
-	21, // 25: chronik.TokenInfo.block:type_name -> chronik.BlockMetadata
-	22, // 26: chronik.TokenEntry.token_type:type_name -> chronik.TokenType
-	3,  // 27: chronik.TokenEntry.tx_type:type_name -> chronik.TokenTxType
-	28, // 28: chronik.TokenEntry.failed_colorings:type_name -> chronik.TokenFailedColoring
-	22, // 29: chronik.Token.token_type:type_name -> chronik.TokenType
-	30, // 30: chronik.PluginGroups.groups:type_name -> chronik.PluginGroup
-	14, // 31: chronik.TxHistoryPage.txs:type_name -> chronik.Tx
-	15, // 32: chronik.ScriptUtxos.utxos:type_name -> chronik.ScriptUtxo
-	34, // 33: chronik.ScriptBatchUtxosParams.scripts:type_name -> chronik.ScriptRef
-	35, // 34: chronik.ScriptBatchUtxosRequest.params:type_name -> chronik.ScriptBatchUtxosParams
-	34, // 35: chronik.ScriptBatchUtxosRow.script:type_name -> chronik.ScriptRef
-	33, // 36: chronik.ScriptBatchUtxosRow.utxos:type_name -> chronik.ScriptUtxos
-	37, // 37: chronik.ScriptBatchUtxosResponse.rows:type_name -> chronik.ScriptBatchUtxosRow
-	34, // 38: chronik.ScriptBatchSummaryParams.scripts:type_name -> chronik.ScriptRef
-	39, // 39: chronik.ScriptBatchSummaryRequest.params:type_name -> chronik.ScriptBatchSummaryParams
-	34, // 40: chronik.ScriptBatchSummaryRow.script:type_name -> chronik.ScriptRef
-	14, // 41: chronik.ScriptBatchSummaryRow.latest_tx:type_name -> chronik.Tx
-	41, // 42: chronik.ScriptBatchSummaryResponse.rows:type_name -> chronik.ScriptBatchSummaryRow
-	16, // 43: chronik.Utxos.utxos:type_name -> chronik.Utxo
-	50, // 44: chronik.WsSub.blocks:type_name -> chronik.WsSubBlocks
-	51, // 45: chronik.WsSub.txs:type_name -> chronik.WsSubTxs
-	52, // 46: chronik.WsSub.script:type_name -> chronik.WsSubScript
-	53, // 47: chronik.WsSub.token_id:type_name -> chronik.WsSubTokenId
-	54, // 48: chronik.WsSub.lokad_id:type_name -> chronik.WsSubLokadId
-	55, // 49: chronik.WsSub.plugin:type_name -> chronik.WsPlugin
-	56, // 50: chronik.WsSub.txid:type_name -> chronik.WsSubTxId
-	63, // 51: chronik.WsMsg.error:type_name -> chronik.Error
-	59, // 52: chronik.WsMsg.block:type_name -> chronik.MsgBlock
-	61, // 53: chronik.WsMsg.tx:type_name -> chronik.MsgTx
-	20, // 54: chronik.CoinbaseData.coinbase_outputs:type_name -> chronik.TxOutput
-	4,  // 55: chronik.MsgBlock.msg_type:type_name -> chronik.BlockMsgType
-	58, // 56: chronik.MsgBlock.coinbase_data:type_name -> chronik.CoinbaseData
-	5,  // 57: chronik.TxFinalizationReason.finalization_type:type_name -> chronik.TxFinalizationReasonType
-	6,  // 58: chronik.MsgTx.msg_type:type_name -> chronik.TxMsgType
-	60, // 59: chronik.MsgTx.finalization_reason:type_name -> chronik.TxFinalizationReason
-	29, // 60: chronik.ScriptUtxo.PluginsEntry.value:type_name -> chronik.PluginEntry
-	29, // 61: chronik.Utxo.PluginsEntry.value:type_name -> chronik.PluginEntry
-	29, // 62: chronik.TxInput.PluginsEntry.value:type_name -> chronik.PluginEntry
-	29, // 63: chronik.TxOutput.PluginsEntry.value:type_name -> chronik.PluginEntry
-	64, // [64:64] is the sub-list for method output_type
-	64, // [64:64] is the sub-list for method input_type
-	64, // [64:64] is the sub-list for extension type_name
-	64, // [64:64] is the sub-list for extension extendee
-	0,  // [0:64] is the sub-list for field type_name
+	1,  // 9: chronik.Tx.tx_status:type_name -> chronik.TxStatus
+	18, // 10: chronik.ScriptUtxo.outpoint:type_name -> chronik.OutPoint
+	27, // 11: chronik.ScriptUtxo.token:type_name -> chronik.Token
+	65, // 12: chronik.ScriptUtxo.plugins:type_name -> chronik.ScriptUtxo.PluginsEntry
+	1,  // 13: chronik.ScriptUtxo.tx_status:type_name -> chronik.TxStatus
+	18, // 14: chronik.Utxo.outpoint:type_name -> chronik.OutPoint
+	27, // 15: chronik.Utxo.token:type_name -> chronik.Token
+	66, // 16: chronik.Utxo.plugins:type_name -> chronik.Utxo.PluginsEntry
+	1,  // 17: chronik.Utxo.tx_status:type_name -> chronik.TxStatus
+	18, // 18: chronik.TxInput.prev_out:type_name -> chronik.OutPoint
+	27, // 19: chronik.TxInput.token:type_name -> chronik.Token
+	67, // 20: chronik.TxInput.plugins:type_name -> chronik.TxInput.PluginsEntry
+	19, // 21: chronik.TxOutput.spent_by:type_name -> chronik.SpentBy
+	27, // 22: chronik.TxOutput.token:type_name -> chronik.Token
+	68, // 23: chronik.TxOutput.plugins:type_name -> chronik.TxOutput.PluginsEntry
+	3,  // 24: chronik.TokenType.slp:type_name -> chronik.SlpTokenType
+	2,  // 25: chronik.TokenType.alp:type_name -> chronik.AlpTokenType
+	23, // 26: chronik.TokenInfo.token_type:type_name -> chronik.TokenType
+	26, // 27: chronik.TokenInfo.genesis_info:type_name -> chronik.GenesisInfo
+	22, // 28: chronik.TokenInfo.block:type_name -> chronik.BlockMetadata
+	23, // 29: chronik.TokenEntry.token_type:type_name -> chronik.TokenType
+	4,  // 30: chronik.TokenEntry.tx_type:type_name -> chronik.TokenTxType
+	29, // 31: chronik.TokenEntry.failed_colorings:type_name -> chronik.TokenFailedColoring
+	23, // 32: chronik.Token.token_type:type_name -> chronik.TokenType
+	31, // 33: chronik.PluginGroups.groups:type_name -> chronik.PluginGroup
+	15, // 34: chronik.TxHistoryPage.txs:type_name -> chronik.Tx
+	16, // 35: chronik.ScriptUtxos.utxos:type_name -> chronik.ScriptUtxo
+	35, // 36: chronik.ScriptBatchUtxosParams.scripts:type_name -> chronik.ScriptRef
+	36, // 37: chronik.ScriptBatchUtxosRequest.params:type_name -> chronik.ScriptBatchUtxosParams
+	35, // 38: chronik.ScriptBatchUtxosRow.script:type_name -> chronik.ScriptRef
+	34, // 39: chronik.ScriptBatchUtxosRow.utxos:type_name -> chronik.ScriptUtxos
+	38, // 40: chronik.ScriptBatchUtxosResponse.rows:type_name -> chronik.ScriptBatchUtxosRow
+	35, // 41: chronik.ScriptBatchSummaryParams.scripts:type_name -> chronik.ScriptRef
+	40, // 42: chronik.ScriptBatchSummaryRequest.params:type_name -> chronik.ScriptBatchSummaryParams
+	35, // 43: chronik.ScriptBatchSummaryRow.script:type_name -> chronik.ScriptRef
+	15, // 44: chronik.ScriptBatchSummaryRow.latest_tx:type_name -> chronik.Tx
+	42, // 45: chronik.ScriptBatchSummaryResponse.rows:type_name -> chronik.ScriptBatchSummaryRow
+	17, // 46: chronik.Utxos.utxos:type_name -> chronik.Utxo
+	51, // 47: chronik.WsSub.blocks:type_name -> chronik.WsSubBlocks
+	52, // 48: chronik.WsSub.txs:type_name -> chronik.WsSubTxs
+	53, // 49: chronik.WsSub.script:type_name -> chronik.WsSubScript
+	54, // 50: chronik.WsSub.token_id:type_name -> chronik.WsSubTokenId
+	55, // 51: chronik.WsSub.lokad_id:type_name -> chronik.WsSubLokadId
+	56, // 52: chronik.WsSub.plugin:type_name -> chronik.WsPlugin
+	57, // 53: chronik.WsSub.txid:type_name -> chronik.WsSubTxId
+	64, // 54: chronik.WsMsg.error:type_name -> chronik.Error
+	60, // 55: chronik.WsMsg.block:type_name -> chronik.MsgBlock
+	62, // 56: chronik.WsMsg.tx:type_name -> chronik.MsgTx
+	21, // 57: chronik.CoinbaseData.coinbase_outputs:type_name -> chronik.TxOutput
+	5,  // 58: chronik.MsgBlock.msg_type:type_name -> chronik.BlockMsgType
+	59, // 59: chronik.MsgBlock.coinbase_data:type_name -> chronik.CoinbaseData
+	6,  // 60: chronik.TxFinalizationReason.finalization_type:type_name -> chronik.TxFinalizationReasonType
+	7,  // 61: chronik.MsgTx.msg_type:type_name -> chronik.TxMsgType
+	61, // 62: chronik.MsgTx.finalization_reason:type_name -> chronik.TxFinalizationReason
+	30, // 63: chronik.ScriptUtxo.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 64: chronik.Utxo.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 65: chronik.TxInput.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 66: chronik.TxOutput.PluginsEntry.value:type_name -> chronik.PluginEntry
+	67, // [67:67] is the sub-list for method output_type
+	67, // [67:67] is the sub-list for method input_type
+	67, // [67:67] is the sub-list for extension type_name
+	67, // [67:67] is the sub-list for extension extendee
+	0,  // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_chronik_proto_init() }
@@ -4826,7 +4946,7 @@ func file_chronik_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chronik_proto_rawDesc), len(file_chronik_proto_rawDesc)),
-			NumEnums:      7,
+			NumEnums:      8,
 			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   0,

@@ -164,9 +164,26 @@ func txLocationJSON(l *chronikpb.LotusTxLocation) any {
 	}
 }
 
-// outputJSON omits the spend key for a frozen record: the coin an input
-// resolved to is reported as it was created, not as it is now.
-func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
+// Zero was the default for old messages. A block location establishes
+// confirmation on those replies.
+func txStatus(value chronikpb.TxStatus, hasLocation bool) string {
+	switch value {
+	case chronikpb.TxStatus_TX_STATUS_UNCONFIRMED:
+		if hasLocation {
+			return "confirmed"
+		}
+		return "unconfirmed"
+	case chronikpb.TxStatus_TX_STATUS_FROZEN:
+		return "frozen"
+	case chronikpb.TxStatus_TX_STATUS_CONFIRMED:
+		return "confirmed"
+	default:
+		return "unknown"
+	}
+}
+
+// An input's resolved coin shows its creation without later spends.
+func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
 	out := jsonObject{
 		"txid": hex32(o.GetTxid()), "out_idx": dec32(o.GetOutIdx()), "flags": dec32(o.GetFlags()),
 		"value": dec64(o.GetValue()), "has_token": o.GetHasToken(), "token_id": hex32(o.GetTokenId()),
@@ -175,7 +192,8 @@ func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
 		"paths": jsonList(o.GetPaths(), func(p *chronikpb.LotusBranchPath) any {
 			return jsonList(p.GetIndices(), func(i uint32) any { return dec32(i) })
 		}),
-		"creation": txLocationJSON(o.GetCreation()),
+		"creation":  txLocationJSON(o.GetCreation()),
+		"tx_status": txStatus(o.GetTxStatus(), o.GetCreation() != nil),
 	}
 	if o.GetIsLegacy() {
 		out["is_legacy"] = true
@@ -184,7 +202,7 @@ func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
 	if o.ExpiryHeight != nil {
 		out["expiry_height"] = dec64(o.GetExpiryHeight())
 	}
-	if !frozen {
+	if !omitSpend {
 		out["spend"] = nil
 		if s := o.GetSpend(); s != nil {
 			spend := jsonObject{"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex())}
@@ -192,6 +210,12 @@ func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
 				spend["expired"] = true
 			}
 			out["spend"] = spend
+		}
+		if spend := o.GetUnconfirmedSpend(); spend != nil {
+			out["unconfirmed_spend"] = jsonObject{
+				"txid": hex.EncodeToString(spend.GetTxid()), "input_index": dec32(spend.GetInputIndex()),
+				"tx_status": txStatus(spend.GetTxStatus(), false),
+			}
 		}
 	}
 	return out
@@ -457,6 +481,7 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 			data := reply.body["data"].(jsonObject)
 			data["posting_reads"] = dec64(m.GetPostingReads())
 			data["work"] = dec64(m.GetWork())
+			data["unconfirmed_items"] = jsonList(m.GetUnconfirmedItems(), branchMatchJSON)
 		}
 		return reply, err
 	case routeOutput.MatchString(routePath):

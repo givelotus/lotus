@@ -6,12 +6,53 @@ import {readFile} from 'node:fs/promises';
 import {promisify} from 'node:util';
 import {convertNodeHash} from '../node-hash.mjs';
 import {
+  decodeCorePendingTx,
+  decodeRouteResponse,
   encodeBranchQueryRequest,
   encodeEmptyPagedResponse,
   encodeLotusBlockResponse,
   encodeLotusError,
   encodeLotusStatusResponse,
 } from '../chronik-proto.mjs';
+
+function fixtureVarint(value) {
+  const bytes = [];
+  while (value >= 128) {
+    bytes.push((value & 127) | 128);
+    value >>>= 7;
+  }
+  return Buffer.from([...bytes, value]);
+}
+
+function fixtureField(field, value) {
+  return typeof value === 'number'
+    ? Buffer.concat([fixtureVarint(field * 8), fixtureVarint(value)])
+    : Buffer.concat([fixtureVarint(field * 8 + 2), fixtureVarint(value.length), value]);
+}
+
+const pendingID = '01' + 'ab'.repeat(30) + '02';
+const pendingIDWire = fixtureField(1, Buffer.from(pendingID, 'hex'));
+
+test('branch protobuf keeps pending outputs and spend information separate from confirmation', () => {
+  const confirmedID = Buffer.from('cd'.repeat(32), 'hex');
+  const spend = Buffer.concat([pendingIDWire, fixtureField(2, 3), fixtureField(3, 1)]);
+  const confirmed = fixtureField(1, Buffer.concat([fixtureField(1, confirmedID),
+    fixtureField(14, Buffer.alloc(0)), fixtureField(18, spend)]));
+  const pending = fixtureField(1, Buffer.concat([pendingIDWire, fixtureField(17, 1)]));
+  const wire = Buffer.concat([fixtureField(4, confirmed), fixtureField(6, 1), fixtureField(9, pending)]);
+  for (const route of ['/branches/outputs', '/branches/utxos']) {
+    const {data} = decodeRouteResponse(route, wire);
+    assert.equal(data.items.length, 1);
+    assert.equal(data.items[0].record.tx_status, 'confirmed');
+    assert.deepEqual(data.items[0].record.unconfirmed_spend, {txid: pendingID, input_index: '3', tx_status: 'frozen'});
+    assert.equal(data.unconfirmed_items.length, 1);
+    assert.equal(data.unconfirmed_items[0].record.creation, null);
+    assert.equal(data.unconfirmed_items[0].record.tx_status, 'frozen');
+  }
+  assert.deepEqual(decodeCorePendingTx(pendingIDWire, pendingID), {api_version: '1', txid: pendingID, tx_status: 'unconfirmed'});
+  assert.equal(decodeCorePendingTx(Buffer.concat([pendingIDWire, fixtureField(8, Buffer.alloc(0))]), pendingID), null);
+  assert.throws(() => decodeCorePendingTx(pendingIDWire, confirmedID.toString('hex')), /requested ID/);
+});
 
 test('converts asymmetric hashes in either node byte order', () => {
   const digest = '12' + 'ab'.repeat(30) + '00';
@@ -205,12 +246,22 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
   let reported = wire;
   let reportedBinding = binding;
   let dataEpoch = epochHex;
+  let coreReads = 0;
+  let coreReply = Buffer.concat([pendingIDWire, fixtureField(17, 1)]);
+  let changeEpochAfterCoreRead = false;
+  let readyEpoch = epochHex;
   const upstream = createServer((request, response) => {
-    const snapshot = {...reportedBinding, generation: '1', service_epoch: epochHex};
+    const snapshot = {...reportedBinding, generation: '1', service_epoch: readyEpoch};
+    if (request.url === '/tx/' + pendingID) {
+      coreReads++;
+      if (changeEpochAfterCoreRead) readyEpoch = 'dd'.repeat(16);
+      response.writeHead(coreReply ? 200 : 404).end(coreReply);
+      return;
+    }
     response.writeHead(200, {'Content-Type': 'application/x-protobuf'});
     if (request.url === '/status') {
       response.end(encodeLotusStatusResponse({
-        ready: true, binding: reportedBinding, generation: '1', service_epoch: epochHex,
+        ready: true, binding: reportedBinding, generation: '1', service_epoch: readyEpoch,
       }));
     } else if (request.url === '/explorer/blocks/by-height/1') {
       response.end(encodeLotusBlockResponse({
@@ -242,9 +293,28 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     assert.doesNotMatch(html, /lotus v2/i);
     assert.equal(await status('/readyz'), 200);
     assert.equal(await status('/api/v1/explorer/blocks'), 200);
+    const pendingRoute = '/api/v1/explorer/transactions/by-id/' + pendingID + '/pending';
+    const pendingResponse = await fetch(url + pendingRoute);
+    assert.equal(pendingResponse.status, 200);
+    assert.deepEqual(await pendingResponse.json(), {api_version: '1', txid: pendingID, tx_status: 'frozen'});
+    assert.equal(await status(pendingRoute + '?snapshot_token=confirmed'), 400);
+    coreReply = Buffer.concat([pendingIDWire, fixtureField(8, Buffer.alloc(0))]);
+    assert.equal(await status(pendingRoute), 404);
+    coreReply = fixtureField(1, Buffer.alloc(32));
+    assert.equal(await status(pendingRoute), 503);
+    coreReply = null;
+    assert.equal(await status(pendingRoute), 404);
+    coreReply = pendingIDWire;
+    changeEpochAfterCoreRead = true;
+    assert.equal(await status(pendingRoute), 503);
+    changeEpochAfterCoreRead = false;
+    readyEpoch = epochHex;
     reported = checkpoint;
     assert.equal(await status('/readyz'), 503);
     assert.equal(await status('/api/v1/explorer/blocks'), 503);
+    const previousCoreReads = coreReads;
+    assert.equal(await status(pendingRoute), 503);
+    assert.equal(coreReads, previousCoreReads);
     reported = wire;
     reportedBinding = {...binding, genesis: 'f'.repeat(64)};
     assert.equal(await status('/readyz'), 503);

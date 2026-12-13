@@ -5,7 +5,7 @@ import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
 import {convertNodeHash} from './node-hash.mjs';
-import {decodeBlockTotals, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
+import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
 
@@ -141,6 +141,7 @@ if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configured
 const upstreamMountPrefix = configuredApiPrefix ?? '';
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
 const blockDetailRoute = /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64})$/;
+const pendingTxRoute = /^\/transactions\/by-id\/([0-9a-f]{64})\/pending$/;
 function mapUpstreamPath(routePath) {
   if (routePath === '/status' || routePath.startsWith('/branches/') || routePath.startsWith('/outputs/')) {
     return upstreamMountPrefix + routePath;
@@ -151,6 +152,7 @@ const explorerReads = [
   /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|electricity\/history|mining\/efficiency\/history|oracle\/methodology|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
   /^\/transactions\/(?:by-hash\/[0-9a-f]{64}|by-id\/[0-9a-f]{64}(?:\/(?:inputs|outputs|witnesses|wire))?)$/,
+  pendingTxRoute,
   /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
   /^\/assets\/[0-9a-f]{64}(?:\/(?:events|outputs))?$/,
 ];
@@ -252,8 +254,9 @@ async function addBlockTotals(data, signal) {
   }
 }
 
-async function ready() {
-  const signal = AbortSignal.timeout(1500);
+async function ready(requestSignal) {
+  const deadline = AbortSignal.timeout(1500);
+  const signal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
   const status = await readChronik('/status', '', {signal});
   if (status.status !== 200) return false;
   const block = await readChronik('/blocks/by-height/1', '', {signal});
@@ -371,6 +374,11 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404).end();
         return;
       }
+      const pending = pendingTxRoute.exec(routePath);
+      if (pending && (!pinned || incoming.search)) {
+        res.writeHead(pinned ? 400 : 404).end();
+        return;
+      }
       const readyResult = pinned ? await ready() : null;
       if (pinned && !readyResult) {
         unavailable(res, 'Chronik network or instance checkpoint unavailable');
@@ -426,6 +434,27 @@ const server = http.createServer(async (req, res) => {
         body: postBody,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       };
+      if (pending) {
+        const {signal} = upstreamOptions;
+        const upstream = await readUpstream(upstreamMountPrefix + '/tx/' + pending[1], {
+          headers: {Accept: 'application/x-protobuf'}, signal,
+        });
+        if (upstream.status !== 200 && upstream.status !== 404) {
+          unavailable(res, 'Pending transaction lookup unavailable');
+          return;
+        }
+        const result = upstream.status === 200 ? decodeCorePendingTx(upstream.bytes, pending[1]) : null;
+        const fresh = (await ready(signal))?.state;
+        if (!fresh || fresh.service_epoch !== verified.service_epoch || fresh.generation !== verified.generation ||
+            fresh.indexed_anchor?.block_id !== verified.indexed_anchor?.block_id ||
+            fresh.indexed_anchor?.height !== verified.indexed_anchor?.height) {
+          unavailable(res, 'Chronik changed publication while serving the pending lookup');
+          return;
+        }
+        if (!result) res.writeHead(404).end();
+        else res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify(result));
+        return;
+      }
       if (oracleSource && isOracleRoute(routePath)) {
         const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
           verified, upstreamOptions.signal, testnetReference, {

@@ -2,7 +2,7 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
+import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
@@ -114,6 +114,38 @@ async function section(title:string,route:string,payload?:ObjectValue,presentati
    const nextPage=button('Load next page',()=>{s.querySelector('[data-next-page]')?.remove();if(payload)void extra(()=>section(title,route,{...payload,cursor},presentation));else{url.searchParams.set('cursor',cursor);void extra(()=>section(title,url.pathname+url.search,undefined,presentation));}});nextPage.dataset.nextPage='';s.append(nextPage);}
  }
  return env;
+}
+function branchOutputs(data:ObjectValue):HTMLElement[]{
+ const present=(item:Json,pending:boolean)=>{
+  const match=object(item),record=object(match.record);
+  const id=hash(record.txid),index=decimal(record.out_idx,4294967295n);
+  const destination=pending?'/transactions/by-id/'+id:'/outputs/'+id+'/'+index;
+  return outputCard(record,render(match),link(destination,'Output '+index+' · '+id));
+ };
+ const confirmed=(data.items as Json[]).map(item=>present(item,false));
+ const pending=(data.unconfirmed_items as Json[]|undefined)??[];
+ const sections=[node('h4','Confirmed snapshot'),...confirmed];
+ if(pending.length){
+  sections.push(node('h4','Mempool observations'),
+   node('p','These outputs and pending spends can change while the confirmed snapshot stays the same.'),
+   ...pending.map(item=>present(item,true)));
+ }
+ return sections;
+}
+async function transactionOverview(route:string,target:ParentNode,signal:AbortSignal):Promise<Envelope|null>{
+ try {
+  return await section('Overview',route,undefined,data=>transactionSummary(data,render(data)),target);
+ } catch(error) {
+  const id=route.match(/^\/transactions\/by-id\/([0-9a-f]{64})$/)?.[1];
+  if(!id||!(error instanceof ApiError)||error.status!==404)throw error;
+  const pending=await client.pendingTransaction(id,signal);
+  if(!pending)throw error;
+  const summary=node('section');
+  summary.append(node('h3',transactionStatusLabel(pending.tx_status)),
+   node('p','Transaction ID'),node('code',id));
+  target.appendChild(summary);
+  return null;
+ }
 }
 function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) {
  if (chunk.txid !== transaction.txid || chunk.txhash !== transaction.txhash || chunk.total_bytes !== transaction.wire_size) {
@@ -245,29 +277,35 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    pending.append(node('h2', route.startsWith('/price') ? 'Energy-spend XPI price oracle' : 'Network statistics'), ...analytics.elements);
    startAnalytics = analytics.start;
   }
-  else if(route.startsWith('/branches')){pending.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await load('Matching outputs',route,payload);}
+  else if(route.startsWith('/branches')){
+   pending.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));
+   await load('Matching outputs',route,payload,branchOutputs);
+  }
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
    pending.append(node('h2','Transaction'));
-   const env=await load('Overview',route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
-   if(watches) pending.append(watchTransactionButton(watches,id));
-   const txRoute='/transactions/by-id/'+id;
-   const inputs=document.createDocumentFragment();
-   const outputs=document.createDocumentFragment();
-   const blockHeight=String(object(env.data.location).height);
-   const [inputPage]=await Promise.all([
-   section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
-    const input=object(item),index=decimal(input.input_index,4294967295n);
-    const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
-    return inputCard(input,render(input),witness,blockHeight);
-   }),inputs),
-   section('Amounts in this transaction',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
-    const output=object(item),index=decimal(output.out_idx,4294967295n);
-    return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
-   }),outputs),
-   ]);
-   const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
-   const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
-   pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
+   const env=await transactionOverview(route,pending,own.signal);
+   if(env){
+    const id=hash(env.data.txid);
+    if(watches) pending.append(watchTransactionButton(watches,id));
+    const txRoute='/transactions/by-id/'+id;
+    const inputs=document.createDocumentFragment();
+    const outputs=document.createDocumentFragment();
+    const blockHeight=String(object(env.data.location).height);
+    const [inputPage]=await Promise.all([
+     section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
+      const input=object(item),index=decimal(input.input_index,4294967295n);
+      const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
+      return inputCard(input,render(input),witness,blockHeight);
+     }),inputs),
+     section('Amounts in this transaction',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
+      const output=object(item),index=decimal(output.out_idx,4294967295n);
+      return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
+     }),outputs),
+    ]);
+    const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
+    const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
+    pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
+   }
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
    pending.append(node('h2','Block'));
    const block=await load('Overview',route,undefined,blockSummary);

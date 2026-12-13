@@ -4,8 +4,9 @@ This browser client implements the private `/api/v1/explorer` contract in
 [the explorer API specification](../docs/lotus/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
-are exact integer strings. Pending membership is unsupported; finality,
-accounting, asset metadata and supply remain explicitly unknown.
+are exact integer strings. A pinned Explorer can look up an unconfirmed or
+Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
+index for block locations, transaction history and wire bytes.
 
 A block can display a **Miner message** from a recognized Lotus V2
 `lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
@@ -137,6 +138,57 @@ The proxy serves the static application and the `/api/v1/explorer/` read API.
 It accepts GET and the two read-only branch query POST routes. Incoming proxy
 bodies and upstream requests have absolute 15-second deadlines. Status and data
 responses are read incrementally with a 256 KiB byte cap.
+
+### Retest pending transactions and branch outputs
+
+Use the supplied node and Chronik endpoints for the fixtures in the
+[client reset retest checklist](../docs/lotus/client-reset-retest.md). Start a
+pinned Explorer against that Chronik instance using its verified block-one
+checkpoint, then set `EXPLORER_URL` to its origin.
+
+1. Submit a payment to a known branch on the supplied node. Before mining, open
+   the transaction by ID in the Explorer. It should show **Unconfirmed**, or
+   **Frozen by Snowstorm** when the node reports it frozen. The pending lookup,
+   `GET /api/v1/explorer/transactions/by-id/<txid>/pending`, should report that
+   same ID and status.
+2. Post the branch filter to `/api/v1/explorer/branches/outputs` and
+   `/api/v1/explorer/branches/utxos`. On the first page, the pending output
+   should appear in `data.unconfirmed_items` with `record.creation: null`.
+   The previously confirmed coin it spends should still have its confirmed
+   creation and should carry `record.unconfirmed_spend` with the spending
+   ID, input index and pending status. In the browser, the output's link should
+   open the pending transaction. A continuation page should have an empty
+   `unconfirmed_items` list.
+3. Mine the payment. If it was just frozen, allow one more block for inclusion.
+   Refresh the transaction and branch pages. The transaction should have a
+   confirmed block location, the branch result should be in `data.items`,
+   and the pending lookup should return HTTP 404. Saved confirmed history and
+   watch results continue to use the confirmed snapshot.
+
+For example, post the same branch filter in each check using the supplied
+Explorer origin and branch root:
+
+```sh
+jq -nc --arg root "$BRANCH_ROOT" '{any_branch:[$root],page_size:"1"}' |
+  curl --fail-with-body -H 'Content-Type: application/json' --data-binary @- \
+    "${EXPLORER_URL%/}/api/v1/explorer/branches/utxos"
+```
+
+### Regenerate Go Chronik bindings
+
+The tracked [Chronik schema pair](../sdk/rust/crates/lotus-chronik/proto) comes
+from the node. Generate both bindings from the same revision. From the
+repository root, with `protoc` and `protoc-gen-go` on PATH, run:
+
+```sh
+proto_dir=sdk/rust/crates/lotus-chronik/proto
+go_package=github.com/givelotus/lotus/explorer/stats/chronikpb
+protoc -I "$proto_dir" --go_out=explorer/stats/chronikpb \
+  --go_opt=paths=source_relative \
+  --go_opt="Mchronik.proto=$go_package" \
+  --go_opt="Mlotus_index.proto=$go_package" \
+  "$proto_dir/chronik.proto" "$proto_dir/lotus_index.proto"
+```
 
 ## Deploy on GKE
 

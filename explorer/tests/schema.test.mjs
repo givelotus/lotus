@@ -34,6 +34,33 @@ test('independent review malformed response regressions remain rejected',()=>{
  validateRoute('/outputs/'+h+'/0',{...out,has_token:false,token_id:h});
  validateRoute('/blocks',{items:[],next_cursor:'next',exhausted:false});
 });
+test('branch replies keep pending outputs outside confirmed pages',()=>{
+ const match=record=>({record,matching_positions:['0']});
+ const pending={...out,txid:x,creation:null,tx_status:'frozen'};
+ const tracked={...out,unconfirmed_spend:{txid:x,input_index:'0',tx_status:'unconfirmed'}};
+ const routes=['/branches/outputs','/branches/utxos'];
+ for(const route of routes){
+  const data={...page([match(tracked)]),unconfirmed_items:[match(pending)],posting_reads:'1',work:'1'};
+  validateRoute(route,data);
+  assert.throws(()=>validateRoute(route,data,{cursor:'next'}),/only returned on the first page/);
+  assert.throws(()=>validateRoute(route,{...data,items:[match(pending)]}));
+  assert.throws(()=>validateRoute(route,{...data,unconfirmed_items:[match({...pending,txid:h})]}),/Duplicate branch output/);
+  assert.throws(()=>validateRoute(route,{...data,unconfirmed_items:[match({...pending,creation:full})]}),/Expected null/);
+  assert.throws(()=>validateRoute(route,{...data,items:[match({...tracked,unconfirmed_spend:{...tracked.unconfirmed_spend,tx_status:'confirmed'}})]}),/pending transaction status/);
+ }
+});
+test('pending lookup validates identity and pending state separately from confirmed envelopes',async()=>{
+ const signal=new AbortController().signal;
+ const read=reply=>new Client('http://localhost',async url=>{
+  assert.equal(url.pathname,'/api/v1/explorer/transactions/by-id/'+x+'/pending');
+  assert.equal(url.search,'');
+  return reply;
+ }).pendingTransaction(x,signal);
+ assert.equal(await read(new Response(null,{status:404})),null);
+ assert.deepEqual(await read(Response.json({api_version:'1',txid:x,tx_status:'frozen'})),{txid:x,tx_status:'frozen'});
+ await assert.rejects(read(Response.json({api_version:'1',txid:h,tx_status:'unconfirmed'})),/pending transaction identity/);
+ await assert.rejects(read(Response.json({api_version:'1',txid:x,tx_status:'confirmed'})),/pending transaction status/);
+});
 test('individual confirmed output amounts have an inclusive 2^62 limit', async () => {
   const native = {...out, flags: '0', has_token: false, token_id: '00'.repeat(32)};
   const read = (route, data) => new Client('http://localhost', async () => Response.json(env(data)))

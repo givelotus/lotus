@@ -15,6 +15,8 @@ const page=items=>({items,next_cursor:null,exhausted:true});
 const env=data=>({api_version:'1',snapshot_token:'test-snapshot',snapshot:{chain_id:h,genesis:h,profile_id:h,tip:h,height:'0',service_epoch:'synthetic-epoch',generation:'1'},coverage:{from_height:'0',through_height:'0',complete:true,scope:'canonical_confirmed'},data});
 test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire and stale states',async()=>{
  const stagedCoinbaseId='ab'.repeat(32);
+ const pendingID='01'+'ab'.repeat(30)+'02';
+ let pendingState='unconfirmed';
  const stagedCoinbaseWire='07000000'+'00'.repeat(8)+'01000100'+
   '00'.repeat(32)+'ffffffffffffffff02'+'01025100'+'02'+'00'.repeat(8)+'01'+root+'00';
  const stagedWireSize=String(stagedCoinbaseWire.length/2);
@@ -54,6 +56,13 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/blocks/'+h||path==='/blocks/by-height/0')return Response.json(env({...block,header_wire:'00'.repeat(134),header:{prev_id:block.prev_id,bits:'0',time:block.time,nonce:'0',version:'0',size:block.size,height:block.height,tx_root:h,state_root:h},body_availability:'complete',finality:'unknown'}));
   if(path==='/blocks/'+'00'.repeat(32))return Response.json({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Block not found'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:404});
   if(path.endsWith('/transactions'))return Response.json(env(page([coinbaseTx])));
+  if(path==='/transactions/by-id/'+pendingID)return Response.json({
+   api_version:'1',error:{code:'not_in_covered_chain',meaning:'Transaction is awaiting confirmation'},
+   snapshot:env({}).snapshot,coverage:env({}).coverage,
+  },{status:404});
+  if(path==='/transactions/by-id/'+pendingID+'/pending')return Response.json({
+   api_version:'1',txid:pendingID,tx_status:pendingState,
+  });
   if(path==='/transactions/by-id/'+coinbaseId)return Response.json(env(coinbaseTx));
   if(path==='/transactions/by-id/'+coinbaseId+'/inputs') {
    return Response.json(env(page([{input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:'0',sequence:'0',path_index:null,witness_count:'0',coinbase_data:{present:true,wire_ref:{offset:'59',length:messageLength}},resolved_coin:{availability:'not_applicable'}}])));
@@ -86,7 +95,12 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/assets')return Response.json(env(page([asset])));
   if(path==='/assets/'+token)return Response.json(env(asset));
   if(path.endsWith('/events'))return Response.json(env(page([{token_id:token,location:fullLocation,spent_units:'0',output_units:'1',explicit_burn_units:'0',minted_units:'1',implicit_burn_units:'0',has_mint_input:true}])));
-  if(path.startsWith('/branches/'))return Response.json(env({...page([{record:output,matching_positions:['0']}]),posting_reads:'1',work:'1'}));
+  if(path.startsWith('/branches/')){
+   const record={...output,unconfirmed_spend:{txid:pendingID,input_index:'0',tx_status:pendingState}};
+   const waiting={...output,txid:pendingID,creation:null,tx_status:pendingState};
+   return Response.json(env({...page([{record,matching_positions:['0']}]),
+    unconfirmed_items:[{record:waiting,matching_positions:['0']}],posting_reads:'1',work:'1'}));
+  }
   if(path==='/outputs/'+h+'/0')return Response.json(env(paymentOutput));
   if(path.endsWith('/outputs')){
    if(path.startsWith('/transactions/')) {
@@ -284,6 +298,18 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  }
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
+ assert.match(content.textContent,/Confirmed snapshot.*A pending transaction spends this output.*Pending spend statusUnconfirmed.*Mempool observations.*Transaction statusUnconfirmed/);
+ const pendingOutputLink=content.querySelector('a[href="#/transactions/by-id/'+pendingID+'"]');
+ assert.ok(pendingOutputLink);
+ assert.equal(content.querySelector('a[href="#/outputs/'+pendingID+'/0"]'),null);
+ await go(pendingOutputLink.hash);
+ assert.match(content.textContent,/TransactionUnconfirmedTransaction ID/);
+ assert.doesNotMatch(content.textContent,/Inspect exact transaction wire|Amounts in this transaction/);
+ assert.doesNotMatch(win.document.querySelector('#anchor').textContent,/Indexed through block/);
+ pendingState='frozen';
+ await go('/blocks');
+ await go(pendingOutputLink.hash);
+ assert.match(content.textContent,/Frozen by Snowstorm/);
  await go('/blocks');const previous=content.textContent;fail=1;await go('/price');assert.equal(win.document.querySelector('.primary-nav a[aria-current=page]').hash,'#/price');await go('/network');win.document.querySelector('#page-sections a[href=\"#/stats\"]').focus();await go('/stats');assert.equal(win.document.querySelector('.primary-nav a[aria-current=page]').hash,'#/network');for(let i=0;i<200&&!win.document.querySelector('#notice').textContent.includes('temporarily unavailable');i++)await new Promise(r=>setTimeout(r,10));assert.doesNotMatch(content.textContent,/Canonical blocks/);assert.equal(win.document.activeElement?.getAttribute('href'),'#/stats');fail=0;await go('/blocks');fail=1;win.dispatchEvent(new win.Event('hashchange'));await wait();for(let i=0;i<150&&!win.document.querySelector('#notice').textContent.startsWith('Showing the previous result');i++)await new Promise(r=>setTimeout(r,10));assert.equal(content.textContent,previous);assert.ok(content.classList.contains('stale'));assert.match(win.document.querySelector('#notice').textContent,/Showing the previous result/);for(const b of content.querySelectorAll('button'))assert.ok(b.disabled);
  fail=0;stale=20;const start=calls.length;win.document.querySelector('#notice button').click();await wait();assert.ok(calls.length-start<=4);assert.match(win.document.querySelector('#notice').textContent,/Snapshot changed/);assert.equal(content.textContent,'');
  stale=1;

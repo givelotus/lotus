@@ -46,10 +46,13 @@ var (
 		"/branches/outputs": true,
 		"/branches/utxos":   true,
 	}
+	pendingTxRoute       = regexp.MustCompile(`^/transactions/by-id/([0-9a-f]{64})/pending$`)
+	coreTxRoute          = regexp.MustCompile(`^/tx/[0-9a-f]{64}$`)
 	explorerReadPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`^/(?:status|stats(?:/history)?|price(?:/history)?|electricity/history|mining/efficiency/history|oracle/methodology|blocks|assets|branches/(?:outputs|utxos))$`),
 		regexp.MustCompile(`^/blocks/(?:by-height/[0-9]+|[0-9a-f]{64}(?:/transactions)?)$`),
 		regexp.MustCompile(`^/transactions/(?:by-hash/[0-9a-f]{64}|by-id/[0-9a-f]{64}(?:/(?:inputs|outputs|witnesses|wire))?)$`),
+		pendingTxRoute,
 		regexp.MustCompile(`^/outputs/[0-9a-f]{64}/[0-9]+$`),
 		regexp.MustCompile(`^/assets/[0-9a-f]{64}(?:/(?:events|outputs))?$`),
 	}
@@ -324,7 +327,7 @@ func readBoundedURL(ctx context.Context, client *http.Client, target *url.URL, m
 // else under its /explorer tree.
 func mapUpstreamPath(mountPrefix, routePath string) string {
 	if routePath == "/status" || strings.HasPrefix(routePath, "/branches/") ||
-		strings.HasPrefix(routePath, "/outputs/") || strings.HasPrefix(routePath, "/block/") {
+		strings.HasPrefix(routePath, "/outputs/") || strings.HasPrefix(routePath, "/block/") || coreTxRoute.MatchString(routePath) {
 		return mountPrefix + routePath
 	}
 	return mountPrefix + "/explorer" + routePath
@@ -438,6 +441,41 @@ func writeUnavailableJSON(w http.ResponseWriter, meaning, code string) {
 	writeErrorJSON(w, http.StatusServiceUnavailable, code, meaning)
 }
 
+// The core route does not carry the confirmed-index snapshot. Recheck the
+// qualified publication after reading it and expose only the exact pending ID.
+func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, ctx context.Context, txid string, verified sourceStatus) {
+	upstream, err := p.readUpstream(ctx, "/tx/"+txid, "", http.MethodGet, nil)
+	if err != nil || (upstream.status != http.StatusOK && upstream.status != http.StatusNotFound) {
+		writeUnavailableJSON(w, "Pending transaction lookup unavailable", "index_unavailable")
+		return
+	}
+	state := ""
+	if upstream.status == http.StatusOK {
+		var tx chronikpb.Tx
+		if err := proto.Unmarshal(upstream.bytes, &tx); err != nil || hex.EncodeToString(tx.GetTxid()) != txid {
+			writeUnavailableJSON(w, "Chronik returned a different pending transaction", "index_unavailable")
+			return
+		}
+		hasBlock := tx.GetBlock() != nil
+		state = txStatus(tx.GetTxStatus(), hasBlock)
+		if state == "unknown" || hasBlock != (state == "confirmed") {
+			writeUnavailableJSON(w, "Chronik returned inconsistent transaction status", "index_unavailable")
+			return
+		}
+	}
+	fresh, ok := p.ready(ctx)
+	if !ok || fresh.state.Epoch != verified.Epoch || fresh.state.Generation != verified.Generation || fresh.state.Indexed != verified.Indexed {
+		writeUnavailableJSON(w, "Chronik changed publication while serving the pending lookup", "index_unavailable")
+		return
+	}
+	if state == "" || state == "confirmed" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(jsonObject{"api_version": "1", "txid": txid, "tx_status": state})
+}
+
 func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, routePath string) {
 	if r.Method != http.MethodGet && (r.Method != http.MethodPost || !branchQueryRoutes[routePath]) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
@@ -445,6 +483,15 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	}
 	if p.canonicalHost && !isAllowedCanonicalRoute(routePath) {
 		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	pending := pendingTxRoute.FindStringSubmatch(routePath)
+	if pending != nil && !p.pinned {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if pending != nil && r.URL.RawQuery != "" {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
@@ -494,6 +541,10 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 
 	upstreamCtx, cancel := context.WithTimeout(r.Context(), proxyRequestDeadline)
 	defer cancel()
+	if pending != nil {
+		p.handlePendingTx(w, upstreamCtx, pending[1], readyState.state)
+		return
+	}
 
 	if p.oracle != nil && isOracleRoute(routePath) {
 		resp := p.oracle.read(upstreamCtx, routePath, r.URL.Query(), readyState.state)

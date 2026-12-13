@@ -191,17 +191,32 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   return card;
 }
 
+export function transactionStatusLabel(value: Json | undefined) {
+  if (value === 'frozen') return 'Frozen by Snowstorm';
+  if (value === 'unconfirmed') return 'Unconfirmed';
+  return 'Confirmed';
+}
+
 export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
   const card = node('article');
   card.className = 'flow-card';
   const spend = record.spend === null ? undefined : object(record.spend);
+  const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
   const branches = record.branches as string[];
   const rows: [string, string | HTMLElement][] = [
     ['Value', amount(record)],
-    ['Spend status', record.is_burn ? 'Burned' : spend ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/') : 'Unspent in this snapshot'],
+    ['Transaction status', transactionStatusLabel(record.tx_status)],
+    ['Spend status', record.is_burn ? 'Burned' : spend
+      ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')
+      : pendingSpend ? 'A pending transaction spends this output'
+      : record.creation === null ? 'No spend observed' : 'Unspent in this snapshot'],
     ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
   ];
+  if (pendingSpend) {
+    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
+      ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
+  }
   if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
   if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
   if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
