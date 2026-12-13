@@ -33,6 +33,9 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  let transactionDetail=tx;
  const initialWire={txid:h,txhash:x,total_bytes:'2',offset:'0',bytes_hex:'00ff',next_offset:null};
  let transactionWire=()=>initialWire;
+ const minerWireData={txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))};
+ const validMinerWire=()=>Response.json(env(minerWireData));
+ let minerWire=validMinerWire;
  globalThis.fetch=async function(url,options){
   assert.equal(this,globalThis);
   const u=new URL(url),path=u.pathname.replace('/api/v1/explorer','');calls.push({path,url:String(url),options});
@@ -59,7 +62,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
   if(path==='/transactions/by-id/'+coinbaseId+'/wire') {
    assert.equal(u.searchParams.get('offset'),'59');
    assert.equal(u.searchParams.get('length'),messageLength);
-   return Response.json(env({txid:coinbaseId,txhash:x,total_bytes:'150',offset:'59',bytes_hex:messageHex,next_offset:String(59+Number(messageLength))}));
+   return minerWire(options.signal);
   }
   const stagedRoute='/transactions/by-id/'+stagedCoinbaseId;
   if(path===stagedRoute||path.startsWith(stagedRoute+'/')) {
@@ -135,6 +138,46 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.equal(minerMessage.textContent,coinbaseText);
  assert.equal(minerMessage.querySelector('img'),null);
  assert.match(win.document.querySelector('#results').textContent,/Miner message.*Public block data. The author is unverified./);
+
+ minerWire=()=>Response.json({api_version:'1',error:{code:'index_unavailable',meaning:'Busy'},snapshot:null,coverage:null},{status:503});
+ await go('/blocks/by-height/0');
+ for(let i=0;i<200&&blockResult.getAttribute('aria-busy')==='true';i++)await new Promise(r=>setTimeout(r,10));
+ assert.match(blockResult.textContent,/Block height0/);
+ assert.ok(blockResult.querySelector('.block-transactions a'));
+ assert.equal(blockResult.querySelector('.miner-message-text'),null);
+ assert.equal(win.document.querySelector('#notice').textContent,'');
+
+ minerWire=()=>Response.json(env({...minerWireData,txhash:root}));
+ await go('/blocks/'+h);
+ assert.match(blockResult.textContent,/Block height0/);
+ assert.ok(blockResult.querySelector('.block-transactions a'));
+ assert.equal(blockResult.querySelector('.miner-message-text'),null);
+
+ minerWire=()=>{
+  minerWire=validMinerWire;
+  return Response.json({api_version:'1',error:{code:'stale_snapshot',meaning:'Changed'},snapshot:env({}).snapshot,coverage:env({}).coverage},{status:409});
+ };
+ const beforeStaleMinerWire=calls.length;
+ await go('/blocks/by-height/0');
+ assert.equal(calls.slice(beforeStaleMinerWire).filter(call=>call.path==='/blocks/by-height/0').length,2);
+ assert.equal(blockResult.querySelector('.miner-message-text')?.textContent,coinbaseText);
+
+ const pendingMinerRead=Promise.withResolvers();
+ const minerReadStarted=Promise.withResolvers();
+ minerWire=signal=>{
+  minerReadStarted.resolve(signal);
+  return pendingMinerRead.promise;
+ };
+ win.location.hash='/blocks/'+h;
+ const minerReadSignal=await minerReadStarted.promise;
+ await go('/blocks');
+ assert.equal(minerReadSignal.aborted,true);
+ pendingMinerRead.resolve(validMinerWire());
+ await wait();
+ assert.match(blockResult.textContent,/Canonical blocks/);
+ assert.equal(blockResult.querySelector('.miner-message-text'),null);
+ minerWire=validMinerWire;
+
  // Staging's native index normalizes the selector but retains the node's height-one payload 5100.
  await go('/transactions/by-id/'+stagedCoinbaseId);
  const stagedResult=win.document.querySelector('#results');

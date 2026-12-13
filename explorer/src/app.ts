@@ -276,7 +276,12 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const header=node('details');
    header.append(node('summary','Block header and technical details'),render(block.data));
    pending.append(header);
-   await showMinerMessage(transactions,pinned,pending);
+   try {
+    await showMinerMessage(transactions,pinned,pending);
+   } catch (error) {
+    // A superseded snapshot still invalidates the entire view.
+    if (error instanceof ApiError && error.status === 409) throw error;
+   }
   }
   else if(/^\/assets\/[^/?]+$/.test(route)){pending.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await load('Registry detail',route),id=hash(env.data.token_id);await load('Events','/assets/'+id+'/events');await load('Output history including burns','/assets/'+id+'/outputs?view=history');await load('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
   else if(route==='/blocks'){pending.append(node('h2','Canonical blocks'));await load('Latest blocks',route+'?page_size=12',undefined,data=>recentBlockActivity((data.items as Json[]).map(object)));}
