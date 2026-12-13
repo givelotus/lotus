@@ -813,7 +813,7 @@ void main() {
   });
 
   test(
-    'public wallet keeps coin expiry and notifications on partial pages',
+    'public wallet pins recovery to its verified checkpoint and keeps its last complete view',
     () async {
       final paymentKeys = deriveLotusPaymentCodeKeys(
         Uint8List(32)..[31] = 0x35,
@@ -833,7 +833,8 @@ void main() {
 
       final registryFile = File('../../../docs/lotus/network-profiles/v1.json');
       final registry = jsonDecode(registryFile.readAsStringSync()) as Map;
-      final profile = registry['profiles'][registry['active_profiles']['testnet']];
+      final profile =
+          registry['profiles'][registry['active_profiles']['testnet']];
       final binding = LotusBinding(
         chainId: HEX.decode(descriptor.chainId),
         genesis: HEX.decode(descriptor.genesisHash),
@@ -846,12 +847,15 @@ void main() {
         tip: _txid(99),
         height: Int64(200),
       );
-      const token = 'aabb';
+      var token = 'aabb';
       final root = publicKeys.receiveKey.branchRoot;
       final notificationId = _txid(50);
       final recoveredId = _txid(51);
       final normalId = _txid(52);
+      final requests = <String>[];
       String? partialRoute;
+      String? staleRoute;
+      var wrongCheckpoint = false;
       var removeNotification = false;
 
       BranchMatch coin(List<int> txid, List<int> branch, int expiry) =>
@@ -875,7 +879,9 @@ void main() {
       final transport = MockClient((request) async {
         expect(request.url.origin, ChronikV2Client.publicTestnetGateway);
         final path = request.url.pathSegments.last;
+        requests.add(path);
         if (path == 'status') {
+          expect(request.url.path, '/api/v1/chronik/status');
           return http.Response.bytes(
             LotusStatusResponse(
               ready: true,
@@ -885,12 +891,51 @@ void main() {
             200,
           );
         }
+        if (path == '0' || path == '1') {
+          expect(
+            request.url.path,
+            '/api/v1/chronik/explorer/blocks/by-height/$path',
+          );
+          final height = int.parse(path);
+          expect(
+            request.url.queryParameters['snapshot_token'],
+            height == 0 ? null : token,
+          );
+          return http.Response.bytes(
+            LotusBlockResponse(
+              snapshot: snapshot,
+              snapshotToken: token,
+              block: LotusBlockDetail(
+                summary: LotusBlockSummary(
+                  height: Int64(height),
+                  blockId: height == 0
+                      ? binding.genesis
+                      : wrongCheckpoint
+                      ? _txid(1)
+                      : HEX.decode(profile['block_1_rpc_hex'] as String),
+                  status: 'confirmed',
+                ),
+              ),
+            ).writeToBuffer(),
+            200,
+          );
+        }
         expect(path, anyOf('outputs', 'utxos'));
+        expect(request.url.path, '/api/v1/chronik/branches/$path');
+        expect(request.headers['origin'], ChronikV2Client.publicTestnetGateway);
+        expect(request.followRedirects, isFalse);
+        expect(request.url.queryParameters['snapshot_token'], token);
+        if (path == staleRoute) {
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'The tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
         final queries = query.anyBranch.map(HEX.encode).toSet();
-        if (!query.includeBurn) {
-          expect(request.url.queryParameters['snapshot_token'], token);
-        }
         final complete = path != partialRoute;
         final page = BranchQueryResponse(
           snapshot: snapshot,
@@ -934,12 +979,11 @@ void main() {
 
       await publicWallet.updateUtxosChronik();
       publicWallet.refreshBalanceLocal();
+      expect(requests, ['status', '0', '1', 'outputs', 'outputs', 'utxos']);
       final saved = Map.of(storage.values);
       expect(saved.values.single, contains('${HEX.encode(notificationId)}:0'));
-      expect(publicWallet.balanceSatoshis(), xpi * BigInt.two);
-      for (final route in ['outputs', 'utxos']) {
-        partialRoute = route;
-        await expectLater(publicWallet.updateUtxosChronik(), throwsStateError);
+
+      void expectInstalledView() {
         publicWallet.refreshBalanceLocal();
         expect(publicWallet.balanceSatoshis(), xpi * BigInt.two);
         expect(
@@ -955,7 +999,38 @@ void main() {
         expect(storage.values, saved);
       }
 
+      expectInstalledView();
+
+      requests.clear();
+      wrongCheckpoint = true;
+      await expectLater(publicWallet.updateUtxosChronik(), throwsStateError);
+      expect(requests, ['status', '0', '1']);
+      expectInstalledView();
+      wrongCheckpoint = false;
+
+      for (final route in ['outputs', 'utxos']) {
+        partialRoute = route;
+        await expectLater(publicWallet.updateUtxosChronik(), throwsStateError);
+        expectInstalledView();
+      }
       partialRoute = null;
+      for (final route in ['outputs', 'utxos']) {
+        staleRoute = route;
+        await expectLater(
+          publicWallet.updateUtxosChronik(),
+          throwsA(
+            isA<ChronikV2Exception>().having(
+              (error) => error.code,
+              'code',
+              'stale_snapshot',
+            ),
+          ),
+        );
+        expectInstalledView();
+      }
+      staleRoute = null;
+      token = 'bbcc';
+      snapshot.tip = _txid(98);
       removeNotification = true;
       await publicWallet.updateUtxosChronik();
       publicWallet.refreshBalanceLocal();

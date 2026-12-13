@@ -469,27 +469,33 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   }
 }
 
-/// Recovers payment-code branches through an explicitly pinned regtest client.
+/// Recovers payment-code branches through a pinned Chronik client.
 Future<LotusPaymentCodeRecovery> fetchPinnedLotusPaymentCodeRecovery(
   ChronikV2Client chronik,
   LotusPaymentCodeKeys keys, {
   List<String> knownNotificationOutpoints = const [],
 }) async {
   final profile = chronik.regtestProfile;
-  if (profile == null) {
+  if (!chronik.isPublicTestnet && profile == null) {
     throw ArgumentError('Expected a pinned Chronik regtest profile');
   }
-  final chain = LotusPaymentCodeNetwork.forRegtestProfile(profile);
+  final chain = chronik.isPublicTestnet
+      ? LotusPaymentCodeNetwork.testnet
+      : LotusPaymentCodeNetwork.forRegtestProfile(profile!);
   final binding = LotusPaymentCodeBinding.forNetwork(chain);
   _validateBinding(chain, binding);
   _validatePaymentCodeKeys(keys);
+  final publicSnapshot = chronik.isPublicTestnet
+      ? await chronik.verifiedPublicTestnetSnapshot()
+      : null;
   return _recoverPaymentCodeHistory(
     chain,
     binding,
     keys,
-    await chronik.status(),
+    publicSnapshot?.status ?? await chronik.status(),
     (query, token) => chronik.pinnedBranchOutputs(query, snapshotToken: token),
     knownNotificationOutpoints,
+    snapshotToken: publicSnapshot?.token,
   );
 }
 
@@ -505,8 +511,9 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
   LotusPaymentCodeKeys keys,
   li.LotusStatusResponse status,
   _ReadPaymentCodePage readPage,
-  List<String> knownNotificationOutpoints,
-) async {
+  List<String> knownNotificationOutpoints, {
+  String? snapshotToken,
+}) async {
   if (!status.ready ||
       !status.hasBinding() ||
       !status.hasCapabilities() ||
@@ -520,9 +527,12 @@ Future<LotusPaymentCodeRecovery> _recoverPaymentCodeHistory(
   }
 
   final markerBytes = lotusPaymentCodeNotificationMarker(binding);
-  final notificationHistory = await _fetchPaymentCodeHistory(readPage, [
-    markerBytes,
-  ], includeBurn: true);
+  final notificationHistory = await _fetchPaymentCodeHistory(
+    readPage,
+    [markerBytes],
+    snapshotToken: snapshotToken,
+    includeBurn: true,
+  );
   final targets = <LotusPaymentCodeTarget>[];
   try {
     final notifications = <Map<String, Object?>>[];

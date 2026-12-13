@@ -401,7 +401,18 @@ class ChronikV2Client {
             (profile?.indexProfile ?? regtestChronikIndexProfile);
   }
 
-  Future<({String token, _UtxoView view})> _publicTestnetSnapshot() async {
+  /// Validated public testnet status and the token used to verify its checkpoint.
+  Future<({String token, li.LotusStatusResponse status})>
+  verifiedPublicTestnetSnapshot() async {
+    if (!isPublicTestnet) {
+      throw StateError('A public testnet client is required');
+    }
+    final snapshot = await _publicTestnetSnapshot();
+    return (token: snapshot.token, status: snapshot.status);
+  }
+
+  Future<({String token, _UtxoView view, li.LotusStatusResponse status})>
+  _publicTestnetSnapshot() async {
     final st = await status();
     if (!st.ready || !st.hasBinding() || !_matchesPublicBinding(st.binding)) {
       throw StateError(
@@ -451,7 +462,7 @@ class ChronikV2Client {
       token = resp.snapshotToken;
       view = nextView;
     }
-    return (token: token!, view: view!);
+    return (token: token!, view: view!, status: st);
   }
 
   Future<http.Response> _request(
@@ -658,26 +669,34 @@ class ChronikV2Client {
     }
   }
 
-  /// Reads branch history through the explicitly pinned regtest transport.
+  /// Reads branch history through a pinned Chronik transport.
+  /// Public callers supply the token from [verifiedPublicTestnetSnapshot].
   Future<li.BranchQueryResponse> pinnedBranchOutputs(
     li.BranchQueryRequest query, {
     String? snapshotToken,
   }) async {
-    if (regtestProfile == null) {
+    if (isPublicTestnet && snapshotToken == null) {
+      throw ArgumentError('Public branch history requires a snapshot token');
+    }
+    if (!isPublicTestnet && regtestProfile == null) {
       throw StateError('A pinned regtest profile is required');
     }
     if (snapshotToken != null && !_snapshotHex.hasMatch(snapshotToken)) {
       throw ArgumentError('Invalid branch snapshot token');
     }
-    await verifyIdentity();
+    if (!isPublicTestnet) await verifyIdentity();
     final path = snapshotToken == null
         ? 'branches/outputs'
         : 'branches/outputs?snapshot_token=$snapshotToken';
     final page = li.BranchQueryResponse.fromBuffer(
       await _protobuf(path, body: query.writeToBuffer()),
     );
-    if (!page.hasSnapshot() ||
-        !_matchesRegtestSnapshot(page.snapshot) ||
+    final matchesSnapshot =
+        page.hasSnapshot() &&
+        (isPublicTestnet
+            ? _matchesPublicSnapshot(page.snapshot)
+            : _matchesRegtestSnapshot(page.snapshot));
+    if (!matchesSnapshot ||
         !_snapshotHex.hasMatch(page.snapshotToken) ||
         (snapshotToken != null && page.snapshotToken != snapshotToken)) {
       throw StateError('Chronik branch history belongs to another view');

@@ -577,19 +577,19 @@ class Wallet {
           : await _loadPaymentCodeNotifications();
       if (paymentKeys != null) {
         final descriptor = paymentCodeNetwork;
-        paymentRecovery = chronik.regtestProfile == null
-            ? await fetchLotusPaymentCodeRecovery(
+        final pinned = chronik.isPublicTestnet || chronik.regtestProfile != null;
+        paymentRecovery = pinned
+            ? await fetchPinnedLotusPaymentCodeRecovery(
+                chronik,
+                paymentKeys,
+                knownNotificationOutpoints: cachedNotifications,
+              )
+            : await fetchLotusPaymentCodeRecovery(
                 chronik.nativeExplorerBase,
                 descriptor,
                 LotusPaymentCodeBinding.forNetwork(descriptor),
                 paymentKeys,
                 client: _paymentCodeHttpClient,
-                knownNotificationOutpoints: cachedNotifications,
-                requireCompleteCoverage: chronik.isPublicTestnet,
-              )
-            : await fetchPinnedLotusPaymentCodeRecovery(
-                chronik,
-                paymentKeys,
                 knownNotificationOutpoints: cachedNotifications,
               );
         for (final target in paymentRecovery.targets) {
