@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
-import 'package:lotus_dart/v2.dart' show LotusCommitmentDomain, V2Network;
+import 'package:lotus_dart/v2.dart'
+    show LotusCommitmentDomain, V2Network, publicTestnetBlockOne;
 import 'package:vase/config/constants.dart';
 
 final _genesis = '12${'34' * 31}';
@@ -38,14 +39,17 @@ Map<String, Map<String, Object>> _capture(LotusNodeHashOrder order) {
 
 void main() {
   test(
-    'startup without a reset capture retains both historical modes',
+    'startup holds public admission and preserves commissioned regtest',
     () async {
       final digest = HEX.decode(_blockOne);
       final reversed = '${'78' * 31}56';
       final public = (await openConfiguredChronik(network: V2Network.testnet))!;
       addTearDown(public.close);
       expect(public.isPublicTestnet, isTrue);
-      expect(public.formatRpcHash(digest), reversed);
+      expect(public.formatRpcHash(digest), _blockOne);
+      if (publicTestnetBlockOne == null) {
+        await expectLater(public.verifyIdentity(), throwsStateError);
+      }
       expect(
         public.nativeExplorerBase,
         'https://wallet.lotus.net/api/v1/chronik',

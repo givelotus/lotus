@@ -4,6 +4,8 @@ import 'package:hex/hex.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:test/test.dart';
 
+const _fixtureChain = 'bip122:1234567890abcdef1234567890abcdef';
+
 void main() {
   group('browser-connect/1 wallet_authenticate canonical vectors', () {
     test('reproduces 64-byte BIP-39 canonical vector byte-for-byte', () {
@@ -77,7 +79,7 @@ void main() {
         auxRand: Uint8List(32),
         now: DateTime.utc(2026, 12, 8, 0, 1, 0),
         chainAddresses: {
-          lotusMainnetCaip2:
+          _fixtureChain:
               'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n',
         },
         customerInfo: {'name': 'Ada Lovelace'},
@@ -239,14 +241,14 @@ void main() {
       // Valid URI with canonical CAIP-2 and requiredFields subset of requestedFields
       final parsed = parseLotusAuthUri(
         makeUri(
-          requestedChains: lotusMainnetCaip2,
+          requestedChains: _fixtureChain,
           requestedFields: 'name,email',
           requiredFields: 'email',
         ),
         now: now,
       );
       expect(parsed.hasExpandedScope, isTrue);
-      expect(parsed.requestedChains, equals([lotusMainnetCaip2]));
+      expect(parsed.requestedChains, equals([_fixtureChain]));
       expect(parsed.requestedFields, equals(['name', 'email']));
       expect(parsed.requiredFields, equals(['email']));
 
@@ -304,14 +306,21 @@ void main() {
         throwsA(isA<BrowserConnectAuthException>()),
       );
 
-      // Legacy bip122:lotus shorthand rejected
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(requestedChains: 'bip122:lotus'),
-          now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
+      for (final retired in [
+        'bip122:lotus',
+        'bip122:000000000abc0cde58ee7e919d3d4de1',
+      ]) {
+        expect(
+          () => parseLotusAuthUri(makeUri(requestedChains: retired), now: now),
+          throwsA(
+            isA<BrowserConnectAuthException>().having(
+              (error) => error.message,
+              'message',
+              contains('genesis is not configured'),
+            ),
+          ),
+        );
+      }
 
       // Cross-origin callback rejected with originMismatch
       expect(
