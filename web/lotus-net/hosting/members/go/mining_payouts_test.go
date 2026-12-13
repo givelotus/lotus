@@ -250,6 +250,7 @@ func stagedRewardVector(t *testing.T) (string, []byte) {
 		t.Fatal(err)
 	}
 	var fixture struct {
+		Schema  string `json:"schema"`
 		Vectors []struct {
 			Name       string `json:"name"`
 			Wire       string `json:"transaction_hex"`
@@ -260,6 +261,9 @@ func stagedRewardVector(t *testing.T) (string, []byte) {
 	}
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
+	}
+	if fixture.Schema != "lotus/fee-vectors/11" {
+		t.Fatalf("unexpected fee vector schema %q", fixture.Schema)
 	}
 	// This address uses the key hash in the shared vector's spend witness.
 	const address = "txpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlms9cnlnqw2"

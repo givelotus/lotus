@@ -334,7 +334,7 @@ test('LC03 reset mint requires explicit profile and preserves the named selector
 
 test('LC03 reset named mint signs with the shared mint fee and selector rules', t => {
   const vectors = JSON.parse(readFileSync(new URL('../../lotus-v2-reference/vectors/fee_vectors.json', import.meta.url)));
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11');
   const row = vectors.vectors.find(vector => vector.name === 'token-mint');
   assert.ok(row);
   const rates = {

@@ -54,7 +54,7 @@ const sign = (plan) => Object.fromEntries(plan.requests.map((r) => [r.key, schno
 
 const vectorFile = new URL("../../lotus-v2-reference/vectors/fee_vectors.json", import.meta.url);
 const vectors = JSON.parse(readFileSync(vectorFile));
-assert.equal(vectors.schema, "lotus/fee-vectors/9");
+assert.equal(vectors.schema, "lotus/fee-vectors/11");
 const rates = (row) => ({
   relayAtomsPerKcu: BigInt(row.rate_per_kcu),
   floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
