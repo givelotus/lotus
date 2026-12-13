@@ -27,6 +27,11 @@ const miningPayoutMaxBody = 2 << 20
 var errMiningSnapshotChanged = errors.New("the chain changed while looking up mining payouts")
 var errMiningInvalidResponse = errors.New("invalid mining payout index response")
 
+// The earlier signing profile remains supported for already pinned checkpoints.
+const historicalPayoutChainID = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
+
+var renamedPayoutChainID = blake3.Sum256([]byte("Lotus/chain\x00Lotus testnet"))
+
 type miningPayoutIndex struct {
 	origin *url.URL
 	client *http.Client
@@ -86,13 +91,25 @@ func (index *miningPayoutIndex) blockOne(ctx context.Context) (*chronikpb.LotusB
 
 // Type-1 carries the 32-byte key hash. The only branch is the native
 // DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG program.
-func miningRewardBranch(address string, profile walletLinkProfile) (string, bool) {
+func miningRewardBranch(address string, profile walletLinkProfile, chainID []byte) ([32]byte, bool) {
 	canonical, valid := canonicalWalletLinkAddress(address, profile)
-	if !valid {
-		return "", false
+	if !valid || profile.Network != "test" {
+		return [32]byte{}, false
+	}
+
+	// The node changed the signing ChainID and branch tag together. The
+	// chain ID in the bound snapshot chooses the corresponding tag.
+	var branchTag string
+	switch {
+	case hex.EncodeToString(chainID) == historicalPayoutChainID:
+		branchTag = "Lotus/v2/branch"
+	case bytes.Equal(chainID, renamedPayoutChainID[:]):
+		branchTag = "Lotus/branch"
+	default:
+		return [32]byte{}, false
 	}
 	payload := canonical[len(profile.AddressHRP)+2 : len(canonical)-8]
-	program := []byte("Lotus/v2/branch\x00\x00\x25\x7a\xba\x20")
+	program := []byte(branchTag + "\x00\x00\x25\x7a\xba\x20")
 	var accumulator uint16
 	var bits uint
 	for i := range len(payload) {
@@ -104,8 +121,7 @@ func miningRewardBranch(address string, profile walletLinkProfile) (string, bool
 		}
 	}
 	program = append(program, 0x92, 0xbb)
-	digest := blake3.Sum256(program)
-	return hex.EncodeToString(digest[:]), true
+	return blake3.Sum256(program), true
 }
 
 const miningProtobufContentType = "application/x-protobuf"
@@ -173,13 +189,9 @@ type miningPayoutPage struct {
 	Scope        string         `json:"scope"`
 }
 
-// page lists payouts to root on the chain p was read from. If the node has
+// page lists payouts to address on the chain p was read from. If the node has
 // moved to another chain since, the caller is told the chain changed.
-func (index *miningPayoutIndex) page(ctx context.Context, p walletLinkProfile, root, cursor string) (miningPayoutPage, error) {
-	rootBytes, err := hex.DecodeString(root)
-	if err != nil || len(rootBytes) != 32 {
-		return miningPayoutPage{}, errMiningInvalidResponse
-	}
+func (index *miningPayoutIndex) page(ctx context.Context, p walletLinkProfile, address, cursor string) (miningPayoutPage, error) {
 	anchor, err := index.blockOne(ctx)
 	if err != nil {
 		return miningPayoutPage{}, err
@@ -188,9 +200,13 @@ func (index *miningPayoutIndex) page(ctx context.Context, p walletLinkProfile, r
 		return miningPayoutPage{}, errMiningSnapshotChanged
 	}
 	snap := anchor.Snapshot
+	root, valid := miningRewardBranch(address, p, snap.ChainId)
+	if !valid {
+		return miningPayoutPage{}, errMiningInvalidResponse
+	}
 	tipHeight := snap.Height
 	query := &chronikpb.BranchQueryRequest{
-		AnyBranch: [][]byte{rootBytes},
+		AnyBranch: [][]byte{root[:]},
 		PageSize:  proto.Uint32(miningPayoutPageSize),
 		Cursor:    cursor,
 	}
@@ -224,7 +240,7 @@ func (index *miningPayoutIndex) page(ctx context.Context, p walletLinkProfile, r
 			return miningPayoutPage{}, errMiningInvalidResponse
 		}
 		if record.Creation.TxIndex != 0 || record.Flags != 0 || len(record.Branches) != 1 ||
-			!bytes.Equal(record.Branches[0], rootBytes) || len(record.Paths) != 1 ||
+			!bytes.Equal(record.Branches[0], root[:]) || len(record.Paths) != 1 ||
 			len(record.Paths[0].GetIndices()) != 1 || record.Paths[0].Indices[0] != 0 {
 			continue
 		}
@@ -296,12 +312,11 @@ func (index *miningPayoutIndex) register(mux *http.ServeMux, service *signup) {
 			sessionUnavailable(w)
 			return
 		}
-		root, valid := miningRewardBranch(link.address, profile)
-		if !valid {
+		if _, valid := canonicalWalletLinkAddress(link.address, profile); !valid {
 			authError(w, http.StatusConflict, "Save a Vase receiving address to see mining payouts.")
 			return
 		}
-		page, err := index.page(r.Context(), profile, root, cursor)
+		page, err := index.page(r.Context(), profile, link.address, cursor)
 		if errors.Is(err, errMiningSnapshotChanged) {
 			authError(w, http.StatusConflict, "The chain changed. Refresh mining payouts.")
 			return
