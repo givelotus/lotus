@@ -4,7 +4,7 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
-import {convertNodeHash, coreChronikHashOrder} from './node-hash.mjs';
+import {convertNodeHash} from './node-hash.mjs';
 import {decodeBlockTotals, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
@@ -200,16 +200,16 @@ async function readChronik(routePath, search, options) {
 }
 
 async function addBlockTotals(data, signal) {
-  const queryId = convertNodeHash(data?.block_id, coreChronikHashOrder);
-  if (!queryId) return;
+  if (!isHash(data?.block_id)) return;
   const totalsSignal = AbortSignal.any([signal, AbortSignal.timeout(1500)]);
   try {
-    const response = await readUpstream(upstreamMountPrefix + '/block/' + queryId, {
+    const blockHeight = decimal(data.height, 2147483647n);
+    const response = await readUpstream(upstreamMountPrefix + '/block/' + blockHeight, {
       headers: {Accept: 'application/x-protobuf'}, signal: totalsSignal,
     });
     if (response.status !== 200) return;
     const {blockId, height, totals} = decodeBlockTotals(response.bytes);
-    if (blockId !== data.block_id || height !== data.height) return;
+    if (blockId !== data.block_id || height !== blockHeight) return;
     for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
     data.totals = totals;
   } catch {

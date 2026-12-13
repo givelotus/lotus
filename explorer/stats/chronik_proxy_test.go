@@ -302,21 +302,17 @@ func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
 	}
 	id, headerWire, cbTxID := testBindingAndHeader(t)
 	id.BlockOne = "12" + strings.Repeat("ab", 30) + "00"
-	totalsPath := "/block/00" + strings.Repeat("ab", 30) + "12"
-	if coreChronikHashOrder == "native" {
-		totalsPath = "/block/" + id.BlockOne
-	}
 	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
 	defer inner.Close()
-	read := func(t *testing.T, spent string) map[string]any {
+	read := func(t *testing.T, hash string, height int32, spent string) map[string]any {
 		t.Helper()
 		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != totalsPath {
+			if r.URL.Path != "/block/1" {
 				inner.Config.Handler.ServeHTTP(w, r)
 				return
 			}
 			writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
-				Hash: mustHex(id.BlockOne), Height: 1,
+				Hash: mustHex(hash), Height: height,
 				SumInputSats: spent, SumCoinbaseOutputSats: fixture.Totals["reward_atoms"],
 				SumNormalOutputSats: fixture.Totals["sent_atoms"], SumBurnedSats: fixture.Totals["burned_atoms"],
 			}})
@@ -334,14 +330,29 @@ func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
 		}
 		return response.Data
 	}
-	totals, _ := read(t, fixture.Totals["spent_atoms"])["totals"].(map[string]any)
+	spent := fixture.Totals["spent_atoms"]
+	totals, _ := read(t, id.BlockOne, 1, spent)["totals"].(map[string]any)
 	for name, amount := range fixture.Totals {
 		if totals[name] != amount {
 			t.Fatalf("%s: got %v, want %q", name, totals[name], amount)
 		}
 	}
+	for _, mismatch := range []struct {
+		name   string
+		hash   string
+		height int32
+	}{
+		{"different fork at the same height", strings.Repeat("ab", 32), 1},
+		{"different height", id.BlockOne, 2},
+	} {
+		t.Run(mismatch.name, func(t *testing.T) {
+			if totals, ok := read(t, mismatch.hash, mismatch.height, spent)["totals"]; ok {
+				t.Fatalf("forwarded totals from a different block: %v", totals)
+			}
+		})
+	}
 	for _, invalid := range fixture.Invalid {
-		if totals, ok := read(t, invalid)["totals"]; ok {
+		if totals, ok := read(t, id.BlockOne, 1, invalid)["totals"]; ok {
 			t.Errorf("forwarded invalid total %q: %v", invalid, totals)
 		}
 	}
@@ -407,7 +418,7 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks/by-height/1", "", nil)
 		blockReads := calls()
 		if len(blockReads) != 2 || blockReads[0].path != mount+"/explorer/blocks/by-height/1" ||
-			!strings.HasPrefix(blockReads[1].path, mount+"/block/") {
+			blockReads[1].path != mount+"/block/1" {
 			t.Fatalf("expected a block detail and a totals read, got %+v", blockReads)
 		}
 		data, _ = body["data"].(map[string]any)

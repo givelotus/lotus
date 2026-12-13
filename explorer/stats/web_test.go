@@ -405,7 +405,6 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 		},
 	}
 	blockOne := &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(block1)}
-	queryID := convertNodeHash(id.BlockOne, coreChronikHashOrder)
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "application/x-protobuf" {
@@ -421,7 +420,7 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID string) 
 			})
 		case "/explorer/blocks/by-height/1", "/explorer/blocks/" + id.BlockOne:
 			writeProto(w, blockOne)
-		case "/block/" + queryID:
+		case "/block/1":
 			writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
 				Hash: mustHex(id.BlockOne), Height: 1,
 				SumInputSats: "42000000000000000001", SumCoinbaseOutputSats: "260000000",
