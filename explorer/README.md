@@ -157,8 +157,8 @@ Both readiness and the read proxy require the indexed checkpoint and selected
 chain, genesis and index profile. For private local review, add `--pinned` to
 the loopback server invocation and supply the same environment variables.
 
-For the public testnet, run the container with
-`node server.mjs --deployed --public-testnet`. The image must bundle a
+For the public testnet, pass `web --deployed --public-testnet` as container
+arguments to the image entrypoint `/explorer`. The image must bundle a
 canonical, qualified testnet registry revision and the configured checkpoint
 must match. The public mode refuses a registry override. Configure Kubernetes
 probes and the HTTPS frontend health check to send `Host: explorer.lotus.net`.

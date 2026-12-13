@@ -156,7 +156,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	if cfg.staticDir == "" {
 		cfg.staticDir = getenv("EXPLORER_STATIC_DIR")
 	}
-	if cfg.staticDir != "" {
+	// Public admission always reads the release's embedded registry.
+	if cfg.staticDir != "" && !cfg.publicTestnet {
 		staticFS = os.DirFS(cfg.staticDir)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -128,6 +129,88 @@ func TestWebPublicTestnetChecksDeclaredHashOrder(t *testing.T) {
 			values["LOTUS_GENESIS_CHRONIK"] = strings.Repeat("12", 32)
 			if _, err := parse("--public-testnet", profile); err == nil {
 				t.Fatal("accepted a public network identity override")
+			}
+		})
+	}
+}
+
+func TestWebPublicTestnetKeepsBundledProfileWithCustomAssets(t *testing.T) {
+	canonical, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var format struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(canonical, &format); err != nil {
+		t.Fatal(err)
+	}
+	const id = "synthetic-testnet"
+	genesis := "12" + strings.Repeat("34", 31)
+	profile := networkProfile{
+		Status: "implemented-testnet", OwnerApproved: true, ReleaseEligible: true,
+		RPCNetwork: "test", NativeAddressHRP: "txpi", RPCGenesisByteOrder: "native",
+		GenesisRPCHex: genesis, GenesisChronikHex: genesis,
+		SigningChainIDHex: strings.Repeat("56", 32), ChronikIndexProfileID: strings.Repeat("78", 32),
+		SourceCommit: strings.Repeat("a1", 20), SourceTree: strings.Repeat("b2", 20),
+		DaemonSHA256: strings.Repeat("c3", 32), Block1RPCHex: "90" + strings.Repeat("ef", 31),
+	}
+	registry := networkProfileRegistry{
+		Schema:         format.Schema,
+		ActiveProfiles: map[string]string{"testnet": id},
+		Profiles:       map[string]networkProfile{id: profile},
+	}
+	bundled, err := json.Marshal(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternate := profile
+	alternate.Block1RPCHex = strings.Repeat("ab", 32)
+	registry.Profiles[id] = alternate
+	custom, err := json.Marshal(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets := t.TempDir()
+	if err := os.Mkdir(filepath.Join(assets, "dist"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(assets, "dist", "network-profiles.json"), custom, 0644); err != nil {
+		t.Fatal(err)
+	}
+	const customPage = "<html><body>Custom Explorer assets</body></html>"
+	if err := os.WriteFile(filepath.Join(assets, "index.html"), []byte(customPage), 0644); err != nil {
+		t.Fatal(err)
+	}
+	staticFS := fstest.MapFS{"dist/network-profiles.json": {Data: bundled}}
+	for _, source := range []string{"flag", "environment"} {
+		t.Run(source, func(t *testing.T) {
+			flags := []string{"--port", "0", "--api", "http://127.0.0.1:1"}
+			values := map[string]string{"LOTUS_PROFILE": id}
+			if source == "flag" {
+				flags = append(flags, "--static-dir", assets)
+			} else {
+				values["EXPLORER_STATIC_DIR"] = assets
+			}
+			getenv := func(key string) string { return values[key] }
+			values["LOTUS_BLOCK_ONE_RPC"] = alternate.Block1RPCHex
+			if _, err := parseWebConfig(append(flags, "--public-testnet"), getenv, staticFS); err == nil {
+				t.Fatal("public mode accepted a checkpoint from the custom asset directory")
+			}
+			if _, err := parseWebConfig(append(flags, "--pinned"), getenv, staticFS); err != nil {
+				t.Fatalf("private mode could not use its custom asset registry: %v", err)
+			}
+
+			values["LOTUS_BLOCK_ONE_RPC"] = profile.Block1RPCHex
+			cfg, err := parseWebConfig(append(flags, "--public-testnet"), getenv, staticFS)
+			if err != nil || !cfg.testnetReference {
+				t.Fatalf("public mode could not use the bundled profile: %v", err)
+			}
+			request := httptest.NewRequest(http.MethodGet, "http://explorer.lotus.net/", nil)
+			response := httptest.NewRecorder()
+			newExplorerHandler(cfg, nil, nil).ServeHTTP(response, request)
+			if response.Code != http.StatusOK || response.Body.String() != customPage {
+				t.Fatalf("custom asset status = %d, body = %q", response.Code, response.Body.String())
 			}
 		})
 	}
