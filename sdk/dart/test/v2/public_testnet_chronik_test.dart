@@ -11,8 +11,35 @@ import 'package:test/test.dart';
 const root = '1414141414141414141414141414141414141414141414141414141414141414';
 const tip = '6161616161616161616161616161616161616161616161616161616161616161';
 const token = 'abcd';
+final fixtureIndexProfile = '48' * 32;
+final fixtureBlockOne = '23' * 32;
 
 void main() {
+  test(
+    'holds public requests until the reset checkpoint is admitted',
+    () async {
+      if (publicTestnetBlockOne != null && publicTestnetIndexProfile != null) {
+        return;
+      }
+      final client = ChronikV2Client.publicTestnet(
+        client: MockClient(
+          (_) async => fail('the public gateway was contacted'),
+        ),
+      );
+      addTearDown(client.close);
+      final missingPin = throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('Lotus testnet is waiting for its reset checkpoint'),
+        ),
+      );
+      await expectLater(client.verifyIdentity(), missingPin);
+      await expectLater(client.status(), missingPin);
+      await expectLater(client.broadcast(Uint8List(0)), missingPin);
+    },
+  );
+
   final branch = Uint8List(32)..fillRange(0, 32, 0x14);
   late List<http.Request> captured;
   late String statusProfileId;
@@ -31,8 +58,8 @@ void main() {
 
   setUp(() {
     captured = [];
-    statusProfileId = publicTestnetIndexProfile;
-    checkpoint = publicTestnetBlockOne;
+    statusProfileId = fixtureIndexProfile;
+    checkpoint = fixtureBlockOne;
     checkpointTip = tip;
     checkpointTipHeight = 400;
     staleCheckpointResponses = 0;
@@ -50,12 +77,14 @@ void main() {
       LotusSnapshot(
         genesis: HEX.decode(publicTestnetGenesis),
         chainId: HEX.decode(publicTestnetChainId),
-        profileId: HEX.decode(publicTestnetIndexProfile),
+        profileId: HEX.decode(fixtureIndexProfile),
         tip: HEX.decode(tipHex),
         height: Int64(height),
       );
 
-  ChronikV2Client create() => ChronikV2Client.publicTestnet(
+  ChronikV2Client create() => ChronikV2Client.publicTestnetFixture(
+    blockOne: fixtureBlockOne,
+    indexProfile: fixtureIndexProfile,
     client: MockClient((request) async {
       captured.add(request);
       expect(request.url.origin, ChronikV2Client.publicTestnetGateway);
@@ -194,7 +223,7 @@ void main() {
       statusProfileId = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), ['GET']);
-      statusProfileId = publicTestnetIndexProfile;
+      statusProfileId = fixtureIndexProfile;
       checkpoint = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), everyElement('GET'));
@@ -236,7 +265,9 @@ void main() {
         (index) => Uint8List(32)..[0] = index + 1,
       );
       final batches = <List<List<int>>>[];
-      final client = ChronikV2Client.publicTestnet(
+      final client = ChronikV2Client.publicTestnetFixture(
+        blockOne: fixtureBlockOne,
+        indexProfile: fixtureIndexProfile,
         client: MockClient((request) async {
           expect(request.method, 'POST');
           expect(request.url.path, '/api/v1/chronik/branches/utxos');
@@ -299,7 +330,7 @@ void main() {
         await expectLater(client.branchUtxos([branch]), throwsStateError);
         expect(captured.map((request) => request.method), everyElement('GET'));
       }
-      checkpointTip = publicTestnetBlockOne;
+      checkpointTip = fixtureBlockOne;
       await client.verifyIdentity();
     },
   );

@@ -1006,14 +1006,12 @@ void main() {
       );
       addTearDown(target.destroy);
 
-      final registryFile = File('../../../docs/lotus/network-profiles/v1.json');
-      final registry = jsonDecode(registryFile.readAsStringSync()) as Map;
-      final profile =
-          registry['profiles'][registry['active_profiles']['testnet']];
+      final blockOne = '25' * 32;
+      final indexProfile = '37' * 32;
       final binding = LotusBinding(
         chainId: HEX.decode(descriptor.chainId),
         genesis: HEX.decode(descriptor.genesisHash),
-        profileId: HEX.decode(profile['chronik_index_profile_id'] as String),
+        profileId: HEX.decode(indexProfile),
       );
       final snapshot = LotusSnapshot(
         chainId: binding.chainId,
@@ -1099,7 +1097,7 @@ void main() {
                       ? binding.genesis
                       : wrongCheckpoint
                       ? _txid(1)
-                      : HEX.decode(profile['block_1_rpc_hex'] as String),
+                      : HEX.decode(blockOne),
                   status: 'confirmed',
                 ),
               ),
@@ -1124,7 +1122,7 @@ void main() {
           final payment = indexedPayment!;
           expect(
             path,
-            LotusNodeHashOrder.reverseDigest.formatDigest(payment.txid),
+            LotusNodeHashOrder.digest.formatDigest(payment.txid),
           );
           if (failPendingLookup) {
             return http.Response.bytes(
@@ -1183,7 +1181,11 @@ void main() {
         return http.Response.bytes(page.writeToBuffer(), 200);
       });
       addTearDown(transport.close);
-      final client = ChronikV2Client.publicTestnet(client: transport);
+      final client = ChronikV2Client.publicTestnetFixture(
+        client: transport,
+        blockOne: blockOne,
+        indexProfile: indexProfile,
+      );
       addTearDown(client.close);
       final storage = _MemoryPaymentStorage();
       final publicWallet = Wallet(

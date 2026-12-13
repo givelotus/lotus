@@ -11,6 +11,8 @@ String _h(List<int> b) => HEX.encode(b);
 final _zeroAux = Uint8List(32);
 
 void main() {
+  final commissionedRegtestId =
+      const LotusWalletProfile.commissioned(V2Network.regtest).chainId;
   final fixture = jsonDecode(
     File('../fixtures/vase-v2-regtest/v2_transactions.json').readAsStringSync(),
   ) as Map<String, dynamic>;
@@ -32,7 +34,7 @@ void main() {
     for (final s in scenarios) {
       test(s['name'], () {
         final chainId = s['name'].endsWith(', regtest') == true
-            ? V2Network.regtest.chainId
+            ? commissionedRegtestId
             : _hex(s['chain_id']);
         expect(HEX.encode(chainId), s['chain_id']);
         final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
@@ -494,7 +496,7 @@ void main() {
       final decoded = V2Transaction.decode(built.wire);
       final m = v2SignatureMessage(
         tx: decoded,
-        chainId: V2Network.regtest.chainId,
+        chainId: commissionedRegtestId,
         coins: [coin.output],
         inputIndex: 0,
         witnessIndex: 0,
@@ -502,7 +504,7 @@ void main() {
       final args = decoded.inputs[0].witnesses[0].arguments;
       expect(verifyV2Signature(args[0], m, key.xOnlyPublicKey), isTrue);
       expect(args[1], key.xOnlyPublicKey);
-      expect(built.txid, decoded.identities(V2Network.regtest.chainId).txid);
+      expect(built.txid, decoded.identities(commissionedRegtestId).txid);
     });
 
     test('accounts for and signs an indexed notification burn output', () {
@@ -533,7 +535,7 @@ void main() {
       final decoded = V2Transaction.decode(built.wire);
       final message = v2SignatureMessage(
         tx: decoded,
-        chainId: V2Network.regtest.chainId,
+        chainId: commissionedRegtestId,
         coins: [coin.output],
         inputIndex: 0,
         witnessIndex: 0,

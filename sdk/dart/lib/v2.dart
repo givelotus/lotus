@@ -10,6 +10,12 @@ export 'src/v2/blake3.dart';
 export 'src/v2/bytes.dart';
 export 'src/v2/hash.dart';
 export 'src/v2/network.dart';
+export 'src/v2/public_testnet.dart'
+    show
+        publicTestnetBlockOne,
+        publicTestnetChainId,
+        publicTestnetGenesis,
+        publicTestnetSigningProfileId;
 export 'src/v2/units.dart';
 export 'src/v2/sighash.dart';
 export 'src/v2/transaction.dart';

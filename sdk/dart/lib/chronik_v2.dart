@@ -13,6 +13,7 @@ import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
 
 import 'src/chronik/chronik.pb.dart' as pb;
 import 'src/chronik/confirmed_coverage.dart';
@@ -262,6 +263,8 @@ class ChronikV2Client {
   final String? regtestCheckpointRpc;
   final ChronikRegtestProfile? regtestProfile;
   final bool isPublicTestnet;
+  final String? _publicBlockOne;
+  final String? _publicIndexProfile;
 
   static const publicTestnetGateway = 'https://wallet.lotus.net';
   static const _publicTestnetPath = '/api/v1/chronik/';
@@ -272,7 +275,7 @@ class ChronikV2Client {
   static final _blockAmountLimit = BigInt.one << 128;
 
   String? get checkpoint =>
-      isPublicTestnet ? publicTestnetBlockOne : regtestCheckpointRpc;
+      isPublicTestnet ? _publicBlockOne : regtestCheckpointRpc;
 
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
@@ -307,6 +310,8 @@ class ChronikV2Client {
     required this.timeout,
     this.regtestProfile,
   }) : isPublicTestnet = false,
+       _publicBlockOne = null,
+       _publicIndexProfile = null,
        _nodeHashOrder = nodeHashOrder,
        _branchSubscriptions = branchSubscriptions,
        _base = _regtestBase(url, regtestCheckpointRpc),
@@ -359,14 +364,41 @@ class ChronikV2Client {
     }
   }
 
-  /// The approved public testnet's wallet gateway exposes bare-root Chronik
-  /// protobuf reads and broadcast at `/api/v1/chronik/`. Its core Chronik
-  /// paths use reversed digests. The trust origin cannot be overridden.
+  /// The public wallet gateway becomes usable when the reset profile has an
+  /// approved index identity and block-one checkpoint.
   ChronikV2Client.publicTestnet({
     http.Client? client,
-    this.timeout = const Duration(seconds: 30),
+    Duration timeout = const Duration(seconds: 30),
+  }) : this._publicTestnet(
+         client: client,
+         timeout: timeout,
+         blockOne: publicTestnetBlockOne,
+         indexProfile: publicTestnetIndexProfile,
+       );
+
+  @visibleForTesting
+  ChronikV2Client.publicTestnetFixture({
+    required http.Client client,
+    required String blockOne,
+    required String indexProfile,
+  }) : this._publicTestnet(
+         client: client,
+         timeout: const Duration(seconds: 30),
+         blockOne: blockOne,
+         indexProfile: indexProfile,
+       );
+
+  ChronikV2Client._publicTestnet({
+    required http.Client? client,
+    required this.timeout,
+    required String? blockOne,
+    required String? indexProfile,
   }) : isPublicTestnet = true,
-       _nodeHashOrder = LotusNodeHashOrder.reverseDigest,
+       _publicBlockOne = blockOne,
+       _publicIndexProfile = indexProfile,
+       _nodeHashOrder = publicTestnetRpcReversesHashes
+           ? LotusNodeHashOrder.reverseDigest
+           : LotusNodeHashOrder.digest,
        _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
        regtestProfile = null,
@@ -422,10 +454,10 @@ class ChronikV2Client {
     }
   }
 
-  static bool _matchesPublicBinding(li.LotusBinding binding) =>
+  bool _matchesPublicBinding(li.LotusBinding binding) =>
       HEX.encode(binding.chainId) == publicTestnetChainId &&
       HEX.encode(binding.genesis) == publicTestnetGenesis &&
-      HEX.encode(binding.profileId) == publicTestnetIndexProfile;
+      HEX.encode(binding.profileId) == _publicIndexProfile;
 
   bool _matchesRegtestBinding(li.LotusBinding binding) =>
       _matchesRegtestIdentity(
@@ -434,10 +466,10 @@ class ChronikV2Client {
         binding.profileId,
       );
 
-  static bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
+  bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
       HEX.encode(snapshot.chainId) == publicTestnetChainId &&
       HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
-      HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
+      HEX.encode(snapshot.profileId) == _publicIndexProfile;
 
   bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
       _matchesRegtestIdentity(
@@ -483,7 +515,7 @@ class ChronikV2Client {
     _UtxoView? view;
     for (final (height, expected) in [
       (0, publicTestnetGenesis),
-      (1, publicTestnetBlockOne),
+      (1, _publicBlockOne),
     ]) {
       final path = 'explorer/blocks/by-height/$height';
       final resp = li.LotusBlockResponse.fromBuffer(
@@ -530,6 +562,10 @@ class ChronikV2Client {
     Map<String, String> headers, {
     List<int>? body,
   }) {
+    if (isPublicTestnet &&
+        (_publicBlockOne == null || _publicIndexProfile == null)) {
+      throw StateError('Lotus testnet is waiting for its reset checkpoint');
+    }
     final request =
         http.Request(body == null ? 'GET' : 'POST', _base.resolve(path))
           ..headers.addAll(headers)

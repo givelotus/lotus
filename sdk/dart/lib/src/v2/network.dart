@@ -1,6 +1,7 @@
-/// Lotus V2 networks: address prefix, address checksum constant and ChainID.
+/// Lotus network identity, address prefix and checksum.
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
@@ -9,6 +10,11 @@ import 'hash.dart';
 import 'node_hash_order.dart';
 import 'public_testnet.dart';
 import 'regtest.g.dart';
+import 'signing_profiles.g.dart';
+
+/// Derives the signing identity from the node's exact network name.
+Uint8List deriveLotusSigningChainId(String networkName) =>
+    taggedHash('Lotus/chain', utf8.encode(networkName));
 
 /// The address network, chain identity and commitment domain for offline
 /// wallet construction. A connected wallet must verify its node separately.
@@ -17,6 +23,7 @@ final class LotusWalletProfile {
   final LotusCommitmentDomain commitments;
   final String? _chainIdHex;
 
+  /// Preserves the admitted commissioned regtest for compatible callers.
   const LotusWalletProfile.commissioned(this.network)
     : commitments = LotusCommitmentDomain.commissioned,
       _chainIdHex = null;
@@ -25,11 +32,17 @@ final class LotusWalletProfile {
     required this.network,
     required List<int> chainId,
     required this.commitments,
-  }) : _chainIdHex = _encodeChainId(chainId);
+  }) : _chainIdHex = _encodeChainId(chainId) {
+    network._requireSigningProfile();
+  }
 
   Uint8List get chainId {
     final hex = _chainIdHex;
-    return hex == null ? network.chainId : Uint8List.fromList(HEX.decode(hex));
+    if (hex != null) return Uint8List.fromList(HEX.decode(hex));
+    if (network == V2Network.regtest) {
+      return Uint8List.fromList(HEX.decode(regtestSigningDomain));
+    }
+    return network.chainId;
   }
 
   static String _encodeChainId(List<int> chainId) {
@@ -40,14 +53,34 @@ final class LotusWalletProfile {
   }
 }
 
-/// A Lotus V2 network. The ChainID enters every TxID, TxHash and signature
+/// A Lotus network. The ChainID enters every TxID, TxHash and signature
 /// message, so a transaction signed for one network is invalid on another.
 enum V2Network {
-  mainnet('xpi', 0xb70061479e, null),
-  testnet('txpi', 0xadda0f1635, publicTestnetChainId),
-  regtest(regtestHrp, regtestAddressChecksum, regtestSigningDomain);
+  mainnet(
+    'xpi',
+    0xb70061479e,
+    mainnetSigningNetworkName,
+    mainnetSigningChainId,
+  ),
+  testnet(
+    'txpi',
+    0xadda0f1635,
+    testnetSigningNetworkName,
+    testnetSigningChainId,
+  ),
+  regtest(
+    regtestHrp,
+    regtestAddressChecksum,
+    regtestSigningNetworkName,
+    regtestSigningChainId,
+  );
 
-  const V2Network(this.hrp, this.checksumConstant, this._chainIdHex);
+  const V2Network(
+    this.hrp,
+    this.checksumConstant,
+    this.signingNetworkName,
+    this._chainIdHex,
+  );
 
   /// Address human-readable prefix.
   final String hrp;
@@ -55,14 +88,19 @@ enum V2Network {
   /// 40-bit address checksum constant `K[hrp]`.
   final int checksumConstant;
 
-  final String? _chainIdHex;
+  final String signingNetworkName;
+  final String _chainIdHex;
 
+  /// The profile for the named network on current nodes.
   Uint8List get chainId {
-    final domain = _chainIdHex;
-    if (domain == null) {
-      throw UnsupportedError('No admitted signing profile for $name');
+    _requireSigningProfile();
+    return Uint8List.fromList(HEX.decode(_chainIdHex));
+  }
+
+  void _requireSigningProfile() {
+    if (this == mainnet) {
+      throw UnsupportedError('Lotus mainnet genesis is not configured');
     }
-    return Uint8List.fromList(HEX.decode(domain));
   }
 
   LotusNodeHashOrder get _transactionIdOrder => switch (this) {
@@ -84,7 +122,8 @@ enum V2Network {
   Uint8List transactionIdFromHex(String displayed) =>
       _transactionIdOrder.parseDigest(displayed);
 
-  /// Checks network identity only. Private instances also require a checkpoint.
+  /// Checks the testnet or commissioned regtest admission profile.
+  /// Private instances also require a checkpoint.
   bool matchesNetwork({
     required String? rpcGenesis,
     required String? chronikGenesis,

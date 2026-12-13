@@ -7,15 +7,14 @@ import 'package:lotus_dart/v2.dart';
 import 'package:test/test.dart';
 
 void main() {
+  final fixtureFile = File('../fixtures/message-signing/digests-v1.json');
+  final fixture =
+      jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
+  final cases = (fixture['cases'] as List).cast<Map<String, dynamic>>();
   group('Lotus message signing canonical vectors', () {
     test(
       'reproduces all digest vectors from sdk/fixtures/message-signing/digests-v1.json',
       () {
-        final fixtureFile = File('../fixtures/message-signing/digests-v1.json');
-        expect(fixtureFile.existsSync(), isTrue);
-        final fixture =
-            jsonDecode(fixtureFile.readAsStringSync()) as Map<String, dynamic>;
-        final cases = (fixture['cases'] as List).cast<Map<String, dynamic>>();
         expect(cases, isNotEmpty);
 
         for (final item in cases) {
@@ -49,11 +48,14 @@ void main() {
             'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
         const expectedAddress =
             'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u';
-        const message = '  Lotus message\nwith whitespace\t';
-        const expectedDigest =
-            '7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7';
-        const expectedSignature =
-            'IP7/Qe4Hwq9jlGfz3Gm0ADQN7fPip/HUDoSvozREAZ4bP2qZWMaD8HPLXthcQS5SPn9j59HTAEBdSsFTX3186ZM=';
+        final vector = cases.singleWhere(
+          (item) =>
+              item['chainId'] == HEX.encode(V2Network.regtest.chainId) &&
+              item.containsKey('signature'),
+        );
+        final message = vector['message'] as String;
+        final expectedDigest = vector['digest'] as String;
+        final expectedSignature = vector['signature'] as String;
 
         final xOnly = lotusXOnlyPublicKey(scalar1);
         expect(HEX.encode(xOnly), equals(expectedXOnly));

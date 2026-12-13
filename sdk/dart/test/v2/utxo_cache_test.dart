@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/utxo_cache.dart';
 import 'package:lotus_dart/v2.dart';
@@ -11,7 +12,11 @@ Uint8List bytes(int value) => Uint8List.fromList(List.filled(32, value));
 void main() {
   final root = bytes(1);
   final other = bytes(2);
-  final client = ChronikV2Client.publicTestnet();
+  final client = ChronikV2Client.publicTestnetFixture(
+    client: MockClient((_) async => fail('cache tests use local fixtures')),
+    blockOne: '21' * 32,
+    indexProfile: '48' * 32,
+  );
   final scope = UtxoCacheScope.forChronik(client, [root]);
   final page = V2UtxoPage(200, bytes(5), [
     V2ChronikUtxo(

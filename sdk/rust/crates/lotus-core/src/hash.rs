@@ -42,6 +42,11 @@ impl NodeHashTextOrder {
 /// Zero 32-byte value used for odd-layer padding in [`indexed_tree_root`].
 pub const ZERO32: Hash32 = [0u8; 32];
 
+/// Derive the signing identity from the node's exact network name.
+pub fn chain_id_from_name(network_name: &str) -> Hash32 {
+    tagged_hash("Lotus/chain", network_name.as_bytes())
+}
+
 /// Exact P02 domain-separation tags (wire-frozen ASCII strings).
 macro_rules! lotus_domain {
     ($name:literal) => {
