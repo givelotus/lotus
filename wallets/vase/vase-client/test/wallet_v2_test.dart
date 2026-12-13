@@ -857,6 +857,8 @@ void main() {
       String? staleRoute;
       var wrongCheckpoint = false;
       var removeNotification = false;
+      var failPendingLookup = false;
+      Tx? indexedPayment;
 
       BranchMatch coin(List<int> txid, List<int> branch, int expiry) =>
           BranchMatch(
@@ -887,6 +889,16 @@ void main() {
               ready: true,
               binding: binding,
               capabilities: LotusCapabilities(branches: true, outputs: true),
+              authoritativeAnchor: LotusAnchor(
+                blockId: snapshot.tip,
+                height: snapshot.height,
+              ),
+              feeRate: LotusFeeRate(
+                atomsPerKcu: Int64(14800),
+                floorAtomsPerKcu: Int64(3700),
+                height: snapshot.height,
+              ),
+              dustLimitAtoms: Int64(10000),
             ).writeToBuffer(),
             200,
           );
@@ -919,6 +931,33 @@ void main() {
             ).writeToBuffer(),
             200,
           );
+        }
+        if (path == 'broadcast-tx') {
+          final raw = BroadcastTxRequest.fromBuffer(request.bodyBytes).rawTx;
+          final tx = V2Transaction.decode(Uint8List.fromList(raw));
+          final id = tx.identities(binding.chainId).txid;
+          indexedPayment = FakeChronik.pbTx(id, tx.outputs, [
+            for (final input in tx.inputs)
+              V2Outpoint(input.prevTxid, input.prevIndex),
+          ]);
+          return http.Response.bytes(
+            BroadcastTxResponse(txid: id).writeToBuffer(),
+            200,
+          );
+        }
+        if (request.url.pathSegments.contains('tx')) {
+          final payment = indexedPayment!;
+          expect(path, txidToRpcHex(payment.txid));
+          if (failPendingLookup) {
+            return http.Response.bytes(
+              LotusError(
+                code: 'index_unavailable',
+                message: 'Try again',
+              ).writeToBuffer(),
+              503,
+            );
+          }
+          return http.Response.bytes(payment.writeToBuffer(), 200);
         }
         expect(path, anyOf('outputs', 'utxos'));
         expect(request.url.path, '/api/v1/chronik/branches/$path');
@@ -981,6 +1020,7 @@ void main() {
       publicWallet.refreshBalanceLocal();
       expect(requests, ['status', '0', '1', 'outputs', 'outputs', 'utxos']);
       final saved = Map.of(storage.values);
+      final notificationCacheKey = saved.keys.single;
       expect(saved.values.single, contains('${HEX.encode(notificationId)}:0'));
 
       void expectInstalledView() {
@@ -1037,6 +1077,48 @@ void main() {
       expect(publicWallet.balanceSatoshis(), xpi);
       expect(publicWallet.spendableCoins.single.txid, normalId);
       expect(jsonDecode(storage.values.values.single)['outpoints'], isEmpty);
+
+      final sent = await publicWallet.sendTransaction(
+        fixtureKey(3).address(V2Network.testnet),
+        xpi ~/ BigInt.two,
+      );
+      final beforeLookup = Map.of(storage.values);
+      final pendingChange = sent.change!.value;
+      expect(publicWallet.balanceSatoshis(), pendingChange);
+
+      token = 'ccdd';
+      snapshot.tip = _txid(97);
+      removeNotification = false;
+      failPendingLookup = true;
+      await expectLater(
+        publicWallet.updateUtxosChronik(),
+        throwsA(
+          isA<ChronikV2Exception>().having(
+            (error) => error.statusCode,
+            'status',
+            503,
+          ),
+        ),
+      );
+      publicWallet.refreshBalanceLocal();
+      expect(publicWallet.balanceSatoshis(), pendingChange);
+      expect(storage.values, beforeLookup);
+
+      failPendingLookup = false;
+      await publicWallet.updateUtxosChronik();
+      publicWallet.refreshBalanceLocal();
+      expect(publicWallet.balanceSatoshis(), xpi + pendingChange);
+      expect(jsonDecode(storage.values[notificationCacheKey]!)['outpoints'], [
+        '${HEX.encode(notificationId)}:0',
+      ]);
+      expect(
+        publicWallet.spendableCoins
+            .singleWhere(
+              (coin) => HEX.encode(coin.txid) == HEX.encode(recoveredId),
+            )
+            .expiryHeight,
+        BigInt.from(1100),
+      );
     },
   );
 

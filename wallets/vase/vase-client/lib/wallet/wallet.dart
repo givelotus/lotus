@@ -525,12 +525,16 @@ class Wallet {
     refreshBalanceLocal();
   }
 
-  _Pending _pendingFromIndex(V2ChronikTx tx) {
+  _Pending _pendingFromIndex(
+    V2ChronikTx tx, {
+    Map<String, V2KeyPair>? paymentCodeSpendKeys,
+  }) {
+    final spendKeys = paymentCodeSpendKeys ?? _paymentCodeSpendKeys;
     final outputs = <V2SpendableCoin>[];
     for (var i = 0; i < tx.outputs.length; i++) {
       final out = tx.outputs[i];
       if (out == null || out.branches.length != 1) continue;
-      final key = _keyForBranchRoot(out.branches.single);
+      final key = _keyForBranchRoot(out.branches.single, spendKeys);
       if (key == null) continue;
       outputs.add(
         V2SpendableCoin(txid: tx.txid, outIndex: i, output: out, key: key),
@@ -618,20 +622,13 @@ class Wallet {
               roots,
               snapshotToken: paymentRecovery.snapshotToken,
             );
-      if (paymentRecovery != null) {
-        await _savePaymentCodeNotifications(
-          paymentRecovery.activeNotificationOutpoints,
-        );
-      }
-      final oldPaymentKeys = _paymentCodeSpendKeys.values.toSet();
-      _paymentCodeSpendKeys
-        ..clear()
-        ..addAll(recoveredSpendKeys);
-      handedOffSpendKeys = true;
       final next = <String, V2SpendableCoin>{};
       for (final u in page.utxos) {
         if (u.output.branches.length != 1) continue;
-        final key = _keyForBranchRoot(u.output.branches.single);
+        final key = _keyForBranchRoot(
+          u.output.branches.single,
+          recoveredSpendKeys,
+        );
         if (key == null) continue;
         next[_key(u.txid, u.outIndex)] = V2SpendableCoin(
           txid: u.txid,
@@ -655,7 +652,10 @@ class Wallet {
           // change until the node positively reports the transaction again.
           continue;
         }
-        final pending = _pendingFromIndex(tx);
+        final pending = _pendingFromIndex(
+          tx,
+          paymentCodeSpendKeys: recoveredSpendKeys,
+        );
         final inputs = entry.value.inputs;
         if (inputs != null && !setEquals(inputs, pending.spent)) {
           throw StateError(
@@ -690,9 +690,20 @@ class Wallet {
           if (e.statusCode == 404) settled.add(txid);
         }
       }
+      // Apply recovered notifications and keys after reconciling pending payments.
+      if (paymentRecovery != null) {
+        await _savePaymentCodeNotifications(
+          paymentRecovery.activeNotificationOutpoints,
+        );
+      }
       if (nextReservations.length != _reservations.length) {
         await _saveReservations(nextReservations);
       }
+      final oldPaymentKeys = _paymentCodeSpendKeys.values.toSet();
+      _paymentCodeSpendKeys
+        ..clear()
+        ..addAll(recoveredSpendKeys);
+      handedOffSpendKeys = true;
       _locatedPayments
         ..clear()
         ..addEntries(
@@ -722,9 +733,12 @@ class Wallet {
     }
   }
 
-  V2KeyPair? _keyForBranchRoot(List<int> root) {
+  V2KeyPair? _keyForBranchRoot(
+    List<int> root,
+    Map<String, V2KeyPair> paymentCodeSpendKeys,
+  ) {
     final regular = keys.byBranchRoot(root);
-    return regular?.key ?? _paymentCodeSpendKeys[HEX.encode(root)];
+    return regular?.key ?? paymentCodeSpendKeys[HEX.encode(root)];
   }
 
   /// Coins the wallet may spend now, including pending outputs it received.
