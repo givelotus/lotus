@@ -204,7 +204,11 @@ def seal_child_header(parent, connected, tx_root: bytes, version: int, time: int
     supplied = connected.monetary_bytes
     if not isinstance(supplied, bytes) or supplied != monetary_bytes:
         raise ValueError("connect result monetary bytes")
-    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"), monetary)
+    # The history root the connect result committed: zero when the result
+    # has none (a parent given without a chain behind it).
+    history_root = _hash(getattr(connected, "history_root", bytes(32)), "history_root")
+    committed = state_root(parent.chain_id, height, _hash(connected.utxo_root, "utxo_root"),
+                           monetary, history_root)
     if _hash(connected.state_root, "state_root") != committed:
         raise ValueError("connect result height")
     sealed = Header(

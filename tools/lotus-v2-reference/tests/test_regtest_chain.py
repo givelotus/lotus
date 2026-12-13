@@ -11,6 +11,7 @@ from lotus_v2_reference.block import (
 )
 from lotus_v2_reference.block_seal import block_id
 from lotus_v2_reference.encoding import Output
+from lotus_v2_reference.header_history import Frontier
 from lotus_v2_reference.regtest_genesis import (
     REGTEST_CHAIN_ID, REGTEST_GENESIS_WORK, REGTEST_PROFILE, regtest_genesis,
 )
@@ -65,7 +66,11 @@ class RegtestChainTests(unittest.TestCase):
             0, (Input(block_id(REGTEST_CHAIN_ID, parent.header), 1, 0xFFFFFFFF, 2, 0, (), None),),
             (Output(0, FIRST_SUBSIDY, None, (BRANCH,), ((0,),)),))
         txid = identity_digests(expected, PAYMENT_TX_PROFILE, REGTEST_CHAIN_ID).txid
-        (coin,) = coins.values()
+        # The coinbase's coin is not in block 1's coin tree: it waits for
+        # block 2 (C17). Block 1 inserts nothing, since genesis creates no coin.
+        self.assertEqual(coins, {})
+        self.assertEqual(connected.utxo_root, empty_utxo_root())
+        (coin,) = connected.pending_coinbase
         self.assertEqual((coin.tx_id, coin.value, coin.coinbase, coin.creation_height),
                          (txid, FIRST_SUBSIDY, True, 1))
         # Claiming less is allowed; what is not claimed is not issued.
@@ -79,21 +84,31 @@ class RegtestChainTests(unittest.TestCase):
         state = regtest_genesis().state
         height, coins, header = 0, {}, regtest_genesis().header
         reserve = RESERVE
+        history, pending = Frontier(), ()
         for _ in range(5):
             parent = Parent(REGTEST_CHAIN_ID, height, header.time,
-                            state_root(REGTEST_CHAIN_ID, height, utxo_root(coins), state), state,
-                            replace(header, height=height))
+                            state_root(REGTEST_CHAIN_ID, height, utxo_root(coins), state,
+                                       history.root(REGTEST_CHAIN_ID)), state,
+                            replace(header, height=height), history, pending)
             parent = replace(parent, header=replace(parent.header, state_root=parent.state_root))
             payment = reserve >> 22
             connected = _connect((_coinbase(payment + TAIL),), parent, coins)
             reserve -= payment
             state = connected.transition.state
             height += 1
+            # Each block commits the history of the blocks before it and
+            # hands its coinbase's coin to the next.
+            history, pending = connected.history, connected.pending_coinbase
+            self.assertEqual(history.count, height)
+            self.assertEqual(len(coins), height - 1)
             self.assertEqual(connected.transition.subsidy, payment + TAIL)
             self.assertEqual((state.bootstrap_reserve, state.tail_subsidy, state.prev_work,
                               state.ref_work_acc),
                              (reserve, TAIL, REGTEST_GENESIS_WORK, REGTEST_GENESIS_WORK << 19))
-        self.assertEqual(len(coins), 5)
+        # Five coinbases: four in the tree, the last waiting for block 6.
+        self.assertEqual(len(coins), 4)
+        self.assertEqual(sorted(coin.creation_height for coin in coins.values()), [1, 2, 3, 4])
+        self.assertEqual([coin.creation_height for coin in pending], [5])
 
     def test_one_coinbase_first_and_immature_until_maturity(self):
         parent = _parent()
@@ -109,7 +124,9 @@ class RegtestChainTests(unittest.TestCase):
             0, (Input(block_id(REGTEST_CHAIN_ID, parent.header), 1, 0xFFFFFFFF, 2, 0, (), None),),
             (Output(0, 20_000, None, (BRANCH,), ((0,),)),))
         txid = identity_digests(expected, PAYMENT_TX_PROFILE, REGTEST_CHAIN_ID).txid
-        with self.assertRaisesRegex(ValueError, "coinbase maturity or future coin"):
+        # A block's own coinbase coin is not in the set its spends resolve
+        # against, so a spend of it names a coin that does not exist.
+        with self.assertRaisesRegex(ValueError, "unresolved spend"):
             _connect((_coinbase(20_000), Payment(txid, 0, 10_000)), parent, coins, OP_TRUE_COST)
         self.assertEqual(coins, {})
 
@@ -134,7 +151,8 @@ class RegtestChainTests(unittest.TestCase):
         self.assertEqual((transition.total_fees, transition.burned_fees, transition.actual_underclaim),
                          (10_001, 5_001, 0))
         self.assertEqual(connected.invocation_cost, OP_TRUE_COST)
-        self.assertEqual(sorted(coin.value for coin in live.values()), [39_999, allowed])
+        self.assertEqual(sorted(coin.value for coin in live.values()), [39_999])
+        self.assertEqual([coin.value for coin in connected.pending_coinbase], [allowed])
         # A payment below its fee floor leaves no valid block.
         with self.assertRaisesRegex(ValueError, "transaction fee below the floor"):
             _connect((_coinbase(1), Payment(funding.tx_id, funding.index, 50_000 - 810)),

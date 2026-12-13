@@ -11,6 +11,8 @@ from lotus_v2_reference.monetary import (
     STANDALONE_BLOCK_SIZE_LIMIT, MonetaryState, Profile, fee_floor,
 )
 
+from _order import ordered_payments
+
 CHAIN = bytes(range(32))
 BRANCH = branch_leaf(b"\x4e")
 # Small illustrative values. The bootstrap shift is so large that any reserve
@@ -52,8 +54,10 @@ def reference_report() -> dict[str, str]:
     coins, parent, parent_root = _world()
     first, second, third, txid1, txid2, core, output = _chain(parent)
     cap = OP_TRUE_COST * 2
+    # A block's payments are in ascending order of their ids, whichever of
+    # them spends the other's output.
     connected = connect_ordinary_block(
-        (first, second), parent, coins, MONEY, MONETARY,
+        ordered_payments(CHAIN, BRANCH, first, second), parent, coins, MONEY, MONETARY,
         candidate_height=100, parent_mtp=50000, block_cap=cap,
     )
     image = write_snapshot(coins, connected.transition.state)
@@ -64,7 +68,7 @@ def reference_report() -> dict[str, str]:
     over_error = ""
     try:
         connect_ordinary_block(
-            (over_first, over_second, over_third), over_parent, over_coins, MONEY,
+            ordered_payments(CHAIN, BRANCH, over_first, over_second, over_third), over_parent, over_coins, MONEY,
             MONETARY, candidate_height=100, parent_mtp=50000, block_cap=cap,
         )
     except ValueError as exc:

@@ -14,6 +14,7 @@ from lotus_v2_reference.header_context import HeaderChainProfile
 from lotus_v2_reference.monetary import (STANDALONE_BLOCK_SIZE_LIMIT, advance, block_cost,
     fee_floor)
 
+from _history import frontier_of
 from _money import TOY_PROFILE, TOY_STATE
 
 CHAIN = bytes(32)
@@ -181,9 +182,13 @@ class BlockWireTests(unittest.TestCase):
         funding = Coin(bytes([7])+bytes(31),0,10**18,branch_leaf(OP_TRUE),0,1000)
         coins = {funding.key():funding}
         genesis = Header(bytes(32),0x207fffff,1000,0,2,134,0,bytes(32),bytes(32))
+        # The parent, block 1, commits the history of the genesis block; the
+        # block built here commits the history of both.
+        history = frontier_of(CHAIN, [(genesis, 1000)])
         parent_header = replace(genesis, height=1,time=1120,prev_id=block_id(CHAIN,genesis),
-            state_root=state_root(CHAIN,1,utxo_root(coins),money))
-        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header)
+            state_root=state_root(CHAIN,1,utxo_root(coins),money,history.root(CHAIN)))
+        parent = Parent(CHAIN,1,1120,parent_header.state_root,money,parent_header,history)
+        child_history = frontier_of(CHAIN, [(genesis, 1000), (parent_header, 1120)])
         hp = HeaderChainProfile(CHAIN,2,1000,0x207fffff,(1<<256)-1,172800,120)
         coinbase = cb(block_id(CHAIN,parent_header),2)
         output = Output(0,1000,None,(funding.branch,),((0,),))
@@ -207,7 +212,8 @@ class BlockWireTests(unittest.TestCase):
         created = Coin(txid,0,1000,funding.branch,2,1120,False,output,10**18-1000)
         root = utxo_root({created.key():created})
         header = Header(block_id(CHAIN,parent_header),0x207fffff,1121,0,2,0,2,
-            complete_transaction_root((coinbase,spend),TX,CHAIN),state_root(CHAIN,2,root,trans.state))
+            complete_transaction_root((coinbase,spend),TX,CHAIN),
+            state_root(CHAIN,2,root,trans.state,child_history.root(CHAIN)))
         size = 138 + sum(len(encode_transaction(t,TX))+1 for t in (coinbase,spend))
         header = replace(header,size=size)
         while int.from_bytes(block_id(CHAIN,header),'little') > 0x7fffff << (8*29):
