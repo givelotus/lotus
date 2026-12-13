@@ -17,8 +17,8 @@ struct ArchivedBlock {
 
 #[test]
 fn round_trips_archived_regtest_blocks() {
-    // These blocks predate delayed coinbase insertion and use reversed RPC hash text.
-    // They cover framing and transaction order. C17 roots and C04 display require newer captures.
+    // These blocks predate delayed coinbase insertion. The fixture records their TxIDs
+    // in digest order and covers framing and transaction order.
     let fixtures: ArchivedBlocks = serde_json::from_str(include_str!(
         "../../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json"
     ))
@@ -42,8 +42,11 @@ fn round_trips_archived_regtest_blocks() {
             block.transactions[0].transaction.inputs[0].auth,
             InputAuth::Coinbase { .. }
         ));
-        // Lexicographic order of the reversed hex is numeric order of the wire digests.
-        assert!(fixture.txids[1..].windows(2).all(|ids| ids[0] < ids[1]));
+        // Compare little-endian digests by their most significant bytes first.
+        assert!(fixture.txids[1..]
+            .iter()
+            .map(|id| NodeHashTextOrder::Digest.parse(id).unwrap())
+            .is_sorted_by(|a, b| a.iter().rev().cmp(b.iter().rev()).is_lt()));
 
         let mut encoded = wire[..138].to_vec();
         for (frame, expected_id) in block.transactions.iter().zip(fixture.txids) {
@@ -55,7 +58,7 @@ fn round_trips_archived_regtest_blocks() {
                 .transaction
                 .txid_with_domain(&chain_id, CommitmentDomain::Staged)
                 .unwrap();
-            assert_eq!(NodeHashTextOrder::Reversed.format(&id), expected_id);
+            assert_eq!(NodeHashTextOrder::Digest.format(&id), expected_id);
         }
         assert_eq!(encoded, wire, "block {}", fixture.height);
     }
