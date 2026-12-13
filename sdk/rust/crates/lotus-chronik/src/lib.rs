@@ -10,7 +10,7 @@
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
 
-use lotus_core::block::BlockHeader;
+use lotus_core::block::{BlockHeader, MAX_BLOCK_TRANSACTIONS};
 use lotus_core::fees::FeeRates;
 use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use lotus_core::tx::MAX_MONEY_ATOMS;
@@ -127,6 +127,9 @@ pub enum ChronikError {
     /// The native block detail does not match the selector or its supplied header.
     #[error("block detail does not match the request or its header")]
     InvalidBlockDetailResponse,
+    /// A native block summary exceeds the consensus transaction count limit.
+    #[error("Lotus block transaction count {count} exceeds the consensus limit")]
+    InvalidBlockTransactionCount { count: u32 },
     /// A transaction in the decoded page does not identify the requested block.
     #[error("block transaction page contains an item without the requested block ID")]
     InvalidBlockTransactionsResponse,
@@ -306,7 +309,11 @@ impl ChronikClient {
     /// `GET /explorer/blocks`
     pub async fn blocks(&self, opts: QueryOptions<'_>) -> Result<LotusBlocksResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto("/explorer/blocks", &params).await
+        let response: LotusBlocksResponse = self.get_proto("/explorer/blocks", &params).await?;
+        for summary in &response.items {
+            check_block_transaction_count(summary.tx_count)?;
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/blocks/by-height/:height` with the height and complete block ID checked.
@@ -356,6 +363,7 @@ impl ChronikClient {
         if !matches_summary(summary) || !block_header_matches(block, summary) {
             return Err(ChronikError::InvalidBlockDetailResponse);
         }
+        check_block_transaction_count(summary.tx_count)?;
         Ok(response)
     }
 
@@ -672,6 +680,13 @@ fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
         }
     }
     (None, String::from_utf8_lossy(bytes).into_owned())
+}
+
+fn check_block_transaction_count(count: u32) -> Result<(), ChronikError> {
+    if count > MAX_BLOCK_TRANSACTIONS {
+        return Err(ChronikError::InvalidBlockTransactionCount { count });
+    }
+    Ok(())
 }
 
 fn block_header_matches(block: &LotusBlockDetail, summary: &LotusBlockSummary) -> bool {
@@ -1122,7 +1137,7 @@ mod tests {
         short_wire.header_wire.pop();
 
         for (case, block, expected) in [
-            ("matching", matching, true),
+            ("matching", matching.clone(), true),
             ("changed wire", changed_wire, false),
             ("changed summary", changed_summary, false),
             ("typed only", typed_only, true),
@@ -1155,6 +1170,60 @@ mod tests {
                     matches!(result, Err(ChronikError::InvalidBlockDetailResponse)),
                     "{case}"
                 );
+            }
+        }
+
+        let max_transactions = 1 << 25;
+        for count in [max_transactions, max_transactions + 1] {
+            let mut block = matching.clone();
+            let original = block.summary.clone().unwrap();
+            block.summary.as_mut().unwrap().tx_count = count;
+            let list = LotusBlocksResponse {
+                items: vec![original, block.summary.clone().unwrap()],
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let detail = LotusBlockResponse {
+                block: Some(block),
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                let height_path = format!(
+                    "GET /explorer/blocks/by-height/{height}?snapshot_token=snap-42 HTTP/1.1"
+                );
+                let body = match req.first_line.as_str() {
+                    "GET /explorer/blocks?snapshot_token=snap-42 HTTP/1.1" => &list,
+                    path if path == height_path => &detail,
+                    path => panic!("unexpected request: {path}"),
+                };
+                (200, body.clone())
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            let detail = client.block_by_height(height, Some("snap-42")).await;
+            let list = client
+                .blocks(QueryOptions {
+                    snapshot_token: Some("snap-42"),
+                    ..Default::default()
+                })
+                .await;
+            if count == max_transactions {
+                assert_eq!(
+                    detail.unwrap().block.unwrap().summary.unwrap().tx_count,
+                    count
+                );
+                let rows = list.unwrap().items;
+                assert_eq!([rows[0].tx_count, rows[1].tx_count], [0, count]);
+            } else {
+                for (route, result) in [("detail", detail.map(drop)), ("list", list.map(drop))] {
+                    assert!(
+                        matches!(result, Err(ChronikError::InvalidBlockTransactionCount { count: reported }) if reported == count),
+                        "{route}: {result:?}"
+                    );
+                }
             }
         }
     }

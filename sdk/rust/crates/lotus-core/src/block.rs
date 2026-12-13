@@ -5,7 +5,9 @@ use crate::tx::{Cursor, Transaction, TransactionWireProfile, TxError, MAX_TRANSA
 use thiserror::Error;
 
 const HEADER_BYTES: usize = 134;
-const MAX_TRANSACTIONS: u32 = 33_554_432;
+
+/// Inclusive transaction count limit for native block framing.
+pub const MAX_BLOCK_TRANSACTIONS: u32 = 1 << 25;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum BlockError {
@@ -84,7 +86,7 @@ impl<'a> Block<'a> {
             return Err(BlockError::SizeMismatch);
         }
         let count = reader.read_u32_le()?;
-        if count == 0 || count > MAX_TRANSACTIONS {
+        if count == 0 || count > MAX_BLOCK_TRANSACTIONS {
             return Err(BlockError::TransactionCount(count));
         }
 

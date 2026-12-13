@@ -58,6 +58,7 @@ import type {
 
 const textDecoder = new TextDecoder()
 const MAX_OUTPUT_AMOUNT = 1n << 62n
+const MAX_BLOCK_TRANSACTIONS = 1 << 25
 
 function bytesToUtf8(b: Uint8Array): string {
   return textDecoder.decode(b)
@@ -534,6 +535,9 @@ function convertBlockHeaderLotus(p: LotusProto.LotusBlockHeader): LotusBlockHead
 }
 
 function convertBlockSummary(p: LotusProto.LotusBlockSummary): LotusBlockSummary {
+  if (p.txCount > MAX_BLOCK_TRANSACTIONS) {
+    throw new RangeError('Lotus block transaction count exceeds the consensus limit')
+  }
   return {
     blockId: toHex(p.blockId),
     prevId: toHex(p.prevId),

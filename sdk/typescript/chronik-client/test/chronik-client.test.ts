@@ -1031,9 +1031,17 @@ test('native block details keep the summary and typed header tied to the shared 
   const client = new ChronikClient({
     baseUrl: 'https://chronik.example',
     maxTransientRetries: 0,
-    fetch: async () => pbResponse(LotusProto.LotusBlockResponse.encode({
-      snapshotToken: 'block-view', block,
-    }).finish()),
+    fetch: async input => {
+      const { pathname } = new URL(String(input))
+      if (pathname === '/explorer/blocks') {
+        return pbResponse(LotusProto.LotusBlocksResponse.encode({
+          snapshotToken: 'block-view', items: [summary, block.summary], exhausted: true,
+        }).finish())
+      }
+      return pbResponse(LotusProto.LotusBlockResponse.encode({
+        snapshotToken: 'block-view', block,
+      }).finish())
+    },
   })
 
   const options = { snapshotToken: 'block-view' }
@@ -1058,6 +1066,16 @@ test('native block details keep the summary and typed header tied to the shared 
 
   block = { ...matching, headerWire: headerWire.slice(0, -1) }
   await assert.rejects(readBlock, /block header/)
+
+  const maxTransactions = 1 << 25
+  const readList = () => client.explorerBlocks(options)
+  block = { ...matching, summary: { ...summary, txCount: maxTransactions } }
+  assert.equal((await readBlock()).block?.summary.txCount, maxTransactions)
+  assert.deepEqual((await readList()).items.map(item => item.txCount), [0, maxTransactions])
+
+  block = { ...matching, summary: { ...summary, txCount: maxTransactions + 1 } }
+  await assert.rejects(readBlock, /transaction count/)
+  await assert.rejects(readList, /transaction count/)
 })
 
 test('native block transaction pages require every row to name the selected block', async () => {
