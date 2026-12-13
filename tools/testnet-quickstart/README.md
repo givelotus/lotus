@@ -7,6 +7,7 @@ Turnkey local 3-node Lotus V2 regtest cluster with **embedded Chronik (`libmdbx`
 ## 1. Prerequisites
 
 - Built `lotusd` and `lotus-cli` binaries with Chronik and native wallet payments (either in `build/src/` or specified via `LOTUS_BIN_DIR=/path/to/build/src`).
+- Use a node build that reads and prints hashes in digest order in RPC and Chronik.
 - Node.js 20+ (`node` and `npm`).
 - Install the Explorer dependencies and run `npm run build` in each of `tools/lotus-compiler`, `sdk/typescript/nakamoto`, and `sdk/typescript/chronik-client` after installing their dependencies.
 

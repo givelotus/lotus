@@ -149,30 +149,19 @@ async function getGenesisBlock(primary) {
 }
 
 async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id', tipHeight = null) {
-  const isHex64 = /^[0-9a-f]{64}$/i.test(param);
-  const candidates = isHex64 ? [convertNodeHash(param.toLowerCase()), param.toLowerCase()] : [param];
-  let lastErr = null;
-  for (const txDisplay of candidates) {
-    try {
-      const rawTx = await rpcCall(primary, 'getrawtransaction', [txDisplay, true]);
-      const blk = rawTx.blockhash ? await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]) : null;
-      const txIdx = blk ? Math.max(0, (blk.tx || []).indexOf(rawTx.txid)) : 0;
-      return { rawTx, blk, txIdx };
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  if (isRpcNotFoundError(lastErr)) {
+  const txSelector = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
+  try {
+    const rawTx = await rpcCall(primary, 'getrawtransaction', [txSelector, true]);
+    const blk = rawTx.blockhash ? await rpcCall(primary, 'getblock', [rawTx.blockhash, 1]) : null;
+    const txIdx = blk ? Math.max(0, (blk.tx || []).indexOf(rawTx.txid)) : 0;
+    return { rawTx, blk, txIdx };
+  } catch (err) {
+    if (!isRpcNotFoundError(err)) throw err;
     const genesisBlk = await getGenesisBlock(primary);
-    const paramLower = param.toLowerCase();
-    const paramRev = isHex64 ? convertNodeHash(paramLower) : null;
     const txs = genesisBlk.tx || [];
     const txIdx = txs.findIndex((tx) => {
-      if (kind === 'hash') {
-        return tx.hash === paramLower || (paramRev && tx.hash === paramRev);
-      }
-      if (tx.txid === paramLower || (paramRev && tx.txid === paramRev)) return true;
-      return kind === 'any' && (tx.hash === paramLower || (paramRev && tx.hash === paramRev));
+      if (kind === 'hash') return tx.hash === txSelector;
+      return tx.txid === txSelector || (kind === 'any' && tx.hash === txSelector);
     });
     if (txIdx >= 0) {
       const tx = txs[txIdx];
@@ -201,8 +190,8 @@ async function resolveTransactionWithGenesisFallback(primary, param, kind = 'id'
         txIdx,
       };
     }
+    throw err;
   }
-  throw lastErr;
 }
 
 async function chronikFetch(node, path) {
@@ -1354,17 +1343,11 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
   if ((match = sub.match(/^\/blocks\/(?:(by-height)\/)?([^/]+)$/))) {
     const isByHeight = Boolean(match[1]);
     const param = match[2];
-    let bhashDisplay;
+    let bhashDisplay = param;
     if (isByHeight) {
       bhashDisplay = await rpcCall(primary, 'getblockhash', [Number(param)]);
-    } else {
-      // Try both wire-order and display-order block hash
-      try {
-        await rpcCall(primary, 'getblockheader', [convertNodeHash(param), true]);
-        bhashDisplay = convertNodeHash(param);
-      } catch {
-        bhashDisplay = param;
-      }
+    } else if (/^[0-9a-f]{64}$/i.test(param)) {
+      bhashDisplay = convertNodeHash(param);
     }
     const [hdr, hdrHex, indexed] = await Promise.all([
       rpcCall(primary, 'getblockheader', [bhashDisplay, true]),
@@ -1406,13 +1389,7 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
 
   if ((match = sub.match(/^\/blocks\/([^/]+)\/transactions$/))) {
     const param = match[1];
-    let bhashDisplay;
-    try {
-      await rpcCall(primary, 'getblockheader', [convertNodeHash(param), true]);
-      bhashDisplay = convertNodeHash(param);
-    } catch {
-      bhashDisplay = param;
-    }
+    const bhashDisplay = /^[0-9a-f]{64}$/i.test(param) ? convertNodeHash(param) : param;
     const blk = await getBlockWithTransactions(primary, bhashDisplay);
     const items = (blk.tx || []).map((tx, idx) => ({
       txid: convertNodeHash(tx.txid),

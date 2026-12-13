@@ -188,7 +188,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   const vectors = readFeeVectors();
   const mint = vectors.vectors.find(vector => vector.name === 'token-mint');
   assert.ok(mint);
-  const txid = convertNodeHash(mint.txid);
+  const txid = mint.txid;
   const blockHash = '12' + 'ab'.repeat(30) + '34';
   const coinbaseId = 'ef'.repeat(32);
   const coinbaseValue = (1n << 53n) + 1n;
@@ -222,7 +222,7 @@ test('workbench can read confirmed token transactions when the verbose block fee
   ), 'utf8'));
   const blockInfo = {
     ...BlockInfo.decode(new Uint8Array()),
-    hash: Buffer.from(convertNodeHash(blockHash), 'hex'),
+    hash: Buffer.from(blockHash, 'hex'),
     height: block.height,
     sumInputSats: totals.spent_atoms,
     sumCoinbaseOutputSats: totals.reward_atoms,
@@ -557,7 +557,7 @@ test('the token demo verifies funding outputs and broadcast IDs', { timeout: 10_
 });
 
 test('Explorer fallback requires a stable node and index snapshot', { timeout: 10_000 }, async (t) => {
-  const genesisDisplay = '01' + 'ab'.repeat(30) + '02';
+  const reversedGenesis = '01' + 'ab'.repeat(30) + '02';
   const genesis = '02' + 'ab'.repeat(30) + '01';
   const binding = { chain_id: '23'.repeat(32), genesis, profile_id: '34'.repeat(32) };
   const anchor = { block_id: genesis, height: '0' };
@@ -570,14 +570,18 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   };
   let status = ready;
   let advanceDuringRead = false;
+  let requestedTxid;
+  let requestedBlockId;
   const rpc = {
-    getblockchaininfo: { blocks: 0, bestblockhash: genesisDisplay },
-    getchainconfig: { chain: { genesis: genesisDisplay, chainid: binding.chain_id } },
-    getblockhash: genesisDisplay,
+    getblockchaininfo: { blocks: 0, bestblockhash: genesis },
+    getchainconfig: { chain: { genesis, chainid: binding.chain_id } },
+    getblockhash: genesis,
     getblockheader: { height: 0, time: 1, size: 200, nTx: 1, confirmations: 1 },
   };
   const rpcPort = await listen(t, async (req, res) => {
-    const { method } = await readJsonBody(req);
+    const { method, params } = await readJsonBody(req);
+    if (method === 'getrawtransaction') requestedTxid = params[0];
+    if (method === 'getblock') requestedBlockId = params[0];
     if (advanceDuringRead && method === 'getblockheader') status = { ...ready, generation: '9007199254740994' };
     res.end(JSON.stringify({ result: rpc[method] }));
   });
@@ -614,7 +618,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     null,
     { ...ready, ready: false },
     { ...ready, binding: { ...binding, chain_id: '56'.repeat(32) } },
-    { ...ready, binding: { ...binding, genesis: genesisDisplay } },
+    { ...ready, binding: { ...binding, genesis: reversedGenesis } },
     { ...ready, indexed_anchor: { ...anchor, block_id: '12'.repeat(32) } },
     { ...ready, coverage: { ...ready.coverage, from_height: '1' } },
   ]) {
@@ -627,9 +631,9 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   status = null;
   assert.equal((await read('/status')).status, 503);
 
-  const tipDisplay = '21'.repeat(32);
-  const txid = '43'.repeat(32);
-  const tipAnchor = { block_id: convertNodeHash(tipDisplay), height: '1' };
+  const tipDisplay = '12' + '21'.repeat(30) + '34';
+  const txid = '45' + '43'.repeat(30) + '67';
+  const tipAnchor = { block_id: tipDisplay, height: '1' };
   status = { ...ready, indexed_anchor: tipAnchor, authoritative_anchor: tipAnchor,
     coverage: { ...ready.coverage, through_height: '1' } };
   rpc.getblockchaininfo = { blocks: 1, bestblockhash: tipDisplay };
@@ -639,10 +643,17 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
     '01000000ffffffff0201025100' + '02' + '00'.repeat(8) + '01' + '34'.repeat(32) + '00';
   rpc.getrawtransaction = { txid, hash: txid, version: 7, blockhash: tipDisplay,
     hex: coinbaseWire, vin: [{ coinbase: '5100' }], vout: [{}], size: coinbaseWire.length / 2 };
-  rpc.getblock = { hash: tipDisplay, height: 1, tx: [txid] };
+  rpc.getblock = { hash: tipDisplay, height: 1, confirmations: 1, tx: [rpc.getrawtransaction] };
+  const blockTransactions = await read(`/blocks/${tipDisplay}/transactions`);
+  assert.equal(blockTransactions.status, 200);
+  assert.equal(requestedBlockId, tipDisplay);
+  assert.equal(blockTransactions.json.data.items[0].txid, txid);
+
+  rpc.getblock.tx = [txid];
   const inputPath = `/transactions/by-id/${txid}/inputs`;
   const nativeInputs = await read(inputPath);
   assert.equal(nativeInputs.status, 200);
+  assert.equal(requestedTxid, txid);
   assert.equal(nativeInputs.json.data.items[0].prev_txid, parent);
   assert.equal(nativeInputs.json.data.items[0].prev_index, '1');
   assert.deepEqual(nativeInputs.json.data.items[0].coinbase_data, {
@@ -659,7 +670,7 @@ test('Explorer fallback requires a stable node and index snapshot', { timeout: 1
   assert.equal(overview.json.data.witness_available, false);
   assert.equal(overview.json.data.wire_available, true);
 
-  rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesisDisplay };
+  rpc.getblockchaininfo = { blocks: 0, bestblockhash: genesis };
   status = ready;
   advanceDuringRead = true;
   assert.equal((await read('/blocks')).status, 503);

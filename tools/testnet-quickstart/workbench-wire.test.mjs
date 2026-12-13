@@ -20,14 +20,26 @@ import {
   workbenchChronikClient,
 } from './workbench-wire.mjs';
 
-test('RPC hashes and Chronik broadcast IDs use the same spelling in both modes', async () => {
+test('RPC and core Chronik use digest order by default and can read prior-order fixtures', async () => {
   const digest = '12' + 'ab'.repeat(30) + '00';
   const reversed = '00' + 'ab'.repeat(30) + '12';
   const bytes = Buffer.from(digest, 'hex');
-  for (const [coreHashOrder, expected] of [['reverse-native', reversed], ['native', digest]]) {
+  const blockInfo = {
+    ...BlockInfo.decode(new Uint8Array()),
+    hash: bytes,
+    height: 17,
+    sumInputSats: '0',
+    sumCoinbaseOutputSats: '0',
+    sumNormalOutputSats: '0',
+    sumBurnedSats: '0',
+  };
+  for (const [coreHashOrder, expected] of [[undefined, digest], ['reverse-native', reversed]]) {
     const chronik = workbenchChronikClient('http://127.0.0.1:1', {
       coreHashOrder,
       fetch: async (url) => {
+        if (String(url) === `http://127.0.0.1:1/block/${expected}`) {
+          return new Response(Block.encode({ blockInfo }).finish());
+        }
         assert.equal(String(url), 'http://127.0.0.1:1/broadcast-tx');
         return new Response(BroadcastTxResponse.encode({ txid: bytes }).finish());
       },
@@ -35,6 +47,7 @@ test('RPC hashes and Chronik broadcast IDs use the same spelling in both modes',
     assert.equal(convertNodeHash(bytes, coreHashOrder), expected);
     assert.equal(convertNodeHash(expected, coreHashOrder), digest);
     assert.equal(chronik.coreHashFromDigest(digest), expected);
+    assert.equal((await chronik.block(chronik.coreHashFromDigest(digest))).blockInfo.hash, expected);
     assert.equal((await chronik.broadcastTx('00')).txid, expected);
   }
   assert.equal(bytes.toString('hex'), digest);
@@ -58,7 +71,7 @@ test('native totals exclude token amounts and retain explicit native burns', () 
   });
   const transactions = [
     { txid: coinbaseId, isCoinbase: true, v7Details: inspectNativeTransaction(Buffer.from(coinbase).toString('hex')) },
-    { txid: convertNodeHash(transfer.txid), isCoinbase: false, v7Details: inspectNativeTransaction(transfer.transaction_hex) },
+    { txid: transfer.txid, isCoinbase: false, v7Details: inspectNativeTransaction(transfer.transaction_hex) },
   ];
   const [token, native] = transfer.spent_coins;
   assert.equal(token.is_token, true);

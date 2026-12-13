@@ -6,8 +6,7 @@ import { Block, TxHistoryPage } from '../../sdk/typescript/chronik-client/dist/p
 
 const zeroHash = '00'.repeat(32);
 const hex = bytes => Buffer.from(bytes).toString('hex');
-// RPC and the core Chronik selectors still spell hashes in reverse digest order.
-const nodeHashOrder = 'reverse-native';
+const nodeHashOrder = 'native';
 
 // The same conversion handles node strings and digests in either direction.
 export function convertNodeHash(value, order = nodeHashOrder) {
