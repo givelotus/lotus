@@ -1,14 +1,14 @@
 // Current-Lotus payment proof against an isolated regtest node.
-// LOTUS_CLI names a CLI or Compose CLI wrapper. CHRONIK_URL must be loopback,
-// and LOTUS_REGTEST_BLOCK_ONE is the previously measured RPC hash of block 1.
-// If using a standalone CLI, LOTUS_DATADIR names its disposable data directory.
-// LOTUS_RPC_PORT selects the RPC port when the node uses a nondefault port.
-// For a reset node, pass --dart-define=LOTUS_REGTEST_BRANCH_GROUP=true.
+// LOTUS_CLI names a CLI or Compose CLI wrapper. CHRONIK_URL must be loopback.
+// Supply LOTUS_REGTEST_PROFILE with the verified local chain capture, or
+// LOTUS_REGTEST_BLOCK_ONE with the RPC hash of block 1 for the built-in profile.
+// LOTUS_DATADIR and LOTUS_RPC_PORT select the disposable node for a standalone CLI.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hex/hex.dart';
 import 'package:lotus_dart/lotus.dart' show Mnemonic;
 import 'package:lotus_dart/src/v2/regtest.g.dart' show regtestGenesisRpc;
 import 'package:lotus_dart/v2.dart';
@@ -41,20 +41,21 @@ void main() {
   final configured =
       _env.containsKey('LOTUS_CLI') &&
       _env.containsKey('CHRONIK_URL') &&
-      _env.containsKey('LOTUS_REGTEST_BLOCK_ONE');
+      (_env.containsKey('LOTUS_REGTEST_PROFILE') ||
+          _env.containsKey('LOTUS_REGTEST_BLOCK_ONE'));
 
   test(
     'mine to Vase, spend exact URI amount, confirm through Chronik and RPC',
     () async {
       expect(constants.v2Network, V2Network.regtest);
-      final checkpoint = _env['LOTUS_REGTEST_BLOCK_ONE']!;
-      final chronik = constants.configuredChronik(
+      final chronik = await constants.openConfiguredChronik(
         network: V2Network.regtest,
         url: _env['CHRONIK_URL']!,
-        checkpoint: checkpoint,
+        checkpoint: _env['LOTUS_REGTEST_BLOCK_ONE'] ?? '',
+        resetProfile: _env['LOTUS_REGTEST_PROFILE'],
       );
       if (chronik == null) {
-        fail('Expected a loopback Chronik URL and a block 1 checkpoint');
+        fail('Expected a loopback Chronik URL and a verified chain profile');
       }
       addTearDown(chronik.close);
       await chronik.verifyIdentity();
@@ -63,10 +64,21 @@ void main() {
       expect(info['chain'], 'regtest');
       expect(network['networkactive'], isFalse);
       expect(network['connections'], 0);
-      expect(await cli(['getblockhash', '0']), regtestGenesisRpc);
-      expect(await cli(['getblockhash', '1']), checkpoint);
+      final pinned = chronik.regtestProfile;
+      final expectedGenesis = pinned == null
+          ? regtestGenesisRpc
+          : chronik.formatRpcHash(HEX.decode(pinned.genesis));
+      expect(await cli(['getblockhash', '0']), expectedGenesis);
+      expect(await cli(['getblockhash', '1']), chronik.checkpoint);
 
-      final keys = await Keys.construct(Mnemonic().generateMnemonic());
+      Future<Keys> freshKeys() {
+        final mnemonic = Mnemonic().generateMnemonic();
+        return pinned == null
+            ? Keys.construct(mnemonic)
+            : Keys.constructForProfile(mnemonic, null, pinned.wallet);
+      }
+
+      final keys = await freshKeys();
       final receive = keys.receiveKey.address.encode();
       expect(receive, startsWith('rxpi1'));
 
@@ -94,7 +106,7 @@ void main() {
       final mined = balance!;
       expect(wallet.tipHeight, start + 101);
 
-      final receiver = await Keys.construct(Mnemonic().generateMnemonic());
+      final receiver = await freshKeys();
       final recipient = receiver.receiveKey.address;
       final payment = parseV2PaymentUri(
         'lotus:$recipient?amount=1.000001',
@@ -142,7 +154,7 @@ void main() {
       }
 
       final first = await wallet.sendTransaction(payment.address, amount);
-      final firstRpc = txidToRpcHex(first.txid);
+      final firstRpc = chronik.formatRpcHash(first.txid);
       final pool = jsonDecode(await cli(['getrawmempool'])) as List;
       expect(pool, contains(firstRpc));
       expect(balance, mined - amount - first.fee);
@@ -161,7 +173,7 @@ void main() {
       }
       expect(
         jsonDecode(await cli(['getrawmempool'])) as List,
-        containsAll([firstRpc, txidToRpcHex(second.txid)]),
+        containsAll([firstRpc, chronik.formatRpcHash(second.txid)]),
       );
       final expected = mined - amount * BigInt.two - first.fee - second.fee;
       expect(balance, expected);
@@ -178,7 +190,7 @@ void main() {
       // Both payments are confirmed on chain and visible to the node wallet.
       final block = await cli(['getblockhash', '${start + 102}']);
       for (final t in [first, second]) {
-        final rpc = txidToRpcHex(t.txid);
+        final rpc = chronik.formatRpcHash(t.txid);
         final info =
             jsonDecode(await cli(['getrawtransaction', rpc, '1', block]))
                 as Map<String, dynamic>;
@@ -186,18 +198,21 @@ void main() {
         final confirmed = await chronik.tx(t.txid);
         expect(confirmed.height, start + 102);
         expect(confirmed.outputs.first!.value, amount);
-        expect(confirmed.outputs.first!.branches.single, recipient.branchRoot);
+        expect(
+          confirmed.outputs.first!.branches.single,
+          receiver.receiveKey.branchRoot,
+        );
       }
       stdout.writeln(
         'e2e: mined=$mined fees=${first.fee},${second.fee} '
-        'txids=$firstRpc,${txidToRpcHex(second.txid)} '
+        'txids=$firstRpc,${chronik.formatRpcHash(second.txid)} '
         'sizes=${first.wire.length},${second.wire.length} '
         'final=$balance',
       );
     },
     skip: configured
         ? false
-        : 'set LOTUS_CLI, CHRONIK_URL and LOTUS_REGTEST_BLOCK_ONE',
+        : 'set LOTUS_CLI, CHRONIK_URL and LOTUS_REGTEST_PROFILE or the block-one pin',
     timeout: const Timeout(Duration(minutes: 5)),
   );
 }
