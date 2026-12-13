@@ -56,12 +56,15 @@ func newMiningPayoutIndex(origin string, network *walletLinkProfile) (*miningPay
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
-	index.chain = newWalletChain(*network, func(ctx context.Context) (string, error) {
+	index.chain = newWalletChain(*network, func(ctx context.Context) (walletChainAnchor, error) {
 		anchor, err := index.blockOne(ctx)
 		if err != nil {
-			return "", err
+			return walletChainAnchor{}, err
 		}
-		return hex.EncodeToString(anchor.GetBlock().GetSummary().GetBlockId()), nil
+		return walletChainAnchor{
+			genesis:  hex.EncodeToString(anchor.GetSnapshot().GetGenesis()),
+			blockOne: hex.EncodeToString(anchor.GetBlock().GetSummary().GetBlockId()),
+		}, nil
 	})
 	return index, nil
 }
@@ -77,7 +80,7 @@ func (index *miningPayoutIndex) blockOne(ctx context.Context) (*chronikpb.LotusB
 	summary, snap := anchor.GetBlock().GetSummary(), anchor.Snapshot
 	if !validMiningCoverage(anchor.Coverage, snap, anchor.SnapshotToken) ||
 		summary == nil || len(summary.BlockId) != 32 || summary.Height != 1 || summary.Status != "confirmed" ||
-		len(snap.Tip) != 32 || snap.Height == 0 || len(snap.ServiceEpoch) == 0 ||
+		len(snap.Genesis) != 32 || len(snap.Tip) != 32 || snap.Height == 0 || len(snap.ServiceEpoch) == 0 ||
 		(snap.Height == 1 && !bytes.Equal(snap.Tip, summary.BlockId)) {
 		return nil, errMiningInvalidResponse
 	}

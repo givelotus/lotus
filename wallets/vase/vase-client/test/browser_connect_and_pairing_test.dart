@@ -79,19 +79,19 @@ void main() {
 
     test('parses https://wallet.lotus.net/auth Universal Link for payout and login+payout', () {
       const payoutLink =
-          'https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fshop.example&callback=https%3A%2F%2Fshop.example%2Fpayout&chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&destinationKind=payment-code&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_payout';
+          'https://wallet.lotus.net/auth?v=1&action=payout&origin=https%3A%2F%2Fshop.example&callback=https%3A%2F%2Fshop.example%2Fpayout&chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&destinationKind=payment-code&expiresAt=2026-12-08T00%3A05%3A00Z&state=st_payout';
       expect(isBrowserConnectLink(payoutLink), isTrue);
 
       final req = parseBrowserConnectLink(payoutLink, now: fixedNow);
       expect(req.action, BrowserConnectAction.payout);
       expect(req.responseMode, BrowserConnectResponseMode.fragment);
       expect(req.origin, 'https://shop.example');
-      expect(req.chainId, 'bip122:000000000abc0cde58ee7e919d3d4de1');
+      expect(req.chainId, 'bip122:a5333ff94c5e5c1d82649917d3f6ed5d');
       expect(req.destinationKind, BrowserConnectDestinationKind.paymentCode);
       expect(req.preferPaymentCode, isTrue);
 
       const combinedLink =
-          'https://wallet.lotus.net/auth?v=1&action=login%2Bpayout&origin=https%3A%2F%2Fpool.example&callback=https%3A%2F%2Fpool.example%2Fcb&nonce=0123456789abcdef0123456789abcdef&issuedAt=2026-12-08T00%3A00%3A00Z&expiresAt=2026-12-08T00%3A05%3A00Z&requestedChains=bip122%3A000000000abc0cde58ee7e919d3d4de1&state=st_both';
+          'https://wallet.lotus.net/auth?v=1&action=login%2Bpayout&origin=https%3A%2F%2Fpool.example&callback=https%3A%2F%2Fpool.example%2Fcb&nonce=0123456789abcdef0123456789abcdef&issuedAt=2026-12-08T00%3A00%3A00Z&expiresAt=2026-12-08T00%3A05%3A00Z&requestedChains=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&state=st_both';
       final combined = parseBrowserConnectLink(combinedLink, now: fixedNow);
       expect(combined.action, BrowserConnectAction.loginPayout);
       expect(combined.action.requiresSignature, isTrue);
@@ -104,13 +104,13 @@ void main() {
         expiresAt: combined.expiresAt!,
         action: BrowserConnectAction.loginPayout,
         payoutBindings: const {
-          'bip122:000000000abc0cde58ee7e919d3d4de1': 'xpi1example',
+          'bip122:a5333ff94c5e5c1d82649917d3f6ed5d': 'xpi1example',
         },
       );
       expect(
         challenge,
         endsWith(
-          '\naction:login+payout\npayout:bip122:000000000abc0cde58ee7e919d3d4de1:xpi1example',
+          '\naction:login+payout\npayout:bip122:a5333ff94c5e5c1d82649917d3f6ed5d:xpi1example',
         ),
       );
     });

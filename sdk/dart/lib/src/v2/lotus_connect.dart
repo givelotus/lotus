@@ -23,7 +23,6 @@ import '../multichain/hd.dart';
 const String browserConnectProtocol = 'browser-connect/1';
 const String browserConnectAuthScheme = 'browser-connect-auth/1';
 const String lotusAuthUriScheme = 'lotus-auth';
-const String lotusMainnetCaip2 = 'bip122:000000000abc0cde58ee7e919d3d4de1';
 
 const Duration authFutureSkew = Duration(seconds: 60);
 const Duration authMaxChallengeLifetime = Duration(minutes: 10);
@@ -208,7 +207,7 @@ DateTime parseAuthTimestamp(Object? value) {
 void _validateCaip2(String chainId) {
   if (chainId == 'bip122:lotus') {
     throw _invalid(
-      'Legacy CAIP-2 shorthand bip122:lotus is not allowed; use $lotusMainnetCaip2.',
+      'Legacy CAIP-2 shorthand bip122:lotus is not allowed; use bip122:<32-hex-genesis-id-prefix>.',
     );
   }
   if (!_caip2Pattern.hasMatch(chainId)) {

@@ -38,7 +38,7 @@ test('buildAuthUniversalLink supports payout, responseMode=post, and rejects cro
     callback: 'https://pool.example.org/api/payout',
     responseMode: 'post',
     state: 'st_payout_0123456789abcdef0123456789abcdef',
-    chainId: CAIP2_CHAINS.LOTUS_MAINNET,
+    chainId: CAIP2_CHAINS.LOTUS_REGTEST,
     destinationKind: 'payment-code',
     expiresAt: new Date(Date.now() + 180_000).toISOString(),
   });
@@ -46,7 +46,7 @@ test('buildAuthUniversalLink supports payout, responseMode=post, and rejects cro
   assert.equal(parsed.searchParams.get('action'), 'payout');
   assert.equal(parsed.searchParams.get('responseMode'), 'post');
   assert.equal(parsed.searchParams.get('destinationKind'), 'payment-code');
-  assert.equal(parsed.searchParams.get('chainId'), CAIP2_CHAINS.LOTUS_MAINNET);
+  assert.equal(parsed.searchParams.get('chainId'), CAIP2_CHAINS.LOTUS_REGTEST);
 
   assert.throws(
     () =>
@@ -103,7 +103,7 @@ test('buildPaymentUniversalLink defaults to https://xpi.cash/s and validates amo
   const url = buildPaymentUniversalLink({
     to: 'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n',
     amount: '25.5',
-    chainId: CAIP2_CHAINS.LOTUS_MAINNET,
+    chainId: CAIP2_CHAINS.LOTUS_REGTEST,
     origin: 'https://shop.example.org',
     callback: 'https://shop.example.org/checkout/receipt',
     state: 'st_pay_1234567890abcdef',

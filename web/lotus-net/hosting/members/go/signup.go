@@ -52,6 +52,7 @@ type signup struct {
 	testFundsEnabled  bool
 	sharedAuthEnabled bool
 	authorityConfig   *sharedAuthConfig
+	chain             *walletChain
 	vaseStore         vaseAuthStore
 }
 

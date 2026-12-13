@@ -12,11 +12,15 @@ import (
 
 const typedTestnetAddress = "txpi1pqurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurswpc8qurskah8uj7m"
 
-// fixedWalletChain serves profile as though a node had reported its block one.
+// fixedWalletChain serves profile as though a node had reported its genesis and block one.
 func fixedWalletChain(profile walletLinkProfile) *walletChain {
 	network := profile
+	network.Genesis = ""
+	network.CAIP2 = ""
 	network.Checkpoint = ""
-	return newWalletChain(network, func(context.Context) (string, error) { return profile.Checkpoint, nil })
+	return newWalletChain(network, func(context.Context) (walletChainAnchor, error) {
+		return walletChainAnchor{genesis: profile.Genesis, blockOne: profile.Checkpoint}, nil
+	})
 }
 
 func TestWalletNetworkSetting(t *testing.T) {
@@ -37,42 +41,47 @@ func TestWalletNetworkSetting(t *testing.T) {
 // re-read after the interval, and a reset testnet simply reports another one.
 func TestWalletChainFollowsTheNode(t *testing.T) {
 	first, second := strings.Repeat("1", 64), strings.Repeat("2", 64)
-	answer, failure, reads := "", errors.New("node unreachable"), 0
+	firstGenesis, secondGenesis := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	answer, genesisAnswer, failure, reads := "", "", errors.New("node unreachable"), 0
 	clock := time.Unix(1_800_000_000, 0)
-	chain := newWalletChain(walletNetworks["testnet"], func(context.Context) (string, error) {
+	chain := newWalletChain(walletNetworks["testnet"], func(context.Context) (walletChainAnchor, error) {
 		reads++
 		if answer == "" {
-			return "", failure
+			return walletChainAnchor{}, failure
 		}
-		return answer, nil
+		return walletChainAnchor{genesis: genesisAnswer, blockOne: answer}, nil
 	})
 	chain.now = func() time.Time { return clock }
-	expect := func(step, want string, wantReads int) {
+	expect := func(step, want, wantGenesis string, wantReads int) {
 		t.Helper()
 		profile, err := chain.profile(t.Context())
-		if (want == "") != (err != nil) || profile.Checkpoint != want || reads != wantReads ||
+		wantCAIP2 := ""
+		if wantGenesis != "" {
+			wantCAIP2 = "bip122:" + wantGenesis[:32]
+		}
+		if (want == "") != (err != nil) || profile.Checkpoint != want || profile.Genesis != wantGenesis || profile.CAIP2 != wantCAIP2 || reads != wantReads ||
 			(err == nil && (profile.ID != "lotus-public-testnet-2" || profile.AddressHRP != "txpi" || profile.Network != "test")) {
 			t.Fatalf("%s: %#v, %v after %d reads", step, profile, err, reads)
 		}
 	}
-	expect("node not reachable yet", "", 1)
+	expect("node not reachable yet", "", "", 1)
 	recorder := httptest.NewRecorder()
 	if _, ok := chain.forRequest(recorder, httptest.NewRequest("GET", walletLinkPath, nil)); ok || recorder.Code != http.StatusServiceUnavailable {
 		t.Fatal("a request was served before the chain was known:", recorder.Code)
 	}
-	answer = first
-	expect("first answer", first, 3)
-	expect("answer reused inside the interval", first, 3)
+	answer, genesisAnswer = first, firstGenesis
+	expect("first answer", first, firstGenesis, 3)
+	expect("answer reused inside the interval", first, firstGenesis, 3)
 	clock = clock.Add(walletChainMaxAge)
 	answer = ""
-	expect("last answer kept while the node is unreachable", first, 4)
-	expect("a failed read waits out the interval", first, 4)
+	expect("last answer kept while the node is unreachable", first, firstGenesis, 4)
+	expect("a failed read waits out the interval", first, firstGenesis, 4)
 	clock = clock.Add(walletChainMaxAge)
 	answer = "not a block hash"
-	expect("malformed answer ignored", first, 5)
+	expect("malformed answer ignored", first, firstGenesis, 5)
 	clock = clock.Add(walletChainMaxAge)
-	answer = second
-	expect("testnet reset", second, 6)
+	answer, genesisAnswer = second, secondGenesis
+	expect("testnet reset", second, secondGenesis, 6)
 }
 
 func TestWalletLinkNativeAddress(t *testing.T) {

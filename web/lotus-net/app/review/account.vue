@@ -12,7 +12,7 @@ import {
 } from 'reka-ui'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
-  LOTUS_MAINNET_CAIP2,
+  LOTUS_TESTNET_CAIP2,
   WalletConnectClientError,
   parseAuthFragmentResponse,
   requestWalletAuth,
@@ -908,25 +908,25 @@ async function signInWithVase() {
     return challenge
   }
   try {
+    const ch = await fetchChallenge()
+    const requestedChains = Array.isArray(ch?.requestedChains) && ch.requestedChains.length > 0
+      ? ch.requestedChains
+      : [LOTUS_TESTNET_CAIP2]
     let authResult
     try {
       authResult = await requestWalletAuth({
         transport: 'extension',
-        requestedChains: [LOTUS_MAINNET_CAIP2],
-        challenge: async () => {
-          const ch = await fetchChallenge()
-          return {
-            nonce: ch.nonce,
-            issuedAt: ch.issuedAt,
-            expiresAt: ch.expiresAt,
-            action: ch.action || 'login',
-            statement: 'Sign in to Lotusia Citizens',
-          }
-        },
+        requestedChains,
+        challenge: async () => ({
+          nonce: ch.nonce,
+          issuedAt: ch.issuedAt,
+          expiresAt: ch.expiresAt,
+          action: ch.action || 'login',
+          statement: 'Sign in to Lotusia Citizens',
+        }),
       })
     } catch (extErr) {
       if (extErr instanceof WalletConnectClientError && extErr.code === 'unavailable') {
-        const ch = await fetchChallenge()
         if (ch?.qrUrl) {
           startVaseQrPolling(ch)
           return
