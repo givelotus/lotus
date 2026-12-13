@@ -607,7 +607,7 @@ Future<CreatedGiftResult> createAndFundGift({
   final netName = v2NetworkName(network);
   final chainIdHex = HEX.encode(wallet.signingChainId);
 
-  final tip = wallet.tipHeight ?? 0;
+  final tip = wallet.tipHeight;
   final targetRefundHeight = BigInt.from(
     refundHeight ?? (tip > 0 ? tip + giftClaimDefaultExpiryBlocks : giftClaimDefaultExpiryBlocks),
   );
