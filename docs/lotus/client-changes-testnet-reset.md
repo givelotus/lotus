@@ -1186,7 +1186,7 @@ Everything in this section is in the node at `44e9532708`. The two files a clien
 
   | Number | Field | Type | Meaning | Present when |
   | --- | --- | --- | --- | --- |
-  | 11 | `fee_rate` | `optional LotusFeeRate` | The relay rate, its tip and the floor rate | the network's fees follow the subsidy index and the node holds the monetary state of its tip |
+  | 11 | `fee_rate` | `optional LotusFeeRate` | The relay rate, its tip and the floor rate | the node can price its tip (below) |
   | 12 | `coin_lifespan` | `optional LotusCoinLifespan` | The network's lifespan bounds and block interval | the node has a chain tip |
   | 13 | `block_size_limit` | `optional LotusBlockSizeLimit` | The size limit of the next block | the node has a chain tip |
   | 14 | `dust_limit_atoms` | `optional uint64` | The least a spendable native output of the next block may hold, in atoms | exactly when `fee_rate` is |
@@ -1206,7 +1206,8 @@ Everything in this section is in the node at `44e9532708`. The two files a clien
   - `dust_limit_atoms` and `rent_atoms_per_block_q32` are read from the same tip as `fee_rate` and apply to the block built on the tip `fee_rate.height` names. They are set in the same branch of the handler as `fee_rate`, so a response has all three or none.
   - `coin_lifespan.height` is the node's tip height when the value was read. `min_blocks`, `max_blocks` and `target_block_interval_seconds` are the network's parameters (`Consensus::Params::utxoLifespan`, `nPowTargetSpacing`) and do not move with the tip.
   - `block_size_limit.height` is the height of the tip the limit was computed on; no block larger than `limit` is valid on top of it. `limit` is 4 times `median` and never below 32,000,000; `median` is the median of the 5,040 sizes the limit reads; `window` is how many of those are sizes of real blocks (5,040, or the chain's length while it is shorter).
-- **`fee_rate`, 14 and 15 are present on every network**, regtest included: the node's indexed fee no longer has an absent case (`AbcHost::GetIndexedFeeRate`). The host call that returned the per-kilobyte minimum relay fee (`MinRelayFeeRateSatsPerKb`) is removed.
+- **`fee_rate`, 14 and 15 are present on every network**, regtest included. They are absent in two cases: the node has no chain state manager, or pricing the tip fails (`AbcHost::GetIndexedFeeRate` returns no rate). A client treats a reply without them as "cannot price now" and asks again or reads `getfeerateinfo`. The host call that returned the per-kilobyte minimum relay fee (`MinRelayFeeRateSatsPerKb`) is removed.
+- **The quote is not tied to the reply's anchor.** The node reads the fee rate, the size limit and the lifespan before it takes the index's lock and reads the anchor (`Handle`, `explorer_routes.cpp`: "The node prices under its own lock, so ask before taking the database's"). A tip that changes in between gives a `fee_rate.height` other than the reply's anchor height, and `LotusFeeRate` carries a height but no block id. Compare `fee_rate.height` with the tip you build on; a reply whose heights differ is a reply to ask again.
 - **`LotusCoinLifespan` has no rent field.** A draft of this message carried `rent_atoms_per_block = 5`, a flat stand-in. It is not in the node: the message ends at field 4, and the only rent a client reads is field 15 of the response, the indexed rate of the block that creates the coin. A coin that is not a coinbase lives `min_blocks` plus `floor(fee_share × 2^32 / rent_atoms_per_block_q32)` blocks, capped at `max_blocks`, where `fee_share` is its creating transaction's fee divided by the number of coins that transaction created; a coinbase coin lives `max_blocks`. A client generated from the draft must drop sub-field 5.
 - **JSON form.** With `Accept: application/json` the field names are the proto names (`fee_rate`, `dust_limit_atoms`, …), 64-bit integers are decimal strings, and `target_block_interval_seconds` and `window` are JSON numbers.
 - **Node:** `StatusRoute` and `Handle`, `chronik/native/ext/lotus_v2/http/explorer_routes.cpp`; `AbcHost::GetIndexedFeeRate`, `AbcHost::GetNextBlockSizeLimit`, `AbcHost::GetCoinLifespan`, `chronik/native/hosts/abc/abc_host.cpp`; `GetV2IndexedFeeRate`, `src/validation.cpp`; `BlockManager::NextBlockSizeLimit`, `src/node/blockstorage.h`. Commits `0aeeb34245` (floor rate), `810d6c0929` (fields 14 and 15), `c494248b10` (field 13), `4b861eebaf` (field 12).
@@ -1250,13 +1251,14 @@ Every generated client regenerates from the two proto files at `44e9532708`: the
 | `lotus_index.proto` | `LotusOutputRecord` | new `expiry_height = 16` |
 | `lotus_index.proto` | `LotusSpendInfo` | new `expired = 3` |
 | `lotus_index.proto` | `LotusTxInputRecord` | no new field; `kind` gains the value `expired_spend` and `flags` the value 6 |
+| `lotus_index.proto` | `LotusCapabilities`, `LotusBlockDetail`, `LotusTxDetail` | `finality` reported (11.6): `LotusCapabilities.finality = 10` is true on a node that runs Avalanche; `LotusBlockDetail.finality = 4` and `LotusTxDetail.finality = 6` are `"finalized"` or `"unknown"` |
 | `chronik.proto` | `BlockInfo` | the four sums are `string` at 15 to 18; 10 to 13 are reserved (below) |
 | `chronik.proto` | `ScriptUtxo` | new `expiry_height = 14` |
 | `chronik.proto` | `Utxo` | new `expiry_height = 10` |
 | `chronik.proto` | `TxInput` | new `expired_spend = 11` |
 
 - **`BlockInfo` sums.** `sum_input_sats = 15`, `sum_coinbase_output_sats = 16`, `sum_normal_output_sats = 17`, `sum_burned_sats = 18` are `string` fields holding decimal integers of atoms: a block can move more atoms than a 64-bit field holds. The former 64-bit fields at 10 to 13 are `reserved 10 to 13` and are never sent. A client built from the old file reads all four sums as zero. Commit `d9a8b93fca`; `test/functional/chronik_block_info.py`, `chronik_block.py` and `chronik_blocks.py` expect the strings.
-- **State of the copies** in the parent repository at `861f099e88` (branch `docs/testnet-reset`), checked by searching each file for the field names:
+- **State of the copies** in the parent repository at `861f099e88` (branch `docs/testnet-reset`), an earlier tip, checked by searching each file for the field names. It is kept as a list of what had to change; the client branch `work/testnet-reset-clients` has since regenerated codecs, and its state was not checked for this page. Regenerate against the proto files of the node under test whatever this table says:
 
   | Copy | Lacks |
   | --- | --- |
@@ -1266,7 +1268,6 @@ Every generated client regenerates from the two proto files at `44e9532708`: the
   | `explorer/stats/chronikpb/lotus_index.pb.go` | status fields 11 to 15, `expiry_height`, `expired` |
   | `explorer/chronik-proto.mjs` (a hand-written codec) | `decodeLotusStatusResponse` stops at field 10; no `expiry_height`, no `expired` |
 
-  Other branches of the parent repository were not checked.
 - **Test:** after regenerating, decode a `/status` reply from a regtest node started with `-chronik` and check fields 11 to 15 against `getfeerateinfo`, as `chronik_indexed_fee.py` does; decode a `BlockInfo` and check that the four sums are non-empty strings.
 
 ### 11.4 64-bit positions and limits
@@ -1288,6 +1289,26 @@ All in `test/functional/` at `44e9532708`:
 | `chronik_block_info.py`, `chronik_block.py`, `chronik_blocks.py` | `BlockInfo` sums as decimal strings |
 
 No functional test reads `/status` `block_size_limit`; it is covered by the unit tests named in 11.1.
+
+### 11.6 Finality, the snapshot token and errors of the explorer routes
+
+- **Finality.** `LotusBlockDetail.finality` (field 4) and `LotusTxDetail.finality` (field 6) are `"finalized"` for a block at or below the height the node's Avalanche vote has finalized, and for a transaction in such a block; everything else is `"unknown"`. Confirmation depth never makes a block final. The boundary is used only when the node's view is of the same tip as the index's anchor. `/status` `capabilities.finality` (field 10) is true on a node that runs Avalanche. Block and transaction summaries carry no finality. Before, every block and transaction was `"unknown"` and the capability false. Node: `FinalizedHeight`, `Context::Finality`, `chronik/native/ext/lotus_v2/http/explorer_routes.cpp`; `ChainFinalitySource`, `chronik/native/hosts/abc/abc_v2.cpp`. Test: `test/functional/chronik_avalanche.py`.
+- **Snapshot token: 340 hex characters, version 2.** The token is lowercase hex of `02 || service epoch (16) || generation (u64, big-endian) || chain id || genesis || profile id || tip (32 each) || anchor height (u64, big-endian) || finalized flag (1) || finalized height (u64, big-endian)`: 170 bytes. The finality part pins the boundary, so a pinned request or a cursor goes stale when finality changes on the same tip. A version 1 token (322 characters starting `01`) is well formed and is answered `409 stale_snapshot`, so its holder asks again; any other malformed token is `400 invalid_request`. A client or relay that limits the token's length must allow 340. Node: `TOKEN_V1_HEX_SIZE`, `TOKEN_HEX_SIZE`, `IsSnapshotToken`, `Context::Token`, `Context::CheckToken`.
+- **Errors.** An explorer route that fails answers with the HTTP status and a `LotusError` body: `code`, `message`, and, when the failure came after the snapshot was taken, `snapshot` and `coverage`. In JSON these are top-level fields. The codes: `400 invalid_request`, `400 invalid_limits`, `400 invalid_cursor`, `404 not_in_covered_chain`, `409 stale_cursor`, `409 stale_snapshot`, `413 record_limit`, `413 request_limit`, `416 invalid_range`, `503 index_unavailable`. Node: `Invalid`, `Limits`, `Unavailable`, `Missing`, `RecordLimit`, `InvalidCursor`, `StaleCursor`, `Meaning`, `Failure`.
+- **`503 index_unavailable` under contention.** A request that finds the index's lock taken is answered `503 index_unavailable` at once, without `snapshot`; so is a request during which the tip or the finality boundary moved. It is not an outage: retry after a short delay. `/status` is answered this way too when the lock is taken.
+- **Wire bytes.** `GET /explorer/transactions/by-id/:txid/wire` takes `offset` (default 0) and `length` (1 to 32,768, default 32,768; anything else `400 invalid_limits`). An `offset` above 0 needs a pinned snapshot token (`400 invalid_request` without one). An `offset` past the transaction's `wire_size` is `416 invalid_range`; an `offset` equal to it returns no bytes. The reply holds the bytes from `offset` to `min(offset + length, wire_size)`, so the last chunk is short. Node: `Wire`.
+- **`/block-txs/:hash_or_height`** (core route, Protobuf only, 1.3) takes `page` (default 0) and `page_size` (1 to 200, default 25; outside that, `400`). `num_txs` is the block's transaction count, the coinbase included, and `num_pages` is `ceil(num_txs / page_size)`, whatever page was asked for. Node: `PlanBlockTxs`, `chronik/native/core/query/blocks.cpp`; `GetPageParams`, `chronik/native/core/query/handlers.cpp`; `MIN_BLOCK_TXS_PAGE_SIZE`, `MAX_BLOCK_TXS_PAGE_SIZE`, `DEFAULT_PAGE_SIZE`, `chronik/native/core/query/query.h`.
+
+### 11.7 Native branch groups have no unconfirmed-transaction route
+
+The explorer routes serve confirmed history only (`coverage.scope` is `canonical_confirmed`). The core route `/script/:type/:payload/unconfirmed-txs` takes the script types `p2pkh`, `p2sh`, `p2pk` and `other`, not a branch root; `branch` is a WebSocket subscription type only. A wallet that needs its unconfirmed native coins subscribes to `branch` over the WebSocket, or asks RPC `gettxout` with `include_mempool`. Node: `FillCoverage`, `explorer_routes.cpp`; `chronik/native/core/script/script.cpp`; `chronik/native/ext/lotus_v2/groups/groups.cpp`.
+
+### 11.8 A full Chronik event queue holds the node back
+
+- **Changed:** Chronik's event queue (65,536 events or 256 MiB) no longer stops the node when it overflows. When Chronik falls behind, the thread that delivers validation events waits for it: the node keeps running and answering RPC, and Chronik misses no event, but validation and the other subscribers on that thread are held back until Chronik catches up. A Chronik task that throws still stops the node.
+- **For operators:** the metrics `chronik_queue_events_total`, `chronik_queue_full_waits_total`, `chronik_queue_full_wait_seconds_total`, `chronik_queue_lock_wait_seconds_total`, `chronik_queue_depth_at_enqueue_total`, `chronik_queue_tasks_total` and `chronik_queue_task_seconds_total` (under the node's metric prefix) show waits, depth and indexing time. A rising full-wait count means Chronik is the bottleneck of the node.
+- **For clients:** during such a wait Chronik's replies lag the node's RPC; read a reply's anchor height rather than assume it is the node's tip.
+- **Node:** `NativeChronikValidationInterface`, `BoundedTaskQueue::Overflow::BLOCK`, `chronik/native/hosts/abc/abc_subscriber.cpp`; `src/node/metrics.cpp`. Test: `test/functional/chronik_queue_backpressure.py`.
 
 ## 12. State roots and proofs
 
