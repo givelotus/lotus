@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2 } from '@givelotus/browser-connect';
+import { formatUtcTimestamp, LOTUS_REGTEST_CAIP2 } from '@givelotus/browser-connect';
 import {
   buildExtensionManifest,
   EXTENSION_CSP,
@@ -289,7 +289,7 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
       protocol: PROTOCOL,
       id: 'req-1',
       method: 'wallet_fulfillIntent',
-      caip2: LOTUS_MAINNET_CAIP2,
+      caip2: LOTUS_REGTEST_CAIP2,
       broadcast: false,
       intent: {
         kind: 'payment',

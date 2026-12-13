@@ -12,7 +12,6 @@ import {
 } from 'reka-ui'
 import { createSharedAccountClient, supportsPasskey } from './shared-account.mjs'
 import {
-  LOTUS_MAINNET_CAIP2,
   WalletConnectClientError,
   parseAuthFragmentResponse,
   requestWalletAuth,
@@ -912,7 +911,6 @@ async function signInWithVase() {
     try {
       authResult = await requestWalletAuth({
         transport: 'extension',
-        requestedChains: [LOTUS_MAINNET_CAIP2],
         challenge: async () => {
           const ch = await fetchChallenge()
           return {

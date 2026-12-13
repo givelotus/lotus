@@ -72,19 +72,19 @@ describe('browser-connect/1 client', () => {
       port2.postMessage({
         protocol: BROWSER_CONNECT_PROTOCOL,
         type: 'handshake-ack',
-        supportedChains: [CAIP2_CHAINS.LOTUS_MAINNET],
+        supportedChains: [CAIP2_CHAINS.LOTUS_REGTEST],
       });
     });
 
     const session = await connectWallet({
       targetWindow,
-      requestedChains: [CAIP2_CHAINS.LOTUS_MAINNET],
+      requestedChains: [CAIP2_CHAINS.LOTUS_REGTEST],
     });
 
     assert.equal(posted.length, 1);
     assert.equal(posted[0].targetOrigin, 'https://lotus.net');
     assert.equal(session.protocol, BROWSER_CONNECT_PROTOCOL);
-    assert.deepEqual(session.metadata.supportedChains, [CAIP2_CHAINS.LOTUS_MAINNET]);
+    assert.deepEqual(session.metadata.supportedChains, [CAIP2_CHAINS.LOTUS_REGTEST]);
     assert.equal(session.closed, false);
 
     const auth = await session.authenticate({
@@ -99,7 +99,7 @@ describe('browser-connect/1 client', () => {
     assert.equal(auth.action, 'login');
 
     const receipt = await session.pay({
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       to: 'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4m3x8h',
       amount: 1_000_000n,
       memo: 'Order #1001',
@@ -168,7 +168,7 @@ describe('browser-connect/1 client', () => {
 
     const payment = await pay({
       targetWindow,
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       to: 'xpi1example',
       amount: '2500000',
     });
@@ -251,7 +251,7 @@ describe('browser-connect/1 client', () => {
     const receivedRequests = [];
     const tokenId = 'ab'.repeat(32);
     const commitmentHex = 'DE9FC7'.padEnd(64, '0');
-    const caip19Asset = formatLotusTokenCaip19(CAIP2_CHAINS.LOTUS_MAINNET, tokenId);
+    const caip19Asset = formatLotusTokenCaip19(CAIP2_CHAINS.LOTUS_REGTEST, tokenId);
 
     const { targetWindow } = createMockWalletWindow((_msg, _origin, port2) => {
       port2.onmessage = ({ data }) => {
@@ -271,7 +271,7 @@ describe('browser-connect/1 client', () => {
     // 1. One-shot burn with value + commitmentHex
     const burnRes = await burn({
       targetWindow,
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       amountAtoms: 1_000_000n,
       commitmentHex,
       memo: 'Provable gallery burn',
@@ -285,7 +285,7 @@ describe('browser-connect/1 client', () => {
     // 2. Zero-value native commitment-only burn
     await burn({
       targetWindow,
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       commitmentHex,
     });
     assert.equal(receivedRequests[1].intent.kind, 'burn');
@@ -295,7 +295,7 @@ describe('browser-connect/1 client', () => {
     // 3. LRC-20 token payment with CAIP-19 asset
     await pay({
       targetWindow,
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       recipient: 'xpi1qexample',
       amountAtoms: 10_000_000n,
       asset: caip19Asset,
@@ -308,7 +308,7 @@ describe('browser-connect/1 client', () => {
     const session = await connectWallet({ targetWindow });
     try {
       await session.burn({
-        caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+        caip2: CAIP2_CHAINS.LOTUS_REGTEST,
         amount: 500n,
         asset: caip19Asset,
         commitmentHex,
@@ -319,13 +319,13 @@ describe('browser-connect/1 client', () => {
 
       // 5. Rejects invalid burn & asset inputs before sending over port
       assert.throws(
-        () => session.burn({ caip2: CAIP2_CHAINS.LOTUS_MAINNET, amountAtoms: 0n }),
+        () => session.burn({ caip2: CAIP2_CHAINS.LOTUS_REGTEST, amountAtoms: 0n }),
         (err) => err instanceof BrowserConnectError && err.code === 'INVALID_REQUEST',
       );
       assert.throws(
         () =>
           session.burn({
-            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            caip2: CAIP2_CHAINS.LOTUS_REGTEST,
             amountAtoms: 0n,
             asset: caip19Asset,
             commitmentHex,
@@ -335,7 +335,7 @@ describe('browser-connect/1 client', () => {
       assert.throws(
         () =>
           session.burn({
-            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            caip2: CAIP2_CHAINS.LOTUS_REGTEST,
             amountAtoms: 1000n,
             commitmentHex: 'not-hex',
           }),
@@ -389,7 +389,7 @@ describe('browser-connect/1 client', () => {
     const session = await connectWallet({ targetWindow, timeoutMs: 500 });
     try {
       const res = await session.callContract({
-        caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+        caip2: CAIP2_CHAINS.LOTUS_REGTEST,
         artifact: mockArtifact,
         method: 'mintUsdl',
         args: { signature: null, collateralAtoms: 500_000_000n },
@@ -416,7 +416,7 @@ describe('browser-connect/1 client', () => {
       assert.throws(
         () =>
           session.callContract({
-            caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+            caip2: CAIP2_CHAINS.LOTUS_REGTEST,
             artifact: { schema: 'lotus/payment-artifact/1', contract: 'Bad', methods: [{}], policy: { root: 'aa'.repeat(32) } },
             method: 'spend',
           }),
@@ -429,7 +429,7 @@ describe('browser-connect/1 client', () => {
     const oneShot = await callContract({
       targetWindow,
       timeoutMs: 500,
-      caip2: CAIP2_CHAINS.LOTUS_MAINNET,
+      caip2: CAIP2_CHAINS.LOTUS_REGTEST,
       artifact: mockArtifact,
       method: 'mintUsdl',
       outputs: [{ value: 100_000n, branches: ['aa'.repeat(32)] }],

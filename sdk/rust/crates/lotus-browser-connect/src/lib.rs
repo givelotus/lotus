@@ -31,7 +31,6 @@ pub use crate::qr_session::{
 pub const PROTOCOL: &str = "browser-connect/1";
 pub const AUTH_SCHEME: &str = "browser-connect-auth/1";
 pub const AUTH_METHOD: &str = "wallet_authenticate";
-pub const LOTUS_MAINNET_CAIP2: &str = "bip122:000000000abc0cde58ee7e919d3d4de1";
 
 pub const DEFAULT_CHALLENGE_TTL_SECS: i64 = 300; // 5 minutes
 pub const MAX_CHALLENGE_LIFETIME_SECS: i64 = 600; // 10 minutes
@@ -306,7 +305,7 @@ fn is_lower_hex(s: &str, expected_len: usize) -> bool {
 pub fn validate_caip2(chain_id: &str) -> Result<(), AuthError> {
     if chain_id == "bip122:lotus" {
         return Err(AuthError::InvalidChallenge(
-            "Legacy CAIP-2 shorthand bip122:lotus is not allowed; use bip122:000000000abc0cde58ee7e919d3d4de1.".into(),
+            "Legacy CAIP-2 shorthand bip122:lotus is not allowed; use bip122:<32-hex-genesis-id-prefix>.".into(),
         ));
     }
     let Some((ns, reference)) = chain_id.split_once(':') else {
@@ -1039,6 +1038,7 @@ mod tests {
         assert_eq!(got_pub, want_pub);
         assert_eq!(got_sig, want_sig);
 
+        const TEST_CAIP2: &str = "bip122:a5333ff94c5e5c1d82649917d3f6ed5d";
         let payload = serde_json::json!({
             "scheme": AUTH_SCHEME,
             "pubkey": want_pub,
@@ -1049,7 +1049,7 @@ mod tests {
             "expiresAt": expires_at,
             "action": "login",
             "chainAddresses": {
-                LOTUS_MAINNET_CAIP2: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
+                TEST_CAIP2: "rxpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
             },
             "customerInfo": {
                 "name": "Ada Lovelace",
@@ -1062,7 +1062,7 @@ mod tests {
         let verified = verify_auth(&raw, &opts).unwrap();
         assert_eq!(verified.pubkey, want_pub);
         assert_eq!(verified.digest_hex, want_digest);
-        assert!(verified.chain_addresses.unwrap().contains_key(LOTUS_MAINNET_CAIP2));
+        assert!(verified.chain_addresses.unwrap().contains_key(TEST_CAIP2));
         assert_eq!(verified.customer_info.unwrap().email.as_deref(), Some("ada@example.org"));
     }
 
@@ -1134,7 +1134,7 @@ mod tests {
             secs: parse_rfc3339_utc("2026-12-08T01:02:03Z").unwrap().secs,
             micros: 987_654,
         });
-        opts.requested_chains = vec![LOTUS_MAINNET_CAIP2.to_owned()];
+        opts.requested_chains = vec!["bip122:a5333ff94c5e5c1d82649917d3f6ed5d".to_owned()];
         opts.requested_fields = vec!["name".into(), "email".into()];
         opts.required_fields = vec!["email".into()];
         let ch = create_challenge(opts).unwrap();
