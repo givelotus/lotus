@@ -179,12 +179,11 @@ function coinbaseSummary(item, block, tipHeight) {
 
 function validateCoinbaseInput(value, block) {
   const input = record(value);
-  // The selected native API projects the coinbase sentinel outpoint. Accept
-  // the explicit parent/height representation too, when supplied by the API.
-  const sentinel = input.prev_txid === ZERO_HASH && input.prev_index === U32_MAX.toString();
-  const contextual = input.prev_txid === block.prevId && uint(input.prev_index, U32_MAX) === block.height;
+  // Chronik serves coinbase inputs as mined: prev_txid is the parent block ID
+  // (zero hash for genesis) and prev_index is the block height.
+  const matchesBlock = input.prev_txid === block.prevId && uint(input.prev_index, U32_MAX) === block.height;
   requireFact(input.input_index === '0' && input.kind === 'coinbase' && input.flags === '2' &&
-    (sentinel || contextual) && input.sequence === U32_MAX.toString() && input.path_index === null &&
+    matchesBlock && input.sequence === U32_MAX.toString() && input.path_index === null &&
     input.witness_count === '0' && record(input.resolved_coin).availability === 'not_applicable',
     'First native transaction is not a qualified coinbase');
 }

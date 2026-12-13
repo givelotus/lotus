@@ -172,10 +172,9 @@ func validCoinbaseInput(b block, i *chronikpb.LotusTxInputRecord) bool {
 	if !ok {
 		return false
 	}
-	sentinel := prev == zeroHash && i.GetPrevIndex() == math.MaxUint32
-	contextual := prev == b.parent && int64(i.GetPrevIndex()) == b.height
+	matchesBlock := prev == b.parent && int64(i.GetPrevIndex()) == b.height
 	return i.GetInputIndex() == 0 && i.GetFlags() == 2 && i.GetKind() == "coinbase" &&
-		(sentinel || contextual) && i.GetSequence() == math.MaxUint32 && i.PathIndex == nil &&
+		matchesBlock && i.GetSequence() == math.MaxUint32 && i.PathIndex == nil &&
 		i.GetWitnessCount() == 0 && i.GetResolvedCoin().GetAvailability() == "not_applicable"
 }
 
