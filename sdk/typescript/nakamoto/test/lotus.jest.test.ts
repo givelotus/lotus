@@ -87,6 +87,19 @@ const hash160 = (b: Uint8Array) => ripemd160(sha256(b))
 const FIXTURES = join(__dirname, 'fixtures/lotus')
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as T
+const keyHashAddresses = JSON.parse(
+  readFileSync(
+    join(
+      __dirname,
+      '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
+    ),
+    'utf8',
+  ),
+) as {
+  branch_roots: Record<string, string>
+  reset_branch_roots: Record<string, string>
+  vectors: { hrp: string; payload: string; address: string }[]
+}
 
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -263,20 +276,8 @@ describe('Lotus addresses', () => {
       'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
     )
     const leaf = lotusBranchLeaf(LOTUS_REGTEST, lotusKeyhashProgram(keyhash))
-    const fixture = JSON.parse(
-      readFileSync(
-        join(
-          __dirname,
-          '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
-        ),
-        'utf8',
-      ),
-    ) as {
-      branch_roots: Record<string, string>
-      vectors: { hrp: string; payload: string; address: string }[]
-    }
-    expect(hex(leaf)).toBe(fixture.branch_roots[hex(keyhash)])
-    const address = fixture.vectors.find(
+    expect(hex(leaf)).toBe(keyHashAddresses.branch_roots[hex(keyhash)])
+    const address = keyHashAddresses.vectors.find(
       v => v.hrp === 'rxpi' && v.payload === hex(keyhash),
     )!.address
     expect(encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)).toBe(address)
@@ -292,6 +293,27 @@ describe('Lotus addresses', () => {
     const invalid = { ok: false, error: { code: 'bad-character' } }
     expect(decodeLotusAddress(LOTUS_REGTEST, kelvin)).toEqual(invalid)
     expect(decodeLotusRawAddress(kelvin, 'rxpi')).toEqual(invalid)
+  })
+
+  test('type 1 addresses resolve to the shared branch roots for each profile', () => {
+    const reset: LotusChainDescriptor = {
+      ...LOTUS_REGTEST,
+      hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+    }
+    const profiles = [
+      { chain: LOTUS_REGTEST, roots: keyHashAddresses.branch_roots },
+      { chain: reset, roots: keyHashAddresses.reset_branch_roots },
+    ]
+    for (const vector of keyHashAddresses.vectors.filter(v => v.hrp === 'rxpi')) {
+      const keyhash = bytes(vector.payload)
+      for (const { chain, roots } of profiles) {
+        expect(encodeLotusKeyhashAddress(chain, keyhash)).toBe(vector.address)
+        expect(decodeLotusAddress(chain, vector.address)).toMatchObject({
+          ok: true,
+          value: { type: 1, keyhash, root: bytes(roots[vector.payload]!) },
+        })
+      }
+    }
   })
 
   test('a well-formed address of a network with no descriptor is network-not-defined', () => {
@@ -1686,6 +1708,10 @@ test('round-trips and identifies every shared fee transaction under the staged c
   const witness = input.witnesses[0]!
   const spentCoin = decodeLotusOutput(bytes(payment.spent_coins[0]!.coin_output_hex))
   expect(lotusBranchLeaf(staged, witness.script)).toEqual(spentCoin.branches[0])
+  const generatorKeyhash = hex(lotusKeyhash(xOnly(1)))
+  expect(hex(spentCoin.branches[0]!)).toBe(
+    keyHashAddresses.reset_branch_roots[generatorKeyhash],
+  )
   expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(spentCoin.branches[0])
   const range = inputRanges[0]!.witnesses[0]!
   const slice = ({ offset, length }: { offset: number; length: number }) =>

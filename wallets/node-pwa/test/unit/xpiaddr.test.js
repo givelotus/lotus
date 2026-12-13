@@ -43,6 +43,10 @@ test('typed native keyhash addresses match independent backend oracle on all net
   const { encodeTyped, decodeTyped } = await import('../../src/lib/xpiaddr.js');
   const typed = JSON.parse(readFileSync(new URL('../fixtures/xpiaddr_type1_vectors.json', import.meta.url), 'utf8'));
   assert.equal(typed.vectors.length, 9);
+  assert.equal(typed.branch_root_profile, 'commissioned');
+  const payloads = [...new Set(typed.vectors.map((v) => v.payload))].sort();
+  assert.deepEqual(Object.keys(typed.branch_roots).sort(), payloads);
+  assert.deepEqual(Object.keys(typed.reset_branch_roots).sort(), payloads);
   for (const v of typed.vectors) {
     const value = decodeTyped(v.address, v.hrp);
     assert.equal(value.type, 1); assert.equal(hex(value.payload), v.payload);
