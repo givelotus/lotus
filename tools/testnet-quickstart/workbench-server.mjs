@@ -284,7 +284,8 @@ async function getDemoTools(node) {
 }
 
 async function fundDemoContract(node, { sdk, chain }, root, value) {
-  const address = sdk.encodeLotusAddress(chain, 0, Buffer.from(root, 'hex'));
+  const branch = wireBytes(root);
+  const address = sdk.encodeLotusAddress(chain, 0, branch);
   const amount = sdk.formatLotusAtomsToXpi(value);
   const funded = await rpcCall(node, 'walletcreatefundednativepsbt', [[{ [address]: amount }]], node.wallet);
   const signed = await rpcCall(node, 'walletprocesspsbt', [funded.psbt, true, 'DEFAULT'], node.wallet);
@@ -292,10 +293,18 @@ async function fundDemoContract(node, { sdk, chain }, root, value) {
   const final = await rpcCall(node, 'finalizepsbt', [signed.psbt]);
   if (!final.complete || !final.hex) throw new Error('The demo funding transaction could not be finalized');
   const transaction = sdk.decodeLotusTransaction(chain, wireBytes(final.hex));
+  const changePosition = funded.changepos;
+  const vout = changePosition === 0 ? 1 : 0;
+  const output = transaction.outputs[vout];
+  const expected = sdk.encodeLotusOutputForChain(chain, { value, branches: [branch], paths: [[0]] });
+  if (![-1, 0, 1].includes(changePosition) ||
+      transaction.outputs.length !== (changePosition === -1 ? 1 : 2) ||
+      !output || !Buffer.from(expected).equals(sdk.encodeLotusOutputForChain(chain, output))) {
+    throw new Error('The finalized funding does not match the contract payment.');
+  }
   const expectedTxid = convertNodeHash(sdk.lotusTransactionIdentities(chain, transaction).txid);
   const txid = await rpcCall(node, 'sendrawtransaction', [final.hex]);
   if (txid !== expectedTxid) throw new Error('The node returned a different transaction ID for the demo funding transaction');
-  const vout = funded.changepos === 0 ? 1 : 0;
   return { txid: expectedTxid, vout, coin: demoPolicy(root, value) };
 }
 

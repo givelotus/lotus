@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
 import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
-import { LOTUS_NO_LOCK, LOTUS_REGTEST, LOTUS_SEQUENCE_FINAL, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, encodeLotusTransaction, lotusTransactionIdentities } from '../../sdk/typescript/nakamoto/dist/lotus.js';
+import { LOTUS_NO_LOCK, LOTUS_REGTEST, LOTUS_SEQUENCE_FINAL, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, encodeLotusTransaction, lotusTransactionIdentities, parseLotusXpiToAtoms } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
 async function listen(t, handler) {
@@ -432,7 +432,7 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
   assert.equal(fundingAddresses[0], fundingAddresses[2]);
 });
 
-test('the token demo stops on a different funding or broadcast ID', { timeout: 10_000 }, async (t) => {
+test('the token demo verifies funding outputs and broadcast IDs', { timeout: 10_000 }, async (t) => {
   const vectors = readFeeVectors();
   const funding = vectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out');
   const quote = vectors.rate_vectors.find(row => row.name === 'regtest-launch-genesis');
@@ -450,6 +450,8 @@ test('the token demo stops on a different funding or broadcast ID', { timeout: 1
   };
   let reset = false;
   let failAt = 'mint';
+  let fundingHex;
+  let changePosition = 1;
   const methods = [];
   const broadcasts = [];
   const chain = () => ({
@@ -461,19 +463,38 @@ test('the token demo stops on a different funding or broadcast ID', { timeout: 1
   const rpcPort = await listen(t, async (req, res) => {
     const { method, params } = await readJsonBody(req);
     methods.push(method);
+    if (method === 'walletcreatefundednativepsbt') {
+      const [[address, amount]] = Object.entries(params[0][0]);
+      const recipient = decodeLotusAddress(chain(), address);
+      assert.ok(recipient.ok && recipient.value.type === 0);
+      const value = parseLotusXpiToAtoms(amount);
+      const transaction = decodeLotusTransaction(chain(), bytes(funding.transaction_hex));
+      const payment = {
+        value: failAt === 'amount' ? value + 1n : value,
+        branches: [failAt === 'recipient' ? bytes('ab'.repeat(32)) : recipient.value.root],
+        paths: [[0]],
+        ...(failAt === 'state' && { stateRoot: bytes('de'.repeat(32)) }),
+      };
+      const change = transaction.outputs[1];
+      const outputs = changePosition === -1 ? [payment]
+        : changePosition === 0 ? [change, payment] : [payment, change];
+      fundingHex = Buffer.from(encodeLotusTransaction(chain(), { ...transaction, outputs })).toString('hex');
+    }
     const discovery = chainDiscovery({ native: true, reset, genesis });
     discovery.chain.chainid = discovery.mining.pow.chainid = chainId;
     const results = {
       getchainconfig: discovery,
       getblockhash: genesis,
-      walletcreatefundednativepsbt: { psbt: 'funded', changepos: 1 },
+      walletcreatefundednativepsbt: { psbt: 'funded', changepos: failAt === 'change' ? 2 : changePosition },
       walletprocesspsbt: { psbt: 'signed', complete: true },
-      finalizepsbt: { hex: funding.transaction_hex, complete: true },
-      sendrawtransaction: failAt === 'funding' ? '56'.repeat(32) : convertNodeHash(digestId(bytes(funding.transaction_hex))),
+      finalizepsbt: { hex: fundingHex, complete: true },
+      sendrawtransaction: method === 'sendrawtransaction'
+        ? (failAt === 'funding' ? '56'.repeat(32) : convertNodeHash(digestId(bytes(fundingHex))))
+        : undefined,
       getnewaddress: encodeLotusKeyhashAddress(chain(), bytes('45'.repeat(32))),
     };
     assert.ok(Object.hasOwn(results, method), method);
-    if (method === 'sendrawtransaction') assert.deepEqual(params, [funding.transaction_hex]);
+    if (method === 'sendrawtransaction') assert.deepEqual(params, [fundingHex]);
     res.end(JSON.stringify({ result: results[method] }));
   });
   const chronikPort = await listen(t, async (req, res) => {
@@ -504,17 +525,29 @@ test('the token demo stops on a different funding or broadcast ID', { timeout: 1
     assert.ok(!methods.includes('getnewaddress'), stage);
   }
 
+  for (const fault of ['amount', 'recipient', 'state', 'change']) {
+    failAt = fault;
+    methods.length = broadcasts.length = 0;
+    const response = await runDemo();
+    assert.equal(response.status, 500, fault);
+    assert.match((await response.json()).error, /finalized funding does not match the contract payment/);
+    assert.equal(broadcasts.length, 0, fault);
+    assert.ok(!methods.includes('sendrawtransaction'), fault);
+  }
+
   failAt = null;
-  for (const selectedProfile of [false, true]) {
+  for (const [selectedProfile, position] of [[false, -1], [true, 0], [true, 1]]) {
     reset = selectedProfile;
+    changePosition = position;
     broadcasts.length = 0;
     const response = await runDemo();
     const result = await response.json();
     assert.equal(response.status, 200, JSON.stringify(result));
     assert.equal(broadcasts.length, 2);
-    assert.equal(result.fundingTxid, convertNodeHash(digestId(bytes(funding.transaction_hex))));
-    if (reset) assert.equal(result.fundingTxid, convertNodeHash(funding.txid));
+    assert.equal(result.fundingTxid, convertNodeHash(digestId(bytes(fundingHex))));
     const mintDigest = digestId(broadcasts[0]);
+    const mint = decodeLotusTransaction(chain(), Uint8Array.from(broadcasts[0]));
+    assert.equal(mint.inputs[0].prevIndex, position === 0 ? 1 : 0);
     const transfer = decodeLotusTransaction(chain(), Uint8Array.from(broadcasts[1]));
     assert.ok(transfer.inputs.every(input => Buffer.from(input.prevTxid).equals(mintDigest)));
     assert.equal(result.mintTxid, convertNodeHash(mintDigest));
