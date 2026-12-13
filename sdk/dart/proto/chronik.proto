@@ -362,9 +362,9 @@ message TokenEntry {
     string burn_summary = 6;
     // Human-readable error messages of why colorings failed
     repeated TokenFailedColoring failed_colorings = 7;
-    // Number of actually burned tokens (as decimal integer 
+    // Number of actually burned tokens (as decimal integer
     // string, e.g. "2000"; in atoms aka base tokens).
-    // This is because burns can exceed the 64-bit range of 
+    // This is because burns can exceed the 64-bit range of
     // values and protobuf doesn't have a nice type to encode this.
     string actual_burn_atoms = 8;
     // Burn amount (in atoms aka base tokens) the user explicitly opted into
