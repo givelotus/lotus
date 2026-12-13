@@ -169,6 +169,23 @@ test('a renewal refused for its fee is planned again at the rate the node refuse
   });
 });
 
+test('renewing a balance over the transaction limit signs and sends two valid payments', async () => {
+  await withViteModules(async (mods) => {
+    const cap = 1n << 62n;
+    const large = chainCoin(1, cap, TIP + 5_000);
+    const small = chainCoin(2, 2n * XPI, TIP + 6_000);
+    const { wallet, node } = await openWallet(mods, [large, small], { pinned: true });
+    const preview = await wallet.coinRenewalPlan();
+    assert.deepEqual(preview.plan.transactions.map(({ value }) => value), [large.value, small.value]);
+
+    const result = await wallet.renewCoins();
+    assert.equal(result.failed, 0n);
+    assert.deepEqual(result.renewed.map(({ value, fee }) => value + fee), [large.value, small.value]);
+    assert.equal(node.broadcasts.length, 2);
+    assert.deepEqual(stored(node).pending.map(({ inputs }) => inputs.map(({ txid }) => txid)), [[large.txid], [small.txid]]);
+  });
+});
+
 for (const change of ['new confirmed view', 'higher fee', 'missing quote', 'unknown broadcast']) {
   test(`partial renewal keeps the accepted batch after ${change}`, async () => {
     await withViteModules(async (mods) => {

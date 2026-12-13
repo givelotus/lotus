@@ -16,6 +16,7 @@
  * renewing and by when, which transactions renew them, what each costs and how long the new
  * coin will live. Fees are priced by `./fees`, the shared fee function, at the published rate.
  */
+import { LOTUS_MAX_INPUTS, lotusMoneyRange } from '@givelotus/nakamoto/lotus';
 import { dustMargin, keyhashPaymentFee, type FeeParameters } from './fees.js';
 
 /** The network's coin lifespan rule, with what turns a height into a time. */
@@ -72,7 +73,7 @@ export interface CoinRenewalPolicy {
    * for the rate to move between planning and sending.
    */
   readonly maxFeeMultipleOfRequired: bigint;
-  /** The most coins one renewal spends; more coins take more transactions. */
+  /** The most coins one renewal spends, capped at the consensus input limit. */
   readonly maxInputs: number;
 }
 
@@ -216,9 +217,9 @@ export interface CoinRenewalPlan<C extends RenewableCoin> {
  *
  * `coins` are the wallet's spendable confirmed coins; coins without an expiry height are
  * ignored. `rates` holds the node's fee parameters from the same tip. Each
- * transaction spends up to `policy.maxInputs` due coins into one new coin, so renewing also
- * leaves the wallet with fewer coins. The coins are assumed to be ordinary keyhash coins, which
- * is what every wallet address receives.
+ * transaction spends up to `policy.maxInputs` due coins into one new coin, within the
+ * transaction amount limit. The coins are assumed to be ordinary keyhash coins, which is what
+ * every wallet address receives.
  */
 export function planCoinRenewal<C extends RenewableCoin>(params: {
   readonly coins: readonly C[];
@@ -229,6 +230,7 @@ export function planCoinRenewal<C extends RenewableCoin>(params: {
   const { coins, lifespan, rates } = params;
   const policy = params.policy ?? COIN_RENEWAL_POLICY;
   if (policy.maxInputs < 1) throw new RangeError('A renewal spends at least one coin');
+  const maxInputs = Math.min(policy.maxInputs, LOTUS_MAX_INPUTS);
   if (lifespan.minBlocks < 1 || lifespan.maxBlocks < lifespan.minBlocks || lifespan.rentAtomsPerBlockQ32 < 1n)
     throw new RangeError('Coin lifespan parameters are out of range');
 
@@ -250,9 +252,11 @@ export function planCoinRenewal<C extends RenewableCoin>(params: {
   due.sort(soonest);
   tokens.sort(soonest);
 
-  // Largest first, so that small coins ride with large ones and the smallest are left to the
-  // last transaction, the only one that can fall outside the fee bound.
+  // Largest first, so that small coins can ride with large ones.
   const byValue = [...due].sort((a, b) => (a.coin.value === b.coin.value ? 0 : a.coin.value > b.coin.value ? -1 : 1));
+  if (byValue.some(({ coin }) => !lotusMoneyRange(coin.value))) {
+    throw new RangeError('A renewal input is outside the consensus amount range');
+  }
   const targetBlocks = Math.min(
     lifespan.maxBlocks,
     Math.max(lifespan.minBlocks, Math.floor(policy.targetLifeSeconds / lifespan.targetBlockIntervalSeconds)),
@@ -262,9 +266,17 @@ export function planCoinRenewal<C extends RenewableCoin>(params: {
   const rank = { expired: 0, urgent: 1, due: 2 } as const;
   const transactions: CoinRenewalTransaction<C>[] = [];
   const tooSmall: { coin: C; expiry: CoinExpiry }[] = [];
-  for (let at = 0; at < byValue.length; at += policy.maxInputs) {
-    const group = byValue.slice(at, at + policy.maxInputs);
-    const value = group.reduce((sum, row) => sum + row.coin.value, 0n);
+  for (let at = 0; at < byValue.length;) {
+    let end = at + 1;
+    let value = byValue[at]!.coin.value;
+    while (end < byValue.length && end - at < maxInputs) {
+      const extendedValue = value + byValue[end]!.coin.value;
+      if (!lotusMoneyRange(extendedValue)) break;
+      value = extendedValue;
+      end += 1;
+    }
+    const group = byValue.slice(at, end);
+    at = end;
     const requiredFee = keyhashPaymentFee(group.length, 1, rates);
     const policyLimit = value / policy.maxFeeDivisor;
     const outputLimit = value - minimumOutput;

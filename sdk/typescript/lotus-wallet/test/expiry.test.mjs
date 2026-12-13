@@ -218,12 +218,17 @@ test('published lifespans no chain could have are refused', () => {
   assert.equal(coinLifespanFromStatus({ ...good, targetBlockIntervalSeconds: 0 }, '4294967296'), undefined);
 });
 
-test('fractional indexed rent rounds the fee share before buying whole blocks', () => {
+function sharedFeeVectors() {
   const vectors = JSON.parse(readFileSync(
     new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url),
     'utf8',
   ));
   assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  return vectors;
+}
+
+test('fractional indexed rent rounds the fee share before buying whole blocks', () => {
+  const vectors = sharedFeeVectors();
   const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out@I=1/2');
   const at = { ...lifespan(1), rentAtomsPerBlockQ32: BigInt(row.inputs.rent_per_block_q32) };
   const fee = BigInt(row.fee_paid_atoms);
@@ -232,4 +237,45 @@ test('fractional indexed rent rounds the fee share before buying whole blocks', 
   const blocks = coinLifeBlocks(fee, count, at);
   assert.equal(blocks, coinLifeBlocks(fee - 1n, count, at));
   assert.equal(blocks + 1, coinLifeBlocks(fee + 1n, count, at));
+});
+
+test('renewal groups may reach the native input limit and split one atom above it', () => {
+  const { rate_vectors } = sharedFeeVectors();
+  const quote = rate_vectors.find(({ name }) => name === 'regtest-launch-genesis');
+  const rates = {
+    relayAtomsPerKcu: BigInt(quote.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu),
+    dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+  };
+  const at = { ...lifespan(700_000), rentAtomsPerBlockQ32: BigInt(quote.rent_per_block_q32) };
+  const cap = 1n << 62n;
+  const large = coin(cap - 2n * XPI, at.height + 500);
+  const exact = coin(2n * XPI, at.height + 600);
+  const above = coin(exact.value + 1n, exact.expiryHeight);
+
+  const one = planCoinRenewal({ coins: [large, exact], lifespan: at, rates });
+  assert.deepEqual(one.transactions.map(({ value }) => value), [cap]);
+  assert.deepEqual(one.transactions[0].inputs, [large, exact]);
+
+  const split = planCoinRenewal({ coins: [large, above], lifespan: at, rates });
+  assert.deepEqual(split.transactions.map(({ inputs }) => inputs), [[large], [above]]);
+  assert.deepEqual(split.tooSmall, []);
+  for (const { value, fee, outputValue, requiredFee } of split.transactions) {
+    assert.equal(requiredFee, keyhashPaymentFee(1, 1, rates));
+    assert.equal(outputValue + fee, value);
+    assert.ok(value <= cap && outputValue <= cap);
+  }
+  const oversized = coin(cap + 1n, large.expiryHeight);
+  assert.throws(() => planCoinRenewal({ coins: [oversized], lifespan: at, rates }), /outside the consensus amount range/);
+});
+
+test('a larger renewal policy still splits at the consensus input count', () => {
+  const at = lifespan(700_000);
+  const coins = Array.from({ length: 257 }, (_, index) => coin(2n * XPI, at.height + 100 + index));
+  const plan = planCoinRenewal({
+    coins, lifespan: at, rates: RATES,
+    policy: { ...COIN_RENEWAL_POLICY, maxInputs: 300 },
+  });
+  assert.deepEqual(plan.transactions.map(({ inputs }) => inputs.length), [256, 1]);
+  assert.deepEqual(plan.transactions.flatMap(({ inputs }) => inputs), coins);
 });
