@@ -177,7 +177,7 @@ export async function handleDownloadRequest(request, response, outDir) {
 
 async function startLiveServer() {
 const { preview } = await import('vite');
-const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
+const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, miningCheckpoint, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
 const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
 const { createMiningProxyHandler, miningRuntime } = await import('./mining-proxy.mjs');
@@ -394,7 +394,7 @@ try {
 }
 const miningConfig = await miningRuntime(process.env, {
   profileId: testnetProfileId ?? 'regtest',
-  checkpoint,
+  checkpoint: miningCheckpoint,
   addressHrp: initialIdentity.addressHrp ?? (testnetProfileId ? 'txpi' : 'rxpi'),
 });
 async function stageSiteGateway(request, response, next, account) {

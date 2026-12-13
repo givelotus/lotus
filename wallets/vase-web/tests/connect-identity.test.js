@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createServer as createViteServer } from 'vite';
 import { CoreProto, LotusProto } from '@givelotus/chronik-client';
+import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
@@ -66,6 +67,29 @@ test('explicit regtest capture validates both RPC hash orders and refuses partia
   ]) assert.throws(() => load(captureFixture, flags), /requires a local Vase Web gateway and node/);
 });
 
+test('the mining checkpoint uses the registered or captured profile hash order', async () => {
+  const native = {
+    profile_pins: {
+      ...captureFixture.profile_pins,
+      rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesisDigest,
+      caip2: `bip122:${genesisDigest.slice(0, 32)}`,
+    },
+    block_one: { ...captureFixture.block_one, rpc_block_id_hex: blockOneDigest },
+  };
+  const registered = regtestProfile.rpc_genesis_byte_order === 'native'
+    ? blockOneDigest : reverse(blockOneDigest);
+  for (const [settings, rpcCheckpoint] of [
+    [{ VASE_REGTEST_CHECKPOINT: registered }, registered],
+    [{ VASE_REGTEST_PROFILE: JSON.stringify(native) }, blockOneDigest],
+  ]) {
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      import { checkpoint, miningCheckpoint } from './scripts/lab-node.mjs';
+      console.log(JSON.stringify({ checkpoint, miningCheckpoint }));
+    `], { cwd: vaseRoot, env: { PATH: process.env.PATH, VASE_REGTEST_COOKIE: 'fixture', ...settings } });
+    assert.deepEqual(JSON.parse(stdout), { checkpoint: rpcCheckpoint, miningCheckpoint: blockOneDigest });
+  }
+});
+
 test('the live gateway and normal wallet startup both require the independently captured checkpoint', async t => {
   const pins = captureFixture.profile_pins;
   const bytes = hash => Buffer.from(hash, 'hex');
@@ -79,6 +103,7 @@ test('the live gateway and normal wallet startup both require the independently 
   const expectedCheckpoint = captureFixture.block_one.rpc_block_id_hex;
   let rpcCheckpoint = expectedCheckpoint;
   let nativeSnapshot = snapshot;
+  const miningRequests = [];
   const calls = [];
   const node = createServer(async (request, response) => {
     const proto = data => {
@@ -126,6 +151,20 @@ test('the live gateway and normal wallet startup both require the independently 
               txCount: 1, confirmations: 1n, status: 'confirmed' } },
         }).finish());
         break;
+      case '/internal/mining/v1': {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const envelope = JSON.parse(body);
+        miningRequests.push(envelope);
+        if (envelope.checkpoint !== blockOneDigest) {
+          response.writeHead(400).end(JSON.stringify({ error: 'Worker requires the digest checkpoint' }));
+          break;
+        }
+        response.end(JSON.stringify(envelope.input.action === 'review'
+          ? { address: envelope.address, checkpoint: blockOneDigest, terms: {} }
+          : { sessionId: 'mining-session-fixture' }));
+        break;
+      }
       default:
         response.writeHead(404);
         response.end();
@@ -145,6 +184,8 @@ test('the live gateway and normal wallet startup both require the independently 
     VASE_REGTEST_PROFILE: JSON.stringify(captureFixture), VASE_REGTEST_COOKIE: cookie,
     VASE_RPC_PORT: String(node.address().port), VASE_CHRONIK_PORT: String(node.address().port),
     VITE_VASE_LIVE_PORT: String(port), VASE_LIVE_OUT_DIR: out,
+    VASE_MINING_WORKER_ORIGIN: `http://127.0.0.1:${node.address().port}`,
+    VASE_MINING_WORKER_SECRET: Buffer.alloc(32, 7).toString('base64url'),
   };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   t.after(() => {
@@ -179,6 +220,23 @@ test('the live gateway and normal wallet startup both require the independently 
   assert.equal((await networkFetch(origin + '/node-profile', {
     headers: { origin: 'chrome-extension://fixture' },
   })).status, 403);
+
+  const mining = input => networkFetch(origin + '/mining/pool', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(3), 1);
+  const review = await mining({ action: 'review', address });
+  const reviewed = await review.json();
+  assert.equal(review.status, 200, reviewed.error);
+  assert.equal(reviewed.checkpoint, blockOneDigest);
+  assert.equal((await mining({ action: 'start', ...reviewed, checkpoint: expectedCheckpoint })).status, 400);
+  const started = await mining({ action: 'start', ...reviewed });
+  assert.equal(started.status, 200);
+  assert.ok(started.headers.get('x-lotus-mining-session'));
+  assert.deepEqual(miningRequests.map((entry) => [entry.input.action, entry.checkpoint]), [
+    ['review', blockOneDigest], ['start', blockOneDigest],
+  ]);
 
   const vite = await createViteServer({
     root: vaseRoot,

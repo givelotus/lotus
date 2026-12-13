@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from '@givelotus/chronik-client';
-import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription, rpcHashToNative } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
@@ -53,6 +53,10 @@ function configuredTestnetProfile() {
   });
 }
 const testnetProfile = baseTestnetProfile ? configuredTestnetProfile() : null;
+// The mining worker uses index-order identities. Wallet review URLs use RPC order.
+export const miningCheckpoint = rpcHashToNative(
+  checkpoint, testnetProfile ?? regtestCapture?.profile ?? regtestProfile,
+);
 const chronik = new ChronikClient({
   baseUrl: chronikUrl,
   fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),
