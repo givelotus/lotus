@@ -8,7 +8,7 @@ import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
-import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
+import { DIRECT_NODE_RPC_HASH_ORDER, encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
 import { bytesToHex, hexToBytes, setHeaderNonce, v2BlockHash } from '../../src/lib/mining-hashes.js';
 import { compactTarget } from '../../src/lib/mining-work.js';
 const descriptor = { version: 1, algorithm: 'lotus-v2-blockid', headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
@@ -201,7 +201,8 @@ for (const rpcHashOrder of ['reversed', 'digest']) {
     assert.notEqual(blockHash, wrongOrder);
     for (const [reportedHash, wins] of [[blockHash, true], [wrongOrder, false]]) {
       await t.test(wins ? 'matching acknowledgement' : 'opposite-order acknowledgement', async () => {
-        const run = fake({ rpcHashOrder, jobFixture, submitResult: { block_found: true, block_hash: reportedHash } });
+        const run = fake({ rpcHashOrder: rpcHashOrder === 'digest' ? DIRECT_NODE_RPC_HASH_ORDER : 'reversed',
+          jobFixture, submitResult: { block_found: true, block_hash: reportedHash } });
         try {
           await run.miner.start(workerId, reset, terms);
           assert.equal(run.workers.length, 1);

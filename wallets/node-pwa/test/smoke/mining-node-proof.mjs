@@ -1,6 +1,7 @@
 // Opt-in, isolated accepted-block proof, never a production/user node.
 // NODE_PWA_MINING_BINARY=/path/to/lotusd NODE_PWA_MINING_OUT=/persistent/dir
 // NODE_PWA_MINING_RPC_PORT=59004 NODE_PWA_MINING_P2P_PORT=59005 node test/smoke/mining-node-proof.mjs
+// An earlier node can be replayed with NODE_PWA_MINING_RPC_HASH_ORDER=reversed.
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,10 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { startNode } from './regtest.mjs';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { ChainConfig } from '../../src/lib/chainconfig.js';
+import { DIRECT_NODE_RPC_HASH_ORDER } from '../../src/lib/lotus-rpc-hash.js';
 import { v2BlockHash, sha256d, hexToBytes, bytesToHex } from '../../src/lib/mining-hashes.js';
 const binary = process.env.NODE_PWA_MINING_BINARY;
 const out = process.env.NODE_PWA_MINING_OUT;
+const rpcHashOrder = process.env.NODE_PWA_MINING_RPC_HASH_ORDER ?? DIRECT_NODE_RPC_HASH_ORDER;
 if (!binary || !out) throw new Error('Explicit binary and persistent evidence directory required.');
+if (rpcHashOrder !== 'digest' && rpcHashOrder !== 'reversed') throw new Error('Invalid mining RPC hash order.');
 mkdirSync(out, { recursive: true });
 const digest = createHash('sha256').update(readFileSync(binary)).digest('hex');
 let node, browser, server;
@@ -56,7 +60,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
   receipt.browser = await browser.version();
   const uiOnly = process.env.NODE_PWA_MINING_UI_ONLY === '1';
-  if (!uiOnly) receipt.mining = await page.evaluate(async ({ descriptor, address }) => {
+  if (!uiOnly) receipt.mining = await page.evaluate(async ({ descriptor, address, rpcHashOrder }) => {
     const { BrowserMiner } = await import('/wallet/lib/browser-miner.js');
     return new Promise((resolve, reject) => {
       let hashes = 0;
@@ -65,11 +69,11 @@ try {
         const response = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: opts?.signal, body: JSON.stringify({ jsonrpc: '1.0', id: 1, method, params }) });
         const value = await response.json(); if (value.error) throw new Error(value.error.message); return value.result;
       } };
-      const miner = new BrowserMiner({ rpc, onState(state) { hashes = state.hashes ?? hashes; if (!state.running && state.status !== 'Stopped') { clearTimeout(timer); reject(new Error(state.status)); } },
+      const miner = new BrowserMiner({ rpc, rpcHashOrder, onState(state) { hashes = state.hashes ?? hashes; if (!state.running && state.status !== 'Stopped') { clearTimeout(timer); reject(new Error(state.status)); } },
         onBlock() { clearTimeout(timer); miner.stop(); resolve({ accepted: true, computed_gpu_hashes: hashes }); } });
       miner.start(address, descriptor);
     });
-  }, { descriptor, address });
+  }, { descriptor, address, rpcHashOrder });
   const after = await node.rpc('getblockchaininfo');
   if (after.blocks !== (uiOnly ? 0 : 1)) throw new Error(`Unexpected proof height ${after.blocks}`);
   if (!uiOnly) {

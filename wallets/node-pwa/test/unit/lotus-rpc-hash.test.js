@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
+import { DIRECT_NODE_RPC_HASH_ORDER, encodeLotusRpcHash } from '../../src/lib/lotus-rpc-hash.js';
 import { hexToBytes } from '../../src/lib/mining-hashes.js';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 
@@ -11,8 +11,8 @@ test('Lotus RPC hash encoding covers reversed and digest order', () => {
   const established = chainDiscovery({ native: true }).mining.pow.algorithm;
   const reset = chainDiscovery({ native: true, reset: true }).mining.pow.algorithm;
 
-  assert.equal(encodeLotusRpcHash(digest, reset, 'reversed'), reversedHex);
-  assert.equal(encodeLotusRpcHash(digest, reset, 'digest'), digestHex);
-  assert.equal(encodeLotusRpcHash(digest, established, 'digest'), reversedHex);
+  assert.equal(encodeLotusRpcHash(digest, reset), reversedHex);
+  assert.equal(encodeLotusRpcHash(digest, reset, DIRECT_NODE_RPC_HASH_ORDER), digestHex);
+  assert.equal(encodeLotusRpcHash(digest, established, DIRECT_NODE_RPC_HASH_ORDER), reversedHex);
   assert.deepEqual(digest, hexToBytes(digestHex));
 });

@@ -18,8 +18,9 @@ test('pool UI gates native wallets, reviews terms, starts explicitly and cancels
     await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
     const discovery = chainDiscovery({ native: true, reset: true });
     const address = encodeTyped('rxpi', new Uint8Array(32).fill(3), 1);
-    let header = new Uint8Array(134); new DataView(header.buffer).setUint32(32, 0x207fffff, true); header = setHeaderNonce(header, 1n << 40n);
-    const job = { protocol: 1, worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: '00'.repeat(32), nonce_prefix: 1,
+    const parent = Uint8Array.from({ length: 32 }, (_, index) => index);
+    let header = new Uint8Array(134); header.set(parent); new DataView(header.buffer).setUint32(32, 0x207fffff, true); header = setHeaderNonce(header, 1n << 40n);
+    const job = { protocol: 1, worker_id: `${address}.browser`, job_id: '1', chain_id: discovery.chain.chainid, header_hex: bytesToHex(header), prev_block_hash: bytesToHex(parent), nonce_prefix: 1,
       share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()), operator_fee_bps: 125, operator_address: address,
       worker_reward_sats: '25000000', operator_commission_sats: '1000000',
       coinbase_outputs: [{ value_sats: '26000000', script_hex: '', branch_root: '12'.repeat(32) }] };
