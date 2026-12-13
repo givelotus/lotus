@@ -89,7 +89,7 @@ No chain identity is compiled into the bundle or the image. The registry row sup
 
 The peer-testnet gateway uses the native Chronik explorer API. It reads block zero and block one in a single indexed snapshot and compares both with the pinned daemon identity and current RPC tip. The private regtest wallet reads its balance and history through the native API. Pending transaction lookup and broadcast still use the qualified compatibility routes.
 
-The reset testnet node starts with empty DNS and fixed peer lists. Use `-addnode=<peer>` with a known reset peer until a testnet seeder is configured. The gateway's peer-enabled check requires at least one active connection in addition to the verified chain and checkpoint.
+The staged reset testnet node uses `testnet.lotus.net` as its first peer and learns other peers from it. Operators can specify a known reset peer with `-addnode=<peer>`, including on earlier builds that lack the default. The gateway's peer-enabled check requires at least one active connection in addition to the verified chain and checkpoint.
 
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 
