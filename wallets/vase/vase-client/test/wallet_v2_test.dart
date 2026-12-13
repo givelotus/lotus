@@ -812,6 +812,159 @@ void main() {
     paymentKeys.destroy();
   });
 
+  test(
+    'public wallet keeps coin expiry and notifications on partial pages',
+    () async {
+      final paymentKeys = deriveLotusPaymentCodeKeys(
+        Uint8List(32)..[31] = 0x35,
+      );
+      final publicKeys = fixtureKeys(
+        network: V2Network.testnet,
+        paymentCodeKeys: paymentKeys,
+      );
+      final descriptor = LotusPaymentCodeNetwork.testnet;
+      final target = createLotusPaymentCodePayment(
+        descriptor,
+        LotusPaymentCodeBinding.forNetwork(descriptor),
+        paymentKeys.code,
+        Uint8List(32)..[31] = 7,
+      );
+      addTearDown(target.destroy);
+
+      final registryFile = File('../../../docs/lotus/network-profiles/v1.json');
+      final registry = jsonDecode(registryFile.readAsStringSync()) as Map;
+      final profile = registry['profiles'][registry['active_profiles']['testnet']];
+      final binding = LotusBinding(
+        chainId: HEX.decode(descriptor.chainId),
+        genesis: HEX.decode(descriptor.genesisHash),
+        profileId: HEX.decode(profile['chronik_index_profile_id'] as String),
+      );
+      final snapshot = LotusSnapshot(
+        chainId: binding.chainId,
+        genesis: binding.genesis,
+        profileId: binding.profileId,
+        tip: _txid(99),
+        height: Int64(200),
+      );
+      const token = 'aabb';
+      final root = publicKeys.receiveKey.branchRoot;
+      final notificationId = _txid(50);
+      final recoveredId = _txid(51);
+      final normalId = _txid(52);
+      String? partialRoute;
+      var removeNotification = false;
+
+      BranchMatch coin(List<int> txid, List<int> branch, int expiry) =>
+          BranchMatch(
+            record: LotusOutputRecord(
+              txid: txid,
+              value: Int64.parseInt(xpi.toString()),
+              branches: [branch],
+              paths: [
+                LotusBranchPath(indices: [0]),
+              ],
+              expiryHeight: Int64(expiry),
+              creation: LotusTxLocation(
+                blockId: _txid(2),
+                height: Int64(42),
+                txIndex: 1,
+              ),
+            ),
+          );
+
+      final transport = MockClient((request) async {
+        expect(request.url.origin, ChronikV2Client.publicTestnetGateway);
+        final path = request.url.pathSegments.last;
+        if (path == 'status') {
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: binding,
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
+            200,
+          );
+        }
+        expect(path, anyOf('outputs', 'utxos'));
+        final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+        final queries = query.anyBranch.map(HEX.encode).toSet();
+        if (!query.includeBurn) {
+          expect(request.url.queryParameters['snapshot_token'], token);
+        }
+        final complete = path != partialRoute;
+        final page = BranchQueryResponse(
+          snapshot: snapshot,
+          snapshotToken: token,
+          coverage: LotusCoverage(
+            complete: complete,
+            scope: 'canonical_confirmed',
+            throughHeight: snapshot.height,
+          ),
+          exhausted: true,
+          items: [
+            if (complete && !removeNotification && query.includeBurn)
+              BranchMatch(
+                record: LotusOutputRecord(
+                  txid: notificationId,
+                  isBurn: true,
+                  branches: target.notificationBranches,
+                ),
+              ),
+            if (complete && path == 'utxos') ...[
+              if (queries.contains(HEX.encode(root))) coin(normalId, root, 900),
+              if (!removeNotification &&
+                  queries.contains(HEX.encode(target.destinationRoot)))
+                coin(recoveredId, target.destinationRoot, 1100),
+            ],
+          ],
+        );
+        return http.Response.bytes(page.writeToBuffer(), 200);
+      });
+      addTearDown(transport.close);
+      final client = ChronikV2Client.publicTestnet(client: transport);
+      addTearDown(client.close);
+      final storage = _MemoryPaymentStorage();
+      final publicWallet = Wallet(
+        publicKeys,
+        chronik: client,
+        paymentCodeHttpClient: transport,
+        paymentStorage: storage,
+      );
+      addTearDown(publicWallet.close);
+
+      await publicWallet.updateUtxosChronik();
+      publicWallet.refreshBalanceLocal();
+      final saved = Map.of(storage.values);
+      expect(saved.values.single, contains('${HEX.encode(notificationId)}:0'));
+      expect(publicWallet.balanceSatoshis(), xpi * BigInt.two);
+      for (final route in ['outputs', 'utxos']) {
+        partialRoute = route;
+        await expectLater(publicWallet.updateUtxosChronik(), throwsStateError);
+        publicWallet.refreshBalanceLocal();
+        expect(publicWallet.balanceSatoshis(), xpi * BigInt.two);
+        expect(
+          {
+            for (final coin in publicWallet.spendableCoins)
+              HEX.encode(coin.txid): coin.expiryHeight,
+          },
+          {
+            HEX.encode(normalId): BigInt.from(900),
+            HEX.encode(recoveredId): BigInt.from(1100),
+          },
+        );
+        expect(storage.values, saved);
+      }
+
+      partialRoute = null;
+      removeNotification = true;
+      await publicWallet.updateUtxosChronik();
+      publicWallet.refreshBalanceLocal();
+      expect(publicWallet.balanceSatoshis(), xpi);
+      expect(publicWallet.spendableCoins.single.txid, normalId);
+      expect(jsonDecode(storage.values.values.single)['outpoints'], isEmpty);
+    },
+  );
+
   test('notification cache is replaced when a reorg removes a burn', () async {
     await wallet.close();
     final paymentKeys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);

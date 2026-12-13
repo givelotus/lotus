@@ -15,6 +15,7 @@ import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 
 import 'src/chronik/chronik.pb.dart' as pb;
+import 'src/chronik/confirmed_coverage.dart';
 import 'src/chronik/lotus_index.pb.dart' as li;
 import 'src/v2/bytes.dart';
 import 'src/v2/fees.dart';
@@ -378,17 +379,6 @@ class ChronikV2Client {
       HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
       HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
 
-  static void _requireCompleteConfirmedCoverage(li.BranchQueryResponse page) {
-    final coverage = page.coverage;
-    if (!page.hasCoverage() ||
-        !coverage.complete ||
-        coverage.scope != 'canonical_confirmed' ||
-        !coverage.fromHeight.isZero ||
-        coverage.throughHeight != page.snapshot.height) {
-      throw StateError('Chronik returned incomplete payment data');
-    }
-  }
-
   bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
       _matchesRegtestIdentity(
         snapshot.chainId,
@@ -692,7 +682,7 @@ class ChronikV2Client {
         (snapshotToken != null && page.snapshotToken != snapshotToken)) {
       throw StateError('Chronik branch history belongs to another view');
     }
-    _requireCompleteConfirmedCoverage(page);
+    requireCompleteConfirmedCoverage(page);
     return page;
   }
 
@@ -749,7 +739,9 @@ class ChronikV2Client {
         if (page.snapshotToken != snapshotToken || !snapshotMatches) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
-        if (regtestProfile != null) _requireCompleteConfirmedCoverage(page);
+        if (isPublicTestnet || regtestProfile != null) {
+          requireCompleteConfirmedCoverage(page);
+        }
         final thisHeight = page.snapshot.height.toInt();
         final thisTip = Uint8List.fromList(page.snapshot.tip);
         if (thisTip.length != 32) {
@@ -873,7 +865,7 @@ class ChronikV2Client {
         }
         view = nextView;
         if (isPublicTestnet || regtestProfile != null) {
-          _requireCompleteConfirmedCoverage(page);
+          requireCompleteConfirmedCoverage(page);
         }
         if (isPublicTestnet && page.exhausted != page.nextCursor.isEmpty) {
           throw StateError('Chronik returned inconsistent page exhaustion');

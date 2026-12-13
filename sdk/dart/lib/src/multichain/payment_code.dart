@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../chronik_v2.dart' show ChronikRegtestProfile, ChronikV2Client;
+import '../chronik/confirmed_coverage.dart';
 import '../chronik/lotus_index.pb.dart' as li;
 import '../v2/address.dart' show keyHashProgram, nativeKeyHash;
 import '../v2/hash.dart' show LotusCommitmentDomain, branchLeaf;
@@ -404,6 +405,8 @@ LotusPaymentCodeTarget? recoverLotusPaymentCodeNotification(
 /// query only matching one-time output branches under the same snapshot.
 /// The returned `notifications` set is a fresh snapshot and should replace the
 /// wallet's cached set so reorged-out notifications disappear on refresh.
+/// Wallets that need complete confirmed inventory can require coverage on each
+/// branch history response.
 Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   String apiBase,
   LotusPaymentCodeNetwork chain,
@@ -412,6 +415,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   http.Client? client,
   Duration timeout = const Duration(seconds: 30),
   List<String> knownNotificationOutpoints = const [],
+  bool requireCompleteCoverage = false,
 }) async {
   _validateBinding(chain, binding);
   if (chain.commitments != LotusCommitmentDomain.commissioned) {
@@ -456,6 +460,7 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
         query,
         token,
         timeout,
+        requireCompleteCoverage: requireCompleteCoverage,
       ),
       knownNotificationOutpoints,
     );
@@ -680,8 +685,9 @@ Future<li.BranchQueryResponse> _readPaymentCodeHistoryPage(
   Uri uri,
   li.BranchQueryRequest request,
   String? pinnedToken,
-  Duration timeout,
-) async {
+  Duration timeout, {
+  required bool requireCompleteCoverage,
+}) async {
   final requestUri = pinnedToken == null
       ? uri
       : uri.replace(
@@ -711,6 +717,7 @@ Future<li.BranchQueryResponse> _readPaymentCodeHistoryPage(
   } catch (_) {
     throw FormatException('Chronik returned an invalid branch-history page');
   }
+  if (requireCompleteCoverage) requireCompleteConfirmedCoverage(page);
   return page;
 }
 

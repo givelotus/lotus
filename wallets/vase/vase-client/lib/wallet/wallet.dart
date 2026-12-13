@@ -585,6 +585,7 @@ class Wallet {
                 paymentKeys,
                 client: _paymentCodeHttpClient,
                 knownNotificationOutpoints: cachedNotifications,
+                requireCompleteCoverage: chronik.isPublicTestnet,
               )
             : await fetchPinnedLotusPaymentCodeRecovery(
                 chronik,
