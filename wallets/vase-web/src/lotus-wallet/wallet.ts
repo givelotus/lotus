@@ -594,6 +594,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
+  private coinSnapshotIdentity?: string;
   private recoveredPaymentCodeCoins: LotusCoin[] = [];
   private paymentCodeScanKey: string | undefined;
   private unresolved: NativeTransactionSubmissionError | undefined;
@@ -1120,8 +1121,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /** Read the relay rate, floor rate, and minimum output for one tip. */
-  async currentFeeRate(): Promise<LotusFeeRate> {
-    const rate = await this.indexer.feeRate?.();
+  async currentFeeRate(reader?: LotusCoinReader): Promise<LotusFeeRate> {
+    const rate = reader?.readFeeRate
+      ? await reader.readFeeRate()
+      : await this.indexer.feeRate?.();
     if (!rate || rate.relayAtomsPerKcu <= 0n || rate.floorAtomsPerKcu <= 0n || rate.dustLimitAtoms <= 0n) {
       throw new LotusFeeRateUnavailableError();
     }
@@ -1131,15 +1134,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   /** The plan a send of `value` would use now: its fee and the coins it spends. */
   async planSend(params: { recipient: ChainAddress; value: bigint }): Promise<LotusSendPlan> {
     const parsed = this.parseRecipientOrThrow(params.recipient.raw);
-    const rate = await this.currentFeeRate();
-    await this.sync();
     if (parsed.paymentCode) {
+      const rate = await this.currentFeeRate();
+      await this.sync();
       return this.planOutputsAtRate(
         this.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
         rate
       );
     }
-    return planLotusSend(this.coinList, params.value, rate);
+    const { coins, rate } = await this.readPaymentView();
+    return planLotusSend(coins, params.value, rate);
   }
 
   /**
@@ -1194,10 +1198,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       });
     }
     const recipientRoot = parsed.root!;
-    const rate = await this.currentFeeRate();
     await this.finishPending();
-    await this.sync();
+    const { rate, snapshotIdentity } = await this.readPaymentView();
     const signed = await this.exclusive(async () => {
+      if (snapshotIdentity !== this.coinSnapshotIdentity) throw new LotusSnapshotExpired();
       const plan = planLotusSend(this.coinList, params.value, rate, params.expectedFee);
       if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
         throw new LotusFeeChangedError(plan.fee);
@@ -2338,6 +2342,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.indexer.readSnapshot?.(this.checkpoint, signal) ?? this.indexer;
   }
 
+  private readPaymentView() {
+    return this.readConfirmed(async (reader, signal) => {
+      const rate = await this.currentFeeRate(reader);
+      const coins = await this.sync(reader, signal);
+      return { coins, rate, snapshotIdentity: reader.snapshotIdentity };
+    });
+  }
+
   /** Only repeat read-side work. Pending sends and spending never enter this loop. */
   private async readConfirmed<T>(
     read: (reader: LotusCoinReader, signal?: AbortSignal) => Promise<T>,
@@ -2464,7 +2476,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
-  private async sync(reader?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
+  private async sync(reader?: LotusCoinReader, signal?: AbortSignal): Promise<readonly LotusCoin[]> {
     if (!reader) return this.readConfirmed((snapshot, readSignal) => this.sync(snapshot, readSignal), signal);
     await this.ensureDiscovered(reader, reader.snapshotIdentity !== undefined, signal);
     const tip = await reader.tipHeight();
@@ -2505,12 +2517,14 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       seenOutpoints.add(key);
       coins.push(recoveredCoin);
     }
-    await this.exclusive(async () => {
+    return this.exclusive(async () => {
       signal?.throwIfAborted();
       if (receiveIndex > this.state.receiveIndex)
         this.persist({ ...this.state, receiveIndex });
       this.coinList = coins;
+      this.coinSnapshotIdentity = reader.snapshotIdentity;
       this.markClaims();
+      return this.coinList;
     });
   }
 }

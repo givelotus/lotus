@@ -26,7 +26,7 @@ import {
   feeRateFromStatus,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
-  type LotusCoinReader,
+  type LotusCoinReader as BaseLotusCoinReader,
   type LotusCoinRenewalStatus,
   type LotusFeeRate,
   type LotusIndexedCoin as BaseLotusIndexedCoin,
@@ -42,16 +42,20 @@ export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
 export {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
-  type LotusCoinReader,
   type LotusFeeRate,
 };
+
+export interface LotusCoinReader extends BaseLotusCoinReader {
+  /** Read the current fee only if it applies to this reader's confirmed view. */
+  readFeeRate?(): Promise<LotusFeeRate | undefined>;
+}
 
 export interface LotusIndexer extends LotusCoinReader {
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
     signal?: AbortSignal
-  ): Promise<LotusWalletSnapshot>;
+  ): Promise<LotusWalletSnapshot & LotusCoinReader>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
   /** Check the signed transaction ID in digest order when supplied. A refusal throws LotusBroadcastRefused. */
@@ -536,7 +540,7 @@ export function chronikLotusIndexer(params: {
     paymentCodeApi: { base, fetcher: paymentCodeFetcher },
     ...nativeCoins(),
     ...(profile && {
-      async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot> {
+      async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {
         const block = await nativeBlock(checkpoint.height, signal);
         const blockHash = rpcBlockHash(block.summary.blockId);
         if (blockHash !== checkpoint.hash) {
@@ -549,6 +553,18 @@ export function chronikLotusIndexer(params: {
           ...nativeCoins(snapshot),
           snapshotIdentity: snapshot.token,
           tipHeight: async () => safeHeight(snapshot.view.height),
+          async readFeeRate() {
+            const status = await chronik.status({ signal }).catch(rethrowSnapshot);
+            const tip = readyTip(status);
+            if (!tip) return undefined;
+            if (
+              tip.blockId !== snapshot.view.tip || tip.height !== snapshot.view.height ||
+              status.serviceEpoch !== snapshot.view.serviceEpoch || status.generation !== snapshot.view.generation
+            ) {
+              throw new LotusSnapshotExpired();
+            }
+            return feeRateFromStatus(status);
+          },
           async transactionState(txid) {
             if (await nativeConfirmed(txid, snapshot)) return "confirmed";
             const state = await legacyTransactionState(txid);

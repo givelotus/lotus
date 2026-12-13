@@ -629,6 +629,8 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const anchor = { blockId: tip, height: tipHeight };
       const requests = [];
       const roots = new Set();
+      const statusViews = [];
+      const incompatibleTips = [];
       let pendingTxid;
       const proto = (bytes, status = 200) => new Response(Uint8Array.from(bytes), {
         status,
@@ -649,10 +651,15 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
             return Response.json({ ready: true, capabilities: { branches: true, outputs: true },
               binding: { chain_id: profile.chainId, genesis: profile.genesisHash } });
           }
+          const publishedTip = incompatibleTips.shift() ?? anchor;
+          statusViews.push({ height: publishedTip.height, block: hex(publishedTip.blockId) });
           return proto(LotusProto.LotusStatusResponse.encode({
             ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
-            ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor,
-            generation: snapshot.generation, serviceEpoch, feeRate: quote, dustLimitAtoms: RATE.dustLimitAtoms,
+            ready: true, binding, indexedAnchor: publishedTip, authoritativeAnchor: publishedTip,
+            generation: snapshot.generation, serviceEpoch,
+            feeRate: { ...quote, height: publishedTip.height,
+              atomsPerKcu: publishedTip === anchor ? quote.atomsPerKcu : quote.atomsPerKcu * 2n },
+            dustLimitAtoms: RATE.dustLimitAtoms,
           }).finish());
         }
         if (pendingTxid && url.pathname === `/explorer/transactions/by-id/${pendingTxid}`) {
@@ -723,10 +730,31 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
         assert.deepEqual(wallet.pendingSends(), []);
       }
 
-      const recipient = encodeLotusAddress(chain, 1, bytes(14));
-      const result = await wallet.send({ to: recipient, amount: 30_000n, deferBroadcast: true });
+      const recipient = { raw: encodeLotusAddress(chain, 1, bytes(14)) };
+      const expectedView = { height: tipHeight, block: hex(tip) };
+      const payment = { recipient, value: 30_000n };
+      const lagging = { height: tipHeight - 1n, blockId: bytes(18) };
+      incompatibleTips.push(lagging);
+      statusViews.length = 0;
+      const expectedFee = await wallet.estimateFee(payment);
+      assert.equal(expectedFee, ONE_IN_TWO_OUT);
+      assert.deepEqual(statusViews, [{ height: lagging.height, block: hex(lagging.blockId) }, expectedView]);
+      assert.deepEqual(wallet.pendingSends(), []);
+
+      const ahead = { height: tipHeight + 1n, blockId: bytes(20) };
+      const fork = { height: tipHeight, blockId: bytes(21) };
+      incompatibleTips.push(ahead, fork);
+      statusViews.length = 0;
+      let signatures = 0;
+      const result = await wallet.sendNative({ ...payment, expectedFee, maxFee: expectedFee, broadcast: false,
+        onSigned: () => { signatures++; } });
+      assert.deepEqual(statusViews, [ahead, fork].map(view => ({ height: view.height, block: hex(view.blockId) })).concat(expectedView));
       assert.equal(result.broadcast, false);
-      const tx = decodeLotusTransaction(chain, fromHex(result.rawTxHex));
+      assert.equal(signatures, 1);
+      assert.equal(wallet.pendingSends().length, 1);
+      assert.equal(wallet.pendingSends()[0].txid, result.txid);
+      const tx = decodeLotusTransaction(chain, result.rawTx);
+      assert.equal(value - tx.outputs.reduce((sum, output) => sum + output.value, 0n), expectedFee);
       assert.equal(result.txid, hex(lotusTransactionIdentities(chain, tx).txid));
       pendingTxid = result.txid;
       const firstLookup = requests.length;
