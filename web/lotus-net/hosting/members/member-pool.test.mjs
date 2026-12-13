@@ -13,6 +13,7 @@ import { encodeLotusRpcHash } from '../../../../wallets/node-pwa/src/lib/lotus-r
 import { decodePoolJob, POOL_JOB_RETRY, validatePoolCandidate } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
 import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
+import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback-node-fetch.mjs'
 import { openMemberPool } from './member-pool.mjs'
 import { createMiningWorker, readNodeIdentity } from './mining-worker.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
@@ -32,6 +33,30 @@ function blockNonce(work, start = work.nonceStart) {
   }
   assert.ok(nonce < start + 1000n, 'find a regtest block candidate')
   return String(nonce)
+}
+
+async function assertCanonicalPayout(rpc, reward, address, rpcHashOrder) {
+  assert.ok(reward, 'Expected to find the member payout in the indexed history')
+  const height = Number(reward.height)
+  const [blockHash, destination] = await Promise.all([
+    rpc('getblockhash', [height]),
+    rpc('validateaddress', [address]),
+  ])
+  const block = await rpc('getblock', [blockHash, 2])
+  assert.equal(block.height, height)
+  const coinbase = block.tx[0]
+  const rpcTxid = rpcHashOrder === 'reverse-native'
+    ? Buffer.from(reward.txid, 'hex').reverse().toString('hex')
+    : reward.txid
+  assert.equal(coinbase.txid, rpcTxid)
+  const output = coinbase.vout.find(({ n }) => String(n) === reward.output)
+  assert.ok(output, 'The canonical coinbase must contain the claimed output index')
+  const wire = output.scriptPubKey.hex
+  assert.match(wire, /^00[0-9a-f]{16}/)
+  assert.equal(wire.slice(18), destination.scriptPubKey.slice(18))
+  const atoms = Buffer.from(wire.slice(2, 18), 'hex').readBigUInt64LE()
+  assert.ok(atoms > 0n)
+  assert.equal(reward.atoms, atoms.toString())
 }
 
 test('pool configuration is disabled by default and rejects incomplete configuration', () => {
@@ -415,8 +440,10 @@ test('member scope, checkpoint and receipt agree with an isolated Lotus V2 node'
   const firstHistory = await pool.payoutHistory('member', null)
   assert.equal(firstHistory.throughHeight, '3')
   assert.equal(firstHistory.payouts.length, 2, 'A second miner’s block paid the first member')
-  assert.deepEqual(firstHistory.payouts.find((payout) => payout.height === '2'), { txid: result.payout.txid, output: String(index),
+  const firstPayout = firstHistory.payouts.find((payout) => payout.height === '2')
+  assert.deepEqual(firstPayout, { txid: result.payout.txid, output: String(index),
     height: '2', atoms: result.payout.atoms, blocksToMaturity: 98 })
+  await assertCanonicalPayout(node.rpc, firstPayout, address, localGenesisOrder)
   const paidBySecond = await node.rpc('getblock', [secondResult.block_hash, 2])
   assert.equal(firstHistory.payouts.find((payout) => payout.height === '3').txid, Buffer.from(paidBySecond.tx[0].txid, 'hex').reverse().toString('hex'))
   assert.deepEqual((await pool.payoutHistory('different', null)).payouts, [])
@@ -538,9 +565,12 @@ test('peer testnet admits the pinned mining node and rejects an index on another
   const env = process.env
   const selected = selectMiningProfile(env.LOTUS_MEMBER_POOL_PROFILE)
   assert.equal(selected.network, 'test')
-  const address = encodeTyped(selected.addressHrp, new Uint8Array(32).fill(9), 1)
+  const address = env.LOTUS_MEMBER_POOL_TEST_ADDRESS ||
+    encodeTyped(selected.addressHrp, new Uint8Array(32).fill(9), 1)
   const getAddress = () => ({ profile: selected, address })
   const pool = openMemberPool({ env, getAddress })
+  assert.match(env.LOTUS_MEMBER_POOL_TEST_PAYOUT ?? '', /^[0-9a-f]{64}$/,
+    'Provide the digest of a known payout to the test address')
   const wrongIndex = openMemberPool({
     env: { ...env, LOTUS_MEMBER_POOL_CHRONIK_PORT: env.LOTUS_MEMBER_POOL_TEST_STALE_CHRONIK },
     getAddress,
@@ -563,10 +593,28 @@ test('peer testnet admits the pinned mining node and rejects an index on another
     assert.equal(work.descriptor.chainid, selected.signingChainId)
     const history = await pool.payoutHistory('member', null)
     const reward = history.payouts.find(payout => payout.txid === env.LOTUS_MEMBER_POOL_TEST_PAYOUT)
-    assert.equal(reward?.atoms, '5000000000')
-    assert.equal(reward.height, '6')
-    assert.equal(history.throughHeight, '6')
-    assert.equal(reward.blocksToMaturity, 99)
+    // Read the output from the admitted local node independently of payout history.
+    const rpc = async (method, params = []) => {
+      const cookie = (await readFile(env.LOTUS_MEMBER_POOL_COOKIE, 'utf8')).trim()
+      const response = await fetchLoopbackNode('http://127.0.0.1:' + env.LOTUS_MEMBER_POOL_RPC_PORT + '/', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Basic ' + Buffer.from(cookie).toString('base64'),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '1.0', id: 'peer-payout-proof', method, params }),
+        signal: AbortSignal.timeout(5000),
+      })
+      const reply = await response.json()
+      assert.ok(response.ok && reply.id === 'peer-payout-proof' && !reply.error, method + ' failed')
+      return reply.result
+    }
+    await assertCanonicalPayout(rpc, reward, address, selected.rpcHashOrder)
+    const height = Number(reward.height)
+    const tip = Number(history.throughHeight)
+    assert.ok(tip >= height && tip <= await rpc('getblockcount'))
+    const maturity = selected.coinbaseMaturityBlocks
+    assert.equal(reward.blocksToMaturity, maturity === null ? null : Math.max(0, height + maturity - (tip + 1)))
   } finally {
     await pool.change('member', { action: 'stop', sessionId: session.sessionId })
   }
