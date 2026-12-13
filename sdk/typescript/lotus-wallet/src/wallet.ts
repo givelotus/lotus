@@ -12,7 +12,7 @@
  * - Brand-neutral storage/lock keys (`givelotus:lotus-wallet:v1:...`)
  */
 
-import { LOTUS_MAX_MONEY, lotusMoneyRange } from '@givelotus/nakamoto/lotus';
+import { LOTUS_MAX_MONEY, lotusMoneyRange, type LotusCoinStatus } from '@givelotus/nakamoto/lotus';
 import type {
   BalanceQueryOptions,
   ChainWalletMetadata,
@@ -167,6 +167,7 @@ export interface LotusCoin {
   /** The first block at which anyone may claim this coin, when reported by Chronik. */
   readonly expiryHeight?: number;
   readonly confirmed: boolean;
+  readonly txStatus?: LotusCoinStatus;
   readonly external?: ExternalCoinRecord;
 }
 
@@ -574,9 +575,10 @@ export class LotusWallet implements LotusWalletAdapter {
             source: 'hd',
             branch,
             index: i,
-            height: u.height,
+            ...(u.height >= 0 && { height: u.height }),
             ...(u.expiryHeight !== undefined && { expiryHeight: u.expiryHeight }),
-            confirmed: true,
+            confirmed: u.txStatus === undefined ? u.height >= 0 : u.txStatus === 'confirmed',
+            ...(u.txStatus && { txStatus: u.txStatus }),
           });
         }
       }
@@ -585,12 +587,23 @@ export class LotusWallet implements LotusWalletAdapter {
     await scanBranch(0, this.nextReceiveIndex);
     await scanBranch(1, this.nextChangeIndex);
 
+    const blockedByRoot = new Map<string, Promise<ReadonlySet<string>>>();
+    const isBlocked = async (root: string, outpoint: string): Promise<boolean> => {
+      if (!reader.spentOutpoints) return false;
+      let blocked = blockedByRoot.get(root);
+      if (!blocked) {
+        blocked = reader.spentOutpoints(root);
+        blockedByRoot.set(root, blocked);
+      }
+      return (await blocked).has(outpoint);
+    };
+
     // Include unspent PendingChangeOutputs for unconfirmed change chaining.
     for (const pending of this.pendingSends) {
       const ch = pending.changeOutput;
       if (!ch) continue;
       const op = outpointKey(ch.txid, ch.outIdx);
-      if (reserved.has(op) || seen.has(op)) continue;
+      if (reserved.has(op) || seen.has(op) || await isBlocked(ch.root, op)) continue;
       seen.add(op);
       coins.push({
         txid: ch.txid,
@@ -601,13 +614,14 @@ export class LotusWallet implements LotusWalletAdapter {
         branch: ch.branch,
         index: ch.index,
         confirmed: false,
+        txStatus: 'unconfirmed',
       });
     }
 
     // Include registered external coins (unless reserved or already present).
     for (const ext of this.externalCoins) {
       const op = outpointKey(ext.txid, ext.outIdx);
-      if (reserved.has(op) || seen.has(op)) continue;
+      if (reserved.has(op) || seen.has(op) || await isBlocked(ext.root, op)) continue;
       seen.add(op);
       coins.push({
         txid: ext.txid,

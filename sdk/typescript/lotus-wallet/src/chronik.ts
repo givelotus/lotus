@@ -1,4 +1,9 @@
 import type { FeeParameters } from './fees.js';
+import {
+  normalizeLotusCoinStatus,
+  spendableLotusBranchItems,
+  type LotusCoinStatus,
+} from '@givelotus/nakamoto/lotus';
 /**
  * Unified Chronik adapter contract for `@givelotus/lotus-wallet`.
  *
@@ -16,6 +21,12 @@ export interface LotusIndexedCoin {
   readonly height: number;
   /** True when created by a block's coinbase transaction (spendable only once mature). */
   readonly coinbase: boolean;
+  readonly txStatus?: LotusCoinStatus;
+  readonly unconfirmedSpend?: {
+    readonly txid: string;
+    readonly inputIndex: number;
+    readonly txStatus: LotusCoinStatus;
+  };
   /**
    * Confirmed spending transaction in this snapshot, when native read routes are used.
    * `expired` is true when that transaction took the coin under the expiry rule, without the
@@ -30,7 +41,7 @@ export interface LotusIndexedCoin {
   readonly expiryHeight?: number;
 }
 
-export type LotusTransactionState = 'confirmed' | 'pending' | 'unknown';
+export type LotusTransactionState = 'confirmed' | 'frozen' | 'pending' | 'unknown';
 
 /** The node's published relay fee rate, from Chronik `GET /status` (`fee_rate`). */
 export interface LotusFeeRate extends FeeParameters {
@@ -150,6 +161,7 @@ export interface LotusCoinReader {
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
   hasHistory(root: string): Promise<boolean>;
   listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
+  spentOutpoints?(root: string): Promise<ReadonlySet<string>>;
   tipHeight(): Promise<number>;
   blockTimestamp?(height: number): Promise<number | undefined>;
 }
@@ -266,7 +278,7 @@ interface ChronikRequests {
   /** Convert wallet digests to core Chronik identifiers. Older clients use display order. */
   coreHashFromDigest?(digest: string): string;
   broadcastTx(rawTx: string | Uint8Array): Promise<unknown>;
-  tx(txid: string): Promise<{ readonly block?: { readonly height?: number } }>;
+  tx(txid: string): Promise<{ readonly block?: { readonly height?: number }; readonly txStatus?: LotusCoinStatus }>;
   block(height: number): Promise<{
     readonly blockInfo: { readonly hash: string; readonly timestamp?: number | bigint };
   }>;
@@ -309,11 +321,14 @@ interface NativeOutputRecord {
     readonly transaction: { readonly txid: string; readonly height: bigint };
     readonly expired: boolean;
   };
+  readonly txStatus?: LotusCoinStatus;
+  readonly unconfirmedSpend?: LotusIndexedCoin['unconfirmedSpend'];
   readonly expiryHeight?: bigint;
 }
 
 interface NativeBranchResult {
   readonly items: readonly { readonly record: NativeOutputRecord }[];
+  readonly unconfirmedItems?: readonly { readonly record: NativeOutputRecord }[];
   readonly snapshot?: NativeSnapshot;
 }
 
@@ -341,24 +356,28 @@ function nativeWalletCoin(record: NativeOutputRecord, root: string, tipHeight: b
       record.branches.length !== 1 || record.branches[0] !== root ||
       record.paths.length !== 1 || record.paths[0]?.length !== 1 || record.paths[0][0] !== 0) return undefined;
 
-  const { txid, outIdx, value, creation, spend, expiryHeight } = record;
+  const { txid, outIdx, value, creation, spend, expiryHeight, unconfirmedSpend } = record;
+  const txStatus = normalizeLotusCoinStatus(record.txStatus, creation ? 'confirmed' : 'unconfirmed');
   if (!HEX_32.test(txid) || !Number.isInteger(outIdx) || outIdx < 0 || outIdx > 0xffff_ffff ||
-      value < 0n || value > LOTUS_MAX_MONEY || !creation || creation.height < 0n || creation.height > tipHeight ||
-      !Number.isInteger(creation.txIndex) || creation.txIndex < 0) {
+      value < 0n || value > LOTUS_MAX_MONEY || (txStatus === 'confirmed') !== (creation !== undefined) ||
+      (creation && (creation.height < 0n || creation.height > tipHeight ||
+        !Number.isInteger(creation.txIndex) || creation.txIndex < 0))) {
     throw new Error('Lotus Chronik returned an invalid wallet output');
   }
-  if (spend && (!HEX_32.test(spend.transaction.txid) ||
+  if (spend && (!creation || !HEX_32.test(spend.transaction.txid) ||
       spend.transaction.height < creation.height || spend.transaction.height > tipHeight)) {
     throw new Error('Lotus Chronik returned an invalid wallet spend');
   }
   return {
     txid, outIdx, value,
-    height: Number(creation.height),
-    coinbase: creation.txIndex === 0,
+    height: creation ? Number(creation.height) : -1,
+    coinbase: creation?.txIndex === 0,
+    txStatus,
+    ...(unconfirmedSpend && { unconfirmedSpend }),
     ...(spend && { spentBy: {
       txid: spend.transaction.txid, height: Number(spend.transaction.height), expired: spend.expired,
     } }),
-    ...(!spend && expiryHeight !== undefined && expiryHeight >= creation.height &&
+    ...(!spend && creation && expiryHeight !== undefined && expiryHeight >= creation.height &&
       Number.isSafeInteger(Number(expiryHeight)) && { expiryHeight: Number(expiryHeight) }),
   };
 }
@@ -383,19 +402,26 @@ async function readNativeCoinSnapshot(
   }
   const quote = feeRateFromStatus(status, chainId, genesisHash);
   const session = client.openSnapshot({ nodeUrl: status.nodeUrl });
-  const list = async (root: string, unspent: boolean): Promise<LotusIndexedCoin[]> => {
+  const queryBranch = async (root: string, unspent: boolean): Promise<NativeBranchResult> => {
     const query = { anyBranch: [root] };
     const result = unspent ? session.collectBranchUtxos(query) : session.collectBranchOutputs(query);
-    const { snapshot, items } = await result.catch(rethrowMapped);
+    const response = await result.catch(rethrowMapped);
+    const { snapshot } = response;
     if (!snapshot || snapshot.tip !== tip.blockId || snapshot.height !== tip.height || snapshot.chainId !== binding.chainId ||
         snapshot.genesis !== binding.genesis || snapshot.profileId !== binding.profileId ||
         snapshot.serviceEpoch !== serviceEpoch || snapshot.generation !== generation) {
       throw new LotusSnapshotExpired();
     }
+    return response;
+  };
+  const list = async (root: string, unspent: boolean): Promise<LotusIndexedCoin[]> => {
+    const { items, unconfirmedItems } = await queryBranch(root, unspent);
+    const rows = unspent
+      ? spendableLotusBranchItems(items, unconfirmedItems, item => item.record)
+      : [...items, ...(unconfirmedItems ?? [])];
     const coins: LotusIndexedCoin[] = [];
     const outpoints = new Set<string>();
-    for (const { record } of items) {
-      if (unspent && record.spend) continue;
+    for (const { record } of rows) {
       const coin = nativeWalletCoin(record, root, tip.height);
       if (!coin) continue;
       const key = `${coin.txid}:${coin.outIdx}`;
@@ -409,6 +435,14 @@ async function readNativeCoinSnapshot(
     feeRateAtSnapshot: () => quote,
     listUnspent: root => list(root, true),
     listOutputs: root => list(root, false),
+    spentOutpoints: async root => {
+      const { items, unconfirmedItems } = await queryBranch(root, false);
+      const rows = [...items, ...(unconfirmedItems ?? [])];
+      const unspent = new Set(spendableLotusBranchItems(items, unconfirmedItems, item => item.record)
+        .map(({ record }) => `${record.txid}:${record.outIdx}`));
+      return new Set(rows.map(({ record }) => `${record.txid}:${record.outIdx}`)
+        .filter(outpoint => !unspent.has(outpoint)));
+    },
     hasHistory: async root => (await list(root, false)).length > 0,
     tipHeight: async () => Number(tip.height),
   };
@@ -489,7 +523,7 @@ export function fromOptionBChronikClient(client: OptionBChronikClientLike | Nati
       try {
         const hash = client.coreHashFromDigest?.(txid) ?? reverseHex32(txid);
         const tx = await client.tx(hash);
-        return tx.block ? 'confirmed' : 'pending';
+        return tx.block ? 'confirmed' : tx.txStatus === 'frozen' ? 'frozen' : 'pending';
       } catch {
         return 'unknown';
       }

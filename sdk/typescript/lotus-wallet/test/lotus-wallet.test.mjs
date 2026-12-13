@@ -661,6 +661,8 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
     branches: [lead.root], paths: [[0]], creation: { height: 10n, txIndex: 1 }, expiryHeight: 1000n,
   };
   let pageSnapshot = snapshot;
+  let pendingItems = [];
+  let unconfirmedSpend;
   let opens = 0;
   let queries = 0;
   const client = {
@@ -671,8 +673,11 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
       return {
         async collectBranchUtxos({ anyBranch: [root] }) {
           queries++;
-          const owned = root === lead.root ? [record, { ...record, hasToken: true, outIdx: 1 }] : [];
-          return { snapshot: pageSnapshot, items: owned.map(record => ({ record })) };
+          const owned = root === lead.root
+            ? [{ ...record, unconfirmedSpend }, { ...record, hasToken: true, outIdx: 1 }]
+            : [];
+          return { snapshot: pageSnapshot, items: owned.map(record => ({ record })),
+            unconfirmedItems: root === lead.root ? pendingItems : [] };
         },
         async collectBranchOutputs() {
           return { snapshot: pageSnapshot, items: [{ record: {
@@ -693,11 +698,25 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
   assert.equal(owned.txid, record.txid);
   assert.equal(owned.expiryHeight, 1000, 'renewal planners need the pinned expiry of the wallet coin');
   assert.deepEqual(await chronik.listUnspent(lead.root), [{
-    txid: record.txid, outIdx: 0, value: record.value, height: 10, coinbase: false, expiryHeight: 1000,
+    txid: record.txid, outIdx: 0, value: record.value, height: 10, coinbase: false,
+    expiryHeight: 1000, txStatus: 'confirmed',
   }]);
   const [spent] = await chronik.listOutputs(lead.root);
   assert.deepEqual(spent.spentBy, { txid: '02' + 'cd'.repeat(31), height: 199, expired: true });
   assert.equal(spent.expiryHeight, undefined);
+  const pending = { ...record, txid: 'ab'.repeat(32), creation: undefined, txStatus: 'unconfirmed' };
+  pendingItems = [{ record: pending }];
+  unconfirmedSpend = { txid: pending.txid, inputIndex: 0, txStatus: 'unconfirmed' };
+  const [available] = await wallet.listSpendableCoins();
+  assert.equal(available.txid, pending.txid);
+  assert.equal(available.txStatus, 'unconfirmed');
+  assert.equal(available.confirmed, false);
+  assert.equal(available.height, undefined);
+  assert.equal((await wallet.balance()).confirmed, 0n);
+  pendingItems = [{ record: { ...pending, txStatus: 'frozen' } }];
+  assert.equal((await wallet.listSpendableCoins())[0].txStatus, 'frozen');
+  pendingItems = [];
+  unconfirmedSpend = undefined;
   pageSnapshot = { ...snapshot, generation: 9n };
   await assert.rejects(() => wallet.balance(), LotusSnapshotExpired);
   pageSnapshot = snapshot;
