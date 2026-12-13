@@ -50,6 +50,8 @@ export interface LotusCoinReader extends BaseLotusCoinReader {
   readFeeRate?(): Promise<LotusFeeRate | undefined>;
   /** Read the renewal fee and lifespan for this reader's confirmed view. */
   readCoinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
+  /** Run payment-code output queries on this confirmed view. */
+  readonly paymentCodeFetch?: typeof fetch;
 }
 
 export interface LotusIndexer extends LotusCoinReader {
@@ -471,8 +473,9 @@ export function chronikLotusIndexer(params: {
     }
   };
 
-  const paymentCodeFetcher: typeof doFetch = async (input, init) => {
+  const paymentCodeFetcher = (snapshot?: Snapshot): typeof doFetch => async (input, init) => {
     const [path, query] = String(input).split("?", 2);
+    const signal = snapshot?.signal ?? init?.signal ?? undefined;
     if (
       path === `${base}/branches/outputs` &&
       init?.method === "POST" &&
@@ -484,6 +487,10 @@ export function chronikLotusIndexer(params: {
         include_burn: boolean;
         cursor?: string;
       };
+      const requestedToken = new URLSearchParams(query).get("snapshot_token") ?? undefined;
+      if (snapshot && requestedToken !== undefined && requestedToken !== snapshot.token) {
+        throw new LotusSnapshotExpired();
+      }
       const page = await chronik.branchOutputs(
         {
           anyBranch: request.any_branch.map((root) => Uint8Array.from(atob(root), (c) => c.charCodeAt(0))),
@@ -492,11 +499,15 @@ export function chronikLotusIndexer(params: {
           cursor: request.cursor,
         },
         {
-          snapshotToken: new URLSearchParams(query).get("snapshot_token") ?? undefined,
-          signal: init.signal ?? undefined,
+          snapshotToken: snapshot?.token ?? requestedToken,
+          signal,
         }
       ).catch(rethrowSnapshot);
-      validateObservation(page.snapshot, page.coverage);
+      const view = validateObservation(page.snapshot, page.coverage);
+      if (snapshot) {
+        if (page.snapshotToken !== snapshot.token) throw new LotusSnapshotExpired();
+        assertSameView(view, snapshot.view);
+      }
       // Keep the existing recovery interface while the Chronik client decodes the node's records.
       return Response.json({
         snapshot_token: page.snapshotToken,
@@ -524,7 +535,7 @@ export function chronikLotusIndexer(params: {
         })),
       });
     }
-    const response = await doFetch(input, init);
+    const response = await doFetch(input, signal ? { ...init, signal } : init);
     if (response.status === 409 || response.status === 503) {
       const body = (await response.clone().json().catch(() => undefined)) as
         | { error?: { code?: unknown }; code?: unknown }
@@ -539,7 +550,7 @@ export function chronikLotusIndexer(params: {
   };
 
   return {
-    paymentCodeApi: { base, fetcher: paymentCodeFetcher },
+    paymentCodeApi: { base, fetcher: paymentCodeFetcher() },
     ...nativeCoins(),
     ...(profile && {
       async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {
@@ -566,6 +577,7 @@ export function chronikLotusIndexer(params: {
         return {
           ...nativeCoins(snapshot),
           snapshotIdentity: snapshot.token,
+          paymentCodeFetch: paymentCodeFetcher(snapshot),
           tipHeight: async () => safeHeight(snapshot.view.height),
           async readFeeRate() {
             const status = await readStatus();

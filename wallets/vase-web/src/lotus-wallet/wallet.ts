@@ -2082,12 +2082,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private async recoverPaymentCodeOutputs(
     reader: LotusCoinReader,
     tip: number
-  ): Promise<void> {
+  ): Promise<readonly LotusCoin[]> {
     const api = this.indexer.paymentCodeApi;
-    if (!api) return;
+    if (!api) return [];
     const scanKey =
       reader.snapshotIdentity ?? `${tip}:${await this.indexer.blockHash(tip)}`;
-    if (this.paymentCodeScanKey === scanKey) return;
+    if (this.paymentCodeScanKey === scanKey) return this.recoveredPaymentCodeCoins;
     const recovered = await fetchLotusPaymentCodeRecovery(
       api.base,
       this.chain,
@@ -2095,7 +2095,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       this.paymentCode,
       this.paymentCodeScanSecret,
       this.paymentCodeSpendSecret,
-      api.fetcher
+      reader.paymentCodeFetch ?? api.fetcher
     );
     const active = new Set(recovered.activeNotificationOutpoints);
     const targets = new Map<string, StoredPaymentCodeTarget>();
@@ -2209,8 +2209,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         paymentCodeSnapshot: recovered.snapshotToken,
       });
     });
-    this.recoveredPaymentCodeCoins = [...parsedCoins.values()];
+    const coins = [...parsedCoins.values()];
+    this.recoveredPaymentCodeCoins = coins;
     this.paymentCodeScanKey = scanKey;
+    return coins;
   }
 
   private async finishPending(): Promise<void> {
@@ -2525,9 +2527,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     for (let index = 0; index <= receiveIndex; index++)
       if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
     for (let index = 0; index < changeIndex; index++) await read(1, index);
-    await this.recoverPaymentCodeOutputs(reader, tip);
+    const recoveredCoins = await this.recoverPaymentCodeOutputs(reader, tip);
     const seenOutpoints = new Set(coins.map(outpointKey));
-    for (const recoveredCoin of this.recoveredPaymentCodeCoins) {
+    for (const recoveredCoin of recoveredCoins) {
       const key = outpointKey(recoveredCoin);
       if (seenOutpoints.has(key)) continue;
       seenOutpoints.add(key);
