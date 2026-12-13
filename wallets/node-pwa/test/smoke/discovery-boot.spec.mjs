@@ -43,7 +43,7 @@ test('Node shows the published fee quote after the old RPC field disappears', as
   const vectors = JSON.parse(readFileSync(new URL(
     '../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
   ), 'utf8'));
-  expect(vectors.schema).toBe('lotus/fee-vectors/9');
+  expect(vectors.schema).toBe('lotus/fee-vectors/11');
   const { rate_per_kcu, floor_rate_per_kcu } = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-genesis');
   const discovery = chainDiscovery({ native: true });
   const calls = await mockNode(page, {

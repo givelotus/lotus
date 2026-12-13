@@ -46,6 +46,8 @@ export {
 };
 
 export interface LotusCoinReader extends BaseLotusCoinReader {
+  listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
+  listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** Read the current fee only if it applies to this reader's confirmed view. */
   readFeeRate?(): Promise<LotusFeeRate | undefined>;
   /** Read the renewal fee and lifespan for this reader's confirmed view. */

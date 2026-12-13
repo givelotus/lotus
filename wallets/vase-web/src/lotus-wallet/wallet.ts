@@ -965,9 +965,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     await this.recoverPaymentCodeOutputs(reader, tip);
     const { sends, pending, receiveIndex, changeIndex, paymentCodeTargets } =
       await this.exclusive(async () => this.state);
-    const listOutputs = (root: string) => {
+    const listNativeOutputs = async (root: string) => {
       signal?.throwIfAborted();
-      return reader.listOutputs(root);
+      return (await reader.listOutputs(root)).filter((output) => !output.tokenId);
     };
     const unmined = new Set(pending.map((send) => send.txid));
     const own = new Set(sends.map((send) => send.txid));
@@ -992,15 +992,13 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       });
     };
     for (let index = 0; index < changeIndex; index++)
-      for (const output of await listOutputs(this.rootAt(1, index))) {
-        if ((output as { tokenId?: string }).tokenId) continue;
+      for (const output of await listNativeOutputs(this.rootAt(1, index))) {
         accumulate(output);
         if (own.has(output.txid)) sentHeight.set(output.txid, output.height);
       }
     const received = new Map<string, { value: bigint; height: number; maturing: boolean }>();
     for (let index = 0; index <= receiveIndex; index++)
-      for (const output of await listOutputs(this.rootAt(0, index))) {
-        if ((output as { tokenId?: string }).tokenId) continue;
+      for (const output of await listNativeOutputs(this.rootAt(0, index))) {
         accumulate(output);
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
@@ -1013,7 +1011,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         });
       }
     for (const root of new Set((paymentCodeTargets ?? []).map((target) => target.destinationRoot)))
-      for (const output of await listOutputs(root)) {
+      for (const output of await listNativeOutputs(root)) {
         accumulate(output);
         if (own.has(output.txid)) continue;
         const row = received.get(output.txid);
@@ -2544,9 +2542,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           outIdx: coin.outIdx,
           value: coin.value,
           ...(coin.expiryHeight !== undefined ? { expiryHeight: coin.expiryHeight } : {}),
-          ...((coin as { tokenId?: string }).tokenId
-            ? { tokenId: (coin as { tokenId?: string }).tokenId }
-            : {}),
+          ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
           origin: chain === 0 ? "receive" : "change",
           state: "unspent",
           secret,

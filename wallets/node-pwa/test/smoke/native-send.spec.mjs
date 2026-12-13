@@ -38,7 +38,7 @@ test('the browser sends the reviewed native amount and fee under launch rules', 
     const quote = await node.rpc('getfeerateinfo');
 
     const feeVectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-    expect(feeVectors.schema).toBe('lotus/fee-vectors/9');
+    expect(feeVectors.schema).toBe('lotus/fee-vectors/11');
     const shape = feeVectors.vectors.find((row) => row.name === 'keyhash-payment-1in-2out');
     const expected = feeVectors.fee_rule_vectors.find((row) =>
       row.coins_spent === shape.coins_spent && row.coins_created === shape.coins_created &&
@@ -46,7 +46,7 @@ test('the browser sends the reviewed native amount and fee under launch rules', 
       row.rate_per_kcu === String(quote.indexed_feerate_per_kcu) &&
       row.floor_rate_per_kcu === String(quote.floor_feerate_per_kcu) &&
       row.dust_limit_atoms === String(quote.dust_limit));
-    expect(expected, 'schema 9 has a row for the quoted rate, dust limit and payment shape').toBeDefined();
+    expect(expected, 'schema 11 has a row for the quoted rate, dust limit and payment shape').toBeDefined();
     const fee = BigInt(expected.fee_atoms);
     const amount = '4.567891';
     const atoms = fromRpc(amount, decimals);
@@ -71,9 +71,18 @@ test('the browser sends the reviewed native amount and fee under launch rules', 
     const entry = await node.rpc('getmempoolentry', [txid]);
     expect(fromRpc(entry.fees.base, decimals)).toBe(fee);
 
-    const [blockHash] = await node.rpc('generatetoaddress', [1, miningAddress]);
-    const block = await node.rpc('getblock', [blockHash]);
-    expect(block.tx).toContain(txid);
+    let mined;
+    // A template can include the previous frozen layer while the payment reaches the newest layer.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const [blockHash] = await node.rpc('generatetoaddress', [1, miningAddress]);
+      const block = await node.rpc('getblock', [blockHash]);
+      if (block.tx.includes(txid)) {
+        mined = { blockHash, block };
+        break;
+      }
+    }
+    expect(mined, 'the payment confirms within two blocks').toBeDefined();
+    const { blockHash, block } = mined;
     const payment = await node.rpc('getrawtransaction', [txid, true, blockHash]);
     expect(payment.version).toBe(7);
     expect(payment.vin).toHaveLength(shape.coins_spent);

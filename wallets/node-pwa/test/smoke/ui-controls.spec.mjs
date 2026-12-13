@@ -6,8 +6,9 @@ import { createDevServer } from '../../tools/devserver.mjs';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 import { encodeTyped } from '../../src/lib/xpiaddr.js';
 const COMPACT_SIGNATURE = Buffer.from([31, ...new Uint8Array(64).fill(1)]).toString('base64');
-const schemaNine = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-const nativeInputWire = schemaNine.vectors.find(row => row.name === 'keyhash-payment-1in-2out').transaction_hex.slice(32, -180);
+const feeVectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+expect(feeVectors.schema).toBe('lotus/fee-vectors/11');
+const nativeInputWire = feeVectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out').transaction_hex.slice(32, -180);
 
 let server;
 let base;

@@ -58,7 +58,7 @@ test('signer spends only mature coins and limits network fees while returning ch
     const vectors = JSON.parse(readFileSync(new URL(
         '../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url,
     ), 'utf8'));
-    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+    assert.equal(vectors.schema, 'lotus/fee-vectors/11');
     const row = vectors.vectors.find(({ name }) => name === 'keyhash-payment-1in-2out');
     const fee = BigInt(row.relay_fee_atoms);
     const rates = {

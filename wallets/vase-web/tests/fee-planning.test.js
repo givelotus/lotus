@@ -96,7 +96,7 @@ const chainCoin = (n, value) => ({ txid: n.toString(16).padStart(2, '0').repeat(
 
 async function launchQuote() {
   const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  assert.equal(vectors.schema, 'lotus/fee-vectors/11');
   return vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
 }
 
@@ -520,7 +520,8 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
       generation: 1n,
       authoritativeAnchor: { blockId: bytes(4), height: 321n },
     };
-    const pricedStatus = { ...status, feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 321n }, dustLimitAtoms: 546n };
+    const pricedStatus = { ...status, feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 321n,
+      blockId: new Uint8Array() }, dustLimitAtoms: 546n };
     let statusBody = LotusProto.LotusStatusResponse.encode(pricedStatus).finish();
     let refusal = 'indexed-fee-too-low, required=13280 paid=6640 rate=16000';
     const requests = [];
@@ -547,7 +548,8 @@ test('the Chronik adapter reads the rate from /status and maps a fee refusal', a
     // A node that cannot price, or predates the field, publishes nothing.
     statusBody = LotusProto.LotusStatusResponse.encode(status).finish();
     assert.equal(await indexer.feeRate(), undefined);
-    statusBody = LotusProto.LotusStatusResponse.encode({ ...status, feeRate: { atomsPerKcu: 0n, floorAtomsPerKcu: 0n, height: 321n } }).finish();
+    statusBody = LotusProto.LotusStatusResponse.encode({ ...status,
+      feeRate: { atomsPerKcu: 0n, floorAtomsPerKcu: 0n, height: 321n, blockId: new Uint8Array() } }).finish();
     assert.equal(await indexer.feeRate(), undefined);
 
     await assert.rejects(
@@ -611,7 +613,8 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
       binding,
       indexedAnchor: anchor,
       authoritativeAnchor: anchor,
-      feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: 101n },
+      feeRate: { atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu),
+        height: anchor.height, blockId: anchor.blockId },
       dustLimitAtoms: BigInt(quote.dust_limit_atoms),
       coinLifespan: { height: 101n, targetBlockIntervalSeconds: 120, minBlocks: 1_000n, maxBlocks: 21_024_000n },
       rentAtomsPerBlockQ32: quote.rent_per_block_q32,
@@ -643,7 +646,7 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
     });
 
     const rates = { relayAtomsPerKcu: status.feeRate.atomsPerKcu, floorAtomsPerKcu: status.feeRate.floorAtomsPerKcu,
-      dustLimitAtoms: status.dustLimitAtoms, height: 101 };
+      dustLimitAtoms: status.dustLimitAtoms, height: 101, blockId: '04'.repeat(32) };
     assert.deepEqual(await indexer.feeRate(), rates);
     const renewal = await indexer.coinRenewalStatus();
     assert.deepEqual(renewal.rates, rates);
@@ -651,6 +654,9 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
     const reader = await indexer.readSnapshot({ height: 1, hash: '06'.repeat(32) });
     assert.deepEqual(await reader.readCoinRenewalStatus(), renewal);
     const otherTip = { ...anchor, blockId: bytes(9) };
+    reply = { ...status, feeRate: { ...status.feeRate, blockId: otherTip.blockId } };
+    assert.equal(await reader.readFeeRate(), undefined);
+    assert.equal(await reader.readCoinRenewalStatus(), undefined);
     for (const patch of [
       { indexedAnchor: otherTip, authoritativeAnchor: otherTip },
       { serviceEpoch: new Uint8Array(16).fill(9) },
@@ -663,6 +669,7 @@ test('a pinned wallet reads fees and rent only from its chain at the indexed tip
     for (const patch of [
       { binding: { ...binding, genesis: bytes(9) } },
       { authoritativeAnchor: { ...anchor, blockId: bytes(9) } },
+      { feeRate: { ...status.feeRate, blockId: otherTip.blockId } },
       { feeRate: { ...status.feeRate, height: 100n }, coinLifespan: { ...status.coinLifespan, height: 100n } },
       { ready: false },
     ]) {
@@ -792,7 +799,7 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
             ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
             ready: true, binding, indexedAnchor: publishedTip, authoritativeAnchor: publishedTip,
             generation: snapshot.generation, serviceEpoch,
-            feeRate: { ...quote, height: publishedTip.height,
+            feeRate: { ...quote, height: publishedTip.height, blockId: publishedTip.blockId,
               atomsPerKcu: publishedTip === anchor ? quote.atomsPerKcu : quote.atomsPerKcu * 2n },
             dustLimitAtoms: RATE.dustLimitAtoms,
           }).finish());
@@ -856,14 +863,10 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const burn = count => ({ kind: 'burn', value: 0n,
         branches: Array.from({ length: count }, (_, i) => hex(bytes(i))) });
       assert.ok((await wallet.planOutputs([burn(4)])).fee > 0n);
-      if (chain === LOTUS_REGTEST) {
-        assert.ok((await wallet.planOutputs([burn(5)])).fee > 0n);
-      } else {
-        await assert.rejects(() => wallet.planOutputs([burn(5)]), /branch count/);
-        await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(5)], broadcast: false,
-          onSigned: () => assert.fail('invalid output must fail before signing') }), /branch count/);
-        assert.deepEqual(wallet.pendingSends(), []);
-      }
+      await assert.rejects(() => wallet.planOutputs([burn(5)]), /branch commitments/);
+      await assert.rejects(() => wallet.sendOutputs({ outputs: [burn(5)], broadcast: false,
+        onSigned: () => assert.fail('invalid output must fail before signing') }), /branch commitments/);
+      assert.deepEqual(wallet.pendingSends(), []);
 
       const recipient = { raw: encodeLotusAddress(chain, 1, bytes(14)) };
       const expectedView = { height: tipHeight, block: hex(tip) };

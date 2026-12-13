@@ -9,7 +9,7 @@
     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": "4e2b2525aeb95d85ef518d9bd6156e9bb1047a1e06372b53e2bcc3ea2a90a4e1",
     "f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7": "84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb"
   },
-  "reset_branch_root_source": "Shared reset reference BranchLeaf and the generator-key spend in fee vectors schema 9",
+  "reset_branch_root_source": "Shared reset reference BranchLeaf and the generator-key spend in the fee vectors",
   "reset_branch_roots": {
     "0000000000000000000000000000000000000000000000000000000000000000": "7b0f6ef5557e422d443dd6c6760d5f299e9613a92b402146301c03eab0779168",
     "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": "4ffaf156761e2f305273f9739582b946929d1a1d63001103ae8e7e318a12892c",

@@ -190,7 +190,7 @@ for (const change of ['new confirmed view', 'higher fee', 'missing quote', 'unkn
   test(`partial renewal keeps the accepted batch after ${change}`, async () => {
     await withViteModules(async (mods) => {
       const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-      assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+      assert.equal(vectors.schema, 'lotus/fee-vectors/11');
       const row = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
       const initial = {
         relayAtomsPerKcu: BigInt(row.rate_per_kcu), floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),

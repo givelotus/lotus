@@ -9,7 +9,7 @@ const feeVectors = JSON.parse(readFileSync(new URL(
   '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
   import.meta.url,
 ), 'utf8'));
-assert.equal(feeVectors.schema, 'lotus/fee-vectors/9');
+assert.equal(feeVectors.schema, 'lotus/fee-vectors/11');
 
 function feeRateFromVector(name) {
   const row = feeVectors.rate_vectors.find((vector) => vector.name === name);

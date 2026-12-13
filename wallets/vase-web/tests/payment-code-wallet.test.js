@@ -170,7 +170,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
     const oneTime = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
     const vectors = JSON.parse(readFileSync(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+    assert.equal(vectors.schema, 'lotus/fee-vectors/11');
     const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-h=101');
     assert.ok(quote);
     const rates = {
@@ -250,11 +250,14 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
 
     let firstAddressRoot = '';
     const immatureCoin = { txid: '99'.repeat(32), outIdx: 0, value: 5_000_000n, height: 150, coinbase: true };
+    const paymentRoot = toHex(oneTime.payment.branches[0]);
+    const nativeReceipt = { txid: validOutput.txid, outIdx: 1, value: 3_000_000n, height: 1, coinbase: false };
+    const tokenReceipt = { ...nativeReceipt, outIdx: 2, value: 900_000_000n, tokenId: 'ab'.repeat(32) };
     const makeReader = () => ({
       snapshotIdentity: snapshotToken,
       listUnspent: async (root) => (root === firstAddressRoot ? [immatureCoin] : []),
       hasHistory: async () => false,
-      listOutputs: async () => [],
+      listOutputs: async (root) => (root === paymentRoot ? [nativeReceipt, tokenReceipt] : []),
       tipHeight: async () => 200,
       feeRate: async () => rates,
       transactionState: async () => transactionState,
@@ -313,6 +316,10 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     assert.equal(await wallet.getBalance(), 3_000_000n);
     assert.equal(tracker.getImmatureBalance(), 5_000_000n);
     assert.deepEqual(wallet.coins().map((c) => c.origin), ['payment-code']);
+    const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
+    assert.deepEqual(transfers.map(({ txid, value }) => ({ txid, value })), [
+      { txid: validOutput.txid, value: 3_000_000n },
+    ]);
     // When readSnapshot provides snapshotIdentity, blockHash(tip) is never called!
     assert.equal(blockHashCalls, 0);
     assert.equal(JSON.parse(stored).paymentCodeSnapshot, 'snap-1');
@@ -485,7 +492,7 @@ test('renewal scans payment-code inputs on the same confirmed view as the fee an
         return proto(LotusProto.LotusStatusResponse, { ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
           ready: true, reason: 'ready', serviceEpoch: current.snapshot.serviceEpoch, generation: 1n, binding,
           indexedAnchor: anchor, authoritativeAnchor: anchor, coverage,
-          feeRate: { atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, height }, dustLimitAtoms: 546n,
+          feeRate: { atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, height, blockId: anchor.blockId }, dustLimitAtoms: 546n,
           coinLifespan: { height, targetBlockIntervalSeconds: 120, minBlocks: 1000n, maxBlocks: 21_024_000n },
           rentAtomsPerBlockQ32: (1n << 32n).toString(),
         });

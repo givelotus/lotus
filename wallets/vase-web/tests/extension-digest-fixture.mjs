@@ -120,7 +120,7 @@ export function digestExtensionFixture(capture) {
       return protobufReply(response, LotusProto.LotusStatusResponse, {
         ready: true, binding: published, indexedAnchor: anchor, authoritativeAnchor: anchor,
         serviceEpoch: snapshot.serviceEpoch, generation: snapshot.generation,
-        feeRate: { atomsPerKcu: 14_800n, floorAtomsPerKcu: 3_701n, height: anchor.height },
+        feeRate: { atomsPerKcu: 14_800n, floorAtomsPerKcu: 3_701n, height: anchor.height, blockId: anchor.blockId },
         dustLimitAtoms: 10_000n,
       });
     }
