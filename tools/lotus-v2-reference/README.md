@@ -129,7 +129,7 @@ with no byte-fee term. The token burn is
 `coins_removed` is the coins spent beyond the coins created; each takes the
 indexed dust limit of the same tip (`indexed_dust_limit`) off the cost part,
 down to the fee at the floor rate (`relay_floor_fee`).
-`vectors/fee_vectors.json` (schema 10) labels which of its rows are consensus
+`vectors/fee_vectors.json` (schema 11) labels which of its rows are consensus
 and which relay policy: signed transactions, `rate_vectors` (tip state and
 recent block cost to the two rates), `fee_rule_vectors` (cost and rates to
 fee) and `fee_floor_vectors` (the consensus floor at block size limits of
