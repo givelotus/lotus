@@ -42,6 +42,7 @@ pub const MAX_WITNESS_ARGS: usize = 65_535;
 pub const MAX_ARG_BYTES: usize = 8_192;
 /// Inclusive bound on one native or token amount in atoms.
 pub const MAX_MONEY_ATOMS: u64 = 1 << 62;
+const RELATIVE_SEQUENCE_MASK: u32 = (1 << 22) | u16::MAX as u32;
 const STAGED_MAX_BRANCHES: u64 = 4;
 const STAGED_MAX_PATHS: u64 = 6;
 
@@ -77,6 +78,8 @@ pub enum TxError {
     InvalidInputFlags(u8),
     #[error("a native spend must have at least one witness")]
     EmptySpendWitnesses,
+    #[error("invalid sequence 0x{sequence:08x} for input flags 0x{flags:02x}")]
+    InvalidInputSequence { flags: u8, sequence: u32 },
     #[error("expired spend must use the final sequence")]
     InvalidExpiredSpendSequence,
     #[error("invalid coinbase data: {0}")]
@@ -339,6 +342,20 @@ impl Input {
         }
     }
 
+    fn validate_sequence(&self) -> Result<(), TxError> {
+        if self.sequence == u32::MAX {
+            return Ok(());
+        }
+        match self.auth {
+            InputAuth::Spend { .. } if self.sequence & !RELATIVE_SEQUENCE_MASK == 0 => Ok(()),
+            InputAuth::ExpiredSpend => Err(TxError::InvalidExpiredSpendSequence),
+            _ => Err(TxError::InvalidInputSequence {
+                flags: self.flags(),
+                sequence: self.sequence,
+            }),
+        }
+    }
+
     /// Number of branch witnesses carried by this input (0 for coinbase, 1 for mint).
     pub fn witness_count(&self) -> usize {
         match &self.auth {
@@ -442,19 +459,16 @@ impl Input {
                 let witness = BranchWitness::decode(cur)?;
                 InputAuth::Mint { witness }
             }
-            INPUT_FLAG_EXPIRED_SPEND => {
-                if sequence != u32::MAX {
-                    return Err(TxError::InvalidExpiredSpendSequence);
-                }
-                InputAuth::ExpiredSpend
-            }
+            INPUT_FLAG_EXPIRED_SPEND => InputAuth::ExpiredSpend,
             other => return Err(TxError::InvalidInputFlags(other)),
         };
-        Ok(Self {
+        let input = Self {
             prev_out,
             sequence,
             auth,
-        })
+        };
+        input.validate_sequence()?;
+        Ok(input)
     }
 }
 
@@ -780,7 +794,7 @@ impl Transaction {
         hdr
     }
 
-    /// Validate outer structural constraints (version, lock, counts).
+    /// Validate the transaction header and its structural input and output constraints.
     pub fn validate_structure(&self) -> Result<(), TxError> {
         if self.version != TX_VERSION_V7 {
             return Err(TxError::UnsupportedVersion(self.version));
@@ -800,9 +814,7 @@ impl Transaction {
             return Err(TxError::InvalidOutputCount(self.outputs.len()));
         }
         for input in &self.inputs {
-            if input.auth == InputAuth::ExpiredSpend && input.sequence != u32::MAX {
-                return Err(TxError::InvalidExpiredSpendSequence);
-            }
+            input.validate_sequence()?;
         }
         for output in &self.outputs {
             output.validate()?;

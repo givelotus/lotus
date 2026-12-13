@@ -94,6 +94,49 @@ fn staged_txids_and_native_branch_proofs_match_shared_fee_vectors() {
 }
 
 #[test]
+fn native_input_sequences_follow_the_wire_rules() {
+    let fixture = shared_vectors();
+    let rows = fixture["vectors"].as_array().unwrap();
+    let input = |kind| {
+        let row = rows
+            .iter()
+            .find(|row| row["transaction_kind"] == kind)
+            .unwrap();
+        Transaction::decode_with_profile(
+            &decode_hex(&row["transaction_hex"]),
+            TransactionWireProfile::Staged,
+        )
+        .unwrap()
+    };
+
+    let mut payment = input("keyhash-payment-1in-2out");
+    for profile in [
+        TransactionWireProfile::Commissioned,
+        TransactionWireProfile::Staged,
+    ] {
+        for sequence in [0, u16::MAX.into(), (1 << 22) | 1, u32::MAX] {
+            payment.inputs[0].sequence = sequence;
+            let wire = payment.encode_with_profile(profile).unwrap();
+            assert_eq!(
+                Transaction::decode_with_profile(&wire, profile).unwrap(),
+                payment
+            );
+        }
+        payment.inputs[0].sequence = 1 << 16;
+        assert!(payment.encode_with_profile(profile).is_err());
+    }
+
+    let mut mint = input("token-mint");
+    let mint_input = mint
+        .inputs
+        .iter_mut()
+        .find(|i| matches!(i.auth, InputAuth::Mint { .. }))
+        .unwrap();
+    mint_input.sequence = 1;
+    assert!(mint.validate_structure().is_err());
+}
+
+#[test]
 fn staged_keyhash_address_resolves_to_the_shared_spent_coin_branch() {
     let fixture = shared_vectors();
     let row = fixture["vectors"]
