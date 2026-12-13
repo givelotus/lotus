@@ -19,8 +19,6 @@ import {
   verifyLotusSignature,
 } from '../typescript/nakamoto/dist/lotus.js'
 
-// The historical ID is the deliberate negative test case.
-const previousSigningId = '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b'
 const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 
 function check(condition, message) {
@@ -57,7 +55,9 @@ function main() {
     new URL('../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8',
   ))
   const profile = profileDocument.profiles[profileDocument.signing_profiles?.testnet]
-  check(isDigest(profile?.signing_chain_id_hex) && profile.signing_chain_id_hex !== previousSigningId &&
+  const previousSigningId = profileDocument.profiles['lotus-public-testnet-2']?.signing_chain_id_hex
+  check(isDigest(previousSigningId) && isDigest(profile?.signing_chain_id_hex) &&
+    profile.signing_chain_id_hex !== previousSigningId &&
     isDigest(profile.genesis_rpc_hex) && isDigest(profile.genesis_chronik_hex),
   'The canonical profile must contain the reset testnet signing ID and genesis.')
   const { chain } = rpc('getchainconfig')
