@@ -154,6 +154,7 @@ pub struct QueryOptions<'a> {
 pub struct ChronikClient {
     base_url: String,
     http: Client,
+    core_hash_text_order: NodeHashTextOrder,
 }
 
 impl ChronikClient {
@@ -167,7 +168,20 @@ impl ChronikClient {
     /// Create a new client using a caller-supplied [`reqwest::Client`].
     pub fn with_client(base_url: impl Into<String>, http: Client) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_string();
-        Self { base_url, http }
+        Self {
+            base_url,
+            http,
+            core_hash_text_order: NODE_HASH_TEXT_ORDER,
+        }
+    }
+
+    /// Set the hash text order of core Chronik selectors for this endpoint.
+    ///
+    /// Use [`NodeHashTextOrder::Digest`] when the node uses C04 hash text.
+    /// Native explorer selectors and Protobuf digest bytes keep their wire order.
+    pub fn with_core_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
+        self.core_hash_text_order = order;
+        self
     }
 
     /// Return the normalized base URL (without trailing slash).
@@ -198,7 +212,7 @@ impl ChronikClient {
     /// The decoded transaction ID must match that selector.
     pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
         let tx: proto::Tx = self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await?;
-        if !NODE_HASH_TEXT_ORDER
+        if !self.core_hash_text_order
             .parse(txid_rpc_hex)
             .is_ok_and(|requested| tx.txid.as_slice() == requested)
         {
@@ -209,7 +223,7 @@ impl ChronikClient {
 
     /// `GET /tx/:txid` with a transaction ID in digest order.
     pub async fn core_tx_by_digest(&self, txid: &Hash32) -> Result<proto::Tx, ChronikError> {
-        self.core_tx(&NODE_HASH_TEXT_ORDER.format(txid)).await
+        self.core_tx(&self.core_hash_text_order.format(txid)).await
     }
 
     /// `POST /broadcast-tx`
@@ -779,6 +793,51 @@ mod tests {
             .transaction_by_id(&digest_hex, None)
             .await
             .unwrap();
+    }
+
+    #[tokio::test]
+    async fn digest_order_core_tx_preserves_raw_selectors_and_checks_reply_bytes() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let uppercase = digest_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{digest_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let tx = proto::Tx {
+            txid: digest.to_vec(),
+            version: 7,
+            ..Default::default()
+        };
+        let raw_tx = proto::Tx {
+            version: 1,
+            ..tx.clone()
+        };
+        let wrong_tx = proto::Tx {
+            txid: digest.iter().rev().copied().collect(),
+            ..tx.clone()
+        };
+        let body = tx.encode_to_vec();
+        let raw_body = raw_tx.encode_to_vec();
+        let wrong_body = wrong_tx.encode_to_vec();
+        let url = spawn_mock_server(move |req| match req.first_line {
+            path if path == core_path => (200, body.clone()),
+            path if path == raw_path => (200, raw_body.clone()),
+            path => panic!("unexpected request: {path}"),
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Digest);
+        assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
+        assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
+
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, format!("GET /tx/{digest_hex} HTTP/1.1"));
+            (200, wrong_body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Digest);
+        assert!(matches!(
+            client.core_tx_by_digest(&digest).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
     }
 
     #[tokio::test]

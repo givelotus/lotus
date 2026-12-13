@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use lotus_core::hash::{Hash32, NODE_HASH_TEXT_ORDER};
+use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -69,6 +69,7 @@ pub struct RpcClient {
     url: String,
     auth: RpcAuth,
     http: Client,
+    hash_text_order: NodeHashTextOrder,
     next_id: AtomicU64,
 }
 
@@ -84,8 +85,18 @@ impl RpcClient {
             url: url.into(),
             auth,
             http,
+            hash_text_order: NODE_HASH_TEXT_ORDER,
             next_id: AtomicU64::new(1),
         }
+    }
+
+    /// Set the hash text order used by typed digest selectors for this endpoint.
+    ///
+    /// Use [`NodeHashTextOrder::Digest`] when the node uses C04 hash text.
+    /// Methods accepting or returning hash text preserve the caller or node spelling.
+    pub fn with_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
+        self.hash_text_order = order;
+        self
     }
 
     /// Invoke an arbitrary JSON-RPC 1.0 method on `lotusd`.
@@ -168,7 +179,7 @@ impl RpcClient {
 
     /// `getblock <hash> <verbosity>` with a block hash in digest order.
     pub async fn getblock_by_digest(&self, hash: &Hash32, verbosity: u8) -> Result<Value, RpcError> {
-        self.getblock(&NODE_HASH_TEXT_ORDER.format(hash), verbosity)
+        self.getblock(&self.hash_text_order.format(hash), verbosity)
             .await
     }
 
@@ -248,11 +259,13 @@ mod tests {
     #[tokio::test]
     async fn typed_block_lookup_uses_node_hash_text_and_raw_calls_keep_their_params() {
         let digest = std::array::from_fn(|index| index as u8);
-        let node_hash = NODE_HASH_TEXT_ORDER.format(&digest);
+        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let reversed_hex = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
         let url = spawn_mock_rpc(move |_, body| {
             let params = &body["params"];
             match body["method"].as_str().unwrap() {
-                "getblock" if params[1] == 2 => assert_eq!(params[0], node_hash),
+                "getblock" if params[1] == 2 => assert_eq!(params[0], reversed_hex),
+                "getblock" if params[1] == 0 => assert_eq!(params[0], digest_hex),
                 "getblock" => assert_eq!(*params, json!(["00Aa", 1])),
                 "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
                 method => panic!("unexpected method: {method}"),
@@ -260,8 +273,11 @@ mod tests {
             (200, json!({"result": params, "id": body["id"]}).to_string())
         })
         .await;
-        let client = RpcClient::new(url, RpcAuth::None);
+        let client = RpcClient::new(&url, RpcAuth::None);
         assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
+        let client =
+            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Digest);
+        assert_eq!(client.getblock_by_digest(&digest, 0).await.unwrap()[1], 0);
         assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
         let params = json!({"hash": "aBcD", "chainwork": "0005"});
         assert_eq!(
