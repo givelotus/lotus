@@ -9,6 +9,8 @@ MAGIC = b'psbt\xff'
 PREFIX = b'\xfc\x08lotus-v2'
 VERSION = bytes.fromhex('0100564c')
 MAX_TOTAL, MAX_KEY, MAX_VALUE, MAX_RECORDS = 16777216, 1024, 8388608, 4096
+# C09's output bounds.
+MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS = 4, 6
 
 
 def cs(n):
@@ -107,12 +109,12 @@ def native_output(r, legacy=False):
     for present in (flag & 1, flag & 4):
         if present and r.take(32) == bytes(32):
             raise ValueError('zero output commitment')
-    branches = [r.take(32) for _ in range(r.compact(16))]
+    branches = [r.take(32) for _ in range(r.compact(MAX_OUTPUT_BRANCHES))]
     if not branches or len(set(branches)) != len(branches):
         raise ValueError('branches')
     paths = []
-    for _ in range(r.compact(16)):
-        path = [r.compact(15) for _ in range(r.compact(16))]
+    for _ in range(r.compact(MAX_OUTPUT_PATHS)):
+        path = [r.compact(MAX_OUTPUT_BRANCHES - 1) for _ in range(r.compact(MAX_OUTPUT_BRANCHES))]
         if not path or path != sorted(set(path)) or path[-1] >= len(branches):
             raise ValueError('path')
         paths.append(path)
@@ -136,8 +138,8 @@ def template(raw):
         r.take(4)
         if r.number(1) != 1:
             raise ValueError('spend only')
-        r.compact(15)
-        nw = r.compact(16)
+        r.compact(MAX_OUTPUT_PATHS - 1)
+        nw = r.compact(MAX_OUTPUT_BRANCHES)
         if not nw:
             raise ValueError('witness count')
         for _ in range(nw):
