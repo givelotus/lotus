@@ -29,7 +29,7 @@ function realTimeMiningTarget(consensusTarget, rtt) {
   return meetsTarget(target, consensusTarget) ? target : consensusTarget;
 }
 
-export function decodeMiningWork(raw, descriptor, expectedParent) {
+export function decodeMiningWork(raw, descriptor, expectedParent, rpcHashOrder) {
   const pow = validateMiningDescriptor(descriptor);
   if (typeof raw?.blockhex !== 'string' || raw.blockhex.length > MAX_BROWSER_BLOCK_BYTES * 2) throw new Error('Block candidate exceeds the browser mining size limit.');
   const block = bytes(raw.blockhex, null, 'block candidate');
@@ -37,7 +37,7 @@ export function decodeMiningWork(raw, descriptor, expectedParent) {
   const header = block.slice(0, pow.headerbytes);
   const parent = pow.algorithm === 'sha256d'
     ? bytesToHex(header.slice(4, 36).reverse())
-    : encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm);
+    : encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm, rpcHashOrder);
   if (!/^[0-9a-f]{64}$/i.test(expectedParent) || parent !== expectedParent.toLowerCase()) throw new Error('Mining template changed parent; retry.');
   const bitsOffset = pow.algorithm === 'sha256d' ? 72 : 32;
   const fields = new DataView(header.buffer);

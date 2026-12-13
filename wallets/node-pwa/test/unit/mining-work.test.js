@@ -43,10 +43,11 @@ test('work target and parent must match the exact node candidate; only nonce cha
   assert.throws(() => compactTarget(0), /Invalid/);
   assert.throws(() => compactTarget(0x2300ffff), /out of range/);
 });
-function fake({ changed = false, reject = null, raw = fixture(), tip = ecashParent, template, confirmations = 1, wire } = {}) {
+function fake({ changed = false, reject = null, raw = fixture(), tip = ecashParent, template, confirmations = 1, wire, rpcHashOrder } = {}) {
   const calls = []; const workers = []; const states = [];
   let accepted = 0;
   const miner = new BrowserMiner({
+    rpcHashOrder,
     rpc: { async call(method, params, options) {
       calls.push({ method, params });
       if (wire) return wire.call(method, params, options);
@@ -143,6 +144,30 @@ test('the GPU uses the stricter real-time target advertised for its raw candidat
     f.miner.stop();
   }
 });
+
+for (const rpcHashOrder of ['reversed', 'digest']) {
+  test(`solo mining uses ${rpcHashOrder} RPC hashes for the parent and accepted block`, async () => {
+    const rpcHex = digest => bytesToHex(rpcHashOrder === 'digest' ? digest : digest.slice().reverse());
+    const raw = nativeFixture();
+    const tip = rpcHex(parentDigest);
+    const template = { chainid: nativeDescriptor.chainid, previousblockhash: tip, rtt: { nexttarget: '207fffff' } };
+    const f = fake({ raw, tip, template, rpcHashOrder });
+    try {
+      await f.miner.start('address', nativeDescriptor);
+      assert.equal(f.workers.length, 1);
+      const work = f.workers[0].work;
+      const nonce = solution(work);
+      const header = setHeaderNonce(work.header, nonce);
+      const digest = v2BlockHash(header, work.chainid, nativeDescriptor.algorithm);
+      await f.workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
+      assert.deepEqual(f.calls.find(call => call.method === 'submitblock').params, [bytesToHex(header) + '01ffdeadbeef']);
+      assert.deepEqual(f.calls.find(call => call.method === 'getblockheader').params, [rpcHex(digest)]);
+      assert.equal(f.accepted, 1);
+    } finally {
+      f.miner.stop();
+    }
+  });
+}
 
 test('a valid native candidate waits for the real-time target before submission', async () => {
   const raw = nativeFixture();

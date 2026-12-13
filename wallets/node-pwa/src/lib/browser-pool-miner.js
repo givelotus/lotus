@@ -96,7 +96,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     const [raw, info] = response;
     poolTerms(info);
     assertPoolTerms(info, this.terms);
-    const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms);
+    const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms, this.rpcHashOrder);
     const stats = await this.retryWork(generation, () => this.call('getpoolworker', [this.workerId]));
     if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
     this.onState({ poolInfo: info, workerStats: stats, acceptedShares: stats.accepted_shares, rejectedShares: stats.rejected_shares });
@@ -140,7 +140,7 @@ export class BrowserPoolMiner extends BrowserMiner {
           if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
           if (typeof result?.accepted !== 'boolean' || typeof result.block_found !== 'boolean') throw new Error('Invalid pool share response.');
           if (result.block_found && (!result.accepted || !candidate.blockCandidate ||
-              result.block_hash !== encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm))) {
+              result.block_hash !== encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm, this.rpcHashOrder))) {
             throw new Error('The pool reported a block that does not match this share.');
           }
           this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });

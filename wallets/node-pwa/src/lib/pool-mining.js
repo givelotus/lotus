@@ -104,7 +104,7 @@ function poolJobPayout(raw) {
   return { coinbase_outputs, worker_reward_sats, operator_commission_sats };
 }
 
-export function decodePoolJob(raw, descriptor, workerId, terms) {
+export function decodePoolJob(raw, descriptor, workerId, terms, rpcHashOrder) {
   const pow = validateMiningDescriptor(descriptor);
   const protocol = pow.algorithm === LOTUS_MINING_ALGORITHM ? 1 : POOL_JOB_PROTOCOL;
   if (!pow.chainid || raw?.protocol !== protocol) throw new Error('Unsupported pool proof-of-work protocol.');
@@ -116,7 +116,7 @@ export function decodePoolJob(raw, descriptor, workerId, terms) {
   const header = hexToBytes(raw.header_hex);
   const networkTarget = target(raw.network_target, 'network target');
   if (bytesToHex(networkTarget) !== bytesToHex(compactTarget(new DataView(header.buffer).getUint32(32, true)))) throw new Error('Pool network target differs from header.');
-  const parent = encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm);
+  const parent = encodeLotusRpcHash(header.subarray(0, 32), pow.algorithm, rpcHashOrder);
   if (raw.prev_block_hash !== parent) throw new Error('Pool header parent differs from job.');
   const nonceStart = BigInt(raw.nonce_prefix) << 40n;
   const nonceEnd = nonceStart + (1n << 40n);

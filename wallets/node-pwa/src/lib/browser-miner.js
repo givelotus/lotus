@@ -8,8 +8,9 @@ const RPC_VERIFY_ERROR = -25;
 // Lifecycle owner for one explicitly started mining session. No persistence,
 // automatic start, or automatic resume after hidden tabs/device failures.
 export class BrowserMiner {
-  constructor({ rpc, createWorker, onState = () => {}, onBlock = () => {} }) {
+  constructor({ rpc, rpcHashOrder, createWorker, onState = () => {}, onBlock = () => {} }) {
     this.rpc = rpc;
+    this.rpcHashOrder = rpcHashOrder;
     this.createWorker = createWorker ?? (() => new Worker(new URL('../mining/worker.js', import.meta.url), { type: 'module' }));
     this.onState = onState; this.onBlock = onBlock;
     this.generation = 0; this.totalHashes = 0; this.lastHashes = 0;
@@ -72,7 +73,7 @@ export class BrowserMiner {
     if (generation !== this.generation) return;
     if (result !== null) throw new Error(`Node rejected candidate: ${String(result)}`);
     if (work.chainid) {
-      const hash = encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm);
+      const hash = encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm, this.rpcHashOrder);
       const block = await this.call('getblockheader', [hash]);
       if (generation !== this.generation) return;
       if (block?.hash === hash && Number.isSafeInteger(block.confirmations) && block.confirmations > 0) this.onBlock();
@@ -87,7 +88,7 @@ export class BrowserMiner {
     const parent = await this.call('getbestblockhash');
     if (generation !== this.generation) return;
     const raw = await this.call(this.descriptor.template_rpc, [this.address]);
-    const work = decodeMiningWork(raw, this.descriptor, parent);
+    const work = decodeMiningWork(raw, this.descriptor, parent, this.rpcHashOrder);
     if (generation !== this.generation) return;
     this.lastHashes = 0;
     const workStarted = performance.now();

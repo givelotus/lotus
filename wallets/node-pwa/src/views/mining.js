@@ -5,6 +5,9 @@ import { BrowserMiner } from '../lib/browser-miner.js';
 import { BrowserPoolMiner } from '../lib/browser-pool-miner.js';
 import { poolTerms, poolUnpaidWeight, poolWorkerId, poolWorkerPayout } from '../lib/pool-mining.js';
 
+// Both direct miners use the daemon's RPC hash text order.
+const DIRECT_NODE_HASH_ORDER = 'reversed';
+
 export function MiningView({ app, state }) {
   const [address, setAddress] = useState('');
   const [error, setError] = useState(null);
@@ -26,9 +29,10 @@ export function MiningView({ app, state }) {
   const gpu = globalThis.isSecureContext && Boolean(navigator.gpu) && config.mining?.supported;
   useEffect(() => {
     ++uiEpoch.current;
-    const instance = new BrowserMiner({ rpc: app.rpc, onState: (patch) => { if (mode === 'solo') setMining((s) => ({ ...s, ...patch })); }, onBlock: () => app.refresh() });
+    const directNode = { rpc: app.rpc, rpcHashOrder: DIRECT_NODE_HASH_ORDER };
+    const instance = new BrowserMiner({ ...directNode, onState: (patch) => { if (mode === 'solo') setMining((s) => ({ ...s, ...patch })); }, onBlock: () => app.refresh() });
     miner.current = instance;
-    const pool = new BrowserPoolMiner({ rpc: app.rpc, onState: (patch) => { if (mode === 'pool') setMining((s) => ({ ...s, ...patch })); },
+    const pool = new BrowserPoolMiner({ ...directNode, onState: (patch) => { if (mode === 'pool') setMining((s) => ({ ...s, ...patch })); },
       onBlock: () => app.refresh(), onPoolBlock: () => void app.refresh() });
     poolMiner.current = pool;
     const hide = () => { if (document.hidden) { ++uiEpoch.current; instance.stop('Paused because this tab is hidden. Press Start to resume.'); pool.stop('Paused because this tab is hidden. Press Start to resume.'); } };

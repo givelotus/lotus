@@ -94,10 +94,10 @@ test('reset jobs require the integer protocol and validate work with the reset h
   assert.deepEqual(validatePoolCandidate(work, nonce).digest,
     v2BlockHash(setHeaderNonce(work.header, nonce), work.chainid, reset.algorithm));
 });
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {} } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {}, jobFixture = fixture, rpcHashOrder } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const blocks = [];
-  const miner = new BrowserPoolMiner({ rpc: { async call(method, params) {
+  const miner = new BrowserPoolMiner({ rpcHashOrder, rpc: { async call(method, params) {
     calls.push({ method, params });
     if (method === 'getpoolinfo') return { ...info, ...poolStats, ...(changedTerms ? { operator_fee_bps: 200 } : {}) };
     if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5' };
@@ -106,7 +106,7 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false, i
         unavailableOnce = false;
         throw new RpcError(RPC_IN_WARMUP, 'Mining template snapshot unavailable', method);
       }
-      const work = fixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined });
+      const work = jobFixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined });
       if (invalidPayout) work.coinbase_outputs = [];
       return { ...work, job_id: String(job) };
     }
@@ -188,6 +188,36 @@ test('a pool win must identify the accepted block candidate in the pool reply', 
     });
   }
 });
+
+for (const rpcHashOrder of ['reversed', 'digest']) {
+  test(`pool mining uses ${rpcHashOrder} RPC hashes for jobs and winning acknowledgements`, async t => {
+    const reset = { ...descriptor, algorithm: 'lotus-blockid' };
+    const rpcHex = digest => bytesToHex(rpcHashOrder === 'digest' ? digest : digest.slice().reverse());
+    const jobFixture = options => ({ ...fixture(options), protocol: 1, prev_block_hash: rpcHex(parentDigest) });
+    const work = decodePoolJob({ ...fixture(), protocol: 1 }, reset, workerId, terms);
+    const nonce = solve(work, true);
+    const blockHash = rpcHex(validatePoolCandidate(work, nonce).digest);
+    const wrongOrder = bytesToHex(hexToBytes(blockHash).reverse());
+    assert.notEqual(blockHash, wrongOrder);
+    for (const [reportedHash, wins] of [[blockHash, true], [wrongOrder, false]]) {
+      await t.test(wins ? 'matching acknowledgement' : 'opposite-order acknowledgement', async () => {
+        const run = fake({ rpcHashOrder, jobFixture, submitResult: { block_found: true, block_hash: reportedHash } });
+        try {
+          await run.miner.start(workerId, reset, terms);
+          assert.equal(run.workers.length, 1);
+          await run.workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
+          assert.deepEqual(run.calls.filter(call => call.method === 'submitminingshare'), [
+            { method: 'submitminingshare', params: ['1', workerId, nonce.toString()] },
+          ]);
+          assert.deepEqual(run.blocks, wins ? ['submitted'] : []);
+          if (!wins) assert.match(run.states.at(-1).status, /reported a block that does not match/);
+        } finally {
+          run.miner.stop();
+        }
+      });
+    }
+  });
+}
 test('a held share keeps mining and the wallet refresh waits for a pool block on chain', async () => {
   const poolStats = { block_held: false, blocks_found: 4 };
   const run = fake({ poolStats });
