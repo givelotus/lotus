@@ -169,7 +169,8 @@ class _FakeGiftChronik extends ChronikV2Client {
   Future<Uint8List> broadcast(Uint8List rawTransaction) async {
     broadcasted.add(rawTransaction);
     final tx = V2Transaction.decode(rawTransaction);
-    final txid = tx.identities(V2Network.regtest.chainId).txid;
+    const profile = LotusWalletProfile.commissioned(V2Network.regtest);
+    final txid = tx.identities(profile.chainId).txid;
     if (reverseBroadcastTxid) return Uint8List.fromList(txid.reversed.toList());
     if (liveGiftUtxo == null) {
       liveGiftUtxo = V2ChronikUtxo(

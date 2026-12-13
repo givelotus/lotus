@@ -605,7 +605,7 @@ Future<CreatedGiftResult> createAndFundGift({
   final rng = random ?? Random.secure();
   final network = wallet.network;
   final netName = v2NetworkName(network);
-  final chainIdHex = HEX.encode(network.chainId).toLowerCase();
+  final chainIdHex = HEX.encode(wallet.signingChainId);
 
   final tip = wallet.tipHeight ?? 0;
   final targetRefundHeight = BigInt.from(
@@ -853,7 +853,7 @@ Future<GiftSweepResult> sweepGiftClaim({
   }
 
   final destBranchRoot = HEX.encode(wallet.keys.receiveKey.branchRoot).toLowerCase();
-  final chainIdHex = HEX.encode(wallet.network.chainId).toLowerCase();
+  final chainIdHex = HEX.encode(wallet.signingChainId);
   final lock = methodName == 'refund'
       ? encodeP01HeightLock(refundHeight.toInt())
       : BigInt.zero;

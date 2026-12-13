@@ -322,6 +322,9 @@ class Wallet {
 
   V2Network get network => keys.network;
 
+  Uint8List get signingChainId =>
+      (_explicitProfile ?? LotusWalletProfile.commissioned(network)).chainId;
+
   /// Format for this network's explorer, independent of the protobuf lookup path.
   String receiptTransactionId(List<int> txid) => _explicitProfile == null
       ? network.transactionIdHex(txid)
