@@ -34,7 +34,9 @@ import {
   deriveLotusPaymentCodeKeys,
   encodeLotusPaymentCodeAddress,
   fetchLotusPaymentCodeRecovery,
+  LOTUS_MAX_INPUTS,
   LOTUS_MAX_MONEY,
+  lotusMoneyRange,
   recoverLotusPaymentCodeSpendKey,
   type LotusPaymentCode,
   type LotusChainDescriptor,
@@ -431,6 +433,38 @@ function insufficientFunds(amount: bigint, fee: bigint, available: bigint): Erro
   });
 }
 
+const largestCoinFirst = (a: LotusCoin, b: LotusCoin) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1);
+
+function coinCandidates(coins: readonly LotusCoin[], tokenId?: string): LotusCoin[] {
+  return coins
+    .filter((coin) => coin.state === "unspent" && (coin.tokenId || undefined) === tokenId && lotusMoneyRange(coin.value))
+    .sort(largestCoinFirst);
+}
+
+/** Both Send and Send Max price the same bounded candidate sets. */
+function* paymentInputSets(
+  candidates: readonly LotusCoin[],
+  inputLimit: number
+): Generator<{ readonly inputs: readonly LotusCoin[]; readonly total: bigint }> {
+  function* select(order: readonly LotusCoin[]) {
+    const inputs: LotusCoin[] = [];
+    let total = 0n;
+    for (const coin of order) {
+      if (inputs.length === inputLimit) break;
+      if (total + coin.value > LOTUS_MAX_MONEY) continue;
+      inputs.push(coin);
+      total += coin.value;
+      yield { inputs, total };
+    }
+  }
+  yield* select(candidates);
+  // Taking a large coin first can leave too little room for other coins.
+  const largestTotal = candidates.slice(0, inputLimit).reduce((sum, coin) => sum + coin.value, 0n);
+  if (largestTotal > LOTUS_MAX_MONEY) {
+    yield* select([...candidates].sort((a, b) => largestCoinFirst(b, a)));
+  }
+}
+
 /**
  * Largest coins first until arbitrary outputs (native XPI, native tokens, and/or IS_BURN) and
  * fee are covered. `rate` is the node's published fee rate in atoms per 1,000 cost units; each
@@ -462,20 +496,23 @@ export function planLotusOutputs(
       nativeTarget += output.value;
     }
   }
+  if (nativeTarget > LOTUS_MAX_MONEY || [...tokenTargets.values()].some((total) => total > LOTUS_MAX_MONEY)) {
+    throw new RangeError("Amount exceeds the Lotus payment limit.");
+  }
 
   const tokenInputs: LotusCoin[] = [];
   const tokenChanges: Record<string, bigint> = {};
   const dummyTokenChangeOutputs: LotusOutputSpec[] = [];
   for (const [tokenId, needed] of tokenTargets) {
     if (needed === 0n) continue;
-    const tokenCandidates = coins
-      .filter((coin) => coin.state === "unspent" && coin.tokenId === tokenId)
-      .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
+    // Leave at least one native input for the network fee.
+    const maxTokenInputs = LOTUS_MAX_INPUTS - tokenInputs.length - 1;
     let tokenTotal = 0n;
-    for (const coin of tokenCandidates) {
-      tokenInputs.push(coin);
-      tokenTotal += coin.value;
-      if (tokenTotal >= needed) break;
+    for (const { inputs, total } of paymentInputSets(coinCandidates(coins, tokenId), maxTokenInputs)) {
+      if (total < needed) continue;
+      tokenInputs.push(...inputs);
+      tokenTotal = total;
+      break;
     }
     if (tokenTotal < needed) {
       throw recordWalletFailure(new Error(`Insufficient token balance for ${tokenId}`), {
@@ -495,12 +532,9 @@ export function planLotusOutputs(
 
   const plannedOutputs: LotusOutputSpec[] = [...outputs, ...dummyTokenChangeOutputs];
   const hasTokenChanges = Object.keys(tokenChanges).length > 0;
-  const candidates = coins
-    .filter((coin) => coin.state === "unspent" && !coin.tokenId)
-    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
-  const nativeInputs: LotusCoin[] = [];
+  const candidates = coinCandidates(coins);
   const outputsWithChange = [...plannedOutputs, DUMMY_CHANGE_OUTPUT];
-  let total = 0n;
+  let available = 0n;
   // Reported when the coins do not cover the payment: the fee of its smallest form.
   let feeWithout = keyhashTransactionFee(
     [...tokenInputs, ...(candidates.length > 0 ? candidates.slice(0, 1) : [{}])],
@@ -508,9 +542,7 @@ export function planLotusOutputs(
     rate,
     chain
   );
-  for (const coin of candidates) {
-    nativeInputs.push(coin);
-    total += coin.value;
+  for (const { inputs: nativeInputs, total } of paymentInputSets(candidates, LOTUS_MAX_INPUTS - tokenInputs.length)) {
     const allInputs = [...tokenInputs, ...nativeInputs];
     const feeWithChange = candidateFee(
       keyhashTransactionFee(allInputs, outputsWithChange, rate, chain),
@@ -524,16 +556,20 @@ export function planLotusOutputs(
         ...(hasTokenChanges ? { tokenChanges } : {}),
       };
     }
-    feeWithout = keyhashTransactionFee(allInputs, plannedOutputs, rate, chain);
-    if (total >= nativeTarget + feeWithout) {
+    const required = keyhashTransactionFee(allInputs, plannedOutputs, rate, chain);
+    if (total >= nativeTarget + required) {
       return {
         inputs: allInputs,
         fee: total - nativeTarget,
         ...(hasTokenChanges ? { tokenChanges } : {}),
       };
     }
+    if (total >= available) {
+      available = total;
+      feeWithout = required;
+    }
   }
-  throw insufficientFunds(nativeTarget, feeWithout, total);
+  throw insufficientFunds(nativeTarget, feeWithout, available);
 }
 
 /**
@@ -551,23 +587,18 @@ export function planLotusSend(
 
 /**
  * The most a wallet can send in one payment at `rate`, and the fee of that payment: the best
- * of spending the largest coin, the two largest, and so on, each priced as a payment with no
- * change. A coin worth less than the fee it adds is left out. `undefined` when no payment of
+ * of the candidate sets Send can use, each priced as a payment with no change.
+ * A coin worth less than the fee it adds is left out. `undefined` when no payment of
  * at least the network minimum is affordable.
  */
 export function planLotusMax(
   coins: readonly LotusCoin[],
   rate: FeeParameters
 ): { readonly value: bigint; readonly fee: bigint } | undefined {
-  const candidates = coins
-    .filter((coin) => coin.state === "unspent" && !coin.tokenId)
-    .sort((a, b) => (a.value === b.value ? 0 : a.value > b.value ? -1 : 1));
   const payment: LotusOutputSpec[] = [{ kind: "spendable", value: 0n, root: ZERO_BURN_COMMITMENT }];
-  let total = 0n;
   let best: { value: bigint; fee: bigint } | undefined;
-  for (let count = 1; count <= candidates.length; count += 1) {
-    total += candidates[count - 1]!.value;
-    const fee = keyhashTransactionFee(candidates.slice(0, count), payment, rate);
+  for (const { inputs, total } of paymentInputSets(coinCandidates(coins), LOTUS_MAX_INPUTS)) {
+    const fee = keyhashTransactionFee(inputs, payment, rate);
     const value = total - fee;
     if (value >= rate.dustLimitAtoms + dustMargin(rate.dustLimitAtoms) && (best === undefined || value > best.value)) best = { value, fee };
   }

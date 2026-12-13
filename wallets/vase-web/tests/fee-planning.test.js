@@ -94,6 +94,21 @@ async function openWallet({ walletMod, chronikMod, networkMod }, coins, seedFill
 
 const chainCoin = (n, value) => ({ txid: n.toString(16).padStart(2, '0').repeat(32), outIdx: 0, value, height: 1, coinbase: false });
 
+async function launchQuote() {
+  const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  return vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
+}
+
+async function launchRates() {
+  const row = await launchQuote();
+  return {
+    relayAtomsPerKcu: BigInt(row.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+    dustLimitAtoms: BigInt(row.dust_limit_atoms),
+  };
+}
+
 test('the planners price every candidate at the published rate', async () => {
   await withViteModules(async ({ walletMod, networkMod }) => {
     const { planLotusSend, planLotusOutputs, planLotusMax, LotusInsufficientFundsError } = walletMod;
@@ -192,6 +207,101 @@ test('the planners price every candidate at the published rate', async () => {
       ]),
       [{ bytes: 45 }, { bytes: 77, token: true }, { bytes: 43, burn: true }, { bytes: 107, burn: true, token: true }],
     );
+  });
+});
+
+test('Send and Send Max choose the same feasible native inputs at the amount limit', async () => {
+  await withViteModules(async ({ walletMod, sdkMod }) => {
+    const { planLotusSend, planLotusMax, LotusInsufficientFundsError } = walletMod;
+    const cap = sdkMod.LOTUS_MAX_MONEY;
+    const half = cap / 2n;
+    const rate = await launchRates();
+    const oneFee = keyhashPaymentFee(1, 1, rate);
+    const twoFee = keyhashPaymentFee(2, 1, rate);
+    const halves = [coin(2, half), coin(3, half)];
+    const large = coin(1, cap - 1_000_000n);
+    const inventory = [large, ...halves];
+    const max = planLotusMax(inventory, rate);
+    assert.deepEqual(max, { value: cap - twoFee, fee: twoFee });
+    assert.deepEqual(planLotusSend(inventory, max.value, rate), {
+      inputs: halves,
+      fee: twoFee,
+    });
+
+    const exact = coin(4, cap);
+    const above = [coin(5, half + 1n), coin(6, half)];
+    const singleAvailable = [coin(7, cap + 1n), exact, ...above];
+    assert.deepEqual(planLotusMax(singleAvailable, rate), { value: cap - oneFee, fee: oneFee });
+    assert.deepEqual(planLotusSend(singleAvailable, cap - oneFee, rate), {
+      inputs: [exact],
+      fee: oneFee,
+    });
+    assert.deepEqual(planLotusMax([exact, ...inventory], rate), { value: cap - twoFee, fee: twoFee });
+    assert.deepEqual(planLotusMax(above, rate), { value: half + 1n - oneFee, fee: oneFee });
+    assert.throws(() => planLotusSend(above, cap - twoFee, rate), LotusInsufficientFundsError);
+    assert.throws(() => planLotusSend([exact], cap + 1n, rate), /payment limit/);
+  });
+});
+
+test('native value and each token have independent limits, including burns and change', async () => {
+  await withViteModules(async ({ walletMod, sdkMod }) => {
+    const { planLotusOutputs } = walletMod;
+    const cap = sdkMod.LOTUS_MAX_MONEY;
+    const half = cap / 2n;
+    const rate = await launchRates();
+    const otherToken = 'ef'.repeat(32);
+    const root = 'cd'.repeat(32);
+    const first = coin(1, half, { tokenId: TOKEN });
+    const second = coin(2, half, { tokenId: TOKEN });
+    const other = coin(3, cap, { tokenId: otherToken });
+    const native = coin(4, cap);
+    const large = coin(5, cap - 1_000_000n, { tokenId: TOKEN });
+    const value = cap - 400n;
+    const pay = { kind: 'spendable', value, root, tokenId: TOKEN };
+    const plan = planLotusOutputs(
+      [large, first, second, other, native],
+      [pay, { ...pay, value: cap, tokenId: otherToken }],
+      rate,
+    );
+    assert.deepEqual(plan.inputs, [first, second, other, native]);
+    assert.deepEqual(plan.tokenChanges, { [TOKEN]: 400n });
+    const tokenOutput = { bytes: 77, token: true };
+    assert.equal(plan.fee, keyhashPaymentFee(4, [tokenOutput, tokenOutput, tokenOutput, { bytes: 45 }], rate));
+    assert.equal(plan.change, cap - plan.fee);
+
+    assert.throws(() => planLotusOutputs(
+      [coin(6, half + 1n, { tokenId: TOKEN }), second, native],
+      [{ ...pay, value: cap }],
+      rate,
+    ), /Insufficient token balance/);
+    for (const tokenId of [TOKEN, undefined]) {
+      assert.throws(() => planLotusOutputs([native, first, second], [
+        { kind: 'spendable', root, value: cap, tokenId },
+        { kind: 'burn', branches: [root], value: 1n, tokenId },
+      ], rate), /payment limit/);
+    }
+  });
+});
+
+test('normal Send and Send Max share the input limit across native and token coins', async () => {
+  await withViteModules(async ({ walletMod, sdkMod }) => {
+    const { planLotusSend, planLotusOutputs, planLotusMax, LotusInsufficientFundsError } = walletMod;
+    const count = sdkMod.LOTUS_MAX_INPUTS;
+    const rate = await launchRates();
+    const inventory = Array.from({ length: count + 1 }, (_, index) => ({
+      ...coin(0, 1_000_000n), txid: (index + 1).toString(16).padStart(64, '0'),
+    }));
+    const cappedFee = keyhashPaymentFee(count, 1, rate);
+    const max = planLotusMax(inventory, rate);
+    assert.deepEqual(max, { value: BigInt(count) * inventory[0].value - cappedFee, fee: cappedFee });
+    assert.deepEqual(planLotusSend(inventory, max.value, rate), { inputs: inventory.slice(0, count), fee: cappedFee });
+    assert.throws(() => planLotusSend(inventory, max.value + 1n, rate), LotusInsufficientFundsError);
+
+    const tokenCoins = inventory.slice(0, count).map((entry) => ({ ...entry, value: 1n, tokenId: TOKEN }));
+    const pay = { kind: 'spendable', value: BigInt(count - 1), root: 'cd'.repeat(32), tokenId: TOKEN };
+    const withFee = [...tokenCoins, coin(1, 10_000_000n)];
+    assert.equal(planLotusOutputs(withFee, [pay], rate).inputs.length, count);
+    assert.throws(() => planLotusOutputs(withFee, [{ ...pay, value: pay.value + 1n }], rate), /Insufficient token balance/);
   });
 });
 
@@ -490,9 +600,7 @@ test('native broadcasts check the signed digest and keep a payment pending on mi
 
 test('a pinned wallet reads fees and rent only from its chain at the indexed tip', async () => {
   await withViteModules(async ({ chronikMod }) => {
-    const vectors = JSON.parse(await readFile(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
-    assert.equal(vectors.schema, 'lotus/fee-vectors/9');
-    const quote = vectors.rate_vectors.find(row => row.name === 'regtest-launch-h=101');
+    const quote = await launchQuote();
     const binding = { chainId: bytes(1), genesis: bytes(2), profileId: bytes(3) };
     const anchor = { blockId: bytes(4), height: 101n };
     const status = {
