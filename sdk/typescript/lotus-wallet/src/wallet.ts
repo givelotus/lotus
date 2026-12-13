@@ -45,6 +45,7 @@ import {
 import {
   LotusBroadcastRefused,
   type LotusChronikClient,
+  type LotusCoinReader,
   type LotusFeeRate,
   type LotusIndexedCoin,
 } from './chronik.js';
@@ -530,6 +531,11 @@ export class LotusWallet implements LotusWalletAdapter {
   }
 
   async listSpendableCoins(): Promise<readonly LotusCoin[]> {
+    const { coins } = await this.readSpendableCoins();
+    return coins;
+  }
+
+  private async readSpendableCoins() {
     await this.ensureLoaded();
     const { chainId, genesisHash } = this.descriptor;
     const reader = await this.chronik.readCoinSnapshot?.(chainId, genesisHash) ?? this.chronik;
@@ -606,13 +612,19 @@ export class LotusWallet implements LotusWalletAdapter {
       });
     }
 
-    return coins;
+    return { coins, reader };
   }
 
   /** Read the relay rate, floor rate, and dust limit for the same chain tip. */
   async currentFeeRate(): Promise<LotusFeeRate> {
+    return this.paymentFeeRate();
+  }
+
+  private async paymentFeeRate(reader?: LotusCoinReader): Promise<LotusFeeRate> {
     const { chainId, genesisHash } = this.descriptor;
-    const rate = await this.chronik.feeRate?.(chainId, genesisHash);
+    const rate = reader?.feeRateAtSnapshot
+      ? reader.feeRateAtSnapshot()
+      : await this.chronik.feeRate?.(chainId, genesisHash);
     if (!rate || rate.relayAtomsPerKcu <= 0n || rate.floorAtomsPerKcu <= 0n || rate.dustLimitAtoms <= 0n) {
       throw new LotusFeeRateUnavailableError();
     }
@@ -682,11 +694,11 @@ export class LotusWallet implements LotusWalletAdapter {
 
   async estimate(request: LotusSendRequest): Promise<FeeEstimate> {
     const recipientRoot = this.addressToRoot(request.to);
-    const coins = await this.listSpendableCoins();
+    const { coins, reader } = await this.readSpendableCoins();
     const plan = planLotusOutputs(
       coins,
       [{ kind: 'spendable', value: request.amount, root: recipientRoot }],
-      await this.currentFeeRate(),
+      await this.paymentFeeRate(reader),
       this.descriptor,
     );
     return {
@@ -744,8 +756,8 @@ export class LotusWallet implements LotusWalletAdapter {
   private async sendOutputsInternal(req: SendOutputsWalletRequest): Promise<LotusSendResult> {
     return this.withExclusive(async () => {
       await this.ensureLoaded();
-      const coins = await this.listSpendableCoins();
-      const rate = req.feeQuote ?? await this.currentFeeRate();
+      const { coins, reader } = await this.readSpendableCoins();
+      const rate = req.feeQuote ?? await this.paymentFeeRate(reader);
       const plan = planLotusOutputs(coins, req.outputs, rate, this.descriptor);
 
       if (req.expectedFee !== undefined && plan.fee > req.expectedFee) {

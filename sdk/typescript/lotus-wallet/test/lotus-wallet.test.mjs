@@ -702,6 +702,80 @@ test('the protobuf adapter reads a single confirmed inventory across wallet bran
   wallet.dispose();
 });
 
+test('native wallet estimates and payments use the quote from the confirmed coin snapshot', async () => {
+  const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+  assert.equal(vectors.schema, 'lotus/fee-vectors/9');
+  const payment = vectors.vectors.find(({ name, scenario }) => name === 'keyhash-payment-1in-2out' && scenario === 'I=1');
+  const quote = vectors.rate_vectors.find(({ name }) => name === 'regtest-launch-h=101');
+  const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
+  const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash, profileId: 'bc'.repeat(32) };
+  const snapshot = { ...binding, tip: '12'.repeat(32), height: 101n, serviceEpoch: 'ac'.repeat(16), generation: 1n };
+  const anchor = { blockId: snapshot.tip, height: snapshot.height };
+  const firstStatus = {
+    nodeUrl: 'http://127.0.0.1', ready: true, indexedAnchor: anchor, authoritativeAnchor: anchor,
+    binding, serviceEpoch: snapshot.serviceEpoch, generation: snapshot.generation,
+    coverage: { complete: true, fromHeight: 0n, throughHeight: snapshot.height },
+    feeRate: {
+      atomsPerKcu: BigInt(quote.rate_per_kcu), floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu), height: snapshot.height,
+    },
+    dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+  };
+  const replacement = { blockId: '34'.repeat(32), height: snapshot.height };
+  const replacementStatus = {
+    ...firstStatus, indexedAnchor: replacement, authoritativeAnchor: replacement, generation: 2n,
+    feeRate: { ...firstStatus.feeRate, atomsPerKcu: firstStatus.feeRate.atomsPerKcu * 2n },
+  };
+  const coin = {
+    txid: '50'.repeat(32), outIdx: 0, value: 1_000_000n, flags: 0,
+    isLegacy: false, hasToken: false, hasState: false, isBurn: false,
+    branches: [lead.root], paths: [[0]], creation: { height: 10n, txIndex: 1 },
+  };
+  const broadcasts = [];
+  let status = firstStatus;
+  let statuses = 0;
+  const chronik = fromOptionBChronikClient({
+    async status() { statuses++; return status; },
+    openSnapshot() {
+      return {
+        async collectBranchUtxos({ anyBranch: [root] }) {
+          status = replacementStatus;
+          return { snapshot, items: root === lead.root ? [{ record: coin }] : [] };
+        },
+      };
+    },
+    coreHashFromDigest: digest => digest,
+    async broadcastTx(raw) {
+      const bytes = Uint8Array.from(Buffer.from(raw, 'hex'));
+      broadcasts.push(bytes);
+      const transaction = decodeLotusTransaction(NAKAMOTO_REGTEST, bytes);
+      return { txid: Buffer.from(lotusTransactionIdentities(NAKAMOTO_REGTEST, transaction).txid).toString('hex') };
+    },
+  });
+  const wallet = new LotusWallet({ descriptor: LOTUS_REGTEST, masterSeed: SEED, chronik });
+  const request = { to: RECIPIENT_ADDR, amount: 100_000n };
+  try {
+    const estimate = await wallet.estimate(request);
+    assert.equal(estimate.fee, BigInt(payment.relay_fee_atoms));
+    assert.equal(estimate.estimatedSize, payment.size_bytes);
+    assert.equal(statuses, 1);
+
+    status = { ...firstStatus, feeRate: undefined };
+    await assert.rejects(() => wallet.send(request), LotusFeeRateUnavailableError);
+    assert.equal((await wallet.listPendingSends()).length, 0);
+    assert.equal(broadcasts.length, 0);
+    assert.equal(statuses, 2);
+
+    status = firstStatus;
+    const sent = await wallet.send(request);
+    assert.equal(sent.fee, BigInt(payment.relay_fee_atoms));
+    assert.equal(broadcasts.length, 1);
+    assert.equal(broadcasts[0].length, payment.size_bytes);
+    assert.equal(statuses, 3);
+  } finally {
+    wallet.dispose();
+  }
+});
+
 test('fromOptionBChronikClient uses fee and rent only at a complete authoritative tip', async () => {
   const vectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
   assert.equal(vectors.schema, 'lotus/fee-vectors/9');

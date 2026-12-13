@@ -137,6 +137,8 @@ function rethrowMapped(err: unknown): never {
 
 export interface LotusCoinReader {
   readonly snapshotIdentity?: string;
+  /** The published quote from the status reply that selected this coin snapshot. */
+  feeRateAtSnapshot?(): LotusFeeRate | undefined;
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
   hasHistory(root: string): Promise<boolean>;
   listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
@@ -371,6 +373,7 @@ async function readNativeCoinSnapshot(
       (genesisHash !== undefined && binding.genesis !== genesisHash)) {
     throw new Error('The Lotus index is on a different chain');
   }
+  const quote = feeRateFromStatus(status, chainId, genesisHash);
   const session = client.openSnapshot({ nodeUrl: status.nodeUrl });
   const list = async (root: string, unspent: boolean): Promise<LotusIndexedCoin[]> => {
     const query = { anyBranch: [root] };
@@ -395,6 +398,7 @@ async function readNativeCoinSnapshot(
     return coins;
   };
   return {
+    feeRateAtSnapshot: () => quote,
     listUnspent: root => list(root, true),
     listOutputs: root => list(root, false),
     hasHistory: async root => (await list(root, false)).length > 0,
