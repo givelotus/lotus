@@ -80,7 +80,7 @@
     },
     "lotus-testnet": {
       "status": "prepared-testnet",
-      "source_commit": "a71ad626b1",
+      "source_commit": "a71ad626b121ce2b835732199e67a535c3e6f5dd",
       "owner_approved": false,
       "release_eligible": false,
       "rpc_network": "test",
