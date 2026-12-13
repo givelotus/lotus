@@ -7,6 +7,7 @@ export function capturedRegtestPaymentChain(capture) {
     ...LOTUS_REGTEST,
     chainId: capture.profile.signing_chain_id_hex,
     genesisHash: capture.profile.genesis_chronik_hex,
+    caip2: capture.profile.caip2,
     hash: Object.freeze({ kind: 'blake3-tagged', tagPrefix: 'Lotus/' }),
   });
 }
@@ -15,11 +16,18 @@ export function capturedRegtestPaymentChain(capture) {
 // chain id; the chain instance is bound when the wallet opens.
 export function hostedPaymentChain(id, profiles = registry) {
   const profile = hostedVaseNetworkProfile(profiles, id);
-  return lotusTestnetDescriptor(id, profile.signing_chain_id_hex);
+  return paymentChainFromProfile(id, profile);
 }
 
 export function qualifiedHostedPaymentChain(id, checkpoint, profiles = registry) {
   const profile = qualifiedHostedVaseProfile(profiles, id, checkpoint);
-  const chain = lotusTestnetDescriptor(id, profile.signing_chain_id_hex);
+  const chain = paymentChainFromProfile(id, profile);
   return Object.freeze({ chain, profile });
+}
+
+function paymentChainFromProfile(id, profile) {
+  return Object.freeze({
+    ...lotusTestnetDescriptor(id, profile.signing_chain_id_hex, profile.genesis_chronik_hex),
+    caip2: profile.caip2,
+  });
 }

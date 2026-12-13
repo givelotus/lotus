@@ -13,6 +13,7 @@ import {
   formatGrantExpiry,
 } from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
+import { belongsToPreviousTestnet, resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
@@ -231,7 +232,10 @@ function inspectMode() {
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
     accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
-    if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
+    if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
+      throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
+        ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+    }
   }
 }
 async function refreshSignedInSites() {
@@ -488,7 +492,7 @@ async function submit() {
       if(!isExtensionOrigin && inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
       const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
-      const opened = await openVault(checkpoint.value, password.value, selected, bytes);
+      const opened = await openVault(checkpoint.value, password.value, selected, bytes, { chainId: paymentChain.chainId });
       if (opening !== generation) { opened.fill(0); return; }
       password.value = confirmation.value = '';
       file.value = undefined;

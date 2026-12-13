@@ -1,21 +1,43 @@
 // Which backup profile an account wallet belongs to.
 //
-// A backup holds the wallet's encrypted seed and its unlock wrappers, nothing
-// that depends on a particular chain. So it is bound to the network (testnet,
-// later mainnet) and its signing domain, not to one chain instance: when a
-// testnet is reset the same backup restores the same wallet, which then
-// rescans the new chain.
+// The encrypted seed and unlock wrappers are bound to the network's signing
+// domain. A reset that changes only the genesis can reuse this scope. A reset
+// that changes the signing domain also changes the wallet's encrypted scope.
 //
 // The backup record format has six fixed fields, two of which name a chain
 // instance (genesis and block 1). A network-bound backup carries `anyChain`
 // in both. No real block hash is all zeros, so it cannot be mistaken for one.
 import { knownNetworks, networkForRpcName } from './networks.js';
+import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 export const anyChain = '0'.repeat(64);
+export const resetTestnetBackupMessage = 'The Lotus testnet was reset. This backup belongs to the old testnet and can’t be opened on the new one.';
 const digest = /^[0-9a-f]{64}$/;
 
 export function networkBound(scope) {
   return scope?.Genesis === anyChain && scope?.Checkpoint === anyChain;
+}
+
+function previousTestnetProfiles(chainId) {
+  const reset = registry.profiles[registry.signing_profiles?.testnet];
+  if (!reset || chainId !== reset.signing_chain_id_hex) return [];
+  return Object.entries(registry.profiles).filter(([, profile]) => profile.rpc_network === 'test'
+    && profile.owner_approved === true && digest.test(profile.signing_chain_id_hex ?? '')
+    && profile.signing_chain_id_hex !== chainId);
+}
+
+export function previousTestnetCheckpoints(chainId) {
+  return previousTestnetProfiles(chainId)
+    .map(([, profile]) => profile.block_1_rpc_hex)
+    .filter(checkpoint => digest.test(checkpoint ?? '') && checkpoint !== anyChain);
+}
+
+export function belongsToPreviousTestnet(scope, chain) {
+  return previousTestnetProfiles(chain?.ChainID).some(([id, profile]) =>
+    scope?.ChainID === profile.signing_chain_id_hex && (
+      (scope.ProfileID === knownNetworks.testnet.backupProfile && networkBound(scope))
+      || (scope.ProfileID === id && [scope.Genesis, scope.Checkpoint].every(hash => digest.test(hash ?? '') && hash !== anyChain))
+    ));
 }
 
 // `profile` is the wallet's verified network profile. Only its network name

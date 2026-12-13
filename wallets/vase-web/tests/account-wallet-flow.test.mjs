@@ -13,6 +13,93 @@ const profile=registry.profiles[profileId];
 // testnet whose block 1 no registry records. A chain-bound backup is the older
 // form, stored in the slot of the one chain it names.
 const anyChain='0'.repeat(64);
+
+test('a passkey from the old testnet cannot restore its backup on the reset network', async t => {
+ const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const originalFetch = globalThis.fetch;
+ const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+ const storage = new Map();
+ Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{
+   getItem:key => storage.get(key) ?? null, setItem:(key,value) => storage.set(key,value),
+ } });
+ t.after(async () => {
+   globalThis.fetch = originalFetch;
+   if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+   else delete globalThis.localStorage;
+   await server.close();
+ });
+ const flow = await server.ssrLoadModule('/src/account-wallet-flow.js');
+ const envelope = await server.ssrLoadModule('/src/account-wallet-envelope.js');
+ const local = await server.ssrLoadModule('/src/account-wallet-local.js');
+ const binding = await server.ssrLoadModule('/src/account-backup-network.js');
+ const vault = await server.ssrLoadModule('/src/vault.js');
+ const resetProfile = registry.profiles[registry.signing_profiles.testnet];
+ const currentChain = binding.networkBackupChain(resetProfile);
+ const oldChain = binding.networkBackupChain(profile);
+ const accountId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+ const sessionId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+ const auth = { accountId, sessionId, credentialEpoch:1 };
+ const password = { kind:'opaque-export', credentialId:'11111111-1111-4111-a111-111111111111',
+   keyEpoch:1, secret:new Uint8Array(64).fill(7) };
+ const passkey = { kind:'webauthn-prf', credentialId:'22222222-2222-4222-a222-222222222222',
+   keyEpoch:1, secret:new Uint8Array(32).fill(3) };
+ const seed = new Uint8Array(32).fill(9);
+ const makeScope = async chain => {
+   const scope = { AccountID:accountId, ...chain };
+   return { ...scope, WalletID:await envelope.deriveAccountWalletId(scope, seed) };
+ };
+ const oldScope = await makeScope(oldChain);
+ const resetScope = await makeScope(currentChain);
+ assert.notEqual(resetScope.WalletID, oldScope.WalletID);
+ assert.equal(binding.belongsToPreviousTestnet(oldScope, currentChain), true);
+ assert.equal(binding.belongsToPreviousTestnet(oldScope, oldChain), false);
+ assert.equal(binding.belongsToPreviousTestnet({ ...oldScope, ProfileID:'lotus-mainnet' }, currentChain), false);
+ const initial = await envelope.createWalletEnvelope(oldScope, seed, password);
+ const unlocked = await envelope.unlockWalletEnvelope(oldScope, initial, password);
+ const sealed = await envelope.enrollWalletWrap(oldScope, initial, unlocked, passkey);
+ flow.clearUnlocked(unlocked);
+ flow.clearUnlocked(await envelope.unlockWalletEnvelope(oldScope, sealed, passkey));
+ await assert.rejects(envelope.unlockWalletEnvelope(resetScope, sealed, passkey));
+
+ const legacySlot = profile.block_1_rpc_hex;
+ const resetSlot = '41' + '8b'.repeat(31);
+ let summaries = [{ scope:oldScope, revision:1, deleted:false }];
+ const authority = {
+   account:async () => auth,
+   assertion:async () => ({ ...auth, token:'fixture', expiresAt:new Date(Date.now()+60_000).toISOString() }),
+ };
+ const requests = [];
+ globalThis.fetch = async (url) => {
+   requests.push(url);
+   if (url === '/api/v1/backup-profiles') return Response.json({ profiles:[currentChain, oldChain] });
+   if (url === '/api/v1/backups') return Response.json({ backups:summaries });
+   assert.fail('A retired backup must never be fetched or modified');
+ };
+ assert.deepEqual(await flow.inspectCloudWallets(authority, auth, currentChain), { backups:[], previousTestnet:true });
+ assert.deepEqual(await flow.inspectCloudWallets(authority, auth, oldChain), { backups:summaries, previousTestnet:false });
+ const resetError = { message:'The Lotus testnet was reset. This backup belongs to the old testnet and can’t be opened on the new one.' };
+ requests.length = 0;
+ await assert.rejects(flow.openAccountWallet({ action:'restore', auth, credential:passkey, authority,
+   chain:currentChain, checkpoint:resetSlot, selected:summaries[0], ensureCurrent:() => {} }), resetError);
+ assert.deepEqual(requests, []);
+ assert.equal(local.inspectAccountWallet(resetSlot), null);
+
+ // The old local slot also explains the failure if there was no cloud copy.
+ summaries = [];
+ flow.clearUnlocked(await local.saveAccountWallet(oldScope, sealed, passkey, {
+   slot:legacySlot, expected:null, revision:0, synced:false,
+ }));
+ assert.deepEqual(await flow.inspectCloudWallets(authority, auth, currentChain), { backups:[], previousTestnet:true });
+ assert.equal(local.inspectAccountWallet(legacySlot).scope.WalletID, oldScope.WalletID);
+ const filePassword = 'only a local fixture';
+ (await vault.openVault(legacySlot, filePassword, 'create')).fill(0);
+ const file = vault.backup(legacySlot);
+ await assert.rejects(vault.openVault(resetSlot, filePassword, 'restore', file, { chainId:currentChain.ChainID }), resetError);
+ await assert.rejects(vault.openVault(resetSlot, 'invalid password', 'restore', file, { chainId:currentChain.ChainID }),
+   /Check your password and backup file/);
+ assert.equal(vault.vaultStatus(resetSlot), 'create');
+});
+
 const variants=[
   {name:'network-bound backup on a reset chain',slot:'42'+'8b'.repeat(29)+'0000',
     chain:{ProfileID:'lotus-testnet',ChainID:profile.signing_chain_id_hex,Genesis:anyChain,Checkpoint:anyChain}},

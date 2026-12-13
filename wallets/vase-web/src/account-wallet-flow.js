@@ -6,7 +6,10 @@ import {
   inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
-import { networkBound, knownNetworkBackupChain, chainBoundBackupChain } from './account-backup-network.js';
+import {
+  belongsToPreviousTestnet, chainBoundBackupChain, knownNetworkBackupChain, networkBound,
+  previousTestnetCheckpoints, resetTestnetBackupMessage,
+} from './account-backup-network.js';
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
 import { selectWalletAccountRealm } from './account-realm.js';
@@ -36,7 +39,13 @@ export function clearUnlocked(opened) {
   opened?.seed?.fill?.(0);
   opened?.dek?.fill?.(0);
 }
+function assertNotPreviousTestnet(record, auth, chain) {
+  if (record?.scope?.AccountID === auth.accountId && belongsToPreviousTestnet(record.scope, chain)) {
+    throw new Error(resetTestnetBackupMessage);
+  }
+}
 function assertAccountRecord(record, auth, chain) {
+  assertNotPreviousTestnet(record, auth, chain);
   if (!record || record.scope.AccountID!==auth.accountId || !matchWalletChain(record.scope,chain)) {
     throw new Error('This wallet belongs to a different Lotus account or network.');
   }
@@ -67,7 +76,19 @@ export async function openLocalPasskeyWallet(authority, record, mapping, checkpo
 }
 export async function inspectCloudWallets(authority, auth, chain) {
   const api=createBackupClient(authority,auth,chain);
-  try {await api.qualify(); return await api.list();}
+  try {
+    await api.qualify();
+    const records = await api.listAllScopes();
+    const previousTestnet = records.some(record => !record.deleted && belongsToPreviousTestnet(record.scope, chain))
+      || previousTestnetCheckpoints(chain.ChainID).some(checkpoint =>
+        [inspectAccountWallet, inspectPreviousAccountWallet].some(inspect => {
+          try {
+            const record = inspect(checkpoint);
+            return record?.scope.AccountID === auth.accountId && belongsToPreviousTestnet(record.scope, chain);
+          } catch { return false; }
+        }));
+    return { backups: records.filter(record => matchWalletChain(record.scope, chain)), previousTestnet };
+  }
   finally {api.close();}
 }
 
@@ -209,6 +230,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
     }
     if(action==='recover-account'||action==='recover-account-server') {
       if(credential.kind!=='opaque-export') throw new Error('Sign in with your Lotus account password to recover this wallet.');
+      assertNotPreviousTestnet(prior ?? selected, auth, chain);
       const recovered=decodeRecoveryCode(recoveryCode,checkpoint);
       try {
         if(action==='recover-account-server') {
@@ -255,9 +277,9 @@ export async function openAccountWallet({action, auth, credential, authority, ch
     }
     if(prior) throw new Error('This browser already has an account wallet. Unlock it rather than replacing it.');
     if(action==='restore') {
-      await api.qualify();
       if(!selected || selected.deleted) throw new Error('Choose an available encrypted backup.');
       assertAccountRecord(selected,auth,chain);
+      await api.qualify();
       const remote=await api.get(selected.scope);
       if(remote.revision<selected.revision) throw new Error('The backup service returned an older revision.');
       await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
@@ -395,6 +417,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       const clients=new Map([[prior.scope.ProfileID,api]]);
       for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
         totalCheck();
+        assertNotPreviousTestnet(item, auth, chain);
         const otherChain=trustedOtherBackupChain(item.scope,chain);
         if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
         let otherApi=clients.get(item.scope.ProfileID);

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
+import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
@@ -38,6 +39,7 @@ const status=ref('');
 const pending=ref(false);
 const auth=shallowRef(null);
 const backups=shallowRef([]);
+const previousTestnetBackup=ref(false);
 const freshPassword=ref(true);
 const accountSettingsLoaded=ref(false);
 const accountPasskeys=shallowRef([]);
@@ -60,6 +62,7 @@ function clearCredentials() {
   clearTimeout(timer);
   clearAuthMaterial(auth.value);
   auth.value=null;
+  previousTestnetBackup.value=false;
   password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value=signupPassword.value=signupConfirm.value='';
   confirmPasswordChange.value=false;
   confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
@@ -143,12 +146,14 @@ function authenticate(method) {
       } else if(!props.unlocked && localWallet.value && recovering.value) {
         status.value='Enter the private recovery code or required number of shares for this wallet. It will be verified and encrypted locally.';
       } else if(!props.unlocked) {
-        backups.value=await inspectCloudWallets(authority,auth.value,props.chain);
+        const found=await inspectCloudWallets(authority,auth.value,props.chain);
         check();
+        backups.value=found.backups;
+        previousTestnetBackup.value=found.previousTestnet;
         selected.value=(recovering.value?backups.value:availableBackups.value)[0]?.scope.WalletID || '';
         status.value=(recovering.value?backups.value:availableBackups.value).length
           ? 'Choose the encrypted wallet you want to restore.'
-          : 'No encrypted backups exist on this network.';
+          : previousTestnetBackup.value ? '' : 'No encrypted backups exist on this network.';
       } else if(localWallet.value) {
         const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
         check();
@@ -433,6 +438,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <p v-else class="small muted restore-note">An account password reset by itself cannot recover your wallet.</p>
       </form>
       <template v-if="auth && !pending">
+        <p v-if="previousTestnetBackup" role="status" data-testid="lotus-wallet-testnet-reset">{{ resetTestnetBackupMessage }}</p>
         <template v-if="walletKeyAvailable&&previous&&!unlocked">
           <p role="alert">The active wallet record cannot be read or is missing. Your previous encrypted copy has not been replaced. This explicitly restores that older local copy, not necessarily the latest backup. If its old credential is no longer available, keep this encrypted copy and use a clean device or browser with your private recovery code.</p>
           <label class="backup-consent"><input v-model="confirmPrevious" type="checkbox"> I want to restore the verified previous encrypted local copy.</label>

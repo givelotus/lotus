@@ -110,8 +110,12 @@ test('qualifiedHostedPaymentChain preserves canonical lotus-public-testnet-2 pro
   assert.equal(profile.signing_chain_id_hex, expectedProfile.signing_chain_id_hex)
   assert.equal(chain.protocolId, 'lotus-public-testnet-2')
   assert.equal(chain.chainId, expectedProfile.signing_chain_id_hex)
+  assert.equal(chain.genesisHash, expectedProfile.genesis_chronik_hex)
+  assert.equal(chain.caip2, expectedProfile.caip2)
   assert.equal(chain.address.hrp, 'txpi')
   assert.ok(Object.isFrozen(chain))
+  assert.throws(() => qualifiedHostedPaymentChain(networkProfiles.signing_profiles.testnet,
+    expectedProfile.block_1_rpc_hex, networkProfiles), /owner-approved/)
 })
 
 const run = promisify(execFile)

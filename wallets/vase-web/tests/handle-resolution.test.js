@@ -11,7 +11,9 @@ import {
   LOTUS_REGTEST,
   encodeLotusKeyhashAddress,
   lotusKeyhash,
+  lotusTestnetDescriptor,
 } from '@givelotus/nakamoto/lotus';
+import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import {
   DEFAULT_VASE_HANDLE_DOMAIN,
   normalizeVaseHandle,
@@ -182,6 +184,23 @@ test('rejects tampered signatures, mismatched handles, revoked tombstones, and l
     () => verifyHandleRecord(legacyOnly, 'alice@handles.example', LOTUS_REGTEST),
     /reusable payment code that Vase Web cannot pay/,
   );
+});
+
+test('matches a testnet handle only to its profile chain', () => {
+  const legacy = registry.profiles[registry.active_profiles.testnet];
+  const reset = registry.profiles[registry.signing_profiles.testnet];
+  const chain = lotusTestnetDescriptor(registry.signing_profiles.testnet,
+    reset.signing_chain_id_hex, reset.genesis_chronik_hex);
+  const oldAddress = encodeLotusKeyhashAddress(chain, lotusKeyhash(schnorr.getPublicKey(privateKey)));
+  const replacement = Uint8Array.from({ length: 32 }, () => 34);
+  const resetAddress = encodeLotusKeyhashAddress(chain, lotusKeyhash(schnorr.getPublicKey(replacement)));
+  const oldPayments = { [legacy.caip2]: { address: oldAddress } };
+  assert.throws(() => verifyHandleRecord(signedOpenHandleRecord({ payments: oldPayments }), 'alice@handles.example', chain),
+    /does not contain a valid Lotus payment address for this network/);
+  const result = verifyHandleRecord(signedOpenHandleRecord({
+    payments: { ...oldPayments, [reset.caip2]: { address: resetAddress } },
+  }), 'alice@handles.example', chain);
+  assert.equal(result.address, resetAddress);
 });
 
 test('resolves bare @alice through configured directory API and federated handles via open-handle/1 discovery', async () => {

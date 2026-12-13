@@ -8,6 +8,7 @@ import {
   verifyOpenHandlePin,
   verifyOpenHandleSignature,
 } from '@givelotus/open-handle';
+import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { parseLiveRecipient } from './live-payment.js';
 
 export const DEFAULT_VASE_HANDLE_DOMAIN = 'lotus.net';
@@ -82,7 +83,7 @@ function parseAddress(raw, chain, parseRecipient) {
   return parseLiveRecipient(raw, chain);
 }
 
-function candidatePaymentKeysForChain(chain, payments) {
+function candidatePaymentKeysForChain(chain) {
   const keys = [];
   const addKey = (key) => {
     if (typeof key === 'string' && key && !keys.includes(key)) {
@@ -90,8 +91,12 @@ function candidatePaymentKeysForChain(chain, payments) {
     }
   };
 
-  addKey(chain?.caip2);
-  if (
+  const pinnedProfile = Object.values(registry.profiles).find(profile =>
+    profile.signing_chain_id_hex === chain?.chainId && profile.genesis_chronik_hex === chain?.genesisHash);
+  const caip2 = chain?.caip2 ?? pinnedProfile?.caip2;
+  if (caip2) {
+    addKey(caip2);
+  } else if (
     typeof chain?.genesisHash === 'string' &&
     /^[0-9a-f]{64}$/i.test(chain.genesisHash) &&
     !/^0+$/.test(chain.genesisHash)
@@ -101,11 +106,6 @@ function candidatePaymentKeysForChain(chain, payments) {
   if (chain?.network === 'regtest') {
     addKey('bip122:lotus-regtest');
     addKey('bip122:xpi-regtest');
-  } else if (chain?.network === 'testnet') {
-    addKey('bip122:73385671f9a3af0b0f7d2d31b8756ab5');
-    addKey('bip122:00000000080a6c9633aae9d24b9acda1');
-  } else if (chain?.network === 'mainnet') {
-    addKey('bip122:000000000abc0cde58ee7e919d3d4de1');
   }
   addKey(chain?.protocolId);
   if (typeof chain?.network === 'string' && chain.network) {
@@ -113,12 +113,6 @@ function candidatePaymentKeysForChain(chain, payments) {
     addKey(`xpi-${chain.network}`);
   }
   addKey('lotus');
-
-  if (payments && typeof payments === 'object') {
-    for (const key of Object.keys(payments)) {
-      if (key.startsWith('bip122:')) addKey(key);
-    }
-  }
   return keys;
 }
 
@@ -163,7 +157,7 @@ export function verifyHandleRecord(record, requestedHandle, chain, parseRecipien
   let address;
   let sawLegacyBip47 = false;
   if (payments && typeof payments === 'object' && !Array.isArray(payments)) {
-    const keys = candidatePaymentKeysForChain(chain, payments);
+    const keys = candidatePaymentKeysForChain(chain);
     for (const key of keys) {
       const entry = payments[key];
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;

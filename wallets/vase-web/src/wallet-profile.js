@@ -118,8 +118,8 @@ async function verifiedCheckpoint(response) {
 }
 
 // Account wallet operations require the same verified network as hosted
-// payments. The backup itself belongs to the network, not to one chain
-// instance, so a testnet reset changes nothing here.
+// payments. The backup stays bound to that network's signing domain, even
+// when its genesis or checkpoint changes.
 //
 // A wallet that this browser connected to an account before backups became
 // per network carries the identity of the chain it was made on. While that
