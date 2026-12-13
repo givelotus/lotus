@@ -668,7 +668,7 @@ class TransactionModal extends HookWidget {
         final senderPaymentCode = walletModel.paymentCodeAddress;
         final envelope = PayreqEnvelope.paymentReceipt(
           id: generatePayreqId(),
-          amountSats: amount.toInt(),
+          amountSats: amount,
           txid: paymentId,
           note: privateNote.trim(),
           tag: privateTag.trim(),

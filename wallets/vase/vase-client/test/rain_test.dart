@@ -256,7 +256,7 @@ void main() {
         recipientXOnlyPubkey: r1Keys.code.scanPublicKey,
       );
       expect(aliceEnv.isPaymentReceipt, isTrue);
-      expect(aliceEnv.paymentReceiptBody?.amountSats, equals(1000001));
+      expect(aliceEnv.paymentReceiptBody?.amountSats, equals(BigInt.from(1000001)));
       expect(aliceEnv.paymentReceiptBody?.note, equals('Happy Friday!'));
       expect(aliceEnv.body.toString(), isNot(contains('Bob')));
       expect(aliceEnv.body.toString(), isNot(contains('1000000')));

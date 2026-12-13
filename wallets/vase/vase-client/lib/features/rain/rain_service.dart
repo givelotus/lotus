@@ -295,7 +295,7 @@ Future<RainResult> executeLotusRain({
         try {
           final envelope = PayreqEnvelope.paymentReceipt(
             id: generatePayreqId(),
-            amountSats: alloc.atoms.toInt(),
+            amountSats: alloc.atoms,
             txid: txidHex,
             note: cleanMessage,
             tag: 'Gift',

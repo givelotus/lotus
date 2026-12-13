@@ -144,7 +144,7 @@ void main() {
       expect(reqDecoded.id, idHex);
       expect(reqDecoded.sender.name, 'Alice');
       expect(reqDecoded.sender.paymentCode, senderCode);
-      expect(reqDecoded.paymentRequestBody!.amountSats, 12500000);
+      expect(reqDecoded.paymentRequestBody!.amountSats, BigInt.from(12500000));
       expect(reqDecoded.paymentRequestBody!.memo, 'Dinner split');
       expect(reqDecoded.paymentRequestBody!.tag, 'Expense');
 
@@ -188,7 +188,7 @@ void main() {
       expect(receiptDecoded.isPaymentReceipt, isTrue);
       expect(receiptDecoded.resolvedKindCode, payreqKindCodePaymentReceipt);
       final receiptBody = receiptDecoded.paymentReceiptBody!;
-      expect(receiptBody.amountSats, 42000000);
+      expect(receiptBody.amountSats, BigInt.from(42000000));
       expect(receiptBody.txid, txidHex);
       expect(receiptBody.note, 'Thanks for hosting!');
       expect(receiptBody.tag, 'Gift');

@@ -81,7 +81,7 @@ void main() {
         expect(decrypted.sender.paymentCode, senderCode);
         expect(decrypted.isPaymentRequest, isTrue);
         final body = decrypted.paymentRequestBody!;
-        expect(body.amountSats, 25500000);
+        expect(body.amountSats, BigInt.from(25500000));
         expect(body.memo, 'Confidential dinner split #42');
         expect(body.replyDestination, senderCode);
       }
@@ -307,7 +307,7 @@ void main() {
       final items = await client.fetchInbox(keys: recipient);
       expect(items, hasLength(1));
       expect(items.single.id, 'inbox-item-1');
-      expect(items.single.envelope.paymentRequestBody!.amountSats, 5000000);
+      expect(items.single.envelope.paymentRequestBody!.amountSats, BigInt.from(5000000));
       expect(items.single.envelope.paymentRequestBody!.memo, 'Coffee');
 
       await client.acknowledgeItem(keys: recipient, id: 'inbox-item-1');
@@ -331,7 +331,7 @@ void main() {
 
   group('Payment request UI sheets & Contacts integration', () {
     testWidgets(
-      'Contact Details exposes Request XPI next to Send XPI and bounces encrypted request',
+      'Contact Details sends the exact amount in an encrypted request',
       (tester) async {
         final recipient = _fixturePayCodeKeys(41);
         addTearDown(recipient.destroy);
@@ -416,7 +416,7 @@ void main() {
         expect(find.text('Request from Bob'), findsOneWidget);
         await tester.enterText(
           find.widgetWithText(TextField, 'Amount (XPI)'),
-          '15.25',
+          '9007199254.740993',
         );
         await tester.enterText(
           find.widgetWithText(TextField, 'Memo (optional)'),
@@ -430,6 +430,16 @@ void main() {
         expect(result!.requestId, 'req-ui-1');
         expect(postedBody, isNotNull);
         expect(postedBody!.contains('Lunch'), isFalse);
+        final payload = jsonDecode(postedBody!) as Map<String, Object?>;
+        final message = decryptPayreqEnvelope(
+          ciphertextBase64: payload['ciphertext']! as String,
+          recipientSecretKey: recipient.scanSecret,
+          recipientXOnlyPubkey: recipient.code.scanPublicKey,
+        );
+        expect(
+          message.paymentRequestBody!.amountSats,
+          BigInt.parse('9007199254740993'),
+        );
       },
     );
 

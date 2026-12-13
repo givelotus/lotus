@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+final _maxExactInt = BigInt.from(0x1fffffffffffff);
+final _maxUint32 = BigInt.from(0xffffffff);
+final _maxWideArgument = (BigInt.one << 63) - BigInt.one;
+final _byteMask = BigInt.from(0xff);
+
 /// Restricted canonical deterministic RFC 8949 CBOR encoder and decoder aligned
 /// with Rapture deterministic CBOR v1 (`common.cddl`).
 ///
@@ -11,6 +16,7 @@ import 'dart:typed_data';
 /// - Map keys are encoded in strictly ascending numeric order (which matches
 ///   RFC 8949 deterministic bytewise key order for canonical `uint` keys).
 /// - Shortest-length integer encoding is enforced on both encode and decode.
+///   Integer values outside the exact JavaScript range decode as [BigInt].
 /// - Floats, CBOR tags, `undefined`, indefinite-length items, duplicate/unsorted
 ///   map keys, non-uint map keys, and trailing bytes are rejected.
 Uint8List cborEncode(Object? value) {
@@ -46,6 +52,16 @@ void _encodeValue(BytesBuilder out, Object? value) {
       _writeHead(out, 0, value);
     } else {
       _writeHead(out, 1, -1 - value);
+    }
+    return;
+  }
+  if (value is BigInt) {
+    final majorType = value.isNegative ? 1 : 0;
+    final argument = value.isNegative ? -BigInt.one - value : value;
+    if (argument <= _maxUint32) {
+      _writeHead(out, majorType, argument.toInt());
+    } else {
+      _writeWideHead(out, majorType, argument);
     }
     return;
   }
@@ -106,9 +122,18 @@ void _writeHead(BytesBuilder out, int majorType, int argument) {
     out.addByte((argument >> 8) & 0xff);
     out.addByte(argument & 0xff);
   } else {
-    out.addByte(prefix | 27);
-    final bd = ByteData(8)..setUint64(0, argument, Endian.big);
-    out.add(bd.buffer.asUint8List());
+    _writeWideHead(out, majorType, BigInt.from(argument));
+  }
+}
+
+void _writeWideHead(BytesBuilder out, int majorType, BigInt argument) {
+  if (argument > _maxWideArgument) {
+    throw const FormatException('CBOR uint64 exceeds signed 64-bit range');
+  }
+  out.addByte((majorType << 5) | 27);
+  // Dart compiled to JavaScript does not support ByteData's Uint64 accessors.
+  for (var shift = 56; shift >= 0; shift -= 8) {
+    out.addByte(((argument >> shift) & _byteMask).toInt());
   }
 }
 
@@ -160,21 +185,41 @@ class _CborReader {
       return v;
     }
     if (additional == 27) {
-      final b = _readBytes(8);
-      final bd = ByteData.sublistView(b);
-      final v = bd.getUint64(0, Endian.big);
-      if (v < 0) {
-        throw const FormatException('CBOR uint64 exceeds signed 64-bit range');
+      final v = _readWideUint();
+      if (v > _maxExactInt) {
+        throw const FormatException('CBOR collection length is out of range');
       }
-      if (v <= 0xffffffff) {
-        throw const FormatException('Non-canonical CBOR uint64 encoding');
-      }
-      return v;
+      return v.toInt();
     }
     if (additional == 31) {
       throw const FormatException('Indefinite-length CBOR items are forbidden');
     }
     throw FormatException('Unsupported CBOR additional info: $additional');
+  }
+
+  BigInt _readWideUint() {
+    final bytes = _readBytes(8);
+    if ((bytes.first & 0x80) != 0) {
+      throw const FormatException('CBOR uint64 exceeds signed 64-bit range');
+    }
+    final value = bytes.fold(
+      BigInt.zero,
+      (value, byte) => (value << 8) | BigInt.from(byte),
+    );
+    if (value <= _maxUint32) {
+      throw const FormatException('Non-canonical CBOR uint64 encoding');
+    }
+    return value;
+  }
+
+  Object _readInteger(int additional, {required bool negative}) {
+    if (additional != 27) {
+      final value = _readUint(additional);
+      return negative ? -1 - value : value;
+    }
+    final argument = _readWideUint();
+    final value = negative ? -BigInt.one - argument : argument;
+    return value.abs() <= _maxExactInt ? value.toInt() : value;
   }
 
   Object? readValue({int depth = 0}) {
@@ -187,9 +232,9 @@ class _CborReader {
 
     switch (major) {
       case 0:
-        return _readUint(additional);
+        return _readInteger(additional, negative: false);
       case 1:
-        return -1 - _readUint(additional);
+        return _readInteger(additional, negative: true);
       case 2:
         final len = _readUint(additional);
         return _readBytes(len);
@@ -209,18 +254,21 @@ class _CborReader {
         int? previousKey;
         for (var i = 0; i < len; i++) {
           final rawKey = readValue(depth: depth + 1);
-          if (rawKey is! int || rawKey < 0) {
+          final key = rawKey is BigInt ? rawKey.toInt() : rawKey;
+          if (key is! int ||
+              key < 0 ||
+              (rawKey is BigInt && BigInt.from(key) != rawKey)) {
             throw const FormatException(
-              'Rapture deterministic CBOR maps allow only unsigned integer keys',
+              'Rapture deterministic CBOR maps require exact unsigned integer keys',
             );
           }
-          if (previousKey != null && rawKey <= previousKey) {
+          if (previousKey != null && key <= previousKey) {
             throw const FormatException(
               'CBOR map keys must be strictly ascending without duplicates',
             );
           }
-          previousKey = rawKey;
-          map[rawKey] = readValue(depth: depth + 1);
+          previousKey = key;
+          map[key] = readValue(depth: depth + 1);
         }
         return map;
       case 6:
