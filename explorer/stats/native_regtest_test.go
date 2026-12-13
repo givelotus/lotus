@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -34,31 +35,85 @@ const (
 
 func nativeRegtestProfile(t *testing.T, archived bool) (string, networkProfile) {
 	t.Helper()
-	data, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
+	var name string
+	var profile networkProfile
+	if path := os.Getenv("STATS_TEST_REGTEST_CAPTURE"); path != "" {
+		if archived {
+			t.Fatal("the archived gate must use the registered historical profile")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var capture struct {
+			Profile networkProfile `json:"profile_pins"`
+			Daemon  string         `json:"daemon_sha256"`
+		}
+		if err := json.Unmarshal(data, &capture); err != nil || !hashPattern.MatchString(capture.Daemon) {
+			t.Fatalf("invalid captured regtest profile or daemon fingerprint: %v", err)
+		}
+		profile = capture.Profile
+		profile.DaemonSHA256 = capture.Daemon
+		name = "local-regtest-" + capture.Daemon[:12]
+	} else {
+		data, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var registry networkProfileRegistry
+		if err := json.Unmarshal(data, &registry); err != nil {
+			t.Fatal(err)
+		}
+		name = registry.ActiveProfiles["regtest"]
+		if archived {
+			name = ""
+			for id, p := range registry.Profiles {
+				if p.RPCNetwork == "regtest" && p.SourceCommit == nativeArchiveSource {
+					name = id
+					break
+				}
+			}
+		}
+		profile = registry.Profiles[name]
+	}
+	if !profilePattern.MatchString(name) || profile.RPCNetwork != "regtest" || !hashPattern.MatchString(profile.GenesisChronikHex) ||
+		!hashPattern.MatchString(profile.SigningChainIDHex) || !hashPattern.MatchString(profile.ChronikIndexProfileID) ||
+		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) != profile.GenesisChronikHex {
+		t.Fatalf("invalid regtest profile %q", name)
+	}
+	return name, profile
+}
+
+func writeExplorerRegtestRegistry(t *testing.T, dir, daemonPath, name string, profile networkProfile) string {
+	t.Helper()
+	version, err := exec.Command(daemonPath, "--version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := regexp.MustCompile(`(?m)^Lotus version [^\s]*-([0-9a-f]{7,40})(?:[\s-]|$)`).FindSubmatch(version)
+	if source == nil {
+		t.Fatal("the copied daemon did not report its source revision")
+	}
+	profile.SourceCommit = string(source[1])
+	canonical, err := os.ReadFile("../../docs/lotus/network-profiles/v1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var registry networkProfileRegistry
-	if err := json.Unmarshal(data, &registry); err != nil {
+	if err := json.Unmarshal(canonical, &registry); err != nil {
 		t.Fatal(err)
 	}
-	name := registry.ActiveProfiles["regtest"]
-	if archived {
-		name = ""
-		for id, p := range registry.Profiles {
-			if p.RPCNetwork == "regtest" && p.SourceCommit == nativeArchiveSource {
-				name = id
-				break
-			}
-		}
+	registry.Profiles = map[string]networkProfile{name: profile}
+	registry.ActiveProfiles = map[string]string{"regtest": name}
+	encoded, err := json.Marshal(registry)
+	if err != nil {
+		t.Fatal(err)
 	}
-	profile, ok := registry.Profiles[name]
-	if !ok || profile.RPCNetwork != "regtest" || !hashPattern.MatchString(profile.GenesisChronikHex) ||
-		!hashPattern.MatchString(profile.SigningChainIDHex) || !hashPattern.MatchString(profile.ChronikIndexProfileID) ||
-		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) != profile.GenesisChronikHex {
-		t.Fatalf("invalid registered regtest profile %q", name)
+	path := filepath.Join(dir, "local-network-profiles.json")
+	if err := os.WriteFile(path, encoded, 0600); err != nil {
+		t.Fatal(err)
 	}
-	return name, profile
+	return path
 }
 
 func copyNativeTestExecutable(t *testing.T, source, dest string) {
@@ -91,17 +146,20 @@ func checkNativeLaunchQuote(t *testing.T, status, monetaryState string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type rateVector struct {
+		Name      string `json:"name"`
+		Relay     uint64 `json:"rate_per_kcu,string"`
+		Floor     uint64 `json:"floor_rate_per_kcu,string"`
+		Base      string `json:"floor_base_per_kcu"`
+		Dust      string `json:"dust_limit_atoms"`
+		Rent      string `json:"rent_per_block_q32"`
+		Recent    uint64 `json:"recent_block_cost,string"`
+		BlockSize uint64 `json:"block_size_limit,string"`
+		Subsidy   string `json:"subsidy"`
+	}
 	var vectors struct {
-		Schema string `json:"schema"`
-		Rates  []struct {
-			Name   string `json:"name"`
-			Relay  string `json:"rate_per_kcu"`
-			Floor  string `json:"floor_rate_per_kcu"`
-			Base   string `json:"floor_base_per_kcu"`
-			Dust   string `json:"dust_limit_atoms"`
-			Rent   string `json:"rent_per_block_q32"`
-			Recent string `json:"recent_block_cost"`
-		} `json:"rate_vectors"`
+		Schema string       `json:"schema"`
+		Rates  []rateVector `json:"rate_vectors"`
 	}
 	if err := json.Unmarshal(data, &vectors); err != nil || vectors.Schema != "lotus/fee-vectors/9" {
 		t.Fatalf("invalid shared fee vectors: %v", err)
@@ -118,7 +176,8 @@ func checkNativeLaunchQuote(t *testing.T, status, monetaryState string) {
 		t.Fatal(err)
 	}
 	var state struct {
-		Base json.Number `json:"next_fee_floor_base_per_kcu"`
+		Base    json.Number `json:"next_fee_floor_base_per_kcu"`
+		Subsidy string      `json:"next_subsidy"`
 	}
 	if err := json.Unmarshal([]byte(monetaryState), &state); err != nil {
 		t.Fatal(err)
@@ -126,22 +185,37 @@ func checkNativeLaunchQuote(t *testing.T, status, monetaryState string) {
 	if got.Floor == 0 || got.Relay < got.Floor || got.Recent == "" || got.Capacity == 0 {
 		t.Fatalf("node did not publish a complete indexed fee quote: %+v", got)
 	}
+	rates := make(map[string]rateVector, len(vectors.Rates))
 	for _, rate := range vectors.Rates {
-		if rate.Name != "regtest-launch-genesis" {
-			continue
-		}
-		if state.Base.String() != rate.Base || got.Dust.String() != rate.Dust || got.Rent != rate.Rent {
-			t.Fatalf("launch parameters %+v and %+v differ from shared vector %+v", got, state, rate)
-		}
-		// The fixture models zero recent cost. A real node counts serialized genesis bytes.
-		if got.Recent.String() == rate.Recent &&
-			(strconv.FormatUint(got.Relay, 10) != rate.Relay || strconv.FormatUint(got.Floor, 10) != rate.Floor) {
-			t.Fatalf("node genesis fee quote %+v differs from shared rates %+v for the same cost", got, rate)
-		}
-		t.Logf("indexed genesis quote: relay %d, floor %d, recent cost %s, capacity %d", got.Relay, got.Floor, got.Recent, got.Capacity)
-		return
+		rates[rate.Name] = rate
 	}
-	t.Fatal("missing regtest launch genesis fee vector")
+	genesis, hasGenesis := rates["regtest-launch-genesis"]
+	lowFullness, hasLowFullness := rates["mainnet-F=1/1000"]
+	if !hasGenesis || !hasLowFullness || genesis.Recent != 0 || lowFullness.Recent == 0 ||
+		genesis.Base != lowFullness.Base || genesis.BlockSize != lowFullness.BlockSize ||
+		genesis.Subsidy != lowFullness.Subsidy || genesis.Relay != lowFullness.Relay ||
+		lowFullness.Floor != genesis.Floor+1 {
+		t.Fatal("shared fee vectors no longer bracket a unique low-fullness quote")
+	}
+	if state.Base.String() != genesis.Base || state.Subsidy != genesis.Subsidy ||
+		got.Dust.String() != genesis.Dust || got.Rent != genesis.Rent || got.Capacity != 2*genesis.BlockSize {
+		t.Fatalf("launch parameters %+v and %+v differ from shared vector %+v", got, state, genesis)
+	}
+	recent, err := strconv.ParseUint(got.Recent.String(), 10, 64)
+	if err != nil || recent > lowFullness.Recent {
+		t.Fatalf("node genesis cost %q is outside the shared vector bracket", got.Recent)
+	}
+	// Positive cost strictly raises the exact floor above its integer base.
+	// The matching low-fullness vector caps that increase at one rounded atom.
+	wantFloor := genesis.Floor
+	if recent > 0 {
+		wantFloor = lowFullness.Floor
+	}
+	if got.Relay != genesis.Relay || got.Floor != wantFloor {
+		t.Fatalf("node genesis quote at cost %d: got relay %d, floor %d, want relay %d, floor %d",
+			recent, got.Relay, got.Floor, genesis.Relay, wantFloor)
+	}
+	t.Logf("indexed genesis quote: relay %d, floor %d, recent cost %d, capacity %d", got.Relay, got.Floor, recent, got.Capacity)
 }
 
 type nativeForkTotals struct {
@@ -250,6 +324,12 @@ func TestNativeRegtestFork(t *testing.T) {
 		}
 		copyNativeTestExecutable(t, localDaemon, daemonPath)
 		copyNativeTestExecutable(t, cli, cliPath)
+		if os.Getenv("STATS_TEST_REGTEST_CAPTURE") != "" {
+			daemonBytes, err := os.ReadFile(daemonPath)
+			if err != nil || fmt.Sprintf("%x", sha256.Sum256(daemonBytes)) != profile.DaemonSHA256 {
+				t.Fatalf("copied daemon does not match captured regtest profile: %v", err)
+			}
+		}
 		helpCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		help, err := exec.CommandContext(helpCtx, daemonPath, "-help-debug").Output()
 		cancel()
@@ -571,7 +651,11 @@ func TestNativeRegtestFork(t *testing.T) {
 	var explorerURL string
 	cursorFile := filepath.Join(dir, "history-cursor.json")
 	if e2e {
-		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/api/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest")
+		registry := ""
+		if os.Getenv("STATS_TEST_REGTEST_CAPTURE") != "" {
+			registry = writeExplorerRegtestRegistry(t, dir, daemonPath, id.Profile, profile)
+		}
+		node, explorerURL = startExplorerE2E(t, ctx, dir, base.String(), strings.Split(endpoint, "/api/v1/stats/daily")[0], id.Profile, rpc("getblockhash", "1"), "regtest", "regtest", registry)
 		assertExplorerE2E(t, ctx, explorerURL, "regtest", "1", 2, cursorFile, "baseline", oldTotals)
 	}
 

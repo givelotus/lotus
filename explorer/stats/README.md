@@ -207,15 +207,19 @@ revision and counts.
 Run the launch-rule gate with an approved local node executable and PostgreSQL
 tools on `PATH`. The test copies the node and CLI into its temporary directory.
 It uses the CLI alongside the node unless `STATS_TEST_LOTUS_CLI` names an
-absolute path. The node must match the active regtest profile in the checkout.
+absolute path. By default the node must match the active regtest profile in
+the checkout. For a local candidate, set `STATS_TEST_REGTEST_CAPTURE` to the
+`candidate.json` printed by `node sdk/tools/capture_regtest_checkpoint.mjs
+--node /absolute/path/to/lotusd` from the repository root. The gate checks
+the copied daemon's fingerprint and the running node's RPC and Chronik identity.
 
 ```sh
 STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
     ./test-postgres.sh -run '^TestNativeRegtestFork$'
 ```
 
-The launch gate checks the indexed quote and compares the genesis fee base,
-dust limit, and rent with the shared vectors. Both gate modes compare the
+The launch gate checks the indexed genesis quote, fee base, dust limit, and
+rent against the shared vectors. Both gate modes compare the
 Explorer's work and payout totals with native RPC data before the fork, after
 the fork, and after PostgreSQL restarts.
 

@@ -35,7 +35,7 @@ func explorerE2E(t *testing.T) bool {
 	return true
 }
 
-func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, profile, rpcCheckpoint, kind, label string) (*exec.Cmd, string) {
+func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, profile, rpcCheckpoint, kind, label, registry string) (*exec.Cmd, string) {
 	t.Helper()
 	mode := "--pinned"
 	if kind == "captured-testnet" {
@@ -51,6 +51,9 @@ func startExplorerE2E(t *testing.T, ctx context.Context, dir, chronik, stats, pr
 		}
 	}
 	cmd.Env = append(cmd.Env, "LOTUS_PROFILE="+profile, "LOTUS_BLOCK_ONE_RPC="+rpcCheckpoint)
+	if registry != "" {
+		cmd.Env = append(cmd.Env, "LOTUS_PROFILE_REGISTRY="+registry)
+	}
 	logfile := filepath.Join(dir, label+"-explorer.log")
 	startRegtestProcess(t, cmd, logfile)
 	endpoint := ""
@@ -218,7 +221,7 @@ func TestCapturedTestnetExplorerE2E(t *testing.T) {
 	reader := store{pg.open(t, fixtureReader), id}
 	statsHTTP := httptest.NewServer(reader.handler())
 	defer statsHTTP.Close()
-	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet")
+	node, endpoint := startExplorerE2E(t, ctx, dir, upstreamHTTP.URL, statsHTTP.URL, id.Profile, id.BlockOne, "captured-testnet", "testnet", "")
 	cursorFile := filepath.Join(dir, "source-cursor.json")
 	assertExplorerE2E(t, ctx, endpoint, "captured-testnet", "1", 2, cursorFile, "baseline", nil)
 	pollFreshEIAFixture(t, ctx, pg, admin, owner, id)
