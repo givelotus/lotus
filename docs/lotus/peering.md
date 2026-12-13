@@ -396,6 +396,64 @@ Following the [Snowstorm pseudo-consensus specification](snowstorm.md) and the [
 
 Each stake in an Avalanche proof names a coin and is signed with a compressed secp256k1 public key `P`. Let `x` be `P`'s 32-byte x-only key and `h = BLAKE3(x)`. The coin is stakeable only if it is an unspent native output with no flags, no token and no state, whose single branch is the leaf of the keyhash program `DUP BLAKE3 PUSH32 h EQUALVERIFY CHECKSIG`. This is the same lock as a type-1 (keyhash) address for `x`, so a coin received at an ordinary wallet address can be staked without moving it. The lock is derived from the stake's key, so the proof format carries nothing more. The stake's amount, creation height and coinbase flag must match the coin, and the coin must have the profile's stake confirmations. Legacy outputs and every other native lock (bare-key, multisig, script) cannot be staked. *Pending owner review; the owner may change this before launch.*
 
+### Estimated network size (`netsize`) (as built)
+
+#### Message
+
+A node that understands the message sets service bit `NODE_NETWORK_SIZE` (bit 29, `1 << 29`) in its `version` message. A node sends `netsize` only to a peer that set the bit, and only on a full-relay connection; it never sends it on a block-relay-only or feeler connection, and never to a peer without the bit. In the `p2p-lotus` subprotocol the message id is 60. A node that does not know the message is never sent it and therefore never has to ignore it.
+
+A `netsize` message carries one claim of exactly 162 bytes:
+
+| Field | Bytes | Content |
+| --- | --- | --- |
+| `block` | 32 | block hash, digest order |
+| `pubkey` | 33 | compressed secp256k1 public key `pk` |
+| `gamma` | 33 | compressed secp256k1 point `sk·H` |
+| `c` | 32 | challenge, big-endian scalar |
+| `s` | 32 | response, big-endian scalar |
+
+`TH(tag, x)` is `SHA256(SHA256(tag) || SHA256(tag) || x)`; tags are ASCII without a terminator. `n` is the secp256k1 group order and `G` its generator.
+
+The id is a verifiable random function of the node's key and the block hash:
+
+- `H` is the first point `0x02 || TH("LotusNetSize/H", pk || block || i)` that parses as a compressed point, for the one-byte counter `i = 0, 1, …, 255`. `H` depends on `pk`, so a key holder cannot move from one key to the next by adding a point.
+- `gamma = sk·H`.
+- The proof shows `log_G(pk) = log_H(gamma)`. The prover takes `k = TH("LotusNetSize/nonce", sk || H || j)` for the smallest one-byte `j` for which `k`, `c` and `s` are valid; `A = k·G`, `B = k·H`; `c = TH("LotusNetSize/challenge", pk || H || gamma || A || B)`, which must lie in `[1, n−1]` and is not reduced; `s = k + c·sk mod n`, which must be nonzero.
+- The id is `TH("LotusNetSize/id", gamma)` read as a big-endian 256-bit integer. As a fraction of `2^256` it is uniform on `[0, 1)`. The receiver computes it; it is not sent.
+
+A claim is valid when `pk` and `gamma` are valid compressed points (prefix `02` or `03`), `c` and `s` lie in `[1, n−1]`, `A' = s·G − c·pk` and `B' = s·H − c·gamma` are not the point at infinity, and `c == TH("LotusNetSize/challenge", pk || H || gamma || A' || B')` with `H` recomputed from `pk` and `block`. The same key and block always give the same id: the key holder cannot choose it.
+
+A node keeps, for each of the last 64 blocks of its active chain (the window), the smallest valid claim it has seen. It handles a received claim as follows:
+
+- A claim for a block outside the window (unknown, older than the window, or not on the active chain) is dropped silently.
+- A claim whose id is not smaller than the block's current minimum is ignored without penalty. Its proof is not checked.
+- A smaller claim with an invalid proof is misbehaviour: the peer is discouraged and disconnected.
+- A smaller valid claim becomes the block's minimum.
+
+Relay: a node sends a block's minimum to a peer only when it is smaller than the smallest id that peer is known to hold for that block (sent to it, or received from it). A node therefore forwards improvements only, about `ln T` messages per node per block for `T` nodes, and never returns a claim to its sender. When its tip changes, a node makes its own claim for each block that enters the window. Claims for the tip itself are sent once the next block is connected, so that a peer has connected the block before its claims arrive. A new peer with the bit is sent the minimum of every block in the window except the tip.
+
+Bounds: the window holds 64 claims; per peer a node holds at most 64 ids. A node accepts claims from inbound and outbound full-relay peers.
+
+#### Purpose
+
+Each node computes, for itself, an estimate of how many nodes speak this message. The estimate uses the blocks of the window at least 3 below the tip that have a minimum; with fewer than 16 such blocks there is no estimate. For the median `m` of their minima (as fractions), the estimate is `ln 2 / −ln(1 − m)`, the number of uniform ids whose smallest has median `m`. It is a metric: gauges `fullnode_estimated_network_size` (absent while there is no estimate) and `fullnode_estimated_network_size_blocks`, and fields `estimated_network_size` (null while there is no estimate) and `estimated_network_size_blocks` of `getnetworkinfo`. No consensus rule reads it, and as built nothing in the node acts on it.
+
+#### Intended use (not implemented)
+
+A node MAY use the estimate to raise its Snowstorm sample size above the default on a large network, up to the largest size its vote table covers (63). It MUST NOT use the estimate to lower the sample size or to stop polling. Raising is the only safe direction because the cheap attack on the estimate, inflation, then only makes nodes poll more peers, and the useful attack, deflation, is the hard one (below).
+
+#### Attack analysis
+
+- **Inflating.** A peer that fabricates small ids makes the network look larger. It must try many keys: each attempt costs a key generation, a hash-to-curve and a point multiplication, measured at 32 µs (about 31,000 attempts per second on one core of an Apple M-series machine), against 2.1 µs (about 480,000 per second) when an id is a hash of the public key and the next key is one point addition away. The verifiable id raises the cost by that constant factor, about 15, and no more. Inflating the estimate by a factor `F` on a network of `T` nodes takes about `F·T` attempts per block: for `T = 1,000` and `F = 10`, about 0.32 CPU-seconds per block. Under the intended use, inflation only makes nodes sample more peers, which works against the attacker. The cost to honest nodes is polling traffic, bounded by the cap on the sample size.
+- **Deflating.** An attacker gains by making the network look smaller. It can withhold its own ids; the estimate then tends to the number of honest nodes, which is the number that matters. It cannot suppress honest nodes' small ids, because every honest node relays the smallest valid claim it has seen: one honest path from the holder of a block's smallest id to the victim suffices. Suppression therefore needs a full eclipse of the victim.
+- **Eclipse.** The estimate is primarily vulnerable to a full eclipse. A fully eclipsed node has larger problems than a wrong estimate. Eclipsing is hard because Snowstorm polls only peers the node dialled itself (outbound). A node accepts `netsize` claims from inbound peers as well as outbound ones; this is safe because an extra claim can only lower a block's minimum, that is, inflate the estimate, and never hide a smaller id the node receives from any other peer.
+- **The median.** The estimate is the median over up to 61 settled blocks. An occasional false small id does not move it; a false small id in most blocks does.
+- **What it does not provide.** The estimate provides no Sybil resistance and is not a safety bound.
+
+#### Limits and non-goals
+
+The estimate counts nodes that speak this message, not nodes that validate or mine. Its spread over 61 blocks is about 18% at any network size, and it lags changes in the network by tens of blocks. It is not a consensus input and is not authenticated beyond each claim's proof.
+
 ## 8. QUIC milestone candidate (N07)
 
 QUIC is the second milestone, after TCP has conformance and usable-development-chain evidence. Reuse the same application messages, object identities, validation interface and relay policies. QUIC supplies UDP-based reliable streams, flow control and path validation; TLS integration and application-protocol negotiation follow the primary specifications [RFC 9000](https://www.rfc-editor.org/rfc/rfc9000.html) and [RFC 9001](https://www.rfc-editor.org/rfc/rfc9001.html). The following mapping is a Lotus proposal, not behavior supplied by ABC.
