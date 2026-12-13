@@ -473,11 +473,11 @@ def genesis_state(network: str) -> m.MonetaryState:
                                 genesis_work=profile.genesis_work)
 
 
-def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
-    """The state after `blocks` coinbase-only blocks of the given work on the genesis state,
+def mined_state(network: str, works) -> m.MonetaryState:
+    """The state after one coinbase-only block of each given work on the genesis state,
     each claiming its whole subsidy."""
     profile, state = PROFILES[network], genesis_state(network)
-    for _ in range(blocks):
+    for work in works:
         subsidy = m.subsidy_index(state, profile).subsidy
         state = m.advance(profile, state, work=work, transactions=(),
                           coinbase_native_outputs=subsidy, coinbase_native_burn=0,
@@ -486,35 +486,22 @@ def mined_state(network: str, blocks: int, work: int) -> m.MonetaryState:
     return state
 
 
-def mined_asert_testnet(blocks: int, block_spacing: int) -> tuple[m.MonetaryState, int]:
-    """The testnet state after `blocks` coinbase-only blocks mined `block_spacing` seconds
-    apart under genesis-anchored ASERT (no minimum-difficulty exception)."""
-    profile = PROFILES["testnet"]
-    state = genesis_state("testnet")
+def asert_testnet_bits(blocks: int, block_spacing: int) -> list[int]:
+    """The bits of testnet blocks 1..`blocks` mined `block_spacing` seconds apart under
+    genesis-anchored ASERT (no minimum-difficulty exception)."""
     genesis_target = asert.compact_decode(TESTNET_GENESIS_BITS, TESTNET_POW_LIMIT)
-    parent = asert.Parent(time=TESTNET_GENESIS_TIME, height=0)
-    last_bits = TESTNET_GENESIS_BITS
-    for height in range(1, blocks + 1):
-        bits = asert.required_bits(
-            parent,
+    return [
+        asert.required_bits(
+            asert.Parent(time=TESTNET_GENESIS_TIME + (height - 1) * block_spacing,
+                         height=height - 1),
             t0=TESTNET_GENESIS_TIME,
             genesis_target=genesis_target,
             spacing=TESTNET_SPACING,
             half_life=TESTNET_HALF_LIFE,
             pow_limit=TESTNET_POW_LIMIT,
         )
-        target = asert.compact_decode(bits, TESTNET_POW_LIMIT)
-        work = (1 << 256) // (target + 1)
-        subsidy = m.subsidy_index(state, profile).subsidy
-        state = m.advance(
-            profile, state, work=work, transactions=(),
-            coinbase_native_outputs=subsidy, coinbase_native_burn=0,
-            coinbase_bytes=103, tx_frame_prefix_bytes=1,
-            account_block_cost=389, enforce_block_cost=389,
-        ).state
-        parent = asert.Parent(time=TESTNET_GENESIS_TIME + height * block_spacing, height=height)
-        last_bits = bits
-    return state, last_bits
+        for height in range(1, blocks + 1)
+    ]
 
 
 LAUNCH = parent_state(W_G, R_0)
@@ -527,11 +514,12 @@ for _network in PROFILES:
     assert m.index_reference_subsidy(PROFILES[_network]) == S_REF
     assert m.subsidy_index(genesis_state(_network), PROFILES[_network]).subsidy == S_REF
 # The public testnet after 1 and 115 blocks under ASERT (30-minute block spacing).
-TESTNET_1, TESTNET_1_BITS = mined_asert_testnet(1, TESTNET_SCENARIO_STEP)
-assert TESTNET_1_BITS == TESTNET_GENESIS_BITS
+TESTNET_BITS = asert_testnet_bits(115, TESTNET_SCENARIO_STEP)
+assert TESTNET_BITS[0] == TESTNET_GENESIS_BITS
+assert TESTNET_BITS[-1] == 0x1D0AC7EC
+TESTNET_1 = mined_state("testnet", map(work_of_bits, TESTNET_BITS[:1]))
 assert TESTNET_1.prev_work == TESTNET_GENESIS_WORK
-TESTNET_115, TESTNET_115_BITS = mined_asert_testnet(115, TESTNET_SCENARIO_STEP)
-assert TESTNET_115_BITS == 0x1D0AC7EC
+TESTNET_115 = mined_state("testnet", map(work_of_bits, TESTNET_BITS))
 
 
 def launch_at(work: int) -> m.MonetaryState:
@@ -881,7 +869,7 @@ def rate_vectors() -> list[dict]:
          TESTNET_115, "The same tip with recent blocks half full."),
         ("regtest-launch-genesis", "regtest-launch", genesis_state("regtest-launch"),
          "Launch rules on regtest, genesis state."),
-        ("regtest-launch-h=101", "regtest-launch", mined_state("regtest-launch", 101, 2),
+        ("regtest-launch-h=101", "regtest-launch", mined_state("regtest-launch", [2] * 101),
          "Launch rules on regtest after 101 blocks at the regtest target."),
     ]
     assert m.state_tail(regtest, rows[-1][2]) == rows[-1][2].tail_subsidy
