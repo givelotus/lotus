@@ -16,6 +16,7 @@ import {
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
   spendableLotusBranchItems,
+  type LotusBranchSpendRecord,
   type PaymentCodeFetch,
 } from '../src/lotus'
 import { publicFromPrivate } from '../src/keys.js'
@@ -39,7 +40,7 @@ test('branch inventory includes pending coins and removes marked outpoints acros
   const remaining = { record: { txid: 'bc'.repeat(32), out_idx: 1 } }
   const pending = { record: { txid: 'cd'.repeat(32), outIdx: 0 } }
   const pendingSpent = { record: { txid: 'ef'.repeat(32), outIdx: 0, unconfirmed_spend: {} } }
-  expect(spendableLotusBranchItems(
+  expect(spendableLotusBranchItems<{ record: LotusBranchSpendRecord }>(
     [old, remaining, marked], [pending, pending, pendingSpent], item => item.record,
   )).toEqual([remaining, pending])
   expect(normalizeLotusCoinStatus(undefined, 'confirmed')).toBe('confirmed')
