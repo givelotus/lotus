@@ -12,6 +12,7 @@
 // signature itself is unmodified BIP340 over the 32-byte message.
 
 import { schnorr } from '@noble/curves/secp256k1.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 
 import { concatBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from '../chain/types.js'
@@ -51,6 +52,7 @@ import {
   type LotusTransaction,
   lotusChainIdBytes,
   lotusHeaderCore,
+  lotusMoneyRange,
   lotusTransactionIdentities,
 } from './transaction.js'
 
@@ -386,6 +388,18 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
+function validateAssetTotals(coins: readonly LotusCoin[], side: 'input' | 'output'): void {
+  const totals = new Map<string, bigint>()
+  for (const coin of coins) {
+    const asset = !isLotusLegacyCoin(coin) && coin.tokenId ? bytesToHex(coin.tokenId) : ''
+    const total = (totals.get(asset) ?? 0n) + coin.value
+    if (!lotusMoneyRange(coin.value) || !lotusMoneyRange(total)) {
+      throw new LotusFormatError(`${side} total is outside MoneyRange`)
+    }
+    totals.set(asset, total)
+  }
+}
+
 /**
  * Build and sign a transaction whose every input is either a template spend
  * of a one-branch path (`paths[p] = [b]`, the template's leaf proven in
@@ -400,6 +414,9 @@ export function signLotusTransaction(params: {
   readonly lock?: LotusLock
 }): LotusSignedTransaction {
   const { chain } = params
+  const coins = params.inputs.map(spend => spend.coin)
+  validateAssetTotals(coins, 'input')
+  validateAssetTotals(params.outputs, 'output')
   const unsigned: SpendInput[] = params.inputs.map(spend => {
     if (spend.signer.publicKey.length !== 32)
       throw new LotusFormatError('the signer is not an x-only BIP340 key')
@@ -451,7 +468,6 @@ export function signLotusTransaction(params: {
     inputs: unsigned,
     outputs: params.outputs,
   }
-  const coins = params.inputs.map(spend => spend.coin)
   const messages = params.inputs.map((spend, inputIndex) =>
     lotusSignatureMessage(chain, draft, coins, {
       inputIndex,

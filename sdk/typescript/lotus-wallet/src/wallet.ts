@@ -12,6 +12,7 @@
  * - Brand-neutral storage/lock keys (`givelotus:lotus-wallet:v1:...`)
  */
 
+import { LOTUS_MAX_MONEY, lotusMoneyRange } from '@givelotus/nakamoto/lotus';
 import type {
   BalanceQueryOptions,
   ChainWalletMetadata,
@@ -232,6 +233,9 @@ export function planLotusOutputs(
     throw new Error('At least one output is required');
   }
   const targetOut = outputs.reduce((sum, o) => sum + o.value, 0n);
+  if (!outputs.every(output => lotusMoneyRange(output.value)) || !lotusMoneyRange(targetOut)) {
+    throw new RangeError('Native output total exceeds the consensus amount limit');
+  }
   // Deterministic ascending-outpoint selection preferring confirmed before pending-change.
   const ordered = [...coins].sort((a, b) => {
     if (a.confirmed !== b.confirmed) return a.confirmed ? -1 : 1;
@@ -239,8 +243,6 @@ export function planLotusOutputs(
     return outpointKey(a.txid, a.outIdx).localeCompare(outpointKey(b.txid, b.outIdx));
   });
 
-  const selected: LotusCoin[] = [];
-  let totalIn = 0n;
   const dummyChange: LotusOutputSpec = {
     kind: 'spendable',
     value: 0n,
@@ -248,43 +250,50 @@ export function planLotusOutputs(
   };
   const priced = keyhashFeeOutputs(outputs, descriptor);
   const pricedWithChange = [...priced, ...keyhashFeeOutputs([dummyChange], descriptor)];
+  let limited = false;
+  let available = 0n;
   let feeNoChange = 0n;
+  const select = (candidates: readonly LotusCoin[]): LotusSendPlan | undefined => {
+    const selected: LotusCoin[] = [];
+    let totalIn = 0n;
+    for (const coin of candidates) {
+      if (!lotusMoneyRange(coin.value)) continue;
+      if (totalIn + coin.value > LOTUS_MAX_MONEY) {
+        limited = true;
+        continue;
+      }
+      selected.push(coin);
+      totalIn += coin.value;
 
-  for (const coin of ordered) {
-    selected.push(coin);
-    totalIn += coin.value;
+      feeNoChange = keyhashPaymentFee(selected.length, priced, rates);
+      if (totalIn < targetOut + feeNoChange) {
+        continue;
+      }
 
-    feeNoChange = keyhashPaymentFee(selected.length, priced, rates);
-    if (totalIn < targetOut + feeNoChange) {
-      continue;
-    }
-
-    const feeWithChange = keyhashPaymentFee(selected.length, pricedWithChange, rates);
-    const remainderWithChange = totalIn - targetOut - feeWithChange;
-    if (remainderWithChange >= rates.dustLimitAtoms + dustMargin(rates.dustLimitAtoms)) {
+      const feeWithChange = keyhashPaymentFee(selected.length, pricedWithChange, rates);
+      const remainder = totalIn - targetOut - feeWithChange;
+      const hasChange = remainder >= rates.dustLimitAtoms + dustMargin(rates.dustLimitAtoms);
       return {
         selected,
         outputs,
-        fee: feeWithChange,
-        change: remainderWithChange,
+        fee: hasChange ? feeWithChange : totalIn - targetOut,
+        change: hasChange ? remainder : 0n,
         totalIn,
         totalOut: targetOut,
       };
     }
+    if (totalIn > available) available = totalIn;
+  };
 
-    // Remainder below dust threshold is absorbed into fee.
-    const absorbedFee = totalIn - targetOut;
-    return {
-      selected,
-      outputs,
-      fee: absorbedFee,
-      change: 0n,
-      totalIn,
-      totalOut: targetOut,
-    };
+  const primary = select(ordered);
+  if (primary) return primary;
+  if (limited) {
+    const byLargest = ordered.sort((a, b) => a.value > b.value ? -1 : a.value < b.value ? 1 : 0);
+    const fallback = select(byLargest);
+    if (fallback) return fallback;
   }
 
-  throw recordWalletFailure(new LotusInsufficientFundsError(targetOut, feeNoChange, totalIn), {
+  throw recordWalletFailure(new LotusInsufficientFundsError(targetOut, feeNoChange, available), {
     diagnosis: 'insufficient-funds',
   });
 }

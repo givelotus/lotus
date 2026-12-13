@@ -531,6 +531,18 @@ test('the planner prices each candidate at the published rate', () => {
   );
 });
 
+test('the planner respects the native input and output total limit', () => {
+  const limit = 1n << 62n;
+  const small = coin(1, 10_001n);
+  const large = coin(2, limit);
+  const rate = rates(8_000n);
+  const plan = planLotusOutputs([small, large], pay(100_000n), rate);
+  assert.deepEqual(plan.selected, [large]);
+  assert.equal(plan.totalIn, limit);
+  assert.equal(plan.fee, keyhashPaymentFee(1, 2, rate));
+  assert.throws(() => planLotusOutputs([large], [...pay(limit), ...pay(1n)], rate), /output total/);
+});
+
 test('the wallet reads the rate from the node, for each quote and refuses to guess', async () => {
   const lead = deriveLotusLeadReceiveAddress(LOTUS_REGTEST, SEED);
   const chronik = makeMockChronik({

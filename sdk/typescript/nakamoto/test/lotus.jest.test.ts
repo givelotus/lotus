@@ -599,6 +599,34 @@ describe('Lotus transaction building', () => {
     expect(signed.raw.length).toBe(lotusTemplatePaymentSize(template, 3, 2))
   })
 
+  test('signing checks the inclusive transaction total separately for each asset', () => {
+    const template = lotusKeyhashTemplate(xOnly(1))
+    const sign = jest.fn(schnorrSigner(1).sign)
+    const signer = { publicKey: template.publicKey, sign }
+    const money = LOTUS_MAX_MONEY
+    const input = (index: number, value: bigint, tokenId?: Uint8Array) => ({
+      prevTxid: new Uint8Array(32).fill(index),
+      prevIndex: 0,
+      coin: { ...keyhashCoin(1, value), ...(tokenId && { tokenId }) },
+      template,
+      signer,
+    })
+    const token = new Uint8Array(32).fill(7)
+    const params = {
+      chain,
+      inputs: [input(1, money), input(2, money, token)],
+      outputs: [keyhashCoin(2, money - 10_000n), { ...keyhashCoin(2, money), tokenId: token }],
+    }
+    expect(signLotusTransaction(params).transaction.outputs).toEqual(params.outputs)
+    expect(sign).toHaveBeenCalledTimes(2)
+    sign.mockClear()
+    expect(() => signLotusTransaction({ ...params, inputs: [...params.inputs, input(3, 1n)] })).toThrow(/input total/)
+    expect(() => signLotusTransaction({ ...params, inputs: [...params.inputs, input(3, 1n, token)] })).toThrow(/input total/)
+    expect(() => signLotusTransaction({ ...params, outputs: [...params.outputs, keyhashCoin(2, 10_001n)] })).toThrow(/output total/)
+    expect(() => signLotusTransaction({ ...params, outputs: [...params.outputs, { ...keyhashCoin(2, 1n), tokenId: token }] })).toThrow(/output total/)
+    expect(sign).not.toHaveBeenCalled()
+  })
+
   test('a coin the template cannot spend is refused before signing', () => {
     expect(() =>
       signLotusTransaction({
