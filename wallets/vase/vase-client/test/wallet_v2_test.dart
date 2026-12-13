@@ -190,8 +190,9 @@ void main() {
         socketFactory: (_) async => connections++ == 0 ? socket : resumed,
         reconnectDelay: const Duration(milliseconds: 1),
         balanceUpdateHandler: (balance) {
-          if (socket.sent.isNotEmpty && !firstRead.isCompleted)
+          if (socket.sent.isNotEmpty && !firstRead.isCompleted) {
             firstRead.complete();
+          }
           if (resumed.sent.isNotEmpty &&
               balance.frozenBalance == xpi &&
               !caughtUp.isCompleted) {
