@@ -76,8 +76,14 @@ export type {
   LotusMessageVerifyCode,
   LotusMessageVerifyResult,
 } from './lotus/message.js'
-export { normalizeLotusCoinStatus, spendableLotusBranchItems } from './lotus/branch-coins.js'
-export type { LotusBranchSpendRecord, LotusCoinStatus } from './lotus/branch-coins.js'
+export {
+  normalizeLotusCoinStatus,
+  spendableLotusBranchItems,
+} from './lotus/branch-coins.js'
+export type {
+  LotusBranchSpendRecord,
+  LotusCoinStatus,
+} from './lotus/branch-coins.js'
 export {
   LOTUS_PAYMENT_CODE_ROOT_PATH,
   createLotusPaymentCodeOutputs,

@@ -52,7 +52,8 @@ test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotu
   )
   const regtest = registry.profiles[registry.signing_profiles.regtest]
   const commissioned = Object.values(registry.profiles).find(
-    profile => profile.source_commit === '0464de78596d78db30c769b09f7241ad15a99eb5',
+    profile =>
+      profile.source_commit === '0464de78596d78db30c769b09f7241ad15a99eb5',
   )
   assert.ok(commissioned)
 

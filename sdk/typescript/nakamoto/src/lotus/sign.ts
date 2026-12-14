@@ -388,10 +388,14 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
-function validateAssetTotals(coins: readonly LotusCoin[], side: 'input' | 'output'): void {
+function validateAssetTotals(
+  coins: readonly LotusCoin[],
+  side: 'input' | 'output',
+): void {
   const totals = new Map<string, bigint>()
   for (const coin of coins) {
-    const asset = !isLotusLegacyCoin(coin) && coin.tokenId ? bytesToHex(coin.tokenId) : ''
+    const asset =
+      !isLotusLegacyCoin(coin) && coin.tokenId ? bytesToHex(coin.tokenId) : ''
     const total = (totals.get(asset) ?? 0n) + coin.value
     if (!lotusMoneyRange(coin.value) || !lotusMoneyRange(total)) {
       throw new LotusFormatError(`${side} total is outside MoneyRange`)

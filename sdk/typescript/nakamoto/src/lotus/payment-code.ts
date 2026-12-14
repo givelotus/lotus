@@ -542,14 +542,21 @@ interface BranchHistoryResult {
 }
 
 type BranchHistoryItem = Record<string, unknown> & {
-  readonly record?: Record<string, unknown> & { readonly tx_status?: LotusCoinStatus }
+  readonly record?: Record<string, unknown> & {
+    readonly tx_status?: LotusCoinStatus
+  }
 }
 
-function branchHistoryItem(item: BranchHistoryItem, absent: LotusCoinStatus): BranchHistoryItem {
+function branchHistoryItem(
+  item: BranchHistoryItem,
+  absent: LotusCoinStatus,
+): BranchHistoryItem {
   if (!item.record) return item
   const txStatus = normalizeLotusCoinStatus(item.record.tx_status, absent)
   if ((txStatus === 'confirmed') !== (absent === 'confirmed'))
-    throw new Error('Chronik returned a transaction in the wrong branch-history list')
+    throw new Error(
+      'Chronik returned a transaction in the wrong branch-history list',
+    )
   return {
     ...item,
     record: { ...item.record, tx_status: txStatus },
@@ -680,7 +687,9 @@ async function fetchBranchHistory(
       throw new Error('Chronik returned an invalid branch-history page')
     const pending = page.unconfirmed_items ?? []
     if (!Array.isArray(pending) || (cursor && pending.length !== 0))
-      throw new Error('Chronik returned an invalid unconfirmed branch-history page')
+      throw new Error(
+        'Chronik returned an invalid unconfirmed branch-history page',
+      )
     if (!pinnedToken) {
       if (
         typeof page.snapshot_token !== 'string' ||
@@ -690,7 +699,9 @@ async function fetchBranchHistory(
       pinnedToken = page.snapshot_token
     }
     items.push(...page.items.map(item => branchHistoryItem(item, 'confirmed')))
-    unconfirmedItems.push(...pending.map(item => branchHistoryItem(item, 'unconfirmed')))
+    unconfirmedItems.push(
+      ...pending.map(item => branchHistoryItem(item, 'unconfirmed')),
+    )
     const nextCursor =
       typeof page.next_cursor === 'string' && page.next_cursor.length > 0
         ? page.next_cursor
@@ -753,7 +764,10 @@ export async function fetchLotusPaymentCodeRecovery(
     ),
   )
   const activeNotificationOutpoints = new Set<string>()
-  for (const item of [...notifications.items, ...notifications.unconfirmedItems]) {
+  for (const item of [
+    ...notifications.items,
+    ...notifications.unconfirmedItems,
+  ]) {
     const record = item.record
     if (
       !record ||
@@ -818,9 +832,13 @@ export async function fetchLotusPaymentCodeRecovery(
   }
   const confirmedOutputs: BranchHistoryItem[] = []
   const pendingOutputs: BranchHistoryItem[] = []
-  const destinationRoots = [...new Set(
-    [...targets, ...pendingTargets].map(target => hex(target.destinationRoot)),
-  )]
+  const destinationRoots = [
+    ...new Set(
+      [...targets, ...pendingTargets].map(target =>
+        hex(target.destinationRoot),
+      ),
+    ),
+  ]
   for (let offset = 0; offset < destinationRoots.length; offset += 32) {
     const roots = destinationRoots.slice(offset, offset + 32)
     const requested = new Set(roots)
@@ -831,14 +849,16 @@ export async function fetchLotusPaymentCodeRecovery(
       notifications.snapshotToken,
       false,
     )
-    function matches(item: BranchHistoryItem): boolean {
+    const matches = (item: BranchHistoryItem): boolean => {
       const record = item.record
-      return record?.is_burn !== true &&
+      return (
+        record?.is_burn !== true &&
         Array.isArray(record?.branches) &&
         record.branches.some(root => {
           const decoded = decodeBytes32Hex(root)
           return decoded !== null && requested.has(decoded)
         })
+      )
     }
     confirmedOutputs.push(...history.items.filter(matches))
     pendingOutputs.push(...history.unconfirmedItems.filter(matches))
@@ -847,9 +867,15 @@ export async function fetchLotusPaymentCodeRecovery(
     targets,
     pendingTargets,
     outputs: [...confirmedOutputs, ...pendingOutputs],
-    spendableOutputs: spendableLotusBranchItems(confirmedOutputs, pendingOutputs, item => (
-      item.record && { ...item.record, txid: decodeBytes32Hex(item.record.txid) }
-    )),
+    spendableOutputs: spendableLotusBranchItems(
+      confirmedOutputs,
+      pendingOutputs,
+      item =>
+        item.record && {
+          ...item.record,
+          txid: decodeBytes32Hex(item.record.txid),
+        },
+    ),
     activeNotificationOutpoints: [...activeNotificationOutpoints].sort(),
     snapshotToken: notifications.snapshotToken,
   }

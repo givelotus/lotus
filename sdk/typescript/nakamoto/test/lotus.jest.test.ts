@@ -156,9 +156,15 @@ describe('Lotus descriptor', () => {
     )
     for (const network of ['mainnet', 'testnet', 'regtest'] as const) {
       const profile = registry.profiles[registry.signing_profiles[network]]
-      expect(LOTUS_SIGNING_PROFILES[network].name).toBe(profile.signing_network_name)
-      expect(hex(lotusChainIdFromName(profile.signing_network_name))).toBe(profile.signing_chain_id_hex)
-      expect(LOTUS_SIGNING_PROFILES[network].chainId).toBe(profile.signing_chain_id_hex)
+      expect(LOTUS_SIGNING_PROFILES[network].name).toBe(
+        profile.signing_network_name,
+      )
+      expect(hex(lotusChainIdFromName(profile.signing_network_name))).toBe(
+        profile.signing_chain_id_hex,
+      )
+      expect(LOTUS_SIGNING_PROFILES[network].chainId).toBe(
+        profile.signing_chain_id_hex,
+      )
     }
     const testnet = registry.profiles[registry.signing_profiles.testnet]
     const regtest = registry.profiles[registry.signing_profiles.regtest]
@@ -196,11 +202,15 @@ describe('Lotus descriptor', () => {
       expect(lotusPublicTestnetDescriptor(order)).toMatchObject({
         chainId: testnet.signing_chain_id_hex,
         genesisHash: testnet.genesis_chronik_hex,
-        identityProbes: [{ kind: 'block-hash', capability: 'chronik', height: 1, expected }],
+        identityProbes: [
+          { kind: 'block-hash', capability: 'chronik', height: 1, expected },
+        ],
         allowedProxyCapabilities: ['chronik'],
       })
     }
-    expect(lotusPublicTestnetDescriptor()).toEqual(lotusPublicTestnetDescriptor('reverse-native'))
+    expect(lotusPublicTestnetDescriptor()).toEqual(
+      lotusPublicTestnetDescriptor('reverse-native'),
+    )
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })
@@ -311,7 +321,9 @@ describe('Lotus addresses', () => {
       { chain: LOTUS_REGTEST, roots: keyHashAddresses.branch_roots },
       { chain: reset, roots: keyHashAddresses.reset_branch_roots },
     ]
-    for (const vector of keyHashAddresses.vectors.filter(v => v.hrp === 'rxpi')) {
+    for (const vector of keyHashAddresses.vectors.filter(
+      v => v.hrp === 'rxpi',
+    )) {
       const keyhash = bytes(vector.payload)
       for (const { chain, roots } of profiles) {
         expect(encodeLotusKeyhashAddress(chain, keyhash)).toBe(vector.address)
@@ -654,15 +666,40 @@ describe('Lotus transaction building', () => {
     const params = {
       chain,
       inputs: [input(1, money), input(2, money, token)],
-      outputs: [keyhashCoin(2, money - 10_000n), { ...keyhashCoin(2, money), tokenId: token }],
+      outputs: [
+        keyhashCoin(2, money - 10_000n),
+        { ...keyhashCoin(2, money), tokenId: token },
+      ],
     }
-    expect(signLotusTransaction(params).transaction.outputs).toEqual(params.outputs)
+    expect(signLotusTransaction(params).transaction.outputs).toEqual(
+      params.outputs,
+    )
     expect(sign).toHaveBeenCalledTimes(2)
     sign.mockClear()
-    expect(() => signLotusTransaction({ ...params, inputs: [...params.inputs, input(3, 1n)] })).toThrow(/input total/)
-    expect(() => signLotusTransaction({ ...params, inputs: [...params.inputs, input(3, 1n, token)] })).toThrow(/input total/)
-    expect(() => signLotusTransaction({ ...params, outputs: [...params.outputs, keyhashCoin(2, 10_001n)] })).toThrow(/output total/)
-    expect(() => signLotusTransaction({ ...params, outputs: [...params.outputs, { ...keyhashCoin(2, 1n), tokenId: token }] })).toThrow(/output total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        inputs: [...params.inputs, input(3, 1n)],
+      }),
+    ).toThrow(/input total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        inputs: [...params.inputs, input(3, 1n, token)],
+      }),
+    ).toThrow(/input total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        outputs: [...params.outputs, keyhashCoin(2, 10_001n)],
+      }),
+    ).toThrow(/output total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        outputs: [...params.outputs, { ...keyhashCoin(2, 1n), tokenId: token }],
+      }),
+    ).toThrow(/output total/)
     expect(sign).not.toHaveBeenCalled()
   })
 
@@ -1704,13 +1741,17 @@ test('round-trips and identifies every shared fee transaction under the staged c
   const input = transaction.inputs[0]
   if (input?.kind !== 'spend') throw new Error('Expected a payment spend')
   const witness = input.witnesses[0]!
-  const spentCoin = decodeLotusOutput(bytes(payment.spent_coins[0]!.coin_output_hex))
+  const spentCoin = decodeLotusOutput(
+    bytes(payment.spent_coins[0]!.coin_output_hex),
+  )
   expect(lotusBranchLeaf(staged, witness.script)).toEqual(spentCoin.branches[0])
   const generatorKeyhash = hex(lotusKeyhash(xOnly(1)))
   expect(hex(spentCoin.branches[0]!)).toBe(
     keyHashAddresses.reset_branch_roots[generatorKeyhash],
   )
-  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(spentCoin.branches[0])
+  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(
+    spentCoin.branches[0],
+  )
   const range = inputRanges[0]!.witnesses[0]!
   const slice = ({ offset, length }: { offset: number; length: number }) =>
     raw.slice(offset, offset + length)
@@ -1725,7 +1766,10 @@ test('preserves the frames and transaction order of captured regtest blocks', ()
     __dirname,
     '../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json',
   )
-  const registry = join(__dirname, '../../../../docs/lotus/network-profiles/v1.json')
+  const registry = join(
+    __dirname,
+    '../../../../docs/lotus/network-profiles/v1.json',
+  )
   const { blocks } = JSON.parse(readFileSync(capturedBlocks, 'utf8')) as {
     blocks: { height: number; wire: string; txids: string[] }[]
   }

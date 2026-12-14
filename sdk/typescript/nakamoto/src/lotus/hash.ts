@@ -41,7 +41,9 @@ export function blake3Hash(bytes: Uint8Array): Uint8Array {
 
 /** Derive the signing domain from the consensus network name. */
 export function lotusChainIdFromName(name: string): Uint8Array {
-  return blake3(concatBytes([ascii('Lotus/chain'), Uint8Array.of(0), utf8ToBytes(name)]))
+  return blake3(
+    concatBytes([ascii('Lotus/chain'), Uint8Array.of(0), utf8ToBytes(name)]),
+  )
 }
 
 /** `H_name(x) = BLAKE3(ASCII(tagPrefix + name) || 00 || x)`. */

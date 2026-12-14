@@ -37,10 +37,15 @@ export function normalizeLotusCoinStatus(
 function outpoint(record: LotusBranchSpendRecord): string | undefined {
   const { txid } = record
   const index = record.outIdx ?? record.out_idx
-  if (typeof txid !== 'string' || !txid ||
-      (typeof index !== 'number' && typeof index !== 'string')) return
+  if (
+    typeof txid !== 'string' ||
+    !txid ||
+    (typeof index !== 'number' && typeof index !== 'string')
+  )
+    return
   const decimal = String(index)
-  if (!/^(0|[1-9][0-9]{0,9})$/.test(decimal) || Number(decimal) > 0xffffffff) return
+  if (!/^(0|[1-9][0-9]{0,9})$/.test(decimal) || Number(decimal) > 0xffffffff)
+    return
   const id = /^[0-9a-f]{64}$/i.test(txid) ? txid.toLowerCase() : txid
   return `${id}:${decimal}`
 }
@@ -58,7 +63,11 @@ export function spendableLotusBranchItems<T>(
       const record = recordFor(item)
       if (!record) continue
       const id = outpoint(record)
-      if (record.spend != null || record.unconfirmedSpend != null || record.unconfirmed_spend != null) {
+      if (
+        record.spend != null ||
+        record.unconfirmedSpend != null ||
+        record.unconfirmed_spend != null
+      ) {
         if (id !== undefined) spent.add(id)
       } else {
         coins.push({ item, ...(id === undefined ? {} : { id }) })

@@ -85,14 +85,16 @@ export function lotusPublicTestnetDescriptor(
     readonly chainId: string
     readonly blockOneDigest?: string
     readonly indexProfile?: string
-  } =
-    LOTUS_SIGNING_PROFILES.testnet
+  } = LOTUS_SIGNING_PROFILES.testnet
   if (!profile.blockOneDigest || !profile.indexProfile) {
-    throw new Error('The reset Lotus testnet needs verified block-one and index checkpoints')
+    throw new Error(
+      'The reset Lotus testnet needs verified block-one and index checkpoints',
+    )
   }
-  const checkpoint = coreHashOrder === 'native'
-    ? profile.blockOneDigest
-    : bytesToHex(reverseBytes(hexToBytes(profile.blockOneDigest)))
+  const checkpoint =
+    coreHashOrder === 'native'
+      ? profile.blockOneDigest
+      : bytesToHex(reverseBytes(hexToBytes(profile.blockOneDigest)))
   return Object.freeze({
     ...LOTUS_TESTNET,
     identityProbes: Object.freeze([
@@ -131,9 +133,14 @@ export function lotusTestnetDescriptor(
   ) {
     throw new Error('Select a distinct Lotus testnet signing identity')
   }
-  if (id === LOTUS_TESTNET.protocolId &&
-      (chainId !== LOTUS_TESTNET.chainId || genesisHash !== LOTUS_TESTNET.genesisHash)) {
-    throw new Error('Lotus testnet signing identity differs from the reset profile')
+  if (
+    id === LOTUS_TESTNET.protocolId &&
+    (chainId !== LOTUS_TESTNET.chainId ||
+      genesisHash !== LOTUS_TESTNET.genesisHash)
+  ) {
+    throw new Error(
+      'Lotus testnet signing identity differs from the reset profile',
+    )
   }
   return Object.freeze({
     ...LOTUS_REGTEST,
