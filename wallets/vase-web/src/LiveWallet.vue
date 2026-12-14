@@ -1879,6 +1879,7 @@ function onDismissNotificationBanner() {
 
 onMounted(() => {
   didMount=true;
+  try { window.scrollTo(0, 0); } catch {}
   refreshContacts();
   refreshPasswordRecipesVault();
   void refreshPriceReference();
@@ -2077,7 +2078,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="text-button"
+              class="text-button notification-prompt-dismiss"
               :disabled="notificationPromptBusy"
               data-testid="web-notification-dismiss"
               @click="onDismissNotificationBanner"
@@ -4967,5 +4968,17 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
+}
+.notification-prompt-dismiss {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--text-secondary);
+  padding: .4rem .6rem;
+}
+.notification-prompt-dismiss:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  box-shadow: none;
 }
 </style>
