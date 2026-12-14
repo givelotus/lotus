@@ -79,6 +79,7 @@ type webConfig struct {
 	binding          binding
 	statsIdentity    identity
 	checkpointWire   string
+	nodeHashOrder    string
 	networkLabel     string
 	watchHrp         string
 	testnetReference bool
@@ -357,6 +358,7 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		IndexProfile: indexProfile,
 	}
 	cfg.checkpointWire = checkpointWire
+	cfg.nodeHashOrder = profile.RPCGenesisByteOrder
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,

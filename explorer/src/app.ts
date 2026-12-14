@@ -6,7 +6,8 @@ import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormal
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { nativeAddress } from './address-codec.js';
-import { TransactionWatches, watchPanel, watchTransactionButton } from './watches.js';
+import { TransactionWatches, observeTransaction, watchPanel, watchTransactionButton } from './watches.js';
+import { WatchEvents } from './watch-events.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 class ValidationError extends Error {}
 let client:Client,controller=new AbortController(),view:PinnedView,current='/network',body:ObjectValue|undefined,suppressHash='';
@@ -141,8 +142,29 @@ async function transactionOverview(route:string,target:ParentNode,signal:AbortSi
   const pending=await client.pendingTransaction(id,signal);
   if(!pending)throw error;
   const summary=node('section');
-  summary.append(node('h3',transactionStatusLabel(pending.tx_status)),
-   node('p','Transaction ID'),node('code',id));
+  const status=node('h3',transactionStatusLabel(pending.tx_status));
+  status.setAttribute('aria-live', 'polite');
+  summary.append(status,node('p','Transaction ID'),node('code',id));
+  if(watches){
+   summary.append(watchTransactionButton(watches,id));
+   const scope=watches.scope;
+   let revision=0;
+   const reload=async()=>{
+    const current=++revision;
+    const received=await observeTransaction(client,scope,id,signal);
+    if(signal.aborted||current!==revision)return;
+    status.textContent=received.kind==='unavailable'?'Status unavailable'
+     :received.kind==='missing'?'Absent from the current indexed chain'
+      :transactionStatusLabel(received.kind);
+   };
+   const track=new WatchEvents(signal).track(event=>{
+    if(event.txid&&event.txid!==id)return;
+    if(event.kind==='refresh'){void reload();return;}
+    revision++;
+    status.textContent=transactionStatusLabel(event.status);
+   },()=>void reload());
+   track({txids:[id]});
+  }
   target.appendChild(summary);
   return null;
  }
@@ -265,7 +287,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route==='/branches'){pending.append(node('p', 'Query the branch index to see matching outputs.'));}
   else if(route==='/watches' || route.startsWith('/watches?')){
    const draft = new URL(route, 'http://local').searchParams.get('address')?.slice(0, 80) ?? '';
-   pending.append(node('h2','Watch list'),watchPanel(client,watches,own.signal),addressWatchPanel(client,addressWatches,own.signal,draft));
+   const feed = new WatchEvents(own.signal);
+   pending.append(node('h2','Watch list'),watchPanel(client,watches,own.signal,feed),addressWatchPanel(client,addressWatches,own.signal,draft,feed));
   }
   else if(route==='/status'){
    const status=await client.status(own.signal);

@@ -428,6 +428,12 @@ const (
 	TxMsgType_TX_FINALIZED TxMsgType = 3
 	// Tx invalidated by Avalanche
 	TxMsgType_TX_INVALIDATED TxMsgType = 4
+	// Tx still in the mempool became frozen by Snowstorm, or stopped being
+	// frozen when a new tip dropped its layer; `tx_status` says which. A tx
+	// mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+	// it can be missed (a dropped connection, a full send queue): a client
+	// that reconnects reloads `tx_status` over HTTP.
+	TxMsgType_TX_STATUS_CHANGED TxMsgType = 5
 )
 
 // Enum value maps for TxMsgType.
@@ -438,6 +444,7 @@ var (
 		2: "TX_CONFIRMED",
 		3: "TX_FINALIZED",
 		4: "TX_INVALIDATED",
+		5: "TX_STATUS_CHANGED",
 	}
 	TxMsgType_value = map[string]int32{
 		"TX_ADDED_TO_MEMPOOL":     0,
@@ -445,6 +452,7 @@ var (
 		"TX_CONFIRMED":            2,
 		"TX_FINALIZED":            3,
 		"TX_INVALIDATED":          4,
+		"TX_STATUS_CHANGED":       5,
 	}
 )
 
@@ -1637,7 +1645,7 @@ type TxOutput struct {
 	Token *Token `protobuf:"bytes,5,opt,name=token,proto3" json:"token,omitempty"`
 	// Data attached to this output by plugins
 	Plugins map[string]*PluginEntry `protobuf:"bytes,6,rep,name=plugins,proto3" json:"plugins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// The 32-byte state root of a HAS_STATE output (native wire
+	// Lotus: the 32-byte state root of a HAS_STATE output (native wire
 	// order), empty for every other output.
 	StateRoot []byte `protobuf:"bytes,7,opt,name=state_root,json=stateRoot,proto3" json:"state_root,omitempty"`
 	// Whether this output was created by a legacy v1/v2 transaction.
@@ -4286,8 +4294,11 @@ type MsgTx struct {
 	// If the transaction is finalized, whether it's from pre-consensus or
 	// post-consensus
 	FinalizationReason *TxFinalizationReason `protobuf:"bytes,3,opt,name=finalization_reason,json=finalizationReason,proto3" json:"finalization_reason,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+	// TX_STATUS_UNCONFIRMED.
+	TxStatus      TxStatus `protobuf:"varint,4,opt,name=tx_status,json=txStatus,proto3,enum=chronik.TxStatus" json:"tx_status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MsgTx) Reset() {
@@ -4339,6 +4350,13 @@ func (x *MsgTx) GetFinalizationReason() *TxFinalizationReason {
 		return x.FinalizationReason
 	}
 	return nil
+}
+
+func (x *MsgTx) GetTxStatus() TxStatus {
+	if x != nil {
+		return x.TxStatus
+	}
+	return TxStatus_TX_STATUS_UNCONFIRMED
 }
 
 // Empty msg without any data
@@ -4710,11 +4728,12 @@ const file_chronik_proto_rawDesc = "" +
 	"\x0fblock_timestamp\x18\x04 \x01(\x03R\x0eblockTimestamp\x12:\n" +
 	"\rcoinbase_data\x18\x05 \x01(\v2\x15.chronik.CoinbaseDataR\fcoinbaseData\"f\n" +
 	"\x14TxFinalizationReason\x12N\n" +
-	"\x11finalization_type\x18\x01 \x01(\x0e2!.chronik.TxFinalizationReasonTypeR\x10finalizationType\"\x9a\x01\n" +
+	"\x11finalization_type\x18\x01 \x01(\x0e2!.chronik.TxFinalizationReasonTypeR\x10finalizationType\"\xca\x01\n" +
 	"\x05MsgTx\x12-\n" +
 	"\bmsg_type\x18\x01 \x01(\x0e2\x12.chronik.TxMsgTypeR\amsgType\x12\x12\n" +
 	"\x04txid\x18\x02 \x01(\fR\x04txid\x12N\n" +
-	"\x13finalization_reason\x18\x03 \x01(\v2\x1d.chronik.TxFinalizationReasonR\x12finalizationReason\"\a\n" +
+	"\x13finalization_reason\x18\x03 \x01(\v2\x1d.chronik.TxFinalizationReasonR\x12finalizationReason\x12.\n" +
+	"\ttx_status\x18\x04 \x01(\x0e2\x11.chronik.TxStatusR\btxStatus\"\a\n" +
 	"\x05Empty\"\x19\n" +
 	"\x05Error\x12\x10\n" +
 	"\x03msg\x18\x02 \x01(\tR\x03msg*_\n" +
@@ -4748,13 +4767,14 @@ const file_chronik_proto_rawDesc = "" +
 	"\x0fBLK_INVALIDATED\x10\x03*o\n" +
 	"\x18TxFinalizationReasonType\x12)\n" +
 	"%TX_FINALIZATION_REASON_POST_CONSENSUS\x10\x00\x12(\n" +
-	"$TX_FINALIZATION_REASON_PRE_CONSENSUS\x10\x01*y\n" +
+	"$TX_FINALIZATION_REASON_PRE_CONSENSUS\x10\x01*\x90\x01\n" +
 	"\tTxMsgType\x12\x17\n" +
 	"\x13TX_ADDED_TO_MEMPOOL\x10\x00\x12\x1b\n" +
 	"\x17TX_REMOVED_FROM_MEMPOOL\x10\x01\x12\x10\n" +
 	"\fTX_CONFIRMED\x10\x02\x12\x10\n" +
 	"\fTX_FINALIZED\x10\x03\x12\x12\n" +
-	"\x0eTX_INVALIDATED\x10\x04b\x06proto3"
+	"\x0eTX_INVALIDATED\x10\x04\x12\x15\n" +
+	"\x11TX_STATUS_CHANGED\x10\x05b\x06proto3"
 
 var (
 	file_chronik_proto_rawDescOnce sync.Once
@@ -4905,15 +4925,16 @@ var file_chronik_proto_depIdxs = []int32{
 	6,  // 60: chronik.TxFinalizationReason.finalization_type:type_name -> chronik.TxFinalizationReasonType
 	7,  // 61: chronik.MsgTx.msg_type:type_name -> chronik.TxMsgType
 	61, // 62: chronik.MsgTx.finalization_reason:type_name -> chronik.TxFinalizationReason
-	30, // 63: chronik.ScriptUtxo.PluginsEntry.value:type_name -> chronik.PluginEntry
-	30, // 64: chronik.Utxo.PluginsEntry.value:type_name -> chronik.PluginEntry
-	30, // 65: chronik.TxInput.PluginsEntry.value:type_name -> chronik.PluginEntry
-	30, // 66: chronik.TxOutput.PluginsEntry.value:type_name -> chronik.PluginEntry
-	67, // [67:67] is the sub-list for method output_type
-	67, // [67:67] is the sub-list for method input_type
-	67, // [67:67] is the sub-list for extension type_name
-	67, // [67:67] is the sub-list for extension extendee
-	0,  // [0:67] is the sub-list for field type_name
+	1,  // 63: chronik.MsgTx.tx_status:type_name -> chronik.TxStatus
+	30, // 64: chronik.ScriptUtxo.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 65: chronik.Utxo.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 66: chronik.TxInput.PluginsEntry.value:type_name -> chronik.PluginEntry
+	30, // 67: chronik.TxOutput.PluginsEntry.value:type_name -> chronik.PluginEntry
+	68, // [68:68] is the sub-list for method output_type
+	68, // [68:68] is the sub-list for method input_type
+	68, // [68:68] is the sub-list for extension type_name
+	68, // [68:68] is the sub-list for extension extendee
+	0,  // [0:68] is the sub-list for field type_name
 }
 
 func init() { file_chronik_proto_init() }

@@ -8,6 +8,7 @@ import {convertNodeHash} from './node-hash.mjs';
 import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
 import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
+import {serveWatchFeed} from './watch-feed.mjs';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
@@ -47,6 +48,7 @@ let binding;
 let networkLabel;
 let watchHrp;
 let checkpointWire;
+let nodeHashOrder;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
@@ -128,6 +130,7 @@ if (pinned) {
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
   checkpointWire = convertNodeHash(checkpoint, profile.rpc_genesis_byte_order);
+  nodeHashOrder = profile.rpc_genesis_byte_order;
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
@@ -173,6 +176,7 @@ const assets = new Map([
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
   ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
   ['/dist/watches.js', ['dist/watches.js', 'text/javascript']],
+  ['/dist/watch-events.js', ['dist/watch-events.js', 'text/javascript']],
   ['/dist/address-codec.js', ['dist/address-codec.js', 'text/javascript']],
   ['/dist/address-watches.js', ['dist/address-watches.js', 'text/javascript']],
 ]);
@@ -303,6 +307,11 @@ const server = http.createServer(async (req, res) => {
     const incoming = new URL(req.url, expectedOrigin);
     if (canonicalHost && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
       res.writeHead(421).end();
+      return;
+    }
+    if (incoming.pathname === apiPrefix + '/watch-events') {
+      if (!pinned || !api) { res.writeHead(404).end(); return; }
+      await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, ready});
       return;
     }
     if (req.method === 'GET' && pinned) {

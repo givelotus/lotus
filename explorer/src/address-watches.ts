@@ -1,14 +1,14 @@
 import { nativeAddress } from './address-codec.js';
-import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue, type PendingTransaction } from './client.js';
+import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
 import { link, node } from './records.js';
+import type { WatchEvents, WatchStatus } from './watch-events.js';
 
 type Activity = { txid: string; height: string; position: string; index: string };
-type PendingStatus = PendingTransaction['tx_status'];
 type AddressActivity = {
   received: Activity | null;
   spent: Activity | null;
-  pendingReceives: Map<string, PendingStatus>;
-  pendingSpends: Map<string, PendingStatus>;
+  pendingReceives: Map<string, WatchStatus>;
+  pendingSpends: Map<string, WatchStatus>;
 };
 type Check = { state: 'ready'; activity: AddressActivity } | { state: 'too-large' } | { state: 'unavailable' };
 const watchLimit = 4;
@@ -29,7 +29,7 @@ function latest(previous: Activity | null, candidate: Activity): Activity {
   return previous;
 }
 
-function recordPending(transactions: Map<string, PendingStatus>, record: ObjectValue) {
+function recordPending(transactions: Map<string, WatchStatus>, record: ObjectValue) {
   transactions.set(hash(record.txid), pendingStatus(record.tx_status));
 }
 
@@ -118,17 +118,18 @@ function activityRow(title: string, record: Activity | null): HTMLElement {
   return line;
 }
 
-function pendingActivityRow(title: string, transactions: Map<string, PendingStatus>): HTMLElement {
-  const counts = { unconfirmed: 0, frozen: 0 };
+function pendingActivityRow(title: string, transactions: Map<string, WatchStatus>): HTMLElement {
+  const counts = { unconfirmed: 0, frozen: 0, confirmed: 0 };
   for (const status of transactions.values()) counts[status]++;
   const statuses = [
     counts.unconfirmed ? counts.unconfirmed + ' unconfirmed' : '',
     counts.frozen ? counts.frozen + ' frozen' : '',
+    counts.confirmed ? counts.confirmed + ' confirmed' : '',
   ].filter(Boolean);
   return node('p', title + ' · ' + statuses.join(' · '));
 }
 
-export function addressWatchPanel(client: Client, store: AddressWatches | undefined, signal: AbortSignal, draft = ''): HTMLElement {
+export function addressWatchPanel(client: Client, store: AddressWatches | undefined, signal: AbortSignal, draft = '', feed?: WatchEvents): HTMLElement {
   const section = node('section');
   section.append(node('h3', 'Addresses'));
   if (!store) {
@@ -159,6 +160,16 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
   const locations = new Map<string, HTMLElement>();
   const checks = new Map<string, Check>();
   const lastGood = new Map<string, AddressActivity>();
+  let streamGeneration = 0;
+  let revision = 0;
+  const changes = new Map<string, {revision: number; status: WatchStatus}>();
+  const applyStatus = (activity: AddressActivity, id: string, next: WatchStatus): boolean => {
+    const received = activity.pendingReceives.has(id);
+    const spent = activity.pendingSpends.has(id);
+    if (received) activity.pendingReceives.set(id, next);
+    if (spent) activity.pendingSpends.set(id, next);
+    return received || spent;
+  };
   const renderActivity = (address: string) => {
     const item = locations.get(address);
     if (!item) return;
@@ -179,6 +190,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     locations.clear();
     list.replaceChildren();
     const addresses = store.list();
+    track?.({branches: addresses.map(address => nativeAddress(address, store.hrp).root)});
     if (!addresses.length) list.append(node('li', 'No addresses watched on this network.'));
     for (const address of addresses) {
       const item = node('li');
@@ -191,6 +203,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
       remove.addEventListener('click', () => {
         try {
           store.remove(address);
+          streamGeneration++;
           checks.delete(address);
           lastGood.delete(address);
           render();
@@ -205,22 +218,28 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
   };
   let running = false;
   let again = false;
+  let reconnectQueued = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const refresh = async () => {
+  const refresh = async (reconnect = false) => {
     clearTimeout(timer);
-    if (signal.aborted || document.hidden) return;
-    if (running) { again = true; return; }
+    if (signal.aborted || (document.hidden && !reconnect)) return;
+    if (running) { again = true; reconnectQueued ||= reconnect; return; }
     running = true;
     try {
       for (const address of store.list()) {
-        if (signal.aborted || document.hidden) break;
+        if (signal.aborted || (document.hidden && !reconnect)) break;
         const { root } = nativeAddress(address, store.hrp);
+        const previousRevision = revision;
+        const generation = streamGeneration;
         const result = await observeAddress(client, store.scope, root, signal)
           .catch((): Check => ({ state: 'unavailable' }));
-        if (signal.aborted || !locations.has(address)) continue;
+        if (signal.aborted || generation !== streamGeneration || !locations.has(address)) continue;
         const before = lastGood.get(address);
         checks.set(address, result);
         if (result.state === 'ready') {
+          for (const [id, change] of changes) {
+            if (change.revision > previousRevision) applyStatus(result.activity, id, change.status);
+          }
           lastGood.set(address, result.activity);
           if (before) {
             if (BigInt(result.activity.received?.height ?? '0') > BigInt(before.received?.height ?? '0')) {
@@ -235,10 +254,25 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     } catch { if (!signal.aborted) status.textContent = 'Address watches are unavailable in this browser.'; }
     finally {
       running = false;
-      if (!signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), again ? 0 : 30_000);
+      const force = reconnectQueued;
+      reconnectQueued = false;
+      if (!signal.aborted && (!document.hidden || force)) timer = setTimeout(() => void refresh(force), again ? 0 : 30_000);
       again = false;
     }
   };
+  const track = feed?.track(event => {
+    if (event.kind === 'refresh') { void refresh(); return; }
+    changes.delete(event.txid);
+    changes.set(event.txid, {revision: ++revision, status: event.status});
+    if (changes.size > 128) changes.delete(changes.keys().next().value!);
+    for (const [address, activity] of lastGood) {
+      if (applyStatus(activity, event.txid, event.status)) renderActivity(address);
+    }
+  }, () => {
+    streamGeneration++;
+    changes.clear();
+    void refresh(true);
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     try {

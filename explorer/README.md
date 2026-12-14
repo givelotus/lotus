@@ -135,8 +135,8 @@ When starting a node with Chronik index version 14 on a retained version 13
 volume, rebuild the index with `-chronikreindex`. Wait until Chronik is ready
 and its indexed anchor agrees with the node tip before running explorer checks.
 The proxy serves the static application and the `/api/v1/explorer/` read API.
-It accepts GET and the two read-only branch query POST routes. Incoming proxy
-bodies and upstream requests have absolute 15-second deadlines. Status and data
+It accepts GET and the two read-only branch query POST routes. Ordinary proxy
+requests and bodies have absolute 15-second deadlines. Status and data
 responses are read incrementally with a 256 KiB byte cap.
 
 ### Retest pending transactions and branch outputs
@@ -145,6 +145,10 @@ Use the supplied node and Chronik endpoints for the fixtures in the
 [client reset retest checklist](../docs/lotus/client-reset-retest.md). Start a
 pinned Explorer against that Chronik instance using its verified block-one
 checkpoint, then set `EXPLORER_URL` to its origin.
+
+On a private network below the Snowstorm sample size, keep the peers connected
+and mine at least 22 blocks one at a time after the last restart before sending.
+The network-size estimate needs to cover the connected peers.
 
 1. Submit a payment to a known branch on the supplied node. Before mining, open
    the transaction by ID in the Explorer. It should show **Unconfirmed**, or
@@ -160,10 +164,15 @@ checkpoint, then set `EXPLORER_URL` to its origin.
    open the pending transaction. A continuation page should have an empty
    `unconfirmed_items` list.
 3. Mine the payment. If it was just frozen, allow one more block for inclusion.
+   Check that the live transaction and address watches show **Confirmed**.
    Refresh the transaction and branch pages. The transaction should have a
    confirmed block location, the branch result should be in `data.items`,
    and the pending lookup should return HTTP 404. Saved confirmed history and
    watch results continue to use the confirmed snapshot.
+4. Watch a payment that freezes, leaves its frozen layer while still in the
+   mempool, freezes again, and confirms. Check all four statuses live. Close
+   and reopen the stream during a change and verify the watch reloads the
+   current status even though it missed the event.
 
 For example, post the same branch filter in each check using the supplied
 Explorer origin and branch root:
@@ -188,7 +197,15 @@ protoc -I "$proto_dir" --go_out=explorer/stats/chronikpb \
   --go_opt="Mchronik.proto=$go_package" \
   --go_opt="Mlotus_index.proto=$go_package" \
   "$proto_dir/chronik.proto" "$proto_dir/lotus_index.proto"
+node explorer/generate-watch-wire.mjs "$proto_dir/chronik.proto"
 ```
+
+Pinned Explorer servers offer a same-origin event stream for the transaction
+IDs and branch roots watched on the current page. Both server implementations
+connect to the already configured Chronik origin and check its checkpoint and
+service epoch. Frozen, Unconfirmed and Confirmed changes appear as they arrive.
+After a reconnect, the page reads all watched items over HTTP to recover any
+missed changes. When streaming is unavailable, the HTTP checks still run.
 
 ## Deploy on GKE
 

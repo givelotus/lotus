@@ -3,6 +3,8 @@
 // canonical JSON schema (hex hashes, decimal string integers, explicit nulls)
 // and encodes `BranchQueryRequest` payloads for `POST /branches/{outputs,utxos}`.
 
+import {watchWire} from './watch-wire.generated.mjs';
+
 const ZERO_HASH = '0'.repeat(64);
 export const MAX_BLOCK_TRANSACTIONS = 1n << 25n;
 const encoder = new TextEncoder();
@@ -122,6 +124,69 @@ const parseU32 = v => {
   }
   throw new Error('Invalid uint32 value');
 };
+
+export function encodeWatchSubscriptions(txids, branches) {
+  const message = (field, data) => {
+    const writer = new Writer();
+    writer.message(field, data);
+    return writer.finish();
+  };
+  return [
+    ...txids.map(txid => {
+      const writer = new Writer();
+      writer.string(watchWire.WsSubTxId.txid, txid);
+      return message(watchWire.WsSub.txid, writer.finish());
+    }),
+    ...branches.map(root => {
+      const writer = new Writer();
+      writer.string(watchWire.WsSubScript.script_type, 'branch');
+      writer.bytes(watchWire.WsSubScript.payload, fromHex(root, 32));
+      return message(watchWire.WsSub.script, writer.finish());
+    }),
+    message(watchWire.WsSub.blocks, Buffer.alloc(0)),
+  ];
+}
+
+export function decodeWatchEvent(data) {
+  const frame = new Reader(data);
+  let payload, tx;
+  while (!frame.eof) {
+    const {field, wire} = frame.tag();
+    if (wire === 2 && (field === watchWire.WsMsg.tx || field === watchWire.WsMsg.block)) {
+      payload = frame.bytes();
+      tx = field === watchWire.WsMsg.tx;
+    } else frame.skip(wire);
+  }
+  if (!payload) return;
+  const reader = new Reader(payload);
+  const message = tx ? watchWire.MsgTx : watchWire.MsgBlock;
+  let kind = 0, status = 0, txid;
+  while (!reader.eof) {
+    const {field, wire} = reader.tag();
+    if (field === message.msg_type && wire === 0) kind = reader.u32();
+    else if (tx && field === watchWire.MsgTx.txid && wire === 2) txid = reader.bytes();
+    else if (tx && field === watchWire.MsgTx.tx_status && wire === 0) status = reader.u32();
+    else reader.skip(wire);
+  }
+  if (!tx) {
+    if ([watchWire.BlockMsgType.BLK_DISCONNECTED, watchWire.BlockMsgType.BLK_INVALIDATED].includes(kind)) return {kind: 'refresh'};
+    return;
+  }
+  if (txid?.length !== 32) return;
+  const id = toHex(txid);
+  switch (kind) {
+    case watchWire.TxMsgType.TX_STATUS_CHANGED:
+      if (status === watchWire.TxStatus.TX_STATUS_UNCONFIRMED) return {kind: 'status', txid: id, status: 'unconfirmed'};
+      if (status === watchWire.TxStatus.TX_STATUS_FROZEN) return {kind: 'status', txid: id, status: 'frozen'};
+      return;
+    case watchWire.TxMsgType.TX_CONFIRMED:
+      return {kind: 'status', txid: id, status: 'confirmed'};
+    case watchWire.TxMsgType.TX_ADDED_TO_MEMPOOL:
+    case watchWire.TxMsgType.TX_REMOVED_FROM_MEMPOOL:
+    case watchWire.TxMsgType.TX_INVALIDATED:
+      return {kind: 'refresh', txid: id};
+  }
+}
 
 // --- Message Decoders (lotus_index.proto -> Explorer JSON) ---
 

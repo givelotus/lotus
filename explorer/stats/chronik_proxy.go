@@ -227,6 +227,7 @@ type chronikProxy struct {
 	testnetReference bool
 	binding          binding
 	checkpointWire   string
+	nodeHashOrder    string
 	mountPrefix      string
 
 	oracle *oracleService
@@ -250,6 +251,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		testnetReference: cfg.testnetReference,
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
+		nodeHashOrder:    cfg.nodeHashOrder,
 		mountPrefix:      cfg.chronikAPIPrefix,
 	}
 	if cfg.pinned && cfg.chronikOrigin != nil {
@@ -477,6 +479,10 @@ func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, ctx context.Contex
 }
 
 func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, routePath string) {
+	if routePath == watchFeedPath {
+		p.serveWatchFeed(w, r)
+		return
+	}
 	if r.Method != http.MethodGet && (r.Method != http.MethodPost || !branchQueryRoutes[routePath]) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
