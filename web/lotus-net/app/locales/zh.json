@@ -130,7 +130,9 @@
     "whatIsCrypto": "什么是加密货币？",
     "mineFree": "免费挖矿",
     "brand": "品牌与媒体资料包",
-    "guides": "指南"
+    "guides": "指南",
+    "software": "软件",
+    "vase": "Vase 钱包"
   },
   "language": {
     "label": "语言",
@@ -907,7 +909,8 @@
       "pwaAddToHome": "添加到主屏幕",
       "pwaInstallApp": "安装应用",
       "previewCloud": "打开 Vase Web 云端预览",
-      "previewLocal": "打开 Vase Web 本地预览"
+      "previewLocal": "打开 Vase Web 本地预览",
+      "ctaLearnMore": "了解 Vase 的工作原理 →"
     },
     "otherLabel": "更多开发中的钱包",
     "mobile": {
@@ -3634,6 +3637,99 @@
       "notFound": "未找到该指南",
       "allGuides": "全部指南",
       "updated": "更新于"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Lotus 软件",
+    "metaDescription": "Lotus 官方开源软件：内置浏览器挖矿的 Vase 钱包、Rapture 加密通讯、Lotus Explorer、lotusd 节点与智能合约编译器。",
+    "eyebrow": "Lotus 官方软件",
+    "heading": "Lotus 软件",
+    "lead": "面向自托管数字现金、私密通讯与本地验证的开源工具。每款应用都将私钥留在你的设备上，无需中心化中介即可运行。",
+    "gridLabel": "更多 Lotus 软件",
+    "vase": {
+      "badge": "旗舰钱包与浏览器挖矿",
+      "heading": "Vase",
+      "body": "Vase 是 Lotus 官方钱包。可在任意浏览器中以 PWA 打开、安装浏览器扩展或运行原生移动应用。直接在浏览器 PWA 中以 $0 门槛挖出你的第一笔 XPI，签名前本地核验合约收支，并始终掌握自己的私钥。",
+      "ctaExplore": "探索 Vase",
+      "ctaOpen": "打开 Vase ↗"
+    },
+    "rapture": {
+      "badge": "加密聊天、论坛与邮票",
+      "heading": "Rapture",
+      "body": "私密消息、社区论坛与内置 Lotus 钱包合而为一。微小的链上 XPI 邮票可阻挡垃圾信息，无需将审核权交给中心化平台。",
+      "ctaExplore": "探索 Rapture",
+      "ctaVisit": "访问 Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "区块与合约浏览器",
+      "heading": "Lotus Explorer",
+      "body": "实时查看区块、交易、原生代币和合约分支。基于进程内 Chronik 索引器构建，查询迅速且无第三方追踪。",
+      "ctaOpen": "打开 Explorer ↗",
+      "ctaDetails": "Explorer 详情"
+    },
+    "node": {
+      "badge": "核心基础设施",
+      "heading": "Lotus 节点 (lotusd) 与编译器",
+      "body": "运行支持 Snowstorm 最终性与 Chronik 索引的全验证节点，或使用 Lotus 智能合约编译器构建多分支 MAST 契约。",
+      "ctaDownloads": "下载",
+      "ctaDevelopers": "开发者文档"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase 钱包",
+    "metaDescription": "自托管 Lotus 钱包，内置浏览器 PWA 挖矿、OPAQUE 密码、WebAuthn 通行密钥、LRC-1 恢复码、支付码、礼品链接与本地契约校验。",
+    "eyebrow": "Lotus 官方钱包",
+    "heading": "Vase 钱包",
+    "tagline": "自托管钱包、清晰签名与内置浏览器挖矿。",
+    "lead": "Vase 将 Lotus 数字现金带入浏览器标签页、浏览器扩展或手机，绝不将私钥交给托管方。在 wallet.lotus.net 免安装起步，直接在应用内挖出第一笔 XPI，并在批准任何交易前看清精确收支。",
+    "platformsLabel": "Vase 支持的平台",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Chrome / Firefox / Safari 扩展",
+      "mobile": "iOS 与 Android"
+    },
+    "ctaOpen": "打开 Vase ↗",
+    "ctaHelp": "帮助与指南",
+    "ctaWallets": "所有钱包",
+    "mining": {
+      "badge": "内置浏览器挖矿 (PWA)",
+      "heading": "直接在浏览器里挖出第一笔 XPI",
+      "body": "Vase 在 wallet.lotus.net 的网页 PWA 内直接集成了矿池挖矿功能，无需浏览器插件、扩展或应用商店下载。用手机或笔记本打开 Vase，调节强度滑块，即可 $0 门槛将首批 XPI 直接挖到你的钱包地址。",
+      "cta": "在 Vase 免费挖矿 ↗"
+    },
+    "security": {
+      "heading": "安全、恢复与访问",
+      "intro": "强加密始终在后台护航，只在需要时出现。",
+      "opaqueHeading": "OPAQUE 密码与 WebAuthn 通行密钥",
+      "opaqueBody": "Vase 使用零知识 OPAQUE PAKE 进行账户认证，你的密码绝不以明文离开设备。搭配 WebAuthn 的 Touch ID、Face ID 或硬件安全密钥，实现快速抗钓鱼的本地解锁与加密云备份保护。",
+      "recoveryHeading": "LRC-1 恢复码与门限分片",
+      "recoveryBody": "离线备份采用带校验和的 Lotus 恢复码 (LRC-1)，输入时自动捕捉拼写错误。若需分布式托管，可将恢复信息拆分为 2-of-3 至 6-of-10 的门限恢复分片，单个分片不会泄露你的私钥。",
+      "pairingHeading": "加密设备配对 (xpi.cash/p)",
+      "pairingBody": "通过 xpi.cash/p 扫描一次端到端加密二维码，即可同步 Vase 手机端与网页端。配对密钥仅停留在 URL #fragment 中，并由一次性 6 位 PIN 码核验。"
+    },
+    "payments": {
+      "heading": "支付、隐私与消息",
+      "intro": "直接收付款，不泄露历史记录，也不轻信不透明的请求。",
+      "codesHeading": "私密支付码",
+      "codesBody": "分享一个可重复使用的公开支付码，而不再重复暴露原始地址。每笔入账都会自动派生全新链上地址，并可将可选请求金额直接嵌入二维码。",
+      "linksHeading": "一键支付、礼品链接与 Lotus Rain",
+      "linksBody": "分享 xpi.cash 链接 (/s、/a、/p、/c) 或「使用 Vase 支付」按钮，自动唤起扩展、原生应用或 wallet.lotus.net。可发送带 PIN 的主题礼品链接（领取无需预先装钱包，密钥仅保留在 URL #fragment 中并自动配对联系人），或用单笔交易向群组发送 Lotus Rain。",
+      "inboxHeading": "加密收件箱与联系人",
+      "inboxBody": "接收带密封发件人徽章和防垃圾邮票的 Rapture CBOR 支付请求与收据。一键拉黑骚扰发件人，并将私人交易备注与标签保留在自己设备上。"
+    },
+    "apps": {
+      "heading": "网页应用、合约与工具",
+      "intro": "内置私密网页登录、可验证契约与日常记账工具。",
+      "signinHeading": "无密码登录 (browser-connect/1)",
+      "signinBody": "通过 browser-connect/1 使用按站点隔离的不可关联 BIP-340 Schnorr 密钥 (SLIP-0013) 登录网站，支持扩展一键弹窗或手机扫码。隐匿握手从不向页面注入脚本，网站无法对你的钱包做指纹识别。",
+      "contractsHeading": "清晰签名与本地合约运行",
+      "contractsBody": "在批准 GiftClaim 等合约调用前，Vase 会在设备端 VM 本地运行 walletChecks，展示精确的 XPI 与 LRC-20 代币变动以及最高手续费。按站点限定的会话额度支持一键撤销。",
+      "toolsHeading": "AVU 预言机与税务 CSV 导出",
+      "toolsBody": "内置实时 XPI、AVU 与 USD 换算器 (1 AVU = 1 kWh)，随时可将交易记录导出为整洁的税务 CSV 文件。"
+    },
+    "cta": {
+      "heading": "准备好体验 Vase 了吗？",
+      "body": "现在就在浏览器中打开 Vase 创建钱包并挖出起步 XPI，或者先查看分步指南再上手。"
     }
   }
 }

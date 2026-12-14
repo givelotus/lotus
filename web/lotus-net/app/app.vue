@@ -267,6 +267,8 @@ const navGroups = computed(() => [
     label: t('navigation.useGroup'),
     items: [
       { label: t('navigation.getStarted'), href: toLocale('/get-started/'), active: isSection('/get-started/') },
+      { label: t('navigation.software'), href: toLocale('/software/'), active: basePath.value === '/software/' },
+      { label: t('navigation.vase'), href: toLocale('/software/vase/'), active: isSection('/software/vase/') },
       { label: t('navigation.wallets'), href: toLocale('/wallets/'), active: isSection('/wallets/') },
       { label: t('navigation.gameplan'), href: toLocale('/gameplan/'), active: isSection('/gameplan/') },
       { label: t('navigation.rapture'), href: toLocale('/rapture/'), active: isSection('/rapture/') },
@@ -315,6 +317,8 @@ const footerColumns = computed(() => [
     title: t('navigation.useGroup'),
     links: [
       { label: t('navigation.getStarted'), href: toLocale('/get-started/') },
+      { label: t('navigation.software'), href: toLocale('/software/') },
+      { label: t('navigation.vase'), href: toLocale('/software/vase/') },
       { label: t('navigation.wallets'), href: toLocale('/wallets/') },
       { label: t('navigation.gameplan'), href: toLocale('/gameplan/') },
       { label: t('navigation.rapture'), href: toLocale('/rapture/') },

@@ -130,7 +130,9 @@
     "whatIsCrypto": "Ano ang Cryptocurrency?",
     "mineFree": "Mag-mine nang Libre",
     "brand": "Tatak at Media Kit",
-    "guides": "Mga Gabay"
+    "guides": "Mga Gabay",
+    "software": "Software",
+    "vase": "Vase Wallet"
   },
   "language": {
     "label": "Wika",
@@ -907,7 +909,8 @@
       "pwaAddToHome": "Add to Home Screen",
       "pwaInstallApp": "Install app",
       "previewCloud": "Buksan ang Vase Web cloud preview",
-      "previewLocal": "Buksan ang Vase Web local preview"
+      "previewLocal": "Buksan ang Vase Web local preview",
+      "ctaLearnMore": "Alamin kung paano gumagana ang Vase →"
     },
     "otherLabel": "Iba pang wallet na ginagawa pa",
     "mobile": {
@@ -3634,6 +3637,99 @@
       "notFound": "Hindi nakita ang gabay",
       "allGuides": "Lahat ng gabay",
       "updated": "Na-update"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Lotus Software",
+    "metaDescription": "Opisyal na open-source na software ng Lotus: Vase Wallet na may built-in browser mining, naka-encrypt na Rapture messaging, Lotus Explorer, lotusd, at smart-contract compiler.",
+    "eyebrow": "Opisyal na Lotus software",
+    "heading": "Lotus Software",
+    "lead": "Mga open-source na tool para sa self-custodial digital cash, pribadong pagmemensahe, at lokal na beripikasyon. Nananatili ang mga susi sa iyong device nang walang sentral na tagapamagitan.",
+    "gridLabel": "Iba pang Lotus software",
+    "vase": {
+      "badge": "Pangunahing Wallet at Browser Miner",
+      "heading": "Vase",
+      "body": "Ang Vase ang opisyal na Lotus wallet. Buksan ito sa kahit anong browser bilang PWA, i-install ang browser extension, o gamitin ang native mobile app. Magmina ng unang XPI sa loob mismo ng browser PWA na may $0 puhunan, suriin ang bayad ng kontrata bago pumirma, at panatilihing sa iyo ang mga susi.",
+      "ctaExplore": "Tuklasin ang Vase",
+      "ctaOpen": "Buksan ang Vase ↗"
+    },
+    "rapture": {
+      "badge": "Naka-encrypt na Chat, Forum at Selyo",
+      "heading": "Rapture",
+      "body": "Pribadong pagmemensahe, mga forum ng komunidad, at built-in na Lotus wallet sa iisang lugar. Pinipigilan ng maliliit na on-chain XPI stamp ang spam nang hindi isinusuko ang moderasyon sa sentral na plataporma.",
+      "ctaExplore": "Tuklasin ang Rapture",
+      "ctaVisit": "Bisitahin ang Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "Block at Contract Explorer",
+      "heading": "Lotus Explorer",
+      "body": "Suriin ang live na mga block, transaksyon, native token, at sangay ng kontrata nang real time. Pinapatakbo ng in-process na Chronik indexer para sa mabilis na paghahanap nang walang third-party tracking.",
+      "ctaOpen": "Buksan ang Explorer ↗",
+      "ctaDetails": "Mga detalye ng Explorer"
+    },
+    "node": {
+      "badge": "Pangunahing Imprastraktura",
+      "heading": "Lotus Node (lotusd) at Compiler",
+      "body": "Magpatakbo ng buong validating node na may Snowstorm finality at Chronik indexing, o mag-compile ng multi-branch MAST covenants gamit ang Lotus smart-contract compiler.",
+      "ctaDownloads": "Mga Download",
+      "ctaDevelopers": "Dokumentasyon"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase Wallet",
+    "metaDescription": "Self-custodial na Lotus wallet na may built-in browser PWA mining, OPAQUE passwords, WebAuthn passkeys, LRC-1 Recovery Codes, Payment Codes, Gift Links, at lokal na pagsusuri ng covenant.",
+    "eyebrow": "Opisyal na Lotus wallet",
+    "heading": "Vase Wallet",
+    "tagline": "Self-custodial wallet, malinaw na pagpirma, at built-in na browser mining.",
+    "lead": "Inilalagay ng Vase ang Lotus digital cash sa tab ng browser, extension, o telepono nang hindi ipinagkakatiwala ang iyong mga susi sa iba. Magsimula nang walang ini-install sa wallet.lotus.net, magmina ng unang XPI sa loob ng app, at makita ang eksaktong bayad bago aprubahan ang bawat transaksyon.",
+    "platformsLabel": "Mga suportadong platform ng Vase",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Chrome / Firefox / Safari Extension",
+      "mobile": "iOS at Android"
+    },
+    "ctaOpen": "Buksan ang Vase ↗",
+    "ctaHelp": "Tulong at Gabay",
+    "ctaWallets": "Lahat ng Wallet",
+    "mining": {
+      "badge": "Built-in na Browser Mining (PWA)",
+      "heading": "Magmina ng unang XPI direkta sa browser",
+      "body": "May built-in na pool miner ang Vase sa loob mismo ng web PWA sa wallet.lotus.net. Hindi mo kailangan ng browser plugin, extension, o download mula sa app store. Buksan ang Vase sa telepono o laptop, itakda ang intensity slider, at magmina ng unang XPI na may $0 puhunan direkta sa iyong wallet address.",
+      "cta": "Magmina nang Libre sa Vase ↗"
+    },
+    "security": {
+      "heading": "Seguridad, Pagbawi at Pag-access",
+      "intro": "Matibay na kriptograpiya na hindi nakakaabala hanggang kailanganin mo ito.",
+      "opaqueHeading": "OPAQUE Passwords at WebAuthn Passkeys",
+      "opaqueBody": "Pinapatunayan ng Vase ang iyong account gamit ang zero-knowledge OPAQUE PAKE kaya hindi kailanman umaalis ang password mo nang plaintext. Ipares ito sa Touch ID, Face ID, o hardware security key gamit ang WebAuthn para sa mabilis, phishing-resistant na lokal na unlock at naka-encrypt na cloud backup.",
+      "recoveryHeading": "LRC-1 Recovery at Split Shares",
+      "recoveryBody": "Mag-backup nang offline gamit ang checksummed na Lotus Recovery Code (LRC-1) na agad nakakakita ng typo habang nagta-type. Para sa nakabahaging kustodiya, hatiin ang recovery sa Threshold Recovery Shares mula 2-of-3 hanggang 6-of-10 nang walang indibidwal na bahaging nagbubunyag ng iyong mga susi.",
+      "pairingHeading": "Naka-encrypt na Pagpapares ng Device (xpi.cash/p)",
+      "pairingBody": "I-sync ang Vase Mobile at Web sa isang end-to-end encrypted na QR scan gamit ang xpi.cash/p. Nananatili ang mga pairing key sa URL #fragment lamang at pinapatunayan ng one-time na 6-digit PIN."
+    },
+    "payments": {
+      "heading": "Mga Bayad, Privacy at Pagmemensahe",
+      "intro": "Direktang bayaran nang hindi nabubunyag ang kasaysayan o nagtitiwala sa malabong hiling.",
+      "codesHeading": "Pribadong Payment Codes",
+      "codesBody": "Magbahagi ng isang reusable na pampublikong payment code sa halip na paulit-ulit na gumamit ng raw address. Awtomatikong gumagawa ng bagong on-chain address para sa bawat papasok na bayad, at maaaring ilagay ang hinihiling na halaga direkta sa QR.",
+      "linksHeading": "1-Click na Bayad, Gift Links at Lotus Rain",
+      "linksBody": "Magbahagi ng mga link na xpi.cash (/s, /a, /p, /c) o mga button na Pay with Vase na nagbubukas ng extension, native app, o wallet.lotus.net. Magpadala ng PIN-protected na themed Gift Links na hindi nangangailangan ng wallet para kunin (nananatili ang sikreto sa URL #fragment at awtomatikong nagpapares ng contact), o magpadala ng isang-transaksyong Lotus Rain sa isang grupo.",
+      "inboxHeading": "Naka-encrypt na Inbox at Mga Contact",
+      "inboxBody": "Tumanggap ng Rapture CBOR payment requests at resibo na may sealed-sender badge at anti-spam stamps. I-block ang ayaw na nagpadala sa isang tap, at panatilihin ang pribadong tala at tag ng transaksyon sa iyong sariling device."
+    },
+    "apps": {
+      "heading": "Web Apps, Kontrata at Mga Tool",
+      "intro": "Pribadong web sign-in, nasusuring covenants, at pang-araw-araw na pagtatala na nakapaloob na.",
+      "signinHeading": "Sign-In na Walang Password (browser-connect/1)",
+      "signinBody": "Mag-sign in sa mga site gamit ang browser-connect/1 na may hindi magkakaugnay na BIP-340 Schnorr keys bawat site (SLIP-0013) sa pamamagitan ng 1-click extension popup o mobile QR scan. Hindi kailanman nag-i-inject ng script ang stealth handshake sa pahina kaya hindi ma-fingerprint ng mga site ang iyong wallet.",
+      "contractsHeading": "Malinaw na Pagpirma at On-Device Contracts",
+      "contractsBody": "Bago ka pumayag sa tawag ng kontrata gaya ng GiftClaim, pinapatakbo ng Vase ang walletChecks nang lokal sa on-device VM at ipinapakita ang eksaktong pagbabago sa XPI at LRC-20 token kasama ang maximum fee. May 1-click revoke ang Scoped Session Allowances para sa bawat site.",
+      "toolsHeading": "AVU Oracle at Tax CSV Export",
+      "toolsBody": "Mag-convert agad gamit ang live na calculator ng XPI, AVU, at USD (1 AVU = 1 kWh), at i-export ang iyong kasaysayan bilang malinis na Tax CSV kailanman mo kailangan ng tala."
+    },
+    "cta": {
+      "heading": "Handa ka na bang subukan ang Vase?",
+      "body": "Buksan ang Vase sa iyong browser ngayon para gumawa ng wallet at magmina ng panimulang XPI, o basahin ang mga gabay kung gusto mo munang makita ang bawat hakbang."
     }
   }
 }

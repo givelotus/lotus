@@ -130,7 +130,9 @@
     "whatIsCrypto": "Tiền mã hóa là gì?",
     "mineFree": "Đào miễn phí",
     "brand": "Thương hiệu & Tài liệu truyền thông",
-    "guides": "Hướng dẫn"
+    "guides": "Hướng dẫn",
+    "software": "Phần mềm",
+    "vase": "Vase Wallet"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -907,7 +909,8 @@
       "pwaAddToHome": "Thêm vào Màn hình chính",
       "pwaInstallApp": "Cài đặt ứng dụng",
       "previewCloud": "Mở bản xem trước đám mây của Vase Web",
-      "previewLocal": "Mở bản xem trước cục bộ của Vase Web"
+      "previewLocal": "Mở bản xem trước cục bộ của Vase Web",
+      "ctaLearnMore": "Tìm hiểu cách Vase hoạt động →"
     },
     "otherLabel": "Các ví khác đang được phát triển",
     "mobile": {
@@ -3634,6 +3637,99 @@
       "notFound": "Không tìm thấy hướng dẫn",
       "allGuides": "Tất cả hướng dẫn",
       "updated": "Cập nhật"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Phần mềm Lotus",
+    "metaDescription": "Phần mềm mã nguồn mở chính thức của Lotus: Ví Vase tích hợp đào trên trình duyệt, nhắn tin mã hóa Rapture, Lotus Explorer, lotusd và trình biên dịch hợp đồng thông minh.",
+    "eyebrow": "Phần mềm chính thức của Lotus",
+    "heading": "Phần mềm Lotus",
+    "lead": "Công cụ mã nguồn mở dành cho tiền mặt kỹ thuật số tự quản, nhắn tin riêng tư và xác minh cục bộ. Mọi ứng dụng đều giữ khóa trên thiết bị của bạn và hoạt động không cần bên trung gian.",
+    "gridLabel": "Phần mềm Lotus khác",
+    "vase": {
+      "badge": "Ví chính & Trình đào trên trình duyệt",
+      "heading": "Vase",
+      "body": "Vase là ví chính thức của Lotus. Mở ngay trên trình duyệt dạng PWA, cài tiện ích mở rộng hoặc dùng ứng dụng di động gốc. Đào XPI đầu tiên ngay trong PWA với 0 chi phí khởi đầu, kiểm tra khoản chi hợp đồng trước khi ký và giữ toàn quyền kiểm soát khóa của bạn.",
+      "ctaExplore": "Khám phá Vase",
+      "ctaOpen": "Mở Vase ↗"
+    },
+    "rapture": {
+      "badge": "Trò chuyện mã hóa, diễn đàn & tem",
+      "heading": "Rapture",
+      "body": "Nhắn tin riêng tư, diễn đàn cộng đồng và ví Lotus tích hợp trong một ứng dụng. Những con tem XPI nhỏ trên chuỗi chặn thư rác khỏi hộp thư mà không giao quyền kiểm duyệt cho nền tảng tập trung.",
+      "ctaExplore": "Khám phá Rapture",
+      "ctaVisit": "Truy cập Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "Trình khám phá khối & hợp đồng",
+      "heading": "Lotus Explorer",
+      "body": "Kiểm tra khối trực tiếp, giao dịch, token gốc và nhánh hợp đồng theo thời gian thực. Xây dựng trên bộ chỉ mục Chronik nội bộ để tra cứu nhanh mà không theo dõi từ bên thứ ba.",
+      "ctaOpen": "Mở Explorer ↗",
+      "ctaDetails": "Chi tiết Explorer"
+    },
+    "node": {
+      "badge": "Hạ tầng cốt lõi",
+      "heading": "Lotus Node (lotusd) & Trình biên dịch",
+      "body": "Chạy nút xác thực đầy đủ với tính chung cuộc Snowstorm và chỉ mục Chronik, hoặc biên dịch hợp đồng MAST đa nhánh bằng trình biên dịch hợp đồng thông minh Lotus.",
+      "ctaDownloads": "Tải xuống",
+      "ctaDevelopers": "Tài liệu lập trình"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase Wallet",
+    "metaDescription": "Ví Lotus tự quản với tính năng đào PWA tích hợp trên trình duyệt, mật khẩu OPAQUE, passkey WebAuthn, Mã Khôi Phục LRC-1, Mã Thanh Toán, Liên Kết Quà Tặng và kiểm tra hợp đồng cục bộ.",
+    "eyebrow": "Ví chính thức của Lotus",
+    "heading": "Vase Wallet",
+    "tagline": "Ví tự quản, ký rõ ràng và đào trực tiếp trong trình duyệt.",
+    "lead": "Vase đưa tiền mặt số Lotus vào thẻ trình duyệt, tiện ích mở rộng hoặc điện thoại mà không giao khóa cho bên lưu ký. Bắt đầu không cần cài đặt tại wallet.lotus.net, đào XPI đầu tiên ngay trong ứng dụng và xem chính xác số tiền chi trả trước khi phê duyệt.",
+    "platformsLabel": "Nền tảng hỗ trợ Vase",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Tiện ích Chrome / Firefox / Safari",
+      "mobile": "iOS & Android"
+    },
+    "ctaOpen": "Mở Vase ↗",
+    "ctaHelp": "Trợ giúp & Hướng dẫn",
+    "ctaWallets": "Tất cả ví",
+    "mining": {
+      "badge": "Đào tích hợp trên trình duyệt (PWA)",
+      "heading": "Đào những đồng XPI đầu tiên ngay trong trình duyệt",
+      "body": "Vase tích hợp sẵn trình đào pool ngay bên trong web PWA tại wallet.lotus.net. Bạn không cần plugin trình duyệt, tiện ích mở rộng hay tải ứng dụng từ kho. Mở Vase trên điện thoại hoặc máy tính, chỉnh thanh cường độ và đào XPI đầu tiên với $0 trực tiếp về địa chỉ ví của bạn.",
+      "cta": "Đào miễn phí trong Vase ↗"
+    },
+    "security": {
+      "heading": "Bảo mật, khôi phục & truy cập",
+      "intro": "Mật mã mạnh mẽ hoạt động gọn gàng mà không làm phiền bạn.",
+      "opaqueHeading": "Mật khẩu OPAQUE & Passkey WebAuthn",
+      "opaqueBody": "Vase xác thực tài khoản bằng OPAQUE PAKE không tiết lộ kiến thức để mật khẩu không bao giờ rời thiết bị ở dạng văn bản thuần. Kết hợp với Touch ID, Face ID hoặc khóa phần cứng qua WebAuthn để mở khóa cục bộ chống lừa đảo và bảo vệ bản sao lưu đám mây mã hóa.",
+      "recoveryHeading": "Khôi phục LRC-1 & Phần chia ngưỡng",
+      "recoveryBody": "Sao lưu ngoại tuyến bằng Mã Khôi Phục Lotus (LRC-1) có mã kiểm tra phát hiện lỗi gõ ngay lập tức. Để lưu ký phân tán, chia bản khôi phục thành các Phần Khôi Phục Ngưỡng từ 2-của-3 đến 6-của-10 để không phần riêng lẻ nào tiết lộ khóa của bạn.",
+      "pairingHeading": "Ghép nối thiết bị mã hóa (xpi.cash/p)",
+      "pairingBody": "Đồng bộ Vase Di động và Web bằng một lần quét QR mã hóa đầu cuối qua xpi.cash/p. Khóa ghép nối chỉ nằm trong phần #fragment của URL và được xác nhận bằng mã PIN 6 chữ số dùng một lần."
+    },
+    "payments": {
+      "heading": "Thanh toán, quyền riêng tư & nhắn tin",
+      "intro": "Thanh toán trực tiếp mà không làm lộ lịch sử hay tin vào yêu cầu mập mờ.",
+      "codesHeading": "Mã thanh toán riêng tư",
+      "codesBody": "Chia sẻ một mã thanh toán công khai dùng lại nhiều lần thay vì dùng lại địa chỉ thô. Mỗi giao dịch đến tự động tạo địa chỉ mới trên chuỗi và có thể gắn sẵn số tiền yêu cầu ngay trong mã QR.",
+      "linksHeading": "Thanh toán 1 chạm, Liên kết Quà tặng & Lotus Rain",
+      "linksBody": "Chia sẻ liên kết xpi.cash (/s, /a, /p, /c) hoặc nút Thanh toán bằng Vase để mở tiện ích, ứng dụng gốc hoặc wallet.lotus.net. Gửi Liên kết Quà tặng theo chủ đề có PIN mà người nhận không cần sẵn ví (bí mật chỉ nằm trong #fragment URL và tự ghép danh bạ), hoặc gửi Lotus Rain một giao dịch cho cả nhóm.",
+      "inboxHeading": "Hộp thư mã hóa & Danh bạ",
+      "inboxBody": "Nhận yêu cầu thanh toán và biên lai CBOR từ Rapture kèm huy hiệu người gửi niêm phong và tem chống spam. Chặn người gửi không mong muốn bằng một chạm và lưu ghi chú, thẻ giao dịch riêng tư ngay trên thiết bị."
+    },
+    "apps": {
+      "heading": "Ứng dụng web, hợp đồng & công cụ",
+      "intro": "Đăng nhập web riêng tư, hợp đồng có thể kiểm chứng và công cụ kế toán tích hợp sẵn.",
+      "signinHeading": "Đăng nhập không mật khẩu (browser-connect/1)",
+      "signinBody": "Đăng nhập trang web qua browser-connect/1 bằng khóa BIP-340 Schnorr riêng biệt theo từng trang (SLIP-0013) qua popup tiện ích 1 chạm hoặc quét QR di động. Kết nối ẩn không bao giờ chèn mã vào trang nên trang web không thể định danh ví của bạn.",
+      "contractsHeading": "Ký rõ ràng & Hợp đồng trên thiết bị",
+      "contractsBody": "Trước khi duyệt lời gọi hợp đồng như GiftClaim, Vase chạy walletChecks cục bộ trong VM trên thiết bị và hiển thị chính xác biến động XPI, token LRC-20 cùng mức phí tối đa. Hạn mức phiên theo từng trang có thể thu hồi chỉ với 1 chạm.",
+      "toolsHeading": "Oracle AVU & Xuất CSV thuế",
+      "toolsBody": "Quy đổi tức thì bằng máy tính trực tiếp XPI, AVU và USD (1 AVU = 1 kWh), đồng thời xuất lịch sử thành tệp CSV thuế gọn gàng bất cứ khi nào cần lưu sổ sách."
+    },
+    "cta": {
+      "heading": "Sẵn sàng trải nghiệm Vase?",
+      "body": "Mở Vase ngay trên trình duyệt để tạo ví và đào XPI khởi đầu, hoặc xem hướng dẫn nếu bạn muốn đi theo từng bước."
     }
   }
 }
