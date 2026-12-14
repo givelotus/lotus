@@ -3,6 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isAbsolute } from 'node:path';
 import { decodeTyped, XpiAddrError } from '../../node-pwa/src/lib/xpiaddr.js';
+import { trustedVisitor } from './shared-account-proxy.mjs';
 
 const POOL_METHODS = new Map([
   ['/pool/stats', 'GET'],
@@ -12,6 +13,9 @@ const POOL_METHODS = new Map([
 const MAX_REQUEST_TARGET_BYTES = 256;
 export const MAX_MINING_REPLY_BYTES = 256 * 1024;
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 4_000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 240;
+const MAX_RATE_BUCKETS = 50_000;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const UPSTREAM_STATUS_CODES = new Set([200, 400, 409, 429, 503]);
 
@@ -150,7 +154,37 @@ function requestPool(runtime, method, target, timeoutMs) {
   });
 }
 
-export function createMiningProxyHandler(runtime, { origin = '', upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS } = {}) {
+export function createMiningProxyHandler(runtime, {
+  origin = '',
+  upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
+  rateLimitWindowMs = RATE_LIMIT_WINDOW_MS,
+  rateLimitMaxRequests = RATE_LIMIT_MAX_REQUESTS,
+  visitor,
+  now = Date.now,
+} = {}) {
+  const rateBuckets = new Map();
+
+  function checkRateLimit(request) {
+    const client = visitor?.(request) || trustedVisitor(request, 'local') || 'unknown';
+    const time = now();
+    const cutoff = time - rateLimitWindowMs;
+    const retryAfter = first => Math.max(1, Math.ceil((first - cutoff) / 1000));
+    const prior = rateBuckets.get(client);
+    if (!prior && rateBuckets.size >= MAX_RATE_BUCKETS) {
+      // Ordered by the most recent admitted request. The first entry
+      // expires first, so never evict a visitor with a live budget.
+      const [oldest, timestamps] = rateBuckets.entries().next().value;
+      if (timestamps.at(-1) > cutoff) return retryAfter(timestamps.at(-1));
+      rateBuckets.delete(oldest);
+    }
+    const recent = prior?.filter(timestamp => timestamp > cutoff) ?? [];
+    if (recent.length >= rateLimitMaxRequests) return retryAfter(recent[0]);
+    recent.push(time);
+    rateBuckets.delete(client);
+    rateBuckets.set(client, recent);
+    return 0;
+  }
+
   return async function handleMiningRequest(request, response) {
     const target = String(request.url ?? '');
     if (target === '/mining/status') {
@@ -178,11 +212,20 @@ export function createMiningProxyHandler(runtime, { origin = '', upstreamTimeout
       sendJson(response, 403, { error: 'Invalid mining request origin.' });
     } else if (!runtime) {
       sendJson(response, 503, { error: 'Mining is not configured on this server.' });
-    } else if (Buffer.byteLength(target) > MAX_REQUEST_TARGET_BYTES
-        || request.headers['transfer-encoding'] !== undefined
-        || (request.headers['content-length'] !== undefined && request.headers['content-length'] !== '0')) {
-      sendJson(response, 400, { error: 'Invalid mining request.' });
     } else {
+      // Count an admitted visitor's attempt before validating its payload,
+      // including requests with missing or malformed pool arguments.
+      const retryAfter = checkRateLimit(request);
+      if (retryAfter) {
+        sendJson(response, 429, { error: 'Too many mining requests. Try again shortly.' }, { 'retry-after': String(retryAfter) });
+        return true;
+      }
+      if (Buffer.byteLength(target) > MAX_REQUEST_TARGET_BYTES
+          || request.headers['transfer-encoding'] !== undefined
+          || (request.headers['content-length'] !== undefined && request.headers['content-length'] !== '0')) {
+        sendJson(response, 400, { error: 'Invalid mining request.' });
+        return true;
+      }
       const upstreamTarget = poolTarget(path, queryAt < 0 ? undefined : target.slice(queryAt + 1), runtime.addressHrp);
       if (!upstreamTarget) {
         sendJson(response, 400, { error: 'Invalid mining request.' });

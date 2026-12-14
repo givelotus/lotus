@@ -164,6 +164,42 @@ test('pool proxy bounds JSON, hides upstream errors, and preserves retry timing'
   assert.equal((await limited.json()).error, 'Too many mining requests. Try again shortly.');
 });
 
+test('native pool routes share a visitor budget and resume when the oldest attempt expires', async (t) => {
+  const observed = [];
+  const upstream = await serve(t, (req, res) => {
+    observed.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  });
+  let time = 1_000;
+  const local = await walletProxy(t, upstream, {
+    now: () => time, rateLimitWindowMs: 2_000, rateLimitMaxRequests: 2,
+  });
+  assert.equal((await local('/pool/stats')).status, 200);
+  assert.equal((await local('/pool/stats', { method: 'POST' })).status, 405);
+  assert.equal((await local('/pool/stats', { headers: { origin: 'https://example.net' } })).status, 403);
+  assert.equal((await local('/mining/status')).status, 200);
+
+  time = 1_500;
+  // Bad arguments still count when the visitor could otherwise access the pool.
+  assert.equal((await local('/pool/jobs')).status, 400);
+  const throttled = await local(submitTarget, {
+    method: 'POST', headers: { 'x-forwarded-for': '192.0.2.9', 'cf-connecting-ip': '198.51.100.9' },
+  });
+  assert.equal(throttled.status, 429);
+  assert.equal(throttled.headers.get('retry-after'), '2');
+  assert.deepEqual(await throttled.json(), { error: 'Too many mining requests. Try again shortly.' });
+  assert.deepEqual(observed, ['/pool/stats']);
+
+  time = 3_000;
+  assert.equal((await local(submitTarget, { method: 'POST' })).status, 200);
+  const jobs = await local(`/pool/jobs?worker=${worker}`);
+  assert.equal(jobs.status, 429);
+  assert.equal(jobs.headers.get('retry-after'), '1');
+  time = 3_500;
+  assert.equal((await local(`/pool/jobs?worker=${worker}`)).status, 200);
+  assert.deepEqual(observed, ['/pool/stats', submitTarget, `/pool/jobs?worker=${worker}`]);
+});
+
 test('pool proxy timeout and unconfigured status are handled locally', async (t) => {
   const upstream = await serve(t, () => {});
   const local = await walletProxy(t, upstream, { upstreamTimeoutMs: 25 });
