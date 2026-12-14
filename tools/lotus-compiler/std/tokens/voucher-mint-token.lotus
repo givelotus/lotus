@@ -1,4 +1,4 @@
-pragma edition "2026.1";
+pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Outpoint-Bound Signed Voucher Mint Token:
@@ -6,7 +6,7 @@ pragma optimizer "v2";
 // directly without global state contention. Single-use is enforced by UTXO consensus on
 // (bound_txid, bound_vout) and domain-separated across networks via tx.chain_id.
 token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
-  function mint_with_voucher(amount: Amount, voucher_sig: Signature, bound_txid: Bytes32, bound_vout: Int) {
+  function mint_with_voucher(amount: Amount, voucher_sig: Signature, bound_txid: TxId, bound_vout: Int) {
     require(amount > 0);
     found = 0;
     for inp in tx.inputs {
@@ -17,7 +17,7 @@ token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
     require(found == 1);
     require(checkdatasig(
       voucher_sig,
-      blake3(cat(cat(tx.chain_id, this.root), cat(bound_txid, cat(num2bin(bound_vout, 16), num2bin(amount, 16))))),
+      blake3(cat(cat(bytes32(tx.chain_id), bytes32(this.root)), cat(bytes32(bound_txid), cat(num2bin(bound_vout, 16), num2bin(amount, 16))))),
       issuer,
       0
     ));

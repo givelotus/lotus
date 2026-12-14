@@ -511,7 +511,7 @@
       "sourceBuild": "Compilation macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compilateur · v0.3.0 · édition \"2026.3\"",
+      "tag": "Compilateur · v0.4.0 · édition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Transforme les contrats Lotus et les politiques de jetons en bytecode Lotus VM et arbres MAST, en produisant des liaisons ABI typées avec des bornes statiques de coût en ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Langage et VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Langage et VM",
         "body": "Compilez des covenants édition 2026.2 avec types de hachage nominaux, état déclaratif, bornes statiques d’unités de calcul et modèles standard audités.",
         "primaryLink": "Installer sur npm ↗",
         "secondaryLink": "Référence du langage"
@@ -1710,7 +1710,7 @@
       "heading": "Pile du protocole",
       "compiler": {
         "title": "Lotus Compiler et contrats standard",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
         "body": "Langage de contrats à typage statique ciblant le bytecode Stack + MAST de Lotus VM, accompagné d’arbres de politiques et de liaisons ABI typées. Installez-le via npm ou archive tar pour obtenir des modèles std/ vérifiés à la compilation avec bornes staticInvocationCu à la construction.",
         "linkLabel": "Référence du langage"
       },

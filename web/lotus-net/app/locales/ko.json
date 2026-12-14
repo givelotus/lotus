@@ -511,7 +511,7 @@
       "sourceBuild": "macOS / ARM64 빌드"
     },
     "compiler": {
-      "tag": "컴파일러 · v0.3.0 · 에디션 \"2026.3\"",
+      "tag": "컴파일러 · v0.4.0 · 에디션 \"2026.3\"",
       "titlePrefix": "Lotus 컴파일러 (",
       "titleSuffix": ")",
       "bodyBefore": "Lotus 컨트랙트와 토큰 정책을 Lotus VM 바이트코드와 MAST 트리로 변환하며, 정적 ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 언어 및 VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · 언어 및 VM",
         "body": "명목 해시 타입, 선언적 상태, 정적 컴퓨트 유닛 상한, 감사를 거친 표준 템플릿으로 에디션 2026.2 코버넌트를 컴파일합니다.",
         "primaryLink": "npm에서 설치 ↗",
         "secondaryLink": "언어 레퍼런스"
@@ -1710,7 +1710,7 @@
       "heading": "프로토콜 스택",
       "compiler": {
         "title": "Lotus 컴파일러 및 표준 컨트랙트",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · 에디션 \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · 에디션 \"2026.3\"",
         "body": "Lotus VM Stack + MAST 바이트코드를 대상으로 하며 정책 트리와 타입 지정 ABI 바인딩을 함께 생성하는 정적 타입 컨트랙트 언어입니다. npm이나 tarball로 받아 빌드 타임 staticInvocationCu 상한이 적용된 컴파일 검증 std/ 템플릿을 활용하세요.",
         "linkLabel": "언어 레퍼런스"
       },

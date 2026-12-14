@@ -511,7 +511,7 @@
       "sourceBuild": "การคอมไพล์บน macOS / ARM64"
     },
     "compiler": {
-      "tag": "คอมไพเลอร์ · v0.3.0 · รุ่น \"2026.3\"",
+      "tag": "คอมไพเลอร์ · v0.4.0 · รุ่น \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "แปลงสัญญา Lotus และนโยบายโทเคนเป็นไบต์โค้ด Lotus VM และโครงสร้าง MAST พร้อมส่งออกไบน์ดิง ABI ที่มีชนิดข้อมูลและขอบเขตค่าใช้จ่าย ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · ภาษาและ VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · ภาษาและ VM",
         "body": "คอมไพล์ covenant รุ่น 2026.2 พร้อมชนิดแฮชแบบระบุชื่อ สถานะเชิงประกาศ ขอบเขตหน่วยคำนวณแบบคงที่ และเทมเพลตมาตรฐานที่ผ่านการตรวจสอบแล้ว",
         "primaryLink": "ติดตั้งผ่าน npm ↗",
         "secondaryLink": "คู่มืออ้างอิงภาษา"
@@ -1710,7 +1710,7 @@
       "heading": "สถาปัตยกรรมโปรโตคอล",
       "compiler": {
         "title": "Lotus Compiler และสัญญามาตรฐาน",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · รุ่น \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · รุ่น \"2026.3\"",
         "body": "ภาษาคอนแทรกต์แบบชนิดข้อมูลคงที่ซึ่งคอมไพล์เป็นไบต์โค้ด Lotus VM Stack + MAST พร้อมต้นไม้นโยบายและไบน์ดิง ABI ที่มีชนิดข้อมูล ติดตั้งได้ผ่าน npm หรือ tarball เพื่อใช้เทมเพลต std/ ที่ผ่านการตรวจสอบตอนคอมไพล์พร้อมขอบเขต staticInvocationCu ตั้งแต่ตอนบิลด์",
         "linkLabel": "คู่มืออ้างอิงภาษา"
       },
