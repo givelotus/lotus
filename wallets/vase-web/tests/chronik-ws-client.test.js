@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
+import { ChronikClient, CoreProto, fromHex } from '@givelotus/chronik-client';
 import { trackActivityStatus, withActivityStatus } from '../src/activity.js';
 import { subscribeChronikBlocks, validatedSameOriginChronikUrl } from '../src/chronik-ws.js';
 
@@ -160,7 +162,6 @@ test('watched branches and payments are restored before reloading after reconnec
 
 test('freeze and thaw update watched activity directly while confirmation and reconnect reload', async () => {
   const txid = '01' + '23'.repeat(31);
-  const coreTxid = '23'.repeat(31) + '01';
   const unchanged = { txid: '45'.repeat(32), direction: 'received', state: 'pending', txStatus: 'unconfirmed' };
   let records = [
     { txid, direction: 'sent', value: 1_000_000n, state: 'pending', txStatus: 'unconfirmed' },
@@ -168,6 +169,19 @@ test('freeze and thaw update watched activity directly while confirmation and re
   ];
   const observed = [];
   const sockets = [];
+  class PreviewSocket {
+    readyState = 0;
+    sent = [];
+    constructor() {
+      sockets.push(this);
+      queueMicrotask(() => {
+        this.readyState = 1;
+        this.onopen();
+      });
+    }
+    send(data) { this.sent.push(CoreProto.WsSub.decode(new Uint8Array(data))); }
+    close() { this.readyState = 3; }
+  }
   const tracker = trackActivityStatus();
   let reloads = 0;
   let didReconnect;
@@ -191,39 +205,43 @@ test('freeze and thaw update watched activity directly while confirmation and re
       });
       didReconnect();
     },
-    clientFactory: () => ({
-      ws(config) {
-        sockets.push(config);
-        return {
-          subscribeToBlocks() {},
-          subscribeToTxid() {},
-          unsubscribeFromBlocks() {},
-          async waitForOpen() { config.onConnect(); },
-          close() {},
-        };
-      },
-    }),
+    clientFactory: (baseUrl, coreHashOrder) =>
+      new ChronikClient({ baseUrl, coreHashOrder, WebSocket: PreviewSocket }),
   });
   try {
     sub.setWatches({ branchRoots: [], txids: [txid] });
-    const emit = (msgType, txStatus) => sockets[0].onMessage({ type: 'Tx', msgType, txid: coreTxid, txStatus });
+    await setImmediate();
+    assert.equal(sockets[0].sent.find(subscription => subscription.txid).txid.txid, '23'.repeat(31) + '01');
+    const defaults = CoreProto.MsgTx.decode(new Uint8Array());
+    const { TX_STATUS_CHANGED, TX_CONFIRMED } = CoreProto.TxMsgType;
+    const statusEnum = {
+      unconfirmed: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+      frozen: CoreProto.TxStatus.TX_STATUS_FROZEN,
+      confirmed: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
+    };
+    const emit = async (msgType, status = 'unconfirmed') => {
+      const data = CoreProto.WsMsg.encode({
+        tx: { ...defaults, msgType, txid: fromHex(txid), txStatus: statusEnum[status] },
+      }).finish();
+      sockets[0].onmessage({ data });
+      await setImmediate();
+    };
     for (const state of ['frozen', 'unconfirmed', 'frozen']) {
-      emit('TX_STATUS_CHANGED', state);
+      await emit(TX_STATUS_CHANGED, state);
       assert.equal(records[0].txStatus, state);
     }
-    emit('UNKNOWN', 'unconfirmed');
-    emit('TX_FUTURE_TYPE', 'unconfirmed');
-    emit('TX_STATUS_CHANGED', 'confirmed');
+    await emit(89);
+    await emit(TX_STATUS_CHANGED, 'confirmed');
     assert.equal(records[0].txStatus, 'frozen');
     assert.equal(reloads, 0);
-    emit('TX_CONFIRMED');
+    await emit(TX_CONFIRMED);
     assert.equal(records[0].txStatus, 'confirmed');
     assert.equal(records[0].state, 'confirmed');
     assert.equal(records[0].value, 1_000_000n);
     assert.equal(records[1], unchanged);
     assert.equal(reloads, 1);
     assert.deepEqual(observed, ['frozen', 'unconfirmed', 'frozen', 'confirmed'].map(status => [txid, status]));
-    sockets[0].onEnd();
+    sockets[0].onclose({ code: 1006 });
     await reconnected;
     assert.equal(reloads, 2);
     assert.equal(records[0].txStatus, 'unconfirmed');
