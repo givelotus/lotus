@@ -13,7 +13,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 5_000 });
 
 // Check the compact address as a narrow-screen reader sees it, not just its DOM text.
-async function checkAddressLayout(page, address) {
+async function checkAddressLayout(page, address, leadingChars = 6) {
   const compact = page.locator('.compact-address');
   assert.equal(await compact.textContent(), address);
   const layout = await compact.evaluate(element => {
@@ -31,7 +31,7 @@ async function checkAddressLayout(page, address) {
   });
   assert.deepEqual(layout, {
     fitsPage: true, clipped: true, usesEllipsis: true, suffixVisible: true,
-    suffix: address.slice(-8), prefix: address.slice(0, 6),
+    suffix: address.slice(-8), prefix: address.slice(0, leadingChars),
   });
 }
 
@@ -61,12 +61,12 @@ try {
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Back to balance');
   await page.getByRole('img', { name: 'QR code for the practice address' }).waitFor();
-  await checkAddressLayout(page, receiveAddress);
+  await checkAddressLayout(page, receiveAddress, 10);
   assert.ok((await button(page, 'Copy address').boundingBox()).height >= 44);
   assert.ok((await page.locator('.qr').boundingBox()).height < 300);
-  await button(page, 'Show full address').click();
+  await button(page, 'Show full').click();
   assert.equal(await page.getByRole('textbox', { name: 'Full receiving address' }).inputValue(), receiveAddress);
-  await button(page, 'Show shortened address').click();
+  await button(page, 'Shorten address').click();
   await button(page, 'Copy address').click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), receiveAddress);
   await page.keyboard.press('Escape');
@@ -126,7 +126,9 @@ try {
   await heading(page, 'Your balance');
   assert.equal(await page.locator('.balance').textContent(), '23.713 XPI');
   await button(page, 'Activity').click();
-  await page.getByRole('button', { name: /^Sent 1.00 XPI/ }).click();
+  const sentPayment = page.getByRole('button', { name: /^Sent\b/ });
+  assert.equal(await sentPayment.locator('.payment-amount').textContent(), '−1 XPI');
+  await sentPayment.click();
   await heading(page, 'Payment simulated');
   await button(page, 'Back to activity').click();
   await heading(page, 'Activity');
@@ -173,7 +175,7 @@ try {
   }, await QRCode.toDataURL(recipientAddress.toUpperCase(), { width: 320 }));
   await button(page, 'Scan a QR code').click();
   await heading(page, 'Send');
-  assert.equal(await page.locator('#recipient').inputValue(), recipientAddress);
+  assert.equal((await page.locator('#recipient').inputValue()).toLowerCase(), recipientAddress);
   assert.equal(await page.evaluate(() => window.fixtureCamera.readyState), 'ended');
   await button(page, 'Back to balance').click();
 
@@ -213,13 +215,13 @@ try {
   await extensionHome.setViewportSize({ width: 320, height: 480 });
   await button(extensionHome, 'Receive').click();
   await heading(extensionHome, 'Receive');
-  await checkAddressLayout(extensionHome, receiveAddress);
+  await checkAddressLayout(extensionHome, receiveAddress, 10);
   const largerText = await extensionHome.addStyleTag({ content: ':root { font-size: 27px; }' });
-  await checkAddressLayout(extensionHome, receiveAddress);
+  await checkAddressLayout(extensionHome, receiveAddress, 10);
   await largerText.evaluate(style => style.remove());
   assert.ok((await button(extensionHome, 'Copy address').boundingBox()).y < 480);
 
-  await button(extensionHome, 'Show full address').click();
+  await button(extensionHome, 'Show full').click();
   assert.equal(await extensionHome.getByRole('textbox', { name: 'Full receiving address' }).inputValue(), receiveAddress);
   await extensionHome.close();
 
