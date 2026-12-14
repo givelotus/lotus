@@ -3,7 +3,9 @@ pragma optimizer "v2";
 
 // In-place token contract upgrade keeping the exact same token_id.
 
-export contract UpgradableRules<governance: PublicKey> {
+import package::interfaces::{LRC20TransferRules};
+
+export contract UpgradableRules<governance: PublicKey> implements LRC20TransferRules {
     function transfer() {
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {

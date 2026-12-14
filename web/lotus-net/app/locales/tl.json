@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} ops",
       "stackCount": "stack {count}",
       "sigsCount": "{count} sig check",
-      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang BranchRoot at Lotus VM bytecode."
+      "unavailable": "Ayusin muna ang compile error sa Mga Diagnostic at Lint upang masuri ang BranchRoot at Lotus VM bytecode.",
+      "interfacesHeading": "Mga Ipinatupad na Interface",
+      "localInterface": "Lokal na interface",
+      "interfaceDigest": "Digest ng Interface",
+      "interfaceMethods": "Kinakailangang Metodo",
+      "stateBindings": "Mga State Binding"
     },
     "semanticsTab": {
       "schemaLabel": "Schema",

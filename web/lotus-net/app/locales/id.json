@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} op",
       "stackCount": "tumpukan {count}",
       "sigsCount": "{count} cek tanda tangan",
-      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode Lotus VM."
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode Lotus VM.",
+      "interfacesHeading": "Antarmuka yang Diimplementasikan",
+      "localInterface": "Antarmuka lokal",
+      "interfaceDigest": "Ringkasan Antarmuka",
+      "interfaceMethods": "Metode Wajib",
+      "stateBindings": "Pengikatan State"
     },
     "semanticsTab": {
       "schemaLabel": "Skema",

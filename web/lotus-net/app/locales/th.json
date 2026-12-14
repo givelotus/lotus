@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} คำสั่ง",
       "stackCount": "สแต็ก {count}",
       "sigsCount": "ตรวจลายเซ็น {count} จุด",
-      "unavailable": "แก้ไขข้อผิดพลาดในแท็บผลวินิจฉัยและ Lint ก่อนเพื่อดู BranchRoot และไบต์โค้ด Lotus VM"
+      "unavailable": "แก้ไขข้อผิดพลาดในแท็บผลวินิจฉัยและ Lint ก่อนเพื่อดู BranchRoot และไบต์โค้ด Lotus VM",
+      "interfacesHeading": "อินเทอร์เฟซที่รองรับ",
+      "localInterface": "อินเทอร์เฟซภายใน",
+      "interfaceDigest": "แฮชของอินเทอร์เฟซ",
+      "interfaceMethods": "เมธอดที่จำเป็น",
+      "stateBindings": "การผูกสถานะ"
     },
     "semanticsTab": {
       "schemaLabel": "สคีมา",

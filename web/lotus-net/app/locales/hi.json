@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} ऑप्स",
       "stackCount": "स्टैक {count}",
       "sigsCount": "{count} सिग जांच",
-      "unavailable": "BranchRoot और Lotus VM बाइटकोड देखने के लिए डायग्नॉस्टिक्स और लिंट में संकलन त्रुटि ठीक करें।"
+      "unavailable": "BranchRoot और Lotus VM बाइटकोड देखने के लिए डायग्नॉस्टिक्स और लिंट में संकलन त्रुटि ठीक करें।",
+      "interfacesHeading": "लागू किए गए इंटरफ़ेस",
+      "localInterface": "स्थानीय इंटरफ़ेस",
+      "interfaceDigest": "इंटरफ़ेस डाइजेस्ट",
+      "interfaceMethods": "आवश्यक विधियाँ",
+      "stateBindings": "स्टेट बाइंडिंग"
     },
     "semanticsTab": {
       "schemaLabel": "स्कीमा",

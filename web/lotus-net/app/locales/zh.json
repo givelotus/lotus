@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} 条指令",
       "stackCount": "栈深 {count}",
       "sigsCount": "{count} 次签名检查",
-      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看 BranchRoot 和 Lotus VM 字节码。"
+      "unavailable": "请先修复“诊断与 Lint”中的编译错误以查看 BranchRoot 和 Lotus VM 字节码。",
+      "interfacesHeading": "已实现接口",
+      "localInterface": "本地接口",
+      "interfaceDigest": "接口摘要",
+      "interfaceMethods": "必需方法",
+      "stateBindings": "状态绑定"
     },
     "semanticsTab": {
       "schemaLabel": "Schema",

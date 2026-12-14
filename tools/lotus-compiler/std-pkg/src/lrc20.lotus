@@ -3,13 +3,15 @@ pragma optimizer "v2";
 
 // Standard Lotus fungible token (LRC-20) templates.
 
+import package::interfaces::{LRC20TransferRules};
+
 export contract TokenWallet<owner: PublicKey> {
     function spend(signature: Signature) {
         require(checksig(signature, owner));
     }
 }
 
-export contract StandardTransferRules {
+export contract StandardTransferRules implements LRC20TransferRules {
     function transfer() {
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {

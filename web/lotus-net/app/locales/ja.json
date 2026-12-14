@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} 命令",
       "stackCount": "スタック {count}",
       "sigsCount": "署名検証 {count} 回",
-      "unavailable": "BranchRoot と Lotus VM バイトコードを確認するには、「診断とリント」のコンパイルエラーを修正してください。"
+      "unavailable": "BranchRoot と Lotus VM バイトコードを確認するには、「診断とリント」のコンパイルエラーを修正してください。",
+      "interfacesHeading": "実装インターフェース",
+      "localInterface": "ローカルインターフェース",
+      "interfaceDigest": "インターフェースダイジェスト",
+      "interfaceMethods": "必須メソッド",
+      "stateBindings": "ステートバインディング"
     },
     "semanticsTab": {
       "schemaLabel": "スキーマ",

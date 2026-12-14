@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} Ops",
       "stackCount": "Stack {count}",
       "sigsCount": "{count} Signaturprüfung(en)",
-      "unavailable": "Beheben Sie den Kompilierfehler unter Diagnose & Lints, um BranchRoot und Lotus-VM-Bytecode zu prüfen."
+      "unavailable": "Beheben Sie den Kompilierfehler unter Diagnose & Lints, um BranchRoot und Lotus-VM-Bytecode zu prüfen.",
+      "interfacesHeading": "Implementierte Schnittstellen",
+      "localInterface": "Lokale Schnittstelle",
+      "interfaceDigest": "Schnittstellen-Digest",
+      "interfaceMethods": "Erforderliche Methoden",
+      "stateBindings": "Zustandsbindungen"
     },
     "semanticsTab": {
       "schemaLabel": "Schema",
