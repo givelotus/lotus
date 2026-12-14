@@ -1,6 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { defaultNetworks, enabledNetworks, networkAvailable, networksMeta, withNetworksMeta } from '../src/networks.js';
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
 export const CLAIM_ENTRY_PATTERN = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
@@ -54,17 +55,39 @@ export function parseDownloadFilename(requestUrl) {
   return DOWNLOAD_FILENAME_PATTERN.test(filename) ? filename : null;
 }
 
-export async function handleWalletEntryRequest(request, response, outDir) {
+// The wallet page, carrying the networks this deployment offers.
+async function walletShell(outDir, networks) {
+  return Buffer.from(withNetworksMeta(await readFile(resolve(outDir, 'index.html'), 'utf8'), networks));
+}
+
+// VASE_NETWORKS turns networks on by name. Unset, the deployment offers what
+// it always has. A network that is turned on but cannot be verified is not
+// offered by the wallet; say so here rather than fail the networks that work.
+export function deploymentNetworkSetting(env, warn = console.warn) {
+  const setting = env.VASE_NETWORKS || defaultNetworks;
+  networksMeta(setting);
+  const names = setting.split(',');
+  const known = enabledNetworks(setting);
+  for (const name of names) {
+    const network = known.find(item => item.id === name);
+    if (!network) warn(`[vase] VASE_NETWORKS names "${name}", which this wallet does not know; it is not offered`);
+    else if (!networkAvailable(network)) warn(`[vase] ${network.name} (${name}) is turned on but has not launched; it is not offered`);
+  }
+  if (!known.some(networkAvailable)) throw new Error('VASE_NETWORKS offers no network this wallet can open.');
+  return setting;
+}
+
+export async function handleWalletEntryRequest(request, response, outDir, { networks = defaultNetworks } = {}) {
   if (!['GET', 'HEAD'].includes(request.method) || (request.url !== '/' && request.url !== '/live.html')) {
     return false;
   }
-  const html = await readFile(resolve(outDir, 'index.html'));
+  const html = await walletShell(outDir, networks);
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
   response.end(request.method === 'GET' ? html : undefined);
   return true;
 }
 
-export async function handleSpaEntryRequest(request, response, outDir, { testnetStatusOnly = false } = {}) {
+export async function handleSpaEntryRequest(request, response, outDir, { testnetStatusOnly = false, networks = defaultNetworks } = {}) {
   if (!isSpaEntrypoint(request.url)) return false;
   response.setHeader('cache-control', 'no-store');
   response.setHeader('referrer-policy', 'no-referrer');
@@ -79,7 +102,7 @@ export async function handleSpaEntryRequest(request, response, outDir, { testnet
     return true;
   }
   // Serve the live shell directly. The handoff query is never reflected or forwarded.
-  const html = await readFile(resolve(outDir, 'index.html'));
+  const html = await walletShell(outDir, networks);
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
   response.end(request.method === 'GET' ? html : undefined);
   return true;
@@ -170,6 +193,7 @@ const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted && !testnetProfileId) throw new Error('Hosted Vase requires a pinned testnet profile.');
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
+const networks = deploymentNetworkSetting(process.env);
 const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
 const accountMarker = sharedAccountBuildMarker(process.env);
 const accountRuntime = await sharedAccountRuntime(process.env, { hosted, paymentMarker, bindHost, port });
@@ -216,8 +240,8 @@ async function gateway(request, response, next, origin, account, handleMining) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
-  if (await handleWalletEntryRequest(request, response, output)) return;
-  if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker) })) return;
+  if (await handleWalletEntryRequest(request, response, output, { networks })) return;
+  if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker), networks })) return;
   if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
     const script = await readFile(resolve(output, 'sw.js'));
     response.writeHead(200, {

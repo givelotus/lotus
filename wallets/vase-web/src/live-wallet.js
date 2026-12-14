@@ -3,7 +3,7 @@ import { chronikLotusIndexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
 import { hostedPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
-import { hostedPayments, profileId, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { hostedPayments, networkEndpoint, profileId, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : LOTUS_REGTEST;
 
@@ -13,7 +13,7 @@ export async function openVaseWallet(seed, onIdentity) {
   }
   const checkpoint = await walletCheckpoint();
   const chainIdentifier = paymentChain.protocolId;
-  const chronikUrl = `${walletOrigin}/api/v1/chronik`;
+  const chronikUrl = walletOrigin + networkEndpoint('chronik');
   const storeFor = (firstAddress) => {
     onIdentity?.({ network: chainIdentifier, chainId: paymentChain.chainId,
       checkpoint: checkpoint.hash, address: firstAddress });
