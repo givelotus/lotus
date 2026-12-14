@@ -92,9 +92,11 @@
       "caip2": "bip122:5041555a85275ac0428b7aa9c65b65f7",
       "rpc_genesis_byte_order": "native",
       "extension_signing_enabled": true,
-      "source_commit": "c809968134633ac629754c930de053256a197bf7",
-      "source_tree": "20ac017679f4a0fa455873f899a76b0787a15c39",
-      "chronik_index_profile_id": "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87"
+      "source_commit": "cda82be7e17140bfa9df7230b6bda974de1629c9",
+      "source_tree": "6b1073da5e1ffcf49e3eac7889a8213777c5dd65",
+      "daemon_sha256": "61b9f0441a55060100461a82527cd558638c1d02e07f9e831648f2e9816482a1",
+      "chronik_index_profile_id": "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87",
+      "block_1_rpc_hex": "9b6886908cfee568dd161e2f589f04420e73686254d55a9f54e07cea02000000"
     }
   }
 }

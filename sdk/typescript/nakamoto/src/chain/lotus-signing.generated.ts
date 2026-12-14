@@ -11,6 +11,7 @@ export const LOTUS_SIGNING_PROFILES = Object.freeze({
     rpcGenesisHash: "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
     reversesRpcHashes: false,
     caip2: "bip122:5041555a85275ac0428b7aa9c65b65f7",
+    blockOneDigest: "9b6886908cfee568dd161e2f589f04420e73686254d55a9f54e07cea02000000",
     indexProfile: "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87",
   }),
   regtest: Object.freeze({
