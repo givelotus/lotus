@@ -166,6 +166,110 @@ const List<LotusFortune> lotusFortunes = <LotusFortune>[
     id: 35,
     text: 'An empty cup can be filled; a clean ledger needs no excuses.',
   ),
+  LotusFortune(
+    id: 36,
+    text: 'Clay makes the vase, but the empty space inside makes it useful.',
+  ),
+  LotusFortune(
+    id: 37,
+    text: 'A vase does not keep the water for itself; it holds it so the flower can live.',
+  ),
+  LotusFortune(
+    id: 38,
+    text: 'Empty your vase before trying to pour fresh water in.',
+  ),
+  LotusFortune(
+    id: 39,
+    text: 'A cracked vase still remembers the shape of the water.',
+  ),
+  LotusFortune(
+    id: 40,
+    text: 'It is not the glaze that holds the water, but the vessel beneath.',
+  ),
+  LotusFortune(
+    id: 41,
+    text: 'Pour slowly; a narrow vase overflows before it fills.',
+  ),
+  LotusFortune(
+    id: 42,
+    text: 'Water rolls off the lotus leaf without leaving a mark.',
+  ),
+  LotusFortune(
+    id: 43,
+    text: 'A lotus closes at dusk and opens at dawn; rest is part of the bloom.',
+  ),
+  LotusFortune(
+    id: 44,
+    text: 'The lotus does not ask the pond for permission to rise.',
+  ),
+  LotusFortune(
+    id: 45,
+    text: 'A thousand petals unfold from a single quiet stem.',
+  ),
+  LotusFortune(
+    id: 46,
+    text: 'The mud feeds the lotus, yet never stains the flower.',
+  ),
+  LotusFortune(
+    id: 47,
+    text: 'Before the lotus breaks the surface, all its work happens in the dark.',
+  ),
+  LotusFortune(
+    id: 48,
+    text: 'A single flower does not make a spring, yet every spring begins with one.',
+  ),
+  LotusFortune(
+    id: 49,
+    text: 'You cannot rush a flower by pulling on its petals.',
+  ),
+  LotusFortune(
+    id: 50,
+    text: 'The seed never sees the flower, yet it still opens.',
+  ),
+  LotusFortune(
+    id: 51,
+    text: 'Fragrance stays in the hand that gives the flower.',
+  ),
+  LotusFortune(
+    id: 52,
+    text: 'Every flower opens in its own season, not on another’s clock.',
+  ),
+  LotusFortune(
+    id: 53,
+    text: 'Cut flowers fade fast; rooted ones outlast the storm.',
+  ),
+  LotusFortune(
+    id: 54,
+    text: 'What is the sound of one key signing?',
+  ),
+  LotusFortune(
+    id: 55,
+    text: 'If a miner finds a block and nobody verifies the header, did it make a sound?',
+  ),
+  LotusFortune(
+    id: 56,
+    text: 'Never mistake a promise for a coin.',
+  ),
+  LotusFortune(
+    id: 57,
+    text: 'Those who print without work borrow from those who work without printing.',
+  ),
+  LotusFortune(
+    id: 58,
+    text: 'A heavy lock is useless if you leave the spare key with a stranger.',
+  ),
+  LotusFortune(
+    id: 59,
+    text: 'Trust is a bridge made of paper; verification is a bridge made of stone.',
+  ),
+  LotusFortune(
+    id: 60,
+    text: 'The quietest ledger is the one nobody can edit.',
+  ),
+  LotusFortune(
+    id: 61,
+    text: 'Fortune favors the self-custodied.',
+  ),
 ];
 
 abstract class LotusFortuneStore {
