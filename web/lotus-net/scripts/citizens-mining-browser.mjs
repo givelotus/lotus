@@ -23,7 +23,7 @@ const site = await build({
         import en from '../app/locales/en.json'
         Object.assign(globalThis, { computed, nextTick, onBeforeUnmount, onMounted, ref, watch,
           useRuntimeConfig: () => ({ public: { publicMining: true } }) })
-        createApp(MemberMining, { linkedWallet: window.pool.wallet })
+        createApp(MemberMining, { session: window.pool.wallet.scope })
           .use(createI18n({ legacy: false, locale: 'en', messages: { en } })).mount('#app')
       `
     },
@@ -33,7 +33,7 @@ const site = await build({
 
 const descriptor = chainDiscovery({ native: true, reset: true, network: 'test' }).mining.pow
 const address = encodeTyped('txpi', new Uint8Array(32).fill(2), 1)
-const wallet = { address, scope: 'fixture-session', profile: { network: 'test' } }
+const wallet = { address, scope: 'fixture-session', profile: { network: 'test', addressHrp: 'txpi' } }
 const terms = { poolAddress: address, feeBps: 0, operatorAddress: '' }
 const workerId = address + '.fixture'
 const checkpoint = '00'.repeat(32)
@@ -69,13 +69,16 @@ try {
       terminate() {}
     }
     window.$fetch = async (path, options) => {
-      if (path !== '/api/member/mining/pool' || options.headers?.['x-lotus-mining-session'] !== wallet.scope) {
-        throw new Error('Unexpected mining request.')
+      if (options.headers?.['x-lotus-mining-session'] !== wallet.scope) throw new Error('Unexpected mining scope.')
+      if (path === '/api/member/mining' && !options.method) return { ...wallet, poolAvailable: true }
+      if (path !== '/api/member/mining/pool') throw new Error('Unexpected mining request.')
+      if (!options.method) {
+        pool.calls.push('review')
+        return { address: wallet.address, checkpoint, terms }
       }
       const { action, sessionId } = options.body
       pool.calls.push(action)
       const session = 'fixture-pool-session'
-      if (action === 'review') return { address: wallet.address, checkpoint, terms }
       if (action === 'start') return { sessionId: session, workerId, descriptor, terms, atomicUnitsPerCoin: '1000000' }
       if (sessionId !== session) throw new Error('Wrong mining session.')
       if (action === 'getpoolinfo') return { enabled: true, payout_ready: true, pool_address: wallet.address,

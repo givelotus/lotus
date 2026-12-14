@@ -7,19 +7,17 @@ import { decodeTyped, XpiAddrError } from '../../../../wallets/node-pwa/src/lib/
 
 const props = defineProps({
   session: String,
-  linkedWallet: Object,
-  compactHeading: Boolean,
   active: { type: Boolean, default: true },
 })
-const emit = defineEmits(['session-changed', 'payout', 'mining-active'])
+const emit = defineEmits(['session-changed', 'mining-active'])
 const { t } = useI18n({ useScope: 'global' })
 const endpoint = '/api/member/mining'
 const { memberPoolWallet, memberPoolExplorer, reviewWallet, hostedReview: previewHosted, publicMining } = useRuntimeConfig().public
 const hostedReview = previewHosted || publicMining
-const link = ref(props.linkedWallet ? { ...props.linkedWallet, poolAvailable: true } : null)
+const link = ref(null)
 const peerTestnet = computed(() => link.value?.profile.network === 'test')
 const address = ref('')
-const loading = ref(!props.linkedWallet)
+const loading = ref(true)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
@@ -74,10 +72,10 @@ async function requestMining(path, options = {}) {
     return await $fetch(path, {
       cache: 'no-store', retry: 0,
       ...options,
-      headers: props.linkedWallet || props.session ? { 'x-lotus-mining-session': props.linkedWallet?.scope ?? props.session } : undefined,
+      headers: props.session ? { 'x-lotus-mining-session': props.session } : undefined,
     })
   } catch (failure) {
-    if (accountActive && (failure.statusCode === 401 || (props.linkedWallet && failure.data?.code === 'mining-scope-changed'))) {
+    if (accountActive && failure.statusCode === 401) {
       accountActive = false
       stopMining()
       emit('session-changed')
@@ -185,7 +183,7 @@ async function loadPoolTerms() {
   termsError.value = ''
   try {
     const options = { signal: request.signal }
-    const response = props.linkedWallet ? await poolAction({ action: 'review' }, options) : await requestMining(poolEndpoint, options)
+    const response = await requestMining(poolEndpoint, options)
     if (!request.signal.aborted) reviewed.value = response
   } catch (failure) {
     if (!request.signal.aborted) termsError.value = failure.data?.error || 'The mining pool could not be reached.'
@@ -301,7 +299,6 @@ async function startMining(event) {
         if (state.shareResult?.block_found) {
           if (state.shareResult.payout) {
             payout.value = state.shareResult.payout
-            emit('payout', payout.value.txid)
           }
           payoutStatus.value = state.shareResult.payoutStatus
           if (payoutStatus.value === 'node-changed' || payoutStatus.value === 'unavailable') {
@@ -378,10 +375,10 @@ async function load() {
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu)
   window.addEventListener('pagehide', whenPageHides)
-  if (props.active && !props.linkedWallet) void load()
+  if (props.active) void load()
 })
 watch(() => props.active, active => {
-  if (active && !props.linkedWallet && !profileRequested) void load()
+  if (active && !profileRequested) void load()
 })
 onBeforeUnmount(() => {
   accountActive = false
@@ -430,49 +427,47 @@ async function save(value) {
 
 <template>
   <section class="member-mining" aria-labelledby="member-mining-heading">
-    <h2 v-if="!compactHeading" id="member-mining-heading" tabindex="-1">Mining and payouts</h2>
+    <h2 id="member-mining-heading" tabindex="-1">Mining and payouts</h2>
     <template v-if="link?.poolAvailable">
       <p>You can mine for your first test XPI on {{ peerTestnet ? 'Lotus testnet' : 'private regtest' }}. Test XPI has no cash value.</p>
       <p v-if="!gpu" role="status">Mining needs WebGPU. You can still open Receive in Vase and ask someone to send you test XPI on the same network.</p>
       <p v-else-if="!link.address">Open Receive in Vase and link the address here. Then review the pool terms and choose when to start mining.</p>
     </template>
     <p v-else-if="!loading && link">Linking a receiving address is optional. Browser mining is unavailable in this preview.</p>
-    <p v-if="!linkedWallet && (memberPoolWallet || (!link?.poolAvailable && reviewWallet))"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
+    <p v-if="memberPoolWallet || (!link?.poolAvailable && reviewWallet)"><a :href="memberPoolWallet || reviewWallet" target="_blank" rel="noopener noreferrer">{{ hostedReview ? 'Open Vase on testnet (new tab)' : (peerTestnet && memberPoolWallet) ? 'Check Vase testnet status (new tab)' : 'Open private Vase Web (new tab)' }}</a></p>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading mining profile…</p>
     <button v-else-if="!link" type="button" class="secondary-action" @click="load">Retry</button>
     <template v-else>
-      <template v-if="!linkedWallet">
-        <details class="network-details">
-          <summary>Network details</summary>
-          <dl>
-            <div><dt>Profile</dt><dd><code>{{ link.profile.id }}</code></dd></div>
-            <div><dt>Network</dt><dd>{{ link.profile.network }} · <code>{{ link.profile.caip2 }}</code></dd></div>
-            <div><dt>Genesis block</dt><dd><code>{{ link.profile.genesis }}</code></dd></div>
-            <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
-          </dl>
-        </details>
-        <p id="member-mining-hint">
-          <template v-if="peerTestnet">You need an existing <code>{{ link.profile.addressHrp }}1…</code> receiving address from a wallet you control on this testnet.</template>
-          <template v-else>Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</template>
-        </p>
-        <p v-if="link.address">Linked address <code :title="link.address" :aria-label="link.address">{{ link.address.slice(0, 12) }}…{{ link.address.slice(-8) }}</code></p>
-        <p v-else>No receiving address linked.</p>
-        <form @submit.prevent="save(address.trim())">
-          <label for="member-mining-address">{{ peerTestnet ? 'Testnet receiving address' : 'Vase receiving address' }}</label>
-          <input id="member-mining-address" v-model="address" type="text" autocomplete="off"
-            autocapitalize="none" spellcheck="false" aria-describedby="member-mining-hint" required :disabled="busy">
-          <div class="actions">
-            <button type="submit" :disabled="busy || !address.trim() || address.trim() === link.address">
-              {{ link.address ? 'Update receiving address' : 'Link receiving address' }}
-            </button>
-            <button v-if="link.address" type="button" class="secondary-action" :disabled="busy" @click="save(null)">
-              Unlink receiving address
-            </button>
-          </div>
-        </form>
-      </template>
+      <details class="network-details">
+        <summary>Network details</summary>
+        <dl>
+          <div><dt>Profile</dt><dd><code>{{ link.profile.id }}</code></dd></div>
+          <div><dt>Network</dt><dd>{{ link.profile.network }} · <code>{{ link.profile.caip2 }}</code></dd></div>
+          <div><dt>Genesis block</dt><dd><code>{{ link.profile.genesis }}</code></dd></div>
+          <div><dt>Signing ChainID</dt><dd><code>{{ link.profile.signingChainId }}</code></dd></div>
+        </dl>
+      </details>
+      <p id="member-mining-hint">
+        <template v-if="peerTestnet">You need an existing <code>{{ link.profile.addressHrp }}1…</code> receiving address from a wallet you control on this testnet.</template>
+        <template v-else>Copy the <code>{{ link.profile.addressHrp }}1…</code> receiving address from a Vase wallet you control.</template>
+      </p>
+      <p v-if="link.address">Linked address <code :title="link.address" :aria-label="link.address">{{ link.address.slice(0, 12) }}…{{ link.address.slice(-8) }}</code></p>
+      <p v-else>No receiving address linked.</p>
+      <form @submit.prevent="save(address.trim())">
+        <label for="member-mining-address">{{ peerTestnet ? 'Testnet receiving address' : 'Vase receiving address' }}</label>
+        <input id="member-mining-address" v-model="address" type="text" autocomplete="off"
+          autocapitalize="none" spellcheck="false" aria-describedby="member-mining-hint" required :disabled="busy">
+        <div class="actions">
+          <button type="submit" :disabled="busy || !address.trim() || address.trim() === link.address">
+            {{ link.address ? 'Update receiving address' : 'Link receiving address' }}
+          </button>
+          <button v-if="link.address" type="button" class="secondary-action" :disabled="busy" @click="save(null)">
+            Unlink receiving address
+          </button>
+        </div>
+      </form>
       <section v-if="link.address && link.poolAvailable" aria-labelledby="member-pool-heading" class="mining-controls">
         <h3 id="member-pool-heading">Browser mining</h3>
         <p>Mining stays on while this page is open. Lower intensity leaves more time for other GPU work.</p>
@@ -520,7 +515,7 @@ async function save(value) {
         </dl>
         <p v-if="payout">A mining reward can be confirmed before it is ready to spend in Vase. <template v-if="!peerTestnet">Check Payments in Vase for other payouts.</template></p>
       </section>
-      <MemberPayoutHistory v-if="!linkedWallet && link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet && !hostedReview" :fetch-page="requestMining" />
+      <MemberPayoutHistory v-if="link.address && link.historyAvailable" :key="link.address" :receipt="payout?.txid" :testnet="peerTestnet && !hostedReview" :fetch-page="requestMining" />
     </template>
   </section>
 </template>

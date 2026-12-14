@@ -15,7 +15,6 @@ import { RPC_IN_WARMUP } from '../../../../wallets/node-pwa/src/lib/rpc.js'
 import { encode, encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback-node-fetch.mjs'
 import { openMemberPool } from './member-pool.mjs'
-import { createMiningWorker, readNodeIdentity } from './mining-worker.mjs'
 import { selectMiningProfile } from './mining-profile.mjs'
 import registry from '../../../../docs/lotus/network-profiles/v1.json' with { type: 'json' }
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
@@ -278,33 +277,9 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   assert.equal(payoutReads, 0, 'An unrelated block paying the same address does not publish earnings')
 
   alternateNonce = null
-  const identity = await readNodeIdentity({
-    rpcPort: env.LOTUS_MEMBER_POOL_RPC_PORT, chronikPort: env.LOTUS_MEMBER_POOL_CHRONIK_PORT, cookie,
-  })
-  assert.equal(identity.checkpoint, rpcHash(checkpoint))
-  assert.equal(identity.wireCheckpoint, checkpoint)
-  const secret = Buffer.alloc(32, 7).toString('base64url')
-  const endpoint = createMiningWorker({ env, secret, profiles, identity }).listen(0, '127.0.0.1')
-  t.after(() => endpoint.close())
-  await once(endpoint, 'listening')
-  const url = `http://127.0.0.1:${endpoint.address().port}/internal/mining/v1`
-  async function workerAction(input, expectedStatus = 200) {
-    const response = await fetch(url, {
-      method: 'POST', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        account: '10000000-0000-0000-0000-000000000001',
-        scope: Buffer.alloc(32, 8).toString('base64url'),
-        epoch: Buffer.alloc(32, 9).toString('base64url'),
-        profile: id, checkpoint, address, input,
-      }),
-    })
-    const result = await response.json()
-    assert.equal(response.status, expectedStatus, result.error)
-    return result
-  }
-  const workerReview = await workerAction({ action: 'review' })
-  const { sessionId, workerId, descriptor, terms: browserTerms } =
-    await workerAction({ action: 'start', ...workerReview })
+  const memberAction = (action, fields = {}) => pool.change('member', {
+    action, sessionId: session.sessionId, ...fields,
+  }, 'new-account-scope')
   for (const [method, state, code] of [
     ['getpoolinfo', 'disabled', 'disabled'],
     ['getpoolworker', 'unavailable', 'unavailable'],
@@ -312,17 +287,16 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
     ['getminingjob', 'unavailable during verification', undefined],
   ]) {
     rpcFailure = { method, error: { code: -1, message: 'Built-in mining pool is ' + state } }
-    const response = await workerAction({ action: method, sessionId }, 503)
-    assert.equal(response.code, code)
+    await assert.rejects(memberAction(method), error => error.status === 503 && error.code === code)
   }
   rpcFailure = undefined
   retryNextJob = true
-  assert.equal((await workerAction({ action: 'getminingjob', sessionId }, 503)).code, POOL_JOB_RETRY)
+  await assert.rejects(memberAction('getminingjob'), error => error.status === 503 && error.code === POOL_JOB_RETRY)
   let browserJob, gpu, result, finalStatus
   const browser = new BrowserPoolMiner({
     rpc: { async call(action, params) {
-      const response = await workerAction({ action, sessionId, ...(action === 'submitminingshare'
-        && { jobId: params[0], nonce: params[2] }) })
+      const fields = action === 'submitminingshare' ? { jobId: params[0], nonce: params[2] } : {}
+      const response = await memberAction(action, fields)
       if (action === 'getminingjob') browserJob = response
       return response
     } },
@@ -334,8 +308,8 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
     onBlock() { browser.stop() },
   })
   t.after(() => browser.stop())
-  await browser.start(workerId, descriptor, browserTerms)
-  const browserWork = decodePoolJob(browserJob, descriptor, workerId, browserTerms)
+  await browser.start(session.workerId, session.descriptor, session.terms)
+  const browserWork = poolWork(browserJob)
   const nonce = blockNonce(browserWork)
   const candidate = validatePoolCandidate(browserWork, BigInt(nonce))
   await gpu.onmessage({ data: { type: 'candidate', nonce, hashes: 1024 } })
@@ -343,7 +317,7 @@ async function verifyHostedPool(t, reset, reverseRpc = false) {
   assert.equal(submissions, 3)
   assert.equal(headerReads, 2)
   assert.equal(payoutReads, 1)
-  assert.equal(result.block_hash, encodeLotusRpcHash(candidate.digest, descriptor.algorithm))
+  assert.equal(result.block_hash, encodeLotusRpcHash(candidate.digest, session.descriptor.algorithm))
   assert.equal(result.payout.blockHash, reportedBlock.hash)
   assert.equal(result.payout.txid, receipt)
   assert.equal(result.payout.rpcTxid, rpcHash(receipt))

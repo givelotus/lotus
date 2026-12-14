@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Minerar no Vase",
     "terms": "Taxa do pool: {fee}%. O pool guarda o trabalho ainda não pago para os próximos blocos.",
     "unpaid": "Trabalho ainda não pago para este endereço",
     "estimate": "Pagamento estimado se o pool encontrar um bloco agora",

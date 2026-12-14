@@ -102,11 +102,6 @@ const showPassword = ref(false)
 const requestedEmail = ref('')
 let requestedAt = 0
 const member = ref(null)
-const hostedMiningTarget = ref('')
-const miningTarget = computed(() => {
-  if (publicCitizens || member.value?.miningSession) return miningHash
-  return member.value?.canLinkWallet ? hostedMiningTarget.value : ''
-})
 const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
 const testFundsState = ref(null)
@@ -135,7 +130,6 @@ const citizensRail = ref(null)
 const citizensRailHeight = ref(0)
 const drawerOpen = ref(false)
 const drawerButton = ref(null)
-const walletPanel = ref(null)
 const miningPanel = ref(null)
 const miningActive = ref(false)
 const shellMiningStatus = ref(null)
@@ -157,7 +151,7 @@ function setMiningActive(active) {
 }
 
 async function stopMiningFromShell() {
-  (walletPanel.value ?? miningPanel.value)?.stopMiningFromShell()
+  miningPanel.value?.stopMiningFromShell()
   stoppedFromShell.value = true
   await nextTick()
   shellMiningStatus.value?.focus({ preventScroll: true })
@@ -171,6 +165,7 @@ const message = ref('')
 const error = ref('')
 const serviceUnavailable = ref(false)
 const vaseWebUrl = 'https://wallet.lotus.net/'
+const vaseMiningUrl = `${vaseWebUrl}#mine`
 const explorerUrl = 'https://explorer.lotus.net/'
 const meetupCode = ref('')
 const meetupKey = 'lotus.pending-meetup.v1'
@@ -346,7 +341,6 @@ function showMember(value) {
   if (member.value?.email !== value?.email) {
     drawerOpen.value = false
     stoppedFromShell.value = false
-    hostedMiningTarget.value = ''
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
     customSponsorship.value = ''
@@ -1291,8 +1285,9 @@ async function changeSponsorRecognition(event) {
       </template>
       <section v-else ref="firstSteps" class="member-form" aria-labelledby="first-step-title">
         <h2 id="first-step-title">Pick a first step</h2>
-        <NuxtLink v-if="miningTarget" :to="miningTarget"
-          @click="focusAccountLink($event, miningTarget)">Mine test XPI</NuxtLink>
+        <NuxtLink v-if="member.miningSession" :to="miningHash"
+          @click="focusAccountLink($event, miningHash)">Mine test XPI</NuxtLink>
+        <a v-else-if="member.canLinkWallet" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
         <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash"
           @click="focusAccountLink($event, walletAddressHash)">Receive test XPI from someone</NuxtLink>
         <NuxtLink v-if="firstFundsPilot && testFundsAction" :to="{ path: '/review/account/', hash: firstFundsHash }"
@@ -1437,14 +1432,12 @@ async function changeSponsorRecognition(event) {
       </section>
       <MemberAccountSecurity v-if="sharedAccountAuth && showPanel('security')" :key="member.email" :email="member.email" :email-change-token="emailChangeToken"
         @session-changed="accountSessionChanged" @email-changed="emailChanged" @dismiss-email-change="dismissEmailChangeLink" @current-session-revoked="currentSessionRevoked" />
-      <MemberWalletAddress v-if="member.canLinkWallet" ref="walletPanel" :key="member.email" :email="member.email"
+      <MemberWalletAddress v-if="member.canLinkWallet" :key="member.email" :email="member.email"
         :separate-mining="publicCitizens" :show-wallet="showPanel('wallet')" :show-mining="showPanel('mining')"
-        @session-changed="accountSessionChanged"
-        @mining-active="setMiningActive"
-        @mining-capability="hostedMiningTarget = $event ? ($event.addressSaved ? miningHash : walletAddressHash) : ''" />
+        :mining-url="vaseMiningUrl" @session-changed="accountSessionChanged" />
       <section v-else-if="publicCitizens && !member.miningSession" v-show="showPanel('mining')" class="member-form">
         <h2 id="member-mining-heading" tabindex="-1">Mining Pool</h2>
-        <p>Browser mining is unavailable for this account.</p>
+        <a class="citizens-btn-primary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
       </section>
       <div v-show="showPanel('wallet')">
       <MemberDistributionAddress v-if="member.distributionSession" :key="member.distributionSession"
@@ -1528,7 +1521,7 @@ async function changeSponsorRecognition(event) {
         <p v-if="error && publicCitizens" class="auth-banner auth-banner-error" role="alert">{{ error }}</p>
 
         <p v-if="emailDestination" class="auth-card-note">Sign in to change your email preferences.</p>
-        <p v-if="miningDestination" class="auth-card-note">Create an account or sign in to connect your Vase address and start mining test XPI.</p>
+        <p v-if="miningDestination" class="auth-card-note"><a :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a></p>
         <p v-if="walletAddressDestination" class="auth-card-note">Create an account or sign in to save your Vase receiving address.</p>
         <p v-if="firstFundsDestination" class="auth-card-note">Verify your email and sign in to request test XPI for Vase.</p>
         <p v-if="sponsorshipDestination" class="auth-card-note">After signing in, you can see what sponsorship supports and decide whether to try it.</p>

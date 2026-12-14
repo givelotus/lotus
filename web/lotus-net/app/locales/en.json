@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Mine in Vase",
     "terms": "Pool fee {fee}%. The pool keeps unpaid work for future blocks.",
     "unpaid": "Unpaid work for this address",
     "estimate": "Estimated payment if the pool finds a block now",

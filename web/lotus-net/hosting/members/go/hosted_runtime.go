@@ -19,7 +19,6 @@ type hostedCitizens struct {
 	resendWebhook    *svix.Webhook
 	walletChain      *walletChain
 	payoutIndex      *miningPayoutIndex
-	miningWorker     *miningActionWorker
 	patreon          *patreonOAuthConfig
 	testFundsEnabled bool
 	sharedAuth       *sharedAuthConfig
@@ -93,18 +92,14 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if testFunds == "1" && chain == nil {
 		return nil, errors.New("Citizens test funds require LOTUS_CITIZENS_NETWORK=testnet")
 	}
-	miningWorker, err := miningWorkerFromEnvironment(chain)
-	if err != nil {
-		return nil, err
-	}
 	patreon, err := patreonOAuthFromEnvironment(origin)
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", miningWorker: miningWorker, payoutIndex: payoutIndex, walletChain: chain, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", payoutIndex: payoutIndex, walletChain: chain, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
 }
 
-func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpool.Pool) *signup {
+func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signup {
 	service := &signup{pool: pool, edge: c.edge, origin: c.edge.browserOrigin, hashes: make(chan struct{}, 2), canLinkWallet: c.walletChain != nil, testFundsEnabled: c.testFundsEnabled, sharedAuthEnabled: c.sharedAuth != nil, authorityConfig: c.sharedAuth}
 	service.registerSessions(mux)
 	service.registerVaseAuth(mux)
@@ -117,16 +112,13 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool, miningControl *pgxpo
 	service.registerProfile(mux)
 	service.registerCardOrders(mux)
 	if c.walletChain != nil {
-		service.registerWalletLink(mux, c.walletChain, c.payoutIndex != nil, c.miningWorker)
+		service.registerWalletLink(mux, c.walletChain, c.payoutIndex != nil)
 		if c.testFundsEnabled {
 			service.registerTestFunds(mux, c.walletChain)
 		}
 		if c.payoutIndex != nil {
 			c.payoutIndex.register(mux, service)
 		}
-	}
-	if c.miningWorker != nil {
-		c.miningWorker.register(mux, service, miningControl)
 	}
 	service.registerHostedEnrollment(mux, c.queue.Enqueue)
 	service.registerRecoveryRoutes(mux, nil, c.queue.Enqueue, hostedResetCooldown)

@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Đào bằng Vase",
     "terms": "Phí nhóm đào là {fee}%. Nhóm lưu phần đóng góp chưa được trả thưởng cho các khối sau.",
     "unpaid": "Phần đóng góp chưa được trả thưởng cho địa chỉ này",
     "estimate": "Khoản trả thưởng ước tính nếu nhóm đào tìm được một khối ngay bây giờ",

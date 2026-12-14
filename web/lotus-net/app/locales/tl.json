@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Magmina sa Vase",
     "terms": "{fee}% ang bayad sa pool. Itinatabi ng pool ang trabahong hindi pa nababayaran para sa mga susunod na block.",
     "unpaid": "Trabahong hindi pa nababayaran para sa address na ito",
     "estimate": "Tinatayang bayad kung makahanap ng block ang pool ngayon",

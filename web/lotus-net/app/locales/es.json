@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Minar en Vase",
     "terms": "Comisión del grupo: {fee} %. El grupo conserva el trabajo sin pagar para futuros bloques.",
     "unpaid": "Trabajo sin pagar de esta dirección",
     "estimate": "Pago estimado si el grupo encuentra un bloque ahora",

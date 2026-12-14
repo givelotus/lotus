@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Menambang di Vase",
     "terms": "Biaya pool {fee}%. Pool menyimpan pekerjaan yang belum dibayar untuk blok berikutnya.",
     "unpaid": "Pekerjaan yang belum dibayar untuk alamat ini",
     "estimate": "Perkiraan pembayaran jika pool menemukan blok sekarang",

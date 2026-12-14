@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "openVase": "Mit Vase minen",
     "terms": "Poolgebühr: {fee} %. Der Pool speichert unbezahlte Arbeit für künftige Blöcke.",
     "unpaid": "Unbezahlte Arbeit für diese Adresse",
     "estimate": "Voraussichtliche Auszahlung, wenn der Pool jetzt einen Block findet",
