@@ -5,7 +5,6 @@ import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,typ
 import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
-import { nativeAddress } from './address-codec.js';
 import { TransactionWatches, observeTransaction, watchPanel, watchTransactionButton } from './watches.js';
 import { WatchEvents } from './watch-events.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
@@ -19,7 +18,7 @@ try {
  if (scope) {
   watches = new TransactionWatches(scope, window.localStorage);
   const hrp = document.body.dataset.watchHrp;
-  if (hrp) addressWatches = new AddressWatches(scope, hrp, window.localStorage);
+  if (hrp) addressWatches = new AddressWatches(scope, hrp, window.localStorage, document.body.dataset.watchBranchDomain === 'reset');
  }
 } catch { /* Local storage can be unavailable in private browsing. */ }
 const pageSections = $('#page-sections');
@@ -437,7 +436,7 @@ $('#search').addEventListener('submit', event => {
  try {
   if (kind === 'address') {
    if (!addressWatches) throw new Error('Address watches require a pinned test network.');
-   const { address } = nativeAddress(query.value, addressWatches.hrp);
+   const { address } = addressWatches.decode(query.value);
    route = '/watches?' + new URLSearchParams({ address });
   } else route = searchRoute(kind, query.value);
  } catch (error) {

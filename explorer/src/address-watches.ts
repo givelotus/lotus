@@ -80,7 +80,7 @@ export async function observeAddress(client: Client, scope: string, root: string
 
 export class AddressWatches {
   private readonly key: string;
-  constructor(readonly scope: string, readonly hrp: string, private storage: Storage) {
+  constructor(readonly scope: string, readonly hrp: string, private storage: Storage, private readonly resetBranch = false) {
     if (!/^(?:[0-9a-f]{64}:){2}[0-9a-f]{64}$/.test(scope) || !['txpi', 'rxpi'].includes(hrp)) {
       throw new Error('A pinned test network is required.');
     }
@@ -95,13 +95,13 @@ export class AddressWatches {
       const addresses = new Set<string>();
       for (const entry of entries) {
         if (typeof entry !== 'string' || entry.length > 80) continue;
-        try { addresses.add(nativeAddress(entry, this.hrp).address); } catch { /* Ignore invalid saved data. */ }
+        try { addresses.add(this.decode(entry).address); } catch { /* Ignore invalid saved data. */ }
       }
       return [...addresses].slice(0, watchLimit);
     } catch { return []; }
   }
   add(value: string) {
-    const { address } = nativeAddress(value, this.hrp);
+    const { address } = this.decode(value);
     const watches = this.list();
     if (watches.includes(address)) return;
     if (watches.length >= watchLimit) throw new Error('Remove an address before adding another. The limit is four.');
@@ -109,6 +109,9 @@ export class AddressWatches {
   }
   remove(address: string) {
     this.storage.setItem(this.key, JSON.stringify(this.list().filter(value => value !== address)));
+  }
+  decode(address: string) {
+    return nativeAddress(address, this.hrp, this.resetBranch);
   }
 }
 
@@ -190,7 +193,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     locations.clear();
     list.replaceChildren();
     const addresses = store.list();
-    track?.({branches: addresses.map(address => nativeAddress(address, store.hrp).root)});
+    track?.({branches: addresses.map(address => store.decode(address).root)});
     if (!addresses.length) list.append(node('li', 'No addresses watched on this network.'));
     for (const address of addresses) {
       const item = node('li');
@@ -228,7 +231,7 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
     try {
       for (const address of store.list()) {
         if (signal.aborted || (document.hidden && !reconnect)) break;
-        const { root } = nativeAddress(address, store.hrp);
+        const { root } = store.decode(address);
         const previousRevision = revision;
         const generation = streamGeneration;
         const result = await observeAddress(client, store.scope, root, signal)

@@ -37,9 +37,10 @@ var (
 )
 
 type networkProfileRegistry struct {
-	Schema         string                    `json:"schema"`
-	ActiveProfiles map[string]string         `json:"active_profiles"`
-	Profiles       map[string]networkProfile `json:"profiles"`
+	Schema          string                    `json:"schema"`
+	ActiveProfiles  map[string]string         `json:"active_profiles"`
+	SigningProfiles map[string]string         `json:"signing_profiles"`
+	Profiles        map[string]networkProfile `json:"profiles"`
 }
 
 type networkProfile struct {
@@ -53,6 +54,7 @@ type networkProfile struct {
 	GenesisRPCHex           string `json:"genesis_rpc_hex"`
 	GenesisChronikHex       string `json:"genesis_chronik_hex"`
 	SigningChainIDHex       string `json:"signing_chain_id_hex"`
+	SigningNetworkName      string `json:"signing_network_name"`
 	ChronikIndexProfileID   string `json:"chronik_index_profile_id"`
 	Block1RPCHex            string `json:"block_1_rpc_hex"`
 	SourceCommit            string `json:"source_commit"`
@@ -80,6 +82,7 @@ type webConfig struct {
 	statsIdentity    identity
 	checkpointWire   string
 	nodeHashOrder    string
+	watchResetBranch bool
 	networkLabel     string
 	watchHrp         string
 	testnetReference bool
@@ -359,6 +362,8 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 	cfg.checkpointWire = checkpointWire
 	cfg.nodeHashOrder = profile.RPCGenesisByteOrder
+	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" &&
+		(profileID == registry.SigningProfiles["regtest"] || profileID == registry.SigningProfiles["testnet"])
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,
@@ -697,6 +702,11 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
 		}
 		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.watchHrp+`"`, 1)
+		watchDomain := "commissioned"
+		if s.cfg.watchResetBranch {
+			watchDomain = "reset"
+		}
+		html = strings.Replace(html, `data-watch-branch-domain=""`, `data-watch-branch-domain="`+watchDomain+`"`, 1)
 		dailyFlag := ""
 		if s.hasStats {
 			dailyFlag = "true"

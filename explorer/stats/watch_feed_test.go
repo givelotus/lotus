@@ -74,6 +74,7 @@ func TestPinnedWatchFeed(t *testing.T) {
 	origin, _ := url.Parse(source.URL)
 	cfg := webConfig{
 		pinned: true, chronikOrigin: origin, binding: id.Binding, checkpointWire: id.BlockOne, nodeHashOrder: "reverse-native",
+		watchResetBranch: true,
 	}
 	explorer := httptest.NewServer(newExplorerHandler(cfg, fstest.MapFS{}, nil))
 	defer explorer.Close()

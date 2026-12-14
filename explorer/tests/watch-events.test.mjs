@@ -34,11 +34,11 @@ test('watch panels apply live status events and reload on reconnect without out-
   window.EventSource = EventSourceFixture;
   try {
     const native = encodeTyped('txpi', Buffer.alloc(32, 4), 1);
-    const {root} = nativeAddress(native, 'txpi');
+    const {root} = nativeAddress(native, 'txpi', true);
     const scope = [txid, block, txid].join(':');
     const snapshot = {chain_id: txid, genesis: block, profile_id: txid, height: '84'};
     const transactions = new TransactionWatches(scope, window.localStorage);
-    const addresses = new AddressWatches(scope, 'txpi', window.localStorage);
+    const addresses = new AddressWatches(scope, 'txpi', window.localStorage, true);
     transactions.add(txid);
     addresses.add(native);
     let httpReads = 0, httpStatus = 'unconfirmed', wait;

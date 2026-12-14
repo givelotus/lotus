@@ -1,7 +1,7 @@
 import { blake3 } from '@noble/hashes/blake3';
 import { decodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 
-export function nativeAddress(value: string, hrp: string): { address: string; root: string } {
+export function nativeAddress(value: string, hrp: string, resetBranch = false): { address: string; root: string } {
   try {
     const address = value.trim();
     if (/[^\x00-\x7f]/.test(address)) throw new Error('Non-ASCII address');
@@ -11,7 +11,7 @@ export function nativeAddress(value: string, hrp: string): { address: string; ro
     program.set([0x7a, 0xba, 0x20]);
     program.set(decoded.payload, 3);
     program.set([0x92, 0xbb], 35);
-    const domain = new TextEncoder().encode('Lotus/v2/branch\0\0');
+    const domain = new TextEncoder().encode(resetBranch ? 'Lotus/branch\0\0' : 'Lotus/v2/branch\0\0');
     const preimage = new Uint8Array(domain.length + 1 + program.length);
     preimage.set(domain);
     preimage[domain.length] = program.length;

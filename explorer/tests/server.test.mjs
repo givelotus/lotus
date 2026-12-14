@@ -290,6 +290,7 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     const html = await index.text();
     assert.match(html, /<form id="connect" hidden>/);
     assert.match(html, /PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY/);
+    assert.match(html, /data-watch-branch-domain="commissioned"/);
     assert.doesNotMatch(html, /lotus v2/i);
     assert.equal(await status('/readyz'), 200);
     assert.equal(await status('/api/v1/explorer/blocks'), 200);
@@ -399,6 +400,7 @@ test('private pinned Explorer uses the captured digest-order block one and bindi
     assert.equal(await status('/api/v1/explorer/blocks'), expected);
   };
   await expectPinnedStatus(200);
+  assert.match(await (await fetch(url)).text(), /data-watch-branch-domain="reset"/);
   for (const key of Object.keys(expectedBinding)) {
     binding = {...expectedBinding, [key]: '99'.repeat(32)};
     await expectPinnedStatus(503);

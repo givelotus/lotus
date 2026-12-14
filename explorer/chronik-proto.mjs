@@ -125,7 +125,7 @@ const parseU32 = v => {
   throw new Error('Invalid uint32 value');
 };
 
-export function encodeWatchSubscriptions(txids, branches) {
+export function encodeWatchSubscriptions(txids, branches, scriptType = 'branch') {
   const message = (field, data) => {
     const writer = new Writer();
     writer.message(field, data);
@@ -139,7 +139,7 @@ export function encodeWatchSubscriptions(txids, branches) {
     }),
     ...branches.map(root => {
       const writer = new Writer();
-      writer.string(watchWire.WsSubScript.script_type, 'branch');
+      writer.string(watchWire.WsSubScript.script_type, scriptType);
       writer.bytes(watchWire.WsSubScript.payload, fromHex(root, 32));
       return message(watchWire.WsSub.script, writer.finish());
     }),

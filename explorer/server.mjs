@@ -49,6 +49,7 @@ let networkLabel;
 let watchHrp;
 let checkpointWire;
 let nodeHashOrder;
+let watchResetBranch = false;
 let testnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
@@ -131,6 +132,8 @@ if (pinned) {
     profile_id: profile.chronik_index_profile_id};
   checkpointWire = convertNodeHash(checkpoint, profile.rpc_genesis_byte_order);
   nodeHashOrder = profile.rpc_genesis_byte_order;
+  watchResetBranch = Boolean(captured || (profile.signing_network_name &&
+    [registry.signing_profiles?.regtest, registry.signing_profiles?.testnet].includes(id)));
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
@@ -188,6 +191,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
       .replace('LOTUS EXPLORER', networkLabel)
       .replace('aria-label="Network" hidden', testnetReference ? 'aria-label="Network"' : 'aria-label="Network" hidden')
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
+      .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="' + (watchResetBranch ? 'reset' : 'commissioned') + '"')
       .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
@@ -311,7 +315,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (incoming.pathname === apiPrefix + '/watch-events') {
       if (!pinned || !api) { res.writeHead(404).end(); return; }
-      await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, ready});
+      await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, watchResetBranch, ready});
       return;
     }
     if (req.method === 'GET' && pinned) {

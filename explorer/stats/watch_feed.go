@@ -143,9 +143,13 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 			SubType: &chronikpb.WsSub_Txid{Txid: &chronikpb.WsSubTxId{Txid: convertNodeHash(id, p.nodeHashOrder)}},
 		})
 	}
+	scriptType := "v2-branch"
+	if p.watchResetBranch {
+		scriptType = "branch"
+	}
 	for _, branch := range branches {
 		subs = append(subs, &chronikpb.WsSub{
-			SubType: &chronikpb.WsSub_Script{Script: &chronikpb.WsSubScript{ScriptType: "branch", Payload: branch}},
+			SubType: &chronikpb.WsSub_Script{Script: &chronikpb.WsSubScript{ScriptType: scriptType, Payload: branch}},
 		})
 	}
 	_ = socket.SetWriteDeadline(time.Now().Add(4 * time.Second))

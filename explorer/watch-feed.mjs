@@ -9,7 +9,7 @@ let active = 0;
 
 // Stream a bounded set of watches from the same configured and qualified
 // source used for HTTP reads. The browser never supplies an upstream URL.
-export async function serveWatchFeed(req, res, search, {api, mount, order, ready}) {
+export async function serveWatchFeed(req, res, search, {api, mount, order, watchResetBranch, ready}) {
   if (req.method !== 'GET') { res.writeHead(405, {Allow: 'GET'}).end(); return; }
   if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') {
     res.writeHead(403).end(); return;
@@ -49,7 +49,8 @@ export async function serveWatchFeed(req, res, search, {api, mount, order, ready
     socket.binaryType = 'arraybuffer';
     deadline = setTimeout(close, 4000);
     const exactIds = new Set(txids);
-    const subscriptions = encodeWatchSubscriptions([...exactIds].map(id => convertNodeHash(id, order)), [...new Set(branches)]);
+    const subscriptions = encodeWatchSubscriptions([...exactIds].map(id => convertNodeHash(id, order)),
+      [...new Set(branches)], watchResetBranch ? 'branch' : 'v2-branch');
     socket.addEventListener('close', close);
     socket.addEventListener('error', () => {
       if (!res.headersSent) res.writeHead(503);

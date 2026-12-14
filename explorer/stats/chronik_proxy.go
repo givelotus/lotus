@@ -228,6 +228,7 @@ type chronikProxy struct {
 	binding          binding
 	checkpointWire   string
 	nodeHashOrder    string
+	watchResetBranch bool
 	mountPrefix      string
 
 	oracle *oracleService
@@ -252,6 +253,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
 		nodeHashOrder:    cfg.nodeHashOrder,
+		watchResetBranch: cfg.watchResetBranch,
 		mountPrefix:      cfg.chronikAPIPrefix,
 	}
 	if cfg.pinned && cfg.chronikOrigin != nil {
