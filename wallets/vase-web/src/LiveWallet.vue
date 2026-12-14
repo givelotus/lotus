@@ -1840,6 +1840,7 @@ function onExtensionPairingHint(event) {
 
 const showNotificationPrompt = ref(false);
 const notificationPromptBusy = ref(false);
+const homeActivityRef = ref(null);
 
 async function syncPushIfGranted() {
   if (getWebNotificationPermission() !== 'granted') return;
@@ -2110,6 +2111,14 @@ onBeforeUnmount(() => {
             <span v-if="visiblePayments" class="ledger-count">{{ visiblePayments.length }}</span>
           </div>
           <div class="ledger-filters">
+            <button
+              v-if="paginatedPayments.items?.length"
+              type="button"
+              class="ledger-export-btn"
+              data-testid="export-tax-csv"
+              :disabled="busy"
+              @click="homeActivityRef?.exportCsv()"
+            >Export Tax CSV</button>
             <div class="ledger-direction-pills" role="group" aria-label="Filter payments by direction">
               <button type="button" class="ledger-pill" :class="{ active: directionFilter === 'all' }" :aria-pressed="directionFilter === 'all'" @click="directionFilter = 'all'">All</button>
               <button type="button" class="ledger-pill" :class="{ active: directionFilter === 'received' }" :aria-pressed="directionFilter === 'received'" @click="directionFilter = 'received'">Received</button>
@@ -2144,10 +2153,12 @@ onBeforeUnmount(() => {
         <p v-if="historyStatus" role="status" class="small muted ledger-status-msg">{{ historyStatus }}</p>
         <ActivityList
           v-if="paginatedPayments.items && (paginatedPayments.items.length || historyFresh)"
+          ref="homeActivityRef"
           :records="paginatedPayments.items"
           :unresolved-payment="unresolved"
           :contacts="contactsByAddress"
           :notes="notesByTxid"
+          :show-export="false"
           @open="openReceipt"
           @pay-again="payAgain"
         />
@@ -4980,5 +4991,28 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
   box-shadow: none;
+}
+.ledger-export-btn {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: .35rem .8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: .82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+.ledger-export-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-strong);
+  box-shadow: none;
+  transform: none;
 }
 </style>
