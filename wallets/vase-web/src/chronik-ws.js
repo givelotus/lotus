@@ -22,6 +22,7 @@ export function subscribeChronikBlocks({
   coreHashOrder,
   onBlock,
   onTransaction = onBlock,
+  onTransactionStatus,
   onConnect,
   onReconnect,
   clientFactory = (url, order) => new ChronikClient({ baseUrl: url, coreHashOrder: order }),
@@ -37,16 +38,16 @@ export function subscribeChronikBlocks({
   let hasConnectedOnce = false;
   let branchRoots = new Set();
   let txids = new Set();
-  const nodeTxid = (id) => coreHashHex(fromHex(id), coreHashOrder);
+  const convertTxidOrder = (id) => coreHashHex(fromHex(id), coreHashOrder);
 
   function setWatches(watches) {
     const nextRoots = new Set(watches.branchRoots);
     const nextTxids = new Set(watches.txids);
     if (ws && !closed) {
       for (const root of branchRoots) if (!nextRoots.has(root)) ws.unsubscribeFromScript('branch', root);
-      for (const txid of txids) if (!nextTxids.has(txid)) ws.unsubscribeFromTxid(nodeTxid(txid));
+      for (const txid of txids) if (!nextTxids.has(txid)) ws.unsubscribeFromTxid(convertTxidOrder(txid));
       for (const root of nextRoots) if (!branchRoots.has(root)) ws.subscribeToScript('branch', root);
-      for (const txid of nextTxids) if (!txids.has(txid)) ws.subscribeToTxid(nodeTxid(txid));
+      for (const txid of nextTxids) if (!txids.has(txid)) ws.subscribeToTxid(convertTxidOrder(txid));
     }
     branchRoots = nextRoots;
     txids = nextTxids;
@@ -79,7 +80,25 @@ export function subscribeChronikBlocks({
         onMessage: (msg) => {
           if (closed || ws !== endpoint || !msg) return;
           if (msg.type === 'Block') onBlock?.(msg);
-          if (msg.type === 'Tx') onTransaction?.(msg);
+          if (msg.type !== 'Tx' || !/^[0-9a-f]{64}$/.test(msg.txid ?? '')) return;
+          switch (msg.msgType) {
+            case 'TX_STATUS_CHANGED':
+              if (msg.txStatus === 'unconfirmed' || msg.txStatus === 'frozen') {
+                onTransactionStatus?.(convertTxidOrder(msg.txid), msg.txStatus);
+              }
+              return;
+            case 'TX_CONFIRMED':
+              onTransactionStatus?.(convertTxidOrder(msg.txid), 'confirmed');
+              break;
+            case 'TX_ADDED_TO_MEMPOOL':
+            case 'TX_REMOVED_FROM_MEMPOOL':
+            case 'TX_FINALIZED':
+            case 'TX_INVALIDATED':
+              break;
+            default:
+              return;
+          }
+          onTransaction?.(msg);
         },
         onConnect: () => {
           if (closed || ws !== endpoint) return;
@@ -100,7 +119,7 @@ export function subscribeChronikBlocks({
       ws = endpoint;
       endpoint.subscribeToBlocks();
       for (const root of branchRoots) endpoint.subscribeToScript('branch', root);
-      for (const txid of txids) endpoint.subscribeToTxid(nodeTxid(txid));
+      for (const txid of txids) endpoint.subscribeToTxid(convertTxidOrder(txid));
       await endpoint.waitForOpen();
       if (closed) {
         try { endpoint.unsubscribeFromBlocks(); } catch { /* ignore */ }

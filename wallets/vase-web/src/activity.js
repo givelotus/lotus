@@ -14,3 +14,29 @@ export function readActivity(records) {
       || (b.recordedAt ?? 0) - (a.recordedAt ?? 0);
   });
 }
+
+export function withActivityStatus(record, txStatus) {
+  if (!txStatus) return record;
+  const state = txStatus === 'confirmed' ? 'confirmed' : 'pending';
+  if (record.state === state && record.txStatus === txStatus) return record;
+  return { ...record, state, txStatus };
+}
+
+/** Track events that arrive while an HTTP response is still being read. */
+export function trackActivityStatus() {
+  const reads = new Set();
+  return {
+    record(txid, status) {
+      for (const updates of reads) updates.set(txid, status);
+    },
+    async read(load) {
+      const updates = new Map();
+      reads.add(updates);
+      try {
+        return await load(updates);
+      } finally {
+        reads.delete(updates);
+      }
+    },
+  };
+}

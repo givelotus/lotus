@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { trackActivityStatus, withActivityStatus } from '../src/activity.js';
 import { subscribeChronikBlocks, validatedSameOriginChronikUrl } from '../src/chronik-ws.js';
 
 test('validatedSameOriginChronikUrl accepts exact same-origin http/https and rejects cross-origin', () => {
@@ -149,10 +150,100 @@ test('watched branches and payments are restored before reloading after reconnec
     ]);
     sockets[0].config.onEnd();
     assert.deepEqual(await reconciled, [['blocks'], ['branch', root], ['txid', otherId]]);
-    sockets[0].config.onMessage({ type: 'Tx', txid });
-    sockets[1].config.onMessage({ type: 'Tx', txid: otherId });
+    sockets[0].config.onMessage({ type: 'Tx', msgType: 'TX_ADDED_TO_MEMPOOL', txid });
+    sockets[1].config.onMessage({ type: 'Tx', msgType: 'TX_ADDED_TO_MEMPOOL', txid: otherId });
     assert.deepEqual(inbox, [otherId]);
   } finally {
     subscription.close();
   }
+});
+
+test('freeze and thaw update watched activity directly while confirmation and reconnect reload', async () => {
+  const txid = '01' + '23'.repeat(31);
+  const coreTxid = '23'.repeat(31) + '01';
+  const unchanged = { txid: '45'.repeat(32), direction: 'received', state: 'pending', txStatus: 'unconfirmed' };
+  let records = [
+    { txid, direction: 'sent', value: 1_000_000n, state: 'pending', txStatus: 'unconfirmed' },
+    unchanged,
+  ];
+  const observed = [];
+  const sockets = [];
+  const tracker = trackActivityStatus();
+  let reloads = 0;
+  let didReconnect;
+  const reconnected = new Promise(resolve => { didReconnect = resolve; });
+  const sub = subscribeChronikBlocks({
+    origin: 'http://127.0.0.1:4181',
+    currentOrigin: 'http://127.0.0.1:4181',
+    coreHashOrder: 'reverse-native',
+    initialDelayMs: 0,
+    onTransaction: () => { reloads += 1; },
+    onTransactionStatus: (id, status) => {
+      observed.push([id, status]);
+      tracker.record(id, status);
+      records = records.map(record => record.txid === id ? withActivityStatus(record, status) : record);
+    },
+    onReconnect: async () => {
+      reloads += 1;
+      records = await tracker.read(async (updates) => {
+        const indexed = { ...records[0], state: 'pending', txStatus: 'unconfirmed' };
+        return [withActivityStatus(indexed, updates.get(txid)), unchanged];
+      });
+      didReconnect();
+    },
+    clientFactory: () => ({
+      ws(config) {
+        sockets.push(config);
+        return {
+          subscribeToBlocks() {},
+          subscribeToTxid() {},
+          unsubscribeFromBlocks() {},
+          async waitForOpen() { config.onConnect(); },
+          close() {},
+        };
+      },
+    }),
+  });
+  try {
+    sub.setWatches({ branchRoots: [], txids: [txid] });
+    const emit = (msgType, txStatus) => sockets[0].onMessage({ type: 'Tx', msgType, txid: coreTxid, txStatus });
+    for (const state of ['frozen', 'unconfirmed', 'frozen']) {
+      emit('TX_STATUS_CHANGED', state);
+      assert.equal(records[0].txStatus, state);
+    }
+    emit('UNKNOWN', 'unconfirmed');
+    emit('TX_FUTURE_TYPE', 'unconfirmed');
+    emit('TX_STATUS_CHANGED', 'confirmed');
+    assert.equal(records[0].txStatus, 'frozen');
+    assert.equal(reloads, 0);
+    emit('TX_CONFIRMED');
+    assert.equal(records[0].txStatus, 'confirmed');
+    assert.equal(records[0].state, 'confirmed');
+    assert.equal(records[0].value, 1_000_000n);
+    assert.equal(records[1], unchanged);
+    assert.equal(reloads, 1);
+    assert.deepEqual(observed, ['frozen', 'unconfirmed', 'frozen', 'confirmed'].map(status => [txid, status]));
+    sockets[0].onEnd();
+    await reconnected;
+    assert.equal(reloads, 2);
+    assert.equal(records[0].txStatus, 'unconfirmed');
+  } finally {
+    sub.close();
+  }
+});
+
+test('a status event during an HTTP read wins over its older status', async () => {
+  const tracker = trackActivityStatus();
+  const record = { txid: 'ac'.repeat(32), direction: 'received', state: 'pending', txStatus: 'frozen' };
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const refresh = tracker.read(async (updates) => {
+    const older = await pending;
+    return withActivityStatus(older, updates.get(older.txid));
+  });
+  tracker.record(record.txid, 'unconfirmed');
+  finish(record);
+  assert.equal((await refresh).txStatus, 'unconfirmed');
+  const reconciled = await tracker.read(async updates => withActivityStatus(record, updates.get(record.txid)));
+  assert.equal(reconciled.txStatus, 'frozen');
 });

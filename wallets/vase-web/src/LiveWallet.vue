@@ -8,7 +8,7 @@ import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
 import AmountCalculator from './AmountCalculator.vue';
 import ActivityList from './ActivityList.vue';
-import { readActivity } from './activity.js';
+import { readActivity, trackActivityStatus, withActivityStatus } from './activity.js';
 import {
   CONTACT_LABEL_MAX_LENGTH,
   contactInitials,
@@ -229,6 +229,7 @@ const amount = ref('');
 const payment = ref();
 const history = ref();
 const historyFresh = ref(false);
+const activityStatus = trackActivityStatus();
 const directionFilter = ref('all');
 const paymentId = ref(reportedPaymentId);
 const contactFilter = ref('');
@@ -873,6 +874,30 @@ function updateChronikWatches() {
   blockSubscription.setWatches({ branchRoots, txids: shown ? [...txids, shown] : txids });
 }
 
+function applyWatchedPaymentStatus(txid, status) {
+  if (!mounted) return;
+  activityStatus.record(txid, status);
+  const current = history.value;
+  let paymentRecord;
+  if (current) {
+    const index = current.findIndex(record => record.txid === txid);
+    if (index !== -1) {
+      paymentRecord = withActivityStatus(current[index], status);
+      if (paymentRecord !== current[index]) {
+        history.value = current.map((record, position) => position === index ? paymentRecord : record);
+      }
+    }
+  }
+  if (receipt.value?.txid === txid) {
+    receipt.value = {
+      ...receipt.value,
+      status,
+      ...(paymentRecord && { record: paymentRecord }),
+    };
+  }
+  if (unresolved.value === txid) unresolved.value = '';
+}
+
 watch([screen, () => receipt.value?.txid], updateChronikWatches);
 watch([busy, () => props.externalBusy], ([busyNow, externallyBusy]) => {
   if (!busyNow && !externallyBusy && pendingBlockSync) scheduleBlockSync();
@@ -888,6 +913,7 @@ function startBlockSubscription() {
           : regtestCapture?.profile.rpc_genesis_byte_order,
         onBlock: scheduleBlockSync,
         onTransaction: scheduleBlockSync,
+        onTransactionStatus: applyWatchedPaymentStatus,
         onConnect: scheduleBlockSync,
         onReconnect: scheduleBlockSync,
       });
@@ -1123,24 +1149,27 @@ function checkIntentAmount(raw) {
 }
 
 async function updateHistory() {
-  const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
-  if (!mounted) return;
-  const activity = readActivity(transfers);
-  let unknownPayment = '';
-  for (const record of activity) {
-    if (record.direction === 'sent' && record.state === 'pending' && record.txStatus === undefined
-        && await checkStatus(record.txid) === 'unknown') {
-      unknownPayment = record.txid;
-      break;
+  await activityStatus.read(async updates => {
+    const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
+    if (!mounted) return;
+    const activity = readActivity(transfers);
+    let unknownPayment = '';
+    for (const record of activity) {
+      if (record.direction === 'sent' && record.state === 'pending' && record.txStatus === undefined
+          && !updates.has(record.txid) && await checkStatus(record.txid) === 'unknown'
+          && !updates.has(record.txid)) {
+        unknownPayment = record.txid;
+        break;
+      }
+      if (!mounted) return;
     }
     if (!mounted) return;
-  }
-  if (!mounted) return;
-  history.value = activity;
-  updateChronikWatches();
-  refreshNotes();
-  unresolved.value = unknownPayment;
-  historyFresh.value = true;
+    history.value = activity.map(record => withActivityStatus(record, updates.get(record.txid)));
+    updateChronikWatches();
+    refreshNotes();
+    unresolved.value = unknownPayment;
+    historyFresh.value = true;
+  });
 }
 
 function checkStatus(txid) {
@@ -1323,18 +1352,21 @@ async function readReceipt(txid) {
 }
 
 async function refreshWatchedReceipt(txid) {
-  const status = await wallet.readWatchedTransactionStatus(txid);
-  if (!mounted || screen.value !== 'receipt' || receipt.value?.txid !== txid) return;
-  const record = history.value?.find((item) => item.txid === txid);
-  const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
-  receipt.value = { ...receipt.value, txid, status: currentStatus, record };
-  if (record) {
-    const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
-    receipt.value = { ...receipt.value, record, payment: details };
-    if (details?.recipient && !receiptNickname.value) {
-      receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+  await activityStatus.read(async updates => {
+    const indexedStatus = await wallet.readWatchedTransactionStatus(txid);
+    if (!mounted || screen.value !== 'receipt' || receipt.value?.txid !== txid) return;
+    const record = history.value?.find((item) => item.txid === txid);
+    const status = updates.get(txid) ?? indexedStatus;
+    const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
+    receipt.value = { ...receipt.value, txid, status: currentStatus, record };
+    if (record) {
+      const details = record.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
+      receipt.value = { ...receipt.value, record, payment: details };
+      if (details?.recipient && !receiptNickname.value) {
+        receiptNickname.value = getContactLabel(props.checkpoint, details.recipient);
+      }
     }
-  }
+  });
 }
 
 async function openReceipt(txid) {
