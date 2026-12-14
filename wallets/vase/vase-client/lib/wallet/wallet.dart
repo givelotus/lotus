@@ -493,6 +493,7 @@ class Wallet {
   /// Applies one `WsMsg` from Chronik.
   @visibleForTesting
   Future<void> handleSocketMessage(List<int> bytes) async {
+    if (_closed) return;
     final WsMsg msg;
     try {
       msg = WsMsg.fromBuffer(bytes);
@@ -503,13 +504,40 @@ class Wallet {
     if (msg.hasError()) {
       updateBalance(WalletBalance(error: msg.error.msg));
     } else if (msg.hasTx()) {
-      final txid = Uint8List.fromList(msg.tx.txid);
-      if (txid.length == 32) await _refreshWatchedTransaction(txid);
+      final event = decodeChronikTxEvent(msg.tx);
+      if (event == null) return;
+      if (event.status case final status?) {
+        await _updateWatchedTransactionStatus(event.txid, status);
+        return;
+      }
+      if (event.kind != ChronikTxEventKind.confirmed) {
+        await _refreshWatchedTransaction(event.txid);
+      }
+      // Reconcile confirmations with the branch snapshot in one refresh.
       await _refreshFromNotification();
     } else if (msg.hasBlock()) {
       await _refreshFromNotification();
     }
   }
+
+  Future<void> _updateWatchedTransactionStatus(Uint8List txid, TxStatus status) =>
+      _withWalletState(() async {
+        if (_closed) return;
+        final id = HEX.encode(txid);
+        var changed = false;
+        for (final payments in [_pending, _locatedPayments]) {
+          final payment = payments[id];
+          if (payment == null || payment.status == status) continue;
+          payments[id] = _Pending(payment.spent, payment.outputs, status: status);
+          changed = true;
+        }
+        _indexedPending.updateAll((key, entry) {
+          if (!key.startsWith('$id:') || entry.status == status) return entry;
+          changed = true;
+          return (coin: entry.coin, status: status);
+        });
+        if (changed) refreshBalanceLocal();
+      });
 
   Future<void> _refreshWatchedTransaction(Uint8List txid) async {
     try {
@@ -863,7 +891,7 @@ class Wallet {
       if (entry.status == TxStatus.TX_STATUS_FROZEN) frozen += value;
     }
     if (_socket != null) {
-      // A payment can freeze or thaw without a socket event.
+      // Keep pending balances current against nodes that only expose status over HTTP.
       if (_indexedPending.isNotEmpty ||
           _pending.isNotEmpty ||
           _indexedSpent.isNotEmpty ||

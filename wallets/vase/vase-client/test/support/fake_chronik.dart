@@ -46,6 +46,7 @@ class FakeChronik {
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
+  final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
   FakeChronik({
     this.network = constants.v2Network,
@@ -75,6 +76,7 @@ class FakeChronik {
 
   Future<http.Response> _handle(http.Request req) async {
     final path = req.url.path;
+    requestedPaths.add(path);
     final descriptor = network == V2Network.testnet
         ? LotusPaymentCodeNetwork.testnet
         : LotusPaymentCodeNetwork.regtest;
@@ -359,6 +361,6 @@ class FakeSocket implements WalletSocket {
   Future<void> close() => _controller.close();
 }
 
-List<int> txMsg(TxMsgType type, List<int> txid) => WsMsg(
-  tx: MsgTx(msgType: type, txid: txid),
+List<int> txMsg(TxMsgType type, List<int> txid, {TxStatus? status}) => WsMsg(
+  tx: MsgTx(msgType: type, txid: txid, txStatus: status),
 ).writeToBuffer();
