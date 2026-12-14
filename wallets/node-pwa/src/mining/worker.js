@@ -98,7 +98,7 @@ self.onmessage = async ({ data }) => {
         if (cpu.some((byte, j) => byte !== digest[j])) throw mismatchError(digest, cpu, gpuError);
         await waitForIntensity(batchStarted);
         self.postMessage({ type: 'candidate', nonce: solvedNonce.toString(), hashes, elapsedMs: performance.now() - start });
-        return;
+        if (!data.work.continueOnCandidate) return;
       }
       self.postMessage({ type: 'progress', hashes, elapsedMs: performance.now() - start });
       await waitForIntensity(batchStarted);

@@ -290,3 +290,90 @@ test('pool payout accepts genuine type1 backend keyhash addresses without treati
   const native = 'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u';
   assert.equal(poolWorkerId(native, 'wallet', { features: { nativeTransactions: true }, address: { nativeHrp: 'rxpi', acceptedFormats: ['xpiaddr'] } }), `${native}.wallet`);
 });
+
+test('share submission is non-blocking and keeps the GPU worker hashing while RPC is in flight', async () => {
+  let resolveSubmit;
+  const submitPending = new Promise(resolve => { resolveSubmit = resolve; });
+  const workers = [];
+  const states = [];
+  const baseJob = fixture();
+  const miner = new BrowserPoolMiner({
+    rpc: {
+      async call(method) {
+        if (method === 'getpoolinfo') return info;
+        if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5', accepted_shares: 0, rejected_shares: 0 };
+        if (method === 'getminingjob') return { ...baseJob, job_id: '1' };
+        if (method === 'submitminingshare') return submitPending;
+        throw new Error(method);
+      },
+    },
+    createWorker() {
+      const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } };
+      workers.push(worker);
+      return worker;
+    },
+    onState(patch) { states.push(patch); },
+  });
+  await miner.start(workerId, descriptor, terms);
+  try {
+    assert.equal(workers.length, 1);
+    assert.equal(workers[0].work.continueOnCandidate, true);
+    const work = decodePoolJob(baseJob, descriptor, workerId, terms);
+    const nonce = solve(work, false);
+
+    // Fire candidate without awaiting — submitminingshare is still in flight
+    const sharePromise = workers[0].onmessage({ data: { type: 'candidate', nonce: nonce.toString(), hashes: 1024 } });
+    // Worker must NOT be terminated while submitminingshare is pending
+    assert.equal(workers[0].terminated, undefined);
+    // Worker continues reporting progress while share submission is in flight
+    await workers[0].onmessage({ data: { type: 'progress', hashes: 2048 } });
+    assert.equal(miner.cursor, work.nonceStart + 2048n);
+
+    // Resolve with unchanged share_target: worker stays alive without respawning
+    resolveSubmit({
+      accepted: true,
+      block_found: false,
+      accepted_shares: 1,
+      rejected_shares: 0,
+      reason: 'accepted',
+      share_target: baseJob.share_target,
+    });
+    await sharePromise;
+    assert.equal(workers[0].terminated, undefined);
+    assert.equal(workers.length, 1);
+    assert.ok(states.some(s => s.acceptedShares === 1));
+  } finally {
+    miner.stop();
+  }
+});
+
+test('hung share submission times out and recovers with fresh pool work', async () => {
+  const workers = [];
+  let job = 0;
+  const miner = new BrowserPoolMiner({
+    shareTimeoutMs: 30,
+    rpc: {
+      async call(method) {
+        if (method === 'getpoolinfo') return info;
+        if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5', accepted_shares: 0, rejected_shares: 0 };
+        if (method === 'getminingjob') return { ...fixture(), job_id: String(++job) };
+        if (method === 'submitminingshare') return new Promise(() => {}); // hangs forever
+        throw new Error(method);
+      },
+    },
+    createWorker() {
+      const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } };
+      workers.push(worker);
+      return worker;
+    },
+    onState() {},
+  });
+  await miner.start(workerId, descriptor, terms);
+  try {
+    const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+    await workers[0].onmessage({ data: { type: 'candidate', nonce: solve(work, false).toString(), hashes: 1024 } });
+    assert.equal(workers.length, 2, 'timed-out share should trigger a fresh pool job dispatch');
+  } finally {
+    miner.stop();
+  }
+});
