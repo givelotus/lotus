@@ -2,11 +2,11 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { assetList, blockSummary, blockTransactions, formatFieldLabel, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionSummary } from './records.js';
+import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
-import { nativeAddress } from './address-codec.js';
-import { TransactionWatches, watchPanel, watchTransactionButton } from './watches.js';
+import { TransactionWatches, observeTransaction, watchPanel, watchTransactionButton } from './watches.js';
+import { WatchEvents } from './watch-events.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 class ValidationError extends Error {}
 let client:Client,controller=new AbortController(),view:PinnedView,current='/network',body:ObjectValue|undefined,suppressHash='';
@@ -18,7 +18,7 @@ try {
  if (scope) {
   watches = new TransactionWatches(scope, window.localStorage);
   const hrp = document.body.dataset.watchHrp;
-  if (hrp) addressWatches = new AddressWatches(scope, hrp, window.localStorage);
+  if (hrp) addressWatches = new AddressWatches(scope, hrp, window.localStorage, document.body.dataset.watchBranchDomain === 'reset');
  }
 } catch { /* Local storage can be unavailable in private browsing. */ }
 const pageSections = $('#page-sections');
@@ -115,7 +115,77 @@ async function section(title:string,route:string,payload?:ObjectValue,presentati
  }
  return env;
 }
-async function wire(id:string,offset:string){const env=await section('Exact wire bytes at '+offset,'/transactions/by-id/'+id+'/wire?offset='+offset+'&length=32768');if(env.data.next_offset!==null){const next=decimal(env.data.next_offset);if(BigInt(next)<=BigInt(offset))throw new Error('Nonadvancing wire offset');results.append(button('Next wire chunk',()=>void extra(()=>wire(id,next))));}}
+function branchOutputs(data:ObjectValue):HTMLElement[]{
+ const present=(item:Json,pending:boolean)=>{
+  const match=object(item),record=object(match.record);
+  const id=hash(record.txid),index=decimal(record.out_idx,4294967295n);
+  const destination=pending?'/transactions/by-id/'+id:'/outputs/'+id+'/'+index;
+  return outputCard(record,render(match),link(destination,'Output '+index+' · '+id));
+ };
+ const confirmed=(data.items as Json[]).map(item=>present(item,false));
+ const pending=(data.unconfirmed_items as Json[]|undefined)??[];
+ const sections=[node('h4','Confirmed snapshot'),...confirmed];
+ if(pending.length){
+  sections.push(node('h4','Mempool observations'),
+   node('p','These outputs and pending spends can change while the confirmed snapshot stays the same.'),
+   ...pending.map(item=>present(item,true)));
+ }
+ return sections;
+}
+async function transactionOverview(route:string,target:ParentNode,signal:AbortSignal):Promise<Envelope|null>{
+ try {
+  return await section('Overview',route,undefined,data=>transactionSummary(data,render(data)),target);
+ } catch(error) {
+  const id=route.match(/^\/transactions\/by-id\/([0-9a-f]{64})$/)?.[1];
+  if(!id||!(error instanceof ApiError)||error.status!==404)throw error;
+  const pending=await client.pendingTransaction(id,signal);
+  if(!pending)throw error;
+  const summary=node('section');
+  const status=node('h3',transactionStatusLabel(pending.tx_status));
+  status.setAttribute('aria-live', 'polite');
+  summary.append(status,node('p','Transaction ID'),node('code',id));
+  if(watches){
+   summary.append(watchTransactionButton(watches,id));
+   const scope=watches.scope;
+   let revision=0;
+   const reload=async()=>{
+    const current=++revision;
+    const received=await observeTransaction(client,scope,id,signal);
+    if(signal.aborted||current!==revision)return;
+    status.textContent=received.kind==='unavailable'?'Status unavailable'
+     :received.kind==='missing'?'Absent from the current indexed chain'
+      :transactionStatusLabel(received.kind);
+   };
+   const track=new WatchEvents(signal).track(event=>{
+    if(event.txid&&event.txid!==id)return;
+    if(event.kind==='refresh'){void reload();return;}
+    revision++;
+    status.textContent=transactionStatusLabel(event.status);
+   },()=>void reload());
+   track({txids:[id]});
+  }
+  target.appendChild(summary);
+  return null;
+ }
+}
+function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) {
+ if (chunk.txid !== transaction.txid || chunk.txhash !== transaction.txhash || chunk.total_bytes !== transaction.wire_size) {
+  throw new Error('The node returned conflicting wire details for this transaction.');
+ }
+}
+async function wire(transaction: ObjectValue, offset: string, normalizedCoinbase: boolean) {
+ const id = hash(transaction.txid);
+ const title = normalizedCoinbase ? 'Indexed wire bytes at ' : 'Exact wire bytes at ';
+ const env = await section(title + offset, '/transactions/by-id/' + id + '/wire?offset=' + offset + '&length=32768', undefined, data => {
+  verifyWireDetails(transaction, data);
+  return [render(data)];
+ });
+ if (env.data.next_offset !== null) {
+  const next = decimal(env.data.next_offset);
+  if (BigInt(next) <= BigInt(offset)) throw new Error('Nonadvancing wire offset');
+  results.append(button('Next wire chunk', () => void extra(() => wire(transaction, next, normalizedCoinbase))));
+ }
+}
 async function showMinerMessage(transactions: Envelope, pinned: PinnedView, target: ParentNode) {
  const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');
  if (!coinbase) return;
@@ -135,8 +205,9 @@ async function showMinerMessage(transactions: Envelope, pinned: PinnedView, targ
  if (offset + length > total) throw new Error('Miner message range outside coinbase wire');
  const wire = await pinned.get(route + '/wire?offset=' + offset + '&length=' + length);
  pinned.signal.throwIfAborted();
+ verifyWireDetails(coinbase, wire.data);
  const bytes = String(wire.data.bytes_hex);
- if (wire.data.txhash !== coinbase.txhash || wire.data.total_bytes !== coinbase.wire_size || BigInt(bytes.length / 2) !== length) {
+ if (BigInt(bytes.length / 2) !== length) {
   throw new Error('Inconsistent coinbase wire for miner message');
  }
  const message = decodeMinerMessage(bytes);
@@ -215,7 +286,8 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route==='/branches'){pending.append(node('p', 'Query the branch index to see matching outputs.'));}
   else if(route==='/watches' || route.startsWith('/watches?')){
    const draft = new URL(route, 'http://local').searchParams.get('address')?.slice(0, 80) ?? '';
-   pending.append(node('h2','Watch list'),watchPanel(client,watches,own.signal),addressWatchPanel(client,addressWatches,own.signal,draft));
+   const feed = new WatchEvents(own.signal);
+   pending.append(node('h2','Watch list'),watchPanel(client,watches,own.signal,feed),addressWatchPanel(client,addressWatches,own.signal,draft,feed));
   }
   else if(route==='/status'){
    const status=await client.status(own.signal);
@@ -227,26 +299,35 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    pending.append(node('h2', route.startsWith('/price') ? 'Energy-spend XPI price oracle' : 'Network statistics'), ...analytics.elements);
    startAnalytics = analytics.start;
   }
-  else if(route.startsWith('/branches')){pending.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));await load('Matching outputs',route,payload);}
+  else if(route.startsWith('/branches')){
+   pending.append(node('h2','Public branch / path inspector'),node('p','OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.'));
+   await load('Matching outputs',route,payload,branchOutputs);
+  }
   else if(/^\/transactions\/by-(id|hash)\//.test(route)){
    pending.append(node('h2','Transaction'));
-   const env=await load('Overview',route,undefined,data=>transactionSummary(data,render(data))),id=hash(env.data.txid);
-   if(watches) pending.append(watchTransactionButton(watches,id));
-   const txRoute='/transactions/by-id/'+id;
-   const inputs=document.createDocumentFragment();
-   const outputs=document.createDocumentFragment();
-   await Promise.all([
-   section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
-    const input=object(item),index=decimal(input.input_index,4294967295n);
-    const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
-    return inputCard(input,render(input),witness);
-   }),inputs),
-   section('Amounts in this transaction',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
-    const output=object(item),index=decimal(output.out_idx,4294967295n);
-    return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
-   }),outputs),
-   ]);
-   pending.append(outputs,inputs,button('Inspect exact transaction wire',()=>void extra(()=>wire(id,'0'))));
+   const env=await transactionOverview(route,pending,own.signal);
+   if(env){
+    const id=hash(env.data.txid);
+    if(watches) pending.append(watchTransactionButton(watches,id));
+    const txRoute='/transactions/by-id/'+id;
+    const inputs=document.createDocumentFragment();
+    const outputs=document.createDocumentFragment();
+    const blockHeight=String(object(env.data.location).height);
+    const [inputPage]=await Promise.all([
+     section('Inputs',txRoute+'/inputs',undefined,data=>(data.items as Json[]).map(item=>{
+      const input=object(item),index=decimal(input.input_index,4294967295n);
+      const witness=button('Witnesses: input '+index,()=>void extra(()=>section('Public witnesses for input '+index,txRoute+'/witnesses?input_index='+index)));
+      return inputCard(input,render(input),witness,blockHeight);
+     }),inputs),
+     section('Amounts in this transaction',txRoute+'/outputs',undefined,data=>(data.items as Json[]).map(item=>{
+      const output=object(item),index=decimal(output.out_idx,4294967295n);
+      return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
+     }),outputs),
+    ]);
+    const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
+    const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
+    pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
+   }
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
    pending.append(node('h2','Block'));
    const block=await load('Overview',route,undefined,blockSummary);
@@ -255,7 +336,12 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const header=node('details');
    header.append(node('summary','Block header and technical details'),render(block.data));
    pending.append(header);
-   await showMinerMessage(transactions,pinned,pending);
+   try {
+    await showMinerMessage(transactions,pinned,pending);
+   } catch (error) {
+    // A superseded snapshot still invalidates the entire view.
+    if (error instanceof ApiError && error.status === 409) throw error;
+   }
   }
   else if(/^\/assets\/[^/?]+$/.test(route)){pending.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await load('Registry detail',route),id=hash(env.data.token_id);await load('Events','/assets/'+id+'/events');await load('Output history including burns','/assets/'+id+'/outputs?view=history');await load('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
   else if(route==='/blocks'){pending.append(node('h2','Canonical blocks'));await load('Latest blocks',route+'?page_size=12',undefined,data=>recentBlockActivity((data.items as Json[]).map(object)));}
@@ -350,7 +436,7 @@ $('#search').addEventListener('submit', event => {
  try {
   if (kind === 'address') {
    if (!addressWatches) throw new Error('Address watches require a pinned test network.');
-   const { address } = nativeAddress(query.value, addressWatches.hrp);
+   const { address } = addressWatches.decode(query.value);
    route = '/watches?' + new URLSearchParams({ address });
   } else route = searchRoute(kind, query.value);
  } catch (error) {

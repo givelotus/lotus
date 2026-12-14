@@ -10,6 +10,8 @@ const int _limit = 8192; // MAX_ELEMENT_BYTES
 const int _minNumeric = 16;
 const int _maxNumeric = 1024;
 const int _maxMul = 2048;
+const int _signaturePrice = 210;
+const int _maxMultisigKeys = 64;
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
 const List<int> _checkDataSigPrices = [210, 620, 49400, 210];
@@ -76,8 +78,8 @@ final Map<int, _CostFormula> _costs = () {
     0xbf: _LinearFormula(3, 0, 0),
     0xc2: _LinearFormula(4, 0, 1),
     0xc3: _LinearFormula(2, 11, 0),
-    0xbb: _FixedFormula(210), // CHECKSIG
-    0xbc: _FixedFormula(210), // CHECKSIGVERIFY
+    0xbb: _FixedFormula(_signaturePrice), // CHECKSIG
+    0xbc: _FixedFormula(_signaturePrice), // CHECKSIGVERIFY
   });
   return ops;
 }();
@@ -117,12 +119,7 @@ final class _CondNode extends _Node {
   final List<_Node> thenNodes;
   final List<_Node> otherwiseNodes;
   final bool hasElse;
-  const _CondNode(
-    this.cond,
-    this.thenNodes,
-    this.otherwiseNodes,
-    this.hasElse,
-  );
+  const _CondNode(this.cond, this.thenNodes, this.otherwiseNodes, this.hasElse);
 }
 
 final class _LoopNode extends _Node {
@@ -216,6 +213,19 @@ int? _literal(_Ins? ins) {
   if (ins.op == 0x4d) return -1;
   if (ins.op >= 0x4e && ins.op <= 0x5d) return ins.op - 0x4d;
   return null;
+}
+
+({int signatures, int keys})? _multisigCounts(_Ins? previous, _Ins? before) {
+  final keys = _literal(previous);
+  final signatures = _literal(before);
+  if (keys == null ||
+      signatures == null ||
+      signatures < 1 ||
+      signatures > keys ||
+      keys > _maxMultisigKeys) {
+    return null;
+  }
+  return (signatures: signatures, keys: keys);
 }
 
 int _csWidth(int n) => n < 253
@@ -389,10 +399,15 @@ BigInt staticInvocationCu(
     int op,
     List<int> operands,
     List<int> results,
-    _Ins? previous, [
+    _Ins? previous, {
+    _Ins? before,
     int? proofBound,
-  ]) {
+  }) {
     if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
+    if (op == 0xc4) {
+      final signatures = _multisigCounts(previous, before)?.signatures;
+      return BigInt.from(_signaturePrice * (signatures ?? _maxMultisigKeys));
+    }
     if (op == 0xc0 || op == 0xc1) {
       final cap = op == 0xc0 ? 64 : 256;
       final steps = math.min(cap, (proofBound ?? _limit) ~/ 32);
@@ -402,7 +417,7 @@ BigInt staticInvocationCu(
     return _charge(op, operands, results) + scan(op);
   }
 
-  BigInt worst(int op, [_Ins? previous]) {
+  BigInt worst(int op, [_Ins? previous, _Ins? before]) {
     var ops = List<int>.filled(6, _limit, growable: true);
     if (op == 0xeb) ops = List<int>.filled(21, _limit, growable: true);
     if (op == 0xc3) {
@@ -416,15 +431,26 @@ BigInt staticInvocationCu(
       final quad = limbs * limbs;
       if (quad > 1) ops.add((quad - 1) * 16);
     }
-    return operationCu(op, ops, List<int>.filled(4, _limit), previous);
+    return operationCu(
+      op,
+      ops,
+      List<int>.filled(4, _limit),
+      previous,
+      before: before,
+    );
   }
 
   int clamp(int n) => math.min(math.max(n, _minNumeric), _maxNumeric);
   int limbs(int n) => math.max(1, (math.min(n, _maxNumeric) + 15) ~/ 16);
 
-  (_StackState, BigInt) transfer(_Ins ins, _StackState state, _Ins? previous) {
+  (_StackState, BigInt) transfer(
+    _Ins ins,
+    _StackState state,
+    _Ins? previous,
+    _Ins? before,
+  ) {
     final op = ins.op;
-    if (state is! _KnownState) return (_unknown, worst(op, previous));
+    if (state is! _KnownState) return (_unknown, worst(op, previous, before));
     final main = List<int>.of(state.main);
     final alt = List<int>.of(state.alt);
     final operands = <int>[];
@@ -636,8 +662,7 @@ BigInt staticInvocationCu(
         push(w);
         push(w);
       } else if (_hashOps.contains(op)) {
-        final arity =
-            _hashArity[op] ?? (_zeroArityHashes.contains(op) ? 0 : 1);
+        final arity = _hashArity[op] ?? (_zeroArityHashes.contains(op) ? 0 : 1);
         for (var i = 0; i < arity; i++) {
           final operand = pop();
           if ((op == 0xc0 || op == 0xc1) && i == 1) proofBound = operand;
@@ -659,6 +684,14 @@ BigInt staticInvocationCu(
         pop();
         pop();
         if (op == 0xbb) push(16);
+      } else if (op == 0xc4) {
+        final counts = _multisigCounts(previous, before);
+        if (counts == null) return (_unknown, worst(op, previous, before));
+        // The two counts, all public keys, the selected signatures and the bitfield.
+        for (var i = 0; i < counts.keys + counts.signatures + 3; i++) {
+          pop();
+        }
+        push(16);
       } else if (op == 0xbd) {
         pop();
         pop();
@@ -719,12 +752,19 @@ BigInt staticInvocationCu(
         return (_unknown, worst(op));
       }
     } on _Underflow {
-      return (_unknown, worst(op, previous));
+      return (_unknown, worst(op, previous, before));
     }
 
     return (
       _KnownState(main, alt),
-      operationCu(op, operands, result, previous, proofBound),
+      operationCu(
+        op,
+        operands,
+        result,
+        previous,
+        before: before,
+        proofBound: proofBound,
+      ),
     );
   }
 
@@ -738,6 +778,7 @@ BigInt staticInvocationCu(
     var total = BigInt.zero;
     var worstTotal = BigInt.zero;
     _Ins? previous;
+    _Ins? before;
 
     for (final node in nodes) {
       final starting = current ?? _unknown;
@@ -793,11 +834,12 @@ BigInt staticInvocationCu(
             part = _charge(node.op, [topSize], const []);
             current = current != null ? next : null;
           } else {
-            final (next, p) = transfer(node, starting, previous);
+            final (next, p) = transfer(node, starting, previous, before);
             part = p;
             current = current != null ? next : null;
           }
-          worstPart = worst(node.op, previous);
+          worstPart = worst(node.op, previous, before);
+          before = previous;
           previous = node;
 
         case _CondNode():
@@ -837,6 +879,7 @@ BigInt staticInvocationCu(
             }
           }
           previous = null;
+          before = null;
 
         case _LoopNode():
           final _StackState entry =
@@ -847,7 +890,9 @@ BigInt staticInvocationCu(
                 )
               : _unknown;
           final int? lit;
-          if (previous != null && previous.data == null && previous.op == 0xc9) {
+          if (previous != null &&
+              previous.data == null &&
+              previous.op == 0xc9) {
             lit = inputCount;
           } else if (previous != null &&
               previous.data == null &&
@@ -866,12 +911,9 @@ BigInt staticInvocationCu(
           final joined = _merge(body.state, localBreak);
           _StackState? post;
 
-          _Charge blowUp(_Charge b) => _Charge(
-            b.worst,
-            _unknown,
-            {for (final d in b.exits.keys) d: _unknown},
-            b.worst,
-          );
+          _Charge blowUp(_Charge b) => _Charge(b.worst, _unknown, {
+            for (final d in b.exits.keys) d: _unknown,
+          }, b.worst);
 
           if (joined != null && _sameHeight(joined, entry)) {
             final j = joined as _KnownState;
@@ -944,6 +986,7 @@ BigInt staticInvocationCu(
             }
           }
           previous = null;
+          before = null;
       }
 
       total += part;

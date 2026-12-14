@@ -23,7 +23,8 @@ import '../multichain/hd.dart';
 const String browserConnectProtocol = 'browser-connect/1';
 const String browserConnectAuthScheme = 'browser-connect-auth/1';
 const String lotusAuthUriScheme = 'lotus-auth';
-const String lotusMainnetCaip2 = 'bip122:000000000abc0cde58ee7e919d3d4de1';
+const String _retiredLotusMainnetCaip2 =
+    'bip122:000000000abc0cde58ee7e919d3d4de1';
 
 const Duration authFutureSkew = Duration(seconds: 60);
 const Duration authMaxChallengeLifetime = Duration(minutes: 10);
@@ -90,7 +91,8 @@ class BrowserConnectAuthException implements Exception {
   Map<String, String> toJson() => {'code': code.wireCode, 'message': message};
 
   @override
-  String toString() => 'BrowserConnectAuthException(${code.wireCode}): $message';
+  String toString() =>
+      'BrowserConnectAuthException(${code.wireCode}): $message';
 }
 
 BrowserConnectAuthException _invalid([String? message]) =>
@@ -206,10 +208,8 @@ DateTime parseAuthTimestamp(Object? value) {
 }
 
 void _validateCaip2(String chainId) {
-  if (chainId == 'bip122:lotus') {
-    throw _invalid(
-      'Legacy CAIP-2 shorthand bip122:lotus is not allowed; use $lotusMainnetCaip2.',
-    );
+  if (chainId == 'bip122:lotus' || chainId == _retiredLotusMainnetCaip2) {
+    throw _invalid('Lotus mainnet genesis is not configured.');
   }
   if (!_caip2Pattern.hasMatch(chainId)) {
     throw _invalid('Invalid CAIP-2 chain identifier: $chainId');
@@ -517,6 +517,9 @@ WalletAuthenticateResult signAuthChallenge({
   }
   if (!expires.isAfter(current)) {
     throw BrowserConnectAuthException(BrowserConnectAuthErrorCode.expired);
+  }
+  for (final chainId in chainAddresses?.keys ?? const <String>[]) {
+    _validateCaip2(chainId);
   }
   final digest = authChallengeDigest(
     origin: origin,

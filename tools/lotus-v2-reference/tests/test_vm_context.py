@@ -19,13 +19,13 @@ SIGNATURE = bytes.fromhex(
 COMPILED_WALLET = bytes.fromhex("843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a")
 # The 2026-10-14 compiler output, with its loop header rewritten from the retired
 # 0x68 to TXOUTPUTCOUNT ENUMERATE. Roots are Leaf(script) under P02.
-COMPILED_RULES = bytes.fromhex("1b7269ed3f449be7c220fbde3d7345d5dc2165f5e60e6fb2797c1c1786d6b3f0")
-COMPILED_MINT = bytes.fromhex("6ea11f3b5e23394a93025d28803eb2500478d0d33f534d4502a81d335747d86d")
+COMPILED_RULES = bytes.fromhex("029634311dde06c6b19122d8c254e91bc0de6ce388f6fad9f2bed2c75265675a")
+COMPILED_MINT = bytes.fromhex("edc1a9c2909332890b70654661e49158cc45481f8ce76b568e427eaf519e76cf")
 COMPILED_RULES_SCRIPT = bytes.fromhex("ca69007de2d0d79161007df2e8656364796a4e")
 COMPILED_ISSUE_SCRIPT = bytes.fromhex(
     "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc"
     "ca69007de2f29161007d20" + COMPILED_RULES.hex() + "e8656364796a79794e")
-OUTPUT_PROFILE = OutputProfile(16, 16, 812, 8192)
+OUTPUT_PROFILE = OutputProfile(4, 6, 227, 8192)
 VM_PROFILE = VMProfile(512, 8, 128, 32, 8, 512, 8, 100_000, 1,
                        {op: 1 for op in ASSIGNED})
 
@@ -77,8 +77,8 @@ def invocation_json(ctx):
             "outputs": [output_json(out) for out in ctx.outputs],
             "invocation_kind": ctx.invocation_kind, "input_index": ctx.input_index,
             "branch_root": ctx.branch_root.hex(),
-            "output_profile": dict(max_output_branches=16, max_output_paths=16,
-                                   max_output_bytes=812, max_bytes_field=8192),
+            "output_profile": dict(max_output_branches=4, max_output_paths=6,
+                                   max_output_bytes=227, max_bytes_field=8192),
             "selected_path_index": ctx.selected_path_index,
             "selected_branch_index": ctx.selected_branch_index,
             "mint_delta": ctx.mint_delta}

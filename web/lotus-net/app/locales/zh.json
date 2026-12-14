@@ -1,4 +1,11 @@
 {
+  "memberMining": {
+    "terms": "矿池手续费为 {fee}%。矿池会为后续区块保留尚未结算的工作量。",
+    "unpaid": "此地址尚未结算的工作量",
+    "estimate": "如果矿池现在找到区块，预计可获得的付款",
+    "noExpectedPayment": "预计不会获得付款。",
+    "heldBlock": "矿池正在等待向网络提交一个区块。"
+  },
   "accountSecurity": {
     "heading": "安全与设备",
     "sharedAccount": "同一个 Lotus 账户可用于 Citizens 和 Vase。",
@@ -500,7 +507,7 @@
     "heading": "下载",
     "lead": "获取经校验的 Lotus 测试网节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
     "node": {
-      "tag": "节点 · 0.34.1-testnet.1",
+      "tag": "节点",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
       "body": "完整测试网节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包面向 Linux x86-64；macOS 或 ARM64 请按下方指引从源码编译。",
@@ -1765,7 +1772,6 @@
       "heading": "协议规范",
       "chapters": {
         "consensus": "共识规则",
-        "developmentProfile": "开发网络配置",
         "lotusVm": "Lotus 虚拟机规范",
         "lotusLanguage": "Lotus 语言与编译器",
         "vmSemantics": "虚拟机语义与操作码",

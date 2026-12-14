@@ -1,5 +1,7 @@
 import { BrowserMiner } from './browser-miner.js';
+import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
+import { RPC_IN_WARMUP, RpcError } from './rpc.js';
 
 const retryDelays = [250, 750, 1500];
 
@@ -28,6 +30,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     super(options);
     this.cursors = new Map();
     this.beforeJob = options.beforeJob;
+    this.onPoolBlock = options.onPoolBlock ?? (() => {});
     this.intensity = 100;
   }
   setIntensity(value) {
@@ -41,15 +44,16 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.cursor = null; this.prefix = null; this.jobGeneration = 0;
     this.totalHashes = 0; this.started = performance.now();
     this.shareRetryCount = 0;
+    this.poolBlocksFound = null;
     this.controller = new AbortController();
     const generation = this.generation;
-    this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0, acceptedShares: 0, rejectedShares: 0 });
+    this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0, acceptedShares: 0, rejectedShares: 0, poolJobPayout: null });
     try {
       const raw = await this.retryWork(generation, () => this.call('getpoolinfo'));
       if (generation !== this.generation) return;
-      const current = poolTerms(raw);
+      poolTerms(raw);
       assertPoolTerms(raw, reviewedTerms);
-      if (current.window !== reviewedTerms.window) throw new Error('Pool reward window changed. Review the terms and press Start again.');
+      this.observePoolBlocks(raw);
       if (generation === this.generation) await this.next(generation);
     } catch (error) { if (generation === this.generation) this.stop(error.message); }
   }
@@ -66,20 +70,38 @@ export class BrowserPoolMiner extends BrowserMiner {
       }
     }
   }
+  observePoolBlocks(info) {
+    const count = info.blocks_found;
+    if (!Number.isSafeInteger(count) || count < 0) return;
+    const previous = this.poolBlocksFound;
+    this.poolBlocksFound = count;
+    if (previous !== null && count > previous) this.onPoolBlock();
+  }
   async next(generation) {
     if (generation !== this.generation) return;
     const jobGeneration = ++this.jobGeneration;
     this.worker?.terminate(); this.worker = null; clearTimeout(this.timer);
     if (this.beforeJob) await this.retryWork(generation, this.beforeJob);
     if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
-    const response = await this.retryWork(generation, () =>
-      Promise.all([this.call('getminingjob', [this.workerId, false]), this.call('getpoolinfo'), this.call('getpoolworker', [this.workerId])]));
+    const response = await this.retryWork(generation, () => Promise.all([
+      this.call('getminingjob', [this.workerId, false]).catch(error => {
+        if (error instanceof RpcError && error.code === RPC_IN_WARMUP) {
+          throw new RetryablePoolWorkError(error.message);
+        }
+        throw error;
+      }),
+      this.call('getpoolinfo'),
+    ]));
     if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
-    const [raw, info, stats] = response;
-    const terms = poolTerms(info); assertPoolTerms(info, this.terms);
-    if (terms.window !== this.terms.window) throw new Error('Pool reward window changed. Review the terms and press Start again.');
-    const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms);
+    const [raw, info] = response;
+    poolTerms(info);
+    assertPoolTerms(info, this.terms);
+    const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms, this.rpcHashOrder);
+    const stats = await this.retryWork(generation, () => this.call('getpoolworker', [this.workerId]));
+    if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
     this.onState({ poolInfo: info, workerStats: stats, acceptedShares: stats.accepted_shares, rejectedShares: stats.rejected_shares });
+    this.observePoolBlocks(info);
+    if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
     const cursorKey = `${this.descriptor.chainid}:${this.workerId}:${raw.nonce_prefix}`;
     if (this.prefix !== raw.nonce_prefix) { this.prefix = raw.nonce_prefix; this.cursor = this.cursors.get(cursorKey) ?? work.nonceStart; }
     if (this.cursor >= work.nonceEnd) throw new Error('Assigned pool nonce range exhausted. Stop and use a new worker name.');
@@ -87,7 +109,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.lastHashes = 0;
     const worker = this.createWorker(); this.worker = worker;
     const current = () => generation === this.generation && jobGeneration === this.jobGeneration && worker === this.worker;
-    this.onState({ running: true, status: 'Hashing pool shares with WebGPU', poolJob: raw });
+    this.onState({ running: true, status: 'Hashing pool shares with WebGPU', poolJobPayout: work.payout });
     worker.onmessage = async ({ data }) => {
       if (!current()) return;
       try {
@@ -117,8 +139,15 @@ export class BrowserPoolMiner extends BrowserMiner {
           this.shareRetryCount = 0;
           if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
           if (typeof result?.accepted !== 'boolean' || typeof result.block_found !== 'boolean') throw new Error('Invalid pool share response.');
+          if (result.block_found && (!result.accepted || !candidate.blockCandidate ||
+              result.block_hash !== encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm, this.rpcHashOrder))) {
+            throw new Error('The pool reported a block that does not match this share.');
+          }
           this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });
-          if (result.block_found) await this.retryWork(generation, this.onBlock);
+          if (result.block_found) {
+            if (this.poolBlocksFound !== null) this.poolBlocksFound++;
+            await this.retryWork(generation, this.onBlock);
+          }
           if (!result.accepted && !['job-not-found', 'high-hash'].includes(result.reason)) throw new Error(`Pool rejected share: ${result.reason}`);
 
         }

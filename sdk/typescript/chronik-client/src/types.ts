@@ -75,7 +75,8 @@ export interface TokenInfo {
 
 export interface Token {
   readonly tokenId: string
-  readonly tokenType: { readonly protocol: 'SLP' | 'ALP'; readonly type: number }
+  /** Native Lotus token coins carry a token ID and quantity without an SLP or ALP type. */
+  readonly tokenType?: { readonly protocol: 'SLP' | 'ALP'; readonly type: number }
   readonly entryIdx: number
   readonly atoms: bigint
   readonly isMintBaton: boolean
@@ -89,6 +90,10 @@ export interface TxInput {
   readonly sequenceNo: number
   readonly token?: Token
   readonly isLegacy: boolean
+  /** Present when the input took a coin under the expiry rule. */
+  readonly expiredSpend?: boolean
+  /** A mint names a token in prevOut and spends no coin. */
+  readonly isMint?: boolean
 }
 
 export interface TxOutput {
@@ -99,6 +104,9 @@ export interface TxOutput {
   readonly stateRoot: string
   readonly isLegacy: boolean
 }
+
+/** Query-time transaction status at the answering node. */
+export type TxStatus = 'unconfirmed' | 'frozen' | 'confirmed'
 
 export interface Tx {
   readonly txid: string
@@ -111,6 +119,7 @@ export interface Tx {
   readonly size: number
   readonly isCoinbase: boolean
   readonly isFinal: boolean
+  readonly txStatus: TxStatus
 }
 
 export interface ScriptUtxo {
@@ -121,11 +130,37 @@ export interface ScriptUtxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  readonly txStatus: TxStatus
+  /**
+   * Expiry height of this coin, from the node's record of it: from a block at this height on,
+   * anyone may spend it. Absent while the UTXO is unconfirmed.
+   */
+  readonly expiryHeight?: bigint
 }
 
 export interface ScriptUtxos {
   readonly script: string
   readonly utxos: readonly ScriptUtxo[]
+}
+
+/** Script groups served by the HTTP routes. */
+export type ScriptType = 'p2pkh' | 'p2sh' | 'p2pk' | 'other' | 'branch' | 'taproot' | 'asset'
+
+export interface ScriptRef {
+  readonly scriptType: ScriptType
+  readonly payload: string
+}
+
+export interface ScriptBatchUtxosRow {
+  readonly script: ScriptRef
+  readonly utxos: ScriptUtxos
+}
+
+export interface ScriptBatchSummaryRow {
+  readonly script: ScriptRef
+  readonly numTxs: number
+  readonly numUtxos: number
+  readonly latestTx?: Tx
 }
 
 export interface Utxo {
@@ -137,6 +172,12 @@ export interface Utxo {
   readonly isFinal: boolean
   readonly token?: Token
   readonly isLegacy: boolean
+  readonly txStatus: TxStatus
+  /**
+   * Expiry height of this coin, from the node's record of it: from a block at this height on,
+   * anyone may spend it. Absent while the UTXO is unconfirmed.
+   */
+  readonly expiryHeight?: bigint
 }
 
 export interface TxHistoryPage {
@@ -210,6 +251,39 @@ export interface LotusLimits {
   readonly keyReads: bigint
 }
 
+/** Relay fee rate for a transaction entering the next block. */
+export interface LotusFeeRate {
+  /** Atoms per 1,000 cost units. */
+  readonly atomsPerKcu: bigint
+  readonly floorAtomsPerKcu: bigint
+  /** Height of the tip the rate was computed on. */
+  readonly height: bigint
+  /** Digest of the tip used to compute the rate, absent on older nodes. */
+  readonly blockId?: string
+}
+
+/**
+ * How long coins live on the node's network, with what turns an expiry height into a time.
+ * For the current indexed rent use the status response's `rentAtomsPerBlockQ32`.
+ */
+export interface LotusCoinLifespan {
+  /** Height of the node's tip when this was read. */
+  readonly height: bigint
+  /** Seconds the network aims to leave between blocks. */
+  readonly targetBlockIntervalSeconds: number
+  /** Blocks every coin lives, whatever fee its transaction paid. */
+  readonly minBlocks: bigint
+  /** The most blocks a coin can live; also what a coinbase coin lives. */
+  readonly maxBlocks: bigint
+}
+
+export interface LotusBlockSizeLimit {
+  readonly limit: bigint
+  readonly median: bigint
+  readonly window: number
+  readonly height: bigint
+}
+
 export interface LotusStatusResponse {
   readonly ready: boolean
   readonly reason: string
@@ -221,6 +295,20 @@ export interface LotusStatusResponse {
   readonly coverage?: LotusCoverage
   readonly capabilities?: LotusCapabilities
   readonly limits?: LotusLimits
+  /**
+   * The fee rate the node asks of a transaction entering the next block. Absent when the
+   * node cannot price (or predates the field); a wallet must not assume a rate then.
+   */
+  readonly feeRate?: LotusFeeRate
+  /**
+   * The node's coin lifespan rule and tip height. Absent when the node reports none (or
+   * predates the field); a wallet cannot tell how long its coins live then.
+   */
+  readonly coinLifespan?: LotusCoinLifespan
+  readonly blockSizeLimit?: LotusBlockSizeLimit
+  readonly dustLimitAtoms?: bigint
+  /** Indexed rent in atoms per coin per block, scaled by 2^32. */
+  readonly rentAtomsPerBlockQ32?: string
   /** Node URL that served this response. */
   readonly nodeUrl: string
 }
@@ -236,6 +324,11 @@ export interface LotusTxLocation {
 export interface LotusSpendInfo {
   readonly transaction: LotusTxLocation
   readonly inputIndex: number
+  /**
+   * True when the spending input took the coin under the expiry rule, without satisfying
+   * its script: someone claimed it after its expiry height.
+   */
+  readonly expired: boolean
 }
 
 export interface LotusOutputRecord {
@@ -254,6 +347,22 @@ export interface LotusOutputRecord {
   readonly legacyScript: string
   readonly creation?: LotusTxLocation
   readonly spend?: LotusSpendInfo
+  /** Query-time status of the transaction that created the output. */
+  readonly txStatus: TxStatus
+  /** An in-memory spend observed by the node serving the page. */
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend
+  /**
+   * Expiry height of this coin, from the node's record of it. Until this height only the
+   * coin's own script can spend it; from a block at this height on, anyone may. Present only
+   * for a coin the node holds unspent.
+   */
+  readonly expiryHeight?: bigint
+}
+
+export interface LotusUnconfirmedSpend {
+  readonly txid: string
+  readonly inputIndex: number
+  readonly txStatus: Exclude<TxStatus, 'confirmed'>
 }
 
 export interface LotusWireRange {
@@ -291,6 +400,8 @@ export interface LotusSnapshotMeta {
 
 export interface BranchQueryResponse extends LotusSnapshotMeta {
   readonly items: readonly BranchMatch[]
+  /** The complete mempool matches on the first page, separate from the pinned confirmed view. */
+  readonly unconfirmedItems: readonly BranchMatch[]
   readonly nextCursor: string
   readonly exhausted: boolean
   readonly postingReads: bigint

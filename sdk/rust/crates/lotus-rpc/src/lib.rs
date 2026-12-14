@@ -1,10 +1,15 @@
 //! Async JSON-RPC 1.0 client for `lotusd`.
+//!
+//! Enable the `raw-result` feature to read exact result JSON with `RpcClient::call_raw`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
 use reqwest::Client;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+#[cfg(feature = "raw-result")]
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use thiserror::Error;
 
@@ -51,9 +56,29 @@ struct RpcRequest<'a> {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 struct RpcResponse<T> {
-    result: Option<T>,
+    // The outer option records whether the response included the field.
+    #[serde(default, deserialize_with = "deserialize_present_result")]
+    result: Option<Option<T>>,
     error: Option<RpcErrorObject>,
+}
+
+fn deserialize_present_result<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+impl<T: DeserializeOwned> RpcResponse<T> {
+    fn into_result(self) -> Result<T, RpcError> {
+        match self.result.ok_or(RpcError::MissingResult)? {
+            Some(value) => Ok(value),
+            None => serde_json::from_value(Value::Null).map_err(|_| RpcError::MissingResult),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,6 +93,7 @@ pub struct RpcClient {
     url: String,
     auth: RpcAuth,
     http: Client,
+    hash_text_order: NodeHashTextOrder,
     next_id: AtomicU64,
 }
 
@@ -83,8 +109,18 @@ impl RpcClient {
             url: url.into(),
             auth,
             http,
+            hash_text_order: NODE_HASH_TEXT_ORDER,
             next_id: AtomicU64::new(1),
         }
+    }
+
+    /// Set the hash text order used by typed digest selectors for this endpoint.
+    ///
+    /// Digest order is the default. Use [`NodeHashTextOrder::Reversed`] for older nodes.
+    /// Methods accepting or returning hash text preserve the caller or node spelling.
+    pub fn with_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
+        self.hash_text_order = order;
+        self
     }
 
     /// Invoke an arbitrary JSON-RPC 1.0 method on `lotusd`.
@@ -129,7 +165,7 @@ impl RpcClient {
                 });
             }
             if status.is_success() {
-                return parsed.result.ok_or(RpcError::MissingResult);
+                return parsed.into_result();
             }
         }
 
@@ -142,7 +178,16 @@ impl RpcClient {
 
         // Fallback to surface exact serde_json decode error
         let parsed: RpcResponse<T> = serde_json::from_str(&body)?;
-        parsed.result.ok_or(RpcError::MissingResult)
+        parsed.into_result()
+    }
+
+    /// Invoke a JSON-RPC method and return the original JSON of its `result` value.
+    ///
+    /// Use this for exact decimal amounts. Parsing results into [`Value`], as the
+    /// convenience methods do, can round bare JSON decimals.
+    #[cfg(feature = "raw-result")]
+    pub async fn call_raw(&self, method: &str, params: Value) -> Result<Box<RawValue>, RpcError> {
+        self.call(method, params).await
     }
 
     /// `getblockchaininfo`
@@ -160,9 +205,15 @@ impl RpcClient {
         self.call("getblockhash", json!([height])).await
     }
 
-    /// `getblock <hash> <verbosity>`
+    /// `getblock <hash> <verbosity>` with the caller supplying hash text.
     pub async fn getblock(&self, hash: &str, verbosity: u8) -> Result<Value, RpcError> {
         self.call("getblock", json!([hash, verbosity])).await
+    }
+
+    /// `getblock <hash> <verbosity>` with a block hash in digest order.
+    pub async fn getblock_by_digest(&self, hash: &Hash32, verbosity: u8) -> Result<Value, RpcError> {
+        self.getblock(&self.hash_text_order.format(hash), verbosity)
+            .await
     }
 
     /// `getrawtransaction <txid> <verbose>`
@@ -236,6 +287,130 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn typed_block_lookup_uses_node_hash_text_and_raw_calls_keep_their_params() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let reversed_hex = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
+        let url = spawn_mock_rpc(move |_, body| {
+            let params = &body["params"];
+            match body["method"].as_str().unwrap() {
+                "getblock" if params[1] == 2 => assert_eq!(params[0], digest_hex),
+                "getblock" if params[1] == 0 => assert_eq!(params[0], reversed_hex),
+                "getblock" => assert_eq!(*params, json!(["00Aa", 1])),
+                "example" => assert_eq!(*params, json!({"hash": "aBcD", "chainwork": "0005"})),
+                method => panic!("unexpected method: {method}"),
+            }
+            (200, json!({"result": params, "id": body["id"]}).to_string())
+        })
+        .await;
+        let client = RpcClient::new(&url, RpcAuth::None);
+        assert_eq!(client.getblock_by_digest(&digest, 2).await.unwrap()[1], 2);
+        assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
+        let client =
+            RpcClient::new(url, RpcAuth::None).with_hash_text_order(NodeHashTextOrder::Reversed);
+        assert_eq!(client.getblock_by_digest(&digest, 0).await.unwrap()[1], 0);
+        assert_eq!(client.getblock("00Aa", 1).await.unwrap()[0], "00Aa");
+        let params = json!({"hash": "aBcD", "chainwork": "0005"});
+        assert_eq!(
+            client.call::<Value>("example", params.clone()).await.unwrap(),
+            params
+        );
+    }
+
+    #[tokio::test]
+    async fn gettxout_distinguishes_explicit_null_from_missing_result() {
+        let url = spawn_mock_rpc(|_, body| {
+            assert_eq!(body["method"], "gettxout");
+            let id = &body["id"];
+            let response = match body["params"][1].as_u64() {
+                Some(0) => json!({"result": null, "error": null, "id": id}),
+                Some(1) => json!({"error": null, "id": id}),
+                index => panic!("unexpected outpoint index: {index:?}"),
+            };
+            (200, response.to_string())
+        })
+        .await;
+        let client = RpcClient::new(url, RpcAuth::None);
+
+        assert_eq!(client.gettxout("00Aa", 0, true).await.unwrap(), None);
+        assert!(matches!(
+            client.gettxout("00Aa", 1, true).await,
+            Err(RpcError::MissingResult)
+        ));
+    }
+
+    #[cfg(feature = "raw-result")]
+    #[tokio::test]
+    async fn raw_call_preserves_exact_amounts_and_rpc_errors() {
+        #[derive(Deserialize)]
+        struct Output<'a> {
+            #[serde(borrow)]
+            value: &'a RawValue,
+        }
+
+        const XPI: &str = "4611686018427.387904";
+        const ATOMS: u64 = 4_611_686_018_427_387_904;
+        let url = spawn_mock_rpc(|_, body| {
+            let id = &body["id"];
+            match body["method"].as_str().unwrap() {
+                "gettxout" if body["params"][1] == 1 => (
+                    200,
+                    json!({"result": null, "error": null, "id": id}).to_string(),
+                ),
+                "gettxout" if body["params"][1] == 2 => (
+                    200,
+                    json!({"error": null, "id": id}).to_string(),
+                ),
+                "gettxout" => (
+                    200,
+                    format!(r#"{{"result":{{ "value" : {XPI} }},"error":null,"id":{id}}}"#),
+                ),
+                "getblocktemplate" => (
+                    200,
+                    format!(r#"{{"result":{{"coinbasevalue":{ATOMS}}},"error":null,"id":{id}}}"#),
+                ),
+                "sendrawtransaction" => (
+                    500,
+                    json!({"result": null, "error": {"code": -26, "message": "min relay fee not met"}, "id": id})
+                        .to_string(),
+                ),
+                "getrawtransaction" => (500, "unavailable".to_owned()),
+                method => panic!("unexpected method: {method}"),
+            }
+        })
+        .await;
+        let client = RpcClient::new(url, RpcAuth::None);
+
+        let raw = client
+            .call_raw("gettxout", json!(["00Aa", 0, true]))
+            .await
+            .unwrap();
+        assert_eq!(raw.get(), format!(r#"{{ "value" : {XPI} }}"#));
+        let output: Output<'_> = serde_json::from_str(raw.get()).unwrap();
+        assert_eq!(output.value.get(), XPI);
+        let raw = client.call_raw("getblocktemplate", json!([])).await.unwrap();
+        let template: Value = serde_json::from_str(raw.get()).unwrap();
+        assert_eq!(template["coinbasevalue"].as_u64(), Some(ATOMS));
+        let raw = client
+            .call_raw("gettxout", json!(["00Aa", 1, true]))
+            .await
+            .unwrap();
+        assert_eq!(raw.get(), "null");
+        assert!(matches!(
+            client.call_raw("gettxout", json!(["00Aa", 2, true])).await,
+            Err(RpcError::MissingResult)
+        ));
+        assert!(matches!(
+            client.call_raw("sendrawtransaction", json!(["deadbeef"])).await,
+            Err(RpcError::Rpc { code: -26, .. })
+        ));
+        assert!(matches!(
+            client.call_raw("getrawtransaction", json!(["00Aa", false])).await,
+            Err(RpcError::HttpStatus { status: 500, .. })
+        ));
     }
 
     #[tokio::test]

@@ -43,11 +43,7 @@ ParsedPayment parsePayment(
     }
   }
   final request = parseV2PaymentUri(text, network: network);
-  final amount = request.amount;
-  if (amount != null && amount < V2FeePolicy.recommended.dustLimit) {
-    throw const FormatException('Amount is below the Lotus payment minimum');
-  }
-  return ParsedPayment(request.address.encode(), amount ?? BigInt.zero);
+  return ParsedPayment(request.address.encode(), request.amount ?? BigInt.zero);
 }
 
 /// The recipient for a send, or a [V2AddressException].

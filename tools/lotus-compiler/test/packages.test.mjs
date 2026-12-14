@@ -5,20 +5,90 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { schnorr } from '@noble/curves/secp256k1';
 import { compileContract } from '../dist/generic.js';
+import { assertContractArtifact } from '../dist/call-runtime.js';
+import { hex, unhex } from '../dist/compiler.js';
 import { COMPILER_VERSION, compilePackage, generateLock, updateLock } from '../dist/packages.js';
+import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 
 const fixture = fileURLToPath(new URL('../examples/packages/diamond/', import.meta.url));
 const options = JSON.parse(readFileSync(join(fixture, 'options.json'), 'utf8'));
 const python = process.env.LOTUS_V2_PYTHON ?? 'python3';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 
-function copy() {
+test('contract CLI uses the explicit commitment profile or the existing options file', t => {
+  const base = mkdtempSync(join(tmpdir(), 'lotus-cli-profile-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const expected = JSON.parse(readFileSync(new URL('./fixtures/reset-payment.json', import.meta.url), 'utf8')).artifact;
+  const source = join(base, 'Payment.lotus');
+  const optionsFile = join(base, 'options.json');
+  const output = join(base, 'out');
+  const compileOptions = { contract: expected.contract, bindings: expected.source.bindings };
+  writeFileSync(source, expected.source.text);
+  writeFileSync(optionsFile, JSON.stringify(compileOptions));
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'generic-cli.js'), source, optionsFile, output, ...args], { encoding: 'utf8' },
+  );
+  const artifact = () => readFileSync(join(output, 'artifact.json'), 'utf8');
+  assert.equal(run().status, 0);
+  const commissioned = artifact();
+  assert.equal(run('--commitment-profile', 'reset').status, 0);
+  const reset = artifact();
+  assert.equal(JSON.parse(reset).commitmentProfile, 'reset');
+  assert.equal(JSON.parse(reset).policy.root, expected.policy.root);
+  assert.equal(run('--commitment-profile=reset').status, 0);
+  assert.equal(artifact(), reset);
+
+  writeFileSync(optionsFile, JSON.stringify({ ...compileOptions, commitmentProfile: 'reset' }));
+  assert.equal(run().status, 0);
+  assert.equal(artifact(), reset);
+  assert.equal(run('--commitment-profile', 'commissioned').status, 0);
+  assert.equal(artifact(), commissioned);
+
+  for (const [args, message] of [
+    [['--unknown-flag'], /unknown option/],
+    [['--commitment-profile', 'other'], /unsupported commitment profile/],
+    [['--commitment-profile'], /requires commissioned or reset/],
+    [['--commitment-profile', 'reset', '--commitment-profile', 'commissioned'], /duplicate option/],
+  ]) {
+    const failed = run(...args);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, message);
+    assert.equal(artifact(), commissioned);
+  }
+});
+
+function copy(source = fixture) {
   const base = mkdtempSync(join(tmpdir(), 'lotus-pkg-'));
   const dir = join(base, 'project');
-  cpSync(fixture, dir, { recursive: true });
+  cpSync(source, dir, { recursive: true });
   return { base, dir };
 }
+
+test('local package lock CLI writes and checks the explicit commitment profile', t => {
+  const { base, dir } = copy();
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const lockFile = join(dir, 'lotus.lock');
+  const lock = () => readFileSync(lockFile, 'utf8');
+  const commissioned = lock();
+  const run = (...args) => spawnSync(
+    process.execPath, [join(dist, 'package-lock-cli.js'), dir, ...args], { encoding: 'utf8' },
+  );
+  assert.equal(run('--check').status, 0);
+  assert.equal(run('--commitment-profile', 'reset').status, 0);
+  const reset = lock();
+  assert.notEqual(reset, commissioned);
+  assert.equal(reset, generateLock(dir, { commitmentProfile: 'reset' }));
+  assert.equal(run('--check', '--commitment-profile', 'reset').status, 0);
+  const wrong = run('--check', '--commitment-profile', 'commissioned');
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /stale/);
+  assert.equal(run('--unknown-flag').status, 1);
+  assert.equal(lock(), reset);
+  assert.equal(run('--commitment-profile', 'commissioned').status, 0);
+  assert.equal(lock(), commissioned);
+});
 function edit(dir, rel, change, relock = false) {
   const path = join(dir, rel);
   writeFileSync(path, change(readFileSync(path, 'utf8')));
@@ -95,6 +165,96 @@ test('package artifacts are byte-identical across runs and checkouts, match the 
   assert.equal(first, again); assert.equal(first, moved);
   assert.equal(first, readFileSync(join(fixture, 'expected-artifact.json'), 'utf8'));
   assert.equal(generateLock(fixture), readFileSync(join(fixture, 'lotus.lock'), 'utf8'));
+});
+
+function spendPackage(artifact, commitmentProfile) {
+  const coin = { flags: 0, value: 50_000n, branches: [artifact.policy.root], paths: [[0]] };
+  const plan = prepareTransactionCall({
+    profile: artifact.target,
+    ...(commitmentProfile ? { commitmentProfile } : {}),
+    chainId: '44'.repeat(32),
+    fee: { parameters: { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
+    inputs: [{
+      kind: 'spend', prevTxid: '11'.repeat(32), prevIndex: 0, sequence: 0xffffffff,
+      coin, pathIndex: 0, witnesses: [{ artifact, methodName: 'spend', args: { sig: 'FULL', spent: 1n, extra: 2n } }],
+    }],
+    outputs: [{ ...coin, value: 49_000n }],
+  });
+  const { key, digest } = plan.requests[0];
+  const signature = schnorr.sign(unhex(digest), unhex('00'.repeat(31) + '01'), new Uint8Array(32));
+  const { txid, txhash, wire } = finalizeTransactionCall(plan, { [key]: signature });
+  return { txid, txhash, digest, wire: hex(wire) };
+}
+
+test('one compiler builds and spends local path packages in both commitment profiles', async () => {
+  const expected = JSON.parse(readFileSync(new URL('./fixtures/package-profile-commitments.json', import.meta.url), 'utf8'));
+  const { base, dir } = copy();
+  try {
+    const original = readFileSync(join(dir, 'expected-artifact.json'), 'utf8');
+    const old = (await compilePackage(dir, options)).artifact;
+    assert.equal(JSON.stringify(old, null, 2) + '\n', original);
+    assert.deepEqual(spendPackage(old), expected.commissionedWire);
+    const resetOptions = { ...options, commitmentProfile: 'reset' };
+    await rejects(dir, 'lock-mismatch', undefined, resetOptions);
+    updateLock(dir, resetOptions);
+    const reset = (await compilePackage(dir, resetOptions)).artifact;
+    assert.equal(reset.commitmentProfile, 'reset');
+    assert.deepEqual({
+      policyRoot: reset.policy.root,
+      lockDigest: reset.build.lockDigest,
+      buildDigest: reset.build.digest,
+      methods: reset.methods.map(({ name, leaf, proof }) => ({ name, leaf, proof })),
+    }, expected.reset);
+    assertContractArtifact(JSON.parse(JSON.stringify(reset)));
+    assert.deepEqual(spendPackage(reset, 'reset'), expected.resetWire);
+    assert.throws(() => spendPackage(reset), /commitment profile/);
+    assert.throws(() => spendPackage(old, 'reset'), /commitment profile/);
+    const badGraph = structuredClone(reset);
+    badGraph.build.modules[0].sourceDigest = '11'.repeat(32);
+    assert.throws(() => assertContractArtifact(badGraph), /build graph digest/);
+    await rejects(dir, 'lock-mismatch');
+    updateLock(dir);
+    const again = (await compilePackage(dir, options)).artifact;
+    assert.equal(JSON.stringify(again, null, 2) + '\n', original);
+    assert.deepEqual(spendPackage(again), expected.commissionedWire);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('reset linked artifacts verify the package identity and imported contract roots', async () => {
+  const linked = fileURLToPath(new URL('../examples/packages/linked/', import.meta.url));
+  const { base, dir } = copy(linked);
+  try {
+    const localOptions = { ...JSON.parse(readFileSync(join(dir, 'options.json'), 'utf8')), commitmentProfile: 'reset' };
+    updateLock(dir, localOptions);
+    const { artifact: escrow } = await compilePackage(dir, localOptions);
+    const { owner } = localOptions.bindings.Escrow;
+    const { artifact } = await compilePackage(dir, {
+      ...localOptions,
+      contract: 'Payer',
+      bindings: {
+        ...localOptions.bindings,
+        Payer: { owner, escrowRoot: escrow.policy.root, escrowLeaf: escrow.methods.find(method => method.name === 'spend').leaf },
+      },
+    });
+    assert.ok(artifact.links.length > 0);
+    assertContractArtifact(artifact);
+    const badPackage = structuredClone(artifact);
+    badPackage.links[0].packageDigest = '12'.repeat(32);
+    assert.throws(() => assertContractArtifact(badPackage), /links and package identities/);
+    const badRoot = structuredClone(artifact);
+    badRoot.links[0].root = '34'.repeat(32);
+    assert.throws(() => assertContractArtifact(badRoot), /links/);
+    const { links, ...missingLinks } = artifact;
+    assert.throws(() => assertContractArtifact(missingLinks), /links/);
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('reset lock generation rejects unused distributed replacements', () => {
+  const { base, dir } = copy();
+  try {
+    edit(dir, 'lotus.toml', source => source + '\n[replace]\n"example.com/library" = "packages/core"\n');
+    assert.throws(() => generateLock(dir, { commitmentProfile: 'reset' }), { code: 'manifest', message: /replace.*is not used/ });
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 test('package artifact validates against the schema-2 artifact schema', t => {

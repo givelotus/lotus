@@ -7,17 +7,31 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeNetwork;
+import 'package:lotus_dart/src/v2/regtest.g.dart'
+    show regtestChronikIndexProfile;
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/wallet/wallet.dart';
 
 class FakeCoin {
-  FakeCoin(this.txid, this.outIndex, this.output, this.height, this.txIndex);
+  FakeCoin(
+    this.txid,
+    this.outIndex,
+    this.output,
+    this.height,
+    this.txIndex, {
+    this.expiryHeight,
+    this.status = TxStatus.TX_STATUS_CONFIRMED,
+    this.unconfirmedSpend,
+  });
   final Uint8List txid;
   final int outIndex;
   final V2Output output;
   final int height;
   final int txIndex;
+  final int? expiryHeight;
+  final TxStatus status;
+  final LotusUnconfirmedSpend? unconfirmedSpend;
 }
 
 /// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
@@ -25,29 +39,44 @@ class FakeCoin {
 /// the wallet uses. Broadcast decodes the wire with the SDK, so a malformed
 /// transaction fails here as it would on a node.
 class FakeChronik {
+  static const hashOrder = LotusNodeHashOrder.reverseDigest;
+
   final confirmed = <FakeCoin>[];
+  final unconfirmed = <FakeCoin>[];
   final mempool = <String, Tx>{};
   final broadcasts = <Uint8List>[];
   final requestedRoots = <Set<String>>[];
+  final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
-  FakeChronik({this.network = constants.v2Network});
+  FakeChronik({
+    this.network = constants.v2Network,
+    this.branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
+  });
   final V2Network network;
+  final ChronikBranchSubscriptionType branchSubscriptions;
   int tipHeight = 200;
+  String tipHash = 'dd' * 32;
+  String? feeTipHash;
+  int feeRelayAtomsPerKcu = 14800;
+  int feeFloorAtomsPerKcu = 3701;
+  int feeDustAtoms = 10000;
   bool failUtxos = false;
+  bool omitFeeQuote = false;
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
-
-  static const _regtestProfileId =
-      '79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96';
+  bool reverseBroadcastTxid = false;
 
   late final client = ChronikV2Client(
     'http://chronik.invalid',
     client: MockClient(_handle),
+    nodeHashOrder: hashOrder,
+    branchSubscriptions: branchSubscriptions,
   );
   http.Client get paymentCodeHttpClient => MockClient(_handle);
 
   Future<http.Response> _handle(http.Request req) async {
     final path = req.url.path;
+    requestedPaths.add(path);
     final descriptor = network == V2Network.testnet
         ? LotusPaymentCodeNetwork.testnet
         : LotusPaymentCodeNetwork.regtest;
@@ -59,9 +88,21 @@ class FakeChronik {
         binding: LotusBinding(
           chainId: HEX.decode(descriptor.chainId),
           genesis: HEX.decode(descriptor.genesisHash),
-          profileId: HEX.decode(_regtestProfileId),
+          profileId: HEX.decode(regtestChronikIndexProfile),
         ),
         capabilities: LotusCapabilities(branches: true, outputs: true),
+        authoritativeAnchor: LotusAnchor(
+          blockId: HEX.decode(feeTipHash ?? tipHash),
+          height: Int64(tipHeight),
+        ),
+        feeRate: omitFeeQuote
+            ? null
+            : LotusFeeRate(
+                atomsPerKcu: Int64(feeRelayAtomsPerKcu),
+                floorAtomsPerKcu: Int64(feeFloorAtomsPerKcu),
+                height: Int64(tipHeight),
+              ),
+        dustLimitAtoms: omitFeeQuote ? null : Int64(feeDustAtoms),
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
     }
@@ -102,8 +143,8 @@ class FakeChronik {
           snapshot: LotusSnapshot(
             chainId: HEX.decode(descriptor.chainId),
             genesis: HEX.decode(descriptor.genesisHash),
-            profileId: HEX.decode(_regtestProfileId),
-            tip: HEX.decode('dd' * 32),
+            profileId: HEX.decode(regtestChronikIndexProfile),
+            tip: HEX.decode(tipHash),
             height: Int64(tipHeight),
             generation: Int64(1),
           ),
@@ -120,6 +161,7 @@ class FakeChronik {
               ))
                 BranchMatch(record: _record(coin), matchingPositions: [0]),
           ],
+          unconfirmedItems: _unconfirmedItems(roots),
           exhausted: true,
         );
         return http.Response.bytes(resp.writeToBuffer(), 200);
@@ -143,7 +185,7 @@ class FakeChronik {
           chainId: HEX.decode('00' * 32),
           genesis: HEX.decode(descriptor.genesisHash),
           profileId: HEX.decode('11' * 32),
-          tip: HEX.decode('dd' * 32),
+          tip: HEX.decode(tipHash),
           height: Int64(tipHeight),
           generation: Int64(1),
         ),
@@ -152,6 +194,7 @@ class FakeChronik {
             if (roots.contains(HEX.encode(c.output.branches.single)))
               BranchMatch(record: _record(c), matchingPositions: [0]),
         ],
+        unconfirmedItems: _unconfirmedItems(roots),
         exhausted: true,
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
@@ -181,14 +224,16 @@ class FakeChronik {
       }
       final tx = V2Transaction.decode(wire);
       final txid = tx.identities(network.chainId).txid;
-      mempool[txidToRpcHex(txid)] = pbTx(txid, tx.outputs, [
+      mempool[hashOrder.formatDigest(txid)] = pbTx(txid, tx.outputs, [
         for (final i in tx.inputs) V2Outpoint(i.prevTxid, i.prevIndex),
       ]);
       if (loseBroadcastResponse) {
         return http.Response('Unavailable after accepting', 503);
       }
       return http.Response.bytes(
-        BroadcastTxResponse(txid: txid).writeToBuffer(),
+        BroadcastTxResponse(
+          txid: reverseBroadcastTxid ? txid.reversed.toList() : txid,
+        ).writeToBuffer(),
         200,
       );
     }
@@ -218,6 +263,14 @@ class FakeChronik {
     );
   }
 
+  List<BranchMatch> _unconfirmedItems(Set<String> roots) => [
+    for (final coin in unconfirmed)
+      if (coin.output.branches.any(
+        (branch) => roots.contains(HEX.encode(branch)),
+      ))
+        BranchMatch(record: _record(coin), matchingPositions: [0]),
+  ];
+
   static LotusOutputRecord _record(FakeCoin c) => LotusOutputRecord(
     txid: c.txid,
     outIdx: c.outIndex,
@@ -229,13 +282,18 @@ class FakeChronik {
     tokenId: List.filled(32, 0),
     branches: [for (final branch in c.output.branches) branch],
     paths: [for (final path in c.output.paths) LotusBranchPath(indices: path)],
-    creation: LotusTxLocation(
-      blockId: HEX.decode('bb' * 32),
-      height: Int64(c.height),
-      txIndex: c.txIndex,
-      txid: c.txid,
-      txhash: HEX.decode('cc' * 32),
-    ),
+    expiryHeight: c.expiryHeight == null ? null : Int64(c.expiryHeight!),
+    creation: c.status == TxStatus.TX_STATUS_CONFIRMED
+        ? LotusTxLocation(
+            blockId: HEX.decode('bb' * 32),
+            height: Int64(c.height),
+            txIndex: c.txIndex,
+            txid: c.txid,
+            txhash: HEX.decode('cc' * 32),
+          )
+        : null,
+    txStatus: c.status,
+    unconfirmedSpend: c.unconfirmedSpend,
   );
 
   static Tx pbTx(
@@ -257,6 +315,9 @@ class FakeChronik {
         TxOutput(sats: Int64.parseInt('${o.value}'), outputScript: o.encode()),
     ],
     block: height == null ? null : BlockMetadata(height: height),
+    txStatus: height == null
+        ? TxStatus.TX_STATUS_UNCONFIRMED
+        : TxStatus.TX_STATUS_CONFIRMED,
   );
 
   /// Mines every mempool transaction: spent coins leave the confirmed set
@@ -283,6 +344,7 @@ class FakeChronik {
         );
       }
       tx.block = BlockMetadata(height: tipHeight);
+      tx.txStatus = TxStatus.TX_STATUS_CONFIRMED;
     }
   }
 }
@@ -299,6 +361,6 @@ class FakeSocket implements WalletSocket {
   Future<void> close() => _controller.close();
 }
 
-List<int> txMsg(TxMsgType type, List<int> txid) => WsMsg(
-  tx: MsgTx(msgType: type, txid: txid),
+List<int> txMsg(TxMsgType type, List<int> txid, {TxStatus? status}) => WsMsg(
+  tx: MsgTx(msgType: type, txid: txid, txStatus: status),
 ).writeToBuffer();

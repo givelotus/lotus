@@ -16,7 +16,8 @@ ONE = b"\x01" + bytes(31)
 
 def obj(row):
     return Output(row["flags"], row["value"], bytes.fromhex(row["token_id"]) if row["token_id"] else None,
-                  tuple(bytes.fromhex(b) for b in row["branches"]), tuple(tuple(p) for p in row["paths"]))
+                  tuple(bytes.fromhex(b) for b in row["branches"]), tuple(tuple(p) for p in row["paths"]),
+                  bytes.fromhex(row["state_root"]) if row.get("state_root") else None)
 
 
 class PrimitiveTests(unittest.TestCase):
@@ -68,11 +69,21 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(encode_output(obj(row), PROFILE), expected)
                 self.assertEqual(decode_output(expected, PROFILE), obj(row))
 
+    def test_one_past_each_launch_bound_rejects(self):
+        # The node's bounds (src/lotus_v2/output.h): 4 branches, 6 paths, 227 bytes.
+        self.assertEqual((PROFILE.max_output_branches, PROFILE.max_output_paths,
+                          PROFILE.max_output_bytes), (4, 6, 227))
+        sizes = {row["name"]: len(row["wire"]) // 2 for row in FIXTURES["valid"]}
+        self.assertEqual((sizes["largest_stateless"], sizes["largest_with_state"]), (195, 227))
+        for row in FIXTURES["invalid"]:
+            with self.subTest(row=row["name"]), self.assertRaises(DecodeError):
+                decode_output(bytes.fromhex(row["wire"]), PROFILE)
+
     def test_reject_malformed_frames(self):
         good = bytes.fromhex(FIXTURES["valid"][0]["wire"])
         bad = [good + b"\x00", good[:-1], b"\x08" + good[1:],
                good[:9] + b"\x00" + good[10:],  # no branch
-               good[:9] + b"\x11" + good[10:],  # branch cap before allocation
+               good[:9] + b"\x05" + good[10:],  # branch cap before allocation
                good[:-1] + b"\x01",  # index outside only branch
                good[:-2] + b"\x00\x00",  # empty path
                good[:9] + b"\xfd\x01\x00" + good[10:],  # nonminimal branch count
@@ -116,7 +127,7 @@ class OutputTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             encode_output(Output(0, 0, None, (ZERO,), ((0,),)), Profile(1, 1, 44, 8192))
         with self.assertRaises(ValueError):
-            Profile(17, 16, 812, 8192)
+            Profile(5, 6, 227, 8192)
 
 
 if __name__ == "__main__":

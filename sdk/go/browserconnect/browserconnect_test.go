@@ -105,7 +105,7 @@ func TestCanonical64ByteBIP39Vector(t *testing.T) {
 		"expiresAt": expiresAt,
 		"action":    action,
 		"chainAddresses": map[string]string{
-			LotusMainnetCAIP2: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n",
+			"eip155:1": "0x0000000000000000000000000000000000000001",
 		},
 		"customerInfo": map[string]any{
 			"name":  "Ada Lovelace",
@@ -123,7 +123,7 @@ func TestCanonical64ByteBIP39Vector(t *testing.T) {
 	if verified.Pubkey != wantPubHex || verified.DigestHex != wantDigestHex {
 		t.Fatalf("unexpected verified result: %+v", verified)
 	}
-	if verified.ChainAddresses[LotusMainnetCAIP2] == "" {
+	if verified.ChainAddresses["eip155:1"] == "" {
 		t.Fatal("expected unauthenticated chainAddresses to be preserved")
 	}
 	if verified.CustomerInfo == nil || verified.CustomerInfo.Email != "ada@example.org" {
@@ -255,7 +255,7 @@ func TestTimestampsAndChallengeValidation(t *testing.T) {
 	ch, err := CreateChallenge(CreateChallengeOptions{
 		Origin:          "https://lotus.net",
 		Action:          ActionSignup,
-		RequestedChains: []string{LotusMainnetCAIP2},
+		RequestedChains: []string{"eip155:1"},
 		RequestedFields: []string{"name", "email"},
 		RequiredFields:  []string{"email"},
 		Now:             time.Date(2026, 12, 8, 1, 2, 3, 987654321, time.UTC),
@@ -316,6 +316,16 @@ func TestTimestampsAndChallengeValidation(t *testing.T) {
 		RequestedFields: []string{"ssn"},
 	}); err == nil {
 		t.Fatal("expected unknown requestedField to fail")
+	}
+}
+
+func TestRejectUncommissionedLotusMainnetAddressScope(t *testing.T) {
+	for _, chain := range []string{"bip122:lotus", uncommissionedLotusMainnetCAIP2} {
+		err := ValidateCAIP2(chain)
+		code, ok := ErrorCodeOf(err)
+		if !ok || code != ErrInvalidChallenge {
+			t.Fatalf("expected invalid challenge for %q, got %v", chain, err)
+		}
 	}
 }
 

@@ -259,12 +259,7 @@ Legacy coins earning no credit is not a separate choice. It follows from crediti
 
 ## Reproduce
 
-From the monorepo root, using the reference's own virtual environment (blake3 is needed to decode the vector transactions):
-
-```sh
-PYTHONPATH=tools/lotus-v2-reference tools/lotus-v2-reference/.venv/bin/python \
-    tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py
-```
+The numbers were produced by `tools/lotus-v2-reference/research/utxo_credit/utxo_credit.py`, run from the monorepo root with the reference's own virtual environment. The script modelled the size surcharge on transaction cost, which no longer exists, and was deleted with it on 2026-12-11; check out an earlier revision to run it against the rules it modelled.
 
 The script asserts that every "today" fee equals `recommended_fee_atoms` in `vectors/fee_vectors.json`. The sections it prints:
 

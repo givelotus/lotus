@@ -1,6 +1,7 @@
 import type * as CoreProto from './proto/chronik.js'
+import { TxStatus as ProtoTxStatus } from './proto/chronik.js'
 import type * as LotusProto from './proto/lotus_index.js'
-import { fromHex, toHex, toReversedHex } from './hex.js'
+import { fromHex, toHex } from './hex.js'
 import type {
   Block,
   BlockHeader,
@@ -43,6 +44,7 @@ import type {
   LotusTxSummary,
   LotusTxWireResponse,
   LotusTxWitnessesResponse,
+  LotusUnconfirmedSpend,
   LotusWireRange,
   LotusWitnessRecord,
   ScriptUtxo,
@@ -53,10 +55,13 @@ import type {
   TxHistoryPage,
   TxInput,
   TxOutput,
+  TxStatus,
   Utxo,
 } from './types.js'
 
 const textDecoder = new TextDecoder()
+const MAX_OUTPUT_AMOUNT = 1n << 62n
+const MAX_BLOCK_TRANSACTIONS = 1 << 25
 
 function bytesToUtf8(b: Uint8Array): string {
   return textDecoder.decode(b)
@@ -72,17 +77,34 @@ function toBytes32(input: string | Uint8Array): Uint8Array {
 
 // --- Core Chronik Conversions ---
 
-export function convertBlockchainInfo(p: CoreProto.BlockchainInfo): BlockchainInfo {
+type EncodeCoreHash = (digest: Uint8Array) => string
+
+export function convertBlockchainInfo(
+  p: CoreProto.BlockchainInfo,
+  encodeHash: EncodeCoreHash,
+): BlockchainInfo {
   return {
-    tipHash: toReversedHex(p.tipHash),
+    tipHash: encodeHash(p.tipHash),
     tipHeight: p.tipHeight,
   }
 }
 
-export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
+function decimalAmount(text: string): bigint {
+  if (text.length > 39 || !/^(0|[1-9][0-9]*)$/.test(text)) {
+    throw new Error('Block aggregate is missing or not a canonical decimal integer')
+  }
+  const value = BigInt(text)
+  if (value >= 1n << 128n) throw new Error('Block aggregate exceeds 128 bits')
+  return value
+}
+
+export function convertBlockInfo(
+  p: CoreProto.BlockInfo,
+  encodeHash: EncodeCoreHash,
+): BlockInfo {
   return {
-    hash: toReversedHex(p.hash),
-    prevHash: toReversedHex(p.prevHash),
+    hash: encodeHash(p.hash),
+    prevHash: encodeHash(p.prevHash),
     height: p.height,
     nBits: p.nBits,
     timestamp: p.timestamp,
@@ -91,32 +113,41 @@ export function convertBlockInfo(p: CoreProto.BlockInfo): BlockInfo {
     numTxs: p.numTxs,
     numInputs: p.numInputs,
     numOutputs: p.numOutputs,
-    sumInputSats: p.sumInputSats,
-    sumCoinbaseOutputSats: p.sumCoinbaseOutputSats,
-    sumNormalOutputSats: p.sumNormalOutputSats,
-    sumBurnedSats: p.sumBurnedSats,
+    sumInputSats: decimalAmount(p.sumInputSats),
+    sumCoinbaseOutputSats: decimalAmount(p.sumCoinbaseOutputSats),
+    sumNormalOutputSats: decimalAmount(p.sumNormalOutputSats),
+    sumBurnedSats: decimalAmount(p.sumBurnedSats),
   }
 }
 
-export function convertBlock(p: CoreProto.Block): Block {
+export function convertBlock(
+  p: CoreProto.Block,
+  encodeHash: EncodeCoreHash,
+): Block {
   if (!p.blockInfo) {
     throw new Error('Chronik Block response missing blockInfo')
   }
-  return { blockInfo: convertBlockInfo(p.blockInfo) }
+  return { blockInfo: convertBlockInfo(p.blockInfo, encodeHash) }
 }
 
-export function convertBlockHeader(p: CoreProto.BlockHeader): BlockHeader {
+export function convertBlockHeader(
+  p: CoreProto.BlockHeader,
+  encodeHash: EncodeCoreHash,
+): BlockHeader {
   return {
     rawHeader: toHex(p.rawHeader),
-    root: toReversedHex(p.root),
-    branch: p.branch.map(toReversedHex),
+    root: encodeHash(p.root),
+    branch: p.branch.map(encodeHash),
   }
 }
 
-function convertBlockMetadata(p: CoreProto.BlockMetadata): BlockMetadata {
+function convertBlockMetadata(
+  p: CoreProto.BlockMetadata,
+  encodeHash: EncodeCoreHash,
+): BlockMetadata {
   return {
     height: p.height,
-    hash: toReversedHex(p.hash),
+    hash: encodeHash(p.hash),
     timestamp: p.timestamp,
     isFinal: p.isFinal,
   }
@@ -135,14 +166,31 @@ function convertTokenType(p?: CoreProto.TokenType): {
 function convertToken(p: CoreProto.Token): Token {
   return {
     tokenId: p.tokenId,
-    tokenType: convertTokenType(p.tokenType),
+    ...(p.tokenType ? { tokenType: convertTokenType(p.tokenType) } : {}),
     entryIdx: p.entryIdx,
     atoms: p.atoms,
     isMintBaton: p.isMintBaton,
   }
 }
 
-export function convertTokenInfo(p: CoreProto.TokenInfo): TokenInfo {
+export function convertTxStatus(value: CoreProto.TxStatus, wasConfirmed: boolean): TxStatus {
+  switch (value) {
+    case ProtoTxStatus.TX_STATUS_UNCONFIRMED:
+      // Proto3 decodes omitted status as zero on older servers.
+      return wasConfirmed ? 'confirmed' : 'unconfirmed'
+    case ProtoTxStatus.TX_STATUS_FROZEN:
+      return 'frozen'
+    case ProtoTxStatus.TX_STATUS_CONFIRMED:
+      return 'confirmed'
+    default:
+      throw new Error('Chronik returned an unknown transaction status')
+  }
+}
+
+export function convertTokenInfo(
+  p: CoreProto.TokenInfo,
+  encodeHash: EncodeCoreHash,
+): TokenInfo {
   return {
     tokenId: p.tokenId,
     tokenType: convertTokenType(p.tokenType),
@@ -160,15 +208,18 @@ export function convertTokenInfo(p: CoreProto.TokenInfo): TokenInfo {
           },
         }
       : {}),
-    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    ...(p.block ? { block: convertBlockMetadata(p.block, encodeHash) } : {}),
     timeFirstSeen: p.timeFirstSeen,
   }
 }
 
-function convertTxInput(p: CoreProto.TxInput): TxInput {
+function convertTxInput(
+  p: CoreProto.TxInput,
+  encodeHash: EncodeCoreHash,
+): TxInput {
   return {
     prevOut: {
-      txid: p.prevOut ? toReversedHex(p.prevOut.txid) : '',
+      txid: p.prevOut ? encodeHash(p.prevOut.txid) : '',
       outIdx: p.prevOut?.outIdx ?? 0,
     },
     inputScript: toHex(p.inputScript),
@@ -177,17 +228,22 @@ function convertTxInput(p: CoreProto.TxInput): TxInput {
     sequenceNo: p.sequenceNo,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    ...(p.expiredSpend ? { expiredSpend: true } : {}),
+    ...(p.isMint ? { isMint: true } : {}),
   }
 }
 
-function convertTxOutput(p: CoreProto.TxOutput): TxOutput {
+function convertTxOutput(
+  p: CoreProto.TxOutput,
+  encodeHash: EncodeCoreHash,
+): TxOutput {
   return {
     sats: p.sats,
     outputScript: toHex(p.outputScript),
     ...(p.spentBy
       ? {
           spentBy: {
-            txid: toReversedHex(p.spentBy.txid),
+            txid: encodeHash(p.spentBy.txid),
             inputIdx: p.spentBy.inputIdx,
           },
         }
@@ -198,33 +254,43 @@ function convertTxOutput(p: CoreProto.TxOutput): TxOutput {
   }
 }
 
-export function convertTx(p: CoreProto.Tx): Tx {
+export function convertTx(
+  p: CoreProto.Tx,
+  encodeHash: EncodeCoreHash,
+): Tx {
   return {
-    txid: toReversedHex(p.txid),
+    txid: encodeHash(p.txid),
     version: p.version,
-    inputs: p.inputs.map(convertTxInput),
-    outputs: p.outputs.map(convertTxOutput),
+    inputs: p.inputs.map(i => convertTxInput(i, encodeHash)),
+    outputs: p.outputs.map(o => convertTxOutput(o, encodeHash)),
     lockTime: p.lockTime,
-    ...(p.block ? { block: convertBlockMetadata(p.block) } : {}),
+    ...(p.block ? { block: convertBlockMetadata(p.block, encodeHash) } : {}),
     timeFirstSeen: p.timeFirstSeen,
     size: p.size,
     isCoinbase: p.isCoinbase,
     isFinal: p.isFinal,
+    txStatus: convertTxStatus(p.txStatus, p.block !== undefined),
   }
 }
 
-export function convertTxHistoryPage(p: CoreProto.TxHistoryPage): TxHistoryPage {
+export function convertTxHistoryPage(
+  p: CoreProto.TxHistoryPage,
+  encodeHash: EncodeCoreHash,
+): TxHistoryPage {
   return {
-    txs: p.txs.map(convertTx),
+    txs: p.txs.map(tx => convertTx(tx, encodeHash)),
     numPages: p.numPages,
     numTxs: p.numTxs,
   }
 }
 
-function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
+function convertScriptUtxo(
+  p: CoreProto.ScriptUtxo,
+  encodeHash: EncodeCoreHash,
+): ScriptUtxo {
   return {
     outpoint: {
-      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      txid: p.outpoint ? encodeHash(p.outpoint.txid) : '',
       outIdx: p.outpoint?.outIdx ?? 0,
     },
     blockHeight: p.blockHeight,
@@ -233,20 +299,28 @@ function convertScriptUtxo(p: CoreProto.ScriptUtxo): ScriptUtxo {
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    txStatus: convertTxStatus(p.txStatus, p.blockHeight >= 0),
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
-export function convertScriptUtxos(p: CoreProto.ScriptUtxos): ScriptUtxos {
+export function convertScriptUtxos(
+  p: CoreProto.ScriptUtxos,
+  encodeHash: EncodeCoreHash,
+): ScriptUtxos {
   return {
     script: toHex(p.script),
-    utxos: p.utxos.map(convertScriptUtxo),
+    utxos: p.utxos.map(utxo => convertScriptUtxo(utxo, encodeHash)),
   }
 }
 
-export function convertUtxo(p: CoreProto.Utxo): Utxo {
+export function convertUtxo(
+  p: CoreProto.Utxo,
+  encodeHash: EncodeCoreHash,
+): Utxo {
   return {
     outpoint: {
-      txid: p.outpoint ? toReversedHex(p.outpoint.txid) : '',
+      txid: p.outpoint ? encodeHash(p.outpoint.txid) : '',
       outIdx: p.outpoint?.outIdx ?? 0,
     },
     blockHeight: p.blockHeight,
@@ -256,6 +330,8 @@ export function convertUtxo(p: CoreProto.Utxo): Utxo {
     isFinal: p.isFinal,
     ...(p.token ? { token: convertToken(p.token) } : {}),
     isLegacy: p.isLegacy,
+    txStatus: convertTxStatus(p.txStatus, p.blockHeight >= 0),
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
@@ -341,6 +417,29 @@ export function convertStatusResponse(
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
     ...(p.capabilities ? { capabilities: convertCapabilities(p.capabilities) } : {}),
     ...(p.limits ? { limits: convertLimits(p.limits) } : {}),
+    ...(p.feeRate
+      ? {
+          feeRate: {
+            atomsPerKcu: p.feeRate.atomsPerKcu,
+            floorAtomsPerKcu: p.feeRate.floorAtomsPerKcu,
+            height: p.feeRate.height,
+            ...(p.feeRate.blockId.length > 0 ? { blockId: toHex(p.feeRate.blockId) } : {}),
+          },
+        }
+      : {}),
+    ...(p.coinLifespan
+      ? {
+          coinLifespan: {
+            height: p.coinLifespan.height,
+            targetBlockIntervalSeconds: p.coinLifespan.targetBlockIntervalSeconds,
+            minBlocks: p.coinLifespan.minBlocks,
+            maxBlocks: p.coinLifespan.maxBlocks,
+          },
+        }
+      : {}),
+    ...(p.blockSizeLimit ? { blockSizeLimit: { ...p.blockSizeLimit } } : {}),
+    ...(p.dustLimitAtoms !== undefined ? { dustLimitAtoms: p.dustLimitAtoms } : {}),
+    ...(p.rentAtomsPerBlockQ32 !== undefined ? { rentAtomsPerBlockQ32: p.rentAtomsPerBlockQ32 } : {}),
     nodeUrl,
   }
 }
@@ -362,10 +461,25 @@ function convertSpendInfo(p: LotusProto.LotusSpendInfo): LotusSpendInfo {
   return {
     transaction: convertTxLocation(p.transaction),
     inputIndex: p.inputIndex,
+    expired: p.expired,
   }
 }
 
-export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutputRecord {
+function convertUnconfirmedSpend(p: LotusProto.LotusUnconfirmedSpend): LotusUnconfirmedSpend {
+  const txStatus = convertTxStatus(p.txStatus, false)
+  if (txStatus === 'confirmed') {
+    throw new Error('Lotus Chronik returned a confirmed transaction as an unconfirmed spend')
+  }
+  return { txid: toHex(p.txid), inputIndex: p.inputIndex, txStatus }
+}
+
+export function convertOutputRecord(
+  p: LotusProto.LotusOutputRecord,
+  confirmedIndex = true,
+): LotusOutputRecord {
+  if (p.value > MAX_OUTPUT_AMOUNT) {
+    throw new RangeError('Lotus output amount exceeds the consensus limit')
+  }
   return {
     txid: toHex(p.txid),
     outIdx: p.outIdx,
@@ -382,6 +496,9 @@ export function convertOutputRecord(p: LotusProto.LotusOutputRecord): LotusOutpu
     legacyScript: toHex(p.legacyScript),
     ...(p.creation ? { creation: convertTxLocation(p.creation) } : {}),
     ...(p.spend ? { spend: convertSpendInfo(p.spend) } : {}),
+    txStatus: convertTxStatus(p.txStatus, confirmedIndex),
+    ...(p.unconfirmedSpend ? { unconfirmedSpend: convertUnconfirmedSpend(p.unconfirmedSpend) } : {}),
+    ...(p.expiryHeight !== undefined ? { expiryHeight: p.expiryHeight } : {}),
   }
 }
 
@@ -404,12 +521,12 @@ export function encodeBranchQueryInput(
   }
 }
 
-function convertBranchMatch(p: LotusProto.BranchMatch): BranchMatch {
+function convertBranchMatch(p: LotusProto.BranchMatch, confirmedIndex: boolean): BranchMatch {
   if (!p.record) {
     throw new Error('BranchMatch missing record')
   }
   return {
-    record: convertOutputRecord(p.record),
+    record: convertOutputRecord(p.record, confirmedIndex),
     matchingPositions: [...p.matchingPositions],
   }
 }
@@ -422,7 +539,8 @@ export function convertBranchQueryResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertBranchMatch),
+    items: p.items.map(item => convertBranchMatch(item, true)),
+    unconfirmedItems: p.unconfirmedItems.map(item => convertBranchMatch(item, false)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     postingReads: p.postingReads,
@@ -459,6 +577,9 @@ function convertBlockHeaderLotus(p: LotusProto.LotusBlockHeader): LotusBlockHead
 }
 
 function convertBlockSummary(p: LotusProto.LotusBlockSummary): LotusBlockSummary {
+  if (p.txCount > MAX_BLOCK_TRANSACTIONS) {
+    throw new RangeError('Lotus block transaction count exceeds the consensus limit')
+  }
   return {
     blockId: toHex(p.blockId),
     prevId: toHex(p.prevId),
@@ -471,16 +592,49 @@ function convertBlockSummary(p: LotusProto.LotusBlockSummary): LotusBlockSummary
   }
 }
 
+function checkNativeBlockHeader(
+  wire: Uint8Array,
+  summary: LotusBlockSummary,
+  header?: LotusBlockHeader,
+): void {
+  const summaryFields = ['prevId', 'time', 'size', 'height'] as const
+  if (header && summaryFields.some(field => header[field] !== summary[field])) {
+    throw new Error('Lotus block header does not match its summary')
+  }
+  if (wire.length === 0) return
+  if (wire.length !== 134) throw new Error('Invalid Lotus block header length')
+
+  const fields = new DataView(wire.buffer, wire.byteOffset, wire.byteLength)
+  const prevId = toHex(wire.subarray(0, 32))
+  const time = fields.getBigUint64(36, true) & 0xffff_ffff_ffffn
+  const size = fields.getBigUint64(54, true)
+  const height = fields.getBigUint64(62, true)
+  if (summary.prevId !== prevId || summary.time !== time ||
+      summary.size !== size || summary.height !== height) {
+    throw new Error('Lotus block header does not match its summary')
+  }
+  if (header && (
+    header.bits !== fields.getUint32(32, true) || header.nonce !== fields.getBigUint64(42, true) ||
+    header.version !== fields.getUint32(50, true) || header.txRoot !== toHex(wire.subarray(70, 102)) ||
+    header.stateRoot !== toHex(wire.subarray(102, 134))
+  )) {
+    throw new Error('Lotus block header fields do not match the wire bytes')
+  }
+}
+
 function convertBlockDetail(p: LotusProto.LotusBlockDetail): LotusBlockDetail {
   if (!p.summary) {
     throw new Error('LotusBlockDetail missing summary')
   }
+  const summary = convertBlockSummary(p.summary)
+  const header = p.header ? convertBlockHeaderLotus(p.header) : undefined
+  checkNativeBlockHeader(p.headerWire, summary, header)
   return {
-    summary: convertBlockSummary(p.summary),
+    summary,
     headerWire: toHex(p.headerWire),
     bodyAvailability: p.bodyAvailability,
     finality: p.finality,
-    ...(p.header ? { header: convertBlockHeaderLotus(p.header) } : {}),
+    ...(header ? { header } : {}),
   }
 }
 
@@ -634,7 +788,7 @@ export function convertTxOutputsResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertOutputRecord),
+    items: p.items.map(item => convertOutputRecord(item)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     nodeUrl,
@@ -787,7 +941,7 @@ export function convertAssetOutputsResponse(
     snapshotToken: p.snapshotToken,
     ...(p.snapshot ? { snapshot: convertSnapshot(p.snapshot) } : {}),
     ...(p.coverage ? { coverage: convertCoverage(p.coverage) } : {}),
-    items: p.items.map(convertOutputRecord),
+    items: p.items.map(item => convertOutputRecord(item)),
     nextCursor: p.nextCursor,
     exhausted: p.exhausted,
     nodeUrl,

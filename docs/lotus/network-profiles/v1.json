@@ -3,8 +3,12 @@
   "caip2_derivation": "bip122:first-32-lowercase-hex-of-rpc-getblockhash-0",
   "active_profiles": {
     "regtest": "lotus-v2-regtest-0464de78",
-    "devnet": "lotus-v2-devnet-20261015-absolute1",
-    "testnet": "lotus-public-testnet-2"
+    "testnet": "lotus-testnet"
+  },
+  "signing_profiles": {
+    "mainnet": "lotus-mainnet",
+    "testnet": "lotus-testnet",
+    "regtest": "lotus-regtest-40c4d549"
   },
   "profiles": {
     "lotus-v2-regtest-0464de78": {
@@ -22,19 +26,29 @@
       "extension_signing_enabled": false,
       "chronik_index_profile_id": "79cfff930f7bf113d3f301ea962e090aa4da1c2ed04c54ecb91096a33fae3d96"
     },
-    "lotus-v2-devnet-20261015-absolute1": {
-      "status": "draft-owner-ratification-required",
+    "lotus-regtest-40c4d549": {
+      "status": "implemented-regtest",
       "source_commit": null,
-      "rpc_network": null,
-      "genesis_rpc_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
-      "genesis_chronik_hex": "b585aa892e1c53863bcb5810074a187fc8dc3b0c12e81e015b4b73a7f88c8e15",
-      "signing_chain_id_hex": "00fee6074719a08dda1bfca8e1d3c9831338af36f493626348ff935551466b80",
-      "caip2": "bip122:b585aa892e1c53863bcb5810074a187f",
-      "rpc_genesis_byte_order": "native",
+      "rpc_network": "regtest",
+      "genesis_rpc_hex": "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5",
+      "genesis_chronik_hex": "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
+      "signing_chain_id_hex": "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
+      "caip2": "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
+      "rpc_genesis_byte_order": "reverse-native",
       "extension_signing_enabled": false,
-      "native_address_hrp": null,
-      "development_profile_digest_hex": "d90a3df83a680f2f9446439cc63108222da6a96ed63fe65041746a62af316de9",
-      "native_transaction_version": 7
+      "native_address_hrp": "rxpi",
+      "native_transaction_version": 7,
+      "rules": "the launch rules of mainnet and testnet",
+      "genesis": {
+        "bits_hex": "207fffff",
+        "nonce": 1,
+        "unix_time": 1296688602,
+        "block_work": 2,
+        "retargeting": false,
+        "state_root_rpc_hex": "38f67e90c0a01d328f812eafb632294bb03d1b0c0f7a9a9f29d7b73dc86f29e4",
+        "merkle_root_rpc_hex": "b448bc339a558f900dfbc18c92adc4c312f10ea3edd74b50f8f101ea3d1dd1c4"
+      },
+      "signing_network_name": "Lotus regtest"
     },
     "lotus-public-testnet-2": {
       "status": "implemented-testnet",
@@ -54,6 +68,35 @@
       "daemon_sha256": "85249eb722540ca518b9663ceb96253a86f41c2a70949d7f9cfe8097896849e5",
       "chronik_index_profile_id": "7cd89c95aec29cd3bbcf9beda31c959a5442e1f7a52c5457fd608a8ec0e592f4",
       "block_1_rpc_hex": "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"
+    },
+    "lotus-mainnet": {
+      "status": "uncommissioned-mainnet",
+      "rpc_network": "main",
+      "signing_network_name": "Lotus mainnet",
+      "signing_chain_id_hex": "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
+      "native_address_hrp": "xpi",
+      "native_transaction_version": 7,
+      "extension_signing_enabled": false
+    },
+    "lotus-testnet": {
+      "status": "implemented-testnet",
+      "owner_approved": true,
+      "release_eligible": true,
+      "rpc_network": "test",
+      "signing_network_name": "Lotus testnet",
+      "signing_chain_id_hex": "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806",
+      "native_address_hrp": "txpi",
+      "native_transaction_version": 7,
+      "genesis_rpc_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "genesis_chronik_hex": "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
+      "caip2": "bip122:5041555a85275ac0428b7aa9c65b65f7",
+      "rpc_genesis_byte_order": "native",
+      "extension_signing_enabled": true,
+      "source_commit": "cda82be7e17140bfa9df7230b6bda974de1629c9",
+      "source_tree": "6b1073da5e1ffcf49e3eac7889a8213777c5dd65",
+      "daemon_sha256": "61b9f0441a55060100461a82527cd558638c1d02e07f9e831648f2e9816482a1",
+      "chronik_index_profile_id": "55b504e00d1e4e2b87c8d251e8174777b37a27253987de1849718e932699ec87",
+      "block_1_rpc_hex": "9b6886908cfee568dd161e2f589f04420e73686254d55a9f54e07cea02000000"
     }
   }
 }

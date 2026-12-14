@@ -8,10 +8,9 @@ import { convertAvuToAtoms, convertUsdToAtoms, formatXpiUsdEstimate } from './pr
 import {
   GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   GIFT_CLAIM_DEFAULT_THEME,
-  GIFT_CLAIM_DUST_LIMIT_ATOMS,
   GIFT_CLAIM_NOTE_MAX_LENGTH,
+  GIFT_CLAIM_UNAVAILABLE,
   assertGiftClaimNetwork,
-  assertGiftFundingAmount,
   buildGiftClaimArtifact,
   chainNetworkName,
   checkGiftUtxoStatus,
@@ -19,14 +18,15 @@ import {
   createAndFundGift,
   decryptTwoLayerClaimInner,
   decryptTwoLayerClaimOuter,
-  estimateGiftClaimFeeAtoms,
   fetchClaimBlob,
   formatGiftShareMessage,
   generateRandomGiftPin,
   listPendingGifts,
   normalizeGiftPin,
+  quoteGiftFunding,
   redactGiftSecret,
   refundGift,
+  supportsGiftClaim,
 } from './gift-claim.js';
 
 const THEME_CARDS = Object.freeze([
@@ -76,6 +76,8 @@ const includePinInShare = ref(true);
 const copyStatus = ref('');
 const pendingGifts = ref([]);
 const currentTipHeight = ref(null);
+/** The network's current fee rate; null until the node reports one. */
+const currentFeeRate = ref(null);
 
 // Claim state
 const utxoStatus = ref(null);
@@ -87,6 +89,7 @@ const shortBlobData = ref('');
 const shortOuterPreview = ref(null);
 
 const activeNetwork = computed(() => chainNetworkName(props.chain));
+const paymentLinksAvailable = computed(() => supportsGiftClaim(props.chain));
 const activeTheme = computed(() => shortOuterPreview.value?.theme || props.parsedClaim?.theme || selectedTheme.value || GIFT_CLAIM_DEFAULT_THEME);
 const effectiveClaimNote = computed(() => shortOuterPreview.value?.messagePreview || props.parsedClaim?.note || '');
 const effectiveSenderName = computed(() => shortOuterPreview.value?.senderName || props.parsedClaim?.senderName || '');
@@ -133,21 +136,29 @@ const resolvedGiftAtoms = computed(() => {
 
 const estimatedClaimFee = computed(() => {
   if (!resolvedGiftAtoms.value.atoms) return null;
+  if (currentFeeRate.value === null) {
+    return { fee: null, error: 'The network fee is not available right now. Try again in a moment.' };
+  }
+  if (currentTipHeight.value === null) {
+    return { fee: null, error: 'The current block height is unavailable. Try again in a moment.' };
+  }
   try {
+    const refundHeight = currentTipHeight.value + BigInt(expiryBlocks.value);
     const dummyArtifact = buildGiftClaimArtifact({
       claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
       refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
-      refundHeight: 100n,
+      refundHeight,
     });
-    const fee = estimateGiftClaimFeeAtoms({
+    const { claimFeeAtoms: fee } = quoteGiftFunding({
       chain: props.chain,
       artifact: dummyArtifact,
+      refundHeight,
       giftAtoms: resolvedGiftAtoms.value.atoms,
+      feeRate: currentFeeRate.value,
     });
-    assertGiftFundingAmount(resolvedGiftAtoms.value.atoms, fee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
     return { fee, error: '' };
   } catch (failure) {
-    return { fee: null, error: failure?.message || 'Gift amount is too small to claim.' };
+    return { fee: null, error: failure?.message || 'Could not check the gift amount.' };
   }
 });
 
@@ -163,7 +174,8 @@ const pinValidationError = computed(() => {
 
 const canCreateGift = computed(() =>
   Boolean(
-    props.wallet
+    paymentLinksAvailable.value
+    && props.wallet
     && props.seed
     && !working.value
     && !props.busy
@@ -187,11 +199,22 @@ function refreshPendingGifts() {
 }
 
 async function refreshTipHeight() {
+  currentTipHeight.value = null;
   if (!props.wallet?.indexer?.tipHeight) return;
   try {
     currentTipHeight.value = BigInt(await props.wallet.indexer.tipHeight());
   } catch {
     // Non-fatal
+  }
+}
+
+async function refreshFeeRate() {
+  currentFeeRate.value = null;
+  if (!props.wallet?.currentFeeRate) return;
+  try {
+    currentFeeRate.value = await props.wallet.currentFeeRate();
+  } catch {
+    currentFeeRate.value = null;
   }
 }
 
@@ -206,7 +229,7 @@ async function inspectIncomingClaim() {
     error.value = redactGiftSecret(props.claimError);
     return;
   }
-  if (!props.parsedClaim) return;
+  if (!props.parsedClaim || !paymentLinksAvailable.value) return;
 
   if (props.parsedClaim.isShortBlob) {
     working.value = true;
@@ -342,7 +365,7 @@ async function nativeShareUrl() {
 }
 
 async function handleClaim() {
-  if (!props.parsedClaim || working.value) return;
+  if (!props.parsedClaim || !paymentLinksAvailable.value || working.value) return;
   if (!props.wallet) {
     emit('create-wallet-and-claim', props.parsedClaim);
     return;
@@ -404,7 +427,7 @@ async function handleClaim() {
 }
 
 async function handleRefund(giftRecord) {
-  if (!props.wallet || !props.seed || working.value) return;
+  if (!paymentLinksAvailable.value || !props.wallet || !props.seed || working.value) return;
   error.value = '';
   working.value = true;
   try {
@@ -445,12 +468,13 @@ watch(
       pairContacts.value = true;
       claimPinInput.value = '';
       void inspectIncomingClaim();
-    } else {
+    } else if (paymentLinksAvailable.value) {
       if (props.initialAmount && !amountInput.value) amountInput.value = props.initialAmount;
       if (props.initialNote && !giftNote.value) giftNote.value = props.initialNote;
       giftPin.value = generateRandomGiftPin();
       refreshPendingGifts();
       void refreshTipHeight();
+      void refreshFeeRate();
     }
   },
 );
@@ -458,9 +482,10 @@ watch(
 onMounted(() => {
   if (props.open && props.mode === 'claim') {
     void inspectIncomingClaim();
-  } else if (props.open) {
+  } else if (props.open && paymentLinksAvailable.value) {
     refreshPendingGifts();
     void refreshTipHeight();
+    void refreshFeeRate();
   }
 });
 </script>
@@ -511,7 +536,7 @@ onMounted(() => {
       </div>
 
       <div v-else class="gift-claim-body">
-        <div v-if="parsedClaim" class="gift-claim-summary">
+        <div v-if="parsedClaim && paymentLinksAvailable" class="gift-claim-summary">
           <p v-if="shortOuterPreview?.amountAtoms" class="gift-amount-display">
             {{ formatGroupedExactXpi(shortOuterPreview.amountAtoms) }}
           </p>
@@ -547,12 +572,14 @@ onMounted(() => {
           </label>
         </div>
 
-        <p v-if="error" role="alert" class="error small" data-testid="gift-claim-error">{{ error }}</p>
+        <p v-if="error || !paymentLinksAvailable" role="alert" class="error small" data-testid="gift-claim-error">
+          {{ error || GIFT_CLAIM_UNAVAILABLE }}
+        </p>
 
         <div class="gift-sheet-actions">
           <button type="button" class="secondary" @click="closeSheet">Close</button>
           <button
-            v-if="parsedClaim && utxoStatus?.status !== 'already_claimed'"
+            v-if="paymentLinksAvailable && parsedClaim && utxoStatus?.status !== 'already_claimed'"
             type="button"
             :disabled="working || (effectivePinRequired && wallet && !/^\d{4}$/.test(claimPinInput.trim()))"
             data-testid="gift-claim-btn"
@@ -583,7 +610,8 @@ onMounted(() => {
         <button type="button" class="icon-action-btn" aria-label="Close Payment Link view" @click="closeSheet">✕</button>
       </header>
 
-      <div v-if="createdShareUrl" class="gift-share-box" data-testid="gift-share-box">
+      <p v-if="!paymentLinksAvailable" role="alert" class="error small">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
+      <div v-else-if="createdShareUrl" class="gift-share-box" data-testid="gift-share-box">
         <p class="gift-result-headline">Payment link ready &amp; saved</p>
         <p v-if="createdPin" class="gift-pin-banner" data-testid="created-pin-display">
           4-digit PIN: <strong>{{ createdPin }}</strong>

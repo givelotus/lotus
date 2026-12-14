@@ -1,6 +1,7 @@
 import { schnorr } from '@noble/curves/secp256k1';
-import { bytes, concat, cs, hex, tagged, uint, unhex } from './compiler.js';
-import { assertMoneyRange, encodeOutput, type PaymentOutput } from './runtime.js';
+import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, uint, unhex, type CommitmentProfile } from './compiler.js';
+import { assertMoneyRange, encodeOutputForProfile, type PaymentOutput } from './runtime.js';
+import { checkTransactionWireSize } from './limits.js';
 import { verifyArtifactSource, type ContractArtifact as GenericArtifact, type ImplementsEntry } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
 export { instantiateContractArtifact } from './template.js';
@@ -10,13 +11,14 @@ export type WalletCheck = { id: string; kind: 'invariant' | 'in' | 'out'; script
 export type ContractArtifact = {
   schema: 'lotus/contract-artifact/2'; target: 'P01-P02-P03-candidate-2026-10-14'; contract: string;
   kind?: 'contract' | 'token';
+  commitmentProfile?: 'reset';
   constructor: { name: string; type: string }[]; bindings: { name: string; type: string; value: string | boolean }[];
   methods: { name: string; invocation?: 'spend' | 'mint'; mintAmountParam?: string; args: { name: string; type: string }[]; scriptHex: string; leaf: string; proof: string[]; root: string; templateSlots?: { name: string; type: string; byteStart: number; byteEnd: number }[] }[];
   policy: { branches: string[]; paths: number[][]; root: string; treeRecipe: string };
   implements?: ImplementsEntry[];
   semantics?: ContractSemantics;
 };
-export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14' };
+export type CallContext = { chainId: string; prevTxid: string; prevIndex: number; sequence: number; coin: PaymentOutput; outputs: PaymentOutput[]; lock?: bigint; profile: 'P01-P02-P03-candidate-2026-10-14'; commitmentProfile?: CommitmentProfile };
 export type CallValue = Uint8Array | bigint | boolean | null;
 export type SignatureRequest = { argument: string; mode: 0; digest: string; chainId: string; txid: string; inputIndex: 0; branchIndex: 0; leaf: string; feeAtoms: bigint };
 export type CallPlan = { artifact: ContractArtifact; methodName: string; context: CallContext; arguments: Record<string, CallValue>; unsignedWire: Uint8Array; txid: string; requests: SignatureRequest[]; walletChecks?: WalletCheck[] };
@@ -26,15 +28,15 @@ function u32(n: number): Uint8Array { if (!Number.isInteger(n) || n < 0 || n > 0
 function equal(a: unknown, b: unknown): boolean { return JSON.stringify(a) === JSON.stringify(b); }
 function validName(value: string): boolean { return typeof value === 'string' && /^[A-Za-z_][A-Za-z_0-9]*$/.test(value); }
 function validType(type: string): boolean { return ['PublicKey', 'Signature', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'ChainId', 'SigHash', 'BranchRoot', 'Int', 'Amount', 'Bool', 'MethodLeafHash', 'ContractRootHash'].includes(type) || /^Bytes\(([1-9][0-9]*)\)$/.test(type) && Number(type.slice(6, -1)) <= 8192; }
-function node(a: Uint8Array, b: Uint8Array): Uint8Array {
+function node(a: Uint8Array, b: Uint8Array, hash: typeof tagged): Uint8Array {
   let cmp = 0;
   for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) { cmp = a[i]! - b[i]!; break; }
-  return tagged('branch', concat(Uint8Array.of(1), ...(cmp <= 0 ? [a, b] : [b, a])));
+  return hash('branch', concat(Uint8Array.of(1), ...(cmp <= 0 ? [a, b] : [b, a])));
 }
-export function methodRoot(scriptHex: string, proof: string[]): string {
-  let result = tagged('branch', concat(Uint8Array.of(0), bytes(unhex(scriptHex))));
+export function methodRoot(scriptHex: string, proof: string[], hash = tagged): string {
+  let result = hash('branch', concat(Uint8Array.of(0), bytes(unhex(scriptHex))));
   if (proof.length > 64) throw new Error('proof depth');
-  for (const sibling of proof) result = node(result, unhex(sibling, 32));
+  for (const sibling of proof) result = node(result, unhex(sibling, 32), hash);
   return hex(result);
 }
 export function assertContractArtifact(a: ContractArtifact): void {
@@ -62,6 +64,7 @@ export function assertContractArtifact(a: ContractArtifact): void {
   }
   if (!Array.isArray(a.methods) || !a.methods.length || a.methods.length > 16 || new Set(a.methods.map(m => m.name)).size !== a.methods.length) throw new Error('invalid methods');
   const leaves: Uint8Array[] = [];
+  const hash = commitmentHasher(a.commitmentProfile);
   for (const m of a.methods) {
     if (!validName(m.name) || (m.invocation !== undefined && m.invocation !== 'spend' && m.invocation !== 'mint') || !Array.isArray(m.args) || new Set(m.args.map(x => x.name)).size !== m.args.length || m.args.some(x => !validName(x.name) || !validType(x.type))) throw new Error('invalid method arguments');
     if (a.kind === 'token') {
@@ -69,8 +72,8 @@ export function assertContractArtifact(a: ContractArtifact): void {
     } else if (m.invocation === 'mint' || m.mintAmountParam !== undefined) throw new Error('mint metadata on spend artifact');
     const script = unhex(m.scriptHex);
     if (!script.length || script.length > 8192) throw new Error('script width');
-    const leaf = tagged('branch', concat(Uint8Array.of(0), bytes(script)));
-    if (m.leaf !== hex(leaf) || methodRoot(m.scriptHex, m.proof) !== m.root || m.root !== a.policy.root) throw new Error('method proof or root mismatch');
+    const leaf = hash('branch', concat(Uint8Array.of(0), bytes(script)));
+    if (m.leaf !== hex(leaf) || methodRoot(m.scriptHex, m.proof, hash) !== m.root || m.root !== a.policy.root) throw new Error('method proof or root mismatch');
     leaves.push(leaf);
   }
   const ordered = leaves.sort((a,b) => { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i]! - b[i]!; return 0; });
@@ -78,7 +81,7 @@ export function assertContractArtifact(a: ContractArtifact): void {
   function tree(items: Uint8Array[]): Uint8Array {
     if (items.length === 1) return items[0]!;
     let k = 1; while (k * 2 < items.length) k *= 2;
-    return node(tree(items.slice(0, k)), tree(items.slice(k)));
+    return node(tree(items.slice(0, k)), tree(items.slice(k)), hash);
   }
   if (hex(tree(ordered)) !== a.policy.root) throw new Error('method tree recipe mismatch');
   if (a.implements !== undefined) {
@@ -132,9 +135,6 @@ function methodOf(a: ContractArtifact, name: string): ContractArtifact['methods'
   const m = a.methods.find(x => x.name === name);
   if (!m) throw new Error('unknown method');
   if (a.kind === 'token' || m.invocation === 'mint') throw new Error('mint artifact requires transaction runtime');
-  const leaf = hex(tagged('branch', concat(Uint8Array.of(0), bytes(unhex(m.scriptHex)))));
-  if (m.leaf !== leaf || methodRoot(m.scriptHex, m.proof) !== m.root || m.root !== a.policy.root) throw new Error('method proof or root mismatch');
-  if (new Set(m.args.map(x => x.name)).size !== m.args.length) throw new Error('duplicate argument names');
   return m;
 }
 function int128(n: bigint): Uint8Array {
@@ -160,13 +160,13 @@ export function encodeCallValue(type: string, value: CallValue): Uint8Array {
   if (value.length > 8192) throw new Error('argument too large');
   return Uint8Array.from(value);
 }
-function indexedRoot(leaves: Uint8Array[]): Uint8Array {
-  if (!leaves.length) return tagged('merkleidx', Uint8Array.of(2));
+function indexedRoot(leaves: Uint8Array[], hash: typeof tagged): Uint8Array {
+  if (!leaves.length) return hash('merkleidx', Uint8Array.of(2));
   let nodes = leaves; let level = 0;
   while (nodes.length > 1) {
     if (nodes.length & 1) nodes = [...nodes, new Uint8Array(32)];
     const next: Uint8Array[] = [];
-    for (let i = 0; i < nodes.length; i += 2) next.push(tagged('merkleidx', concat(Uint8Array.of(1), uint(BigInt(level), 2), nodes[i]!, nodes[i + 1]!)));
+    for (let i = 0; i < nodes.length; i += 2) next.push(hash('merkleidx', concat(Uint8Array.of(1), uint(BigInt(level), 2), nodes[i]!, nodes[i + 1]!)));
     nodes = next; level++;
   }
   return nodes[0]!;
@@ -177,13 +177,20 @@ function core(c: CallContext, m: ContractArtifact['methods'][number]): Uint8Arra
 function header(c: CallContext): Uint8Array { return concat(u32(7), uint(c.lock ?? 0n, 8), uint(1n, 2), uint(BigInt(c.outputs.length), 2)); }
 function full(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): Uint8Array { return concat(core(c, m), cs(values.length), ...values.map(bytes)); }
 function hashes(c: CallContext, m: ContractArtifact['methods'][number], values: Uint8Array[]): { txid: string; txhash: string; message: string; wire: Uint8Array } {
-  const h = header(c); const outputBytes = c.outputs.map(encodeOutput); const outRoot = indexedRoot(outputBytes.map(x => tagged('output', bytes(x))));
-  const id = tagged('txid', concat(unhex(c.chainId, 32), h, indexedRoot([tagged('inputcore', core(c, m))]), outRoot));
-  const th = tagged('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([tagged('inputfull', full(c, m, values))]), outRoot));
-  const coinRoot = indexedRoot([tagged('coinentry', bytes(encodeOutput(c.coin)))]);
+  const profile = resolveCommitmentProfile(c.commitmentProfile);
+  const hash = commitmentHasher(profile);
+  const h = header(c);
+  const inputFull = full(c, m, values);
+  const outputBytes = c.outputs.map(o => encodeOutputForProfile(o, profile));
+  const wireParts = [h, inputFull, ...outputBytes];
+  checkTransactionWireSize(wireParts);
+  const outRoot = indexedRoot(outputBytes.map(x => hash('output', bytes(x))), hash);
+  const id = hash('txid', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputcore', core(c, m))], hash), outRoot));
+  const th = hash('txhash', concat(unhex(c.chainId, 32), h, indexedRoot([hash('inputfull', inputFull)], hash), outRoot));
+  const coinRoot = indexedRoot([hash('coinentry', bytes(encodeOutputForProfile(c.coin, profile)))], hash);
   const selector = concat(Uint8Array.of(1), u32(0), u32(0), unhex(m.leaf, 32));
-  const message = tagged('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
-  return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(h, full(c, m, values), ...outputBytes) };
+  const message = hash('sighash', concat(unhex(c.chainId, 32), Uint8Array.of(0), id, coinRoot, selector));
+  return { txid: hex(id), txhash: hex(th), message: hex(message), wire: concat(...wireParts) };
 }
 function encodedArgs(m: ContractArtifact['methods'][number], args: Record<string, CallValue>, signatures?: Record<string, Uint8Array>): Uint8Array[] {
   if (Object.keys(args).sort().join(',') !== m.args.map(x => x.name).sort().join(',')) throw new Error('argument names mismatch');
@@ -196,6 +203,9 @@ function encodedArgs(m: ContractArtifact['methods'][number], args: Record<string
   });
 }
 export function prepareContractCall(a: ContractArtifact, methodName: string, c: CallContext, args: Record<string, CallValue>): CallPlan {
+  if (resolveCommitmentProfile(a.commitmentProfile) !== resolveCommitmentProfile(c.commitmentProfile)) {
+    throw new Error('artifact commitment profile does not match call context');
+  }
   const m = methodOf(a, methodName);
   if (c.profile !== a.target) throw new Error('unsupported profile');
   unhex(c.chainId, 32); unhex(c.prevTxid, 32); u32(c.prevIndex); u32(c.sequence);

@@ -222,7 +222,7 @@ class _BackupBackendFixture {
 
 void main() {
   final seed32 = Uint8List.fromList(List<int>.generate(32, (i) => (i * 5 + 11) & 0xff));
-  final checkpointHex = publicTestnetBackupChain.checkpoint;
+  final checkpointHex = fixtureTestnetBackupChain.checkpoint;
   Uint8List detRng(int n) =>
       Uint8List.fromList(List<int>.generate(n, (i) => (i * 13 + 7) & 0xff));
 
@@ -641,9 +641,10 @@ void main() {
         accountId: accountId,
         credentialId: credentialId,
         sessionId: sessionId,
-        chain: publicTestnetBackupChain,
+        chain: fixtureTestnetBackupChain,
       );
       final service = CloudBackupService(
+        chain: fixtureTestnetBackupChain,
         opaqueBridge: _FakeOpaqueBridge(),
         httpClient: fixture.buildClient(),
       );
@@ -685,9 +686,10 @@ void main() {
         accountId: accountId,
         credentialId: credentialId,
         sessionId: sessionId,
-        chain: publicTestnetBackupChain,
+        chain: fixtureTestnetBackupChain,
       );
       final service = CloudBackupService(
+        chain: fixtureTestnetBackupChain,
         opaqueBridge: _FakeOpaqueBridge(),
         httpClient: fixture.buildClient(),
       );
@@ -714,9 +716,10 @@ void main() {
         accountId: accountId,
         credentialId: credentialId,
         sessionId: sessionId,
-        chain: publicTestnetBackupChain,
+        chain: fixtureTestnetBackupChain,
       );
       final service = CloudBackupService(
+        chain: fixtureTestnetBackupChain,
         opaqueBridge: _FakeOpaqueBridge(),
         httpClient: fixture.buildClient(),
       );

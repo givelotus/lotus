@@ -110,8 +110,11 @@ class V2Address {
       V2Address._(network, V2AddressType.keyHash, keyHash);
 
   /// The single branch root an output paying this address commits to.
-  Uint8List get branchRoot => type == V2AddressType.keyHash
-      ? branchLeaf(keyHashProgram(payload))
+  Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.commissioned);
+
+  Uint8List branchRootFor(LotusCommitmentDomain commitments) =>
+      type == V2AddressType.keyHash
+      ? branchLeaf(keyHashProgram(payload), commitments: commitments)
       : Uint8List.fromList(payload);
 
   String encode() => _encode(network, type.selector, payload);
@@ -135,7 +138,10 @@ class V2Address {
     final hasLower = text.contains(RegExp('[a-z]'));
     final hasUpper = text.contains(RegExp('[A-Z]'));
     if (hasLower && hasUpper) throw const V2AddressException('mixed case');
-    final lower = text.toLowerCase();
+    final lower = text.replaceAllMapped(
+      RegExp('[A-Z]'),
+      (match) => match[0]!.toLowerCase(),
+    );
     final sep = lower.lastIndexOf('1');
     final found = sep < 0 ? null : V2Network.fromHrp(lower.substring(0, sep));
     if (found == null) throw const V2AddressException('unknown prefix');

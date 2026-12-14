@@ -8,9 +8,18 @@ class DecodeError(ValueError):
     """Malformed or profile-disallowed canonical wire value."""
 
 
+# P01/C09 launch bounds, the node's (MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS and
+# MAX_OUTPUT_BYTES, src/lotus_v2/output.h). The largest output has a token and
+# a state root, 4 branches and 6 paths of 4, 3, 3, 3, 3 and 2 indices:
+# 1 + 8 + 32 + 32 + 1 + 4 * 32 + 1 + 24 = 227 bytes, 195 without the state root.
+MAX_OUTPUT_BRANCHES = 4
+MAX_OUTPUT_PATHS = 6
+MAX_OUTPUT_BYTES = 227
+
+
 @dataclass(frozen=True)
 class Profile:
-    """Explicit caller-selected bounds; no implied production parameter profile."""
+    """Explicit caller-selected bounds, at most the launch bounds above."""
 
     max_output_branches: int
     max_output_paths: int
@@ -18,15 +27,18 @@ class Profile:
     max_bytes_field: int
 
     def __post_init__(self) -> None:
-        if not 1 <= self.max_output_branches <= 16:
-            raise ValueError("max_output_branches must be 1..16")
-        if not 1 <= self.max_output_paths <= 16:
-            raise ValueError("max_output_paths must be 1..16")
-        # P01: at most 812 bytes, or 844 with a HAS_STATE state root.
-        if not 1 <= self.max_output_bytes <= 844:
-            raise ValueError("max_output_bytes must be 1..844")
+        if not 1 <= self.max_output_branches <= MAX_OUTPUT_BRANCHES:
+            raise ValueError("max_output_branches must be 1..4")
+        if not 1 <= self.max_output_paths <= MAX_OUTPUT_PATHS:
+            raise ValueError("max_output_paths must be 1..6")
+        if not 1 <= self.max_output_bytes <= MAX_OUTPUT_BYTES:
+            raise ValueError("max_output_bytes must be 1..227")
         if not 0 <= self.max_bytes_field <= 2**64 - 1:
             raise ValueError("max_bytes_field must fit u64")
+
+
+# The launch bounds with the illustrative 8192-byte Bytes cap.
+LAUNCH_PROFILE = Profile(MAX_OUTPUT_BRANCHES, MAX_OUTPUT_PATHS, MAX_OUTPUT_BYTES, 8192)
 
 
 @dataclass(frozen=True)

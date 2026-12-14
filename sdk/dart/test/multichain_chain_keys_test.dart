@@ -20,6 +20,16 @@ void main() {
     expect(chains.length, 16);
     expect(() => getChain('ltc-mainnet'), throwsArgumentError);
     expect(() => getChain('doge-regtest'), throwsArgumentError);
+    expect(
+      () => getChain('lotus-mainnet'),
+      throwsA(
+        isA<UnsupportedError>().having(
+          (error) => error.message,
+          'message',
+          contains('genesis is not configured'),
+        ),
+      ),
+    );
   });
   for (final entry in fixture['chains'] as List) {
     final d = entry['descriptor'] as Map<String, dynamic>;

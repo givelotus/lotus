@@ -6,7 +6,11 @@ license.workspace = true
 repository.workspace = true
 description = "Async JSON-RPC 1.0 client for lotusd."
 
+[features]
+raw-result = ["serde_json/raw_value"]
+
 [dependencies]
+lotus-core = { path = "../lotus-core" }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

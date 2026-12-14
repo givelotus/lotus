@@ -7,20 +7,17 @@
 // program. Type 2 is a non-spendable payment-code descriptor (scan || spend
 // x-only keys); types 3-31 remain rejected.
 
-import { concatBytes } from '../bytes.js'
 import { polymod40 } from '../cashaddr.js'
+import { LOTUS_REGTEST } from '../chain/lotus.js'
 import type { LotusChainDescriptor, NetworkKind } from '../chain/types.js'
 import { isSec1PublicKey } from '../keys.js'
-import { blake3Hash, lengthPrefixed, lotusBranchLeaf } from './hash.js'
+import { lotusBranchLeaf } from './hash.js'
 import { lotusKeyhashProgram } from './template.js'
 
 const CHARSET = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const BODY_SYMBOLS = 61
 const PAYLOAD_SYMBOLS = 52
 const PAYMENT_CODE_SYMBOLS = 103
-const BRANCH_LEAF_PREFIX = Uint8Array.from('Lotus/v2/branch\0\0', c =>
-  c.charCodeAt(0),
-)
 
 export type LotusAddressHrp = 'xpi' | 'txpi' | 'rxpi'
 
@@ -172,10 +169,6 @@ function bytesToBigint(bytes: Uint8Array): bigint {
   return value
 }
 
-function defaultBranchLeaf(script: Uint8Array): Uint8Array {
-  return blake3Hash(concatBytes([BRANCH_LEAF_PREFIX, lengthPrefixed(script)]))
-}
-
 /**
  * The checksum constant of `hrp`. The spec's table is the source; a
  * descriptor that uses the prefix must carry the same constant, or the
@@ -289,9 +282,8 @@ function parseRawBody(
   descriptors: readonly LotusChainDescriptor[],
 ): LotusAddressResult<ParsedBody> {
   if (typeof input !== 'string') return fail('unknown-prefix')
-  if (input !== input.toLowerCase() && input !== input.toUpperCase())
-    return fail('mixed-case')
-  const text = input.toLowerCase()
+  if (/[a-z]/.test(input) && /[A-Z]/.test(input)) return fail('mixed-case')
+  const text = input.replace(/[A-Z]/g, letter => letter.toLowerCase())
   const split = text.lastIndexOf('1')
   if (split < 0) return fail('unknown-prefix')
   const hrp = text.slice(0, split)
@@ -372,7 +364,7 @@ export function decodeLotusRawAddress(
       type: 1,
       keyhash: payload,
       program,
-      root: defaultBranchLeaf(program),
+      root: lotusBranchLeaf(LOTUS_REGTEST, program),
     }
   }
   return {

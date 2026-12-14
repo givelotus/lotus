@@ -3,6 +3,7 @@
 // prefix comes from the descriptor's `hash` capability.
 
 import { blake3 } from '@noble/hashes/blake3.js'
+import { utf8ToBytes } from '@noble/hashes/utils.js'
 
 import { concatBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from '../chain/types.js'
@@ -36,6 +37,13 @@ function ascii(text: string): Uint8Array {
 /** Unkeyed 32-byte BLAKE3. */
 export function blake3Hash(bytes: Uint8Array): Uint8Array {
   return blake3(bytes)
+}
+
+/** Derive the signing domain from the consensus network name. */
+export function lotusChainIdFromName(name: string): Uint8Array {
+  return blake3(
+    concatBytes([ascii('Lotus/chain'), Uint8Array.of(0), utf8ToBytes(name)]),
+  )
 }
 
 /** `H_name(x) = BLAKE3(ASCII(tagPrefix + name) || 00 || x)`. */

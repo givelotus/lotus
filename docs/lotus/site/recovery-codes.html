@@ -272,6 +272,7 @@
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
 <a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
 <a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
 <a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
@@ -399,7 +400,7 @@ payload[32..64] = SHA-256(DOMAIN_PREFIX || 0x00 || R)         (32 bytes)</code><
 <td><code>identifier</code></td>
 <td>4 chars</td>
 <td>4 alphabet chars</td>
-<td>Group identifier binding shares of the same split (e.g. <code>vase</code> for single codes or a 4-symbol random group ID for shares).</td>
+<td>Generation/group identifier binding shares of the same split (<code>vase</code> for single <code>k = 0</code> codes; a fresh cryptographically random 4-symbol Bech32 generation ID with 20 bits of entropy for each new threshold split).</td>
 </tr>
 <tr>
 <td><code>index</code></td>
@@ -460,14 +461,15 @@ for i in 0..4:
 <hr/>
 <h2 id="6-threshold-splitting-k-2-9-amp-recovery">6. Threshold Splitting (<code>k = 2..9</code>) &amp; Recovery</h2>
 <h3 id="6-1-splitting-a-master-payload-into-n-recovery-shares">6.1 Splitting a Master Payload into <span class="math-inline">$n$</span> Recovery Shares</h3>
-<p>Given a 64-byte authenticated payload (103 symbols), threshold <span class="math-inline">$k \in \{2 \dots 9\}$</span>, group <code>identifier</code>, and <span class="math-inline">$n$</span> distinct non-<code>&#x27;s&#x27;</code> share indices (<span class="math-inline">$k \le n \le 31$</span>):</p>
+<p>Given a 64-byte authenticated payload (103 symbols), threshold <span class="math-inline">$k \in \{2 \dots 9\}$</span>, and <span class="math-inline">$n$</span> distinct non-<code>&#x27;s&#x27;</code> share indices (<span class="math-inline">$k \le n \le 31$</span>):</p>
 <ol>
+<li><strong>Per-Split Random Generation ID:</strong> Generate a fresh 4-character Bech32 <code>identifier</code> (<code>20</code> bits of entropy, e.g. via <code>generateRecoveryIdentifier(randomBytes)</code> drawing 4 CSPRNG bytes masked with <code>&amp; 31</code>). Because every split draws a new random polynomial, giving each split generation its own random <code>identifier</code> ensures repeated splits of the same wallet never collide and shares from different generations are never mixed during Lagrange interpolation. Legacy shares created with fixed identifiers (such as <code>vase</code>) remain 100% recoverable.</li>
 <li>Draw <span class="math-inline">$103 \times (k - 1)$</span> cryptographically secure random bytes (failing closed with <code>rng-failed</code> if the CSPRNG fails).</li>
 <li>For each symbol column <span class="math-inline">$c \in [0, 102]$</span>:</li>
 <li>Define the degree-<span class="math-inline">$(k-1)$</span> polynomial over <span class="math-inline">$\text{GF}(32)$</span>: <span class="math-display">$$P_c(x) = a_0 \oplus a_1 x \oplus a_2 x^2 \oplus \dots \oplus a_{k-1} x^{k-1}$$</span> where <span class="math-inline">$a_0 = \text{payload\_symbols}[c]$</span> and <span class="math-inline">$a_d = \text{random}[c \cdot (k - 1) + d - 1] \mathbin{\&amp;} 31$</span> for <span class="math-inline">$d \in [1, k - 1]$</span>.</li>
 <li>For each share index <span class="math-inline">$\text{idx}_i$</span>, evaluate at the shifted coordinate <span class="math-inline">$x_i = \text{val}(\text{idx}_i) \oplus \text{val}(\text{&#x27;s&#x27;})$</span>: <span class="math-display">$$\text{share}_i[c] = P_c(x_i)$$</span></li>
 <li>Encode each share with header <code>ms1 || k || identifier || idx_i</code>, its 103 symbols, and its 15-symbol long BCH checksum.</li>
-<li>Zeroize all temporary secret, coefficient, and random buffers.</li>
+<li>Zeroize all temporary secret, coefficient, identifier-entropy, and random buffers.</li>
 </ol>
 <h3 id="6-2-lagrange-interpolation-at-index-x27-s-x27">6.2 Lagrange Interpolation at Index <code>&#x27;s&#x27;</code></h3>
 <p>Given <span class="math-inline">$k$</span> distinct shares <span class="math-inline">$\{(\text{idx}_1, y_1), \dots, (\text{idx}_k, y_k)\}$</span> with identical <code>(k, identifier, payload.length)</code>:</p>
@@ -477,16 +479,23 @@ for i in 0..4:
 <li>Unpack the 103 symbols into the 64-byte master payload and verify <code>validateMasterPayload(payload)</code> (constant-time SHA-256 validation tag check) to obtain the 32-byte root <code>R</code>.</li>
 </ol>
 <hr/>
-<h2 id="7-arbitrary-threshold-auto-detection-on-restore">7. Arbitrary-Threshold Auto-Detection on Restore</h2>
-<p>Wallets implementing <code>LRC-1</code> MUST support seamless restore without asking the user to pre-select whether they have a single Recovery Code or a <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> set of Recovery Shares:</p>
+<h2 id="7-arbitrary-threshold-auto-detection-amp-multi-generation-share-pool-recovery">7. Arbitrary-Threshold Auto-Detection &amp; Multi-Generation Share-Pool Recovery</h2>
+<p>Wallets implementing <code>LRC-1</code> MUST support seamless restore without asking the user to pre-select whether they have a single Recovery Code, a <span class="math-inline">$k$</span>-of-<span class="math-inline">$n$</span> set of Recovery Shares, extra shares, or shares gathered across multiple split generations:</p>
 <ol>
-<li><strong>Incremental Decoding:</strong> As each code is entered or scanned, normalize case (rejecting mixed case), verify the 15-symbol BCH checksum, and parse <code>(k, identifier, index, payload)</code>.</li>
-<li><strong>Single Recovery Code (<code>k = 0</code>):</strong> If <code>k == 0</code> and <code>index == &#x27;s&#x27;</code>, unpack the 64-byte payload immediately, verify the SHA-256 validation tag, and restore.</li>
-<li><strong>Threshold Recovery Shares (<code>k = 2..9</code>):</strong></li>
-<li>Automatically set the required share count to <code>k</code> from the first valid share.</li>
-<li>Reject duplicates (<code>duplicate-share</code>), <code>&#x27;s&#x27;</code> indices (<code>invalid-index</code>), or shares with mismatched <code>k</code>, <code>identifier</code>, or <code>payload.length</code> (<code>inconsistent-share</code>).</li>
-<li>Display progress (<code>m of k Recovery Shares entered</code>) until <code>m == k</code>.</li>
-<li>Once <code>k</code> consistent shares are present, interpolate at <code>&#x27;s&#x27;</code>, unpack the 64-byte payload, verify the SHA-256 validation tag, and restore.</li>
+<li><strong>Incremental Parsing &amp; Deduplication:</strong> Trim inputs, skip blank lines, normalize uniform case (rejecting mixed case), verify the 15-symbol BCH checksum, and parse <code>(k, identifier, index, payload)</code>. Track malformed/bad-checksum lines (<code>invalid</code>) and duplicate identical shares (<code>duplicate</code>) without aborting recovery if a valid quorum exists elsewhere in the pool.</li>
+<li><strong>Single Recovery Code (<code>k = 0</code>):</strong> Any valid <code>k == 0</code> and <code>index == &#x27;s&#x27;</code> entry unpacks its 64-byte payload directly and is validated against the application validator (SHA-256 validation tag or 32-byte network checkpoint suffix).</li>
+<li><strong>Grouping Threshold Shares (<code>k = 2..9</code>):</strong></li>
+<li>Group threshold shares strictly by <code>(identifier, k, payload.length)</code>. Implementations MUST NEVER interpolate shares across different identifiers, thresholds, or payload lengths.</li>
+<li>Reject <code>&#x27;s&#x27;</code>-index entries inside threshold groups (<code>invalid-index</code>).</li>
+<li><strong>Exact Quorum &amp; Bounded Extra-Share Verification:</strong></li>
+<li>If a group has exactly <code>k</code> distinct shares, interpolate at <code>&#x27;s&#x27;</code>, unpack the payload, and require the payload validator (<code>validateSecret</code>, when provided) to pass.</li>
+<li>If a group has more than <code>k</code> shares (<code>group.length &gt; k</code>, e.g., extra shares from the same split or a forged/wrong-wallet share colliding on a legacy <code>&#x27;vase&#x27;</code> identifier), search bounded <code>k</code>-sized subsets with distinct indices (capped at <code>128</code> combinations per group by default to prevent combinatorial DoS):</li>
+<li><strong>With <code>validateSecret</code>:</strong> Require <code>validateSecret(secret) == true</code>, then credit every share in the group that lies on the reconstructed polynomial (verified by interpolating the subset at each share's index).</li>
+<li><strong>Without <code>validateSecret</code>:</strong> Require polynomial consistency across at least one additional share in the group (<code>supporting.length &gt; k</code>); if no subset has polynomial confirmation, fail closed (<code>inconsistent-share</code>).</li>
+<li><strong>Multi-Generation Reconciliation &amp; Fail-Closed Conflict Detection:</strong></li>
+<li>If multiple complete groups (or a <code>k = 0</code> Recovery Code and one or more complete threshold groups, including legacy <code>vase</code> splits alongside newer random-ID splits) recover the <strong>exact same secret bytes</strong> (compared in constant time), recovery MUST succeed cleanly and credit all supporting shares.</li>
+<li>If two valid groups reconstruct <strong>different secrets</strong>, implementations MUST fail closed with <code>conflicting-wallets</code> and NEVER guess which wallet to restore.</li>
+<li><strong>Zeroization:</strong> Zeroize all intermediate share payloads, interpolated symbol buffers, and non-winning candidate secrets in <code>finally</code> blocks before returning or throwing.</li>
 </ol>
 <hr/>
 <h2 id="8-reference-implementations-amp-naming-policy">8. Reference Implementations &amp; Naming Policy</h2>
@@ -497,7 +506,7 @@ for i in 0..4:
 </tr></thead><tbody>
 <tr>
 <td>TypeScript</td>
-<td><code>@lotus/recovery-code</code></td>
+<td><code>@givelotus/recovery-code</code></td>
 <td><code>sdk/typescript/recovery-code/</code></td>
 </tr>
 <tr>

@@ -200,7 +200,7 @@ try {
   await unlock();
   await heading('Payments');
   await page.getByRole('button', { name: /^Sent 1\.234567 XPI/ }).click();
-  await heading('Payment receipt');
+  await heading('Payment details');
   assert.equal(await page.getByLabel('Transaction ID').inputValue(), txid);
   assert.equal(broadcasts, 2);
   assert.deepEqual(browserErrors, []);
@@ -212,7 +212,7 @@ try {
     for (const key of await caches.keys()) await caches.delete(key);
   });
   await page.getByRole('button', { name: /^Pay .+ XPI$/ }).click();
-  await heading('Payment receipt');
+  await heading('Payment details');
   const manualReturn = page.getByRole('link', { name: 'Open checkout receipt' });
   await manualReturn.waitFor();
   assert.equal(await manualReturn.getAttribute('href'), shopReceipt);

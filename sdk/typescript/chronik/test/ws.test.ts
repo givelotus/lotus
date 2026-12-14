@@ -28,6 +28,7 @@ test("validatedSameOriginChronikUrl accepts exact same-origin http/https and rej
 });
 
 test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, and unsubscribes on close", async () => {
+  const injectedHash = "ab" + "cd".repeat(31);
   let capturedUrl = "";
   let capturedConfig: ChronikWsConfig | undefined;
   let subscribed = false;
@@ -41,6 +42,7 @@ test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, a
     currentOrigin: "https://wallet.lotus.net",
     onBlock: (msg) => blocks.push(msg),
     onTx: (msg) => txs.push(msg),
+    coreHashOrder: "native",
     clientFactory: (url) => {
       capturedUrl = url;
       return {
@@ -71,13 +73,13 @@ test("subscribeChronikBlocks subscribes to blocks, forwards block/tx messages, a
   assert.equal(capturedConfig?.autoReconnect, false);
 
   capturedConfig?.onMessage({ type: "Block", msgType: "BLK_CONNECTED", blockHeight: 123 });
-  capturedConfig?.onMessage({ type: "Tx", msgType: "TX_ADDED_TO_MEMPOOL", txid: "aa".repeat(32) });
+  capturedConfig?.onMessage({ type: "Tx", msgType: "TX_ADDED_TO_MEMPOOL", txid: injectedHash });
   capturedConfig?.onMessage({ type: "Error", msg: "ignored" });
 
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0]?.blockHeight, 123);
   assert.equal(txs.length, 1);
-  assert.equal(txs[0]?.txid, "aa".repeat(32));
+  assert.equal(txs[0]?.txid, injectedHash);
 
   sub.close();
   assert.equal(unsubscribed, true);

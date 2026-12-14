@@ -233,7 +233,7 @@ test('action allowlist, field validation, address validation, CSRF, and body siz
   assert.equal(methodRes.headers.allow, 'POST');
 });
 
-test('full mining lifecycle against mock /internal/mining/v1 worker with session-to-IP binding', async () => {
+test('full mining lifecycle against mock /internal/mining/v1 worker; any gateway replica serves a started session', async () => {
   const received = [];
   const sessionId = 'd95cbe69-40e9-4b9b-9494-ad5aa7546b1c';
   const terms = { poolAddress: VALID_TXPI, feeBps: 100, operatorAddress: VALID_TXPI, window: 1000 };
@@ -270,8 +270,10 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
       VASE_MINING_WORKER_SECRET: TEST_SECRET,
     }, { profileId: TEST_PROFILE, checkpoint: TEST_CHECKPOINT, addressHrp: 'txpi' });
     const handle = createMiningProxyHandler(runtime, { origin: TEST_ORIGIN });
+    // A second replica with the same configuration and no shared memory.
+    const otherReplica = createMiningProxyHandler(runtime, { origin: TEST_ORIGIN });
 
-    const post = async (body, { ip = '198.51.100.10', scope } = {}) => {
+    const post = async (body, { ip = '198.51.100.10', scope, replica = handle } = {}) => {
       const headers = {
         origin: TEST_ORIGIN,
         'sec-fetch-site': 'same-origin',
@@ -279,7 +281,7 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
       };
       if (scope) headers[MINING_SCOPE_HEADER] = scope;
       const res = mockResponse();
-      await handle(mockRequest({ headers, body: JSON.stringify(body), remoteAddress: ip }), res);
+      await replica(mockRequest({ headers, body: JSON.stringify(body), remoteAddress: ip }), res);
       return res;
     };
 
@@ -307,31 +309,45 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
     assert.equal(startRes.statusCode, 200);
     assert.equal(startRes.json.sessionId, sessionId);
     const issuedScope = startRes.headers[MINING_SCOPE_HEADER];
-    assert.equal(issuedScope.length, 43);
-    assert.equal(received[1].envelope.scope, issuedScope);
+    const workerScope = received[1].envelope.scope;
+    assert.equal(workerScope.length, 43);
+    assert.equal(issuedScope.split('.')[2], workerScope);
 
-    // 3. Different IP without the issued session scope cannot hijack or stop the session
+    // 3. Without the issued session header nobody can use or stop the session
     const hijackRes = await post({ action: 'stop', sessionId }, { ip: '198.51.100.99' });
     assert.equal(hijackRes.statusCode, 409);
     assert.equal(hijackRes.json.code, 'mining-scope-changed');
 
-    // 3b. Valid X-Lotus-Mining-Session scope succeeds even when reverse-proxy source IP rotates
-    const rotatedIpActivate = await post({ action: 'activate', sessionId }, { ip: '198.51.100.99', scope: issuedScope });
+    // 3b. The issued header works from a rotated source IP and on a replica that never saw Start
+    const rotatedIpActivate = await post({ action: 'activate', sessionId }, { ip: '198.51.100.99', scope: issuedScope, replica: otherReplica });
     assert.equal(rotatedIpActivate.statusCode, 200);
-    assert.equal(received[2].envelope.scope, issuedScope);
+    assert.equal(received[2].envelope.scope, workerScope);
+    assert.equal(received[2].envelope.address, VALID_TXPI);
+    assert.equal(received[2].envelope.account, received[1].envelope.account);
+    assert.equal(received[2].envelope.epoch, received[1].envelope.epoch);
 
-    // 4. Wrong X-Lotus-Mining-Session scope header rejected
-    const badScopeRes = await post(
-      { action: 'activate', sessionId },
-      { scope: randomBytes(32).toString('base64url') },
-    );
-    assert.equal(badScopeRes.statusCode, 409);
-    assert.equal(badScopeRes.json.code, 'mining-scope-changed');
+    // 4. A forged, altered, re-targeted or expired session header is rejected
+    const [expires, , , mac] = issuedScope.split('.');
+    for (const scope of [
+      randomBytes(32).toString('base64url'),
+      [expires, VALID_TXPI, randomBytes(32).toString('base64url'), mac].join('.'),
+      [String(Number(expires) + 1), VALID_TXPI, workerScope, mac].join('.'),
+    ]) {
+      const badScopeRes = await post({ action: 'activate', sessionId }, { scope });
+      assert.equal(badScopeRes.statusCode, 409);
+      assert.equal(badScopeRes.json.code, 'mining-scope-changed');
+    }
+    const otherSession = await post({ action: 'activate', sessionId: 'another-session' }, { scope: issuedScope });
+    assert.equal(otherSession.statusCode, 409);
+    const lateHandle = createMiningProxyHandler(runtime, { origin: TEST_ORIGIN, now: () => Number(expires) });
+    const late = await post({ action: 'activate', sessionId }, { scope: issuedScope, replica: lateHandle });
+    assert.equal(late.statusCode, 409);
+    assert.equal(received.length, 3);
 
     // 5. activate -> getminingjob -> submitminingshare -> stop
     const activateRes = await post({ action: 'activate', sessionId }, { scope: issuedScope });
     assert.equal(activateRes.statusCode, 200);
-    assert.equal(received[3].envelope.scope, issuedScope);
+    assert.equal(received[3].envelope.scope, workerScope);
 
     const jobRes = await post({ action: 'getminingjob', sessionId }, { scope: issuedScope });
     assert.equal(jobRes.statusCode, 200);
@@ -348,9 +364,8 @@ test('full mining lifecycle against mock /internal/mining/v1 worker with session
     assert.equal(stopRes.statusCode, 200);
     assert.equal(stopRes.json.stopped, true);
 
-    // 6. Session is removed after stop
-    const afterStopRes = await post({ action: 'getminingjob', sessionId }, { scope: issuedScope });
-    assert.equal(afterStopRes.statusCode, 409);
+    // 6. The worker owns the session; the gateway relays the worker's stop
+    assert.deepEqual(received.at(-1).envelope.input, { action: 'stop', sessionId });
   } finally {
     await mockWorker.close();
   }

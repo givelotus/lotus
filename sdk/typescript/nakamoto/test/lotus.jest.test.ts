@@ -1,9 +1,6 @@
 // Lotus chain objects against vectors from the Lotus repository.
 //
 // Sources (copied unchanged into test/fixtures/lotus/):
-// - lotus_v2_address.json: lotusd src/test/data/lotus_v2_address.json at
-//   38cfb7d273 (scratch/smt/utxoC-folded6), the address codec's valid and
-//   invalid vectors with the reference rejection reasons.
 // - reference-signed-payment-v1.json, key3-one-output.json,
 //   key4-two-outputs.json: tools/lotus-compiler/fixtures (Lotus repository
 //   b8bb21f438), P01 commitments and BIP340 signatures from the independent
@@ -30,8 +27,10 @@ import {
   type LotusTransaction,
   LOTUS_ADDRESS_PREFIXES,
   LOTUS_CHAINS,
+  LOTUS_SIGNING_PROFILES,
   LOTUS_NO_LOCK,
   LOTUS_MAX_MONEY,
+  LOTUS_MAX_TRANSACTION_BYTES,
   lotusMoneyRange,
   type LotusCoin,
   type LotusLegacyCoin,
@@ -43,8 +42,13 @@ import {
   LotusScriptError,
   LotusUnsupportedError,
   decodeLotusAddress,
+  decodeLotusBlock,
+  decodeLotusBlockHeader,
+  decodeLotusRawAddress,
+  encodeLotusInput,
   decodeLotusOutput,
   decodeLotusTransaction,
+  decodeLotusTransactionWithRanges,
   encodeLotusAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
@@ -59,16 +63,20 @@ import {
   lotusKeyhashTemplate,
   lotusOutputLeaf,
   lotusOwnInputHash,
+  lotusPublicTestnetDescriptor,
+  lotusChainIdFromName,
   lotusPublicKeyTemplate,
   lotusSignatureMessage,
   lotusTaggedHash,
   lotusTemplatePaymentSize,
   lotusTransactionIdentities,
+  lotusTransactionLimits,
   signLotusTransaction,
   verifyLotusSignature,
 } from '../src/lotus'
 import { CHAINS } from '../src/chain/index'
 import { privateKeyFromSecretBytes, publicFromPrivate } from '../src/keys'
+import { ByteWriter } from '../src/reader'
 import { signingKey } from '../src/signing-key'
 
 const firstArgument = (input: LotusInput): Uint8Array => {
@@ -81,6 +89,19 @@ const hash160 = (b: Uint8Array) => ripemd160(sha256(b))
 const FIXTURES = join(__dirname, 'fixtures/lotus')
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as T
+const keyHashAddresses = JSON.parse(
+  readFileSync(
+    join(
+      __dirname,
+      '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json',
+    ),
+    'utf8',
+  ),
+) as {
+  branch_roots: Record<string, string>
+  reset_branch_roots: Record<string, string>
+  vectors: { hrp: string; payload: string; address: string }[]
+}
 
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
@@ -126,14 +147,33 @@ const xOnly = (n: number) => {
 }
 
 describe('Lotus descriptor', () => {
-  test('regtest and the commissioned testnet both use native Lotus', () => {
+  test('derives every signing identity from its consensus name and the shared profile', () => {
+    const registry = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../docs/lotus/network-profiles/v1.json'),
+        'utf8',
+      ),
+    )
+    for (const network of ['mainnet', 'testnet', 'regtest'] as const) {
+      const profile = registry.profiles[registry.signing_profiles[network]]
+      expect(LOTUS_SIGNING_PROFILES[network].name).toBe(
+        profile.signing_network_name,
+      )
+      expect(hex(lotusChainIdFromName(profile.signing_network_name))).toBe(
+        profile.signing_chain_id_hex,
+      )
+      expect(LOTUS_SIGNING_PROFILES[network].chainId).toBe(
+        profile.signing_chain_id_hex,
+      )
+    }
+    const testnet = registry.profiles[registry.signing_profiles.testnet]
+    const regtest = registry.profiles[registry.signing_profiles.regtest]
     expect(LOTUS_REGTEST).toMatchObject({
       format: 'lotus',
       protocolId: 'lotus-regtest',
       network: 'regtest',
-      chainId: '00'.repeat(32),
-      genesisHash:
-        'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
+      chainId: regtest.signing_chain_id_hex,
+      genesisHash: regtest.genesis_chronik_hex,
       transactionVersion: 7,
       address: { hrp: 'rxpi', checksumConstant: 0x8172b45d63n },
     })
@@ -141,25 +181,36 @@ describe('Lotus descriptor', () => {
       format: 'lotus',
       protocolId: 'lotus-testnet',
       network: 'testnet',
-      genesisHash:
-        '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
+      genesisHash: testnet.genesis_chronik_hex,
       address: { hrp: 'txpi', checksumConstant: 0xadda0f1635n },
-      allowedProxyCapabilities: ['chronik'],
+      allowedProxyCapabilities: [],
     })
-    // Signing ChainID from the commissioned 81854d7c8028 package. Checkpoint
-    // independently decoded from the live Chronik block-one response.
-    expect(LOTUS_TESTNET.chainId).toBe(
-      '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
+    expect(LOTUS_TESTNET.chainId).toBe(testnet.signing_chain_id_hex)
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('genesisHash')
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('blockOneDigest')
+    expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('indexProfile')
+    // The offline descriptor never carries a checkpoint. A public endpoint is
+    // admitted by the registry's own block one, in either node hash order.
+    expect(LOTUS_TESTNET.identityProbes).toEqual([])
+    expect(testnet.block_1_rpc_hex).toMatch(/^[0-9a-f]{64}$/)
+    const blockOne: string = testnet.block_1_rpc_hex
+    const reversed = Buffer.from(blockOne, 'hex').reverse().toString('hex')
+    for (const [order, expected] of [
+      ['native', blockOne],
+      ['reverse-native', reversed],
+    ] as const) {
+      expect(lotusPublicTestnetDescriptor(order)).toMatchObject({
+        chainId: testnet.signing_chain_id_hex,
+        genesisHash: testnet.genesis_chronik_hex,
+        identityProbes: [
+          { kind: 'block-hash', capability: 'chronik', height: 1, expected },
+        ],
+        allowedProxyCapabilities: ['chronik'],
+      })
+    }
+    expect(lotusPublicTestnetDescriptor()).toEqual(
+      lotusPublicTestnetDescriptor('reverse-native'),
     )
-    expect(LOTUS_TESTNET.identityProbes).toEqual([
-      {
-        kind: 'block-hash',
-        capability: 'chronik',
-        height: 1,
-        expected:
-          '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
-      },
-    ])
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })
@@ -169,7 +220,15 @@ describe('Lotus addresses', () => {
     valid: Array<{ hrp: string; root: string; address: string }>
     invalid: Array<{ address: string; reason: string }>
   }
-  const vectors = fixture<Vectors>('lotus_v2_address.json')
+  const vectors = JSON.parse(
+    readFileSync(
+      join(
+        __dirname,
+        '../../../fixtures/vase-v2-regtest/lotus_v2_address.json',
+      ),
+      'utf8',
+    ),
+  ) as Vectors
 
   test('every valid vector encodes and decodes (type 0)', () => {
     for (const v of vectors.valid) {
@@ -234,18 +293,45 @@ describe('Lotus addresses', () => {
       'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
     )
     const leaf = lotusBranchLeaf(LOTUS_REGTEST, lotusKeyhashProgram(keyhash))
-    expect(hex(leaf)).toBe(
-      '84f3ac422780d391bc9210fa6e19dc8d0fd2bb1acd390e065c6a0acda9f667bb',
-    )
-    const address = encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)
-    expect(address).toBe(
-      'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u',
-    )
+    expect(hex(leaf)).toBe(keyHashAddresses.branch_roots[hex(keyhash)])
+    const address = keyHashAddresses.vectors.find(
+      v => v.hrp === 'rxpi' && v.payload === hex(keyhash),
+    )!.address
+    expect(encodeLotusKeyhashAddress(LOTUS_REGTEST, keyhash)).toBe(address)
     for (const text of [address, address.toUpperCase()]) {
       const decoded = decodeLotusAddress(LOTUS_REGTEST, text)
       if (!decoded.ok || decoded.value.type !== 1) throw new Error('decode')
       expect(hex(decoded.value.keyhash)).toBe(hex(keyhash))
       expect(hex(decoded.value.root)).toBe(hex(leaf))
+    }
+    const uppercase = address.toUpperCase()
+    const kelvin = uppercase.replace('K', '\u212a')
+    expect(kelvin).not.toBe(uppercase)
+    const invalid = { ok: false, error: { code: 'bad-character' } }
+    expect(decodeLotusAddress(LOTUS_REGTEST, kelvin)).toEqual(invalid)
+    expect(decodeLotusRawAddress(kelvin, 'rxpi')).toEqual(invalid)
+  })
+
+  test('type 1 addresses resolve to the shared branch roots for each profile', () => {
+    const reset: LotusChainDescriptor = {
+      ...LOTUS_REGTEST,
+      hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+    }
+    const profiles = [
+      { chain: LOTUS_REGTEST, roots: keyHashAddresses.branch_roots },
+      { chain: reset, roots: keyHashAddresses.reset_branch_roots },
+    ]
+    for (const vector of keyHashAddresses.vectors.filter(
+      v => v.hrp === 'rxpi',
+    )) {
+      const keyhash = bytes(vector.payload)
+      for (const { chain, roots } of profiles) {
+        expect(encodeLotusKeyhashAddress(chain, keyhash)).toBe(vector.address)
+        expect(decodeLotusAddress(chain, vector.address)).toMatchObject({
+          ok: true,
+          value: { type: 1, keyhash, root: bytes(roots[vector.payload]!) },
+        })
+      }
     }
   })
 
@@ -564,6 +650,59 @@ describe('Lotus transaction building', () => {
     expect(signed.raw.length).toBe(lotusTemplatePaymentSize(template, 3, 2))
   })
 
+  test('signing checks the inclusive transaction total separately for each asset', () => {
+    const template = lotusKeyhashTemplate(xOnly(1))
+    const sign = jest.fn(schnorrSigner(1).sign)
+    const signer = { publicKey: template.publicKey, sign }
+    const money = LOTUS_MAX_MONEY
+    const input = (index: number, value: bigint, tokenId?: Uint8Array) => ({
+      prevTxid: new Uint8Array(32).fill(index),
+      prevIndex: 0,
+      coin: { ...keyhashCoin(1, value), ...(tokenId && { tokenId }) },
+      template,
+      signer,
+    })
+    const token = new Uint8Array(32).fill(7)
+    const params = {
+      chain,
+      inputs: [input(1, money), input(2, money, token)],
+      outputs: [
+        keyhashCoin(2, money - 10_000n),
+        { ...keyhashCoin(2, money), tokenId: token },
+      ],
+    }
+    expect(signLotusTransaction(params).transaction.outputs).toEqual(
+      params.outputs,
+    )
+    expect(sign).toHaveBeenCalledTimes(2)
+    sign.mockClear()
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        inputs: [...params.inputs, input(3, 1n)],
+      }),
+    ).toThrow(/input total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        inputs: [...params.inputs, input(3, 1n, token)],
+      }),
+    ).toThrow(/input total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        outputs: [...params.outputs, keyhashCoin(2, 10_001n)],
+      }),
+    ).toThrow(/output total/)
+    expect(() =>
+      signLotusTransaction({
+        ...params,
+        outputs: [...params.outputs, { ...keyhashCoin(2, 1n), tokenId: token }],
+      }),
+    ).toThrow(/output total/)
+    expect(sign).not.toHaveBeenCalled()
+  })
+
   test('a coin the template cannot spend is refused before signing', () => {
     expect(() =>
       signLotusTransaction({
@@ -704,6 +843,145 @@ describe('Lotus transaction building', () => {
   })
 })
 
+describe('Lotus reset transaction topology', () => {
+  const commissioned = LOTUS_REGTEST
+  const reset: LotusChainDescriptor = {
+    ...commissioned,
+    hash: { ...commissioned.hash, tagPrefix: 'Lotus/' },
+  }
+  const earlyReset: LotusChainDescriptor = {
+    ...commissioned,
+    transactionProfile: 'reset',
+  }
+  const witness = { script: Uint8Array.of(0x51), siblings: [], arguments: [] }
+  const input: Extract<LotusInput, { kind: 'spend' }> = {
+    kind: 'spend',
+    prevTxid: secret(9),
+    prevIndex: 0,
+    sequence: 0xffffffff,
+    pathIndex: 5,
+    witnesses: [witness, witness, witness, witness],
+  }
+  // The maximal shape from the staged node's output codec test. Use a value
+  // inside the wallet's MoneyRange to exercise the complete transaction codec.
+  const maximal: LotusOutput = {
+    value: 1000n,
+    tokenId: secret(1),
+    stateRoot: secret(9),
+    branches: [secret(0), secret(1), secret(2), secret(3)],
+    paths: [
+      [0, 1],
+      [0, 1, 2],
+      [0, 1, 2, 3],
+      [0, 1, 3],
+      [0, 2, 3],
+      [1, 2, 3],
+    ],
+  }
+  const tx = (output: LotusOutput, spend = input): LotusTransaction => ({
+    lock: LOTUS_NO_LOCK,
+    inputs: [spend],
+    outputs: [output],
+  })
+
+  test('accepts the 227-byte node boundary under each commitment domain', () => {
+    const outputWire = encodeLotusOutput(maximal)
+    expect(outputWire.length).toBe(227)
+    const transaction = tx(maximal)
+    const historical = encodeLotusTransaction(commissioned, transaction)
+    expect(lotusTransactionLimits(commissioned).maxOutputBytes).toBe(227)
+    expect(lotusTransactionLimits(reset).maxOutputBytes).toBe(227)
+    for (const chain of [reset, earlyReset]) {
+      const wire = encodeLotusTransaction(chain, transaction)
+      expect(wire).toEqual(historical)
+      expect(wire.subarray(-227)).toEqual(outputWire)
+      expect(decodeLotusTransaction(chain, wire)).toEqual(transaction)
+    }
+    expect(lotusTransactionIdentities(earlyReset, transaction)).toEqual(
+      lotusTransactionIdentities(commissioned, transaction),
+    )
+  })
+
+  test('rejects a fifth branch or seventh path under each commitment domain', () => {
+    const tooManyBranches = {
+      ...maximal,
+      branches: [...maximal.branches, secret(4)],
+    }
+    const tooManyPaths = { ...maximal, paths: [...maximal.paths, [2, 3]] }
+    const burn = {
+      value: 0n,
+      burn: true,
+      branches: tooManyBranches.branches,
+      paths: [],
+    }
+    for (const [output, reason] of [
+      [tooManyBranches, 'branch'],
+      [tooManyPaths, 'path'],
+      [burn, 'branch'],
+    ] as const) {
+      const transaction = tx(output)
+      for (const chain of [commissioned, reset, earlyReset]) {
+        expect(() => encodeLotusTransaction(chain, transaction)).toThrow(reason)
+        expect(() => lotusTransactionIdentities(chain, transaction)).toThrow(
+          reason,
+        )
+      }
+    }
+  })
+
+  test('rejects a seventh spend path or fifth witness before computing an identity', () => {
+    for (const [spend, reason] of [
+      [{ ...input, pathIndex: 6 }, 'path index'],
+      [{ ...input, witnesses: [...input.witnesses, witness] }, 'witness count'],
+    ] as const) {
+      const transaction = tx(maximal, spend)
+      for (const chain of [commissioned, reset, earlyReset]) {
+        expect(() => encodeLotusTransaction(chain, transaction)).toThrow(reason)
+        expect(() => lotusTransactionIdentities(chain, transaction)).toThrow(
+          reason,
+        )
+      }
+    }
+  })
+
+  test('does not call a signer for an oversized payment or resolved coin', () => {
+    const template = lotusKeyhashTemplate(xOnly(1))
+    const coin: LotusOutput = {
+      value: 2_000n,
+      branches: [lotusBranchLeaf(reset, template.script)],
+      paths: [[0]],
+    }
+    const tooManyBranches: LotusOutput = {
+      ...coin,
+      branches: [...coin.branches, ...maximal.branches],
+    }
+    const sign = jest.fn(schnorrSigner(1).sign)
+    const spend = {
+      prevTxid: input.prevTxid,
+      prevIndex: input.prevIndex,
+      coin,
+      template,
+      signer: { publicKey: xOnly(1), sign },
+      mode: 1 as const,
+    }
+    expect(() =>
+      signLotusTransaction({
+        chain: reset,
+        inputs: [spend],
+        outputs: [tooManyBranches],
+      }),
+    ).toThrow('branch count')
+    expect(() =>
+      signLotusTransaction({
+        chain: reset,
+        inputs: [spend, { ...spend, prevIndex: 1, coin: tooManyBranches }],
+        outputs: [coin],
+      }),
+    ).toThrow('branch count')
+    expect(sign).not.toHaveBeenCalled()
+  })
+})
+
 describe('Lotus strict parse rejections', () => {
   const chain = LOTUS_REGTEST
   const root = lotusBranchLeaf(chain, lotusKeyhashTemplate(xOnly(1)).script)
@@ -766,7 +1044,7 @@ describe('Lotus strict parse rejections', () => {
     ['lock kind 3', b => void (b[4] = 3), 'transaction header'],
     ['lock kind 0 with a value', b => void (b[5] = 1), 'transaction header'],
     ['input flags 0', b => void (b[56] = 0), 'input flags'],
-    ['input flags 4', b => void (b[56] = 4), 'input flags'],
+    ['input flags 5', b => void (b[56] = 5), 'input flags'],
     [
       'reserved sequence bits',
       b => void b.set([0xfe, 0xff, 0x80, 0x00], 52),
@@ -1054,6 +1332,7 @@ describe('Lotus legacy coins (P01 "Spending a legacy coin")', () => {
 
   test('the P2PKH worked example: coin wire, bridge leaf, CoinLeaf, OwnInputHash, TxID', () => {
     const v = vectors[0]!
+    const chain = withChainId(v.chain_id)
     const tx = decodeLotusTransaction(chain, bytes(v.tx))
     const wire = encodeLotusCoinOutput(legacyCoin)
     expect(hex(wire)).toBe(`808096980000000000` + `19${P2PKH}`)
@@ -1351,4 +1630,213 @@ describe('Lotus legacy coins (P01 "Spending a legacy coin")', () => {
       }),
     ).toThrow(new LotusFormatError('legacy redeem script'))
   })
+})
+
+test('decodes an expired claim within an exact block transaction frame', () => {
+  const input: LotusInput = {
+    kind: 'expired_spend',
+    prevTxid: new Uint8Array(32).fill(1),
+    prevIndex: 2,
+  }
+  const encoded = encodeLotusInput(input)
+  expect(encoded.length).toBe(41)
+  expect(encoded).toEqual(encodeLotusInput(input, true))
+  expect([...encoded.subarray(36)]).toEqual([255, 255, 255, 255, 4])
+
+  const raw = encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: LOTUS_NO_LOCK,
+    inputs: [input],
+    outputs: [{ value: 20_000n, branches: [new Uint8Array(32)], paths: [[0]] }],
+  })
+  const block = new Uint8Array(139 + raw.length)
+  const fields = new DataView(block.buffer)
+  fields.setBigUint64(54, BigInt(block.length), true)
+  fields.setUint32(134, 1, true)
+  block[138] = raw.length
+  block.set(raw, 139)
+  const [frame] = decodeLotusBlock(LOTUS_REGTEST, block).transactions
+  expect(frame?.offset).toBe(139)
+  expect(frame?.length).toBe(raw.length)
+  expect(frame?.transaction.inputs).toEqual([input])
+  expect(
+    decodeLotusTransactionWithRanges(LOTUS_REGTEST, raw).inputRanges,
+  ).toEqual([{ witnesses: [] }])
+
+  block[139 + 16 + 36] = 0
+  expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow(
+    /expired spend sequence/,
+  )
+  block[139 + 16 + 36] = 255
+  block[138] -= 1
+  expect(() => decodeLotusBlock(LOTUS_REGTEST, block)).toThrow()
+})
+
+test('round-trips and identifies every shared fee transaction under the staged commitment domain', () => {
+  const path = join(
+    __dirname,
+    '../../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+  )
+  const feeVectors = JSON.parse(readFileSync(path, 'utf8')) as {
+    schema: string
+    profile: { chain_id: string }
+    vectors: {
+      name: string
+      transaction_hex: string
+      size_bytes: number
+      txid: string
+      spent_coins: { coin_output_hex: string }[]
+    }[]
+  }
+  expect(feeVectors.schema).toBe('lotus/fee-vectors/11')
+  const staged: LotusChainDescriptor = {
+    ...LOTUS_REGTEST,
+    // These signed fixtures share a synthetic ChainID, even across rate scenarios.
+    chainId: feeVectors.profile.chain_id,
+    hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+  }
+  const header = new Uint8Array(134)
+  const frames = new ByteWriter().writeUInt32LE(feeVectors.vectors.length)
+  const positions = feeVectors.vectors.map(vector => {
+    const raw = bytes(vector.transaction_hex)
+    expect(raw.length).toBe(vector.size_bytes)
+    const prefixLength =
+      vector.size_bytes < 253 ? 1 : vector.size_bytes <= 0xffff ? 3 : 5
+    frames.writeVarint(BigInt(raw.length)).write(raw)
+    return { raw, prefixLength, txid: vector.txid }
+  })
+  const payload = frames.finish()
+  new DataView(header.buffer).setBigUint64(
+    54,
+    BigInt(header.length + payload.length),
+    true,
+  )
+  const block = new ByteWriter().write(header).write(payload).finish()
+  const decoded = decodeLotusBlock(LOTUS_REGTEST, block)
+  expect(decoded.transactions).toHaveLength(positions.length)
+  let offset = header.length + 4
+  for (const [index, { raw, prefixLength, txid }] of positions.entries()) {
+    const frame = decoded.transactions[index]!
+    offset += prefixLength
+    expect(frame.offset).toBe(offset)
+    expect(frame.length).toBe(raw.length)
+    expect(encodeLotusTransaction(LOTUS_REGTEST, frame.transaction)).toEqual(
+      raw,
+    )
+    expect(
+      hex(lotusTransactionIdentities(staged, frame.transaction).txid),
+    ).toBe(txid)
+    offset += raw.length
+  }
+  expect(offset).toBe(block.length)
+
+  const payment = feeVectors.vectors.find(
+    row => row.name === 'keyhash-payment-1in-2out',
+  )
+  if (!payment) throw new Error('Shared payment vector is missing')
+  const raw = bytes(payment.transaction_hex)
+  const { transaction, inputRanges } = decodeLotusTransactionWithRanges(
+    LOTUS_REGTEST,
+    raw,
+  )
+  const input = transaction.inputs[0]
+  if (input?.kind !== 'spend') throw new Error('Expected a payment spend')
+  const witness = input.witnesses[0]!
+  const spentCoin = decodeLotusOutput(
+    bytes(payment.spent_coins[0]!.coin_output_hex),
+  )
+  expect(lotusBranchLeaf(staged, witness.script)).toEqual(spentCoin.branches[0])
+  const generatorKeyhash = hex(lotusKeyhash(xOnly(1)))
+  expect(hex(spentCoin.branches[0]!)).toBe(
+    keyHashAddresses.reset_branch_roots[generatorKeyhash],
+  )
+  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(
+    spentCoin.branches[0],
+  )
+  const range = inputRanges[0]!.witnesses[0]!
+  const slice = ({ offset, length }: { offset: number; length: number }) =>
+    raw.slice(offset, offset + length)
+  expect(slice(range.script)).toEqual(witness.script)
+  expect(slice(range.siblings)[0]).toBe(witness.siblings.length)
+  expect(slice(range.arguments)[0]).toBe(witness.arguments.length)
+  expect(range.argumentItems.map(slice)).toEqual(witness.arguments)
+})
+
+test('preserves the frames and transaction order of captured regtest blocks', () => {
+  const capturedBlocks = join(
+    __dirname,
+    '../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json',
+  )
+  const registry = join(
+    __dirname,
+    '../../../../docs/lotus/network-profiles/v1.json',
+  )
+  const { blocks } = JSON.parse(readFileSync(capturedBlocks, 'utf8')) as {
+    blocks: { height: number; wire: string; txids: string[] }[]
+  }
+  const { profiles } = JSON.parse(readFileSync(registry, 'utf8')) as {
+    profiles: Record<string, { signing_chain_id_hex: string }>
+  }
+  const captureChain: LotusChainDescriptor = {
+    ...LOTUS_REGTEST,
+    chainId: profiles['lotus-regtest-40c4d549']!.signing_chain_id_hex,
+    hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
+    transactionProfile: 'reset',
+  }
+  expect(blocks.length).toBeGreaterThan(0)
+  for (const { height, wire, txids } of blocks) {
+    const original = bytes(wire)
+    const { header, transactions } = decodeLotusBlock(captureChain, original)
+    expect(decodeLotusBlockHeader(header).height).toBe(BigInt(height))
+    const rebuilt = new ByteWriter()
+      .write(header)
+      .writeUInt32LE(transactions.length)
+    const ids = transactions.map(({ transaction, offset, length }) => {
+      const encoded = encodeLotusTransaction(captureChain, transaction)
+      expect(encoded).toEqual(original.slice(offset, offset + length))
+      rebuilt.writeVarint(BigInt(encoded.length)).write(encoded)
+      return hex(lotusTransactionIdentities(captureChain, transaction).txid)
+    })
+    expect(ids).toEqual(txids)
+    expect(rebuilt.finish()).toEqual(original)
+  }
+})
+
+test('reads the headers recorded by Explorer without rounding their integers', () => {
+  const path = join(
+    __dirname,
+    '../../../../explorer/stats/testdata/public-testnet-blocks-0-1.json',
+  )
+  const { records } = JSON.parse(readFileSync(path, 'utf8')) as {
+    records: Record<
+      string,
+      {
+        data: { header_wire?: string; header?: Record<string, string> }
+      }
+    >
+  }
+  let checked = 0
+  for (const { data } of Object.values(records)) {
+    if (!data.header_wire || !data.header) continue
+    const header = decodeLotusBlockHeader(bytes(data.header_wire))
+    expect({
+      bits: String(header.bits),
+      height: String(header.height),
+      nonce: String(header.nonce),
+      prev_id: hex(header.prevId),
+      size: String(header.size),
+      state_root: hex(header.stateRoot),
+      time: String(header.time),
+      tx_root: hex(header.txRoot),
+      version: String(header.version),
+    }).toEqual(data.header)
+    checked += 1
+  }
+  expect(checked).toBeGreaterThan(0)
+})
+
+test('rejects a transaction beyond the consensus wire limit before parsing', () => {
+  const oversized = new Uint8Array(LOTUS_MAX_TRANSACTION_BYTES + 1)
+  expect(() => decodeLotusTransaction(LOTUS_REGTEST, oversized)).toThrow(
+    /transaction size/,
+  )
 })

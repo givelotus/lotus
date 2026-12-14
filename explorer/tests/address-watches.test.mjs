@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
+import { Window } from 'happy-dom';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
 import { nativeAddress } from '../dist/address-codec.js';
-import { AddressWatches, observeAddress } from '../dist/address-watches.js';
+import { AddressWatches, addressWatchPanel, observeAddress } from '../dist/address-watches.js';
 
 const keyhash = Uint8Array.from({ length: 32 }, (_, i) => i);
 const address = encodeTyped('txpi', keyhash, 1);
@@ -22,6 +25,24 @@ function output(overrides = {}) {
     creation: { txid, height: '4', tx_index: '2' },
     spend: { transaction: { txid: spentId, height: '9', tx_index: '0' }, input_index: '0' }, ...overrides };
 }
+
+test('address lookup derives the node-verified branch for each shared key-hash address', () => {
+  const path = new URL('../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json', import.meta.url);
+  const {vectors, branch_roots, reset_branch_roots} = JSON.parse(readFileSync(path, 'utf8'));
+  assert.equal(vectors.length, 9);
+  for (const {address, hrp, payload} of vectors) {
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp), {address, root: branch_roots[payload]});
+    assert.deepEqual(nativeAddress(address.toUpperCase(), hrp, true), {address, root: reset_branch_roots[payload]});
+  }
+  const keyhash = 'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7';
+  const vector = vectors.find(({hrp, payload}) => hrp === 'rxpi' && payload === keyhash);
+  assert.ok(vector);
+  const uppercase = vector.address.toUpperCase();
+  const kelvin = uppercase.replace('K', '\u212a');
+  assert.notEqual(kelvin, uppercase);
+  assert.throws(() => nativeAddress(kelvin, vector.hrp));
+  assert.throws(() => nativeAddress('r' + uppercase.slice(1), vector.hrp));
+});
 
 test('canonical testnet address checks checksum, network and wallet type before storing', () => {
   const map = new Map();
@@ -59,7 +80,75 @@ test('address history follows a pinned cursor and filters out tokens and expande
   assert.deepEqual(check, { state: 'ready', activity: {
     received: { txid: 'a3'.repeat(32), height: '6', position: '0', index: '0' },
     spent: { txid: spentId, height: '9', position: '0', index: '0' },
+    pendingReceives: new Map(),
+    pendingSpends: new Map(),
   } });
+});
+
+test('address watch labels confirmed incoming activity and spends', async () => {
+  const window = new Window({ url: 'http://127.0.0.1/' });
+  const controller = new AbortController();
+  globalThis.window = window;
+  globalThis.document = window.document;
+  try {
+    const watches = new AddressWatches(scope, 'txpi', window.localStorage);
+    watches.add(address);
+    const client = { request: async () => envelope([output()]) };
+    const panel = addressWatchPanel(client, watches, controller.signal);
+    await setImmediate();
+    const activity = panel.querySelector('[aria-live="polite"]');
+    assert.equal(activity.children[0].textContent, 'Latest incoming activity in block 4 · View transaction');
+    assert.equal(activity.children[1].textContent, 'Latest spend in block 9 · View transaction');
+  } finally {
+    controller.abort();
+    delete globalThis.document;
+    delete globalThis.window;
+    await window.close();
+  }
+});
+
+test('address watch rereads first-page receives and later-page spends on reconnect', async () => {
+  const window = new Window({ url: 'http://127.0.0.1/' });
+  const controller = new AbortController();
+  globalThis.window = window;
+  globalThis.document = window.document;
+  try {
+    const watches = new AddressWatches(scope, 'txpi', window.localStorage);
+    watches.add(address);
+    let status = 'frozen';
+    const reads = [];
+    const client = { async request(_route, _signal, _token, body) {
+      reads.push(body.cursor);
+      if (body.cursor) {
+        return envelope([output({ spend: null, unconfirmed_spend: { txid: spentId, tx_status: status } })]);
+      }
+      const page = envelope([], 'next');
+      const pending = output({ txid, creation: null, spend: null, tx_status: status });
+      page.data.unconfirmed_items = [
+        { record: pending },
+        { record: { ...pending, out_idx: '1' } },
+        { record: { ...pending, txid: 'ff'.repeat(32), has_token: true } },
+      ];
+      return page;
+    } };
+    const panel = addressWatchPanel(client, watches, controller.signal);
+    await setImmediate();
+    assert.match(panel.textContent, /Incoming payments · 1 frozen/);
+    assert.match(panel.textContent, /Outgoing payments · 1 frozen/);
+
+    status = 'unconfirmed';
+    window.dispatchEvent(new window.Event('online'));
+    await setImmediate();
+    assert.deepEqual(reads, [undefined, 'next', undefined, 'next']);
+    assert.match(panel.textContent, /Incoming payments · 1 unconfirmed/);
+    assert.match(panel.textContent, /Outgoing payments · 1 unconfirmed/);
+    assert.doesNotMatch(panel.textContent, /frozen/);
+  } finally {
+    controller.abort();
+    delete globalThis.document;
+    delete globalThis.window;
+    await window.close();
+  }
 });
 
 test('incomplete coverage, mixed snapshots and repeated cursors cannot report a clean result', async () => {

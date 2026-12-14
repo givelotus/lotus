@@ -3,7 +3,10 @@
 // canonical JSON schema (hex hashes, decimal string integers, explicit nulls)
 // and encodes `BranchQueryRequest` payloads for `POST /branches/{outputs,utxos}`.
 
+import {watchWire} from './watch-wire.generated.mjs';
+
 const ZERO_HASH = '0'.repeat(64);
+export const MAX_BLOCK_TRANSACTIONS = 1n << 25n;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true});
 
@@ -122,6 +125,69 @@ const parseU32 = v => {
   throw new Error('Invalid uint32 value');
 };
 
+export function encodeWatchSubscriptions(txids, branches, scriptType = 'branch') {
+  const message = (field, data) => {
+    const writer = new Writer();
+    writer.message(field, data);
+    return writer.finish();
+  };
+  return [
+    ...txids.map(txid => {
+      const writer = new Writer();
+      writer.string(watchWire.WsSubTxId.txid, txid);
+      return message(watchWire.WsSub.txid, writer.finish());
+    }),
+    ...branches.map(root => {
+      const writer = new Writer();
+      writer.string(watchWire.WsSubScript.script_type, scriptType);
+      writer.bytes(watchWire.WsSubScript.payload, fromHex(root, 32));
+      return message(watchWire.WsSub.script, writer.finish());
+    }),
+    message(watchWire.WsSub.blocks, Buffer.alloc(0)),
+  ];
+}
+
+export function decodeWatchEvent(data) {
+  const frame = new Reader(data);
+  let payload, tx;
+  while (!frame.eof) {
+    const {field, wire} = frame.tag();
+    if (wire === 2 && (field === watchWire.WsMsg.tx || field === watchWire.WsMsg.block)) {
+      payload = frame.bytes();
+      tx = field === watchWire.WsMsg.tx;
+    } else frame.skip(wire);
+  }
+  if (!payload) return;
+  const reader = new Reader(payload);
+  const message = tx ? watchWire.MsgTx : watchWire.MsgBlock;
+  let kind = 0, status = 0, txid;
+  while (!reader.eof) {
+    const {field, wire} = reader.tag();
+    if (field === message.msg_type && wire === 0) kind = reader.u32();
+    else if (tx && field === watchWire.MsgTx.txid && wire === 2) txid = reader.bytes();
+    else if (tx && field === watchWire.MsgTx.tx_status && wire === 0) status = reader.u32();
+    else reader.skip(wire);
+  }
+  if (!tx) {
+    if ([watchWire.BlockMsgType.BLK_DISCONNECTED, watchWire.BlockMsgType.BLK_INVALIDATED].includes(kind)) return {kind: 'refresh'};
+    return;
+  }
+  if (txid?.length !== 32) return;
+  const id = toHex(txid);
+  switch (kind) {
+    case watchWire.TxMsgType.TX_STATUS_CHANGED:
+      if (status === watchWire.TxStatus.TX_STATUS_UNCONFIRMED) return {kind: 'status', txid: id, status: 'unconfirmed'};
+      if (status === watchWire.TxStatus.TX_STATUS_FROZEN) return {kind: 'status', txid: id, status: 'frozen'};
+      return;
+    case watchWire.TxMsgType.TX_CONFIRMED:
+      return {kind: 'status', txid: id, status: 'confirmed'};
+    case watchWire.TxMsgType.TX_ADDED_TO_MEMPOOL:
+    case watchWire.TxMsgType.TX_REMOVED_FROM_MEMPOOL:
+    case watchWire.TxMsgType.TX_INVALIDATED:
+      return {kind: 'refresh', txid: id};
+  }
+}
+
 // --- Message Decoders (lotus_index.proto -> Explorer JSON) ---
 
 function decodeAnchor(buf) {
@@ -237,11 +303,44 @@ export function decodeLotusError(buf) {
   return {api_version: '1', error: {code, meaning: message}, snapshot, coverage};
 }
 
+function decodeFeeRate(buf) {
+  const r = new Reader(buf);
+  let atomsPerKcu = 0n, height = 0n, floorAtomsPerKcu = 0n, blockId;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 0) atomsPerKcu = r.u64();
+    else if (field === 2 && wire === 0) height = r.u64();
+    else if (field === 3 && wire === 0) floorAtomsPerKcu = r.u64();
+    else if (field === 4 && wire === 2) blockId = r.bytes();
+    else r.skip(wire);
+  }
+  if (blockId?.length && blockId.length !== 32) throw new Error('Invalid fee quote block identity');
+  return {
+    atoms_per_kcu: atomsPerKcu.toString(),
+    height: height.toString(),
+    floor_atoms_per_kcu: floorAtomsPerKcu.toString(),
+    ...(blockId?.length ? {block_id: toHex(blockId)} : {}),
+  };
+}
+
+function decodeStatusNumbers(buf, names) {
+  const reader = new Reader(buf);
+  const fields = Object.fromEntries(names.map(name => [name, '0']));
+  while (!reader.eof) {
+    const {field, wire} = reader.tag();
+    const name = names[field - 1];
+    if (name && wire === 0) fields[name] = reader.u64().toString();
+    else reader.skip(wire);
+  }
+  return fields;
+}
+
 export function decodeLotusStatusResponse(buf) {
   const r = new Reader(buf);
   let ready = false, reason = '', indexedAnchor = null, authoritativeAnchor = null;
   let serviceEpoch = new Uint8Array(0), generation = null;
-  let binding = null, coverage = null, capabilities = null, limits = null;
+  let binding = null, coverage = null, capabilities = null, limits = null, feeRate = null;
+  const params = {};
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 0) ready = r.bool();
@@ -254,13 +353,20 @@ export function decodeLotusStatusResponse(buf) {
     else if (field === 8 && wire === 2) coverage = decodeCoverage(r.bytes());
     else if (field === 9 && wire === 2) capabilities = decodeCapabilities(r.bytes());
     else if (field === 10 && wire === 2) limits = decodeLimits(r.bytes());
+    else if (field === 11 && wire === 2) feeRate = decodeFeeRate(r.bytes());
+    else if (field === 12 && wire === 2) params.coin_lifespan = decodeStatusNumbers(r.bytes(), ['height', 'target_block_interval_seconds', 'min_blocks', 'max_blocks']);
+    else if (field === 13 && wire === 2) params.block_size_limit = decodeStatusNumbers(r.bytes(), ['limit', 'median', 'window', 'height']);
+    else if (field === 14 && wire === 0) params.dust_limit_atoms = r.u64().toString();
+    else if (field === 15 && wire === 2) params.rent_atoms_per_block_q32 = r.string();
     else r.skip(wire);
   }
-  return {
+  const out = {
     api_version: '1', ready, reason, indexed_anchor: indexedAnchor,
     authoritative_anchor: authoritativeAnchor, service_epoch: toHex(serviceEpoch),
-    generation, binding, coverage, capabilities, limits,
+    generation, binding, coverage, capabilities, limits, ...params,
   };
+  if (feeRate !== null) out.fee_rate = feeRate;
+  return out;
 }
 
 function decodeTxLocation(buf) {
@@ -284,14 +390,15 @@ function decodeTxLocation(buf) {
 
 function decodeSpendInfo(buf) {
   const r = new Reader(buf);
-  let transaction = null, inputIndex = 0;
+  let transaction = null, inputIndex = 0, expired = false;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) transaction = decodeTxLocation(r.bytes());
     else if (field === 2 && wire === 0) inputIndex = r.u32();
+    else if (field === 3 && wire === 0) expired = r.bool();
     else r.skip(wire);
   }
-  return {transaction, input_index: String(inputIndex)};
+  return {transaction, input_index: String(inputIndex), ...(expired ? {expired} : {})};
 }
 
 function decodeBranchPath(buf) {
@@ -306,14 +413,54 @@ function decodeBranchPath(buf) {
   return indices.map(String);
 }
 
-function decodeOutputRecord(buf, frozen = false) {
+function txStatus(value, hasLocation = false) {
+  if (value === 0) return hasLocation ? 'confirmed' : 'unconfirmed';
+  if (value === 1) return 'frozen';
+  if (value === 2) return 'confirmed';
+  return 'unknown';
+}
+
+// The core transaction reply has no confirmed-index snapshot. Only project a
+// pending observation for the exact requested digest.
+export function decodeCorePendingTx(buf, expectedTxid) {
+  const r = new Reader(buf);
+  let txid = '', hasBlock = false, status = 0;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 2) txid = toHex(r.bytes());
+    else if (field === 8 && wire === 2) { r.bytes(); hasBlock = true; }
+    else if (field === 17 && wire === 0) status = r.u32();
+    else r.skip(wire);
+  }
+  if (txid !== expectedTxid) throw new Error('Core transaction does not match the requested ID');
+  const state = txStatus(status, hasBlock);
+  if (state === 'unknown' || hasBlock !== (state === 'confirmed')) {
+    throw new Error('Core transaction status disagrees with its block metadata');
+  }
+  return hasBlock ? null : {api_version: '1', txid, tx_status: state};
+}
+
+function decodeUnconfirmedSpend(buf) {
+  const r = new Reader(buf);
+  let txid = new Uint8Array(), inputIndex = 0, status = 0;
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 1 && wire === 2) txid = r.bytes();
+    else if (field === 2 && wire === 0) inputIndex = r.u32();
+    else if (field === 3 && wire === 0) status = r.u32();
+    else r.skip(wire);
+  }
+  return {txid: toHex(txid), input_index: String(inputIndex), tx_status: txStatus(status)};
+}
+
+function decodeOutputRecord(buf, omitSpend = false, outpoint) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), outIdx = 0, flags = 0, value = 0n;
   let hasToken = false, tokenId = new Uint8Array(0), isBurn = false;
   let hasState = false, stateRoot = new Uint8Array(0);
   const branches = [], paths = [];
   let isLegacy = false, legacyScript = new Uint8Array(0);
-  let creation = null, spend = null;
+  let creation = null, spend = null, expiryHeight, status = 0, unconfirmedSpend;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) txid = r.bytes();
@@ -331,18 +478,29 @@ function decodeOutputRecord(buf, frozen = false) {
     else if (field === 13 && wire === 2) legacyScript = r.bytes();
     else if (field === 14 && wire === 2) creation = decodeTxLocation(r.bytes());
     else if (field === 15 && wire === 2) spend = decodeSpendInfo(r.bytes());
+    else if (field === 16 && wire === 0) expiryHeight = r.u64().toString();
+    else if (field === 17 && wire === 0) status = r.u32();
+    else if (field === 18 && wire === 2) unconfirmedSpend = decodeUnconfirmedSpend(r.bytes());
     else r.skip(wire);
+  }
+  if (outpoint && (toHex(txid) !== outpoint[1] || String(outIdx) !== outpoint[2])) {
+    throw new Error('Output does not match the requested outpoint');
   }
   const out = {
     txid: toHex32(txid), out_idx: String(outIdx), flags: String(flags), value: value.toString(),
     has_token: hasToken, token_id: toHex32(tokenId), is_burn: isBurn,
     has_state: hasState, state_root: toHex32(stateRoot), branches, paths, creation,
+    tx_status: txStatus(status, creation !== null),
   };
   if (isLegacy) {
     out.is_legacy = true;
     out.legacy_script = toHex(legacyScript);
   }
-  if (!frozen) out.spend = spend;
+  if (expiryHeight !== undefined) out.expiry_height = expiryHeight;
+  if (!omitSpend) {
+    out.spend = spend;
+    if (unconfirmedSpend) out.unconfirmed_spend = unconfirmedSpend;
+  }
   return out;
 }
 
@@ -383,10 +541,10 @@ function decodeBlockHeader(buf) {
   };
 }
 
-function decodeBlockSummary(buf) {
+function decodeBlockSummary(buf, selector) {
   const r = new Reader(buf);
   let blockId = new Uint8Array(0), prevId = new Uint8Array(0), height = 0n;
-  let time = 0n, size = 0n, txCount = 0, status = '', confirmations = 0n;
+  let time = 0n, size = 0n, txCount = 0n, status = '', confirmations = 0n;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) blockId = r.bytes();
@@ -394,34 +552,101 @@ function decodeBlockSummary(buf) {
     else if (field === 3 && wire === 0) height = r.u64();
     else if (field === 4 && wire === 0) time = r.u64();
     else if (field === 5 && wire === 0) size = r.u64();
-    else if (field === 6 && wire === 0) txCount = r.u32();
+    else if (field === 6 && wire === 0) txCount = r.u64();
     else if (field === 7 && wire === 2) status = r.string();
     else if (field === 8 && wire === 0) confirmations = r.u64();
     else r.skip(wire);
   }
+  const id = toHex32(blockId);
+  const heightText = height.toString();
+  if (selector && (blockId.length !== 32 || (selector[1] ? heightText : id) !== selector[2])) {
+    throw new Error('Block does not match the requested selector');
+  }
+  if (txCount > MAX_BLOCK_TRANSACTIONS) throw new Error('Block transaction count exceeds the limit');
   return {
-    block_id: toHex32(blockId), prev_id: toHex32(prevId), height: height.toString(),
+    block_id: id, prev_id: toHex32(prevId), height: heightText,
     time: time.toString(), size: size.toString(), tx_count: String(txCount),
     status, confirmations: confirmations.toString(),
   };
 }
 
-function decodeBlockDetail(buf) {
+function decodeNativeBlockHeader(wire) {
+  if (wire.length !== 134) throw new Error('Missing exact native header');
+  const view = new DataView(wire.buffer, wire.byteOffset, wire.byteLength);
+  const time = view.getUint32(36, true) + view.getUint16(40, true) * 2 ** 32;
+  return {
+    prev_id: toHex(wire.subarray(0, 32)), bits: String(view.getUint32(32, true)), time: String(time),
+    nonce: view.getBigUint64(42, true).toString(), version: String(view.getUint32(50, true)),
+    size: view.getBigUint64(54, true).toString(), height: view.getBigUint64(62, true).toString(),
+    tx_root: toHex(wire.subarray(70, 102)), state_root: toHex(wire.subarray(102, 134)),
+  };
+}
+
+export function validateNativeBlockHeader(summary, header, wireBytes) {
+  const wire = wireBytes.length ? decodeNativeBlockHeader(wireBytes) : null;
+  const summaryFields = ['prev_id', 'time', 'size', 'height'];
+  if ([header, wire].some(record => record && summaryFields.some(key => record[key] !== summary[key])) ||
+      (header && wire && Object.keys(wire).some(key => header[key] !== wire[key]))) {
+    throw new Error('Native header fields disagree with wire bytes or block summary');
+  }
+}
+
+function decodeBlockDetail(buf, selector) {
   const r = new Reader(buf);
-  let summary = {}, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
+  let summary, headerWire = new Uint8Array(0), bodyAvailability = '', finality = '', header = null;
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes());
+    if (field === 1 && wire === 2) summary = decodeBlockSummary(r.bytes(), selector);
     else if (field === 2 && wire === 2) headerWire = r.bytes();
     else if (field === 3 && wire === 2) bodyAvailability = r.string();
     else if (field === 4 && wire === 2) finality = r.string();
     else if (field === 5 && wire === 2) header = decodeBlockHeader(r.bytes());
     else r.skip(wire);
   }
+  if (!summary) throw new Error('Block detail is missing its summary');
+  validateNativeBlockHeader(summary, header, headerWire);
   return {
     ...summary, header_wire: toHex(headerWire), body_availability: bodyAvailability,
     finality, header,
   };
+}
+
+// The root /block route wraps BlockInfo from chronik.proto in Block.
+export function decodeBlockTotals(buf) {
+  const block = new Reader(buf);
+  let blockId, height = '0';
+  const totals = {};
+  while (!block.eof) {
+    const {field, wire} = block.tag();
+    if (field !== 1 || wire !== 2) {
+      block.skip(wire);
+      continue;
+    }
+    const info = new Reader(block.bytes());
+    while (!info.eof) {
+      const {field, wire} = info.tag();
+      if (field === 1 && wire === 2) blockId = toHex(info.bytes());
+      else if (field === 3 && wire === 0) height = BigInt.asIntN(32, info.u64()).toString();
+      else if (field === 15 && wire === 2) totals.spent_atoms = info.string();
+      else if (field === 16 && wire === 2) totals.reward_atoms = info.string();
+      else if (field === 17 && wire === 2) totals.sent_atoms = info.string();
+      else if (field === 18 && wire === 2) totals.burned_atoms = info.string();
+      else info.skip(wire);
+    }
+  }
+  return {blockId, height, totals};
+}
+
+// RawTx from the core /raw-tx route in chronik.proto.
+export function decodeCoreRawTransaction(buf) {
+  const response = new Reader(buf);
+  let transaction;
+  while (!response.eof) {
+    const {field, wire} = response.tag();
+    if (field === 1 && wire === 2) transaction = response.bytes();
+    else response.skip(wire);
+  }
+  return transaction;
 }
 
 function decodeBlockTxLocation(buf) {
@@ -437,7 +662,7 @@ function decodeBlockTxLocation(buf) {
   return {block_id: toHex32(blockId), height: height.toString(), tx_index: String(txIndex)};
 }
 
-function decodeTxSummary(buf) {
+function decodeTxSummary(buf, selector) {
   const r = new Reader(buf);
   let txid = new Uint8Array(0), txhash = new Uint8Array(0), location = null;
   let status = '', confirmations = 0n, inputCount = 0, outputCount = 0, wireSize = 0n;
@@ -453,6 +678,12 @@ function decodeTxSummary(buf) {
     else if (field === 8 && wire === 0) wireSize = r.u64();
     else r.skip(wire);
   }
+  if (selector) {
+    const digest = selector[1] === 'id' ? txid : txhash;
+    if (txid.length !== 32 || txhash.length !== 32 || toHex(digest) !== selector[2]) {
+      throw new Error('Transaction does not match the requested selector');
+    }
+  }
   return {
     txid: toHex32(txid), txhash: toHex32(txhash), location, status,
     confirmations: confirmations.toString(), input_count: String(inputCount),
@@ -460,13 +691,13 @@ function decodeTxSummary(buf) {
   };
 }
 
-function decodeTxDetail(buf) {
+function decodeTxDetail(buf, selector) {
   const r = new Reader(buf);
-  let summary = {}, lock = 0n, coreAvailable = false, witnessAvailable = false;
+  let summary, lock = 0n, coreAvailable = false, witnessAvailable = false;
   let wireAvailable = false, finality = '', accountingAvailability = 'unknown';
   while (!r.eof) {
     const {field, wire} = r.tag();
-    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes());
+    if (field === 1 && wire === 2) summary = decodeTxSummary(r.bytes(), selector);
     else if (field === 2 && wire === 0) lock = r.u64();
     else if (field === 3 && wire === 0) coreAvailable = r.bool();
     else if (field === 4 && wire === 0) witnessAvailable = r.bool();
@@ -475,6 +706,7 @@ function decodeTxDetail(buf) {
     else if (field === 7 && wire === 2) accountingAvailability = r.string();
     else r.skip(wire);
   }
+  if (!summary) throw new Error('Transaction detail is missing its summary');
   return {
     ...summary, lock: lock.toString(), core_available: coreAvailable,
     witness_available: witnessAvailable, wire_available: wireAvailable,
@@ -651,12 +883,13 @@ function decodeBranchMatch(buf) {
   return {record, matching_positions: matchingPositions.map(String)};
 }
 
-function decodePagedEnvelope(buf, itemDecoder, extraFields = null) {
+function decodePagedEnvelope(buf, itemDecoder, branchQuery = false) {
   const r = new Reader(buf);
   let snapshotToken = '', snapshot = null, coverage = null;
   const items = [];
+  const unconfirmedItems = [];
   let nextCursor = '', exhausted = false;
-  const extra = {};
+  let postingReads = 0n, work = 0n;
   while (!r.eof) {
     const {field, wire} = r.tag();
     if (field === 1 && wire === 2) snapshotToken = r.string();
@@ -665,12 +898,16 @@ function decodePagedEnvelope(buf, itemDecoder, extraFields = null) {
     else if (field === 4 && wire === 2) items.push(itemDecoder(r.bytes()));
     else if (field === 5 && wire === 2) nextCursor = r.string();
     else if (field === 6 && wire === 0) exhausted = r.bool();
-    else if (extraFields && extraFields[field] && wire === 0) extra[extraFields[field]] = r.u64().toString();
+    else if (branchQuery && field === 7 && wire === 0) postingReads = r.u64();
+    else if (branchQuery && field === 8 && wire === 0) work = r.u64();
+    else if (branchQuery && field === 9 && wire === 2) unconfirmedItems.push(itemDecoder(r.bytes()));
     else r.skip(wire);
   }
   return {
     api_version: '1', snapshot_token: snapshotToken, snapshot, coverage,
-    data: {items, next_cursor: nextCursor || null, exhausted, ...extra},
+    data: {items, next_cursor: nextCursor || null, exhausted, ...(branchQuery ? {
+      unconfirmed_items: unconfirmedItems, posting_reads: postingReads.toString(), work: work.toString(),
+    } : {})},
   };
 }
 
@@ -686,6 +923,12 @@ function decodeSingleEnvelope(buf, dataDecoder) {
     else r.skip(wire);
   }
   return {api_version: '1', snapshot_token: snapshotToken, snapshot, coverage, data};
+}
+
+function decodeRequiredSingleEnvelope(buf, dataDecoder) {
+  const reply = decodeSingleEnvelope(buf, dataDecoder);
+  if (!reply.data) throw new Error('Successful selector response is missing its record');
+  return reply;
 }
 
 function decodeTxWireResponse(buf) {
@@ -719,23 +962,23 @@ function decodeTxWireResponse(buf) {
 export function decodeRouteResponse(routePath, buf) {
   if (routePath === '/status') return decodeLotusStatusResponse(buf);
   if (routePath === '/branches/outputs' || routePath === '/branches/utxos') {
-    const resp = decodePagedEnvelope(buf, decodeBranchMatch, {7: 'posting_reads', 8: 'work'});
-    resp.data.posting_reads ??= '0';
-    resp.data.work ??= '0';
-    return resp;
+    return decodePagedEnvelope(buf, decodeBranchMatch, true);
   }
-  if (/^\/outputs\/[^/]+\/[^/]+$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, b => decodeOutputRecord(b, false));
+  const outpoint = /^\/outputs\/([0-9a-f]{64})\/([0-9]+)$/.exec(routePath);
+  if (outpoint) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeOutputRecord(b, false, outpoint));
   }
   if (routePath === '/blocks') return decodePagedEnvelope(buf, decodeBlockSummary);
   if (/^\/blocks\/[^/]+\/transactions$/.test(routePath)) {
     return decodePagedEnvelope(buf, decodeTxSummary);
   }
-  if (/^\/blocks\/(?:by-height\/[^/]+|[^/]+)$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, decodeBlockDetail);
+  const blockSelector = /^\/blocks\/(by-height\/)?([^/]+)$/.exec(routePath);
+  if (blockSelector) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeBlockDetail(b, blockSelector));
   }
-  if (/^\/transactions\/by-(?:id|hash)\/[^/]+$/.test(routePath)) {
-    return decodeSingleEnvelope(buf, decodeTxDetail);
+  const selector = /^\/transactions\/by-(id|hash)\/([0-9a-f]{64})$/.exec(routePath);
+  if (selector) {
+    return decodeRequiredSingleEnvelope(buf, b => decodeTxDetail(b, selector));
   }
   if (/^\/transactions\/by-id\/[^/]+\/inputs$/.test(routePath)) {
     return decodePagedEnvelope(buf, decodeTxInputRecord);
@@ -875,6 +1118,38 @@ export function encodeLotusStatusResponse(s) {
     for (const [f, k] of map) if (s.limits[k] !== undefined) lw.u64(f, BigInt(s.limits[k]));
     w.message(10, lw.finish());
   }
+  if (s.fee_rate) {
+    const fw = new Writer();
+    if (s.fee_rate.atoms_per_kcu !== undefined) fw.u64(1, BigInt(s.fee_rate.atoms_per_kcu));
+    if (s.fee_rate.height !== undefined) fw.u64(2, BigInt(s.fee_rate.height));
+    if (s.fee_rate.floor_atoms_per_kcu !== undefined) fw.u64(3, BigInt(s.fee_rate.floor_atoms_per_kcu));
+    if (s.fee_rate.block_id) fw.bytes(4, fromHex(s.fee_rate.block_id, 32));
+    w.message(11, fw.finish());
+  }
+  return w.finish();
+}
+
+function encodeBlockSummary(block) {
+  const w = new Writer();
+  if (block.block_id) w.bytes(1, fromHex(block.block_id, 32));
+  if (block.prev_id) w.bytes(2, fromHex(block.prev_id, 32));
+  if (block.height !== undefined) w.u64(3, BigInt(block.height));
+  if (block.time !== undefined) w.u64(4, BigInt(block.time));
+  if (block.size !== undefined) w.u64(5, BigInt(block.size));
+  if (block.tx_count !== undefined) w.u32(6, parseU32(block.tx_count));
+  if (block.status) w.string(7, block.status);
+  if (block.confirmations !== undefined) w.u64(8, BigInt(block.confirmations));
+  return w.finish();
+}
+
+export function encodeLotusBlocksResponse(env) {
+  const w = new Writer();
+  if (env.snapshot_token) w.string(1, env.snapshot_token);
+  if (env.snapshot) w.message(2, encodeSnapshot(env.snapshot));
+  if (env.coverage) w.message(3, encodeCoverage(env.coverage));
+  for (const block of env.data.items) w.message(4, encodeBlockSummary(block));
+  if (env.data.next_cursor) w.string(5, env.data.next_cursor);
+  w.bool(6, env.data.exhausted ?? true);
   return w.finish();
 }
 
@@ -884,20 +1159,25 @@ export function encodeLotusBlockResponse(env) {
   if (env.snapshot) w.message(2, encodeSnapshot(env.snapshot));
   if (env.coverage) w.message(3, encodeCoverage(env.coverage));
   if (env.data) {
-    const sw = new Writer();
-    if (env.data.block_id) sw.bytes(1, fromHex(env.data.block_id, 32));
-    if (env.data.prev_id) sw.bytes(2, fromHex(env.data.prev_id, 32));
-    if (env.data.height !== undefined) sw.u64(3, BigInt(env.data.height));
-    if (env.data.time !== undefined) sw.u64(4, BigInt(env.data.time));
-    if (env.data.size !== undefined) sw.u64(5, BigInt(env.data.size));
-    if (env.data.tx_count !== undefined) sw.u32(6, parseU32(env.data.tx_count));
-    if (env.data.status) sw.string(7, env.data.status);
-    if (env.data.confirmations !== undefined) sw.u64(8, BigInt(env.data.confirmations));
     const dw = new Writer();
-    dw.message(1, sw.finish());
+    dw.message(1, encodeBlockSummary(env.data));
     if (env.data.header_wire) dw.bytes(2, fromHex(env.data.header_wire));
     if (env.data.body_availability) dw.string(3, env.data.body_availability);
     if (env.data.finality) dw.string(4, env.data.finality);
+    const header = env.data.header;
+    if (header) {
+      const hw = new Writer();
+      hw.bytes(1, fromHex(header.prev_id, 32));
+      hw.u32(2, parseU32(header.bits));
+      hw.u64(3, BigInt(header.time));
+      hw.u64(4, BigInt(header.nonce));
+      hw.u32(5, parseU32(header.version));
+      hw.u64(6, BigInt(header.size));
+      hw.u64(7, BigInt(header.height));
+      hw.bytes(8, fromHex(header.tx_root, 32));
+      hw.bytes(9, fromHex(header.state_root, 32));
+      dw.message(5, hw.finish());
+    }
     w.message(4, dw.finish());
   }
   return w.finish();

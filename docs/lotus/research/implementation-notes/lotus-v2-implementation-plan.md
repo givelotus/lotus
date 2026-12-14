@@ -241,7 +241,7 @@ checks and actual observer process checks. The frontend is maintained separately
 under `explorer/v2`; 18 tests and independent review pass. A fresh
 `chronik-v2-explorer-v1` directory preserves earlier index files.
 
-[Wallet discovery acceptance](../../../../daemon/docs/discovery-live-wallet-acceptance.md) now records
+Wallet discovery acceptance (its page and script were removed with the devnet tool they drove) now records
 78 checks on its separately pinned native/controller/compiler revisions, including
 relay, mining, restart and reorg. [Compiler validation](../plans/lotus-v2-compiler-integrated-validation.md)
 records 185 passing tests, two explicit eCash native skips, and 92 cross-engine
@@ -361,7 +361,7 @@ partial-fill orders. These counts describe their respective suites, not every
 V2 requirement. The retained Merkle-cost prose discrepancy and optimizer budget
 mismatch remain visible in their reports.
 
-The [separate development profile](../../development-profile.md)
+The [separate development profile](../../decisions/history.md)
 is proposed only. Its embedded generator reproduces complete genesis and first
 block bytes, reference acceptance, overclaim rejection and undo. Existing genesis
 fixtures remain unchanged. At the 069 milestone, no daemon had accepted a V2 block. Its next gates were

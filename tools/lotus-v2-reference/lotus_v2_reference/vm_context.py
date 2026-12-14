@@ -7,7 +7,7 @@ asset conservation or contextual block validity.
 
 from dataclasses import dataclass
 
-from .encoding import MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
+from .encoding import LAUNCH_PROFILE, MAX_INPUTS, MAX_OUTPUTS, Output, Profile as OutputProfile, encode_output
 
 
 def _h32(value: bytes, name: str) -> None:
@@ -59,15 +59,15 @@ class InvocationContext:
         _h32(self.branch_root, "branch root")
         frozen_inputs = []
         for item in self.inputs:
-            if not isinstance(item, InputView) or type(item.flags) is not int or item.flags not in (1, 2, 3):
+            if not isinstance(item, InputView) or type(item.flags) is not int or item.flags not in (1, 2, 3, 4):
                 raise ValueError("invalid input view flags")
-            if item.flags == 1:
+            if item.flags in (1, 4):
                 if item.coin is None or item.mint_token_id is not None:
                     raise ValueError("spend requires one coin and no mint token ID")
                 coin = _freeze_output(item.coin, self.output_profile)
                 if coin.flags & 2:
                     raise ValueError("burn output cannot be a spend input")
-                frozen_inputs.append(InputView(1, coin))
+                frozen_inputs.append(InputView(item.flags, coin))
             elif item.flags == 3:
                 if item.coin is not None:
                     raise ValueError("mint has no resolved coin")
@@ -129,7 +129,7 @@ class InvocationContext:
 
     def coin(self, index: int) -> Output:
         item = self.input(index)
-        if item.flags != 1 or item.coin is None:
+        if item.flags not in (1, 4) or item.coin is None:
             raise IndexError("UTXO read at mint or coinbase input")
         return item.coin
 
@@ -182,7 +182,7 @@ def authenticated_context(tx, profile, chain_id: bytes, resolved: tuple,
     inputs = tuple(InputView(i.flags, c, i.prev_txid if i.flags == 3 else None)
                    for i, c in zip(tx.inputs, resolved))
     invocation = InvocationContext(inputs, tx.outputs, "mint" if mint else "spend",
-        input_index, root, OutputProfile(16, 16, 844, 8192),
+        input_index, root, LAUNCH_PROFILE,
         None if mint else active.path_index, branch, delta, tx, chain_id,
         identity_digests(tx, profile, chain_id).txid)
     modes = (0,) if mint else ((0, 1, 2) if input_index < len(tx.outputs) else (0, 1))

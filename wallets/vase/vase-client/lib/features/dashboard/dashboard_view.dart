@@ -39,6 +39,17 @@ class DashboardView extends HookWidget {
     final walletError = context.select<WalletModel, dynamic>(
       (model) => model.balance?.error,
     );
+    final paymentBalances = context
+        .select<
+          WalletModel,
+          ({BigInt? confirmed, BigInt? unconfirmed, BigInt? frozen})
+        >(
+          (model) => (
+            confirmed: model.balance?.confirmedBalance,
+            unconfirmed: model.balance?.unconfirmedBalance,
+            frozen: model.balance?.frozenBalance,
+          ),
+        );
     final ownedNotesStore = useMemoized(
       () => notesStore == null ? TxNotesStore() : null,
       [notesStore],
@@ -132,9 +143,28 @@ class DashboardView extends HookWidget {
                           ),
                         ),
                 ),
+                if (paymentBalances.confirmed case final confirmed?) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 16,
+                    runSpacing: 4,
+                    children: [
+                      _paymentBalance('Confirmed', confirmed),
+                      if (paymentBalances.unconfirmed case final amount?
+                          when amount > BigInt.zero)
+                        _paymentBalance('Unconfirmed', amount),
+                      if (paymentBalances.frozen case final amount?
+                          when amount > BigInt.zero)
+                        _paymentBalance('Frozen', amount),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 14,
+                  runSpacing: 8,
                   children: [
                     QuickAction(
                       icon: Icons.send_rounded,
@@ -146,7 +176,6 @@ class DashboardView extends HookWidget {
                         context.push('/send');
                       },
                     ),
-                    const SizedBox(width: 14),
                     QuickAction(
                       icon: Icons.qr_code_rounded,
                       label: 'Receive',
@@ -275,6 +304,12 @@ class DashboardView extends HookWidget {
       ),
     );
   }
+
+  Widget _paymentBalance(String label, BigInt amount) => Text(
+    '$label ${formatAmount(amount: amount)}',
+    textAlign: TextAlign.center,
+    style: const TextStyle(color: LotusTokens.darkInkMuted, fontSize: 12),
+  );
 }
 
 class QuickAction extends StatelessWidget {

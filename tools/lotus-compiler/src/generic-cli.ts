@@ -11,6 +11,7 @@ import { CompileError, DIAGNOSTIC_CODES, DiagnosticBag, SourceManager, errorDiag
 import { staticInvocationCu } from './fees.js';
 import { runDiffCli } from './diff.js';
 import { runAttestCli, runVerifyAttestationCli } from './attestation.js';
+import { takeCommitmentProfile } from './commitment-profile-args.js';
 
 function present(err: unknown, packageDir?: string): string {
   const color = shouldColor(process.stderr);
@@ -23,6 +24,7 @@ function present(err: unknown, packageDir?: string): string {
   return renderDiagnostics(errorDiagnostics(err).diagnostics, new SourceManager(), { color });
 }
 
+let packageDir: string | undefined;
 try {
   const rawArgs = process.argv.slice(2);
   if (rawArgs[0] === 'diff') {
@@ -60,24 +62,28 @@ try {
   }
   const flags = new Set<string>();
   const positional: string[] = [];
+  const { args, commitmentProfile } = takeCommitmentProfile(rawArgs);
   let packageMode = false;
-  for (let i = 0; i < rawArgs.length; i++) {
-    const arg = rawArgs[i]!;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
     if (arg === '--package' && i === 0) { packageMode = true; continue; }
     if (['--trace', '--check', '--emit-ir', '--cost'].includes(arg)) { flags.add(arg); continue; }
+    if (arg.startsWith('--')) throw new Error(`unknown option ${arg}`);
     positional.push(arg);
   }
+  if (packageMode) packageDir = positional[0];
   const checkOnly = flags.has('--check');
   const expectedPositional = checkOnly ? 2 : 3;
   if (positional.length !== expectedPositional) {
-    throw new Error('usage: lotus-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
+    throw new Error('usage: lotus-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--commitment-profile commissioned|reset] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
   }
   const inputPath = positional[0]!;
   const optionsPath = positional[1]!;
   const outDir = positional[2];
-  const options = JSON.parse(readFileSync(optionsPath, 'utf8')) as TargetCompileOptions;
+  const fileOptions = JSON.parse(readFileSync(optionsPath, 'utf8')) as TargetCompileOptions;
   function fail(code: string, message: string): never { return new DiagnosticBag(new SourceManager()).raise(code, message); }
-  if (!options || typeof options !== 'object' || Array.isArray(options)) fail('E0601', 'compile options must be an object with contract and bindings');
+  if (!fileOptions || typeof fileOptions !== 'object' || Array.isArray(fileOptions)) fail('E0601', 'compile options must be an object with contract and bindings');
+  const options = commitmentProfile === undefined ? fileOptions : { ...fileOptions, commitmentProfile };
   let selected;
   try { selected = resolveTarget(options.target === undefined ? 'lotus-v2' : options.target); } catch (error) { fail('E1200', (error as Error).message); }
   let artifact: TargetArtifact, trace: SchedulerEvent[] = [];
@@ -132,7 +138,6 @@ try {
     if (flags.has('--trace')) writeFileSync(join(out, 'scheduler-trace.json'), JSON.stringify(trace, null, 2) + '\n');
   }
 } catch (err) {
-  const packageDir = process.argv[2] === '--package' ? process.argv[3] : undefined;
   const text = present(err, packageDir);
   process.stderr.write(text.endsWith('\n') ? text : `${text}\n`);
   process.exitCode = 1;

@@ -1,5 +1,7 @@
 # Lotus V2 resource pricing: prior art, principles and recommended values
 
+**Superseded for launch (2026-12-11).** The launch rule for a transaction's cost is now the one in [resources and parameters](../../decisions/resources-and-parameters.md): its bytes plus its revealed scripts. The schedule this note presents, and the payment costs and fees computed from it, are superseded.
+
 Status: **research for an owner decision** (2026-11-18, revised the same day after owner feedback). It changes no normative file and no code. It builds on the [resource calibration](lotus-v2-resource-calibration.md) (called "the calibration note" below) and takes these owner decisions as given:
 
 - **2 cu per wire byte** (2026-11-13);

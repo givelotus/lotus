@@ -17,15 +17,17 @@ class KeyInfo {
     required this.keyIndex,
     this.isChange = false,
     V2Network network = constants.v2Network,
+    this.commitments = LotusCommitmentDomain.commissioned,
   }) : address = key.address(network);
 
   final V2KeyPair key;
   final V2Address address;
   final bool isChange;
   final int keyIndex;
+  final LotusCommitmentDomain commitments;
 
   /// The branch root this key's outputs commit to (what Chronik indexes).
-  Uint8List get branchRoot => key.branchRoot;
+  Uint8List get branchRoot => key.branchRootFor(commitments);
   String get branchRootHex => HEX.encode(branchRoot);
 
   @override
@@ -37,6 +39,7 @@ List<KeyInfo> constructChildKeys({
   required HDPrivateKey rootKey,
   required int childKeyCount,
   V2Network network = constants.v2Network,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
 }) {
   final receive = deriveV2KeysFromRoot(
     rootKey,
@@ -52,20 +55,28 @@ List<KeyInfo> constructChildKeys({
   );
   return [
     for (var i = 0; i < receive.length; i++)
-      KeyInfo(key: receive[i], keyIndex: i, network: network),
+      KeyInfo(
+        key: receive[i],
+        keyIndex: i,
+        network: network,
+        commitments: commitments,
+      ),
     for (var i = 0; i < change.length; i++)
       KeyInfo(
         key: change[i],
         keyIndex: childKeyCount + i,
         isChange: true,
         network: network,
+        commitments: commitments,
       ),
   ];
 }
 
 // Seed stretching (PBKDF2) is slow, so keys are derived in a worker isolate.
-Keys _constructKeys((String, String?, V2Network) credentials) {
-  final (seed, password, network) = credentials;
+Keys _constructKeys(
+  (String, String?, V2Network, LotusCommitmentDomain) credentials,
+) {
+  final (seed, password, network, commitments) = credentials;
   final seedBytes = walletSeedBytes(seed, password ?? '');
   final seedHex = HEX.encode(seedBytes);
   final paymentCodeKeys = deriveLotusPaymentCodeKeys(seedBytes);
@@ -79,9 +90,11 @@ Keys _constructKeys((String, String?, V2Network) credentials) {
       rootKey: rootKey,
       childKeyCount: constants.defaultNumberOfChildKeys,
       network: network,
+      commitments: commitments,
     ),
     paymentCodeKeys: paymentCodeKeys,
     network: network,
+    commitments: commitments,
   );
 }
 
@@ -92,10 +105,12 @@ class Keys {
     this.rootKey,
     this.keys, {
     this.network = constants.v2Network,
+    this.commitments = LotusCommitmentDomain.commissioned,
     this.paymentCodeKeys,
   });
 
   final V2Network network;
+  final LotusCommitmentDomain commitments;
   final LotusPaymentCodeKeys? paymentCodeKeys;
   final HDPrivateKey rootKey;
   final String? seed;
@@ -131,6 +146,18 @@ class Keys {
     V2Network network,
   ) {
     if (seed == null) throw StateError('Key derivation failed');
-    return compute(_constructKeys, (seed, password, network));
+    return compute(
+      _constructKeys,
+      (seed, password, network, LotusCommitmentDomain.commissioned),
+    );
   }
+
+  static Future<Keys> constructForProfile(
+    String seed,
+    String? password,
+    LotusWalletProfile profile,
+  ) => compute(
+    _constructKeys,
+    (seed, password, profile.network, profile.commitments),
+  );
 }

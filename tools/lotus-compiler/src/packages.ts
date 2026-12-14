@@ -14,7 +14,7 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bytes, concat, cs, hex, tagged, type Span } from './compiler.js';
+import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, type CommitmentProfile, type Span } from './compiler.js';
 import { CompileError, SourceManager, diagnostic } from './diagnostics.js';
 import {
   DEFAULT_COMPILER_EDITION,
@@ -64,7 +64,7 @@ export const LOCK_SCHEMA = 'lotus/package-lock/1';
 export const BUILD_GRAPH_SCHEMA = 'lotus/build-graph/1';
 const TARGET = 'P01-P02-P03-candidate-2026-10-14';
 const BUILTINS = new Set([
-  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
+  'leaf_hash', 'contract_root', 'merkle_root', 'checksig', 'checkmultisig', 'sha256', 'hash256', 'blake3', 'num_bytes', 'check_lock', 'check_sequence',
   'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within', 'cat', 'size', 'num2bin', 'bin2num',
   'leaf_hash_bytes', 'node_hash', 'checkdatasig', 'sighash', 'state_hash', 'state_verify', 'enforce_output', 'tx_token_in', 'tx_token_out',
   'mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance',
@@ -288,7 +288,7 @@ export function parseManifest(text: string, file: string): Manifest {
 // ---------------------------------------------------------------------------
 // Package scanning: one immutable snapshot of each package's declared files.
 
-export function scanPackage(project: string, locator: string, isRoot: boolean, budget: { bytes: number; limit: number }): PackageInfo {
+export function scanPackage(project: string, locator: string, isRoot: boolean, budget: { bytes: number; limit: number }, hash = tagged): PackageInfo {
   const dir = locator === '.' ? project : join(project, ...locator.split('/'));
   let real: string;
   try { real = realpathSync(dir); } catch { throw new PackageError('manifest', `package directory ${locator} does not exist`, locator); }
@@ -343,16 +343,16 @@ export function scanPackage(project: string, locator: string, isRoot: boolean, b
     }
   };
   walk(srcReal, '');
-  const files: PackageFile[] = [{ path: MANIFEST_FILE, content: manifestBytes, digest: tagged('package/file', bytes(manifestBytes)) }];
+  const files: PackageFile[] = [{ path: MANIFEST_FILE, content: manifestBytes, digest: hash('package/file', bytes(manifestBytes)) }];
   for (const [rel, module] of declared) {
     const abs = found.get(rel), display = posix(root, manifest.source, rel);
     if (!abs) throw new PackageError('missing-module', `declared module ${module} has no file (names are case-sensitive)`, display);
     const content = readContained(abs, display);
     decode(content, display);
-    files.push({ path: posix(manifest.source, rel), content, digest: tagged('package/file', bytes(content)) });
+    files.push({ path: posix(manifest.source, rel), content, digest: hash('package/file', bytes(content)) });
   }
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  const treeDigest = tagged('package/tree', concat(str(manifest.name), str(manifest.version), cs(files.length), ...files.map(f => concat(str(f.path), f.digest))));
+  const treeDigest = hash('package/tree', concat(str(manifest.name), str(manifest.version), cs(files.length), ...files.map(f => concat(str(f.path), f.digest))));
   return { id: `${manifest.name}@${manifest.version}`, manifest, root, manifestFile, files, treeDigest, isRoot };
 }
 
@@ -370,26 +370,30 @@ function needsDistributed(info: PackageInfo): boolean {
   return false;
 }
 
-function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, online?: FetchOptions): Workspace {
-  const resolved = resolveDistributedSources(project, root, limits, budget, online);
+function finishDistributed(project: string, root: PackageInfo, limits: PackageLimits, budget: { bytes: number; limit: number }, hash: typeof tagged, online?: FetchOptions): Workspace {
+  const resolved = resolveDistributedSources(project, root, limits, budget, hash, online);
   return { project, root, packages: resolved.packages, lockText: resolved.lockText, modules: resolved.modules };
 }
 
 const BUILTIN_STD_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'std-pkg');
 const BUILTIN_STD_LOCATOR = 'builtin:std';
 
-export function resolveWorkspace(projectDir: string, limits: PackageLimits, online?: FetchOptions): Workspace {
+export function resolveWorkspace(projectDir: string, limits: PackageLimits, online?: FetchOptions, commitmentProfile?: CommitmentProfile): Workspace {
+  const profile = resolveCommitmentProfile(commitmentProfile);
+  const hash = commitmentHasher(profile);
   let project: string;
   try { project = realpathSync(projectDir); } catch { throw new PackageError('manifest', 'root project directory does not exist'); }
   const budget = { bytes: 0, limit: limits.maxSourceBytes };
-  const root = scanPackage(project, '.', true, budget);
+  const root = scanPackage(project, '.', true, budget, hash);
   const fresh = (): { bytes: number; limit: number } => ({ bytes: root.files.reduce((sum, file) => sum + file.content.length, 0), limit: limits.maxSourceBytes });
-  if (needsDistributed(root)) return finishDistributed(project, root, limits, budget, online);
+  const distributed = (remaining: typeof budget): Workspace =>
+    finishDistributed(project, root, limits, remaining, hash, online);
+  if (needsDistributed(root)) return distributed(budget);
   const packages = new Map<string, PackageInfo>();
   const queue: { id: string; from: PackageInfo }[] = [...root.manifest.dependencies.values()].map(id => ({ id, from: root }));
   while (queue.length) {
     const { id, from } = queue.shift()!;
-    if (id.includes('/')) return finishDistributed(project, root, limits, fresh(), online);
+    if (id.includes('/')) return distributed(fresh());
     const [name, version] = id.split('@') as [string, string];
     if (name === root.manifest.name) throw new PackageError('package-cycle', `${from.id} depends on the root package ${root.id}`, from.manifestFile);
     const prior = packages.get(name);
@@ -405,14 +409,14 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
       if (name === 'std') {
         if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
         const stdParent = realpathSync(dirname(BUILTIN_STD_DIR));
-        const scanned = scanPackage(stdParent, 'std-pkg', false, budget);
+        const scanned = scanPackage(stdParent, 'std-pkg', false, budget, hash);
         info = { ...scanned, root: BUILTIN_STD_LOCATOR };
       } else {
         throw new PackageError('manifest', `no [sources] locator for ${name} in the root manifest`, root.manifestFile);
       }
     } else {
       if (packages.size >= limits.maxPackages) throw new PackageError('limit', `package graph exceeds ${limits.maxPackages} packages`, from.manifestFile);
-      info = scanPackage(project, locator, false, budget);
+      info = scanPackage(project, locator, false, budget, hash);
     }
     if (info.id !== id) throw new PackageError('version-conflict', `locator ${locator} contains ${info.id}, expected ${id}`, info.manifestFile);
     if (info.manifest.kind !== 'library') throw new PackageError('declaration-only', `dependency ${id} must be a library package`, info.manifestFile);
@@ -430,7 +434,7 @@ export function resolveWorkspace(projectDir: string, limits: PackageLimits, onli
     state.set(pkg.id, 'done');
   };
   for (const pkg of packages.values()) visit(pkg, []);
-  if ([root, ...packages.values()].some(needsDistributed)) return finishDistributed(project, root, limits, fresh(), online);
+  if ([root, ...packages.values()].some(needsDistributed)) return distributed(fresh());
   return { project, root, packages, lockText: renderLock(root, packages) };
 }
 
@@ -452,17 +456,20 @@ function renderLock(root: PackageInfo, packages: Map<string, PackageInfo>): stri
 }
 
 /** Compute the canonical lock text from local files only (no network). */
-export function generateLock(projectDir: string, limits: Partial<PackageLimits> = {}): string {
-  return resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...limits }).lockText;
+export type PackageLockOptions = Partial<PackageLimits> & { commitmentProfile?: CommitmentProfile };
+
+export function generateLock(projectDir: string, options: PackageLockOptions = {}): string {
+  const { commitmentProfile, ...limits } = options;
+  return resolveWorkspace(projectDir, { ...DEFAULT_PACKAGE_LIMITS, ...limits }, undefined, commitmentProfile).lockText;
 }
 /** Rewrite `lotus.lock` from local files. Returns the written text. */
-export function updateLock(projectDir: string, limits: Partial<PackageLimits> = {}): string {
-  const text = generateLock(projectDir, limits);
+export function updateLock(projectDir: string, options: PackageLockOptions = {}): string {
+  const text = generateLock(projectDir, options);
   writeFileSync(join(projectDir, LOCK_FILE), text);
   return text;
 }
 
-function verifyLock(ws: Workspace): Uint8Array {
+function verifyLock(ws: Workspace, hash: typeof tagged): Uint8Array {
   let actual: Uint8Array;
   try { actual = Uint8Array.from(readFileSync(join(ws.project, LOCK_FILE))); }
   catch { throw new PackageError('lock-missing', `missing ${LOCK_FILE}; run lotus-package-lock`, LOCK_FILE); }
@@ -491,7 +498,7 @@ function verifyLock(ws: Workspace): Uint8Array {
     }
     throw new PackageError('lock-stale', `${LOCK_FILE} does not match the manifests and local package files; run lotus-package-lock`, LOCK_FILE);
   }
-  return tagged('package/lock', bytes(actual));
+  return hash('package/lock', bytes(actual));
 }
 
 // ---------------------------------------------------------------------------
@@ -598,13 +605,18 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
 }
 
 export async function compilePackage(projectDir: string, options: PackageCompileOptions): Promise<PackageBuild> {
+  const commitmentProfile = resolveCommitmentProfile(options?.commitmentProfile);
+  const hash = commitmentHasher(commitmentProfile);
   if (typeof options?.contract !== 'string' || !options.bindings || typeof options.bindings !== 'object') throw new Error('compile options require contract and bindings');
+  if (commitmentProfile === 'reset' && options.includeTemplateSlots) {
+    throw new Error('reset commitments are not supported for linked templates');
+  }
   if (options.instances !== undefined && options.languageVersion !== 1) throw new PackageError('instance', 'explicit instances require languageVersion 1');
   const limits = { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) };
-  const ws = resolveWorkspace(projectDir, limits);
+  const ws = resolveWorkspace(projectDir, limits, undefined, commitmentProfile);
   const { root } = ws;
   if (root.manifest.kind !== 'contract' || !root.manifest.entry) throw new PackageError('declaration-only', 'the root package must be a contract package with an entry module', root.manifestFile);
-  const lockDigest = verifyLock(ws);
+  const lockDigest = verifyLock(ws, hash);
   const byId = new Map<string, PackageInfo>([[root.id, root], ...[...ws.packages.values()].map(pkg => [pkg.id, pkg] as const)]);
   const modules = new Map<string, ModuleNode>(); const parses: Record<string, number> = {};
   const sources = new SourceManager();
@@ -855,24 +867,24 @@ export async function compilePackage(projectDir: string, options: PackageCompile
     // Stable interface: exported helper signatures, then exported contract/token signatures.
     // Helper declaration bytes stay exactly as before so helper-only modules keep their digest.
     const helperExports = [...node.program.helpers.values()].filter(h => h.visibility === 'export').sort(byName).map(h => {
-      const digest = tagged('package/declaration', concat(str(h.name), cs(h.params.length), ...h.params.map(p => concat(str(p.name), str(p.type))), str(h.result)));
+      const digest = hash('package/declaration', concat(str(h.name), cs(h.params.length), ...h.params.map(p => concat(str(p.name), str(p.type))), str(h.result)));
       return { name: h.name, signature: signature(h), digest };
     });
     const contractExports = [...node.program.contracts.values()].filter(c => c.visibility === 'export').sort(byName).map(c => {
       const head = c.params.length ? `${c.kind} ${c.name}<${c.params.map(p => `${p.name}: ${p.type}`).join(', ')}>` : `${c.kind} ${c.name}`;
       const methods = c.methods.map(m => `${lc1 ? m.invocation + ' ' : ''}${m.name}(${m.params.map(p => `${p.name}: ${p.type}`).join(', ')})`).join('; ');
-      const digest = tagged(lc1 ? 'package/contract/lc1' : 'package/contract', concat(str(c.kind), str(c.name), cs(c.params.length), ...c.params.map(p => concat(str(p.name), str(p.type))),
+      const digest = hash(lc1 ? 'package/contract/lc1' : 'package/contract', concat(str(c.kind), str(c.name), cs(c.params.length), ...c.params.map(p => concat(str(p.name), str(p.type))),
         cs(c.methods.length), ...c.methods.flatMap(m => [...(lc1 ? [str(m.invocation!)] : []), str(m.name), cs(m.params.length), ...m.params.map(p => concat(str(p.name), str(p.type)))])));
       return { name: c.name, signature: `${head} { ${methods} }`, digest };
     });
     const interfaceExports = [...(node.program.interfaces?.values() ?? [])].filter(i => i.visibility === 'export').sort(byName).map(i => {
       const methods = i.methods.map(m => m.stateInlineParams ? `${m.name}(state inline)` : `${m.name}(${m.params.map(p => `${p.name}: ${p.type}`).join(', ')})`).join('; ');
-      const digest = tagged('package/interface-decl', concat(str(i.id ?? ''), str(i.name), cs(i.methods.length),
+      const digest = hash('package/interface-decl', concat(str(i.id ?? ''), str(i.name), cs(i.methods.length),
         ...i.methods.flatMap(m => [str(m.name), Uint8Array.of(m.stateInlineParams ? 1 : 0), cs(m.params.length), ...m.params.map(p => concat(str(p.name), str(p.type)))])));
       return { name: i.name, signature: `interface ${i.name} { ${methods} }`, digest };
     });
     const exported = [...helperExports, ...contractExports, ...interfaceExports];
-    interfaces.set(node.id, { digest: tagged(lc1 ? 'package/interface/lc1' : 'package/interface', concat(str(node.pkg.manifest.name), str(node.path), cs(exported.length), ...exported.map(x => x.digest))),
+    interfaces.set(node.id, { digest: hash(lc1 ? 'package/interface/lc1' : 'package/interface', concat(str(node.pkg.manifest.name), str(node.path), cs(exported.length), ...exported.map(x => x.digest))),
       exports: exported.map(x => ({ name: x.name, signature: x.signature, digest: hex(x.digest) })) });
   };
   await scheduler.run(`module:${entry.id}`);
@@ -933,6 +945,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   const effectiveOptimize = explicitOptimizer !== undefined ? explicitOptimizer !== 'none' : options.optimize;
   let effectiveOptions: CompileOptions = {
     ...(options as CompileOptions),
+    commitmentProfile,
     ...(explicitEdition !== undefined ? { edition: explicitEdition } : {}),
     ...(explicitOptimizer !== undefined ? { optimizerVersion: explicitOptimizer } : {}),
     ...(effectiveOptimize !== undefined ? { optimize: effectiveOptimize } : {}),
@@ -981,7 +994,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
       interfaceDigest: hex(interfaces.get(node.id)!.digest), exports: interfaces.get(node.id)!.exports,
       imports: [...new Set(node.imports.map(x => x.target.id))].sort() })).sort((a, b) => a.id < b.id ? -1 : 1),
   };
-  const build: BuildGraph = { ...graph, digest: hex(tagged('build-graph', utf8(JSON.stringify(graph)))) };
+  const build: BuildGraph = { ...graph, digest: hex(hash('build-graph', utf8(JSON.stringify(graph)))) };
   const linked = { ...(options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), ...(states.size ? { states } : {}), ...(interfaceDecls.size ? { interfaces: interfaceDecls } : {}), helpers, contracts, imports: [] };
   const source = { program: linkedProgramSource(linked), bindings: sourceBindings(effectiveOptions.bindings) };
   return { artifact: links.length ? { ...artifact, links, build, source } : { ...artifact, build, source }, trace, parses };
@@ -1110,6 +1123,7 @@ export function createSpendBundle(
   sources: string | Record<string, string> | readonly { path: string; content: string }[],
   options: SpendBundleOptions = {},
 ): SpendBundle {
+  if (artifact.commitmentProfile === 'reset') throw new Error('reset commitments are not supported for spend bundles');
   const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? artifact.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
   const optimizerVersion = resolveOptimizerVersion({
     optimize: options.optimize ?? (artifact.build?.compiler?.profile === 'unoptimized' ? false : undefined),

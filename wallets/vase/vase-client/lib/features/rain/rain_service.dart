@@ -22,9 +22,6 @@ const int rainMaxRecipients = 100;
 /// Preset percentage choices of spendable balance.
 const List<int> rainPresetPercentages = [1, 5, 10, 25];
 
-/// Default C14c dust floor per recipient output (546 atoms).
-final BigInt rainDustLimitAtoms = BigInt.from(546);
-
 /// A recipient participating in a Lotus Rain transaction.
 class RainRecipient {
   const RainRecipient({
@@ -145,9 +142,8 @@ List<WalletContact> pickRandomRainContacts(
 List<RainSplitAllocation> computeRainSplit(
   BigInt totalAtoms,
   List<RainRecipient> recipients, {
-  BigInt? dustLimitAtoms,
+  required BigInt dustLimitAtoms,
 }) {
-  final dust = dustLimitAtoms ?? rainDustLimitAtoms;
   if (recipients.length < rainMinRecipients ||
       recipients.length > rainMaxRecipients) {
     throw ArgumentError(
@@ -159,9 +155,9 @@ List<RainSplitAllocation> computeRainSplit(
   }
   final n = BigInt.from(recipients.length);
   final base = totalAtoms ~/ n;
-  if (base < dust) {
+  if (base < dustLimitAtoms) {
     throw ArgumentError(
-      'Each recipient would receive $base atoms, below the dust limit of $dust atoms.',
+      'Each recipient must receive at least ${atomsToXpi(dustLimitAtoms)} XPI.',
     );
   }
   final rem = (totalAtoms % n).toInt();
@@ -213,16 +209,18 @@ Future<RainResult> executeLotusRain({
   BigInt? dustLimitAtoms,
   Random? random,
 }) async {
+  final chronik = wallet.chronik;
+  if (chronik == null) throw StateError('Payment fees are unavailable.');
+  await chronik.verifyIdentity();
   final allocations = computeRainSplit(
     totalAtoms,
     recipients,
-    dustLimitAtoms: dustLimitAtoms,
+    dustLimitAtoms:
+        dustLimitAtoms ?? (await chronik.feeParameters()).dustLimitAtoms,
   );
   final rng = random ?? Random.secure();
   final network = wallet.network;
-  final pcNetwork = network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
+  final pcNetwork = wallet.paymentCodeNetwork;
   final pcBinding = LotusPaymentCodeBinding.forNetwork(pcNetwork);
 
   final v2Recipients = <V2Recipient>[];
@@ -297,7 +295,7 @@ Future<RainResult> executeLotusRain({
         try {
           final envelope = PayreqEnvelope.paymentReceipt(
             id: generatePayreqId(),
-            amountSats: alloc.atoms.toInt(),
+            amountSats: alloc.atoms,
             txid: txidHex,
             note: cleanMessage,
             tag: 'Gift',

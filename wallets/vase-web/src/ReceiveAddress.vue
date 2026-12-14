@@ -394,7 +394,11 @@ async function copyAddress() {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.address-details { min-inline-size: 0; max-inline-size: 100%; }
+.address-details {
+  container: receive-address / inline-size;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 .receive-code {
   display: grid;
   justify-items: center;
@@ -527,6 +531,11 @@ async function copyAddress() {
   color: var(--text-primary);
   transform: none;
   box-shadow: none;
+}
+/* Give the address row the space used by the copy button at large text sizes. */
+@container receive-address (inline-size < calc(10.5rem + 46px)) {
+  .address-value { grid-template-columns: minmax(0, 1fr); }
+  .address-copy-btn { justify-self: end; }
 }
 .address-copy-btn:active:not(:disabled) {
   background: rgba(255, 255, 255, 0.12);

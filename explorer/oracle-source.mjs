@@ -1,11 +1,16 @@
 // Native Chronik is the trusted source of canonical block facts. This reader
 // qualifies a bounded, snapshot-pinned window before exposing any metrics.
+import {compactBitsToTarget} from './dist/oracle.js';
+import {validateNativeBlockHeader} from './chronik-proto.mjs';
+
 const ZERO_HASH = '0'.repeat(64);
 const U32_MAX = 0xffff_ffffn;
 const U64_MAX = 0xffff_ffff_ffff_ffffn;
 const MAX_MONEY_ATOMS = 1n << 62n;
-const MAX_NATIVE_AMOUNT_SUM = (1n << 63n) - 1n;
 const MAX_COINBASE_OUTPUTS = 256n;
+// The node's output bounds (C09); a path holds at most MAX_OUTPUT_BRANCHES indices.
+const MAX_OUTPUT_BRANCHES = 4;
+const MAX_OUTPUT_PATHS = 6;
 const COINBASE_PAGE_SIZE = 32;
 const MAX_WINDOW = 720;
 const PAGE_SIZE = 100;
@@ -127,27 +132,10 @@ function readHeader(detail, summary, tipHeight) {
   const header = record(detail.header);
   requireFact(typeof detail.header_wire === 'string' && /^[0-9a-f]{268}$/.test(detail.header_wire),
     'Missing exact native header');
-  const wire = Buffer.from(detail.header_wire, 'hex');
   const bits = uint(header.bits, U32_MAX);
-  const exponent = Number(bits >> 24n);
-  const mantissa = bits & 0x007f_ffffn;
-  const target = exponent <= 3
-    ? mantissa >> BigInt(8 * (3 - exponent))
-    : mantissa << BigInt(8 * (exponent - 3));
-  requireFact((bits & 0x0080_0000n) === 0n && target > 0n && target < (1n << 256n),
-    'Invalid native compact target');
-  requireFact(
-    header.prev_id === summary.prevId && wire.subarray(0, 32).toString('hex') === summary.prevId &&
-    bits === BigInt(wire.readUInt32LE(32)) &&
-    uint(header.time) === BigInt(summary.time) && wire.readUIntLE(36, 6) === summary.time &&
-    uint(header.nonce) === wire.readBigUInt64LE(42) &&
-    header.version === '2' && wire.readUInt32LE(50) === 2 &&
-    uint(header.size) === summary.size && wire.readBigUInt64LE(54) === summary.size &&
-    uint(header.height) === summary.height && wire.readBigUInt64LE(62) === summary.height &&
-    hash(header.tx_root) === wire.subarray(70, 102).toString('hex') &&
-    hash(header.state_root) === wire.subarray(102, 134).toString('hex'),
-    'Native header fields disagree with wire bytes',
-  );
+  requireFact(compactBitsToTarget(bits) > 0n, 'Invalid native compact target');
+  requireFact(header.version === '2', 'Unexpected native block header version');
+  validateNativeBlockHeader(detail, header, Buffer.from(detail.header_wire, 'hex'));
   return bits;
 }
 
@@ -179,12 +167,11 @@ function coinbaseSummary(item, block, tipHeight) {
 
 function validateCoinbaseInput(value, block) {
   const input = record(value);
-  // The selected native API projects the coinbase sentinel outpoint. Accept
-  // the explicit parent/height representation too, when supplied by the API.
-  const sentinel = input.prev_txid === ZERO_HASH && input.prev_index === U32_MAX.toString();
-  const contextual = input.prev_txid === block.prevId && uint(input.prev_index, U32_MAX) === block.height;
+  // Chronik serves coinbase inputs as mined: prev_txid is the parent block ID
+  // (zero hash for genesis) and prev_index is the block height.
+  const matchesBlock = input.prev_txid === block.prevId && uint(input.prev_index, U32_MAX) === block.height;
   requireFact(input.input_index === '0' && input.kind === 'coinbase' && input.flags === '2' &&
-    (sentinel || contextual) && input.sequence === U32_MAX.toString() && input.path_index === null &&
+    matchesBlock && input.sequence === U32_MAX.toString() && input.path_index === null &&
     input.witness_count === '0' && record(input.resolved_coin).availability === 'not_applicable',
     'First native transaction is not a qualified coinbase');
 }
@@ -204,13 +191,13 @@ function validateCoinbaseOutput(value, tx, block, index) {
   requireFact(output.has_token === token && output.is_burn === burned && output.has_state === state &&
     (hash(output.token_id) !== ZERO_HASH) === token && (hash(output.state_root) !== ZERO_HASH) === state,
     'Native coinbase output flags disagree with record');
-  requireFact(Array.isArray(output.branches) && output.branches.length >= 1 && output.branches.length <= 16,
+  requireFact(Array.isArray(output.branches) && output.branches.length >= 1 && output.branches.length <= MAX_OUTPUT_BRANCHES,
     'Invalid native coinbase output branches');
   output.branches.forEach(hash);
-  requireFact(Array.isArray(output.paths) && output.paths.length <= 16 &&
+  requireFact(Array.isArray(output.paths) && output.paths.length <= MAX_OUTPUT_PATHS &&
     (burned ? output.paths.length === 0 : output.paths.length >= 1), 'Invalid native coinbase output paths');
   for (const path of output.paths) {
-    requireFact(Array.isArray(path) && path.length >= 1 && path.length <= 16,
+    requireFact(Array.isArray(path) && path.length >= 1 && path.length <= MAX_OUTPUT_BRANCHES,
       'Invalid native coinbase branch path');
     let previous = -1n;
     for (const index of path) {
@@ -253,7 +240,7 @@ async function collectCoinbasePayout(get, txPath, tx, block) {
     }
   }
   if (!qualified) return null;
-  requireFact(total <= MAX_NATIVE_AMOUNT_SUM, 'Native coinbase payout sum exceeds its arithmetic range');
+  requireFact(total <= MAX_MONEY_ATOMS, 'Coinbase payout sum exceeds the native amount limit');
   return total;
 }
 

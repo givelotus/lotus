@@ -25,6 +25,28 @@ export enum TokenStatus {
   UNRECOGNIZED = -1,
 }
 
+/**
+ * Where a transaction stands at the node answering, read when the response is
+ * built. A freeze changes it without the tx entering or leaving the mempool,
+ * so it is never stored. The Avalanche flag `is_final` is separate and keeps
+ * its meaning.
+ */
+export enum TxStatus {
+  /**
+   * TX_STATUS_UNCONFIRMED - In the mempool, not frozen. Also what a reader sees from a server that
+   * does not report the status.
+   */
+  TX_STATUS_UNCONFIRMED = 0,
+  /**
+   * TX_STATUS_FROZEN - In the mempool and a member of a complete frozen Snowstorm layer on this
+   * node's current tip. Never set while Snowstorm is off for the tip.
+   */
+  TX_STATUS_FROZEN = 1,
+  /** TX_STATUS_CONFIRMED - In a block of the chain this node indexes. */
+  TX_STATUS_CONFIRMED = 2,
+  UNRECOGNIZED = -1,
+}
+
 /** ALP token type */
 export enum AlpTokenType {
   /** ALP_TOKEN_TYPE_STANDARD - Standard ALP token type */
@@ -98,6 +120,14 @@ export enum TxMsgType {
   TX_FINALIZED = 3,
   /** TX_INVALIDATED - Tx invalidated by Avalanche */
   TX_INVALIDATED = 4,
+  /**
+   * TX_STATUS_CHANGED - Tx still in the mempool became frozen by Snowstorm, or stopped being
+   * frozen when a new tip dropped its layer; `tx_status` says which. A tx
+   * mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+   * it can be missed (a dropped connection, a full send queue): a client
+   * that reconnects reloads `tx_status` over HTTP.
+   */
+  TX_STATUS_CHANGED = 5,
   UNRECOGNIZED = -1,
 }
 
@@ -165,14 +195,18 @@ export interface BlockInfo {
   numInputs: bigint;
   /** Total number of tx output in block (including coinbase) */
   numOutputs: bigint;
-  /** Total number of satoshis spent by tx inputs */
-  sumInputSats: bigint;
+  /**
+   * The four sums below are decimal integers in strings: a block can move
+   * more atoms than a 64-bit field holds (one output may carry 2^62).
+   * Total number of satoshis spent by tx inputs
+   */
+  sumInputSats: string;
   /** Block reward for this block */
-  sumCoinbaseOutputSats: bigint;
+  sumCoinbaseOutputSats: string;
   /** Total number of satoshis in non-coinbase tx outputs */
-  sumNormalOutputSats: bigint;
+  sumNormalOutputSats: string;
   /** Total number of satoshis burned using OP_RETURN */
-  sumBurnedSats: bigint;
+  sumBurnedSats: string;
 }
 
 /** Details about a transaction */
@@ -208,6 +242,11 @@ export interface Tx {
   tokenStatus: TokenStatus;
   /** Whether the transaction has been finalized by avalanche */
   isFinal: boolean;
+  /**
+   * Where the tx stands at this node when the response is built: in a
+   * block, frozen by Snowstorm, or only in the mempool. Read at query time.
+   */
+  txStatus: TxStatus;
 }
 
 /** UTXO of a script. */
@@ -220,7 +259,10 @@ export interface ScriptUtxo {
   blockHeight: number;
   /** Whether the UTXO has been created in a coinbase tx. */
   isCoinbase: boolean;
-  /** Value of the output, in satoshis. */
+  /**
+   * Native value of the output, in satoshis; 0 for a Lotus token coin,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** Whether the UTXO has been finalized by Avalanche. */
   isFinal: boolean;
@@ -232,6 +274,17 @@ export interface ScriptUtxo {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Expiry height of this coin, from the node's record of the coin: from a
+   * block at this height on, anyone may spend it. Absent for a UTXO still
+   * in the mempool, whose expiry is set by the block that confirms it, for
+   * a coin the node no longer holds, and on nodes without coin expiry.
+   */
+  expiryHeight?:
+    | bigint
+    | undefined;
+  /** Status of the tx that created the UTXO (see TxStatus). */
+  txStatus: TxStatus;
 }
 
 export interface ScriptUtxo_PluginsEntry {
@@ -249,7 +302,10 @@ export interface Utxo {
   blockHeight: number;
   /** Whether the UTXO has been created in a coinbase tx. */
   isCoinbase: boolean;
-  /** Value of the output, in satoshis. */
+  /**
+   * Native value of the output, in satoshis; 0 for a Lotus token coin,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** Bytecode of the script of the output */
   script: Uint8Array;
@@ -263,6 +319,17 @@ export interface Utxo {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Expiry height of this coin, from the node's record of the coin: from a
+   * block at this height on, anyone may spend it. Absent for a UTXO still
+   * in the mempool, whose expiry is set by the block that confirms it, for
+   * a coin the node no longer holds, and on nodes without coin expiry.
+   */
+  expiryHeight?:
+    | bigint
+    | undefined;
+  /** Status of the tx that created the UTXO (see TxStatus). */
+  txStatus: TxStatus;
 }
 
 export interface Utxo_PluginsEntry {
@@ -296,7 +363,10 @@ export interface TxInput {
   inputScript: Uint8Array;
   /** scriptPubKey, script of the output locking the coin. */
   outputScript: Uint8Array;
-  /** value of the output being spent, in satoshis. */
+  /**
+   * Native value of the output being spent, in satoshis; 0 for a Lotus
+   * token coin, whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** nSequence of the input. */
   sequenceNo: number;
@@ -308,6 +378,20 @@ export interface TxInput {
   plugins: { [key: string]: PluginEntry };
   /** Whether this output was created by a legacy v1/v2 transaction. */
   isLegacy: boolean;
+  /**
+   * Whether this input took the coin under the expiry rule: from a coin's
+   * expiry height on, anyone may spend it with an input that names the
+   * coin and has no script. False for a spend by the coin's own script.
+   */
+  expiredSpend: boolean;
+  /**
+   * Whether this is a mint input (Lotus input flags 3): it names a token
+   * and spends no coin. prev_out is as the node has it (txid = the token
+   * id, out_idx = 0), input_script is the mint witness script, and
+   * output_script, sats and is_legacy are unset. A coinbase input is told
+   * by Tx.is_coinbase instead.
+   */
+  isMint: boolean;
 }
 
 export interface TxInput_PluginsEntry {
@@ -317,7 +401,10 @@ export interface TxInput_PluginsEntry {
 
 /** CTxOut, creates a new coin. */
 export interface TxOutput {
-  /** Value of the coin, in satoshis. */
+  /**
+   * Native value of the coin, in satoshis; 0 for a Lotus token output,
+   * whose token id and quantity are in `token`.
+   */
   sats: bigint;
   /** scriptPubKey, script locking the output. */
   outputScript: Uint8Array;
@@ -332,7 +419,7 @@ export interface TxOutput {
   /** Data attached to this output by plugins */
   plugins: { [key: string]: PluginEntry };
   /**
-   * Lotus V2: the 32-byte state root of a HAS_STATE output (native wire
+   * Lotus: the 32-byte state root of a HAS_STATE output (native wire
    * order), empty for every other output.
    */
   stateRoot: Uint8Array;
@@ -445,7 +532,11 @@ export interface GenesisInfo {
   decimals: number;
 }
 
-/** Token coloring an input or output */
+/**
+ * Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+ * served with token_id = the token id in hex as the node writes it, atoms =
+ * its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
+ */
 export interface Token {
   /** Hex token_id of the token, see `TokenInfo` for details */
   tokenId: string;
@@ -533,13 +624,18 @@ export interface ScriptUtxos {
 
 /** Script identity by type and payload. Same field layout as `WsSubScript`. */
 export interface ScriptRef {
-  /** Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other"). */
+  /**
+   * Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+   * "taproot" and "asset"): the types of /script/:type/:payload.
+   */
   scriptType: string;
   /**
    * Payload for the given script type:
    * - 20-byte hash for "p2pkh" and "p2sh"
    * - 33-byte or 65-byte pubkey for "p2pk"
    * - Serialized script for "other"
+   * - 32-byte branch root for "branch" and "taproot" (a native address)
+   * - 32-byte token id for "asset"
    */
   payload: Uint8Array;
 }
@@ -814,7 +910,14 @@ export interface MsgTx {
    * If the transaction is finalized, whether it's from pre-consensus or
    * post-consensus
    */
-  finalizationReason: TxFinalizationReason | undefined;
+  finalizationReason:
+    | TxFinalizationReason
+    | undefined;
+  /**
+   * For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+   * TX_STATUS_UNCONFIRMED.
+   */
+  txStatus: TxStatus;
 }
 
 /** Empty msg without any data */
@@ -1148,10 +1251,10 @@ function createBaseBlockInfo(): BlockInfo {
     numTxs: 0n,
     numInputs: 0n,
     numOutputs: 0n,
-    sumInputSats: 0n,
-    sumCoinbaseOutputSats: 0n,
-    sumNormalOutputSats: 0n,
-    sumBurnedSats: 0n,
+    sumInputSats: "",
+    sumCoinbaseOutputSats: "",
+    sumNormalOutputSats: "",
+    sumBurnedSats: "",
   };
 }
 
@@ -1202,29 +1305,17 @@ export const BlockInfo: MessageFns<BlockInfo> = {
       }
       writer.uint32(72).uint64(message.numOutputs);
     }
-    if (message.sumInputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumInputSats) !== message.sumInputSats) {
-        throw new globalThis.Error("value provided for field message.sumInputSats of type int64 too large");
-      }
-      writer.uint32(80).int64(message.sumInputSats);
+    if (message.sumInputSats !== "") {
+      writer.uint32(122).string(message.sumInputSats);
     }
-    if (message.sumCoinbaseOutputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumCoinbaseOutputSats) !== message.sumCoinbaseOutputSats) {
-        throw new globalThis.Error("value provided for field message.sumCoinbaseOutputSats of type int64 too large");
-      }
-      writer.uint32(88).int64(message.sumCoinbaseOutputSats);
+    if (message.sumCoinbaseOutputSats !== "") {
+      writer.uint32(130).string(message.sumCoinbaseOutputSats);
     }
-    if (message.sumNormalOutputSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumNormalOutputSats) !== message.sumNormalOutputSats) {
-        throw new globalThis.Error("value provided for field message.sumNormalOutputSats of type int64 too large");
-      }
-      writer.uint32(96).int64(message.sumNormalOutputSats);
+    if (message.sumNormalOutputSats !== "") {
+      writer.uint32(138).string(message.sumNormalOutputSats);
     }
-    if (message.sumBurnedSats !== 0n) {
-      if (BigInt.asIntN(64, message.sumBurnedSats) !== message.sumBurnedSats) {
-        throw new globalThis.Error("value provided for field message.sumBurnedSats of type int64 too large");
-      }
-      writer.uint32(104).int64(message.sumBurnedSats);
+    if (message.sumBurnedSats !== "") {
+      writer.uint32(146).string(message.sumBurnedSats);
     }
     return writer;
   },
@@ -1322,36 +1413,36 @@ export const BlockInfo: MessageFns<BlockInfo> = {
             message.numOutputs = reader.uint64() as bigint;
             continue;
           }
-          case 10: {
-            if (tag !== 80) {
+          case 15: {
+            if (tag !== 122) {
               break;
             }
 
-            message.sumInputSats = reader.int64() as bigint;
+            message.sumInputSats = reader.string();
             continue;
           }
-          case 11: {
-            if (tag !== 88) {
+          case 16: {
+            if (tag !== 130) {
               break;
             }
 
-            message.sumCoinbaseOutputSats = reader.int64() as bigint;
+            message.sumCoinbaseOutputSats = reader.string();
             continue;
           }
-          case 12: {
-            if (tag !== 96) {
+          case 17: {
+            if (tag !== 138) {
               break;
             }
 
-            message.sumNormalOutputSats = reader.int64() as bigint;
+            message.sumNormalOutputSats = reader.string();
             continue;
           }
-          case 13: {
-            if (tag !== 104) {
+          case 18: {
+            if (tag !== 146) {
               break;
             }
 
-            message.sumBurnedSats = reader.int64() as bigint;
+            message.sumBurnedSats = reader.string();
             continue;
           }
         }
@@ -1382,6 +1473,7 @@ function createBaseTx(): Tx {
     tokenFailedParsings: [],
     tokenStatus: 0,
     isFinal: false,
+    txStatus: 0,
   };
 }
 
@@ -1428,6 +1520,9 @@ export const Tx: MessageFns<Tx> = {
     }
     if (message.isFinal !== false) {
       writer.uint32(128).bool(message.isFinal);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(136).int32(message.txStatus);
     }
     return writer;
   },
@@ -1549,6 +1644,14 @@ export const Tx: MessageFns<Tx> = {
             message.isFinal = reader.bool();
             continue;
           }
+          case 17: {
+            if (tag !== 136) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1572,6 +1675,8 @@ function createBaseScriptUtxo(): ScriptUtxo {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiryHeight: undefined,
+    txStatus: 0,
   };
 }
 
@@ -1603,6 +1708,15 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(104).bool(message.isLegacy);
+    }
+    if (message.expiryHeight !== undefined) {
+      if (BigInt.asUintN(64, message.expiryHeight) !== message.expiryHeight) {
+        throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
+      }
+      writer.uint32(112).uint64(message.expiryHeight);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(120).int32(message.txStatus);
     }
     return writer;
   },
@@ -1687,6 +1801,22 @@ export const ScriptUtxo: MessageFns<ScriptUtxo> = {
             message.isLegacy = reader.bool();
             continue;
           }
+          case 14: {
+            if (tag !== 112) {
+              break;
+            }
+
+            message.expiryHeight = reader.uint64() as bigint;
+            continue;
+          }
+          case 15: {
+            if (tag !== 120) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -1768,6 +1898,8 @@ function createBaseUtxo(): Utxo {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiryHeight: undefined,
+    txStatus: 0,
   };
 }
 
@@ -1802,6 +1934,15 @@ export const Utxo: MessageFns<Utxo> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(72).bool(message.isLegacy);
+    }
+    if (message.expiryHeight !== undefined) {
+      if (BigInt.asUintN(64, message.expiryHeight) !== message.expiryHeight) {
+        throw new globalThis.Error("value provided for field message.expiryHeight of type uint64 too large");
+      }
+      writer.uint32(80).uint64(message.expiryHeight);
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(88).int32(message.txStatus);
     }
     return writer;
   },
@@ -1892,6 +2033,22 @@ export const Utxo: MessageFns<Utxo> = {
             }
 
             message.isLegacy = reader.bool();
+            continue;
+          }
+          case 10: {
+            if (tag !== 80) {
+              break;
+            }
+
+            message.expiryHeight = reader.uint64() as bigint;
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
             continue;
           }
         }
@@ -2088,6 +2245,8 @@ function createBaseTxInput(): TxInput {
     token: undefined,
     plugins: {},
     isLegacy: false,
+    expiredSpend: false,
+    isMint: false,
   };
 }
 
@@ -2119,6 +2278,12 @@ export const TxInput: MessageFns<TxInput> = {
     });
     if (message.isLegacy !== false) {
       writer.uint32(80).bool(message.isLegacy);
+    }
+    if (message.expiredSpend !== false) {
+      writer.uint32(88).bool(message.expiredSpend);
+    }
+    if (message.isMint !== false) {
+      writer.uint32(96).bool(message.isMint);
     }
     return writer;
   },
@@ -2201,6 +2366,22 @@ export const TxInput: MessageFns<TxInput> = {
             }
 
             message.isLegacy = reader.bool();
+            continue;
+          }
+          case 11: {
+            if (tag !== 88) {
+              break;
+            }
+
+            message.expiredSpend = reader.bool();
+            continue;
+          }
+          case 12: {
+            if (tag !== 96) {
+              break;
+            }
+
+            message.isMint = reader.bool();
             continue;
           }
         }
@@ -4996,7 +5177,7 @@ export const TxFinalizationReason: MessageFns<TxFinalizationReason> = {
 };
 
 function createBaseMsgTx(): MsgTx {
-  return { msgType: 0, txid: new Uint8Array(0), finalizationReason: undefined };
+  return { msgType: 0, txid: new Uint8Array(0), finalizationReason: undefined, txStatus: 0 };
 }
 
 export const MsgTx: MessageFns<MsgTx> = {
@@ -5009,6 +5190,9 @@ export const MsgTx: MessageFns<MsgTx> = {
     }
     if (message.finalizationReason !== undefined) {
       TxFinalizationReason.encode(message.finalizationReason, writer.uint32(26).fork()).join();
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(32).int32(message.txStatus);
     }
     return writer;
   },
@@ -5048,6 +5232,14 @@ export const MsgTx: MessageFns<MsgTx> = {
             }
 
             message.finalizationReason = TxFinalizationReason.decode(reader, reader.uint32());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
             continue;
           }
         }

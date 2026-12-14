@@ -5,6 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { compactTarget } from '../../src/lib/mining-work.js';
 import { sha256d, v2BlockHash, setHeaderNonce, meetsTarget } from '../../src/lib/mining-hashes.js';
+import { chainDiscovery } from '../helpers/chain-discovery.mjs';
+
+const algorithms = [
+  chainDiscovery().mining.pow.algorithm,
+  chainDiscovery({ native: true }).mining.pow.algorithm,
+  chainDiscovery({ native: true, reset: true }).mining.pow.algorithm,
+];
 
 test('actual browser worker dispatches both shaders and CPU-validates winning nonces', { skip: process.env.MINING_GPU !== '1' }, async () => {
   const { chromium } = await import('@playwright/test');
@@ -15,8 +22,8 @@ test('actual browser worker dispatches both shaders and CPU-validates winning no
     const page = await browser.newPage();
     await page.route('**/wallet/test.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' }));
     await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
-    for (const algorithm of ['sha256d', 'lotus-v2-blockid']) {
-      const native = algorithm === 'lotus-v2-blockid';
+    for (const algorithm of algorithms) {
+      const native = algorithm !== 'sha256d';
       const header = new Uint8Array(native ? 134 : 80);
       new DataView(header.buffer).setUint32(native ? 32 : 72, 0x207fffff, true);
       const target = compactTarget(0x207fffff);
@@ -37,7 +44,7 @@ test('actual browser worker dispatches both shaders and CPU-validates winning no
         });
       }, { descriptor, header: Array.from(header), target: Array.from(target), chainid: chainid && Array.from(chainid) });
       const solved = setHeaderNonce(header, BigInt(result.nonce));
-      assert.ok(meetsTarget(native ? v2BlockHash(solved, chainid) : sha256d(solved), target));
+      assert.ok(meetsTarget(native ? v2BlockHash(solved, chainid, algorithm) : sha256d(solved), target));
       assert.equal(result.hashes, 1024);
     }
   } finally { await browser.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }

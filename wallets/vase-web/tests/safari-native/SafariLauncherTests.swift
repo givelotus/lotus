@@ -173,7 +173,7 @@ final class SafariLauncherTests: XCTestCase {
         let validated: [String: Any] = try await rpc("validateaddress", [recipient])
         let script = try XCTUnwrap(validated["scriptPubKey"] as? String)
         XCTAssertEqual(paid["branches"] as? [String], [String(script.dropFirst(20).prefix(64))])
-        safari.webViews.buttons["Refresh receipt"].tap()
+        safari.webViews.buttons["Refresh payment status"].tap()
         XCTAssertTrue(safari.staticTexts["Confirmed"].waitForExistence(timeout: 12))
         save("Vase confirmed test payment")
         safari.links["Open in private explorer"].tap()

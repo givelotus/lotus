@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { distributionProfile, hostedDistributionWallet, openDistributionAddress, readHostedWalletIdentity } from './distribution-address.mjs'
 import review from '../../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' }
+import typeOneFixtures from '../../../../wallets/node-pwa/test/fixtures/xpiaddr_type1_vectors.json' with { type: 'json' }
 import { encodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const checkpoint = '12'.repeat(32)
@@ -92,8 +93,11 @@ test('a hosted receiving address is scoped to the active qualified testnet insta
   assert.equal(state.address, null)
   const request = { profileId: id, checkpoint: hostedCheckpoint, revision: null, address }
   assert.throws(() => feature.update(member, request), { status: 400 })
-  const testAddress = encodeTyped('txpi', new Uint8Array(32).fill(90), 1)
-  assert.equal(feature.update(member, { ...request, address: testAddress }).address, testAddress)
+  const vector = typeOneFixtures.vectors.find(vector => vector.hrp === state.profile.addressHrp && vector.address.includes('k'))
+  const testAddress = vector.address
+  const uppercase = testAddress.toUpperCase()
+  assert.throws(() => feature.update(member, { ...request, address: uppercase.replace('K', 'K') }), { status: 400 })
+  assert.equal(feature.update(member, { ...request, address: ` ${uppercase} ` }).address, testAddress)
   assert.equal(regtest.read(member).address, address)
 
   const { genesis_rpc_hex: genesis, signing_chain_id_hex: chain_id, chronik_index_profile_id: profile_id } = hostedProfile

@@ -7,8 +7,11 @@
  * sizing for spendable + IS_BURN outputs, and legacy Chronik / JSON-RPC txid order.
  */
 import {
+  keyhashPaymentFee,
+  type FeeParameters,
   LotusUnsupportedNetworkError,
   reverseHex32,
+  type KeyhashFeeOutput,
   type NativeBurnOutput as BaseNativeBurnOutput,
   type NativeOutput as BaseNativeOutput,
 } from "@givelotus/lotus-wallet";
@@ -18,6 +21,8 @@ import {
   decodeLotusAddress,
   encodeLotusKeyhashAddress,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
+  LOTUS_MAX_OUTPUT_BRANCHES,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   lotusBranchLeaf,
@@ -219,8 +224,8 @@ const DUMMY_SPENDABLE_OUTPUT_SIZE = encodeLotusOutput({
 /** Convert a wallet-level output spec into nakamoto's `LotusOutput`. */
 export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
   if (spec.kind === "burn") {
-    if (spec.branches.length === 0 || spec.branches.length > 16) {
-      throw new Error("Lotus IS_BURN output requires 1..16 branch commitments");
+    if (spec.branches.length === 0 || spec.branches.length > LOTUS_MAX_OUTPUT_BRANCHES) {
+      throw new Error(`Lotus IS_BURN output requires 1..${LOTUS_MAX_OUTPUT_BRANCHES} branch commitments`);
     }
     return {
       value: spec.value,
@@ -239,14 +244,43 @@ export function toLotusOutput(spec: LotusOutputSpec): LotusOutput {
  */
 export function keyhashTransactionSize(
   inputCount: number,
-  outputs: readonly LotusOutputSpec[]
+  outputs: readonly LotusOutputSpec[],
+  chain?: LotusChainDescriptor
 ): number {
   const baseWithOneSpendable = keyhashPaymentSize(inputCount, 1);
-  const outputsBytes = outputs.reduce(
-    (sum, spec) => sum + encodeLotusOutput(toLotusOutput(spec)).length,
-    0
-  );
+  const outputsBytes = keyhashFeeOutputs(outputs, chain).reduce((sum, output) => sum + output.bytes, 0);
   return baseWithOneSpendable - DUMMY_SPENDABLE_OUTPUT_SIZE + outputsBytes;
+}
+
+/** The planned outputs as the fee model reads them: serialized length, burn and token flags. */
+export function keyhashFeeOutputs(
+  outputs: readonly LotusOutputSpec[],
+  chain?: LotusChainDescriptor
+): KeyhashFeeOutput[] {
+  return outputs.map((spec) => {
+    const output = toLotusOutput(spec);
+    return {
+      bytes: (chain ? encodeLotusOutputForChain(chain, output) : encodeLotusOutput(output)).length,
+      ...(spec.kind === "burn" ? { burn: true } : {}),
+      ...(spec.tokenId ? { token: true } : {}),
+    };
+  });
+}
+
+/**
+ * The fee for spending the chosen keyhash coins into these outputs at the published rates.
+ */
+export function keyhashTransactionFee(
+  coins: readonly { readonly tokenId?: string }[],
+  outputs: readonly LotusOutputSpec[],
+  rate: FeeParameters,
+  chain?: LotusChainDescriptor
+): bigint {
+  return keyhashPaymentFee(
+    coins.length,
+    keyhashFeeOutputs(outputs, chain),
+    rate
+  );
 }
 
 interface KeyhashTransactionParams {
@@ -305,7 +339,7 @@ function signTransaction(
       inputs,
       outputs: encodedOutputs,
     });
-    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs);
+    const expectedSize = keyhashTransactionSize(inputs.length, params.outputs, chain);
     if (signed.raw.length !== expectedSize) {
       throw new Error(`Unexpected native transaction size (${signed.raw.length} !== ${expectedSize})`);
     }

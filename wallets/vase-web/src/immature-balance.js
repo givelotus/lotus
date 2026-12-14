@@ -38,7 +38,23 @@ function wrapReader(reader, state) {
   let passTip;
   const passCoins = new Map();
   const originalTipHeight = reader.tipHeight.bind(reader);
-  const originalListUnspent = reader.listUnspent.bind(reader);
+  const track = (read) => async (root) => {
+    const coins = await read(root);
+    if (Number.isSafeInteger(passTip) && Array.isArray(coins)) {
+      for (const coin of coins) {
+        if (coin.tokenId || !isImmatureCoinbase(coin, passTip)) continue;
+        const key = typeof coin.txid === 'string' && Number.isInteger(coin.outIdx)
+          ? `${coin.txid}:${coin.outIdx}`
+          : `${root}:${passCoins.size}`;
+        const value = typeof coin.value === 'bigint' ? coin.value : BigInt(coin.value ?? 0);
+        if (value > 0n) passCoins.set(key, value);
+      }
+      let sum = 0n;
+      for (const value of passCoins.values()) sum += value;
+      state.immature = sum;
+    }
+    return coins;
+  };
 
   return {
     ...reader,
@@ -49,23 +65,8 @@ function wrapReader(reader, state) {
       state.immature = 0n;
       return tip;
     },
-    async listUnspent(root) {
-      const coins = await originalListUnspent(root);
-      if (Number.isSafeInteger(passTip) && Array.isArray(coins)) {
-        for (const coin of coins) {
-          if (!isImmatureCoinbase(coin, passTip)) continue;
-          const key = typeof coin.txid === 'string' && Number.isInteger(coin.outIdx)
-            ? `${coin.txid}:${coin.outIdx}`
-            : `${root}:${passCoins.size}`;
-          const value = typeof coin.value === 'bigint' ? coin.value : BigInt(coin.value ?? 0);
-          if (value > 0n) passCoins.set(key, value);
-        }
-        let sum = 0n;
-        for (const value of passCoins.values()) sum += value;
-        state.immature = sum;
-      }
-      return coins;
-    },
+    listUnspent: track(reader.listUnspent.bind(reader)),
+    ...(typeof reader.listAvailable === 'function' && { listAvailable: track(reader.listAvailable.bind(reader)) }),
   };
 }
 
@@ -106,6 +107,7 @@ export function attachImmatureBalanceTracker(wallet) {
       const wrapped = wrapReader(indexer, state);
       indexer.tipHeight = wrapped.tipHeight;
       indexer.listUnspent = wrapped.listUnspent;
+      if (wrapped.listAvailable) indexer.listAvailable = wrapped.listAvailable;
     }
   }
 

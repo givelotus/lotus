@@ -8,7 +8,7 @@
  *
  * Default --proto-dir lookup order:
  *   1. $LOTUS_CHRONIK_PROTO_DIR
- *   2. ../../../daemon/lotusd/chronik/chronik-proto/proto (in-repo submodule)
+ *   2. The vendored schemas in this package's proto directory.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -29,17 +29,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const pkgRoot = resolve(__dirname, '..')
 const outDir = resolve(pkgRoot, 'src', 'proto')
 const manifestPath = resolve(outDir, 'proto-manifest.json')
-const defaultProtoDir = resolve(
-  pkgRoot,
-  '..',
-  '..',
-  '..',
-  'daemon',
-  'lotusd',
-  'chronik',
-  'chronik-proto',
-  'proto',
-)
+const defaultProtoDir = resolve(pkgRoot, 'proto')
 
 const args = process.argv.slice(2)
 let checkMode = false

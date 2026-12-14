@@ -31,6 +31,14 @@ export interface NativeTransferRecord {
   readonly timestamp?: number;
   readonly maturing?: boolean;
   readonly valueKind?: 'net-wallet-debit';
+  /**
+   * Set on rows that are not payments.
+   * - `coin-renewal`: the wallet spent its own ageing coins back to itself so that they do
+   *   not expire. `value` is the amount kept and `fee` what it cost.
+   * - `expired-claim`: coins of this wallet passed their expiry height and someone else
+   *   spent them. `value` is what was taken.
+   */
+  readonly purpose?: 'coin-renewal' | 'expired-claim';
 }
 
 export class NativeTransactionSubmissionError extends Error {
@@ -63,6 +71,33 @@ export class NativeFeeExceededError extends Error {
   constructor(readonly fee: bigint) {
     super('The network fee rose above the reviewed fee; review the transfer again');
     this.name = 'NativeFeeExceededError';
+  }
+}
+
+/**
+ * The fee a payment needs is no longer the fee that was reviewed. Nothing was sent; `actualFee`
+ * is the fee to show before asking again. `refused` is true when the network turned the
+ * payment down for its fee, false when the difference was found before signing.
+ */
+export class LotusFeeChangedError extends Error {
+  constructor(
+    readonly actualFee: bigint,
+    readonly refused = false,
+  ) {
+    super(
+      refused
+        ? 'The network fee went up before the payment was accepted. Nothing was sent.'
+        : 'The network fee changed before signing',
+    );
+    this.name = 'LotusFeeChangedError';
+  }
+}
+
+/** The node publishes no fee rate, so a payment cannot be priced. */
+export class LotusFeeRateUnavailableError extends Error {
+  constructor() {
+    super('Sending is unavailable right now because the network did not report its current fee. Try again in a moment.');
+    this.name = 'LotusFeeRateUnavailableError';
   }
 }
 

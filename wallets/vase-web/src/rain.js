@@ -5,10 +5,8 @@ import {
   bindLotusPaymentCodec,
   toHex,
 } from '#frank-lotus-wallet/network.ts';
-import {
-  LOTUS_DUST_ATOMS,
-  planLotusOutputs,
-} from '#frank-lotus-wallet/wallet.ts';
+import { planLotusOutputs } from '#frank-lotus-wallet/wallet.ts';
+import { dustMargin } from '@givelotus/lotus-wallet';
 import { randomBytes } from '@noble/hashes/utils';
 import { isPaymentCodeAddress } from './contacts.js';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
@@ -26,7 +24,6 @@ import {
 export const RAIN_MIN_RECIPIENTS = 1;
 export const RAIN_MAX_RECIPIENTS = 100;
 export const RAIN_PERCENT_PRESETS = Object.freeze([1, 5, 10, 25]);
-export const RAIN_DUST_LIMIT_ATOMS = LOTUS_DUST_ATOMS;
 export const RAIN_NOTE_MAX_LENGTH = 280;
 
 function defaultRandomUint32(bound) {
@@ -110,7 +107,7 @@ export function resolveRainTotalAtoms({
  * division (`floor(totalAtoms / count)` + deterministic +1 atom remainder
  * distribution). Enforces `floor(totalAtoms / count) >= dustLimitAtoms`.
  */
-export function splitRainAtoms(totalAtoms, count, dustLimitAtoms = RAIN_DUST_LIMIT_ATOMS) {
+export function splitRainAtoms(totalAtoms, count, dustLimitAtoms) {
   if (typeof totalAtoms !== 'bigint' || totalAtoms <= 0n) {
     throw new RangeError('Total Rain amount must be a positive BigInt.');
   }
@@ -127,7 +124,7 @@ export function splitRainAtoms(totalAtoms, count, dustLimitAtoms = RAIN_DUST_LIM
 
   if (base < dustLimitAtoms) {
     throw new Error(
-      `Each recipient would receive ${formatAtomsInput(base)} XPI, which is below the ${formatAtomsInput(dustLimitAtoms)} XPI dust limit. Increase the amount or select fewer recipients.`,
+      `Each recipient would receive ${formatAtomsInput(base)} XPI, which is below the ${formatAtomsInput(dustLimitAtoms)} XPI minimum payment. Increase the amount or select fewer recipients.`,
     );
   }
 
@@ -280,10 +277,10 @@ export async function previewLotusRain({
   chain,
   recipients,
   totalAtoms,
-  dustLimitAtoms = RAIN_DUST_LIMIT_ATOMS,
 }) {
   const normalized = validateRainRecipients(recipients, chain);
-  const shares = splitRainAtoms(totalAtoms, normalized.length, dustLimitAtoms);
+  const feeRate = await wallet.currentFeeRate();
+  const shares = splitRainAtoms(totalAtoms, normalized.length, feeRate.dustLimitAtoms + dustMargin(feeRate.dustLimitAtoms));
   const { outputSpecs, recipientShares } = buildRainOutputSpecs({
     recipients: normalized,
     shares,
@@ -291,7 +288,7 @@ export async function previewLotusRain({
   });
   await wallet.finishPending();
   await wallet.sync();
-  const plan = planLotusOutputs(wallet.coinList, outputSpecs);
+  const plan = planLotusOutputs(wallet.coinList, outputSpecs, feeRate);
   return {
     recipients: recipientShares,
     totalAtoms,
@@ -315,7 +312,6 @@ export async function executeLotusRain({
   chain,
   recipients,
   totalAtoms,
-  dustLimitAtoms = RAIN_DUST_LIMIT_ATOMS,
   note = '',
   senderName = '',
   senderPaymentCode = '',
@@ -327,7 +323,8 @@ export async function executeLotusRain({
   onSigned = undefined,
 }) {
   const normalized = validateRainRecipients(recipients, chain);
-  const shares = splitRainAtoms(totalAtoms, normalized.length, dustLimitAtoms);
+  const feeRate = await wallet.currentFeeRate();
+  const shares = splitRainAtoms(totalAtoms, normalized.length, feeRate.dustLimitAtoms + dustMargin(feeRate.dustLimitAtoms));
   const cleanNote = typeof note === 'string' ? note.trim().slice(0, RAIN_NOTE_MAX_LENGTH) : '';
 
   await wallet.finishPending();
@@ -336,6 +333,7 @@ export async function executeLotusRain({
   let signed;
   let planFee = 0n;
   let recipientShares = [];
+  let outputSpecs = [];
 
   signed = await wallet.exclusive(async () => {
     const built = buildRainOutputSpecs({
@@ -345,7 +343,8 @@ export async function executeLotusRain({
       randomBytesFn,
     });
     recipientShares = built.recipientShares;
-    const plan = planLotusOutputs(wallet.coinList, built.outputSpecs);
+    outputSpecs = built.outputSpecs;
+    const plan = planLotusOutputs(wallet.coinList, built.outputSpecs, feeRate);
     planFee = plan.fee;
 
     const changeIndex = wallet.state.changeIndex;
@@ -391,7 +390,9 @@ export async function executeLotusRain({
     return tx;
   });
 
-  const broadcastResult = await wallet.broadcastSigned(signed, onSigned);
+  const broadcastResult = await wallet.broadcastSigned(signed, onSigned, (refusedRate) =>
+    planLotusOutputs(wallet.coinList, outputSpecs, refusedRate).fee,
+  );
   const txid = broadcastResult.txHash || broadcastResult.txid || signed.txid;
 
   // Bounce individual private E2E Rapture CBOR v1 payment_receipt messages.
@@ -409,7 +410,7 @@ export async function executeLotusRain({
         sendPaymentReceipt({
           serverOrigin: payreqServerOrigin,
           recipientPaymentCode: entry.address,
-          amountSats: Number(entry.amountAtoms),
+          amountSats: entry.amountAtoms,
           txid,
           note: cleanNote,
           senderName: typeof senderName === 'string' ? senderName.trim() : '',

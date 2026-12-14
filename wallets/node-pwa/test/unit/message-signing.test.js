@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ChainAdaptor } from '../../src/lib/chain-adaptor.js';
+import { ChainConfig } from '../../src/lib/chainconfig.js';
 import { DaemonWalletMessageProvider, legacyMessageDigest, LEGACY_MESSAGE_SCHEME } from '../../src/lib/message-signing.js';
+import { encodeTyped } from '../../src/lib/xpiaddr.js';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
 function legacyOracle(message) {
   const domain = Buffer.from('eCash Signed Message:\n'); const text = Buffer.from(message);
@@ -27,17 +29,47 @@ test('adapter chooses unchanged legacy scheme, wallet provider retains custody, 
   assert.deepEqual(calls[1], { method: 'signmessage', params: ['ecregtest:qkey', message], options: { wallet: '' } });
   assert.equal(calls[2].options, undefined);
 });
-test('native message signing remains unsupported and never calls a wallet provider', async () => {
+test('a scheme without the native address capability never calls the wallet provider', async () => {
   let signs = 0;
   const discovery = chainDiscovery({ native: true });
   discovery.features.message_signing = 'lotus-chain-bound-compact-ecdsa-v1';
-  discovery.features.native_keyhash_message_signing = true;
   const adaptor = new ChainAdaptor({ rpc: { async call() { return discovery; } } });
   const caps = await adaptor.messageSigningCapabilities(); assert.equal(caps.native.supported, false);
   assert.equal(caps.legacy.supported, false);
   assert.equal(adaptor.config.features.nativeMessageSigning, false);
-  await assert.rejects(adaptor.signMessage({ address: 'not-an-implemented-native-address', message: 'x', addressKind: 'native-keyhash', walletProvider: { signMessage() { signs++; } } }), /not implemented/);
+  await assert.rejects(adaptor.signMessage({ address: 'unknown-address', message: 'x', addressKind: 'native-keyhash', walletProvider: { signMessage() { signs++; } } }), /does not support/);
   assert.equal(signs, 0);
+});
+test('native message signing uses the advertised key address and wallet-backed proof', async () => {
+  const discovery = chainDiscovery({ native: true, nativeMessageSigning: true });
+  const calls = [];
+  const payload = new Uint8Array(32).fill(1);
+  const address = encodeTyped('rxpi', payload, 1);
+  const message = '  exact\nmessage\t';
+  const rpc = { async call(method, params, options) {
+    calls.push({ method, params, options });
+    if (method === 'getchainconfig') return discovery;
+    if (method === 'signmessage') return signature;
+    if (method === 'verifymessage') return params[2] === message;
+  } };
+  const adaptor = new ChainAdaptor({ rpc });
+  const walletProvider = new DaemonWalletMessageProvider({ rpc, wallet: 'demo' });
+  const sign = (address) => adaptor.signMessage({ address, message, walletProvider });
+  assert.equal((await adaptor.messageSigningCapabilities()).native.supported, true);
+  assert.equal(adaptor.config.wallet.nativeReceiving, false);
+  assert.equal(await sign(address), signature);
+  assert.deepEqual(calls.map(({ method }) => method), ['getchainconfig', 'signmessage', 'verifymessage']);
+  assert.deepEqual(calls[1], { method: 'signmessage', params: [address, message], options: { wallet: 'demo' } });
+  assert.deepEqual(calls[2], { method: 'verifymessage', params: [address, signature, message], options: undefined });
+  await assert.rejects(sign(encodeTyped('txpi', payload, 1)), /for this network/);
+  await assert.rejects(sign(encodeTyped('rxpi', payload, 0)), /single-key address/);
+  assert.equal(calls.filter(({ method }) => method === 'signmessage').length, 1);
+  assert.equal(await adaptor.verifyMessage({ address, signature, message: message.trim() }), false);
+});
+test('native message address metadata must match the connected network', () => {
+  const discovery = chainDiscovery({ native: true, nativeMessageSigning: true });
+  discovery.features.message_address.hrp = 'txpi';
+  assert.throws(() => new ChainConfig(discovery), /native message address contract/);
 });
 test('legacy verification retains false and node errors, and never changes signature/message bytes', async () => {
   const calls = [];

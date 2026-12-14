@@ -47,7 +47,6 @@ const localizedTools = computed(() =>
 
 const chapters = computed(() => [
   ['consensus', t('developersPage.specs.chapters.consensus')],
-  ['development-profile', t('developersPage.specs.chapters.developmentProfile')],
   ['lotus-vm', t('developersPage.specs.chapters.lotusVm')],
   ['lotus-language', t('developersPage.specs.chapters.lotusLanguage')],
   ['decisions/vm-semantics', t('developersPage.specs.chapters.vmSemantics')],

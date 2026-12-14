@@ -12,6 +12,30 @@ Tests that require unavailable dependencies report a skip or identify the
 omitted Python check. Set `LOTUS_V2_REFERENCE` to use another local reference
 checkout.
 
+For a single-file contract on the reset network, set `commitmentProfile` to
+`"reset"` in the compile options and the independently selected call context.
+The artifact records that choice, and the TypeScript and Python runtimes check
+it against the call context before preparing a signing request. Existing
+artifacts and calls can omit the field to use the commissioned commitments.
+TypeScript and Python template instantiation preserve the profile when
+substituting bindings and rebuilding proofs. The JavaScript package build,
+fetch, and lock APIs accept the same profile for local and distributed packages.
+Generate a matching lock with `updateLock(dir, { commitmentProfile: "reset" })`.
+The compiler checks dependency digests against that profile and retains the Git
+commit and tree IDs of pinned sources. Verification recompiles each bound package
+instance and checks its constructor bindings, root, and linked roots. Reset support
+for on-device linked templates and spend bundles is pending.
+
+Pass `--commitment-profile reset` to the compile, fetch, update, and lock
+commands. Use the same profile when checking the resulting lock.
+
+The JavaScript named policy builder records the reset profile for policies and
+their spend branches. Supply that profile independently to `preparePolicySpend`.
+It verifies the named witnesses and the resolved coin's complete branch and path
+layout before preparing signatures. The Python runtime applies the same checks
+to named spends. Pass the selected profile to `selectMintWitness` in JavaScript
+or `select_mint_witness` in Python when preparing a reset mint.
+
 With a current V2 daemon, run the isolated node test from this directory:
 
 ```sh
@@ -21,10 +45,11 @@ LOTUS_V2_REGTEST_BIN=/absolute/path/to/daemon/.build/v2-current/lotusd \
   node --test test/lotusd-regtest.test.mjs
 ```
 
-Use a build that includes the token-mint undo correction and returns hashes in
-digest order. The test funds a compiled payment from a matured coinbase, checks
-the script with `testv2transaction` and the fee with `testmempoolaccept`, then
-mines the payment and a token mint. It retains the node log on failure.
+Use a build that includes the token-mint undo correction. The test checks the
+node's genesis and signing identity against Chronik before using its RPC hash
+order. It funds a compiled payment from a matured coinbase, checks the script
+with the node's VM RPC and the fee with `testmempoolaccept`, then mines the
+payment and a token mint. It retains the node log on failure.
 
 ## Historical schema-1 payment slice
 
@@ -122,7 +147,7 @@ contract Vault<owner: PublicKey, target: Bytes32> {
 }
 ```
 
-Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. `check_lock` and `check_sequence` check the absolute and relative locks (see below). Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
+Supported constructor and method types are `PublicKey` (validated BIP340 x-only point), `Signature`, `Bytes32`, `Bytes(N)` (up to N bytes, N in 1..8192), signed 128-bit `Int` and `Amount`, exact 32-byte `TokenId`, `Bool`, and distinct `MethodLeafHash` / `ContractRootHash` values. Constructor byte values are lowercase hex, numeric values canonical decimal strings or `bigint`, and Bool values booleans. Methods take ordered wire arguments. Expressions include `checksig`, `checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n)` (m of n keys in one `CHECKMULTISIG`, with m and n taken from the argument types), `sha256`, `hash256`, `blake3`, equality, limited checked integer arithmetic/comparison, Boolean operators and unary `!`/`-`. The full signed Int range, including `-2^127`, is accepted; values outside it reject. Statements include `require`, bounded `if`, local numeric assignments, and `for input in tx.inputs` / `for output in tx.outputs` with at most two nested loops. Introspection supports input spend flags and resolved coin fields, output token/value fields, `this.root`, and `output.requires_branch(root)`. `check_lock` and `check_sequence` check the absolute and relative locks (see below). Mint methods cannot read `this.coin`; input coin reads in a mint loop must be guarded by `input.is_spend` because mint inputs resolve no coin. A method finishes with exactly one true value after its requirements pass. Free helpers inline at calls with scoped parameters and source origin spans; the VM never sees a call. A helper body is either `return expr;` or statements: `let name: Type = expr;`, `require(expr);`, `if (expr) { ... } else { ... }`, and a final `return expr;`. `let` evaluates once. A parameter is still substituted at each use. `for` inside a helper is rejected, because inlining it could nest past the two-loop consensus cap and there is no second loop implementation. Arbitrary opcodes and external effects remain unsupported.
 
 Boolean `&&` and `||` short-circuit through P03 conditionals. This lets `input.is_spend && input.coin.token_id == old_token` avoid reading a coin for a mint input. A top-level `require` of `&&`, including nested `&&`, is split into one `require` per conjunct so each check sits next to `VERIFY` and can fuse; both forms abort on the first false value. `||` is not split. A helper call substitutes its argument expression at each parameter use (call-by-name), so a helper that uses `x` twice evaluates `x` twice in the emitted script. This can repeat `checksig` or hash work. A `let` avoids that repeat. The compiler reports script size, opcode count and a conservative maximum signature-check count after expansion, multiplying loop bodies by their maximum transaction count. It bounds emitted helper expansions and type-inference visits. A direct method expression avoids repeated evaluation of an expensive value.
 
@@ -194,7 +219,9 @@ with their summed value.
 without changing the artifact. The CLI prints them to stderr.
 
 - `W0701` reports a method that compares an output value with `this.coin.value`
-  while no input loop refers to `this.root`.
+  while no input loop refers to `this.root`. A loop that counts the inputs of
+  `this.coin.token_id` is accepted instead when the compared output is selected by
+  `output.token_id == this.coin.token_id`.
 - `W0702` reports an entry the compiler can prove succeeds for well-formed
   arguments, allowing anyone to spend under it or mint its token.
 - `W0703` names each signature argument the method never reads.
@@ -246,7 +273,7 @@ node dist/package-update-cli.js DIR std@main    # pin the branch's commit, then 
 
 Fetch is the only networked package command. It runs git with hooks, templates, smudge filters and prompts disabled, deletes `.git` before the tree is scanned, and does not run repository code. Compile, `lotus-package-lock` and a fetch that is not repeated read only the lock, `.lotus/deps` or `vendor`, and declared files. They verify every locked digest and do not spawn git. Exactly one of the cache and `vendor` may hold a selector. A root `[replace]` wins over the derived URL and is recorded in the lock; replacements are never read from dependencies.
 
-**Digests.** All digests use the existing domain-separated `tagged(name, payload) = BLAKE3("Lotus/v2/" || name || 0x00 || payload)` with CompactSize-prefixed fields: `package/file` over the file bytes; `package/tree` over name, version and sorted `(path, file digest)` pairs; `package/declaration` over an exported helper's name, parameter names/types and result type; `package/contract` over an exported contract or token's kind, name, parameters and method parameters; `package/interface` over package name, module path and those exported declaration digests (bodies change `sourceDigest`, not `interfaceDigest`; a helper-only module's interface bytes stay the helper formula); `package/lock` over the lock bytes; `build-graph` over the UTF-8 JSON of the build graph without its `digest`.
+**Digests.** The selected commitment profile supplies the prefix for `tagged(name, payload) = BLAKE3(prefix || name || 0x00 || payload)`. Package digests use CompactSize-prefixed fields. `package/file` hashes the file bytes. `package/tree` hashes the package name, version and sorted path and file digest pairs. `package/declaration` hashes an exported helper's name, parameter names and types, and result type. `package/contract` hashes an exported contract or token's kind and name together with its parameters and method parameters. `package/interface` hashes the package name, module path and exported declaration digests. Helper bodies can change `sourceDigest` without changing `interfaceDigest`. Helper-only modules keep the helper interface formula. `package/lock` hashes the lock bytes. `build-graph` hashes the UTF-8 JSON of the build graph with its `digest` field omitted.
 
 **Resolution rules.** Module identity is `(name@version, normalized module path)`, written `core@1.0.0/amounts`. Absolute paths, `..`, backslashes and non-normalized segments reject; package roots must realpath inside the root project, source roots inside their package, and any symlink inside a source root must resolve to a file inside the package. Source roots are walked with exact on-disk names: undeclared files, declared modules without an exact-case file, and case/Unicode (NFKC + case-fold) collisions reject. Each module identity is parsed once and has one `module:<id>` scheduler job that links it after its imports, so diamond imports are deduplicated (`parses` and the trace prove it). Defaults: 64 packages, 256 modules, import depth 32, 4096 import bindings, 4 MiB total source, 4096 walk entries; `limits` lowers them.
 

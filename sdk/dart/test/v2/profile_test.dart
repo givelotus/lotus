@@ -5,6 +5,7 @@ import 'package:hex/hex.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:lotus_dart/src/v2/public_testnet.dart';
 import 'package:lotus_dart/src/v2/regtest.g.dart';
+import 'package:lotus_dart/src/v2/signing_profiles.g.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -13,46 +14,88 @@ void main() {
   final name = registry['active_profiles']['regtest'];
   final profile = registry['profiles'][name];
   test(
-    'RPC and Chronik have opposite genesis order; signing uses digest order',
+    'RPC and Chronik genesis representations and signing domain match the registry',
     () {
       expect(
-        txidToRpcHex(HEX.decode(profile['genesis_chronik_hex'])),
+        V2Network.regtest.transactionIdHex(
+          HEX.decode(profile['genesis_chronik_hex']),
+        ),
         profile['genesis_rpc_hex'],
       );
       expect(
-        HEX.encode(V2Network.regtest.chainId),
+        HEX.encode(
+          const LotusWalletProfile.commissioned(V2Network.regtest).chainId,
+        ),
         profile['signing_chain_id_hex'],
       );
       expect(() => V2Network.mainnet.chainId, throwsUnsupportedError);
     },
   );
   test(
-    'public testnet pins and signing domain track the canonical profile',
+    'SDK signing identities are derived from the named network profiles',
     () {
-      final testnet =
-          registry['profiles'][registry['active_profiles']['testnet']];
-      expect(testnet['owner_approved'], true);
-      expect(testnet['release_eligible'], true);
-      expect(testnet['rpc_genesis_byte_order'], 'native');
-      expect(testnet['genesis_chronik_hex'], publicTestnetGenesis);
-      expect(testnet['chronik_index_profile_id'], publicTestnetIndexProfile);
-      expect(testnet['block_1_rpc_hex'], publicTestnetBlockOne);
-      expect(
-        testnet['signing_chain_id_hex'],
-        HEX.encode(V2Network.testnet.chainId),
-      );
-      expect(
-        V2Network.testnet.matchesNetwork(
-          rpcGenesis: testnet['genesis_rpc_hex'],
-          chronikGenesis: testnet['genesis_chronik_hex'],
-          rpcDomain: testnet['signing_chain_id_hex'],
-          chronikDomain: testnet['signing_chain_id_hex'],
-          caip2: testnet['caip2'],
-        ),
-        isTrue,
-      );
+      for (final network in V2Network.values) {
+        final key = registry['signing_profiles'][network.name];
+        final signing = registry['profiles'][key];
+        final name = signing['signing_network_name'] as String;
+        final expected = signing['signing_chain_id_hex'] as String;
+        expect(network.signingNetworkName, name);
+        expect(HEX.encode(deriveLotusSigningChainId(name)), expected);
+        if (network == V2Network.mainnet) {
+          expect(mainnetSigningChainId, expected);
+          expect(signing['genesis_rpc_hex'], isNull);
+          expect(signing['genesis_chronik_hex'], isNull);
+          expect(signing['block_1_rpc_hex'], isNull);
+          expect(signing['chronik_index_profile_id'], isNull);
+          expect(() => network.chainId, throwsUnsupportedError);
+          expect(
+            () => LotusWalletProfile.explicit(
+              network: network,
+              chainId: HEX.decode(expected),
+              commitments: LotusCommitmentDomain.reset,
+            ),
+            throwsUnsupportedError,
+          );
+        } else {
+          expect(HEX.encode(network.chainId), expected);
+        }
+      }
     },
   );
+  test('public testnet pins and signing domain track the reset profile', () {
+    final testnet =
+        registry['profiles'][registry['signing_profiles']['testnet']];
+    expect(
+      publicTestnetSigningProfileId,
+      registry['signing_profiles']['testnet'],
+    );
+    final reverses = testnet['rpc_genesis_byte_order'] == 'reverse-native';
+    expect(publicTestnetRpcReversesHashes, reverses);
+    expect(testnet['genesis_rpc_hex'], publicTestnetGenesisRpc);
+    expect(testnet['genesis_chronik_hex'], publicTestnetGenesis);
+    expect(testnet['chronik_index_profile_id'], publicTestnetIndexProfile);
+    final checkpoint = testnet['block_1_rpc_hex'] as String?;
+    expect(
+      reverses && checkpoint != null
+          ? HEX.encode(HEX.decode(checkpoint).reversed.toList())
+          : checkpoint,
+      publicTestnetBlockOne,
+    );
+    expect(
+      testnet['signing_chain_id_hex'],
+      HEX.encode(V2Network.testnet.chainId),
+    );
+    expect(
+      V2Network.testnet.matchesNetwork(
+        rpcGenesis: testnet['genesis_rpc_hex'],
+        chronikGenesis: testnet['genesis_chronik_hex'],
+        rpcDomain: testnet['signing_chain_id_hex'],
+        chronikDomain: testnet['signing_chain_id_hex'],
+        caip2: testnet['caip2'],
+      ),
+      isTrue,
+    );
+  });
   test('transaction ID formatting follows admitted profile byte order', () {
     final wire = List.generate(32, (index) => index);
     for (final network in [V2Network.testnet, V2Network.regtest]) {
@@ -80,9 +123,6 @@ void main() {
       () => V2Network.mainnet.transactionIdFromHex(HEX.encode(wire)),
       throwsUnsupportedError,
     );
-    // Public testnet protobuf lookup still uses reversed IDs, independently of
-    // the display format above.
-    expect(txidToRpcHex(wire), HEX.encode(wire.reversed.toList()));
   });
 
   test('wallet binding tracks the active registry', () {
@@ -105,8 +145,8 @@ void main() {
     );
 
     expect(matches(), isTrue);
-    expect(matches(rpcGenesis: profile['genesis_chronik_hex']), isFalse);
-    expect(matches(chronikGenesis: profile['genesis_rpc_hex']), isFalse);
+    expect(matches(rpcGenesis: 'ff' * 32), isFalse);
+    expect(matches(chronikGenesis: 'ff' * 32), isFalse);
     expect(matches(rpcDomain: 'ff' * 32), isFalse);
     expect(matches(chronikDomain: 'ff' * 32), isFalse);
     expect(matches(caip2: 'bip122:${'ff' * 16}'), isFalse);

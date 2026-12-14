@@ -1,0 +1,2 @@
+# Written by sdk/tools/generate_testnet_bindings.py, which checks it byte for byte.
+src/chain/lotus-signing.generated.ts

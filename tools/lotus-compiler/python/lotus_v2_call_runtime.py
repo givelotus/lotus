@@ -40,19 +40,39 @@ def sized(value: bytes) -> bytes:
     return cs(len(value)) + value
 
 
-def tagged(name: str, payload: bytes) -> bytes:
-    return blake3(f'Lotus/v2/{name}\0'.encode() + payload).digest()
+def commitment_profile(record: dict) -> str:
+    value = record.get('commitmentProfile', 'commissioned')
+    if value not in ('commissioned', 'reset'):
+        raise ValueError('unsupported commitment profile')
+    return value
 
 
-def node(a: bytes, b: bytes) -> bytes:
+def commitment_hasher(profile: str):
+    if profile == 'commissioned':
+        prefix = 'Lotus/v2/'
+    elif profile == 'reset':
+        prefix = 'Lotus/'
+    else:
+        raise ValueError('unsupported commitment profile')
+
+    def hash_commitment(name: str, payload: bytes) -> bytes:
+        return blake3(f'{prefix}{name}\0'.encode() + payload).digest()
+
+    return hash_commitment
+
+
+tagged = commitment_hasher('commissioned')
+
+
+def node(a: bytes, b: bytes, hash_commitment=tagged) -> bytes:
     low, high = sorted((a, b), key=lambda h: int.from_bytes(h, 'little'))
-    return tagged('branch', b'\x01' + low + high)
+    return hash_commitment('branch', b'\x01' + low + high)
 
 
-def method_root(script_hex: str, proof: list[str]) -> str:
+def method_root(script_hex: str, proof: list[str], hash_commitment=tagged) -> str:
     if len(proof) > 64: raise ValueError('proof depth')
-    result = tagged('branch', b'\x00' + sized(hx(script_hex)))
-    for sibling in proof: result = node(result, hx(sibling, 32))
+    result = hash_commitment('branch', b'\x00' + sized(hx(script_hex)))
+    for sibling in proof: result = node(result, hx(sibling, 32), hash_commitment)
     return result.hex()
 
 
@@ -85,6 +105,12 @@ def valid_type(kind: str) -> bool:
 
 
 MAX_MONEY = 1 << 62
+MAX_TRANSACTION_BYTES = 33_554_432
+
+
+def check_transaction_wire_size(parts: list[bytes]) -> None:
+    if sum(map(len, parts)) > MAX_TRANSACTION_BYTES:
+        raise ValueError('transaction exceeds the maximum wire size')
 
 
 def money_range(value: int, what: str) -> None:
@@ -93,34 +119,54 @@ def money_range(value: int, what: str) -> None:
         raise ValueError(f"{what} {value} is outside MoneyRange 0..2^62 (C16a)")
 
 
-def encode_output(output: dict) -> bytes:
+def output_policy_limits(profile: str) -> tuple[int, int, float]:
+    if profile == 'reset':
+        return 4, 6, 227
+    if profile == 'commissioned':
+        return 16, 16, float('inf')
+    raise ValueError('unsupported commitment profile')
+
+
+def encode_output(output: dict, profile: str = 'commissioned') -> bytes:
     flags = output.get('flags', 0)
     if flags != 0: raise ValueError('only native spendable output supported')
     branches, paths = output['branches'], output['paths']
-    if not 1 <= len(branches) <= 16 or not 1 <= len(paths) <= 16: raise ValueError('output branch/path count')
+    max_branches, max_paths, max_bytes = output_policy_limits(profile)
+    if not 1 <= len(branches) <= max_branches or not 1 <= len(paths) <= max_paths: raise ValueError('output branch/path count')
     if len(set(branches)) != len(branches): raise ValueError('duplicate branches')
     previous = None
     encoded_paths = []
     for path in paths:
-        if not 1 <= len(path) <= 16 or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
+        if not 1 <= len(path) <= max_branches or any(type(x) is not int or x < 0 or x >= len(branches) for x in path) or path != sorted(set(path)):
             raise ValueError('invalid path')
         if previous is not None and not previous < path: raise ValueError('path order')
         previous = path
         encoded_paths.append(cs(len(path)) + b''.join(cs(x) for x in path))
-    return b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    wire = b'\x00' + ui(output['value'], 8) + cs(len(branches)) + b''.join(hx(x, 32) for x in branches) + cs(len(paths)) + b''.join(encoded_paths)
+    if len(wire) > max_bytes: raise ValueError('output exceeds the maximum wire size')
+    return wire
 
 
-def indexed_root(leaves: list[bytes]) -> bytes:
-    if not leaves: return tagged('merkleidx', b'\x02')
+def indexed_root(leaves: list[bytes], hash_commitment=tagged) -> bytes:
+    if not leaves: return hash_commitment('merkleidx', b'\x02')
     nodes, level = leaves, 0
     while len(nodes) > 1:
         if len(nodes) % 2: nodes = nodes + [bytes(32)]
-        nodes = [tagged('merkleidx', b'\x01' + ui(level, 2) + nodes[i] + nodes[i+1]) for i in range(0, len(nodes), 2)]
+        nodes = [hash_commitment('merkleidx', b'\x01' + ui(level, 2) + nodes[i] + nodes[i+1]) for i in range(0, len(nodes), 2)]
         level += 1
     return nodes[0]
 
 
-def selected(artifact: dict, method_name: str, *, allow_mint: bool = False) -> dict:
+def selected(artifact: dict, method_name: str, *, allow_mint: bool = False, profile: str = 'commissioned') -> dict:
+    if commitment_profile(artifact) != profile:
+        raise ValueError('artifact commitment profile does not match call context')
+    if 'commitmentProfile' in artifact and profile != 'reset':
+        raise ValueError('invalid artifact commitment profile')
+    if profile == 'reset':
+        source = artifact.get('source')
+        if not isinstance(source, dict) or not isinstance(source.get('text'), str) or artifact.get('build') or artifact.get('links'):
+            raise ValueError('reset commitments require a single-file artifact')
+    hash_commitment = commitment_hasher(profile)
     if artifact.get('schema') != 'lotus/contract-artifact/2' or artifact.get('target') != TARGET: raise ValueError('unsupported artifact')
     if artifact.get('kind', 'contract') not in ('contract', 'token'): raise ValueError('unsupported artifact kind')
     policy = artifact['policy']
@@ -162,26 +208,16 @@ def selected(artifact: dict, method_name: str, *, allow_mint: bool = False) -> d
             raise ValueError('mint metadata on spend artifact')
         script = hx(entry['scriptHex'])
         if not 1 <= len(script) <= 8192: raise ValueError('script width')
-        leaf = tagged('branch', b'\x00' + sized(script))
-        if entry['leaf'] != leaf.hex() or method_root(entry['scriptHex'], entry['proof']) != entry['root'] or entry['root'] != policy['root']:
+        leaf = hash_commitment('branch', b'\x00' + sized(script))
+        if entry['leaf'] != leaf.hex() or method_root(entry['scriptHex'], entry['proof'], hash_commitment) != entry['root'] or entry['root'] != policy['root']:
             raise ValueError('method proof or root mismatch')
-        leaves.append(leaf)
-    ordered = sorted(leaves, key=lambda h: int.from_bytes(h, 'little'))
-    if len(set(ordered)) != len(ordered): raise ValueError('duplicate method leaf')
-    def tree(items):
-        if len(items) == 1: return items[0]
-        k = 1
-        while k * 2 < len(items): k *= 2
-        return node(tree(items[:k]), tree(items[k:]))
-    if tree(ordered).hex() != policy['root']: raise ValueError('method tree recipe mismatch')
+        leaves.append((entry['name'], leaf))
+    root, _ = _build_method_tree(leaves, hash_commitment)
+    if root.hex() != policy['root']: raise ValueError('method tree recipe mismatch')
     method = next((m for m in methods if m['name'] == method_name), None)
     if method is None: raise ValueError('unknown method')
     if not allow_mint and (artifact.get('kind') == 'token' or method.get('invocation') == 'mint'):
         raise ValueError('mint artifact requires transaction runtime')
-    leaf = tagged('branch', b'\x00' + sized(hx(method['scriptHex']))).hex()
-    if method['leaf'] != leaf or method_root(method['scriptHex'], method['proof']) != method['root'] or method['root'] != policy['root']:
-        raise ValueError('method proof or root mismatch')
-    if len({a['name'] for a in method['args']}) != len(method['args']): raise ValueError('duplicate argument names')
     return method
 
 
@@ -202,18 +238,22 @@ def encoded_args(method: dict, arguments: dict, signatures: dict | None = None) 
 
 
 def hashes(context: dict, method: dict, values: list[bytes]) -> dict:
+    profile = commitment_profile(context)
+    hash_commitment = commitment_hasher(profile)
     header = ui(7, 4) + ui(context.get('lock', 0), 8) + ui(1, 2) + ui(len(context['outputs']), 2)
     input_core = core(context, method)
     input_full = input_core + cs(len(values)) + b''.join(sized(x) for x in values)
-    outputs = [encode_output(x) for x in context['outputs']]
-    out_root = indexed_root([tagged('output', sized(x)) for x in outputs])
+    outputs = [encode_output(x, profile) for x in context['outputs']]
+    wire_parts = [header, input_full, *outputs]
+    check_transaction_wire_size(wire_parts)
+    out_root = indexed_root([hash_commitment('output', sized(x)) for x in outputs], hash_commitment)
     chain = hx(context['chainId'], 32)
-    txid = tagged('txid', chain + header + indexed_root([tagged('inputcore', input_core)]) + out_root)
-    txhash = tagged('txhash', chain + header + indexed_root([tagged('inputfull', input_full)]) + out_root)
-    coin_root = indexed_root([tagged('coinentry', sized(encode_output(context['coin'])))])
+    txid = hash_commitment('txid', chain + header + indexed_root([hash_commitment('inputcore', input_core)], hash_commitment) + out_root)
+    txhash = hash_commitment('txhash', chain + header + indexed_root([hash_commitment('inputfull', input_full)], hash_commitment) + out_root)
+    coin_root = indexed_root([hash_commitment('coinentry', sized(encode_output(context['coin'], profile)))], hash_commitment)
     selector = b'\x01' + ui(0, 4) + ui(0, 4) + hx(method['leaf'], 32)
-    message = tagged('sighash', chain + b'\x00' + txid + coin_root + selector)
-    return {'wire': header + input_full + b''.join(outputs), 'txid': txid.hex(), 'txhash': txhash.hex(), 'message': message.hex()}
+    message = hash_commitment('sighash', chain + b'\x00' + txid + coin_root + selector)
+    return {'wire': b''.join(wire_parts), 'txid': txid.hex(), 'txhash': txhash.hex(), 'message': message.hex()}
 
 
 @dataclass(frozen=True)
@@ -228,7 +268,7 @@ class CallPlan:
 
 
 def prepare_call(artifact: dict, method_name: str, context: dict, arguments: dict) -> CallPlan:
-    method = selected(artifact, method_name)
+    method = selected(artifact, method_name, profile=commitment_profile(context))
     if context.get('profile') != TARGET: raise ValueError('unsupported profile')
     hx(context['chainId'], 32); hx(context['prevTxid'], 32); ui(context['prevIndex'], 4); ui(context['sequence'], 4)
     lock = context.get('lock', 0)
@@ -253,7 +293,8 @@ def finalize_call(plan: CallPlan, signatures: dict[str, bytes]) -> dict:
     fresh = prepare_call(plan.artifact, plan.method_name, plan.context, plan.arguments)
     if fresh.txid != plan.txid or fresh.unsigned_wire != plan.unsigned_wire or fresh.requests != plan.requests: raise ValueError('stale signing plan')
     if set(signatures) != {x['argument'] for x in fresh.requests}: raise ValueError('signature slots mismatch')
-    result = hashes(plan.context, selected(plan.artifact, plan.method_name), encoded_args(selected(plan.artifact, plan.method_name), plan.arguments, signatures))
+    method = selected(plan.artifact, plan.method_name, profile=commitment_profile(plan.context))
+    result = hashes(plan.context, method, encoded_args(method, plan.arguments, signatures))
     return {'wire': result['wire'], 'txid': result['txid'], 'txhash': result['txhash'],
             'stages': {'assembly': 'passed', 'framing': 'passed', 'signature': 'unavailable', 'invocation': 'unavailable', 'contextual': 'unavailable', 'block': 'unavailable'}}
 
@@ -297,7 +338,7 @@ def _encode_push(data: bytes) -> tuple[bytes, str]:
     return b'\x4c' + sized(data), 'PUSHDATA'
 
 
-def _build_method_tree(items: list[tuple[str, bytes]]) -> tuple[bytes, dict[str, list[bytes]]]:
+def _build_method_tree(items: list[tuple[str, bytes]], hash_commitment) -> tuple[bytes, dict[str, list[bytes]]]:
     if not items:
         raise ValueError('empty method tree')
     ordered = sorted(items, key=lambda pair: int.from_bytes(pair[1], 'little'))
@@ -318,15 +359,21 @@ def _build_method_tree(items: list[tuple[str, bytes]]) -> tuple[bytes, dict[str,
             proofs[name] = proof + [right_root]
         for name, proof in right_proofs.items():
             proofs[name] = proof + [left_root]
-        return node(left_root, right_root), proofs
+        return node(left_root, right_root, hash_commitment), proofs
 
     return build(ordered)
 
 
 def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> dict:
-    """Instantiate a parameterized lotus/contract-artifact/2 template on-device without the compiler."""
+    """Bind a template on-device and preserve the profile of its verified method tree."""
     if not isinstance(template, dict) or template.get('schema') != 'lotus/contract-artifact/2' or template.get('target') != TARGET:
         raise ValueError('unsupported artifact template')
+    profile = commitment_profile(template)
+    hash_commitment = commitment_hasher(profile)
+    methods = template['methods']
+    if not isinstance(methods, list) or not 1 <= len(methods) <= 16:
+        raise ValueError('invalid template methods')
+    selected(template, methods[0]['name'], allow_mint=True, profile=profile)
     if not isinstance(bindings, dict):
         raise ValueError('constructor bindings must be a dict')
     contract = template['contract']
@@ -348,9 +395,10 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
         if key not in ctor_types:
             raise ValueError(f'unexpected constructor binding {contract}.{key}')
 
-    methods = template['methods']
-    if not isinstance(methods, list) or not 1 <= len(methods) <= 16:
-        raise ValueError('invalid template methods')
+    original_pushes = {}
+    for binding in template['bindings']:
+        original, _ = _encode_binding_literal(binding['type'], binding['value'])
+        original_pushes[binding['name']], _ = _encode_push(original)
 
     patched_methods: list[tuple[dict, bytes]] = []
     for method in methods:
@@ -370,6 +418,8 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
             bound = encoded_bindings.get(slot['name'])
             if bound is None or bound[1] != slot['type']:
                 raise ValueError(f"template slot {slot['name']} ({slot['type']}) does not match constructor declaration")
+            if old_script[s_start:s_end] != original_pushes[slot['name']]:
+                raise ValueError(f"template slot does not match the committed push in method {method['name']}")
             if s_start > cursor:
                 chunks.append(old_script[cursor:s_start])
             push_wire, push_op = _encode_push(bound[0])
@@ -386,7 +436,7 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
         new_script = b''.join(chunks)
         if not 1 <= len(new_script) <= 8192:
             raise ValueError(f"instantiated script for {method['name']} exceeds MAX_SCRIPT_BYTES (8192)")
-        leaf = tagged('branch', b'\x00' + sized(new_script))
+        leaf = hash_commitment('branch', b'\x00' + sized(new_script))
         updated = dict(method)
         updated['scriptHex'] = new_script.hex()
         updated['leaf'] = leaf.hex()
@@ -414,7 +464,7 @@ def instantiate_contract_artifact(template: dict, bindings: dict[str, Any]) -> d
             updated['staticResources'] = res
         patched_methods.append((updated, leaf))
 
-    root, proofs = _build_method_tree([(m['name'], leaf) for m, leaf in patched_methods])
+    root, proofs = _build_method_tree([(m['name'], leaf) for m, leaf in patched_methods], hash_commitment)
     root_hex = root.hex()
     final_methods = []
     for m, _ in patched_methods:

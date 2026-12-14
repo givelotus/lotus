@@ -1,7 +1,10 @@
 import canonicalRegistry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import reviewRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
+import { rpcHashToNative } from './connect-check.js';
 
 export const testnetStatusPath = '/testnet-status.html';
+
+const isChainHash = hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) && hash !== '0'.repeat(64);
 
 export function testnetStatusEntry(profile, checkpoint) {
   if (!/^[a-f0-9]{64}$/.test(checkpoint ?? '')) throw new Error('Set the pinned block-1 checkpoint.');
@@ -11,15 +14,15 @@ export function testnetStatusEntry(profile, checkpoint) {
 export function selectTestnetReviewProfile(id) {
   const profile = Object.hasOwn(reviewRegistry.profiles, id) ? reviewRegistry.profiles[id] : undefined;
   if (profile?.status !== 'provisional-daemon' || profile.rpc_network !== 'test'
-      || profile.rpc_genesis_byte_order !== 'reverse-native' || profile.native_address_hrp !== 'txpi'
+      || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) || profile.native_address_hrp !== 'txpi'
       || profile.owner_approved !== false || profile.release_eligible !== false || profile.extension_signing_enabled !== false
+      || ![profile.genesis_rpc_hex, profile.genesis_chronik_hex].every(isChainHash)
+      || rpcHashToNative(profile.genesis_rpc_hex, profile) !== profile.genesis_chronik_hex
       || !/^[a-f0-9]{40}$/.test(profile.source_commit ?? '')) {
     throw new Error('Select an exact provisional Lotus testnet profile for this private review.');
   }
   return Object.freeze(profile);
 }
-
-const isChainHash = hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash) && hash !== '0'.repeat(64);
 
 // The registry row qualifies the network: its name, address prefix, transaction
 // version and signing chain. It does not decide which chain instance a running
@@ -31,8 +34,8 @@ export function hostedVaseNetworkProfile(registry, id) {
       || profile.owner_approved !== true || profile.release_eligible !== true
       || profile.rpc_network !== 'test' || profile.native_address_hrp !== 'txpi'
       || profile.native_transaction_version !== 7 || profile.extension_signing_enabled !== true
-      || profile.rpc_genesis_byte_order !== 'native' || profile.genesis_rpc_hex !== profile.genesis_chronik_hex
-      || ![profile.genesis_rpc_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
+      || rpcHashToNative(profile.genesis_rpc_hex, profile) !== profile.genesis_chronik_hex
+      || ![profile.genesis_rpc_hex, profile.genesis_chronik_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id,
         profile.block_1_rpc_hex, profile.daemon_sha256].every(isChainHash)
       || ![profile.source_commit, profile.source_tree]
         .every(revision => typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision))
@@ -69,7 +72,8 @@ export function selectVaseTestnetProfile(id, hosted) {
 // environment and proves them against its node; the browser takes them from
 // its gateway's /node-profile. Neither is compiled into a build.
 export function withChainIdentity(profile, { checkpoint, genesisRpc, genesisChronik, indexProfile } = {}) {
-  if (![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)) {
+  if (![checkpoint, genesisRpc, genesisChronik, indexProfile].every(isChainHash)
+      || rpcHashToNative(genesisRpc, profile) !== genesisChronik) {
     throw new Error('The chain identity for this testnet is missing or malformed.');
   }
   return Object.freeze({

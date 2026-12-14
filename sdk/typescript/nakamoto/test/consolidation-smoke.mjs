@@ -44,6 +44,18 @@ test('every exported subpath loads in both ESM import() and CJS require() with i
 test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotus:/xpi: BIP-21 URIs', async () => {
   const esm = await import(pathToFileURL(join(root, 'dist/lotus.js')).href)
   const cjs = require(join(root, 'dist/cjs/lotus.js'))
+  const registry = JSON.parse(
+    readFileSync(
+      join(root, '../../../docs/lotus/network-profiles/v1.json'),
+      'utf8',
+    ),
+  )
+  const regtest = registry.profiles[registry.signing_profiles.regtest]
+  const commissioned = Object.values(registry.profiles).find(
+    profile =>
+      profile.source_commit === '0464de78596d78db30c769b09f7241ad15a99eb5',
+  )
+  assert.ok(commissioned)
 
   const secretOne = new Uint8Array(32)
   secretOne[31] = 1
@@ -54,12 +66,19 @@ test('ESM and CJS ./lotus agree on message signing, HRP address codecs, and lotu
     'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u'
 
   for (const mod of [esm, cjs]) {
+    assert.equal(mod.LOTUS_REGTEST.chainId, regtest.signing_chain_id_hex)
+    assert.equal(mod.LOTUS_REGTEST.genesisHash, regtest.genesis_chronik_hex)
     const addr = mod.lotusKeyhashAddressOfSecret(mod.LOTUS_REGTEST, secretOne)
     assert.equal(addr, expectedAddr)
-    const sig = mod.signLotusMessage(mod.LOTUS_REGTEST, secretOne, message)
+    const historicalChain = {
+      ...mod.LOTUS_REGTEST,
+      chainId: commissioned.signing_chain_id_hex,
+      genesisHash: commissioned.genesis_chronik_hex,
+    }
+    const sig = mod.signLotusMessage(historicalChain, secretOne, message)
     assert.equal(sig.base64, expectedSig)
     assert.equal(
-      mod.verifyLotusMessage(mod.LOTUS_REGTEST, addr, sig.base64, message).ok,
+      mod.verifyLotusMessage(historicalChain, addr, sig.base64, message).ok,
       true,
     )
 

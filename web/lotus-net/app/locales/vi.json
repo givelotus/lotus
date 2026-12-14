@@ -1,4 +1,11 @@
 {
+  "memberMining": {
+    "terms": "Phí nhóm đào là {fee}%. Nhóm lưu phần đóng góp chưa được trả thưởng cho các khối sau.",
+    "unpaid": "Phần đóng góp chưa được trả thưởng cho địa chỉ này",
+    "estimate": "Khoản trả thưởng ước tính nếu nhóm đào tìm được một khối ngay bây giờ",
+    "noExpectedPayment": "Dự kiến chưa có khoản trả thưởng.",
+    "heldBlock": "Nhóm đào đang chờ để gửi một khối lên mạng."
+  },
   "accountSecurity": {
     "heading": "Bảo mật và thiết bị",
     "sharedAccount": "Cùng một tài khoản Lotus dùng được trên Citizens và Vase.",
@@ -500,7 +507,7 @@
     "heading": "Tải xuống",
     "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
-      "tag": "Nút mạng · 0.34.1-testnet.1",
+      "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
       "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",
@@ -1765,7 +1772,6 @@
       "heading": "Đặc tả giao thức",
       "chapters": {
         "consensus": "Quy tắc đồng thuận",
-        "developmentProfile": "Hồ sơ mạng phát triển",
         "lotusVm": "Đặc tả Lotus VM",
         "lotusLanguage": "Ngôn ngữ và trình biên dịch Lotus",
         "vmSemantics": "Ngữ nghĩa VM và các opcode",

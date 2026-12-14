@@ -69,7 +69,7 @@ const server = createServer(async (request, response) => {
     const root = toHex(req.anyBranch[0]);
     if (req.pageSize === 1) {
       return protoReply(response, LotusProto.BranchQueryResponse.encode({
-        ...protoMeta, exhausted: true, items: [], nextCursor: '', postingReads: 0n, work: 0n,
+        ...protoMeta, exhausted: true, items: [], unconfirmedItems: [], nextCursor: '', postingReads: 0n, work: 0n,
       }).finish());
     }
     const txidBytes = fromHex('24'.repeat(32));
@@ -79,6 +79,7 @@ const server = createServer(async (request, response) => {
       nextCursor: '',
       postingReads: 0n,
       work: 0n,
+      unconfirmedItems: [],
       items: [{
         record: {
           txid: txidBytes,

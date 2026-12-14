@@ -210,7 +210,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
 
   const utxos = await snapshot.listUnspent(ROOT);
   assert.deepEqual(utxos, [
-    { txid: TXID_1, outIdx: 0, value: 500000n, height: 42, coinbase: true },
+    { txid: TXID_1, outIdx: 0, value: 500000n, height: 42, coinbase: true, txStatus: "confirmed" },
   ]);
 
   const outputs = await snapshot.listOutputs(ROOT);
@@ -221,6 +221,7 @@ test("native snapshot reads support UTXOs, outputs with spentBy, hasHistory, tim
       value: 123456n,
       height: 42,
       coinbase: false,
+      txStatus: "confirmed",
       spentBy: { txid: TXID_2, height: 48 },
     },
   ]);

@@ -159,7 +159,7 @@ export async function openTradePaymentProof() {
     assert.equal(confirmed.hex, wire);
     assert.ok(confirmed.confirmations >= 1);
     assert.deepEqual(await rpc('getrawmempool'), []);
-    await button(buyerPage, 'Refresh receipt').click();
+    await button(buyerPage, 'Refresh payment status').click();
     await status(buyerPage, /^Confirmed$/).waitFor();
     await buyerPage.screenshot({ path: join(evidence, 'buyer-mined.png'), fullPage: true });
 

@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart';
+import 'package:lotus_dart/v2.dart'
+    show LotusCommitmentDomain, LotusWalletProfile, V2Network;
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -340,6 +342,89 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test(
+    'payment codes use the selected commitment domain in one process',
+    () async {
+      const commissioned = LotusPaymentCodeNetwork.regtest;
+      final reset = LotusPaymentCodeNetwork.forRegtestProfile(
+        ChronikRegtestProfile(
+          wallet: LotusWalletProfile.explicit(
+            network: V2Network.regtest,
+            chainId: bytes(commissioned.chainId),
+            commitments: LotusCommitmentDomain.reset,
+          ),
+          genesis: commissioned.genesisHash,
+          indexProfile: '11' * 32,
+          blockOne: '22' * 32,
+        ),
+      );
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      addTearDown(keys.destroy);
+      final oldBinding = LotusPaymentCodeBinding.forNetwork(commissioned);
+      final resetBinding = LotusPaymentCodeBinding.forNetwork(reset);
+      final ephemeral = Uint8List(32)..[31] = 7;
+      expect(
+        encodeLotusPaymentCodeAddress(reset, keys.code),
+        encodeLotusPaymentCodeAddress(commissioned, keys.code),
+      );
+      expect(
+        lotusPaymentCodeNotificationMarker(resetBinding),
+        lotusPaymentCodeNotificationMarker(oldBinding),
+      );
+      for (final (network, binding, root) in [
+        (
+          reset,
+          resetBinding,
+          'db5404874b4d8f87055d3f752f5706abf6e6da61049881be700acf4cfb71c41d',
+        ),
+        (
+          commissioned,
+          oldBinding,
+          '27769988261862e865fda444269a1a5365b29197a478215ae880f69886592f14',
+        ),
+      ]) {
+        final sent = createLotusPaymentCodePayment(
+          network,
+          binding,
+          keys.code,
+          ephemeral,
+        );
+        final recovered = recoverLotusPaymentCodeNotification(
+          network,
+          binding,
+          keys,
+          sent.ephemeralPublicKey,
+          sent.recognitionTag,
+        )!;
+        addTearDown(recovered.destroy);
+        expect(hex(sent.destinationRoot), root);
+        expect(hex(recovered.destinationRoot), root);
+        expect(recovered.destinationSecret, isNotNull);
+      }
+      expect(
+        () => createLotusPaymentCodePayment(
+          reset,
+          oldBinding,
+          keys.code,
+          ephemeral,
+        ),
+        throwsFormatException,
+      );
+      final transport = MockClient((_) async => fail('Unpinned request'));
+      addTearDown(transport.close);
+      await expectLater(
+        fetchLotusPaymentCodeRecovery(
+          'http://127.0.0.1',
+          reset,
+          resetBinding,
+          keys,
+          client: transport,
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
 
   test(
     'Chronik recovery pages and pins both indexed queries to a snapshot',
@@ -690,6 +775,95 @@ void main() {
       expect(second.outputs, isEmpty);
       expect(second.activeNotificationOutpoints, ['${'ab' * 32}:0']);
       expect(second.targets, hasLength(1));
+    },
+  );
+
+  test(
+    'pending code notifications never become confirmed cache evidence',
+    () async {
+      final chain = LotusPaymentCodeNetwork.regtest;
+      final binding = LotusPaymentCodeBinding.forNetwork(chain);
+      final keys = deriveLotusPaymentCodeKeys(Uint8List(32)..[31] = 0x29);
+      final sent = createLotusPaymentCodePayment(
+        chain,
+        binding,
+        keys.code,
+        bytes('00' * 31 + '07'),
+      );
+      final outpoint = '${'ab' * 32}:0';
+      TxStatus? status = TxStatus.TX_STATUS_FROZEN;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response.bytes(
+            LotusStatusResponse(
+              ready: true,
+              binding: LotusBinding(
+                chainId: bytes(binding.chainId),
+                genesis: bytes(binding.genesis),
+              ),
+              capabilities: LotusCapabilities(branches: true, outputs: true),
+            ).writeToBuffer(),
+            200,
+          );
+        }
+        final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+        final match = BranchMatch(
+          record: LotusOutputRecord(
+            isBurn: true,
+            txid: bytes('ab' * 32),
+            branches: sent.notificationBranches,
+            txStatus: status,
+          ),
+        );
+        final confirmed = status == TxStatus.TX_STATUS_CONFIRMED;
+        return http.Response.bytes(
+          BranchQueryResponse(
+            snapshotToken: 'pending-state',
+            exhausted: true,
+            items: query.includeBurn && confirmed ? [match] : [],
+            unconfirmedItems: query.includeBurn && !confirmed && status != null
+                ? [match]
+                : [],
+          ).writeToBuffer(),
+          200,
+        );
+      });
+      addTearDown(client.close);
+
+      Future<LotusPaymentCodeRecovery> fetch() => fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        chain,
+        binding,
+        keys,
+        client: client,
+      );
+
+      for (final pending in [
+        TxStatus.TX_STATUS_FROZEN,
+        TxStatus.TX_STATUS_UNCONFIRMED,
+      ]) {
+        status = pending;
+        final recovery = await fetch();
+        expect(recovery.activeNotificationOutpoints, isEmpty);
+        expect(recovery.targets, isEmpty);
+        final pendingTarget = recovery.pendingTargets.single;
+        expect(pendingTarget.status, pending);
+        expect(pendingTarget.target.notificationOutpoint, outpoint);
+        expect(pendingTarget.target.destinationRoot, sent.destinationRoot);
+        pendingTarget.target.destroy();
+      }
+
+      status = null;
+      final dropped = await fetch();
+      expect(dropped.pendingTargets, isEmpty);
+      expect(dropped.activeNotificationOutpoints, isEmpty);
+
+      status = TxStatus.TX_STATUS_CONFIRMED;
+      final mined = await fetch();
+      expect(mined.pendingTargets, isEmpty);
+      expect(mined.activeNotificationOutpoints, [outpoint]);
+      expect(mined.targets.single.destinationRoot, sent.destinationRoot);
+      mined.targets.single.destroy();
     },
   );
 }

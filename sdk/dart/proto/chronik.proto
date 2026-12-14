@@ -70,14 +70,18 @@ message BlockInfo {
     uint64 num_inputs = 8;
     // Total number of tx output in block (including coinbase)
     uint64 num_outputs = 9;
+    // The four sums below are decimal integers in strings: a block can move
+    // more atoms than a 64-bit field holds (one output may carry 2^62).
     // Total number of satoshis spent by tx inputs
-    int64 sum_input_sats = 10;
+    string sum_input_sats = 15;
     // Block reward for this block
-    int64 sum_coinbase_output_sats = 11;
+    string sum_coinbase_output_sats = 16;
     // Total number of satoshis in non-coinbase tx outputs
-    int64 sum_normal_output_sats = 12;
+    string sum_normal_output_sats = 17;
     // Total number of satoshis burned using OP_RETURN
-    int64 sum_burned_sats = 13;
+    string sum_burned_sats = 18;
+    // The same sums as 64-bit integers, before they were strings.
+    reserved 10 to 13;
 }
 
 // Details about a transaction
@@ -109,6 +113,9 @@ message Tx {
     TokenStatus token_status = 15;
     // Whether the transaction has been finalized by avalanche
     bool is_final = 16;
+    // Where the tx stands at this node when the response is built: in a
+    // block, frozen by Snowstorm, or only in the mempool. Read at query time.
+    TxStatus tx_status = 17;
 }
 
 // UTXO of a script.
@@ -119,7 +126,8 @@ message ScriptUtxo {
     int32 block_height = 2;
     // Whether the UTXO has been created in a coinbase tx.
     bool is_coinbase = 3;
-    // Value of the output, in satoshis.
+    // Native value of the output, in satoshis; 0 for a Lotus token coin,
+    // whose token id and quantity are in `token`.
     int64 sats = 5;
     // Whether the UTXO has been finalized by Avalanche.
     bool is_final = 10;
@@ -127,6 +135,15 @@ message ScriptUtxo {
     Token token = 11;
     // Data attached to this output by plugins
     map<string, PluginEntry> plugins = 12;
+    // Whether this output was created by a legacy v1/v2 transaction.
+    bool is_legacy = 13;
+    // Expiry height of this coin, from the node's record of the coin: from a
+    // block at this height on, anyone may spend it. Absent for a UTXO still
+    // in the mempool, whose expiry is set by the block that confirms it, for
+    // a coin the node no longer holds, and on nodes without coin expiry.
+    optional uint64 expiry_height = 14;
+    // Status of the tx that created the UTXO (see TxStatus).
+    TxStatus tx_status = 15;
 }
 
 // UTXO, but with a script attached.
@@ -137,7 +154,8 @@ message Utxo {
     int32 block_height = 2;
     // Whether the UTXO has been created in a coinbase tx.
     bool is_coinbase = 3;
-    // Value of the output, in satoshis.
+    // Native value of the output, in satoshis; 0 for a Lotus token coin,
+    // whose token id and quantity are in `token`.
     int64 sats = 4;
     // Bytecode of the script of the output
     bytes script = 5;
@@ -147,6 +165,15 @@ message Utxo {
     Token token = 7;
     // Data attached to this output by plugins
     map<string, PluginEntry> plugins = 8;
+    // Whether this output was created by a legacy v1/v2 transaction.
+    bool is_legacy = 9;
+    // Expiry height of this coin, from the node's record of the coin: from a
+    // block at this height on, anyone may spend it. Absent for a UTXO still
+    // in the mempool, whose expiry is set by the block that confirms it, for
+    // a coin the node no longer holds, and on nodes without coin expiry.
+    optional uint64 expiry_height = 10;
+    // Status of the tx that created the UTXO (see TxStatus).
+    TxStatus tx_status = 11;
 }
 
 // COutPoint, points to a coin being spent by an input.
@@ -173,7 +200,8 @@ message TxInput {
     bytes input_script = 2;
     // scriptPubKey, script of the output locking the coin.
     bytes output_script = 3;
-    // value of the output being spent, in satoshis.
+    // Native value of the output being spent, in satoshis; 0 for a Lotus
+    // token coin, whose token id and quantity are in `token`.
     int64 sats = 4;
     // nSequence of the input.
     uint32 sequence_no = 5;
@@ -181,11 +209,24 @@ message TxInput {
     Token token = 8;
     // Data attached to this output by plugins
     map<string, PluginEntry> plugins = 9;
+    // Whether this output was created by a legacy v1/v2 transaction.
+    bool is_legacy = 10;
+    // Whether this input took the coin under the expiry rule: from a coin's
+    // expiry height on, anyone may spend it with an input that names the
+    // coin and has no script. False for a spend by the coin's own script.
+    bool expired_spend = 11;
+    // Whether this is a mint input (Lotus input flags 3): it names a token
+    // and spends no coin. prev_out is as the node has it (txid = the token
+    // id, out_idx = 0), input_script is the mint witness script, and
+    // output_script, sats and is_legacy are unset. A coinbase input is told
+    // by Tx.is_coinbase instead.
+    bool is_mint = 12;
 }
 
 // CTxOut, creates a new coin.
 message TxOutput {
-    // Value of the coin, in satoshis.
+    // Native value of the coin, in satoshis; 0 for a Lotus token output,
+    // whose token id and quantity are in `token`.
     int64 sats = 1;
     // scriptPubKey, script locking the output.
     bytes output_script = 2;
@@ -195,6 +236,12 @@ message TxOutput {
     Token token = 5;
     // Data attached to this output by plugins
     map<string, PluginEntry> plugins = 6;
+    // Lotus: the 32-byte state root of a HAS_STATE output (native wire
+    // order), empty for every other output.
+    bytes state_root = 7;
+    // Whether this output was created by a legacy v1/v2 transaction.
+    bool is_legacy = 8;
+
 }
 
 // Data about a block which a Tx is in.
@@ -218,6 +265,21 @@ enum TokenStatus {
     TOKEN_STATUS_NORMAL = 1;
     // Tx involves tokens but contains unintentional burns or failed parsings/colorings
     TOKEN_STATUS_NOT_NORMAL = 2;
+}
+
+// Where a transaction stands at the node answering, read when the response is
+// built. A freeze changes it without the tx entering or leaving the mempool,
+// so it is never stored. The Avalanche flag `is_final` is separate and keeps
+// its meaning.
+enum TxStatus {
+    // In the mempool, not frozen. Also what a reader sees from a server that
+    // does not report the status.
+    TX_STATUS_UNCONFIRMED = 0;
+    // In the mempool and a member of a complete frozen Snowstorm layer on this
+    // node's current tip. Never set while Snowstorm is off for the tip.
+    TX_STATUS_FROZEN = 1;
+    // In a block of the chain this node indexes.
+    TX_STATUS_CONFIRMED = 2;
 }
 
 // ALP token type
@@ -300,9 +362,9 @@ message TokenEntry {
     string burn_summary = 6;
     // Human-readable error messages of why colorings failed
     repeated TokenFailedColoring failed_colorings = 7;
-    // Number of actually burned tokens (as decimal integer 
+    // Number of actually burned tokens (as decimal integer
     // string, e.g. "2000"; in atoms aka base tokens).
-    // This is because burns can exceed the 64-bit range of 
+    // This is because burns can exceed the 64-bit range of
     // values and protobuf doesn't have a nice type to encode this.
     string actual_burn_atoms = 8;
     // Burn amount (in atoms aka base tokens) the user explicitly opted into
@@ -331,7 +393,9 @@ message GenesisInfo {
     uint32 decimals = 8;
 }
 
-// Token coloring an input or output
+// Token coloring an input or output. A Lotus token output (HAS_TOKEN) is
+// served with token_id = the token id in hex as the node writes it, atoms =
+// its quantity, entry_idx = -1 and no token_type; its `sats` is 0.
 message Token {
     // Hex token_id of the token, see `TokenInfo` for details
     string token_id = 1;
@@ -409,12 +473,15 @@ message ScriptUtxos {
 
 // Script identity by type and payload. Same field layout as `WsSubScript`.
 message ScriptRef {
-    // Script type to subscribe to ("p2pkh", "p2sh", "p2pk", "other").
+    // Script type ("p2pkh", "p2sh", "p2pk", "other", and on Lotus "branch",
+    // "taproot" and "asset"): the types of /script/:type/:payload.
     string script_type = 1;
     // Payload for the given script type:
     // - 20-byte hash for "p2pkh" and "p2sh"
     // - 33-byte or 65-byte pubkey for "p2pk"
     // - Serialized script for "other"
+    // - 32-byte branch root for "branch" and "taproot" (a native address)
+    // - 32-byte token id for "asset"
     bytes payload = 2;
 }
 
@@ -669,6 +736,9 @@ message MsgTx {
     // If the transaction is finalized, whether it's from pre-consensus or
     // post-consensus
     TxFinalizationReason finalization_reason = 3;
+    // For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+    // TX_STATUS_UNCONFIRMED.
+    TxStatus tx_status = 4;
 }
 
 // Type of message for a tx
@@ -683,6 +753,12 @@ enum TxMsgType {
     TX_FINALIZED = 3;
     // Tx invalidated by Avalanche
     TX_INVALIDATED = 4;
+    // Tx still in the mempool became frozen by Snowstorm, or stopped being
+    // frozen when a new tip dropped its layer; `tx_status` says which. A tx
+    // mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+    // it can be missed (a dropped connection, a full send queue): a client
+    // that reconnects reloads `tx_status` over HTTP.
+    TX_STATUS_CHANGED = 5;
 }
 
 // Empty msg without any data

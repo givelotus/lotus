@@ -10,9 +10,10 @@ import 'bytes.dart';
 import 'contract_artifact.dart';
 import 'fees.dart';
 import 'hash.dart';
+import 'reset_topology.dart';
+import 'transaction.dart' show maxOutputBranches, maxOutputPaths;
 import 'vm_cost.dart';
 
-final BigInt _u128Max = (BigInt.one << 128) - BigInt.one;
 final String _zero32Hex = '00' * 32;
 
 /// An asset output (`flags` 0..5, `value`, optional `tokenId`/`stateRoot`,
@@ -155,6 +156,7 @@ class TransactionChange {
 
 class TransactionIntent {
   final String profile;
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final BigInt lock;
   final FeePolicy fee;
@@ -164,6 +166,7 @@ class TransactionIntent {
 
   TransactionIntent({
     this.profile = contractRuntimeProfile,
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     BigInt? lock,
     required this.fee,
@@ -321,12 +324,6 @@ class FeeSimulationResult {
 // ---------------------------------------------------------------------------
 // Internal helpers
 
-BigInt _addU128(BigInt a, BigInt b) {
-  final x = a + b;
-  if (x > _u128Max) throw ArgumentError('u128 aggregate overflow');
-  return x;
-}
-
 void _checkU32(int n) {
   if (n < 0 || n > 0xffffffff) throw ArgumentError('u32 range');
 }
@@ -345,31 +342,19 @@ Object? _jsonValue(Object? v) {
   if (v is Uint8List) return hexLower(v);
   if (v is SigningMode) return v.wireName;
   if (v is List) return [for (final x in v) _jsonValue(x)];
-  if (v is Map) return {for (final e in v.entries) '${e.key}': _jsonValue(e.value)};
+  if (v is Map) {
+    return {for (final e in v.entries) '${e.key}': _jsonValue(e.value)};
+  }
   return v.toString();
 }
 
 String _snapshotIntent(TransactionIntent intent) {
   Map<String, dynamic> feeJson(FeePolicy f) => {
     'parameters': {
-      'wireByteCu': f.parameters.wireByteCu.toString(),
-      'txKneeShift': f.parameters.txKneeShift.toString(),
-      'emaMin': f.parameters.emaMin.toString(),
-      'linearShift': f.parameters.linearShift.toString(),
-      'quadShift': f.parameters.quadShift.toString(),
-      'minFeePerKb': f.parameters.minFeePerKb.toString(),
+      'relayAtomsPerKcu': f.parameters.relayAtomsPerKcu.toString(),
+      'floorAtomsPerKcu': f.parameters.floorAtomsPerKcu.toString(),
       'dustLimitAtoms': f.parameters.dustLimitAtoms.toString(),
-      'genesisTail': f.parameters.genesisTail.toString(),
-      'genesisWork': f.parameters.genesisWork.toString(),
-      'byteIndexSubsidy': f.parameters.byteIndexSubsidy.toString(),
-      'byteIndexWork': f.parameters.byteIndexWork.toString(),
-      'blockSubsidy': f.parameters.blockSubsidy.toString(),
-      'parentWork': f.parameters.parentWork.toString(),
-      'ema': f.parameters.ema.toString(),
-      if (f.parameters.blockCostCu != null)
-        'blockCostCu': f.parameters.blockCostCu.toString(),
     },
-    'rule': f.rule.wireName,
     if (f.maxFeeAtoms != null) 'maxFeeAtoms': f.maxFeeAtoms.toString(),
     if (f.invocationCu != null)
       'invocationCu': {
@@ -403,6 +388,8 @@ String _snapshotIntent(TransactionIntent intent) {
 
   return jsonEncode({
     'profile': intent.profile,
+    if (intent.commitments != LotusCommitmentDomain.commissioned)
+      'commitmentProfile': intent.commitments.name,
     'chainId': intent.chainId,
     'lock': intent.lock.toString(),
     'fee': feeJson(intent.fee),
@@ -444,18 +431,18 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   }
 
   if (o.branches.isEmpty ||
-      o.branches.length > 16 ||
+      o.branches.length > maxOutputBranches ||
       o.branches.toSet().length != o.branches.length) {
     throw ArgumentError('output branch count or duplicate');
   }
   final branchBytes = [for (final b in o.branches) unhexLower(b, 32)];
 
-  if (burn ? o.paths.isNotEmpty : (o.paths.isEmpty || o.paths.length > 16)) {
+  if (burn ? o.paths.isNotEmpty : (o.paths.isEmpty || o.paths.length > maxOutputPaths)) {
     throw ArgumentError('output path count');
   }
   List<int>? prev;
   for (final p in o.paths) {
-    if (p.isEmpty || p.length > 16) {
+    if (p.isEmpty || p.length > maxOutputBranches) {
       throw ArgumentError('invalid output path');
     }
     for (var i = 0; i < p.length; i++) {
@@ -489,6 +476,18 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   return w.toBytes();
 }
 
+void _validatePlannedOutput(AssetOutput output, bool reset) {
+  final encoded = encodeAssetOutput(output);
+  if (reset) {
+    final error = resetOutputTopologyError(
+      output.branches.length,
+      output.paths.length,
+      encoded.length,
+    );
+    if (error != null) throw ArgumentError(error);
+  }
+}
+
 List<SelectedWitness> _witnessesOf(PlannedInput input) => switch (input) {
   MintInput() => [
     SelectedWitness(
@@ -504,9 +503,13 @@ ContractMethod _validateSelected(
   SelectedWitness w,
   String root,
   String kind,
+  LotusCommitmentDomain commitments,
 ) {
-  assertContractArtifact(w.artifact);
   final a = w.artifact;
+  if (a.commitments != commitments) {
+    throw ArgumentError('artifact commitment profile does not match intent');
+  }
+  assertContractArtifact(a);
   final m = a.methodByName(w.methodName);
   if (m == null) throw ArgumentError('unknown method');
   if (kind == 'mint'
@@ -671,12 +674,15 @@ _HashParts _hashParts(
   TransactionIntent intent,
   List<List<List<Uint8List>>> values,
 ) {
-  final header = (V2Writer()
-        ..u32(7)
-        ..u64(intent.lock)
-        ..u16(intent.inputs.length)
-        ..u16(intent.outputs.length))
-      .toBytes();
+  final commitments = intent.commitments;
+  final hash = commitments.hash;
+  final header =
+      (V2Writer()
+            ..u32(7)
+            ..u64(intent.lock)
+            ..u16(intent.inputs.length)
+            ..u16(intent.outputs.length))
+          .toBytes();
   final core = [
     for (var i = 0; i < intent.inputs.length; i++)
       _inputBytes(intent.inputs[i], values[i], full: false),
@@ -687,31 +693,36 @@ _HashParts _hashParts(
   ];
   final outputs = [for (final o in intent.outputs) encodeAssetOutput(o)];
   final outRoot = indexedTreeRoot([
-    for (final x in outputs) taggedHash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
-  ]);
+    for (final x in outputs)
+      hash(V2Tag.output, (V2Writer()..bytes(x)).toBytes()),
+  ], commitments: commitments);
   final chain = unhexLower(intent.chainId, 32);
-  final id = taggedHash(V2Tag.txid, [
+  final id = hash(V2Tag.txid, [
     ...chain,
     ...header,
-    ...indexedTreeRoot([for (final x in core) taggedHash(V2Tag.inputCore, x)]),
+    ...indexedTreeRoot([
+      for (final x in core) hash(V2Tag.inputCore, x),
+    ], commitments: commitments),
     ...outRoot,
   ]);
-  final txhash = taggedHash(V2Tag.txhash, [
+  final txhash = hash(V2Tag.txhash, [
     ...chain,
     ...header,
-    ...indexedTreeRoot([for (final x in full) taggedHash(V2Tag.inputFull, x)]),
+    ...indexedTreeRoot([
+      for (final x in full) hash(V2Tag.inputFull, x),
+    ], commitments: commitments),
     ...outRoot,
   ]);
   final coinsRoot = indexedTreeRoot([
     for (final input in intent.inputs)
-      taggedHash(
+      hash(
         V2Tag.coinEntry,
         input is MintInput
             ? const [0]
             : (V2Writer()..bytes(encodeAssetOutput((input as SpendInput).coin)))
                   .toBytes(),
       ),
-  ]);
+  ], commitments: commitments);
   final wireWriter = V2Writer()..raw(header);
   for (final x in full) {
     wireWriter.raw(x);
@@ -731,11 +742,11 @@ _HashParts _hashParts(
   );
 }
 
-CostShape _costShape(
+Iterable<BigInt> _scriptCosts(
   TransactionIntent intent,
   _HashParts parts,
   List<List<List<Uint8List>>> values,
-) {
+) sync* {
   final inputCount = intent.inputs.length;
   final outputCount = intent.outputs.length;
 
@@ -753,74 +764,23 @@ CostShape _costShape(
     return widths;
   }
 
-  final coins = [
-    for (final input in intent.inputs)
-      if (input is SpendInput) input.coin,
-  ];
   final fields = <int, List<int>>{
-    0xdb: pathSizes(coins),
-    0xdc: [
-      for (final input in intent.inputs)
-        input is SpendInput ? encodeAssetOutput(input.coin).length : 0,
-    ],
     0xe6: pathSizes(intent.outputs),
-    0xe7: [for (final o in parts.outputs) o.length],
+    0xe7: [for (final output in parts.outputs) output.length],
   };
-
-  return CostShape(
-    wireBytes: parts.wire.length,
-    inputs: [
-      for (var i = 0; i < intent.inputs.length; i++)
-        () {
-          final input = intent.inputs[i];
-          final ws = _witnessesOf(input);
-          final shapeWitnesses = [
-            for (var j = 0; j < ws.length; j++)
-              () {
-                final w = ws[j];
-                final m = w.artifact.methodByName(w.methodName)!;
-                final script = unhexLower(m.scriptHex);
-                final argBytes = [for (final v in values[i][j]) v.length];
-                if (input is MintInput) argBytes.add(16);
-                final vmCu =
-                    intent.fee.invocationCu?['$i:$j'] ??
-                    staticInvocationCu(
-                      script,
-                      argBytes,
-                      inputCount,
-                      outputCount,
-                      fields,
-                    );
-                return CostShapeWitness(
-                  scriptBytes: script.length,
-                  siblings: m.proof.length,
-                  vmCu: vmCu,
-                );
-              }(),
-          ];
-          return switch (input) {
-            MintInput() => CostShapeMintInput(
-              coreBytes: parts.core[i].length,
-              fullBytes: parts.full[i].length,
-              witnesses: shapeWitnesses,
-            ),
-            SpendInput() => CostShapeSpendInput(
-              coreBytes: parts.core[i].length,
-              fullBytes: parts.full[i].length,
-              coinOutputBytes: encodeAssetOutput(input.coin).length,
-              witnesses: shapeWitnesses,
-            ),
-          };
-        }(),
-    ],
-    outputs: [
-      for (var j = 0; j < parts.outputs.length; j++)
-        CostShapeOutput(
-          bytes: parts.outputs[j].length,
-          burn: (intent.outputs[j].flags & 2) != 0,
-        ),
-    ],
-  );
+  for (var i = 0; i < inputCount; i++) {
+    final input = intent.inputs[i];
+    final witnesses = _witnessesOf(input);
+    for (var j = 0; j < witnesses.length; j++) {
+      final witness = witnesses[j];
+      final method = witness.artifact.methodByName(witness.methodName)!;
+      final script = unhexLower(method.scriptHex);
+      final argBytes = [for (final value in values[i][j]) value.length];
+      if (input is MintInput) argBytes.add(16);
+      yield intent.fee.invocationCu?['$i:$j'] ??
+          staticInvocationCu(script, argBytes, inputCount, outputCount, fields);
+    }
+  }
 }
 
 ({
@@ -838,7 +798,7 @@ _accounting(TransactionIntent intent) {
   var tokenOutputs = 0;
 
   void record(Map<String, BigInt> m, String id, BigInt v) {
-    m[id] = _addU128(m[id] ?? BigInt.zero, v);
+    m[id] = (m[id] ?? BigInt.zero) + v;
   }
 
   for (final input in intent.inputs) {
@@ -850,7 +810,7 @@ _accounting(TransactionIntent intent) {
       if ((c.flags & 1) != 0) {
         record(ins, c.tokenId!, c.value);
       } else {
-        nativeIn = _addU128(nativeIn, c.value);
+        nativeIn += c.value;
       }
     }
   }
@@ -860,9 +820,11 @@ _accounting(TransactionIntent intent) {
       tokenOutputs++;
       if ((o.flags & 2) != 0) record(explicit, o.tokenId!, o.value);
     } else {
-      nativeOut = _addU128(nativeOut, o.value);
+      nativeOut += o.value;
     }
   }
+  assertMoneyRange(nativeIn, 'native input total');
+  assertMoneyRange(nativeOut, 'native output total');
   if (nativeOut > nativeIn) throw ArgumentError('negative native fee');
 
   final deltas = <String, BigInt>{};
@@ -871,24 +833,21 @@ _accounting(TransactionIntent intent) {
   for (final id in ids) {
     final a = ins[id] ?? BigInt.zero;
     final b = outs[id] ?? BigInt.zero;
+    assertMoneyRange(a, 'input total for token $id');
+    assertMoneyRange(b, 'output total for token $id');
     if (b > a) {
-      final delta = b - a;
-      if (delta > maxMoney) {
-        throw ArgumentError(
-          'mint amount $delta for token $id is outside MoneyRange 0..2^62 (C16a)',
-        );
-      }
-      deltas[id] = delta;
+      deltas[id] = b - a;
     }
     final burn = (a > b ? a - b : BigInt.zero) + (explicit[id] ?? BigInt.zero);
     if (burn > BigInt.zero) burns[id] = burn;
   }
 
-  final fee = nativeIn - nativeOut;
-  if (fee > maxMoney) {
-    throw ArgumentError('native fee $fee is outside MoneyRange 0..2^62 (C16a)');
-  }
-  return (fee: fee, deltas: deltas, burns: burns, tokenOutputs: tokenOutputs);
+  return (
+    fee: nativeIn - nativeOut,
+    deltas: deltas,
+    burns: burns,
+    tokenOutputs: tokenOutputs,
+  );
 }
 
 TransactionPlan _prepareExact(
@@ -911,7 +870,9 @@ TransactionPlan _prepareExact(
 
   final dust = intent.fee.parameters.dustLimitAtoms;
   if (dust.isNegative) {
-    throw ArgumentError('fee parameter dustLimitAtoms must be a nonnegative bigint');
+    throw ArgumentError(
+      'fee parameter dustLimitAtoms must be a nonnegative bigint',
+    );
   }
   if (intent.inputs.isEmpty ||
       intent.inputs.length > 256 ||
@@ -919,9 +880,10 @@ TransactionPlan _prepareExact(
     throw ArgumentError('input/output count exceeds the C06 cap of 256');
   }
 
+  final reset = intent.commitments == LotusCommitmentDomain.reset;
   for (var j = 0; j < intent.outputs.length; j++) {
     final o = intent.outputs[j];
-    encodeAssetOutput(o);
+    _validatePlannedOutput(o, reset);
     if ((o.flags & 3) == 0 && o.value < dust && j != probe) {
       throw ArgumentError(
         'native output $j holds ${o.value} atoms, below the dust limit of $dust (C14c)',
@@ -953,6 +915,7 @@ TransactionPlan _prepareExact(
           ),
           id,
           'mint',
+          intent.commitments,
         );
         final key = '$id:0';
         if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
@@ -967,7 +930,14 @@ TransactionPlan _prepareExact(
         }
         final key = '${input.prevTxid}:${input.prevIndex}';
         if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
-        encodeAssetOutput(input.coin);
+        if (reset) {
+          final error = resetSpendTopologyError(
+            input.pathIndex,
+            input.witnesses.length,
+          );
+          if (error != null) throw ArgumentError(error);
+        }
+        _validatePlannedOutput(input.coin, reset);
         if ((input.coin.flags & 2) != 0) {
           throw ArgumentError('burn output cannot be spent');
         }
@@ -983,6 +953,7 @@ TransactionPlan _prepareExact(
             input.witnesses[j],
             input.coin.branches[path[j]],
             'spend',
+            intent.commitments,
           );
         }
     }
@@ -1009,17 +980,20 @@ TransactionPlan _prepareExact(
   final initial = _hashParts(intent, emptyValues);
   final predicted = _hashParts(intent, projectedValues);
   final fee = feeRequirement(
-    _costShape(intent, predicted, projectedValues),
-    totals.tokenOutputs,
-    intent.fee,
+    wireBytes: predicted.wire.length,
+    scriptCosts: _scriptCosts(intent, predicted, projectedValues),
+    tokenOutputs: totals.tokenOutputs,
+    coinsSpent: intent.inputs.whereType<SpendInput>().length,
+    coinsCreated: intent.outputs
+        .where((output) => output.flags & 2 == 0)
+        .length,
+    policy: intent.fee,
   );
 
   if (probe == null && totals.fee < fee.requiredFeeAtoms) {
     throw ArgumentError(
       'native fee ${totals.fee} is below the required ${fee.requiredFeeAtoms} atoms '
-      '(${fee.rule.wireName} rule: byte fee ${fee.byteFeeAtoms}, '
-      'token-output burn ${fee.tokenOutputBurnAtoms}, '
-      'cu share ${fee.cuShareAtoms} for ${fee.transactionCostCu} cu)',
+      '(${fee.transactionCostCu} cost units, token-output burn ${fee.tokenOutputBurnAtoms})',
     );
   }
   if (probe == null && totals.fee > fee.maxFeeAtoms) {
@@ -1061,7 +1035,7 @@ TransactionPlan _prepareExact(
       String message(int mode) {
         if (mode == 0) {
           return hexLower(
-            taggedHash(V2Tag.sighash, [
+            intent.commitments.hash(V2Tag.sighash, [
               ...chainBytes,
               0,
               ...txidBytes,
@@ -1080,7 +1054,7 @@ TransactionPlan _prepareExact(
             'input $i signs mode 02 but the transaction has no output $i',
           );
         }
-        final own = taggedHash(
+        final own = intent.commitments.hash(
           V2Tag.ownInput,
           (V2Writer()
                 ..raw(initial.core[i])
@@ -1089,20 +1063,21 @@ TransactionPlan _prepareExact(
         );
         final outputsCommit = mode == 1
             ? initial.outputsRoot
-            : taggedHash(
+            : intent.commitments.hash(
                 V2Tag.output,
                 (V2Writer()..bytes(initial.outputs[i])).toBytes(),
               );
-        final pre = (V2Writer()
-              ..raw(chainBytes)
-              ..u8(mode)
-              ..u32(7)
-              ..u64(lock)
-              ..raw(own)
-              ..raw(outputsCommit)
-              ..raw(selector))
-            .toBytes();
-        return hexLower(taggedHash(V2Tag.sighash, pre));
+        final pre =
+            (V2Writer()
+                  ..raw(chainBytes)
+                  ..u8(mode)
+                  ..u32(7)
+                  ..u64(lock)
+                  ..raw(own)
+                  ..raw(outputsCommit)
+                  ..raw(selector))
+                .toBytes();
+        return hexLower(intent.commitments.hash(V2Tag.sighash, pre));
       }
 
       for (final arg in m.args) {
@@ -1165,11 +1140,14 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
   }
   final at = change.index ?? intent.outputs.length;
   if (at < 0 || at > intent.outputs.length) {
-    throw ArgumentError('change index $at is outside 0..${intent.outputs.length}');
+    throw ArgumentError(
+      'change index $at is outside 0..${intent.outputs.length}',
+    );
   }
 
   final rest = TransactionIntent(
     profile: intent.profile,
+    commitments: intent.commitments,
     chainId: intent.chainId,
     lock: intent.lock,
     fee: intent.fee,
@@ -1189,6 +1167,7 @@ TransactionPlan prepareTransactionCall(TransactionIntent intent) {
 
   TransactionIntent placed(BigInt value) => TransactionIntent(
     profile: rest.profile,
+    commitments: rest.commitments,
     chainId: rest.chainId,
     lock: rest.lock,
     fee: rest.fee,
@@ -1227,7 +1206,9 @@ FeeRequirement estimateTransactionCuAndFee(TransactionIntent intent) {
   if (change == null) return _prepareExact(intent, probe: -1).feeRequirement;
   final at = change.index ?? intent.outputs.length;
   if (at < 0 || at > intent.outputs.length) {
-    throw ArgumentError('change index $at is outside 0..${intent.outputs.length}');
+    throw ArgumentError(
+      'change index $at is outside 0..${intent.outputs.length}',
+    );
   }
   final outputs = [
     ...intent.outputs.sublist(0, at),
@@ -1237,6 +1218,7 @@ FeeRequirement estimateTransactionCuAndFee(TransactionIntent intent) {
   return _prepareExact(
     TransactionIntent(
       profile: intent.profile,
+      commitments: intent.commitments,
       chainId: intent.chainId,
       lock: intent.lock,
       fee: intent.fee,
@@ -1280,6 +1262,7 @@ FeeSimulationResult simulateFeeAndAdjustChange(
   ];
   final placed = TransactionIntent(
     profile: intent.profile,
+    commitments: intent.commitments,
     chainId: intent.chainId,
     lock: intent.lock,
     fee: intent.fee,
@@ -1371,6 +1354,7 @@ TransactionFinal finalizeTransactionCall(
 // High-level contract spend/mint intent helpers (matching transaction-runtime.ts)
 
 class ContractSpendContext {
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final String prevTxid;
   final int prevIndex;
@@ -1386,6 +1370,7 @@ class ContractSpendContext {
   final FeePolicy fee;
 
   const ContractSpendContext({
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     required this.prevTxid,
     required this.prevIndex,
@@ -1403,6 +1388,7 @@ class ContractSpendContext {
 }
 
 class ContractMintContext {
+  final LotusCommitmentDomain commitments;
   final String chainId;
   final List<PlannedInput> inputs;
   final int? inputIndex;
@@ -1412,6 +1398,7 @@ class ContractMintContext {
   final FeePolicy fee;
 
   const ContractMintContext({
+    this.commitments = LotusCommitmentDomain.commissioned,
     required this.chainId,
     required this.inputs,
     this.inputIndex,
@@ -1450,11 +1437,7 @@ TransactionIntent contractSpendIntent(
     if (!own && context.coin.branches[branch] == artifact.policy.root) {
       own = true;
       witnesses.add(
-        SelectedWitness(
-          artifact: artifact,
-          methodName: methodName,
-          args: args,
-        ),
+        SelectedWitness(artifact: artifact, methodName: methodName, args: args),
       );
     } else {
       if (companions.isEmpty) {
@@ -1484,6 +1467,7 @@ TransactionIntent contractSpendIntent(
   );
   return TransactionIntent(
     profile: artifact.target,
+    commitments: context.commitments,
     chainId: context.chainId,
     lock: context.lock,
     fee: context.fee,
@@ -1506,6 +1490,7 @@ TransactionIntent contractMintIntent(
   );
   return TransactionIntent(
     profile: artifact.target,
+    commitments: context.commitments,
     chainId: context.chainId,
     lock: context.lock,
     fee: context.fee,
@@ -1525,6 +1510,7 @@ bool planInvokes(
   ContractArtifact artifact,
   String methodName,
 ) {
+  if (plan.intent.commitments != artifact.commitments) return false;
   for (final input in plan.intent.inputs) {
     switch (input) {
       case MintInput():

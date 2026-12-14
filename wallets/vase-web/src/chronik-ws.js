@@ -1,4 +1,4 @@
-import { ChronikClient } from '@givelotus/chronik-client';
+import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
 
 const DEFAULT_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_MAX_DELAY_MS = 60_000;
@@ -19,9 +19,13 @@ export function validatedSameOriginChronikUrl(origin, currentOrigin = globalThis
 
 export function subscribeChronikBlocks({
   origin,
+  coreHashOrder,
   onBlock,
+  onTransaction = onBlock,
+  onTransactionStatus,
+  onConnect,
   onReconnect,
-  clientFactory = (url) => new ChronikClient({ baseUrl: url }),
+  clientFactory = (url, order) => new ChronikClient({ baseUrl: url, coreHashOrder: order }),
   initialDelayMs = DEFAULT_INITIAL_DELAY_MS,
   maxDelayMs = DEFAULT_MAX_DELAY_MS,
   currentOrigin = globalThis.location?.origin,
@@ -32,6 +36,22 @@ export function subscribeChronikBlocks({
   let reconnectTimer;
   let delayMs = initialDelayMs;
   let hasConnectedOnce = false;
+  let branchRoots = new Set();
+  let txids = new Set();
+  const convertTxidOrder = (id) => coreHashHex(fromHex(id), coreHashOrder);
+
+  function setWatches(watches) {
+    const nextRoots = new Set(watches.branchRoots);
+    const nextTxids = new Set(watches.txids);
+    if (ws && !closed) {
+      for (const root of branchRoots) if (!nextRoots.has(root)) ws.unsubscribeFromScript('branch', root);
+      for (const txid of txids) if (!nextTxids.has(txid)) ws.unsubscribeFromTxid(convertTxidOrder(txid));
+      for (const root of nextRoots) if (!branchRoots.has(root)) ws.subscribeToScript('branch', root);
+      for (const txid of nextTxids) if (!txids.has(txid)) ws.subscribeToTxid(convertTxidOrder(txid));
+    }
+    branchRoots = nextRoots;
+    txids = nextTxids;
+  }
 
   function clearReconnect() {
     if (reconnectTimer !== undefined) {
@@ -54,30 +74,52 @@ export function subscribeChronikBlocks({
     if (closed) return;
     let endpoint;
     try {
-      const client = clientFactory(chronikUrl);
+      const client = clientFactory(chronikUrl, coreHashOrder);
       endpoint = client.ws({
         autoReconnect: false,
         onMessage: (msg) => {
-          if (closed || !msg || msg.type === 'Error') return;
-          if (msg.type === 'Block' || msg.type === 'Tx') {
-            onBlock?.(msg);
+          if (closed || ws !== endpoint || !msg) return;
+          if (msg.type === 'Block') onBlock?.(msg);
+          if (msg.type !== 'Tx' || !/^[0-9a-f]{64}$/.test(msg.txid ?? '')) return;
+          switch (msg.msgType) {
+            case 'TX_STATUS_CHANGED':
+              if (msg.txStatus === 'unconfirmed' || msg.txStatus === 'frozen') {
+                onTransactionStatus?.(convertTxidOrder(msg.txid), msg.txStatus);
+              }
+              return;
+            case 'TX_CONFIRMED':
+              onTransactionStatus?.(convertTxidOrder(msg.txid), 'confirmed');
+              break;
+            case 'TX_ADDED_TO_MEMPOOL':
+            case 'TX_REMOVED_FROM_MEMPOOL':
+            case 'TX_FINALIZED':
+            case 'TX_INVALIDATED':
+              break;
+            default:
+              return;
           }
+          onTransaction?.(msg);
         },
         onConnect: () => {
-          if (closed) return;
+          if (closed || ws !== endpoint) return;
           delayMs = initialDelayMs;
           if (hasConnectedOnce) {
             onReconnect?.();
+          } else {
+            onConnect?.();
           }
           hasConnectedOnce = true;
         },
         onEnd: () => {
-          if (ws === endpoint) ws = undefined;
+          if (ws !== endpoint) return;
+          ws = undefined;
           if (!closed) scheduleReconnect();
         },
       });
       ws = endpoint;
       endpoint.subscribeToBlocks();
+      for (const root of branchRoots) endpoint.subscribeToScript('branch', root);
+      for (const txid of txids) endpoint.subscribeToTxid(convertTxidOrder(txid));
       await endpoint.waitForOpen();
       if (closed) {
         try { endpoint.unsubscribeFromBlocks(); } catch { /* ignore */ }
@@ -96,6 +138,7 @@ export function subscribeChronikBlocks({
 
   return {
     chronikUrl,
+    setWatches,
     close() {
       if (closed) return;
       closed = true;

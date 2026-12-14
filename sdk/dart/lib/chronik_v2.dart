@@ -1,28 +1,36 @@
-/// Chronik client for Lotus V2 wallets.
+/// Chronik client for Lotus wallets.
 ///
 /// Uses the daemon's unified bare-root binary Protobuf routes (`/status`,
 /// `/branches/utxos`, `/branches/outputs`, `/explorer/blocks/by-height/:height`,
-/// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions
-/// (`v2-branch`) for change notifications. Browser safe; no `dart:io`.
+/// `/tx/:txid`, `/broadcast-tx`) and protobuf WebSocket subscriptions for
+/// change notifications. Browser safe; no `dart:io`.
 ///
-/// Byte order: protobuf byte fields and every `Uint8List` here are wire order.
-/// Only the `/tx/:txid` path uses the reversed RPC hex.
+/// Protobuf hash bytes and native explorer hashes use digest order. Core
+/// Chronik lookup paths use the node's RPC text order.
 library;
 
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
 
 import 'src/chronik/chronik.pb.dart' as pb;
+import 'src/chronik/confirmed_coverage.dart';
 import 'src/chronik/lotus_index.pb.dart' as li;
+import 'src/chronik/output_status.dart';
 import 'src/v2/bytes.dart';
+import 'src/v2/fees.dart';
+import 'src/v2/network.dart';
+import 'src/v2/node_hash_order.dart';
 import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/transaction.dart';
 
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
+export 'src/chronik/ws_transaction.dart';
+export 'src/v2/node_hash_order.dart' show LotusNodeHashOrder;
 
 /// A non-successful Chronik response. [code] is the `LotusError.code`
 /// (for example `stale_cursor` or `stale_snapshot`), or null for core Chronik
@@ -37,16 +45,34 @@ class ChronikV2Exception implements Exception {
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
 }
 
-/// A confirmed, unspent V2 output from `/branches/utxos`.
+/// The broadcast reply did not confirm the locally signed transaction.
+class BroadcastConfirmationException implements Exception {
+  const BroadcastConfirmationException();
+
+  @override
+  String toString() =>
+      'The wallet could not confirm that the payment was sent.';
+}
+
+/// An output observed through `/branches/utxos`.
 class V2ChronikUtxo {
   final Uint8List txid;
   final int outIndex;
   final V2Output output;
+
+  /// Confirmed block height, or -1 while pending.
   final int height;
+
+  /// Confirmed block digest. Empty while pending.
   final Uint8List blockId;
+  final pb.TxStatus status;
+  bool get isConfirmed => status == pb.TxStatus.TX_STATUS_CONFIRMED;
 
   /// Position 0 in its block. Chronik reports no explicit coinbase flag.
   final bool isCoinbase;
+
+  /// First block in which anyone may claim this coin, if the node reports it.
+  final BigInt? expiryHeight;
 
   V2ChronikUtxo(
     this.txid,
@@ -54,8 +80,10 @@ class V2ChronikUtxo {
     this.output,
     this.height,
     this.blockId,
-    this.isCoinbase,
-  );
+    this.isCoinbase, {
+    this.expiryHeight,
+    this.status = pb.TxStatus.TX_STATUS_CONFIRMED,
+  });
 }
 
 class V2UtxoPage {
@@ -63,18 +91,70 @@ class V2UtxoPage {
   final Uint8List? tip;
   final List<V2ChronikUtxo> utxos;
 
-  /// Records Chronik returned that this client cannot rebuild exactly (for
-  /// example `HAS_STATE` or legacy outputs). They are never spendable by this
-  /// wallet but are counted so callers can tell.
+  /// Confirmed-view records before subtracting pending spends.
+  final List<V2ChronikUtxo>? _confirmedUtxos;
+  Iterable<V2ChronikUtxo> get confirmedUtxos =>
+      _confirmedUtxos ?? utxos.where((coin) => coin.isConfirmed);
+  Iterable<V2ChronikUtxo> get unconfirmedUtxos =>
+      utxos.where((coin) => !coin.isConfirmed);
+
+  /// Outpoints reserved by a pending or frozen transaction in this scan.
+  final Set<String> unconfirmedSpentOutpoints;
+
+  /// Records this client cannot rebuild exactly, such as stateful outputs.
   final int unsupported;
-  V2UtxoPage(this.tipHeight, this.tip, this.utxos, this.unsupported);
+  V2UtxoPage(
+    this.tipHeight,
+    this.tip,
+    this.utxos,
+    this.unsupported, {
+    List<V2ChronikUtxo>? confirmedUtxos,
+    this.unconfirmedSpentOutpoints = const {},
+  }) : _confirmedUtxos = confirmedUtxos;
+}
+
+class _SpendableBranchScan {
+  final coins = <String, V2ChronikUtxo>{};
+  final pendingSpends = <String>{};
+  int unsupported = 0;
+
+  V2UtxoPage result(int tipHeight, Uint8List? tip) => V2UtxoPage(
+    tipHeight,
+    tip,
+    [
+      for (final entry in coins.entries)
+        if (!pendingSpends.contains(entry.key)) entry.value,
+    ],
+    unsupported,
+    confirmedUtxos: [
+      for (final coin in coins.values)
+        if (coin.isConfirmed) coin,
+    ],
+    unconfirmedSpentOutpoints: Set.unmodifiable(pendingSpends),
+  );
+}
+
+/// Fee parameters and the authoritative tip reported in the same status response.
+final class ChronikFeeQuote extends FeeParameters {
+  final ({int height, String blockId}) reportedTip;
+
+  const ChronikFeeQuote({
+    required super.relayAtomsPerKcu,
+    required super.floorAtomsPerKcu,
+    required super.dustLimitAtoms,
+    required this.reportedTip,
+  });
 }
 
 /// An outpoint in wire order.
 class V2Outpoint {
   final Uint8List txid;
   final int outIndex;
-  V2Outpoint(this.txid, this.outIndex);
+
+  /// Whether the transaction spent this outpoint under the expiry rule.
+  final bool isExpiredSpend;
+
+  V2Outpoint(this.txid, this.outIndex, {this.isExpiredSpend = false});
   String get key => '${HEX.encode(txid)}:$outIndex';
 }
 
@@ -85,9 +165,23 @@ class V2ChronikTx {
 
   /// Native outputs in order; null where the output is not a native frame.
   final List<V2Output?> outputs;
+
+  /// Input records in wire order, including inputs that spend no coin.
+  final List<pb.TxInput> inputs;
+
+  /// Outpoints spent by this transaction. A mint's identifier is not a coin.
   final List<V2Outpoint> spent;
   final int? height;
-  V2ChronikTx(this.txid, this.version, this.outputs, this.spent, this.height);
+  final pb.TxStatus status;
+  V2ChronikTx(
+    this.txid,
+    this.version,
+    this.outputs,
+    this.spent,
+    this.height, {
+    this.inputs = const [],
+    pb.TxStatus? status,
+  }) : status = status ?? effectiveTxStatus(null, confirmed: height != null);
   bool get isConfirmed => height != null;
 }
 
@@ -126,57 +220,189 @@ class _UtxoView {
       serviceEpoch == other.serviceEpoch;
 }
 
+/// The WebSocket group name accepted by the configured Chronik server.
+enum ChronikBranchSubscriptionType {
+  commissioned(_branchSubscriptionType),
+  branch('branch');
+
+  const ChronikBranchSubscriptionType(this._scriptType);
+
+  final String _scriptType;
+}
+
+/// Independently supplied pins for a local regtest wallet connection.
+final class ChronikRegtestProfile {
+  final LotusWalletProfile wallet;
+  final String genesis;
+  final String indexProfile;
+  final String blockOne;
+
+  ChronikRegtestProfile({
+    required this.wallet,
+    required this.genesis,
+    required this.indexProfile,
+    required this.blockOne,
+  }) {
+    if (wallet.network != V2Network.regtest ||
+        ![
+          genesis,
+          indexProfile,
+          blockOne,
+        ].every((hash) => ChronikV2Client._hexHash.hasMatch(hash))) {
+      throw ArgumentError('Expected regtest and 32-byte digest-order pins');
+    }
+  }
+}
+
 class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
   final bool _ownsHttp;
+  final LotusNodeHashOrder _nodeHashOrder;
+  final ChronikBranchSubscriptionType _branchSubscriptions;
   final Duration timeout;
   final String? regtestCheckpointRpc;
+  final ChronikRegtestProfile? regtestProfile;
   final bool isPublicTestnet;
+  final String? _publicBlockOne;
+  final String? _publicIndexProfile;
 
   static const publicTestnetGateway = 'https://wallet.lotus.net';
   static const _publicTestnetPath = '/api/v1/chronik/';
   static final _snapshotHex = RegExp(r'^[0-9a-f]{2,2048}$');
   static final _hexHash = RegExp(r'^[0-9a-f]{64}$');
+  static final _blockHeight = RegExp(r'^(?:0|[1-9][0-9]*|[+-][0-9]+)$');
+  static final _blockAmount = RegExp(r'^(0|[1-9][0-9]*)$');
+  static final _blockAmountLimit = BigInt.one << 128;
 
   String? get checkpoint =>
-      isPublicTestnet ? publicTestnetBlockOne : regtestCheckpointRpc;
+      isPublicTestnet ? _publicBlockOne : regtestCheckpointRpc;
 
   String get nativeExplorerBase =>
       _base.toString().replaceFirst(RegExp(r'/$'), '');
 
+  /// Format a digest for this client's core Chronik paths.
+  String formatRpcHash(List<int> digest) => _nodeHashOrder.formatDigest(digest);
+
+  /// Defaults to the commissioned regtest's core Chronik hash order.
   ChronikV2Client(
     String url, {
     http.Client? client,
-    this.regtestCheckpointRpc,
-    this.timeout = const Duration(seconds: 30),
+    String? regtestCheckpointRpc,
+    LotusNodeHashOrder nodeHashOrder = LotusNodeHashOrder.reverseDigest,
+    ChronikBranchSubscriptionType branchSubscriptions =
+        ChronikBranchSubscriptionType.commissioned,
+    Duration timeout = const Duration(seconds: 30),
+  }) : this._regtest(
+         url,
+         client: client,
+         regtestCheckpointRpc: regtestCheckpointRpc,
+         nodeHashOrder: nodeHashOrder,
+         branchSubscriptions: branchSubscriptions,
+         timeout: timeout,
+       );
+
+  ChronikV2Client._regtest(
+    String url, {
+    required http.Client? client,
+    required this.regtestCheckpointRpc,
+    required LotusNodeHashOrder nodeHashOrder,
+    required ChronikBranchSubscriptionType branchSubscriptions,
+    required this.timeout,
+    this.regtestProfile,
   }) : isPublicTestnet = false,
-       _base = Uri.parse(url.endsWith('/') ? url : '$url/'),
+       _publicBlockOne = null,
+       _publicIndexProfile = null,
+       _nodeHashOrder = nodeHashOrder,
+       _branchSubscriptions = branchSubscriptions,
+       _base = _regtestBase(url, regtestCheckpointRpc),
        _http = client ?? http.Client(),
-       _ownsHttp = client == null {
-    if (!['http', 'https'].contains(_base.scheme) ||
-        _base.host.isEmpty ||
-        _base.userInfo.isNotEmpty ||
-        _base.hasQuery ||
-        _base.hasFragment) {
+       _ownsHttp = client == null;
+
+  static Uri _regtestBase(String url, String? checkpoint) {
+    final base = Uri.parse(url.endsWith('/') ? url : '$url/');
+    if (!['http', 'https'].contains(base.scheme) ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment) {
       throw ArgumentError('Expected an HTTP(S) Chronik base URL');
     }
-    if (regtestCheckpointRpc case final checkpoint?) {
-      if (!_hexHash.hasMatch(checkpoint) ||
-          !const {'localhost', '127.0.0.1', '::1'}.contains(_base.host)) {
-        throw ArgumentError('Pinned Chronik requires loopback and block 1');
-      }
+    if (checkpoint != null &&
+        (!_hexHash.hasMatch(checkpoint) ||
+            !const {'localhost', '127.0.0.1', '::1'}.contains(base.host))) {
+      throw ArgumentError('Pinned Chronik requires loopback and block 1');
+    }
+    return base;
+  }
+
+  /// Opens a loopback connection after verifying its binding and block pins.
+  static Future<ChronikV2Client> openPinnedRegtest(
+    String url, {
+    required ChronikRegtestProfile profile,
+    required LotusNodeHashOrder nodeHashOrder,
+    required ChronikBranchSubscriptionType branchSubscriptions,
+    http.Client? client,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final chronik = ChronikV2Client._regtest(
+      url,
+      client: client,
+      regtestProfile: profile,
+      regtestCheckpointRpc: nodeHashOrder.formatDigest(
+        HEX.decode(profile.blockOne),
+      ),
+      nodeHashOrder: nodeHashOrder,
+      branchSubscriptions: branchSubscriptions,
+      timeout: timeout,
+    );
+    try {
+      await chronik.verifyIdentity();
+      return chronik;
+    } catch (_) {
+      chronik.close();
+      rethrow;
     }
   }
 
-  /// The approved public testnet's wallet gateway exposes bare-root Chronik
-  /// protobuf reads and broadcast at `/api/v1/chronik/`. The trust origin
-  /// cannot be overridden.
+  /// The public wallet gateway becomes usable when the reset profile has an
+  /// approved index identity and block-one checkpoint.
   ChronikV2Client.publicTestnet({
     http.Client? client,
-    this.timeout = const Duration(seconds: 30),
+    Duration timeout = const Duration(seconds: 30),
+  }) : this._publicTestnet(
+         client: client,
+         timeout: timeout,
+         blockOne: publicTestnetBlockOne,
+         indexProfile: publicTestnetIndexProfile,
+       );
+
+  @visibleForTesting
+  ChronikV2Client.publicTestnetFixture({
+    required http.Client client,
+    required String blockOne,
+    required String indexProfile,
+  }) : this._publicTestnet(
+         client: client,
+         timeout: const Duration(seconds: 30),
+         blockOne: blockOne,
+         indexProfile: indexProfile,
+       );
+
+  ChronikV2Client._publicTestnet({
+    required http.Client? client,
+    required this.timeout,
+    required String? blockOne,
+    required String? indexProfile,
   }) : isPublicTestnet = true,
+       _publicBlockOne = blockOne,
+       _publicIndexProfile = indexProfile,
+       _nodeHashOrder = publicTestnetRpcReversesHashes
+           ? LotusNodeHashOrder.reverseDigest
+           : LotusNodeHashOrder.digest,
+       _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
+       regtestProfile = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
@@ -185,6 +411,16 @@ class ChronikV2Client {
   Uri get webSocketUri => _base
       .replace(scheme: _base.scheme == 'https' ? 'wss' : 'ws')
       .resolve('ws');
+
+  /// Subscribe to a branch root using this connection's configured group name.
+  Uint8List branchSubscription(
+    List<int> branchRoot, {
+    bool unsubscribe = false,
+  }) => _encodeBranchSubscription(
+    branchRoot,
+    scriptType: _branchSubscriptions._scriptType,
+    unsubscribe: unsubscribe,
+  );
 
   /// Validate a local instance before disclosing wallet branch roots or signing.
   /// The active registry pins the network. The operator independently supplies
@@ -197,19 +433,16 @@ class ChronikV2Client {
     final checkpoint = regtestCheckpointRpc;
     if (checkpoint == null) return;
     final state = await status();
-    final binding = state.binding;
     if (!state.ready ||
         !state.hasBinding() ||
-        HEX.encode(binding.chainId) != regtestSigningDomain ||
-        HEX.encode(binding.genesis) != regtestGenesisChronik ||
-        HEX.encode(binding.profileId) != regtestChronikIndexProfile) {
+        !_matchesRegtestBinding(state.binding)) {
       throw StateError(
         'Connected node does not match the Lotus regtest profile',
       );
     }
-    final checkpointHash = HEX.encode(HEX.decode(checkpoint).reversed.toList());
+    final checkpointHash = HEX.encode(_nodeHashOrder.parseDigest(checkpoint));
     for (final (height, hash) in [
-      (0, regtestGenesisChronik),
+      (0, regtestProfile?.genesis ?? regtestGenesisChronik),
       (1, checkpointHash),
     ]) {
       final block = pb.Block.fromBuffer(await _protobuf('block/$height'));
@@ -222,22 +455,57 @@ class ChronikV2Client {
     }
   }
 
-  static bool _matchesPublicBinding(li.LotusBinding binding) =>
+  bool _matchesPublicBinding(li.LotusBinding binding) =>
       HEX.encode(binding.chainId) == publicTestnetChainId &&
       HEX.encode(binding.genesis) == publicTestnetGenesis &&
-      HEX.encode(binding.profileId) == publicTestnetIndexProfile;
+      HEX.encode(binding.profileId) == _publicIndexProfile;
 
-  static bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
+  bool _matchesRegtestBinding(li.LotusBinding binding) =>
+      _matchesRegtestIdentity(
+        binding.chainId,
+        binding.genesis,
+        binding.profileId,
+      );
+
+  bool _matchesPublicSnapshot(li.LotusSnapshot snapshot) =>
       HEX.encode(snapshot.chainId) == publicTestnetChainId &&
       HEX.encode(snapshot.genesis) == publicTestnetGenesis &&
-      HEX.encode(snapshot.profileId) == publicTestnetIndexProfile;
+      HEX.encode(snapshot.profileId) == _publicIndexProfile;
 
-  static bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
-      HEX.encode(snapshot.chainId) == regtestSigningDomain &&
-      HEX.encode(snapshot.genesis) == regtestGenesisChronik &&
-      HEX.encode(snapshot.profileId) == regtestChronikIndexProfile;
+  bool _matchesRegtestSnapshot(li.LotusSnapshot snapshot) =>
+      _matchesRegtestIdentity(
+        snapshot.chainId,
+        snapshot.genesis,
+        snapshot.profileId,
+      );
 
-  Future<({String token, _UtxoView view})> _publicTestnetSnapshot() async {
+  bool _matchesRegtestIdentity(
+    List<int> chainId,
+    List<int> genesis,
+    List<int> indexProfile,
+  ) {
+    final profile = regtestProfile;
+    final expectedChainId = profile == null
+        ? regtestSigningDomain
+        : HEX.encode(profile.wallet.chainId);
+    return HEX.encode(chainId) == expectedChainId &&
+        HEX.encode(genesis) == (profile?.genesis ?? regtestGenesisChronik) &&
+        HEX.encode(indexProfile) ==
+            (profile?.indexProfile ?? regtestChronikIndexProfile);
+  }
+
+  /// Validated public testnet status and the token used to verify its checkpoint.
+  Future<({String token, li.LotusStatusResponse status})>
+  verifiedPublicTestnetSnapshot() async {
+    if (!isPublicTestnet) {
+      throw StateError('A public testnet client is required');
+    }
+    final snapshot = await _publicTestnetSnapshot();
+    return (token: snapshot.token, status: snapshot.status);
+  }
+
+  Future<({String token, _UtxoView view, li.LotusStatusResponse status})>
+  _publicTestnetSnapshot() async {
     final st = await status();
     if (!st.ready || !st.hasBinding() || !_matchesPublicBinding(st.binding)) {
       throw StateError(
@@ -248,10 +516,11 @@ class ChronikV2Client {
     _UtxoView? view;
     for (final (height, expected) in [
       (0, publicTestnetGenesis),
-      (1, publicTestnetBlockOne),
+      (1, _publicBlockOne),
     ]) {
+      final path = 'explorer/blocks/by-height/$height';
       final resp = li.LotusBlockResponse.fromBuffer(
-        await _protobuf('explorer/blocks/by-height/$height'),
+        await _protobuf(token == null ? path : '$path?snapshot_token=$token'),
       );
       if (!resp.hasSnapshot() ||
           !_matchesPublicSnapshot(resp.snapshot) ||
@@ -277,10 +546,16 @@ class ChronikV2Client {
           'Network advanced during checkpoint verification',
         );
       }
+      if (nextView.height < height ||
+          (nextView.height == height && nextView.tip != expected)) {
+        throw StateError(
+          'The Chronik snapshot tip does not match the Lotus testnet checkpoint',
+        );
+      }
       token = resp.snapshotToken;
       view = nextView;
     }
-    return (token: token!, view: view!);
+    return (token: token!, view: view!, status: st);
   }
 
   Future<http.Response> _request(
@@ -288,6 +563,10 @@ class ChronikV2Client {
     Map<String, String> headers, {
     List<int>? body,
   }) {
+    if (isPublicTestnet &&
+        (_publicBlockOne == null || _publicIndexProfile == null)) {
+      throw StateError('Lotus testnet is waiting for its reset checkpoint');
+    }
     final request =
         http.Request(body == null ? 'GET' : 'POST', _base.resolve(path))
           ..headers.addAll(headers)
@@ -334,12 +613,113 @@ class ChronikV2Client {
   Future<li.LotusStatusResponse> status() async =>
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
+  /// Read a [ChronikFeeQuote] from one status response.
+  /// The quote must match the reported authoritative tip, including its block
+  /// ID when provided by the server.
+  /// Pinned connections also check the chain binding.
+  Future<FeeParameters> feeParameters() async {
+    final reply = await status();
+    final rate = reply.feeRate;
+    final relay = BigInt.parse(rate.atomsPerKcu.toStringUnsigned());
+    final floor = BigInt.parse(rate.floorAtomsPerKcu.toStringUnsigned());
+    final dust = BigInt.parse(reply.dustLimitAtoms.toStringUnsigned());
+    if (!reply.ready ||
+        !reply.hasFeeRate() ||
+        !reply.hasDustLimitAtoms() ||
+        floor == BigInt.zero ||
+        floor > relay ||
+        dust == BigInt.zero) {
+      throw const FormatException(
+        'The payment fee is unavailable. Try again in a moment.',
+      );
+    }
+    if (!reply.hasAuthoritativeAnchor() ||
+        reply.authoritativeAnchor.blockId.length != 32 ||
+        reply.authoritativeAnchor.height != rate.height ||
+        (rate.hasBlockId() &&
+            HEX.encode(rate.blockId) !=
+                HEX.encode(reply.authoritativeAnchor.blockId))) {
+      throw StateError('The payment fee does not match the connected network');
+    }
+    if (isPublicTestnet || regtestCheckpointRpc != null) {
+      final matchesBinding = isPublicTestnet
+          ? _matchesPublicBinding(reply.binding)
+          : _matchesRegtestBinding(reply.binding);
+      if (!matchesBinding) {
+        throw StateError(
+          'The payment fee does not match the connected network',
+        );
+      }
+    }
+    return ChronikFeeQuote(
+      relayAtomsPerKcu: relay,
+      floorAtomsPerKcu: floor,
+      dustLimitAtoms: dust,
+      reportedTip: (
+        height: reply.authoritativeAnchor.height.toInt(),
+        blockId: HEX.encode(reply.authoritativeAnchor.blockId),
+      ),
+    );
+  }
+
   /// `GET /blockchain-info`.
   Future<pb.BlockchainInfo> blockchainInfo() async =>
       pb.BlockchainInfo.fromBuffer(await _protobuf('blockchain-info'));
 
-  /// Every confirmed unspent output with any of [branchRoots] at any
-  /// position. Reads a single coherent view across all pages and root batches.
+  static BigInt _parseBlockAmount(String text) {
+    if (text.length > 39 || !_blockAmount.hasMatch(text)) {
+      throw const FormatException('Block total is missing or invalid');
+    }
+    final value = BigInt.parse(text);
+    if (value >= _blockAmountLimit) {
+      throw const FormatException('Block total exceeds 128 bits');
+    }
+    return value;
+  }
+
+  bool _matchesBlockSelector(String selector, pb.BlockInfo info) {
+    if (info.hash.length != 32 || info.height < 0) return false;
+    // Chronik checks for a 32-byte hash before parsing a decimal height.
+    final hash = selector.toLowerCase();
+    if (_hexHash.hasMatch(hash)) {
+      return _nodeHashOrder.formatDigest(info.hash) == hash;
+    }
+    return _blockHeight.hasMatch(selector) &&
+        int.tryParse(selector, radix: 10) == info.height;
+  }
+
+  /// Exact totals from `GET /block/:hashOrHeight`, including values above 64 bits.
+  /// Pass a height or a hash already rendered in the node's RPC text order.
+  Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
+  blockTotals(String hashOrHeight) async {
+    final block = pb.Block.fromBuffer(
+      await _protobuf('block/${Uri.encodeComponent(hashOrHeight)}'),
+    );
+    if (!block.hasBlockInfo()) {
+      throw const FormatException('Missing block info');
+    }
+    final info = block.blockInfo;
+    if (!_matchesBlockSelector(hashOrHeight, info)) {
+      throw const FormatException(
+        'Block info does not match the requested block',
+      );
+    }
+    return (
+      inputs: _parseBlockAmount(info.sumInputSats),
+      coinbase: _parseBlockAmount(info.sumCoinbaseOutputSats),
+      outputs: _parseBlockAmount(info.sumNormalOutputSats),
+      burned: _parseBlockAmount(info.sumBurnedSats),
+    );
+  }
+
+  /// Exact block totals for a block hash in digest order.
+  Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
+  blockTotalsByHash(List<int> hash) =>
+      blockTotals(_nodeHashOrder.formatDigest(hash));
+
+  /// Resolved unspent outputs with any of [branchRoots] at any position.
+  /// The confirmed portion pins one view across every page and root batch.
+  /// The first page of each batch separately supplies pending creations.
   /// A stale view restarts the entire scan, up to [maxRestarts] times.
   ///
   /// [pageSize] is the number of records per request (1–100).
@@ -391,6 +771,42 @@ class ChronikV2Client {
     }
   }
 
+  /// Reads branch history through a pinned Chronik transport.
+  /// Public callers supply the token from [verifiedPublicTestnetSnapshot].
+  Future<li.BranchQueryResponse> pinnedBranchOutputs(
+    li.BranchQueryRequest query, {
+    String? snapshotToken,
+  }) async {
+    if (isPublicTestnet && snapshotToken == null) {
+      throw ArgumentError('Public branch history requires a snapshot token');
+    }
+    if (!isPublicTestnet && regtestProfile == null) {
+      throw StateError('A pinned regtest profile is required');
+    }
+    if (snapshotToken != null && !_snapshotHex.hasMatch(snapshotToken)) {
+      throw ArgumentError('Invalid branch snapshot token');
+    }
+    if (!isPublicTestnet) await verifyIdentity();
+    final path = snapshotToken == null
+        ? 'branches/outputs'
+        : 'branches/outputs?snapshot_token=$snapshotToken';
+    final page = li.BranchQueryResponse.fromBuffer(
+      await _protobuf(path, body: query.writeToBuffer()),
+    );
+    final matchesSnapshot =
+        page.hasSnapshot() &&
+        (isPublicTestnet
+            ? _matchesPublicSnapshot(page.snapshot)
+            : _matchesRegtestSnapshot(page.snapshot));
+    if (!matchesSnapshot ||
+        !_snapshotHex.hasMatch(page.snapshotToken) ||
+        (snapshotToken != null && page.snapshotToken != snapshotToken)) {
+      throw StateError('Chronik branch history belongs to another view');
+    }
+    requireCompleteConfirmedCoverage(page);
+    return page;
+  }
+
   /// Queries spendable UTXOs at a caller-selected snapshot. Used when
   /// a multi-step discovery flow must read notifications and destinations from
   /// the same canonical view.
@@ -405,19 +821,19 @@ class ChronikV2Client {
         !_snapshotHex.hasMatch(snapshotToken)) {
       throw ArgumentError('Invalid branch root or snapshot token');
     }
-    final all = <V2ChronikUtxo>[];
-    final seen = <String>{};
-    var unsupported = 0;
-    int? tipHeight;
-    Uint8List? tip;
+    if (regtestProfile != null) await verifyIdentity();
+    final scan = _SpendableBranchScan();
+    _UtxoView? view;
     final uniqueMap = <String, List<int>>{
       for (final r in branchRoots) HEX.encode(r): Uint8List.fromList(r),
     };
     final uniqueHex = uniqueMap.keys.toList();
-    for (var start = 0; start < uniqueHex.length; start += 100) {
+    // The hosted gateway caps a branch query at 64 roots.
+    final batchSize = isPublicTestnet ? 64 : 100;
+    for (var start = 0; start < uniqueHex.length; start += batchSize) {
       final batchHex = uniqueHex.sublist(
         start,
-        (start + 100).clamp(0, uniqueHex.length),
+        (start + batchSize).clamp(0, uniqueHex.length),
       );
       final batchBytes = [for (final h in batchHex) uniqueMap[h]!];
       String? cursor;
@@ -443,44 +859,25 @@ class ChronikV2Client {
         if (page.snapshotToken != snapshotToken || !snapshotMatches) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
-        final thisHeight = page.snapshot.height.toInt();
-        final thisTip = Uint8List.fromList(page.snapshot.tip);
-        if (thisTip.length != 32) {
-          throw const FormatException('Invalid Chronik UTXO snapshot tip');
+        if (isPublicTestnet || regtestProfile != null) {
+          requireCompleteConfirmedCoverage(page);
         }
-        if (tipHeight != null &&
-            (thisHeight != tipHeight ||
-                HEX.encode(thisTip) != HEX.encode(tip!))) {
+        final observed = _UtxoView.fromSnapshot(
+          page.snapshot,
+          requireTip: true,
+        );
+        if (view != null && !view.matches(observed)) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
-        tipHeight = thisHeight;
-        tip = thisTip;
-        for (final item in page.items) {
-          if (!item.hasRecord()) {
-            throw const FormatException('Invalid Chronik UTXO record');
-          }
-          final record = item.record;
-          if (record.branches.isEmpty) continue;
-          String? root;
-          for (final branch in record.branches) {
-            final branchHex = HEX.encode(branch);
-            if (batchHex.contains(branchHex)) {
-              root = branchHex;
-              break;
-            }
-          }
-          if (root == null) continue;
-          final utxo = _nativeCoin(record, root, thisHeight);
-          if (utxo == null) {
-            unsupported++;
-            continue;
-          }
-          final outpoint = '${HEX.encode(utxo.txid)}:${utxo.outIndex}';
-          if (!seen.add(outpoint)) {
-            throw StateError('Chronik repeated a payment-code UTXO');
-          }
-          all.add(utxo);
-        }
+        view = observed;
+        _collectSpendablePage(
+          scan,
+          page,
+          batchHex,
+          view.height,
+          firstPage: cursor == null,
+          nativeOnly: true,
+        );
         final next = page.nextCursor;
         if (page.exhausted && next.isEmpty) break;
         if (next.isEmpty || next.length > 2048 || !seenCursors.add(next)) {
@@ -492,7 +889,11 @@ class ChronikV2Client {
         }
       }
     }
-    return V2UtxoPage(tipHeight ?? 0, tip, all, unsupported);
+    final tip = view?.tip;
+    return scan.result(
+      view?.height ?? 0,
+      tip == null ? null : Uint8List.fromList(HEX.decode(tip)),
+    );
   }
 
   Future<V2UtxoPage> _scanUtxos(
@@ -501,13 +902,13 @@ class ChronikV2Client {
     int pageSize,
     int maxPagesPerBatch,
   ) async {
+    if (regtestProfile != null) await verifyIdentity();
     final snapshot = isPublicTestnet ? await _publicTestnetSnapshot() : null;
-    // The hosted wallet gateway admits one root per query. A directly
-    // connected regtest instance supports up to 256 roots per filter.
+    // Ordinary public scans use one root per request. Direct regtest supports
+    // up to 256 roots per filter.
     final batchSize = isPublicTestnet ? 1 : 256;
-    final all = <String, V2ChronikUtxo>{};
+    final scan = _SpendableBranchScan();
     var view = snapshot?.view;
-    var unsupported = 0;
     for (var start = 0; start < rootsHex.length; start += batchSize) {
       final end = start + batchSize > rootsHex.length
           ? rootsHex.length
@@ -545,12 +946,10 @@ class ChronikV2Client {
         }
         final nextView = _UtxoView.fromSnapshot(
           page.snapshot,
-          requireTip: isPublicTestnet,
+          requireTip: isPublicTestnet || regtestCheckpointRpc != null,
         );
         if (regtestCheckpointRpc != null &&
-            (nextView.chainId != regtestSigningDomain ||
-                nextView.profileId != regtestChronikIndexProfile ||
-                nextView.tip == null)) {
+            !_matchesRegtestSnapshot(page.snapshot)) {
           throw StateError(
             'The Chronik output snapshot belongs to another profile',
           );
@@ -566,57 +965,20 @@ class ChronikV2Client {
           );
         }
         view = nextView;
-        if (isPublicTestnet) {
-          final coverage = page.coverage;
-          if (!page.hasCoverage() ||
-              !coverage.complete ||
-              coverage.scope != 'canonical_confirmed' ||
-              coverage.fromHeight.toInt() != 0 ||
-              coverage.throughHeight.toInt() != view.height) {
-            throw StateError('Chronik returned incomplete payment data');
-          }
-          if (page.exhausted != page.nextCursor.isEmpty) {
-            throw StateError('Chronik returned inconsistent page exhaustion');
-          }
+        if (isPublicTestnet || regtestProfile != null) {
+          requireCompleteConfirmedCoverage(page);
         }
-        for (final item in page.items) {
-          final record = item.record;
-          final coin = isPublicTestnet
-              ? _nativeCoin(record, batchHex.single, view.height)
-              : _utxo(record);
-          if (coin == null) {
-            unsupported++;
-            continue;
-          }
-          if (coin.height < 0 ||
-              coin.height > view.height ||
-              coin.outIndex < 0 ||
-              coin.outIndex > 0xffffffff ||
-              coin.txid.length != 32 ||
-              coin.blockId.length != 32 ||
-              !coin.output.branches.any(
-                (root) => batchHex.contains(HEX.encode(root)),
-              )) {
-            throw StateError('Chronik returned a malformed unspent output');
-          }
-          final key = '${HEX.encode(coin.txid)}:${coin.outIndex}';
-          if (all[key] case final previous?) {
-            // A multi-branch output can match different root batches;
-            // retain it once only if the full record agrees.
-            if (isPublicTestnet ||
-                previous.height != coin.height ||
-                previous.isCoinbase != coin.isCoinbase ||
-                HEX.encode(previous.blockId) != HEX.encode(coin.blockId) ||
-                HEX.encode(previous.output.encode()) !=
-                    HEX.encode(coin.output.encode())) {
-              throw StateError(
-                'Chronik repeated an inconsistent unspent output',
-              );
-            }
-            continue;
-          }
-          all[key] = coin;
+        if (isPublicTestnet && page.exhausted != page.nextCursor.isEmpty) {
+          throw StateError('Chronik returned inconsistent page exhaustion');
         }
+        _collectSpendablePage(
+          scan,
+          page,
+          batchHex,
+          view.height,
+          firstPage: cursor == null,
+          nativeOnly: isPublicTestnet,
+        );
         final next = page.nextCursor;
         if (next.isEmpty) break;
         if (next.length > 2048 || !cursors.add(next)) {
@@ -625,17 +987,88 @@ class ChronikV2Client {
         cursor = next;
       }
     }
-    return V2UtxoPage(
-      view!.height,
-      view.tip == null ? null : Uint8List.fromList(HEX.decode(view.tip!)),
-      all.values.toList(),
-      unsupported,
+    final tip = view!.tip;
+    return scan.result(
+      view.height,
+      tip == null ? null : Uint8List.fromList(HEX.decode(tip)),
     );
+  }
+
+  static void _collectSpendablePage(
+    _SpendableBranchScan scan,
+    li.BranchQueryResponse page,
+    List<String> roots,
+    int tipHeight, {
+    required bool firstPage,
+    required bool nativeOnly,
+  }) {
+    for (final entry in checkedBranchOutputs(page, firstPage: firstPage)) {
+      final record = entry.match.record;
+      final matching = record.branches.map(HEX.encode).where(roots.contains);
+      final root = matching.firstOrNull;
+      if (root == null) {
+        if (!nativeOnly && record.branches.isNotEmpty) {
+          throw StateError('Chronik returned an output for a different branch');
+        }
+        scan.unsupported++;
+        continue;
+      }
+      if (record.txid.length != 32 ||
+          record.outIdx < 0 ||
+          record.outIdx > 0xffffffff) {
+        throw StateError('Chronik returned a malformed unspent output');
+      }
+      final key = '${HEX.encode(record.txid)}:${record.outIdx}';
+      if (record.hasUnconfirmedSpend()) {
+        final spender = record.unconfirmedSpend;
+        if (spender.txid.length != 32) {
+          throw StateError('Chronik returned a malformed pending spender');
+        }
+        effectiveTxStatus(
+          spender.hasTxStatus() ? spender.txStatus : null,
+          confirmed: false,
+        );
+        scan.pendingSpends.add(key);
+      }
+      if (record.isBurn || record.hasSpend()) {
+        scan.unsupported++;
+        continue;
+      }
+      final coin = nativeOnly
+          ? _nativeCoin(record, root, entry.status, tipHeight)
+          : _utxo(record, entry.status);
+      if (coin == null) {
+        scan.unsupported++;
+        continue;
+      }
+      if (coin.isConfirmed &&
+          (coin.height < 0 ||
+              coin.height > tipHeight ||
+              coin.blockId.length != 32)) {
+        throw StateError('Chronik returned a malformed unspent output');
+      }
+      if (scan.coins[key] case final previous?) {
+        // A direct scan can match a multi-branch output in different batches.
+        // Its content must agree. A pending transaction's frozen status can
+        // change between these reads, so keep the last observed status.
+        if (nativeOnly ||
+            previous.height != coin.height ||
+            previous.expiryHeight != coin.expiryHeight ||
+            previous.isCoinbase != coin.isCoinbase ||
+            HEX.encode(previous.blockId) != HEX.encode(coin.blockId) ||
+            HEX.encode(previous.output.encode()) !=
+                HEX.encode(coin.output.encode())) {
+          throw StateError('Chronik repeated an inconsistent unspent output');
+        }
+      }
+      scan.coins[key] = coin;
+    }
   }
 
   static V2ChronikUtxo? _nativeCoin(
     li.LotusOutputRecord record,
     String root,
+    pb.TxStatus status,
     int tipHeight,
   ) {
     if (record.flags != 0 ||
@@ -655,69 +1088,77 @@ class ChronikV2Client {
             record.tokenId.any((byte) => byte != 0))) {
       return null;
     }
-    final creation = record.creation;
-    final height = creation.height.toInt();
-    final index = record.outIdx;
-    final txIndex = creation.txIndex;
-    final value = BigInt.parse(record.value.toStringUnsigned());
-    if (height < 0 ||
-        height > tipHeight ||
-        index < 0 ||
-        index > 0xffffffff ||
-        txIndex < 0 ||
-        value < BigInt.zero ||
-        record.txid.length != 32 ||
-        creation.blockId.length != 32) {
+    final output = V2Output.payment(
+      _confirmedOutputValue(record),
+      HEX.decode(root),
+    );
+    if (status == pb.TxStatus.TX_STATUS_CONFIRMED &&
+        (record.creation.height.toInt() > tipHeight ||
+            record.creation.txIndex < 0)) {
       throw StateError('Chronik returned a malformed unspent output');
     }
-    return V2ChronikUtxo(
-      Uint8List.fromList(record.txid),
-      index,
-      V2Output(
-        flags: 0,
-        value: value,
-        branches: [HEX.decode(root)],
-        paths: [
-          [0],
-        ],
-      ),
-      height,
-      Uint8List.fromList(creation.blockId),
-      txIndex == 0,
-    );
+    return _coinRecord(record, output, status);
   }
 
-  static V2ChronikUtxo? _utxo(li.LotusOutputRecord record) {
+  static V2ChronikUtxo? _utxo(li.LotusOutputRecord record, pb.TxStatus status) {
     final flags = record.flags;
+    final hasToken = flags & V2OutputFlags.hasToken != 0;
     if (record.isLegacy ||
         record.hasState ||
-        (flags & V2OutputFlags.hasState != 0)) {
+        (flags & V2OutputFlags.hasState != 0) ||
+        (!hasToken &&
+            (record.hasToken || record.tokenId.any((byte) => byte != 0)))) {
       return null;
     }
     final output = V2Output(
       flags: flags,
-      value: BigInt.parse(record.value.toStringUnsigned()),
-      tokenId: flags & V2OutputFlags.hasToken != 0
-          ? Uint8List.fromList(record.tokenId)
-          : null,
+      value: _confirmedOutputValue(record),
+      tokenId: hasToken ? Uint8List.fromList(record.tokenId) : null,
       branches: [for (final b in record.branches) Uint8List.fromList(b)],
       paths: [for (final p in record.paths) p.indices.toList()],
     );
+    return _coinRecord(record, output, status);
+  }
+
+  static V2ChronikUtxo _coinRecord(
+    li.LotusOutputRecord record,
+    V2Output output,
+    pb.TxStatus status,
+  ) {
+    final confirmed = status == pb.TxStatus.TX_STATUS_CONFIRMED;
     final creation = record.creation;
     return V2ChronikUtxo(
       Uint8List.fromList(record.txid),
       record.outIdx,
       output,
-      creation.height.toInt(),
-      Uint8List.fromList(creation.blockId),
-      creation.txIndex == 0,
+      confirmed ? creation.height.toInt() : -1,
+      confirmed ? Uint8List.fromList(creation.blockId) : Uint8List(0),
+      confirmed && creation.txIndex == 0,
+      expiryHeight: confirmed ? _coinExpiryHeight(record) : null,
+      status: status,
     );
   }
 
-  /// `GET /tx/:txid` for a wire-order [txid].
+  static BigInt _confirmedOutputValue(li.LotusOutputRecord record) {
+    final value = BigInt.parse(record.value.toStringUnsigned());
+    if (value > maxMoney) {
+      throw StateError('Chronik output amount exceeds the consensus limit');
+    }
+    return value;
+  }
+
+  static BigInt? _coinExpiryHeight(li.LotusOutputRecord record) =>
+      record.hasExpiryHeight()
+      ? BigInt.parse(record.expiryHeight.toStringUnsigned())
+      : null;
+
+  /// `GET /tx/:txid` for a digest-order [txid].
   Future<V2ChronikTx> tx(List<int> txid) async {
-    final t = pb.Tx.fromBuffer(await _protobuf('tx/${txidToRpcHex(txid)}'));
-    if (HEX.encode(t.txid) != HEX.encode(txid)) {
+    final requested = List<int>.of(txid, growable: false);
+    final t = pb.Tx.fromBuffer(
+      await _protobuf('tx/${_nodeHashOrder.formatDigest(requested)}'),
+    );
+    if (HEX.encode(t.txid) != HEX.encode(requested)) {
       throw StateError('Chronik returned a different transaction');
     }
     final outputs = <V2Output?>[];
@@ -732,15 +1173,32 @@ class ChronikV2Client {
         outputs.add(null);
       }
     }
-    return V2ChronikTx(Uint8List.fromList(t.txid), t.version, outputs, [
-      for (final i in t.inputs)
-        if (i.hasPrevOut())
-          V2Outpoint(Uint8List.fromList(i.prevOut.txid), i.prevOut.outIdx),
-    ], t.hasBlock() ? t.block.height : null);
+    return V2ChronikTx(
+      Uint8List.fromList(t.txid),
+      t.version,
+      outputs,
+      [
+        if (!t.isCoinbase)
+          for (final i in t.inputs)
+            if (!i.isMint && i.hasPrevOut())
+              V2Outpoint(
+                Uint8List.fromList(i.prevOut.txid),
+                i.prevOut.outIdx,
+                isExpiredSpend: i.expiredSpend,
+              ),
+      ],
+      t.hasBlock() ? t.block.height : null,
+      inputs: List.unmodifiable(t.inputs),
+      status: effectiveTxStatus(
+        t.hasTxStatus() ? t.txStatus : null,
+        confirmed: t.hasBlock(),
+      ),
+    );
   }
 
-  /// `POST /broadcast-tx`. Returns the wire-order TxID. Never retried here:
-  /// a timeout does not prove the transaction was not accepted.
+  /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.
+  /// Use [VerifiedChronikBroadcast.broadcastVerified] when signing a payment.
+  /// Never retried here: a timeout does not prove the transaction was rejected.
   Future<Uint8List> broadcast(Uint8List wire) async {
     final r = pb.BroadcastTxResponse.fromBuffer(
       await _protobuf(
@@ -756,15 +1214,47 @@ class ChronikV2Client {
   }
 }
 
-/// WebSocket subscription to a V2 branch root (both receives and spends).
+extension VerifiedChronikBroadcast on ChronikV2Client {
+  /// Submits once and checks the returned TxID against the ID of [wire].
+  /// [expectedTxid] comes from the signed transaction in protobuf digest order.
+  /// A mismatched reply leaves acceptance unknown.
+  Future<Uint8List> broadcastVerified(
+    Uint8List wire,
+    List<int> expectedTxid,
+  ) async {
+    if (expectedTxid.length != 32) {
+      throw ArgumentError('Expected a 32-byte transaction ID');
+    }
+    final expected = HEX.encode(expectedTxid);
+    final reported = await broadcast(wire);
+    if (HEX.encode(reported) != expected) {
+      throw const BroadcastConfirmationException();
+    }
+    return reported;
+  }
+}
+
+const _branchSubscriptionType = 'v2-branch';
+
+/// WebSocket subscription to a branch root (both receives and spends).
 Uint8List v2BranchSubscription(
   List<int> branchRoot, {
   bool unsubscribe = false,
+}) => _encodeBranchSubscription(
+  branchRoot,
+  scriptType: _branchSubscriptionType,
+  unsubscribe: unsubscribe,
+);
+
+Uint8List _encodeBranchSubscription(
+  List<int> branchRoot, {
+  required String scriptType,
+  required bool unsubscribe,
 }) {
   if (branchRoot.length != 32) throw ArgumentError('branch roots are 32 bytes');
   return pb.WsSub(
     isUnsub: unsubscribe,
-    script: pb.WsSubScript(scriptType: 'v2-branch', payload: branchRoot),
+    script: pb.WsSubScript(scriptType: scriptType, payload: branchRoot),
   ).writeToBuffer();
 }
 

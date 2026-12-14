@@ -9,9 +9,29 @@
 
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha256';
 import { sha512 } from '@noble/hashes/sha512';
 import { bytesToHex, concatBytes, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
+import {
+  decodeLotusAddress,
+  encodeLotusKeyhashAddress,
+  LOTUS_ADDRESS_PREFIXES,
+  LOTUS_REGTEST as NAKAMOTO_REGTEST,
+  LOTUS_SIGNING_PROFILES,
+  lotusBranchLeaf,
+  lotusKeyhash,
+  lotusKeyhashTemplate,
+  lotusTransactionLimits,
+  signLotusTransaction,
+  type LotusChainDescriptor as NakamotoLotusChain,
+  type LotusOutput,
+} from '@givelotus/nakamoto/lotus';
+
+import {
+  burnOutputBytes,
+  keyhashPaymentShape,
+  spendableOutputBytes,
+  type KeyhashFeeOutput,
+} from './fees.js';
 
 export type LotusNetwork = 'mainnet' | 'testnet' | 'regtest';
 
@@ -21,29 +41,36 @@ export interface LotusChainDescriptor {
   readonly caip2: string;
   readonly hrp: 'xpi' | 'txpi' | 'rxpi';
   readonly chainId: string;
+  /** Genesis block hash in the digest order returned by Chronik's confirmed index. */
   readonly genesisHash: string;
+  /** Native commitment capability of a caller-qualified chain. Omit for existing profiles. */
+  readonly hash?: NakamotoLotusChain['hash'];
+  readonly transactionProfile?: NakamotoLotusChain['transactionProfile'];
   readonly symbol: string;
   readonly decimals: number;
 }
 
-export const LOTUS_MAINNET: LotusChainDescriptor = Object.freeze({
+const STAGED_COMMITMENTS: NakamotoLotusChain['hash'] = Object.freeze({
+  kind: 'blake3-tagged',
+  tagPrefix: 'Lotus/',
+});
+
+export const LOTUS_MAINNET = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
-  caip2: 'bip122:000000000abc0cde58ee7e919d3d4de1',
   hrp: 'xpi',
-  chainId: '960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597',
-  genesisHash: '000000000abc0cde58ee7e919d3d4de100000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.mainnet.chainId,
   symbol: 'XPI',
   decimals: 6,
-});
+} satisfies Omit<LotusChainDescriptor, 'genesisHash' | 'caip2'>);
 
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
   chainIdentifier: 'lotus-testnet',
-  caip2: 'bip122:00000000080a6c9633aae9d24b9acda1',
+  caip2: LOTUS_SIGNING_PROFILES.testnet.caip2,
   hrp: 'txpi',
-  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesisHash: '00000000080a6c9633aae9d24b9acda100000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
   symbol: 'tXPI',
   decimals: 6,
 });
@@ -51,17 +78,19 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   network: 'regtest',
   chainIdentifier: 'lotus-regtest',
-  caip2: 'bip122:b585aa892e1c53863bcb5810074a187f',
+  caip2: LOTUS_SIGNING_PROFILES.regtest.caip2,
   hrp: 'rxpi',
-  chainId: '0000000000000000000000000000000000000000000000000000000000000000',
-  genesisHash: 'b585aa892e1c53863bcb5810074a187f00000000000000000000000000000000',
+  chainId: LOTUS_SIGNING_PROFILES.regtest.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.regtest.genesisHash,
   symbol: 'rXPI',
   decimals: 6,
 });
 
 export class LotusUnsupportedNetworkError extends Error {
   constructor(readonly requested: string) {
-    super(`Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
+    super(requested === 'mainnet'
+      ? 'Lotus mainnet is unavailable until its genesis is published'
+      : `Lotus native transactions are unavailable on ${JSON.stringify(requested)}`);
     this.name = 'LotusUnsupportedNetworkError';
   }
 }
@@ -69,7 +98,7 @@ export class LotusUnsupportedNetworkError extends Error {
 export function lotusDescriptorForNetwork(network: LotusNetwork): LotusChainDescriptor {
   switch (network) {
     case 'mainnet':
-      return LOTUS_MAINNET;
+      throw new LotusUnsupportedNetworkError(network);
     case 'testnet':
       return LOTUS_TESTNET;
     case 'regtest':
@@ -83,8 +112,10 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor || typeof descriptor !== 'object') {
     throw new LotusUnsupportedNetworkError('undefined');
   }
+  if (descriptor.network === 'mainnet') {
+    throw new LotusUnsupportedNetworkError(descriptor.network);
+  }
   if (
-    descriptor.network !== 'mainnet' &&
     descriptor.network !== 'testnet' &&
     descriptor.network !== 'regtest'
   ) {
@@ -93,7 +124,52 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
   if (!descriptor.chainIdentifier || descriptor.chainIdentifier.trim().length === 0) {
     throw new Error('LotusChainDescriptor.chainIdentifier must be non-empty');
   }
-  return descriptor;
+  if (descriptor.transactionProfile !== undefined && descriptor.transactionProfile !== 'reset') {
+    throw new Error('Unsupported Lotus transaction profile');
+  }
+  return descriptor.hash === undefined && descriptor.transactionProfile === undefined
+    ? descriptor
+    : Object.freeze({ ...descriptor, hash: commitmentHash(descriptor.hash) });
+}
+
+function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain['hash'] {
+  if (hash === undefined) return NAKAMOTO_REGTEST.hash;
+  if (hash?.kind === 'blake3-tagged') {
+    if (hash.tagPrefix === NAKAMOTO_REGTEST.hash.tagPrefix) return NAKAMOTO_REGTEST.hash;
+    if (hash.tagPrefix === STAGED_COMMITMENTS.tagPrefix) return STAGED_COMMITMENTS;
+  }
+  throw new Error('Unsupported Lotus commitment domain');
+}
+
+function nativeChain(descriptor: LotusChainDescriptor): NakamotoLotusChain {
+  if (descriptor.network === 'mainnet') {
+    throw new LotusUnsupportedNetworkError(descriptor.network);
+  }
+  return {
+    ...NAKAMOTO_REGTEST,
+    network: descriptor.network,
+    protocolId: descriptor.chainIdentifier,
+    chainId: descriptor.chainId,
+    genesisHash: descriptor.genesisHash,
+    hash: commitmentHash(descriptor.hash),
+    transactionProfile: descriptor.transactionProfile ?? NAKAMOTO_REGTEST.transactionProfile,
+    address: {
+      ...NAKAMOTO_REGTEST.address,
+      hrp: descriptor.hrp,
+      checksumConstant: LOTUS_ADDRESS_PREFIXES[descriptor.hrp].checksumConstant,
+    },
+  };
+}
+
+export function lotusRecipientRoot(descriptor: LotusChainDescriptor, address: string): string {
+  const chain = nativeChain(descriptor);
+  const input = address.trim();
+  if (/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
+  const decoded = decodeLotusAddress(chain, input);
+  if (!decoded.ok || decoded.value.type === 2) {
+    throw new Error(`Invalid Lotus recipient address for ${descriptor.chainIdentifier}`);
+  }
+  return bytesToHex(decoded.value.root);
 }
 
 /** A native spendable output: one 32-byte branch root (lowercase hex), path `[[0]]`. */
@@ -103,7 +179,7 @@ export interface NativeOutput {
   readonly root: string;
 }
 
-/** A native `IS_BURN` commitment output: `flags = 0x02`, `paths = []`, `1..=16` 32-byte branches. */
+/** A native `IS_BURN` commitment output with zero paths and 32-byte branch commitments. */
 export interface NativeBurnOutput {
   readonly kind: 'burn';
   readonly value: bigint;
@@ -222,8 +298,8 @@ export interface DerivedLotusKey {
 
 /**
  * Derives a Lotus keypair and deterministic destination (`m/44'/10605'/0'/branch/index`).
- * The branch root is `SHA256("lotus/v2/keyhash" || chainId || xOnlyPubkey)` and the
- * address is `<hrp>1<rootHex>` unless an external address encoder is supplied.
+ * The branch root commits to the keyhash spending script under the descriptor's hash domain.
+ * The default type-1 address encodes the keyhash. Callers may supply a custom address encoder.
  */
 export function deriveLotusKey(
   descriptor: LotusChainDescriptor,
@@ -232,7 +308,7 @@ export function deriveLotusKey(
   index: number,
   encodeAddress?: (xOnlyPubkey: Uint8Array, rootHex: string) => string,
 ): DerivedLotusKey {
-  const valid = validateChainDescriptor(descriptor);
+  const chain = nativeChain(validateChainDescriptor(descriptor));
   const master = deriveMasterNode(masterSeed);
   const n44 = deriveChildNode(master, 44, true);
   const nCoin = deriveChildNode(n44, 10605, true);
@@ -241,11 +317,8 @@ export function deriveLotusKey(
   const leaf = deriveChildNode(nBranch, index, false);
 
   const xOnlyPubkey = schnorr.getPublicKey(leaf.privkey);
-  const rootBytes = sha256(
-    concatBytes(utf8ToBytes('lotus/v2/keyhash'), hexToBytes(valid.chainId), xOnlyPubkey),
-  );
-  const root = bytesToHex(rootBytes);
-  const address = encodeAddress ? encodeAddress(xOnlyPubkey, root) : `${valid.hrp}1${root}`;
+  const root = bytesToHex(lotusBranchLeaf(chain, lotusKeyhashTemplate(xOnlyPubkey).script));
+  const address = encodeAddress ? encodeAddress(xOnlyPubkey, root) : encodeLotusKeyhashAddress(chain, lotusKeyhash(xOnlyPubkey));
 
   // Zero intermediate key material.
   master.privkey.fill(0);
@@ -306,31 +379,44 @@ export type LotusTransactionSigner = (params: {
   readonly outputs: readonly LotusOutputSpec[];
 }) => SignedNativeTransaction;
 
-/** Exact deterministic byte-size model for Lotus v7 keyhash transactions. */
+/**
+ * The outputs of a planned payment as the fee model reads them: serialized length, whether the
+ * output is a burn, and whether it carries a token (a `tokenId` on the spec).
+ */
+export function keyhashFeeOutputs(
+  outputs: readonly (LotusOutputSpec & { readonly tokenId?: string })[],
+  descriptor: LotusChainDescriptor = LOTUS_REGTEST,
+): KeyhashFeeOutput[] {
+  const { maxOutputBranches, maxOutputBytes } = lotusTransactionLimits(nativeChain(descriptor));
+  return outputs.map((spec) => {
+    const token = spec.tokenId !== undefined;
+    const burn = spec.kind === 'burn';
+    if (burn && (spec.branches.length === 0 || spec.branches.length > maxOutputBranches)) {
+      throw new Error(`A burn output requires 1..${maxOutputBranches} branch commitments`);
+    }
+    // Wallet outputs have zero paths for burns and one path for keyhash payments.
+    const bytes = burn ? burnOutputBytes(spec.branches.length, { token }) : spendableOutputBytes({ token });
+    if (bytes > maxOutputBytes) {
+      throw new Error(`A transaction output exceeds ${maxOutputBytes} bytes`);
+    }
+    return { bytes, ...(burn ? { burn } : {}), token };
+  });
+}
+
+/** Signed byte size of a Lotus v7 transaction spending `inputCount` keyhash coins into `outputs`. */
 export function keyhashTransactionSize(
   inputCount: number,
   outputs: readonly LotusOutputSpec[],
+  descriptor?: LotusChainDescriptor,
 ): number {
-  // v7 header (12B) + per-input (outpoint 36B + sequence 4B + BIP-340 witness 98B = 138B)
-  // + per-output (spendable: 44B; burn: 12B + 32B * branches.length)
-  const headerBytes = 12;
-  const inputsBytes = inputCount * 138;
-  const outputsBytes = outputs.reduce((sum, spec) => {
-    if (spec.kind === 'burn') {
-      if (spec.branches.length === 0 || spec.branches.length > 16) {
-        throw new Error('Lotus IS_BURN output requires 1..16 branch commitments');
-      }
-      return sum + 12 + spec.branches.length * 32;
-    }
-    return sum + 44;
-  }, 0);
-  return headerBytes + inputsBytes + outputsBytes;
+  return keyhashPaymentShape(inputCount, keyhashFeeOutputs(outputs, descriptor)).wireBytes;
 }
 
-/**
- * Default pure-TS BIP-340 Schnorr transaction signer producing deterministic
- * `txid` / `txhash` / `raw` bytes when callers do not inject a custom nakamoto signer.
- */
+function nativeSpendableOutput(value: bigint, root: Uint8Array): LotusOutput {
+  return { value, branches: [root], paths: [[0]] };
+}
+
+/** Sign native wallet outputs with Nakamoto's wire and signature rules. */
 export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
   descriptor,
   inputs,
@@ -345,44 +431,36 @@ export const defaultLotusTransactionSigner: LotusTransactionSigner = ({
     throw new Error('Outputs exceed inputs');
   }
 
-  const bodyChunks: Uint8Array[] = [
-    utf8ToBytes('lotus-v7'),
-    hexToBytes(descriptor.chainId),
-    u32be(inputs.length),
-    u32be(outputs.length),
-  ];
-  for (const inp of inputs) {
-    bodyChunks.push(hexToBytes(inp.txid), u32be(inp.outIdx));
-  }
-  for (const out of outputs) {
-    const valBuf = new Uint8Array(8);
-    new DataView(valBuf.buffer).setBigUint64(0, out.value, true);
-    if (out.kind === 'burn') {
-      bodyChunks.push(new Uint8Array([0x02]), valBuf, ...out.branches.map((b) => hexToBytes(b)));
-    } else {
-      bodyChunks.push(new Uint8Array([0x00]), valBuf, hexToBytes(out.root));
-    }
-  }
-  const body = concatBytes(...bodyChunks);
-  const txidBytes = sha256(body);
-
+  const chain = nativeChain(descriptor);
+  const nativeOutputs = outputs.map(output => output.kind === 'burn'
+    ? { value: output.value, burn: true, branches: output.branches.map(hexToBytes), paths: [] }
+    : nativeSpendableOutput(output.value, hexToBytes(output.root)));
   const aux = randomBytes(32);
-  const sigChunks: Uint8Array[] = [];
   try {
-    for (const inp of inputs) {
-      sigChunks.push(schnorr.sign(txidBytes, inp.secret, aux));
+    const spends = inputs.map(input => {
+      const publicKey = schnorr.getPublicKey(input.secret);
+      const template = lotusKeyhashTemplate(publicKey);
+      return {
+        prevTxid: hexToBytes(input.txid),
+        prevIndex: input.outIdx,
+        coin: nativeSpendableOutput(input.value, lotusBranchLeaf(chain, template.script)),
+        template,
+        signer: { publicKey, sign: (digest: Uint8Array) => schnorr.sign(digest, input.secret, aux) },
+      };
+    });
+    const signed = signLotusTransaction({ chain, inputs: spends, outputs: nativeOutputs });
+    const expectedSize = keyhashTransactionSize(inputs.length, outputs, descriptor);
+    if (signed.raw.length !== expectedSize) {
+      throw new Error(`Unexpected native transaction size (${signed.raw.length} instead of ${expectedSize})`);
     }
+    return {
+      txid: bytesToHex(signed.txid),
+      txhash: bytesToHex(signed.txhash),
+      raw: bytesToHex(signed.raw),
+      rawBytes: signed.raw,
+      size: signed.raw.length,
+    };
   } finally {
     aux.fill(0);
   }
-  const rawBytes = concatBytes(body, ...sigChunks);
-  const txhashBytes = sha256(rawBytes);
-
-  return {
-    txid: bytesToHex(txidBytes),
-    txhash: bytesToHex(txhashBytes),
-    raw: bytesToHex(rawBytes),
-    rawBytes,
-    size: keyhashTransactionSize(inputs.length, outputs),
-  };
 };

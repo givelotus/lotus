@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,9 +37,10 @@ var (
 )
 
 type networkProfileRegistry struct {
-	Schema         string                    `json:"schema"`
-	ActiveProfiles map[string]string         `json:"active_profiles"`
-	Profiles       map[string]networkProfile `json:"profiles"`
+	Schema          string                    `json:"schema"`
+	ActiveProfiles  map[string]string         `json:"active_profiles"`
+	SigningProfiles map[string]string         `json:"signing_profiles"`
+	Profiles        map[string]networkProfile `json:"profiles"`
 }
 
 type networkProfile struct {
@@ -52,6 +54,7 @@ type networkProfile struct {
 	GenesisRPCHex           string `json:"genesis_rpc_hex"`
 	GenesisChronikHex       string `json:"genesis_chronik_hex"`
 	SigningChainIDHex       string `json:"signing_chain_id_hex"`
+	SigningNetworkName      string `json:"signing_network_name"`
 	ChronikIndexProfileID   string `json:"chronik_index_profile_id"`
 	Block1RPCHex            string `json:"block_1_rpc_hex"`
 	SourceCommit            string `json:"source_commit"`
@@ -78,6 +81,8 @@ type webConfig struct {
 	binding          binding
 	statsIdentity    identity
 	checkpointWire   string
+	nodeHashOrder    string
+	watchResetBranch bool
 	networkLabel     string
 	watchHrp         string
 	testnetReference bool
@@ -155,7 +160,8 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	if cfg.staticDir == "" {
 		cfg.staticDir = getenv("EXPLORER_STATIC_DIR")
 	}
-	if cfg.staticDir != "" {
+	// Public admission always reads the release's embedded registry.
+	if cfg.staticDir != "" && !cfg.publicTestnet {
 		staticFS = os.DirFS(cfg.staticDir)
 	}
 
@@ -224,6 +230,23 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 	return cfg, nil
 }
 
+// convertNodeHash maps between digest hex and a node hash field in either direction.
+func convertNodeHash(hash, order string) string {
+	if !hashPattern.MatchString(hash) {
+		return ""
+	}
+	switch order {
+	case "native":
+		return hash
+	case "reverse-native":
+		raw, _ := hex.DecodeString(hash)
+		slices.Reverse(raw)
+		return hex.EncodeToString(raw)
+	default:
+		return ""
+	}
+}
+
 func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.FS) error {
 	envRegistry := getenv("LOTUS_PROFILE_REGISTRY")
 	if cfg.publicTestnet && (envRegistry != "" || cfg.profileRegistry != "") {
@@ -268,8 +291,8 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		ok && profileID == registry.ActiveProfiles["testnet"] &&
 		profile.Status == "implemented-testnet" && profile.OwnerApproved &&
 		profile.ReleaseEligible && profile.RPCNetwork == "test" &&
-		profile.NativeAddressHRP == "txpi" && profile.RPCGenesisByteOrder == "native" &&
-		profile.GenesisRPCHex == profile.GenesisChronikHex &&
+		profile.NativeAddressHRP == "txpi" && hashPattern.MatchString(profile.GenesisChronikHex) &&
+		convertNodeHash(profile.GenesisRPCHex, profile.RPCGenesisByteOrder) == profile.GenesisChronikHex &&
 		sha1HexPattern.MatchString(profile.SourceCommit) &&
 		sha1HexPattern.MatchString(profile.SourceTree) &&
 		hashPattern.MatchString(profile.DaemonSHA256)
@@ -280,6 +303,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		}
 		if !hashPattern.MatchString(checkpoint) {
 			return errors.New("the explorer checkpoint must be a 64-hex block-1 RPC hash")
+		}
+		if checkpoint != profile.Block1RPCHex {
+			return errors.New("the explorer checkpoint differs from the canonical public testnet")
 		}
 	}
 
@@ -297,20 +323,25 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	if v := getenv("LOTUS_INDEX_PROFILE"); v != "" {
 		indexProfile = v
 	}
+	matchesRegistry := signingChain == profile.SigningChainIDHex && genesisChronik == profile.GenesisChronikHex &&
+		indexProfile == profile.ChronikIndexProfileID
+	if cfg.publicTestnet && !matchesRegistry {
+		return errors.New("the explorer chain binding differs from the canonical public testnet")
+	}
+	checkpointWire := convertNodeHash(checkpoint, profile.RPCGenesisByteOrder)
 
 	if cfg.chronikOrigin == nil || !ok ||
 		(cfg.hostedReview && !privateTestnetReview) ||
 		(registry.Schema != "lotus-v2/network-profiles/1" && !privateTestnetReview) ||
 		profile.SourceCommit == "" ||
-		(profile.RPCGenesisByteOrder != "native" && profile.RPCGenesisByteOrder != "reverse-native") ||
 		!hashPattern.MatchString(signingChain) ||
 		!hashPattern.MatchString(genesisChronik) ||
 		!hashPattern.MatchString(indexProfile) ||
-		!hashPattern.MatchString(checkpoint) {
+		checkpointWire == "" {
 		return errors.New("select a generated Lotus profile and a trusted instance block-1 RPC hash")
 	}
 
-	cfg.testnetReference = qualifiedPublicTestnet && hashPattern.MatchString(checkpoint)
+	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
 	switch {
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
@@ -329,16 +360,10 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 		Genesis:      genesisChronik,
 		IndexProfile: indexProfile,
 	}
-	cpBytes, err := hex.DecodeString(checkpoint)
-	if err != nil {
-		return errors.New("invalid LOTUS_BLOCK_ONE_RPC hex")
-	}
-	if profile.RPCGenesisByteOrder == "reverse-native" {
-		for l, r := 0, len(cpBytes)-1; l < r; l, r = l+1, r-1 {
-			cpBytes[l], cpBytes[r] = cpBytes[r], cpBytes[l]
-		}
-	}
-	cfg.checkpointWire = hex.EncodeToString(cpBytes)
+	cfg.checkpointWire = checkpointWire
+	cfg.nodeHashOrder = profile.RPCGenesisByteOrder
+	cfg.watchResetBranch = matchesRegistry && profile.SigningNetworkName != "" &&
+		(profileID == registry.SigningProfiles["regtest"] || profileID == registry.SigningProfiles["testnet"])
 	cfg.statsIdentity = identity{
 		Profile:  profileID,
 		Binding:  cfg.binding,
@@ -601,7 +626,6 @@ func (s *explorerServer) handleDailyStats(w http.ResponseWriter, r *http.Request
 	}
 	var series dailySeries
 	if json.Unmarshal(raw, &series) != nil ||
-		series.Profile != s.cfg.statsIdentity.Profile ||
 		series.Genesis != s.cfg.statsIdentity.Binding.Genesis ||
 		series.SigningChain != s.cfg.statsIdentity.Binding.ChainID ||
 		series.IndexProfile != s.cfg.statsIdentity.Binding.IndexProfile ||
@@ -678,6 +702,11 @@ func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) 
 			html = strings.Replace(html, `aria-label="Network" hidden`, `aria-label="Network"`, 1)
 		}
 		html = strings.Replace(html, `data-watch-hrp=""`, `data-watch-hrp="`+s.cfg.watchHrp+`"`, 1)
+		watchDomain := "commissioned"
+		if s.cfg.watchResetBranch {
+			watchDomain = "reset"
+		}
+		html = strings.Replace(html, `data-watch-branch-domain=""`, `data-watch-branch-domain="`+watchDomain+`"`, 1)
 		dailyFlag := ""
 		if s.hasStats {
 			dailyFlag = "true"

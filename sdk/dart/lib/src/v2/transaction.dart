@@ -9,12 +9,14 @@ import 'package:hex/hex.dart';
 
 import 'bytes.dart';
 import 'hash.dart';
+import 'node_hash_order.dart';
 
 const int v2TxVersion = 7;
+const int maxTransactionBytes = 33554432;
 const int maxV2Inputs = 256;
 const int maxV2Outputs = 256;
-const int maxOutputBranches = 16;
-const int maxOutputPaths = 16;
+const int maxOutputBranches = 4;
+const int maxOutputPaths = 6;
 const int maxScriptBytes = 10000;
 const int maxBranchProofDepth = 64;
 const int maxWitnessArguments = 65535;
@@ -33,6 +35,7 @@ abstract final class V2InputFlags {
   static const spend = 1;
   static const coinbase = 2;
   static const mint = 3;
+  static const expiredSpend = 4;
 }
 
 Uint8List _copy(List<int> b) => Uint8List.fromList(b);
@@ -222,7 +225,10 @@ class V2Witness {
        arguments = arguments.map(_copy).toList();
 
   /// The branch leaf this witness reveals.
-  Uint8List get leaf => branchLeaf(script);
+  Uint8List get leaf => leafFor(LotusCommitmentDomain.commissioned);
+
+  Uint8List leafFor(LotusCommitmentDomain commitments) =>
+      branchLeaf(script, commitments: commitments);
 
   void write(V2Writer w, {required bool core}) {
     if (script.length > maxScriptBytes) {
@@ -319,6 +325,10 @@ class V2Input {
             this.coinbaseData != null) {
           throw const V2FormatException('mint pseudo-outpoint');
         }
+      case V2InputFlags.expiredSpend:
+        if (sequence != sequenceFinal) {
+          throw const V2FormatException('expired spend sequence');
+        }
       default:
         throw const V2FormatException('input flags');
     }
@@ -343,6 +353,19 @@ class V2Input {
   );
 
   bool get isCoinbase => flags == V2InputFlags.coinbase;
+
+  factory V2Input.expiredSpend({
+    required List<int> prevTxid,
+    required int prevIndex,
+  }) => V2Input._(
+    prevTxid,
+    prevIndex,
+    sequenceFinal,
+    V2InputFlags.expiredSpend,
+    0,
+    const [],
+    null,
+  );
 
   void write(V2Writer w, {required bool core}) {
     w
@@ -404,6 +427,8 @@ class V2Input {
         return V2Input._(prev, index, sequence, flags, 0, [
           V2Witness.read(r),
         ], null);
+      case V2InputFlags.expiredSpend:
+        return V2Input._(prev, index, sequence, flags, 0, const [], null);
       default:
         throw const V2FormatException('input flags');
     }
@@ -426,33 +451,41 @@ class V2TxIdentities {
     this.outputLeaves,
   );
 
-  /// Reversed TxID for compatibility with regtest RPC and protobuf Chronik.
-  /// For a network-specific receipt use `V2Network.transactionIdHex`.
+  /// Transaction ID in the reset node's RPC and core Chronik text order.
+  /// For a registered network's display ID use `V2Network.transactionIdHex`.
   String get txidRpcHex => txidToRpcHex(txid);
 }
 
-Uint8List inputCoreLeaf(List<int> encodedCore) =>
-    taggedHash(V2Tag.inputCore, encodedCore);
-Uint8List inputFullLeaf(List<int> encoded) =>
-    taggedHash(V2Tag.inputFull, encoded);
-Uint8List outputLeaf(List<int> encodedOutput) =>
-    taggedHash(V2Tag.output, (V2Writer()..bytes(encodedOutput)).toBytes());
-Uint8List coinEntryLeaf(List<int> encodedCoin) =>
-    taggedHash(V2Tag.coinEntry, (V2Writer()..bytes(encodedCoin)).toBytes());
+Uint8List inputCoreLeaf(
+  List<int> encodedCore, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(V2Tag.inputCore, encodedCore);
+Uint8List inputFullLeaf(
+  List<int> encoded, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(V2Tag.inputFull, encoded);
+Uint8List outputLeaf(
+  List<int> encodedOutput, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(
+  V2Tag.output,
+  (V2Writer()..bytes(encodedOutput)).toBytes(),
+);
+Uint8List coinEntryLeaf(
+  List<int> encodedCoin, {
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+}) => commitments.hash(
+  V2Tag.coinEntry,
+  (V2Writer()..bytes(encodedCoin)).toBytes(),
+);
 
-/// Regtest RPC and Chronik's protobuf `/tx/:txid` path use reversed hashes.
-/// For network-specific RPC and explorer display, use
-/// `V2Network.transactionIdHex`. The native JSON API uses wire order.
-String txidToRpcHex(List<int> wireOrder) {
-  if (wireOrder.length != 32) throw ArgumentError('txid must be 32 bytes');
-  return HEX.encode(wireOrder.reversed.toList());
-}
+/// Format a digest for the reset node's RPC and core Chronik routes.
+String txidToRpcHex(List<int> wireOrder) =>
+    lotusNodeHashOrder.formatDigest(wireOrder);
 
-Uint8List txidFromRpcHex(String rpcHex) {
-  final b = HEX.decode(rpcHex);
-  if (b.length != 32) throw ArgumentError('txid must be 32 bytes');
-  return Uint8List.fromList(b.reversed.toList());
-}
+/// Decode a reset node RPC or core Chronik transaction ID to digest bytes.
+Uint8List txidFromRpcHex(String rpcHex) =>
+    lotusNodeHashOrder.parseDigest(rpcHex);
 
 class V2Transaction {
   final BigInt lock;
@@ -487,7 +520,10 @@ class V2Transaction {
           outputs.any((o) => o.hasToken || o.hasState)) {
         throw const V2FormatException('coinbase shape');
       }
-    } else if (!inputs.any((i) => i.flags == V2InputFlags.spend)) {
+    } else if (!inputs.any(
+      (i) =>
+          i.flags == V2InputFlags.spend || i.flags == V2InputFlags.expiredSpend,
+    )) {
       throw const V2FormatException('ordinary input mix');
     }
   }
@@ -511,12 +547,20 @@ class V2Transaction {
     for (final o in outputs) {
       o.write(w);
     }
+    _checkWireSize(w.length);
     return w.toBytes();
   }
 
   int get size => encode().length;
 
+  static void _checkWireSize(int length) {
+    if (length > maxTransactionBytes) {
+      throw const V2FormatException('transaction size');
+    }
+  }
+
   static V2Transaction decode(Uint8List wire) {
+    _checkWireSize(wire.length);
     final r = V2Reader(wire);
     if (r.u32() != v2TxVersion) {
       throw const V2FormatException('transaction version');
@@ -533,24 +577,31 @@ class V2Transaction {
     return V2Transaction(lock: lock, inputs: inputs, outputs: outputs);
   }
 
-  V2TxIdentities identities(List<int> chainId) {
+  V2TxIdentities identities(
+    List<int> chainId, {
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  }) {
     if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
     final header = headerCore();
     final inputsRoot = indexedTreeRoot([
-      for (final i in inputs) inputCoreLeaf(i.encodeCore()),
-    ]);
+      for (final i in inputs)
+        inputCoreLeaf(i.encodeCore(), commitments: commitments),
+    ], commitments: commitments);
     final fullRoot = indexedTreeRoot([
-      for (final i in inputs) inputFullLeaf(i.encodeFull()),
-    ]);
-    final leaves = [for (final o in outputs) outputLeaf(o.encode())];
-    final outputsRoot = indexedTreeRoot(leaves);
-    final txid = taggedHash(V2Tag.txid, [
+      for (final i in inputs)
+        inputFullLeaf(i.encodeFull(), commitments: commitments),
+    ], commitments: commitments);
+    final leaves = [
+      for (final o in outputs) outputLeaf(o.encode(), commitments: commitments),
+    ];
+    final outputsRoot = indexedTreeRoot(leaves, commitments: commitments);
+    final txid = commitments.hash(V2Tag.txid, [
       ...chainId,
       ...header,
       ...inputsRoot,
       ...outputsRoot,
     ]);
-    final txhash = taggedHash(V2Tag.txhash, [
+    final txhash = commitments.hash(V2Tag.txhash, [
       ...chainId,
       ...header,
       ...fullRoot,

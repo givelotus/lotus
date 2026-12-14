@@ -1,12 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { dustMargin } from '@givelotus/lotus-wallet';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { isPaymentCodeAddress, truncateContactAddress } from './contacts.js';
 import { formatAtomsInput } from './live-amount.js';
 import { parseLiveRecipient } from './live-payment.js';
 import { formatXpiUsdEstimate } from './price-reference.js';
 import {
-  RAIN_DUST_LIMIT_ATOMS,
   RAIN_MAX_RECIPIENTS,
   RAIN_MIN_RECIPIENTS,
   RAIN_NOTE_MAX_LENGTH,
@@ -47,6 +47,19 @@ const note = ref('');
 const error = ref('');
 const sending = ref(false);
 const preview = ref(null);
+const minimumPayment = ref(null);
+watch(() => [props.open, props.wallet], async ([open, wallet], _, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  minimumPayment.value = null;
+  if (!open || !wallet) return;
+  try {
+    const { dustLimitAtoms } = await wallet.currentFeeRate();
+    if (current) minimumPayment.value = dustLimitAtoms + dustMargin(dustLimitAtoms);
+  } catch {
+    if (current) error.value = 'The network fee is unavailable. Try again shortly.';
+  }
+}, { immediate: true });
 const result = ref(null);
 
 const availableUnits = computed(() => {
@@ -73,18 +86,18 @@ const resolvedTotal = computed(() => {
 });
 
 const splitPreview = computed(() => {
-  if (!resolvedTotal.value.atoms || selectedRecipients.value.length === 0) {
+  if (!minimumPayment.value || !resolvedTotal.value.atoms || selectedRecipients.value.length === 0) {
     return { shares: null, error: '' };
   }
   try {
     const shares = splitRainAtoms(
       resolvedTotal.value.atoms,
       selectedRecipients.value.length,
-      RAIN_DUST_LIMIT_ATOMS,
+      minimumPayment.value,
     );
     return { shares, error: '' };
   } catch (failure) {
-    return { shares: null, error: failure?.message || 'Amount per recipient is below dust limit.' };
+    return { shares: null, error: failure?.message || 'Amount per recipient is below the current minimum payment.' };
   }
 });
 

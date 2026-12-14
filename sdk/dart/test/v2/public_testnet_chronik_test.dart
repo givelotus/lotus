@@ -11,42 +11,80 @@ import 'package:test/test.dart';
 const root = '1414141414141414141414141414141414141414141414141414141414141414';
 const tip = '6161616161616161616161616161616161616161616161616161616161616161';
 const token = 'abcd';
+final fixtureIndexProfile = '48' * 32;
+final fixtureBlockOne = '23' * 32;
 
 void main() {
+  test(
+    'holds public requests until the reset checkpoint is admitted',
+    () async {
+      if (publicTestnetBlockOne != null && publicTestnetIndexProfile != null) {
+        return;
+      }
+      final client = ChronikV2Client.publicTestnet(
+        client: MockClient(
+          (_) async => fail('the public gateway was contacted'),
+        ),
+      );
+      addTearDown(client.close);
+      final missingPin = throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('Lotus testnet is waiting for its reset checkpoint'),
+        ),
+      );
+      await expectLater(client.verifyIdentity(), missingPin);
+      await expectLater(client.status(), missingPin);
+      await expectLater(client.broadcast(Uint8List(0)), missingPin);
+    },
+  );
+
   final branch = Uint8List(32)..fillRange(0, 32, 0x14);
   late List<http.Request> captured;
   late String statusProfileId;
   late String checkpoint;
+  late String checkpointTip;
+  late int checkpointTipHeight;
+  late int staleCheckpointResponses;
   late String branchToken;
   late bool stopAfterFirstPage;
   late int staleResponses;
   late int pages;
   late int pageSize;
+  late Int64 coinAmount;
   late String branchTip;
   late bool repeatCursor;
 
   setUp(() {
     captured = [];
-    statusProfileId = publicTestnetIndexProfile;
-    checkpoint = publicTestnetBlockOne;
+    statusProfileId = fixtureIndexProfile;
+    checkpoint = fixtureBlockOne;
+    checkpointTip = tip;
+    checkpointTipHeight = 400;
+    staleCheckpointResponses = 0;
     branchToken = token;
     stopAfterFirstPage = false;
     staleResponses = 0;
     pages = 2;
     pageSize = 100;
+    coinAmount = Int64(2000001);
     branchTip = tip;
     repeatCursor = false;
   });
 
-  LotusSnapshot makeSnapshot(String tipHex) => LotusSnapshot(
-    genesis: HEX.decode(publicTestnetGenesis),
-    chainId: HEX.decode(publicTestnetChainId),
-    profileId: HEX.decode(publicTestnetIndexProfile),
-    tip: HEX.decode(tipHex),
-    height: Int64(400),
-  );
+  LotusSnapshot makeSnapshot(String tipHex, {int height = 400}) =>
+      LotusSnapshot(
+        genesis: HEX.decode(publicTestnetGenesis),
+        chainId: HEX.decode(publicTestnetChainId),
+        profileId: HEX.decode(fixtureIndexProfile),
+        tip: HEX.decode(tipHex),
+        height: Int64(height),
+      );
 
-  ChronikV2Client create() => ChronikV2Client.publicTestnet(
+  ChronikV2Client create() => ChronikV2Client.publicTestnetFixture(
+    blockOne: fixtureBlockOne,
+    indexProfile: fixtureIndexProfile,
     client: MockClient((request) async {
       captured.add(request);
       expect(request.url.origin, ChronikV2Client.publicTestnetGateway);
@@ -66,11 +104,20 @@ void main() {
         return http.Response.bytes(resp.writeToBuffer(), 200);
       }
       if (path.startsWith('/api/v1/chronik/explorer/blocks/by-height/')) {
-        expect(request.url.hasQuery, false);
         final height = int.parse(request.url.pathSegments.last);
+        if (height == 1 && staleCheckpointResponses > 0) {
+          staleCheckpointResponses--;
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         final resp = LotusBlockResponse(
           snapshotToken: token,
-          snapshot: makeSnapshot(tip),
+          snapshot: makeSnapshot(checkpointTip, height: checkpointTipHeight),
           block: LotusBlockDetail(
             summary: LotusBlockSummary(
               height: Int64(height),
@@ -123,14 +170,16 @@ void main() {
               record: LotusOutputRecord(
                 txid: HEX.decode(pageIndex.toRadixString(16).padLeft(64, '0')),
                 outIdx: 2,
-                value: Int64(2000001),
+                value: coinAmount,
                 flags: 0,
                 tokenId: List.filled(32, 0),
                 hasToken: false,
                 hasState: false,
                 isBurn: false,
                 branches: [HEX.decode(root)],
-                paths: [LotusBranchPath(indices: [0])],
+                paths: [
+                  LotusBranchPath(indices: [0]),
+                ],
                 creation: LotusTxLocation(
                   height: Int64(10),
                   blockId: HEX.decode(tip),
@@ -162,6 +211,8 @@ void main() {
         'POST',
         'POST',
       ]);
+      expect(captured[1].url.queryParameters, isEmpty);
+      expect(captured[2].url.queryParameters, {'snapshot_token': token});
     },
   );
 
@@ -172,10 +223,31 @@ void main() {
       statusProfileId = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), ['GET']);
-      statusProfileId = publicTestnetIndexProfile;
+      statusProfileId = fixtureIndexProfile;
       checkpoint = '0' * 64;
       await expectLater(client.branchUtxos([branch]), throwsStateError);
       expect(captured.map((request) => request.method), everyElement('GET'));
+    },
+  );
+
+  test(
+    'public coin reads reject amounts above the inclusive output cap',
+    () async {
+      stopAfterFirstPage = true;
+      final limit = BigInt.one << 62;
+      final client = create();
+      final reads = [
+        () => client.branchUtxos([branch]),
+        () => client.branchUtxosAtSnapshot([branch], snapshotToken: token),
+      ];
+      coinAmount = Int64.parseInt(limit.toString());
+      for (final read in reads) {
+        expect((await read()).utxos.single.output.value, limit);
+      }
+      coinAmount = Int64.parseInt((limit + BigInt.one).toString());
+      for (final read in reads) {
+        await expectLater(read(), throwsA(isA<StateError>()));
+      }
     },
   );
 
@@ -184,6 +256,121 @@ void main() {
     branchToken = '1234';
     await expectLater(client.branchUtxos([branch]), throwsStateError);
   });
+
+  test(
+    'public payment-code inventory splits 65 roots in one snapshot',
+    () async {
+      final roots = List.generate(
+        65,
+        (index) => Uint8List(32)..[0] = index + 1,
+      );
+      final batches = <List<List<int>>>[];
+      final client = ChronikV2Client.publicTestnetFixture(
+        blockOne: fixtureBlockOne,
+        indexProfile: fixtureIndexProfile,
+        client: MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/v1/chronik/branches/utxos');
+          expect(request.url.queryParameters, {'snapshot_token': token});
+          final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
+          batches.add(query.anyBranch);
+          if (query.anyBranch.length > 64) return http.Response('', 400);
+
+          final branch = query.anyBranch.last;
+          final page = BranchQueryResponse(
+            snapshot: makeSnapshot(tip),
+            snapshotToken: token,
+            coverage: LotusCoverage(
+              complete: true,
+              scope: 'canonical_confirmed',
+              throughHeight: Int64(400),
+            ),
+            items: [
+              BranchMatch(
+                record: LotusOutputRecord(
+                  txid: branch,
+                  value: Int64(2000001),
+                  branches: [branch],
+                  paths: [
+                    LotusBranchPath(indices: [0]),
+                  ],
+                  creation: LotusTxLocation(
+                    height: Int64(10),
+                    blockId: HEX.decode(tip),
+                    txIndex: 1,
+                  ),
+                ),
+              ),
+            ],
+            exhausted: true,
+          );
+          return http.Response.bytes(page.writeToBuffer(), 200);
+        }),
+      );
+      addTearDown(client.close);
+
+      final page = await client.branchUtxosAtSnapshot(
+        roots,
+        snapshotToken: token,
+      );
+      expect(batches, [roots.sublist(0, 64), roots.sublist(64)]);
+      expect(page.tip, HEX.decode(tip));
+      expect(page.utxos.map((coin) => coin.txid), [roots[63], roots[64]]);
+    },
+  );
+
+  test(
+    'refuses checkpoints inconsistent with the canonical snapshot tip',
+    () async {
+      final client = create();
+      for (final (height, hash) in [(0, publicTestnetGenesis), (1, tip)]) {
+        checkpointTipHeight = height;
+        checkpointTip = hash;
+        await expectLater(client.verifyIdentity(), throwsStateError);
+        await expectLater(client.branchUtxos([branch]), throwsStateError);
+        expect(captured.map((request) => request.method), everyElement('GET'));
+      }
+      checkpointTip = fixtureBlockOne;
+      await client.verifyIdentity();
+    },
+  );
+
+  test(
+    'a stale block-one pin retains the typed error and refreshes reads',
+    () async {
+      final client = create();
+      staleCheckpointResponses = 1;
+      await expectLater(
+        client.verifyIdentity(),
+        throwsA(
+          isA<ChronikV2Exception>()
+              .having((error) => error.statusCode, 'status', 409)
+              .having((error) => error.code, 'code', 'stale_snapshot'),
+        ),
+      );
+
+      captured.clear();
+      staleCheckpointResponses = 1;
+      stopAfterFirstPage = true;
+      final page = await client.branchUtxos([branch]);
+      expect(page.utxos, hasLength(1));
+      expect(captured.map((request) => request.method), [
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'GET',
+        'POST',
+      ]);
+      for (final offset in [0, 3]) {
+        expect(captured[offset + 1].url.queryParameters, isEmpty);
+        expect(captured[offset + 2].url.queryParameters, {
+          'snapshot_token': token,
+        });
+      }
+    },
+  );
 
   test(
     'an expired snapshot refreshes the checkpoint before retrying',

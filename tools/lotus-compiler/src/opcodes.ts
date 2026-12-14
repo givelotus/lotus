@@ -135,6 +135,7 @@ export const P03_OPCODES = {
   MERKLEROOT_INDEXED: op(0xc1, 'cryptography', 4, 1),
   SIGHASH: op(0xc2, 'cryptography', 1, 1),
   STATEHASH: op(0xc3, 'cryptography', null, 1),
+  CHECKMULTISIG: op(0xc4, 'cryptography', null, 1),
 
   // Transaction introspection
   TXVERSION: op(0xc8, 'transaction', 0, 1),

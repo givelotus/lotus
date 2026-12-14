@@ -6,11 +6,17 @@ import {
   ChronikStaleSnapshotError,
   type QuorumNodeOutcome,
 } from './errors.js'
+import type { ChronikCoreHashOrder } from './hex.js'
 
 export type ChronikStrategy = 'failover' | 'random' | 'quorum'
 export type ChronikBroadcastStrategy = 'failover' | 'fanout'
 
 export interface ChronikClientConfig {
+  /**
+   * Order for core HTTP identifiers and WebSocket hashes (defaults to display order).
+   * All configured nodes must use the same order. Native index hashes are always digests.
+   */
+  readonly coreHashOrder?: ChronikCoreHashOrder
   /** Single Chronik base URL (e.g. "https://chronik.example/chronik"). */
   readonly baseUrl?: string
   /** Multiple Chronik base URLs for failover, random sampling, or quorum verification. */

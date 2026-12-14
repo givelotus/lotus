@@ -20,7 +20,7 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     "consensus.md": (
         "Why: Freeze a complete, deterministic validity function at Genesis so Lotus scales to 100k–1M+ TPS without disruptive hard forks.",
         "In Practice: Every rule that makes a Lotus coin or token valid—how payments balance, how 50% of fees are burned, and why accepted transactions never break while waiting for a block—is locked in upfront.",
-        "Under the Hood: Normative rules C01–C28 covering little-endian wire framing, 16-branch/16-path MAST authorization, IndexedTreeRoot commitments, monotone validity (C22a), static Cost Unit (cu) bounds, and 56-byte MonetaryState + history_root transitions.",
+        "Under the Hood: Normative rules C01–C28 covering little-endian wire framing, 16-branch/16-path MAST authorization, IndexedTreeRoot commitments, monotone validity (C22a), static Cost Unit (cu) bounds, and 92-byte MonetaryState + history_root transitions.",
     ),
     "decisions/encoding-and-signatures.md": (
         "Why: Eliminate malleability, quadratic sighash bugs, and bloated parent-transaction proofs forever.",
@@ -30,7 +30,7 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
     "decisions/commitments-and-state.md": (
         "Why: Authenticate every transaction, unspent coin, monetary counter, and historical block header with one hash primitive (BLAKE3) designed for horizontal CPU sharding.",
         "In Practice: Every 134-byte block header acts as a cryptographic vault receipt for the entire blockchain—letting mobile and browser wallets verify any coin balance or past block in ~1 KB.",
-        "Under the Hood: Prefix-sharded Subtree A transaction tree, single-leaf-collapsed 256-bit sparse UTXO tree (~27 hashes at 10^8 coins), 56-byte MonetaryState, and O(ctz(H)) binary carry-chain HeaderHistoryFrontier.",
+        "Under the Hood: Prefix-sharded Subtree A transaction tree, single-leaf-collapsed 256-bit sparse UTXO tree (~27 hashes at 10^8 coins), 92-byte MonetaryState, and O(ctz(H)) binary carry-chain HeaderHistoryFrontier.",
     ),
     "decisions/vm-semantics.md": (
         "Why: Enable rich financial contracts, tokens, covenants, and post-quantum/ZK verification without unbounded gas loops or reentrancy bugs.",
@@ -43,9 +43,9 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "Under the Hood: 134-byte header split into 116-byte H_headerbody + 18-byte work suffix (nonce1:u64 || nonce2:u64 || extra_work:u16) hashed in a single 64-byte BLAKE3 compression block, plus exact integer ASERT.",
     ),
     "decisions/resources-and-parameters.md": (
-        "Why: Replace arbitrary hard block-size walls with smooth, market-driven parabolic cost curves and automatic congestion fee burning.",
-        "In Practice: Normal payments stay cheap (~1 atom/byte), while huge transactions or sudden spam bursts face a smoothly rising fee-burn floor that no miner can bypass.",
-        "Under the Hood: Unified Cost Units (cu), one-pass AST size/cost upper bound, parabolic transaction cost C_tx = L + (L^2 >> 17), and rolling integer EMA E_n block fee-burn floor.",
+        "Why: Price a transaction by what it makes a node do, and keep fees, the dust limit and rent in step with what an atom is worth.",
+        "In Practice: A wallet reads one fee rate, one dust limit and one rent rate from its node; the standard payment costs 830 cost units, 12,284 atoms at launch.",
+        "Under the Hood: Cost units (cu), cost = 2 x bytes + the static charge of every revealed script, one index for the rate, the dust limit and rent, and a block size limit of four times the median.",
     ),
     "decisions/issuance-and-time.md": (
         "Why: Combine a mathematically exact bootstrap reserve with a permanent work-responsive tail subsidy and 50% fee burn.",
@@ -71,6 +71,21 @@ PAGE_SUMMARIES: Dict[str, Tuple[str, str, str]] = {
         "Why: Connect web apps to wallets without leaking your identity across websites via injected window.* supercookies.",
         "In Practice: Websites can't secretly fingerprint your wallet or balances until you click Connect, and you see clear human-readable intent before signing.",
         "Under the Hood: Capability-scoped W3C MessageChannel (browser-connect/1) transport with native Lotus contract/branch invocation descriptors.",
+    ),
+    "open-handle-discovery.md": (
+        "Why: Resolve human-readable user@domain handles to multi-chain payments and messaging endpoints without vendor lock-in or trusting DNS alone.",
+        "In Practice: Share alice@example.com for payments and messaging with end-to-end signed records and static hosting support.",
+        "Under the Hood: Brand-neutral open-handle/1 discovery via _handle DNS TXT/SRV, /.well-known/handle.json, RFC 8785 JCS signed records, and TOFU key pinning.",
+    ),
+    "wallet-deep-links.md": (
+        "Why: Let QR codes, chat bots, exchanges, and mobile apps request payments or fresh receive addresses across any installed Lotus wallet.",
+        "In Practice: Scan a QR code or tap a link to pay or share a fresh unused address with explicit origin verification.",
+        "Under the Hood: lotus: URI v1 dispatch (pay, receive, sign), out-of-band HTTPS POST callbacks, and signed receive proofs.",
+    ),
+    "mining-pool.md": (
+        "Why: Let a node hand out mining work and pay many small miners directly in the blocks it finds.",
+        "In Practice: Point a miner at a node's pool; shares are kept and paid once, in later pool blocks.",
+        "Under the Hood: JSON-RPC and HTTP/SSE job and share routes, unpaid-share settlement in the coinbase, and real-time-target block holding.",
     ),
     "guides/mobile-deep-links-and-extensions.md": (
         "Why: Give mobile users one-tap Lotus payments, sign-in, and payout sharing without vendor lock-in or broken custom-scheme errors.",
@@ -137,8 +152,12 @@ NAV_SECTIONS: List[Tuple[str, List[Tuple[str, str]]]] = [
             ("psbt.md", "Native PSBT Profile"),
             ("recovery-codes.md", "Lotus Recovery Code (LRC-1)"),
             ("browser-connect.md", "Browser Connect (browser-connect/1)"),
+            ("open-handle-discovery.md", "Open Handle Discovery (open-handle/1)"),
+            ("wallet-deep-links.md", "Wallet Deep-Links (lotus: URI v1)"),
+            ("mining-pool.md", "Built-in Mining Pool Protocol"),
             ("guides/mobile-deep-links-and-extensions.md", "Mobile Deep Links & Extensions"),
             ("explorer-api.md", "Explorer API, Stats & Price Oracle"),
+            ("client-changes-testnet-reset.md", "Client Changes for the Testnet Reset"),
             ("examples/README.md", "Smart Contract Examples"),
             ("examples/evm-porting/README.md", "EVM-to-Lotus Porting Guide"),
             ("examples/evm-porting/erc20.md", "Porting ERC-20 Tokens"),

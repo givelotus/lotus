@@ -13,11 +13,12 @@ const snapshot = {
 }
 const blockId = '06' + '07'.repeat(31)
 const blockhash = '07'.repeat(31) + '06'
-const checkpointToken = 'ab'.repeat(161)
+const checkpointToken = '01' + 'ab'.repeat(160)
+const finalityToken = '02' + checkpointToken.slice(2) + '00'.repeat(9)
 
 function fixture({ chain = false, mempool = false, wire = signedHex, status = chain ? 200 : 404,
   code = 'not_in_covered_chain', epoch = snapshot.service_epoch, complete = true, changeDuringRead = false,
-  order = 'reverse-native', token = order === 'native' ? checkpointToken : null, responseToken = token,
+  order = 'reverse-native', token = checkpointToken, responseToken = token, afterToken = token,
   tip = order === 'native' ? snapshot.tip : '09'.repeat(31) + '05' } = {}) {
   let identityReads = 0
   const calls = []
@@ -25,13 +26,15 @@ function fixture({ chain = false, mempool = false, wire = signedHex, status = ch
     chronikUrl: 'http://127.0.0.1:60506',
     rpcHashOrder: order,
     async identity() {
-      const service_epoch = changeDuringRead && ++identityReads > 1 ? '02'.repeat(16) : snapshot.service_epoch
+      const after = ++identityReads > 1
+      const service_epoch = changeDuringRead && after ? '02'.repeat(16) : snapshot.service_epoch
+      const identityToken = after ? afterToken : token
       const anchor = { block_id: snapshot.tip, height: snapshot.height }
       return { explorer: { api_version: '1', ready: true, generation: '1', service_epoch,
         binding: { chain_id: snapshot.chain_id, profile_id: snapshot.profile_id, genesis: snapshot.genesis },
         indexed_anchor: anchor, authoritative_anchor: anchor },
         rpcAfter: { blocks: 102, bestblockhash: tip },
-        ...(token && { nativeCheckpoints: [{ token }, { token }] }) }
+        ...(identityToken && { nativeCheckpoints: [{ token: identityToken }, { token: identityToken }] }) }
     },
     async rpc(method, args) {
       calls.push([method, args])
@@ -71,6 +74,7 @@ function fixture({ chain = false, mempool = false, wire = signedHex, status = ch
 }
 
 test('an unseen, pending and confirmed payout have distinct observations and exact RPC byte orders', async () => {
+  await assert.rejects(fixture({ token: null }).observe(), /checkpoint token/)
   const unseen = fixture()
   assert.deepEqual(await unseen.observe(), { state: 'unseen' })
   assert.deepEqual(unseen.calls, [['getrawmempool', undefined]])
@@ -83,7 +87,7 @@ test('an unseen, pending and confirmed payout have distinct observations and exa
 })
 
 test('peer testnet observations keep native hash order and pin the checkpoint snapshot', async () => {
-  const pending = fixture({ order: 'native', mempool: true })
+  const pending = fixture({ order: 'native', token: finalityToken, mempool: true })
   assert.deepEqual(await pending.observe(), { state: 'pending' })
   assert.deepEqual(pending.calls, [['getrawmempool', undefined], ['getrawtransaction', [txid]]])
   const confirmed = fixture({ order: 'native', chain: true })
@@ -94,6 +98,20 @@ test('peer testnet observations keep native hash order and pin the checkpoint sn
   await assert.rejects(fixture({ order: 'native', chain: true, responseToken: 'ff'.repeat(161) }).observe(), /stable, complete view/)
   await assert.rejects(fixture({ order: 'native', tip: '09'.repeat(31) + '05' }).observe(), /explorer snapshot/)
   await assert.rejects(fixture({ order: 'ambiguous' }).observe(), /hash order/)
+})
+
+test('reconciliation rejects malformed token versions and a changed finality boundary at the same tip', async () => {
+  for (const token of [
+    '02' + checkpointToken.slice(2),
+    '01' + finalityToken.slice(2),
+    finalityToken.toUpperCase(),
+    finalityToken.slice(0, 322) + '02' + '00'.repeat(8),
+    finalityToken.slice(0, -2) + 'ff',
+  ]) {
+    await assert.rejects(fixture({ token }).observe(), /checkpoint token/)
+  }
+  const afterToken = finalityToken.slice(0, 322) + '01' + '0000000000000064'
+  await assert.rejects(fixture({ token: finalityToken, afterToken }).observe(), /chain changed/)
 })
 
 test('witness mismatch, unavailable coverage and changed snapshots cannot produce a matching result', async () => {

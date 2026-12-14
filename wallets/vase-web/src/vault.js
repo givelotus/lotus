@@ -1,6 +1,7 @@
 import { decrypt, encrypt } from '@metamask/browser-passworder';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { decodeRecoveryCode } from './recovery-code.js';
+import { previousTestnetCheckpoints, resetTestnetBackupMessage } from './account-backup-network.js';
 import { Buffer } from 'buffer/';
 
 // browser-passworder uses the Node Buffer API to encode the Web Crypto envelope.
@@ -51,19 +52,24 @@ export function archiveVault(checkpoint) {
   return archiveKey;
 }
 
-async function readSeed(sealed, password, checkpoint, mode) {
+async function readSeed(sealed, password, checkpoint, mode, chainId) {
   if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
   let seed;
+  let backupCheckpoint;
   try {
     const envelope = JSON.parse(sealed);
     if (envelope.keyMetadata?.algorithm !== 'PBKDF2'
         || envelope.keyMetadata.params?.iterations !== 900000) throw new Error();
     const payload = await decrypt(password, sealed);
     if (payload?.format !== format || typeof payload.seed !== 'string' || !seedPattern.test(payload.seed)) throw new Error();
-    if (payload.checkpoint !== checkpoint) throw new Error('checkpoint');
+    backupCheckpoint = payload.checkpoint;
+    if (backupCheckpoint !== checkpoint) throw new Error('checkpoint');
     seed = hexToBytes(payload.seed);
   } catch (error) {
-    if (error.message === 'checkpoint') throw new Error('This backup belongs to a different Lotus test network.');
+    if (error.message === 'checkpoint') {
+      throw new Error(previousTestnetCheckpoints(chainId).includes(backupCheckpoint)
+        ? resetTestnetBackupMessage : 'This backup belongs to a different Lotus test network.');
+    }
     if (mode === 'unlock') throw new Error('Incorrect password. Try again.');
     throw new Error('Could not open the backup. Check your password and backup file.');
   }
@@ -71,7 +77,7 @@ async function readSeed(sealed, password, checkpoint, mode) {
 }
 
 // Caller holds an exclusive Web Lock from opening through locking the wallet.
-export async function openVault(checkpoint, password, mode, file) {
+export async function openVault(checkpoint, password, mode, file, { chainId } = {}) {
   const current = vaultStatus(checkpoint);
   const restoring = mode === 'restore' || mode === 'recover';
   if (current !== (restoring ? 'create' : mode)) {
@@ -91,7 +97,7 @@ export async function openVault(checkpoint, password, mode, file) {
     sealed = mode === 'restore' ? file : backup(checkpoint);
   }
 
-  const seed = await readSeed(sealed, password, checkpoint, mode);
+  const seed = await readSeed(sealed, password, checkpoint, mode, chainId);
   try {
     if (legacy !== null && bytesToHex(seed) !== legacy) throw new Error('Existing key differs from the backup.');
     if (mode !== 'unlock') {

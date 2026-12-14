@@ -7,12 +7,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/account_wallet_envelope.dart';
 import 'package:lotus_dart/opaque_client.dart';
+import 'package:lotus_dart/v2.dart' show publicTestnetBlockOne;
 import 'package:provider/provider.dart';
 import 'package:vase/config/vase_server_config.dart';
 import 'package:vase/features/settings/settings_page.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/screens/cloud_backup_screen.dart';
 import 'package:vase/services/cloud_backup_service.dart';
+
+import 'support/v2_fixture.dart';
 
 class _TestWalletModel extends WalletModel {
   _TestWalletModel(this._currentSeed) : super(null, initialize: false);
@@ -223,7 +226,9 @@ void main() {
     (tester) async {
       final wallet = _TestWalletModel(initialMaterial);
       addTearDown(wallet.dispose);
-      final service = CloudBackupService(autoLoadNative: false);
+      final service = CloudBackupService(
+        autoLoadNative: const bool.fromEnvironment('dart.library.js_interop'),
+      );
 
       await tester.pumpWidget(
         ChangeNotifierProvider<WalletModel>.value(
@@ -244,15 +249,51 @@ void main() {
   );
 
   testWidgets(
+    'explains the testnet reset before asking for credentials or opening a backup',
+    (tester) async {
+      final wallet = _TestWalletModel(initialMaterial);
+      addTearDown(wallet.dispose);
+      final service = CloudBackupService(
+        opaqueBridge: _FakeOpaqueBridge(),
+        httpClient: MockClient((_) async {
+          fail('An unqualified testnet must not send a cloud backup request.');
+        }),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<WalletModel>.value(
+          value: wallet,
+          child: MaterialApp(home: CloudBackupScreen(service: service)),
+        ),
+      );
+      expect(find.text(cloudBackupTestnetResetMessage), findsOneWidget);
+      final restore = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('cloud-backup-restore-btn')),
+      );
+      expect(restore.onPressed, isNull);
+      await expectLater(
+        service.unlockAndRestoreBackup(email: 'alice@example.test', password: ''),
+        throwsA(isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          cloudBackupTestnetResetMessage,
+        )),
+      );
+    },
+    skip: publicTestnetBlockOne != null,
+  );
+
+  testWidgets(
     'creates encrypted cloud backup and unlocks/restores it into WalletModel',
     (tester) async {
       final backend = _makeBackupBackend(
         accountId: accountId,
         credentialId: credentialId,
         sessionId: sessionId,
-        chain: publicTestnetBackupChain,
+        chain: fixtureTestnetBackupChain,
       );
       final service = CloudBackupService(
+        chain: fixtureTestnetBackupChain,
         opaqueBridge: _FakeOpaqueBridge(),
         httpClient: backend,
       );

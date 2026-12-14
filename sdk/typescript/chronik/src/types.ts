@@ -1,20 +1,34 @@
 /**
  * Shared types, errors, and byte-order helpers for `@givelotus/chronik`.
  */
+import type { ChronikCoreHashOrder } from "./hash-order.ts";
+import type { LotusNodeChronikClient } from "./node-client.ts";
 
 /** Maximum valid native Lotus (XPI) output amount in base units (`1n << 62n`). */
 export const LOTUS_MAX_MONEY = 1n << 62n;
+
+export type LotusTxStatus = "unconfirmed" | "frozen" | "confirmed";
+
+export interface LotusUnconfirmedSpend {
+  readonly txid: string;
+  readonly inputIndex: number;
+  readonly txStatus: Exclude<LotusTxStatus, "confirmed">;
+}
 
 export interface LotusIndexedCoin {
   /** Wire-order transaction ID (64 lowercase hex characters). */
   readonly txid: string;
   readonly outIdx: number;
   readonly value: bigint;
+  /** Confirmation height, or -1 while the output is in the mempool. */
   readonly height: number;
   /** True when created by a block's coinbase transaction (spendable only once mature). */
   readonly coinbase: boolean;
   /** Confirmed spending transaction in this snapshot, when native read routes are used. */
   readonly spentBy?: { readonly txid: string; readonly height: number };
+  readonly txStatus?: LotusTxStatus;
+  /** Spend observed in the node's mempool, independent of the confirmed view. */
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
 
 /** The node answered and refused the transaction; it was not accepted by this call. */
@@ -52,11 +66,11 @@ export interface LotusNativeReadProfile {
 export interface LotusCoinReader {
   /** Opaque identity of the confirmed view shared by this reader's queries. */
   readonly snapshotIdentity?: string;
-  /** Confirmed unspent native coins locked to exactly `root` (one branch, path `[[0]]`). */
+  /** Native coins locked to exactly `root` (one branch, path `[[0]]`), available at the node. */
   listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** True once a confirmed output was ever locked to `root`. */
   hasHistory(root: string): Promise<boolean>;
-  /** Every confirmed native output ever locked to exactly `root`, spent or not. */
+  /** Native outputs locked to exactly `root`, including spent and pending outputs when available. */
   listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
   /** Height of the confirmed index tip used for these reads. */
   tipHeight(): Promise<number>;
@@ -85,7 +99,7 @@ export interface LotusChronikIndexer extends LotusCoinReader {
   transactionState(txid: string): Promise<LotusTransactionState>;
   /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
   broadcast(rawHex: string): Promise<void>;
-  /** Hash of the block at `height`, in the node's display order. */
+  /** Hash of the block at `height`, in the configured node’s order. */
   blockHash(height: number): Promise<string>;
   /** Snapshot-pinned Lotus Explorer API used for verified payment-code recovery. */
   readonly paymentCodeApi?: LotusPaymentCodeApi;
@@ -106,12 +120,16 @@ export interface LotusChronikClientLike {
 export interface LotusChronikOptions {
   /** Chronik base URL, with or without a trailing slash. */
   readonly url: string;
-  /** Custom `fetch` implementation (defaults to `globalThis.fetch`). */
+  /** Gateway `fetch` implementation. Configure fetch on `nodeClient` for a direct node. */
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: LotusNativeReadProfile;
+  /** Hash order for default core Chronik requests and responses. Defaults to display order. */
+  readonly coreHashOrder?: ChronikCoreHashOrder;
   /** Optional pre-constructed `ChronikClient` (or test double). */
   readonly chronikClient?: LotusChronikClientLike;
+  /** Typed bare-node client with one URL and an explicit core selector order. Requires `nativeRead`. */
+  readonly nodeClient?: LotusNodeChronikClient;
   /** Override maximum allowed output value (defaults to {@link LOTUS_MAX_MONEY}). */
   readonly maxMoney?: bigint;
 }

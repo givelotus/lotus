@@ -67,7 +67,21 @@ export function uint(n: bigint, bytes: number): Uint8Array {
   return result;
 }
 export function bytes(x: Uint8Array): Uint8Array { return concat(cs(x.length), x); }
-export function tagged(name: string, payload: Uint8Array): Uint8Array { return blake3(concat(new TextEncoder().encode(`Lotus/v2/${name}\0`), payload)); }
+export type CommitmentProfile = 'commissioned' | 'reset';
+
+export function resolveCommitmentProfile(profile: unknown): CommitmentProfile {
+  if (profile === undefined || profile === 'commissioned') return 'commissioned';
+  if (profile === 'reset') return profile;
+  throw new Error('unsupported commitment profile');
+}
+
+export function commitmentHasher(profile: unknown): (name: string, payload: Uint8Array) => Uint8Array {
+  const prefix = resolveCommitmentProfile(profile) === 'reset' ? 'Lotus/' : 'Lotus/v2/';
+  const encode = new TextEncoder();
+  return (name, payload) => blake3(concat(encode.encode(`${prefix}${name}\0`), payload));
+}
+
+export const tagged = commitmentHasher('commissioned');
 
 function tokenize(source: string): Token[] {
   const out: Token[] = [];

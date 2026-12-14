@@ -7,8 +7,10 @@ export {
   LOTUS_CHAINS,
   LOTUS_REGTEST,
   LOTUS_TESTNET,
+  lotusPublicTestnetDescriptor,
   lotusTestnetDescriptor,
 } from './chain/lotus.js'
+export { LOTUS_SIGNING_PROFILES } from './chain/lotus-signing.generated.js'
 export type {
   AnyChainDescriptor,
   ChainFormat,
@@ -21,6 +23,7 @@ export {
   lotusBranchLeaf,
   lotusBranchNode,
   lotusBranchProofRoot,
+  lotusChainIdFromName,
   lotusIndexedTreeRoot,
   lotusTaggedHash,
 } from './lotus/hash.js'
@@ -74,6 +77,14 @@ export type {
   LotusMessageVerifyResult,
 } from './lotus/message.js'
 export {
+  normalizeLotusCoinStatus,
+  spendableLotusBranchItems,
+} from './lotus/branch-coins.js'
+export type {
+  LotusBranchSpendRecord,
+  LotusCoinStatus,
+} from './lotus/branch-coins.js'
+export {
   LOTUS_PAYMENT_CODE_ROOT_PATH,
   createLotusPaymentCodeOutputs,
   createLotusPaymentCodePayment,
@@ -100,32 +111,41 @@ export type {
   LotusPaymentCodeNetworkBinding,
 } from './lotus/payment-code.js'
 export {
+  LOTUS_INPUT_FLAGS,
   LOTUS_MAX_COINBASE_DATA,
   LOTUS_MAX_INPUTS,
   LOTUS_MAX_OUTPUTS,
   LOTUS_MAX_OUTPUT_BRANCHES,
   LOTUS_MAX_OUTPUT_PATHS,
+  LOTUS_MAX_TRANSACTION_BYTES,
   LOTUS_MAX_MONEY,
   LOTUS_NO_LOCK,
   LOTUS_SEQUENCE_FINAL,
   LotusFormatError,
   decodeLotusOutput,
   decodeLotusTransaction,
+  decodeLotusTransactionWithRanges,
   encodeLotusInput,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
   encodeLotusTransaction,
   lotusMoneyRange,
+  lotusOutputFlags,
   lotusOutputLeaf,
   lotusTransactionIdentities,
+  lotusTransactionLimits,
   validateLotusOutput,
 } from './lotus/transaction.js'
 export type {
   LotusBranchWitness,
   LotusIdentities,
   LotusInput,
+  LotusInputWireRanges,
   LotusLock,
   LotusOutput,
   LotusTransaction,
+  LotusWireRange,
+  LotusWitnessWireRanges,
 } from './lotus/transaction.js'
 export {
   LotusScriptError,
@@ -188,3 +208,9 @@ export type {
   LotusPaymentUriResult,
   LotusPaymentUriScheme,
 } from './lotus/payment-uri.js'
+export { decodeLotusBlock, decodeLotusBlockHeader } from './lotus/block.js'
+export type {
+  LotusBlock,
+  LotusBlockHeader,
+  LotusBlockTransaction,
+} from './lotus/block.js'

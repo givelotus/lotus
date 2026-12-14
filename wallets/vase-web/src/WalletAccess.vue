@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -13,9 +13,11 @@ import {
   formatGrantExpiry,
 } from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
+import { belongsToPreviousTestnet, resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
+import { forgetExpiry, lockedExpiryPrompt } from './coin-expiry.js';
 import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import {
@@ -47,6 +49,9 @@ import {
 } from './local-passkey.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
+// A locked wallet holds no keys and cannot refresh funds that are about to expire; it can
+// only say so. The dates were left by the last unlocked session.
+const lockedFundsPrompt = lockedExpiryPrompt();
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
   loader: loadWallet,
@@ -226,8 +231,11 @@ function inspectMode() {
   mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value);
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
-    accountChain.value=qualifiedAccountWalletChain(checkpoint.value);
-    if(accountRecord.value&&!matchWalletChain(accountRecord.value.scope,accountChain.value))throw new Error('Account wallet network binding differs from this release.');
+    accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
+    if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
+      throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
+        ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+    }
   }
 }
 async function refreshSignedInSites() {
@@ -316,10 +324,10 @@ function startAuthBridge() {
           throw new WalletConnectError('wallet_locked');
         }
       },
-      fulfillIntent: {
+      ...(!(props.extApproval && regtestCapture) && { fulfillIntent: {
         getWallet: () => (seed.value ? openVaseWallet(seed.value) : null),
         approve: requestIntentApproval,
-      },
+      } }),
     };
   };
   const handlers = {
@@ -484,7 +492,7 @@ async function submit() {
       if(!isExtensionOrigin && inspectAccountWallet(checkpoint.value))throw new Error('An account wallet exists. Reload Vase before continuing.');
       if (selected === 'restore' && (!file.value || file.value.size > 8192)) throw new Error('Choose a Vase backup file.');
       const bytes = selected === 'restore' ? await file.value.text() : recoveryCode.value;
-      const opened = await openVault(checkpoint.value, password.value, selected, bytes);
+      const opened = await openVault(checkpoint.value, password.value, selected, bytes, { chainId: paymentChain.chainId });
       if (opening !== generation) { opened.fill(0); return; }
       password.value = confirmation.value = '';
       file.value = undefined;
@@ -590,7 +598,7 @@ async function performAccount(action,args) {
         if(action==='offline-passkey'){
           const current=inspectAccountWallet(checkpoint.value);
           if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');
-          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping);
+          opened=await openLocalPasskeyWallet(args.authority,current,args.mapping,checkpoint.value);
         }else opened=await openAccountWallet({...base,action});
         check();
         inspectMode();
@@ -703,6 +711,7 @@ async function resetActiveWallet() {
     await navigator.locks.request('vase-live-wallet-session',{ifAvailable:true},async lease=>{
       if(!lease||inspectAccountWallet(checkpoint.value))throw new Error('Wallet storage changed. Lock other devices and reload.');
       archiveVault(checkpoint.value);
+      forgetExpiry();
       clearLocalPasskeys(checkpoint.value);
       await clearSignInGrants(checkpoint.value, grantWalletId.value);
     });
@@ -996,7 +1005,7 @@ onBeforeUnmount(() => {
       </template>
 
       <template #settings-account>
-        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :unlocked="true"
+        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
           :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" />
       </template>
     </LiveWallet>
@@ -1011,6 +1020,11 @@ onBeforeUnmount(() => {
     <header class="access-header">
       <p class="access-brand"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><img :src="lotusIconUrl" alt="" width="28" height="28"><span>Lotus</span></p>
       <p class="network-pill">{{ networkLabel }}</p>
+      <label v-if="networkChoiceVisible" class="network-choice">Network
+        <select :value="network.id" :disabled="busy || accountBusy" @change="chooseNetwork($event.target.value)">
+          <option v-for="item in networkChoices" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
     </header>
     <button
       v-if="['restore', 'recover', 'pair', 'account'].includes(mode)"
@@ -1052,6 +1066,7 @@ onBeforeUnmount(() => {
     </p>
     <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
     <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
+    <p v-if="(mode === 'unlock' || mode === 'account-unlock') && lockedFundsPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-funds-expiry">{{ lockedFundsPrompt }}</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
         :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">
@@ -1073,7 +1088,7 @@ onBeforeUnmount(() => {
       :signup-only="true"
       :initial-enroll-token="initialEnrollToken"
       :record="accountRecord"
-      :chain="accountChain"
+      :chain="accountChain" :checkpoint="checkpoint"
       :busy="busy || applying"
       :perform="performAccount"
       @busy-change="setAccountBusy"
@@ -1084,7 +1099,7 @@ onBeforeUnmount(() => {
       <AccountWalletPanel
         v-if="sharedAccountWallet && accountChain"
         :record="accountRecord"
-        :chain="accountChain"
+        :chain="accountChain" :checkpoint="checkpoint"
         :previous="accountPrevious"
         :start-expanded="true"
         :hide-heading="true"
@@ -1160,7 +1175,7 @@ onBeforeUnmount(() => {
     <AccountWalletPanel
       v-if="sharedAccountWallet && accountChain && ['account','account-unlock','account-recover-previous'].includes(mode)"
       :record="accountRecord"
-      :chain="accountChain"
+      :chain="accountChain" :checkpoint="checkpoint"
       :previous="accountPrevious"
       :start-expanded="mode === 'account'"
       :hide-heading="mode === 'account'"
@@ -1519,4 +1534,10 @@ onBeforeUnmount(() => {
   .wallet-access .actions.unlock-actions button { width: 100%; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.locked-funds-expiry {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  color: var(--warning, #92400e);
+}
 </style>

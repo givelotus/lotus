@@ -11,6 +11,7 @@ import 'package:lotus_dart/nakamoto.dart'
         ecdh,
         signSchnorrBip340,
         verifySchnorrBip340;
+import 'package:lotus_dart/v2.dart' show maxNativePaymentAtoms;
 import 'package:pointycastle/export.dart';
 
 import 'cbor.dart';
@@ -331,6 +332,32 @@ class PayreqSender {
   }
 }
 
+const _maxPortablePaymentInt = 0x1fffffffffffff;
+final _maxPortablePaymentAmount = BigInt.from(_maxPortablePaymentInt);
+const _requiresPortablePaymentInt = bool.fromEnvironment(
+  'dart.library.js_interop',
+);
+
+BigInt _paymentAmount(Object? value) {
+  final amount = switch (value) {
+    BigInt() => value,
+    int()
+        when value > 0 &&
+            (!_requiresPortablePaymentInt || value <= _maxPortablePaymentInt) =>
+      BigInt.from(value),
+    _ => throw const FormatException('Invalid or inexact payment amount'),
+  };
+  if (amount <= BigInt.zero || amount > maxNativePaymentAtoms) {
+    throw const FormatException(
+      'Payment amount is outside the supported range',
+    );
+  }
+  return amount;
+}
+
+Object _paymentAmountValue(BigInt amount) =>
+    amount <= _maxPortablePaymentAmount ? amount.toInt() : amount;
+
 /// Typed body for `type_id == 1` (`payment_request`) envelopes.
 class PaymentRequestBody {
   const PaymentRequestBody({
@@ -340,31 +367,30 @@ class PaymentRequestBody {
     this.tag = '',
   });
 
-  final int amountSats;
+  final BigInt amountSats;
   final String memo;
   final String tag;
   final String replyDestination;
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'amountSats': amountSats,
+  Map<String, Object?> _toMap() => <String, Object?>{
+    'amountSats': _paymentAmountValue(amountSats),
     if (memo.isNotEmpty) 'memo': memo,
     if (tag.isNotEmpty) 'tag': tag,
     'replyDestination': replyDestination,
   };
 
   factory PaymentRequestBody.fromMap(Map<String, Object?> map) {
-    final amountRaw = map['amountSats'];
+    final amount = _paymentAmount(map['amountSats']);
     final replyRaw = map['replyDestination'];
     final memoRaw = map['memo'];
     final tagRaw = map['tag'];
-    if (amountRaw is! int || amountRaw <= 0) {
-      throw const FormatException('amountSats must be a positive integer');
-    }
     if (replyRaw is! String || replyRaw.trim().isEmpty) {
-      throw const FormatException('replyDestination must be a non-empty string');
+      throw const FormatException(
+        'replyDestination must be a non-empty string',
+      );
     }
     return PaymentRequestBody(
-      amountSats: amountRaw,
+      amountSats: amount,
       memo: memoRaw is String ? memoRaw : '',
       tag: tagRaw is String ? tagRaw : '',
       replyDestination: replyRaw.trim(),
@@ -382,14 +408,14 @@ class PaymentReceiptBody {
     this.replyDestination,
   });
 
-  final int amountSats;
+  final BigInt amountSats;
   final String txid;
   final String note;
   final String tag;
   final String? replyDestination;
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'amountSats': amountSats,
+  Map<String, Object?> _toMap() => <String, Object?>{
+    'amountSats': _paymentAmountValue(amountSats),
     'txid': txid,
     if (note.isNotEmpty) 'memo': note,
     if (tag.isNotEmpty) 'tag': tag,
@@ -398,19 +424,16 @@ class PaymentReceiptBody {
   };
 
   factory PaymentReceiptBody.fromMap(Map<String, Object?> map) {
-    final amountRaw = map['amountSats'];
+    final amount = _paymentAmount(map['amountSats']);
     final txidRaw = map['txid'];
     final noteRaw = map['memo'] ?? map['note'];
     final tagRaw = map['tag'];
     final replyRaw = map['replyDestination'];
-    if (amountRaw is! int || amountRaw <= 0) {
-      throw const FormatException('amountSats must be a positive integer');
-    }
     if (txidRaw is! String || txidRaw.trim().isEmpty) {
       throw const FormatException('txid must be a non-empty string');
     }
     return PaymentReceiptBody(
-      amountSats: amountRaw,
+      amountSats: amount,
       txid: txidRaw.trim().toLowerCase(),
       note: noteRaw is String ? noteRaw : '',
       tag: tagRaw is String ? tagRaw : '',
@@ -551,7 +574,7 @@ class PayreqEnvelope {
 
   factory PayreqEnvelope.paymentRequest({
     required String id,
-    required int amountSats,
+    required Object amountSats,
     required String replyDestination,
     String memo = '',
     String tag = '',
@@ -570,17 +593,17 @@ class PayreqEnvelope {
       expiresAt: created.add(ttl),
       sender: sender,
       body: PaymentRequestBody(
-        amountSats: amountSats,
+        amountSats: _paymentAmount(amountSats),
         memo: memo,
         tag: tag,
         replyDestination: replyDestination,
-      ).toJson(),
+      )._toMap(),
     );
   }
 
   factory PayreqEnvelope.paymentReceipt({
     required String id,
-    required int amountSats,
+    required Object amountSats,
     required String txid,
     String note = '',
     String tag = '',
@@ -600,12 +623,12 @@ class PayreqEnvelope {
       expiresAt: created.add(ttl),
       sender: sender,
       body: PaymentReceiptBody(
-        amountSats: amountSats,
+        amountSats: _paymentAmount(amountSats),
         txid: txid,
         note: note,
         tag: tag,
         replyDestination: replyDestination,
-      ).toJson(),
+      )._toMap(),
     );
   }
 
@@ -655,15 +678,25 @@ class PayreqEnvelope {
     );
   }
 
-  Map<String, Object?> toJson() => <String, Object?>{
-    'v': v,
-    'kind': kind,
-    'id': id,
-    'createdAt': createdAt.toUtc().toIso8601String(),
-    'expiresAt': expiresAt.toUtc().toIso8601String(),
-    'sender': sender.toJson(),
-    'body': body,
-  };
+  Map<String, Object?> toJson() {
+    final amount = body['amountSats'];
+    if (_requiresPortablePaymentInt &&
+        amount is BigInt &&
+        amount > _maxPortablePaymentAmount) {
+      throw const FormatException('Large payment amounts require CBOR');
+    }
+    return <String, Object?>{
+      'v': v,
+      'kind': kind,
+      'id': id,
+      'createdAt': createdAt.toUtc().toIso8601String(),
+      'expiresAt': expiresAt.toUtc().toIso8601String(),
+      'sender': sender.toJson(),
+      'body': amount is BigInt
+          ? {...body, 'amountSats': _paymentAmount(amount).toInt()}
+          : body,
+    };
+  }
 
   /// Encodes this envelope into Rapture deterministic CBOR v1 framing:
   /// `{ 0: type_id, 1: schema_version, 2: min_reader_version, 3: bstr(innerPayload), 4?: bstr64(sealedSenderSig) }`.
@@ -677,7 +710,7 @@ class PayreqEnvelope {
       if (value == null) return;
       switch (key) {
         case 'amountSats':
-          cborBody[0] = value;
+          cborBody[0] = _paymentAmountValue(_paymentAmount(value));
         case 'memo':
         case 'note':
           if (value is String && value.isNotEmpty) cborBody[1] = value;
@@ -838,6 +871,12 @@ class PayreqEnvelope {
       });
     } else if (bodyRaw != null) {
       throw const FormatException('Rapture CBOR payload body must be a map');
+    }
+    if (typeIdRaw == payreqKindCodePaymentRequest ||
+        typeIdRaw == payreqKindCodePaymentReceipt) {
+      parsedBody['amountSats'] = _paymentAmountValue(
+        _paymentAmount(parsedBody['amountSats']),
+      );
     }
 
     final senderPayCode = senderPayCodeRaw is String ? senderPayCodeRaw : null;

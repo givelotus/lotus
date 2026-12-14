@@ -5,6 +5,15 @@ const b64ToHex = value => typeof value === 'string' && value.length > 0 ? Buffer
 const snapshotFields = ['chain_id', 'profile_id', 'genesis', 'height', 'tip', 'generation', 'service_epoch']
 const sameSnapshot = (a, b) => a && b && snapshotFields.every(key => a[key] === b[key])
 
+function isCheckpointToken(token) {
+  if (typeof token !== 'string' || (token.length !== 322 && token.length !== 340)
+      || !/^[a-f0-9]+$/.test(token)) return false
+  if (token.length === 322) return token.startsWith('01')
+  if (!token.startsWith('02')) return false
+  const finality = token.slice(322)
+  return finality.startsWith('01') || finality === '000000000000000000'
+}
+
 function normalizeProtoSnapshot(raw) {
   if (!raw || typeof raw !== 'object') return null
   return {
@@ -46,15 +55,16 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   if (!isHash(txid) || !isHash(sha256)) throw new Error('The prepared payout record has invalid transaction identifiers.')
   if (rpcHashOrder !== 'native' && rpcHashOrder !== 'reverse-native') throw new Error('Unknown payout RPC hash order.')
   const rpcHash = value => rpcHashOrder === 'native' ? value : Buffer.from(value, 'hex').reverse().toString('hex')
-  const before = await identity()
+  const options = { pinNativeCheckpoints: true }
+  const before = await identity(options)
   const snapshot = explorerSnapshot(before, rpcHash)
   const rpcTxid = rpcHash(txid)
   const token = before.nativeCheckpoints?.[1]?.token
-  if ((rpcHashOrder === 'native' || before.nativeCheckpoints) && !/^[a-f0-9]{322}$/.test(token ?? '')) {
+  if (!isCheckpointToken(token)) {
     throw new Error('Chronik did not supply the pinned checkpoint token.')
   }
   const url = chronikUrl + '/explorer/transactions/by-id/' + txid
-    + (token ? '?' + new URLSearchParams({ snapshot_token: token }) : '')
+    + '?' + new URLSearchParams({ snapshot_token: token })
   const response = await fetchRequest(url, {
     headers: { Accept: 'application/json' },
     cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000),
@@ -66,7 +76,7 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
   const coverage = result.coverage
   const observedSnapshot = normalizeProtoSnapshot(result.snapshot)
   if (!sameSnapshot(snapshot, observedSnapshot)
-      || (token && response.status === 200 && result.snapshot_token !== token)
+      || (response.status === 200 && result.snapshot_token !== token)
       || coverage?.complete !== true || coverage.scope !== 'canonical_confirmed'
       || coverage.from_height !== '0' || coverage.through_height !== snapshot.height) {
     throw new Error('Chronik did not provide a stable, complete view of the selected chain.')
@@ -101,8 +111,9 @@ export async function observeIssueDistribution({ txid, sha256 }, { identity, rpc
       observation = { state: 'unseen' }
     }
   }
-  const after = await identity()
-  if (!sameSnapshot(snapshot, explorerSnapshot(after, rpcHash)) || before.rpcAfter.bestblockhash !== after.rpcAfter.bestblockhash) {
+  const after = await identity(options)
+  // Chronik deterministically includes finality in its newer token, so even a same-tip change makes the view stale.
+  if (!sameSnapshot(snapshot, explorerSnapshot(after, rpcHash)) || after.nativeCheckpoints?.[1]?.token !== token) {
     throw new Error('The chain changed during payout reconciliation. Retry the status check.')
   }
   return observation

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  LOTUS_MAX_MONEY,
   LOTUS_REGTEST,
   encodeLotusKeyhashAddress,
   lotusKeyhash,
   lotusTestnetDescriptor,
 } from '@givelotus/nakamoto/lotus';
-import { schnorr } from '@noble/curves/secp256k1';
+import { gcm } from '@noble/ciphers/aes';
+import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
+import { hkdf } from '@noble/hashes/hkdf';
+import { sha256 } from '@noble/hashes/sha256';
 import { buildShareablePaymentRequestUrl, extractPaymentRequestHash } from '../src/pay-request.js';
 import { formatAtomsInput, parseLiveAmount, validatePaymentRequest } from '../src/live-payment.js';
 import {
@@ -389,7 +393,112 @@ test('Rapture CBOR v1 ECIES envelopes match Dart wire format and verify sealed-s
   assert.equal(tolerantDecoded.body.amountSats, 5_000_000);
 });
 
-test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 auth, allowlist tokens, and blocklist auto-delete', async () => {
+test('Payment messages preserve safe amount bytes and enforce the Lotus payment limit', () => {
+  const options = {
+    id: '0123456789abcdef'.repeat(2),
+    createdAt: new Date('2026-12-09T11:00:00.000Z'),
+    replyDestination: 'dest',
+    txid: 'ab'.repeat(32),
+  };
+  const fixtures = [
+    [
+      createPaymentRequestEnvelope,
+      'a4000101010201035835a400500123456789abcdef0123456789abcdef01a2001a6b1934b0010002a2001a6b226f30010005a2001a00bebc20036464657374',
+    ],
+    [
+      createPaymentReceiptEnvelope,
+      'a4000201010201035858a400500123456789abcdef0123456789abcdef01a2001a6b1934b0010002a2001a6b226f30010005a3001a00bebc20036464657374045820' + options.txid,
+    ],
+  ];
+
+  for (const [createEnvelope, safeWire] of fixtures) {
+    const makeEnvelope = (amountSats) => createEnvelope({ ...options, amountSats });
+    for (const amount of [12_500_000, 12_500_000n]) {
+      const envelope = makeEnvelope(amount);
+      assert.equal(envelope.body.amountSats, 12_500_000);
+      const bytes = encodePayreqEnvelopeCbor(envelope);
+      assert.equal(Buffer.from(bytes).toString('hex'), safeWire);
+      assert.equal(decodePayreqEnvelopeCbor(bytes).body.amountSats, 12_500_000);
+    }
+    for (const amount of [Number.MAX_SAFE_INTEGER, LOTUS_MAX_MONEY]) {
+      const bytes = encodePayreqEnvelopeCbor(makeEnvelope(amount));
+      assert.equal(decodePayreqEnvelopeCbor(bytes).body.amountSats, amount);
+    }
+
+    const valid = makeEnvelope(1);
+    const outer = cborDecode(encodePayreqEnvelopeCbor(valid));
+    const inner = cborDecode(outer.get(3));
+    for (const amount of [Number.MAX_SAFE_INTEGER + 1, LOTUS_MAX_MONEY + 1n, 0, '1']) {
+      assert.throws(() => makeEnvelope(amount), RangeError);
+      assert.throws(() => encodePayreqEnvelopeCbor({
+        ...valid, body: { ...valid.body, amountSats: amount },
+      }), RangeError);
+      // Unsafe JS numbers cannot be encoded, but peers can send exact CBOR integers.
+      if (amount === Number.MAX_SAFE_INTEGER + 1) continue;
+      inner.get(5).set(0, amount);
+      outer.set(3, cborEncode(inner));
+      assert.throws(() => decodePayreqEnvelopeCbor(cborEncode(outer)), RangeError);
+    }
+  }
+
+  const largeRequest = createPaymentRequestEnvelope({
+    id: '00112233445566778899aabbccddeeff',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    amountSats: 9_007_199_254_740_993n,
+    replyDestination: 'target',
+  });
+  const dartWire = 'a400010101020103583ba4005000112233445566778899aabbccddeeff01a2001a6955b900010002a2001a695ef380010005a2001b00200000000000010366746172676574';
+  assert.equal(Buffer.from(encodePayreqEnvelopeCbor(largeRequest)).toString('hex'), dartWire);
+  assert.equal(decodePayreqEnvelopeCbor(Buffer.from(dartWire, 'hex')).body.amountSats, largeRequest.body.amountSats);
+});
+
+test('Encrypted legacy JSON accepts canonical decimal amounts without rounding', async () => {
+  const { scanSecret, code: { scanPublicKey } } = makePaymentKeys(64);
+  const ephemeralPubkey = secp256k1.getPublicKey(new Uint8Array(32).fill(11), true);
+  const sharedX = secp256k1.getSharedSecret(scanSecret, ephemeralPubkey, true).subarray(1, 33);
+  const key = hkdf(sha256, sharedX, ephemeralPubkey,
+    Buffer.from(`lotus/payreq/v1:ecies-aes256gcm:${Buffer.from(scanPublicKey).toString('hex')}`), 32);
+  const header = Buffer.concat([Buffer.from([PAYREQ_CIPHER_VERSION]), ephemeralPubkey]);
+  const aad = Buffer.concat([header, scanPublicKey]);
+  const txid = 'ab'.repeat(32);
+  let nonceIndex = 0;
+  const decryptLegacy = (kind, amountSats) => {
+    const nonce = Buffer.alloc(12);
+    nonce.writeUInt32BE(++nonceIndex, 8);
+    const json = Buffer.from(JSON.stringify({
+      v: 1,
+      kind,
+      id: kind,
+      createdAt: '2026-01-01T00:00:00Z',
+      expiresAt: '2026-01-08T00:00:00Z',
+      body: { amountSats, txid, memo: 'Dinner', replyDestination: 'target' },
+    }));
+    return decryptPayreqEnvelopeBytes({
+      blob: Buffer.concat([header, nonce, gcm(key, nonce, aad).encrypt(json)]),
+      recipientSecretKey: scanSecret,
+      recipientXOnlyPubkey: scanPublicKey,
+    });
+  };
+
+  const items = [];
+  for (const kind of ['payment_request', 'payment_receipt']) {
+    assert.equal(decryptLegacy(kind, 53).body.amountSats, 53);
+    assert.equal(decryptLegacy(kind, '53').body.amountSats, 53);
+    assert.equal(decryptLegacy(kind, String(LOTUS_MAX_MONEY)).body.amountSats, LOTUS_MAX_MONEY);
+    items.push({ envelope: decryptLegacy(kind, '9007199254740993') });
+    for (const invalid of ['01', ' 1', '1\n', '+1', '1.0', '1e3', '0x2', '0',
+      String(LOTUS_MAX_MONEY + 1n), Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => decryptLegacy(kind, invalid), RangeError);
+    }
+  }
+  const storage = makeMemoryStorage();
+  const checkpoint = 'aa'.repeat(32);
+  const ingested = await ingestDecryptedInboxItems({ items, storage, checkpoint });
+  assert.deepEqual(ingested.items.map(item => item.amountSats), [9_007_199_254_740_993n, 9_007_199_254_740_993n]);
+  assert.equal(getPaymentNote(checkpoint, txid, storage), 'Dinner');
+});
+
+test('Blind inbox HTTP client preserves large amounts through authenticated delivery, notes, and blocklist auto-delete', async () => {
   const recipient = makePaymentKeys(61);
   const sender = makePaymentKeys(62);
   const recipientCode = encodePaymentCodeAddress('rxpi', recipient.code);
@@ -397,6 +506,8 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
   const expectedTopic = payreqTopicHashHex(recipient.code.scanPublicKey);
   const storage = makeMemoryStorage();
   const checkpoint = 'aa'.repeat(32);
+  const requestAmount = 9_007_199_254_740_993n;
+  const paymentAmount = 9_007_199_254_740_997n;
 
   // Mock relay verifying canonical /api/v1/payreq/* paths and BIP-340 auth headers.
   const storedItems = [];
@@ -472,7 +583,7 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
   const reqRes = await sendPaymentRequest({
     serverOrigin: 'https://wallet.lotus.net',
     recipientPaymentCode: recipientCode,
-    amountSats: 5_000_000,
+    amountSats: requestAmount,
     replyDestination: senderCode,
     memo: 'Coffee',
     senderName: 'Alice',
@@ -488,7 +599,7 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
   const receiptRes = await sendPaymentReceipt({
     serverOrigin: 'https://wallet.lotus.net',
     recipientPaymentCode: recipientCode,
-    amountSats: 10_000_000,
+    amountSats: paymentAmount,
     txid,
     note: 'Lunch thanks!',
     senderName: 'Alice',
@@ -505,6 +616,16 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
     fetchImpl,
   });
   assert.equal(fetched.length, 2);
+  assert.equal(fetched[0].envelope.body.amountSats, requestAmount);
+  assert.equal(fetched[1].envelope.body.amountSats, paymentAmount);
+
+  const malformed = fetched.map(({ id, envelope }) => ({
+    id,
+    envelope: { ...envelope, body: { ...envelope.body, amountSats: Number.MAX_SAFE_INTEGER + 1 } },
+  }));
+  const rejected = await ingestDecryptedInboxItems({ items: malformed, checkpoint, storage });
+  assert.deepEqual(rejected.items, []);
+  assert.equal(getPaymentNote(checkpoint, txid, storage), '');
 
   const ingested = await ingestDecryptedInboxItems({
     items: fetched,
@@ -514,8 +635,11 @@ test('Blind inbox HTTP client uses canonical /api/v1/payreq/* routes, BIP-340 au
   assert.equal(ingested.blockedIds.length, 0);
   assert.equal(ingested.items.length, 2);
   assert.equal(ingested.items[0].section, 'needsAction');
+  assert.equal(ingested.items[0].amountSats, requestAmount);
+  assert.equal(formatAtomsInput(ingested.items[0].amountSats), '9007199254.740993');
   assert.equal(ingested.items[0].senderVerified, true);
   assert.equal(ingested.items[1].section, 'updates');
+  assert.equal(ingested.items[1].amountSats, paymentAmount);
   assert.equal(ingested.items[1].senderVerified, true);
   assert.equal(getPaymentNote(checkpoint, txid, storage), 'Lunch thanks!');
 

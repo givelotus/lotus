@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show LotusPaymentCodeNetwork, decodeLotusPaymentCodeAddress;
-import 'package:lotus_dart/v2.dart' show V2Network, formatXpi, xpiToAtoms;
+import 'package:lotus_dart/v2.dart'
+    show V2Network, formatXpi, maxNativePaymentAtoms, xpiToAtoms;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 
@@ -157,7 +158,9 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
     final BigInt atoms;
     try {
       atoms = xpiToAtoms(_amount.text.trim());
-      if (atoms <= BigInt.zero) throw const FormatException();
+      if (atoms <= BigInt.zero || atoms > maxNativePaymentAtoms) {
+        throw const FormatException();
+      }
     } catch (_) {
       setState(() => _error = 'Enter a valid XPI amount greater than zero.');
       return;
@@ -201,7 +204,7 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
       );
       final envelope = PayreqEnvelope.paymentRequest(
         id: generatePayreqId(),
-        amountSats: atoms.toInt(),
+        amountSats: atoms,
         replyDestination: reply,
         memo: _memo.text.trim(),
         sender: PayreqSender(
@@ -485,7 +488,7 @@ class _IncomingPaymentRequestSheetState
         ? widget.envelope.sender.name!.trim()
         : (body?.replyDestination ?? 'Lotus contact');
     final formattedAmount = body != null
-        ? '${formatXpi(BigInt.from(body.amountSats))} XPI'
+        ? '${formatXpi(body.amountSats)} XPI'
         : 'Unsupported request';
     final memo = body?.memo.trim() ?? '';
 

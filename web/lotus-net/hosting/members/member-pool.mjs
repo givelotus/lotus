@@ -5,7 +5,13 @@ import { fetchLoopbackNode } from '../../../../wallets/vase-web/scripts/loopback
 import { selectMiningProfile } from './mining-profile.mjs'
 import regtestFixture from '../../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' }
 import { ChainConfig } from '../../../../wallets/node-pwa/src/lib/chainconfig.js'
-import { decodePoolJob, poolTerms, poolWorkerId } from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { encodeLotusRpcHash } from '../../../../wallets/node-pwa/src/lib/lotus-rpc-hash.js'
+import { bytesToHex, hexToBytes, setHeaderNonce } from '../../../../wallets/node-pwa/src/lib/mining-hashes.js'
+import {
+  decodePoolJob, decodePoolWorkerReply, memberPoolInfo, memberPoolWorkerStats, POOL_JOB_RETRY, poolTerms, poolWorkerId,
+} from '../../../../wallets/node-pwa/src/lib/pool-mining.js'
+import { RPC_IN_WARMUP, RPC_MISC_ERROR } from '../../../../wallets/node-pwa/src/lib/rpc.js'
+import { parse } from '../../../../wallets/node-pwa/src/lib/json.js'
 import { decodeTyped } from '../../../../wallets/node-pwa/src/lib/xpiaddr.js'
 
 const hashPattern = /^[a-f0-9]{64}$/
@@ -14,6 +20,11 @@ const maxSessions = 8
 const portPattern = /^[1-9][0-9]{0,4}$/
 const decimalPattern = /^(0|[1-9][0-9]{0,19})$/
 const nativeKeyPolicy = /^01([a-f0-9]{64})010100$/
+const poolRpcMethods = new Set(['getpoolinfo', 'getpoolworker', 'getminingjob', 'submitminingshare'])
+const terminalPoolErrors = new Map([
+  ['Built-in mining pool is disabled', 'disabled'],
+  ['Built-in mining pool is unavailable', 'unavailable'],
+])
 
 export class MemberPoolError extends Error {
   constructor(status, message, code) {
@@ -23,7 +34,7 @@ export class MemberPoolError extends Error {
   }
 }
 
-export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
+export function openMemberPool({ env, getAddress, hosted = false, profiles, identity }) {
   if (hosted && env.LOTUS_MEMBER_POOL_HOSTED !== '1') return null
   const {
     LOTUS_MEMBER_POOL_PROFILE: profileId,
@@ -41,7 +52,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   if (chronikPort && (!portPattern.test(chronikPort) || Number(chronikPort) > 65535)) {
     throw new Error('The payout history requires a loopback Chronik port.')
   }
-  const selected = selectMiningProfile(profileId, { hosted, checkpoint, profiles })
+  const selected = selectMiningProfile(profileId, { hosted, checkpoint, profiles, identity })
   const peerTestnet = selected.network === 'test'
   if (peerTestnet && (!chronikPort || Number(chronikPort) === Number(port))) {
     throw new Error('A peer-testnet pool requires a separate loopback Chronik port.')
@@ -70,7 +81,18 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
         ...(!hosted && method === 'getblock' && { maxResponseBytes: Infinity }),
       })
       if (response.status === 401 && beforeDispatch) beforeDispatch((await readFile(cookie, 'utf8')).trim())
-      const body = await response.json()
+      const body = method === 'getpoolworker'
+        ? decodePoolWorkerReply(await response.text())
+        : method === 'getminingjob' ? parse(await response.text()) : await response.json()
+      if (body.id === 'member-pool' && body.error) {
+        if (method === 'getminingjob' && body.error.code === RPC_IN_WARMUP) {
+          throw new MemberPoolError(503, 'The private mining node could not answer.', POOL_JOB_RETRY)
+        }
+        if (body.error.code === RPC_MISC_ERROR && poolRpcMethods.has(method)) {
+          const terminal = terminalPoolErrors.get(body.error.message)
+          if (terminal) throw new MemberPoolError(503, 'The private pool cannot issue paying work.', terminal)
+        }
+      }
       if (!response.ok || body.error || body.id !== 'member-pool') throw new Error('Unexpected RPC response')
       return body.result
     } catch (error) {
@@ -89,7 +111,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
     const networkReady = peerTestnet
       ? network?.networkactive === true && Number.isInteger(network.connections) && network.connections > 0
       : network?.networkactive === false
-    if (profile.id !== selected.id || config.network.kind !== 'lotus-v2'
+    if (profile.id !== selected.id || !config.features.nativeTransactions || !config.mining.supported
         || config.network.chain !== selected.network || config.network.genesis !== selected.genesis
         || genesis !== selected.genesis || config.network.chainid !== selected.signingChainId
         || config.address.nativeHrp !== selected.addressHrp || firstBlock !== checkpoint
@@ -236,7 +258,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
 
   function sameTerms(left, right) {
     return right?.poolAddress === left.poolAddress && right?.operatorAddress === left.operatorAddress
-      && right?.feeBps === left.feeBps && right?.window === left.window
+      && right?.feeBps === left.feeBps
   }
 
   function reviewLink(userId) {
@@ -262,7 +284,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       if (session.daemon !== daemon) {
         if (sessions.get(userId) === session) sessions.delete(userId)
         if (starting.get(userId) === session) starting.delete(userId)
-        throw new MemberPoolError(409, 'The mining node changed. Unpaid work may have been lost. Review pool terms to start again.', 'mining-node-changed')
+        throw new MemberPoolError(409, 'The mining node changed. Review the pool terms to start sharing work again.', 'mining-node-changed')
       }
     })
   }
@@ -275,7 +297,6 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
   }
 
   async function confirmPayout(result, policy, request) {
-    if (!hashPattern.test(result.block_hash)) throw new MemberPoolError(503, 'The mining node did not identify the accepted block.')
     const block = await request('getblock', [result.block_hash, 2])
     const coinbase = block.tx?.[0]
     if (block.hash !== result.block_hash || block.confirmations < 1 || coinbase?.version !== 7
@@ -305,7 +326,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
       await checkNode(link.profile)
       if (peerTestnet) await checkPeerTestnetIndex()
       const { terms } = await readTerms()
-      return { terms, checkpoint, address: link.address }
+      return { terms, checkpoint: toWireHash(checkpoint), address: link.address }
     },
     revoke(userId, accountScope) {
       for (const reservations of [sessions, starting]) {
@@ -340,7 +361,7 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
           const config = await checkNode(link.profile, request)
           if (peerTestnet) await checkPeerTestnetIndex(request)
           const { terms } = await readTerms(request)
-          if (input.address !== link.address || input.checkpoint !== checkpoint || !sameTerms(terms, input.terms)) {
+          if (input.address !== link.address || input.checkpoint !== toWireHash(checkpoint) || !sameTerms(terms, input.terms)) {
             throw new MemberPoolError(409, 'The address or pool terms changed. Review them before starting.')
           }
           const policy = await addressPolicy(link.address, request)
@@ -387,13 +408,10 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
         case 'getpoolinfo': {
           const { raw, terms } = await readTerms(request)
           if (!sameTerms(terms, session.terms)) throw new MemberPoolError(409, 'Pool terms changed. Stop and review them.')
-          return Object.fromEntries(['enabled', 'payout_ready', 'pool_address', 'operator_address',
-            'operator_fee_bps', 'pplns_window_max'].map((key) => [key, raw[key]]))
+          return memberPoolInfo(raw)
         }
-        case 'getpoolworker': {
-          const stats = await request('getpoolworker', [session.workerId])
-          return { accepted_shares: stats.accepted_shares, rejected_shares: stats.rejected_shares }
-        }
+        case 'getpoolworker':
+          return memberPoolWorkerStats(await request('getpoolworker', [session.workerId]))
         case 'getminingjob': {
           if (session.working || session.submitting) throw new MemberPoolError(409, 'The previous mining request is still active.')
           session.working = true
@@ -410,15 +428,13 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
             // The browser pool-job format compares the parent in display order.
             const job = selected.rpcHashOrder === 'native' && hashPattern.test(raw?.prev_block_hash)
               ? { ...raw, prev_block_hash: reverseHash(raw.prev_block_hash) } : raw
-            decodePoolJob(job, session.descriptor, session.workerId, terms)
+            const { payout } = decodePoolJob(job, session.descriptor, session.workerId, terms)
             current(userId, session)
             session.job = job
             const work = Object.fromEntries(['protocol', 'worker_id', 'job_id', 'header_hex', 'chain_id',
               'nonce_prefix', 'operator_fee_bps', 'operator_address', 'network_target', 'share_target',
               'prev_block_hash'].map((key) => [key, job[key]]))
-            const estimate = job.coinbase_outputs.reduce((sum, output) =>
-              sum + payoutValue(output.script_hex, session.policy), 0n)
-            return { ...work, estimatedAtoms: String(estimate) }
+            return { ...work, ...payout }
           } finally {
             session.working = false
           }
@@ -441,7 +457,14 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
             const result = await request('submitminingshare', [job.job_id, session.workerId, input.nonce])
             let payout = null
             let payoutStatus = null
-            if (result.block_found) {
+            if (result.block_found === true) {
+              if (result.accepted !== true || typeof result.block_hash !== 'string' || !hashPattern.test(result.block_hash)) {
+                throw new MemberPoolError(503, 'The accepted block could not be verified.')
+              }
+              const header = bytesToHex(setHeaderNonce(hexToBytes(job.header_hex), BigInt(input.nonce)))
+              if (await request('getblockheader', [result.block_hash, false]) !== header) {
+                throw new MemberPoolError(503, 'The accepted block could not be verified.')
+              }
               try {
                 payout = await confirmPayout(result, session.policy, request)
                 payoutStatus = payout ? 'confirmed' : 'none'
@@ -451,7 +474,11 @@ export function openMemberPool({ env, getAddress, hosted = false, profiles }) {
               }
               if (sessions.get(userId) === session) sessions.delete(userId)
             }
-            const { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason } = result
+            const { accepted, block_found, accepted_shares, rejected_shares, reason } = result
+            // Keep the node's hash for verification above. Match the browser's job format in the reply.
+            const block_hash = block_found === true
+              ? encodeLotusRpcHash(hexToBytes(toWireHash(result.block_hash)), session.descriptor.algorithm)
+              : result.block_hash
             if (payoutStatus === 'node-changed') return { accepted, block_found, block_hash, reason, payout, payoutStatus }
             return { accepted, block_found, block_hash, accepted_shares, rejected_shares, reason, payout, payoutStatus }
           } finally {

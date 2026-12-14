@@ -9,6 +9,7 @@
     "languageVersion": { "const": 1 },
     "schema": { "const": "lotus/contract-artifact/2" },
     "target": { "const": "P01-P02-P03-candidate-2026-10-14" },
+    "commitmentProfile": { "const": "reset" },
     "contract": { "$ref": "#/$defs/name" },
     "kind": { "enum": ["contract", "token"] },
     "constructor": { "type": "array", "items": { "$ref": "#/$defs/typedName" } },

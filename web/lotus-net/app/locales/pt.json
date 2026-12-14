@@ -1,4 +1,11 @@
 {
+  "memberMining": {
+    "terms": "Taxa do pool: {fee}%. O pool guarda o trabalho ainda não pago para os próximos blocos.",
+    "unpaid": "Trabalho ainda não pago para este endereço",
+    "estimate": "Pagamento estimado se o pool encontrar um bloco agora",
+    "noExpectedPayment": "Não há pagamento previsto.",
+    "heldBlock": "O pool está aguardando para enviar um bloco à rede."
+  },
   "accountSecurity": {
     "heading": "Segurança e dispositivos",
     "sharedAccount": "A mesma conta Lotus funciona no Citizens e no Vase.",
@@ -500,7 +507,7 @@
     "heading": "Downloads",
     "lead": "Baixe binários verificados do nó de testnet do Lotus, instale o compilador de contratos, abra o Vase no navegador ou valide seu próprio cliente com nossos vetores de teste publicados.",
     "node": {
-      "tag": "Nó · 0.34.1-testnet.1",
+      "tag": "Nó",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
       "body": "Nó completo de testnet com indexação Chronik embutida e conexão entre pares via WebSocket. Os pacotes pré-compilados são para Linux x86-64. No macOS ou ARM64, compile direto do código-fonte abaixo.",
@@ -1765,7 +1772,6 @@
       "heading": "Especificações do protocolo",
       "chapters": {
         "consensus": "Regras de consenso",
-        "developmentProfile": "Perfil de rede de desenvolvimento",
         "lotusVm": "Especificação da VM Lotus",
         "lotusLanguage": "Linguagem e compilador Lotus",
         "vmSemantics": "Semântica e opcodes da VM",

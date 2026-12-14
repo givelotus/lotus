@@ -127,7 +127,7 @@ async function checkRegtestWallet() {
   assert.ok((await node.rpc('getrawmempool')).includes(rpcId));
   const [mined] = await node.rpc('generatetoaddress', [1, recipient]);
   assert.ok((await node.rpc('getblock', [mined])).tx.includes(rpcId));
-  await press('Refresh receipt');
+  await press('Refresh payment status');
   await waitText('Confirmed');
   const b64ToHex = (value) => Buffer.from(value, 'base64').toString('hex');
   const native = await fetch(node.chronikUrl + '/explorer/transactions/by-id/' + txid, { headers: { Accept: 'application/json' } }).then(response => response.json());

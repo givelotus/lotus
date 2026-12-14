@@ -1,25 +1,32 @@
 // One validated, immutable description of the connected node. Mining accepts
 // only compiled-in algorithm identifiers; descriptors never provide code/URLs.
+import { NATIVE_MESSAGE_SCHEME } from './message-signing.js';
+import { LOTUS_MINING_ALGORITHM } from './mining-hashes.js';
+import { HRP_FOR_CHAIN } from './xpiaddr.js';
+
 const ALGOS = Object.freeze({
   sha256d: Object.freeze({ headerbytes: 80, nonceoffset: 76, noncebytes: 4 }),
   'lotus-v2-blockid': Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
+  [LOTUS_MINING_ALGORITHM]: Object.freeze({ headerbytes: 134, nonceoffset: 42, noncebytes: 8 }),
 });
 
-/** @typedef {'sha256d'|'lotus-v2-blockid'} MiningAlgorithm */
+/** @typedef {keyof typeof ALGOS} MiningAlgorithm */
 /** @typedef {{algorithm: MiningAlgorithm, headerbytes: number, nonceoffset: number, noncebytes: number, chainid?: string}} MiningDescriptor */
 export function validateMiningDescriptor(value) {
   if (!value || value.version !== 1) throw new Error('This node does not advertise a supported mining descriptor.');
-  const expected = Object.hasOwn(ALGOS, value.algorithm) ? ALGOS[value.algorithm] : null;
+  const expected = typeof value.algorithm === 'string' && Object.hasOwn(ALGOS, value.algorithm)
+    ? ALGOS[value.algorithm] : null;
   if (!expected) throw new Error('This node advertises an unsupported proof-of-work algorithm.');
   for (const key of ['headerbytes', 'nonceoffset', 'noncebytes']) {
     if (value[key] !== expected[key]) throw new Error(`Unsupported mining header layout (${key}).`);
   }
   if (value.noncebyteorder !== 'little' || value.hashbyteorder !== 'little' || value.targetbyteorder !== 'big') throw new Error('Unsupported mining byte order.');
   if (value.template_rpc !== 'getrawunsolvedblock' || value.submit_rpc !== 'submitblock') throw new Error('Unsupported mining RPC contract.');
-  if (value.algorithm === 'lotus-v2-blockid' && !/^[0-9a-f]{64}$/i.test(value.chainid ?? '')) throw new Error('Missing or invalid mining chain identifier.');
+  const native = value.algorithm !== 'sha256d';
+  if (native && !/^[0-9a-f]{64}$/i.test(value.chainid ?? '')) throw new Error('Missing or invalid mining chain identifier.');
   return Object.freeze({ version: 1, algorithm: value.algorithm, ...expected,
     noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big',
-    ...(value.algorithm === 'lotus-v2-blockid' ? { chainid: value.chainid.toLowerCase() } : {}),
+    ...(native ? { chainid: value.chainid.toLowerCase() } : {}),
     template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' });
 }
 
@@ -56,11 +63,13 @@ export class ChainConfig {
     object(raw, 'chain discovery');
     if (raw.version !== 1) throw new Error('Unsupported getchainconfig schema version.');
     const chain = object(raw.chain, 'chain identity');
-    if (chain.family !== 'bitcoin' || !['ecash', 'lotus-v2'].includes(chain.kind) || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
+    const kind = text(chain.kind, 'chain kind');
     const genesis = text(chain.genesis, 'genesis hash', /^[0-9a-f]{64}$/);
     const identifier = text(chain.identifier, 'chain identifier');
-    if (identifier !== `${chain.kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
-    const native = chain.kind === 'lotus-v2';
+    if (identifier !== `${kind}-${chain.network}:${genesis}`) throw new Error('Chain identifier disagrees with genesis/network identity.');
+    const nativeAlgorithm = `${kind}-blockid`;
+    const native = Object.hasOwn(ALGOS, nativeAlgorithm);
+    if (chain.family !== 'bitcoin' || (!native && kind !== 'ecash') || !['main', 'test', 'regtest'].includes(chain.network)) throw new Error('Unsupported chain family, kind or network.');
     const chainid = native ? text(chain.chainid, 'native chain identifier', /^[0-9a-f]{64}$/) : null;
     const money = object(raw.currency, 'currency');
     const rpcDecimals = integer(money.rpcdecimals, 'RPC precision', 18);
@@ -81,13 +90,24 @@ export class ChainConfig {
     const scripthash = text(prefixes.scripthash, 'Base58 script prefix', /^(?:[0-9a-f]{2})+$/);
     const mining = object(raw.mining, 'mining capabilities');
     const pow = validateMiningDescriptor(mining.pow);
-    if (pow.algorithm !== (native ? 'lotus-v2-blockid' : 'sha256d') || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
+    if (pow.algorithm !== (native ? nativeAlgorithm : 'sha256d') || (native && pow.chainid !== chainid)) throw new Error('Proof-of-work descriptor disagrees with chain identity.');
     const testGeneration = bool(mining.testgeneration, 'test block generation');
     if (testGeneration && chain.network !== 'regtest') throw new Error('Test block generation advertised outside regtest.');
     const features = object(raw.features, 'protocol features');
     const messageSigning = features.message_signing;
-    const nativeMessageScheme = native && messageSigning === 'lotus-chain-bound-compact-ecdsa-v1';
+    const nativeMessageScheme = native && messageSigning === NATIVE_MESSAGE_SCHEME.id;
     if (messageSigning !== 'legacy-p2pkh' && !nativeMessageScheme) throw new Error('Unsupported message-signature scheme.');
+    const messageHrp = HRP_FOR_CHAIN[chain.network];
+    const nativeMessageSigning = features.native_keyhash_message_signing === undefined
+      ? false : bool(features.native_keyhash_message_signing, 'native message signing capability');
+    if (nativeMessageSigning) {
+      const messageAddress = object(features.message_address, 'message signing address');
+      if (!nativeMessageScheme || messageAddress.format !== 'xpiaddr' || messageAddress.hrp !== messageHrp ||
+          messageAddress.keyhash !== 'blake3-xonly32' || !Array.isArray(messageAddress.types) ||
+          messageAddress.types.length !== 1 || messageAddress.types[0] !== 1) {
+        throw new Error('Unsupported native message address contract.');
+      }
+    }
     const legacy = bool(features.legacytransactions, 'legacy transaction capability');
     const nativeTransactions = bool(features.nativetransactions, 'native transaction capability');
     if (nativeTransactions !== native) throw new Error('Transaction capabilities disagree with chain kind.');
@@ -116,7 +136,7 @@ export class ChainConfig {
       mining: { supported: true, descriptor: pow },
       wallet: { nativeReceiving, nativeSending },
       rpc: { testBlockGeneration: testGeneration, template: pow.template_rpc, submission: pow.submit_rpc },
-      features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning: false },
+      features: { legacyTransactions: legacy, nativeTransactions, messageSigning, nativeMessageSigning },
       // Existing view vocabulary references these same validated facts.
       chain: chain.network, profile: chain.kind, client, version, ticker, decimals: rpcDecimals, addressFormat: address.format, hrp,
     });
@@ -128,6 +148,6 @@ export class ChainConfig {
  * Never silently produce an unusable legacy payout on a native-only wallet. */
 export function receivingAddressParams(config, label) {
   if (config.wallet?.nativeReceiving) return [label, 'native'];
-  if (config.network?.kind === 'lotus-v2') throw new Error('This node does not advertise native wallet receiving.');
+  if (config.features?.nativeTransactions) throw new Error('This node does not advertise native wallet receiving.');
   return [label];
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -11,7 +12,6 @@ import 'package:http/testing.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show
-        LotusPaymentCodeBinding,
         LotusPaymentCodeNetwork,
         encodeLotusPaymentCodeAddress;
 import 'package:lotus_dart/v2.dart';
@@ -20,6 +20,7 @@ import 'package:vase/config/constants.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/gift/gift_claim_crypto.dart';
 import 'package:vase/features/gift/gift_claim_service.dart';
+import 'package:vase/features/gift/gift_claim_sheet.dart';
 import 'package:vase/features/payreq/payreq_client.dart';
 import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
@@ -28,6 +29,51 @@ import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/wallet.dart';
+
+import 'support/fake_chronik.dart';
+
+Future<ChronikV2Client> _pinnedGiftChronik() async {
+  final profile = ChronikRegtestProfile(
+    wallet: LotusWalletProfile.explicit(
+      network: V2Network.regtest,
+      chainId: HEX.decode('11' * 32),
+      commitments: LotusCommitmentDomain.reset,
+    ),
+    genesis: '22' * 32,
+    indexProfile: '33' * 32,
+    blockOne: '44' * 32,
+  );
+  final transport = MockClient((request) async {
+    final bytes = switch (request.url.path) {
+      '/status' => LotusStatusResponse(
+        ready: true,
+        binding: LotusBinding(
+          chainId: profile.wallet.chainId,
+          genesis: HEX.decode(profile.genesis),
+          profileId: HEX.decode(profile.indexProfile),
+        ),
+      ).writeToBuffer(),
+      '/block/0' => Block(
+        blockInfo: BlockInfo(hash: HEX.decode(profile.genesis)),
+      ).writeToBuffer(),
+      '/block/1' => Block(
+        blockInfo: BlockInfo(height: 1, hash: HEX.decode(profile.blockOne)),
+      ).writeToBuffer(),
+      _ => throw StateError('Unexpected local request'),
+    };
+    return http.Response.bytes(bytes, 200);
+  });
+  addTearDown(transport.close);
+  final chronik = await ChronikV2Client.openPinnedRegtest(
+    'http://127.0.0.1:9999',
+    profile: profile,
+    nodeHashOrder: LotusNodeHashOrder.reverseDigest,
+    branchSubscriptions: ChronikBranchSubscriptionType.branch,
+    client: transport,
+  );
+  addTearDown(chronik.close);
+  return chronik;
+}
 
 class _InMemorySecureStorage extends FlutterSecureStorage {
   _InMemorySecureStorage();
@@ -75,16 +121,24 @@ class _InMemorySecureStorage extends FlutterSecureStorage {
 }
 
 class _FakeGiftChronik extends ChronikV2Client {
-  _FakeGiftChronik({required this.seedUtxo, required this.tipHeight})
-    : super('http://127.0.0.1:9999', regtestCheckpointRpc: '00' * 32);
+  _FakeGiftChronik({
+    required this.seedUtxo,
+    required this.tipHeight,
+    required this.quote,
+  }) : super('http://127.0.0.1:9999', regtestCheckpointRpc: '00' * 32);
 
   final V2ChronikUtxo seedUtxo;
+  FeeParameters quote;
   int tipHeight;
   V2ChronikUtxo? liveGiftUtxo;
   final List<Uint8List> broadcasted = [];
+  bool reverseBroadcastTxid = false;
 
   @override
   Future<void> verifyIdentity() async {}
+
+  @override
+  Future<FeeParameters> feeParameters() async => quote;
 
   @override
   Future<V2UtxoPage> branchUtxos(
@@ -115,7 +169,9 @@ class _FakeGiftChronik extends ChronikV2Client {
   Future<Uint8List> broadcast(Uint8List rawTransaction) async {
     broadcasted.add(rawTransaction);
     final tx = V2Transaction.decode(rawTransaction);
-    final txid = tx.identities(V2Network.regtest.chainId).txid;
+    const profile = LotusWalletProfile.commissioned(V2Network.regtest);
+    final txid = tx.identities(profile.chainId).txid;
+    if (reverseBroadcastTxid) return Uint8List.fromList(txid.reversed.toList());
     if (liveGiftUtxo == null) {
       liveGiftUtxo = V2ChronikUtxo(
         txid,
@@ -281,18 +337,28 @@ void main() {
         refundKeyHex: refundPubHex,
         refundHeight: BigInt.from(850000),
       );
+      final quote = FeeParameters(
+        relayAtomsPerKcu: BigInt.from(14800),
+        floorAtomsPerKcu: BigInt.from(3701),
+        dustLimitAtoms: BigInt.from(10000),
+      );
       final fee = estimateGiftClaimFeeAtoms(
         chainIdHex: '44' * 32,
         artifact: artifact,
         giftAtoms: BigInt.from(100000),
+        feeParameters: quote,
       );
-      expect(fee, equals(BigInt.from(10210)));
+      expect(fee, equals(BigInt.from(10760)));
       expect(
-        () => assertGiftFundingAmount(BigInt.from(546) + fee - BigInt.one, fee),
+        () => assertGiftFundingAmount(
+          quote.dustLimitAtoms + fee - BigInt.one,
+          fee,
+          dustLimitAtoms: quote.dustLimitAtoms,
+        ),
         throwsA(isA<ArgumentError>()),
       );
       // Exactly dust + fee succeeds
-      assertGiftFundingAmount(BigInt.from(546) + fee, fee);
+      assertGiftFundingAmount(quote.dustLimitAtoms + fee, fee, dustLimitAtoms: quote.dustLimitAtoms);
     });
 
     test('fail-closed network check rejects cross-network links', () {
@@ -306,6 +372,25 @@ void main() {
 
   group('End-to-end GiftClaim fund -> blind upload -> claim / already-claimed / refund', () {
     test('createAndFundGift uploads blind envelope, persists PendingGift, and sweeps via claim & refund', () async {
+      final vector = jsonDecode(
+        File('../../../tools/lotus-v2-reference/vectors/fee_vectors.json')
+            .readAsStringSync(),
+      ) as Map<String, dynamic>;
+      expect(vector['schema'], 'lotus/fee-vectors/11');
+      FeeParameters feeQuote(String name) {
+        final row = (vector['rate_vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == name);
+        return FeeParameters(
+          relayAtomsPerKcu: BigInt.parse(row['rate_per_kcu'] as String),
+          floorAtomsPerKcu: BigInt.parse(row['floor_rate_per_kcu'] as String),
+          dustLimitAtoms: BigInt.parse(row['dust_limit_atoms'] as String),
+        );
+      }
+
+      final quote = feeQuote('regtest-launch-h=101');
+      final oldMinimum = BigInt.from(20760);
+      final giftAtoms = BigInt.from(21840);
       final keys = await Keys.constructForNetwork(
         _testMnemonic,
         null,
@@ -334,48 +419,13 @@ void main() {
           false,
         ),
         tipHeight: 1000,
+        quote: quote,
       );
-      final binding = LotusPaymentCodeBinding.forNetwork(
-        LotusPaymentCodeNetwork.regtest,
-      );
-      final paymentCodeHttp = MockClient((req) async {
-        if (req.url.path.endsWith('/status')) {
-          return http.Response(
-            jsonEncode({
-              'ready': true,
-              'binding': {
-                'chain_id': binding.chainId,
-                'genesis': binding.genesis,
-              },
-              'capabilities': {'branches': true, 'outputs': true},
-            }),
-            200,
-          );
-        }
-        return http.Response(
-          jsonEncode({
-            'api_version': '1',
-            'snapshot_token': 'aa' * 16,
-            'snapshot': {
-              'height': '1000',
-              'tip': '00' * 32,
-              'chain_id': binding.chainId,
-              'genesis': binding.genesis,
-            },
-            'data': {
-              'items': <Object?>[],
-              'exhausted': true,
-              'next_cursor': null,
-            },
-          }),
-          200,
-        );
-      });
       final wallet = Wallet(
         keys,
         chronik: chronik,
         paymentStorage: storage,
-        paymentCodeHttpClient: paymentCodeHttp,
+        paymentCodeHttpClient: FakeChronik(network: V2Network.regtest).paymentCodeHttpClient,
         auxRand: () => Uint8List(32),
       );
       await wallet.updateUtxosChronik();
@@ -409,9 +459,9 @@ void main() {
         senderPcKeys.code,
       );
 
-      final created = await createAndFundGift(
+      Future<CreatedGiftResult> fundGift(BigInt amount) => createAndFundGift(
         wallet: wallet,
-        giftAtoms: BigInt.from(2000000),
+        giftAtoms: amount,
         pendingGiftsStore: pendingStore,
         refundHeight: 2000,
         note: 'Birthday gift!',
@@ -423,26 +473,50 @@ void main() {
         notesStore: notesStore,
         random: Random(99),
       );
+      for (final amount in [oldMinimum, giftAtoms - BigInt.one]) {
+        await expectLater(
+          fundGift(amount),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => error.message,
+              'message',
+              contains('at least 0.02184 XPI'),
+            ),
+          ),
+        );
+      }
+      expect(chronik.broadcasted, isEmpty);
+      expect(pendingStore.records, isEmpty);
+      expect(uploadedBlob, isNull);
+
+      final created = await fundGift(giftAtoms);
 
       expect(created.usedShortLink, isTrue);
       expect(created.record.shareUrl, startsWith('https://xpi.cash/c/ShortId99#'));
       expect(pendingStore.records, hasLength(1));
       expect(uploadedBlob, isNotNull);
+      final fundedCoin = chronik.liveGiftUtxo!;
+      expect(fundedCoin.output.value, giftAtoms);
+      expect(created.claimRequiredFeeAtoms + quote.dustLimitAtoms, oldMinimum);
 
       // Refund fails when tipHeight (1000) < refundHeight (2000)!
       final refundKey = deriveGiftRefundKey(wallet, created.record.refundKeyIndex);
+      Future<GiftSweepResult> refundGift(
+        PendingGiftRecord record, {
+        Uint8List? signingSecret,
+      }) => sweepGiftClaim(
+        wallet: wallet,
+        network: record.network,
+        claimPubkeyHex: record.claimPubkeyHex,
+        refundPubkeyHex: record.refundPubkeyHex,
+        refundHeight: record.refundHeight,
+        txid: record.txid,
+        vout: record.vout,
+        signingSecretKey: signingSecret ?? refundKey.secret,
+        methodName: 'refund',
+      );
       await expectLater(
-        sweepGiftClaim(
-          wallet: wallet,
-          network: 'regtest',
-          claimPubkeyHex: created.record.claimPubkeyHex,
-          refundPubkeyHex: created.record.refundPubkeyHex,
-          refundHeight: created.record.refundHeight,
-          txid: created.record.txid,
-          vout: created.record.vout,
-          signingSecretKey: refundKey.secret,
-          methodName: 'refund',
-        ),
+        refundGift(created.record),
         throwsA(isA<StateError>()),
       );
 
@@ -455,7 +529,7 @@ void main() {
         urlSecretBytes: parsed.urlSecretBytes,
       );
       expect(outer.theme, equals('celebration'));
-      expect(outer.amountAtoms, equals(BigInt.from(2000000)));
+      expect(outer.amountAtoms, giftAtoms);
       final inner = decryptTwoLayerClaimInner(
         blob: fetchedBlob,
         urlSecretBytes: parsed.urlSecretBytes,
@@ -474,7 +548,7 @@ void main() {
         ),
       );
 
-      final claimed = await sweepGiftClaim(
+      Future<GiftSweepResult> claimGift() => sweepGiftClaim(
         wallet: wallet,
         network: inner.network,
         claimPubkeyHex: inner.claimPubkeyHex,
@@ -494,7 +568,21 @@ void main() {
         notesStore: notesStore,
       );
 
-      expect(claimed.receivedAtoms, equals(BigInt.from(2000000) - claimed.feeAtoms));
+      final savedBeforeClaim = Map.of(storage.data);
+      chronik.reverseBroadcastTxid = true;
+      await expectLater(
+        claimGift(),
+        throwsA(isA<BroadcastConfirmationException>()),
+      );
+      expect(storage.data, savedBeforeClaim);
+      expect(contactsModel.contacts, isEmpty);
+      expect(inboxPayloads, isEmpty);
+      expect(chronik.broadcasted, hasLength(2));
+
+      chronik.reverseBroadcastTxid = false;
+      final claimed = await claimGift();
+      expect(claimed.feeAtoms, created.claimRequiredFeeAtoms);
+      expect(claimed.receivedAtoms, giftAtoms - claimed.feeAtoms);
       expect(claimed.senderPaired, isTrue);
       expect(contactsModel.contacts.any((c) => c.address == senderPc), isTrue);
 
@@ -525,11 +613,72 @@ void main() {
         throwsA(isA<GiftAlreadyClaimedException>()),
       );
 
+      chronik.liveGiftUtxo = fundedCoin;
+      chronik.tipHeight = 2000;
+      final beforeRefund = chronik.broadcasted.length;
+      final savedPending = storage.data[pendingGiftsStorageKey];
+      chronik.quote = feeQuote('mainnet-I=2');
+      // An invalid key would fail if the underfunded reclaim attempted signing.
+      await expectLater(
+        refundGift(created.record, signingSecret: Uint8List(0)),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'This payment link is too small to reclaim at the current network fee.',
+          ),
+        ),
+      );
+      expect(chronik.broadcasted, hasLength(beforeRefund));
+      expect(chronik.liveGiftUtxo, fundedCoin);
+      expect(storage.data[pendingGiftsStorageKey], savedPending);
+      final restored = PendingGiftsStore(storage: storage);
+      await restored.load();
+      expect(restored.records.single.id, created.record.id);
+      expect(restored.records.single.status, 'pending');
+
+      chronik.quote = quote;
+      final refunded = await refundGift(restored.records.single);
+      expect(chronik.broadcasted, hasLength(beforeRefund + 1));
+      final refundTx = V2Transaction.decode(chronik.broadcasted.last);
+      expect(refundTx.lock, (BigInt.from(2000) << 8) + BigInt.one);
+      expect(refundTx.outputs.single.value, quote.dustLimitAtoms);
+      expect(refunded.receivedAtoms, quote.dustLimitAtoms);
+      expect(refunded.receivedAtoms + refunded.feeAtoms, giftAtoms);
+
       await wallet.close();
     });
   });
 
   group('Unified SendPage widget test', () {
+    testWidgets('pinned wallet offers address sends without payment links', (
+      tester,
+    ) async {
+      final chronik = (await tester.runAsync(_pinnedGiftChronik))!;
+      final walletModel = WalletModel(
+        chronik,
+        network: V2Network.regtest,
+        initialize: false,
+      );
+      final sendModel = SendModel()..setAmount(BigInt.from(5000000));
+      addTearDown(walletModel.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: walletModel),
+            ChangeNotifierProvider.value(value: sendModel),
+          ],
+          child: const MaterialApp(home: SendPage()),
+        ),
+      );
+      expect(find.text('Generate Payment Link'), findsNothing);
+      sendModel.setAddress(
+        'rxpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
+      );
+      await tester.pump();
+      expect(find.byTooltip('Review payment'), findsOneWidget);
+    });
+
     testWidgets('shows Generate Payment Link when destination empty, switches to Send when filled', (
       tester,
     ) async {
@@ -555,5 +704,53 @@ void main() {
       expect(find.text('Generate Payment Link'), findsNothing);
       expect(find.byIcon(Icons.check), findsOneWidget);
     });
+  });
+
+  testWidgets('pinned startup refuses a short link before hosted preview', (
+    tester,
+  ) async {
+    final chronik = (await tester.runAsync(_pinnedGiftChronik))!;
+    final walletModel = WalletModel(
+      chronik,
+      network: V2Network.regtest,
+      initialize: false,
+    );
+    addTearDown(walletModel.dispose);
+    var requests = 0;
+    final hosted = MockClient((_) async {
+      requests++;
+      return http.Response('not found', 404);
+    });
+    addTearDown(hosted.close);
+    final claimClient = ClaimBlobClient(
+      httpClient: hosted,
+      endpoints: const UnifiedBackendEndpoints(
+        walletOrigin: 'https://gift.invalid',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: walletModel,
+        child: MaterialApp(
+          home: Scaffold(
+            body: GiftClaimSheet(
+              rawLink: buildShortGiftClaimUrl(
+                id: 'ShortId99',
+                urlSecretBytes: Uint8List(16),
+              ),
+              claimBlobClient: claimClient,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(requests, 0);
+    expect(
+      find.text('Payment links are unavailable for this wallet.'),
+      findsOneWidget,
+    );
+    expect(find.text('Claim XPI'), findsNothing);
   });
 }

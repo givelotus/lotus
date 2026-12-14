@@ -28,8 +28,8 @@ import 'package:vase/wallet/storage/secure_storage.dart';
 import 'package:vase/wallet/wallet.dart';
 
 const String pendingGiftsStorageKey = 'vase_pending_gifts_v1';
-
-final BigInt giftClaimDustLimitAtoms = BigInt.from(546);
+const String giftLinksUnavailableMessage =
+    'Payment links are unavailable for this wallet.';
 
 /// Thrown when a Gift / Claim outpoint has already been claimed or refunded.
 class GiftAlreadyClaimedException implements Exception {
@@ -97,62 +97,97 @@ BigInt estimateGiftClaimFeeAtoms({
   required String chainIdHex,
   required ContractArtifact artifact,
   required BigInt giftAtoms,
+  required FeeParameters feeParameters,
   String? destinationRootHex,
-  FeeParameters? feeParameters,
-}) {
-  final dummyOut = giftAtoms > BigInt.zero ? giftAtoms : BigInt.from(1000);
-  final destRoot =
-      (destinationRootHex != null &&
-          RegExp(r'^[0-9a-f]{64}$').hasMatch(destinationRootHex))
-      ? destinationRootHex
-      : '11' * 32;
+}) => _estimateGiftSweepFeeAtoms(
+  chainIdHex: chainIdHex,
+  artifact: artifact,
+  giftAtoms: giftAtoms,
+  feeParameters: feeParameters,
+  destinationRootHex: destinationRootHex,
+  methodName: 'claim',
+  lock: BigInt.zero,
+);
 
-  final intent = contractSpendIntent(
-    artifact,
-    'claim',
-    ContractSpendContext(
-      chainId: chainIdHex,
-      prevTxid: '00' * 32,
-      prevIndex: 0,
-      sequence: 0xffffffff,
-      coin: AssetOutput(
-        flags: 0,
-        value: dummyOut,
-        branches: artifact.policy.branches,
-        paths: artifact.policy.paths,
-      ),
-      outputs: [
-        AssetOutput(
-          flags: 0,
-          value: dummyOut,
-          branches: [destRoot],
-          paths: const [
-            [0],
-          ],
-        ),
-      ],
-      fee: FeePolicy(
-        parameters: feeParameters ?? specFeeParameters,
-        rule: FeeRule.cuShare,
-      ),
-    ),
-    const {'signature': SigningMode.full},
+BigInt _estimateGiftSweepFeeAtoms({
+  required String chainIdHex,
+  required ContractArtifact artifact,
+  required BigInt giftAtoms,
+  required FeeParameters feeParameters,
+  String? destinationRootHex,
+  required String methodName,
+  required BigInt lock,
+}) {
+  final intent = _giftSweepIntent(
+    chainIdHex: chainIdHex,
+    artifact: artifact,
+    giftAtoms: giftAtoms.isNegative ? BigInt.zero : giftAtoms,
+    feeParameters: feeParameters,
+    destinationRootHex:
+        destinationRootHex != null &&
+            RegExp(r'^[0-9a-f]{64}$').hasMatch(destinationRootHex)
+        ? destinationRootHex
+        : '11' * 32,
+    methodName: methodName,
+    lock: lock,
+    txid: '00' * 32,
+    vout: 0,
   );
   return estimateTransactionCuAndFee(intent).requiredFeeAtoms;
 }
 
-/// Enforces `giftAtoms >= dustLimitAtoms + claimRequiredFeeAtoms`.
+TransactionIntent _giftSweepIntent({
+  required String chainIdHex,
+  required ContractArtifact artifact,
+  required BigInt giftAtoms,
+  required FeeParameters feeParameters,
+  required String destinationRootHex,
+  required String methodName,
+  required BigInt lock,
+  required String txid,
+  required int vout,
+}) => contractSpendIntent(
+  artifact,
+  methodName,
+  ContractSpendContext(
+    chainId: chainIdHex,
+    prevTxid: txid,
+    prevIndex: vout,
+    sequence: 0xffffffff,
+    coin: AssetOutput(
+      flags: 0,
+      value: giftAtoms,
+      branches: artifact.policy.branches,
+      paths: artifact.policy.paths,
+    ),
+    outputs: const [],
+    change: TransactionChange(
+      output: AssetOutput(
+        flags: 0,
+        value: BigInt.zero,
+        branches: [destinationRootHex],
+        paths: const [
+          [0],
+        ],
+      ),
+    ),
+    lock: lock,
+    fee: FeePolicy(parameters: feeParameters),
+  ),
+  const {'signature': SigningMode.full},
+);
+
+/// Requires the gift to leave at least the current dust limit after the fee.
 void assertGiftFundingAmount(
   BigInt giftAtoms,
-  BigInt claimRequiredFeeAtoms, {
-  BigInt? dustLimitAtoms,
+  BigInt requiredFeeAtoms, {
+  required BigInt dustLimitAtoms,
 }) {
-  final dust = dustLimitAtoms ?? giftClaimDustLimitAtoms;
-  final minRequired = dust + claimRequiredFeeAtoms;
+  final minRequired = dustLimitAtoms + requiredFeeAtoms;
   if (giftAtoms < minRequired) {
     throw ArgumentError(
-      'Gift amount must be at least $minRequired atoms '
-      '($dust dust + $claimRequiredFeeAtoms claim fee) so the recipient can sweep it.',
+      'Gift amount must be at least ${atomsToXpi(minRequired)} XPI '
+      'to cover the fee to claim or reclaim it.',
     );
   }
 }
@@ -559,13 +594,20 @@ Future<CreatedGiftResult> createAndFundGift({
   String origin = giftClaimOrigin,
   Random? random,
 }) async {
+  if (!wallet.supportsGiftLinks) {
+    throw StateError(giftLinksUnavailableMessage);
+  }
   if (!pendingGiftsStore.loaded) await pendingGiftsStore.load();
+  final chronik = wallet.chronik;
+  if (chronik == null) throw StateError('Chronik client is unavailable.');
+  await chronik.verifyIdentity();
+  final rates = feeParameters ?? await chronik.feeParameters();
   final rng = random ?? Random.secure();
   final network = wallet.network;
   final netName = v2NetworkName(network);
-  final chainIdHex = HEX.encode(network.chainId).toLowerCase();
+  final chainIdHex = HEX.encode(wallet.signingChainId);
 
-  final tip = wallet.tipHeight ?? 0;
+  final tip = wallet.tipHeight;
   final targetRefundHeight = BigInt.from(
     refundHeight ?? (tip > 0 ? tip + giftClaimDefaultExpiryBlocks : giftClaimDefaultExpiryBlocks),
   );
@@ -586,9 +628,21 @@ Future<CreatedGiftResult> createAndFundGift({
       chainIdHex: chainIdHex,
       artifact: artifact,
       giftAtoms: giftAtoms,
-      feeParameters: feeParameters,
+      feeParameters: rates,
     );
-    assertGiftFundingAmount(giftAtoms, claimFee);
+    final refundFee = _estimateGiftSweepFeeAtoms(
+      chainIdHex: chainIdHex,
+      artifact: artifact,
+      giftAtoms: giftAtoms,
+      feeParameters: rates,
+      methodName: 'refund',
+      lock: encodeP01HeightLock(targetRefundHeight.toInt()),
+    );
+    assertGiftFundingAmount(
+      giftAtoms,
+      claimFee > refundFee ? claimFee : refundFee,
+      dustLimitAtoms: rates.dustLimitAtoms,
+    );
 
     final contractAddr = V2Address.root(
       network,
@@ -760,11 +814,16 @@ Future<GiftSweepResult> sweepGiftClaim({
   FeeParameters? feeParameters,
   Uint8List? auxRand,
 }) async {
+  if (!wallet.supportsGiftLinks) {
+    throw StateError(giftLinksUnavailableMessage);
+  }
   assertGiftClaimNetwork(network, v2NetworkName(wallet.network));
   final chronik = wallet.chronik;
   if (chronik == null) {
     throw StateError('Chronik client is unavailable.');
   }
+  await chronik.verifyIdentity();
+  final rates = feeParameters ?? await chronik.feeParameters();
 
   final artifact = buildGiftClaimArtifact(
     claimKeyHex: claimPubkeyHex,
@@ -794,46 +853,32 @@ Future<GiftSweepResult> sweepGiftClaim({
   }
 
   final destBranchRoot = HEX.encode(wallet.keys.receiveKey.branchRoot).toLowerCase();
-  final chainIdHex = HEX.encode(wallet.network.chainId).toLowerCase();
+  final chainIdHex = HEX.encode(wallet.signingChainId);
   final lock = methodName == 'refund'
       ? encodeP01HeightLock(refundHeight.toInt())
       : BigInt.zero;
 
-  final intent = contractSpendIntent(
-    artifact,
-    methodName,
-    ContractSpendContext(
-      chainId: chainIdHex,
-      prevTxid: cleanTxid,
-      prevIndex: vout,
-      sequence: 0xffffffff,
-      coin: AssetOutput(
-        flags: 0,
-        value: matched.output.value,
-        branches: artifact.policy.branches,
-        paths: artifact.policy.paths,
-      ),
-      outputs: const [],
-      change: TransactionChange(
-        output: AssetOutput(
-          flags: 0,
-          value: BigInt.zero,
-          branches: [destBranchRoot],
-          paths: const [
-            [0],
-          ],
-        ),
-      ),
-      lock: lock,
-      fee: FeePolicy(
-        parameters: feeParameters ?? specFeeParameters,
-        rule: FeeRule.cuShare,
-      ),
-    ),
-    const {'signature': SigningMode.full},
+  final intent = _giftSweepIntent(
+    chainIdHex: chainIdHex,
+    artifact: artifact,
+    giftAtoms: matched.output.value,
+    feeParameters: rates,
+    destinationRootHex: destBranchRoot,
+    methodName: methodName,
+    lock: lock,
+    txid: cleanTxid,
+    vout: vout,
   );
 
   final plan = prepareTransactionCall(intent);
+  // The change planner can drop a below-dust payout. A gift sweep must pay out.
+  if (plan.intent.outputs.isEmpty) {
+    final action = methodName == 'refund' ? 'reclaim' : 'claim';
+    throw StateError(
+      'This payment link is too small to $action at the current network fee.',
+    );
+  }
+  final receivedAtoms = plan.intent.outputs.single.value;
   final rng = Random.secure();
   final sigs = <String, Uint8List>{};
   for (final req in plan.requests) {
@@ -846,9 +891,11 @@ Future<GiftSweepResult> sweepGiftClaim({
     );
   }
   final finalized = finalizeTransactionCall(plan, sigs);
-  final broadcastTxid = await chronik.broadcast(finalized.wire);
+  final broadcastTxid = await chronik.broadcastVerified(
+    finalized.wire,
+    unhexLower(finalized.txid, 32),
+  );
   final receiptTxid = wallet.receiptTransactionId(broadcastTxid);
-  final receivedAtoms = plan.intent.outputs.single.value;
 
   if (notesStore != null) {
     try {

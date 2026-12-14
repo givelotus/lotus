@@ -11,14 +11,18 @@ import {
   fetchLotusPaymentNotifications,
   lotusPaymentCodePublicKeys,
   lotusPaymentCodeNotificationTag,
+  normalizeLotusCoinStatus,
   recoverLotusPaymentCodeKey,
   recoverLotusPaymentCodeSpendKey,
   recoverLotusPaymentCodeTarget,
+  spendableLotusBranchItems,
+  type LotusBranchSpendRecord,
   type PaymentCodeFetch,
 } from '../src/lotus'
 import { publicFromPrivate } from '../src/keys.js'
 import { polymod40 } from '../src/cashaddr.js'
 import { LOTUS_ADDRESS_PREFIXES } from '../src/lotus/address.js'
+import { commissionedRegtest } from './commissioned-profile.js'
 
 const bytes = (hex: string) =>
   Uint8Array.from(hex.match(/../g) ?? [], v => Number.parseInt(v, 16))
@@ -30,6 +34,33 @@ const binding = {
   chainId: LOTUS_REGTEST.chainId,
   genesis: LOTUS_REGTEST.genesisHash,
 }
+
+test('branch inventory includes pending coins and removes marked outpoints across pages', () => {
+  const old = { record: { txid: 'ac'.repeat(32), out_idx: '0' } }
+  const marked = {
+    record: { txid: 'AC'.repeat(32), outIdx: 0, unconfirmedSpend: {} },
+  }
+  const remaining = { record: { txid: 'bc'.repeat(32), out_idx: 1 } }
+  const pending = { record: { txid: 'cd'.repeat(32), outIdx: 0 } }
+  const pendingSpent = {
+    record: { txid: 'ef'.repeat(32), outIdx: 0, unconfirmed_spend: {} },
+  }
+  expect(
+    spendableLotusBranchItems<{ record: LotusBranchSpendRecord }>(
+      [old, remaining, marked],
+      [pending, pending, pendingSpent],
+      item => item.record,
+    ),
+  ).toEqual([remaining, pending])
+  expect(normalizeLotusCoinStatus(undefined, 'confirmed')).toBe('confirmed')
+  expect(normalizeLotusCoinStatus('TX_STATUS_FROZEN', 'unconfirmed')).toBe(
+    'frozen',
+  )
+  expect(normalizeLotusCoinStatus(0, 'confirmed')).toBe('unconfirmed')
+  expect(() => normalizeLotusCoinStatus(3, 'unconfirmed')).toThrow(
+    'unknown Lotus transaction status',
+  )
+})
 
 describe('Lotus payment-code prototype', () => {
   const code = lotusPaymentCodePublicKeys(key(3), key(5))
@@ -76,10 +107,14 @@ describe('Lotus payment-code prototype', () => {
   })
 
   test('sender and seed-recovered receiver derive exactly the same one-time key', () => {
+    const commissionedBinding = {
+      chainId: commissionedRegtest.chainId,
+      genesis: commissionedRegtest.genesisHash,
+    }
     const keys = deriveLotusPaymentCodeKeys(key(41))
     const sent = createLotusPaymentCodePayment(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       key(7),
     )
@@ -102,8 +137,8 @@ describe('Lotus payment-code prototype', () => {
       'rxpi1p06aruz95a6xznk4xvqxe2e3s6zyrnescgsnjar7xj68wh3l0q5asl24ag3t6',
     )
     const recovered = recoverLotusPaymentCodeKey(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       keys.scanSecret,
       keys.spendSecret,
@@ -111,8 +146,8 @@ describe('Lotus payment-code prototype', () => {
     )
     expect(hex(recovered)).toBe(hex(sent.destinationKey))
     const recoveredSpendKey = recoverLotusPaymentCodeSpendKey(
-      LOTUS_REGTEST,
-      binding,
+      commissionedRegtest,
+      commissionedBinding,
       keys.code,
       keys.scanSecret,
       keys.spendSecret,
@@ -123,15 +158,18 @@ describe('Lotus payment-code prototype', () => {
     if (recoveredPublicKey.ok)
       expect(hex(recoveredPublicKey.value.xOnly)).toBe(hex(sent.destinationKey))
     recoveredSpendKey.bytes.fill(0)
-    const address = decodeLotusAddress(LOTUS_REGTEST, sent.destinationAddress)
+    const address = decodeLotusAddress(
+      commissionedRegtest,
+      sent.destinationAddress,
+    )
     expect(address.ok && address.value.type).toBe(1)
     expect(hex(sent.destinationRoot)).not.toBe(
       hex(sent.notificationBranches[0]!),
     )
     expect(() =>
       recoverLotusPaymentCodeKey(
-        LOTUS_REGTEST,
-        binding,
+        commissionedRegtest,
+        commissionedBinding,
         keys.code,
         key(13),
         key(17),
@@ -271,6 +309,104 @@ describe('Lotus payment-code prototype', () => {
       b64(hex(sent.destinationRoot)),
     ])
     expect(result.outputs).toHaveLength(1)
+  })
+
+  test('pending recovery changes status without a new block and excludes a marked spend', async () => {
+    const keys = deriveLotusPaymentCodeKeys(key(41))
+    const sent = createLotusPaymentCodePayment(
+      LOTUS_REGTEST,
+      binding,
+      keys.code,
+      key(7),
+    )
+    const marker = hex(lotusPaymentCodeNotificationTag(LOTUS_REGTEST, binding))
+    const txid = 'ab'.repeat(32)
+    let status = 0
+    let spent = false
+    const fetcher: PaymentCodeFetch = async (url, init) => {
+      if (String(url).endsWith('/status'))
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ready: true,
+            capabilities: { branches: true, outputs: true },
+            binding: {
+              chain_id: binding.chainId,
+              genesis: binding.genesis,
+            },
+          }),
+        }
+      const { any_branch } = JSON.parse(String(init?.body))
+      const record =
+        any_branch[0] === b64(marker)
+          ? {
+              txid,
+              out_idx: 1,
+              is_burn: true,
+              branches: sent.notificationBranches.map(hex),
+              tx_status: status,
+            }
+          : {
+              txid,
+              out_idx: 0,
+              branches: [hex(sent.destinationRoot)],
+              tx_status: status,
+              ...(spent && {
+                unconfirmed_spend: {
+                  txid: 'ba'.repeat(32),
+                  input_index: 0,
+                  tx_status: 0,
+                },
+              }),
+            }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          snapshot_token: 'same-tip',
+          items: status === 2 ? [{ record }] : [],
+          unconfirmed_items: status === 2 ? [] : [{ record }],
+          exhausted: true,
+        }),
+      }
+    }
+    const recover = () =>
+      fetchLotusPaymentCodeRecovery(
+        'https://chronik.example',
+        LOTUS_REGTEST,
+        binding,
+        keys.code,
+        keys.scanSecret,
+        keys.spendSecret,
+        fetcher,
+      )
+    const unconfirmed = await recover()
+    expect(unconfirmed.pendingTargets.map(target => target.txStatus)).toEqual([
+      'unconfirmed',
+    ])
+    expect(unconfirmed.targets).toEqual([])
+    expect(unconfirmed.activeNotificationOutpoints).toEqual([])
+    expect(unconfirmed.spendableOutputs).toHaveLength(1)
+
+    status = 1
+    spent = true
+    const frozen = await recover()
+    expect(frozen.pendingTargets.map(target => target.txStatus)).toEqual([
+      'frozen',
+    ])
+    expect(frozen.outputs).toMatchObject([{ record: { tx_status: 'frozen' } }])
+    expect(frozen.spendableOutputs).toEqual([])
+
+    status = 2
+    const confirmed = await recover()
+    expect(confirmed.pendingTargets).toEqual([])
+    expect(confirmed.targets).toHaveLength(1)
+    expect(confirmed.activeNotificationOutpoints).toEqual([`${txid}:1`])
+    expect(confirmed.outputs).toMatchObject([
+      { record: { tx_status: 'confirmed' } },
+    ])
+    expect(confirmed.spendableOutputs).toEqual([])
   })
 
   test('incremental recovery skips known notification outpoints and drops orphaned ones after a rescan', async () => {

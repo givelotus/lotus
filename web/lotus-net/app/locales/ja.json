@@ -1,4 +1,11 @@
 {
+  "memberMining": {
+    "terms": "プール手数料は{fee}%です。プールは未払いの作業分を今後のブロックに繰り越します。",
+    "unpaid": "このアドレスの未払い作業分",
+    "estimate": "プールが今ブロックを見つけた場合の支払い見込み",
+    "noExpectedPayment": "支払いの見込みはありません。",
+    "heldBlock": "プールはブロックをネットワークに送信できるまで待機しています。"
+  },
   "accountSecurity": {
     "heading": "セキュリティとデバイス",
     "sharedAccount": "Citizens と Vase は同じ Lotus アカウントで利用できます。",
@@ -500,7 +507,7 @@
     "heading": "ダウンロード",
     "lead": "検証済みの Lotus テストネットノードバイナリを入手し、コントラクトコンパイラを導入し、ブラウザで Vase を開くか、公開テストベクターで自作クライアントを検証できます。",
     "node": {
-      "tag": "ノード · 0.34.1-testnet.1",
+      "tag": "ノード",
       "titlePrefix": "Lotus ノード（",
       "titleSuffix": "）",
       "body": "組み込み Chronik インデクシングと WebSocket ピアリングを備えたフルテストネットノード。ビルド済み tarball は Linux x86-64 向けです。macOS や ARM64 では下のソースから直接ビルドしてください。",
@@ -1765,7 +1772,6 @@
       "heading": "プロトコル仕様",
       "chapters": {
         "consensus": "コンセンサス規則",
-        "developmentProfile": "開発ネットワークプロファイル",
         "lotusVm": "Lotus VM 仕様",
         "lotusLanguage": "Lotus 言語とコンパイラ",
         "vmSemantics": "VM セマンティクスとオペコード",

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,9 +19,19 @@ import 'support/v2_fixture.dart';
 
 void main() {
   group('unified Lotus backend configuration', () {
-    test('pins unified wallet.lotus.net origin and lotus-public-testnet-2', () {
+    test('pins unified wallet.lotus.net origin and the active testnet profile', () {
+      final registry =
+          jsonDecode(
+                File(
+                  '../../../docs/lotus/network-profiles/v1.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
       expect(constants.unifiedWalletOrigin, 'https://wallet.lotus.net');
-      expect(constants.publicTestnetProfileId, 'lotus-public-testnet-2');
+      expect(
+        constants.publicTestnetProfileId,
+        (registry['active_profiles'] as Map<String, dynamic>)['testnet'],
+      );
       expect(constants.defaultPairingBouncerUrl, 'https://wallet.lotus.net');
     });
   });

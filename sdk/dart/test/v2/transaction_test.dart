@@ -10,6 +10,257 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
+  test('the active wire limits apply to both commitment domains', () {
+    const reset = LotusCommitmentDomain.reset;
+    const commissioned = LotusCommitmentDomain.commissioned;
+    const sixPaths = [
+      [0, 1, 2],
+      [0, 1, 2, 3],
+      [0, 1, 3],
+      [0, 2, 3],
+      [1, 2],
+      [1, 2, 3],
+    ];
+    const sevenPaths = [
+      ...sixPaths,
+      [2, 3],
+    ];
+
+    V2Output output(
+      LotusCommitmentDomain commitments,
+      int branchCount,
+      List<List<int>> paths,
+    ) => V2Output(
+      flags: V2OutputFlags.hasToken | V2OutputFlags.hasState,
+      value: BigInt.from(10000),
+      tokenId: Uint8List(32)..[0] = 1,
+      stateRoot: Uint8List(32)..[0] = 2,
+      branches: [
+        for (var i = 0; i < branchCount; i++)
+          branchLeaf([0x51 + i], commitments: commitments),
+      ],
+      paths: paths,
+    );
+
+    Uint8List message(
+      LotusCommitmentDomain commitments,
+      int branchCount,
+      List<List<int>> coinPaths,
+      int pathIndex,
+    ) {
+      final coin = output(commitments, branchCount, coinPaths);
+      final tx = V2Transaction(
+        inputs: [
+          V2Input.spend(
+            prevTxid: Uint8List(32)..[0] = 3,
+            prevIndex: 0,
+            pathIndex: pathIndex,
+            witnesses: [
+              for (final branch in coinPaths[pathIndex])
+                V2Witness(script: [0x51 + branch]),
+            ],
+          ),
+        ],
+        outputs: [coin],
+      );
+      final wire = tx.encode();
+      final decoded = V2Transaction.decode(wire);
+      expect(decoded.encode(), wire);
+      return v2SignatureMessage(
+        tx: decoded,
+        chainId: Uint8List(32),
+        coins: [coin],
+        inputIndex: 0,
+        witnessIndex: 0,
+        commitments: commitments,
+      );
+    }
+
+    for (final commitments in [commissioned, reset]) {
+      expect(output(commitments, 4, sixPaths).encode(), hasLength(227));
+      expect(message(commitments, 4, sixPaths, 1), hasLength(32));
+      expect(message(commitments, 4, sixPaths, 5), hasLength(32));
+      expect(
+        () => output(commitments, 5, sixPaths),
+        throwsA(
+          isA<V2FormatException>().having(
+            (error) => error.reason,
+            'reason',
+            'output branches',
+          ),
+        ),
+      );
+      expect(
+        () => output(commitments, 4, sevenPaths),
+        throwsA(
+          isA<V2FormatException>().having(
+            (error) => error.reason,
+            'reason',
+            'output paths',
+          ),
+        ),
+      );
+    }
+    final witness = V2Witness(script: [0x51]);
+    for (final (path, witnesses) in [
+      (6, [witness]),
+      (0, List.filled(5, witness)),
+    ]) {
+      expect(
+        () => V2Input.spend(
+          prevTxid: Uint8List(32)..[0] = 3,
+          prevIndex: 0,
+          pathIndex: path,
+          witnesses: witnesses,
+        ),
+        throwsA(isA<V2FormatException>()),
+      );
+    }
+  });
+
+  test('rejects a transaction larger than a block can carry', () {
+    expect(
+      () => V2Transaction.decode(Uint8List(maxTransactionBytes + 1)),
+      throwsA(
+        isA<V2FormatException>().having(
+          (error) => error.reason,
+          'reason',
+          'transaction size',
+        ),
+      ),
+    );
+  });
+
+  test('decodes an expired claim and its block transaction position', () {
+    final input = V2Input.expiredSpend(
+      prevTxid: Uint8List.fromList(List.filled(32, 1)),
+      prevIndex: 2,
+    );
+    expect(input.encodeFull(), input.encodeCore());
+    expect(input.encodeFull().length, 41);
+    expect(input.encodeFull().sublist(36), [255, 255, 255, 255, 4]);
+    final raw = V2Transaction(
+      inputs: [input],
+      outputs: [V2Output.payment(BigInt.from(20000), Uint8List(32))],
+    ).encode();
+    final length = 139 + raw.length;
+    final writer = V2Writer()
+      ..raw(Uint8List(54))
+      ..u64(BigInt.from(length))
+      ..raw(Uint8List(72))
+      ..u32(1)
+      ..bytes(raw);
+    final wire = writer.toBytes();
+    final frame = LotusBlock.decode(wire).transactions.single;
+    expect(frame.offset, 139);
+    expect(frame.length, raw.length);
+    expect(frame.transaction.inputs.single.flags, V2InputFlags.expiredSpend);
+
+    wire[139 + 16 + 36] = 0;
+    expect(() => LotusBlock.decode(wire), throwsA(isA<V2FormatException>()));
+  });
+
+  test(
+    'round-trips every shared fee transaction at its block byte position',
+    () {
+      final fixture =
+          jsonDecode(
+                File(
+                  '../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(fixture['schema'], 'lotus/fee-vectors/11');
+      final vectors = (fixture['vectors'] as List).cast<Map<String, dynamic>>();
+      final frames = V2Writer()..u32(vectors.length);
+      final expected = <({int offset, Uint8List raw})>[];
+      const headerLength = 134;
+      for (final vector in vectors) {
+        final raw = _hex(vector['transaction_hex'] as String);
+        final size = vector['size_bytes'] as int;
+        expect(raw.length, size);
+        final prefixLength = switch (size) {
+          < 253 => 1,
+          <= 0xffff => 3,
+          _ => 5,
+        };
+        expected.add((
+          offset: headerLength + frames.length + prefixLength,
+          raw: raw,
+        ));
+        frames.bytes(raw);
+      }
+      final wire =
+          (V2Writer()
+                ..raw(Uint8List(54))
+                ..u64(BigInt.from(headerLength + frames.length))
+                ..raw(Uint8List(72))
+                ..raw(frames.toBytes()))
+              .toBytes();
+      final block = LotusBlock.decode(wire);
+      expect(block.transactions, hasLength(expected.length));
+      for (var index = 0; index < expected.length; index++) {
+        final frame = block.transactions[index];
+        final vector = expected[index];
+        expect(frame.offset, vector.offset);
+        expect(frame.length, vector.raw.length);
+        expect(frame.transaction.encode(), vector.raw);
+      }
+    },
+  );
+
+  test('round-trips the shared historical regtest blocks', () {
+    final fixture =
+        jsonDecode(
+              File(
+                '../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json',
+              ).readAsStringSync(),
+            )
+            as Map<String, dynamic>;
+    final blocks = (fixture['blocks'] as List).cast<Map<String, dynamic>>();
+    expect(blocks, isNotEmpty);
+    // The reference derives the staged regtest ChainID from the network name.
+    final chainId = taggedHash('Lotus/chain', ascii.encode('Lotus regtest'));
+    for (final entry in blocks) {
+      final height = entry['height'] as int;
+      final wire = _hex(entry['wire'] as String);
+      final expectedTxids = (entry['txids'] as List).cast<String>();
+      final block = LotusBlock.decode(wire);
+      expect(block.header, hasLength(134), reason: 'block $height header');
+      final header = V2Reader(block.header)..take(54);
+      expect(
+        header.u64(),
+        BigInt.from(wire.length),
+        reason: 'block $height size',
+      );
+      expect(header.u64(), BigInt.from(height), reason: 'block $height height');
+      expect(
+        block.transactions,
+        hasLength(expectedTxids.length),
+        reason: 'block $height count',
+      );
+
+      // This capture predates the delayed-coinbase roots. Preserve its header
+      // verbatim and check the transaction framing and identities.
+      final rebuilt = V2Writer()
+        ..raw(block.header)
+        ..u32(block.transactions.length);
+      for (final (index, frame) in block.transactions.indexed) {
+        final reason = 'block $height transaction $index';
+        final raw = frame.transaction.encode();
+        expect(frame.length, raw.length, reason: reason);
+        rebuilt.compactSize(raw.length);
+        expect(frame.offset, rebuilt.length, reason: reason);
+        rebuilt.raw(raw);
+        final txid = frame.transaction
+            .identities(chainId, commitments: LotusCommitmentDomain.reset)
+            .txid;
+        expect(_h(txid), expectedTxids[index], reason: reason);
+      }
+      expect(rebuilt.toBytes(), wire, reason: 'block $height wire bytes');
+    }
+  });
+
   final d =
       jsonDecode(
             File('test/fixtures/v2/daemon_vectors.json').readAsStringSync(),
@@ -63,6 +314,7 @@ void main() {
     test('TxID and TxHash', () {
       final ids = V2Transaction.decode(wire).identities(chainId);
       expect(_h(ids.txid), payment['txid']);
+      expect(ids.txidRpcHex, payment['txid']);
       expect(_h(ids.txhash), payment['txhash']);
     });
 
@@ -189,9 +441,10 @@ void main() {
     expect(V2Output.decode(out.encode()).branches.single, Uint8List(32));
   });
 
-  test('RPC txid hex is the wire txid reversed', () {
+  test('staged RPC txid hex preserves digest byte order', () {
     final wire = Uint8List.fromList(List.generate(32, (i) => i));
-    expect(txidToRpcHex(wire), _h(wire.reversed.toList()));
-    expect(txidFromRpcHex(txidToRpcHex(wire)), wire);
+    final rpcHex = _h(wire);
+    expect(txidToRpcHex(wire), rpcHex);
+    expect(txidFromRpcHex(rpcHex), wire);
   });
 }

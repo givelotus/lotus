@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { CoreProto, LotusProto } from '@givelotus/chronik-client';
 import { createServer } from 'vite';
 import { parseLiveRecipient } from '../src/live-payment.js';
 
@@ -40,6 +42,7 @@ test('LotusWallet derives type-2 payment codes, validates network boundaries, an
       broadcast: async () => undefined,
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const regtestWallet = await LotusWallet.create({
@@ -95,6 +98,7 @@ test('LotusWallet estimates fee, enforces expectedFee, and sends 2-output (+ cha
       broadcast: async (raw) => { broadcasted = raw; },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
     const wallet = await LotusWallet.create({
       chainIdentifier: 'lotus-regtest',
@@ -165,6 +169,23 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     const keys = deriveLotusPaymentCodeKeys(walletSeed);
     const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
     const oneTime = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const vectors = JSON.parse(readFileSync(new URL('../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+    assert.equal(vectors.schema, 'lotus/fee-vectors/11');
+    const quote = vectors.rate_vectors.find((row) => row.name === 'regtest-launch-h=101');
+    assert.ok(quote);
+    const rates = {
+      relayAtomsPerKcu: BigInt(quote.rate_per_kcu),
+      floorAtomsPerKcu: BigInt(quote.floor_rate_per_kcu),
+      dustLimitAtoms: BigInt(quote.dust_limit_atoms),
+      height: 200,
+    };
+    const lifespan = {
+      height: rates.height,
+      targetBlockIntervalSeconds: 120,
+      minBlocks: 1_000,
+      maxBlocks: 21_024_000,
+      rentAtomsPerBlockQ32: BigInt(quote.rent_per_block_q32),
+    };
     const burn = {
       is_burn: true,
       txid: '44'.repeat(32),
@@ -181,6 +202,7 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       paths: [['0']],
       spend: null,
       creation: { height: '1', tx_index: '1' },
+      expiry_height: '220',
     };
     const spoofedMultiBranchOutput = {
       txid: '45'.repeat(32),
@@ -228,12 +250,16 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
 
     let firstAddressRoot = '';
     const immatureCoin = { txid: '99'.repeat(32), outIdx: 0, value: 5_000_000n, height: 150, coinbase: true };
+    const paymentRoot = toHex(oneTime.payment.branches[0]);
+    const nativeReceipt = { txid: validOutput.txid, outIdx: 1, value: 3_000_000n, height: 1, coinbase: false };
+    const tokenReceipt = { ...nativeReceipt, outIdx: 2, value: 900_000_000n, tokenId: 'ab'.repeat(32) };
     const makeReader = () => ({
       snapshotIdentity: snapshotToken,
       listUnspent: async (root) => (root === firstAddressRoot ? [immatureCoin] : []),
       hasHistory: async () => false,
-      listOutputs: async () => [],
+      listOutputs: async (root) => (root === paymentRoot ? [nativeReceipt, tokenReceipt] : []),
       tipHeight: async () => 200,
+      feeRate: async () => rates,
       transactionState: async () => transactionState,
     });
 
@@ -247,6 +273,8 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
       broadcast: async (raw) => { broadcast = raw; },
       blockHash: async () => { blockHashCalls += 1; return checkpoint.hash; },
       tipHeight: async () => 200,
+      feeRate: async () => rates,
+      coinRenewalStatus: async () => ({ rates, lifespan }),
     };
 
     // Pre-seed a legacy v2 stored state without paymentCodeTargets to verify seamless migration
@@ -288,11 +316,28 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
     assert.equal(await wallet.getBalance(), 3_000_000n);
     assert.equal(tracker.getImmatureBalance(), 5_000_000n);
     assert.deepEqual(wallet.coins().map((c) => c.origin), ['payment-code']);
+    const transfers = await wallet.getNativeTransfers({ recoverConfirmedSends: true });
+    assert.deepEqual(transfers.map(({ txid, value }) => ({ txid, value })), [
+      { txid: validOutput.txid, value: 3_000_000n },
+    ]);
     // When readSnapshot provides snapshotIdentity, blockHash(tip) is never called!
     assert.equal(blockHashCalls, 0);
     assert.equal(JSON.parse(stored).paymentCodeSnapshot, 'snap-1');
     assert.ok(!stored.includes('scanSecret'));
     assert.ok(!stored.includes('spendSecret'));
+
+    assert.equal(wallet.coins()[0].expiryHeight, 220);
+    const { plan } = await wallet.coinRenewalPlan();
+    assert.equal(plan.due[0].expiry.expiryHeight, 220);
+    assert.deepEqual(plan.transactions[0].inputs.map((coin) => coin.txid), [validOutput.txid]);
+
+    for (const [index, badExpiry] of [undefined, '0', '9007199254740992'].entries()) {
+      validOutput.expiry_height = badExpiry;
+      snapshotToken = `snap-unavailable-${index}`;
+      assert.equal(await wallet.getBalance(), 3_000_000n);
+      assert.equal(wallet.coins()[0].expiryHeight, undefined);
+      assert.deepEqual((await wallet.coinRenewalPlan()).plan.due, []);
+    }
 
     // Spend the recovered payment-code coin to a standard address
     const recipient = lotusKeyhashDestination('regtest', lotusXOnlyKey(bytes(9))).address;
@@ -308,6 +353,365 @@ test('LotusWallet recovers payment-code outputs, spends them, clears reorged tar
 
     keys.scanSecret.fill(0);
     keys.spendSecret.fill(0);
+  });
+});
+
+test('Vase follows same-tip payments and spends across both parts of paged branch reads', async () => {
+  await withViteModules(async ({ walletMod, chronikMod, networkMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { chronikLotusIndexer } = chronikMod;
+    const { lotusAddressRoot, fromHex, toHex } = networkMod;
+    const profile = {
+      chainId: '01'.repeat(32), genesis: '02'.repeat(32),
+      indexProfile: '03'.repeat(32), rpcOrder: 'native',
+    };
+    const checkpoint = { height: 1, hash: '04'.repeat(32) };
+    const availableId = 0x10;
+    const incomingId = 0x12;
+    const outgoingId = 0x13;
+    const pendingSpentId = 0x14;
+    const id = fill => toHex(bytes(fill));
+    let receiveRoot;
+    let changeRoot;
+    let observation = 'unconfirmed';
+    const confirmedHeight = () => observation === 'confirmed' ? 201n : 200n;
+    const snapshotToken = () => `tip-${confirmedHeight()}`;
+    const currentStatus = () => observation === 'frozen' ? 1 : 0;
+    const pending = () => observation === 'unconfirmed' || observation === 'frozen';
+    const marker = () => pending() ? { txid: bytes(outgoingId), inputIndex: 1, txStatus: currentStatus() } : undefined;
+    const match = (root, fill, value, height, extra = {}) => ({
+      record: {
+        ...LotusProto.LotusOutputRecord.decode(new Uint8Array()),
+        txid: bytes(fill), value, branches: [fromHex(root)], paths: [{ indices: [0] }], tokenId: bytes(0),
+        creation: height === undefined ? undefined : {
+          blockId: bytes(5), txid: bytes(fill), txhash: bytes(fill), height, txIndex: 1,
+        },
+        txStatus: height === undefined ? currentStatus() : 2,
+        ...extra,
+      },
+      matchingPositions: [0],
+    });
+    const pages = [];
+    const indexer = chronikLotusIndexer({
+      url: 'http://127.0.0.1:18443',
+      nativeRead: profile,
+      fetch: async (input, init) => {
+        const url = new URL(input);
+        const height = confirmedHeight();
+        const snapshot = {
+          chainId: bytes(1), genesis: bytes(2), profileId: bytes(3), tip: bytes(height === 200n ? 5 : 6),
+          height, serviceEpoch: bytes(0x70).slice(0, 16), generation: 1n,
+        };
+        const coverage = { fromHeight: 0n, throughHeight: height, complete: true, scope: 'canonical_confirmed' };
+        const view = { snapshotToken: snapshotToken(), snapshot, coverage };
+        const proto = message => new Response(message.finish(), { headers: { 'content-type': 'application/x-protobuf' } });
+        if (url.pathname.startsWith('/explorer/blocks/by-height/')) {
+          const requested = BigInt(url.pathname.split('/').pop());
+          return proto(LotusProto.LotusBlockResponse.encode({
+            ...view,
+            block: {
+              summary: {
+                blockId: requested === 1n ? bytes(4) : snapshot.tip, prevId: bytes(3),
+                height: requested, time: 1n, size: 100n, txCount: 2, confirmations: 1n, status: 'confirmed',
+              },
+              headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+            },
+          }));
+        }
+        assert.ok(['/branches/utxos', '/branches/outputs'].includes(url.pathname), url.pathname);
+        assert.equal(url.searchParams.get('snapshot_token'), snapshotToken());
+        const query = LotusProto.BranchQueryRequest.decode(init.body);
+        const root = toHex(query.anyBranch[0]);
+        const items = [];
+        const unconfirmedItems = [];
+        let nextCursor = '';
+        if (root === receiveRoot) {
+          if (query.cursor) {
+            items.push(match(root, 0x16, 900_000n, 195n, { unconfirmedSpend: marker() }));
+          } else {
+            items.push(match(root, availableId, 5_000_000n, 197n));
+            if (query.pageSize > 1) {
+              nextCursor = 'page-two';
+              items.push(match(root, 0x15, 700_000n, 196n, { unconfirmedSpend: marker() }));
+              if (pending()) {
+                unconfirmedItems.push(match(root, incomingId, 1_250_000n));
+                unconfirmedItems.push(match(root, pendingSpentId, 200_000n, undefined, { unconfirmedSpend: marker() }));
+                unconfirmedItems.push(match(root, 0x17, 900n, undefined, { flags: 1, hasToken: true, tokenId: bytes(0x18) }));
+              }
+              if (observation === 'confirmed') items.push(match(root, incomingId, 1_250_000n, 201n));
+            }
+          }
+          if (query.pageSize > 1) pages.push([url.pathname, query.cursor || 'first', snapshotToken()]);
+        }
+        if (root === changeRoot && pending()) unconfirmedItems.push(match(root, outgoingId, 50_000n));
+        return proto(LotusProto.BranchQueryResponse.encode({
+          ...view, items, unconfirmedItems, exhausted: !nextCursor, nextCursor, postingReads: 0n, work: 0n,
+        }));
+      },
+    });
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest', seed: bytes(47), indexer: { ...indexer, paymentCodeApi: undefined },
+      checkpoint, storeFor: address => {
+        receiveRoot = lotusAddressRoot('regtest', address);
+        return memoryLotusWalletStore();
+      },
+    });
+    const change = await wallet.receiveAddress({ purpose: 'change', index: 0 });
+    changeRoot = lotusAddressRoot('regtest', change.address);
+    const read = async () => ({
+      balance: await wallet.balance(),
+      utxos: await wallet.listUtxos(),
+      activity: await wallet.getNativeTransfers({ recoverConfirmedSends: true }),
+    });
+    for (const status of ['unconfirmed', 'frozen']) {
+      observation = status;
+      const { balance, utxos, activity } = await read();
+      assert.deepEqual(balance, { confirmed: 5_000_000n, unconfirmed: 1_300_000n,
+        total: 6_300_000n, spendable: 6_300_000n, unit: 'atoms' });
+      assert.deepEqual(utxos.map(coin => [coin.txid, coin.txStatus]), [
+        [id(availableId), 'confirmed'], [id(incomingId), status], [id(outgoingId), status],
+      ]);
+      const incoming = activity.find(row => row.txid === id(incomingId));
+      assert.deepEqual(incoming, {
+        direction: 'received', txid: id(incomingId), state: 'pending', value: 1_250_000n, txStatus: status,
+      });
+      const outgoing = activity.find(row => row.txid === id(outgoingId));
+      assert.deepEqual(outgoing, {
+        direction: 'sent', txid: id(outgoingId), state: 'pending',
+        value: 1_750_000n, txStatus: status, valueKind: 'net-wallet-debit',
+      });
+      assert.equal(await wallet.getTokenBalance(id(0x18)), 900n);
+    }
+    observation = 'removed';
+    const { balance, utxos, activity } = await read();
+    assert.equal(balance.spendable, 6_600_000n);
+    assert.equal(balance.unconfirmed, 0n);
+    assert.ok(!utxos.some(coin => coin.txid === id(incomingId)));
+    assert.ok(!activity.some(row => [id(incomingId), id(outgoingId)].includes(row.txid)));
+    assert.deepEqual(new Set(pages.map(page => page[2])), new Set(['tip-200']));
+    for (const kind of ['utxos', 'outputs']) {
+      assert.ok(pages.some(([path, cursor]) => path === `/branches/${kind}` && cursor === 'page-two'));
+    }
+
+    observation = 'confirmed';
+    const mined = await read();
+    assert.equal(mined.balance.confirmed, 7_850_000n);
+    assert.equal(mined.balance.unconfirmed, 0n);
+    assert.equal(mined.activity.filter(row => row.txid === id(incomingId)).length, 1);
+    assert.equal(mined.activity.find(row => row.txid === id(incomingId)).height, 201);
+    assert.equal(mined.utxos.find(coin => coin.txid === id(incomingId)).txStatus, 'confirmed');
+  });
+});
+
+test('Vase recovers a payment sent to its payment code from the native Chronik transport', async () => {
+  await withViteModules(async ({ walletMod, chronikMod, networkMod, sdkMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { chronikLotusIndexer } = chronikMod;
+    const { fromHex, toHex } = networkMod;
+    const { LOTUS_REGTEST, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys } = sdkMod;
+    const seed = bytes(63);
+    const keys = deriveLotusPaymentCodeKeys(seed);
+    const binding = { chainId: LOTUS_REGTEST.chainId, genesis: LOTUS_REGTEST.genesisHash };
+    const payment = createLotusPaymentCodeOutputs(LOTUS_REGTEST, binding, keys.code, bytes(7), 3_000_000n);
+    const checkpoint = { height: 1, hash: '33'.repeat(32) };
+    const base = 'https://chronik.example';
+    const b64 = (value) => Buffer.from(value).toString('base64');
+    const requestTokens = [];
+    let phase = 'unconfirmed';
+    const storage = memoryLotusWalletStore();
+    const record = {
+      txid: bytes(0x44), outIdx: 1, flags: 0, value: 3_000_000n,
+      hasToken: false, tokenId: bytes(0), isBurn: false, hasState: false, stateRoot: bytes(0),
+      branches: payment.payment.branches, paths: [{ indices: [0] }],
+      isLegacy: false, legacyScript: new Uint8Array(), expiryHeight: 220n,
+      creation: { blockId: bytes(0x11), txid: bytes(0x44), txhash: bytes(0xff), height: 200n, txIndex: 1 },
+    };
+    const notification = {
+      ...record, outIdx: 0, flags: 2, value: 0n, isBurn: true,
+      branches: payment.notification.branches, paths: [], expiryHeight: undefined,
+    };
+    const indexProfile = '55'.repeat(32);
+    const fetcher = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/status') {
+        return Response.json({
+          ready: true,
+          capabilities: { branches: true, outputs: true },
+          binding: { chain_id: b64(fromHex(binding.chainId)), genesis: b64(fromHex(binding.genesis)) },
+        });
+      }
+      assert.equal(url.pathname, '/branches/outputs');
+      requestTokens.push(url.searchParams.get('snapshot_token'));
+      const protobuf = new Headers(init?.headers).get('content-type') === 'application/x-protobuf';
+      const query = protobuf
+        ? LotusProto.BranchQueryRequest.decode(init.body)
+        : JSON.parse(init.body);
+      const roots = protobuf ? query.anyBranch.map(toHex) : query.any_branch.map(root => Buffer.from(root, 'base64').toString('hex'));
+      const includeBurn = protobuf ? query.includeBurn : query.include_burn;
+      const output = includeBurn ? notification : record;
+      assert.deepEqual(roots, [toHex(output.branches[0])]);
+      if (protobuf) {
+        const confirmed = phase === 'confirmed';
+        const pending = phase === 'unconfirmed' || phase === 'frozen';
+        const txStatus = phase === 'frozen' ? 1 : 0;
+        const height = confirmed ? 201n : 200n;
+        const body = LotusProto.BranchQueryResponse.encode({
+          snapshotToken: confirmed ? 'mined-snapshot' : 'native-snapshot',
+          snapshot: {
+            chainId: fromHex(binding.chainId), genesis: fromHex(binding.genesis), profileId: bytes(0x55),
+            tip: bytes(confirmed ? 0x12 : 0x11), height, serviceEpoch: bytes(0x66).slice(0, 16), generation: 1n,
+          },
+          coverage: { fromHeight: 0n, throughHeight: height, complete: true, scope: 'canonical_confirmed' },
+          items: confirmed ? [{ record: { ...output, txStatus: 2 }, matchingPositions: [0] }] : [],
+          unconfirmedItems: pending ? [{
+            record: { ...output, creation: undefined, expiryHeight: undefined, txStatus },
+            matchingPositions: [0],
+          }] : [],
+          nextCursor: '', exhausted: true, postingReads: 0n, work: 0n,
+        }).finish();
+        return new Response(body, { headers: { 'content-type': 'application/x-protobuf' } });
+      }
+      return Response.json({
+        snapshot_token: 'native-snapshot', exhausted: true,
+        items: [{ record: {
+          txid: b64(output.txid), out_idx: output.outIdx, flags: output.flags, value: output.value.toString(),
+          token_id: b64(output.tokenId), is_burn: output.isBurn, branches: output.branches.map(b64),
+          paths: output.paths, expiry_height: output.expiryHeight?.toString(),
+          creation: { height: output.creation.height.toString(), tx_index: output.creation.txIndex },
+        } }],
+      });
+    };
+    const { paymentCodeApi } = chronikLotusIndexer({
+      url: base, fetch: fetcher, nativeRead: { ...binding, indexProfile, rpcOrder: 'reverse-native' },
+    });
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest', seed, checkpoint, storeFor: () => storage,
+      indexer: {
+        paymentCodeApi, listUnspent: async () => [], listOutputs: async () => [], hasHistory: async () => false,
+        transactionState: async () => 'unknown', broadcast: async () => undefined,
+        blockHash: async () => checkpoint.hash, tipHeight: async () => 200,
+      },
+    });
+    for (const status of ['unconfirmed', 'frozen']) {
+      phase = status;
+      const balance = await wallet.balance();
+      assert.equal(balance.confirmed, 0n);
+      assert.equal(balance.unconfirmed, 3_000_000n);
+      assert.equal(wallet.coins()[0].origin, 'payment-code');
+      assert.equal(wallet.coins()[0].txStatus, status);
+      assert.equal(wallet.coins()[0].expiryHeight, undefined);
+      assert.deepEqual(JSON.parse(storage.load()).paymentCodeTargets, []);
+    }
+    phase = 'removed';
+    assert.equal((await wallet.balance()).spendable, 0n);
+    assert.deepEqual(requestTokens, [null, 'native-snapshot', null, 'native-snapshot', null]);
+    phase = 'confirmed';
+    assert.equal(await wallet.getBalance(), 3_000_000n);
+    assert.equal(wallet.coins()[0].expiryHeight, 220);
+    assert.equal(JSON.parse(storage.load()).paymentCodeTargets.length, 1);
+    assert.deepEqual(requestTokens.slice(-2), [null, 'mined-snapshot']);
+    keys.scanSecret.fill(0);
+    keys.spendSecret.fill(0);
+  });
+});
+
+test('renewal scans payment-code inputs on the same confirmed view as the fee and lifespan', async () => {
+  await withViteModules(async ({ walletMod, networkMod, sdkMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const { fromHex, toHex } = networkMod;
+    const { LOTUS_REGTEST: chain, createLotusPaymentCodeOutputs, deriveLotusPaymentCodeKeys,
+      decodeLotusTransaction, lotusTransactionIdentities } = sdkMod;
+    const seed = bytes(63);
+    const keys = deriveLotusPaymentCodeKeys(seed);
+    const binding = { chainId: fromHex(chain.chainId), genesis: fromHex(chain.genesisHash), profileId: bytes(0x55) };
+    const profile = { chainId: chain.chainId, genesisHash: chain.genesisHash, indexProfile: toHex(binding.profileId),
+      rpcOrder: 'reverse-native', hash: chain.hash };
+    const payment = createLotusPaymentCodeOutputs(chain, {
+      chainId: chain.chainId, genesis: chain.genesisHash,
+    }, keys.code, bytes(7), 3_000_000n);
+    const checkpoint = { height: 1, hash: '33'.repeat(32) };
+    const height = 700_000n;
+    const creation = { blockId: bytes(0x30), txid: bytes(0x44), txhash: bytes(0xff), height: height - 2000n, txIndex: 1 };
+    const record = { ...LotusProto.LotusOutputRecord.decode(new Uint8Array()), txid: creation.txid, outIdx: 1,
+      value: 3_000_000n, tokenId: bytes(0), branches: payment.payment.branches, paths: [{ indices: [0] }],
+      expiryHeight: height + 200n, creation };
+    const notification = { ...record, outIdx: 0, flags: 2, value: 0n, isBurn: true,
+      branches: payment.notification.branches, paths: [], expiryHeight: undefined };
+    const view = (snapshotToken, tip) => ({ snapshotToken, snapshot: { ...binding, tip: bytes(tip), height,
+      serviceEpoch: bytes(0x66).slice(0, 16), generation: 1n } });
+    const beforePayment = view('before-payment', 0x11);
+    const withPayment = view('with-payment', 0x12);
+    const coverage = { fromHeight: 0n, throughHeight: height, complete: true, scope: 'canonical_confirmed' };
+    const proto = (type, body) => new Response(Uint8Array.from(type.encode(body).finish()), {
+      headers: { 'content-type': 'application/x-protobuf' },
+    });
+    const recoveryTokens = [];
+    const broadcasts = [];
+    let current = beforePayment;
+    const fetch = async (input, init) => {
+      const url = new URL(input);
+      if (url.pathname === '/explorer/blocks/by-height/1') return proto(LotusProto.LotusBlockResponse, {
+        ...current, coverage, block: { summary: { blockId: fromHex(checkpoint.hash), prevId: binding.genesis,
+          height: 1n, time: 1n, size: 134n, txCount: 1, confirmations: height, status: 'confirmed' },
+          headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown' },
+      });
+      if (url.pathname === '/status') {
+        if (new Headers(init.headers).get('accept') === 'application/json') return Response.json({
+          ready: true, capabilities: { branches: true, outputs: true },
+          binding: { chain_id: chain.chainId, genesis: chain.genesisHash },
+        });
+        const anchor = { height, blockId: current.snapshot.tip };
+        return proto(LotusProto.LotusStatusResponse, { ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+          ready: true, reason: 'ready', serviceEpoch: current.snapshot.serviceEpoch, generation: 1n, binding,
+          indexedAnchor: anchor, authoritativeAnchor: anchor, coverage,
+          feeRate: { atomsPerKcu: 16_000n, floorAtomsPerKcu: 4_000n, height, blockId: anchor.blockId }, dustLimitAtoms: 546n,
+          coinLifespan: { height, targetBlockIntervalSeconds: 120, minBlocks: 1000n, maxBlocks: 21_024_000n },
+          rentAtomsPerBlockQ32: (1n << 32n).toString(),
+        });
+      }
+      if (url.pathname === '/broadcast-tx') {
+        const { rawTx } = CoreProto.BroadcastTxRequest.decode(init.body);
+        const tx = decodeLotusTransaction(chain, rawTx);
+        broadcasts.push(tx);
+        return proto(CoreProto.BroadcastTxResponse, lotusTransactionIdentities(chain, tx));
+      }
+      assert.ok(['/branches/outputs', '/branches/utxos'].includes(url.pathname));
+      const { anyBranch, includeBurn } = LotusProto.BranchQueryRequest.decode(init.body);
+      const token = url.searchParams.get('snapshot_token');
+      const output = includeBurn ? notification : record;
+      const isRecovery = anyBranch.map(toHex).includes(toHex(output.branches[0]));
+      let observed = current;
+      let items = [];
+      if (isRecovery) {
+        recoveryTokens.push(token);
+        // A scan without the original token sees the competing view with the payment.
+        observed = token === beforePayment.snapshotToken ? beforePayment : withPayment;
+        if (observed === withPayment) items = [{ record: output, matchingPositions: [0] }];
+      } else assert.equal(token, current.snapshotToken);
+      return proto(LotusProto.BranchQueryResponse, { ...observed, coverage, items, unconfirmedItems: [], nextCursor: '',
+        exhausted: true, postingReads: 0n, work: 0n });
+    };
+    const store = memoryLotusWalletStore();
+    const wallet = await LotusWallet.createForPinnedRegtest({ profile, seed, checkpoint,
+      chronikUrl: 'http://127.0.0.1:18443', fetch, storeFor: () => store });
+
+    assert.deepEqual((await wallet.renewCoins()).renewed, []);
+    assert.deepEqual(broadcasts, []);
+    assert.deepEqual(wallet.pendingSends(), []);
+    assert.deepEqual(recoveryTokens, [beforePayment.snapshotToken]);
+    assert.equal(JSON.parse(store.load()).paymentCodeSnapshot, beforePayment.snapshotToken);
+
+    current = withPayment;
+    assert.equal(await wallet.getBalance(), record.value);
+    assert.equal((await wallet.renewCoins()).renewed.length, 1);
+    const [firstRecoveryToken, ...updatedRecoveryTokens] = recoveryTokens;
+    assert.equal(firstRecoveryToken, beforePayment.snapshotToken);
+    assert.ok(updatedRecoveryTokens.length >= 2);
+    assert.ok(updatedRecoveryTokens.every(token => token === withPayment.snapshotToken));
+    assert.equal(JSON.parse(store.load()).paymentCodeSnapshot, withPayment.snapshotToken);
+    assert.equal(broadcasts.length, 1);
+    assert.deepEqual(broadcasts[0].inputs[0].prevTxid, record.txid);
+    assert.equal(broadcasts[0].inputs[0].prevIndex, record.outIdx);
   });
 });
 
@@ -390,6 +794,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
         broadcast: async () => { broadcastCalled = true; },
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
       },
       checkpoint,
       storeFor: (addr) => {
@@ -529,6 +934,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
           hasHistory: async () => false,
           listOutputs: async () => [],
           tipHeight: async () => 200,
+          feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
           transactionState: async () => 'unknown',
         }),
         listUnspent: async () => [],
@@ -538,6 +944,7 @@ test('sendPaymentCode enforces maxFee, recoverPaymentCodeOutputs validates recor
         broadcast: async () => undefined,
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
       },
       checkpoint,
       storeFor: (addr) => {
@@ -572,6 +979,7 @@ test('LotusWallet satisfies @givelotus/wallet-core LotusWalletAdapter contract',
         broadcast: async () => undefined,
         blockHash: async () => checkpoint.hash,
         tipHeight: async () => 200,
+        feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
       },
       checkpoint,
       storeFor: () => memoryLotusWalletStore(),

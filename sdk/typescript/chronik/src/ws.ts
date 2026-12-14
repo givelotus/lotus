@@ -2,7 +2,14 @@
  * Lotus Chronik WebSocket block and transaction subscription client with
  * exponential backoff reconnect and optional same-origin URL validation.
  */
-import { ChronikClient } from "chronik-client";
+import { decodeWsMessageData } from "@givelotus/chronik-client";
+import { ChronikClient, type WsMsgClient } from "chronik-client";
+import {
+  convertCoreHashOrder,
+  DEFAULT_CORE_HASH_ORDER,
+  UPSTREAM_CORE_HASH_ORDER,
+  type ChronikCoreHashOrder,
+} from "./hash-order.ts";
 
 export const DEFAULT_WS_INITIAL_DELAY_MS = 2_000;
 export const DEFAULT_WS_MAX_DELAY_MS = 60_000;
@@ -13,6 +20,7 @@ export interface ChronikWsMessage {
   readonly blockHash?: string;
   readonly blockHeight?: number;
   readonly txid?: string;
+  readonly txStatus?: "unconfirmed" | "frozen";
   readonly [key: string]: unknown;
 }
 
@@ -26,6 +34,7 @@ export interface ChronikWsConfig {
 export interface ChronikWsEndpointLike {
   subscribeToBlocks(): void;
   unsubscribeFromBlocks(): void;
+  subscribeToTxid?(txid: string): void;
   waitForOpen(): Promise<void>;
   close(): void;
 }
@@ -55,9 +64,13 @@ export interface SubscribeChronikOptions {
   readonly onBlock?: (msg: ChronikWsMessage) => void;
   /** Optional dedicated handler for incoming `Tx` messages. */
   readonly onTx?: (msg: ChronikWsMessage) => void;
+  /** Transaction IDs to watch, in the selected core hash order. */
+  readonly txids?: readonly string[];
   /** Called after the WebSocket reconnects following a prior successful connection. */
   readonly onReconnect?: () => void;
-  /** Custom `ChronikClient` factory (defaults to `(u) => new ChronikClient([u])`). */
+  /** Hash order for the default WebSocket client. Defaults to display order. */
+  readonly coreHashOrder?: ChronikCoreHashOrder;
+  /** Custom `ChronikClient` factory (defaults to the upstream client). */
   readonly clientFactory?: (url: string) => ChronikWsClientLike;
   /** Initial reconnect delay in milliseconds. Default `2000`. */
   readonly initialDelayMs?: number;
@@ -103,6 +116,57 @@ function resolveChronikWsUrl(options: SubscribeChronikOptions): string {
   return validatedSameOriginChronikUrl(options.origin ?? "", options.currentOrigin);
 }
 
+function formatUpstreamMessage(msg: WsMsgClient, order: ChronikCoreHashOrder): ChronikWsMessage {
+  if (order === UPSTREAM_CORE_HASH_ORDER || msg.type === "Error") return { ...msg };
+
+  const format = (hash: string) => convertCoreHashOrder(hash, UPSTREAM_CORE_HASH_ORDER, order);
+  if (msg.type === "Tx") return { ...msg, txid: format(msg.txid) };
+
+  return {
+    ...msg,
+    blockHash: format(msg.blockHash),
+    ...(msg.coinbaseData && {
+      coinbaseData: {
+        ...msg.coinbaseData,
+        outputs: msg.coinbaseData.outputs.map(output =>
+          output.spentBy
+            ? { ...output, spentBy: { ...output.spentBy, txid: format(output.spentBy.txid) } }
+            : output
+        ),
+      },
+    }),
+  };
+}
+
+function defaultWsClient(url: string, hashOrder: ChronikCoreHashOrder): ChronikWsClientLike {
+  const client = new ChronikClient([url]);
+  return {
+    ws(config) {
+      const endpoint = client.ws({
+        ...config,
+        onMessage: (message) => config.onMessage(formatUpstreamMessage(message, hashOrder)),
+      });
+      const handleLegacyMessage = endpoint.handleMsg.bind(endpoint);
+      let pending = Promise.resolve();
+      endpoint.handleMsg = (event) => {
+        const next = pending.then(async () => {
+          const message = await decodeWsMessageData(event.data, hashOrder);
+          if (!message) return;
+          if (message.type === "Tx" && message.msgType === "TX_STATUS_CHANGED") {
+            config.onMessage(message);
+          } else {
+            await handleLegacyMessage(event);
+          }
+        });
+        // A malformed message must not prevent newer messages being handled.
+        pending = next.catch(() => {});
+        return pending;
+      };
+      return endpoint;
+    },
+  };
+}
+
 /**
  * Subscribes to Lotus Chronik block/transaction WebSocket notifications with
  * automatic exponential-backoff reconnect.
@@ -111,8 +175,10 @@ export function subscribeChronikBlocks(options: SubscribeChronikOptions): Chroni
   const {
     onBlock,
     onTx,
+    txids = [],
     onReconnect,
-    clientFactory = (u) => new ChronikClient([u]) as unknown as ChronikWsClientLike,
+    coreHashOrder = DEFAULT_CORE_HASH_ORDER,
+    clientFactory = (url) => defaultWsClient(url, coreHashOrder),
     initialDelayMs = DEFAULT_WS_INITIAL_DELAY_MS,
     maxDelayMs = DEFAULT_WS_MAX_DELAY_MS,
   } = options;
@@ -149,7 +215,7 @@ export function subscribeChronikBlocks(options: SubscribeChronikOptions): Chroni
       endpoint = client.ws({
         autoReconnect: false,
         onMessage: (msg) => {
-          if (closed || !msg || msg.type === "Error") return;
+          if (closed || ws !== endpoint || !msg || msg.type === "Error") return;
           if (msg.type === "Block") {
             onBlock?.(msg);
           } else if (msg.type === "Tx") {
@@ -175,6 +241,7 @@ export function subscribeChronikBlocks(options: SubscribeChronikOptions): Chroni
       });
       ws = endpoint;
       endpoint.subscribeToBlocks();
+      for (const txid of txids) endpoint.subscribeToTxid?.(txid);
       await endpoint.waitForOpen();
       if (closed) {
         try {

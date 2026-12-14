@@ -122,7 +122,7 @@ func TestMiningStopWhenWorkPoolIsOccupied(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &signup{pool: work, origin: origin}
-	worker := &miningActionWorker{profile: profile, client: upstream.Client(), url: upstream.URL}
+	worker := &miningActionWorker{chain: fixedWalletChain(profile), client: upstream.Client(), url: upstream.URL}
 	mux := http.NewServeMux()
 	worker.register(mux, service, control)
 	request := func(action, scope string) *httptest.ResponseRecorder {

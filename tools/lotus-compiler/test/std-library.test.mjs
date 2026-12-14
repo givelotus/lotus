@@ -49,6 +49,7 @@ test('StandardTransferRules matches universal PadmaSwap BranchRoot exactly', () 
 
 test('all 21 canonical standard contracts compile cleanly with zero lint warnings and reproducible SpendBundles', () => {
   assert.equal(STANDARD_CONTRACTS.length, 21);
+  assert.deepEqual(STANDARD_CONTRACTS.map(spec => spec.id).sort(), Object.keys(SAMPLE_BINDINGS).sort());
   for (const spec of STANDARD_CONTRACTS) {
     const bindings = SAMPLE_BINDINGS[spec.id];
     assert.ok(bindings !== undefined, `missing sample bindings for ${spec.id}`);

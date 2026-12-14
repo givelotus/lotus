@@ -1,19 +1,15 @@
-import { LOTUS_REGTEST } from '@givelotus/nakamoto/lotus';
-import { chronikLotusIndexer } from '#frank-lotus-wallet/chronik.ts';
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
-import { hostedPaymentChain } from './payment-chain.js';
+import { admittedRegtestPaymentChain, capturedRegtestPaymentChain, hostedPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
-import { hostedPayments, profileId, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
-export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : LOTUS_REGTEST;
+const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture);
+export const paymentChain = hostedPayments ? hostedPaymentChain(profileId) : resetChain ?? admittedRegtestPaymentChain;
 
 export async function openVaseWallet(seed, onIdentity) {
-  if (!hostedPayments && LOTUS_REGTEST.chainId !== regtestProfile.signing_chain_id_hex) {
-    throw new Error('Open Vase at its configured address.');
-  }
   const checkpoint = await walletCheckpoint();
   const chainIdentifier = paymentChain.protocolId;
-  const chronikUrl = `${walletOrigin}/api/v1/chronik`;
+  const chronikUrl = walletOrigin + networkEndpoint('chronik');
   const storeFor = (firstAddress) => {
     onIdentity?.({ network: chainIdentifier, chainId: paymentChain.chainId,
       checkpoint: checkpoint.hash, address: firstAddress });
@@ -30,13 +26,10 @@ export async function openVaseWallet(seed, onIdentity) {
       chronikUrl, seed, storeFor,
     });
   }
-  const indexer = chronikLotusIndexer({ url: chronikUrl, nativeRead: {
-    chainId: regtestProfile.signing_chain_id_hex,
-    genesis: regtestProfile.genesis_chronik_hex,
-    indexProfile: regtestProfile.chronik_index_profile_id,
-    rpcOrder: regtestProfile.rpc_genesis_byte_order,
-  } });
-  return LotusWallet.create({
-    chainIdentifier, seed, checkpoint, indexer, storeFor,
+  const profile = regtestCapture?.profile ?? regtestProfile;
+  return LotusWallet.createForPinnedRegtest({
+    profile: { ...paymentChain, indexProfile: profile.chronik_index_profile_id,
+      rpcOrder: profile.rpc_genesis_byte_order },
+    chronikUrl, checkpoint, seed, storeFor,
   });
 }

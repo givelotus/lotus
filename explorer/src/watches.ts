@@ -1,7 +1,9 @@
 import { ApiError, hash, object, type Client, type Snapshot } from './client.js';
-import { link, node } from './records.js';
+import { link, node, transactionStatusLabel } from './records.js';
+import type { WatchEvents } from './watch-events.js';
 
-export type Observation = { kind: 'confirmed'; height: string; block: string }
+export type Observation = { kind: 'confirmed'; height?: string; block?: string }
+  | { kind: 'unconfirmed' | 'frozen' }
   | { kind: 'missing' } | { kind: 'unavailable' };
 export type TransactionWatch = {
   kind: 'transaction';
@@ -18,10 +20,13 @@ const interval = 30_000;
 function validObservation(value: unknown): value is Observation | null {
   if (value === null) return true;
   if (!value || typeof value !== 'object' || !('kind' in value)) return false;
-  if (value.kind === 'missing' || value.kind === 'unavailable') return true;
-  return value.kind === 'confirmed'
-    && 'height' in value && typeof value.height === 'string' && /^\d{1,20}$/.test(value.height)
-    && 'block' in value && typeof value.block === 'string' && idPattern.test(value.block);
+  if (value.kind === 'missing' || value.kind === 'unavailable'
+    || value.kind === 'unconfirmed' || value.kind === 'frozen') return true;
+  return value.kind === 'confirmed' && (
+    (!('height' in value) && !('block' in value)) ||
+    ('height' in value && typeof value.height === 'string' && /^\d{1,20}$/.test(value.height)
+      && 'block' in value && typeof value.block === 'string' && idPattern.test(value.block))
+  );
 }
 
 function validWatch(value: unknown): value is TransactionWatch {
@@ -68,30 +73,38 @@ export class TransactionWatches {
     if (!watch) return;
     watch.observation = observation;
     watch.checkedAt = checkedAt;
-    if (observation.kind === 'confirmed') watch.lastBlock = observation.block;
+    if (observation.kind === 'confirmed' && observation.block) watch.lastBlock = observation.block;
     this.save(watches);
   }
 }
 
-async function observe(client: Client, store: TransactionWatches, id: string, signal: AbortSignal): Promise<Observation> {
+export async function observeTransaction(client: Client, scope: string, id: string, signal: AbortSignal): Promise<Observation> {
   const matches = (snapshot: Snapshot | null) => snapshot !== null
-    && [snapshot.chain_id, snapshot.genesis, snapshot.profile_id].join(':') === store.scope;
+    && [snapshot.chain_id, snapshot.genesis, snapshot.profile_id].join(':') === scope;
   try {
     const response = await client.request('/transactions/by-id/' + id, signal);
     if (!matches(response.snapshot)) return {kind: 'unavailable'};
     const location = object(response.data.location);
     return {kind: 'confirmed', height: String(location.height), block: hash(location.block_id)};
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404 && error.code === 'not_in_covered_chain'
-      && error.completeCoverage && matches(error.snapshot)) {
-      return {kind: 'missing'};
-    }
+    if (!(error instanceof ApiError && error.status === 404 && error.code === 'not_in_covered_chain'
+      && error.completeCoverage && matches(error.snapshot))) return {kind: 'unavailable'};
+  }
+  try {
+    const pending = await client.pendingTransaction(id, signal);
+    return {kind: pending?.tx_status ?? 'missing'};
+  } catch {
     return {kind: 'unavailable'};
   }
 }
 
 function describe(watch: TransactionWatch): string {
-  if (watch.observation?.kind === 'confirmed') return 'Included in block ' + watch.observation.height;
+  if (watch.observation?.kind === 'confirmed') {
+    return watch.observation.height === undefined ? 'Confirmed' : 'Included in block ' + watch.observation.height;
+  }
+  if (watch.observation?.kind === 'unconfirmed' || watch.observation?.kind === 'frozen') {
+    return transactionStatusLabel(watch.observation.kind);
+  }
   if (watch.observation?.kind === 'missing') {
     return watch.lastBlock
       ? 'Previously seen. Absent from the current indexed chain.'
@@ -129,7 +142,7 @@ export function watchTransactionButton(store: TransactionWatches, id: string): H
   return actions;
 }
 
-export function watchPanel(client: Client, store: TransactionWatches | undefined, signal: AbortSignal): HTMLElement {
+export function watchPanel(client: Client, store: TransactionWatches | undefined, signal: AbortSignal, feed?: WatchEvents): HTMLElement {
   const section = node('section');
   const status = node('p');
   status.setAttribute('role', 'status');
@@ -153,7 +166,11 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
   row.append(input, node('button', 'Watch transaction'));
   form.append(label, row);
   let running = false;
+  let again = false;
+  let reconnectQueued = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let streamGeneration = 0;
+  const revisions = new Map<string, number>();
   const labels = new Map<string, HTMLElement>();
   const showObservation = (watch: TransactionWatch) => {
     const label = labels.get(watch.id);
@@ -165,6 +182,7 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
   const render = () => {
     labels.clear();
     const watches = store.list();
+    track?.({txids: watches.map(watch => watch.id)});
     list.replaceChildren();
     if (!watches.length) list.append(node('li', 'No transactions watched on this network.'));
     for (const watch of watches) {
@@ -177,6 +195,8 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
       remove.addEventListener('click', () => {
         try {
           store.remove(watch.id);
+          revisions.delete(watch.id);
+          streamGeneration++;
           render();
           status.textContent = 'Watch removed.';
           input.focus();
@@ -187,25 +207,50 @@ export function watchPanel(client: Client, store: TransactionWatches | undefined
       showObservation(watch);
     }
   };
-  const refresh = async () => {
+  const refresh = async (reconnect = false) => {
     clearTimeout(timer);
-    if (running || signal.aborted || document.hidden) return;
+    if (signal.aborted || (document.hidden && !reconnect)) return;
+    if (running) { again = true; reconnectQueued ||= reconnect; return; }
     running = true;
     try {
       const watches = store.list();
       for (let offset = 0; offset < watches.length && !signal.aborted; offset += 3) {
         await Promise.all(watches.slice(offset, offset + 3).map(async watch => {
-          const observation = await observe(client, store, watch.id, signal);
-          if (!signal.aborted) store.record(watch.id, observation, Date.now());
+          const revision = revisions.get(watch.id);
+          const generation = streamGeneration;
+          const observation = await observeTransaction(client, store.scope, watch.id, signal);
+          if (!signal.aborted && generation === streamGeneration && revision === revisions.get(watch.id)) {
+            store.record(watch.id, observation, Date.now());
+          }
         }));
       }
       if (!signal.aborted) store.list().forEach(showObservation);
     } catch { if (!signal.aborted) status.textContent = 'Watches are unavailable in this browser.'; }
     finally {
       running = false;
-      if (!signal.aborted && !document.hidden) timer = setTimeout(() => void refresh(), interval);
+      const force = reconnectQueued;
+      reconnectQueued = false;
+      if (!signal.aborted && (!document.hidden || force)) timer = setTimeout(() => void refresh(force), again ? 0 : interval);
+      again = false;
     }
   };
+  const track = feed?.track(event => {
+    if (event.kind === 'refresh') {
+      if (!event.txid || labels.has(event.txid)) void refresh();
+      return;
+    }
+    if (!labels.has(event.txid)) return;
+    try {
+      revisions.set(event.txid, (revisions.get(event.txid) ?? 0) + 1);
+      store.record(event.txid, {kind: event.status}, Date.now());
+      const saved = store.list().find(watch => watch.id === event.txid);
+      if (saved) showObservation(saved);
+    } catch { status.textContent = 'Watches are unavailable in this browser.'; }
+  }, () => {
+    streamGeneration++;
+    revisions.clear();
+    void refresh(true);
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
     try {

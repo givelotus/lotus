@@ -188,7 +188,7 @@ try {
     await waitText('dd', formatXpi(fee));
 
     await rpc('generatetoaddress', [1, address]);
-    await button('Refresh receipt').click();
+    await button('Refresh payment status').click();
     await waitText('[role="status"]', 'Confirmed');
     assert.equal(await page.getByRole('definition').first().textContent(), 'Local Lotus network');
     assert.equal(await page.getByRole('link', { name: 'Open in private explorer' }).getAttribute('href'),
@@ -228,7 +228,7 @@ try {
   const savedRow = page.getByRole('button', { name: /^Sent 1 XPI/ });
   assert.equal(await savedRow.isEnabled(), true);
   await savedRow.click();
-  await page.getByRole('heading', { name: 'Payment receipt' }).waitFor();
+  await page.getByRole('heading', { name: 'Payment details' }).waitFor();
   await button('Back to payments').click();
   await button('Back to balance').click();
   await button('Settings').click();

@@ -11,7 +11,8 @@ from .encoding import Output, encode_output
 from .resources import MERKLE_BASE, MERKLE_STEP, SIG_ED25519, checkdatasig_charge
 from .vm import (Conditional, Instruction, Loop, Node, UnsupportedFeature,
                  VMError, VMProfile, U128_MAX, MIN_NUMERIC_BYTES,
-                 MAX_NUMERIC_BYTES, MAX_MUL_BYTES, _checked_cost)
+                 MAX_NUMERIC_BYTES, MAX_MUL_BYTES, MAX_CHECKMULTISIG_KEYS,
+                 _checked_cost)
 from .vm_context import InvocationContext
 
 
@@ -71,6 +72,16 @@ def _literal(ins: Instruction | None) -> int | None:
     return None
 
 
+def _multisig_counts(previous: Instruction | None,
+                     before: Instruction | None) -> tuple[int, int] | None:
+    """CHECKMULTISIG's (m, n) when they are constants: `<m> <n> c4`, the two
+    instructions just before the opcode, with 1 <= m <= n <= 64."""
+    n, m = _literal(previous), _literal(before)
+    if n is None or m is None or not 1 <= m <= n <= MAX_CHECKMULTISIG_KEYS:
+        return None
+    return m, n
+
+
 # Result width classes for assigned operations whose execution is outside this
 # interpreter slice. This still selects conservative costs for their syntax.
 NUMERIC = frozenset((0x78, 0x8b, 0x8c, *range(0x98, 0xb5),
@@ -105,20 +116,17 @@ def _output_size(output: Output, context: InvocationContext) -> int:
 
 
 def derive_field_sizes(context: InvocationContext) -> dict[int, tuple[int, ...]]:
-    """Serialized sizes for UTXOPATH, UTXOOUTPUT, OUTPUTPATH and OUTPUTRECORD.
+    """Serialized sizes for OUTPUTPATH and OUTPUTRECORD, from the transaction's
+    own outputs.
 
-    Path slots are ``1 + len(path)``, the bytes those opcodes push. An input
-    with no resolved coin contributes 0. Empty path vectors mean no path exists.
+    Path slots are ``1 + len(path)``, the bytes that opcode pushes. Empty path
+    vectors mean no path exists. The fields of a spent coin (UTXOPATH,
+    UTXOOUTPUT) are never derived: a script is charged before the coin it
+    spends is looked up, so those two reads keep MAX_ELEMENT_BYTES.
     """
     if not isinstance(context, InvocationContext):
         raise TypeError("field sizes require an invocation context")
-    coins = tuple(item.coin for item in context.inputs if item.coin is not None)
-    coin_sizes = []
-    for item in context.inputs:
-        coin_sizes.append(0 if item.coin is None else _output_size(item.coin, context))
     return {
-        0xdb: _path_sizes(coins),
-        0xdc: tuple(coin_sizes),
         0xe6: _path_sizes(context.outputs),
         0xe7: tuple(_output_size(output, context) for output in context.outputs),
     }
@@ -157,7 +165,9 @@ def bind_authenticated_field_sizes(
         if not hint or op == 0xf0:
             continue
         if op in (0xe7, 0xdc):
-            expected = derived[op]
+            expected = (derived[op] if op == 0xe7 else tuple(
+                0 if item.coin is None else _output_size(item.coin, context)
+                for item in context.inputs))
             if len(hint) != len(expected):
                 raise VMError("field-size hint count")
             if any(got < need for got, need in zip(hint, expected)):
@@ -210,6 +220,16 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             amount = formula(operands, results) if callable(formula) else formula
             if type(amount) is not int or amount <= 0:
                 raise ValueError(f"invalid cost formula for {op:02x}")
+        if op == 0xc4:
+            # CHECKMULTISIG pays its base once per signature: `selector` is
+            # the constant m, and without one it pays for the most
+            # signatures one instruction can check. A cost function is
+            # asked for the base with no operands.
+            repeats = (selector if selector is not None
+                       and 1 <= selector <= MAX_CHECKMULTISIG_KEYS
+                       else MAX_CHECKMULTISIG_KEYS)
+            base = formula((), ()) if callable(formula) else formula
+            amount += (repeats - 1) * base
         return _checked_cost(amount, U128_MAX) if enforce else amount
 
     def merkle_step(selector: int | None) -> int:
@@ -252,8 +272,21 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
         # ENFORCEOUTPUT: a flat charge per transaction output, also when exact.
         return profile.per_tx_output_cost * output_count if op == 0xeb else 0
 
-    def worst_charge(op: int, *, enforce: bool, previous: Instruction | None = None) -> int:
+    def price_selector(op: int, previous: Instruction | None,
+                       before: Instruction | None) -> int | None:
+        """The constant that sets the price of `op`: CHECKMULTISIG's m, or
+        under approved pricing the selector pushed just before."""
+        if op == 0xc4:
+            counts = _multisig_counts(previous, before)
+            return counts[0] if counts else None
+        return _literal(previous) if profile.approved_dynamic_pricing else None
+
+    def worst_charge(op: int, *, enforce: bool, previous: Instruction | None = None,
+                     before: Instruction | None = None) -> int:
         ops: tuple[int, ...] = (limit,) * 6
+        if op == 0xc4:
+            # Both counts, 64 keys, 64 signatures and the bitfield.
+            ops = (limit,) * (2 * MAX_CHECKMULTISIG_KEYS + 3)
         if op == 0xeb:
             # Claim, template, value, 16 roots, state root and output index.
             ops = (limit,) * 21
@@ -265,7 +298,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             quad = max_limbs * max_limbs
             if quad > 1:
                 ops = ops + ((quad - 1) * 16,)
-        selector = _literal(previous) if profile.approved_dynamic_pricing else None
+        selector = price_selector(op, previous, before)
         base = charge(op, ops, (limit,) * 4, enforce=enforce, selector=selector) + scan_cost(op)
         if enforce:
             base = _checked_cost(base, U128_MAX)
@@ -275,7 +308,7 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                  before: Instruction | None = None) -> tuple[SizeState, int]:
         op = ins.opcode
         if state.main is None:
-            return UNKNOWN, worst_charge(op, enforce=True, previous=previous)
+            return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
         main, alt = list(state.main), list(state.alt)
         operands: list[int] = []
         result: list[int] = []
@@ -408,7 +441,9 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                     if quad > 1:
                         operands.append((quad - 1) * 16)
                 if op == 0xa0:
-                    push(16 if a <= 16 and b <= 16 else min(MAX_MUL_BYTES, clamped_a + clamped_b))
+                    # A product is as wide as it needs to be, up to the sum of
+                    # its operands' widths; later instructions are charged by it.
+                    push(min(MAX_MUL_BYTES, clamped_a + clamped_b))
                 elif op == 0xa3:
                     push(clamped_a)
                 elif op in (0x9e, 0x9f, 0xa1, 0xa2, 0xad, 0xae):
@@ -481,6 +516,14 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 if op == 0xbb: push(16)
             elif op == 0xbd:
                 pop(); pop(); pop(); pop(); push(16)
+            elif op == 0xc4:
+                counts = _multisig_counts(previous, before)
+                if counts is None:
+                    return UNKNOWN, worst_charge(op, enforce=True)
+                # n, m, n keys, m signatures and the bitfield.
+                for _ in range(counts[0] + counts[1] + 3):
+                    pop()
+                push(16)
             elif op == 0xdd:
                 pop(); pop(); push(16)
             elif op == 0xec:
@@ -516,8 +559,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
             else:
                 return UNKNOWN, worst_charge(op, enforce=True)
         except IndexError:
-            return UNKNOWN, worst_charge(op, enforce=True, previous=previous)
-        selector = _literal(previous) if op == 0xbd and profile.approved_dynamic_pricing else None
+            return UNKNOWN, worst_charge(op, enforce=True, previous=previous, before=before)
+        selector = price_selector(op, previous, before) if op in (0xbd, 0xc4) else None
         base = _checked_cost(charge(op, tuple(operands), tuple(result), selector=selector) +
                              scan_cost(op), U128_MAX)
         if merkle_op is not None:
@@ -547,7 +590,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                         target = entries[-depth]
                         exit_state = after if _same_height(after, target) else UNKNOWN
                         exits[depth] = _merge(exits.get(depth), exit_state)
-                    depth_size = 16 if starting.main is not None else limit
+                    # The depth is charged at the bound of the entry it is popped from.
+                    depth_size = starting.main[-1] if starting.main else limit
                     if node.opcode == 0x6b:
                         part = charge(node.opcode, (depth_size,), ())
                         current = None
@@ -565,7 +609,8 @@ def static_size_cost(ast: tuple[Node, ...], profile: VMProfile, *,
                 else:
                     next_state, part = transfer(node, starting, previous, before)
                     current = next_state if current is not None else None
-                worst_part = worst_charge(node.opcode, enforce=False, previous=previous)
+                worst_part = worst_charge(node.opcode, enforce=False, previous=previous,
+                                          before=before)
                 before, previous = previous, node
             elif isinstance(node, Conditional):
                 condition_size = starting.main[-1] if starting.main else limit

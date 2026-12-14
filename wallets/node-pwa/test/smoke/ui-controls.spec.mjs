@@ -1,9 +1,14 @@
 // Component-level browser checks with mocked RPCs; no daemon or wallet data.
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../../tools/devserver.mjs';
 import { chainDiscovery } from '../helpers/chain-discovery.mjs';
+import { encodeTyped } from '../../src/lib/xpiaddr.js';
 const COMPACT_SIGNATURE = Buffer.from([31, ...new Uint8Array(64).fill(1)]).toString('base64');
+const feeVectors = JSON.parse(readFileSync(new URL('../../../../tools/lotus-v2-reference/vectors/fee_vectors.json', import.meta.url), 'utf8'));
+expect(feeVectors.schema).toBe('lotus/fee-vectors/11');
+const nativeInputWire = feeVectors.vectors.find(row => row.name === 'keyhash-payment-1in-2out').transaction_hex.slice(32, -180);
 
 let server;
 let base;
@@ -21,7 +26,7 @@ async function mount(page, kind, config = {}) {
   await page.route('**/wallet/test.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }));
   await page.goto(`${base}test.html`);
   if (config.shell) await page.addStyleTag({ url: `${base}app.css` });
-  await page.evaluate(async ({ kind, config, discovery, compactSignature }) => {
+  await page.evaluate(async ({ kind, config, discovery, compactSignature, nativeInputWire }) => {
     const { html, render } = await import('/wallet/vendor/htm-preact-standalone.mjs');
     const { ChainAdaptor } = await import('/wallet/lib/chain-adaptor.js');
     const { ChainConfig } = await import('/wallet/lib/chainconfig.js');
@@ -29,6 +34,9 @@ async function mount(page, kind, config = {}) {
     const { StatusBar, Sidebar, TopBar } = await import('/wallet/ui/layout.js');
     const { ReceiveView } = await import('/wallet/views/receive.js');
     const { SendView } = await import('/wallet/views/send.js');
+    const { fromRpc, toRpc } = await import('/wallet/lib/amount.js');
+    const { bytesToHex, taggedBlake3 } = await import('/wallet/lib/mining-hashes.js');
+    const { decodeTyped, encode } = await import('/wallet/lib/xpiaddr.js');
     const { MessagesView } = await import('/wallet/views/messages.js');
     const { MiningView } = await import('/wallet/views/mining.js');
     window.calls = [];
@@ -47,6 +55,21 @@ async function mount(page, kind, config = {}) {
     const profile = config.disableGpu ? { ...discovered, mining: { supported: false, reason: 'GPU mining is unavailable for this configuration.' } }
       : config.pow ? { ...discovered, mining: { supported: true, descriptor: config.pow } } : discovered;
     const state = { wallets: config.loaded ?? [], wallet: kind === 'receive' || kind === 'send' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
+    const txid = config.txid ?? 'aa'.repeat(32);
+    const changeRoot = '44'.repeat(32);
+    let templateOutputs;
+    let finalized;
+    const nativePolicy = (address) => {
+      const { type, payload } = decodeTyped(address, profile.address.nativeHrp);
+      const leaf = Uint8Array.from([0, 37, 0x7a, 0xba, 0x20, ...payload, 0x92, 0xbb]);
+      return bytesToHex(type === 0 ? payload : taggedBlake3('Lotus/branch', leaf));
+    };
+    const nativeOutput = (root, atoms) => ({ flags: 0, value_atoms: atoms.toString(), branches: [root], paths: [[0]] });
+    const script = (root, atoms) => {
+      const value = new Uint8Array(8);
+      new DataView(value.buffer).setBigUint64(0, BigInt(atoms), true);
+      return `00${bytesToHex(value)}01${root}010100`;
+    };
     const draw = () => {
       const View = kind === 'wallets' ? WalletsView : kind === 'receive' ? ReceiveView : kind === 'send' ? SendView : kind === 'messages' ? MessagesView : kind === 'mining' ? MiningView : StatusBar;
       const body = html`<${View} app=${app} state=${state} />${config.long ? Array.from({ length: 40 }, (_, i) => html`<section class="card"><h2>More wallet content ${i}</h2><p>Scrollable content with accessible controls.</p><button type="button" id=${`content-${i}`}>Content action ${i}</button></section>`) : null}`;
@@ -60,7 +83,9 @@ async function mount(page, kind, config = {}) {
           window.generatedLabel = params[0];
           return 'ecregtest:qqtestaddress';
         }
-        if (method === 'walletcreatefundednativepsbt') return { psbt: 'reviewed-psbt', fee: config.missingFee ? undefined : '0.01', changepos: 1, recipient_amounts: params[1]?.includes(0) ? ['0.990000'] : ['1.000000'] };
+        if (method === 'walletcreatefundedpsbt') return { fee: '0.01' };
+        if (method === 'sendmany') return txid;
+        if (method === 'gettransaction') return { fee: '-0.01' };
         if (method === 'listreceivedbyaddress') return window.generatedLabel === undefined ? [] : [{ address: 'ecregtest:qqtestaddress', label: window.generatedLabel, amount: 0, confirmations: 0 }];
       },
       selectWallet(name) { window.selected = name; },
@@ -69,10 +94,61 @@ async function mount(page, kind, config = {}) {
       rpc: { async call(method, params, opts) {
         window.calls.push({ method, params, ...(opts ? { wallet: opts.wallet } : {}) });
         if (config.fail && method === config.fail) throw new Error(config.failureMessage ?? 'RPC denied');
-        if (method === 'validateaddress') return { isvalid: true, address: params[0] };
+        if (method === 'validateaddress') {
+          const address = params[0];
+          return config.native && address.startsWith(profile.address.nativeHrp)
+            ? { isvalid: true, address, native: true, scriptPubKey: script(nativePolicy(address), 0n) }
+            : { isvalid: true, address };
+        }
+        if (method === 'walletcreatefundednativepsbt') {
+          const recipients = params[0].map((entry, index) => {
+            const [address, amount] = Object.entries(entry)[0];
+            const atoms = fromRpc(amount, 6) - (params[1].includes(index) ? 10_000n : 0n);
+            return nativeOutput(nativePolicy(address), atoms);
+          });
+          const reportedAmounts = recipients.map(out => toRpc(BigInt(out.value_atoms), 6));
+          templateOutputs = config.noChange ? recipients : [...recipients, nativeOutput(changeRoot, 2_000_000n)];
+          if (config.changedTemplate === 'amount') templateOutputs[0].value_atoms = '500000';
+          if (config.changedTemplate === 'destination') templateOutputs[0].branches[0] = '99'.repeat(32);
+          return {
+            psbt: 'reviewed-psbt', fee: config.missingFee ? undefined : '0.01',
+            changepos: config.unexpectedChange ? 0 : config.noChange ? -1 : recipients.length,
+            recipient_amounts: reportedAmounts,
+          };
+        }
+        if (method === 'decodepsbt') return {
+          chain_id: profile.network.chainid,
+          tx: { version: 7, txid, vout: templateOutputs },
+        };
+        if (method === 'getaddressinfo' && kind === 'send') {
+          const address = encode(profile.address.nativeHrp, new Uint8Array(32).fill(0x44));
+          return { native: true, root: changeRoot, known_policy: true, ismine: params[0] === address && !config.foreignChange, spendable: false, ischange: false };
+        }
         if (method === 'walletprocesspsbt') return { psbt: 'signed-psbt', complete: !config.incomplete };
-        if (method === 'finalizepsbt') return { hex: 'cafebabe', complete: true };
-        if (method === 'sendrawtransaction') return 'aa'.repeat(32);
+        if (method === 'finalizepsbt') {
+          const outputs = structuredClone(templateOutputs);
+          if (config.changedFinal === 'amount') outputs[0].value_atoms = '500000';
+          if (config.changedFinal === 'destination') outputs[0].branches[0] = '99'.repeat(32);
+          if (config.changedFinal === 'change') outputs.at(-1).branches[0] = '99'.repeat(32);
+          if (config.changedFinal === 'count') outputs.push(nativeOutput('77'.repeat(32), 1n));
+          const vout = outputs.map((out, n) => ({
+            n, value: toRpc(BigInt(out.value_atoms), 6),
+            scriptPubKey: { hex: script(out.branches[0], out.value_atoms) },
+            ...(config.nativeOutputFields && { output: {
+              flags: out.flags, value: Number(out.value_atoms), has_token: false, is_burn: false,
+              has_state: false, branches: out.branches, paths: out.paths,
+            } }),
+          }));
+          const header = new Uint8Array(16);
+          header[0] = 7;
+          header[12] = 1;
+          header[14] = outputs.length;
+          const hex = bytesToHex(header) + nativeInputWire + vout.map(out => out.scriptPubKey.hex).join('');
+          finalized = { hex, version: 7, txid: config.finalizedTxid ?? txid, vout };
+          return { hex, complete: true };
+        }
+        if (method === 'decoderawtransaction' && params[0] === finalized?.hex) return finalized;
+        if (method === 'sendrawtransaction') return config.broadcastTxid ?? txid;
         if (method === 'getrawunsolvedblock') return config.rawTemplate;
         if (method === 'getbestblockhash') return 'ab'.repeat(32);
         if (method === 'getblockchaininfo') return { chain: config.actualChain ?? config.chain ?? 'regtest' };
@@ -98,10 +174,13 @@ async function mount(page, kind, config = {}) {
     app.chainAdaptor.promise = Promise.resolve(app.chainAdaptor.config);
     draw();
   }, { kind, config, discovery: (() => {
-    const facts = chainDiscovery({ native: config.native ?? false, network: config.chain ?? 'regtest' });
+    const facts = chainDiscovery({
+      native: config.native ?? false, reset: config.native === true && kind === 'send', nativeMessageSigning: config.nativeMessageSigning ?? false,
+      network: config.chain ?? 'regtest',
+    });
     if (config.native) facts.wallet = { native_receiving: { available: true, address_type: 'native', format: 'xpiaddr', template: 'keyhash' }, native_sending: { available: !config.noNativeSend, method: 'walletcreatefundednativepsbt' } };
     return facts;
-  })(), compactSignature: COMPACT_SIGNATURE });
+  })(), compactSignature: COMPACT_SIGNATURE, nativeInputWire });
 }
 
 test('create default wallet passes empty name and selects it', async ({ page }) => {
@@ -190,6 +269,21 @@ test('signing preserves whitespace on the selected unnamed wallet without export
     { method: 'getwalletinfo', params: [], wallet: '' },
     { method: 'signmessage', params: ['ecregtest:qkey', message], wallet: '' },
     { method: 'verifymessage', params: ['ecregtest:qkey', COMPACT_SIGNATURE, message] },
+  ]);
+});
+
+test('native message signing keeps the selected wallet and the exact message', async ({ page }) => {
+  await mount(page, 'messages', { native: true, nativeMessageSigning: true });
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(1), 1);
+  const message = '  line one\nline two ';
+  await page.getByLabel('Signing address', { exact: true }).fill(address);
+  await page.getByLabel('Message to sign', { exact: true }).fill(message);
+  await page.getByRole('button', { name: 'Sign message', exact: true }).click();
+  await expect(page.getByTestId('signed-message')).toContainText(COMPACT_SIGNATURE);
+  expect(await page.evaluate(() => window.calls)).toEqual([
+    { method: 'getwalletinfo', params: [], wallet: '' },
+    { method: 'signmessage', params: [address, message], wallet: '' },
+    { method: 'verifymessage', params: [address, COMPACT_SIGNATURE, message] },
   ]);
 });
 
@@ -370,27 +464,128 @@ test('GPU mining starts only on click and hiding the tab stops it without auto-r
 
 
 const nativeDestination = 'rxpi1p90pykajsz2qypfuf7upzatqy9jew6vs3hukz6dms8n0xa9x3fd4sv6wc0drg';
+const nativeTxid = '0123456789abcdef'.repeat(4);
+const reversedNativeTxid = Buffer.from(nativeTxid, 'hex').reverse().toString('hex');
+const nativeRpcFormats = [
+  { format: 'reversed', txid: reversedNativeTxid, otherOrder: nativeTxid, nativeOutputFields: false },
+  { format: 'digest order', txid: nativeTxid, otherOrder: reversedNativeTxid, nativeOutputFields: true },
+];
 async function nativeReview(page) {
   await page.getByLabel('Pay to').fill(nativeDestination);
   await expect(page.locator('.address-status')).toHaveText('✓ valid');
   await page.getByLabel(/^Amount/).fill('1');
   await page.getByRole('button', { name: 'Review' }).click();
 }
-test('native send signs the exact reviewed PSBT and broadcasts only after confirmation', async ({ page }) => {
-  await mount(page, 'send', { native: true });
+for (const { format, txid, otherOrder, nativeOutputFields } of nativeRpcFormats) {
+  test(`native send signs the exact reviewed PSBT and broadcasts once with ${format} transaction IDs`, async ({ page }) => {
+    await mount(page, 'send', { native: true, txid, nativeOutputFields });
+    await nativeReview(page);
+    await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toBeVisible();
+    await expect(page.getByTestId('fee-preview')).toContainText('0.01');
+    const callsBefore = await page.evaluate(() => window.calls);
+    expect(callsBefore.find((c) => c.method === 'walletcreatefundednativepsbt').params).toEqual([[{ [nativeDestination]: '1.000000' }], []]);
+    expect(callsBefore.find((c) => c.method === 'getaddressinfo')).toEqual({
+      method: 'getaddressinfo', params: [encodeTyped('rxpi', new Uint8Array(32).fill(0x44), 0)], wallet: '',
+    });
+    expect(callsBefore.some((c) => ['walletprocesspsbt', 'sendrawtransaction'].includes(c.method))).toBe(false);
+    await page.getByTestId('confirm-send').click();
+    await expect(page.getByTestId('sent-txid')).toHaveText(txid);
+    const calls = await page.evaluate(() => window.calls);
+    expect(calls.find((c) => c.method === 'walletprocesspsbt').params).toEqual(['reviewed-psbt', true, 'DEFAULT']);
+    expect(calls.find((c) => c.method === 'finalizepsbt').params).toEqual(['signed-psbt']);
+    const decoded = calls.findIndex((call) => call.method === 'decoderawtransaction');
+    const broadcast = calls.findIndex((call) => call.method === 'sendrawtransaction');
+    expect(decoded).toBeGreaterThan(-1);
+    expect(broadcast).toBeGreaterThan(decoded);
+    expect(calls[broadcast].params).toEqual(calls[decoded].params);
+    expect(calls[broadcast].params[0]).toMatch(/^07000000/);
+    expect(calls.filter((c) => c.method === 'sendrawtransaction')).toHaveLength(1);
+    expect(calls.some((c) => c.method === 'sendmany')).toBe(false);
+  });
+
+  test(`native send blocks a finalized ID in the opposite order to the ${format} PSBT ID`, async ({ page }) => {
+    await mount(page, 'send', { native: true, txid, finalizedTxid: otherOrder, nativeOutputFields: !nativeOutputFields });
+    await nativeReview(page);
+    await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toBeVisible();
+    await page.getByTestId('confirm-send').click();
+    await expect(page.getByRole('alert')).toHaveText('The signed payment does not match the reviewed payment.');
+    await expect(page.getByTestId('send-result')).toHaveCount(0);
+    const calls = await page.evaluate(() => window.calls.map(call => call.method));
+    expect(calls.filter(method => method === 'decoderawtransaction')).toHaveLength(1);
+    expect(calls.filter(method => ['sendrawtransaction', 'sendmany'].includes(method))).toEqual([]);
+  });
+
+  test(`native send reports an unknown status for the opposite-order broadcast ID after a ${format} review`, async ({ page }) => {
+    await mount(page, 'send', { native: true, txid, broadcastTxid: otherOrder, nativeOutputFields });
+    await nativeReview(page);
+    await page.getByTestId('confirm-send').click();
+    await expect(page.getByRole('alert')).toHaveText('The node returned a different transaction ID. The payment status is unknown.');
+    await expect(page.getByTestId('send-result')).toHaveCount(0);
+    const calls = await page.evaluate(() => window.calls.map(call => call.method));
+    expect(calls.filter(method => method === 'sendrawtransaction')).toHaveLength(1);
+    expect(calls).not.toContain('sendmany');
+  });
+}
+
+test('native send accepts a reviewed payment without change', async ({ page }) => {
+  await mount(page, 'send', { native: true, noChange: true });
   await nativeReview(page);
-  await expect(page.getByRole('dialog', { name: 'Confirm payment' })).toBeVisible();
-  await expect(page.getByTestId('fee-preview')).toContainText('0.01');
-  const callsBefore = await page.evaluate(() => window.calls);
-  expect(callsBefore.find((c) => c.method === 'walletcreatefundednativepsbt').params).toEqual([[{ [nativeDestination]: '1.000000' }], []]);
-  expect(callsBefore.some((c) => c.method === 'walletprocesspsbt')).toBe(false);
+  await page.getByTestId('confirm-send').click();
+  await expect(page.getByTestId('sent-txid')).toHaveText('aa'.repeat(32));
+  expect(await page.evaluate(() => window.calls.some((call) => call.method === 'getaddressinfo'))).toBe(false);
+});
+
+test('native send reports an unknown status when broadcast returns another transaction ID', async ({ page }) => {
+  await mount(page, 'send', { native: true, broadcastTxid: 'bb'.repeat(32) });
+  await nativeReview(page);
+  await page.getByTestId('confirm-send').click();
+  await expect(page.getByRole('alert')).toHaveText('The node returned a different transaction ID. The payment status is unknown.', { timeout: 3000 });
+  await expect(page.getByTestId('send-result')).toHaveCount(0);
+  expect(await page.evaluate(() => window.calls.filter(call => call.method === 'sendrawtransaction'))).toHaveLength(1);
+});
+
+for (const changedTemplate of ['amount', 'destination']) {
+  test(`native send rejects a funded payment with a different actual ${changedTemplate}`, async ({ page }) => {
+    await mount(page, 'send', { native: true, changedTemplate });
+    await nativeReview(page);
+    await expect(page.getByRole('alert')).toContainText('The wallet prepared a different recipient or amount.');
+    expect(await page.evaluate(() => window.calls.some(call => ['walletprocesspsbt', 'sendrawtransaction'].includes(call.method)))).toBe(false);
+  });
+}
+
+for (const changedFinal of ['amount', 'destination', 'change', 'count']) {
+  test(`native send blocks a finalized payment with a changed ${changedFinal}`, async ({ page }) => {
+    await mount(page, 'send', { native: true, changedFinal });
+    await nativeReview(page);
+    await page.getByTestId('confirm-send').click();
+    await expect(page.getByRole('alert')).toContainText('The signed payment does not match the reviewed payment.');
+    expect(await page.evaluate(() => window.calls.filter(call => call.method === 'decoderawtransaction'))).toHaveLength(1);
+    expect(await page.evaluate(() => window.calls.some(call => call.method === 'sendrawtransaction'))).toBe(false);
+  });
+}
+
+test('native send refuses unexpected change or change owned by another wallet', async ({ page }) => {
+  await mount(page, 'send', { native: true, unexpectedChange: true });
+  await nativeReview(page);
+  await expect(page.getByRole('alert')).toContainText('unexpected number of payment outputs');
+  expect(await page.evaluate(() => window.calls.some(call => call.method === 'walletprocesspsbt'))).toBe(false);
+  await mount(page, 'send', { native: true, foreignChange: true });
+  await nativeReview(page);
+  await expect(page.getByRole('alert')).toContainText('could not verify that the change belongs to it');
+  expect(await page.evaluate(() => window.calls.some(call => call.method === 'walletprocesspsbt'))).toBe(false);
+});
+
+test('legacy send uses the wallet send path without native payment verification', async ({ page }) => {
+  await mount(page, 'send');
+  await page.getByLabel('Pay to').fill('ecregtest:qqtestaddress');
+  await expect(page.locator('.address-status')).toHaveText('✓ valid');
+  await page.getByLabel(/^Amount/).fill('1');
+  await page.getByRole('button', { name: 'Review' }).click();
   await page.getByTestId('confirm-send').click();
   await expect(page.getByTestId('sent-txid')).toHaveText('aa'.repeat(32));
   const calls = await page.evaluate(() => window.calls);
-  expect(calls.find((c) => c.method === 'walletprocesspsbt').params).toEqual(['reviewed-psbt', true, 'DEFAULT']);
-  expect(calls.find((c) => c.method === 'finalizepsbt').params).toEqual(['signed-psbt']);
-  expect(calls.find((c) => c.method === 'sendrawtransaction').params).toEqual(['cafebabe']);
-  expect(calls.some((c) => c.method === 'sendmany')).toBe(false);
+  expect(calls.find(call => call.method === 'sendmany').params).toEqual(['', { 'ecregtest:qqtestaddress': '1.00' }, null, null, []]);
+  expect(calls.some(call => ['decodepsbt', 'decoderawtransaction'].includes(call.method))).toBe(false);
 });
 test('native send refuses missing capability and missing fee without signing', async ({ page }) => {
   await mount(page, 'send', { native: true, noNativeSend: true });

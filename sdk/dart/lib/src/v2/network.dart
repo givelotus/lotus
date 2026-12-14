@@ -1,21 +1,86 @@
-/// Lotus V2 networks: address prefix, address checksum constant and ChainID.
+/// Lotus network identity, address prefix and checksum.
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
 
+import 'hash.dart';
+import 'node_hash_order.dart';
 import 'public_testnet.dart';
 import 'regtest.g.dart';
+import 'signing_profiles.g.dart';
 
-/// A Lotus V2 network. The ChainID enters every TxID, TxHash and signature
+/// Derives the signing identity from the node's exact network name.
+Uint8List deriveLotusSigningChainId(String networkName) =>
+    taggedHash('Lotus/chain', utf8.encode(networkName));
+
+/// The address network, chain identity and commitment domain for offline
+/// wallet construction. A connected wallet must verify its node separately.
+final class LotusWalletProfile {
+  final V2Network network;
+  final LotusCommitmentDomain commitments;
+  final String? _chainIdHex;
+
+  /// Preserves the admitted commissioned regtest for compatible callers.
+  const LotusWalletProfile.commissioned(this.network)
+    : commitments = LotusCommitmentDomain.commissioned,
+      _chainIdHex = null;
+
+  LotusWalletProfile.explicit({
+    required this.network,
+    required List<int> chainId,
+    required this.commitments,
+  }) : _chainIdHex = _encodeChainId(chainId) {
+    network._requireSigningProfile();
+  }
+
+  Uint8List get chainId {
+    final hex = _chainIdHex;
+    if (hex != null) return Uint8List.fromList(HEX.decode(hex));
+    if (network == V2Network.regtest) {
+      return Uint8List.fromList(HEX.decode(regtestSigningDomain));
+    }
+    return network.chainId;
+  }
+
+  static String _encodeChainId(List<int> chainId) {
+    if (chainId.length != 32 || chainId.any((byte) => byte < 0 || byte > 255)) {
+      throw ArgumentError('ChainID must be 32 bytes');
+    }
+    return HEX.encode(chainId);
+  }
+}
+
+/// A Lotus network. The ChainID enters every TxID, TxHash and signature
 /// message, so a transaction signed for one network is invalid on another.
 enum V2Network {
-  mainnet('xpi', 0xb70061479e, null),
-  testnet('txpi', 0xadda0f1635, publicTestnetChainId),
-  regtest(regtestHrp, regtestAddressChecksum, regtestSigningDomain);
+  mainnet(
+    'xpi',
+    0xb70061479e,
+    mainnetSigningNetworkName,
+    mainnetSigningChainId,
+  ),
+  testnet(
+    'txpi',
+    0xadda0f1635,
+    testnetSigningNetworkName,
+    testnetSigningChainId,
+  ),
+  regtest(
+    regtestHrp,
+    regtestAddressChecksum,
+    regtestSigningNetworkName,
+    regtestSigningChainId,
+  );
 
-  const V2Network(this.hrp, this.checksumConstant, this._chainIdHex);
+  const V2Network(
+    this.hrp,
+    this.checksumConstant,
+    this.signingNetworkName,
+    this._chainIdHex,
+  );
 
   /// Address human-readable prefix.
   final String hrp;
@@ -23,48 +88,42 @@ enum V2Network {
   /// 40-bit address checksum constant `K[hrp]`.
   final int checksumConstant;
 
-  final String? _chainIdHex;
+  final String signingNetworkName;
+  final String _chainIdHex;
 
+  /// The profile for the named network on current nodes.
   Uint8List get chainId {
-    final domain = _chainIdHex;
-    if (domain == null) {
-      throw UnsupportedError('No admitted signing profile for $name');
-    }
-    return Uint8List.fromList(HEX.decode(domain));
+    _requireSigningProfile();
+    return Uint8List.fromList(HEX.decode(_chainIdHex));
   }
 
-  /// Native transaction ID as displayed by the selected network's RPC and
-  /// explorer. Chronik's protobuf /tx lookup always uses the reversed form.
-  String transactionIdHex(List<int> wireOrder) {
-    if (wireOrder.length != 32 ||
-        wireOrder.any((byte) => byte < 0 || byte > 255)) {
-      throw ArgumentError('txid must be 32 bytes');
+  void _requireSigningProfile() {
+    if (this == mainnet) {
+      throw UnsupportedError('Lotus mainnet genesis is not configured');
     }
-    return switch (this) {
-      testnet => HEX.encode(wireOrder),
-      regtest => HEX.encode(wireOrder.reversed.toList()),
-      mainnet => throw UnsupportedError(
-        'No admitted transaction ID profile for $name',
-      ),
-    };
   }
+
+  LotusNodeHashOrder get _transactionIdOrder => switch (this) {
+    testnet =>
+      publicTestnetRpcReversesHashes
+          ? LotusNodeHashOrder.reverseDigest
+          : LotusNodeHashOrder.digest,
+    regtest => LotusNodeHashOrder.reverseDigest,
+    mainnet => throw UnsupportedError(
+      'No admitted transaction ID profile for $name',
+    ),
+  };
+
+  /// Transaction ID rendered according to the selected network's profile.
+  String transactionIdHex(List<int> wireOrder) =>
+      _transactionIdOrder.formatDigest(wireOrder);
 
   /// Decode the network's displayed ID back to the 32 transaction wire bytes.
-  Uint8List transactionIdFromHex(String displayed) {
-    if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(displayed)) {
-      throw ArgumentError('txid must be 64 hex digits');
-    }
-    final decoded = HEX.decode(displayed);
-    return switch (this) {
-      testnet => Uint8List.fromList(decoded),
-      regtest => Uint8List.fromList(decoded.reversed.toList()),
-      mainnet => throw UnsupportedError(
-        'No admitted transaction ID profile for $name',
-      ),
-    };
-  }
+  Uint8List transactionIdFromHex(String displayed) =>
+      _transactionIdOrder.parseDigest(displayed);
 
-  /// Checks network identity only. Private instances also require a checkpoint.
+  /// Checks the testnet or commissioned regtest admission profile.
+  /// Private instances also require a checkpoint.
   bool matchesNetwork({
     required String? rpcGenesis,
     required String? chronikGenesis,
@@ -73,13 +132,16 @@ enum V2Network {
     required String? caip2,
   }) => switch (this) {
     regtest =>
-      rpcGenesis == regtestGenesisRpc &&
+      rpcGenesis ==
+              LotusNodeHashOrder.reverseDigest.formatDigest(
+                HEX.decode(regtestGenesisChronik),
+              ) &&
           chronikGenesis == regtestGenesisChronik &&
           rpcDomain == regtestSigningDomain &&
           chronikDomain == regtestSigningDomain &&
           caip2 == regtestCaip2,
     testnet =>
-      rpcGenesis == publicTestnetGenesis &&
+      rpcGenesis == publicTestnetGenesisRpc &&
           chronikGenesis == publicTestnetGenesis &&
           rpcDomain == publicTestnetChainId &&
           chronikDomain == publicTestnetChainId &&

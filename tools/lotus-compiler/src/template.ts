@@ -5,7 +5,7 @@
  * one precompiled template artifact (with `templateSlots`) and bind fresh constructor
  * values on-device via exact P03 push-instruction splicing and P02 Merkle tree rebuild.
  */
-import { bytes, concat, hex, unhex } from './compiler.js';
+import { bytes, commitmentHasher, concat, hex, resolveCommitmentProfile, unhex } from './compiler.js';
 import {
   leafHash,
   literal,
@@ -49,6 +49,11 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
   ) {
     throw new Error('unsupported artifact template');
   }
+  const profile = resolveCommitmentProfile(template.commitmentProfile);
+  if (profile === 'reset' && (!template.source || !('text' in template.source) || template.build || template.links?.length)) {
+    throw new Error('reset commitments require a single-file template');
+  }
+  const hash = commitmentHasher(profile);
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) {
     throw new Error('constructor bindings must be an object');
   }
@@ -76,6 +81,22 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
 
   if (!Array.isArray(template.methods) || template.methods.length === 0 || template.methods.length > 16) {
     throw new Error('invalid template methods');
+  }
+  const originalLeaves = template.methods.map(method => ({
+    name: method.name,
+    hash: leafHash(unhex(method.scriptHex), hash),
+  }));
+  const originalTree = tree(originalLeaves, hash);
+  const originalRoot = hex(originalTree.root);
+  if (template.policy.root !== originalRoot || template.policy.branches[0] !== originalRoot) {
+    throw new Error('template commitment root mismatch');
+  }
+  for (const [index, method] of template.methods.entries()) {
+    const proof = originalTree.proofs.get(method.name)!.map(hex);
+    if (method.leaf !== hex(originalLeaves[index]!.hash) || method.root !== originalRoot ||
+        proof.length !== method.proof.length || proof.some((sibling, i) => sibling !== method.proof[i])) {
+      throw new Error(`template method proof mismatch for ${method.name}`);
+    }
   }
 
   type PatchedMethod = {
@@ -132,7 +153,7 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
     if (newScript.length === 0 || newScript.length > MAX_SCRIPT) {
       throw new Error(`instantiated script for ${method.name} exceeds MAX_SCRIPT_BYTES (${MAX_SCRIPT})`);
     }
-    const leaf = leafHash(newScript);
+    const leaf = leafHash(newScript, hash);
 
     let nextSourceMap = method.sourceMap;
     if (Array.isArray(method.sourceMap)) {
@@ -171,7 +192,7 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
     patched.push({ method: updatedMethod, script: newScript, leaf });
   }
 
-  const built = tree(patched.map(p => ({ name: p.method.name, hash: p.leaf })));
+  const built = tree(patched.map(p => ({ name: p.method.name, hash: p.leaf })), hash);
   const rootHex = hex(built.root);
   const nextMethods = patched.map(p => ({
     ...p.method,

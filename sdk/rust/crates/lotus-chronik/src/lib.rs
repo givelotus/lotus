@@ -5,11 +5,18 @@
 //!   `POST /branches/outputs`, `GET /outputs/:txid/:out_idx`
 //! - Lotus confirmed explorer: `GET /explorer/blocks*`,
 //!   `GET /explorer/transactions*`, `GET /explorer/assets*`
-//! - Core Chronik: `GET /blockchain-info`, `GET /tx/:txid`, `POST /broadcast-tx`
+//! - Core Chronik: `GET /blockchain-info`, `GET /tx/:txid`, `POST /broadcast-tx`,
+//!   native branch and asset history and UTXOs
 //!
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
+//! For an application-owned WebSocket subscription, [`decode_ws_tx_status`]
+//! reads transaction status updates from incoming binary messages.
 
+use lotus_core::block::{BlockHeader, MAX_BLOCK_TRANSACTIONS};
+use lotus_core::fees::FeeRates;
+use lotus_core::hash::{Hash32, NodeHashTextOrder, NODE_HASH_TEXT_ORDER};
+use lotus_core::tx::MAX_MONEY_ATOMS;
 use prost::Message;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, StatusCode};
@@ -32,10 +39,91 @@ pub use proto::{
     LotusOutputResponse, LotusResolvedCoin, LotusSnapshot, LotusSpendInfo, LotusStatusResponse,
     LotusTxDetail, LotusTxInputRecord, LotusTxInputsResponse, LotusTxLocation,
     LotusTxOutputsResponse, LotusTxResponse, LotusTxSummary, LotusTxWireResponse,
-    LotusTxWitnessesResponse, LotusWireRange, LotusWitnessRecord, LotusWitnessTableRef,
+    LotusTxWitnessesResponse, LotusUnconfirmedSpend, LotusWireRange, LotusWitnessRecord,
+    LotusWitnessTableRef, TxStatus,
 };
 
 const PROTOBUF_MIME: &str = "application/x-protobuf";
+const MAX_WIRE_CHUNK_BYTES: u64 = 32_768;
+
+/// A status update for a watched transaction, keyed by its digest bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TxStatusUpdate {
+    pub txid: Hash32,
+    pub status: TxStatus,
+}
+
+/// Decode a transaction status update from a binary `/ws` message.
+///
+/// Returns `None` for other events, including types a newer Chronik may add.
+/// After a reconnect, use [`ChronikClient::core_tx_by_digest`] to reload each
+/// watched transaction. Events sent while disconnected may have been missed.
+pub fn decode_ws_tx_status(frame: &[u8]) -> Result<Option<TxStatusUpdate>, ChronikError> {
+    let Some(proto::ws_msg::MsgType::Tx(tx)) = proto::WsMsg::decode(frame)?.msg_type else {
+        return Ok(None);
+    };
+    let status = match proto::TxMsgType::try_from(tx.msg_type) {
+        Ok(proto::TxMsgType::TxAddedToMempool) => TxStatus::Unconfirmed,
+        Ok(proto::TxMsgType::TxConfirmed) => TxStatus::Confirmed,
+        Ok(proto::TxMsgType::TxStatusChanged) => match TxStatus::try_from(tx.tx_status) {
+            Ok(status @ (TxStatus::Unconfirmed | TxStatus::Frozen)) => status,
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let Ok(txid) = tx.txid.as_slice().try_into() else {
+        return Ok(None);
+    };
+    Ok(Some(TxStatusUpdate { txid, status }))
+}
+
+/// Relay pricing for a transaction entering the next block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FeeQuote {
+    pub tip_height: u64,
+    pub tip_block_id: Hash32,
+    pub rates: FeeRates,
+}
+
+impl LotusStatusResponse {
+    /// Read the complete fee quote for the authoritative tip in this response.
+    /// An absent rate, absent dust limit or mismatched tip means the quote is unavailable.
+    pub fn fee_quote(&self) -> Option<FeeQuote> {
+        let rate = self.fee_rate.as_ref()?;
+        let dust_limit_atoms = self.dust_limit_atoms?;
+        let tip = self.authoritative_anchor.as_ref()?;
+        let tip_block_id: Hash32 = tip.block_id.as_slice().try_into().ok()?;
+        if rate.height != tip.height
+            || rate.block_id != tip_block_id
+            || rate.floor_atoms_per_kcu == 0
+            || rate.floor_atoms_per_kcu > rate.atoms_per_kcu
+            || dust_limit_atoms == 0
+        {
+            return None;
+        }
+        Some(FeeQuote {
+            tip_height: tip.height,
+            tip_block_id,
+            rates: FeeRates {
+                relay_atoms_per_kcu: rate.atoms_per_kcu,
+                floor_atoms_per_kcu: rate.floor_atoms_per_kcu,
+                dust_limit_atoms,
+            },
+        })
+    }
+
+    /// Read a fee quote after checking the chain, genesis and header profile against a trusted binding.
+    pub fn fee_quote_for(&self, expected: &LotusBinding) -> Option<FeeQuote> {
+        if expected.chain_id.len() != 32
+            || expected.genesis.len() != 32
+            || expected.profile_id.len() != 32
+            || self.binding.as_ref() != Some(expected)
+        {
+            return None;
+        }
+        self.fee_quote()
+    }
+}
 
 /// Typed errors returned by [`ChronikClient`].
 #[derive(Debug, Error)]
@@ -71,6 +159,78 @@ pub enum ChronikError {
     /// Protobuf decoding error.
     #[error("protobuf decode error: {0}")]
     Decode(#[from] prost::DecodeError),
+    /// The decoded block is missing the requested height or a complete hash.
+    #[error("block response must identify requested height {height} with a 32-byte hash")]
+    InvalidBlockResponse { height: u64 },
+    /// The native block detail does not match the selector or its supplied header.
+    #[error("block detail does not match the request or its header")]
+    InvalidBlockDetailResponse,
+    /// A native block summary exceeds the consensus transaction count limit.
+    #[error("Lotus block transaction count {count} exceeds the consensus limit")]
+    InvalidBlockTransactionCount { count: u32 },
+    /// A transaction in the decoded page does not identify the requested block.
+    #[error("block transaction page contains an item without the requested block ID")]
+    InvalidBlockTransactionsResponse,
+    /// The decoded transaction does not identify the requested digest.
+    #[error("transaction response does not identify the requested ID")]
+    InvalidTransactionResponse,
+    /// The returned wire chunk does not identify the requested transaction, snapshot, or range.
+    #[error(
+        "transaction wire response does not match the requested transaction, snapshot, or range"
+    )]
+    InvalidTransactionWireResponse,
+    /// A decoded output has an invalid amount or does not identify the requested outpoint.
+    #[error("invalid output record in Chronik response")]
+    InvalidOutputResponse,
+    /// A batch response omitted, reordered, or substituted a requested script.
+    #[error("script batch response does not match the requested scripts")]
+    InvalidScriptBatchResponse,
+}
+
+/// A native group keyed by the exact 32 digest bytes used by Chronik.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NativeScript {
+    Branch(Hash32),
+    /// Compatibility alias for the same native branch root.
+    Taproot(Hash32),
+    Asset(Hash32),
+}
+
+impl NativeScript {
+    fn parts(&self) -> (&'static str, &Hash32) {
+        match self {
+            Self::Branch(root) => ("branch", root),
+            Self::Taproot(root) => ("taproot", root),
+            Self::Asset(id) => ("asset", id),
+        }
+    }
+
+    fn path(&self, endpoint: &str) -> String {
+        let (kind, payload) = self.parts();
+        format!(
+            "/script/{kind}/{}/{endpoint}",
+            NodeHashTextOrder::Digest.format(payload)
+        )
+    }
+
+    fn reference(&self) -> proto::ScriptRef {
+        let (kind, payload) = self.parts();
+        proto::ScriptRef {
+            script_type: kind.into(),
+            payload: payload.to_vec(),
+        }
+    }
+}
+
+/// History selection for a native script group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptHistory {
+    /// Combined history in the server's page order.
+    All,
+    /// Confirmed history in the server's page order.
+    Confirmed,
+    /// All current unconfirmed transactions for the group.
+    Unconfirmed,
 }
 
 /// Optional pagination and snapshot pinning parameters for list routes.
@@ -86,6 +246,7 @@ pub struct QueryOptions<'a> {
 pub struct ChronikClient {
     base_url: String,
     http: Client,
+    core_hash_text_order: NodeHashTextOrder,
 }
 
 impl ChronikClient {
@@ -99,7 +260,20 @@ impl ChronikClient {
     /// Create a new client using a caller-supplied [`reqwest::Client`].
     pub fn with_client(base_url: impl Into<String>, http: Client) -> Self {
         let base_url = base_url.into().trim_end_matches('/').to_string();
-        Self { base_url, http }
+        Self {
+            base_url,
+            http,
+            core_hash_text_order: NODE_HASH_TEXT_ORDER,
+        }
+    }
+
+    /// Set the hash text order of core Chronik selectors for this endpoint.
+    ///
+    /// Digest order is the default. Use [`NodeHashTextOrder::Reversed`] for older nodes.
+    /// Native explorer selectors and Protobuf digest bytes keep their wire order.
+    pub fn with_core_hash_text_order(mut self, order: NodeHashTextOrder) -> Self {
+        self.core_hash_text_order = order;
+        self
     }
 
     /// Return the normalized base URL (without trailing slash).
@@ -114,9 +288,110 @@ impl ChronikClient {
         self.get_proto("/blockchain-info", &[]).await
     }
 
-    /// `GET /tx/:txid`
+    /// `GET /block/:height` with the requested height and a 32-byte digest checked.
+    /// Aggregate amounts remain exact decimal strings in `block_info`.
+    pub async fn core_block_by_height(&self, height: u64) -> Result<proto::Block, ChronikError> {
+        let block: proto::Block = self.get_proto(&format!("/block/{height}"), &[]).await?;
+        if !block.block_info.as_ref().is_some_and(|info| {
+            u64::try_from(info.height).ok() == Some(height) && info.hash.len() == 32
+        }) {
+            return Err(ChronikError::InvalidBlockResponse { height });
+        }
+        Ok(block)
+    }
+
+    /// `GET /tx/:txid` with the caller supplying the route's hexadecimal text.
+    /// The decoded transaction ID must match that selector.
     pub async fn core_tx(&self, txid_rpc_hex: &str) -> Result<proto::Tx, ChronikError> {
-        self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await
+        let tx: proto::Tx = self.get_proto(&format!("/tx/{txid_rpc_hex}"), &[]).await?;
+        if !self.core_hash_text_order
+            .parse(txid_rpc_hex)
+            .is_ok_and(|requested| tx.txid.as_slice() == requested)
+        {
+            return Err(ChronikError::InvalidTransactionResponse);
+        }
+        Ok(tx)
+    }
+
+    /// `GET /tx/:txid` with a transaction ID in digest order.
+    pub async fn core_tx_by_digest(&self, txid: &Hash32) -> Result<proto::Tx, ChronikError> {
+        self.core_tx(&self.core_hash_text_order.format(txid)).await
+    }
+
+    /// `GET /raw-tx/:txid` with a transaction ID in digest order.
+    pub async fn core_raw_tx_by_digest(&self, txid: &Hash32) -> Result<proto::RawTx, ChronikError> {
+        self.get_proto(
+            &format!("/raw-tx/{}", self.core_hash_text_order.format(txid)),
+            &[],
+        )
+        .await
+    }
+
+    /// `GET /script/:type/:payload/{history,confirmed-txs,unconfirmed-txs}`.
+    /// The unconfirmed route returns the full mempool view and ignores pagination.
+    pub async fn native_script_history(
+        &self,
+        script: NativeScript,
+        history: ScriptHistory,
+        page: Option<u32>,
+        page_size: Option<u32>,
+    ) -> Result<proto::TxHistoryPage, ChronikError> {
+        let mut params = Vec::new();
+        let endpoint = match history {
+            ScriptHistory::All => "history",
+            ScriptHistory::Confirmed => "confirmed-txs",
+            ScriptHistory::Unconfirmed => "unconfirmed-txs",
+        };
+        if history != ScriptHistory::Unconfirmed {
+            if let Some(page) = page {
+                params.push(("page", page.to_string()));
+            }
+            if let Some(size) = page_size {
+                params.push(("page_size", size.to_string()));
+            }
+        }
+        self.get_proto(&script.path(endpoint), &params).await
+    }
+
+    /// `GET /script/:type/:payload/utxos`. Native coin value is in `sats`.
+    /// Lotus token coins have zero native value and a separate `token` quantity.
+    pub async fn native_script_utxos(
+        &self,
+        script: NativeScript,
+    ) -> Result<proto::ScriptUtxos, ChronikError> {
+        self.get_proto(&script.path("utxos"), &[]).await
+    }
+
+    /// `POST /script/batch/utxos` for native script groups in request order.
+    pub async fn native_script_batch_utxos(
+        &self,
+        scripts: &[NativeScript],
+    ) -> Result<proto::ScriptBatchUtxosResponse, ChronikError> {
+        let req = proto::ScriptBatchUtxosRequest {
+            params: Some(proto::ScriptBatchUtxosParams {
+                scripts: scripts.iter().map(NativeScript::reference).collect(),
+            }),
+        };
+        let response: proto::ScriptBatchUtxosResponse =
+            self.post_proto("/script/batch/utxos", &req, &[]).await?;
+        check_script_batch(scripts, response.rows.iter().map(|row| row.script.as_ref()))?;
+        Ok(response)
+    }
+
+    /// `POST /script/batch/summary` for native script groups in request order.
+    pub async fn native_script_batch_summary(
+        &self,
+        scripts: &[NativeScript],
+    ) -> Result<proto::ScriptBatchSummaryResponse, ChronikError> {
+        let req = proto::ScriptBatchSummaryRequest {
+            params: Some(proto::ScriptBatchSummaryParams {
+                scripts: scripts.iter().map(NativeScript::reference).collect(),
+            }),
+        };
+        let response: proto::ScriptBatchSummaryResponse =
+            self.post_proto("/script/batch/summary", &req, &[]).await?;
+        check_script_batch(scripts, response.rows.iter().map(|row| row.script.as_ref()))?;
+        Ok(response)
     }
 
     /// `POST /broadcast-tx`
@@ -136,26 +411,47 @@ impl ChronikClient {
     }
 
     /// `POST /branches/utxos` with optional `snapshot_token` query parameter.
+    /// Check `unconfirmed_spend` before using a returned coin as an input.
     pub async fn branch_utxos(
         &self,
         request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
     ) -> Result<BranchQueryResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.post_proto("/branches/utxos", request, &params).await
+        self.branch_query("/branches/utxos", request, snapshot_token)
+            .await
     }
 
     /// `POST /branches/outputs` with optional `snapshot_token` query parameter.
+    /// The first page carries the separate `unconfirmed_items` list. The
+    /// snapshot token and cursor cover confirmed `items` only.
     pub async fn branch_outputs(
         &self,
         request: &BranchQueryRequest,
         snapshot_token: Option<&str>,
     ) -> Result<BranchQueryResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.post_proto("/branches/outputs", request, &params).await
+        self.branch_query("/branches/outputs", request, snapshot_token)
+            .await
     }
 
-    /// `GET /outputs/:txid/:out_idx`
+    async fn branch_query(
+        &self,
+        path: &str,
+        request: &BranchQueryRequest,
+        snapshot_token: Option<&str>,
+    ) -> Result<BranchQueryResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: BranchQueryResponse = self.post_proto(path, request, &params).await?;
+        validate_output_amounts(
+            response
+                .items
+                .iter()
+                .chain(&response.unconfirmed_items)
+                .filter_map(|item| item.record.as_ref()),
+        )?;
+        Ok(response)
+    }
+
+    /// `GET /outputs/:txid/:out_idx` with the returned outpoint and amount checked.
     pub async fn output_by_outpoint(
         &self,
         txid: &str,
@@ -163,8 +459,16 @@ impl ChronikClient {
         snapshot_token: Option<&str>,
     ) -> Result<LotusOutputResponse, ChronikError> {
         let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/outputs/{txid}/{out_idx}"), &params)
-            .await
+        let response: LotusOutputResponse = self
+            .get_proto(&format!("/outputs/{txid}/{out_idx}"), &params)
+            .await?;
+        if !response.output.as_ref().is_some_and(|output| {
+            output.out_idx == out_idx && matches_native_digest(txid, &output.txid)
+        }) {
+            return Err(ChronikError::InvalidOutputResponse);
+        }
+        validate_output_amounts(&response.output)?;
+        Ok(response)
     }
 
     // ---- Lotus confirmed explorer routes (/explorer/*) ----
@@ -172,62 +476,129 @@ impl ChronikClient {
     /// `GET /explorer/blocks`
     pub async fn blocks(&self, opts: QueryOptions<'_>) -> Result<LotusBlocksResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto("/explorer/blocks", &params).await
+        let response: LotusBlocksResponse = self.get_proto("/explorer/blocks", &params).await?;
+        for summary in &response.items {
+            check_block_transaction_count(summary.tx_count)?;
+        }
+        Ok(response)
     }
 
-    /// `GET /explorer/blocks/by-height/:height`
+    /// `GET /explorer/blocks/by-height/:height` with the height and complete block ID checked.
     pub async fn block_by_height(
         &self,
         height: u64,
         snapshot_token: Option<&str>,
     ) -> Result<LotusBlockResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/blocks/by-height/{height}"), &params)
-            .await
+        self.block_detail(
+            &format!("/explorer/blocks/by-height/{height}"),
+            snapshot_token,
+            |summary| summary.height == height && summary.block_id.len() == 32,
+        )
+        .await
     }
 
-    /// `GET /explorer/blocks/:block_id`
+    /// `GET /explorer/blocks/:block_id` with the returned block ID checked.
     pub async fn block_by_id(
         &self,
         block_id: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusBlockResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/blocks/{block_id}"), &params)
-            .await
+        self.block_detail(
+            &format!("/explorer/blocks/{block_id}"),
+            snapshot_token,
+            |summary| matches_native_digest(block_id, &summary.block_id),
+        )
+        .await
     }
 
-    /// `GET /explorer/blocks/:block_id/transactions`
+    async fn block_detail(
+        &self,
+        path: &str,
+        snapshot_token: Option<&str>,
+        matches_summary: impl FnOnce(&LotusBlockSummary) -> bool,
+    ) -> Result<LotusBlockResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: LotusBlockResponse = self.get_proto(path, &params).await?;
+        let block = response
+            .block
+            .as_ref()
+            .ok_or(ChronikError::InvalidBlockDetailResponse)?;
+        let summary = block
+            .summary
+            .as_ref()
+            .ok_or(ChronikError::InvalidBlockDetailResponse)?;
+        if !matches_summary(summary) || !block_header_matches(block, summary) {
+            return Err(ChronikError::InvalidBlockDetailResponse);
+        }
+        check_block_transaction_count(summary.tx_count)?;
+        Ok(response)
+    }
+
+    /// `GET /explorer/blocks/:block_id/transactions` with each item's block ID checked.
+    ///
+    /// An empty page has no block ID in its envelope.
     pub async fn block_transactions(
         &self,
         block_id: &str,
         opts: QueryOptions<'_>,
     ) -> Result<LotusBlockTxsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(&format!("/explorer/blocks/{block_id}/transactions"), &params)
-            .await
+        let response: LotusBlockTxsResponse = self
+            .get_proto(
+                &format!("/explorer/blocks/{block_id}/transactions"),
+                &params,
+            )
+            .await?;
+        if response.items.iter().any(|item| {
+            !item
+                .location
+                .as_ref()
+                .is_some_and(|location| matches_native_digest(block_id, &location.block_id))
+        }) {
+            return Err(ChronikError::InvalidBlockTransactionsResponse);
+        }
+        Ok(response)
     }
 
-    /// `GET /explorer/transactions/by-id/:txid`
+    /// `GET /explorer/transactions/by-id/:txid` with the returned ID checked.
     pub async fn transaction_by_id(
         &self,
         txid: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusTxResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/transactions/by-id/{txid}"), &params)
+        self.transaction_detail("by-id", txid, snapshot_token, |summary| &summary.txid)
             .await
     }
 
-    /// `GET /explorer/transactions/by-hash/:txhash`
+    /// `GET /explorer/transactions/by-hash/:txhash` with the returned hash checked.
     pub async fn transaction_by_hash(
         &self,
         txhash: &str,
         snapshot_token: Option<&str>,
     ) -> Result<LotusTxResponse, ChronikError> {
-        let params = snapshot_params(snapshot_token);
-        self.get_proto(&format!("/explorer/transactions/by-hash/{txhash}"), &params)
+        self.transaction_detail("by-hash", txhash, snapshot_token, |summary| &summary.txhash)
             .await
+    }
+
+    async fn transaction_detail(
+        &self,
+        lookup: &str,
+        selector: &str,
+        snapshot_token: Option<&str>,
+        digest: fn(&LotusTxSummary) -> &[u8],
+    ) -> Result<LotusTxResponse, ChronikError> {
+        let params = snapshot_params(snapshot_token);
+        let response: LotusTxResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/{lookup}/{selector}"),
+                &params,
+            )
+            .await?;
+        let summary = response.tx.as_ref().and_then(|tx| tx.summary.as_ref());
+        if !summary.is_some_and(|summary| matches_native_digest(selector, digest(summary))) {
+            return Err(ChronikError::InvalidTransactionResponse);
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/inputs`
@@ -237,11 +608,18 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusTxInputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(
-            &format!("/explorer/transactions/by-id/{txid}/inputs"),
-            &params,
-        )
-        .await
+        let response: LotusTxInputsResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/inputs"),
+                &params,
+            )
+            .await?;
+        validate_output_amounts(response.items.iter().filter_map(|item| {
+            item.resolved_coin
+                .as_ref()
+                .and_then(|coin| coin.output.as_ref())
+        }))?;
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/outputs`
@@ -251,11 +629,14 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusTxOutputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(
-            &format!("/explorer/transactions/by-id/{txid}/outputs"),
-            &params,
-        )
-        .await
+        let response: LotusTxOutputsResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/outputs"),
+                &params,
+            )
+            .await?;
+        validate_output_amounts(&response.items)?;
+        Ok(response)
     }
 
     /// `GET /explorer/transactions/by-id/:txid/witnesses`
@@ -272,7 +653,7 @@ impl ChronikClient {
         .await
     }
 
-    /// `GET /explorer/transactions/by-id/:txid/wire`
+    /// `GET /explorer/transactions/by-id/:txid/wire` with the returned ID and range checked.
     pub async fn transaction_wire(
         &self,
         txid: &str,
@@ -287,8 +668,41 @@ impl ChronikClient {
         if let Some(len) = length {
             params.push(("length", len.to_string()));
         }
-        self.get_proto(&format!("/explorer/transactions/by-id/{txid}/wire"), &params)
-            .await
+        let response: LotusTxWireResponse = self
+            .get_proto(
+                &format!("/explorer/transactions/by-id/{txid}/wire"),
+                &params,
+            )
+            .await?;
+
+        let start = offset.unwrap_or(0);
+        let length = length.unwrap_or(MAX_WIRE_CHUNK_BYTES);
+        if !(1..=MAX_WIRE_CHUNK_BYTES).contains(&length) {
+            return Err(ChronikError::InvalidTransactionWireResponse);
+        }
+        let end = start
+            .checked_add(length)
+            .ok_or(ChronikError::InvalidTransactionWireResponse)?
+            .min(response.total_bytes);
+        let expected_bytes = end
+            .checked_sub(start)
+            .ok_or(ChronikError::InvalidTransactionWireResponse)?;
+        let expected_next = (end < response.total_bytes).then_some(end);
+        let matches_snapshot = match snapshot_token {
+            Some(token) => !token.is_empty() && response.snapshot_token == token,
+            None => start == 0,
+        };
+        if !matches_native_digest(txid, &response.txid)
+            || response.txhash.len() != 32
+            || response.total_bytes == 0
+            || !matches_snapshot
+            || response.offset != start
+            || response.wire_bytes.len() as u64 != expected_bytes
+            || response.next_offset != expected_next
+        {
+            return Err(ChronikError::InvalidTransactionWireResponse);
+        }
+        Ok(response)
     }
 
     /// `GET /explorer/assets`
@@ -326,8 +740,11 @@ impl ChronikClient {
         opts: QueryOptions<'_>,
     ) -> Result<LotusAssetOutputsResponse, ChronikError> {
         let params = query_params(opts);
-        self.get_proto(&format!("/explorer/assets/{token_id}/outputs"), &params)
-            .await
+        let response: LotusAssetOutputsResponse = self
+            .get_proto(&format!("/explorer/assets/{token_id}/outputs"), &params)
+            .await?;
+        validate_output_amounts(&response.items)?;
+        Ok(response)
     }
 
     async fn get_proto<T: Message + Default>(
@@ -363,6 +780,21 @@ impl ChronikClient {
         let resp = req.send().await?;
         decode_response(resp).await
     }
+}
+
+fn check_script_batch<'a>(
+    scripts: &[NativeScript],
+    rows: impl ExactSizeIterator<Item = Option<&'a proto::ScriptRef>>,
+) -> Result<(), ChronikError> {
+    if scripts.len() != rows.len()
+        || !scripts.iter().zip(rows).all(|(expected, row)| {
+            let (kind, payload) = expected.parts();
+            row.is_some_and(|row| row.script_type == kind && row.payload.as_slice() == payload)
+        })
+    {
+        return Err(ChronikError::InvalidScriptBatchResponse);
+    }
+    Ok(())
 }
 
 fn snapshot_params(snapshot_token: Option<&str>) -> Vec<(&'static str, String)> {
@@ -432,11 +864,164 @@ fn decode_error_payload(bytes: &[u8]) -> (Option<String>, String) {
     (None, String::from_utf8_lossy(bytes).into_owned())
 }
 
+fn check_block_transaction_count(count: u32) -> Result<(), ChronikError> {
+    if count > MAX_BLOCK_TRANSACTIONS {
+        return Err(ChronikError::InvalidBlockTransactionCount { count });
+    }
+    Ok(())
+}
+
+fn block_header_matches(block: &LotusBlockDetail, summary: &LotusBlockSummary) -> bool {
+    let matches_summary = |prev_id: &[u8], time, size, height| {
+        prev_id == summary.prev_id && time == summary.time && size == summary.size &&
+            height == summary.height
+    };
+
+    let typed = block.header.as_ref();
+    if typed.is_some_and(|header| {
+        !matches_summary(&header.prev_id, header.time, header.size, header.height)
+    }) {
+        return false;
+    }
+
+    if block.header_wire.is_empty() {
+        return true;
+    }
+    let Ok(wire) = BlockHeader::decode(&block.header_wire) else {
+        return false;
+    };
+    matches_summary(&wire.prev_id, wire.time, wire.size, wire.height)
+        && typed.is_none_or(|header| {
+            header.bits == wire.bits
+                && header.nonce == wire.nonce
+                && header.version == wire.version
+                && header.tx_root == wire.tx_root
+                && header.state_root == wire.state_root
+        })
+}
+
+fn matches_native_digest(selector: &str, digest: &[u8]) -> bool {
+    NodeHashTextOrder::Digest
+        .parse(selector)
+        .is_ok_and(|expected| digest == expected)
+}
+
+fn validate_output_amounts<'a>(
+    outputs: impl IntoIterator<Item = &'a LotusOutputRecord>,
+) -> Result<(), ChronikError> {
+    if outputs
+        .into_iter()
+        .any(|output| output.value > MAX_MONEY_ATOMS)
+    {
+        return Err(ChronikError::InvalidOutputResponse);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proto::TxMsgType;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    fn ws_tx_frame(txid: Hash32, msg_type: i32, tx_status: i32) -> Vec<u8> {
+        proto::WsMsg {
+            msg_type: Some(proto::ws_msg::MsgType::Tx(proto::MsgTx {
+                msg_type,
+                txid: txid.to_vec(),
+                finalization_reason: None,
+                tx_status,
+            })),
+        }
+        .encode_to_vec()
+    }
+
+    #[test]
+    fn decodes_freeze_thaw_and_confirmation_while_ignoring_unknown_tx_events() {
+        let mut txid = [0; 32];
+        txid[0] = 0x35;
+        txid[31] = 0x9f;
+        let status_change = TxMsgType::TxStatusChanged as i32;
+        let sequence = [
+            (status_change, TxStatus::Frozen as i32),
+            (status_change, TxStatus::Unconfirmed as i32),
+            (i32::MAX, TxStatus::Confirmed as i32),
+            (status_change, TxStatus::Frozen as i32),
+            (TxMsgType::TxConfirmed as i32, TxStatus::Unconfirmed as i32),
+        ];
+        let statuses = sequence.map(|(msg_type, status)| {
+            decode_ws_tx_status(&ws_tx_frame(txid, msg_type, status)).unwrap()
+        });
+        assert_eq!(
+            statuses,
+            [
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Frozen
+                }),
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Unconfirmed
+                }),
+                None,
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Frozen
+                }),
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Confirmed
+                }),
+            ],
+        );
+        for invalid_status in [TxStatus::Confirmed as i32, i32::MAX] {
+            assert_eq!(
+                decode_ws_tx_status(&ws_tx_frame(txid, status_change, invalid_status)).unwrap(),
+                None,
+            );
+        }
+    }
+
+    #[test]
+    fn decodes_native_status_and_separate_pending_branch_items() {
+        assert_eq!(
+            proto::Tx::decode(&[0x88, 0x01, 0x02][..]).unwrap().tx_status(),
+            TxStatus::Confirmed,
+        );
+        assert_eq!(
+            proto::ScriptUtxo::decode(&[0x78, 0x01][..]).unwrap().tx_status(),
+            TxStatus::Frozen,
+        );
+        assert_eq!(
+            proto::Utxo::decode(&[0x58, 0x02][..]).unwrap().tx_status(),
+            TxStatus::Confirmed,
+        );
+        assert_eq!(proto::Utxo::default().tx_status(), TxStatus::Unconfirmed);
+
+        let page = BranchQueryResponse::decode(
+            &[
+                // Field 4: one confirmed record with value 7 and a creation height.
+                0x22u8, 0x0b, 0x0a, 0x09, 0x20, 0x07, 0x72, 0x02, 0x10, 0x0b, 0x88, 0x01, 0x02,
+                // Field 9: one frozen record with value 3 and an unconfirmed spend.
+                0x4a, 0x0c, 0x0a, 0x0a, 0x20, 0x03, 0x88, 0x01, 0x01, 0x92, 0x01, 0x02, 0x10, 0x05,
+            ][..],
+        )
+        .unwrap();
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.unconfirmed_items.len(), 1);
+        let confirmed = page.items[0].record.as_ref().unwrap();
+        assert_eq!(confirmed.value, 7);
+        assert_eq!(confirmed.tx_status(), TxStatus::Confirmed);
+        assert_eq!(confirmed.creation.as_ref().unwrap().height, 11);
+        let frozen = page.unconfirmed_items[0].record.as_ref().unwrap();
+        assert_eq!(frozen.value, 3);
+        assert_eq!(frozen.tx_status(), TxStatus::Frozen);
+        assert!(frozen.creation.is_none());
+        let spend: &LotusUnconfirmedSpend = frozen.unconfirmed_spend.as_ref().unwrap();
+        assert_eq!(spend.input_index, 5);
+        assert_eq!(spend.tx_status(), TxStatus::Unconfirmed);
+    }
 
     fn sample_snapshot() -> LotusSnapshot {
         LotusSnapshot {
@@ -538,6 +1123,1249 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn recovers_a_status_missed_during_disconnect_from_http() {
+        let txid = [0x25; 32];
+        let last_event = ws_tx_frame(
+            txid,
+            TxMsgType::TxStatusChanged as i32,
+            TxStatus::Frozen as i32,
+        );
+        let watched = decode_ws_tx_status(&last_event).unwrap().unwrap();
+        assert_eq!(watched.status, TxStatus::Frozen);
+
+        let expected_path = format!("GET /tx/{} HTTP/1.1", hex::encode(txid));
+        let source = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, expected_path);
+            let tx = proto::Tx {
+                txid: txid.to_vec(),
+                tx_status: TxStatus::Confirmed as i32,
+                ..Default::default()
+            };
+            (200, tx.encode_to_vec())
+        })
+        .await;
+        let current = ChronikClient::new(source)
+            .core_tx_by_digest(&watched.txid)
+            .await
+            .unwrap();
+        assert_eq!(current.tx_status(), TxStatus::Confirmed);
+    }
+
+    #[tokio::test]
+    async fn native_script_routes_preserve_mint_inputs_and_token_value() {
+        let mut branch = [0; 32];
+        branch[0] = 0x21;
+        branch[31] = 0x72;
+        let mut asset = [0; 32];
+        asset[0] = 0x0e;
+        asset[31] = 0x18;
+        let group = NativeScript::Branch(branch);
+        let alias = NativeScript::Taproot(branch);
+        let token_group = NativeScript::Asset(asset);
+        let scripts = [group, alias, token_group];
+        let token = proto::Token {
+            token_id: hex::encode(asset),
+            atoms: 4_567_891,
+            entry_idx: -1,
+            ..Default::default()
+        };
+        let tx = proto::Tx {
+            inputs: vec![
+                proto::TxInput {
+                    sats: 12_284,
+                    ..Default::default()
+                },
+                proto::TxInput {
+                    prev_out: Some(proto::OutPoint {
+                        txid: asset.to_vec(),
+                        out_idx: 0,
+                    }),
+                    is_mint: true,
+                    ..Default::default()
+                },
+                proto::TxInput {
+                    token: Some(token.clone()),
+                    ..Default::default()
+                },
+            ],
+            outputs: vec![proto::TxOutput {
+                token: Some(token.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let history = proto::TxHistoryPage {
+            txs: vec![tx.clone()],
+            num_txs: 1,
+            num_pages: 1,
+        };
+        let utxos = proto::ScriptUtxos {
+            utxos: vec![
+                proto::ScriptUtxo {
+                    sats: 1_000_001,
+                    ..Default::default()
+                },
+                proto::ScriptUtxo {
+                    token: Some(token),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let refs: Vec<_> = scripts.iter().map(NativeScript::reference).collect();
+        let url = spawn_mock_server(move |request| {
+            let branch_hex = hex::encode(branch);
+            let asset_hex = hex::encode(asset);
+            if request.first_line
+                == format!("GET /script/branch/{branch_hex}/history?page=2&page_size=5 HTTP/1.1")
+                || request.first_line
+                    == format!("GET /script/taproot/{branch_hex}/confirmed-txs HTTP/1.1")
+                || request.first_line
+                    == format!("GET /script/asset/{asset_hex}/unconfirmed-txs HTTP/1.1")
+            {
+                return (200, history.encode_to_vec());
+            }
+            if request.first_line == format!("GET /script/branch/{branch_hex}/utxos HTTP/1.1") {
+                return (200, utxos.encode_to_vec());
+            }
+            if request.first_line == "POST /script/batch/utxos HTTP/1.1" {
+                let body = proto::ScriptBatchUtxosRequest::decode(request.body.as_slice()).unwrap();
+                assert_eq!(body.params.unwrap().scripts, refs);
+                let rows = refs
+                    .iter()
+                    .map(|script| proto::ScriptBatchUtxosRow {
+                        script: Some(script.clone()),
+                        utxos: Some(utxos.clone()),
+                    })
+                    .collect();
+                return (
+                    200,
+                    proto::ScriptBatchUtxosResponse { rows }.encode_to_vec(),
+                );
+            }
+            if request.first_line == "POST /script/batch/summary HTTP/1.1" {
+                let body =
+                    proto::ScriptBatchSummaryRequest::decode(request.body.as_slice()).unwrap();
+                let requested = body.params.unwrap().scripts;
+                let mut rows: Vec<_> = refs
+                    .iter()
+                    .map(|script| proto::ScriptBatchSummaryRow {
+                        script: Some(script.clone()),
+                        num_txs: 1,
+                        num_utxos: 2,
+                        latest_tx: Some(tx.clone()),
+                    })
+                    .collect();
+                if requested == refs {
+                    return (
+                        200,
+                        proto::ScriptBatchSummaryResponse { rows }.encode_to_vec(),
+                    );
+                }
+                rows.pop();
+                return (
+                    200,
+                    proto::ScriptBatchSummaryResponse { rows }.encode_to_vec(),
+                );
+            }
+            panic!("unexpected route: {}", request.first_line);
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
+        for (script, kind, page, page_size) in [
+            (group, ScriptHistory::All, Some(2), Some(5)),
+            (alias, ScriptHistory::Confirmed, None, None),
+            (token_group, ScriptHistory::Unconfirmed, Some(2), Some(5)),
+        ] {
+            let history = client
+                .native_script_history(script, kind, page, page_size)
+                .await
+                .unwrap();
+            let tx = history.txs.first().unwrap();
+            assert_eq!(
+                tx.inputs
+                    .iter()
+                    .map(|input| input.is_mint)
+                    .collect::<Vec<_>>(),
+                [false, true, false]
+            );
+            let mint = &tx.inputs[1];
+            assert_eq!(mint.prev_out.as_ref().unwrap().txid, asset);
+            assert!(mint.output_script.is_empty());
+            assert_eq!(mint.sats, 0);
+            assert_eq!(tx.inputs[2].token.as_ref().unwrap().atoms, 4_567_891);
+            assert_eq!(tx.outputs[0].sats, 0);
+            assert!(tx.outputs[0].token.as_ref().unwrap().token_type.is_none());
+        }
+        let coins = client.native_script_utxos(group).await.unwrap().utxos;
+        assert_eq!(coins.iter().map(|coin| coin.sats).sum::<i64>(), 1_000_001);
+        assert_eq!(coins[1].token.as_ref().unwrap().atoms, 4_567_891);
+        assert!(coins[1].token.as_ref().unwrap().token_type.is_none());
+        let batch = client.native_script_batch_utxos(&scripts).await.unwrap();
+        assert_eq!(batch.rows[2].utxos.as_ref().unwrap().utxos, coins);
+        let summary = client.native_script_batch_summary(&scripts).await.unwrap();
+        assert!(summary.rows[0].latest_tx.as_ref().unwrap().inputs[1].is_mint);
+        assert!(matches!(
+            client.native_script_batch_summary(&[token_group]).await,
+            Err(ChronikError::InvalidScriptBatchResponse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn core_tx_formats_digest_inputs_and_preserves_proto_bytes() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let digest_hex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        let uppercase = digest_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{digest_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let native_path = format!("GET /explorer/transactions/by-id/{digest_hex} HTTP/1.1");
+        let tx = proto::Tx {
+            txid: digest.to_vec(),
+            version: 7,
+            ..Default::default()
+        };
+        let raw_tx = proto::Tx {
+            version: 1,
+            ..tx.clone()
+        };
+        let body = tx.encode_to_vec();
+        let raw_body = raw_tx.encode_to_vec();
+        let native_body = LotusTxResponse {
+            tx: Some(LotusTxDetail {
+                summary: Some(LotusTxSummary {
+                    txid: digest.to_vec(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| match req.first_line {
+            path if path == core_path => (200, body.clone()),
+            path if path == raw_path => (200, raw_body.clone()),
+            path if path == native_path => (200, native_body.clone()),
+            path => panic!("unexpected request: {path}"),
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
+        assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
+        client.transaction_by_id(digest_hex, None).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn reversed_order_core_tx_preserves_raw_selectors_and_checks_reply_bytes() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let reversed_hex = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
+        let uppercase = reversed_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{reversed_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let tx = proto::Tx {
+            txid: digest.to_vec(),
+            version: 7,
+            ..Default::default()
+        };
+        let raw_tx = proto::Tx {
+            version: 1,
+            ..tx.clone()
+        };
+        let wrong_tx = proto::Tx {
+            txid: digest.iter().rev().copied().collect(),
+            ..tx.clone()
+        };
+        let body = tx.encode_to_vec();
+        let raw_body = raw_tx.encode_to_vec();
+        let wrong_body = wrong_tx.encode_to_vec();
+        let url = spawn_mock_server(move |req| match req.first_line {
+            path if path == core_path => (200, body.clone()),
+            path if path == raw_path => (200, raw_body.clone()),
+            path => panic!("unexpected request: {path}"),
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
+        assert_eq!(client.core_tx_by_digest(&digest).await.unwrap(), tx);
+        assert_eq!(client.core_tx(&uppercase).await.unwrap(), raw_tx);
+
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, format!("GET /tx/{reversed_hex} HTTP/1.1"));
+            (200, wrong_body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url).with_core_hash_text_order(NodeHashTextOrder::Reversed);
+        assert!(matches!(
+            client.core_tx_by_digest(&digest).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn core_tx_rejects_a_different_digest_in_a_successful_reply() {
+        let requested = std::array::from_fn(|index| index as u8);
+        let route_hex = NodeHashTextOrder::Digest.format(&requested);
+        let uppercase = route_hex.to_ascii_uppercase();
+        let core_path = format!("GET /tx/{route_hex} HTTP/1.1");
+        let raw_path = format!("GET /tx/{uppercase} HTTP/1.1");
+        let body = proto::Tx {
+            txid: requested.iter().rev().copied().collect(),
+            version: 7,
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(req.first_line == core_path || req.first_line == raw_path);
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert!(matches!(
+            client.core_tx_by_digest(&requested).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+        assert!(matches!(
+            client.core_tx(&uppercase).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn core_block_preserves_exact_wire_totals() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../fixtures/chronik-block-totals.json"
+        ))
+        .unwrap();
+        let totals = &fixture["totals"];
+        let amount = |key: &str| totals[key].as_str().unwrap();
+        let block = proto::Block {
+            block_info: Some(proto::BlockInfo {
+                hash: (0..32).collect(),
+                height: 10,
+                sum_input_sats: amount("spent_atoms").into(),
+                sum_coinbase_output_sats: amount("reward_atoms").into(),
+                sum_normal_output_sats: amount("sent_atoms").into(),
+                sum_burned_sats: amount("burned_atoms").into(),
+                ..Default::default()
+            }),
+        };
+        let body = block.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, "GET /block/10 HTTP/1.1");
+            (200, body.clone())
+        })
+        .await;
+        let decoded = ChronikClient::new(url)
+            .core_block_by_height(10)
+            .await
+            .unwrap();
+        assert_eq!(decoded, block);
+    }
+
+    #[tokio::test]
+    async fn core_block_rejects_missing_or_mismatched_identity() {
+        let cases = [
+            (
+                "mismatched height",
+                Some(proto::BlockInfo {
+                    height: 11,
+                    hash: vec![1; 32],
+                    ..Default::default()
+                }),
+            ),
+            (
+                "negative height",
+                Some(proto::BlockInfo {
+                    height: -1,
+                    hash: vec![1; 32],
+                    ..Default::default()
+                }),
+            ),
+            (
+                "missing hash",
+                Some(proto::BlockInfo {
+                    height: 10,
+                    ..Default::default()
+                }),
+            ),
+            (
+                "short hash",
+                Some(proto::BlockInfo {
+                    height: 10,
+                    hash: vec![1; 31],
+                    ..Default::default()
+                }),
+            ),
+            ("missing block info", None),
+        ];
+        for (description, block_info) in cases {
+            let body = proto::Block { block_info }.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, "GET /block/10 HTTP/1.1");
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url).core_block_by_height(10).await;
+            assert!(
+                matches!(result, Err(ChronikError::InvalidBlockResponse { height: 10 })),
+                "{description}: {result:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_details_must_match_the_selected_height_or_id() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let reversed = NodeHashTextOrder::Reversed.format(&digest);
+        let routes = [
+            "GET /explorer/blocks/by-height/0?snapshot_token=snap-42 HTTP/1.1".to_string(),
+            "GET /explorer/blocks/by-height/1?snapshot_token=snap-42 HTTP/1.1".to_string(),
+            format!("GET /explorer/blocks/{id}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/blocks/{reversed}?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusBlockResponse {
+            snapshot_token: "snap-42".into(),
+            block: Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary {
+                    block_id: digest.to_vec(),
+                    height: 0,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client.block_by_height(0, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert_eq!(
+            client.block_by_id(&id, Some("snap-42")).await.unwrap(),
+            response
+        );
+        let rejected = [
+            client.block_by_height(1, Some("snap-42")).await,
+            client.block_by_id(&reversed, Some("snap-42")).await,
+        ]
+        .map(|result| matches!(result, Err(ChronikError::InvalidBlockDetailResponse)));
+        assert_eq!(rejected, [true, true], "wrong height and reversed ID");
+    }
+
+    #[tokio::test]
+    async fn native_block_details_require_consistent_header_projections() {
+        let archive: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../tools/lotus-v2-reference/fixtures/regtest_node_blocks.json"
+        ))
+        .unwrap();
+        let capture = &archive["blocks"][0];
+        let bytes = hex::decode(capture["wire"].as_str().unwrap()).unwrap();
+        let wire = bytes[..134].to_vec();
+        let height = capture["height"].as_u64().unwrap();
+        let size = bytes.len() as u64;
+        let time = u64::from_le_bytes(wire[36..44].try_into().unwrap()) & 0xffff_ffff_ffff;
+        let header = LotusBlockHeader {
+            prev_id: wire[..32].to_vec(),
+            bits: u32::from_le_bytes(wire[32..36].try_into().unwrap()),
+            time,
+            nonce: u64::from_le_bytes(wire[42..50].try_into().unwrap()),
+            version: u32::from_le_bytes(wire[50..54].try_into().unwrap()),
+            size,
+            height,
+            tx_root: wire[70..102].to_vec(),
+            state_root: wire[102..134].to_vec(),
+        };
+        let summary = LotusBlockSummary {
+            block_id: vec![0x27; 32],
+            prev_id: header.prev_id.clone(),
+            height,
+            time,
+            size,
+            ..Default::default()
+        };
+        let matching = LotusBlockDetail {
+            summary: Some(summary),
+            header: Some(header),
+            header_wire: wire,
+            ..Default::default()
+        };
+
+        let mut changed_wire = matching.clone();
+        changed_wire.header_wire[42] ^= 1;
+        let mut changed_summary = matching.clone();
+        changed_summary.summary.as_mut().unwrap().size += 1;
+        let mut typed_only = matching.clone();
+        typed_only.header_wire.clear();
+        let mut changed_typed = typed_only.clone();
+        changed_typed.header.as_mut().unwrap().time += 1;
+        let mut short_wire = matching.clone();
+        short_wire.header_wire.pop();
+
+        for (case, block, expected) in [
+            ("matching", matching.clone(), true),
+            ("changed wire", changed_wire, false),
+            ("changed summary", changed_summary, false),
+            ("typed only", typed_only, true),
+            ("changed typed", changed_typed, false),
+            ("short wire", short_wire, false),
+        ] {
+            let reply = LotusBlockResponse {
+                block: Some(block),
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(
+                    req.first_line,
+                    format!(
+                        "GET /explorer/blocks/by-height/{height}?snapshot_token=snap-42 HTTP/1.1"
+                    ),
+                );
+                (200, reply.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .block_by_height(height, Some("snap-42"))
+                .await;
+            if expected {
+                assert!(result.is_ok(), "{case}: {result:?}");
+            } else {
+                assert!(
+                    matches!(result, Err(ChronikError::InvalidBlockDetailResponse)),
+                    "{case}"
+                );
+            }
+        }
+
+        let max_transactions = 1 << 25;
+        for count in [max_transactions, max_transactions + 1] {
+            let mut block = matching.clone();
+            let original = block.summary.clone().unwrap();
+            block.summary.as_mut().unwrap().tx_count = count;
+            let list = LotusBlocksResponse {
+                items: vec![original, block.summary.clone().unwrap()],
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let detail = LotusBlockResponse {
+                block: Some(block),
+                snapshot_token: "snap-42".into(),
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                let height_path = format!(
+                    "GET /explorer/blocks/by-height/{height}?snapshot_token=snap-42 HTTP/1.1"
+                );
+                let body = match req.first_line.as_str() {
+                    "GET /explorer/blocks?snapshot_token=snap-42 HTTP/1.1" => &list,
+                    path if path == height_path => &detail,
+                    path => panic!("unexpected request: {path}"),
+                };
+                (200, body.clone())
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            let detail = client.block_by_height(height, Some("snap-42")).await;
+            let list = client
+                .blocks(QueryOptions {
+                    snapshot_token: Some("snap-42"),
+                    ..Default::default()
+                })
+                .await;
+            if count == max_transactions {
+                assert_eq!(
+                    detail.unwrap().block.unwrap().summary.unwrap().tx_count,
+                    count
+                );
+                let rows = list.unwrap().items;
+                assert_eq!([rows[0].tx_count, rows[1].tx_count], [0, count]);
+            } else {
+                for (route, result) in [("detail", detail.map(drop)), ("list", list.map(drop))] {
+                    assert!(
+                        matches!(result, Err(ChronikError::InvalidBlockTransactionCount { count: reported }) if reported == count),
+                        "{route}: {result:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_details_require_a_summary_and_complete_id() {
+        let id = NodeHashTextOrder::Digest.format(&[0; 32]);
+        for block in [
+            None,
+            Some(LotusBlockDetail::default()),
+            Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary::default()),
+                ..Default::default()
+            }),
+            Some(LotusBlockDetail {
+                summary: Some(LotusBlockSummary {
+                    block_id: vec![0; 31],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+        ] {
+            let body = LotusBlockResponse {
+                block,
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let id_route = format!("GET /explorer/blocks/{id} HTTP/1.1");
+            let url = spawn_mock_server(move |req| {
+                assert!(
+                    req.first_line == "GET /explorer/blocks/by-height/0 HTTP/1.1"
+                        || req.first_line == id_route
+                );
+                (200, body.clone())
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            assert!(matches!(
+                client.block_by_height(0, None).await,
+                Err(ChronikError::InvalidBlockDetailResponse)
+            ));
+            assert!(matches!(
+                client.block_by_id(&id, None).await,
+                Err(ChronikError::InvalidBlockDetailResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_details_preserve_http_not_found() {
+        let id = NodeHashTextOrder::Digest.format(&[0; 32]);
+        let id_route = format!("GET /explorer/blocks/{id} HTTP/1.1");
+        let body = LotusError {
+            code: "not_in_covered_chain".into(),
+            message: "block missing".into(),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(
+                req.first_line == "GET /explorer/blocks/by-height/100 HTTP/1.1"
+                    || req.first_line == id_route
+            );
+            (404, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        for result in [
+            client.block_by_height(100, None).await,
+            client.block_by_id(&id, None).await,
+        ] {
+            assert!(matches!(
+                result,
+                Err(ChronikError::NotFound { code: Some(code), message })
+                    if code == "not_in_covered_chain" && message == "block missing"
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_block_page_binds_transaction_locations_when_present() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let matching = LotusTxSummary {
+            location: Some(LotusBlockTxLocation {
+                block_id: digest.to_vec(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let foreign = LotusTxSummary {
+            location: Some(LotusBlockTxLocation {
+                block_id: digest.iter().rev().copied().collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        for (items, valid) in [
+            (vec![matching.clone()], true),
+            (vec![matching.clone(), foreign], false),
+            (vec![matching, LotusTxSummary::default()], false),
+            (vec![], true),
+        ] {
+            let response = LotusBlockTxsResponse {
+                snapshot_token: "snap-42".into(),
+                items,
+                exhausted: true,
+                ..Default::default()
+            };
+            let body = response.encode_to_vec();
+            let expected_path = format!(
+                "GET /explorer/blocks/{id}/transactions?snapshot_token=snap-42&page_size=2&cursor=c1 HTTP/1.1"
+            );
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected_path);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .block_transactions(
+                    &id,
+                    QueryOptions {
+                        snapshot_token: Some("snap-42"),
+                        page_size: Some(2),
+                        cursor: Some("c1"),
+                    },
+                )
+                .await;
+            if valid {
+                assert_eq!(result.unwrap(), response);
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(ChronikError::InvalidBlockTransactionsResponse)
+                ));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn native_output_reply_must_identify_the_requested_outpoint() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let txid = NodeHashTextOrder::Digest.format(&digest);
+        let opposite = NodeHashTextOrder::Reversed.format(&digest);
+        let routes = [
+            format!("GET /outputs/{txid}/0?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /outputs/{txid}/1?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /outputs/{opposite}/0?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusOutputResponse {
+            snapshot_token: "snap-42".into(),
+            output: Some(LotusOutputRecord {
+                txid: digest.to_vec(),
+                out_idx: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client
+                .output_by_outpoint(&txid, 0, Some("snap-42"))
+                .await
+                .unwrap(),
+            response
+        );
+        for (selector, index) in [(&txid, 1), (&opposite, 0)] {
+            assert!(matches!(
+                client.output_by_outpoint(selector, index, Some("snap-42")).await,
+                Err(ChronikError::InvalidOutputResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_output_routes_enforce_the_single_amount_cap() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let txid = NodeHashTextOrder::Digest.format(&digest);
+        let maximum = 1_u64 << 62;
+        let request = BranchQueryRequest {
+            any_branch: vec![vec![0xaa; 32]],
+            ..Default::default()
+        };
+        for value in [maximum, maximum + 1] {
+            let url = spawn_mock_server(move |req| {
+                let output = LotusOutputRecord {
+                    txid: digest.to_vec(),
+                    value,
+                    branches: vec![vec![0xaa; 32]],
+                    ..Default::default()
+                };
+                let body = match req.first_line.as_str() {
+                    line if line.starts_with("GET /outputs/") => LotusOutputResponse {
+                        output: Some(output),
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    "POST /branches/utxos HTTP/1.1" | "POST /branches/outputs HTTP/1.1" => {
+                        BranchQueryResponse {
+                            items: vec![BranchMatch {
+                                record: Some(output),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }
+                        .encode_to_vec()
+                    }
+                    line if line.starts_with("GET /explorer/assets/") => {
+                        LotusAssetOutputsResponse {
+                            items: vec![LotusOutputRecord {
+                                has_token: true,
+                                token_id: vec![0xbb; 32],
+                                ..output
+                            }],
+                            ..Default::default()
+                        }
+                        .encode_to_vec()
+                    }
+                    line if line.ends_with("/inputs HTTP/1.1") => LotusTxInputsResponse {
+                        items: vec![LotusTxInputRecord {
+                            resolved_coin: Some(LotusResolvedCoin {
+                                output: Some(output),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    line if line.ends_with("/outputs HTTP/1.1") => LotusTxOutputsResponse {
+                        items: vec![LotusOutputRecord {
+                            is_legacy: true,
+                            legacy_script: vec![0x51],
+                            branches: vec![],
+                            ..output
+                        }],
+                        ..Default::default()
+                    }
+                    .encode_to_vec(),
+                    line => panic!("unexpected request: {line}"),
+                };
+                (200, body)
+            })
+            .await;
+            let client = ChronikClient::new(url);
+            let outpoint = client.output_by_outpoint(&txid, 0, None).await;
+            let utxos = client.branch_utxos(&request, None).await;
+            let branch_outputs = client.branch_outputs(&request, None).await;
+            let inputs = client
+                .transaction_inputs(&txid, QueryOptions::default())
+                .await;
+            let outputs = client
+                .transaction_outputs(&txid, QueryOptions::default())
+                .await;
+            let asset = client
+                .asset_outputs(&"bb".repeat(32), QueryOptions::default())
+                .await;
+            let results = [
+                ("outpoint", outpoint.map(|r| r.output.unwrap().value)),
+                (
+                    "branch UTXOs",
+                    utxos.map(|r| r.items[0].record.as_ref().unwrap().value),
+                ),
+                (
+                    "branch outputs",
+                    branch_outputs.map(|r| r.items[0].record.as_ref().unwrap().value),
+                ),
+                (
+                    "resolved coins",
+                    inputs.map(|r| {
+                        let coin = r.items[0].resolved_coin.as_ref().unwrap();
+                        coin.output.as_ref().unwrap().value
+                    }),
+                ),
+                ("transaction outputs", outputs.map(|r| r.items[0].value)),
+                ("asset outputs", asset.map(|r| r.items[0].value)),
+            ];
+            for (route, result) in results {
+                if value == maximum {
+                    assert_eq!(result.unwrap(), maximum, "{route}");
+                } else {
+                    assert!(
+                        matches!(result, Err(ChronikError::InvalidOutputResponse)),
+                        "{route}: {result:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn native_transaction_reply_must_match_the_selected_id_or_hash() {
+        let txid = std::array::from_fn(|index| index as u8);
+        let txhash = std::array::from_fn(|index| 31 - index as u8);
+        let id_hex = NodeHashTextOrder::Digest.format(&txid);
+        let hash_hex = NodeHashTextOrder::Digest.format(&txhash);
+        let routes = [
+            format!("GET /explorer/transactions/by-id/{id_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-id/{hash_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-hash/{hash_hex}?snapshot_token=snap-42 HTTP/1.1"),
+            format!("GET /explorer/transactions/by-hash/{id_hex}?snapshot_token=snap-42 HTTP/1.1"),
+        ];
+        let response = LotusTxResponse {
+            snapshot_token: "snap-42".into(),
+            tx: Some(LotusTxDetail {
+                summary: Some(LotusTxSummary {
+                    txid: txid.to_vec(),
+                    txhash: txhash.to_vec(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let body = response.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert!(routes.contains(&req.first_line));
+            (200, body.clone())
+        })
+        .await;
+        let client = ChronikClient::new(url);
+        assert_eq!(
+            client.transaction_by_id(&id_hex, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert_eq!(
+            client.transaction_by_hash(&hash_hex, Some("snap-42")).await.unwrap(),
+            response
+        );
+        assert!(matches!(
+            client.transaction_by_id(&hash_hex, Some("snap-42")).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+        assert!(matches!(
+            client.transaction_by_hash(&id_hex, Some("snap-42")).await,
+            Err(ChronikError::InvalidTransactionResponse)
+        ));
+    }
+
+    #[tokio::test]
+    async fn native_wire_rejects_mismatched_chunk_metadata() {
+        let digest = std::array::from_fn(|index| index as u8);
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let matching = LotusTxWireResponse {
+            snapshot_token: "snap-42".into(),
+            txid: digest.to_vec(),
+            txhash: vec![2; 32],
+            total_bytes: 8,
+            offset: 3,
+            wire_bytes: vec![0xab, 0xcd],
+            next_offset: Some(5),
+            ..Default::default()
+        };
+        let mut accepted = Vec::new();
+        for (label, response) in [
+            ("matching chunk", matching.clone()),
+            (
+                "reversed ID",
+                LotusTxWireResponse {
+                    txid: digest.iter().rev().copied().collect(),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "missing full hash",
+                LotusTxWireResponse {
+                    txhash: vec![],
+                    ..matching.clone()
+                },
+            ),
+            (
+                "different snapshot",
+                LotusTxWireResponse {
+                    snapshot_token: "other-snapshot".into(),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "shifted chunk",
+                LotusTxWireResponse {
+                    offset: 4,
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "short chunk",
+                LotusTxWireResponse {
+                    wire_bytes: vec![0xab],
+                    next_offset: Some(4),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "oversized chunk",
+                LotusTxWireResponse {
+                    wire_bytes: vec![0xab, 0xcd, 0xef],
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "past declared end",
+                LotusTxWireResponse {
+                    total_bytes: 2,
+                    ..matching.clone()
+                },
+            ),
+            (
+                "jumped continuation",
+                LotusTxWireResponse {
+                    next_offset: Some(6),
+                    ..matching.clone()
+                },
+            ),
+            (
+                "premature end",
+                LotusTxWireResponse {
+                    next_offset: None,
+                    ..matching.clone()
+                },
+            ),
+            (
+                "continuation at end",
+                LotusTxWireResponse {
+                    total_bytes: 5,
+                    ..matching.clone()
+                },
+            ),
+        ] {
+            let expected = format!(
+                "GET /explorer/transactions/by-id/{id}/wire?snapshot_token=snap-42&offset=3&length=2 HTTP/1.1"
+            );
+            let body = response.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .transaction_wire(&id, Some(3), Some(2), Some("snap-42"))
+                .await;
+            if label == "matching chunk" {
+                assert_eq!(result.unwrap(), response);
+            } else if !matches!(result, Err(ChronikError::InvalidTransactionWireResponse)) {
+                accepted.push(label);
+            }
+        }
+        assert!(
+            accepted.is_empty(),
+            "invalid wire replies accepted: {accepted:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn native_wire_accepts_default_chunks_and_empty_eof() {
+        let digest = [1; 32];
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        let total = 32_769;
+        for (offset, query, bytes, next_offset) in [
+            (None, "", vec![0; 32_768], Some(32_768)),
+            (
+                Some(32_768),
+                "?snapshot_token=snap-42&offset=32768",
+                vec![0x12],
+                None,
+            ),
+            (
+                Some(total),
+                "?snapshot_token=snap-42&offset=32769",
+                vec![],
+                None,
+            ),
+        ] {
+            let expected = format!("GET /explorer/transactions/by-id/{id}/wire{query} HTTP/1.1");
+            let response = LotusTxWireResponse {
+                snapshot_token: "snap-42".into(),
+                txid: digest.to_vec(),
+                txhash: vec![2; 32],
+                total_bytes: total,
+                offset: offset.unwrap_or(0),
+                wire_bytes: bytes,
+                next_offset,
+                ..Default::default()
+            };
+            let body = response.encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            let result = ChronikClient::new(url)
+                .transaction_wire(&id, offset, None, offset.map(|_| "snap-42"))
+                .await;
+            assert_eq!(result.unwrap(), response);
+        }
+    }
+
+    #[tokio::test]
+    async fn native_wire_rejects_impossible_eof_replies() {
+        let digest = [1; 32];
+        let id = NodeHashTextOrder::Digest.format(&digest);
+        for (offset, length, token) in [
+            (8, 0, Some("snap-42")),
+            (8, 32_769, Some("snap-42")),
+            (u64::MAX, 1, Some("snap-42")),
+            (8, 1, None),
+            (0, 1, None),
+        ] {
+            let pin = token.map_or("", |_| "snapshot_token=snap-42&");
+            let expected = format!(
+                "GET /explorer/transactions/by-id/{id}/wire?{pin}offset={offset}&length={length} HTTP/1.1"
+            );
+            let body = LotusTxWireResponse {
+                snapshot_token: "snap-42".into(),
+                txid: digest.to_vec(),
+                txhash: vec![2; 32],
+                offset,
+                total_bytes: offset,
+                ..Default::default()
+            }
+            .encode_to_vec();
+            let url = spawn_mock_server(move |req| {
+                assert_eq!(req.first_line, expected);
+                (200, body.clone())
+            })
+            .await;
+            assert!(matches!(
+                ChronikClient::new(url)
+                    .transaction_wire(&id, Some(offset), Some(length), token)
+                    .await,
+                Err(ChronikError::InvalidTransactionWireResponse)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn native_wire_preserves_http_range_error() {
+        let id = NodeHashTextOrder::Digest.format(&[1; 32]);
+        let expected = format!(
+            "GET /explorer/transactions/by-id/{id}/wire?snapshot_token=snap-42&offset=9&length=2 HTTP/1.1"
+        );
+        let body = LotusError {
+            code: "invalid_range".into(),
+            message: "range past end".into(),
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, expected);
+            (416, body.clone())
+        })
+        .await;
+        let result = ChronikClient::new(url)
+            .transaction_wire(&id, Some(9), Some(2), Some("snap-42"))
+            .await;
+        assert!(matches!(
+            result,
+            Err(ChronikError::HttpStatus { status: 416, code: Some(code), message })
+                if code == "invalid_range" && message == "range past end"
+        ));
+    }
+
+    #[tokio::test]
+    async fn status_quote_prices_a_removal_at_the_shared_floor() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../tools/lotus-v2-reference/vectors/fee_vectors.json"
+        ))
+        .unwrap();
+        assert_eq!(vectors["schema"], "lotus/fee-vectors/11");
+        let row = vectors["fee_rule_vectors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| {
+                row["rate_vector"] == "mainnet-block-1"
+                    && row["coins_removed"].as_u64().unwrap() > 0
+                    && row["floor_fee_atoms"] == row["fee_atoms"]
+                    && row["fee_atoms"] != "0"
+            })
+            .unwrap();
+        let decimal = |key: &str| row[key].as_str().unwrap().parse::<u64>().unwrap();
+        let count = |key: &str| u16::try_from(row[key].as_u64().unwrap()).unwrap();
+        let binding = LotusBinding {
+            chain_id: vec![0x01; 32],
+            genesis: vec![0x02; 32],
+            profile_id: vec![0x03; 32],
+        };
+        let status = LotusStatusResponse {
+            binding: Some(binding.clone()),
+            authoritative_anchor: Some(LotusAnchor {
+                block_id: vec![0x03; 32],
+                height: 1,
+            }),
+            fee_rate: Some(proto::LotusFeeRate {
+                atoms_per_kcu: decimal("rate_per_kcu"),
+                height: 1,
+                floor_atoms_per_kcu: decimal("floor_rate_per_kcu"),
+                block_id: vec![0x03; 32],
+            }),
+            dust_limit_atoms: Some(decimal("dust_limit_atoms")),
+            ..Default::default()
+        };
+        let body = status.encode_to_vec();
+        let url = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, "GET /status HTTP/1.1");
+            (200, body.clone())
+        })
+        .await;
+        let mut decoded = ChronikClient::new(url).status().await.unwrap();
+        let quote = decoded.fee_quote_for(&binding).unwrap();
+        assert_eq!(quote.tip_height, 1);
+        assert_eq!(quote.tip_block_id, [0x03; 32]);
+        assert_eq!(
+            quote.rates.relay_fee(
+                decimal("transaction_cost_cu"),
+                count("token_outputs"),
+                count("coins_spent"),
+                count("coins_created"),
+            ),
+            u128::from(decimal("fee_atoms")),
+        );
+
+        let mut different = binding.clone();
+        different.chain_id[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different = binding.clone();
+        different.genesis[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different = binding.clone();
+        different.profile_id[0] ^= 1;
+        assert!(decoded.fee_quote_for(&different).is_none());
+        different.genesis.truncate(31);
+        decoded.binding = Some(different.clone());
+        assert!(decoded.fee_quote_for(&different).is_none());
+        decoded.binding = None;
+        assert!(decoded.fee_quote_for(&binding).is_none());
+        decoded.binding = status.binding;
+
+        decoded
+            .authoritative_anchor
+            .as_mut()
+            .unwrap()
+            .block_id
+            .truncate(31);
+        assert!(decoded.fee_quote().is_none());
+        decoded.authoritative_anchor = status.authoritative_anchor.clone();
+        decoded.authoritative_anchor.as_mut().unwrap().height += 1;
+        assert!(decoded.fee_quote().is_none());
+        decoded.authoritative_anchor = status.authoritative_anchor;
+        decoded.fee_rate.as_mut().unwrap().block_id[0] ^= 1;
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate.as_mut().unwrap().block_id.clear();
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate = status.fee_rate.clone();
+        decoded.fee_rate.as_mut().unwrap().floor_atoms_per_kcu = 0;
+        assert!(decoded.fee_quote().is_none());
+        decoded.fee_rate = status.fee_rate;
+        decoded.dust_limit_atoms = None;
+        assert!(decoded.fee_quote().is_none());
+        decoded.dust_limit_atoms = status.dust_limit_atoms;
+        decoded.fee_rate = None;
+        assert!(decoded.fee_quote().is_none());
+    }
+
+    #[tokio::test]
     async fn bare_root_protobuf_routes_and_error_mapping() {
         let base_url = spawn_mock_server(|req| {
             let lower_headers = req.headers.to_ascii_lowercase();
@@ -600,6 +2428,7 @@ mod tests {
                     exhausted: true,
                     posting_reads: 1,
                     work: 1,
+                    unconfirmed_items: vec![],
                 };
                 return (200, msg.encode_to_vec());
             }
@@ -624,6 +2453,7 @@ mod tests {
                     exhausted: true,
                     posting_reads: 1,
                     work: 1,
+                    unconfirmed_items: vec![],
                 };
                 return (200, msg.encode_to_vec());
             }

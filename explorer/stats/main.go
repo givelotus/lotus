@@ -80,9 +80,17 @@ func run(ctx context.Context, args []string) error {
 	db := store{pool, id}
 	switch args[0] {
 	case "init":
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		// Emptying a database after a chain reset can outlast a plain migration.
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		return db.initManaged(ctx, suffix)
+		return db.initProving(ctx, suffix, func(ctx context.Context) error {
+			base, err := parseSource(os.Getenv("STATS_CHRONIK_ORIGIN"))
+			if err != nil {
+				return err
+			}
+			_, err = source{base, sourceClient(), id}.open(ctx)
+			return err
+		})
 	case "sources-poll", "sources-poll-once":
 		return runSourcePollLoop(ctx, db, args[0] == "sources-poll-once")
 	case "sources-import-hardware":

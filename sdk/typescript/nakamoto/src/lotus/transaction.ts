@@ -21,12 +21,28 @@ import {
 } from './hash.js'
 
 export const LOTUS_SEQUENCE_FINAL = 0xffffffff
+/** Largest complete serialized transaction, including witnesses. */
+export const LOTUS_MAX_TRANSACTION_BYTES = 33_554_432
 /** C06 consensus caps; the wire's u16 counts could say more. */
 export const LOTUS_MAX_INPUTS = 256
 export const LOTUS_MAX_OUTPUTS = 256
-export const LOTUS_MAX_OUTPUT_BRANCHES = 16
-export const LOTUS_MAX_OUTPUT_PATHS = 16
+export const LOTUS_MAX_OUTPUT_BRANCHES = 4
+export const LOTUS_MAX_OUTPUT_PATHS = 6
 export const LOTUS_MAX_COINBASE_DATA = 8192
+
+const OUTPUT_LIMITS = Object.freeze({
+  maxOutputBranches: LOTUS_MAX_OUTPUT_BRANCHES,
+  maxOutputPaths: LOTUS_MAX_OUTPUT_PATHS,
+  maxOutputBytes: 227,
+})
+
+/** Output and spend framing limits for native Lotus transactions. */
+export function lotusTransactionLimits(_chain: LotusChainDescriptor) {
+  return OUTPUT_LIMITS
+}
+
+type TransactionLimits = ReturnType<typeof lotusTransactionLimits>
+
 /**
  * C16a `MAX_MONEY`: `MoneyRange(v)` is `0 <= v <= MAX_MONEY`. It bounds every
  * amount: native outputs (spendable or burn), token output amounts, mint
@@ -49,6 +65,13 @@ const MAX_PROOF_DEPTH = 64
 const FLAG_TOKEN = 0x01
 const FLAG_BURN = 0x02
 const FLAG_STATE = 0x04
+
+export const LOTUS_INPUT_FLAGS = Object.freeze({
+  spend: 1,
+  coinbase: 2,
+  mint: 3,
+  expired_spend: 4,
+})
 
 export interface LotusOutput {
   readonly value: bigint
@@ -94,6 +117,11 @@ export type LotusInput =
       readonly tokenId: Uint8Array
       readonly witness: LotusBranchWitness
     }
+  | {
+      readonly kind: 'expired_spend'
+      readonly prevTxid: Uint8Array
+      readonly prevIndex: number
+    }
 
 /** `lock_kind` 0 disabled (value 0), 1 height, 2 parent median time; value is 56 bits. */
 export interface LotusLock {
@@ -105,6 +133,28 @@ export interface LotusTransaction {
   readonly lock: LotusLock
   readonly inputs: readonly LotusInput[]
   readonly outputs: readonly LotusOutput[]
+}
+
+export interface LotusWireRange {
+  readonly offset: number
+  readonly length: number
+}
+
+export interface LotusWitnessWireRanges {
+  readonly script: LotusWireRange
+  readonly siblings: LotusWireRange
+  readonly arguments: LotusWireRange
+  readonly argumentItems: readonly LotusWireRange[]
+}
+
+export interface LotusInputWireRanges {
+  readonly coinbaseData?: LotusWireRange
+  readonly witnesses: readonly LotusWitnessWireRanges[]
+}
+
+type InputRanges = {
+  coinbaseData?: LotusWireRange
+  witnesses: LotusWitnessWireRanges[]
 }
 
 export const LOTUS_NO_LOCK: LotusLock = Object.freeze({
@@ -151,6 +201,10 @@ function comparePaths(a: readonly number[], b: readonly number[]): number {
 
 /** C05/P01 output rules (lotusd output.cpp `Valid`). */
 export function validateLotusOutput(output: LotusOutput): void {
+  validateOutput(output, OUTPUT_LIMITS)
+}
+
+function validateOutput(output: LotusOutput, limits: TransactionLimits): void {
   // C16a: any output amount (native, burn or token) outside MoneyRange is
   // invalid on sight.
   check(lotusMoneyRange(output.value), 'output amount')
@@ -161,7 +215,7 @@ export function validateLotusOutput(output: LotusOutput): void {
   check(!(output.burn && output.stateRoot !== undefined), 'flags')
   const branches = output.branches
   check(
-    branches.length >= 1 && branches.length <= LOTUS_MAX_OUTPUT_BRANCHES,
+    branches.length >= 1 && branches.length <= limits.maxOutputBranches,
     'branch count',
   )
   branches.forEach((b, i) => {
@@ -172,7 +226,7 @@ export function validateLotusOutput(output: LotusOutput): void {
   if (output.burn) check(output.paths.length === 0, 'burn paths')
   else
     check(
-      output.paths.length >= 1 && output.paths.length <= LOTUS_MAX_OUTPUT_PATHS,
+      output.paths.length >= 1 && output.paths.length <= limits.maxOutputPaths,
       'path count',
     )
   output.paths.forEach((path, p) => {
@@ -194,14 +248,34 @@ export function validateLotusOutput(output: LotusOutput): void {
   })
 }
 
-/** `Bytes(Output)` content: `flags || value || token_id? || state_root? || Vec(branch) || Vec(Vec(CS))`. */
-export function encodeLotusOutput(output: LotusOutput): Uint8Array {
-  validateLotusOutput(output)
-  const flags =
+export function lotusOutputFlags(output: LotusOutput): number {
+  return (
     (output.tokenId ? FLAG_TOKEN : 0) |
     (output.burn ? FLAG_BURN : 0) |
     (output.stateRoot ? FLAG_STATE : 0)
-  const w = new ByteWriter().writeUInt8(flags).writeUInt64LE(output.value)
+  )
+}
+
+/** `Bytes(Output)` content: `flags || value || token_id? || state_root? || Vec(branch) || Vec(Vec(CS))`. */
+export function encodeLotusOutput(output: LotusOutput): Uint8Array {
+  return encodeOutput(output, OUTPUT_LIMITS)
+}
+
+export function encodeLotusOutputForChain(
+  chain: LotusChainDescriptor,
+  output: LotusOutput,
+): Uint8Array {
+  return encodeOutput(output, lotusTransactionLimits(chain))
+}
+
+function encodeOutput(
+  output: LotusOutput,
+  limits: TransactionLimits,
+): Uint8Array {
+  validateOutput(output, limits)
+  const w = new ByteWriter()
+    .writeUInt8(lotusOutputFlags(output))
+    .writeUInt64LE(output.value)
   if (output.tokenId) w.write(output.tokenId)
   if (output.stateRoot) w.write(output.stateRoot)
   w.writeVarint(BigInt(output.branches.length))
@@ -211,7 +285,9 @@ export function encodeLotusOutput(output: LotusOutput): Uint8Array {
     w.writeVarint(BigInt(path.length))
     for (const index of path) w.writeVarint(BigInt(index))
   }
-  return w.finish()
+  const encoded = w.finish()
+  check(encoded.length <= limits.maxOutputBytes, 'output bytes')
+  return encoded
 }
 
 function validateWitness(w: LotusBranchWitness): void {
@@ -250,6 +326,22 @@ function validSequence(sequence: number): boolean {
 
 /** `Input(i)` (`core = false`) or `InputCore(i)`: every witness without its argument vector. */
 export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
+  return encodeInput(input, core, OUTPUT_LIMITS)
+}
+
+export function encodeLotusInputForChain(
+  chain: LotusChainDescriptor,
+  input: LotusInput,
+  core = false,
+): Uint8Array {
+  return encodeInput(input, core, lotusTransactionLimits(chain))
+}
+
+function encodeInput(
+  input: LotusInput,
+  core: boolean,
+  limits: TransactionLimits,
+): Uint8Array {
   const w = new ByteWriter()
   switch (input.kind) {
     case 'spend': {
@@ -259,18 +351,18 @@ export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
       check(
         Number.isInteger(input.pathIndex) &&
           input.pathIndex >= 0 &&
-          input.pathIndex < LOTUS_MAX_OUTPUT_PATHS,
+          input.pathIndex < limits.maxOutputPaths,
         'path index',
       )
       check(
         input.witnesses.length >= 1 &&
-          input.witnesses.length <= LOTUS_MAX_OUTPUT_BRANCHES,
+          input.witnesses.length <= limits.maxOutputBranches,
         'witness count',
       )
       w.write(hash32(input.prevTxid, 'prev txid'))
         .writeUInt32LE(input.prevIndex)
         .writeUInt32LE(input.sequence)
-        .writeUInt8(1)
+        .writeUInt8(LOTUS_INPUT_FLAGS.spend)
         .writeVarint(BigInt(input.pathIndex))
         .writeVarint(BigInt(input.witnesses.length))
       for (const witness of input.witnesses) writeWitness(w, witness, core)
@@ -288,7 +380,7 @@ export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
       w.write(hash32(input.prevTxid, 'prev txid'))
         .writeUInt32LE(input.prevIndex)
         .writeUInt32LE(input.sequence)
-        .writeUInt8(2)
+        .writeUInt8(LOTUS_INPUT_FLAGS.coinbase)
         .writeVarint(input.data === undefined ? 0n : 1n)
       if (input.data !== undefined) w.write(lengthPrefixed(input.data))
       break
@@ -298,8 +390,16 @@ export function encodeLotusInput(input: LotusInput, core = false): Uint8Array {
       w.write(input.tokenId)
         .writeUInt32LE(0)
         .writeUInt32LE(LOTUS_SEQUENCE_FINAL)
-        .writeUInt8(3)
+        .writeUInt8(LOTUS_INPUT_FLAGS.mint)
       writeWitness(w, input.witness, core)
+      break
+    }
+    case 'expired_spend': {
+      u32(input.prevIndex, 'prev index')
+      w.write(hash32(input.prevTxid, 'prev txid'))
+        .writeUInt32LE(input.prevIndex)
+        .writeUInt32LE(LOTUS_SEQUENCE_FINAL)
+        .writeUInt8(LOTUS_INPUT_FLAGS.expired_spend)
       break
     }
     default: {
@@ -349,7 +449,7 @@ function validateShape(tx: LotusTransaction): void {
     )
   } else {
     check(
-      tx.inputs.some(i => i.kind === 'spend'),
+      tx.inputs.some(i => i.kind === 'spend' || i.kind === 'expired_spend'),
       'ordinary input mix',
     )
   }
@@ -374,11 +474,18 @@ export function encodeLotusTransaction(
   tx: LotusTransaction,
 ): Uint8Array {
   validateShape(tx)
-  return concatBytes([
+  const limits = lotusTransactionLimits(chain)
+  const parts = [
     headerCore(chain, tx),
-    ...tx.inputs.map(i => encodeLotusInput(i)),
-    ...tx.outputs.map(encodeLotusOutput),
-  ])
+    ...tx.inputs.map(i => encodeInput(i, false, limits)),
+    ...tx.outputs.map(o => encodeOutput(o, limits)),
+  ]
+  check(
+    parts.reduce((size, part) => size + part.length, 0) <=
+      LOTUS_MAX_TRANSACTION_BYTES,
+    'transaction size',
+  )
+  return concatBytes(parts)
 }
 
 function need<T>(
@@ -395,33 +502,56 @@ function readCount(r: ByteReader, cap: number, reason: string): number {
   return Number(v)
 }
 
-function readWitness(r: ByteReader): LotusBranchWitness {
+function wireRange(start: number, end: number): LotusWireRange {
+  return { offset: start, length: end - start }
+}
+
+function readWitness(
+  r: ByteReader,
+  ranges?: LotusWitnessWireRanges[],
+): LotusBranchWitness {
   const script = need(r.readBytesPrefixed(), 'script bytes')
   check(script.length <= MAX_SCRIPT_BYTES, 'script bytes')
+  const siblingsStart = r.position
   const siblingCount = readCount(r, MAX_PROOF_DEPTH, 'sibling count')
   const siblings: Uint8Array[] = []
   for (let i = 0; i < siblingCount; i += 1)
     siblings.push(need(r.read(32), 'siblings'))
+  const argumentsStart = r.position
   const argCount = readCount(r, MAX_ARGUMENTS, 'argument count')
   const args: Uint8Array[] = []
+  const argumentItems: LotusWireRange[] | undefined = ranges ? [] : undefined
   for (let i = 0; i < argCount; i += 1) {
     const arg = need(r.readBytesPrefixed(), 'argument bytes')
     check(arg.length <= MAX_ARGUMENT_BYTES, 'argument bytes')
     args.push(arg)
+    argumentItems?.push(wireRange(r.position - arg.length, r.position))
   }
+  if (ranges && argumentItems)
+    ranges.push({
+      script: wireRange(siblingsStart - script.length, siblingsStart),
+      siblings: wireRange(siblingsStart, argumentsStart),
+      arguments: wireRange(argumentsStart, r.position),
+      argumentItems,
+    })
   return { script, siblings, arguments: args }
 }
 
-function readInput(r: ByteReader): LotusInput {
+function readInput(
+  r: ByteReader,
+  limits: TransactionLimits,
+  ranges?: InputRanges,
+): LotusInput {
   const prevTxid = need(r.read(32), 'prev txid')
   const prevIndex = need(r.readUInt32LE(), 'prev index')
   const sequence = need(r.readUInt32LE(), 'sequence')
   const flags = need(r.readUInt8(), 'input flags')
-  if (flags === 1) {
-    const pathIndex = readCount(r, LOTUS_MAX_OUTPUT_PATHS - 1, 'path index')
-    const count = readCount(r, LOTUS_MAX_OUTPUT_BRANCHES, 'witness count')
+  if (flags === LOTUS_INPUT_FLAGS.spend) {
+    const pathIndex = readCount(r, limits.maxOutputPaths - 1, 'path index')
+    const count = readCount(r, limits.maxOutputBranches, 'witness count')
     const witnesses: LotusBranchWitness[] = []
-    for (let i = 0; i < count; i += 1) witnesses.push(readWitness(r))
+    for (let i = 0; i < count; i += 1)
+      witnesses.push(readWitness(r, ranges?.witnesses))
     return {
       kind: 'spend',
       prevTxid,
@@ -431,10 +561,12 @@ function readInput(r: ByteReader): LotusInput {
       witnesses,
     }
   }
-  if (flags === 2) {
+  if (flags === LOTUS_INPUT_FLAGS.coinbase) {
     const count = readCount(r, 1, 'coinbase count')
     const data =
       count === 1 ? need(r.readBytesPrefixed(), 'coinbase bytes') : undefined
+    if (ranges && data)
+      ranges.coinbaseData = wireRange(r.position - data.length, r.position)
     return {
       kind: 'coinbase',
       prevTxid,
@@ -443,17 +575,26 @@ function readInput(r: ByteReader): LotusInput {
       ...(data === undefined ? {} : { data }),
     }
   }
-  if (flags === 3) {
+  if (flags === LOTUS_INPUT_FLAGS.mint) {
     check(
       prevIndex === 0 && sequence === LOTUS_SEQUENCE_FINAL,
       'mint pseudo-outpoint',
     )
-    return { kind: 'mint', tokenId: prevTxid, witness: readWitness(r) }
+    return {
+      kind: 'mint',
+      tokenId: prevTxid,
+      witness: readWitness(r, ranges?.witnesses),
+    }
+  }
+  if (flags === LOTUS_INPUT_FLAGS.expired_spend) {
+    check(sequence === LOTUS_SEQUENCE_FINAL, 'expired spend sequence')
+    return { kind: 'expired_spend', prevTxid, prevIndex }
   }
   throw new LotusFormatError('input flags')
 }
 
-function readOutput(r: ByteReader): LotusOutput {
+function readOutput(r: ByteReader, limits: TransactionLimits): LotusOutput {
+  const start = r.position
   const flags = need(r.readUInt8(), 'output prefix')
   check((flags & 0xf8) === 0, 'flags')
   const value = need(r.readUInt64LE(), 'output prefix')
@@ -461,19 +602,17 @@ function readOutput(r: ByteReader): LotusOutput {
     flags & FLAG_TOKEN ? need(r.read(32), 'output prefix') : undefined
   const stateRoot =
     flags & FLAG_STATE ? need(r.read(32), 'output prefix') : undefined
-  const branchCount = readCount(r, LOTUS_MAX_OUTPUT_BRANCHES, 'output branches')
+  const branchCount = readCount(r, limits.maxOutputBranches, 'output branches')
   const branches: Uint8Array[] = []
   for (let i = 0; i < branchCount; i += 1)
     branches.push(need(r.read(32), 'output branches'))
-  const pathCount = readCount(r, LOTUS_MAX_OUTPUT_PATHS, 'output paths')
+  const pathCount = readCount(r, limits.maxOutputPaths, 'output paths')
   const paths: number[][] = []
   for (let p = 0; p < pathCount; p += 1) {
-    const length = readCount(r, LOTUS_MAX_OUTPUT_BRANCHES, 'output path length')
+    const length = readCount(r, limits.maxOutputBranches, 'output path length')
     const path: number[] = []
     for (let i = 0; i < length; i += 1)
-      path.push(
-        readCount(r, LOTUS_MAX_OUTPUT_BRANCHES - 1, 'output path index'),
-      )
+      path.push(readCount(r, limits.maxOutputBranches - 1, 'output path index'))
     paths.push(path)
   }
   const output: LotusOutput = {
@@ -484,14 +623,15 @@ function readOutput(r: ByteReader): LotusOutput {
     branches,
     paths,
   }
-  validateLotusOutput(output)
+  check(r.position - start <= limits.maxOutputBytes, 'output bytes')
+  validateOutput(output, limits)
   return output
 }
 
 /** Parse `Bytes(Output)` content exactly (no trailing bytes). */
 export function decodeLotusOutput(bytes: Uint8Array): LotusOutput {
   const r = new ByteReader(bytes)
-  const output = readOutput(r)
+  const output = readOutput(r, OUTPUT_LIMITS)
   check(r.finished(), 'output bytes')
   return output
 }
@@ -504,6 +644,29 @@ export function decodeLotusTransaction(
   chain: LotusChainDescriptor,
   bytes: Uint8Array,
 ): LotusTransaction {
+  return readTransaction(chain, bytes)
+}
+
+/** Decode a transaction and locate each input's public witness and coinbase bytes. */
+export function decodeLotusTransactionWithRanges(
+  chain: LotusChainDescriptor,
+  bytes: Uint8Array,
+): {
+  readonly transaction: LotusTransaction
+  readonly inputRanges: readonly LotusInputWireRanges[]
+} {
+  const inputRanges: InputRanges[] = []
+  const transaction = readTransaction(chain, bytes, inputRanges)
+  return { transaction, inputRanges }
+}
+
+function readTransaction(
+  chain: LotusChainDescriptor,
+  bytes: Uint8Array,
+  inputRanges?: InputRanges[],
+): LotusTransaction {
+  check(bytes.length <= LOTUS_MAX_TRANSACTION_BYTES, 'transaction size')
+  const limits = lotusTransactionLimits(chain)
   const r = new ByteReader(bytes)
   const version = need(r.readUInt32LE(), 'version/lock')
   check(version === chain.transactionVersion, 'version/lock')
@@ -517,9 +680,15 @@ export function decodeLotusTransaction(
     'transaction count',
   )
   const inputs: LotusInput[] = []
-  for (let i = 0; i < inputCount; i += 1) inputs.push(readInput(r))
+  for (let i = 0; i < inputCount; i += 1) {
+    const ranges: InputRanges | undefined = inputRanges
+      ? { witnesses: [] }
+      : undefined
+    inputs.push(readInput(r, limits, ranges))
+    if (ranges) inputRanges?.push(ranges)
+  }
   const outputs: LotusOutput[] = []
-  for (let i = 0; i < outputCount; i += 1) outputs.push(readOutput(r))
+  for (let i = 0; i < outputCount; i += 1) outputs.push(readOutput(r, limits))
   check(r.finished(), 'trailing bytes')
   const kind = Number(lockWord & 0xffn)
   check(kind <= 2, 'transaction header')
@@ -575,7 +744,7 @@ export function lotusOutputLeaf(
   return lotusTaggedHash(
     chain,
     'output',
-    lengthPrefixed(encodeLotusOutput(output)),
+    lengthPrefixed(encodeLotusOutputForChain(chain, output)),
   )
 }
 
@@ -584,18 +753,19 @@ export function lotusTransactionIdentities(
   tx: LotusTransaction,
 ): LotusIdentities {
   validateShape(tx)
+  const limits = lotusTransactionLimits(chain)
   const chainId = chainIdBytes(chain)
   const header = headerCore(chain, tx)
   const inputsRoot = lotusIndexedTreeRoot(
     chain,
     tx.inputs.map(i =>
-      lotusTaggedHash(chain, 'inputcore', encodeLotusInput(i, true)),
+      lotusTaggedHash(chain, 'inputcore', encodeInput(i, true, limits)),
     ),
   )
   const fullInputsRoot = lotusIndexedTreeRoot(
     chain,
     tx.inputs.map(i =>
-      lotusTaggedHash(chain, 'inputfull', encodeLotusInput(i)),
+      lotusTaggedHash(chain, 'inputfull', encodeInput(i, false, limits)),
     ),
   )
   const outputLeaves = tx.outputs.map(o => lotusOutputLeaf(chain, o))

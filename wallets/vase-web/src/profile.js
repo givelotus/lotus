@@ -1,15 +1,16 @@
-import { LOTUS_REGTEST, decodeLotusAddress, encodeLotusAddress } from '@givelotus/nakamoto/lotus';
+import { decodeLotusAddress, encodeLotusAddress } from '@givelotus/nakamoto/lotus';
 import { hexToBytes } from '@noble/hashes/utils';
 import profile from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 
 import vectors from '../../../sdk/fixtures/vase-v2-regtest/lotus_v2_address.json' with { type: 'json' };
 
 import { regtestProfile } from './connect-check.js';
+import { admittedRegtestPaymentChain as chain } from './payment-chain.js';
 
-const chain = LOTUS_REGTEST;
-if (chain.network !== regtestProfile.rpc_network || chain.address.hrp !== regtestProfile.native_address_hrp
-    || chain.chainId !== regtestProfile.signing_chain_id_hex) {
-  throw new Error('Nakamoto regtest metadata differs from the generated Lotus profile.');
+if (chain.network !== profile.network || chain.address.hrp !== profile.address_hrp
+    || chain.chainId !== profile.signing_chain_id_hex || regtestProfile.genesis_rpc_hex !== profile.genesis_rpc_hex
+    || regtestProfile.source_commit !== profile.daemon) {
+  throw new Error('The admitted Lotus regtest profile differs from the practice fixture.');
 }
 
 function fixtureAddress(note) {

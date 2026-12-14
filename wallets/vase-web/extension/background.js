@@ -16,11 +16,14 @@ import { getRawExtensionApi } from './runtime-adapter.js';
 
 export const PROTOCOL = BROWSER_CONNECT_PROTOCOL;
 export const AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME;
+const localOrigin = typeof __VASE_EXTENSION_LOCAL_ORIGIN__ === 'string' ? __VASE_EXTENSION_LOCAL_ORIGIN__ : null;
 export const SUPPORTED_METHODS = Object.freeze([
-  'wallet_fulfillIntent',
-  'wallet_requestSessionAllowance',
-  'wallet_revokeSessionAllowance',
-  'wallet_getSessionAllowanceStatus',
+  ...(!localOrigin ? [
+    'wallet_fulfillIntent',
+    'wallet_requestSessionAllowance',
+    'wallet_revokeSessionAllowance',
+    'wallet_getSessionAllowanceStatus',
+  ] : []),
   'wallet_authenticate',
   'wallet_disconnect',
 ]);
@@ -34,7 +37,7 @@ export const DEFAULT_LIFETIME_MS = 90_000;
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
 
 export function isAllowedOrigin(origin) {
-  if (typeof origin !== 'string' || !origin) return false;
+  if (typeof origin !== 'string' || !origin || (localOrigin && origin !== localOrigin)) return false;
   try {
     normalizeOrigin(origin);
     return true;
@@ -132,6 +135,9 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
     !/^[A-Za-z0-9_-]{1,80}$/.test(request.id)
   ) {
     throw new WalletConnectError('invalid_request', 'Invalid request envelope.');
+  }
+  if (!SUPPORTED_METHODS.includes(request.method)) {
+    throw new WalletConnectError('unsupported_method', VASE_MESSAGES.unsupported_method);
   }
 
   if (request.method === 'wallet_authenticate' || request.method === 'wallet_disconnect') {

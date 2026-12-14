@@ -2,6 +2,10 @@
 // (docs/lotus/browser-connect.md).
 
 import { sha256 } from '@noble/hashes/sha256.js'
+import {
+  LOTUS_REGTEST_CAIP2,
+  LOTUS_TESTNET_CAIP2,
+} from './lotus-networks.generated.js'
 
 import {
   assertExactObject,
@@ -15,12 +19,9 @@ export const BROWSER_CONNECT_PROTOCOL = 'browser-connect/1' as const
 export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 
-export const LOTUS_MAINNET_CAIP2 = 'bip122:000000000abc0cde58ee7e919d3d4de1' as const
-export const LOTUS_TESTNET_CAIP2 = 'bip122:00000000080a6c9633aae9d24b9acda1' as const
-export const LOTUS_REGTEST_CAIP2 = 'bip122:b585aa892e1c53863bcb5810074a187f' as const
+export { LOTUS_MAINNET_CAIP2, LOTUS_REGTEST_CAIP2, LOTUS_TESTNET_CAIP2 } from './lotus-networks.generated.js'
 
 export const CAIP2_CHAINS = Object.freeze({
-  LOTUS_MAINNET: LOTUS_MAINNET_CAIP2,
   LOTUS_TESTNET: LOTUS_TESTNET_CAIP2,
   LOTUS_REGTEST: LOTUS_REGTEST_CAIP2,
   BITCOIN_MAINNET: 'bip122:000000000019d6689c085ae165831e93',
@@ -873,6 +874,10 @@ const MAX_CONTRACT_INPUTS = 16
 const MAX_CONTRACT_OUTPUTS = 64
 const MAX_U32 = 0xffffffff
 const MAX_U64 = (1n << 64n) - 1n
+// The node's output bounds (C09): branches per output, paths per output; a
+// path holds at most MAX_OUTPUT_BRANCHES indices, each below it.
+const MAX_OUTPUT_BRANCHES = 4
+const MAX_OUTPUT_PATHS = 6
 
 export const SESSION_ALLOWANCE_ALLOWED_KINDS = Object.freeze([
   'payment',
@@ -1253,8 +1258,8 @@ function validateContractCallOutput(
   const value = parseIntentAmountAtoms(obj.value, true, label)
   let branches: readonly string[] | undefined
   if (obj.branches !== undefined) {
-    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > 16) {
-      throw invalid(`${label} branches must be an array of 1..16 32-byte hex roots.`)
+    if (!Array.isArray(obj.branches) || obj.branches.length === 0 || obj.branches.length > MAX_OUTPUT_BRANCHES) {
+      throw invalid(`${label} branches must be an array of 1..${MAX_OUTPUT_BRANCHES} 32-byte hex roots.`)
     }
     branches = Object.freeze(
       obj.branches.map((entry, idx) => validateHex32(entry, `${label}.branches[${idx}]`)),
@@ -1272,17 +1277,17 @@ function validateContractCallOutput(
   }
   let paths: readonly (readonly number[])[] | undefined
   if (obj.paths !== undefined) {
-    if (!Array.isArray(obj.paths) || obj.paths.length > 16) {
-      throw invalid(`${label} paths must be an array of at most 16 branch paths.`)
+    if (!Array.isArray(obj.paths) || obj.paths.length > MAX_OUTPUT_PATHS) {
+      throw invalid(`${label} paths must be an array of at most ${MAX_OUTPUT_PATHS} branch paths.`)
     }
     paths = Object.freeze(
       obj.paths.map((path, pathIdx) => {
-        if (!Array.isArray(path) || path.length === 0 || path.length > 16) {
+        if (!Array.isArray(path) || path.length === 0 || path.length > MAX_OUTPUT_BRANCHES) {
           throw invalid(`${label}.paths[${pathIdx}] must be a non-empty array of branch indices.`)
         }
         return Object.freeze(
           path.map((idx) => {
-            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= 16) {
+            if (typeof idx !== 'number' || !Number.isSafeInteger(idx) || idx < 0 || idx >= MAX_OUTPUT_BRANCHES) {
               throw invalid(`${label}.paths[${pathIdx}] contains an invalid branch index.`)
             }
             return idx

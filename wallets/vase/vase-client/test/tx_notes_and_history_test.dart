@@ -111,6 +111,41 @@ class _StubWalletModel extends WalletModel {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('Dashboard shows exact balances by payment status', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final store = TxNotesStore(storage: _MemorySecureStorage());
+    final wallet = _StubWalletModel();
+    final confirmed = BigInt.parse('9007199254740993');
+    final unconfirmed = BigInt.one;
+    final frozen = BigInt.two;
+    wallet.balance = WalletBalance(
+      balance: confirmed + unconfirmed + frozen,
+      confirmedBalance: confirmed,
+      unconfirmedBalance: unconfirmed,
+      frozenBalance: frozen,
+    );
+    addTearDown(store.dispose);
+    addTearDown(wallet.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<WalletModel>.value(
+        value: wallet,
+        child: MaterialApp(
+          home: Scaffold(body: DashboardView(notesStore: store)),
+        ),
+      ),
+    );
+
+    expect(find.text('Confirmed 9,007,199,254.740993 XPI'), findsOneWidget);
+    expect(find.text('Unconfirmed 0.000001 XPI'), findsOneWidget);
+    expect(find.text('Frozen 0.000002 XPI'), findsOneWidget);
+  });
+
   group('TxNotesStore', () {
     test('saves, reloads, edits, and clears private per-txid notes', () async {
       final storage = _MemorySecureStorage();

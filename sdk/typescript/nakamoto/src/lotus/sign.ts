@@ -12,6 +12,7 @@
 // signature itself is unmodified BIP340 over the 32-byte message.
 
 import { schnorr } from '@noble/curves/secp256k1.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 
 import { concatBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from '../chain/types.js'
@@ -37,7 +38,9 @@ import {
 import type { LotusSignatureTemplate } from './template.js'
 import {
   encodeLotusInput,
+  encodeLotusInputForChain,
   encodeLotusOutput,
+  encodeLotusOutputForChain,
   encodeLotusTransaction,
   type LotusBranchWitness,
   LOTUS_NO_LOCK,
@@ -49,6 +52,7 @@ import {
   type LotusTransaction,
   lotusChainIdBytes,
   lotusHeaderCore,
+  lotusMoneyRange,
   lotusTransactionIdentities,
 } from './transaction.js'
 
@@ -67,13 +71,22 @@ function resolvedFor(tx: LotusTransaction, coins: LotusResolvedCoins): void {
     if (input.kind === 'coinbase')
       throw new LotusFormatError('unsupported input kind for signing')
     if (
-      input.kind === 'spend' &&
+      (input.kind === 'spend' || input.kind === 'expired_spend') &&
       (!coin || (!isLotusLegacyCoin(coin) && coin.burn))
     )
       throw new LotusFormatError('spend resolved coin')
     if (input.kind === 'mint' && coin)
       throw new LotusFormatError('mint resolved coin')
   })
+}
+
+function encodeResolvedCoin(
+  chain: LotusChainDescriptor,
+  coin: LotusCoin,
+): Uint8Array {
+  return isLotusLegacyCoin(coin)
+    ? encodeLotusCoinOutput(coin)
+    : encodeLotusOutputForChain(chain, coin)
 }
 
 /** `CoinsRoot = IndexedTreeRoot(H_coinentry(Bytes(CoinOutput(coin_i))))`; a mint's entry is `Bytes(empty)`. */
@@ -89,7 +102,9 @@ export function lotusCoinsRoot(
       lotusTaggedHash(
         chain,
         'coinentry',
-        lengthPrefixed(coin ? encodeLotusCoinOutput(coin) : new Uint8Array(0)),
+        lengthPrefixed(
+          coin ? encodeResolvedCoin(chain, coin) : new Uint8Array(0),
+        ),
       ),
     ),
   )
@@ -105,8 +120,8 @@ export function lotusOwnInputHash(
     chain,
     'owninput',
     concatBytes([
-      encodeLotusInput(input, true),
-      lengthPrefixed(encodeLotusCoinOutput(coin)),
+      encodeLotusInputForChain(chain, input, true),
+      lengthPrefixed(encodeResolvedCoin(chain, coin)),
     ]),
   )
 }
@@ -373,6 +388,22 @@ function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i])
 }
 
+function validateAssetTotals(
+  coins: readonly LotusCoin[],
+  side: 'input' | 'output',
+): void {
+  const totals = new Map<string, bigint>()
+  for (const coin of coins) {
+    const asset =
+      !isLotusLegacyCoin(coin) && coin.tokenId ? bytesToHex(coin.tokenId) : ''
+    const total = (totals.get(asset) ?? 0n) + coin.value
+    if (!lotusMoneyRange(coin.value) || !lotusMoneyRange(total)) {
+      throw new LotusFormatError(`${side} total is outside MoneyRange`)
+    }
+    totals.set(asset, total)
+  }
+}
+
 /**
  * Build and sign a transaction whose every input is either a template spend
  * of a one-branch path (`paths[p] = [b]`, the template's leaf proven in
@@ -387,6 +418,9 @@ export function signLotusTransaction(params: {
   readonly lock?: LotusLock
 }): LotusSignedTransaction {
   const { chain } = params
+  const coins = params.inputs.map(spend => spend.coin)
+  validateAssetTotals(coins, 'input')
+  validateAssetTotals(params.outputs, 'output')
   const unsigned: SpendInput[] = params.inputs.map(spend => {
     if (spend.signer.publicKey.length !== 32)
       throw new LotusFormatError('the signer is not an x-only BIP340 key')
@@ -438,16 +472,17 @@ export function signLotusTransaction(params: {
     inputs: unsigned,
     outputs: params.outputs,
   }
-  const coins = params.inputs.map(spend => spend.coin)
+  const messages = params.inputs.map((spend, inputIndex) =>
+    lotusSignatureMessage(chain, draft, coins, {
+      inputIndex,
+      witnessIndex: 0,
+      mode: spend.mode ?? 0,
+    }),
+  )
   const inputs: LotusInput[] = unsigned.map((input, i) => {
     const spend = params.inputs[i] as LotusSpend
     const mode = spend.mode ?? 0
-    const message = lotusSignatureMessage(chain, draft, coins, {
-      inputIndex: i,
-      witnessIndex: 0,
-      mode,
-    })
-    const operand = lotusSignatureOperand(spend.signer.sign(message), mode)
+    const operand = lotusSignatureOperand(spend.signer.sign(messages[i]!), mode)
     const witness: LotusBranchWitness = isLegacySpend(spend)
       ? {
           script: new Uint8Array(0),

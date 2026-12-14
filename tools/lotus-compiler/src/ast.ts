@@ -1,5 +1,5 @@
 /** Core AST, type, binding, Merkle-tree, and artifact definitions for Lotus V2 contracts. */
-import { bytes, concat, tagged, uint, unhex, type Span } from './compiler.js';
+import { bytes, concat, tagged, uint, unhex, type CommitmentProfile, type Span } from './compiler.js';
 import { schnorr } from '@noble/curves/secp256k1';
 import type { CompilerEdition, OptimizerVersion } from './optimizer.js';
 import type { TargetId } from './targets.js';
@@ -263,6 +263,7 @@ export type ContractArtifact = {
   languageVersion?: LanguageVersion;
   schema: 'lotus/contract-artifact/2';
   target: 'P01-P02-P03-candidate-2026-10-14';
+  commitmentProfile?: 'reset';
   contract: string;
   kind?: 'contract' | 'token';
   constructor: { name: string; type: ValueType }[];
@@ -284,6 +285,7 @@ export type ContractArtifact = {
 };
 
 export type CompileOptions = {
+  commitmentProfile?: CommitmentProfile;
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
@@ -385,17 +387,17 @@ function compareLE(a: Uint8Array, b: Uint8Array): number {
   return 0;
 }
 
-function nodeHash(a: Uint8Array, b: Uint8Array): Uint8Array {
-  return tagged('branch', concat(Uint8Array.of(1), ...(compareLE(a, b) <= 0 ? [a, b] : [b, a])));
+function nodeHash(a: Uint8Array, b: Uint8Array, hash: typeof tagged): Uint8Array {
+  return hash('branch', concat(Uint8Array.of(1), ...(compareLE(a, b) <= 0 ? [a, b] : [b, a])));
 }
 
-export function leafHash(script: Uint8Array): Uint8Array {
-  return tagged('branch', concat(Uint8Array.of(0), bytes(script)));
+export function leafHash(script: Uint8Array, hash = tagged): Uint8Array {
+  return hash('branch', concat(Uint8Array.of(0), bytes(script)));
 }
 
 export type Tree = { root: Uint8Array; proofs: Map<string, Uint8Array[]> };
 
-export function tree(leaves: { name: string; hash: Uint8Array }[]): Tree {
+export function tree(leaves: { name: string; hash: Uint8Array }[], hash = tagged): Tree {
   if (!leaves.length) throw new Error('empty method tree');
   const sorted = [...leaves].sort((a, b) => compareLE(a.hash, b.hash));
   for (let i = 1; i < sorted.length; i++) if (compareLE(sorted[i - 1]!.hash, sorted[i]!.hash) === 0) throw new Error('duplicate method leaf');
@@ -407,7 +409,7 @@ export function tree(leaves: { name: string; hash: Uint8Array }[]): Tree {
     const proofs = new Map<string, Uint8Array[]>();
     for (const [name, p] of a.proofs) proofs.set(name, [...p, b.root]);
     for (const [name, p] of b.proofs) proofs.set(name, [...p, a.root]);
-    return { root: nodeHash(a.root, b.root), proofs };
+    return { root: nodeHash(a.root, b.root, hash), proofs };
   }
   return build(sorted);
 }

@@ -1,6 +1,6 @@
 /** Bounded, typed P03 contract frontend. No VM or consensus-validation code. */
 import { schnorr } from '@noble/curves/secp256k1';
-import { artifactSpan, hex, type Span } from './compiler.js';
+import { artifactSpan, commitmentHasher, hex, resolveCommitmentProfile, type Span } from './compiler.js';
 import { DiagnosticBag, SourceManager, suggest, type Diagnostic, type DiagnosticExtra } from './diagnostics.js';
 import { lintProgram } from './lints.js';
 import { COMPILER_NAME, COMPILER_VERSION } from './version.js';
@@ -252,7 +252,11 @@ class Compiler {
   private bindingMemo = new Map<string, Map<string, { bytes: Uint8Array; binding: Binding }>>();
   private readonly resolvedEdition: CompilerEdition;
   private readonly resolvedOptimizerVersion: OptimizerVersion;
+  private readonly hash: ReturnType<typeof commitmentHasher>;
+  private readonly commitmentProfile: ReturnType<typeof resolveCommitmentProfile>;
   constructor(private readonly program: Program, private readonly options: CompileOptions, private readonly diag: DiagnosticBag) {
+    this.commitmentProfile = resolveCommitmentProfile(options.commitmentProfile);
+    this.hash = commitmentHasher(this.commitmentProfile);
     if ((program.languageVersion ?? 0) !== (options.languageVersion ?? 0)) this.fatal('E0131', 'linked program languageVersion differs from compile options');
     if (program.edition !== undefined && options.edition !== undefined && program.edition !== options.edition) {
       this.fatal('E0133', `compile option edition "${options.edition}" conflicts with source pragma edition "${program.edition}"`);
@@ -309,10 +313,35 @@ class Compiler {
   private fatal(code: string, message: string, span?: Span, frames: Frame[] = [], extra: DiagnosticExtra = {}): never {
     this.problem(code, message, span, frames, extra); this.diag.finish();
   }
+  /**
+   * checkmultisig(bitfield, sig_1, .., sig_m, pk_1, .., pk_n): the argument
+   * types alone give m and n. Returns them, or reports the problem.
+   */
+  private multisigShape(types: readonly ValueType[], expr: Expr, frames: Frame[]): { m: number; n: number } | undefined {
+    const usage = 'checkmultisig expects a bitfield, then m Signature values, then n PublicKey values, 1 <= m <= n <= 64';
+    if (types.length < 3) { this.problem('E0502', usage, expr.span, frames); return undefined; }
+    if (!isRawBytes(types[0]!) || types[0] === 'Signature' || types[0] === 'PublicKey') {
+      this.problem('E0405', `checkmultisig's first argument is the bitfield (bytes), got ${types[0]}`, expr.args![0]!.span, frames);
+      return undefined;
+    }
+    let m = 0;
+    while (1 + m < types.length && types[1 + m] === 'Signature') m++;
+    const n = types.length - 1 - m;
+    for (let i = 1 + m; i < types.length; i++) {
+      if (types[i] !== 'PublicKey') {
+        this.problem('E0405', `${usage}; argument ${i + 1} is ${types[i]}`, expr.args![i]!.span, frames);
+        return undefined;
+      }
+    }
+    if (m < 1 || n < 1) { this.problem('E0502', usage, expr.span, frames); return undefined; }
+    if (m > n) { this.problem('E0502', `checkmultisig has ${m} signatures for ${n} keys; it needs m <= n`, expr.span, frames); return undefined; }
+    if (n > 64) { this.problem('E0502', 'checkmultisig accepts at most 64 keys', expr.span, frames); return undefined; }
+    return { m, n };
+  }
   private hint(name: string, scope?: Env): DiagnosticExtra {
     const best = suggest(name, [
       ...(scope ? scope.keys() : []), ...this.program.helpers.keys(), ...this.program.contracts.keys(),
-      'checksig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
+      'checksig', 'checkmultisig', 'checkdatasig', 'sighash', 'sha256', 'hash256', 'blake3',
       'leaf_hash', 'leaf_hash_bytes', 'node_hash', 'contract_root', 'merkle_root',
       'num_bytes', 'check_lock', 'check_sequence',
       'abs', 'sqrt', 'log', 'min', 'max', 'mulpow2', 'within',
@@ -428,7 +457,7 @@ class Compiler {
       this.bound(name);
       const leaves = this.contract(name).methods.map(m => ({ name: m.name, hash: this.method(name,m.name).leaf }));
       let result: Tree;
-      try { result = tree(leaves); }
+      try { result = tree(leaves, this.hash); }
       catch (error) {
         const message = (error as Error).message;
         this.fatal(message === 'duplicate method leaf' ? 'E0207' : 'E0119', message, this.contract(name).span);
@@ -874,6 +903,11 @@ class Compiler {
             return this.problem('E0405', `node_hash expects 32-byte hashes, got ${bad}`, badSpan, frames, taggedHashHelp(bad, 'Bytes32'));
           }
           return 'Bytes32';
+        }
+        if (name === 'checkmultisig') {
+          const types: ValueType[] = [];
+          for (const arg of args) { const t = infer(arg, scope, active, frames); if (t === 'Error') return 'Error'; types.push(t); }
+          return this.multisigShape(types, expr, frames) ? 'Bool' : 'Error';
         }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
@@ -1492,6 +1526,19 @@ class Compiler {
           emitter.op('NODEHASH', expr.span, origin, -1);
           return 'Bytes32';
         }
+        if (name === 'checkmultisig') {
+          // bitfield sig_1..sig_m pk_1..pk_n N(m) N(n) CHECKMULTISIG. The two
+          // counts are constants directly before the opcode, which is what
+          // the static charge reads: 210 cu for each of the m signatures.
+          const types: ValueType[] = [];
+          for (const arg of args) { const t = expression(arg, scope, origin, frames); if (t === 'Error') return 'Error'; types.push(t); }
+          const shape = this.multisigShape(types, expr, frames);
+          if (!shape) return 'Error';
+          emitter.number(BigInt(shape.m), expr.span, origin);
+          emitter.number(BigInt(shape.n), expr.span, origin);
+          emitter.op('CHECKMULTISIG', expr.span, origin, -(shape.m + shape.n + 2), shape.m);
+          return 'Bool';
+        }
         if (name === 'checkdatasig') {
           if (args.length !== 4) return this.problem('E0502', 'checkdatasig expects signature, message, key, algorithm', expr.span, frames);
           const s = expression(args[0]!, scope, origin, frames), m = expression(args[1]!, scope, origin, frames),
@@ -2008,13 +2055,21 @@ class Compiler {
         if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
         else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
+        else if (entry.op === 'CHECKMULTISIG') {
+          // The count m is the constant two instructions before the opcode.
+          const count = finished.map[finished.map.indexOf(entry) - 2];
+          const wire = count ? script.subarray(count.byteStart, count.byteEnd) : new Uint8Array();
+          const m = wire.length === 1 && wire[0]! >= 0x4e && wire[0]! <= 0x5d ? wire[0]! - 0x4d
+            : wire.length === 17 && wire[0] === 16 && wire.subarray(2).every(b => b === 0) ? wire[1]! : 64;
+          worstCaseSignatureChecks += loopMultiplier * (m >= 1 && m <= 64 ? m : 64);
+        }
       }
-      return { script, leaf: leafHash(script), map: finished.map, templateSlots: finished.templateSlots,
+      return { script, leaf: leafHash(script, this.hash), map: finished.map, templateSlots: finished.templateSlots,
         resources: { ...finished.resources,
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
   }
-  compile(): ContractArtifact {
-    const c = this.contract(this.options.contract);
+  compile(contractName = this.options.contract): ContractArtifact {
+    const c = this.contract(contractName);
     const implementsEntries = checkAndBuildImplements(c, this.program, this.diag);
     const root = this.root(c.name); const bound = this.bound(c.name);
     const methods: MethodArtifact[] = c.methods.map(m => {
@@ -2026,7 +2081,9 @@ class Compiler {
         ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}),
         sourceMap: compiled.map, staticResources: compiled.resources };
     });
-    const artifact: ContractArtifact = { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14', contract: c.name, kind:c.kind,
+    const artifact: ContractArtifact = { ...(this.options.languageVersion === 1 ? { languageVersion: 1 as const } : {}), schema: 'lotus/contract-artifact/2', target: 'P01-P02-P03-candidate-2026-10-14',
+      ...(this.commitmentProfile === 'reset' ? { commitmentProfile: 'reset' as const } : {}),
+      contract: c.name, kind:c.kind,
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
       methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
@@ -2123,6 +2180,8 @@ class Compiler {
 }
 
 function requireOptions(options: CompileOptions, bag: DiagnosticBag): void {
+  try { resolveCommitmentProfile(options?.commitmentProfile); }
+  catch (error) { bag.raise('E0601', (error as Error).message); }
   if (options?.languageVersion !== undefined && options.languageVersion !== 0 && options.languageVersion !== 1) bag.raise('E0132', 'unsupported languageVersion; expected 0 or 1');
   if (options?.edition !== undefined && !isSupportedCompilerEdition(options.edition)) {
     bag.raise('E0133', `unsupported compiler edition "${String(options.edition)}"; expected one of: ${SUPPORTED_COMPILER_EDITIONS.join(', ')}`);
@@ -2201,10 +2260,61 @@ export function compileContractTemplate(
 function withSource(artifact: ContractArtifact, text: string, options: CompileOptions, file: string): ContractArtifact {
   return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
 }
+
+function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[], compiler: Compiler, compiledEntry: ContractArtifact): void {
+  const build = artifact.build;
+  if (!build || build.schema !== 'lotus/build-graph/1' || build.target !== artifact.target ||
+      !Array.isArray(build.packages) || !Array.isArray(build.modules) ||
+      !build.modules.some(module => module.id === build.root?.module && module.package === build.root.package) ||
+      !build.packages.some(pkg => pkg.id === build.root?.package)) {
+    throw new Error('reset linked artifact requires a package build graph');
+  }
+  const { digest, ...graph } = build;
+  const hash = commitmentHasher(artifact.commitmentProfile);
+  if (hex(hash('build-graph', new TextEncoder().encode(JSON.stringify(graph)))) !== digest) {
+    throw new Error('artifact does not match its source: build graph digest');
+  }
+  if (compiledEntry.languageVersion === 1) {
+    const instances = build.instances;
+    if (build.interfaceVersion !== 'lotus/module-interface/lc1' || !Array.isArray(instances)) {
+      throw new Error('artifact does not match its source: missing instance graph');
+    }
+    // LC1 embeds each bound program and, when selected directly, the entry module's declaration.
+    const required = contracts.filter(contract => contract.name !== compiledEntry.contract || contract.span.module !== build.root.module);
+    const names = new Set(instances.map(row => row?.name));
+    if (names.size !== instances.length || !instances.every(row => typeof row?.template === 'string') ||
+        required.some(contract => !names.has(contract.name))) {
+      throw new Error('artifact does not match its source: instance names');
+    }
+    for (const instance of instances) {
+      // The import alias is build provenance. The bound values and code can be recompiled from the linked program.
+      const compiled = instance.name === artifact.contract ? compiledEntry : compiler.compile(instance.name);
+      if (instance.root !== compiled.policy.root || JSON.stringify(instance.bindings) !== JSON.stringify(compiled.bindings)) {
+        throw new Error(`artifact does not match its source: instance ${instance.name} bindings or root`);
+      }
+    }
+  } else if (build.instances !== undefined || build.interfaceVersion !== undefined) {
+    throw new Error('artifact does not match its source: instances require languageVersion 1');
+  }
+  const links = [];
+  for (const root of compiler.computedRoots()) {
+    if (root.name === artifact.contract) continue;
+    const contract = contracts.find(row => row.name === root.name);
+    const module = build.modules.find(row => row.id === contract?.span.module);
+    const pkg = build.packages.find(row => row.id === module?.package);
+    if (!contract || !module || !pkg) throw new Error(`artifact does not match its source: link package ${root.name}`);
+    if (pkg.id === build.root.package) continue;
+    const { name, root: branchRoot, methods } = root;
+    links.push({ name, kind: contract.kind, package: pkg.id, module: module.id, packageDigest: pkg.treeDigest, root: branchRoot, methods });
+  }
+  if (JSON.stringify(artifact.links) !== JSON.stringify(links.length ? links : undefined)) {
+    throw new Error('artifact does not match its source: links and package identities');
+  }
+}
+
 /**
- * Recompile a single-file artifact from its embedded source and options and require the
- * result to equal it, so the ABI, bindings and every other field a reader relies on match
- * the scripts. Package artifacts carry no single-file source and are rejected here.
+ * Recompile an artifact from its embedded source or linked program. The resulting scripts
+ * must match the artifact's ABI, bindings and commitments.
  */
 export function verifyArtifactSource(artifact: ContractArtifact): void {
   const s = artifact.source;
@@ -2216,10 +2326,19 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
   if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
     throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
   const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
+  if (artifact.commitmentProfile === 'reset') {
+    if (linked) {
+      if (includeTemplateSlots) throw new Error('reset commitments are not supported for linked templates');
+    } else if (artifact.build || artifact.links?.length) {
+      throw new Error('reset package commitments require a linked program');
+    }
+  }
   const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
+    ...(artifact.commitmentProfile === undefined ? {} : { commitmentProfile: artifact.commitmentProfile }),
     ...(includeTemplateSlots ? { includeTemplateSlots: true } : {}),
     ...(artifact.languageVersion === undefined ? {} : { languageVersion: artifact.languageVersion }) };
-  let fresh: ContractArtifact, roots: ReturnType<Compiler['computedRoots']> = [];
+  let fresh: ContractArtifact;
+  let linkedCompiler: Compiler | undefined;
   try {
     if ('text' in s) fresh = compileContract(s.text, options, s.file);
     else {
@@ -2232,12 +2351,13 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
         helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],
       };
       const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
-      const compiler = new Compiler(program, options, bag);
-      fresh = { ...compiler.compile(), source: s };
-      roots = compiler.computedRoots();
+      linkedCompiler = new Compiler(program, options, bag);
+      fresh = { ...linkedCompiler.compile(), source: s };
     }
   } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
-  if ('program' in s) {
+  if ('program' in s && linkedCompiler) {
+    if (artifact.commitmentProfile === 'reset') verifyResetBuildGraph(artifact, s.program.contracts, linkedCompiler, fresh);
+    const roots = linkedCompiler.computedRoots();
     // Links name roots this program computed; their package digests are build metadata.
     for (const link of artifact.links ?? []) {
       const root = roots.find(r => r.name === link.name);

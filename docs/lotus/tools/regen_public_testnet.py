@@ -31,7 +31,7 @@ def record_only_state_root(chain_id, height, root, monetary):
     """The state root an earlier run of this script wrote: the record alone, without the
     header history root. Kept only to recognise such an entry before replacing it."""
     record = monetary.to_bytes()
-    return tagged("Lotus/v2/state", bytes([0]) + chain_id + height.to_bytes(8, "little") + root
+    return tagged("Lotus/state", bytes([0]) + chain_id + height.to_bytes(8, "little") + root
                   + bytes([len(record)]) + record)
 
 
@@ -50,7 +50,7 @@ pow_limit = int(n['pow_limit_be_hex'], 16)
 bits = int(g['bits_hex'], 16)
 target = compact_decode(bits, pow_limit)
 work = (1 << 256) // (target + 1)
-profile = Profile(boot_shift=22, tx_knee_shift=18, ema_shift=10, ema_min=1 << 34, linear_shift=32,
+profile = Profile(boot_shift=22, ema_shift=10, ema_min=1 << 34, linear_shift=32,
                   quad_shift=32, dust_limit=546, min_fee_per_kb=1000, genesis_tail=2_400_000 * XPI,
                   genesis_work=work, ref_shift=19, index_tail=7_000 * XPI)
 state = initialize_genesis(profile, bootstrap_reserve=42_000_000_000_000 * XPI,
@@ -68,8 +68,8 @@ assert decode_block_wire(wire, txp, chain).header == header and len(wire) == 240
 gid = block_id(chain, header)
 ids = identity_digests(txs[0], txp, chain)
 assert ids.txid.hex() == g['coinbase_txid_native_hex']
-profile_id = blake3(b'Lotus/v2/header/body\0' + gid).hexdigest()
-old_profile_id = blake3(b'Lotus/v2/header/body\0' + bytes.fromhex(p['genesis_rpc_hex'])).hexdigest()
+profile_id = blake3(b'Lotus/header/body\0' + gid).hexdigest()
+old_profile_id = blake3(b'Lotus/header/body\0' + bytes.fromhex(p['genesis_rpc_hex'])).hexdigest()
 print('chronik profile id derivation reproduces the old value:', old_profile_id == p['chronik_index_profile_id'])
 
 p['genesis_rpc_hex'] = p['genesis_chronik_hex'] = gid.hex()

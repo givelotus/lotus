@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ChronikClient } from '@givelotus/chronik-client';
-import { profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription, rpcHashToNative } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { configuredNodeRelay } from './private-node-relay.mjs';
@@ -8,8 +8,9 @@ import { configuredNodeRelay } from './private-node-relay.mjs';
 const rpcUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_RPC_PORT ?? 42457)}/`).href;
 export const chronikUrl = new URL(`http://127.0.0.1:${Number(process.env.VASE_CHRONIK_PORT ?? 42458)}`).origin;
 export const testnetProfileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
+export const regtestCapture = configuredRegtestCapture(process.env);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
-const fetchNode = hostedTestnet ? fetchLoopbackNode : fetch;
+const fetchNode = hostedTestnet || regtestCapture ? fetchLoopbackNode : fetch;
 const directChronikOrigin = process.env.VASE_CHRONIK_ORIGIN
   ? new URL(process.env.VASE_CHRONIK_ORIGIN).origin
   : null;
@@ -30,7 +31,8 @@ export function fetchChronik(path, options) {
 const baseTestnetProfile = hostedTestnet || testnetProfileId
   ? selectVaseTestnetProfile(testnetProfileId, hostedTestnet) : null;
 const cookiePath = baseTestnetProfile ? process.env.VASE_TESTNET_COOKIE : process.env.VASE_REGTEST_COOKIE;
-export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT : process.env.VASE_REGTEST_CHECKPOINT;
+export const checkpoint = baseTestnetProfile ? process.env.VASE_TESTNET_CHECKPOINT
+  : regtestCapture?.checkpoint.hash ?? process.env.VASE_REGTEST_CHECKPOINT;
 if (!/^[0-9a-f]{64}$/.test(checkpoint ?? '') && (baseTestnetProfile || !directChronikOrigin)) {
   throw new Error('Set the expected block-1 hash.');
 }
@@ -51,6 +53,10 @@ function configuredTestnetProfile() {
   });
 }
 const testnetProfile = baseTestnetProfile ? configuredTestnetProfile() : null;
+// The mining worker uses index-order identities. Wallet review URLs use RPC order.
+export const miningCheckpoint = rpcHashToNative(
+  checkpoint, testnetProfile ?? regtestCapture?.profile ?? regtestProfile,
+);
 const chronik = new ChronikClient({
   baseUrl: chronikUrl,
   fetch: (url, init) => fetchChronik(String(url).slice(chronikUrl.length), init),
@@ -154,7 +160,7 @@ async function readNativeCheckpoints() {
   }));
 }
 
-export async function checkIdentity(request = rpc) {
+export async function checkIdentity(request = rpc, options) {
   if (directChronikOrigin) {
     const status = await chronik.status({ signal: AbortSignal.timeout(5_000) });
     const explorer = toExplorerStatusView(status);
@@ -167,9 +173,11 @@ export async function checkIdentity(request = rpc) {
     if (!blockOneId) {
       throw new Error('Chronik block-1 checkpoint unavailable.');
     }
+    const chainDescription = rpcChainDescription(testnetProfile, genesisId);
+    if (!chainDescription) throw new Error('The pinned profile has an unsupported RPC chain kind.');
     const height = Number(status.indexedAnchor.height);
     const tip = {
-      chain: testnetProfile?.rpc_network ?? 'test',
+      chain: chainDescription.network,
       blocks: height,
       bestblockhash: status.indexedAnchor.blockId,
     };
@@ -177,9 +185,7 @@ export async function checkIdentity(request = rpc) {
       configVersion: 1,
       chain: {
         family: 'bitcoin',
-        kind: 'lotus-v2',
-        network: testnetProfile?.rpc_network ?? 'test',
-        identifier: `lotus-v2-${testnetProfile?.rpc_network ?? 'test'}:${genesisId}`,
+        ...chainDescription,
         genesis: genesisId,
         chainid: status.binding.chainId,
       },
@@ -230,7 +236,8 @@ export async function checkIdentity(request = rpc) {
       },
     };
     indexed = { snapshot, chronikGenesis: indexedGenesis.blockInfo?.hash,
-      chronikCheckpoint: indexedBlock.blockInfo?.hash };
+      chronikCheckpoint: indexedBlock.blockInfo?.hash,
+      ...(options?.pinNativeCheckpoints && { nativeCheckpoints: await readNativeCheckpoints() }) };
   }
   const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
@@ -250,8 +257,9 @@ export async function checkIdentity(request = rpc) {
     explorer,
     ...indexed,
   };
-  const failure = testnetProfile
-    ? profileIdentityFailure(identity, testnetProfile, true) : regtestIdentityFailure(identity);
+  const failure = testnetProfile ? profileIdentityFailure(identity, testnetProfile, true)
+    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture, options)
+      : regtestIdentityFailure(identity, options);
   if (failure) throw new Error(failure.error);
   return identity;
 }

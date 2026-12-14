@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:lotus_dart/contract_runtime.dart';
 import 'package:lotus_dart/src/multichain/curve.dart'
     show signSchnorrBip340, verifySchnorrBip340;
-import 'package:lotus_dart/v2.dart' show V2Transaction;
+import 'package:lotus_dart/v2.dart' show LotusBlock, V2Transaction, V2Writer;
 import 'package:test/test.dart';
 
 String _repoRoot() {
@@ -32,13 +32,17 @@ AssetOutput _parseFixtureOutput(Map<String, dynamic> json) => AssetOutput(
   value: BigInt.parse(json['valueAtoms'] as String),
   tokenId: json['tokenId'] as String?,
   stateRoot: json['stateRoot'] as String?,
-  branches: [
-    for (final b in (json['branches'] as List<dynamic>)) b as String,
-  ],
+  branches: [for (final b in (json['branches'] as List<dynamic>)) b as String],
   paths: [
     for (final p in (json['paths'] as List<dynamic>))
       [for (final i in (p as List<dynamic>)) (i as num).toInt()],
   ],
+);
+
+final testRates = FeeParameters(
+  relayAtomsPerKcu: BigInt.from(400),
+  floorAtomsPerKcu: BigInt.from(100),
+  dustLimitAtoms: BigInt.from(546),
 );
 
 void main() {
@@ -67,8 +71,7 @@ void main() {
         profile: ctx['profile'] as String,
         chainId: ctx['chainId'] as String,
         fee: FeePolicy(
-          parameters: specFeeParameters,
-          rule: FeeRule.consensus,
+          parameters: testRates,
           maxFeeAtoms: BigInt.from(1000000),
         ),
         inputs: [
@@ -207,8 +210,7 @@ void main() {
           profile: txJson['profile'] as String,
           chainId: txJson['chainId'] as String,
           fee: FeePolicy(
-            parameters: specFeeParameters.copyWith(dustLimitAtoms: dustLimit),
-            rule: FeeRule.consensus,
+            parameters: testRates.copyWith(dustLimitAtoms: dustLimit),
             maxFeeAtoms: BigInt.from(1000000),
           ),
           inputs: inputs,
@@ -304,17 +306,18 @@ void main() {
             profile: intent.profile,
             chainId: intent.chainId,
             fee: FeePolicy(
-              parameters: specFeeParameters.copyWith(dustLimitAtoms: dustLimit),
-              rule: FeeRule.cuShare,
+              parameters: testRates.copyWith(dustLimitAtoms: dustLimit),
             ),
             inputs: intent.inputs,
             outputs: intent.outputs,
           ),
         );
         expect(cuEstimate.wireBytes, equals(plan.projectedFullBytes));
-        expect(cuEstimate.linearCostCu > BigInt.zero, isTrue);
-        expect(cuEstimate.transactionCostCu >= cuEstimate.linearCostCu, isTrue);
-        expect(cuEstimate.requiredFeeAtoms >= cuEstimate.minimumFeeAtoms, isTrue);
+        expect(cuEstimate.transactionCostCu > BigInt.zero, isTrue);
+        expect(
+          cuEstimate.requiredFeeAtoms >= cuEstimate.minimumFeeAtoms,
+          isTrue,
+        );
       }
     });
   });
@@ -340,560 +343,415 @@ void main() {
     }
   });
 
-  group('Shared reference fee vectors (tools/lotus-v2-reference/vectors/fee_vectors.json)', () {
-    final sharedFees = _readJson(
-      'tools/lotus-v2-reference/vectors/fee_vectors.json',
+  test('static multisig cost matches every shared vector', () {
+    final shared = _readJson(
+      'tools/lotus-v2-reference/vectors/checkmultisig_vectors.json',
     );
-    final profile = sharedFees['profile'] as Map<String, dynamic>;
-    final vectors = sharedFees['vectors'] as List<dynamic>;
-
-    test('SPEC_FEE_PARAMETERS matches shared reference profile', () {
-      final p = specFeeParameters;
-      expect(p.wireByteCu, equals(BigInt.from((profile['wire_byte_cu'] as num).toInt())));
-      expect(p.txKneeShift, equals(BigInt.from((profile['tx_knee_shift'] as num).toInt())));
-      expect(p.emaMin, equals(BigInt.parse('${profile['ema_min']}')));
-      expect(p.linearShift, equals(BigInt.from((profile['linear_shift'] as num).toInt())));
-      expect(p.quadShift, equals(BigInt.from((profile['quad_shift'] as num).toInt())));
-      expect(p.minFeePerKb, equals(BigInt.parse('${profile['min_fee_per_kb']}')));
-      expect(p.dustLimitAtoms, equals(BigInt.parse('${profile['dust_limit']}')));
-      expect(vectors, isNotEmpty);
-    });
-
-    test('all ${vectors.length} reference fee vectors match exactly', () {
-      for (final rawVec in vectors) {
-        final vector = rawVec as Map<String, dynamic>;
-        final name = vector['name'] as String;
-        final inputs = vector['inputs'] as Map<String, dynamic>;
-        final byteIndex = inputs['byte_fee_index'] as Map<String, dynamic>;
-        final cuIndex = inputs['cu_index'] as Map<String, dynamic>;
-        final costJson = vector['cost'] as Map<String, dynamic>;
-        final byteFeeJson = vector['byte_fee'] as Map<String, dynamic>;
-        final cuShareJson = vector['cu_share'] as Map<String, dynamic>;
-
-        final parameters = specFeeParameters.copyWith(
-          genesisTail: BigInt.parse(
-            '${profile['index_tail'] ?? profile['genesis_tail']}',
-          ),
-          genesisWork: BigInt.parse('${profile['genesis_work']}'),
-          ema: BigInt.parse('${inputs['ema_block_cost']}'),
-          byteIndexSubsidy: BigInt.parse('${byteIndex['subsidy']}'),
-          byteIndexWork: BigInt.parse('${byteIndex['parent_work']}'),
-          blockSubsidy: BigInt.parse('${cuIndex['subsidy']}'),
-          parentWork: BigInt.parse('${cuIndex['parent_work']}'),
-          blockCostCu: vector['base_cost_cu'] == null
-              ? null
-              : BigInt.parse('${vector['base_cost_cu']}'),
-        );
-
-        final cost = transactionCost(
-          BigInt.parse('${costJson['linear_cost_cu']}'),
-          parameters,
-        );
-        final byte = indexedByteFee(
-          (vector['size_bytes'] as num).toInt(),
-          parameters,
-        );
-        final share = cuShareAtoms(cost, parameters);
-        final qDelta =
-            BigInt.two *
-            (concentration(cost, parameters, up: true) -
-                concentration(BigInt.zero, parameters, up: false));
-        final burn = tokenOutputBurn(
-          (vector['token_outputs'] as num).toInt(),
-          parameters,
-        );
-        expect(
-          cost,
-          equals(BigInt.parse('${costJson['transaction_cost_cu']}')),
-          reason: '$name transaction_cost_cu',
-        );
-        expect(
-          byte,
-          equals(BigInt.parse('${byteFeeJson['byte_fee_atoms']}')),
-          reason: '$name byte_fee_atoms',
-        );
-        expect(
-          share - qDelta,
-          equals(BigInt.parse('${cuShareJson['cu_share_atoms']}')),
-          reason: '$name linear cu_share_atoms',
-        );
-        expect(
-          burn,
-          equals(BigInt.parse('${vector['token_burn_atoms']}')),
-          reason: '$name token_burn_atoms',
-        );
-      }
-    });
-
-    test('C14b byte fee and P05 knee/cuShareAtoms match TS fees.test.mjs', () {
-      final p = specFeeParameters;
-      expect(byteFee(250, p), equals(BigInt.from(250)));
-      expect(
-        byteFee(1, p.copyWith(minFeePerKb: BigInt.from(1500))),
-        equals(BigInt.from(2)),
-      );
-      expect(indexedByteFee(250, p), equals(BigInt.from(250)));
-      expect(
-        indexedByteFee(250, p.copyWith(byteIndexSubsidy: BigInt.from(4))),
-        equals(BigInt.from(500)),
-      );
-      expect(
-        indexedByteFee(250, p.copyWith(byteIndexSubsidy: BigInt.from(2))),
-        equals(BigInt.from(354)),
-      );
-      expect(
-        indexedByteFee(
-          250,
-          p.copyWith(
-            byteIndexSubsidy: BigInt.one,
-            byteIndexWork: BigInt.from(4),
-          ),
-        ),
-        equals(BigInt.from(125)),
-      );
-      expect(
-        indexedByteFee(250, p.copyWith(blockSubsidy: BigInt.from(4))),
-        equals(BigInt.from(250)),
-      );
-      expect(
-        transactionCost(BigInt.one << 18, p),
-        equals((BigInt.one << 18) + (BigInt.one << 18)),
-      );
-      expect(transactionCost(BigInt.from(1000), p), equals(BigInt.from(1003)));
-      expect(
-        cuShareAtoms(BigInt.from(1000), p),
-        equals(BigInt.two * (BigInt.from(4000) + BigInt.one)),
-      );
-      expect(
-        cuShareAtoms(BigInt.from(1000), p.copyWith(ema: BigInt.one << 36)),
-        equals(BigInt.two * (BigInt.from(16000) + BigInt.one)),
-      );
-    });
-  });
-
-  group('P01 signing modes (FULL, OWN_INPUT_ALL_OUTPUTS, OWN_INPUT_ONE_OUTPUT, ABSTAIN)', () {
-    late ContractArtifact wallet;
-    late Uint8List secretKey;
-    const chainId = '6666666666666666666666666666666666666666666666666666666666666666';
-
-    setUpAll(() {
-      final fixture = _readJson(
-        'tools/lotus-compiler/fixtures/generic-payment-v2.json',
-      );
-      wallet = ContractArtifact.fromJson(
-        fixture['artifact'] as Map<String, dynamic>,
-      );
-      secretKey = unhexLower(
-        '0000000000000000000000000000000000000000000000000000000000000003',
-        32,
-      );
-      // Sanity check that fixture pubkey verifies signatures from secret key 3.
-      final msg = Uint8List(32);
-      final sig = signSchnorrBip340(msg, secretKey, auxRand: Uint8List(32));
-      expect(
-        verifySchnorrBip340(
-          sig,
-          msg,
-          unhexLower(fixture['publicTestKey'] as String, 32),
-        ),
-        isTrue,
-      );
-    });
-
-    AssetOutput nativeCoin(BigInt value) => AssetOutput(
-      flags: 0,
-      value: value,
-      branches: [wallet.policy.root],
-      paths: const [
-        [0],
-      ],
-    );
-
-    SpendInput spendWallet(Object? sigMode, BigInt value, {int prevIndex = 0}) =>
-        SpendInput(
-          prevTxid:
-              '1111111111111111111111111111111111111111111111111111111111111111',
-          prevIndex: prevIndex,
-          sequence: 0xffffffff,
-          coin: nativeCoin(value),
-          pathIndex: 0,
-          witnesses: [
-            SelectedWitness(
-              artifact: wallet,
-              methodName: 'spend',
-              args: {'signature': sigMode},
-            ),
-          ],
-        );
-
-    final consensusFee = FeePolicy(
-      parameters: specFeeParameters,
-      rule: FeeRule.consensus,
-      maxFeeAtoms: BigInt.from(1000000),
-    );
-
-    test('modes 00, 01, 02 produce distinct digests and 64/65-byte slots', () {
-      final plan = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: consensusFee,
-          inputs: [
-            spendWallet(
-              SigningMode.ownInputAllOutputs,
-              BigInt.from(100000),
-              prevIndex: 0,
-            ),
-            spendWallet(
-              SigningMode.ownInputOneOutput,
-              BigInt.from(50000),
-              prevIndex: 1,
-            ),
-            spendWallet(null, BigInt.from(10000), prevIndex: 2),
-          ],
-          outputs: [
-            nativeCoin(BigInt.from(90000)),
-            nativeCoin(BigInt.from(40000)),
-            nativeCoin(BigInt.from(20000)),
-          ],
-        ),
-      );
-
-      expect(
-        plan.requests.map((r) => (r.mode, r.signingMode)).toList(),
-        equals([
-          (1, SigningMode.ownInputAllOutputs),
-          (2, SigningMode.ownInputOneOutput),
-          (0, SigningMode.full),
-        ]),
-      );
-      expect(plan.requests.map((r) => r.digest).toSet().length, equals(3));
-
-      final aux = Uint8List(32);
-      final sigs = {
-        for (final r in plan.requests)
-          r.key: signSchnorrBip340(
-            unhexLower(r.digest, 32),
-            secretKey,
-            auxRand: aux,
-          ),
-      };
-      final finalized = finalizeTransactionCall(plan, sigs);
-      expect(finalized.wire.length, equals(plan.projectedFullBytes));
-      final wireHex = hexLower(finalized.wire);
-      expect(wireHex, contains('41${hexLower(sigs['0:0:signature']!)}01'));
-      expect(wireHex, contains('41${hexLower(sigs['1:0:signature']!)}02'));
-      expect(wireHex, contains('40${hexLower(sigs['2:0:signature']!)}'));
-
-      // Passing 65 bytes to finalizeTransactionCall is rejected.
-      final badSigs = Map<String, Uint8List>.of(sigs)
-        ..['0:0:signature'] = Uint8List(65);
-      expect(
-        () => finalizeTransactionCall(plan, badSigs),
-        throwsA(isA<ArgumentError>()),
-      );
-    });
-
-    test('mode 01 survives added inputs; mode 02 survives added outputs', () {
-      final baseInputs = [
-        spendWallet(
-          SigningMode.ownInputAllOutputs,
-          BigInt.from(100000),
-          prevIndex: 0,
-        ),
-        spendWallet(
-          SigningMode.ownInputOneOutput,
-          BigInt.from(50000),
-          prevIndex: 1,
-        ),
+    for (final row in (shared['cases'] as List).cast<Map<String, dynamic>>()) {
+      final scriptHex = row['script'] as String;
+      final script = unhexLower(scriptHex, scriptHex.length ~/ 2);
+      final sizes = [
+        for (final argument in (row['arguments'] as List).cast<String>())
+          argument.length ~/ 2,
       ];
-      final a = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: consensusFee,
-          inputs: baseInputs,
-          outputs: [
-            nativeCoin(BigInt.from(90000)),
-            nativeCoin(BigInt.from(40000)),
-          ],
-        ),
-      );
-      final b = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: consensusFee,
-          inputs: [
-            ...baseInputs,
-            spendWallet(null, BigInt.from(30000), prevIndex: 2),
-          ],
-          outputs: [
-            nativeCoin(BigInt.from(90000)),
-            nativeCoin(BigInt.from(40000)),
-          ],
-        ),
-      );
-      expect(b.requests[0].digest, equals(a.requests[0].digest));
-      expect(b.requests[1].digest, equals(a.requests[1].digest));
-
-      final c = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: consensusFee,
-          inputs: baseInputs,
-          outputs: [
-            nativeCoin(BigInt.from(90000)),
-            nativeCoin(BigInt.from(40000)),
-            nativeCoin(BigInt.from(5000)),
-          ],
-        ),
-      );
-      expect(c.requests[0].digest, isNot(equals(a.requests[0].digest)));
-      expect(c.requests[1].digest, equals(a.requests[1].digest));
-    });
-
-    test('ABSTAIN emits 64 zero bytes and omits signature request', () {
-      final plan = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: consensusFee,
-          inputs: [spendWallet(SigningMode.abstain, BigInt.from(100000))],
-          outputs: [nativeCoin(BigInt.from(90000))],
-        ),
-      );
-      expect(plan.requests, isEmpty);
-      final finalized = finalizeTransactionCall(plan, const {});
-      expect(finalized.wire.length, equals(plan.projectedFullBytes));
-      expect(hexLower(finalized.wire), contains('40${'00' * 64}'));
-    });
-
-    test('rejects mode 02 without paired output and invalid signing mode', () {
       expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            fee: consensusFee,
-            inputs: [
-              spendWallet(null, BigInt.from(100000), prevIndex: 0),
-              spendWallet(
-                SigningMode.ownInputOneOutput,
-                BigInt.from(10000),
-                prevIndex: 1,
-              ),
-            ],
-            outputs: [nativeCoin(BigInt.from(90000))],
-          ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('has no output 1'),
-          ),
-        ),
+        staticInvocationCu(script, sizes, 1, 1),
+        BigInt.from(row['static_cost'] as int),
+        reason: row['name'] as String,
       );
-
-      expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            fee: consensusFee,
-            inputs: [spendWallet('SINGLE', BigInt.from(100000))],
-            outputs: [nativeCoin(BigInt.from(90000))],
-          ),
-        ),
-        throwsA(isA<ArgumentError>()),
-      );
-    });
+    }
   });
 
-  group('intent.change, estimateTransactionCuAndFee & simulateFeeAndAdjustChange', () {
-    late ContractArtifact wallet;
-    const chainId = '4444444444444444444444444444444444444444444444444444444444444444';
+  group(
+    'Shared reference fee vectors (tools/lotus-v2-reference/vectors/fee_vectors.json)',
+    () {
+      final sharedFees = _readJson(
+        'tools/lotus-v2-reference/vectors/fee_vectors.json',
+      );
+      if (sharedFees['schema'] != 'lotus/fee-vectors/11') {
+        throw const FormatException('Expected fee vectors schema 11');
+      }
+      BigInt integer(Map<String, dynamic> row, String key) =>
+          BigInt.parse('${row[key]}');
+      FeeParameters rates(Map<String, dynamic> row) => FeeParameters(
+        relayAtomsPerKcu: integer(row, 'rate_per_kcu'),
+        floorAtomsPerKcu: integer(row, 'floor_rate_per_kcu'),
+        dustLimitAtoms: integer(row, 'dust_limit_atoms'),
+      );
 
-    setUpAll(() {
-      final fixture = _readJson(
-        'tools/lotus-compiler/fixtures/generic-payment-v2.json',
-      );
-      wallet = ContractArtifact.fromJson(
-        fixture['artifact'] as Map<String, dynamic>,
-      );
-    });
+      test('round-trips the shared payment vector inside a block frame', () {
+        final row = (sharedFees['vectors'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((row) => row['name'] == 'keyhash-payment-1in-2out');
+        final transactionHex = row['transaction_hex'] as String;
+        final raw = unhexLower(transactionHex, transactionHex.length ~/ 2);
+        const offset = 141;
+        final writer = V2Writer()
+          ..raw(Uint8List(54))
+          ..u64(BigInt.from(offset + raw.length))
+          ..raw(Uint8List(72))
+          ..u32(1)
+          ..bytes(raw);
+        final frame = LotusBlock.decode(writer.toBytes()).transactions.single;
+        expect(frame.offset, offset);
+        expect(frame.length, raw.length);
+        expect(frame.transaction.encode(), raw);
+      });
 
-    AssetOutput nativeOut(BigInt value) => AssetOutput(
-      flags: 0,
-      value: value,
-      branches: [wallet.policy.root],
-      paths: const [
-        [0],
-      ],
-    );
+      test('transaction and relay fee vectors match', () {
+        expect(sharedFees['vectors'], isNotEmpty);
+        expect(sharedFees['fee_rule_vectors'], isNotEmpty);
+        for (final row
+            in (sharedFees['vectors'] as List).cast<Map<String, dynamic>>()) {
+          final charges = (row['cost']['invocation_charges_cu'] as List).map(
+            (charge) => BigInt.parse('$charge'),
+          );
+          final cost = transactionCost(
+            (row['transaction_hex'] as String).length ~/ 2,
+            charges,
+          );
+          expect(
+            cost,
+            integer(row['cost'] as Map<String, dynamic>, 'transaction_cost_cu'),
+            reason: row['name'] as String,
+          );
+          final quote = relayFee(
+            cost,
+            row['token_outputs'] as int,
+            row['coins_spent'] as int,
+            row['coins_created'] as int,
+            rates(row['inputs'] as Map<String, dynamic>),
+          );
+          expect(
+            quote.minimumFeeAtoms,
+            integer(row, 'relay_fee_atoms'),
+            reason: row['name'] as String,
+          );
+        }
+        for (final row
+            in (sharedFees['fee_rule_vectors'] as List)
+                .cast<Map<String, dynamic>>()) {
+          final quote = relayFee(
+            integer(row, 'transaction_cost_cu'),
+            row['token_outputs'] as int,
+            row['coins_spent'] as int,
+            row['coins_created'] as int,
+            rates(row),
+          );
+          expect(quote.minimumFeeAtoms, integer(row, 'fee_atoms'));
+          expect(quote.tokenOutputBurnAtoms, integer(row, 'token_burn_atoms'));
+          expect(quote.floorFeeAtoms, integer(row, 'floor_fee_atoms'));
+          expect(
+            quote.removalDiscountAtoms,
+            integer(row, 'removal_discount_atoms'),
+          );
+        }
+      });
 
-    SpendInput spendIn(BigInt value) => SpendInput(
-      prevTxid:
-          '2121212121212121212121212121212121212121212121212121212121212121',
-      prevIndex: 0,
-      sequence: 0xffffffff,
-      coin: nativeOut(value),
-      pathIndex: 0,
-      witnesses: [
-        SelectedWitness(
-          artifact: wallet,
-          methodName: 'spend',
-          args: const {'signature': null},
-        ),
-      ],
-    );
+      test('fee floor vectors match', () {
+        expect(sharedFees['fee_floor_vectors'], isNotEmpty);
+        for (final row
+            in (sharedFees['fee_floor_vectors'] as List)
+                .cast<Map<String, dynamic>>()) {
+          final floor = feeFloor(
+            integer(row, 'block_size_limit'),
+            integer(row, 'subsidy'),
+            integer(row, 'floor_base_per_kcu'),
+            integer(row, 'block_cost_cu'),
+          );
+          expect(floor.numerator, integer(row, 'numerator'));
+          expect(floor.denominator, integer(row, 'denominator'));
+          expect(floor.ratePerKcu, integer(row, 'floor_rate_per_kcu'));
+          for (final tx
+              in (row['transactions'] as List).cast<Map<String, dynamic>>()) {
+            expect(
+              floor.fee(integer(tx, 'transaction_cost_cu')),
+              integer(tx, 'floor_fee_atoms'),
+            );
+          }
+        }
+      });
+    },
+  );
 
-    test('intent.change computes exact fee and places change output', () {
-      final intent = TransactionIntent(
-        chainId: chainId,
-        fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-        inputs: [spendIn(BigInt.from(1000000))],
-        outputs: [nativeOut(BigInt.from(50000))],
-        change: TransactionChange(output: nativeOut(BigInt.zero)),
-      );
-      final estimate = estimateTransactionCuAndFee(intent);
-      final plan = prepareTransactionCall(intent);
-      expect(plan.changeIndex, equals(1));
-      expect(plan.feeAtoms, equals(estimate.requiredFeeAtoms));
-      expect(plan.requiredFeeAtoms, equals(estimate.requiredFeeAtoms));
-      expect(
-        plan.intent.outputs[1].value,
-        equals(BigInt.from(1000000) - BigInt.from(50000) - plan.requiredFeeAtoms),
-      );
-    });
+  group(
+    'P01 signing modes (FULL, OWN_INPUT_ALL_OUTPUTS, OWN_INPUT_ONE_OUTPUT, ABSTAIN)',
+    () {
+      late ContractArtifact wallet;
+      late Uint8List secretKey;
+      const chainId =
+          '6666666666666666666666666666666666666666666666666666666666666666';
 
-    test('intent.change drops dust change into fee', () {
-      final probeIntent = TransactionIntent(
-        chainId: chainId,
-        fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-        inputs: [spendIn(BigInt.from(1000000))],
-        outputs: [nativeOut(BigInt.from(50000))],
-        change: TransactionChange(output: nativeOut(BigInt.zero)),
-      );
-      final withChangeFee = estimateTransactionCuAndFee(probeIntent).requiredFeeAtoms;
-      // Leave remainder = withChangeFee + 100 (< 546 dust limit).
-      final sendValue = BigInt.from(1000000) - withChangeFee - BigInt.from(100);
-      final plan = prepareTransactionCall(
-        TransactionIntent(
-          chainId: chainId,
-          fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-          inputs: [spendIn(BigInt.from(1000000))],
-          outputs: [nativeOut(sendValue)],
-          change: TransactionChange(output: nativeOut(BigInt.zero)),
-        ),
-      );
-      expect(plan.changeIndex, isNull);
-      expect(plan.intent.outputs, hasLength(1));
-      expect(plan.feeAtoms, equals(BigInt.from(1000000) - sendValue));
-    });
-
-    test('simulateFeeAndAdjustChange adjusts change and rejects dust', () {
-      final sim = simulateFeeAndAdjustChange(
-        TransactionIntent(
-          chainId: chainId,
-          fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-          inputs: [spendIn(BigInt.from(1000000))],
-          outputs: [nativeOut(BigInt.from(50000)), nativeOut(BigInt.from(1000))],
-        ),
-      );
-      expect(sim.changeOutputIndex, equals(1));
-      expect(sim.feeAtoms, equals(sim.requiredFeeAtoms));
-      expect(
-        sim.changeValue,
-        equals(BigInt.from(1000000) - BigInt.from(50000) - sim.requiredFeeAtoms),
-      );
-      expect(sim.adjustedOutputs[1].value, equals(sim.changeValue));
-
-      // Rejects when resulting change is below dust limit.
-      final tooLargeSend =
-          BigInt.from(1000000) - sim.requiredFeeAtoms - BigInt.from(100);
-      expect(
-        () => simulateFeeAndAdjustChange(
-          TransactionIntent(
-            chainId: chainId,
-            fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-            inputs: [spendIn(BigInt.from(1000000))],
-            outputs: [nativeOut(tooLargeSend), nativeOut(BigInt.from(1000))],
+      setUpAll(() {
+        final fixture = _readJson(
+          'tools/lotus-compiler/fixtures/generic-payment-v2.json',
+        );
+        wallet = ContractArtifact.fromJson(
+          fixture['artifact'] as Map<String, dynamic>,
+        );
+        secretKey = unhexLower(
+          '0000000000000000000000000000000000000000000000000000000000000003',
+          32,
+        );
+        // Sanity check that fixture pubkey verifies signatures from secret key 3.
+        final msg = Uint8List(32);
+        final sig = signSchnorrBip340(msg, secretKey, auxRand: Uint8List(32));
+        expect(
+          verifySchnorrBip340(
+            sig,
+            msg,
+            unhexLower(fixture['publicTestKey'] as String, 32),
           ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('below the dust limit'),
+          isTrue,
+        );
+      });
+
+      AssetOutput nativeCoin(BigInt value) => AssetOutput(
+        flags: 0,
+        value: value,
+        branches: [wallet.policy.root],
+        paths: const [
+          [0],
+        ],
+      );
+
+      SpendInput spendWallet(
+        Object? sigMode,
+        BigInt value, {
+        int prevIndex = 0,
+      }) => SpendInput(
+        prevTxid:
+            '1111111111111111111111111111111111111111111111111111111111111111',
+        prevIndex: prevIndex,
+        sequence: 0xffffffff,
+        coin: nativeCoin(value),
+        pathIndex: 0,
+        witnesses: [
+          SelectedWitness(
+            artifact: wallet,
+            methodName: 'spend',
+            args: {'signature': sigMode},
           ),
-        ),
+        ],
       );
-    });
-  });
 
-  group('Validation bounds (C06, C14, C16a, duplicates, contractSpendIntent)', () {
-    late ContractArtifact wallet;
-    const chainId = '4444444444444444444444444444444444444444444444444444444444444444';
-
-    setUpAll(() {
-      final fixture = _readJson(
-        'tools/lotus-compiler/fixtures/generic-payment-v2.json',
-      );
-      wallet = ContractArtifact.fromJson(
-        fixture['artifact'] as Map<String, dynamic>,
-      );
-    });
-
-    AssetOutput nativeOut(BigInt value) => AssetOutput(
-      flags: 0,
-      value: value,
-      branches: [wallet.policy.root],
-      paths: const [
-        [0],
-      ],
-    );
-
-    test('rejects MoneyRange overflow (> 2^62), duplicate outpoints, dust, and bad lock', () {
-      final overMoney = (BigInt.one << 62) + BigInt.one;
-      final fee = FeePolicy(
-        parameters: specFeeParameters,
-        rule: FeeRule.consensus,
+      final consensusFee = FeePolicy(
+        parameters: testRates,
         maxFeeAtoms: BigInt.from(1000000),
       );
 
-      // MoneyRange overflow
-      expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            fee: fee,
-            inputs: [
-              SpendInput(
-                prevTxid: '11' * 32,
-                prevIndex: 0,
-                coin: nativeOut(overMoney),
-                witnesses: [
-                  SelectedWitness(
-                    artifact: wallet,
-                    methodName: 'spend',
-                    args: const {'signature': null},
-                  ),
-                ],
+      test(
+        'modes 00, 01, 02 produce distinct digests and 64/65-byte slots',
+        () {
+          final plan = prepareTransactionCall(
+            TransactionIntent(
+              chainId: chainId,
+              fee: consensusFee,
+              inputs: [
+                spendWallet(
+                  SigningMode.ownInputAllOutputs,
+                  BigInt.from(100000),
+                  prevIndex: 0,
+                ),
+                spendWallet(
+                  SigningMode.ownInputOneOutput,
+                  BigInt.from(50000),
+                  prevIndex: 1,
+                ),
+                spendWallet(null, BigInt.from(10000), prevIndex: 2),
+              ],
+              outputs: [
+                nativeCoin(BigInt.from(90000)),
+                nativeCoin(BigInt.from(40000)),
+                nativeCoin(BigInt.from(20000)),
+              ],
+            ),
+          );
+
+          expect(
+            plan.requests.map((r) => (r.mode, r.signingMode)).toList(),
+            equals([
+              (1, SigningMode.ownInputAllOutputs),
+              (2, SigningMode.ownInputOneOutput),
+              (0, SigningMode.full),
+            ]),
+          );
+          expect(plan.requests.map((r) => r.digest).toSet().length, equals(3));
+
+          final aux = Uint8List(32);
+          final sigs = {
+            for (final r in plan.requests)
+              r.key: signSchnorrBip340(
+                unhexLower(r.digest, 32),
+                secretKey,
+                auxRand: aux,
               ),
-            ],
-            outputs: [nativeOut(BigInt.from(1000))],
-          ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('MoneyRange'),
-          ),
-        ),
+          };
+          final finalized = finalizeTransactionCall(plan, sigs);
+          expect(finalized.wire.length, equals(plan.projectedFullBytes));
+          final wireHex = hexLower(finalized.wire);
+          expect(wireHex, contains('41${hexLower(sigs['0:0:signature']!)}01'));
+          expect(wireHex, contains('41${hexLower(sigs['1:0:signature']!)}02'));
+          expect(wireHex, contains('40${hexLower(sigs['2:0:signature']!)}'));
+
+          // Passing 65 bytes to finalizeTransactionCall is rejected.
+          final badSigs = Map<String, Uint8List>.of(sigs)
+            ..['0:0:signature'] = Uint8List(65);
+          expect(
+            () => finalizeTransactionCall(plan, badSigs),
+            throwsA(isA<ArgumentError>()),
+          );
+        },
       );
 
-      // Duplicate outpoint
-      final spend = SpendInput(
-        prevTxid: '11' * 32,
+      test('mode 01 survives added inputs; mode 02 survives added outputs', () {
+        final baseInputs = [
+          spendWallet(
+            SigningMode.ownInputAllOutputs,
+            BigInt.from(100000),
+            prevIndex: 0,
+          ),
+          spendWallet(
+            SigningMode.ownInputOneOutput,
+            BigInt.from(50000),
+            prevIndex: 1,
+          ),
+        ];
+        final a = prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: consensusFee,
+            inputs: baseInputs,
+            outputs: [
+              nativeCoin(BigInt.from(90000)),
+              nativeCoin(BigInt.from(40000)),
+            ],
+          ),
+        );
+        final b = prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: consensusFee,
+            inputs: [
+              ...baseInputs,
+              spendWallet(null, BigInt.from(30000), prevIndex: 2),
+            ],
+            outputs: [
+              nativeCoin(BigInt.from(90000)),
+              nativeCoin(BigInt.from(40000)),
+            ],
+          ),
+        );
+        expect(b.requests[0].digest, equals(a.requests[0].digest));
+        expect(b.requests[1].digest, equals(a.requests[1].digest));
+
+        final c = prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: consensusFee,
+            inputs: baseInputs,
+            outputs: [
+              nativeCoin(BigInt.from(90000)),
+              nativeCoin(BigInt.from(40000)),
+              nativeCoin(BigInt.from(5000)),
+            ],
+          ),
+        );
+        expect(c.requests[0].digest, isNot(equals(a.requests[0].digest)));
+        expect(c.requests[1].digest, equals(a.requests[1].digest));
+      });
+
+      test('ABSTAIN emits 64 zero bytes and omits signature request', () {
+        final plan = prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: consensusFee,
+            inputs: [spendWallet(SigningMode.abstain, BigInt.from(100000))],
+            outputs: [nativeCoin(BigInt.from(90000))],
+          ),
+        );
+        expect(plan.requests, isEmpty);
+        final finalized = finalizeTransactionCall(plan, const {});
+        expect(finalized.wire.length, equals(plan.projectedFullBytes));
+        expect(hexLower(finalized.wire), contains('40${'00' * 64}'));
+      });
+
+      test(
+        'rejects mode 02 without paired output and invalid signing mode',
+        () {
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                fee: consensusFee,
+                inputs: [
+                  spendWallet(null, BigInt.from(100000), prevIndex: 0),
+                  spendWallet(
+                    SigningMode.ownInputOneOutput,
+                    BigInt.from(10000),
+                    prevIndex: 1,
+                  ),
+                ],
+                outputs: [nativeCoin(BigInt.from(90000))],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains('has no output 1'),
+              ),
+            ),
+          );
+
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                fee: consensusFee,
+                inputs: [spendWallet('SINGLE', BigInt.from(100000))],
+                outputs: [nativeCoin(BigInt.from(90000))],
+              ),
+            ),
+            throwsA(isA<ArgumentError>()),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'intent.change, estimateTransactionCuAndFee & simulateFeeAndAdjustChange',
+    () {
+      late ContractArtifact wallet;
+      const chainId =
+          '4444444444444444444444444444444444444444444444444444444444444444';
+
+      setUpAll(() {
+        final fixture = _readJson(
+          'tools/lotus-compiler/fixtures/generic-payment-v2.json',
+        );
+        wallet = ContractArtifact.fromJson(
+          fixture['artifact'] as Map<String, dynamic>,
+        );
+      });
+
+      AssetOutput nativeOut(BigInt value) => AssetOutput(
+        flags: 0,
+        value: value,
+        branches: [wallet.policy.root],
+        paths: const [
+          [0],
+        ],
+      );
+
+      SpendInput spendIn(BigInt value) => SpendInput(
+        prevTxid:
+            '2121212121212121212121212121212121212121212121212121212121212121',
         prevIndex: 0,
-        coin: nativeOut(BigInt.from(10000)),
+        sequence: 0xffffffff,
+        coin: nativeOut(value),
+        pathIndex: 0,
         witnesses: [
           SelectedWitness(
             artifact: wallet,
@@ -902,87 +760,359 @@ void main() {
           ),
         ],
       );
-      expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            fee: fee,
-            inputs: [spend, spend],
-            outputs: [nativeOut(BigInt.from(10000))],
-          ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('duplicate input outpoint'),
-          ),
-        ),
-      );
 
-      // Dust output
-      expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            fee: fee,
-            inputs: [spend],
-            outputs: [nativeOut(BigInt.from(100))],
-          ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('dust limit'),
-          ),
-        ),
-      );
-
-      // Invalid P01 lock (kind 3)
-      expect(
-        () => prepareTransactionCall(
-          TransactionIntent(
-            chainId: chainId,
-            lock: BigInt.from(3),
-            fee: fee,
-            inputs: [spend],
-            outputs: [nativeOut(BigInt.from(5000))],
-          ),
-        ),
-        throwsA(
-          isA<ArgumentError>().having(
-            (e) => e.message,
-            'message',
-            contains('invalid P01 lock'),
-          ),
-        ),
-      );
-    });
-
-    test('contractSpendIntent and planInvokes work end-to-end', () {
-      final intent = contractSpendIntent(
-        wallet,
-        'spend',
-        ContractSpendContext(
+      test('intent.change computes exact fee and places change output', () {
+        final intent = TransactionIntent(
           chainId: chainId,
-          prevTxid: '11' * 32,
-          prevIndex: 0,
-          coin: nativeOut(BigInt.from(100000)),
+          fee: FeePolicy(parameters: testRates),
+          inputs: [spendIn(BigInt.from(1000000))],
           outputs: [nativeOut(BigInt.from(50000))],
           change: TransactionChange(output: nativeOut(BigInt.zero)),
-          fee: FeePolicy(parameters: specFeeParameters, rule: FeeRule.cuShare),
-        ),
-        const {'signature': null},
-      );
-      final plan = prepareTransactionCall(intent);
-      expect(planInvokes(plan, wallet, 'spend'), isTrue);
-      expect(planInvokes(plan, wallet, 'other'), isFalse);
-      expect(plan.changeIndex, equals(1));
-    });
-  });
+        );
+        final estimate = estimateTransactionCuAndFee(intent);
+        final plan = prepareTransactionCall(intent);
+        expect(plan.changeIndex, equals(1));
+        expect(plan.feeAtoms, equals(estimate.requiredFeeAtoms));
+        expect(plan.requiredFeeAtoms, equals(estimate.requiredFeeAtoms));
+        expect(
+          plan.intent.outputs[1].value,
+          equals(
+            BigInt.from(1000000) - BigInt.from(50000) - plan.requiredFeeAtoms,
+          ),
+        );
+      });
 
-  group('GiftClaim template instantiation & runtime parity (gift-claim-runtime.json)', () {
+      test('intent.change drops dust change into fee', () {
+        final probeIntent = TransactionIntent(
+          chainId: chainId,
+          fee: FeePolicy(parameters: testRates),
+          inputs: [spendIn(BigInt.from(1000000))],
+          outputs: [nativeOut(BigInt.from(50000))],
+          change: TransactionChange(output: nativeOut(BigInt.zero)),
+        );
+        final withChangeFee = estimateTransactionCuAndFee(
+          probeIntent,
+        ).requiredFeeAtoms;
+        // Leave remainder = withChangeFee + 100 (< 546 dust limit).
+        final sendValue =
+            BigInt.from(1000000) - withChangeFee - BigInt.from(100);
+        final plan = prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: FeePolicy(parameters: testRates),
+            inputs: [spendIn(BigInt.from(1000000))],
+            outputs: [nativeOut(sendValue)],
+            change: TransactionChange(output: nativeOut(BigInt.zero)),
+          ),
+        );
+        expect(plan.changeIndex, isNull);
+        expect(plan.intent.outputs, hasLength(1));
+        expect(plan.feeAtoms, equals(BigInt.from(1000000) - sendValue));
+      });
+
+      test('simulateFeeAndAdjustChange adjusts change and rejects dust', () {
+        final sim = simulateFeeAndAdjustChange(
+          TransactionIntent(
+            chainId: chainId,
+            fee: FeePolicy(parameters: testRates),
+            inputs: [spendIn(BigInt.from(1000000))],
+            outputs: [
+              nativeOut(BigInt.from(50000)),
+              nativeOut(BigInt.from(1000)),
+            ],
+          ),
+        );
+        expect(sim.changeOutputIndex, equals(1));
+        expect(sim.feeAtoms, equals(sim.requiredFeeAtoms));
+        expect(
+          sim.changeValue,
+          equals(
+            BigInt.from(1000000) - BigInt.from(50000) - sim.requiredFeeAtoms,
+          ),
+        );
+        expect(sim.adjustedOutputs[1].value, equals(sim.changeValue));
+
+        // Rejects when resulting change is below dust limit.
+        final tooLargeSend =
+            BigInt.from(1000000) - sim.requiredFeeAtoms - BigInt.from(100);
+        expect(
+          () => simulateFeeAndAdjustChange(
+            TransactionIntent(
+              chainId: chainId,
+              fee: FeePolicy(parameters: testRates),
+              inputs: [spendIn(BigInt.from(1000000))],
+              outputs: [nativeOut(tooLargeSend), nativeOut(BigInt.from(1000))],
+            ),
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (e) => e.message,
+              'message',
+              contains('below the dust limit'),
+            ),
+          ),
+        );
+      });
+    },
+  );
+
+  group(
+    'Validation bounds (C06, C14, C16a, duplicates, contractSpendIntent)',
+    () {
+      late ContractArtifact wallet;
+      const chainId =
+          '4444444444444444444444444444444444444444444444444444444444444444';
+
+      setUpAll(() {
+        final fixture = _readJson(
+          'tools/lotus-compiler/fixtures/generic-payment-v2.json',
+        );
+        wallet = ContractArtifact.fromJson(
+          fixture['artifact'] as Map<String, dynamic>,
+        );
+      });
+
+      AssetOutput nativeOut(BigInt value) => AssetOutput(
+        flags: 0,
+        value: value,
+        branches: [wallet.policy.root],
+        paths: const [
+          [0],
+        ],
+      );
+
+      test('checks input and output totals separately for each asset', () {
+        final half = maxMoney ~/ BigInt.two;
+        final fee = BigInt.from(10000);
+        final tokenA = 'ab' * 32;
+        final tokenB = 'cd' * 32;
+        AssetOutput tokenOut(String id, BigInt value, {bool burn = false}) =>
+            AssetOutput(
+              flags: burn ? 3 : 1,
+              value: value,
+              tokenId: id,
+              branches: [wallet.policy.root],
+              paths: burn
+                  ? const []
+                  : const [
+                      [0],
+                    ],
+            );
+        TransactionPlan prepare(
+          List<AssetOutput> inputs,
+          List<AssetOutput> outputs,
+        ) => prepareTransactionCall(
+          TransactionIntent(
+            chainId: chainId,
+            fee: FeePolicy(parameters: testRates, maxFeeAtoms: fee),
+            inputs: [
+              for (var index = 0; index < inputs.length; index++)
+                SpendInput(
+                  prevTxid: '11' * 32,
+                  prevIndex: index,
+                  coin: inputs[index],
+                  witnesses: [
+                    SelectedWitness(
+                      artifact: wallet,
+                      methodName: 'spend',
+                      args: const {'signature': null},
+                    ),
+                  ],
+                ),
+            ],
+            outputs: outputs,
+          ),
+        );
+
+        final inputs = [
+          nativeOut(half),
+          nativeOut(half),
+          tokenOut(tokenA, half),
+          tokenOut(tokenA, half),
+          tokenOut(tokenB, maxMoney),
+        ];
+        final outputs = [
+          nativeOut(maxMoney - fee),
+          tokenOut(tokenA, half),
+          tokenOut(tokenA, half, burn: true),
+          tokenOut(tokenB, maxMoney),
+        ];
+        expect(prepare(inputs, outputs).feeAtoms, fee);
+
+        Matcher outsideRange(String total) => throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('$total '),
+          ),
+        );
+        expect(
+          () => prepare([...inputs, nativeOut(BigInt.one)], outputs),
+          outsideRange('native input total'),
+        );
+        expect(
+          () => prepare(inputs, [
+            nativeOut(maxMoney),
+            AssetOutput(
+              flags: 2,
+              value: BigInt.one,
+              branches: [wallet.policy.root],
+              paths: const [],
+            ),
+            ...outputs.skip(1),
+          ]),
+          outsideRange('native output total'),
+        );
+        expect(
+          () => prepare([...inputs, tokenOut(tokenA, BigInt.one)], outputs),
+          outsideRange('input total for token $tokenA'),
+        );
+        expect(
+          () => prepare(inputs, [
+            ...outputs,
+            tokenOut(tokenA, BigInt.one, burn: true),
+          ]),
+          outsideRange('output total for token $tokenA'),
+        );
+      });
+
+      test(
+        'rejects MoneyRange overflow (> 2^62), duplicate outpoints, dust, and bad lock',
+        () {
+          final overMoney = (BigInt.one << 62) + BigInt.one;
+          final fee = FeePolicy(
+            parameters: testRates,
+            maxFeeAtoms: BigInt.from(1000000),
+          );
+
+          // MoneyRange overflow
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                fee: fee,
+                inputs: [
+                  SpendInput(
+                    prevTxid: '11' * 32,
+                    prevIndex: 0,
+                    coin: nativeOut(overMoney),
+                    witnesses: [
+                      SelectedWitness(
+                        artifact: wallet,
+                        methodName: 'spend',
+                        args: const {'signature': null},
+                      ),
+                    ],
+                  ),
+                ],
+                outputs: [nativeOut(BigInt.from(1000))],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains('MoneyRange'),
+              ),
+            ),
+          );
+
+          // Duplicate outpoint
+          final spend = SpendInput(
+            prevTxid: '11' * 32,
+            prevIndex: 0,
+            coin: nativeOut(BigInt.from(10000)),
+            witnesses: [
+              SelectedWitness(
+                artifact: wallet,
+                methodName: 'spend',
+                args: const {'signature': null},
+              ),
+            ],
+          );
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                fee: fee,
+                inputs: [spend, spend],
+                outputs: [nativeOut(BigInt.from(10000))],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains('duplicate input outpoint'),
+              ),
+            ),
+          );
+
+          // Dust output
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                fee: fee,
+                inputs: [spend],
+                outputs: [nativeOut(BigInt.from(100))],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains('dust limit'),
+              ),
+            ),
+          );
+
+          // Invalid P01 lock (kind 3)
+          expect(
+            () => prepareTransactionCall(
+              TransactionIntent(
+                chainId: chainId,
+                lock: BigInt.from(3),
+                fee: fee,
+                inputs: [spend],
+                outputs: [nativeOut(BigInt.from(5000))],
+              ),
+            ),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.message,
+                'message',
+                contains('invalid P01 lock'),
+              ),
+            ),
+          );
+        },
+      );
+
+      test('contractSpendIntent and planInvokes work end-to-end', () {
+        final intent = contractSpendIntent(
+          wallet,
+          'spend',
+          ContractSpendContext(
+            chainId: chainId,
+            prevTxid: '11' * 32,
+            prevIndex: 0,
+            coin: nativeOut(BigInt.from(100000)),
+            outputs: [nativeOut(BigInt.from(50000))],
+            change: TransactionChange(output: nativeOut(BigInt.zero)),
+            fee: FeePolicy(parameters: testRates),
+          ),
+          const {'signature': null},
+        );
+        final plan = prepareTransactionCall(intent);
+        expect(planInvokes(plan, wallet, 'spend'), isTrue);
+        expect(planInvokes(plan, wallet, 'other'), isFalse);
+        expect(plan.changeIndex, equals(1));
+      });
+    },
+  );
+
+  group('GiftClaim template instantiation and runtime parity', () {
     Map<String, dynamic> loadGiftFixture(String filename) {
       final repoFixture = File(
         '${_repoRoot()}/tools/lotus-compiler/fixtures/$filename',
@@ -1001,185 +1131,374 @@ void main() {
       return jsonDecode(dartText) as Map<String, dynamic>;
     }
 
-    test('instantiateContractArtifact matches TS/Python for instance & secondInstance', () {
-      final templateJson = loadGiftFixture('gift-claim-template.json');
-      final runtimeJson = loadGiftFixture('gift-claim-runtime.json');
-      final template = ContractArtifact.fromJson(templateJson);
-      assertContractArtifact(template);
+    Map<String, dynamic> loadTemplate(LotusCommitmentDomain commitments) =>
+        commitments == LotusCommitmentDomain.reset
+        ? _readJson('sdk/dart/test/fixtures/gift-claim-reset-template.json')
+        : loadGiftFixture('gift-claim-template.json');
 
-      for (final key in const ['instance', 'secondInstance']) {
-        final instJson = runtimeJson[key] as Map<String, dynamic>;
-        final bindings = Map<String, Object?>.from(
-          instJson['bindings'] as Map<String, dynamic>,
-        );
-        final instantiated = instantiateContractArtifact(template, bindings);
-        expect(
-          instantiated.policy.root,
-          equals(instJson['policyRoot']),
-          reason: '$key policyRoot',
-        );
+    Map<String, dynamic> loadRuntime(LotusCommitmentDomain commitments) =>
+        commitments == LotusCommitmentDomain.reset
+        ? _readJson('tools/lotus-compiler/test/fixtures/reset-gift-claim.json')
+        : loadGiftFixture('gift-claim-runtime.json');
 
-        final wantMethods = instJson['methods'] as List<dynamic>;
-        expect(instantiated.methods, hasLength(wantMethods.length));
-        for (var i = 0; i < wantMethods.length; i++) {
-          final want = wantMethods[i] as Map<String, dynamic>;
-          final got = instantiated.methods[i];
-          expect(got.name, equals(want['name']));
-          expect(got.scriptHex, equals(want['scriptHex']));
-          expect(got.leaf, equals(want['leaf']));
-          expect(got.proof, equals(want['proof']));
-          expect(got.root, equals(want['root']));
+    test(
+      'instantiateContractArtifact matches TS/Python for instance & secondInstance',
+      () {
+        for (final commitments in LotusCommitmentDomain.values) {
+          final template = ContractArtifact.fromJson(
+            loadTemplate(commitments),
+            commitments: commitments,
+          );
+          final runtimeJson = loadRuntime(commitments);
+          assertContractArtifact(template);
+          if (commitments == LotusCommitmentDomain.reset) {
+            expect(template.policy.root, runtimeJson['templateRoot']);
+          }
+
+          for (final key in const ['instance', 'secondInstance']) {
+            final instJson = runtimeJson[key] as Map<String, dynamic>;
+            final bindings = Map<String, Object?>.from(
+              instJson['bindings'] as Map<String, dynamic>,
+            );
+            final instantiated = instantiateContractArtifact(
+              template,
+              bindings,
+            );
+            final roundTrip = ContractArtifact.fromJson(
+              instantiated.toJson(),
+              commitments: commitments,
+            );
+            assertContractArtifact(roundTrip);
+            expect(
+              roundTrip.policy.root,
+              equals(instJson['policyRoot']),
+              reason: '$key policyRoot',
+            );
+
+            final wantMethods = instJson['methods'] as List<dynamic>;
+            expect(roundTrip.methods, hasLength(wantMethods.length));
+            for (var i = 0; i < wantMethods.length; i++) {
+              final want = wantMethods[i] as Map<String, dynamic>;
+              final got = roundTrip.methods[i];
+              expect(got.name, equals(want['name']));
+              expect(got.scriptHex, equals(want['scriptHex']));
+              expect(got.leaf, equals(want['leaf']));
+              expect(got.proof, equals(want['proof']));
+              expect(got.root, equals(want['root']));
+            }
+          }
         }
-      }
 
-      // Rejects missing / unexpected bindings and invalid BIP340 pubkey.
+        // Rejects missing / unexpected bindings and invalid BIP340 pubkey.
+        final template = ContractArtifact.fromJson(
+          loadTemplate(LotusCommitmentDomain.commissioned),
+        );
+        expect(
+          () => instantiateContractArtifact(template, const {
+            'claim_key':
+                '774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb',
+          }),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(
+          () => instantiateContractArtifact(template, const {
+            'claim_key':
+                'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+            'refund_key':
+                '421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fc',
+            'refund_height': '850000',
+          }),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
+
+    test(
+      'commissioned and reset claim and refund match both fixtures exactly',
+      () {
+        void verifyDomain(LotusCommitmentDomain commitments) {
+          final template = ContractArtifact.fromJson(
+            loadTemplate(commitments),
+            commitments: commitments,
+          );
+          final runtimeJson = loadRuntime(commitments);
+          final otherDomain = commitments == LotusCommitmentDomain.reset
+              ? LotusCommitmentDomain.commissioned
+              : LotusCommitmentDomain.reset;
+          final otherRuntime = loadRuntime(otherDomain);
+          final instJson = runtimeJson['instance'] as Map<String, dynamic>;
+          final giftArtifact = template.instantiate(
+            Map<String, Object?>.from(
+              instJson['bindings'] as Map<String, dynamic>,
+            ),
+          );
+
+          final chainId = runtimeJson['chainId'] as String;
+          final rates = runtimeJson['feeParameters'] as Map<String, dynamic>;
+          BigInt rate(String field) => BigInt.parse(rates[field] as String);
+          final feePolicy = FeePolicy(
+            parameters: FeeParameters(
+              relayAtomsPerKcu: rate('relayAtomsPerKcu'),
+              floorAtomsPerKcu: rate('floorAtomsPerKcu'),
+              dustLimitAtoms: rate('dustLimitAtoms'),
+            ),
+          );
+
+          void verifyFlow(String methodName, Map<String, dynamic> vec) {
+            final giftValue = BigInt.parse(vec['giftValueAtoms'] as String);
+            final recipientRoot = vec['recipientBranchRoot'] as String;
+            final lock = BigInt.parse(vec['lock'] as String);
+            if (methodName == 'refund') {
+              expect(
+                lock,
+                equals(
+                  encodeP01HeightLock((vec['refundHeight'] as num).toInt()),
+                ),
+              );
+            }
+
+            final coin = AssetOutput(
+              flags: 0,
+              value: giftValue,
+              branches: [giftArtifact.policy.root],
+              paths: const [
+                [0],
+              ],
+            );
+
+            TransactionIntent intentFor(LotusCommitmentDomain domain) =>
+                contractSpendIntent(
+                  giftArtifact,
+                  methodName,
+                  ContractSpendContext(
+                    commitments: domain,
+                    chainId: chainId,
+                    prevTxid: vec['prevTxid'] as String,
+                    prevIndex: (vec['prevIndex'] as num).toInt(),
+                    sequence: (vec['sequence'] as num).toInt(),
+                    coin: coin,
+                    outputs: const [],
+                    change: TransactionChange(
+                      output: AssetOutput(
+                        flags: 0,
+                        value: BigInt.zero,
+                        branches: [recipientRoot],
+                        paths: const [
+                          [0],
+                        ],
+                      ),
+                    ),
+                    lock: lock,
+                    fee: feePolicy,
+                  ),
+                  const {'signature': null},
+                );
+
+            final intent = intentFor(commitments);
+            expect(
+              () => prepareTransactionCall(intentFor(otherDomain)),
+              throwsA(
+                isA<ArgumentError>().having(
+                  (error) => error.message,
+                  'message',
+                  contains('artifact commitment profile'),
+                ),
+              ),
+            );
+            final plan = prepareTransactionCall(intent);
+            final wantFeeReq = vec['feeRequirement'] as Map<String, dynamic>;
+            expect(
+              estimateTransactionCuAndFee(intent).requiredFeeAtoms,
+              equals(plan.requiredFeeAtoms),
+            );
+            expect(
+              simulateFeeAndAdjustChange(plan.intent).feeAtoms,
+              equals(plan.feeAtoms),
+            );
+            expect(plan.projectedFullBytes, equals(vec['projectedFullBytes']));
+            expect(
+              plan.feeAtoms,
+              equals(BigInt.parse(vec['feeAtoms'] as String)),
+            );
+            expect(
+              plan.minimumFeeAtoms,
+              equals(BigInt.parse(vec['minimumFeeAtoms'] as String)),
+            );
+            expect(
+              plan.requiredFeeAtoms,
+              equals(BigInt.parse(vec['requiredFeeAtoms'] as String)),
+            );
+            expect(
+              plan.maxFeeAtoms,
+              equals(BigInt.parse(vec['maxFeeAtoms'] as String)),
+            );
+            expect(
+              plan.intent.outputs.single.value,
+              equals(BigInt.parse(vec['outputValueAtoms'] as String)),
+            );
+            expect(
+              plan.feeRequirement.transactionCostCu,
+              equals(BigInt.parse(wantFeeReq['transactionCostCu'] as String)),
+            );
+            expect(
+              hexLower(plan.unsignedWire),
+              equals(vec['unsignedWireHex']),
+              reason: '$methodName unsignedWireHex',
+            );
+
+            final wantReq = vec['request'] as Map<String, dynamic>;
+            expect(plan.requests, hasLength(1));
+            final req = plan.requests.single;
+            expect(req.key, equals(wantReq['key']));
+            expect(req.digest, equals(wantReq['digest']));
+            expect(req.leaf, equals(wantReq['leaf']));
+            expect(
+              req.feeAtoms,
+              equals(BigInt.parse(wantReq['feeAtoms'] as String)),
+            );
+
+            final sig = unhexLower(vec['signatureHex'] as String, 64);
+            final bindings = instJson['bindings'] as Map<String, dynamic>;
+            final pubKey = unhexLower(
+              bindings['${methodName}_key'] as String,
+              32,
+            );
+            expect(
+              verifySchnorrBip340(sig, unhexLower(req.digest, 32), pubKey),
+              isTrue,
+            );
+            final otherRequest = otherRuntime[methodName]['request'] as Map;
+            expect(
+              verifySchnorrBip340(
+                sig,
+                unhexLower(otherRequest['digest'] as String, 32),
+                pubKey,
+              ),
+              isFalse,
+            );
+            final finalized = finalizeTransactionCall(plan, {req.key: sig});
+            expect(finalized.txid, equals(vec['txid']));
+            expect(finalized.txhash, equals(vec['txhash']));
+            expect(
+              hexLower(finalized.wire),
+              equals(vec['wireHex']),
+              reason: '$methodName wireHex',
+            );
+          }
+
+          verifyFlow('claim', runtimeJson['claim'] as Map<String, dynamic>);
+          verifyFlow('refund', runtimeJson['refund'] as Map<String, dynamic>);
+        }
+
+        verifyDomain(LotusCommitmentDomain.commissioned);
+        verifyDomain(LotusCommitmentDomain.reset);
+        verifyDomain(LotusCommitmentDomain.commissioned);
+      },
+    );
+
+    test('reset contract plans enforce staged output topology', () {
+      const commitments = LotusCommitmentDomain.reset;
+      final fixture = loadRuntime(commitments);
+      final instance = fixture['instance'] as Map<String, dynamic>;
+      final artifact = ContractArtifact.fromJson(
+        loadTemplate(commitments),
+        commitments: commitments,
+      ).instantiate(Map<String, Object?>.from(instance['bindings'] as Map));
+      final feeParameters = fixture['feeParameters'] as Map<String, dynamic>;
+      BigInt rate(String field) => BigInt.parse(feeParameters[field] as String);
+
+      final roots = [artifact.policy.root, '11' * 32, '22' * 32, '33' * 32];
+      const paths = [
+        [0],
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [1],
+        [1, 2],
+      ];
+      final destination = AssetOutput(
+        flags: 0,
+        value: BigInt.from(100000),
+        branches: roots,
+        paths: paths,
+      );
+      final coin = destination.copyWith(
+        value: BigInt.from(200000),
+        branches: [artifact.policy.root],
+        paths: [
+          [0],
+        ],
+      );
+      TransactionPlan prepare(AssetOutput output, {AssetOutput? spending}) =>
+          prepareTransactionCall(
+            contractSpendIntent(
+              artifact,
+              'claim',
+              ContractSpendContext(
+                commitments: commitments,
+                chainId: fixture['chainId'] as String,
+                prevTxid: 'dd' * 32,
+                prevIndex: 0,
+                coin: spending ?? coin,
+                outputs: [output],
+                fee: FeePolicy(
+                  parameters: FeeParameters(
+                    relayAtomsPerKcu: rate('relayAtomsPerKcu'),
+                    floorAtomsPerKcu: rate('floorAtomsPerKcu'),
+                    dustLimitAtoms: rate('dustLimitAtoms'),
+                  ),
+                  maxFeeAtoms: BigInt.from(100000),
+                ),
+              ),
+              const {'signature': null},
+            ),
+          );
+
+      expect(prepare(destination).requests, hasLength(1));
       expect(
-        () => instantiateContractArtifact(template, const {
-          'claim_key':
-              '774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb',
-        }),
-        throwsA(isA<ArgumentError>()),
+        () => prepare(destination.copyWith(branches: [...roots, '44' * 32])),
+        throwsArgumentError,
       );
       expect(
-        () => instantiateContractArtifact(template, const {
-          'claim_key':
-              'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-          'refund_key':
-              '421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fc',
-          'refund_height': '850000',
-        }),
-        throwsA(isA<ArgumentError>()),
+        () => prepare(
+          destination.copyWith(
+            paths: [
+              ...paths,
+              [2],
+            ],
+          ),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => prepare(
+          destination,
+          spending: coin.copyWith(branches: [...roots, '44' * 32]),
+        ),
+        throwsArgumentError,
       );
     });
 
-    test('GiftClaim claim and refund match gift-claim-runtime.json byte-for-byte', () {
-      final template = ContractArtifact.fromJson(
-        loadGiftFixture('gift-claim-template.json'),
+    test('refuses GiftClaim templates from the other commitment domain', () {
+      const commissioned = LotusCommitmentDomain.commissioned;
+      const reset = LotusCommitmentDomain.reset;
+      final template = loadTemplate(reset);
+      final bindings = Map<String, Object?>.from(
+        loadRuntime(reset)['instance']['bindings'] as Map<String, dynamic>,
       );
-      final runtimeJson = loadGiftFixture('gift-claim-runtime.json');
-      final instJson = runtimeJson['instance'] as Map<String, dynamic>;
-      final giftArtifact = template.instantiate(
-        Map<String, Object?>.from(instJson['bindings'] as Map<String, dynamic>),
+      expect(() => ContractArtifact.fromJson(template), throwsArgumentError);
+      final unstamped = Map.of(template)..remove('commitmentProfile');
+      expect(
+        () => ContractArtifact.fromJson(unstamped).instantiate(bindings),
+        throwsArgumentError,
       );
-
-      final chainId = runtimeJson['chainId'] as String;
-      final feePolicy = FeePolicy(
-        parameters: specFeeParameters,
-        rule: FeeRule.cuShare,
+      expect(
+        () => ContractArtifact.fromJson(
+          loadTemplate(commissioned),
+          commitments: reset,
+        ).instantiate(bindings),
+        throwsArgumentError,
       );
-
-      void verifyFlow(String methodName, Map<String, dynamic> vec) {
-        final giftValue = BigInt.parse(vec['giftValueAtoms'] as String);
-        final recipientRoot = vec['recipientBranchRoot'] as String;
-        final lock = BigInt.parse(vec['lock'] as String);
-        if (methodName == 'refund') {
-          expect(
-            lock,
-            equals(encodeP01HeightLock((vec['refundHeight'] as num).toInt())),
-          );
-        }
-
-        final coin = AssetOutput(
-          flags: 0,
-          value: giftValue,
-          branches: [giftArtifact.policy.root],
-          paths: const [
-            [0],
-          ],
-        );
-
-        final intent = contractSpendIntent(
-          giftArtifact,
-          methodName,
-          ContractSpendContext(
-            chainId: chainId,
-            prevTxid: vec['prevTxid'] as String,
-            prevIndex: (vec['prevIndex'] as num).toInt(),
-            sequence: (vec['sequence'] as num).toInt(),
-            coin: coin,
-            outputs: const [],
-            change: TransactionChange(
-              output: AssetOutput(
-                flags: 0,
-                value: BigInt.zero,
-                branches: [recipientRoot],
-                paths: const [
-                  [0],
-                ],
-              ),
-            ),
-            lock: lock,
-            fee: feePolicy,
-          ),
-          const {'signature': null},
-        );
-
-        final plan = prepareTransactionCall(intent);
-        final wantFeeReq = vec['feeRequirement'] as Map<String, dynamic>;
-        expect(plan.projectedFullBytes, equals(vec['projectedFullBytes']));
-        expect(
-          plan.feeAtoms,
-          equals(BigInt.parse(vec['feeAtoms'] as String)),
-        );
-        expect(
-          plan.minimumFeeAtoms,
-          equals(BigInt.parse(vec['minimumFeeAtoms'] as String)),
-        );
-        expect(
-          plan.requiredFeeAtoms,
-          equals(BigInt.parse(vec['requiredFeeAtoms'] as String)),
-        );
-        expect(
-          plan.maxFeeAtoms,
-          equals(BigInt.parse(vec['maxFeeAtoms'] as String)),
-        );
-        expect(
-          plan.intent.outputs.single.value,
-          equals(BigInt.parse(vec['outputValueAtoms'] as String)),
-        );
-        expect(
-          plan.feeRequirement.linearCostCu,
-          equals(BigInt.parse(wantFeeReq['linearCostCu'] as String)),
-        );
-        expect(
-          plan.feeRequirement.transactionCostCu,
-          equals(BigInt.parse(wantFeeReq['transactionCostCu'] as String)),
-        );
-        expect(
-          plan.feeRequirement.byteFeeAtoms,
-          equals(BigInt.parse(wantFeeReq['byteFeeAtoms'] as String)),
-        );
-        expect(
-          plan.feeRequirement.cuShareAtoms,
-          equals(BigInt.parse(wantFeeReq['cuShareAtoms'] as String)),
-        );
-        expect(
-          hexLower(plan.unsignedWire),
-          equals(vec['unsignedWireHex']),
-          reason: '$methodName unsignedWireHex',
-        );
-
-        final wantReq = vec['request'] as Map<String, dynamic>;
-        expect(plan.requests, hasLength(1));
-        final req = plan.requests.single;
-        expect(req.key, equals(wantReq['key']));
-        expect(req.digest, equals(wantReq['digest']));
-        expect(req.leaf, equals(wantReq['leaf']));
-        expect(req.feeAtoms, equals(BigInt.parse(wantReq['feeAtoms'] as String)));
-
-        final sig = unhexLower(vec['signatureHex'] as String, 64);
-        final finalized = finalizeTransactionCall(plan, {req.key: sig});
-        expect(finalized.txid, equals(vec['txid']));
-        expect(finalized.txhash, equals(vec['txhash']));
-        expect(
-          hexLower(finalized.wire),
-          equals(vec['wireHex']),
-          reason: '$methodName wireHex',
-        );
-      }
-
-      verifyFlow('claim', runtimeJson['claim'] as Map<String, dynamic>);
-      verifyFlow('refund', runtimeJson['refund'] as Map<String, dynamic>);
     });
   });
 }

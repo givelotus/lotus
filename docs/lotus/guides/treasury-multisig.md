@@ -1,43 +1,66 @@
 # Treasury multisig: creating keys and spending
 
-Status: implemented on the local branch `wallet/native-spend`, which is not published.
-It has been tested on regtest only. This guide is for the owner and the treasury
-signers. It covers creating the signing keys on your own machines, building the
-treasury address, and spending from it.
+This guide follows the native multisig RPCs on Lotus reset staging. Use a build
+that includes those RPCs. The node's `wallet_multisig_version7.py` test covers
+this workflow on regtest with version 7 wallet transactions and standard
+transaction policy. The owner and signers should check the address and rehearse
+the full flow on regtest before using it on the treasury's network.
 
 ## What the treasury address is
 
-Lotus has no CHECKMULTISIG opcode. A native m-of-n address uses the wallet
-convention **xpimulti/1**:
+The node wallet builds a native type-0 address for a single `CHECKMULTISIG`
+script. For an m-of-n policy, any `m` of the `n` keys can sign after the
+transaction is drafted. The script commits to the x-only part of each
+compressed public key, in the order you supply, and to the signature threshold.
+The node accepts up to 64 keys and rejects keys with the same x coordinate.
+Spending reveals all `n` keys. The script and signature rules are in
+[P03](../decisions/vm-semantics.md#checkmultisig).
 
-- Every signer contributes one compressed public key. The wallet uses only its
-  32-byte x-only part. Keys are sorted in ascending order, so the order in which
-  you list them does not matter.
-- Each set of `m` keys becomes one leaf script. For a set `k1 < ... < km` the script
-  is `PUSH32 k1 CHECKSIGVERIFY ... PUSH32 km CHECKSIG`.
-- The leaves are hashed with the branch domain and built into a tree with the
-  compiler's `sorted-leaves-largest-power-split-v1` recipe. The address is the
-  type-0 (explicit root) native address of that tree's root.
-- A spend reveals one leaf, which means one signer set, plus its proof. Nothing
-  else about the policy is revealed.
+An address built under the separate **xpimulti/1** convention commits to a tree
+with one leaf per signer set. That convention sorts x-only keys and fixes the
+signer set before signing. For coins already at such an address, keep the
+original policy, compiler artifacts, and signing tools. Creating a new native
+multisig address for the same keys leaves those coins at their existing address.
 
-The convention allows at most 16 keys and 12,870 leaves. For a 2-of-3 or 3-of-5
-treasury the count is tiny (3 or 10 leaves).
+### Which form is cheaper
 
-**The signer set is fixed when the transaction is created.** The chosen leaf is part
-of the TxID. Before you create a spend, decide which `m` signers will sign it, and
-pass their x-only keys as `native_signers`. If you leave them out, the wallet uses
-the `m` lowest keys.
+The two cost about the same to spend. Per input, in bytes of witness and in cost
+units (`2 · bytes + script charge`), with the proof depth of the best and the
+worst leaf:
+
+| Policy | xpimulti/1 leaves | xpimulti/1 witness | xpimulti/1 cost | `CHECKMULTISIG` witness | `CHECKMULTISIG` cost |
+| --- | --- | --- | --- | --- | --- |
+| 2-of-3 | 3 | 233 to 265 B | 958 to 1,022 `cu` | 237 B | 1,006 `cu` |
+| 3-of-5 | 10 | 364 to 428 B | 1,466 to 1,594 `cu` | 368 B | 1,548 `cu` |
+| 11-of-15 | 1,365 | 1,254 to 1,446 B | 5,214 to 5,598 `cu` | 1,221 B | 5,284 `cu` |
+
+- xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys
+  that did not sign. It is cheaper when few keys are left out and the tree is
+  shallow, and it reveals only the keys that signed. The signer set is fixed
+  when the transaction is created, and the policy is limited to 16 keys and
+  12,870 leaves.
+- `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and
+  has no proof. It is cheaper when the tree would be deep, costs the same
+  whichever keys sign, allows up to 64 keys, and lets any m of the n sign after
+  the transaction is built, because the bitfield and the signatures are not
+  part of the TxID. Every spend reveals all n keys.
+
+For a 2-of-3 or 3-of-5 treasury the difference is a few dozen cost units either
+way. Choose by whether the signers should be free to change after the
+transaction is drafted (`CHECKMULTISIG`) or the unused keys should stay
+private (xpimulti/1).
 
 ## 1. Each signer creates a key (on their own machine)
 
-Do this on a machine you control. Use the treasury branch build of `lotusd`, fully
-synced to the chain the treasury will live on.
+Do this on a machine you control. Use a `lotusd` build that supports the native
+multisig RPCs and is fully synced to the treasury's network. Create an
+encrypted `treasury-signer` wallet using your local wallet setup. Set
+`descriptors=false` if you use `createwallet`, which selects the key store
+used by the native multisig RPCs.
 
 ```bash
-lotus-cli createwallet "treasury-signer" false false "<strong passphrase>"
 lotus-cli -rpcwallet=treasury-signer getnewaddress "treasury key" native
-lotus-cli -rpcwallet=treasury-signer getaddressinfo <that address>
+lotus-cli -rpcwallet=treasury-signer getaddressinfo '<your native address>'
 ```
 
 The address is only used to obtain a key. The treasury receives at the
@@ -58,92 +81,110 @@ the backup. Losing more than `n - m` signer keys loses the treasury.
 
 ## 2. Build the treasury address (every signer checks it)
 
-Anyone can run this. It needs no wallet and no private keys:
+Agree on the signature threshold and one ordered list of compressed public
+keys. Anyone can check the address with those public keys.
 
 ```bash
 lotus-cli createmultisig 2 '["<pubkey1>","<pubkey2>","<pubkey3>"]' native
 ```
 
-It returns:
+The native reply contains two fields.
 
-- `address`: the treasury address (`xpi1...` on mainnet).
-- `descriptor`: `xpimulti(2,<pubkeys>)#checksum`, used for the watch-only wallet.
-- `root`: the branch root the address commits to.
-- `xonly_keys`: the sorted x-only keys.
-- `leaves`: the number of signer sets.
+- `address` is the treasury address (`xpi1...` on mainnet).
+- `redeemScript` is the hex-encoded script the address commits to.
 
-**Every signer must run `createmultisig` independently** with the three public keys,
-and confirm they get the same `address`. A coordinator who substitutes a key can
-redirect the funds. Compare the keys over a second channel, for example by reading
-the first and last 8 hex characters aloud.
+**Every signer runs `createmultisig` independently.** Use the same network,
+threshold and public keys in the same order. Compare each full public key in
+its position over a second trusted channel. Compare the complete `address`
+and `redeemScript` before anyone shares or funds the address. Changing key
+order produces a different script and address.
 
-## 3. Watch-only treasury wallet (coordinator)
+## 3. Register the script in each signer wallet
 
-The coordinator keeps a wallet with no private keys. It tracks the balance and
-creates spends:
+Each signer adds the same script to the wallet that holds their key. The wallet
+tracks coins at the shared address in its watch-only balance, and can contribute
+its own signature to a payment.
 
 ```bash
-lotus-cli -named createwallet wallet_name=treasury-watch \
-    disable_private_keys=true blank=true descriptors=true
-lotus-cli -rpcwallet=treasury-watch importdescriptors \
-    '[{"desc":"<descriptor from step 2>","timestamp":"now"}]'
-lotus-cli -rpcwallet=treasury-watch getaddressinfo <treasury address>
+lotus-cli -rpcwallet=treasury-signer addmultisigaddress 2 \
+    '["<pubkey1>","<pubkey2>","<pubkey3>"]' "treasury" native
+lotus-cli -rpcwallet=treasury-signer getaddressinfo '<treasury address>'
 ```
 
-`getaddressinfo` should show `iswatchonly: true`, `solvable: true`, `threshold: 2` and
-the three `xonly_keys`. If funds arrived before the import, use a `timestamp` from
-before the first payment, or run `rescanblockchain`.
+Compare the returned `address` and `redeemScript` with step 2. For the 2-of-3
+example, `getaddressinfo` should show `native: true`, `iswatchonly: true`,
+`script: "multisig"`, `sigsrequired: 2` and the three x-only `pubkeys` in order.
+Register the script before funding the address. If payments have already
+confirmed, rescan from before the first payment with `rescanblockchain`.
 
 ## 4. Spending
 
-1. **The coordinator creates the PSBT**, naming the signers:
+1. **One registered signer prepares the payment.** Use a signer wallet with
+   private keys. Pass the payment outputs, an empty list to leave recipient
+   amounts unchanged by the fee, and the treasury address as `from`.
 
    ```bash
-   lotus-cli -rpcwallet=treasury-watch walletcreatefundedpsbt '[]' \
-       '[{"<recipient xpi address>": 100}]' 0 \
-       '{"include_watching": true, "change_address": "<treasury address>",
-         "native_signers": ["<xonly of signer A>", "<xonly of signer B>"]}'
+   lotus-cli -rpcwallet=treasury-signer walletcreatefundednativepsbt \
+       '[{"<recipient XPI address>": 100}]' '[]' '<treasury address>'
    ```
 
-   Change goes back to the treasury address, so name it explicitly. The wallet
-   pays at least the C14b fee floor and refuses outputs below the C14c dust
-   limit. It reads both values from the node's consensus profile, which on every
-   V2 network is `MIN_FEE_PER_KB = 1000` (1 atom per byte) and `DUST_LIMIT = 546`
-   atoms, as in the spec (C14b, C14c). If the node profile changes, the wallet
-   follows it.
+   The result includes the unsigned `psbt`, exact `fee` and
+   `recipient_amounts` in XPI, and `changepos` (`-1` when there is no change).
+   The wallet selects confirmed coins at `from`, returns change there, and
+   prices the fee for the size and signature threshold using the node's
+   published rates. It rejects outputs below the current dust limit. Use
+   `getfeerateinfo` to inspect the current rate and dust limit.
 
-2. **Each named signer reviews and signs** on their own synced node:
+2. **Each participating signer reviews and signs** on their own synced node.
 
    ```bash
-   lotus-cli decodepsbt <psbt>          # check every output and amount
-   lotus-cli -rpcwallet=treasury-signer walletpassphrase "<passphrase>" 60
-   lotus-cli -rpcwallet=treasury-signer walletprocesspsbt <psbt>
+   lotus-cli decodepsbt '<PSBT>'
+   lotus-cli -rpcwallet=treasury-signer -stdinwalletpassphrase walletpassphrase 60
+   lotus-cli -rpcwallet=treasury-signer walletprocesspsbt '<PSBT>'
+   lotus-cli -rpcwallet=treasury-signer walletlock
    ```
 
-   `signed_slots` should be `1` for a named signer and `0` for anyone else. Signers
-   can sign one after another (pass the PSBT along) or in parallel (then
-   `combinepsbt` the copies).
+   In `decodepsbt`, check the chain ID, inputs, output branch roots and amounts
+   in `tx.vout`. An output's `value_atoms` is a decimal string in atoms.
+   Compare each output with the intended recipient's native branch root and
+   check that any change returns to the treasury. Review the fee against the
+   spent inputs and outputs before signing.
 
-3. **Anyone finalizes and broadcasts:**
+   `signed_slots` is the number of signature slots that call filled, up to one
+   per input for a signer with one key. Any two signers in the example can
+   pass along the updated `psbt` and sign in turn. To sign in parallel, each
+   signs the same unsigned PSBT and the coordinator combines the results.
 
    ```bash
-   lotus-cli finalizepsbt <psbt>        # complete: true, returns hex
-   lotus-cli sendrawtransaction <hex>
+   lotus-cli combinepsbt '["<first signed PSBT>","<second signed PSBT>"]'
+   ```
+
+3. **Finalize and broadcast once the signatures are complete.**
+
+   ```bash
+   lotus-cli finalizepsbt '<signed or combined PSBT>'
+   ```
+
+   Check that `complete` is `true` and the result contains `hex`. Use that
+   value to broadcast the transaction, then track the transaction ID until it
+   confirms.
+
+   ```bash
+   lotus-cli sendrawtransaction '<hex>'
    ```
 
 ## Limitations to know before the launch
 
-- **Signers sign on a synced node, not offline.** A signer's wallet only signs after
-  its node authenticates the spent coins against the node's own confirmed UTXO root.
-  This is what the spec's coin-authentication rule requires. No coin-proof
-  generator exists yet for air-gapped signing. A signer machine can stay off the
-  public internet only if it syncs from a node the signer trusts.
-- **Only confirmed coins can be spent through a PSBT.** The trusted lookup reads
-  the confirmed state at the tip, not the mempool.
-- **Signatures are mode 0 (FULL) only.** The wallet never makes partial-scope
-  signatures on its own.
+- **Each signing node must be synced.** A signer's wallet authenticates the
+  spent coins against its node's confirmed coin set. A signer machine can stay
+  off the public internet if it syncs from a node the signer trusts.
+- **Only confirmed coins can be spent through a PSBT.** The wallet authenticates
+  the inputs against the confirmed state at the tip.
+- **The wallet's payment builder uses full-transaction signatures.** Those are
+  mode 0 (`FULL`).
 - **Payout destinations.** How miners, staking and the treasury payout choose native
   addresses is not in the spec (`addresses.md`). A treasury payout to the type-0
   address above can be spent with this procedure.
-- **Keep wallet backups current.** A signer key from `getnewaddress` comes from the
-  wallet's HD seed. Back up the wallet after creating the key.
+- **Keep wallet backups current.** A signer key from `getnewaddress` comes from
+  the wallet's HD seed. Back up the wallet after creating the key and registering
+  the shared script.

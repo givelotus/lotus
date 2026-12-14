@@ -95,6 +95,26 @@ class SizeCostTests(unittest.TestCase):
         # Outside a loop it has no exit target and the sequence continues.
         self.assertEqual(sized("004e6d").state.main, ())
 
+    def test_break_depth_is_charged_at_its_slot_bound(self):
+        # The same loop with a 32-byte depth: COND_BREAK(32, 16), and the push is
+        # one byte of framing and 32 of data.
+        wide = "20" + "01" + "00" * 31
+        level = sized("4e697900" + wide + "6d6a")
+        self.assertEqual(level.cost, 17 + 17 + 1*(1 + 17 + 17 + 33 + (1+32+16)))
+
+    def test_a_product_is_bounded_by_the_sum_of_its_operands(self):
+        # Two 16-byte numbers multiply to a 32-byte bound, and squaring that
+        # gives 64: each later instruction is charged by the wider bound.
+        n16 = "10" + "02" + "00" * 15
+        self.assertEqual(sized(n16 + n16 + "a0").state.main, (32,))
+        self.assertEqual(sized(n16 + n16 + "a0" + "7aa0").state.main, (64,))
+        # The bound stops at the element limit, 128 bytes in this test profile.
+        self.assertEqual(sized(n16 + "7aa0" * 3).state.main, (128,))
+        self.assertEqual(sized(n16 + "7aa0" * 7).state.main, (128,))
+        wide = VMProfile(512, 8, 8192, 16, 8, 65536, 8, 10_000_000, 1,
+                         {op: price for op in ASSIGNED})
+        self.assertEqual(sized(n16 + "7aa0" * 7, selected=wide).state.main, (2048,))
+
     def test_statehash_charges_items_count_and_framing(self):
         # PUSH aa (2) + PUSH empty (1) + N(2) (17), then STATEHASH pops the count
         # (16) and items of sizes 0 and 1, adds framing CS(2)+CS(0)+CS(1) = 3,
@@ -266,7 +286,7 @@ class SizeCostTests(unittest.TestCase):
         c16 = sized("a0", initial=(16, 16), selected=wide_profile)
         c32 = sized("a0", initial=(32, 32), selected=wide_profile)
         c64 = sized("a0", initial=(64, 64), selected=wide_profile)
-        self.assertEqual(c16.state.main, (16,))
+        self.assertEqual(c16.state.main, (32,))
         self.assertEqual(c32.state.main, (64,))
         self.assertEqual(c64.state.main, (128,))
         self.assertLess(c16.cost, c32.cost)

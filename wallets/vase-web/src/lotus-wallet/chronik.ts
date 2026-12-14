@@ -1,7 +1,7 @@
 /**
  * What the Lotus wallet reads from a Lotus node's Chronik, and the one implementation of it.
  *
- * - Unspent coins, address history, block checkpoints, and tx confirmation receipts come from
+ * - Unspent coins, address history, block checkpoints, and transaction confirmations come from
  *   `@givelotus/chronik-client` over unified bare-root Chronik routes (`application/x-protobuf`).
  * - Payment-code discovery uses the same Chronik base + fetcher via `paymentCodeApi`
  *   (`/status` and `/branches/outputs` with `include_burn: true`).
@@ -12,44 +12,100 @@ import {
   ChronikClient,
   ChronikHttpError,
   ChronikStaleSnapshotError,
+  coreHashHex,
+  fromHex,
+  type ChronikCoreHashOrder,
   type LotusCoverage,
   type LotusOutputRecord,
   type LotusSnapshot,
+  type LotusStatusResponse,
 } from "@givelotus/chronik-client";
 import {
+  assertChronikBroadcastTxid,
+  coinRenewalStatusFromStatus,
+  feeRateFromStatus,
   LotusBroadcastRefused,
   LotusSnapshotExpired,
-  type LotusCoinReader,
+  type LotusCoinReader as BaseLotusCoinReader,
+  type LotusCoinRenewalStatus,
+  type LotusFeeRate,
   type LotusIndexedCoin as BaseLotusIndexedCoin,
   type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
-import { LOTUS_MAX_MONEY } from "@givelotus/nakamoto/lotus";
+import {
+  LOTUS_MAX_MONEY,
+  spendableLotusBranchItems,
+  type LotusCoinStatus,
+} from "@givelotus/nakamoto/lotus";
 
-import { legacyChronikTxid } from "./network";
+export type { LotusCoinStatus };
+export type LotusPendingStatus = Exclude<LotusCoinStatus, "confirmed">;
+
+interface LotusUnconfirmedSpend {
+  readonly txid: string;
+  readonly txStatus: LotusPendingStatus;
+}
 
 export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
   /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
   readonly tokenId?: string;
+  readonly txStatus?: "confirmed";
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
+
+export interface LotusPendingCoin {
+  readonly txid: string;
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly tokenId?: string;
+  readonly txStatus: LotusPendingStatus;
+  readonly unconfirmedSpend?: LotusUnconfirmedSpend;
+}
+
+export type LotusBranchCoin = LotusIndexedCoin | LotusPendingCoin;
 
 export {
   LotusBroadcastRefused,
   LotusSnapshotExpired,
-  type LotusCoinReader,
+  type LotusFeeRate,
 };
+
+export interface LotusCoinReader extends BaseLotusCoinReader {
+  listUnspent(root: string): Promise<readonly LotusIndexedCoin[]>;
+  listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
+  listAvailable?(root: string): Promise<readonly LotusBranchCoin[]>;
+  listObservedOutputs?(root: string): Promise<readonly LotusBranchCoin[]>;
+  transactionStatus?(txid: string): Promise<LotusCoinStatus | "unknown">;
+  /** Read the current fee only if it applies to this reader's confirmed view. */
+  readFeeRate?(): Promise<LotusFeeRate | undefined>;
+  /** Read the renewal fee and lifespan for this reader's confirmed view. */
+  readCoinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
+  /** Run payment-code output queries on this confirmed view. */
+  readonly paymentCodeFetch?: typeof fetch;
+}
 
 export interface LotusIndexer extends LotusCoinReader {
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
     signal?: AbortSignal
-  ): Promise<LotusWalletSnapshot>;
+  ): Promise<LotusWalletSnapshot & LotusCoinReader>;
   /** `confirmed` when mined, `pending` while in the mempool, `unknown` when the node lacks it. */
   transactionState(txid: string): Promise<"confirmed" | "pending" | "unknown">;
-  /** Throws {@link LotusBroadcastRefused} when the node says no; any other error is unknown. */
-  broadcast(rawHex: string): Promise<void>;
+  /** Check the signed transaction ID in digest order when supplied. A refusal throws LotusBroadcastRefused. */
+  broadcast(rawHex: string, expectedTxid?: string): Promise<void>;
   /** Hash of the block at `height`, in the node's display order. */
   blockHash(height: number): Promise<string>;
+  /**
+   * The fee rate the node asks of a transaction entering the next block, from `GET /status`.
+   * `undefined` when the node publishes none; the wallet cannot price a payment then.
+   */
+  feeRate?(): Promise<LotusFeeRate | undefined>;
+  /**
+   * The fee and lifespan for planning a renewal, from one `GET /status` reply.
+   * `undefined` when a complete quote is unavailable.
+   */
+  coinRenewalStatus?(): Promise<LotusCoinRenewalStatus | undefined>;
   /** Snapshot-pinned Lotus Chronik API used for verified payment-code recovery. */
   readonly paymentCodeApi?: {
     readonly base: string;
@@ -81,10 +137,16 @@ export function chronikLotusIndexer(params: {
   readonly fetch?: typeof fetch;
   /** Pin native read routes when the selected deployment provides them. */
   readonly nativeRead?: NativeReadProfile;
+  /** Core route selectors may use a different text format than the RPC checkpoint. */
+  readonly coreHashOrder?: ChronikCoreHashOrder;
 }): LotusIndexer {
   const base = params.url.replace(/\/+$/, "");
   const doFetch = params.fetch ?? fetch;
-  const chronik = new ChronikClient({ baseUrl: base, fetch: doFetch });
+  const chronik = new ChronikClient({
+    baseUrl: base,
+    fetch: doFetch,
+    ...(params.coreHashOrder && { coreHashOrder: params.coreHashOrder }),
+  });
   const profile = params.nativeRead && { ...params.nativeRead };
 
   const bound = (view?: { chainId: string; genesis: string; profileId: string }) =>
@@ -92,6 +154,19 @@ export function chronikLotusIndexer(params: {
     (view?.chainId === profile.chainId &&
       view?.genesis === profile.genesis &&
       view?.profileId === profile.indexProfile);
+
+  const readyTip = (status: LotusStatusResponse) => {
+    const anchor = status.indexedAnchor;
+    const tip = status.authoritativeAnchor;
+    if (
+      status.ready !== true || !bound(status.binding) || !anchor || !hash.test(anchor.blockId) ||
+      !tip || tip.height !== anchor.height || tip.blockId !== anchor.blockId
+    ) return undefined;
+    return anchor;
+  };
+
+  const quotedRate = (status: LotusStatusResponse) =>
+    !profile || readyTip(status) ? feeRateFromStatus(status) : undefined;
 
   const validateObservation = (
     view?: LotusSnapshot,
@@ -126,10 +201,12 @@ export function chronikLotusIndexer(params: {
     }
   };
 
+  const retryableSnapshot = (error: unknown) =>
+    error instanceof ChronikStaleSnapshotError ||
+    (error instanceof ChronikHttpError && error.status === 503 && error.code === "index_unavailable");
+
   const rethrowSnapshot = (error: unknown): never => {
-    if (error instanceof ChronikStaleSnapshotError) {
-      throw new LotusSnapshotExpired();
-    }
+    if (retryableSnapshot(error)) throw new LotusSnapshotExpired();
     throw error;
   };
 
@@ -145,17 +222,12 @@ export function chronikLotusIndexer(params: {
     let cursor: string | undefined;
     let { view, token } = snapshot ?? {};
     for (let page = 0; page < 100; page++) {
-      let response;
-      try {
-        const query = { anyBranch: [root], pageSize, ...(cursor ? { cursor } : {}) };
-        const opts = { snapshotToken: token, signal: snapshot?.signal };
-        response =
-          kind === "utxos"
-            ? await chronik.branchUtxos(query, opts)
-            : await chronik.branchOutputs(query, opts);
-      } catch (error) {
-        rethrowSnapshot(error);
-      }
+      const query = { anyBranch: [root], pageSize, ...(cursor ? { cursor } : {}) };
+      const opts = { snapshotToken: token, signal: snapshot?.signal };
+      const response = await (kind === "utxos"
+        ? chronik.branchUtxos(query, opts)
+        : chronik.branchOutputs(query, opts)
+      ).catch(rethrowSnapshot);
       const observedToken = response.snapshotToken;
       if (
         typeof observedToken !== "string" ||
@@ -170,8 +242,11 @@ export function chronikLotusIndexer(params: {
       view ??= observedView;
       token ??= observedToken;
       const next = response.nextCursor;
+      const unconfirmedItems = response.unconfirmedItems ?? [];
       if (
         !Array.isArray(response.items) ||
+        !Array.isArray(unconfirmedItems) ||
+        (cursor && unconfirmedItems.length > 0) ||
         (response.exhausted === true
           ? next !== ""
           : response.exhausted !== false ||
@@ -181,7 +256,7 @@ export function chronikLotusIndexer(params: {
       ) {
         throw new Error("Lotus Chronik returned an invalid wallet page");
       }
-      yield { view: observedView, token: observedToken, items: response.items };
+      yield { view: observedView, items: response.items, unconfirmedItems };
       if (!next) return;
       cursors.add(next);
       cursor = next;
@@ -194,8 +269,9 @@ export function chronikLotusIndexer(params: {
     root: string,
     unspentOnly: boolean,
     viewHeight: bigint,
-    outpoints: Set<string>
-  ): LotusIndexedCoin | null => {
+    outpoints: Set<string>,
+    pending: boolean
+  ): LotusBranchCoin | null => {
     const isNativeXpi =
       record.flags === 0 && record.tokenId === ZERO_TOKEN && record.hasToken === false;
     const isNativeToken =
@@ -224,37 +300,72 @@ export function chronikLotusIndexer(params: {
       record.outIdx > 0xffff_ffff ||
       record.value < 0n ||
       record.value > LOTUS_MAX_MONEY ||
-      !record.creation ||
-      record.creation.height < 0n ||
-      record.creation.height > viewHeight ||
-      !Number.isInteger(record.creation.txIndex) ||
-      record.creation.txIndex < 0 ||
       outpoints.has(key)
     ) {
       throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
     }
     outpoints.add(key);
+    const unconfirmedSpend = record.unconfirmedSpend;
+    if (
+      unconfirmedSpend &&
+      (!hash.test(unconfirmedSpend.txid) ||
+        (unconfirmedSpend.txStatus !== "unconfirmed" && unconfirmedSpend.txStatus !== "frozen") ||
+        record.spend !== undefined)
+    ) {
+      throw new Error("Lotus Chronik returned an invalid pending wallet spend");
+    }
+    const coin = {
+      txid: record.txid,
+      outIdx: record.outIdx,
+      value: record.value,
+      ...(isNativeToken ? { tokenId: record.tokenId } : {}),
+      ...(unconfirmedSpend && { unconfirmedSpend }),
+    };
+    const creation = record.creation;
+    if (pending) {
+      if (
+        creation || record.spend || record.expiryHeight !== undefined ||
+        (record.txStatus !== "unconfirmed" && record.txStatus !== "frozen")
+      ) {
+        throw new Error("Lotus Chronik returned an invalid pending wallet output");
+      }
+      return { ...coin, txStatus: record.txStatus };
+    }
+    if (
+      !creation || creation.height < 0n || creation.height > viewHeight ||
+      !Number.isInteger(creation.txIndex) || creation.txIndex < 0 ||
+      (record.txStatus !== undefined && record.txStatus !== "confirmed")
+    ) {
+      throw new Error("Lotus Chronik returned an invalid or duplicate wallet output");
+    }
     let spentBy: LotusIndexedCoin["spentBy"];
     if (record.spend !== undefined) {
       const spending = record.spend.transaction;
       if (
         !spending ||
         !hash.test(spending.txid) ||
-        spending.height < record.creation.height ||
+        spending.height < creation.height ||
         spending.height > viewHeight
       ) {
         throw new Error("Lotus Chronik returned an invalid wallet spend");
       }
-      spentBy = { txid: spending.txid, height: safeHeight(spending.height) };
+      spentBy = {
+        txid: spending.txid,
+        height: safeHeight(spending.height),
+        ...(record.spend.expired ? { expired: true } : {}),
+      };
     }
+    // The node's record of the coin says when it expires; nothing here computes it.
+    const expiryHeight =
+      record.expiryHeight !== undefined && record.expiryHeight <= BigInt(Number.MAX_SAFE_INTEGER)
+        ? Number(record.expiryHeight)
+        : undefined;
     return {
-      txid: record.txid,
-      outIdx: record.outIdx,
-      value: record.value,
-      height: safeHeight(record.creation.height),
-      coinbase: record.creation.txIndex === 0,
-      ...(isNativeToken ? { tokenId: record.tokenId } : {}),
+      ...coin,
+      height: safeHeight(creation.height),
+      coinbase: creation.txIndex === 0,
       ...(spentBy && { spentBy }),
+      ...(expiryHeight !== undefined && !spentBy ? { expiryHeight } : {}),
     };
   };
 
@@ -264,15 +375,21 @@ export function chronikLotusIndexer(params: {
     unspentOnly: boolean,
     snapshot?: Snapshot
   ) => {
-    const coins: LotusIndexedCoin[] = [];
-    const outpoints = new Set<string>();
+    const confirmed: LotusIndexedCoin[] = [];
+    const unconfirmed: LotusPendingCoin[] = [];
+    const confirmedOutpoints = new Set<string>();
+    const pendingOutpoints = new Set<string>();
     for await (const page of nativePages(kind, root, 100, snapshot)) {
       for (const { record } of page.items) {
-        const coin = parseCoin(record, root, unspentOnly, page.view.height, outpoints);
-        if (coin) coins.push(coin);
+        const coin = parseCoin(record, root, unspentOnly, page.view.height, confirmedOutpoints, false);
+        if (coin && "height" in coin) confirmed.push(coin);
+      }
+      for (const { record } of page.unconfirmedItems) {
+        const coin = parseCoin(record, root, unspentOnly, page.view.height, pendingOutpoints, true);
+        if (coin && !("height" in coin)) unconfirmed.push(coin);
       }
     }
-    return coins;
+    return { confirmed, unconfirmed, confirmedOutpoints };
   };
   const blockTimestamps = new Map<number, number>();
   const parseUnixSeconds = (value: unknown): number | undefined => {
@@ -320,8 +437,16 @@ export function chronikLotusIndexer(params: {
     }
   };
   const nativeCoins = (snapshot?: Snapshot): Omit<LotusCoinReader, "tipHeight"> => ({
-    listUnspent: (root) => listNative("utxos", root, true, snapshot),
-    listOutputs: (root) => listNative("outputs", root, false, snapshot),
+    listUnspent: async (root) => (await listNative("utxos", root, true, snapshot)).confirmed,
+    listOutputs: async (root) => (await listNative("outputs", root, false, snapshot)).confirmed,
+    async listAvailable(root) {
+      const { confirmed, unconfirmed } = await listNative("utxos", root, true, snapshot);
+      return spendableLotusBranchItems<LotusBranchCoin>(confirmed, unconfirmed, (coin) => coin);
+    },
+    async listObservedOutputs(root) {
+      const { confirmed, unconfirmed, confirmedOutpoints } = await listNative("outputs", root, false, snapshot);
+      return [...confirmed, ...unconfirmed.filter((coin) => !confirmedOutpoints.has(`${coin.txid}:${coin.outIdx}`))];
+    },
     async hasHistory(root) {
       for await (const page of nativePages("outputs", root, 1, snapshot)) {
         if (page.items.length) return true;
@@ -332,7 +457,7 @@ export function chronikLotusIndexer(params: {
   });
 
   const nativeBlock = async (height: number, signal?: AbortSignal) => {
-    const response = await chronik.explorerBlockByHeight(height, { signal });
+    const response = await chronik.explorerBlockByHeight(height, { signal }).catch(rethrowSnapshot);
     if (
       typeof response.snapshotToken !== "string" ||
       !response.snapshotToken ||
@@ -357,18 +482,22 @@ export function chronikLotusIndexer(params: {
     return { view, token: response.snapshotToken, summary };
   };
 
-  const rpcBlockHash = (id: string) =>
-    profile?.rpcOrder === "reverse-native" ? legacyChronikTxid(id) : id;
+  const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? "native");
 
-  const legacyTransactionState: LotusIndexer["transactionState"] = async (txid) => {
+  const transactionStatus = async (txid: string): Promise<LotusCoinStatus | "unknown"> => {
     try {
-      const tx = await chronik.tx(legacyChronikTxid(txid));
-      return tx.block === undefined ? "pending" : "confirmed";
+      const tx = await chronik.tx(chronik.coreHashFromDigest(txid));
+      return tx.txStatus;
     } catch (error) {
       if (error instanceof ChronikHttpError && error.status === 404) return "unknown";
       if (error instanceof Error && /: 404: /.test(error.message)) return "unknown";
       throw error;
     }
+  };
+
+  const transactionState = async (txid: string) => {
+    const status = await transactionStatus(txid);
+    return status === "unconfirmed" || status === "frozen" ? "pending" : status;
   };
 
   const nativeConfirmed = async (txid: string, snapshot: Snapshot): Promise<boolean> => {
@@ -396,16 +525,16 @@ export function chronikLotusIndexer(params: {
         !Number.isInteger(location.txIndex) ||
         location.txIndex < 0
       ) {
-        throw new Error("Lotus Chronik returned an invalid transaction receipt");
+        throw new Error("Lotus Chronik returned an invalid transaction confirmation");
       }
       return true;
     } catch (error) {
-      if (error instanceof ChronikStaleSnapshotError) {
+      if (retryableSnapshot(error)) {
         throw new LotusSnapshotExpired();
       }
       if (error instanceof ChronikHttpError && error.status === 404) {
         if (error.code !== "not_in_covered_chain") {
-          throw new Error("Lotus Chronik receipt route unavailable");
+          throw new Error("Lotus Chronik confirmation route unavailable");
         }
         const details = error.details as
           | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }
@@ -417,13 +546,83 @@ export function chronikLotusIndexer(params: {
     }
   };
 
-  const paymentCodeFetcher: typeof doFetch = async (input, init) => {
-    const response = await doFetch(input, init);
-    if (response.status === 409) {
-      const body = (await response.json().catch(() => undefined)) as
+  const paymentCodeFetcher = (snapshot?: Snapshot): typeof doFetch => async (input, init) => {
+    const [path, query] = String(input).split("?", 2);
+    const signal = snapshot?.signal ?? init?.signal ?? undefined;
+    if (
+      path === `${base}/branches/outputs` &&
+      init?.method === "POST" &&
+      typeof init.body === "string"
+    ) {
+      const request = JSON.parse(init.body) as {
+        any_branch: string[];
+        page_size: number;
+        include_burn: boolean;
+        cursor?: string;
+      };
+      const requestedToken = new URLSearchParams(query).get("snapshot_token") ?? undefined;
+      if (snapshot && requestedToken !== undefined && requestedToken !== snapshot.token) {
+        throw new LotusSnapshotExpired();
+      }
+      const page = await chronik.branchOutputs(
+        {
+          anyBranch: request.any_branch.map((root) => Uint8Array.from(atob(root), (c) => c.charCodeAt(0))),
+          pageSize: request.page_size,
+          includeBurn: request.include_burn,
+          cursor: request.cursor,
+        },
+        {
+          snapshotToken: snapshot?.token ?? requestedToken,
+          signal,
+        }
+      ).catch(rethrowSnapshot);
+      const view = validateObservation(page.snapshot, page.coverage);
+      if (snapshot) {
+        if (page.snapshotToken !== snapshot.token) throw new LotusSnapshotExpired();
+        assertSameView(view, snapshot.view);
+      }
+      const recoveryRecord = ({ record }: (typeof page.items)[number]) => ({
+        record: {
+          txid: record.txid,
+          out_idx: record.outIdx,
+          flags: record.flags,
+          value: record.value.toString(),
+          has_token: record.hasToken,
+          token_id: record.tokenId,
+          is_burn: record.isBurn,
+          has_state: record.hasState,
+          branches: record.branches,
+          paths: record.paths,
+          creation: record.creation && {
+            height: record.creation.height.toString(),
+            tx_index: record.creation.txIndex,
+          },
+          spend: record.spend ? { expired: record.spend.expired } : null,
+          expiry_height: record.expiryHeight?.toString(),
+          tx_status: record.txStatus,
+          unconfirmed_spend: record.unconfirmedSpend && {
+            txid: record.unconfirmedSpend.txid,
+            input_index: record.unconfirmedSpend.inputIndex,
+            tx_status: record.unconfirmedSpend.txStatus,
+          },
+        },
+      });
+      return Response.json({
+        snapshot_token: page.snapshotToken,
+        next_cursor: page.nextCursor,
+        exhausted: page.exhausted,
+        items: page.items.map(recoveryRecord),
+        unconfirmed_items: (page.unconfirmedItems ?? []).map(recoveryRecord),
+      });
+    }
+    const response = await doFetch(input, signal ? { ...init, signal } : init);
+    if (response.status === 409 || response.status === 503) {
+      const body = (await response.clone().json().catch(() => undefined)) as
         | { error?: { code?: unknown }; code?: unknown }
         | undefined;
-      if (body?.error?.code === "stale_snapshot" || body?.code === "stale_snapshot") {
+      const code = body?.error?.code ?? body?.code;
+      if ((response.status === 409 && code === "stale_snapshot") ||
+          (response.status === 503 && code === "index_unavailable")) {
         throw new LotusSnapshotExpired("Lotus Chronik snapshot expired");
       }
     }
@@ -431,10 +630,10 @@ export function chronikLotusIndexer(params: {
   };
 
   return {
-    paymentCodeApi: { base, fetcher: paymentCodeFetcher },
+    paymentCodeApi: { base, fetcher: paymentCodeFetcher() },
     ...nativeCoins(),
     ...(profile && {
-      async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot> {
+      async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {
         const block = await nativeBlock(checkpoint.height, signal);
         const blockHash = rpcBlockHash(block.summary.blockId);
         if (blockHash !== checkpoint.hash) {
@@ -443,27 +642,56 @@ export function chronikLotusIndexer(params: {
           );
         }
         const snapshot: Snapshot = { view: block.view, token: block.token, signal };
+        const readStatus = async () => {
+          const status = await chronik.status({ signal }).catch(rethrowSnapshot);
+          const tip = readyTip(status);
+          if (!tip) return undefined;
+          if (
+            tip.blockId !== snapshot.view.tip || tip.height !== snapshot.view.height ||
+            status.serviceEpoch !== snapshot.view.serviceEpoch || status.generation !== snapshot.view.generation
+          ) {
+            throw new LotusSnapshotExpired();
+          }
+          return status;
+        };
+        const snapshotTransactionStatus = async (txid: string) => {
+          if (await nativeConfirmed(txid, snapshot)) return "confirmed";
+          const status = await transactionStatus(txid);
+          // Only the bound native view can confirm a transaction.
+          if (await nativeConfirmed(txid, snapshot)) return "confirmed";
+          if (status === "confirmed") {
+            throw new Error("Lotus Chronik disagreed about the transaction confirmation");
+          }
+          return status;
+        };
         return {
           ...nativeCoins(snapshot),
           snapshotIdentity: snapshot.token,
+          paymentCodeFetch: paymentCodeFetcher(snapshot),
           tipHeight: async () => safeHeight(snapshot.view.height),
-          async transactionState(txid) {
-            if (await nativeConfirmed(txid, snapshot)) return "confirmed";
-            const state = await legacyTransactionState(txid);
-            // Fence the compatibility lookup with the native view. Only native can confirm.
-            if (await nativeConfirmed(txid, snapshot)) return "confirmed";
-            if (state === "confirmed") {
-              throw new Error("Lotus Chronik disagreed about the transaction receipt");
-            }
-            return state;
+          async readFeeRate() {
+            const status = await readStatus();
+            return status && feeRateFromStatus(status);
           },
+          async readCoinRenewalStatus() {
+            const status = await readStatus();
+            return status && coinRenewalStatusFromStatus(status);
+          },
+          async transactionState(txid) {
+            const status = await snapshotTransactionStatus(txid);
+            return status === "unconfirmed" || status === "frozen" ? "pending" : status;
+          },
+          transactionStatus: snapshotTransactionStatus,
         };
       },
     }),
-    transactionState: legacyTransactionState,
-    async broadcast(rawHex) {
+    transactionState,
+    transactionStatus,
+    async broadcast(rawHex, expectedTxid) {
       try {
-        await chronik.broadcastTx(rawHex);
+        const expected = expectedTxid === undefined ? undefined : chronik.coreHashFromDigest(expectedTxid);
+        const reply = await chronik.broadcastTx(rawHex);
+        if (expected !== undefined) assertChronikBroadcastTxid(reply, expected);
       } catch (error) {
         if (error instanceof ChronikBroadcastRefusedError) {
           throw new LotusBroadcastRefused(error.message);
@@ -481,21 +709,17 @@ export function chronikLotusIndexer(params: {
       }
       return (await chronik.block(height)).blockInfo.hash;
     },
-    async tipHeight() {
+    async feeRate() {
+      return quotedRate(await chronik.status());
+    },
+    async coinRenewalStatus() {
       const status = await chronik.status();
-      const anchor = status.indexedAnchor;
-      const tip = status.authoritativeAnchor;
-      if (
-        status.ready !== true ||
-        !bound(status.binding) ||
-        !anchor ||
-        !hash.test(anchor.blockId) ||
-        !tip ||
-        tip.height !== anchor.height ||
-        tip.blockId !== anchor.blockId
-      ) {
-        throw new Error("Lotus Chronik native index is not ready");
-      }
+      if (profile && !readyTip(status)) return undefined;
+      return coinRenewalStatusFromStatus(status);
+    },
+    async tipHeight() {
+      const anchor = readyTip(await chronik.status());
+      if (!anchor) throw new Error("Lotus Chronik native index is not ready");
       return safeHeight(anchor.height);
     },
   };

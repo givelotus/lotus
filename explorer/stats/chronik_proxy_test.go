@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -57,6 +59,8 @@ func fillRandom(rng *rand.Rand, m protoreflect.Message) {
 			return protoreflect.ValueOfUint32([]uint32{0, 1, 7, 1 << 31, 1<<32 - 1}[rng.Intn(5)])
 		case protoreflect.Uint64Kind:
 			return protoreflect.ValueOfUint64([]uint64{0, 1, 300, 1 << 53, 1<<64 - 1}[rng.Intn(5)])
+		case protoreflect.EnumKind:
+			return protoreflect.ValueOfEnum(protoreflect.EnumNumber(rng.Intn(fd.Enum().Values().Len() + 1)))
 		case protoreflect.StringKind:
 			return protoreflect.ValueOfString([]string{"", "ready", "cursor/é<&>\"", "12345678901234567890123456789"}[rng.Intn(4)])
 		case protoreflect.BytesKind:
@@ -127,6 +131,52 @@ func mustJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func TestPendingBranchOutputProjection(t *testing.T) {
+	confirmedID := strings.Repeat("12", 32)
+	pendingID := "01" + strings.Repeat("ab", 30) + "02"
+	pendingSpend := &chronikpb.LotusUnconfirmedSpend{
+		Txid: mustHex(pendingID), InputIndex: 3, TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN,
+	}
+	confirmed := &chronikpb.LotusOutputRecord{
+		Txid: mustHex(confirmedID), Creation: &chronikpb.LotusTxLocation{Txid: mustHex(confirmedID)},
+		UnconfirmedSpend: pendingSpend,
+	}
+	inMempool := &chronikpb.LotusOutputRecord{
+		Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN,
+	}
+	msg := &chronikpb.BranchQueryResponse{
+		Items:            []*chronikpb.BranchMatch{{Record: confirmed}},
+		UnconfirmedItems: []*chronikpb.BranchMatch{{Record: inMempool}},
+		Exhausted:        true,
+	}
+	raw, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/branches/outputs", "/branches/utxos"} {
+		reply, err := decodeRouteResponse(route, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := reply.body["data"].(jsonObject)
+		confirmedJSON := data["items"].([]any)[0].(jsonObject)["record"].(jsonObject)
+		pendingJSON := data["unconfirmed_items"].([]any)[0].(jsonObject)["record"].(jsonObject)
+		want := jsonObject{"txid": pendingID, "input_index": "3", "tx_status": "frozen"}
+		if confirmedJSON["tx_status"] != "confirmed" || !reflect.DeepEqual(confirmedJSON["unconfirmed_spend"], want) {
+			t.Fatalf("%s: wrong confirmed record: %v", route, confirmedJSON)
+		}
+		if pendingJSON["tx_status"] != "frozen" || pendingJSON["txid"] != pendingID || pendingJSON["creation"] != nil {
+			t.Fatalf("%s: wrong pending record: %v", route, pendingJSON)
+		}
+	}
+	resolved := outputJSON(confirmed, true)
+	for _, field := range []string{"spend", "unconfirmed_spend"} {
+		if _, found := resolved[field]; found {
+			t.Fatalf("historical resolved coin contains %s", field)
+		}
+	}
 }
 
 // The browser client is written against the JSON the Node server produces.
@@ -203,6 +253,43 @@ func TestChronikJSONMatchesNodeDecoder(t *testing.T) {
 	}
 }
 
+func TestStatusFeeBlockIdentity(t *testing.T) {
+	digest := strings.Repeat("12", 31) + "34"
+	for _, test := range []struct {
+		name    string
+		blockID []byte
+		want    string
+		invalid bool
+	}{
+		{name: "earlier reply"},
+		{name: "exact digest", blockID: append(bytes.Repeat([]byte{0x12}, 31), 0x34), want: digest},
+		{name: "short digest", blockID: []byte{0x12}, invalid: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			wire, err := proto.Marshal(&chronikpb.LotusStatusResponse{
+				FeeRate: &chronikpb.LotusFeeRate{Height: 73, BlockId: test.blockID},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reply, err := decodeRouteResponse("/status", wire)
+			if test.invalid {
+				if err == nil {
+					t.Fatal("accepted a short fee quote block identity")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, present := reply.body["fee_rate"].(jsonObject)["block_id"]
+			if present != (test.want != "") || (present && got != test.want) {
+				t.Fatalf("fee quote block identity = %q, present = %t", got, present)
+			}
+		})
+	}
+}
+
 func TestBranchQueryEncodingMatchesNodeEncoder(t *testing.T) {
 	root := strings.Repeat("ab", 32)
 	cases := []string{
@@ -273,6 +360,90 @@ func recordUpstream(inner http.Handler) (*httptest.Server, func() []upstreamCall
 	}
 }
 
+func TestConvertNodeHash(t *testing.T) {
+	digest := "12" + strings.Repeat("ab", 30) + "00"
+	reversed := "00" + strings.Repeat("ab", 30) + "12"
+	if got := convertNodeHash(digest, "native"); got != digest {
+		t.Errorf("digest order: got %q, want %q", got, digest)
+	}
+	if got := convertNodeHash(digest, "reverse-native"); got != reversed {
+		t.Errorf("display order: got %q, want %q", got, reversed)
+	}
+	if got := convertNodeHash(reversed, "reverse-native"); got != digest {
+		t.Errorf("digest from display order: got %q, want %q", got, digest)
+	}
+}
+
+func TestProxyQualifiesSupplementalBlockTotals(t *testing.T) {
+	var fixture struct {
+		Totals  map[string]string
+		Invalid []string
+	}
+	raw, err := os.ReadFile("../../sdk/fixtures/chronik-block-totals.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	id, headerWire, cbTxID := testBindingAndHeader(t)
+	id.BlockOne = "12" + strings.Repeat("ab", 30) + "00"
+	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
+	defer inner.Close()
+	read := func(t *testing.T, hash string, height int32, spent string) map[string]any {
+		t.Helper()
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/block/1" {
+				inner.Config.Handler.ServeHTTP(w, r)
+				return
+			}
+			writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
+				Hash: mustHex(hash), Height: height,
+				SumInputSats: spent, SumCoinbaseOutputSats: fixture.Totals["reward_atoms"],
+				SumNormalOutputSats: fixture.Totals["sent_atoms"], SumBurnedSats: fixture.Totals["burned_atoms"],
+			}})
+		}))
+		defer upstream.Close()
+		origin, _ := url.Parse(upstream.URL)
+		handler := newExplorerHandler(webConfig{chronikOrigin: origin},
+			fstest.MapFS{"index.html": {Data: []byte("ok")}}, nil)
+		request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/api/v1/explorer/blocks/by-height/1", nil)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		var response struct{ Data map[string]any }
+		if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &response) != nil || response.Data["block_id"] != id.BlockOne {
+			t.Fatalf("block detail: %d %s", recorder.Code, recorder.Body.String())
+		}
+		return response.Data
+	}
+	spent := fixture.Totals["spent_atoms"]
+	totals, _ := read(t, id.BlockOne, 1, spent)["totals"].(map[string]any)
+	for name, amount := range fixture.Totals {
+		if totals[name] != amount {
+			t.Fatalf("%s: got %v, want %q", name, totals[name], amount)
+		}
+	}
+	for _, mismatch := range []struct {
+		name   string
+		hash   string
+		height int32
+	}{
+		{"different fork at the same height", strings.Repeat("ab", 32), 1},
+		{"different height", id.BlockOne, 2},
+	} {
+		t.Run(mismatch.name, func(t *testing.T) {
+			if totals, ok := read(t, mismatch.hash, mismatch.height, spent)["totals"]; ok {
+				t.Fatalf("forwarded totals from a different block: %v", totals)
+			}
+		})
+	}
+	for _, invalid := range fixture.Invalid {
+		if totals, ok := read(t, id.BlockOne, 1, invalid)["totals"]; ok {
+			t.Errorf("forwarded invalid total %q: %v", invalid, totals)
+		}
+	}
+}
+
 func TestProxyReadsBareRootProtobuf(t *testing.T) {
 	id, headerWire, cbTxID := testBindingAndHeader(t)
 	inner := makeSyntheticChronik(t, id, headerWire, cbTxID)
@@ -313,6 +484,13 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 			t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
 		}
 
+		// The earlier public path reaches the same route and gives the same reply.
+		earlier, earlierBody := do(http.MethodGet, "/v1/explorer/status", "", nil)
+		expectCall(http.MethodGet, "/status", "")
+		if earlier.Code != rec.Code || !reflect.DeepEqual(earlierBody, body) {
+			t.Fatalf("mount %q: /v1/explorer/status differs from /api/v1/explorer/status: %d %s", mount, earlier.Code, earlier.Body.String())
+		}
+
 		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks?page_size=1&before_height=2", "", nil)
 		expectCall(http.MethodGet, "/explorer/blocks", "page_size=1&before_height=2")
 		data, _ := body["data"].(map[string]any)
@@ -324,10 +502,15 @@ func TestProxyReadsBareRootProtobuf(t *testing.T) {
 		}
 
 		rec, body = do(http.MethodGet, "/api/v1/explorer/blocks/by-height/1", "", nil)
-		expectCall(http.MethodGet, "/explorer/blocks/by-height/1", "")
+		blockReads := calls()
+		if len(blockReads) != 2 || blockReads[0].path != mount+"/explorer/blocks/by-height/1" ||
+			blockReads[1].path != mount+"/block/1" {
+			t.Fatalf("expected a block detail and a totals read, got %+v", blockReads)
+		}
 		data, _ = body["data"].(map[string]any)
 		if rec.Code != http.StatusOK || data["height"] != "1" || data["header_wire"] != headerWire ||
-			data["header"].(map[string]any)["bits"] != "486604799" {
+			data["header"].(map[string]any)["bits"] != "486604799" ||
+			data["totals"].(map[string]any)["spent_atoms"] != "42000000000000000001" {
 			t.Fatalf("block: %d %s", rec.Code, rec.Body.String())
 		}
 
@@ -395,6 +578,7 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 
 	// rewrite, when set, replaces what the node returns for one path.
 	var mu sync.Mutex
+	var totalsReads atomic.Int32
 	rewrite := map[string]proto.Message{}
 	set := func(path string, msg proto.Message) {
 		mu.Lock()
@@ -405,6 +589,9 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 		}
 	}
 	chronik := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/block/") {
+			totalsReads.Add(1)
+		}
 		mu.Lock()
 		msg := rewrite[r.URL.Path]
 		mu.Unlock()
@@ -447,7 +634,11 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	}
 
 	expect("/api/v1/explorer/blocks", http.StatusOK, id.BlockOne)
+	beforeMissing := totalsReads.Load()
 	expect("/api/v1/explorer/blocks/"+strings.Repeat("99", 32), http.StatusNotFound, "not_in_covered_chain")
+	if totalsReads.Load() != beforeMissing {
+		t.Fatal("looked up totals after a block was not found")
+	}
 
 	// Readiness: block one, binding, epoch, generation and tip must all agree.
 	unready := "Chronik network or instance checkpoint unavailable"
@@ -484,6 +675,141 @@ func TestPinnedProxyChecksDecodedProtobuf(t *testing.T) {
 	}
 	set("", nil)
 	expect("/readyz", http.StatusOK, "ready")
+
+	pendingID := "06" + strings.Repeat("ab", 30) + "07"
+	corePath := "/tx/" + pendingID
+	pendingPath := "/api/v1/explorer/transactions/by-id/" + pendingID + "/pending"
+	for _, tc := range []struct {
+		name string
+		tx   *chronikpb.Tx
+		code int
+		body string
+	}{
+		{"unconfirmed", &chronikpb.Tx{Txid: mustHex(pendingID)}, http.StatusOK, `"tx_status":"unconfirmed"`},
+		{"frozen", &chronikpb.Tx{Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN}, http.StatusOK, `"tx_status":"frozen"`},
+		{"old confirmed wire", &chronikpb.Tx{Txid: mustHex(pendingID), Block: &chronikpb.BlockMetadata{}}, http.StatusNotFound, ""},
+		{"different digest", &chronikpb.Tx{Txid: mustHex(zeroHash)}, http.StatusServiceUnavailable, "index_unavailable"},
+		{"confirmed without block", &chronikpb.Tx{Txid: mustHex(pendingID), TxStatus: chronikpb.TxStatus_TX_STATUS_CONFIRMED}, http.StatusServiceUnavailable, "index_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set(corePath, tc.tx)
+			code, body := get(pendingPath)
+			if code != tc.code || !strings.Contains(body, tc.body) {
+				t.Fatalf("expected %d with %q, got %d %s", tc.code, tc.body, code, body)
+			}
+			if tc.code == http.StatusOK && (!strings.Contains(body, pendingID) || strings.Contains(body, "snapshot")) {
+				t.Fatalf("wrong pending observation: %s", body)
+			}
+		})
+	}
+	expect(pendingPath+"?snapshot_token=confirmed", http.StatusBadRequest, "")
+	set("", nil)
+
+	// A coherent snapshot does not establish that the record is the requested one.
+	txID := "01" + strings.Repeat("ab", 30) + "02"
+	txHash := "03" + strings.Repeat("cd", 30) + "04"
+	outputPath := "/outputs/" + txID + "/7"
+	zeroOutputPath := "/outputs/" + zeroHash + "/0"
+	byIDPath := "/transactions/by-id/" + txID
+	byHashPath := "/transactions/by-hash/" + txHash
+	blockHeightPath := "/blocks/by-height/0"
+	blockDigestPath := "/blocks/" + id.BlockOne
+	blockRecord := func(blockID []byte, height uint64) *chronikpb.LotusBlockResponse {
+		return &chronikpb.LotusBlockResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Block: &chronikpb.LotusBlockDetail{Summary: &chronikpb.LotusBlockSummary{BlockId: blockID, Height: height}}}
+	}
+	blockRequest := httptest.NewRequest(http.MethodGet, "/explorer"+blockDigestPath, nil)
+	blockRequest.Header.Set("Accept", "application/x-protobuf")
+	blockResponse := httptest.NewRecorder()
+	inner.Config.Handler.ServeHTTP(blockResponse, blockRequest)
+	var complete chronikpb.LotusBlockResponse
+	if err := proto.Unmarshal(blockResponse.Body.Bytes(), &complete); blockResponse.Code != http.StatusOK || err != nil {
+		t.Fatalf("failed reading block header fixture: %d %v", blockResponse.Code, err)
+	}
+	complete.SnapshotToken = "opaque"
+	withBlockChange := func(mutate func(*chronikpb.LotusBlockDetail)) proto.Message {
+		reply := proto.Clone(&complete).(*chronikpb.LotusBlockResponse)
+		mutate(reply.Block)
+		return reply
+	}
+	wrongWire := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.HeaderWire[42] ^= 1 })
+	wrongFields := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Header.Nonce++ })
+	wrongSummary := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.Summary.Time++ })
+	shortWire := withBlockChange(func(d *chronikpb.LotusBlockDetail) { d.HeaderWire = d.HeaderWire[1:] })
+	genesisWithCount := func(count uint32) *chronikpb.LotusBlockResponse {
+		reply := blockRecord(mustHex(id.Binding.Genesis), 0)
+		reply.Block.Summary.TxCount = count
+		return reply
+	}
+	for _, count := range []uint32{33_554_432, 33_554_433} {
+		item := proto.Clone(complete.GetBlock().GetSummary()).(*chronikpb.LotusBlockSummary)
+		item.TxCount = count
+		set("/explorer/blocks", &chronikpb.LotusBlocksResponse{Snapshot: good, Coverage: cov, Items: []*chronikpb.LotusBlockSummary{item}})
+		if count == 33_554_432 {
+			expect("/api/v1/explorer/blocks", http.StatusOK, `"tx_count":"33554432"`)
+		} else {
+			expect("/api/v1/explorer/blocks", http.StatusServiceUnavailable, "index_unavailable")
+		}
+	}
+	pruned := withBlockChange(func(d *chronikpb.LotusBlockDetail) {
+		d.HeaderWire, d.Header = nil, nil
+		d.BodyAvailability = "pruned"
+	})
+	output := func(id []byte, index uint32) proto.Message {
+		return &chronikpb.LotusOutputResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Output: &chronikpb.LotusOutputRecord{Txid: id, OutIdx: index}}
+	}
+	transaction := func(id, hash string) proto.Message {
+		return &chronikpb.LotusTxResponse{SnapshotToken: "opaque", Snapshot: good, Coverage: cov,
+			Tx: &chronikpb.LotusTxDetail{Summary: &chronikpb.LotusTxSummary{Txid: mustHex(id), Txhash: mustHex(hash)}}}
+	}
+	for _, tc := range []struct {
+		name, path, upstreamPath string
+		msg                      proto.Message
+		status                   int
+	}{
+		{"matching block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 0), http.StatusOK},
+		{"matching block digest", blockDigestPath, "/explorer" + blockDigestPath, &complete, http.StatusOK},
+		{"block transaction count at limit", blockHeightPath, "/explorer" + blockHeightPath, genesisWithCount(33_554_432), http.StatusOK},
+		{"block transaction count over limit", blockHeightPath, "/explorer" + blockHeightPath, genesisWithCount(33_554_433), http.StatusServiceUnavailable},
+		{"inconsistent header wire", blockDigestPath, "/explorer" + blockDigestPath, wrongWire, http.StatusServiceUnavailable},
+		{"inconsistent typed header", blockDigestPath, "/explorer" + blockDigestPath, wrongFields, http.StatusServiceUnavailable},
+		{"inconsistent summary", blockDigestPath, "/explorer" + blockDigestPath, wrongSummary, http.StatusServiceUnavailable},
+		{"short header wire", blockDigestPath, "/explorer" + blockDigestPath, shortWire, http.StatusServiceUnavailable},
+		{"header omitted by pruned response", blockDigestPath, "/explorer" + blockDigestPath, pruned, http.StatusOK},
+		{"wrong block height", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
+		{"wrong block digest", blockDigestPath, "/explorer" + blockDigestPath, blockRecord(mustHex(id.Binding.Genesis), 1), http.StatusServiceUnavailable},
+		{"missing block digest at genesis", blockHeightPath, "/explorer" + blockHeightPath, blockRecord(nil, 0), http.StatusServiceUnavailable},
+		{"matching output", outputPath, outputPath, output(mustHex(txID), 7), http.StatusOK},
+		{"wrong output txid", outputPath, outputPath, output(mustHex(txHash), 7), http.StatusServiceUnavailable},
+		{"wrong output index", outputPath, outputPath, output(mustHex(txID), 8), http.StatusServiceUnavailable},
+		{"zero output index", zeroOutputPath, zeroOutputPath, output(mustHex(zeroHash), 0), http.StatusOK},
+		{"missing output txid", zeroOutputPath, zeroOutputPath, output(nil, 0), http.StatusServiceUnavailable},
+		{"matching txid", byIDPath, "/explorer" + byIDPath, transaction(txID, txHash), http.StatusOK},
+		{"wrong txid", byIDPath, "/explorer" + byIDPath, transaction(txHash, txID), http.StatusServiceUnavailable},
+		{"matching txhash", byHashPath, "/explorer" + byHashPath, transaction(txID, txHash), http.StatusOK},
+		{"wrong txhash", byHashPath, "/explorer" + byHashPath, transaction(txHash, txID), http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set(tc.upstreamPath, tc.msg)
+			before := totalsReads.Load()
+			want := `"snapshot_token":"opaque"`
+			if tc.status == http.StatusServiceUnavailable {
+				want = `"code":"index_unavailable"`
+			}
+			if code, body := get("/api/v1/explorer" + tc.path); code != tc.status || !strings.Contains(body, want) {
+				t.Fatalf("want %d containing %s, got %d %s", tc.status, want, code, body)
+			}
+			var wantTotals int32
+			if tc.status == http.StatusOK && strings.HasPrefix(tc.path, "/blocks/") {
+				wantTotals = 1
+			}
+			if got := totalsReads.Load() - before; got != wantTotals {
+				t.Fatalf("totals requests: got %d, want %d", got, wantTotals)
+			}
+		})
+	}
+	set("", nil)
 
 	// Liveness is local; readiness and reads follow the node.
 	chronik.Close()

@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
+	"google.golang.org/protobuf/proto"
 )
 
 const fixtureBits = 0x1d00ffff
@@ -72,8 +75,9 @@ func fixtureOutput(b block, index int, mutation string) map[string]any {
 }
 
 type economicFixture struct {
-	fake    *fakeChronik
-	enabled bool
+	fake          *fakeChronik
+	enabled       bool
+	coinbaseAtOne []uint64
 }
 
 func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
@@ -137,7 +141,11 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			n = min(n, int(b.txs))
 			items := make([]*chronikpb.LotusTxSummary, 0, n)
 			for idx := 0; idx < n; idx++ {
-				items = append(items, jsonTxSummaryToPB(fixtureTx(b, idx, tip.height)))
+				rec := jsonTxSummaryToPB(fixtureTx(b, idx, tip.height))
+				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
+					rec.OutputCount = uint32(len(f.coinbaseAtOne))
+				}
+				items = append(items, rec)
 			}
 			exhausted := int64(n) == b.txs
 			next := ""
@@ -157,14 +165,20 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					InputIndex:   0,
 					Flags:        2,
 					Kind:         "coinbase",
-					PrevTxid:     mustHex(zeroHash),
-					PrevIndex:    4294967295,
+					PrevTxid:     mustHex(b.parent),
+					PrevIndex:    uint32(b.height),
 					Sequence:     4294967295,
 					WitnessCount: 0,
 					ResolvedCoin: &chronikpb.LotusResolvedCoin{Availability: "not_applicable"},
 				}
-				if f.fake.mutation == "economic_input" {
+				switch f.fake.mutation {
+				case "economic_input":
 					rec.Kind = "spend"
+				case "economic_sentinel_coinbase":
+					rec.PrevTxid = mustHex(zeroHash)
+					rec.PrevIndex = 4294967295
+				case "economic_coinbase_height":
+					rec.PrevIndex = uint32(b.height + 1)
 				}
 				writeProto(w, &chronikpb.LotusTxInputsResponse{
 					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
@@ -180,9 +194,18 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if f.fake.mutation == "economic_output" {
 					rec.OutIdx = 1
 				}
+				items := []*chronikpb.LotusOutputRecord{rec}
+				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
+					items = make([]*chronikpb.LotusOutputRecord, 0, len(f.coinbaseAtOne))
+					for i, value := range f.coinbaseAtOne {
+						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
+						out.OutIdx, out.Value = uint32(i), value
+						items = append(items, out)
+					}
+				}
 				writeProto(w, &chronikpb.LotusTxOutputsResponse{
 					SnapshotToken: token, Snapshot: pbSnap, Coverage: pbCov,
-					Items: []*chronikpb.LotusOutputRecord{rec}, Exhausted: true,
+					Items: items, Exhausted: true,
 				})
 				return
 			}
@@ -231,7 +254,7 @@ func TestEconomicNativeFacts(t *testing.T) {
 	assertDecimal(t, p.economic[2].work, "4295032833")
 	assertDecimal(t, p.economic[2].payout, "5002")
 	assertDecimal(t, p.economic[2].explicitBurn, "7") // Token burn of 9 is not native XPI.
-	for _, mutation := range []string{"economic_wire", "economic_pin", "economic_input", "economic_output"} {
+	for _, mutation := range []string{"economic_wire", "economic_pin", "economic_input", "economic_sentinel_coinbase", "economic_coinbase_height", "economic_output"} {
 		fixture.set(testChain(), mutation, true)
 		if _, err = s.prepare(ctx, state{tipHeight: -1}, nil); err == nil {
 			t.Fatalf("accepted %s", mutation)
@@ -253,6 +276,71 @@ func TestEconomicNativeFacts(t *testing.T) {
 	}
 	assertDecimal(t, p.economic[3].payout, "5003")
 	assertDecimal(t, p.economic[3].explicitBurn, "")
+}
+
+func TestEconomicCoinbasePayoutAmountRange(t *testing.T) {
+	const max = 1 << 62
+	for _, tc := range []struct {
+		name     string
+		outputs  []uint64
+		expected string
+	}{
+		{"exact split limit", []uint64{max - 10000, 10000}, "4611686018427387904"},
+		{"split payout above limit", []uint64{max - 9999, 10000}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, fixture := economicTestSource(t)
+			fixture.fake.mu.Lock()
+			fixture.coinbaseAtOne = tc.outputs
+			fixture.fake.mu.Unlock()
+			p, err := s.prepare(t.Context(), state{tipHeight: -1}, nil)
+			if tc.expected == "" {
+				if err == nil || !strings.Contains(err.Error(), "native gross payout overflow") {
+					t.Fatalf("oversized coinbase payout: got error %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertDecimal(t, p.economic[1].payout, tc.expected)
+		})
+	}
+}
+
+func TestSharedHeaderHistoryWorkVectors(t *testing.T) {
+	data, err := os.ReadFile("../../tools/lotus-v2-reference/vectors/header_history_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Leaves []struct {
+			Bits   uint32 `json:"bits"`
+			Height uint64 `json:"height"`
+			Work   string `json:"w"`
+		} `json:"leaves"`
+	}
+	if err := json.Unmarshal(data, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors.Leaves) == 0 {
+		t.Fatal("shared header history vectors are empty")
+	}
+	for _, v := range vectors.Leaves {
+		encoded, err := hex.DecodeString(v.Work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Reverse(encoded)
+		want := new(big.Int).SetBytes(encoded)
+		work, _, err := targetFacts(v.Bits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if work.Cmp(want) != 0 {
+			t.Errorf("work at height %d = %s, want %s", v.Height, work, want)
+		}
+	}
 }
 
 func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
@@ -279,6 +367,14 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 	id := identity{"lotus-public-testnet-2", fixture.Seed.Snapshot.binding, "a84e97d8699152d7f6e785b81a3b52df5fe7178cdc50ce62002e782bca060000"}
 	obs := observation{snapshot: fixture.Seed.Snapshot, token: fixture.Seed.Token, economic: true}
 	obs.height, _ = strconv.ParseInt(obs.snapshot.Height, 10, 64)
+	// Archived pre-reset capture predates Chronik serving coinbase inputs as mined.
+	coinbaseSelectors := map[string]struct {
+		parent string
+		height uint32
+	}{
+		"transactions/by-id/7884aea8589a013e788d054c1860c9c7287c5abf3c95d4d52f088a425acbfe14/inputs": {zeroHash, 0},
+		"transactions/by-id/62e1a87b5cbd0f5372fb7783b9af23d2363b86e61fe630822eb731b5cde959e6/inputs": {id.Binding.Genesis, 1},
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("snapshot_token") != obs.token {
 			http.Error(w, "stale", 409)
@@ -290,7 +386,14 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		writeProto(w, capturedRecordToProto(path, body))
+		msg := capturedRecordToProto(path, body)
+		if sel, ok := coinbaseSelectors[path]; ok {
+			if resp, ok := msg.(*chronikpb.LotusTxInputsResponse); ok && len(resp.Items) == 1 {
+				resp.Items[0].PrevTxid = mustHex(sel.parent)
+				resp.Items[0].PrevIndex = sel.height
+			}
+		}
+		writeProto(w, msg)
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
@@ -300,6 +403,40 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 		timestamp, _ := strconv.ParseInt(record.Time, 10, 64)
 		txs, _ := strconv.ParseInt(record.Txs, 10, 64)
 		b := block{height, timestamp, txs, record.Hash, record.Parent}
+		path := "blocks/" + b.hash
+		var envelope economicEnvelope
+		if err := json.Unmarshal(fixture.Records[path], &envelope); err != nil {
+			t.Fatal(err)
+		}
+		detail := capturedRecordToProto(path, fixture.Records[path]).(*chronikpb.LotusBlockResponse).GetBlock()
+		wireBits, err := verifyOracleBlockHeader(envelope.Data, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize())
+		if err != nil {
+			t.Fatal(err)
+		}
+		nativeBits, err := readNativeHeader(b, obs, detail)
+		if err != nil || wireBits != nativeBits {
+			t.Fatalf("header readers disagree at %d: oracle bits %x, native bits %x, error %v", b.height, wireBits, nativeBits, err)
+		}
+		for field, replacement := range map[string]string{
+			"time": "1", "nonce": "1", "size": "999", "height": "99",
+			"tx_root": zeroHash, "state_root": zeroHash,
+		} {
+			var altered map[string]any
+			if err := json.Unmarshal(envelope.Data, &altered); err != nil {
+				t.Fatal(err)
+			}
+			altered["header"].(map[string]any)[field] = replacement
+			raw, err := json.Marshal(altered)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verifyOracleBlockHeader(raw, b.parent, uint64(b.height), b.timestamp, detail.GetSummary().GetSize()); err == nil {
+				t.Errorf("oracle accepted an altered %s at height %d", field, b.height)
+			}
+			if _, err := readNativeHeader(b, obs, jsonBlockDetailToPB(altered)); err == nil {
+				t.Errorf("economic reader accepted an altered %s at height %d", field, b.height)
+			}
+		}
 		fact, err := s.blockEconomic(t.Context(), obs, b)
 		if err != nil {
 			t.Fatal(err)
@@ -312,6 +449,146 @@ func TestPinnedPublicTestnetEconomicFacts(t *testing.T) {
 			assertDecimal(t, fact.work, "131072")
 		}
 		assertDecimal(t, fact.explicitBurn, "0")
+	}
+}
+
+// The reset testnet's genesis block carries a second, legacy transaction whose
+// only output is a legacy script output. The fixture holds the index's own
+// protobuf responses for blocks 0 and 1, so field presence is exactly as served.
+func TestPinnedResetTestnetGenesisProtobuf(t *testing.T) {
+	var fixture struct {
+		Seed    []byte            `json:"seed"`
+		Records map[string][]byte `json:"records"`
+	}
+	data, err := os.ReadFile("testdata/public-testnet-reset-blocks-0-1.pb.json")
+	if err != nil || json.Unmarshal(data, &fixture) != nil {
+		t.Fatalf("fixture unreadable: %v", err)
+	}
+	var seed chronikpb.LotusBlocksResponse
+	if err := proto.Unmarshal(fixture.Seed, &seed); err != nil {
+		t.Fatal(err)
+	}
+	snap, ok := pbSnapshot(seed.GetSnapshot())
+	if !ok || len(seed.GetItems()) != 2 {
+		t.Fatal("fixture seed is not a two-block page")
+	}
+	const blockOne = "4256490bb814558c2a5ecea8aa9aeca3840ad9183cd524b400a4ee8b70350000"
+	id := identity{"lotus-public-testnet-2", snap.binding, blockOne}
+	obs := observation{snapshot: snap, token: seed.GetSnapshotToken(), economic: true}
+	obs.height = int64(seed.GetSnapshot().GetHeight())
+	// Archived capture predates Chronik serving coinbase inputs as mined.
+	coinbaseSelectors := map[string]struct {
+		parent string
+		height uint32
+	}{
+		"transactions/by-id/7b22ce0f313449b13728e279b18512c2dd8d68db91386640170c1082614b2aa3/inputs": {zeroHash, 0},
+		"transactions/by-id/5969c1021e6298aa3062ad07511f0d2273214a36d02d184eb140220da0b610a3/inputs": {id.Binding.Genesis, 1},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/explorer/")
+		body, ok := fixture.Records[path]
+		if !ok || r.URL.Query().Get("snapshot_token") != obs.token {
+			http.NotFound(w, r)
+			return
+		}
+		if sel, ok := coinbaseSelectors[path]; ok {
+			var resp chronikpb.LotusTxInputsResponse
+			if err := proto.Unmarshal(body, &resp); err == nil && len(resp.Items) == 1 {
+				resp.Items[0].PrevTxid = mustHex(sel.parent)
+				resp.Items[0].PrevIndex = sel.height
+				writeProto(w, &resp)
+				return
+			}
+		}
+		_, _ = w.Write(body)
+	}))
+	defer server.Close()
+	base, _ := url.Parse(server.URL)
+	s := source{base, sourceClient(), id}
+
+	var legacyPage chronikpb.LotusTxOutputsResponse
+	const legacyTx = "aab0549a364feb0ed0cf49eaea8fc7b2d1dcaad866e76f4e1a18b11e2bfd46dd"
+	if err := proto.Unmarshal(fixture.Records["transactions/by-id/"+legacyTx+"/outputs"], &legacyPage); err != nil || len(legacyPage.GetItems()) != 1 {
+		t.Fatalf("fixture legacy output unreadable: %v", err)
+	}
+	if o := legacyPage.GetItems()[0]; !o.GetIsLegacy() || len(o.GetLegacyScript()) == 0 || len(o.GetBranches()) != 0 ||
+		len(o.GetPaths()) != 0 || len(o.GetTokenId()) != 0 || len(o.GetStateRoot()) != 0 || o.GetValue() != 5000000000 {
+		t.Fatal("fixture no longer holds the genesis legacy output as the index served it")
+	}
+
+	for _, item := range seed.GetItems() {
+		hash, _ := pbHash(item.GetBlockId())
+		parent, _ := pbHash(item.GetPrevId())
+		b := block{int64(item.GetHeight()), int64(item.GetTime()), int64(item.GetTxCount()), hash, parent}
+		fact, err := s.blockEconomic(t.Context(), obs, b)
+		if err != nil {
+			t.Fatalf("height %d: %v", b.height, err)
+		}
+		if b.height == 0 {
+			if b.hash != id.Binding.Genesis || b.txs != 2 {
+				t.Fatalf("fixture genesis is %s with %d transactions", b.hash, b.txs)
+			}
+			assertDecimal(t, fact.work, "")
+			assertDecimal(t, fact.payout, "")
+		} else {
+			if b.hash != blockOne {
+				t.Fatalf("fixture block one is %s", b.hash)
+			}
+			assertDecimal(t, fact.payout, "12413580322265")
+			assertDecimal(t, fact.work, "131072")
+		}
+		// Every output was qualified; the legacy output is not a native burn.
+		assertDecimal(t, fact.explicitBurn, "0")
+	}
+}
+
+func TestLegacyOutputIsNeitherPayoutNorBurn(t *testing.T) {
+	b := block{7, 1, 1, digest(1), digest(2)}
+	tx := validatedTx{id: digest(3), hash: digest(4), index: 0, outputs: 1}
+	legacy := func() *chronikpb.LotusOutputRecord {
+		return &chronikpb.LotusOutputRecord{
+			Txid: mustHex(tx.id), Value: 5000000000, IsLegacy: true, LegacyScript: []byte{0x51},
+			Creation: &chronikpb.LotusTxLocation{BlockId: mustHex(b.hash), Height: 7, Txid: mustHex(tx.id), Txhash: mustHex(tx.hash)},
+		}
+	}
+	zeroed := legacy()
+	zeroed.TokenId, zeroed.StateRoot = mustHex(zeroHash), mustHex(zeroHash)
+	for _, o := range []*chronikpb.LotusOutputRecord{legacy(), zeroed} {
+		flags, amount, isLegacy, err := readNativeOutput(b, tx, 0, o)
+		if err != nil || !isLegacy || flags != 0 || amount != 5000000000 {
+			t.Fatalf("legacy output: flags=%d amount=%d legacy=%v err=%v", flags, amount, isLegacy, err)
+		}
+	}
+	for name, mutate := range map[string]func(*chronikpb.LotusOutputRecord){
+		"branches":     func(o *chronikpb.LotusOutputRecord) { o.Branches = [][]byte{mustHex(digest(5))} },
+		"paths":        func(o *chronikpb.LotusOutputRecord) { o.Paths = []*chronikpb.LotusBranchPath{{Indices: []uint32{0}}} },
+		"burn flag":    func(o *chronikpb.LotusOutputRecord) { o.Flags, o.IsBurn = 2, true },
+		"token flag":   func(o *chronikpb.LotusOutputRecord) { o.Flags, o.HasToken, o.TokenId = 1, true, mustHex(digest(6)) },
+		"token id":     func(o *chronikpb.LotusOutputRecord) { o.TokenId = mustHex(digest(6)) },
+		"short state":  func(o *chronikpb.LotusOutputRecord) { o.StateRoot = []byte{0} },
+		"empty script": func(o *chronikpb.LotusOutputRecord) { o.LegacyScript = nil },
+		"long script":  func(o *chronikpb.LotusOutputRecord) { o.LegacyScript = make([]byte, maxLegacyScript+1) },
+		"other tx":     func(o *chronikpb.LotusOutputRecord) { o.Txid = mustHex(digest(7)) },
+	} {
+		o := legacy()
+		mutate(o)
+		if _, _, _, err := readNativeOutput(b, tx, 0, o); err == nil {
+			t.Fatalf("legacy output with %s was accepted", name)
+		}
+	}
+	// A native output needs its token ID and state root and carries no script.
+	native := zeroed
+	native.IsLegacy, native.Branches, native.Paths = false, [][]byte{mustHex(digest(5))}, []*chronikpb.LotusBranchPath{{Indices: []uint32{0}}}
+	if _, _, _, err := readNativeOutput(b, tx, 0, native); err == nil {
+		t.Fatal("native output with a legacy script was accepted")
+	}
+	native.LegacyScript = nil
+	if _, _, isLegacy, err := readNativeOutput(b, tx, 0, native); err != nil || isLegacy {
+		t.Fatalf("plain native output: legacy=%v err=%v", isLegacy, err)
+	}
+	native.TokenId = nil
+	if _, _, _, err := readNativeOutput(b, tx, 0, native); err == nil {
+		t.Fatal("native output without a token ID was accepted")
 	}
 }
 

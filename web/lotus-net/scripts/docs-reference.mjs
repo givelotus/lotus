@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const groups = [
-  ['Start here', ['index.html', 'development-profile.html', 'rationale.html']],
+  ['Start here', ['index.html', 'rationale.html']],
   ['Wallets and signing', ['addresses.html', 'script-abi.html', 'message-signing.html', 'psbt.html', 'browser-connect.html']],
   ['Virtual machine and contracts', ['lotus-vm.html', 'lotus-language.html', 'opcodes.html', 'decisions/vm-semantics.html', 'examples/README.html']],
   ['Consensus and networking', ['consensus.html', 'validation.html', 'deferred-checks.html', 'header-history-tree.html', 'peering.html', 'snowstorm.html', 'mempool-reconciliation.html']],
@@ -11,7 +11,6 @@ const groups = [
 
 const browseLabels = {
   'index.html': 'Protocol overview',
-  'development-profile.html': 'Development network profile',
   'addresses.html': 'Native addresses',
   'browser-connect.html': 'Browser Connect',
   'lotus-vm.html': 'Lotus VM specification',

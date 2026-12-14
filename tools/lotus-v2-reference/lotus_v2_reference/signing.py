@@ -11,7 +11,8 @@ from dataclasses import dataclass
 import blake3
 
 from .encoding import (
-    MAX_INPUTS, MAX_OUTPUTS, DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
+    LAUNCH_PROFILE, MAX_INPUTS, MAX_OUTPUT_BRANCHES, MAX_OUTPUT_BYTES, MAX_OUTPUT_PATHS, MAX_OUTPUTS,
+    DecodeError, Output, Profile, Reader, decode_output, encode_bytes,
     encode_compact_size, encode_output,
 )
 from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
@@ -19,7 +20,7 @@ from .legacy import LegacyOutput, encode_coin_output, legacy_bridge_leaf
 # A resolved spend coin: a V2 output or a legacy coin (P01 "Spending a legacy coin").
 Coin = Output | LegacyOutput
 
-_OUTPUT_PROFILE = Profile(16, 16, 844, 8192)
+_OUTPUT_PROFILE = LAUNCH_PROFILE
 
 
 class SigningError(ValueError):
@@ -42,6 +43,19 @@ class Witness:
     script: bytes
     siblings: tuple[bytes, ...] = ()
     arguments: tuple[bytes, ...] = ()
+
+
+# Input kinds (the `flags` byte of an input). An expired spend names a coin
+# whose expiry height has passed. Anyone may spend such a coin, so the input is
+# its outpoint, a final sequence and the kind byte, 41 bytes, with no path
+# index and no witness, and it runs no script. In every other respect it is a
+# spend: the coin's value enters the transaction and the coin leaves the set.
+SPEND, COINBASE, MINT, EXPIRED_SPEND = 1, 2, 3, 4
+EXPIRED_SPEND_INPUT_BYTES = 41
+
+
+def spends_coin(inp) -> bool:
+    return inp.flags in (SPEND, EXPIRED_SPEND)
 
 
 @dataclass(frozen=True)
@@ -130,7 +144,7 @@ def _witness_wire(witness: Witness, profile: TxProfile, core: bool) -> bytes:
 
 
 def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
-    if inp.flags not in (1, 2, 3):
+    if inp.flags not in (1, 2, 3, 4):
         raise SigningError("unsupported input kind for signing")
     if not isinstance(inp.prev_txid, bytes) or len(inp.prev_txid) != 32:
         raise SigningError("prev txid")
@@ -138,7 +152,7 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
     encoded += _u32(inp.sequence, "sequence") + bytes([inp.flags])
     if inp.flags == 1:
         if (inp.coinbase_data is not None or type(inp.path_index) is not int
-                or inp.path_index >= 16 or not inp.witnesses or len(inp.witnesses) > 16
+                or inp.path_index >= MAX_OUTPUT_PATHS or not inp.witnesses or len(inp.witnesses) > MAX_OUTPUT_BRANCHES
                 or (inp.sequence != 0xFFFFFFFF and (inp.sequence & ~0x40FFFF))):
             raise SigningError("spend authorization")
         encoded += encode_compact_size(inp.path_index) + encode_compact_size(len(inp.witnesses))
@@ -155,6 +169,12 @@ def _input_wire(inp: Input, profile: TxProfile, core: bool) -> bytes:
         if not isinstance(data, bytes) or not 1 <= len(data) <= 8192:
             raise SigningError("coinbase data")
         return encoded + encode_compact_size(1) + encode_bytes(data, max_length=8192)
+    if inp.flags == 4:
+        # Nothing follows the kind byte.
+        if (inp.coinbase_data is not None or inp.path_index != 0 or inp.witnesses
+                or inp.sequence != 0xFFFFFFFF):
+            raise SigningError("expired spend carries no authorization")
+        return encoded
     if inp.coinbase_data is not None:
         raise SigningError("mint coinbase data")
     if (inp.prev_txid == bytes(32) or inp.prev_index != 0 or inp.sequence != 0xFFFFFFFF
@@ -176,7 +196,7 @@ def _require_transaction(tx: Transaction, profile: TxProfile) -> None:
     mints = 0
     has_coinbase = False
     for inp in tx.inputs:
-        spends += inp.flags == 1
+        spends += spends_coin(inp)
         mints += inp.flags == 3
         has_coinbase = has_coinbase or inp.flags == 2
         key = (inp.prev_txid, inp.prev_index)
@@ -216,7 +236,7 @@ def _header(tx: Transaction) -> bytes:
 
 def _indexed_root(leaves: tuple[bytes, ...] | list[bytes]) -> bytes:
     if not leaves:
-        return _tagged("Lotus/v2/merkleidx", b"\x02")
+        return _tagged("Lotus/merkleidx", b"\x02")
     if len(leaves) == 1:
         return leaves[0]
     current = list(leaves)
@@ -227,7 +247,7 @@ def _indexed_root(leaves: tuple[bytes, ...] | list[bytes]) -> bytes:
         nxt: list[bytes] = []
         for index in range(0, len(current), 2):
             payload = bytes([1]) + layer.to_bytes(2, "little") + current[index] + current[index + 1]
-            nxt.append(_tagged("Lotus/v2/merkleidx", payload))
+            nxt.append(_tagged("Lotus/merkleidx", payload))
         current = nxt
         layer += 1
     return current[0]
@@ -245,12 +265,12 @@ def _less_little_endian(left: bytes, right: bytes) -> bool:
 
 
 def _branch_leaf(script: bytes) -> bytes:
-    return _tagged("Lotus/v2/branch", bytes([0]) + encode_compact_size(len(script)) + script)
+    return _tagged("Lotus/branch", bytes([0]) + encode_compact_size(len(script)) + script)
 
 
 def _branch_node(left: bytes, right: bytes) -> bytes:
     low, high = (left, right) if _less_little_endian(left, right) else (right, left)
-    return _tagged("Lotus/v2/branch", bytes([1]) + low + high)
+    return _tagged("Lotus/branch", bytes([1]) + low + high)
 
 
 def _branch_root(leaf: bytes, siblings: tuple[bytes, ...]) -> bytes:
@@ -268,14 +288,14 @@ def identity_digests(tx: Transaction, profile: TxProfile, chain_id: bytes) -> Id
     cores = tuple(_input_wire(inp, profile, True) for inp in tx.inputs)
     fulls = tuple(_input_wire(inp, profile, False) for inp in tx.inputs)
     output_wires = tuple(_output_bytes(output) for output in tx.outputs)
-    output_leaves = tuple(_leaf_bytes("Lotus/v2/output", wire) for wire in output_wires)
-    inputs_root = _indexed_root(tuple(_tagged("Lotus/v2/inputcore", core) for core in cores))
-    full_root = _indexed_root(tuple(_tagged("Lotus/v2/inputfull", full) for full in fulls))
+    output_leaves = tuple(_leaf_bytes("Lotus/output", wire) for wire in output_wires)
+    inputs_root = _indexed_root(tuple(_tagged("Lotus/inputcore", core) for core in cores))
+    full_root = _indexed_root(tuple(_tagged("Lotus/inputfull", full) for full in fulls))
     outputs_root = _indexed_root(output_leaves)
     header = _header(tx)
     return IdentityDigests(
-        _tagged("Lotus/v2/txid", chain_id + header + inputs_root + outputs_root),
-        _tagged("Lotus/v2/txhash", chain_id + header + full_root + outputs_root),
+        _tagged("Lotus/txid", chain_id + header + inputs_root + outputs_root),
+        _tagged("Lotus/txhash", chain_id + header + full_root + outputs_root),
         inputs_root, full_root, outputs_root, output_leaves,
     )
 
@@ -285,11 +305,11 @@ def coins_root(tx: Transaction, resolved: tuple[Coin | None, ...]) -> bytes:
     leaves = []
     for inp, coin in zip(tx.inputs, resolved):
         if inp.flags == 3:
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", b""))
+            leaves.append(_leaf_bytes("Lotus/coinentry", b""))
         else:
             if not isinstance(coin, (Output, LegacyOutput)):
                 raise SigningError("spend resolved coin")
-            leaves.append(_leaf_bytes("Lotus/v2/coinentry", _coin_bytes(coin)))
+            leaves.append(_leaf_bytes("Lotus/coinentry", _coin_bytes(coin)))
     return _indexed_root(leaves)
 
 
@@ -304,15 +324,15 @@ def own_input_hash(tx: Transaction, profile: TxProfile, resolved: tuple[Coin | N
         raise SigningError("own input spend")
     core = _input_wire(tx.inputs[input_index], profile, True)
     wire = _coin_bytes(coin)
-    return _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+    return _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
 
 
 def _resolved_ok(tx: Transaction, resolved: tuple[Coin | None, ...]) -> None:
     if not isinstance(resolved, tuple) or len(resolved) != len(tx.inputs):
         raise SigningError("resolved count")
     for inp, coin in zip(tx.inputs, resolved):
-        if inp.flags == 1 and not (isinstance(coin, LegacyOutput)
-                                   or (isinstance(coin, Output) and not coin.flags & 2)):
+        if spends_coin(inp) and not (isinstance(coin, LegacyOutput)
+                                     or (isinstance(coin, Output) and not coin.flags & 2)):
             raise SigningError("spend resolved coin")
         if inp.flags == 3 and coin is not None:
             raise SigningError("mint resolved coin")
@@ -353,7 +373,7 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
                     raise SigningError("positional witness count/index")
                 wire = _coin_bytes(coin)
                 core = _input_wire(inp, profile, True)
-                own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+                own[index] = _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
                 witness = inp.witnesses[0]
                 if witness.siblings:
                     raise SigningError("legacy coin witness")
@@ -367,7 +387,7 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
                 raise SigningError("positional witness count/index")
             wire = _output_bytes(coin)
             core = _input_wire(inp, profile, True)
-            own[index] = _tagged("Lotus/v2/owninput", core + encode_compact_size(len(wire)) + wire)
+            own[index] = _tagged("Lotus/owninput", core + encode_compact_size(len(wire)) + wire)
             built: list[_Invocation] = []
             for witness_index, branch_index in enumerate(coin.paths[inp.path_index]):
                 witness = inp.witnesses[witness_index]
@@ -380,6 +400,13 @@ def _prepare(tx: Transaction, profile: TxProfile, chain_id: bytes,
             invocations.append(tuple(built))
         elif inp.flags == 2:
             raise SigningError("coinbase is not signed")
+        elif inp.flags == 4:
+            # An expired spend runs no script, so it has no invocation and
+            # nothing signs for it. Its coin is committed in the coins root
+            # like any other spent coin, and its kind is part of the input's
+            # core, so a signature made by another input fixes which inputs
+            # are expired spends.
+            invocations.append(())
         else:
             witness = inp.witnesses[0]
             leaf = _branch_leaf(witness.script)
@@ -438,7 +465,7 @@ def signing_message(tx: Transaction, profile: TxProfile, chain_id: bytes,
     expected = 178 if invocation.kind == 3 else (138 if mode == 0 else 150)
     if len(preimage) != expected:
         raise SigningError("sighash preimage width")
-    return _tagged("Lotus/v2/sighash", bytes(preimage))
+    return _tagged("Lotus/sighash", bytes(preimage))
 
 
 def _read_witness(reader: Reader, profile: TxProfile) -> Witness:
@@ -462,20 +489,20 @@ def _read_output(reader: Reader) -> Output:
         raise DecodeError("output prefix")
     # HAS_STATE outputs decode here; C12a's deferred checks authorize them.
     reader.take(8 + (32 if flags & 1 else 0) + (32 if flags & 4 else 0))
-    branches = reader.compact_size(max_value=16)
+    branches = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
     if branches > reader.remaining // 32:
         raise DecodeError("output branches")
     reader.take(branches * 32)
-    paths = reader.compact_size(max_value=16)
+    paths = reader.compact_size(max_value=MAX_OUTPUT_PATHS)
     if paths > reader.remaining:
         raise DecodeError("output paths")
     for _ in range(paths):
-        length = reader.compact_size(max_value=16)
+        length = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
         if length > reader.remaining:
             raise DecodeError("output path length")
         for _ in range(length):
-            reader.compact_size(max_value=15)
-    if reader.offset - start > 844:
+            reader.compact_size(max_value=MAX_OUTPUT_BRANCHES - 1)
+    if reader.offset - start > MAX_OUTPUT_BYTES:
         raise DecodeError("output bytes")
     return decode_output(reader.frame[start:reader.offset], _OUTPUT_PROFILE)
 
@@ -486,8 +513,8 @@ def _read_input(reader: Reader, profile: TxProfile) -> Input:
     sequence = reader.integer(4)
     flags = reader.integer(1)
     if flags == 1:
-        path_index = reader.compact_size(max_value=15)
-        count = reader.compact_size(max_value=16)
+        path_index = reader.compact_size(max_value=MAX_OUTPUT_PATHS - 1)
+        count = reader.compact_size(max_value=MAX_OUTPUT_BRANCHES)
         if count > reader.remaining // 3:
             raise DecodeError("witness count")
         witnesses = tuple(_read_witness(reader, profile) for _ in range(count))
@@ -503,6 +530,8 @@ def _read_input(reader: Reader, profile: TxProfile) -> Input:
         return Input(prev_txid, prev_index, sequence, flags, 0, (), data)
     if flags == 3:
         return Input(prev_txid, prev_index, sequence, flags, 0, (_read_witness(reader, profile),))
+    if flags == 4:
+        return Input(prev_txid, prev_index, sequence, flags)
     raise DecodeError("input flags")
 
 

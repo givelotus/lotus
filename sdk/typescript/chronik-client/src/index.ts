@@ -28,12 +28,15 @@ export {
   ChronikHttpError,
   ChronikQuorumError,
   ChronikStaleSnapshotError,
+  parseIndexedFeeTooLow,
+  type IndexedFeeTooLow,
   type QuorumNodeOutcome,
 } from './errors.js'
 
 export {
   ChronikWsEndpoint,
   decodeWsMsg,
+  decodeWsMessageData,
   type WebSocketLike,
   type WsEndpointConfig,
   type WsMsgClient,
@@ -42,6 +45,8 @@ export {
 
 export {
   assertHexBytes,
+  coreHashHex,
+  type ChronikCoreHashOrder,
   fromHex,
   fromReversedHex,
   reverseBytes,
@@ -50,6 +55,7 @@ export {
 } from './hex.js'
 
 export type * from './types.js'
+export { convertTxStatus } from './convert.js'
 
 export * as CoreProto from './proto/chronik.js'
 export * as LotusProto from './proto/lotus_index.js'

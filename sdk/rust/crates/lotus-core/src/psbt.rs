@@ -204,6 +204,7 @@ impl Psbt {
     /// Create a minimal valid incomplete PSBT Profile 1 from `chain_id` and `tx_template`.
     pub fn from_template(chain_id: Hash32, tx_template: Transaction) -> Result<Self, PsbtError> {
         validate_template(&tx_template)?;
+        tx_template.validate_output_totals()?;
         let tx_template_bytes = tx_template.encode()?;
 
         let mut global_map = BTreeMap::new();

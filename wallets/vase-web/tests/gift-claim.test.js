@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createServer } from 'vite';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+
+const feeVectors = JSON.parse(readFileSync(new URL(
+  '../../../tools/lotus-v2-reference/vectors/fee_vectors.json',
+  import.meta.url,
+), 'utf8'));
+assert.equal(feeVectors.schema, 'lotus/fee-vectors/11');
+
+function feeRateFromVector(name) {
+  const row = feeVectors.rate_vectors.find((vector) => vector.name === name);
+  assert.ok(row, `missing fee rate vector ${name}`);
+  return {
+    relayAtomsPerKcu: BigInt(row.rate_per_kcu),
+    floorAtomsPerKcu: BigInt(row.floor_rate_per_kcu),
+    dustLimitAtoms: BigInt(row.dust_limit_atoms),
+  };
+}
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 
@@ -13,9 +32,10 @@ function makeMemoryStorage() {
   };
 }
 
-async function withViteModules(fn) {
+async function withViteModules(fn, define = {}) {
   const server = await createServer({
     configFile: 'vite.live.config.js',
+    define,
     server: { middlewareMode: true, watch: null, hmr: false },
     appType: 'custom',
   });
@@ -27,16 +47,71 @@ async function withViteModules(fn) {
     const cborMod = await server.ssrLoadModule('/src/rapture-cbor.js');
     const inboxMod = await server.ssrLoadModule('/src/payreq-inbox.js');
     const notesMod = await server.ssrLoadModule('/src/notes.js');
-    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod, notesMod });
+    await fn({ giftMod, walletMod, networkMod, sdkMod, cborMod, inboxMod, notesMod, server });
   } finally {
     await server.close();
   }
 }
 
+test('captured regtest blocks payment links before wallet or indexer work', async () => {
+  const reset = JSON.parse(readFileSync(new URL(
+    '../../../tools/lotus-compiler/test/fixtures/reset-gift-claim.json', import.meta.url,
+  ), 'utf8'));
+  await withViteModules(async ({ giftMod, sdkMod, server }) => {
+    const { paymentChain } = await server.ssrLoadModule('/src/live-wallet.js');
+    const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
+
+    assert.equal(paymentChain.chainId, reset.chainId);
+    assert.equal(giftMod.chainNetworkName(paymentChain), 'regtest');
+    assert.equal(giftMod.supportsGiftClaim(paymentChain), false);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_REGTEST), true);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), true);
+
+    const unused = new Proxy({}, {
+      get: (_target, key) => assert.fail(`Payment link touched ${String(key)}`),
+    });
+    const expected = { message: giftMod.GIFT_CLAIM_UNAVAILABLE };
+    const parsedClaim = {
+      network: 'regtest',
+      encryptedClaimSecret: 'unused',
+      refundHeight: 850_000n,
+    };
+    await assert.rejects(() => giftMod.createAndFundGift({
+      chain: paymentChain, giftAtoms: 1_000_000n, wallet: unused,
+      randomBytesFn: () => assert.fail('Payment link generated a secret'),
+    }), expected);
+    await assert.rejects(() => giftMod.claimGift({
+      chain: paymentChain, indexer: unused, parsedLink: parsedClaim,
+    }), expected);
+    await assert.rejects(() => giftMod.refundGift({
+      chain: paymentChain, indexer: unused, giftRecord: parsedClaim,
+    }), expected);
+
+    const render = (chain, props) => renderToString(createSSRApp(GiftClaimView, {
+      chain, open: true, ...props,
+    }));
+    for (const claim of [parsedClaim, { isShortBlob: true }]) {
+      const html = await render(paymentChain, { mode: 'claim', parsedClaim: claim });
+      assert.ok(html.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+      assert.doesNotMatch(html, /data-testid="gift-claim-btn"/);
+    }
+    const createHtml = await render(paymentChain, { mode: 'create' });
+    assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+    assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    assert.match(
+      await render(sdkMod.LOTUS_REGTEST, { mode: 'claim', parsedClaim }),
+      /data-testid="gift-claim-btn"/,
+    );
+  }, {
+    __VASE_REGTEST_CAPTURE__: JSON.stringify({
+      profile: { signing_chain_id_hex: reset.chainId },
+    }),
+  });
+});
+
 test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim fee, and strips #k from location', async () => {
   await withViteModules(async ({ giftMod, sdkMod }) => {
     const {
-      GIFT_CLAIM_DUST_LIMIT_ATOMS,
       assertGiftClaimNetwork,
       assertGiftFundingAmount,
       buildGiftClaimArtifact,
@@ -59,19 +134,33 @@ test('GiftClaim compiles real lotus/contract-artifact/2, enforces dust + claim f
     assert.equal(artifact.contract, 'GiftClaim');
     assert.deepEqual(artifact.methods.map((m) => m.name), ['claim', 'refund']);
 
+    const feeRate = feeRateFromVector('mainnet-I=1/2');
     const claimFee = estimateGiftClaimFeeAtoms({
       chain: LOTUS_REGTEST,
       artifact,
       giftAtoms: 100_000n,
+      feeRate,
     });
     assert.ok(claimFee > 0n);
-
-    // Reject gift below dust + claimFee
+    const higherFee = estimateGiftClaimFeeAtoms({
+      chain: LOTUS_REGTEST,
+      artifact,
+      giftAtoms: 100_000n,
+      feeRate: feeRateFromVector('mainnet-I=2'),
+    });
+    assert.ok(higherFee > claimFee);
     assert.throws(
-      () => assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee - 1n, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS),
+      () => estimateGiftClaimFeeAtoms({ chain: LOTUS_REGTEST, artifact, giftAtoms: 100_000n }),
+      /did not report its current fee/,
+    );
+
+    // The dust vector exercises rounding up of the 1% wallet margin.
+    const minGift = feeRate.dustLimitAtoms + (feeRate.dustLimitAtoms + 99n) / 100n + claimFee;
+    assert.throws(
+      () => assertGiftFundingAmount(minGift - 1n, claimFee, feeRate.dustLimitAtoms),
       /at least/,
     );
-    assertGiftFundingAmount(GIFT_CLAIM_DUST_LIMIT_ATOMS + claimFee, claimFee, GIFT_CLAIM_DUST_LIMIT_ATOMS);
+    assertGiftFundingAmount(minGift, claimFee, feeRate.dustLimitAtoms);
 
     // Build & parse URL + immediate replaceState hash stripping
     const claimSecret = bytes(7);
@@ -132,6 +221,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       createAndFundGift,
       listPendingGifts,
       parseGiftClaimFragment,
+      quoteGiftFunding,
       refundGift,
     } = giftMod;
     const { LotusWallet, memoryLotusWalletStore } = walletMod;
@@ -139,6 +229,30 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     const { LOTUS_REGTEST, decodeLotusTransaction } = sdkMod;
 
     const checkpoint = { height: 0, hash: '11'.repeat(32) };
+    const feeRate = feeRateFromVector('regtest-launch-h=101');
+    const quoteArtifact = buildGiftClaimArtifact({
+      claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
+      refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
+      refundHeight: 300n,
+    });
+    const minimumPayout = feeRate.dustLimitAtoms + (feeRate.dustLimitAtoms + 99n) / 100n;
+    const previousMinimum = minimumPayout + giftMod.estimateGiftClaimFeeAtoms({
+      chain: LOTUS_REGTEST,
+      artifact: quoteArtifact,
+      giftAtoms: minimumPayout,
+      feeRate,
+    });
+    assert.equal(previousMinimum, 20_860n);
+    const giftAtoms = 21_940n;
+    const { claimFeeAtoms, refundFeeAtoms } = quoteGiftFunding({
+      chain: LOTUS_REGTEST,
+      artifact: quoteArtifact,
+      refundHeight: 300n,
+      giftAtoms,
+      feeRate,
+    });
+    assert.equal(minimumPayout + claimFeeAtoms, previousMinimum);
+    assert.equal(minimumPayout + refundFeeAtoms, giftAtoms);
     let senderFirstAddress = '';
     let tipHeightValue = 200;
     const broadcastedRaw = [];
@@ -163,6 +277,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       },
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => tipHeightValue,
+      feeRate: async () => ({ ...feeRate, height: tipHeightValue }),
     };
 
     const seed = bytes(55);
@@ -178,26 +293,38 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     });
 
     const storage = makeMemoryStorage();
-    const created = await createAndFundGift({
+    const creation = {
       wallet: senderWallet,
       chain: LOTUS_REGTEST,
       seed,
       checkpoint: checkpoint.hash,
-      giftAtoms: 2_000_000n,
       expiryBlocks: 100,
       note: 'For Alice',
       recipientLabel: 'Alice',
       useShortLink: false,
       storage,
-    });
+    };
+    for (const amount of [previousMinimum, giftAtoms - 1n]) {
+      await assert.rejects(
+        () => createAndFundGift({ ...creation, giftAtoms: amount }),
+        /at least 0\.02194 XPI/,
+      );
+    }
+    assert.equal(broadcastedRaw.length, 0);
+    assert.deepEqual(listPendingGifts(checkpoint.hash, storage), []);
+    const created = await createAndFundGift({ ...creation, giftAtoms });
 
     assert.equal(broadcastedRaw.length, 1);
+    assert.equal(broadcastedRaw[0].decoded.outputs[0].value, giftAtoms);
     broadcastedRaw[0].txid = created.gift.txid;
-    const fundingBytes = networkMod.fromHex(broadcastedRaw[0].raw).length;
-    assert.ok(
-      created.feeAtoms >= BigInt(fundingBytes) * walletMod.LOTUS_FEE_PER_BYTE,
-      `Funding fee ${created.feeAtoms} must cover ${fundingBytes} bytes`,
-    );
+    // Funding spends one keyhash coin and creates two outputs with the shared
+    // payment vector's wire size and rates. Only the spent coin invokes a script.
+    const funding = feeVectors.vectors.find((vector) => vector.name === 'keyhash-payment-1in-2out');
+    assert.ok(funding);
+    assert.equal(feeRate.relayAtomsPerKcu, BigInt(funding.rate_per_kcu));
+    assert.equal(feeRate.floorAtomsPerKcu, BigInt(funding.floor_rate_per_kcu));
+    assert.equal(networkMod.fromHex(broadcastedRaw[0].raw).length, funding.size_bytes);
+    assert.equal(created.feeAtoms, BigInt(funding.relay_fee_atoms));
 
     // Pending Gifts persisted BEFORE returning shareUrl, and contains zero #k secret
     const pending = listPendingGifts(checkpoint.hash, storage);
@@ -215,7 +342,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     // Seed contract UTXO in mock Chronik
     contractUtxos.set(artifact.policy.root, [
-      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+      { txid: created.gift.txid, outIdx: 0, value: giftAtoms, height: 201, coinbase: false },
     ]);
 
     // Recipient claims
@@ -235,8 +362,31 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
       destinationAddress: destAddr,
     });
     assert.equal(broadcastedRaw.length, 2);
-    assert.ok(claimed.sweptAtoms > 1_900_000n);
-    assert.equal(claimed.sweptAtoms + claimed.feeAtoms, 2_000_000n);
+    assert.equal(claimed.sweptAtoms, giftAtoms - claimFeeAtoms);
+    assert.equal(claimed.feeAtoms, claimFeeAtoms);
+    assert.equal(claimed.sweptAtoms + claimed.feeAtoms, giftAtoms);
+    assert.equal(
+      claimed.feeAtoms,
+      giftMod.estimateGiftClaimFeeAtoms({
+        chain: LOTUS_REGTEST,
+        artifact,
+        giftAtoms,
+        destinationRootHex: lotusAddressRoot('regtest', destAddr),
+        feeRate,
+      }),
+    );
+
+    // A node that publishes no fee rate: the claim is not attempted.
+    await assert.rejects(
+      () => claimGift({
+        chain: LOTUS_REGTEST,
+        indexer: { ...indexer, feeRate: async () => undefined },
+        parsedLink: parseGiftClaimFragment(created.shareUrl),
+        destinationAddress: destAddr,
+      }),
+      /did not report its current fee/,
+    );
+    assert.equal(broadcastedRaw.length, 2);
 
     // Once UTXO is spent, opening the same link fails cleanly with "This gift has already been claimed"
     contractUtxos.set(artifact.policy.root, []);
@@ -253,7 +403,7 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
 
     // Test refund branch: restore UTXO, verify refund fails before height 300 and succeeds at 300
     contractUtxos.set(artifact.policy.root, [
-      { txid: created.gift.txid, outIdx: 0, value: 2_000_000n, height: 201, coinbase: false },
+      { txid: created.gift.txid, outIdx: 0, value: giftAtoms, height: 201, coinbase: false },
     ]);
     tipHeightValue = 299;
     await assert.rejects(
@@ -281,7 +431,8 @@ test('createAndFundGift -> claimGift -> already-claimed check -> refundGift at >
     });
     assert.equal(broadcastedRaw.length, 3);
     assert.deepEqual(broadcastedRaw[2].decoded.lock, { kind: 1, value: 300n });
-    assert.ok(refunded.refundedAtoms > 1_900_000n);
+    assert.equal(refunded.refundedAtoms, minimumPayout);
+    assert.equal(refunded.feeAtoms, refundFeeAtoms);
     const updatedPending = listPendingGifts(checkpoint.hash, storage);
     assert.equal(updatedPending[0].status, 'refunded');
   });
@@ -328,6 +479,7 @@ test('4-digit PIN encryption, theme parsing, wrong-PIN rejection, and History no
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const seed = bytes(77);
@@ -453,6 +605,7 @@ test('two-layer blind envelope, short /api/v1/claims link, serverless fallback, 
       broadcast: async () => {},
       blockHash: async () => checkpoint.hash,
       tipHeight: async () => 200,
+      feeRate: async () => ({ relayAtomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, dustLimitAtoms: 546n, height: 200 }),
     };
 
     const seed = bytes(61);

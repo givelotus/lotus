@@ -705,9 +705,13 @@ dependencies = [
 name = "lotus-chronik"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "lotus-core",
+ "lotus-rpc",
  "prost",
  "prost-build",
  "reqwest",
+ "serde_json",
  "thiserror",
  "tokio",
 ]
@@ -729,6 +733,7 @@ dependencies = [
 name = "lotus-rpc"
 version = "0.1.0"
 dependencies = [
+ "lotus-core",
  "reqwest",
  "serde",
  "serde_json",

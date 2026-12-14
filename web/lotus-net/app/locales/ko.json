@@ -1,4 +1,11 @@
 {
+  "memberMining": {
+    "terms": "풀 수수료는 {fee}%입니다. 풀은 지급되지 않은 작업을 이후 블록으로 넘깁니다.",
+    "unpaid": "이 주소의 미지급 작업",
+    "estimate": "풀이 지금 블록을 찾을 경우 예상 지급액",
+    "noExpectedPayment": "예상되는 지급액이 없습니다.",
+    "heldBlock": "풀이 네트워크에 블록을 제출할 때까지 기다리고 있습니다."
+  },
   "accountSecurity": {
     "heading": "보안 및 기기",
     "sharedAccount": "Citizens와 Vase에서 동일한 Lotus 계정을 사용할 수 있습니다.",
@@ -500,7 +507,7 @@
     "heading": "다운로드",
     "lead": "검증된 Lotus 테스트넷 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
     "node": {
-      "tag": "노드 · 0.34.1-testnet.1",
+      "tag": "노드",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
       "body": "내장 Chronik 인덱싱과 WebSocket 피어링을 갖춘 풀 테스트넷 노드. 사전 빌드된 tarball은 Linux x86-64 대상이며, macOS나 ARM64에서는 아래 안내에 따라 소스에서 직접 빌드하세요.",
@@ -1765,7 +1772,6 @@
       "heading": "프로토콜 명세",
       "chapters": {
         "consensus": "합의 규칙",
-        "developmentProfile": "개발 네트워크 프로필",
         "lotusVm": "Lotus VM 명세",
         "lotusLanguage": "Lotus 언어 및 컴파일러",
         "vmSemantics": "VM 시맨틱 및 옵코드",

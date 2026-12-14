@@ -1,7 +1,10 @@
-import type { LotusChainDescriptor } from './types.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
-// Native transaction descriptors for regtest and the commissioned temporary
-// testnet profile. The address codec recognizes the unassigned mainnet HRP.
+import { reverseBytes } from '../bytes.js'
+import type { LotusChainDescriptor } from './types.js'
+import { LOTUS_SIGNING_PROFILES } from './lotus-signing.generated.js'
+
+// Mainnet signing metadata is known before a genesis admits transactions.
 
 const SPEC =
   'Lotus repository docs/lotus/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
@@ -25,9 +28,8 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
     }),
   ]),
   network: 'regtest' as const,
-  chainId: '00'.repeat(32),
-  genesisHash:
-    'fe7a9139937396ffbc37b1fdf51b58a37460d23c1dce73dc6f0a1fd031af7419',
+  chainId: LOTUS_SIGNING_PROFILES.regtest.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.regtest.genesisHash,
   transactionVersion: 7 as const,
   hash: Object.freeze({
     kind: 'blake3-tagged' as const,
@@ -49,32 +51,21 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   }),
   sources: Object.freeze([
     SPEC,
-    'Regtest ChainID is 32 zero bytes: addresses.md "Adding a network" (regtest chain_id 00..00) and lotusd kernel/chainparams.cpp V2_REGTEST_CHAIN_ID{}',
+    'Regtest signing domain is pinned in docs/lotus/network-profiles/v1.json as signing_chain_id_hex.',
     'Regtest genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
     'Checksum constant K["rxpi"] = 0x8172b45d63: addresses.md "Checksum"',
   ]),
 })
 
-// This profile is for the temporary chain only. A successor testnet must
-// provide its own chain identity before a wallet can use it.
+/** The reset profile supports offline signing before an endpoint is qualified. */
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   ...LOTUS_REGTEST,
   protocolId: 'lotus-testnet',
-  network: 'testnet' as const,
-  chainId: '5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b',
-  genesisHash:
-    '73385671f9a3af0b0f7d2d31b8756ab5359f533f6ce1204840577b8400000000',
-  identityProbes: Object.freeze([
-    Object.freeze({
-      kind: 'block-hash' as const,
-      capability: 'chronik' as const,
-      height: 1,
-      // The legacy Chronik block API reports hashes in conventional display order.
-      expected:
-        '000006ca2b782e0062ce50dc8c17e75fdf523b1ab885e7f6d7529169d8974ea8',
-    }),
-  ]),
-  allowedProxyCapabilities: Object.freeze(['chronik' as const]),
+  network: 'testnet',
+  chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
+  genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
+  identityProbes: Object.freeze([]),
+  allowedProxyCapabilities: Object.freeze([]),
   address: Object.freeze({
     ...LOTUS_REGTEST.address,
     hrp: 'txpi',
@@ -82,11 +73,41 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   }),
   sources: Object.freeze([
     SPEC,
-    'Commissioned profile lotus-v2-commissioned-testnet-digest-v1, lotusd 81854d7c8028',
-    'Testnet genesis is pinned in docs/lotus/network-profiles/v1.json as genesis_chronik_hex.',
-    'Block one verified through the public WebSocket peer on 2026-11-30',
+    'Testnet genesis and signing identity come from docs/lotus/network-profiles/v1.json.',
   ]),
 })
+
+/** Require both admission pins before configuring a public Chronik endpoint. */
+export function lotusPublicTestnetDescriptor(
+  coreHashOrder: 'native' | 'reverse-native' = 'reverse-native',
+): LotusChainDescriptor {
+  const profile: {
+    readonly chainId: string
+    readonly blockOneDigest?: string
+    readonly indexProfile?: string
+  } = LOTUS_SIGNING_PROFILES.testnet
+  if (!profile.blockOneDigest || !profile.indexProfile) {
+    throw new Error(
+      'The reset Lotus testnet needs verified block-one and index checkpoints',
+    )
+  }
+  const checkpoint =
+    coreHashOrder === 'native'
+      ? profile.blockOneDigest
+      : bytesToHex(reverseBytes(hexToBytes(profile.blockOneDigest)))
+  return Object.freeze({
+    ...LOTUS_TESTNET,
+    identityProbes: Object.freeze([
+      Object.freeze({
+        kind: 'block-hash' as const,
+        capability: 'chronik' as const,
+        height: 1,
+        expected: checkpoint,
+      }),
+    ]),
+    allowedProxyCapabilities: Object.freeze(['chronik' as const]),
+  })
+}
 
 export const LOTUS_CHAINS: readonly LotusChainDescriptor[] = Object.freeze([
   LOTUS_REGTEST,
@@ -111,6 +132,15 @@ export function lotusTestnetDescriptor(
     !/^[0-9a-f]{64}$/.test(genesisHash)
   ) {
     throw new Error('Select a distinct Lotus testnet signing identity')
+  }
+  if (
+    id === LOTUS_TESTNET.protocolId &&
+    (chainId !== LOTUS_TESTNET.chainId ||
+      genesisHash !== LOTUS_TESTNET.genesisHash)
+  ) {
+    throw new Error(
+      'Lotus testnet signing identity differs from the reset profile',
+    )
   }
   return Object.freeze({
     ...LOTUS_REGTEST,

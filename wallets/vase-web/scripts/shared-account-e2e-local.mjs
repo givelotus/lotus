@@ -198,8 +198,12 @@ async function main() {
     VASE_ACCOUNT_AUTH_INTROSPECT_URL: `https://localhost:${internalPort}/api/internal/vase-assertion/introspect`,
     VASE_ACCOUNT_AUTH_SERVICE_TOKEN: serviceSecret, VASE_ACCOUNT_AUTH_CA_FILE: cert,
     VASE_BACKUP_TLS_CERT_FILE: cert, VASE_BACKUP_TLS_KEY_FILE: key,
-    VASE_BACKUP_PROFILES_JSON: JSON.stringify([{ ProfileID: id, ChainID: profile.signing_chain_id_hex,
-      Genesis: profile.genesis_rpc_hex, Checkpoint: checkpoint }]),
+    // As deployed: the network-bound profile new backups use, beside the
+    // chain-bound profile that keeps older backups readable.
+    VASE_BACKUP_PROFILES_JSON: JSON.stringify([
+      { ProfileID: 'lotus-testnet', ChainID: profile.signing_chain_id_hex, Genesis: '0'.repeat(64), Checkpoint: '0'.repeat(64) },
+      { ProfileID: id, ChainID: profile.signing_chain_id_hex, Genesis: profile.genesis_rpc_hex, Checkpoint: checkpoint },
+    ]),
   };
   run(migrateBinary, [], { cwd: vaseServer, env: { ...env, ...backupEnv, VASE_MIGRATE_BACKUPS_ONLY: 'true' } });
   console.log('Fixture phase: starting local Vase encrypted backup API.');

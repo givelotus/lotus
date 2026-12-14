@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { commissionedRegtest } from './commissioned-profile.js'
 
 import {
   LOTUS_REGTEST,
@@ -31,6 +32,7 @@ interface DigestCase {
   utf8: string
   lengthPrefix: string
   digest: string
+  signature?: string
 }
 const vectors = JSON.parse(
   readFileSync(
@@ -63,9 +65,32 @@ describe('Lotus message digest (digests-v1)', () => {
 })
 
 describe('Lotus compact message proof', () => {
+  test('verifies the published proof in the renamed regtest signing domain', () => {
+    const vector = vectors.cases.find(
+      c => c.name === 'Published renamed regtest whitespace',
+    )
+    if (!vector?.signature) throw new Error('Missing renamed regtest signature')
+    expect(
+      verifyLotusMessage(
+        withChainId(vector.chainId),
+        SCALAR_ONE_REGTEST,
+        vector.signature,
+        vector.message,
+      ).ok,
+    ).toBe(true)
+    expect(
+      verifyLotusMessage(
+        withChainId('00'.repeat(32)),
+        SCALAR_ONE_REGTEST,
+        vector.signature,
+        vector.message,
+      ).ok,
+    ).toBe(false)
+  })
+
   test('reproduces the published lotusd signature byte for byte', () => {
     const signature = signLotusMessage(
-      LOTUS_REGTEST,
+      commissionedRegtest,
       SECRET_ONE,
       PUBLISHED_MESSAGE,
     )
@@ -76,7 +101,7 @@ describe('Lotus compact message proof', () => {
 
   test('independent ECDSA verification of r,s over the published digest', () => {
     const bytes = Uint8Array.from(Buffer.from(PUBLISHED_SIGNATURE, 'base64'))
-    const digest = lotusMessageDigest(LOTUS_REGTEST, PUBLISHED_MESSAGE)
+    const digest = lotusMessageDigest(commissionedRegtest, PUBLISHED_MESSAGE)
     expect(hex(digest)).toBe(
       '7564181309ced3fbd11303d70a957bb62984da700bfd4c6078e16303f66503f7',
     )
@@ -87,12 +112,12 @@ describe('Lotus compact message proof', () => {
   })
 
   test('scalar-1 type-1 address and verification', () => {
-    expect(lotusKeyhashAddressOfSecret(LOTUS_REGTEST, SECRET_ONE)).toBe(
+    expect(lotusKeyhashAddressOfSecret(commissionedRegtest, SECRET_ONE)).toBe(
       SCALAR_ONE_REGTEST,
     )
     expect(
       verifyLotusMessage(
-        LOTUS_REGTEST,
+        commissionedRegtest,
         SCALAR_ONE_REGTEST,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -108,7 +133,7 @@ describe('Lotus compact message proof', () => {
     ]) {
       expect(
         verifyLotusMessage(
-          LOTUS_REGTEST,
+          commissionedRegtest,
           SCALAR_ONE_REGTEST,
           PUBLISHED_SIGNATURE,
           altered,
@@ -119,12 +144,12 @@ describe('Lotus compact message proof', () => {
 
   test('rejects another key, network and address type', () => {
     const other = lotusKeyhashAddressOfSecret(
-      LOTUS_REGTEST,
+      commissionedRegtest,
       fromHex('00'.repeat(31) + '02'),
     )
     expect(
       verifyLotusMessage(
-        LOTUS_REGTEST,
+        commissionedRegtest,
         other,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -136,7 +161,7 @@ describe('Lotus compact message proof', () => {
     )
     expect(
       verifyLotusMessage(
-        LOTUS_REGTEST,
+        commissionedRegtest,
         testnetAddress,
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -153,7 +178,7 @@ describe('Lotus compact message proof', () => {
     ).toEqual({ ok: false, code: 'not-signed' })
     expect(
       verifyLotusMessage(
-        LOTUS_REGTEST,
+        commissionedRegtest,
         SCALAR_ONE_REGTEST.toUpperCase(),
         PUBLISHED_SIGNATURE,
         PUBLISHED_MESSAGE,
@@ -165,7 +190,7 @@ describe('Lotus compact message proof', () => {
     const bytes = Uint8Array.from(Buffer.from(PUBLISHED_SIGNATURE, 'base64'))
     const check = (signature: string | Uint8Array) =>
       verifyLotusMessage(
-        LOTUS_REGTEST,
+        commissionedRegtest,
         SCALAR_ONE_REGTEST,
         signature,
         PUBLISHED_MESSAGE,

@@ -11,7 +11,8 @@ Build with `go build -o /tmp/lotus-stats .`. Create a dedicated local
 PostgreSQL database for the service. Set these environment variables for all
 three modes using independently recorded network identity values.
 
-- `STATS_PROFILE` is the network profile name.
+- `STATS_PROFILE` is the network profile name. It is reported with each series
+  and is not part of the chain identity that the processes compare.
 - `STATS_SIGNING_CHAIN` is the 32-byte signing chain ID in lowercase hex.
 - `STATS_GENESIS` is the 32-byte genesis hash in native Chronik hex.
 - `STATS_INDEX_PROFILE` is the 32-byte Chronik index profile ID in lowercase hex.
@@ -99,7 +100,10 @@ included in chain statistics but excluded from both energy-reference work and
 payout sums. Gross payout is not gross subsidy, a miner allocation, circulating
 supply or guaranteed issuance. Only a native output with `flags=2` contributes
 to the explicit-burn category; token burns, fees, expiry and underclaim are not
-assigned to it. The active public testnet source does not establish the full
+assigned to it. A legacy output (a script, no branches or paths), such as the
+one in the second transaction of the reset testnet's genesis block, is not a
+native coin: it adds nothing to explicit burn, and a coinbase that pays one has
+an unknown plain-native payout. The active public testnet source does not establish the full
 monetary accounting or reward allocation: these broader metrics remain unknown.
 
 To qualify a block's explicit-burn total, every transaction/output must be
@@ -158,6 +162,19 @@ The replacement increments the revision even when the canonical tip is unchanged
 A lost source capability on an upgraded deployment leaves the last complete
 revision stale; it never silently downgrades known facts to guessed zeros.
 
+### Chain reset
+
+A reset network needs no database step. When `stats init` finds the database
+bound to another chain, it asks the native source at `STATS_CHRONIK_ORIGIN` for
+the configured identity, with the same binding and block-one checks the
+ingester applies. If the source proves it, `init` deletes the rows derived from
+the old chain (`blocks`, `daily`, `economic_hourly` and `economic_totals`, both
+slots), resets `state` to the configured identity with `revision` and `attempt`
+one higher, and logs what it discarded. Reference source observations are kept.
+If the source is unset, unreachable, not ready or serves any other chain,
+`init` changes nothing and fails with the identity error, so a mistaken
+environment cannot discard the statistics of the chain still being served.
+
 The source is qualified on each poll; the stored facts and hourly/lifetime
 aggregate deltas are transactionally committed with the revised anchor. Rollback
 leaves the prior revision, and restart resumes the durable stage. Retired slots
@@ -198,7 +215,28 @@ in one revision. The test verifies exact canonical block hashes, recomputes
 the buckets, and checks that a subsequent poll preserves the replacement
 revision and counts.
 
-### Pinned native regtest fork
+### Native regtest fork
+
+Run the launch-rule gate with an approved local node executable and PostgreSQL
+tools on `PATH`. The test copies the node and CLI into its temporary directory.
+It uses the CLI alongside the node unless `STATS_TEST_LOTUS_CLI` names an
+absolute path. By default the node must match the active regtest profile in
+the checkout. For a local candidate, set `STATS_TEST_REGTEST_CAPTURE` to the
+`candidate.json` printed by `node sdk/tools/capture_regtest_checkpoint.mjs
+--node /absolute/path/to/lotusd` from the repository root. The gate checks
+the copied daemon's fingerprint and the running node's RPC and Chronik identity.
+
+```sh
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
+    ./test-postgres.sh -run '^TestNativeRegtestFork$'
+```
+
+The launch gate checks the indexed genesis quote, fee base, dust limit, and
+rent against the shared vectors. Both gate modes compare the
+Explorer's work and payout totals with native RPC data before the fork, after
+the fork, and after PostgreSQL restarts.
+
+#### Archived Darwin fixture
 
 On Darwin arm64, run the opt-in gate with the retained local archive,
 PostgreSQL tools, and the matching Homebrew OpenSSL 4, zstd, Protobuf
@@ -292,7 +330,7 @@ cd explorer
 npm ci && npm run build:public-testnet
 cd stats
 STATS_TEST_EXPLORER_E2E=1 \
-STATS_TEST_NATIVE_ARCHIVE=/absolute/path/lotusd-v2-0464de78-darwin-arm64.1.tar.gz \
+STATS_TEST_LOTUSD=/absolute/path/to/lotusd \
     ./test-postgres.sh -run '^(TestNativeRegtestFork|TestCapturedTestnetExplorerE2E)$'
 ```
 

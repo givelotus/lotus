@@ -21,11 +21,13 @@ import (
 
 type jsonObject = map[string]any
 
+const maxBlockTransactions = 1 << 25
+
 var (
-	routeOutput        = regexp.MustCompile(`^/outputs/[^/]+/[^/]+$`)
+	routeOutput        = regexp.MustCompile(`^/outputs/([0-9a-f]{64})/([0-9]+)$`)
 	routeBlockTxs      = regexp.MustCompile(`^/blocks/[^/]+/transactions$`)
-	routeBlock         = regexp.MustCompile(`^/blocks/(?:by-height/[^/]+|[^/]+)$`)
-	routeTx            = regexp.MustCompile(`^/transactions/by-(?:id|hash)/[^/]+$`)
+	routeBlock         = regexp.MustCompile(`^/blocks/(by-height/)?([^/]+)$`)
+	routeTx            = regexp.MustCompile(`^/transactions/by-(id|hash)/([0-9a-f]{64})$`)
 	routeTxInputs      = regexp.MustCompile(`^/transactions/by-id/[^/]+/inputs$`)
 	routeTxOutputs     = regexp.MustCompile(`^/transactions/by-id/[^/]+/outputs$`)
 	routeTxWitnesses   = regexp.MustCompile(`^/transactions/by-id/[^/]+/witnesses$`)
@@ -36,6 +38,7 @@ var (
 	lowerHexPattern    = regexp.MustCompile(`^(?:[0-9a-f]{2})*$`)
 	errUnknownRoute    = errors.New("unknown confirmed-index route")
 	errBranchQueryJSON = errors.New("malformed branch query request")
+	errBlockTxCount    = errors.New("block transaction count exceeds the limit")
 )
 
 // chronikReply is one decoded upstream reply: the JSON served to the browser
@@ -124,6 +127,30 @@ func statusJSON(s *chronikpb.LotusStatusResponse) jsonObject {
 			"key_reads": dec64(l.GetKeyReads()),
 		}
 	}
+	if f := s.GetFeeRate(); f != nil {
+		fee := jsonObject{
+			"atoms_per_kcu":       dec64(f.GetAtomsPerKcu()),
+			"height":              dec64(f.GetHeight()),
+			"floor_atoms_per_kcu": dec64(f.GetFloorAtomsPerKcu()),
+		}
+		if blockID := f.GetBlockId(); len(blockID) != 0 {
+			fee["block_id"] = hex.EncodeToString(blockID)
+		}
+		out["fee_rate"] = fee
+	}
+	if l := s.GetCoinLifespan(); l != nil {
+		out["coin_lifespan"] = jsonObject{"height": dec64(l.GetHeight()), "target_block_interval_seconds": dec32(l.GetTargetBlockIntervalSeconds()),
+			"min_blocks": dec64(l.GetMinBlocks()), "max_blocks": dec64(l.GetMaxBlocks())}
+	}
+	if l := s.GetBlockSizeLimit(); l != nil {
+		out["block_size_limit"] = jsonObject{"limit": dec64(l.GetLimit()), "median": dec64(l.GetMedian()), "window": dec32(l.GetWindow()), "height": dec64(l.GetHeight())}
+	}
+	if s.DustLimitAtoms != nil {
+		out["dust_limit_atoms"] = dec64(s.GetDustLimitAtoms())
+	}
+	if s.RentAtomsPerBlockQ32 != nil {
+		out["rent_atoms_per_block_q32"] = s.GetRentAtomsPerBlockQ32()
+	}
 	return out
 }
 
@@ -137,9 +164,26 @@ func txLocationJSON(l *chronikpb.LotusTxLocation) any {
 	}
 }
 
-// outputJSON omits the spend key for a frozen record: the coin an input
-// resolved to is reported as it was created, not as it is now.
-func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
+// Zero was the default for old messages. A block location establishes
+// confirmation on those replies.
+func txStatus(value chronikpb.TxStatus, hasLocation bool) string {
+	switch value {
+	case chronikpb.TxStatus_TX_STATUS_UNCONFIRMED:
+		if hasLocation {
+			return "confirmed"
+		}
+		return "unconfirmed"
+	case chronikpb.TxStatus_TX_STATUS_FROZEN:
+		return "frozen"
+	case chronikpb.TxStatus_TX_STATUS_CONFIRMED:
+		return "confirmed"
+	default:
+		return "unknown"
+	}
+}
+
+// An input's resolved coin shows its creation without later spends.
+func outputJSON(o *chronikpb.LotusOutputRecord, omitSpend bool) jsonObject {
 	out := jsonObject{
 		"txid": hex32(o.GetTxid()), "out_idx": dec32(o.GetOutIdx()), "flags": dec32(o.GetFlags()),
 		"value": dec64(o.GetValue()), "has_token": o.GetHasToken(), "token_id": hex32(o.GetTokenId()),
@@ -148,17 +192,29 @@ func outputJSON(o *chronikpb.LotusOutputRecord, frozen bool) jsonObject {
 		"paths": jsonList(o.GetPaths(), func(p *chronikpb.LotusBranchPath) any {
 			return jsonList(p.GetIndices(), func(i uint32) any { return dec32(i) })
 		}),
-		"creation": txLocationJSON(o.GetCreation()),
+		"creation":  txLocationJSON(o.GetCreation()),
+		"tx_status": txStatus(o.GetTxStatus(), o.GetCreation() != nil),
 	}
 	if o.GetIsLegacy() {
 		out["is_legacy"] = true
 		out["legacy_script"] = hex.EncodeToString(o.GetLegacyScript())
 	}
-	if !frozen {
+	if o.ExpiryHeight != nil {
+		out["expiry_height"] = dec64(o.GetExpiryHeight())
+	}
+	if !omitSpend {
 		out["spend"] = nil
 		if s := o.GetSpend(); s != nil {
-			out["spend"] = jsonObject{
-				"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex()),
+			spend := jsonObject{"transaction": txLocationJSON(s.GetTransaction()), "input_index": dec32(s.GetInputIndex())}
+			if s.GetExpired() {
+				spend["expired"] = true
+			}
+			out["spend"] = spend
+		}
+		if spend := o.GetUnconfirmedSpend(); spend != nil {
+			out["unconfirmed_spend"] = jsonObject{
+				"txid": hex.EncodeToString(spend.GetTxid()), "input_index": dec32(spend.GetInputIndex()),
+				"tx_status": txStatus(spend.GetTxStatus(), false),
 			}
 		}
 	}
@@ -184,6 +240,36 @@ func blockSummaryInto(out jsonObject, s *chronikpb.LotusBlockSummary) jsonObject
 }
 
 func blockSummaryJSON(s *chronikpb.LotusBlockSummary) any { return blockSummaryInto(jsonObject{}, s) }
+
+func validateBlockDetailHeader(d *chronikpb.LotusBlockDetail) error {
+	s := d.GetSummary()
+	matchesSummary := func(header nativeBlockHeader) bool {
+		return header.prevID == hex32(s.GetPrevId()) && header.time == s.GetTime() &&
+			header.size == s.GetSize() && header.height == s.GetHeight()
+	}
+	h := d.GetHeader()
+	var typed nativeBlockHeader
+	if h != nil {
+		typed = nativeBlockHeader{
+			prevID: hex32(h.GetPrevId()), bits: h.GetBits(), time: h.GetTime(), nonce: h.GetNonce(),
+			version: h.GetVersion(), size: h.GetSize(), height: h.GetHeight(),
+			txRoot: hex32(h.GetTxRoot()), stateRoot: hex32(h.GetStateRoot()),
+		}
+		if !matchesSummary(typed) {
+			return errors.New("native header fields disagree with block summary")
+		}
+	}
+	if raw := d.GetHeaderWire(); len(raw) != 0 {
+		wire, err := decodeNativeBlockHeader(raw)
+		if err != nil {
+			return err
+		}
+		if !matchesSummary(wire) || (h != nil && wire != typed) {
+			return errors.New("native header wire bytes disagree with typed fields or block summary")
+		}
+	}
+	return nil
+}
 
 func blockDetailJSON(d *chronikpb.LotusBlockDetail) any {
 	out := jsonObject{}
@@ -384,6 +470,9 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 		if err := proto.Unmarshal(raw, status); err != nil {
 			return chronikReply{}, err
 		}
+		if blockID := status.GetFeeRate().GetBlockId(); len(blockID) != 0 && len(blockID) != 32 {
+			return chronikReply{}, errors.New("invalid fee quote block identity")
+		}
 		return chronikReply{body: statusJSON(status), status: status}, nil
 	case branchQueryRoutes[routePath]:
 		m := &chronikpb.BranchQueryResponse{}
@@ -392,18 +481,74 @@ func decodeRouteResponse(routePath string, raw []byte) (chronikReply, error) {
 			data := reply.body["data"].(jsonObject)
 			data["posting_reads"] = dec64(m.GetPostingReads())
 			data["work"] = dec64(m.GetWork())
+			data["unconfirmed_items"] = jsonList(m.GetUnconfirmedItems(), branchMatchJSON)
 		}
 		return reply, err
 	case routeOutput.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusOutputResponse{}, (*chronikpb.LotusOutputResponse).GetOutput, liveOutputJSON)
+		var response chronikpb.LotusOutputResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		outpoint := routeOutput.FindStringSubmatch(routePath)
+		output := response.GetOutput()
+		if hex.EncodeToString(output.GetTxid()) != outpoint[1] || dec32(output.GetOutIdx()) != outpoint[2] {
+			return chronikReply{}, errors.New("output does not match the requested outpoint")
+		}
+		return envelopeReply(&response, liveOutputJSON(output)), nil
 	case routePath == "/blocks":
-		return decodePaged(raw, &chronikpb.LotusBlocksResponse{}, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
+		response := &chronikpb.LotusBlocksResponse{}
+		reply, err := decodePaged(raw, response, (*chronikpb.LotusBlocksResponse).GetItems, blockSummaryJSON)
+		if err != nil {
+			return reply, err
+		}
+		for _, item := range response.GetItems() {
+			if item.GetTxCount() > maxBlockTransactions {
+				return chronikReply{}, errBlockTxCount
+			}
+		}
+		return reply, nil
 	case routeBlockTxs.MatchString(routePath):
 		return decodePaged(raw, &chronikpb.LotusBlockTxsResponse{}, (*chronikpb.LotusBlockTxsResponse).GetItems, txSummaryJSON)
 	case routeBlock.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusBlockResponse{}, (*chronikpb.LotusBlockResponse).GetBlock, blockDetailJSON)
+		var response chronikpb.LotusBlockResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		selector := routeBlock.FindStringSubmatch(routePath)
+		block := response.GetBlock()
+		summary := block.GetSummary()
+		id := summary.GetBlockId()
+		actual := hex.EncodeToString(id)
+		if selector[1] != "" {
+			actual = dec64(summary.GetHeight())
+		}
+		if len(id) != 32 || actual != selector[2] {
+			return chronikReply{}, errors.New("block does not match the requested selector")
+		}
+		if summary.GetTxCount() > maxBlockTransactions {
+			return chronikReply{}, errBlockTxCount
+		}
+		if err := validateBlockDetailHeader(block); err != nil {
+			return chronikReply{}, err
+		}
+		return envelopeReply(&response, blockDetailJSON(block)), nil
 	case routeTx.MatchString(routePath):
-		return decodeSingle(raw, &chronikpb.LotusTxResponse{}, (*chronikpb.LotusTxResponse).GetTx, txDetailJSON)
+		var response chronikpb.LotusTxResponse
+		if err := proto.Unmarshal(raw, &response); err != nil {
+			return chronikReply{}, err
+		}
+		selector := routeTx.FindStringSubmatch(routePath)
+		tx := response.GetTx()
+		summary := tx.GetSummary()
+		txID, txHash := summary.GetTxid(), summary.GetTxhash()
+		digest := txID
+		if selector[1] == "hash" {
+			digest = txHash
+		}
+		if len(txID) != 32 || len(txHash) != 32 || hex.EncodeToString(digest) != selector[2] {
+			return chronikReply{}, errors.New("transaction does not match the requested selector")
+		}
+		return envelopeReply(&response, txDetailJSON(tx)), nil
 	case routeTxInputs.MatchString(routePath):
 		return decodePaged(raw, &chronikpb.LotusTxInputsResponse{}, (*chronikpb.LotusTxInputsResponse).GetItems, txInputJSON)
 	case routeTxOutputs.MatchString(routePath):

@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2 } from '@givelotus/browser-connect';
+import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2 } from '@givelotus/browser-connect';
 import {
   buildExtensionManifest,
   EXTENSION_CSP,
@@ -33,6 +33,19 @@ import {
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const APP_DIR = resolve(__dirname, '..');
+
+test('a captured Chromium package keeps wallet and approval surfaces with exact loopback access', () => {
+  const localOrigin = 'http://127.0.0.1:4181';
+  const chrome = buildExtensionManifest('chrome', { localOrigin });
+  assert.deepEqual(chrome.host_permissions, []);
+  assert.deepEqual(chrome.content_scripts[0].matches, ['http://127.0.0.1/*']);
+  assert.equal(chrome.action.default_popup, 'index.html');
+  assert.equal(chrome.background.service_worker, 'background.js');
+  assert.match(chrome.content_security_policy.extension_pages, /connect-src 'self' http:\/\/127\.0\.0\.1:4181;/);
+  assert.doesNotMatch(chrome.content_security_policy.extension_pages, /lotus\.net|localhost|:\*/);
+  assert.throws(() => buildExtensionManifest('chrome', { localOrigin: 'https://wallet.lotus.net' }), /exact loopback origin/);
+  assert.throws(() => buildExtensionManifest('firefox', { localOrigin }), /Chromium package/);
+});
 
 test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari (omitting Safari SW type:module)', () => {
   const chrome = buildExtensionManifest('chrome');
@@ -283,23 +296,24 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
   });
   assert.equal(merchantPort.sent[0].authTag, AUTH_TAG);
 
-  merchantPort.emitMessage({
-    type: 'request',
-    request: {
-      protocol: PROTOCOL,
-      id: 'req-1',
-      method: 'wallet_fulfillIntent',
-      caip2: LOTUS_MAINNET_CAIP2,
-      broadcast: false,
-      intent: {
-        kind: 'payment',
-        recipient: 'xpi1qexample',
-        amountAtoms: '1000000',
-        memo: 'Demo Order',
-      },
-      requestedCustomerInfo: { fields: ['name', 'email'], required: ['name'] },
+  const paymentRequest = {
+    protocol: PROTOCOL,
+    id: 'req-1',
+    method: 'wallet_fulfillIntent',
+    caip2: LOTUS_TESTNET_CAIP2,
+    broadcast: false,
+    intent: {
+      kind: 'payment',
+      recipient: 'txpi1qexample',
+      amountAtoms: '1000000',
+      memo: 'Demo Order',
     },
-  });
+    requestedCustomerInfo: { fields: ['name', 'email'], required: ['name'] },
+  };
+  assert.equal(LOTUS_MAINNET_CAIP2, null);
+  assert.throws(() => validateBrowserConnectRequest({ ...paymentRequest, caip2: LOTUS_MAINNET_CAIP2 }),
+    { code: 'invalid_request' });
+  merchantPort.emitMessage({ type: 'request', request: paymentRequest });
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(createdWindows, 1);
   assert.equal(sessionState[SESSION_STORAGE_KEY].length, 1);

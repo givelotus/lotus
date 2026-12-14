@@ -1,7 +1,7 @@
 // Starts and stops a throwaway regtest lotusd for the smoke test: fresh
 // datadir, free ports, P2P listening disabled. Never touches other datadirs.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,21 @@ export function freePort() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+export function launchRuleArgs(binary) {
+  const help = execFileSync(binary, ['-help-debug'], { encoding: 'utf8', timeout: 10_000 });
+  return /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ['-regtestlaunchissuance=1'] : [];
+}
+
+export async function requireLaunchRuleQuote(rpc) {
+  const quote = await rpc('getfeerateinfo');
+  const amounts = [quote?.indexed_feerate_per_kcu, quote?.floor_feerate_per_kcu, quote?.dust_limit];
+  if (amounts.some(amount => !Number.isSafeInteger(amount) || amount <= 0)) {
+    throw new Error('The test node did not publish the indexed launch-rule fee quote');
+  }
+}
+
 export async function startNode(binary, options = {}) {
+  const launchArgs = options.launchRules ? launchRuleArgs(binary) : [];
   const base = options.datadirBase ?? process.env.NODE_PWA_SMOKE_TMP ?? tmpdir();
   const datadir = mkdtempSync(join(base, 'node-pwa-regtest-'));
   const rpcPort = options.rpcPort ?? await freePort();
@@ -28,14 +42,19 @@ export async function startNode(binary, options = {}) {
   const args = ['-regtest', `-datadir=${datadir}`, `-rpcport=${rpcPort}`, `-port=${p2pPort}`, '-listen=0',
     '-server=1', '-rpcbind=127.0.0.1', '-rpcallowip=127.0.0.1', '-printtoconsole=0', '-discover=0', '-dnsseed=0', '-fixedseeds=0',
     // Encrypting a wallet encrypts its whole keypool, which is slow with the default 1000 keys.
-    '-keypool=5', ...(options.extraArgs ?? [])];
-  const proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    '-keypool=5', ...(options.extraArgs ?? []), ...launchArgs];
+  let proc;
   let stderr = '';
-  proc.stderr.on('data', (d) => { stderr += d; });
+  const launch = () => {
+    stderr = '';
+    proc = spawn(binary, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    proc.stderr.on('data', (d) => { stderr += d; });
+  };
   const cookieFile = join(datadir, 'regtest', '.cookie');
   const rpcUrl = `http://127.0.0.1:${rpcPort}/`;
   const node = {
-    datadir, rpcPort, p2pPort, rpcUrl, cookieFile, proc,
+    datadir, rpcPort, p2pPort, rpcUrl, cookieFile,
+    get proc() { return proc; },
     async rpc(method, params = [], wallet) {
       const auth = 'Basic ' + Buffer.from(readFileSync(cookieFile, 'utf8').trim()).toString('base64');
       const resp = await fetch(new URL(wallet === undefined ? '/' : `/wallet/${encodeURIComponent(wallet)}`, rpcUrl), {
@@ -47,26 +66,46 @@ export async function startNode(binary, options = {}) {
       return j.result;
     },
     async stop() {
-      if (proc.exitCode !== null) return;
+      if (proc.exitCode !== null || proc.signalCode !== null) return;
       const exited = new Promise((r) => proc.once('exit', r));
       try { await node.rpc('stop'); } catch { proc.kill('SIGTERM'); }
       const t = setTimeout(() => proc.kill('SIGKILL'), 30000);
       await exited;
       clearTimeout(t);
     },
+    async restart() {
+      await node.stop();
+      launch();
+      await waitForNode();
+    },
   };
-  for (let i = 0; i < 300; i++) {
-    if (proc.exitCode !== null) throw new Error(`lotusd exited (${proc.exitCode}): ${stderr}`);
-    if (existsSync(cookieFile)) {
-      try {
-        await node.rpc('getblockcount');
-        return node;
-      } catch {
-        // warming up
+  async function ready() {
+    for (let i = 0; i < 300; i++) {
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        throw new Error(`lotusd exited (${proc.exitCode ?? proc.signalCode}): ${stderr}`);
       }
+      if (existsSync(cookieFile)) {
+        try {
+          await node.rpc('getblockcount');
+          return;
+        } catch {
+          // warming up
+        }
+      }
+      await sleep(100);
     }
-    await sleep(100);
+    throw new Error('lotusd did not become ready');
   }
-  await node.stop();
-  throw new Error('lotusd did not become ready');
+  async function waitForNode() {
+    try {
+      await ready();
+      if (options.launchRules) await requireLaunchRuleQuote(node.rpc);
+    } catch (error) {
+      await node.stop();
+      throw error;
+    }
+  }
+  launch();
+  await waitForNode();
+  return node;
 }

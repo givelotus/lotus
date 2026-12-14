@@ -4,8 +4,11 @@ import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
 import {durableSeries} from './durable-history.mjs';
-import {decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
+import {convertNodeHash} from './node-hash.mjs';
+import {decodeBlockTotals, decodeCorePendingTx, decodeLotusError, decodeRouteResponse, encodeBranchQueryRequest} from './chronik-proto.mjs';
+import {decimal} from './dist/client.js';
 import {historyPath, validDailyRange} from './dist/history.js';
+import {serveWatchFeed} from './watch-feed.mjs';
 
 const args = process.argv.slice(2);
 const deployed = args.includes('--deployed');
@@ -45,7 +48,38 @@ let binding;
 let networkLabel;
 let watchHrp;
 let checkpointWire;
+let nodeHashOrder;
+let watchResetBranch = false;
 let testnetReference = false;
+const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
+  const {profile_pins: profile, genesis, block_one: blockOne} = capture;
+  const order = profile?.rpc_genesis_byte_order;
+  const checkpoint = blockOne?.rpc_block_id_hex;
+  if (profile?.rpc_chain_kind !== 'lotus' || profile.rpc_network !== 'regtest' ||
+      profile.native_address_hrp !== 'rxpi' || profile.native_transaction_version !== 7 ||
+      !['native', 'reverse-native'].includes(order) ||
+      ![capture.daemon_sha256, profile.genesis_rpc_hex, profile.genesis_chronik_hex,
+        profile.signing_chain_id_hex, profile.chronik_index_profile_id, checkpoint, blockOne?.block_id_hex]
+        .every(value => isHash(value) && value !== '0'.repeat(64)) ||
+      genesis?.height !== 0 || genesis.rpc_block_id_hex !== profile.genesis_rpc_hex ||
+      genesis.block_id_hex !== profile.genesis_chronik_hex ||
+      profile.caip2 !== 'bip122:' + profile.genesis_rpc_hex.slice(0, 32) ||
+      convertNodeHash(profile.genesis_rpc_hex, order) !== genesis.block_id_hex ||
+      blockOne.height !== 1 || convertNodeHash(checkpoint, order) !== blockOne.block_id_hex ||
+      genesis.block_id_hex === blockOne.block_id_hex) {
+    throw new Error('Use a verified Lotus regtest capture with genesis and block one.');
+  }
+  const id = 'lotus-regtest-' + profile.genesis_rpc_hex.slice(0, 8);
+  if (configuredProfile !== undefined && configuredProfile !== id) {
+    throw new Error('The configured Explorer profile differs from the capture.');
+  }
+  if (configuredCheckpoint !== undefined && configuredCheckpoint !== checkpoint) {
+    throw new Error('The configured Explorer block one differs from the capture.');
+  }
+  return {id, profile, checkpoint};
+}
+
 if (pinned) {
   if (publicTestnet && process.env.LOTUS_PROFILE_REGISTRY) {
     throw new Error('The public testnet explorer uses the canonical registry bundled with its release.');
@@ -55,48 +89,51 @@ if (pinned) {
   const registryPath = publicTestnet ? bundledRegistry
     : process.env.LOTUS_PROFILE_REGISTRY ?? (deployed ? bundledRegistry : repositoryRegistry);
   const registry = JSON.parse(await readFile(registryPath, 'utf8'));
-  const id = process.env.LOTUS_PROFILE;
-  const profile = Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined;
-  const checkpoint = process.env.LOTUS_BLOCK_ONE_RPC;
+  const configuredProfile = process.env.LOTUS_PROFILE;
+  const configuredCheckpoint = process.env.LOTUS_BLOCK_ONE_RPC;
+  const captured = !deployed && !canonicalHost && process.env.LOTUS_PROFILE_REGISTRY &&
+    !Object.hasOwn(registry, 'schema') && Object.hasOwn(registry, 'profile_pins')
+    ? readRegtestCapture(registry, configuredProfile, configuredCheckpoint) : null;
+  const id = captured?.id ?? configuredProfile;
+  const profile = captured?.profile ?? (Object.hasOwn(registry.profiles ?? {}, id) ? registry.profiles[id] : undefined);
+  const checkpoint = captured?.checkpoint ?? configuredCheckpoint;
   const privateTestnetReview = !deployed && !publicTestnet && registry.schema === 'lotus-v2/release-testnet-review/1'
     && profile?.status === 'provisional-daemon' && profile.rpc_network === 'test'
     && profile.native_address_hrp === 'txpi' && profile.owner_approved === false
     && profile.release_eligible === false && profile.extension_signing_enabled === false;
-  if (publicTestnet && !(registry.schema === 'lotus-v2/network-profiles/1'
-      && id === registry.active_profiles?.testnet && profile?.status === 'implemented-testnet'
-      && profile.owner_approved === true && profile.release_eligible === true
-      && profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi'
-      && profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex
-      && /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') && /^[0-9a-f]{40}$/.test(profile.source_tree ?? '')
-      && /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? ''))) {
+  const qualifiedPublicTestnet = registry.schema === 'lotus-v2/network-profiles/1' &&
+    id === registry.active_profiles?.testnet && profile?.status === 'implemented-testnet' &&
+    profile.owner_approved === true && profile.release_eligible === true &&
+    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
+    isHash(profile.genesis_chronik_hex) &&
+    convertNodeHash(profile.genesis_rpc_hex, profile.rpc_genesis_byte_order) === profile.genesis_chronik_hex &&
+    /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
+    /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') && isHash(profile.daemon_sha256);
+  if (publicTestnet && !qualifiedPublicTestnet) {
     throw new Error('Select the owner-approved, qualified public testnet from the canonical profile registry.');
   }
   if (publicTestnet && checkpoint !== profile.block_1_rpc_hex) {
     throw new Error('The explorer checkpoint differs from the canonical public testnet.');
   }
-  if (!api || (hosted && !privateTestnetReview) || (registry.schema !== 'lotus-v2/network-profiles/1' && !privateTestnetReview) ||
-      !profile?.source_commit || !['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) ||
-      ![profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
-        checkpoint].every(hash => /^[0-9a-f]{64}$/.test(hash ?? ''))) {
+  const validRegistryProfile = (!hosted || privateTestnetReview) &&
+    (registry.schema === 'lotus-v2/network-profiles/1' || privateTestnetReview) &&
+    profile?.source_commit && ['native', 'reverse-native'].includes(profile.rpc_genesis_byte_order) &&
+    [profile.signing_chain_id_hex, profile.genesis_chronik_hex, profile.chronik_index_profile_id,
+      checkpoint].every(isHash);
+  if (!api || !(captured || validRegistryProfile)) {
     throw new Error('Select a generated Lotus profile and a trusted instance block-1 RPC hash.');
   }
-  testnetReference = registry.schema === 'lotus-v2/network-profiles/1' &&
-    id === registry.active_profiles?.testnet && profile.status === 'implemented-testnet' &&
-    profile.owner_approved === true && profile.release_eligible === true &&
-    profile.rpc_network === 'test' && profile.native_address_hrp === 'txpi' &&
-    profile.rpc_genesis_byte_order === 'native' && profile.genesis_rpc_hex === profile.genesis_chronik_hex &&
-    checkpoint === profile.block_1_rpc_hex &&
-    /^[0-9a-f]{40}$/.test(profile.source_commit ?? '') &&
-    /^[0-9a-f]{40}$/.test(profile.source_tree ?? '') &&
-    /^[0-9a-f]{64}$/.test(profile.daemon_sha256 ?? '');
+  testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
   if (['txpi', 'rxpi'].includes(profile.native_address_hrp)) watchHrp = profile.native_address_hrp;
   binding = {chain_id: profile.signing_chain_id_hex, genesis: profile.genesis_chronik_hex,
     profile_id: profile.chronik_index_profile_id};
-  const bytes = Buffer.from(checkpoint, 'hex');
-  checkpointWire = (profile.rpc_genesis_byte_order === 'reverse-native' ? bytes.reverse() : bytes).toString('hex');
+  checkpointWire = convertNodeHash(checkpoint, profile.rpc_genesis_byte_order);
+  nodeHashOrder = profile.rpc_genesis_byte_order;
+  watchResetBranch = Boolean(captured || (profile.signing_network_name &&
+    [registry.signing_profiles?.regtest, registry.signing_profiles?.testnet].includes(id)));
   statsBinding = {profile: id, genesis: binding.genesis, signing_chain_id: binding.chain_id,
     index_profile_id: binding.profile_id, block_one: checkpointWire};
 }
@@ -109,6 +146,8 @@ if (configuredApiPrefix !== undefined && !allowedUpstreamPrefixes.has(configured
 }
 const upstreamMountPrefix = configuredApiPrefix ?? '';
 const branchQueries = new Set(['/branches/outputs', '/branches/utxos']);
+const blockDetailRoute = /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64})$/;
+const pendingTxRoute = /^\/transactions\/by-id\/([0-9a-f]{64})\/pending$/;
 function mapUpstreamPath(routePath) {
   if (routePath === '/status' || routePath.startsWith('/branches/') || routePath.startsWith('/outputs/')) {
     return upstreamMountPrefix + routePath;
@@ -119,6 +158,7 @@ const explorerReads = [
   /^\/(?:status|stats(?:\/history)?|price(?:\/history)?|electricity\/history|mining\/efficiency\/history|oracle\/methodology|blocks|assets|branches\/(?:outputs|utxos))$/,
   /^\/blocks\/(?:by-height\/[0-9]+|[0-9a-f]{64}(?:\/transactions)?)$/,
   /^\/transactions\/(?:by-hash\/[0-9a-f]{64}|by-id\/[0-9a-f]{64}(?:\/(?:inputs|outputs|witnesses|wire))?)$/,
+  pendingTxRoute,
   /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
   /^\/assets\/[0-9a-f]{64}(?:\/(?:events|outputs))?$/,
 ];
@@ -139,6 +179,7 @@ const assets = new Map([
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
   ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
   ['/dist/watches.js', ['dist/watches.js', 'text/javascript']],
+  ['/dist/watch-events.js', ['dist/watch-events.js', 'text/javascript']],
   ['/dist/address-codec.js', ['dist/address-codec.js', 'text/javascript']],
   ['/dist/address-watches.js', ['dist/address-watches.js', 'text/javascript']],
 ]);
@@ -150,6 +191,7 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
       .replace('LOTUS EXPLORER', networkLabel)
       .replace('aria-label="Network" hidden', testnetReference ? 'aria-label="Network"' : 'aria-label="Network" hidden')
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
+      .replace('data-watch-branch-domain=""', 'data-watch-branch-domain="' + (watchResetBranch ? 'reset' : 'commissioned') + '"')
       .replace('data-daily-stats=""', 'data-daily-stats="' + (statsOrigin ? 'true' : '') + '"')
       .replace('data-watch-scope=""', 'data-watch-scope="' + Object.values(binding).join(':') + '"')
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
@@ -202,8 +244,27 @@ async function readChronik(routePath, search, options) {
   return {status: remote.status, decoded, bytes: Buffer.from(JSON.stringify(decoded))};
 }
 
-async function ready() {
-  const signal = AbortSignal.timeout(1500);
+async function addBlockTotals(data, signal) {
+  if (!isHash(data?.block_id)) return;
+  const totalsSignal = AbortSignal.any([signal, AbortSignal.timeout(1500)]);
+  try {
+    const blockHeight = decimal(data.height, 2147483647n);
+    const response = await readUpstream(upstreamMountPrefix + '/block/' + blockHeight, {
+      headers: {Accept: 'application/x-protobuf'}, signal: totalsSignal,
+    });
+    if (response.status !== 200) return;
+    const {blockId, height, totals} = decodeBlockTotals(response.bytes);
+    if (blockId !== data.block_id || height !== blockHeight) return;
+    for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
+    data.totals = totals;
+  } catch {
+    // An optional totals read must not make a verified block unavailable.
+  }
+}
+
+async function ready(requestSignal) {
+  const deadline = AbortSignal.timeout(1500);
+  const signal = requestSignal ? AbortSignal.any([requestSignal, deadline]) : deadline;
   const status = await readChronik('/status', '', {signal});
   if (status.status !== 200) return false;
   const block = await readChronik('/blocks/by-height/1', '', {signal});
@@ -250,6 +311,11 @@ const server = http.createServer(async (req, res) => {
     const incoming = new URL(req.url, expectedOrigin);
     if (canonicalHost && (req.headers.host !== 'explorer.lotus.net' || incoming.origin !== expectedOrigin)) {
       res.writeHead(421).end();
+      return;
+    }
+    if (incoming.pathname === apiPrefix + '/watch-events') {
+      if (!pinned || !api) { res.writeHead(404).end(); return; }
+      await serveWatchFeed(req, res, incoming.searchParams, {api, mount: upstreamMountPrefix, order: nodeHashOrder, watchResetBranch, ready});
       return;
     }
     if (req.method === 'GET' && pinned) {
@@ -321,6 +387,11 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404).end();
         return;
       }
+      const pending = pendingTxRoute.exec(routePath);
+      if (pending && (!pinned || incoming.search)) {
+        res.writeHead(pinned ? 400 : 404).end();
+        return;
+      }
       const readyResult = pinned ? await ready() : null;
       if (pinned && !readyResult) {
         unavailable(res, 'Chronik network or instance checkpoint unavailable');
@@ -376,6 +447,27 @@ const server = http.createServer(async (req, res) => {
         body: postBody,
         signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
       };
+      if (pending) {
+        const {signal} = upstreamOptions;
+        const upstream = await readUpstream(upstreamMountPrefix + '/tx/' + pending[1], {
+          headers: {Accept: 'application/x-protobuf'}, signal,
+        });
+        if (upstream.status !== 200 && upstream.status !== 404) {
+          unavailable(res, 'Pending transaction lookup unavailable');
+          return;
+        }
+        const result = upstream.status === 200 ? decodeCorePendingTx(upstream.bytes, pending[1]) : null;
+        const fresh = (await ready(signal))?.state;
+        if (!fresh || fresh.service_epoch !== verified.service_epoch || fresh.generation !== verified.generation ||
+            fresh.indexed_anchor?.block_id !== verified.indexed_anchor?.block_id ||
+            fresh.indexed_anchor?.height !== verified.indexed_anchor?.height) {
+          unavailable(res, 'Chronik changed publication while serving the pending lookup');
+          return;
+        }
+        if (!result) res.writeHead(404).end();
+        else res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify(result));
+        return;
+      }
       if (oracleSource && isOracleRoute(routePath)) {
         const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
           verified, upstreamOptions.signal, testnetReference, {
@@ -419,6 +511,10 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
+      }
+      if (remote.status === 200 && blockDetailRoute.test(routePath)) {
+        await addBlockTotals(remote.decoded.data, upstreamOptions.signal);
+        remote = {...remote, bytes: Buffer.from(JSON.stringify(remote.decoded))};
       }
       if (oracleSource && routePath === '/status' && remote.status === 200) {
         const state = remote.decoded;

@@ -87,8 +87,19 @@ test('one immutable compiled wallet-profile module selects both qualified enviro
     let served=gateway;
     globalThis.fetch=async url=>{assert.equal(url,'/node-profile');return Response.json(served);};
     assert.equal((await stageBuild.walletCheckpoint()).hash,checkpoint);
-    assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint),{ProfileID:profileId,
-      ChainID:registry.profiles[profileId].signing_chain_id_hex,Genesis:reset.genesis,Checkpoint:checkpoint});
+    // The backup profile names the network and its signing domain only, so
+    // this reset, and the next one, need no backup change.
+    const anyChain='0'.repeat(64);
+    const networkBackup={ProfileID:'lotus-testnet',ChainID:registry.profiles[profileId].signing_chain_id_hex,Genesis:anyChain,Checkpoint:anyChain};
+    assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint),networkBackup);
+    assert.equal(chunks[0].code.includes(reset.genesis),false,'the bundle does not contain the served genesis');
+    // A wallet this browser connected to an account on this very chain under
+    // the older chain-bound form keeps opening under that identity.
+    const chainBound={ProfileID:profileId,ChainID:networkBackup.ChainID,Genesis:reset.genesis,Checkpoint:checkpoint};
+    assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint,{scope:{...chainBound,AccountID:'a',WalletID:'w'}}),chainBound);
+    // One made on an earlier chain is not this chain's wallet.
+    assert.deepEqual(stageBuild.qualifiedAccountWalletChain(checkpoint,{scope:{...chainBound,
+      Genesis:registry.profiles[profileId].genesis_chronik_hex,Checkpoint:registry.profiles[profileId].block_1_rpc_hex}}),networkBackup);
     assert.equal(stageBuild.verifiedChainProfile().chronik_index_profile_id,reset.indexProfile);
     assert.throws(()=>stageBuild.qualifiedAccountWalletChain(registry.profiles[profileId].block_1_rpc_hex),/not qualified/);
     const prodBuild=await evaluate(prod,'prod');
@@ -109,7 +120,7 @@ test('one immutable compiled wallet-profile module selects both qualified enviro
     }
     globalThis.fetch=async()=>Response.json(served);
     assert.equal((await prodBuild.walletCheckpoint()).hash,checkpoint);
-    assert.equal(prodBuild.qualifiedAccountWalletChain(checkpoint).Checkpoint,checkpoint);
+    assert.deepEqual(prodBuild.qualifiedAccountWalletChain(checkpoint),networkBackup);
     globalThis.fetch=async()=>{fetchCalls++;throw new Error('fixture network not requested');};
     for(const [i,origin] of ['https://localhost:18444','https://unqualified.example','https://wallet.lotus.net.evil.example'].entries()){
       const invalid=await evaluate(origin,'invalid-'+i);

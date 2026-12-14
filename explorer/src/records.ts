@@ -98,13 +98,23 @@ function blockRows(items: ObjectValue[]) {
 }
 
 export function blockSummary(record: ObjectValue) {
-  const confirmations = String(record.confirmations);
-  return [fields([
+  const summary: [string, string][] = [
     ['Block height', String(record.height)],
     ['Block time', blockTime(record.time)],
     ['Transactions', String(record.tx_count)],
-    ['Confirmations', confirmations],
-  ])];
+    ['Confirmations', String(record.confirmations)],
+    ['Block finalized', record.finality === 'finalized' ? 'Yes' : 'Unknown'],
+  ];
+  if (!record.totals) return [fields(summary)];
+
+  const totals = object(record.totals);
+  summary.push(
+    ['Amount spent', String(totals.spent_atoms)],
+    ['Block reward', String(totals.reward_atoms)],
+    ['Transaction outputs (including burns)', String(totals.sent_atoms)],
+    ['Amount burned', String(totals.burned_atoms)],
+  );
+  return [fields(summary), node('p', 'Totals can include both Lotus amounts and token units.')];
 }
 
 export function blockTransactions(items: ObjectValue[]) {
@@ -126,7 +136,8 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   const confirmations = String(record.confirmations);
   const status = node('p');
   status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
-    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'));
+    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'),
+    record.finality === 'finalized' ? ' · Block finalized' : ' · Block finalization unknown');
   const technical = node('div');
   technical.append(fields([
     ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
@@ -135,7 +146,7 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   ]), raw);
   return [
     status,
-    node('p', 'Network fee unavailable. This explorer can’t check finality yet.'),
+    node('p', 'Network fee unavailable.'),
     fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
     details('Technical details', technical),
   ];
@@ -143,28 +154,36 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
 
 const NULL_HASH = /^0{64}$/;
 
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement) {
+export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
+  return record.kind === 'coinbase' && record.prev_index === '4294967295' &&
+    typeof record.prev_txid === 'string' && NULL_HASH.test(record.prev_txid);
+}
+
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string) {
   const card = node('article');
   card.className = 'flow-card';
   const desc: [string, string | HTMLElement][] = [];
   const previous = String(record.prev_txid);
   const index = String(record.prev_index);
   let title = 'Block reward';
-  if (record.kind === 'spend') {
-    title = 'Spends a previous output';
+  if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
+    title = record.kind === 'expired_spend' ? 'Claims an expired coin' : 'Spends a previous output';
     const coin = object(object(record.resolved_coin).output);
     desc.push(['Previous output', link('/outputs/' + previous + '/' + index, previous + ':' + index)],
-      ['Value carried in', amount(coin)], ['Selected spending path', String(record.path_index)]);
+      ['Value carried in', amount(coin)]);
+    if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
+  } else if (hasNormalizedCoinbaseSelector(record)) {
+    desc.push(['Block height', blockHeight ?? 'Unknown']);
   } else {
     const parentSelector = NULL_HASH.test(previous)
       ? node('code', 'None (coinbase)')
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
-  desc.push(['Public witnesses', String(record.witness_count)]);
+  if (record.kind !== 'expired_spend') desc.push(['Public witnesses', String(record.witness_count)]);
   card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
   const expanded = details('All input fields', raw);
   if (record.witness_count !== '0') card.append(witness);
@@ -172,17 +191,34 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   return card;
 }
 
+export function transactionStatusLabel(value: Json | undefined) {
+  if (value === 'frozen') return 'Frozen by Snowstorm';
+  if (value === 'unconfirmed') return 'Unconfirmed';
+  return 'Confirmed';
+}
+
 export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
   const card = node('article');
   card.className = 'flow-card';
   const spend = record.spend === null ? undefined : object(record.spend);
+  const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
   const branches = record.branches as string[];
   const rows: [string, string | HTMLElement][] = [
     ['Value', amount(record)],
-    ['Spend status', record.is_burn ? 'Burned' : spend ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/') : 'Unspent in this snapshot'],
+    ['Transaction status', transactionStatusLabel(record.tx_status)],
+    ['Spend status', record.is_burn ? 'Burned' : spend
+      ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')
+      : pendingSpend ? 'A pending transaction spends this output'
+      : record.creation === null ? 'No spend observed' : 'Unspent in this snapshot'],
     ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
   ];
+  if (pendingSpend) {
+    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
+      ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
+  }
+  if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
+  if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
   if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
   if (record.has_state) rows.push(['State root', node('code', String(record.state_root))]);
   const branchList = node('ol');
@@ -338,7 +374,9 @@ export function indexStatusView(status: ObjectValue): HTMLElement[] {
   const capabilitiesCard = card('Capabilities', capRows);
 
   const limits = object(status.limits);
+  const blockLimit = status.block_size_limit ? object(status.block_size_limit) : null;
   const limitsCard = card('Service limits', [
+    ...(blockLimit ? [['Max next block size', formatCount(blockLimit.limit, 'bytes')] as [string, string]] : []),
     ['Max request size', formatCount(limits.request_bytes, 'bytes')],
     ['Max response size', formatCount(limits.response_bytes, 'bytes')],
     ['Max page size', formatCount(limits.page_size, 'records')],

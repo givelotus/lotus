@@ -62,13 +62,16 @@ class WalletModel with ChangeNotifier {
   Future<Wallet> _buildWallet(String seed, String? password) async {
     final factory = _walletFactory;
     if (factory != null) return factory(seed, password);
+    final profile = chronik?.regtestProfile?.wallet;
+    if (profile != null && profile.network != network) {
+      throw StateError('Wallet keys do not match the configured network');
+    }
     return Wallet(
-      await Keys.constructForNetwork(seed, password, network),
+      profile == null
+          ? await Keys.constructForNetwork(seed, password, network)
+          : await Keys.constructForProfile(seed, password, profile),
       chronik: chronik,
       paymentStorage: _storage,
-      policy: network == V2Network.testnet
-          ? V2FeePolicy.publicTestnet
-          : V2FeePolicy.recommended,
     );
   }
 
@@ -171,10 +174,14 @@ class WalletModel with ChangeNotifier {
   String? get password => _password;
 
   /// Active BIP-47 / ACN Payment Code network descriptor for this wallet.
-  LotusPaymentCodeNetwork get paymentCodeNetwork =>
-      network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
+  LotusPaymentCodeNetwork get paymentCodeNetwork {
+    if (chronik?.regtestProfile case final profile?) {
+      return LotusPaymentCodeNetwork.forRegtestProfile(profile);
+    }
+    return network == V2Network.testnet
+        ? LotusPaymentCodeNetwork.testnet
+        : LotusPaymentCodeNetwork.regtest;
+  }
 
   /// Reusable private Lotus Payment Code (`xpi1...` / `txpi1...` / `rxpi1...`).
   String? get paymentCodeAddress {
@@ -185,7 +192,9 @@ class WalletModel with ChangeNotifier {
 
   /// Hex-encoded 32-byte ACN notification marker for the active network.
   String? get acnNotificationMarkerHex {
-    if (_wallet?.keys.paymentCodeKeys == null) return null;
+    if (_wallet?.keys.paymentCodeKeys == null) {
+      return null;
+    }
     final marker = lotusPaymentCodeNotificationMarker(
       LotusPaymentCodeBinding.forNetwork(paymentCodeNetwork),
     );
@@ -222,6 +231,10 @@ class WalletModel with ChangeNotifier {
   bool get createdFreshWallet => _createdFreshWallet;
 
   Wallet? get wallet => _wallet;
+
+  /// Uses the configured connection even before the wallet finishes opening.
+  bool get supportsGiftLinks =>
+      chronik?.regtestProfile == null && (_wallet?.supportsGiftLinks ?? true);
 
   set wallet(Wallet? newValue) {
     _wallet = newValue;

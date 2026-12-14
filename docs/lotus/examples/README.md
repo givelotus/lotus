@@ -301,7 +301,7 @@ These checks cover every step but not the start: no script runs when a coin is c
 **Three ways to store data or Merkle roots in `branches` (P02):**
 1. **Data leaf inside the executing branch tree (`BranchNode(DataLeaf, M)`):** Shown in `Counter` above; keeps a single-branch coin (`branches=[Counter]`, `paths=[[0]]`) while updating state via `OUTPUTCONTINUESBRANCH`.
 2. **Dedicated unexecuted data branch on a spendable coin (`branches=[CodeRoot, StateMerkleRoot]`, `paths=[[0]]`):** Branch `0` holds the immutable method tree (`CodeRoot`) and is the only branch referenced by `paths`; branch `1` holds a 32-byte state hash or Merkle root directly. The script in branch `0` reads its current state via `INPUTINDEX <1> UTXOBRANCH` (`0xd9`), folds a witness proof via `MERKLEROOT_INDEXED` or `MERKLEROOT_SORTED`, and checks `OUTPUTBRANCH(j, 1) == new_state_root` alongside `OUTPUTBRANCH(j, 0) == BRANCHROOT`.
-3. **Pruneable burn / `OP_RETURN` commitment output (`Output.flags` bit 1 `IS_BURN`, `0x02` native / `0x03` token):** Has `paths = []` (`path_count == 0`) and `1..16` 32-byte commitment words or Merkle roots in `branches` (up to 512 bytes), is never inserted into `UtxoRoot` (C17), permanently burns its `value`, and is introspected in the same transaction via `OUTPUTFLAGS`, `OUTPUTBRANCHCOUNT`, and `OUTPUTBRANCH`.
+3. **Pruneable burn / `OP_RETURN` commitment output (`Output.flags` bit 1 `IS_BURN`, `0x02` native / `0x03` token):** Has `paths = []` (`path_count == 0`) and `1..MAX_OUTPUT_BRANCHES` ([C09](../consensus.md)) 32-byte commitment words or Merkle roots in `branches` (up to 128 bytes), is never inserted into `UtxoRoot` (C17), permanently burns its `value`, and is introspected in the same transaction via `OUTPUTFLAGS`, `OUTPUTBRANCHCOUNT`, and `OUTPUTBRANCH`.
 
 ### Proving inputs or outputs of a parent / injected transaction (`OUTPOINTTXID`)
 
@@ -316,20 +316,20 @@ Because `TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot)` co
 ;   input_merkle_proof (32 * ceil(log2(input_count)) sibling bytes)
 
 ; 1. Compute InputCoreLeaf(m) = H_inputcore(InputCore(m)) via C08 prefix + BLAKE3 (0xba):
-<"Lotus/v2/inputcore\x00"> <input_core_bytes> CAT BLAKE3
+<"Lotus/inputcore\x00"> <input_core_bytes> CAT BLAKE3
 
 ; 2. Reconstruct InputsRoot in one instruction via MERKLEROOT_INDEXED (0xc1, hash_alg = 0):
 <input_idx_u16> <input_merkle_proof> <0> MERKLEROOT_INDEXED
 
 ; 3. Reconstruct parent TxID = H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot):
-<"Lotus/v2/txid\x00"> CHAINID CAT <parent_header_16B> CAT
+<"Lotus/txid\x00"> CHAINID CAT <parent_header_16B> CAT
 SWAP CAT <parent_outputs_root> CAT BLAKE3
 
 ; 4. Verify against the spent coin's creating transaction ID:
 INPUTINDEX OUTPOINTTXID EQUALVERIFY
 ```
 
-The exact same pattern proves any sibling output `Output[k]` of the parent transaction via `OutputLeaf(k) = <"Lotus/v2/output\x00"> <Bytes(Output[k])> CAT BLAKE3` and `<OutputLeaf(k)> <u16(k)> <output_merkle_proof> <0> MERKLEROOT_INDEXED`.
+The exact same pattern proves any sibling output `Output[k]` of the parent transaction via `OutputLeaf(k) = <"Lotus/output\x00"> <Bytes(Output[k])> CAT BLAKE3` and `<OutputLeaf(k)> <u16(k)> <output_merkle_proof> <0> MERKLEROOT_INDEXED`.
 
 ### Merging two coins
 

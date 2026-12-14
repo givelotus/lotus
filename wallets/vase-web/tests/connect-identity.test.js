@@ -1,40 +1,478 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createServer as createViteServer } from 'vite';
+import { CoreProto, LotusProto } from '@givelotus/chronik-client';
+import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
 import profiles from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import testnetRegistry from '../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json' with { type: 'json' };
-import { checkConnectIdentity, profileIdentityFailure, regtestIdentityFailure, regtestProfile } from '../src/connect-check.js';
+import { checkConnectIdentity, configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcChainDescription } from '../src/connect-check.js';
 import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
-import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
+import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, testnetStatusEntry, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 
-const devnet = profiles.profiles[profiles.active_profiles.devnet];
+const foreignGenesis = 'c3'.repeat(32);
+const foreignChainId = '3c'.repeat(32);
+const foreignCaip2 = `bip122:${foreignGenesis.slice(0, 32)}`;
+const vaseRoot = fileURLToPath(new URL('../', import.meta.url));
+const json = 'application/json';
+const protobuf = 'application/x-protobuf';
+const indexUnavailable = { code: 'index_unavailable', message: 'Native output index is busy' };
+
+function indexErrorBody(accept, problem = indexUnavailable, legacy = false) {
+  return accept === protobuf ? Buffer.from(LotusProto.LotusError.encode({ message: '', ...problem }).finish())
+    : Buffer.from(JSON.stringify(legacy ? { error: problem } : problem));
+}
+
+const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
+const genesisDigest = '01' + '12'.repeat(31);
+const blockOneDigest = '02' + '12'.repeat(31);
+const captureFixture = {
+  profile_pins: {
+    rpc_chain_kind: 'lotus', rpc_network: 'regtest', native_transaction_version: 7,
+    native_address_hrp: 'rxpi', rpc_genesis_byte_order: 'reverse-native',
+    genesis_rpc_hex: reverse(genesisDigest), genesis_chronik_hex: genesisDigest,
+    caip2: `bip122:${reverse(genesisDigest).slice(0, 32)}`,
+    signing_chain_id_hex: foreignChainId, chronik_index_profile_id: 'ab'.repeat(32),
+  },
+  block_one: { height: 1, block_id_hex: blockOneDigest, rpc_block_id_hex: reverse(blockOneDigest) },
+  extras: 'THIS CAPTURE METADATA MUST STAY OUT OF THE WALLET',
+};
+
+test('explicit regtest capture validates both RPC hash orders and refuses partial or nonlocal setup', () => {
+  const load = (fixture, extra) => configuredRegtestCapture({
+    VASE_REGTEST_PROFILE: JSON.stringify(fixture), ...extra,
+  });
+  assert.equal(configuredRegtestCapture({}), null);
+  const selected = load(captureFixture);
+  assert.equal(selected.checkpoint.hash, reverse(blockOneDigest));
+  assert.doesNotMatch(JSON.stringify(selected), /THIS CAPTURE METADATA/);
+  const native = structuredClone(captureFixture);
+  Object.assign(native.profile_pins, {
+    rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesisDigest, caip2: `bip122:${genesisDigest.slice(0, 32)}`,
+  });
+  native.block_one.rpc_block_id_hex = blockOneDigest;
+  assert.equal(load(native).checkpoint.hash, blockOneDigest);
+  assert.throws(() => load({ ...native, block_one: captureFixture.block_one }), /captured regtest profile and block 1/);
+  assert.throws(() => load({ profile_pins: captureFixture.profile_pins }), /captured regtest profile and block 1/);
+  assert.throws(() => load(captureFixture, { VASE_REGTEST_PROFILE: '' }), /captured regtest profile and block 1/);
+  assert.throws(() => load(captureFixture, { VASE_REGTEST_CHECKPOINT: blockOneDigest }), /captured regtest profile and block 1/);
+  for (const flags of [
+    { VASE_BIND_HOST: '0.0.0.0' },
+    { VITE_VASE_HOSTED_TESTNET: '1' },
+    { VITE_VASE_TESTNET_REVIEW_PROFILE: 'testnet' },
+    { VASE_CHRONIK_ORIGIN: 'http://127.0.0.1:33333' },
+    { VASE_NODE_RELAY_ORIGIN: 'https://relay.invalid' },
+  ]) assert.throws(() => load(captureFixture, flags), /requires a local Vase Web gateway and node/);
+});
+
+test('the mining checkpoint uses the registered or captured profile hash order', async () => {
+  const native = {
+    profile_pins: {
+      ...captureFixture.profile_pins,
+      rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesisDigest,
+      caip2: `bip122:${genesisDigest.slice(0, 32)}`,
+    },
+    block_one: { ...captureFixture.block_one, rpc_block_id_hex: blockOneDigest },
+  };
+  const registered = regtestProfile.rpc_genesis_byte_order === 'native'
+    ? blockOneDigest : reverse(blockOneDigest);
+  for (const [settings, rpcCheckpoint] of [
+    [{ VASE_REGTEST_CHECKPOINT: registered }, registered],
+    [{ VASE_REGTEST_PROFILE: JSON.stringify(native) }, blockOneDigest],
+  ]) {
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+      import { checkpoint, miningCheckpoint } from './scripts/lab-node.mjs';
+      console.log(JSON.stringify({ checkpoint, miningCheckpoint }));
+    `], { cwd: vaseRoot, env: { PATH: process.env.PATH, VASE_REGTEST_COOKIE: 'fixture', ...settings } });
+    assert.deepEqual(JSON.parse(stdout), { checkpoint: rpcCheckpoint, miningCheckpoint: blockOneDigest });
+  }
+});
+
+test('the live gateway and normal wallet startup both require the independently captured checkpoint', async t => {
+  const pins = captureFixture.profile_pins;
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const blockOne = bytes(blockOneDigest);
+  const binding = { chainId: bytes(pins.signing_chain_id_hex), genesis: bytes(genesisDigest),
+    profileId: bytes(pins.chronik_index_profile_id) };
+  const anchor = { height: 1n, blockId: blockOne };
+  const serviceEpoch = Buffer.alloc(16, 1);
+  const snapshot = { ...binding, tip: blockOne, height: 1n, serviceEpoch, generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+  const expectedCheckpoint = captureFixture.block_one.rpc_block_id_hex;
+  let rpcCheckpoint = expectedCheckpoint;
+  let nativeSnapshot = snapshot;
+  const miningRequests = [];
+  const calls = [];
+  const forwarded = [];
+  let contention;
+  const node = createServer(async (request, response) => {
+    const proto = data => {
+      response.setHeader('content-type', 'application/x-protobuf');
+      response.end(data);
+    };
+    calls.push(request.url);
+    if (request.url === contention?.path && request.method === contention.method) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      forwarded.push({ accept: request.headers.accept, body: Buffer.concat(chunks) });
+      const held = forwarded.length === 1;
+      response.writeHead(held ? contention.status : 200, { 'content-type': contention.accept });
+      response.end(held ? contention.error : contention.success);
+      return;
+    }
+    switch (request.url) {
+      case '/': {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const { method, params } = JSON.parse(body);
+        const results = {
+          getblockchaininfo: { chain: 'regtest', blocks: 1, bestblockhash: expectedCheckpoint },
+          getchainconfig: { version: 1, address: { nativehrp: 'rxpi' }, chain: {
+            family: 'bitcoin', kind: 'lotus', network: 'regtest', identifier: `lotus-regtest:${pins.genesis_rpc_hex}`,
+            genesis: pins.genesis_rpc_hex, chainid: pins.signing_chain_id_hex,
+          } },
+          getnetworkinfo: { networkactive: false, connections: 0 },
+          getblockhash: params?.[0] === 0 ? pins.genesis_rpc_hex : rpcCheckpoint,
+        };
+        response.end(JSON.stringify({ error: null, result: results[method] }));
+        break;
+      }
+      case '/status':
+        proto(LotusProto.LotusStatusResponse.encode({
+          ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+          ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor, serviceEpoch, generation: 1n,
+        }).finish());
+        break;
+      case '/block/0':
+      case '/block/1': {
+        const height = Number(request.url.at(-1));
+        proto(CoreProto.Block.encode({ blockInfo: {
+          ...CoreProto.BlockInfo.decode(new Uint8Array()), height, hash: height ? blockOne : bytes(genesisDigest),
+          sumInputSats: '0', sumCoinbaseOutputSats: '0', sumNormalOutputSats: '0', sumBurnedSats: '0',
+        } }).finish());
+        break;
+      }
+      case '/explorer/blocks/by-height/1':
+        proto(LotusProto.LotusBlockResponse.encode({
+          snapshot: nativeSnapshot, coverage, snapshotToken: 'local-capture-fixture',
+          block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+            summary: { blockId: blockOne, prevId: binding.genesis, height: 1n, time: 1n, size: 134n,
+              txCount: 1, confirmations: 1n, status: 'confirmed' } },
+        }).finish());
+        break;
+      case '/internal/mining/v1': {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const envelope = JSON.parse(body);
+        miningRequests.push(envelope);
+        if (envelope.checkpoint !== blockOneDigest) {
+          response.writeHead(400).end(JSON.stringify({ error: 'Worker requires the digest checkpoint' }));
+          break;
+        }
+        response.end(JSON.stringify(envelope.input.action === 'review'
+          ? { address: envelope.address, checkpoint: blockOneDigest, terms: {} }
+          : { sessionId: 'mining-session-fixture' }));
+        break;
+      }
+      default:
+        response.writeHead(404);
+        response.end();
+    }
+  }).listen(0, '127.0.0.1');
+  t.after(() => node.close());
+  const portHolder = createServer().listen(0, '127.0.0.1');
+  await Promise.all([once(node, 'listening'), once(portHolder, 'listening')]);
+  const port = portHolder.address().port;
+  await promisify(portHolder.close.bind(portHolder))();
+  const origin = `http://127.0.0.1:${port}`;
+  const out = await mkdtemp(resolve(vaseRoot, 'tests', '.capture-gateway-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const cookie = resolve(out, '.cookie');
+  await writeFile(cookie, '__cookie__:disposable');
+  const env = {
+    VASE_REGTEST_PROFILE: JSON.stringify(captureFixture), VASE_REGTEST_COOKIE: cookie,
+    VASE_RPC_PORT: String(node.address().port), VASE_CHRONIK_PORT: String(node.address().port),
+    VITE_VASE_LIVE_PORT: String(port), VASE_LIVE_OUT_DIR: out,
+    VASE_MINING_WORKER_ORIGIN: `http://127.0.0.1:${node.address().port}`,
+    VASE_MINING_WORKER_SECRET: Buffer.alloc(32, 7).toString('base64url'),
+  };
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, env);
+  const gateway = spawn(process.execPath, ['scripts/live-server.mjs'], {
+    cwd: vaseRoot,
+    env: { ...process.env, NODE_USE_ENV_PROXY: '1', HTTP_PROXY: `http://127.0.0.1:${node.address().port}`, NO_PROXY: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exit = once(gateway, 'exit');
+  t.after(async () => { gateway.kill(); await exit; });
+  let log = '';
+  gateway.stdout.on('data', chunk => { log += chunk; });
+  gateway.stderr.on('data', chunk => { log += chunk; });
+  const networkFetch = globalThis.fetch;
+  let response;
+  for (let i = 0; i < 100 && gateway.exitCode === null; i++) {
+    response = await networkFetch(origin + '/node-profile').catch(() => undefined);
+    if (response) break;
+    await delay(25);
+  }
+  assert.equal(response?.status, 200, log);
+  const identity = await response.json();
+  assert.deepEqual(identity.checkpoint, { height: 1, hash: expectedCheckpoint });
+  assert.equal(identity.walletPayments, undefined);
+  assert.equal(pinnedRegtestIdentityFailure(identity, configuredRegtestCapture(env)), undefined);
+
+  const { BranchQueryRequest, BranchQueryResponse } = LotusProto;
+  const queryBody = Buffer.from(BranchQueryRequest.encode({ anyBranch: [blockOne], positions: [] }).finish());
+  const branchResponse = Buffer.from(BranchQueryResponse.encode({
+    ...BranchQueryResponse.decode(new Uint8Array()),
+    snapshot, coverage, snapshotToken: 'local-capture-fixture', exhausted: true,
+  }).finish());
+  for (const [path, accept, legacy, body, success] of [
+    ['/status', json, false, undefined, Buffer.from(JSON.stringify({ ready: true }))],
+    ['/status', json, true, undefined, Buffer.from(JSON.stringify({ ready: true }))],
+    ['/branches/utxos', protobuf, false, queryBody, branchResponse],
+  ]) {
+    forwarded.length = 0;
+    contention = { path, accept, method: body ? 'POST' : 'GET', status: 503,
+      error: indexErrorBody(accept, indexUnavailable, legacy), success };
+    const reply = await networkFetch(origin + '/api/v1/chronik' + path, {
+      method: contention.method, headers: { accept, ...(body && { origin, 'content-type': protobuf }) }, body,
+    });
+    assert.equal(reply.status, 200, `expected recovery for ${path} with ${accept}`);
+    assert.equal(reply.headers.get('content-type'), accept);
+    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), success);
+    assert.deepEqual(forwarded, Array(2).fill({ accept, body: body ?? Buffer.alloc(0) }));
+  }
+
+  // A broadcast mutation and a stale Explorer snapshot must keep their original responses.
+  const { BroadcastTxRequest } = CoreProto;
+  const broadcastBody = Buffer.from(BroadcastTxRequest.encode({
+    ...BroadcastTxRequest.decode(new Uint8Array()), rawTx: Uint8Array.of(1),
+  }).finish());
+  for (const [path, method, status, problem, body] of [
+    ['/broadcast-tx', 'POST', 503, indexUnavailable, broadcastBody],
+    ['/explorer/blocks/by-height/1?snapshot_token=stale', 'GET', 409, { code: 'stale_snapshot' }],
+  ]) {
+    forwarded.length = 0;
+    const error = indexErrorBody(protobuf, problem);
+    contention = { path, method, status, accept: protobuf, error };
+    const reply = await networkFetch(origin + '/api/v1/chronik' + path, {
+      method, headers: { accept: protobuf, ...(body && { origin, 'content-type': protobuf }) }, body,
+    });
+    assert.equal(reply.status, status);
+    assert.equal(reply.headers.get('content-type'), protobuf);
+    assert.deepEqual(Buffer.from(await reply.arrayBuffer()), error);
+    assert.deepEqual(forwarded, [{ accept: protobuf, body: body ?? Buffer.alloc(0) }]);
+  }
+  contention = undefined;
+
+  assert.equal((await networkFetch(origin + '/node-profile', {
+    headers: { origin: 'chrome-extension://fixture' },
+  })).status, 403);
+
+  const mining = input => networkFetch(origin + '/mining/pool', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const address = encodeTyped('rxpi', new Uint8Array(32).fill(3), 1);
+  const review = await mining({ action: 'review', address });
+  const reviewed = await review.json();
+  assert.equal(review.status, 200, reviewed.error);
+  assert.equal(reviewed.checkpoint, blockOneDigest);
+  assert.equal((await mining({ action: 'start', ...reviewed, checkpoint: expectedCheckpoint })).status, 400);
+  const started = await mining({ action: 'start', ...reviewed });
+  assert.equal(started.status, 200);
+  assert.ok(started.headers.get('x-lotus-mining-session'));
+  assert.deepEqual(miningRequests.map((entry) => [entry.input.action, entry.checkpoint]), [
+    ['review', blockOneDigest], ['start', blockOneDigest],
+  ]);
+
+  const vite = await createViteServer({
+    root: vaseRoot,
+    configFile: resolve(vaseRoot, 'vite.live.config.js'),
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
+    appType: 'custom',
+  });
+  t.after(() => vite.close());
+  const priorLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const priorStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  t.after(() => {
+    for (const [key, descriptor] of [['location', priorLocation], ['localStorage', priorStorage]]) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const storageReads = [];
+  Object.defineProperty(globalThis, 'location', { value: new URL(origin), configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem(key) { storageReads.push(key); return expectedCheckpoint; },
+    setItem() {},
+  } });
+  let browserIdentity;
+  t.mock.method(globalThis, 'fetch', (input, init) => {
+    if (input === '/node-profile' && browserIdentity) return Promise.resolve(Response.json(browserIdentity));
+    return networkFetch(new URL(input, origin), { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), origin } });
+  });
+  const { openVaseWallet, paymentChain } = await vite.ssrLoadModule('/src/live-wallet.js');
+  const { lastVerifiedCheckpoint } = await vite.ssrLoadModule('/src/wallet-profile.js');
+  assert.equal(paymentChain.chainId, pins.signing_chain_id_hex);
+  assert.equal(lastVerifiedCheckpoint(), null);
+  const seed = new Uint8Array(32).fill(3);
+  const onIdentity = value => {
+    assert.equal(value.checkpoint, expectedCheckpoint);
+    assert.equal(value.chainId, pins.signing_chain_id_hex);
+  };
+  const realStorage = globalThis.localStorage;
+  realStorage.getItem = key => { storageReads.push(key); return null; };
+  const wallet = await openVaseWallet(seed, onIdentity);
+  assert.match(wallet.identity.address.raw, /^rxpi1/);
+  assert.ok(calls.includes('/explorer/blocks/by-height/1'));
+  assert.ok(storageReads.some(key => key.includes(expectedCheckpoint)));
+  const attemptedStorage = storageReads.length;
+
+  rpcCheckpoint = 'ba'.repeat(32);
+  assert.equal((await networkFetch(origin + '/node-profile')).status, 503);
+  await assert.rejects(openVaseWallet(seed, () => assert.fail('wrong RPC checkpoint opened storage')), /could not verify/);
+  rpcCheckpoint = expectedCheckpoint;
+  const otherCheckpoint = expectedCheckpoint.replace(/^../, 'fe');
+  const otherTip = reverse(otherCheckpoint);
+  browserIdentity = structuredClone(identity);
+  browserIdentity.checkpoint.hash = otherCheckpoint;
+  browserIdentity.expectedCheckpoint = otherCheckpoint;
+  browserIdentity.chronikCheckpoint = otherCheckpoint;
+  browserIdentity.rpcBefore.bestblockhash = otherCheckpoint;
+  browserIdentity.rpcAfter.bestblockhash = otherCheckpoint;
+  browserIdentity.snapshot.snapshot.tip = otherTip;
+  browserIdentity.explorer.indexed_anchor.block_id = otherTip;
+  browserIdentity.explorer.authoritative_anchor.block_id = otherTip;
+  assert.equal(profileIdentityFailure(browserIdentity, pins, false), undefined);
+  await assert.rejects(openVaseWallet(seed, () => assert.fail('mismatched bundle opened storage')), /does not match/);
+  browserIdentity = undefined;
+  nativeSnapshot = { ...snapshot, profileId: Buffer.alloc(32, 7) };
+  await assert.rejects(openVaseWallet(seed, () => assert.fail('unbound native snapshot opened storage')), /unbound native snapshot/);
+  assert.equal(storageReads.length, attemptedStorage);
+  assert.ok(calls.every(path => path.startsWith('/')), 'node traffic bypasses the process-wide proxy');
+});
+
+test('default loopback wallet keeps the admitted signing profile through node and index checks', async t => {
+  const identity = fixtureIdentity();
+  const origin = 'http://127.0.0.1:4181';
+  const profile = profiles.profiles[profiles.active_profiles.regtest];
+  const current = profiles.profiles[profiles.signing_profiles.regtest];
+  assert.notEqual(profile.signing_chain_id_hex, current.signing_chain_id_hex);
+  const wire = hex => Buffer.from(hex, 'hex');
+  const block = wire(reverse(identity.checkpoint.hash));
+  const binding = {
+    genesis: wire(profile.genesis_chronik_hex), profileId: wire(profile.chronik_index_profile_id),
+    chainId: wire(profile.signing_chain_id_hex),
+  };
+  let snapshot = { ...binding, tip: block, height: 1n, serviceEpoch: Buffer.alloc(16, 1), generation: 1n };
+  const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
+  const proto = data => new Response(data, { headers: { 'content-type': protobuf } });
+  const vite = await createViteServer({
+    root: vaseRoot, configFile: resolve(vaseRoot, 'vite.live.config.js'),
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
+  });
+  t.after(() => vite.close());
+  const restore = ['location', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of restore) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  Object.defineProperty(globalThis, 'location', { value: new URL(origin), configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null }, configurable: true });
+  t.mock.method(globalThis, 'fetch', async input => {
+    const { pathname } = new URL(input, origin);
+    if (pathname === '/node-profile') return Response.json(identity);
+    if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
+      return proto(LotusProto.LotusBlockResponse.encode({
+        snapshot, coverage, snapshotToken: 'local-regtest-fixture',
+        block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId: block, prevId: binding.genesis, height: 1n, time: 1n, size: 134n,
+            txCount: 1, confirmations: 1n, status: 'confirmed' } },
+      }).finish());
+    }
+    if (pathname === '/api/v1/chronik/branches/utxos' || pathname === '/api/v1/chronik/branches/outputs') {
+      return proto(LotusProto.BranchQueryResponse.encode({
+        ...LotusProto.BranchQueryResponse.decode(new Uint8Array()),
+        snapshot, coverage, snapshotToken: 'local-regtest-fixture', exhausted: true,
+      }).finish());
+    }
+    return new Response(null, { status: 404 });
+  });
+  const { openVaseWallet, paymentChain } = await vite.ssrLoadModule('/src/live-wallet.js');
+  const seed = new Uint8Array(32).fill(3);
+  const wallet = await openVaseWallet(seed, opened => {
+    assert.equal(opened.chainId, profile.signing_chain_id_hex);
+    assert.equal(opened.checkpoint, identity.checkpoint.hash);
+  });
+  assert.equal(paymentChain.genesisHash, profile.genesis_chronik_hex);
+  assert.equal(wallet.chain.chainId, paymentChain.chainId);
+  assert.equal(wallet.chain.genesisHash, paymentChain.genesisHash);
+  snapshot = { ...snapshot, chainId: wire(current.signing_chain_id_hex) };
+  await assert.rejects(openVaseWallet(seed, () => assert.fail('nonmatching index opened wallet storage')),
+    /unbound native snapshot/);
+});
 
 test('native index retry recovers contention without changing other errors or masking an outage', async () => {
-  const unavailable = () => Response.json({ error: { code: 'index_unavailable' } }, { status: 503 });
-  let attempts = 0;
-  const recovered = await retryNativeIndexRead(async () => ++attempts === 1 ? unavailable() : Response.json({ ready: true }));
-  assert.equal(attempts, 2);
-  assert.deepEqual(await recovered.json(), { ready: true });
+  const unavailable = (accept, legacy) => new Response(indexErrorBody(accept, indexUnavailable, legacy), {
+    status: 503, headers: { 'content-type': accept + (accept === json ? '; charset=utf-8' : '') },
+  });
+  for (const [accept, legacy] of [[json, false], [json, true], [protobuf, false]]) {
+    let attempts = 0;
+    const recovered = await retryNativeIndexRead(async () => ++attempts === 1
+      ? unavailable(accept, legacy) : Response.json({ ready: true }));
+    assert.equal(attempts, 2);
+    assert.deepEqual(await recovered.json(), { ready: true });
+  }
 
-  attempts = 0;
-  const exhausted = await retryNativeIndexRead(async () => { attempts++; return unavailable(); });
+  let attempts = 0;
+  const exhausted = await retryNativeIndexRead(async () => { attempts++; return unavailable(protobuf); });
   assert.equal(attempts, 5);
   assert.equal(exhausted.status, 503);
-  assert.deepEqual(await exhausted.json(), { error: { code: 'index_unavailable' } });
+  assert.deepEqual(Buffer.from(await exhausted.arrayBuffer()), indexErrorBody(protobuf));
 
-  for (const failure of [Response.json({ error: { code: 'stale_snapshot' } }, { status: 409 }), new Response('outage', { status: 503 })]) {
+  for (const [status, accept, body] of [
+    [409, json, indexErrorBody(json, { code: 'stale_snapshot' })],
+    [502, protobuf, indexErrorBody(protobuf)],
+    [503, protobuf, indexErrorBody(protobuf, { code: 'different_error' })],
+    [503, protobuf, Buffer.of(0x0a, 0xff)],
+    [503, json, Buffer.from('!')],
+    [503, 'text/plain', indexErrorBody(json)],
+  ]) {
     attempts = 0;
+    const failure = new Response(body, { status, headers: { 'content-type': accept } });
     assert.equal(await retryNativeIndexRead(async () => { attempts++; return failure; }), failure);
+    assert.deepEqual(Buffer.from(await failure.arrayBuffer()), body);
     assert.equal(attempts, 1);
   }
+
+  attempts = 0;
+  const controller = new AbortController();
+  await assert.rejects(retryNativeIndexRead(async () => {
+    attempts++;
+    controller.abort();
+    return unavailable(protobuf);
+  }, controller.signal), { name: 'AbortError' });
+  assert.equal(attempts, 1);
 });
 
 test('hosted node requests keep RPC auth and Chronik reads off environment proxies', async t => {
@@ -152,6 +590,13 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
   assert.equal(selectVaseTestnetProfile(provisional, false).owner_approved, false);
   assert.throws(() => selectVaseTestnetProfile(provisional, true), /qualified public testnet/);
   assert.throws(() => selectVaseTestnetProfile(undefined, true), /qualified public testnet/);
+  assert.throws(() => hostedVaseNetworkProfile({
+    ...profiles,
+    active_profiles: { ...profiles.active_profiles, testnet: provisional },
+    profiles: { ...profiles.profiles, [provisional]: {
+      ...testnetRegistry.profiles[provisional], rpc_chain_kind: 'lotus',
+    } },
+  }, provisional), /qualified public testnet/);
 
   // Model the shape of a future approved row in memory. No build or gateway
   // consumes this fixture as a trusted registry.
@@ -187,6 +632,28 @@ test('Vase hosted builds use the canonical admitted profile and cannot select a 
     }, id, checkpoint), /identity collides/);
   }
 });
+
+test('a qualified reversed-RPC profile admits only matching native Chronik checkpoints', () => {
+  const id = profiles.active_profiles.testnet;
+  const existing = profiles.profiles[id];
+  const reverse = hash => Buffer.from(hash, 'hex').reverse().toString('hex');
+  const genesis = reverse(existing.genesis_chronik_hex);
+  const checkpoint = 'ae' + '23'.repeat(31);
+  const profile = {
+    ...existing, rpc_genesis_byte_order: 'reverse-native', genesis_rpc_hex: genesis,
+    caip2: `bip122:${genesis.slice(0, 32)}`, block_1_rpc_hex: checkpoint,
+  };
+  const registry = { ...profiles, profiles: { ...profiles.profiles, [id]: profile } };
+  const qualified = qualifiedHostedVaseProfile(registry, id, checkpoint);
+  const identity = hostedGatewayIdentity(qualified, id, { genesis, checkpoint, indexProfile: profile.chronik_index_profile_id });
+  const runtime = gatewayChainProfile(qualified, identity);
+  assert.equal(runtime.genesis_chronik_hex, existing.genesis_chronik_hex);
+  assert.equal(profileIdentityFailure(identity, runtime, true), undefined);
+  identity.nativeCheckpoints[1].blockId = checkpoint;
+  assert.equal(profileIdentityFailure(identity, runtime, true).code, 'CHECKPOINT_UNAVAILABLE');
+  assert.throws(() => qualifiedHostedVaseProfile(registry, id, reverse(checkpoint)), /checkpoint differs/);
+});
+
 test('the authoritative regtest profile agrees with the independently retained Vase fixture', () => {
   assert.equal(profiles.schema, 'lotus-v2/network-profiles/1');
   assert.equal(regtestProfile.source_commit, vaseFixture.daemon);
@@ -199,8 +666,8 @@ test('the authoritative regtest profile agrees with the independently retained V
   assert.equal(regtestProfile.extension_signing_enabled, false);
   assert.equal(chainId, vaseFixture.signing_chain_id_hex);
   assert(supportedHandshake({ requestedChains: [caip2] }));
-  assert(!supportedHandshake({ requestedChains: [devnet.caip2] }));
-  assert(!supportedHandshake({ requestedChains: [caip2, devnet.caip2] }));
+  assert(!supportedHandshake({ requestedChains: [foreignCaip2] }));
+  assert(!supportedHandshake({ requestedChains: [caip2, foreignCaip2] }));
 });
 
 test('matching RPC and Chronik identity yields diagnostic only', () => {
@@ -210,14 +677,90 @@ test('matching RPC and Chronik identity yields diagnostic only', () => {
   assert.equal(checkConnectIdentity(observation).code, 'NATIVE_INTENT_UNAVAILABLE');
 });
 
+test('Browser Connect checks the selected capture and refuses a different checkpoint or chain', () => {
+  const native = structuredClone(captureFixture);
+  Object.assign(native.profile_pins, {
+    rpc_genesis_byte_order: 'native', genesis_rpc_hex: genesisDigest,
+    caip2: `bip122:${genesisDigest.slice(0, 32)}`,
+  });
+  native.block_one.rpc_block_id_hex = blockOneDigest;
+  const capture = configuredRegtestCapture({ VASE_REGTEST_PROFILE: JSON.stringify(native) });
+  const identity = fixtureIdentity(capture);
+  assert.equal(pinnedRegtestIdentityFailure(identity, capture), undefined);
+  assert.equal(checkConnectIdentity(identity, capture).code, 'NATIVE_INTENT_UNAVAILABLE');
+  assert.equal(checkConnectIdentity(undefined, capture).code, 'CHECKPOINT_UNAVAILABLE');
+
+  const foreign = fixtureIdentity();
+  assert.equal(checkConnectIdentity(foreign).code, 'NATIVE_INTENT_UNAVAILABLE');
+  for (const other of [foreign, fixtureIdentity({ ...capture, checkpoint: { height: 1, hash: foreignGenesis } })]) {
+    const failure = checkConnectIdentity(other, capture);
+    assert.equal(failure.code, 'CHAIN_IDENTITY_MISMATCH');
+    assert.equal(failure.candidateGenesis, genesisDigest);
+  }
+});
+
+test('the RPC kind and full identifier must match the pinned profile', () => {
+  const commissioned = fixtureIdentity();
+  const capture = { ...regtestProfile, rpc_chain_kind: 'lotus' };
+  const reset = {
+    ...commissioned,
+    chain: {
+      ...commissioned.chain, kind: 'lotus', identifier: `lotus-regtest:${commissioned.rpcGenesis}`,
+    },
+  };
+  assert.equal(profileIdentityFailure(commissioned, regtestProfile, false), undefined);
+  assert.equal(profileIdentityFailure(reset, capture, false), undefined);
+  for (const [observation, profile] of [
+    [commissioned, capture],
+    [reset, regtestProfile],
+    [{ ...reset, chain: { ...reset.chain, kind: commissioned.chain.kind } }, capture],
+    [{ ...reset, chain: { ...reset.chain, identifier: commissioned.chain.identifier } }, capture],
+    [{ ...reset, chain: { ...reset.chain, identifier: `lotus-regtest:${foreignGenesis}` } }, capture],
+    [reset, { ...capture, rpc_chain_kind: null }],
+  ]) {
+    assert.equal(profileIdentityFailure(observation, profile, false).code, 'CHAIN_IDENTITY_MISMATCH');
+  }
+
+  const wrongCheckpoint = { ...reset, chronikCheckpoint: foreignGenesis };
+  assert.equal(profileIdentityFailure(wrongCheckpoint, capture, false).code, 'CHAIN_IDENTITY_MISMATCH');
+  const wrongAnchor = { ...reset, explorer: {
+    ...reset.explorer, authoritative_anchor: { height: '2', block_id: foreignGenesis },
+  } };
+  assert.equal(profileIdentityFailure(wrongAnchor, capture, false).code, 'CHECKPOINT_UNAVAILABLE');
+});
+
+test('the gateway projects the vocabulary from the qualified profile', () => {
+  const commissioned = fixtureIdentity().chain.kind;
+  assert.deepEqual(rpcChainDescription(null, foreignGenesis), {
+    kind: commissioned, network: 'test', identifier: `${commissioned}-test:${foreignGenesis}`,
+  });
+  const id = profiles.active_profiles.testnet;
+  const admitted = profiles.profiles[id];
+  const captured = { ...admitted, rpc_chain_kind: 'lotus' };
+  const registry = { ...profiles, profiles: { ...profiles.profiles, [id]: captured } };
+  const profile = qualifiedHostedVaseProfile(registry, id, admitted.block_1_rpc_hex);
+  const observation = hostedGatewayIdentity(profile, id, {
+    genesis: profile.genesis_rpc_hex, indexProfile: profile.chronik_index_profile_id,
+    checkpoint: profile.block_1_rpc_hex,
+  });
+  assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
+  const projected = rpcChainDescription(profile, observation.rpcGenesis);
+  assert.deepEqual(projected, {
+    kind: 'lotus', network: 'test', identifier: `lotus-test:${profile.genesis_rpc_hex}`,
+  });
+  Object.assign(observation.chain, projected);
+  assert.equal(profileIdentityFailure(observation, gatewayChainProfile(profile, observation), true), undefined);
+  assert.equal(rpcChainDescription({ ...profile, rpc_chain_kind: 'other' }, foreignGenesis), undefined);
+});
+
 for (const [name, alter] of [
-  ['development genesis', o => { o.rpcGenesis = devnet.genesis_rpc_hex; }],
+  ['foreign RPC genesis', o => { o.rpcGenesis = foreignGenesis; }],
   ['wire-order RPC genesis', o => { o.rpcGenesis = regtestProfile.genesis_chronik_hex; }],
   ['RPC-order explorer genesis', o => { o.explorer.binding.genesis = regtestProfile.genesis_rpc_hex; }],
-  ['wrong RPC signing domain', o => { o.chain.chainid = devnet.signing_chain_id_hex; }],
-  ['wrong Chronik signing domain', o => { o.explorer.binding.chain_id = devnet.signing_chain_id_hex; }],
+  ['wrong RPC signing domain', o => { o.chain.chainid = foreignChainId; }],
+  ['wrong Chronik signing domain', o => { o.explorer.binding.chain_id = foreignChainId; }],
   ['unrelated explorer index profile', o => { o.explorer.binding.profile_id = 'ff'.repeat(32); }],
-  ['unrelated Chronik block zero', o => { o.chronikGenesis = devnet.genesis_rpc_hex; }],
+  ['unrelated Chronik block zero', o => { o.chronikGenesis = foreignGenesis; }],
   ['foreign observed checkpoint', o => { o.checkpoint.hash = '12'.repeat(32); }],
   ['foreign Chronik checkpoint', o => { o.chronikCheckpoint = '12'.repeat(32); }],
   ['enabled peer network', o => { o.networkActive = true; }],
@@ -282,6 +825,155 @@ test('private testnet review requires its exact network and a connected peer', (
   assert.equal(profileIdentityFailure(observation, profile, true).code, 'CHAIN_IDENTITY_MISMATCH');
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-regtest-5e8fa08f'));
   assert.throws(() => selectTestnetReviewProfile('lotus-v2-public-testnet-1'));
+});
+
+test('the private live gateway serves a native-order review without enabling wallet access', async t => {
+  const id = 'private-native-review-fixture';
+  const profile = {
+    status: 'provisional-daemon',
+    rpc_chain_kind: 'lotus', rpc_network: 'test', rpc_genesis_byte_order: 'native',
+    native_address_hrp: 'txpi', source_commit: 'cd'.repeat(20),
+    owner_approved: false, release_eligible: false, extension_signing_enabled: false,
+    genesis_rpc_hex: genesisDigest, genesis_chronik_hex: genesisDigest,
+    signing_chain_id_hex: foreignChainId, chronik_index_profile_id: 'ab'.repeat(32),
+  };
+  const excluded = {
+    'wrong-order': { rpc_genesis_byte_order: 'unknown' },
+    'wrong-genesis': { genesis_rpc_hex: reverse(genesisDigest) },
+    'malformed-genesis': { genesis_rpc_hex: 'short', genesis_chronik_hex: 'short' },
+    'proposal-only': { status: 'proposal-owner-approval-required' },
+    'owner-approved': { owner_approved: true },
+    'release-eligible': { release_eligible: true },
+    'extension-enabled': { extension_signing_enabled: true },
+  };
+  const registry = { ...testnetRegistry, profiles: {
+    [id]: profile,
+    ...Object.fromEntries(Object.entries(excluded).map(([name, change]) => [name, { ...profile, ...change }])),
+  } };
+  // The synthetic row exists only in child test processes.
+  const registryUrl = new URL('../../../docs/lotus/network-profiles/release-testnet-review/profiles-v1.json', import.meta.url);
+  const loadRegistry = 'data:text/javascript,' + encodeURIComponent(`
+    import { registerHooks } from 'node:module';
+    registerHooks({ load(url, context, nextLoad) {
+      if (url === ${JSON.stringify(registryUrl.href)}) {
+        return { format: 'json', source: ${JSON.stringify(JSON.stringify(registry))}, shortCircuit: true };
+      }
+      return nextLoad(url, context);
+    } });
+  `);
+
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const genesis = bytes(genesisDigest);
+  const blockOne = bytes(blockOneDigest);
+  const binding = { genesis, chainId: bytes(profile.signing_chain_id_hex), profileId: bytes(profile.chronik_index_profile_id) };
+  const anchor = { height: 1n, blockId: blockOne };
+  const serviceEpoch = Buffer.alloc(16, 1);
+  const snapshot = { ...binding, tip: blockOne, height: 1n, serviceEpoch, generation: 1n };
+  let checkpointObserved = blockOneDigest;
+  const upstream = createServer(async (request, response) => {
+    const [path, search] = request.url.split('?');
+    if (path === '/') {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const { method, params } = JSON.parse(body);
+      response.end(JSON.stringify({ result: {
+        getblockchaininfo: { chain: 'test', blocks: 1, bestblockhash: blockOneDigest },
+        getchainconfig: { version: 1, address: { nativehrp: 'txpi' }, chain: {
+          family: 'bitcoin', kind: 'lotus', network: 'test', identifier: 'lotus-test:' + genesisDigest,
+          genesis: genesisDigest, chainid: profile.signing_chain_id_hex,
+        } },
+        getnetworkinfo: { networkactive: true, connections: 1 },
+        getblockhash: params?.[0] === 0 ? genesisDigest : checkpointObserved,
+      }[method] }));
+      return;
+    }
+    response.setHeader('content-type', 'application/x-protobuf');
+    if (path === '/status') {
+      response.end(LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true, binding, indexedAnchor: anchor, authoritativeAnchor: anchor, serviceEpoch, generation: 1n,
+      }).finish());
+      return;
+    }
+    const height = /^\/explorer\/blocks\/by-height\/([01])$/.exec(path)?.[1];
+    if (height === '0' || (height === '1' && new URLSearchParams(search).get('snapshot_token') === 'private-review-fixture')) {
+      const blockId = height === '0' ? genesis : blockOne;
+      response.end(LotusProto.LotusBlockResponse.encode({
+        snapshot, snapshotToken: 'private-review-fixture',
+        coverage: { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' },
+        block: { headerWire: new Uint8Array(), bodyAvailability: 'complete', finality: 'unknown',
+          summary: { blockId, prevId: genesis, height: BigInt(height), time: 1n, size: 134n,
+            txCount: 1, confirmations: 1n, status: 'confirmed' } },
+      }).finish());
+      return;
+    }
+    response.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  t.after(() => upstream.close());
+  const portHolder = createServer().listen(0, '127.0.0.1');
+  await Promise.all([once(upstream, 'listening'), once(portHolder, 'listening')]);
+  const port = portHolder.address().port;
+  await promisify(portHolder.close.bind(portHolder))();
+  const origin = `http://127.0.0.1:${port}`;
+  const out = await mkdtemp(resolve(vaseRoot, 'tests', '.native-review-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const cookie = resolve(out, '.cookie');
+  await writeFile(cookie, '__cookie__:disposable');
+  await writeFile(resolve(out, 'testnet-status.html'), '<h1>Private review fixture</h1>');
+  const gateway = spawn(process.execPath, ['--import', loadRegistry, 'scripts/live-server.mjs'], {
+    cwd: vaseRoot,
+    env: {
+      PATH: process.env.PATH,
+      VASE_TESTNET_COOKIE: cookie, VASE_TESTNET_CHECKPOINT: blockOneDigest, VASE_LIVE_OUT_DIR: out,
+      VITE_VASE_TESTNET_REVIEW_PROFILE: id, VITE_VASE_LIVE_PORT: String(port),
+      VASE_RPC_PORT: String(upstream.address().port), VASE_CHRONIK_PORT: String(upstream.address().port),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const exit = once(gateway, 'exit');
+  t.after(async () => { gateway.kill(); await exit; });
+  let log = '';
+  gateway.stdout.on('data', chunk => { log += chunk; });
+  gateway.stderr.on('data', chunk => { log += chunk; });
+  let response;
+  for (let i = 0; i < 100 && gateway.exitCode === null; i++) {
+    response = await fetch(origin + '/node-profile').catch(() => undefined);
+    if (response) break;
+    await delay(25);
+  }
+  assert.equal(response?.status, 200, log);
+  const identity = await response.json();
+  assert.equal(identity.profileId, id);
+  assert.equal(identity.walletPayments, undefined);
+  assert.deepEqual(identity.checkpoint, { height: 1, hash: blockOneDigest });
+  assert.equal(profileIdentityFailure(identity, gatewayChainProfile(profile, identity), true), undefined);
+  assert.throws(() => gatewayChainProfile(profile, {
+    ...identity, expectedIdentity: { ...identity.expectedIdentity, genesisChronik: reverse(genesisDigest) },
+  }), /missing or malformed/);
+  const status = await fetch(origin + testnetStatusEntry(id, blockOneDigest));
+  assert.equal(status.status, 200);
+  assert.match(await status.text(), /Private review fixture/);
+  for (const path of [
+    testnetStatusEntry('wrong-review', blockOneDigest),
+    testnetStatusEntry(id, reverse(blockOneDigest)),
+    '/connect.html',
+    '/api/v1/chronik/status',
+  ]) {
+    assert.equal((await fetch(origin + path)).status, 404, path);
+  }
+  assert.equal((await fetch(origin + '/api/v1/chronik/broadcast-tx', { method: 'POST' })).status, 404);
+  checkpointObserved = reverse(blockOneDigest);
+  assert.equal((await fetch(origin + '/node-profile')).status, 503);
+
+  await promisify(execFile)(process.execPath, ['--import', loadRegistry, '--input-type=module', '-e', `
+    import assert from 'node:assert/strict';
+    import { selectTestnetReviewProfile, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
+    assert.equal(selectTestnetReviewProfile(${JSON.stringify(id)}).rpc_genesis_byte_order, 'native');
+    for (const id of ${JSON.stringify([...Object.keys(excluded), 'unknown', 'constructor'])}) {
+      assert.throws(() => selectTestnetReviewProfile(id), /exact provisional Lotus testnet/);
+    }
+    assert.throws(() => selectVaseTestnetProfile(${JSON.stringify(id)}, true), /qualified public testnet/);
+  `], { cwd: vaseRoot });
 });
 
 test('native-order peer RPC checks the native Chronik snapshot alone', () => {
