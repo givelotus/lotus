@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   MORE_SUB_SCREENS,
@@ -16,6 +17,19 @@ import {
 test('primary navigation stays a single 5-tab row with More replacing Settings', () => {
   assert.deepEqual(PRIMARY_NAV_TABS, ['home', 'send', 'receive', 'contacts', 'more']);
   assert.equal(PRIMARY_NAV_TABS.length, 5);
+});
+
+test('miner activity reaches the wallet idle timer through one status transition', async () => {
+  const [miner, wallet, access] = await Promise.all(['WalletMining', 'LiveWallet', 'WalletAccess']
+    .map(name => readFile(new URL(`../src/${name}.vue`, import.meta.url), 'utf8')));
+  const miningComponent = wallet.match(/:is="WalletMining"[\s\S]*?\/>/)?.[0];
+  assert.ok(miningComponent);
+  assert.match(miningComponent, /@mining-status="onMiningStatus"/);
+  assert.doesNotMatch(miningComponent, /@mining-active=/, 'a second listener must not update the activity before it is forwarded');
+  assert.doesNotMatch(miner, /emit\(['"]mining-active['"]/);
+  assert.match(wallet, /emit\('mining-active', nextActive\)/);
+  assert.match(miner, /onBeforeUnmount\(\(\) => \{[\s\S]*?emit\('mining-status', \{ active: false/);
+  assert.match(access, /@mining-active="onMiningActive"/);
 });
 
 test('More menu recognizes all grouped sub-screens and routes Back to More', () => {

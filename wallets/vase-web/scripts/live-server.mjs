@@ -177,9 +177,9 @@ export async function handleDownloadRequest(request, response, outDir) {
 
 async function startLiveServer() {
 const { preview } = await import('vite');
-const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, miningCheckpoint, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
+const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
-const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
+const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost, trustedVisitor } = await import('./shared-account-proxy.mjs');
 const { createMiningProxyHandler, miningRuntime } = await import('./mining-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
@@ -393,8 +393,6 @@ try {
   console.warn("[vase] upstream Chronik identity unavailable at startup; starting in degraded mode until node is online:", err?.message ?? err);
 }
 const miningConfig = await miningRuntime(process.env, {
-  profileId: testnetProfileId ?? 'regtest',
-  checkpoint: miningCheckpoint,
   addressHrp: initialIdentity.addressHrp ?? (testnetProfileId ? 'txpi' : 'rxpi'),
 });
 async function stageSiteGateway(request, response, next, account) {
@@ -424,7 +422,10 @@ async function stageSiteGateway(request, response, next, account) {
 }
 
 async function startPreview(origin, listenPort, tls, account, stageSite = false) {
-  const handleMining = stageSite ? null : createMiningProxyHandler(miningConfig, { origin });
+  const handleMining = stageSite ? null : createMiningProxyHandler(miningConfig, {
+    origin,
+    visitor: request => trustedVisitor(request, account?.mode, account?.gatewayIP),
+  });
   await preview({
     // Every live preview serves an existing bundle, including in a read-only image.
     configFile: false,

@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bytesToHex, hexToBytes, setHeaderNonce } from '../../node-pwa/src/lib/mining-hashes.js';
+import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-hash.js';
+import { compactTarget } from '../../node-pwa/src/lib/mining-work.js';
+import { decodePoolJob, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
+import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
+import { createNativeMiningPool } from '../src/native-mining-pool.js';
+
+const address = encodeTyped('txpi', new Uint8Array(32).fill(3), 1);
+const worker = `${address}.vase-fixture`;
+const parent = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+const checkpoint = '02'.repeat(32);
+const profile = {
+  genesis_chronik_hex: '03'.repeat(32), signing_chain_id_hex: '04'.repeat(32),
+  chronik_index_profile_id: '05'.repeat(32), native_address_hrp: 'txpi', rpc_genesis_byte_order: 'native',
+};
+const binding = { genesis: profile.genesis_chronik_hex, chainId: profile.signing_chain_id_hex, profileId: profile.chronik_index_profile_id };
+const feeAddress = encodeTyped('txpi', new Uint8Array(32).fill(6), 1);
+const header = new Uint8Array(134);
+header.set(hexToBytes(parent));
+new DataView(header.buffer).setUint32(32, 0x207fffff, true);
+const job = {
+  protocol: 1, worker_id: worker, job_id: '18446744073709551615', height: 5,
+  chain_id: binding.chainId, prev_block_hash: parent, nonce_prefix: 0xffffff,
+  header_hex: bytesToHex(setHeaderNonce(header, 0xffffffn << 40n)),
+  share_target: 'bf' + 'ff'.repeat(31), network_target: bytesToHex(compactTarget(0x207fffff).reverse()),
+  operator_fee_bps: 125, operator_address: feeAddress,
+  worker_reward_sats: '9007199254740993', operator_commission_sats: 125,
+  coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }],
+};
+
+function fixture() {
+  const calls = [];
+  const tip = { blockId: parent, height: 4n };
+  const data = {
+    checkpoint, job, block: null, tip,
+    status: { ready: true, binding, indexedAnchor: tip, authoritativeAnchor: tip },
+    stats: { enabled: true, payout_ready: true, pool_address: feeAddress, operator_fee_bps: 125, operator_address: feeAddress, unpaid_weight: '42042' },
+  };
+  const pool = createNativeMiningPool({
+    address, label: 'vase-fixture', profile, checkpoint,
+    verifyCheckpoint: async () => ({ hash: data.checkpoint }),
+    chronik: {
+      async status() { return data.status; },
+      async explorerBlockByHeight(height) { assert.equal(height, 5); return { block: data.block, snapshot: binding }; },
+    },
+    async fetcher(path, options) {
+      const url = new URL(path, 'https://wallet.example');
+      calls.push({ url: url.pathname, query: Object.fromEntries(url.searchParams), method: options.method, body: options.body });
+      if (url.pathname === '/pool/stats' && !url.search) return Response.json(data.stats);
+      if (url.pathname === '/pool/stats') return new Response(`{"worker_id":"${worker}","expected_payment_sats":9007199254740993,"paid_next_block":true}`);
+      if (url.pathname === '/pool/jobs') return Response.json(data.job);
+      if (url.pathname === '/pool/submit') return Response.json({ accepted: true, block_found: true, block_hash: '07'.repeat(32) });
+      assert.fail(`Unexpected native request ${url.pathname}`);
+    },
+  });
+  return { calls, pool, data };
+}
+
+test('native wallet mining preserves the numeric job, digest parent and uint64 submit without a body', async () => {
+  const { calls, pool, data } = fixture();
+  const { terms, worker: stats } = await pool.review();
+  assert.deepEqual(poolWorkerPayout(stats), { eligible: true, atoms: '9007199254740993' });
+  const raw = await pool.call('getminingjob', [pool.workerId], {});
+  const work = decodePoolJob(raw, pool.descriptor, pool.workerId, terms, DIRECT_NODE_RPC_HASH_ORDER);
+  assert.equal(work.parent, parent);
+  assert.equal(work.payout.worker_reward_sats, '9007199254740993');
+  const nonce = '18446744073709551615';
+  const result = await pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {});
+  assert.deepEqual(calls.at(-1), { url: '/pool/submit', query: { worker, job_id: work.jobId, nonce }, method: 'POST', body: undefined });
+  assert.equal(result.accepted, true);
+  assert.equal(await pool.confirmedBlock(), false);
+  data.block = {
+    summary: { blockId: result.block_hash, status: 'confirmed', confirmations: 1n },
+    headerWire: job.header_hex,
+  };
+  assert.equal(await pool.confirmedBlock(), false);
+  data.block.headerWire = bytesToHex(setHeaderNonce(header, BigInt(nonce)));
+  assert.equal(await pool.confirmedBlock(), true);
+  await assert.rejects(pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {}), /current work/);
+});
+
+test('wrong checkpoint, binding or tip does not allow mining on a different chain', async () => {
+  const { calls, pool, data } = fixture();
+  await pool.review();
+  data.checkpoint = 'ff'.repeat(32);
+  await assert.rejects(pool.call('getminingjob', [pool.workerId], {}), /node changed/);
+  assert.equal(calls.some(call => call.url === '/pool/jobs'), false);
+  data.checkpoint = checkpoint;
+  data.status = { ...data.status, binding: { ...binding, profileId: 'ff'.repeat(32) } };
+  await assert.rejects(pool.call('getminingjob', [pool.workerId], {}), /node changed/);
+  assert.equal(calls.some(call => call.url === '/pool/jobs'), false);
+  data.status = { ...data.status, binding };
+  data.job = { ...job, prev_block_hash: 'ff'.repeat(32) };
+  await assert.rejects(pool.call('getminingjob', [pool.workerId], {}), /tip changed/);
+  assert.equal(calls.some(call => call.url === '/pool/submit'), false);
+});
+
+test('pool terms and tip are checked again just before posting a share', async () => {
+  const { calls, pool, data } = fixture();
+  await pool.review();
+  await pool.call('getminingjob', [pool.workerId], {});
+  data.stats.operator_fee_bps = 126;
+  await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {}), /commission changed/);
+  assert.equal(calls.some(call => call.url === '/pool/submit'), false);
+  data.stats.operator_fee_bps = 125;
+  await pool.call('getminingjob', [pool.workerId], {});
+  data.status = { ...data.status, indexedAnchor: { ...data.tip, blockId: 'ff'.repeat(32) } };
+  await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {}), /same tip/);
+  assert.equal(calls.some(call => call.url === '/pool/submit'), false);
+});

@@ -28,7 +28,7 @@ function waitForRetry(delay, signal) {
 export class BrowserPoolMiner extends BrowserMiner {
   constructor(options) {
     super(options);
-    this.cursors = new Map();
+    this.cursors = options.nonceCursors ?? new Map();
     this.beforeJob = options.beforeJob;
     this.onPoolBlock = options.onPoolBlock ?? (() => {});
     this.intensity = 100;

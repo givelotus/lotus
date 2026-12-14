@@ -89,7 +89,7 @@ fi
 
 FORBIDDEN_PATTERNS=(
     'BrowserPoolMiner'
-    '/mining/pool'
+    '/pool/'
     'blake3.wgsl'
     'Direct browser mining'
 )
