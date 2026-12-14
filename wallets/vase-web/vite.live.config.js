@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import { sharedAccountBuildMarker } from './scripts/shared-account-proxy.mjs';
+import { selectWalletAccountRealm } from './src/account-realm.js';
 import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
 import { configuredRegtestCapture } from './src/connect-check.js';
@@ -15,6 +16,18 @@ const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
+if (accountMarker) {
+  const config = process.env.VITE_LOTUS_ACCOUNT_REALMS;
+  let origins = [];
+  try {
+    origins = Object.keys(JSON.parse(config ?? '{}'));
+  } catch {
+    // Invalid JSON and non-map values fail the same build check.
+  }
+  if (!origins.length || !origins.every(origin => selectWalletAccountRealm(config, origin))) {
+    throw new Error('Set VITE_LOTUS_ACCOUNT_REALMS to a non-empty map of trusted HTTPS wallet origins and their account pins.');
+  }
+}
 const regtestCapture = configuredRegtestCapture(process.env);
 if (hostedTestnet || testnetReview) {
   selectVaseTestnetProfile(profileId, hostedTestnet);

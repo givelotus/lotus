@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {resolve} from 'node:path';
-import {build} from 'vite';
+import {build,loadConfigFromFile} from 'vite';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 import {selectWalletAccountRealm,resolveWalletOrigin} from '../src/account-realm.js';
 import {hostedGatewayIdentity} from './connect-fixture.js';
@@ -37,6 +37,42 @@ test('non-account hosted and local modes retain the former pinned origin regardl
   assert.equal(resolveWalletOrigin({...common,sharedAccounts:false,currentOrigin:stage}),common.legacyHostedOrigin);
   assert.equal(resolveWalletOrigin({...common,sharedAccounts:false,legacyHostedOrigin:'',currentOrigin:stage}),prod);
   assert.equal(resolveWalletOrigin({...common,hosted:false,currentOrigin:prod}),common.localOrigin);
+});
+
+test('the live build refuses shared accounts without a complete trusted realm map',async t=>{
+  const keys=['VITE_VASE_HOSTED_TESTNET','VITE_VASE_HOSTED_PAYMENTS','VITE_VASE_TESTNET_REVIEW_PROFILE',
+    'VITE_VASE_SHARED_ACCOUNT','VITE_LOTUS_ACCOUNT_REALMS'];
+  const original=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+  t.after(()=>{
+    for(const [key,value] of Object.entries(original)) {
+      if(value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+  });
+  Object.assign(process.env,{
+    VITE_VASE_HOSTED_TESTNET:'1',
+    VITE_VASE_HOSTED_PAYMENTS:'1',
+    VITE_VASE_TESTNET_REVIEW_PROFILE:registry.active_profiles.testnet,
+    VITE_VASE_SHARED_ACCOUNT:'1',
+  });
+  const load=()=>loadConfigFromFile({command:'build',mode:'production'},resolve('vite.live.config.js'),undefined,'silent');
+  delete process.env.VITE_LOTUS_ACCOUNT_REALMS;
+  await assert.rejects(load(),/VITE_LOTUS_ACCOUNT_REALMS/);
+  for(const invalid of ['{}','not JSON',
+    JSON.stringify({[prod+'/']:map[prod]}),
+    JSON.stringify({[stage]:map[stage],[prod]:{...map[prod],rpId:'other.net'}}),
+    JSON.stringify({[prod]:{...map[prod],serverPublicKey:'invalid'}}),
+  ]) {
+    process.env.VITE_LOTUS_ACCOUNT_REALMS=invalid;
+    await assert.rejects(load(),/VITE_LOTUS_ACCOUNT_REALMS/);
+  }
+  for(const valid of [{[stage]:map[stage]}, {[prod]:map[prod]}, map]) {
+    process.env.VITE_LOTUS_ACCOUNT_REALMS=JSON.stringify(valid);
+    assert.ok(await load());
+  }
+  delete process.env.VITE_VASE_SHARED_ACCOUNT;
+  delete process.env.VITE_LOTUS_ACCOUNT_REALMS;
+  assert.ok(await load());
 });
 
 test('one immutable compiled wallet-profile module selects both qualified environments and rejects every other origin',async()=>{
