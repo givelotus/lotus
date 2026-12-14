@@ -183,9 +183,24 @@ describe('Lotus descriptor', () => {
     expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('genesisHash')
     expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('blockOneDigest')
     expect(LOTUS_SIGNING_PROFILES.mainnet).not.toHaveProperty('indexProfile')
+    // The offline descriptor never carries a checkpoint. A public endpoint is
+    // admitted by the registry's own block one, in either node hash order.
     expect(LOTUS_TESTNET.identityProbes).toEqual([])
-    expect(() => lotusPublicTestnetDescriptor()).toThrow(/verified block-one/)
-    expect(() => lotusPublicTestnetDescriptor('native')).toThrow(/verified block-one/)
+    expect(testnet.block_1_rpc_hex).toMatch(/^[0-9a-f]{64}$/)
+    const blockOne: string = testnet.block_1_rpc_hex
+    const reversed = Buffer.from(blockOne, 'hex').reverse().toString('hex')
+    for (const [order, expected] of [
+      ['native', blockOne],
+      ['reverse-native', reversed],
+    ] as const) {
+      expect(lotusPublicTestnetDescriptor(order)).toMatchObject({
+        chainId: testnet.signing_chain_id_hex,
+        genesisHash: testnet.genesis_chronik_hex,
+        identityProbes: [{ kind: 'block-hash', capability: 'chronik', height: 1, expected }],
+        allowedProxyCapabilities: ['chronik'],
+      })
+    }
+    expect(lotusPublicTestnetDescriptor()).toEqual(lotusPublicTestnetDescriptor('reverse-native'))
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
 })

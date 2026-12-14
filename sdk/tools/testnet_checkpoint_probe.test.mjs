@@ -4,17 +4,25 @@ import { test } from 'node:test';
 
 import { LOTUS_TESTNET, lotusPublicTestnetDescriptor } from '../typescript/nakamoto/dist/lotus.js';
 
-test('reset testnet never uses the prior block-one checkpoint for public admission', () => {
+test('the reset testnet is admitted by its own block-one checkpoint, never the prior one', () => {
   const registry = JSON.parse(readFileSync(new URL('../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'));
   const reset = registry.profiles[registry.signing_profiles.testnet];
-  const prior = registry.profiles[registry.active_profiles.testnet];
+  const prior = registry.profiles['lotus-public-testnet-2'];
 
+  assert.equal(registry.active_profiles.testnet, registry.signing_profiles.testnet);
   assert.equal(LOTUS_TESTNET.genesisHash, reset.genesis_chronik_hex);
   assert.equal(LOTUS_TESTNET.chainId, reset.signing_chain_id_hex);
   assert.notEqual(LOTUS_TESTNET.genesisHash, prior.genesis_chronik_hex);
   assert.ok(prior.block_1_rpc_hex);
-  assert.equal(reset.block_1_rpc_hex ?? null, null);
+  assert.match(reset.block_1_rpc_hex ?? '', /^[0-9a-f]{64}$/,
+    'The registry has no verified block-one hash for the reset testnet.');
+  assert.notEqual(reset.block_1_rpc_hex, prior.block_1_rpc_hex);
+
+  // Signing offline needs no endpoint, so the plain descriptor carries no probe.
   assert.deepEqual(LOTUS_TESTNET.identityProbes, []);
-  assert.throws(() => lotusPublicTestnetDescriptor('native'), /verified block-one/);
-  assert.throws(() => lotusPublicTestnetDescriptor('reverse-native'), /verified block-one/);
+  const reversed = Buffer.from(reset.block_1_rpc_hex, 'hex').reverse().toString('hex');
+  for (const [order, expected] of [['native', reset.block_1_rpc_hex], ['reverse-native', reversed]]) {
+    assert.deepEqual(lotusPublicTestnetDescriptor(order).identityProbes,
+      [{ kind: 'block-hash', capability: 'chronik', height: 1, expected }]);
+  }
 });

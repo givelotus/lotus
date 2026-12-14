@@ -102,20 +102,23 @@ test('the wire matcher requires every output to be an exact recipient or the sin
   assert.throws(() => inspectIssuePayout(wire([conditional, output(bob)]), change), /plain native address/)
 })
 
-test('qualifiedHostedPaymentChain preserves canonical lotus-public-testnet-2 protocolId', () => {
-  const id = 'lotus-public-testnet-2'
+test('qualifiedHostedPaymentChain keeps the active testnet profile id as protocolId', () => {
+  const id = networkProfiles.active_profiles.testnet
   const expectedProfile = networkProfiles.profiles[id]
-  assert.ok(expectedProfile, 'Expected lotus-public-testnet-2 in docs/lotus/network-profiles/v1.json')
+  assert.ok(expectedProfile, 'Expected the active testnet profile in docs/lotus/network-profiles/v1.json')
   const { chain, profile } = qualifiedHostedPaymentChain(id, expectedProfile.block_1_rpc_hex, networkProfiles)
   assert.equal(profile.signing_chain_id_hex, expectedProfile.signing_chain_id_hex)
-  assert.equal(chain.protocolId, 'lotus-public-testnet-2')
+  assert.equal(chain.protocolId, id)
   assert.equal(chain.chainId, expectedProfile.signing_chain_id_hex)
   assert.equal(chain.genesisHash, expectedProfile.genesis_chronik_hex)
   assert.equal(chain.caip2, expectedProfile.caip2)
   assert.equal(chain.address.hrp, 'txpi')
   assert.ok(Object.isFrozen(chain))
-  assert.throws(() => qualifiedHostedPaymentChain(networkProfiles.signing_profiles.testnet,
-    expectedProfile.block_1_rpc_hex, networkProfiles), /owner-approved/)
+  // The testnet it replaced stays registered but is no longer served.
+  const retired = 'lotus-public-testnet-2'
+  assert.notEqual(retired, id)
+  assert.throws(() => qualifiedHostedPaymentChain(retired,
+    networkProfiles.profiles[retired].block_1_rpc_hex, networkProfiles), /owner-approved/)
 })
 
 const run = promisify(execFile)
