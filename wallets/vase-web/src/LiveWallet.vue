@@ -2198,22 +2198,22 @@ onBeforeUnmount(() => {
         />
       </template>
 
-      <form v-else-if="screen === 'send'" class="send-form venmo-send" @submit.prevent="review">
+      <form v-else-if="screen === 'send'" class="send-form send-composer-send" @submit.prevent="review">
         <Scanner v-if="showCamera && walletReady && !busy && !unresolved" :check-recipient="decodeScannedPayment" @recipient="scanned => composeScanned(scanned)" />
-        <div class="venmo-amount-stage">
+        <div class="send-composer-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
-          <div class="venmo-amount-row">
+          <div class="send-composer-amount-row">
             <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-              class="venmo-amount-input"
+              class="send-composer-amount-input"
               :class="{
-                'venmo-amount-input--medium': (amount || '').length > 10 && (amount || '').length <= 15,
-                'venmo-amount-input--compact': (amount || '').length > 15,
+                'send-composer-amount-input--medium': (amount || '').length > 10 && (amount || '').length <= 15,
+                'send-composer-amount-input--compact': (amount || '').length > 15,
               }"
               :style="{ width: `${Math.max(2, (amount || '0').length + 1)}ch` }"
               autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
-            <span class="venmo-amount-unit" aria-hidden="true">XPI</span>
+            <span class="send-composer-amount-unit" aria-hidden="true">XPI</span>
           </div>
-          <p v-if="balance !== undefined" class="venmo-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
+          <p v-if="balance !== undefined" class="send-composer-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
             {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
           </p>
         </div>
@@ -2221,11 +2221,11 @@ onBeforeUnmount(() => {
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <div class="venmo-to-field">
-          <label for="live-recipient" class="venmo-to-label">To</label>
-          <span v-if="selectedRecipientContact" class="venmo-to-contact-badge">{{ selectedRecipientContact.label }}</span>
+        <div class="send-composer-to-field">
+          <label for="live-recipient" class="send-composer-to-label">To</label>
+          <span v-if="selectedRecipientContact" class="send-composer-to-contact-badge">{{ selectedRecipientContact.label }}</span>
           <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
-            autocapitalize="off" maxlength="140" class="venmo-to-input" role="combobox"
+            autocapitalize="off" maxlength="140" class="send-composer-to-input" role="combobox"
             aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
             :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or @handle' : 'Contact name, rxpi1…, payment code, or @handle'"
             :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
@@ -2274,12 +2274,12 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <p v-if="!recipient.trim() && !paymentLinksAvailable" class="small muted">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
-        <div class="venmo-actions">
-          <button type="button" class="secondary venmo-cancel-btn" :disabled="busy" @click="home">Cancel</button>
+        <div class="send-composer-actions">
+          <button type="button" class="secondary send-composer-cancel-btn" :disabled="busy" @click="home">Cancel</button>
           <button
             v-if="!recipient.trim()"
             type="button"
-            class="venmo-pay-btn"
+            class="send-composer-pay-btn"
             :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved"
             data-testid="send-primary-btn"
             @click="giftMode = 'create'; giftOpen = true"
@@ -2287,7 +2287,7 @@ onBeforeUnmount(() => {
           <button
             v-else
             type="submit"
-            class="venmo-pay-btn"
+            class="send-composer-pay-btn"
             :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim()"
             data-testid="send-primary-btn"
           >{{ busy ? 'Checking fee…' : 'Send' }}</button>
@@ -4346,7 +4346,7 @@ onBeforeUnmount(() => {
   text-align: left;
   box-shadow: none;
 }
-.venmo-to-contact-badge {
+.send-composer-to-contact-badge {
   flex: none;
   padding: .14rem .55rem;
   border-radius: 999px;
@@ -4603,24 +4603,24 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   border: 0;
 }
-.venmo-send {
+.send-composer-send {
   display: grid;
   gap: .5rem;
   max-width: 28rem;
   margin: 0 auto;
 }
-.venmo-sync {
+.send-composer-sync {
   margin: 0;
   line-height: 1.25rem;
   text-align: center;
 }
-.venmo-amount-stage {
+.send-composer-amount-stage {
   display: grid;
   justify-items: center;
   gap: .25rem;
   padding: .15rem 0 0;
 }
-.venmo-amount-row {
+.send-composer-amount-row {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
@@ -4628,7 +4628,7 @@ onBeforeUnmount(() => {
   width: 100%;
   max-width: 100%;
 }
-.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]) {
+.send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
   width: auto;
   min-width: 2.5ch;
   max-width: calc(100% - 3.5rem);
@@ -4646,25 +4646,25 @@ onBeforeUnmount(() => {
   text-align: center;
   box-shadow: none;
 }
-.venmo-send input.venmo-amount-input.venmo-amount-input--medium:not([type="checkbox"]):not([type="radio"]) {
+.send-composer-send input.send-composer-amount-input.send-composer-amount-input--medium:not([type="checkbox"]):not([type="radio"]) {
   font-size: clamp(1.35rem, 5vw, 1.95rem);
 }
-.venmo-send input.venmo-amount-input.venmo-amount-input--compact:not([type="checkbox"]):not([type="radio"]) {
+.send-composer-send input.send-composer-amount-input.send-composer-amount-input--compact:not([type="checkbox"]):not([type="radio"]) {
   font-size: clamp(1.05rem, 3.8vw, 1.45rem);
 }
-.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
-.venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
+.send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+.send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
   background: rgba(255, 255, 255, 0.04);
   border-color: transparent;
   box-shadow: none;
 }
-.venmo-amount-unit {
+.send-composer-amount-unit {
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-secondary);
   letter-spacing: .04em;
 }
-.venmo-spendable-pill {
+.send-composer-spendable-pill {
   margin: 0;
   padding: .2rem .7rem;
   border-radius: 999px;
@@ -4674,8 +4674,8 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
-.venmo-spendable-pill strong { color: var(--text-primary); }
-.venmo-to-field {
+.send-composer-spendable-pill strong { color: var(--text-primary); }
+.send-composer-to-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -4685,13 +4685,13 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-strong);
   background: var(--bg-input);
 }
-.venmo-to-label {
+.send-composer-to-label {
   margin: 0;
   font-size: .86rem;
   font-weight: 700;
   color: var(--text-secondary);
 }
-.venmo-send textarea.venmo-to-input {
+.send-composer-send textarea.send-composer-to-input {
   min-height: 28px;
   padding: .15rem 0;
   border: 0;
@@ -4701,7 +4701,7 @@ onBeforeUnmount(() => {
   line-height: 1.35;
   box-shadow: none;
 }
-.venmo-send textarea.venmo-to-input:focus-visible {
+.send-composer-send textarea.send-composer-to-input:focus-visible {
   border-color: transparent;
   box-shadow: none;
 }
@@ -4727,20 +4727,20 @@ onBeforeUnmount(() => {
   margin-top: .4rem;
   padding-bottom: .35rem;
 }
-.venmo-actions {
+.send-composer-actions {
   display: flex;
   align-items: center;
   gap: .6rem;
   margin-top: .2rem;
 }
-.venmo-pay-btn {
+.send-composer-pay-btn {
   flex: 1 1 auto;
   min-height: 44px;
   border-radius: 999px;
   font-size: .96rem;
   font-weight: 750;
 }
-.venmo-cancel-btn {
+.send-composer-cancel-btn {
   flex: 0 0 auto;
   min-height: 44px;
   padding: 0 1.25rem;
