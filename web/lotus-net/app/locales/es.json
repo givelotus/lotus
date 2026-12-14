@@ -130,7 +130,9 @@
     "whatIsCrypto": "¿Qué es la criptomoneda?",
     "mineFree": "Mina gratis",
     "brand": "Marca y Kit de Prensa",
-    "guides": "Guías"
+    "guides": "Guías",
+    "software": "Software",
+    "vase": "Vase Wallet"
   },
   "language": {
     "label": "Idioma",
@@ -907,7 +909,8 @@
       "pwaAddToHome": "Añadir a pantalla de inicio",
       "pwaInstallApp": "Instalar app",
       "previewCloud": "Abrir vista previa en la nube de Vase Web",
-      "previewLocal": "Abrir vista previa local de Vase Web"
+      "previewLocal": "Abrir vista previa local de Vase Web",
+      "ctaLearnMore": "Cómo funciona Vase →"
     },
     "otherLabel": "Otras billeteras en desarrollo",
     "mobile": {
@@ -3634,6 +3637,99 @@
       "notFound": "Guía no encontrada",
       "allGuides": "Todas las guías",
       "updated": "Actualizado"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Software de Lotus",
+    "metaDescription": "Software oficial de código abierto de Lotus: Vase Wallet con minería integrada en el navegador, mensajería cifrada Rapture, Lotus Explorer, lotusd y el compilador de contratos inteligentes.",
+    "eyebrow": "Software oficial de Lotus",
+    "heading": "Software de Lotus",
+    "lead": "Herramientas de código abierto para efectivo digital con autocustodia, mensajería privada y verificación local. Cada aplicación mantiene las claves en tu dispositivo y funciona sin intermediarios centrales.",
+    "gridLabel": "Más software de Lotus",
+    "vase": {
+      "badge": "Billetera principal y minero web",
+      "heading": "Vase",
+      "body": "Vase es la billetera oficial de Lotus. Ábrela en cualquier navegador como PWA, instala la extensión del navegador o usa la app móvil nativa. Mina tus primeros XPI dentro de la PWA con $0 de inversión, verifica pagos de contratos antes de firmar y mantén tus claves bajo tu control.",
+      "ctaExplore": "Explorar Vase",
+      "ctaOpen": "Abrir Vase ↗"
+    },
+    "rapture": {
+      "badge": "Chat cifrado, foros y sellos",
+      "heading": "Rapture",
+      "body": "Mensajería privada, foros comunitarios y una billetera Lotus integrada en un solo lugar. Pequeños sellos de XPI en cadena mantienen el spam fuera de tu bandeja sin ceder la moderación a una plataforma central.",
+      "ctaExplore": "Explorar Rapture",
+      "ctaVisit": "Visitar Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "Explorador de bloques y contratos",
+      "heading": "Lotus Explorer",
+      "body": "Inspecciona bloques en vivo, transacciones, tokens nativos y ramas de contratos en tiempo real. Construido sobre el indexador Chronik en proceso para consultas rápidas sin rastreo de terceros.",
+      "ctaOpen": "Abrir Explorer ↗",
+      "ctaDetails": "Detalles de Explorer"
+    },
+    "node": {
+      "badge": "Infraestructura principal",
+      "heading": "Nodo Lotus (lotusd) y compilador",
+      "body": "Ejecuta un nodo validador completo con finalidad Snowstorm e indexación Chronik, o compila covenants MAST de múltiples ramas con el compilador de contratos inteligentes de Lotus.",
+      "ctaDownloads": "Descargas",
+      "ctaDevelopers": "Documentación"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase Wallet",
+    "metaDescription": "Billetera Lotus de autocustodia con minería integrada en PWA, contraseñas OPAQUE, passkeys WebAuthn, Códigos de Recuperación LRC-1, Códigos de Pago, Enlaces de Regalo y verificación local de covenants.",
+    "eyebrow": "Billetera oficial de Lotus",
+    "heading": "Vase Wallet",
+    "tagline": "Billetera de autocustodia, firma clara y minería integrada en el navegador.",
+    "lead": "Vase lleva el efectivo digital Lotus a una pestaña del navegador, extensión o teléfono sin entregar tus claves a un custodio. Empieza sin instalar nada en wallet.lotus.net, mina tus primeros XPI en la app y revisa los pagos exactos antes de aprobar cualquier transacción.",
+    "platformsLabel": "Plataformas compatibles con Vase",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Extensión Chrome / Firefox / Safari",
+      "mobile": "iOS y Android"
+    },
+    "ctaOpen": "Abrir Vase ↗",
+    "ctaHelp": "Ayuda y guías",
+    "ctaWallets": "Todas las billeteras",
+    "mining": {
+      "badge": "Minería integrada en navegador (PWA)",
+      "heading": "Mina tus primeros XPI directamente en el navegador",
+      "body": "Vase incluye un minero de pool integrado dentro de la PWA en wallet.lotus.net. No necesitas complementos, extensiones ni descargas de tiendas de aplicaciones. Abre Vase en un teléfono o portátil, ajusta el control de intensidad y mina tus primeros XPI con $0 directo a tu dirección.",
+      "cta": "Minar gratis en Vase ↗"
+    },
+    "security": {
+      "heading": "Seguridad, recuperación y acceso",
+      "intro": "Criptografía sólida que no estorba hasta que la necesitas.",
+      "opaqueHeading": "Contraseñas OPAQUE y Passkeys WebAuthn",
+      "opaqueBody": "Vase autentica tu cuenta con OPAQUE PAKE de conocimiento cero para que tu contraseña nunca salga en texto plano de tu dispositivo. Combínalo con Touch ID, Face ID o una llave física mediante WebAuthn para desbloqueo local rápido resistente a phishing y copias cifradas en la nube.",
+      "recoveryHeading": "Recuperación LRC-1 y fragmentos divididos",
+      "recoveryBody": "Haz copias sin conexión con un Código de Recuperación Lotus (LRC-1) con suma de verificación que detecta errores al escribir. Para custodia distribuida, divide la recuperación en Fragmentos de Recuperación por umbral desde 2-de-3 hasta 6-de-10 sin que ningún fragmento individual revele tus claves.",
+      "pairingHeading": "Emparejamiento cifrado de dispositivos (xpi.cash/p)",
+      "pairingBody": "Sincroniza Vase Móvil y Web con un escaneo QR cifrado de extremo a extremo mediante xpi.cash/p. Las claves de emparejamiento permanecen solo en el #fragment de la URL, verificadas con un PIN único de 6 dígitos."
+    },
+    "payments": {
+      "heading": "Pagos, privacidad y mensajería",
+      "intro": "Pagos directos sin filtrar tu historial ni confiar en solicitudes opacas.",
+      "codesHeading": "Códigos de pago privados",
+      "codesBody": "Comparte un único código de pago público reutilizable en lugar de reutilizar una dirección. Cada pago entrante deriva automáticamente una dirección nueva en cadena, con importes solicitados opcionales incluidos en el QR.",
+      "linksHeading": "Pagos en 1 clic, Enlaces de Regalo y Lotus Rain",
+      "linksBody": "Comparte enlaces xpi.cash (/s, /a, /p, /c) o botones Pagar con Vase que abren la extensión, la app nativa o wallet.lotus.net. Envía Enlaces de Regalo temáticos con PIN que cualquiera puede reclamar sin tener billetera (el secreto queda en el #fragment de la URL y empareja contactos), o envía Lotus Rain en una sola transacción a un grupo.",
+      "inboxHeading": "Bandeja cifrada y contactos",
+      "inboxBody": "Recibe solicitudes de pago y recibos CBOR de Rapture con insignia de remitente sellado y sellos antispam. Bloquea remitentes no deseados con un toque y guarda notas y etiquetas privadas en tu propio dispositivo."
+    },
+    "apps": {
+      "heading": "Aplicaciones web, contratos y herramientas",
+      "intro": "Inicio de sesión privado, covenants verificables y contabilidad diaria integrados.",
+      "signinHeading": "Inicio de sesión sin contraseña (browser-connect/1)",
+      "signinBody": "Inicia sesión en sitios mediante browser-connect/1 con claves Schnorr BIP-340 no vinculables por origen (SLIP-0013) con un clic en la extensión o escaneo QR móvil. El enlace sigiloso nunca inyecta scripts en la página, evitando el rastreo de tu billetera.",
+      "contractsHeading": "Firma clara y contratos en el dispositivo",
+      "contractsBody": "Antes de aprobar una llamada a contrato como GiftClaim, Vase ejecuta walletChecks localmente en la VM del dispositivo y muestra los deltas exactos de XPI y tokens LRC-20 junto con la tarifa máxima. Los límites de sesión por sitio se revocan en un clic.",
+      "toolsHeading": "Oráculo AVU y exportación CSV fiscal",
+      "toolsBody": "Convierte montos al instante con la calculadora en vivo de XPI, AVU y USD (1 AVU = 1 kWh) y exporta tu historial en formato CSV fiscal cuando necesites registros."
+    },
+    "cta": {
+      "heading": "¿Listo para probar Vase?",
+      "body": "Abre Vase en tu navegador ahora mismo para crear tu billetera y minar XPI iniciales, o consulta las guías paso a paso si prefieres un recorrido guiado."
     }
   }
 }

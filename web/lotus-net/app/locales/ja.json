@@ -130,7 +130,9 @@
     "whatIsCrypto": "暗号資産とは？",
     "mineFree": "無料でマイニング",
     "brand": "ブランド＆メディアキット",
-    "guides": "ガイド"
+    "guides": "ガイド",
+    "software": "ソフトウェア",
+    "vase": "Vase ウォレット"
   },
   "language": {
     "label": "言語",
@@ -907,7 +909,8 @@
       "pwaAddToHome": "ホーム画面に追加",
       "pwaInstallApp": "アプリをインストール",
       "previewCloud": "Vase Web クラウドプレビューを開く",
-      "previewLocal": "Vase Web ローカルプレビューを開く"
+      "previewLocal": "Vase Web ローカルプレビューを開く",
+      "ctaLearnMore": "Vase の仕組みを見る →"
     },
     "otherLabel": "開発中のその他のウォレット",
     "mobile": {
@@ -3634,6 +3637,99 @@
       "notFound": "ガイドが見つかりません",
       "allGuides": "すべてのガイド",
       "updated": "更新日"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Lotus ソフトウェア",
+    "metaDescription": "Lotus 公式オープンソースソフトウェア：ブラウザ内蔵マイニング対応の Vase ウォレット、暗号化メッセージの Rapture、Lotus Explorer、lotusd、スマートコントラクトコンパイラ。",
+    "eyebrow": "Lotus 公式ソフトウェア",
+    "heading": "Lotus ソフトウェア",
+    "lead": "セルフカストディのデジタルキャッシュ、プライベート通信、ローカル検証のためのオープンソースツール。すべてのアプリが秘密鍵を端末内に保持し、中央の仲介者なしで動作します。",
+    "gridLabel": "その他の Lotus ソフトウェア",
+    "vase": {
+      "badge": "公式ウォレット＆ブラウザマイナー",
+      "heading": "Vase",
+      "body": "Vase は Lotus の公式ウォレットです。ブラウザで PWA として開く、拡張機能を入れる、またはネイティブモバイルアプリで使えます。ブラウザ PWA 内で初期費用 $0 から最初の XPI をマイニングし、署名前にコントラクトの支払いを検証しながら鍵を自分で管理できます。",
+      "ctaExplore": "Vase を詳しく見る",
+      "ctaOpen": "Vase を開く ↗"
+    },
+    "rapture": {
+      "badge": "暗号化チャット・フォーラム・スタンプ",
+      "heading": "Rapture",
+      "body": "プライベートメッセージ、コミュニティフォーラム、Lotus ウォレットをひとつに統合。少額のオンチェーン XPI スタンプにより、中央管理者に頼らずスパムを締め出します。",
+      "ctaExplore": "Rapture を詳しく見る",
+      "ctaVisit": "Rapture.im を開く ↗"
+    },
+    "explorer": {
+      "badge": "ブロック＆コントラクトエクスプローラー",
+      "heading": "Lotus Explorer",
+      "body": "ライブブロック、取引、ネイティブトークン、コントラクト分岐をリアルタイムで確認。内蔵 Chronik インデクサにより、第三者の追跡なしで高速に検索できます。",
+      "ctaOpen": "Explorer を開く ↗",
+      "ctaDetails": "Explorer の詳細"
+    },
+    "node": {
+      "badge": "コアインフラ",
+      "heading": "Lotus ノード (lotusd) ＆ コンパイラ",
+      "body": "Snowstorm ファイナリティと Chronik インデックスを備えたフルノードを運用するか、Lotus スマートコントラクトコンパイラで多分岐 MAST コベナンツを構築できます。",
+      "ctaDownloads": "ダウンロード",
+      "ctaDevelopers": "開発者ドキュメント"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase ウォレット",
+    "metaDescription": "ブラウザ PWA 内蔵マイニング、OPAQUE パスワード、WebAuthn パスキー、LRC-1 リカバリーコード、ペイメントコード、ギフトリンク、ローカル契約検証を備えたセルフカストディ Lotus ウォレット。",
+    "eyebrow": "Lotus 公式ウォレット",
+    "heading": "Vase ウォレット",
+    "tagline": "セルフカストディ、クリア署名、ブラウザ内蔵マイニング。",
+    "lead": "Vase は鍵を第三者に預けることなく、ブラウザタブ・拡張機能・スマートフォンで Lotus デジタルキャッシュを使えるようにします。wallet.lotus.net からインストール不要で始め、アプリ内で最初の XPI をマイニングし、承認前に正確な収支を確認できます。",
+    "platformsLabel": "Vase 対応プラットフォーム",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Chrome / Firefox / Safari 拡張機能",
+      "mobile": "iOS ＆ Android"
+    },
+    "ctaOpen": "Vase を開く ↗",
+    "ctaHelp": "ヘルプとガイド",
+    "ctaWallets": "すべてのウォレット",
+    "mining": {
+      "badge": "ブラウザ内蔵マイニング (PWA)",
+      "heading": "ブラウザの中で最初の XPI をマイニング",
+      "body": "Vase には wallet.lotus.net の Web PWA 内にプールマイナーが標準搭載されています。ブラウザプラグインや拡張機能、アプリストアからのダウンロードは不要です。スマホやノートPCで Vase を開き、負荷スライダーを調整するだけで、$0 から最初の XPI を自分のアドレスへ直接マイニングできます。",
+      "cta": "Vase で無料マイニング ↗"
+    },
+    "security": {
+      "heading": "セキュリティ・復元・アクセス",
+      "intro": "必要なときだけ力を発揮する、邪魔にならない強固な暗号技術。",
+      "opaqueHeading": "OPAQUE パスワード ＆ WebAuthn パスキー",
+      "opaqueBody": "Vase はゼロ知識の OPAQUE PAKE で認証するため、パスワードが平文で端末外に出ることはありません。WebAuthn 経由の Touch ID、Face ID、またはハードウェアキーと組み合わせることで、高速かつフィッシング耐性の高いローカル解除と暗号化クラウドバックアップ保護を実現します。",
+      "recoveryHeading": "LRC-1 リカバリー ＆ 分割シェア",
+      "recoveryBody": "入力ミスを即座に検知するチェックサム付き Lotus リカバリーコード (LRC-1) でオフラインバックアップを作成できます。分散管理には 2-of-3 から 6-of-10 までのしきい値リカバリーシェアに分割でき、個別のシェアから鍵が漏れることはありません。",
+      "pairingHeading": "暗号化デバイスペアリング (xpi.cash/p)",
+      "pairingBody": "xpi.cash/p を使ったエンドツーエンド暗号化 QR スキャン 1 回で Vase モバイルと Web を同期。ペアリング鍵は URL の #fragment 内にのみ留まり、使い捨ての 6 桁 PIN で確認されます。"
+    },
+    "payments": {
+      "heading": "支払い・プライバシー・メッセージ",
+      "intro": "履歴を漏らさず、不透明なリクエストを盲信せずに直接送金。",
+      "codesHeading": "プライベートペイメントコード",
+      "codesBody": "生のアドレスを再利用する代わりに、再利用可能な公開ペイメントコードを 1 つ共有します。着金ごとに新しいオンチェーンアドレスが自動導出され、任意の請求額を QR に埋め込むこともできます。",
+      "linksHeading": "ワンクリック決済・ギフトリンク・Lotus Rain",
+      "linksBody": "xpi.cash リンク (/s, /a, /p, /c) や「Vase で支払う」ボタンで拡張機能、ネイティブアプリ、wallet.lotus.net を起動。ウォレット不要で受け取れる PIN 付きテーマギフトリンク（秘密情報は URL #fragment に留まり連絡先を自動ペアリング）や、1 回の取引でグループへ配る Lotus Rain に対応しています。",
+      "inboxHeading": "暗号化受信箱 ＆ 連絡先",
+      "inboxBody": "封印送信者バッジとスパム対策スタンプ付きの Rapture CBOR 支払いリクエスト・領収書を受信。不要な送信者をワンタップでブロックし、取引メモやタグは端末内に非公開で保存できます。"
+    },
+    "apps": {
+      "heading": "Web アプリ・コントラクト・ツール",
+      "intro": "プライベートな Web ログイン、検証可能なコベナンツ、日常の記録管理を標準装備。",
+      "signinHeading": "パスワードレスサインイン (browser-connect/1)",
+      "signinBody": "browser-connect/1 によりサイトごとに紐付かない BIP-340 Schnorr 鍵 (SLIP-0013) でサインイン。拡張機能のワンクリックポップアップやモバイル QR に対応し、ステルスハンドシェイクはページへスクリプトを注入しないためウォレットの指紋追跡を防ぎます。",
+      "contractsHeading": "クリア署名 ＆ 端末内コントラクト実行",
+      "contractsBody": "GiftClaim などのコントラクト呼び出しを承認する前に、Vase が端末内 VM で walletChecks をローカル実行し、正確な XPI と LRC-20 トークンの増減および最大手数料を表示します。サイト別セッション上限はワンクリックで取り消せます。",
+      "toolsHeading": "AVU オラクル ＆ 税務 CSV 出力",
+      "toolsBody": "ライブの XPI・AVU・USD 計算機 (1 AVU = 1 kWh) で即座に換算でき、必要なときにいつでも履歴を整理された税務用 CSV として書き出せます。"
+    },
+    "cta": {
+      "heading": "Vase を試してみませんか？",
+      "body": "今すぐブラウザで Vase を開いてウォレット作成と XPI マイニングを始めるか、手順を確認したい場合はガイドをご覧ください。"
     }
   }
 }
