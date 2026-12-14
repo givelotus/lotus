@@ -30,7 +30,7 @@ With a fixture passkey and a backup from the previous testnet, open the account 
 
 ## Live watch status
 
-1. Watch the same pending transaction by ID and by the address or branch it touches. For each client, cause the payment to freeze, drop from the frozen layer while remaining pending, freeze again, and confirm. Require Frozen → Unconfirmed → Frozen → Confirmed. Compare the pushed status with the core transaction and branch results. When a block includes a frozen payment, require a confirmation event with no intervening unfreeze event.
+1. Watch the same pending transaction by ID and by the address or branch it touches. Wait for it to freeze, then mine a block that leaves it in the mempool to drop the old frozen layer. Wait for the payment to freeze again before mining it. Require Frozen → Unconfirmed → Frozen → Confirmed. Compare the pushed status with the core transaction and branch results. When a block includes a frozen payment, require a confirmation event with no intervening unfreeze event.
 2. Check that an ordinary freeze or unfreeze changes the watched label directly from the event. Preserve the confirmed balance and spendability until an event changes the underlying coins. In a mock WebSocket test, insert an unfamiliar transaction event between two known events. It must leave the current status intact and allow the sequence to continue.
 3. Disconnect while a transaction changes status and reconnect after the change. Require the client to restore subscriptions and reload all watched state over HTTP. Check the newest status when the missed event is never replayed. Repeat on the transaction and address views in Explorer and the Quickstart inspector.
 
