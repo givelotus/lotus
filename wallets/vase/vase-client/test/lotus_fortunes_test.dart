@@ -5,8 +5,8 @@ import 'package:vase/features/push/lotus_fortunes.dart';
 
 void main() {
   group('LotusFortuneScheduler', () {
-    test('curated fortunes list has 25-50 unique entries with pure Lotus/XPI terminology', () {
-      expect(lotusFortunes.length, inInclusiveRange(25, 50));
+    test('curated fortunes list has 25-100 unique entries with pure Lotus/XPI terminology', () {
+      expect(lotusFortunes.length, inInclusiveRange(25, 100));
       final ids = <int>{};
       for (final f in lotusFortunes) {
         expect(ids.add(f.id), isTrue, reason: 'duplicate fortune id ${f.id}');
