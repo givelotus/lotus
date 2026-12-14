@@ -140,13 +140,13 @@ class FeeVectors(unittest.TestCase):
                          "5402")
         self.assertEqual(vectors["keyhash-payment-1in-2out@I=4"]["relay_fee_atoms"],
                          "24568")
-        # Its reference work starts 32,768 times above the work it is mined at.
+        # Its reference work starts about 6,554 times above the work it is mined at.
         self.assertEqual(vectors["keyhash-payment-1in-2out@testnet,h=115"]["relay_fee_atoms"],
-                         "1998245")
+                         "894365")
 
     def test_vectors_label_what_is_consensus_and_pay_the_block_floor(self):
         data = json.loads(self.text)
-        self.assertEqual(data["schema"], "lotus/fee-vectors/9")
+        self.assertEqual(data["schema"], "lotus/fee-vectors/10")
         self.assertIn("Consensus: token_burn_atoms", data["status"])
         for vector in data["vectors"]:
             with self.subTest(vector=vector["name"]):
@@ -234,7 +234,7 @@ class FeeVectors(unittest.TestCase):
         self.assertEqual(rates["mainnet-steady"]["rate_per_kcu"], "6508")
         self.assertEqual(rates["mainnet-steady"]["floor_rate_per_kcu"], "1627")
         self.assertEqual(rates["testnet-genesis"]["rate_per_kcu"], "14800")
-        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "2407524")
+        self.assertEqual(rates["testnet-h=115"]["rate_per_kcu"], "1077548")
         # Recent blocks half full: 4 * (3,700 + 1000 * 2 S / K / 2^9), and the
         # floor rate a quarter of it, rounded up.
         self.assertEqual((rates["mainnet-F=1/2"]["rate_per_kcu"],

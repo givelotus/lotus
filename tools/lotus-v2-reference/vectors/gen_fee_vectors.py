@@ -96,7 +96,7 @@ from lotus_v2_reference.vm import ASSIGNED, SigningContext, VMProfile, evaluate 
 from lotus_v2_reference.vm_context import InputView, InvocationContext  # noqa: E402
 
 OUTPUT_FILE = HERE / "fee_vectors.json"
-SCHEMA = "lotus/fee-vectors/9"
+SCHEMA = "lotus/fee-vectors/10"
 
 PROFILE = cal.RECOMMENDED.profile()  # the launch values: moving reference, k_ref 19
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 64, 8192, 64)
@@ -429,16 +429,28 @@ T_G, W_G = PROFILE.fee_index_tail, PROFILE.genesis_work
 BASE_TAIL, K_REF = PROFILE.genesis_tail, PROFILE.ref_shift
 R_0 = cal.RECOMMENDED.reserve0
 
+
+
+def work_of_bits(bits: int) -> int:
+    """The work of a compact target: 2^256 / (target + 1)."""
+    target = (bits & 0x7FFFFF) << (8 * ((bits >> 24) - 3))
+    return (1 << 256) // (target + 1)
+
+
+# The testnet's genesis block nBits (the node's chain parameters): its genesis work
+# is the work of this target, and nothing else gives it.
+TESTNET_GENESIS_BITS = 0x1D050000
+# The testnet proof-of-work limit, the easiest target its blocks can be mined at.
+TESTNET_POW_LIMIT_BITS = 0x1E7FFFFF
+TESTNET_GENESIS_WORK = work_of_bits(TESTNET_GENESIS_BITS)
 # The issuance profile of each network differs only in its genesis work. The
 # reference work of each starts at that genesis work.
-TESTNET_GENESIS_WORK = 4_295_032_833  # the testnet genesis target 0x1d00ffff
 PROFILES = {
     "mainnet": PROFILE,
     "testnet": replace(PROFILE, genesis_work=TESTNET_GENESIS_WORK),
     "regtest-launch": replace(PROFILE, genesis_work=2),
 }
-# The work of the testnet proof-of-work limit, 0x1e7fffff, which its blocks are mined at.
-TESTNET_POW_LIMIT_WORK = (1 << 256) // ((0x7FFFFF << (8 * (0x1E - 3))) + 1)
+TESTNET_POW_LIMIT_WORK = work_of_bits(TESTNET_POW_LIMIT_BITS)
 assert TESTNET_POW_LIMIT_WORK == 131_072
 
 
@@ -537,8 +549,9 @@ SCENARIOS = {
     "I=1/2,F=1/4": ("I = 1/2 with recent blocks a quarter full.", launch_at(2 * W_G)),
     "testnet,h=115": ("The public testnet 115 blocks after genesis, every block mined at the "
                       "proof-of-work limit 0x1e7fffff (work 131,072). Its reference work starts "
-                      "at the work of its genesis target, 32,768 times higher, and has barely "
-                      "moved, so I is about 26,000 and every indexed amount about 160 times its "
+                      "at the work of its genesis target 0x1d050000, about 6,554 times higher, and "
+                      "has barely moved, so I is about 5,300 and every indexed amount about 73 "
+                      "times its "
                       "launch value, until the average comes down over 2^19 blocks.",
                       TESTNET_115, "testnet"),
 }
