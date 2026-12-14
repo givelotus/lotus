@@ -498,7 +498,7 @@
     "heading": "Downloads",
     "lead": "Baixe binários verificados do nó de testnet do Lotus, instale o compilador de contratos, abra o Vase no navegador ou valide seu próprio cliente com nossos vetores de teste publicados.",
     "node": {
-      "tag": "Nó · 0.34.1-testnet.1",
+      "tag": "Nó",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
       "body": "Nó completo de testnet com indexação Chronik embutida e conexão entre pares via WebSocket. Os pacotes pré-compilados são para Linux x86-64. No macOS ou ARM64, compile direto do código-fonte abaixo.",

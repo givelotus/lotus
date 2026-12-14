@@ -498,7 +498,7 @@
     "heading": "Téléchargements",
     "lead": "Récupérez les binaires vérifiés du nœud testnet Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
     "node": {
-      "tag": "Nœud · 0.34.1-testnet.1",
+      "tag": "Nœud",
       "titlePrefix": "Nœud Lotus (",
       "titleSuffix": ")",
       "body": "Nœud testnet complet avec indexation Chronik intégrée et pairage WebSocket. Les archives précompilées ciblent Linux x86-64. Sur macOS ou ARM64, compilez directement depuis les sources ci-dessous.",
