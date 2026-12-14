@@ -6,6 +6,7 @@ import {
   inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
+import { networkBound, networkBackupChain, chainBoundBackupChain } from './account-backup-network.js';
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
 import { selectWalletAccountRealm } from './account-realm.js';
@@ -40,10 +41,17 @@ function assertAccountRecord(record, auth, chain) {
     throw new Error('This wallet belongs to a different Lotus account or network.');
   }
 }
+// Another backup under the same account is either bound to the network this
+// wallet is on (same signing domain) or names a chain recorded in the bundled
+// registry. The caller refuses a scope that differs from the result.
+function trustedOtherBackupChain(scope,chain) {
+  if(networkBound(scope))return networkBackupChain({rpc_network:'test',signing_chain_id_hex:chain.ChainID});
+  return chainBoundBackupChain(scope.ProfileID,qualifiedHistoricalBackupProfile(scope.ProfileID,scope.Checkpoint));
+}
 function equalSeed(a,b) {
   return a?.length===b?.length && a.every((byte,index)=>byte===b[index]);
 }
-export async function openLocalPasskeyWallet(authority, record, mapping) {
+export async function openLocalPasskeyWallet(authority, record, mapping, checkpoint) {
   if(!record?.passkeyCredentials.some(item=>item.credentialId===mapping.credentialId && item.publicCredentialId===mapping.publicCredentialId)) {
     throw new Error('This passkey is not enrolled for wallet unlock.');
   }
@@ -53,7 +61,7 @@ export async function openLocalPasskeyWallet(authority, record, mapping) {
   const secret=await authority.evaluatePasskeyPRF(mapping.publicCredentialId,{rpId});
   try {
     if(!secret||!wrap)throw new Error('This passkey cannot unlock the local wallet.');
-    return await unlockAccountWallet(record.scope.Checkpoint,{
+    return await unlockAccountWallet(checkpoint,{
       kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret},record);
   }finally{secret?.fill(0);}
 }
@@ -72,8 +80,8 @@ async function confirmRecoveryIdentity(scope,recovered) {
     throw new Error('This recovery code belongs to a different wallet or Lotus account.');
   }
 }
-async function verifyRecoveredUpload(api, scope, recovered, credential, ensureCurrent) {
-  const current=inspectAccountWallet(scope.Checkpoint);
+async function verifyRecoveredUpload(api, scope, recovered, credential, ensureCurrent, checkpoint) {
+  const current=inspectAccountWallet(checkpoint);
   if(!current||!sameWalletScope(scope,current.scope))throw new Error('The recovered wallet changed. Reload Vase.');
   let proof,saved;
   try {
@@ -86,18 +94,18 @@ async function verifyRecoveredUpload(api, scope, recovered, credential, ensureCu
       throw new Error('The updated encrypted backup could not be verified.');
     }
     ensureCurrent();
-    saved=await saveAccountWallet(scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
+    saved=await saveAccountWallet(scope,readback.envelope,credential,{slot:checkpoint,expected:current,revision:readback.revision,synced:true});
     ensureCurrent();
     return saved;
   }catch(failure){clearUnlocked(saved);throw failure;}
   finally{clearUnlocked(proof);}
 }
-async function recoverLocalFromCode(scope,prior,recovered,credential) {
-  if(prior)return recoverAccountWallet(scope,prior,recovered,credential);
+async function recoverLocalFromCode(scope,prior,recovered,credential,checkpoint) {
+  if(prior)return recoverAccountWallet(scope,prior,recovered,credential,{slot:checkpoint});
   const envelope=await createWalletEnvelope(scope,recovered,credential);
-  return saveAccountWallet(scope,envelope,credential,{expected:null,revision:0,synced:false});
+  return saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false});
 }
-async function recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,credential,
+async function recoverAndUpdateServer({api,prior,selected,auth,chain,checkpoint,recovered,credential,
   ensureCurrent,confirm,allowUnreadableReplacement}) {
   if(!confirm)throw new Error('Confirm recovery and updating the encrypted server backup.');
   const anchor=prior??selected;
@@ -119,7 +127,7 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,c
       // Recovery does not silently reverse a user's previous backup deletion.
       await assertRemoteWalletRevision(prior,scope,null,latest.revision,{deleted:true});
       ensureCurrent();
-      localOpened=await recoverAccountWalletFromRemote(scope,prior,null,latest.revision,recovered,credential,{deleted:true});
+      localOpened=await recoverAccountWalletFromRemote(scope,prior,null,latest.revision,recovered,credential,{deleted:true,slot:checkpoint});
       ensureCurrent();
       return {...localOpened,notice:'Wallet recovered locally. The server backup remains deleted; choose to back up again in settings if you want.'};
     }
@@ -132,16 +140,16 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,c
       // verified local recovery exists. Only then delete the exact fresh
       // listed revision on the user's separate destructive confirmation.
       ensureCurrent();
-      localOpened=await recoverLocalFromCode(scope,prior,recovered,credential);
+      localOpened=await recoverLocalFromCode(scope,prior,recovered,credential,checkpoint);
       ensureCurrent();
       const tombstone=await api.delete(scope,latest.revision);
       if(!tombstone.deleted||tombstone.revision!==latest.revision+1)throw new Error('The unreadable backup deletion could not be verified.');
       ensureCurrent();
-      const current=inspectAccountWallet(scope.Checkpoint);
-      synced=await saveAccountWallet(scope,current.envelope,credential,{expected:current,revision:tombstone.revision,synced:true,deleted:true});
+      const current=inspectAccountWallet(checkpoint);
+      synced=await saveAccountWallet(scope,current.envelope,credential,{slot:checkpoint,expected:current,revision:tombstone.revision,synced:true,deleted:true});
       clearUnlocked(synced);synced=null;
       ensureCurrent();
-      synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent);
+      synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent,checkpoint);
       clearUnlocked(localOpened);localOpened=null;
       ensureCurrent();
       return {...synced,notice:'Wallet recovered. The explicitly deleted unreadable server backup was recreated and verified.'};
@@ -150,9 +158,9 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,c
     if(remote.revision!==latest.revision)throw new Error('The server backup changed while checking it. Repeat recovery to verify the latest copy.');
     await assertRemoteWalletRevision(prior,scope,remote.envelope,remote.revision);
     ensureCurrent();
-    localOpened=await recoverAccountWalletFromRemote(scope,prior,remote.envelope,remote.revision,recovered,credential);
+    localOpened=await recoverAccountWalletFromRemote(scope,prior,remote.envelope,remote.revision,recovered,credential,{slot:checkpoint});
     ensureCurrent();
-    synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent);
+    synced=await verifyRecoveredUpload(api,scope,recovered,credential,ensureCurrent,checkpoint);
     clearUnlocked(localOpened);localOpened=null;
     ensureCurrent();
     return {...synced,notice:'Wallet recovered and the latest encrypted server backup updated and verified.'};
@@ -194,7 +202,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       const remote=await api.get(prior.scope);
       await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
       ensureCurrent();
-      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{expected:prior,revision:remote.revision,synced:true});
+      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{slot:checkpoint,expected:prior,revision:remote.revision,synced:true});
       await finalizeInterruptedMigration(checkpoint,opened.seed,inspectAccountWallet(checkpoint));
       ensureCurrent();
       return opened;
@@ -204,7 +212,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       const recovered=decodeRecoveryCode(recoveryCode,checkpoint);
       try {
         if(action==='recover-account-server') {
-          opened=await recoverAndUpdateServer({api,prior,selected,auth,chain,recovered,credential,
+          opened=await recoverAndUpdateServer({api,prior,selected,auth,chain,checkpoint,recovered,credential,
             ensureCurrent,confirm,allowUnreadableReplacement});
           ensureCurrent();
           return opened;
@@ -212,7 +220,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
         if(prior) {
           assertAccountRecord(prior,auth,chain);
           ensureCurrent();
-          opened=await recoverAccountWallet(prior.scope,prior,recovered,credential);
+          opened=await recoverAccountWallet(prior.scope,prior,recovered,credential,{slot:checkpoint});
         }else{
           await api.qualify();
           if(!selected) throw new Error('Choose the existing wallet backup to recover.');
@@ -222,7 +230,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
           if(selected.deleted) {
             const latest=(await api.listAllScopes()).find(item=>sameWalletScope(item.scope,selected.scope));
             if(!latest||!latest.deleted||latest.revision<selected.revision)throw new Error('The server backup changed. Choose the latest backup again.');
-            opened=await recoverAccountWalletFromRemote(latest.scope,null,null,latest.revision,recovered,credential,{deleted:true});
+            opened=await recoverAccountWalletFromRemote(latest.scope,null,null,latest.revision,recovered,credential,{deleted:true,slot:checkpoint});
           }else{
             let remote;
             try{remote=await api.get(selected.scope);}
@@ -231,12 +239,12 @@ export async function openAccountWallet({action, auth, credential, authority, ch
               // The code still proves the exact selected wallet identity.
               // No deletion or server write is implied by local recovery.
               ensureCurrent();
-              opened=await recoverLocalFromCode(selected.scope,null,recovered,credential);
+              opened=await recoverLocalFromCode(selected.scope,null,recovered,credential,checkpoint);
             }
             if(remote){
               if(remote.revision<selected.revision)throw new Error('The backup service returned an older revision.');
               ensureCurrent();
-              opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential);
+              opened=await recoverRemoteAccountWallet(remote.scope,remote.envelope,remote.revision,recovered,credential,{slot:checkpoint});
             }
           }
         }
@@ -254,7 +262,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       if(remote.revision<selected.revision) throw new Error('The backup service returned an older revision.');
       await assertRemoteWalletRevision(prior,remote.scope,remote.envelope,remote.revision);
       ensureCurrent();
-      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{expected:null,revision:remote.revision,synced:true,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{slot:checkpoint,expected:null,revision:remote.revision,synced:true,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
       ensureCurrent();
       return opened;
     }
@@ -268,7 +276,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
         const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
         const envelope=await createWalletEnvelope(scope,seed,credential);
         ensureCurrent();
-        opened=await saveAccountWallet(scope,envelope,credential,{expected:null,revision:0,synced:false});
+        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false});
         ensureCurrent();
         return opened;
       } finally {seed.fill(0);}
@@ -330,7 +338,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       try{if(!equalSeed(checked.seed,seed))throw new Error('The remote wallet differs from this open wallet.');}
       finally{clearUnlocked(checked);}
       ensureCurrent();
-      saved=await saveAccountWallet(prior.scope,remote.envelope,credential,{expected:prior,revision:remote.revision,synced:true});
+      saved=await saveAccountWallet(prior.scope,remote.envelope,credential,{slot:checkpoint,expected:prior,revision:remote.revision,synced:true});
       ensureCurrent();
       return 'Restored the verified server revision '+remote.revision+'.';
     }
@@ -345,7 +353,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       if(readback.revision!==remote.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(envelope))throw new Error('The server backup could not be verified after upload.');
       await assertRemoteWalletRevision(prior,readback.scope,readback.envelope,readback.revision);
       ensureCurrent();
-      saved=await saveAccountWallet(prior.scope,readback.envelope,credential,{expected:prior,revision:readback.revision,synced:true});
+      saved=await saveAccountWallet(prior.scope,readback.envelope,credential,{slot:checkpoint,expected:prior,revision:readback.revision,synced:true});
       ensureCurrent();
       return remote.revision;
     }
@@ -387,8 +395,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       const clients=new Map([[prior.scope.ProfileID,api]]);
       for(const item of records.filter(item=>!item.deleted&&!sameWalletScope(item.scope,prior.scope))) {
         totalCheck();
-        const profile=qualifiedHistoricalBackupProfile(item.scope.ProfileID,item.scope.Checkpoint);
-        const otherChain={ProfileID:item.scope.ProfileID,ChainID:profile.signing_chain_id_hex,Genesis:profile.genesis_chronik_hex,Checkpoint:profile.block_1_rpc_hex};
+        const otherChain=trustedOtherBackupChain(item.scope,chain);
         if(!matchWalletChain(item.scope,otherChain))throw new Error('An account wallet backup does not belong to a trusted network.');
         let otherApi=clients.get(item.scope.ProfileID);
         if(!otherApi) {
@@ -437,7 +444,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         const eligible=await eligibleWalletEnvelope(prior,unlocked,authority,auth,allowed);
         const envelope=await enrollWalletWrap(prior.scope,eligible,unlocked,nextCredential);
         rotationCheck();
-        saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
+        saved=await saveAccountWallet(prior.scope,envelope,credential,{slot:checkpoint,expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
         clearUnlocked(saved); saved=null;
         // Re-read and decrypt the persisted candidate with the new wrapping
         // key. Keep the previous credential usable through every failure.
@@ -456,7 +463,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
           if(!equalSeed(verified.seed,seed))throw new Error('The new backup wrapper did not open the same wallet.');
           clearUnlocked(verified);verified=null;
           rotationCheck();
-          saved=await saveAccountWallet(current.scope,readback.envelope,credential,{expected:current,revision:readback.revision,synced:true});
+          saved=await saveAccountWallet(current.scope,readback.envelope,credential,{slot:checkpoint,expected:current,revision:readback.revision,synced:true});
           clearUnlocked(saved);saved=null;
           reportProgress('Updated and verified '+(++updatedCount)+' of '+activeCount+' encrypted backups.');
         }
@@ -494,7 +501,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
           // archive, not in the now-active local manifest. A later explicit
           // backup can similarly prune old remote wrappers.
           const clean=await eligibleWalletEnvelope(current,verified,authority,confirmed);
-          saved=await saveAccountWallet(current.scope,clean,walletCredential(confirmed,'opaque-export'),{expected:current,revision:current.revision,synced:false,deleted:current.deleted});
+          saved=await saveAccountWallet(current.scope,clean,walletCredential(confirmed,'opaque-export'),{slot:checkpoint,expected:current,revision:current.revision,synced:false,deleted:current.deleted});
         } catch {throw new Error('The new credential activation could not be verified. Try the new password before making another change; prior encrypted backups remain.');}
         finally {clearAuthMaterial(confirmed);}
         return 'Account password changed and the new wallet wrapper verified. Previous encrypted recovery copies were retained.';
@@ -523,7 +530,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         const key=walletCredential(created,'webauthn-prf');
         const envelope=await enrollWalletWrap(prior.scope,prior.envelope,unlocked,key);
         ensureCurrent();
-        saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted,passkeyCredentials:[...prior.passkeyCredentials,{credentialId:created.credentialId,publicCredentialId:created.publicCredentialId}]});
+        saved=await saveAccountWallet(prior.scope,envelope,credential,{slot:checkpoint,expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted,passkeyCredentials:[...prior.passkeyCredentials,{credentialId:created.credentialId,publicCredentialId:created.publicCredentialId}]});
         ensureCurrent();
         return 'Passkey wallet unlock is set up on this browser. Update the encrypted server backup to include it.';
       }finally{clearAuthMaterial(created);}
@@ -533,7 +540,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       if(credential.kind==='webauthn-prf' && credential.credentialId===removeCredentialId) throw new Error('Sign in with your account password or another enrolled passkey to remove this wrapper.');
       const envelope=await removeWalletWrap(prior.scope,prior.envelope,unlocked,removeCredentialId);
       ensureCurrent();
-      saved=await saveAccountWallet(prior.scope,envelope,credential,{expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
+      saved=await saveAccountWallet(prior.scope,envelope,credential,{slot:checkpoint,expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
       ensureCurrent();
       return 'Wallet wrapper removed locally. Update your backup and remove the account credential in account settings if needed.';
     }
@@ -544,7 +551,7 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       // Preserve local ciphertext and tombstone revision; deletion does not
       // erase an already unlocked wallet. Future backup starts from this CAS.
       ensureCurrent();
-      saved=await saveAccountWallet(prior.scope,prior.envelope,credential,{expected:prior,revision:remote.revision,synced:true,deleted:true});
+      saved=await saveAccountWallet(prior.scope,prior.envelope,credential,{slot:checkpoint,expected:prior,revision:remote.revision,synced:true,deleted:true});
       ensureCurrent();
       return remote.revision;
     }

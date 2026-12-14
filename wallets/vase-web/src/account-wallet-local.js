@@ -3,6 +3,7 @@
 import {
   validateWalletScope, validateWalletEnvelope, unlockWalletEnvelope, createWalletEnvelope, walletEnvelopeDigest, deriveAccountWalletId,
 } from './account-wallet-envelope.js';
+import { anyChain, networkBound } from './account-backup-network.js';
 
 const recordFormat = 1;
 const recordKeys = ['version', 'scope', 'envelope', 'revision', 'remoteDigest', 'deleted', 'passkeyCredentials'];
@@ -18,8 +19,12 @@ const invalid = () => new Error('Account wallet storage is invalid or unsupporte
 const changed = () => new Error('Wallet storage changed. Reload before continuing.');
 const conflict = () => new Error('The remote backup conflicts with this device. Do not overwrite either copy automatically.');
 
+// Local records are kept per chain instance: the slot is the block-1 hash of
+// the chain this browser is on. A record whose scope names one chain must sit
+// in that chain's slot; a network-bound record may sit in any slot of its
+// network, so the caller passes the slot explicitly.
 function checkCheckpoint(checkpoint) {
-  if (!digest(checkpoint)) throw invalid();
+  if (!digest(checkpoint) || checkpoint === anyChain) throw invalid();
 }
 function sameKeys(record, expected) {
   return record && typeof record === 'object' && !Array.isArray(record)
@@ -52,11 +57,15 @@ function normalizePasskeys(values, envelope) {
 }
 function normalizeRecord(record, checkpoint) {
   checkCheckpoint(checkpoint);
+  const normalized = normalizeFields(record);
+  if (normalized.scope.Checkpoint !== checkpoint && !networkBound(normalized.scope)) throw invalid();
+  return normalized;
+}
+function normalizeFields(record) {
   if (!sameKeys(record, recordKeys) || record.version !== recordFormat || !revisionOK(record.revision)
       || typeof record.deleted !== 'boolean' || (record.revision === 0 && (record.deleted || record.remoteDigest !== null))
       || (record.revision > 0 && (record.deleted ? record.remoteDigest !== null : !digest(record.remoteDigest)))) throw invalid();
   const scope = validateWalletScope(record.scope);
-  if (scope.Checkpoint !== checkpoint) throw invalid();
   const envelope = validateWalletEnvelope(record.envelope);
   return { version: recordFormat, scope, envelope, revision: record.revision,
     remoteDigest: record.remoteDigest, deleted: record.deleted,
@@ -209,7 +218,7 @@ export async function assertRemoteWalletRevision(local, scope, envelope, revisio
   if (!revisionOK(revision) || revision === 0 || typeof deleted !== 'boolean') throw invalid();
   const remoteDigest = deleted ? null : await walletEnvelopeDigest(envelope);
   if (local === null) return remoteDigest;
-  local = normalizeRecord(local, scope.Checkpoint);
+  local = normalizeFields(local);
   if (!sameScope(local.scope, scope) || revision < local.revision) throw conflict();
   if (revision === local.revision && (local.deleted !== deleted || local.remoteDigest !== remoteDigest)) throw conflict();
   return remoteDigest;
@@ -244,12 +253,12 @@ export function archiveAccountWallet(checkpoint, expected) {
 
 async function saveInternal(scope, envelope, credential, {
   expected = null, revision = 0, synced = revision > 0, passkeyCredentials,
-  deleted = false, allowLegacy = false, remoteAnchor = null,
+  deleted = false, allowLegacy = false, remoteAnchor = null, slot,
 } = {}) {
   scope = validateWalletScope(scope);
   envelope = validateWalletEnvelope(envelope);
   if (!revisionOK(revision) || typeof synced !== 'boolean' || typeof deleted !== 'boolean') throw invalid();
-  const checkpoint = scope.Checkpoint;
+  const checkpoint = slot ?? scope.Checkpoint;
   const prior = assertExpected(checkpoint, expected);
   if (!prior && !allowLegacy && hasLegacyWallet(checkpoint)) throw changed();
   if (prior && !sameScope(prior.scope, scope)) throw conflict();
@@ -322,15 +331,15 @@ async function saveInternal(scope, envelope, credential, {
 export function saveAccountWallet(scope, envelope, credential, options = {}) {
   // Only the explicit legacy migration/recovery adapters can use these
   // privileged options; ordinary restore never overwrites a legacy vault.
-  const { expected, revision, synced, passkeyCredentials, deleted } = options;
-  return saveInternal(scope, envelope, credential, { expected, revision, synced, passkeyCredentials, deleted });
+  const { expected, revision, synced, passkeyCredentials, deleted, slot } = options;
+  return saveInternal(scope, envelope, credential, { expected, revision, synced, passkeyCredentials, deleted, slot });
 }
 
 /** Existing PBKDF2 wallet or legacy active key: preserve entropy and archive. */
 export async function migrateAccountWallet(checkpoint, password, scope, credential, expectedSeed) {
   checkCheckpoint(checkpoint);
   scope = validateWalletScope(scope);
-  if (scope.Checkpoint !== checkpoint || inspectAccountWallet(checkpoint) !== null) throw changed();
+  if ((scope.Checkpoint !== checkpoint && !networkBound(scope)) || inspectAccountWallet(checkpoint) !== null) throw changed();
   const { readVaultForAccountMigration, finalizeVaultAccountMigration } = await import('./vault.js');
   const source = await readVaultForAccountMigration(checkpoint, password);
   let unlocked;
@@ -344,7 +353,7 @@ export async function migrateAccountWallet(checkpoint, password, scope, credenti
     const envelope = await createWalletEnvelope(scope, source.seed, credential);
     // Old stored record is still present; only this adapter may make a
     // verified account slot while it exists.
-    unlocked = await saveInternal(scope, envelope, credential, { expected: null, allowLegacy: true });
+    unlocked = await saveInternal(scope, envelope, credential, { expected: null, allowLegacy: true, slot: checkpoint });
     finalizeVaultAccountMigration(checkpoint, source);
     return unlocked;
   } catch (failure) {
@@ -364,14 +373,15 @@ export async function migrateAccountWallet(checkpoint, password, scope, credenti
  * trusted service record via assertRemoteWalletRevision and call the separate
  * remote recovery adapter below.
  */
-export async function recoverAccountWallet(scope, priorRecord, seed, credential) {
+export async function recoverAccountWallet(scope, priorRecord, seed, credential, { slot } = {}) {
   scope = validateWalletScope(scope);
-  const prior = assertExpected(scope.Checkpoint, priorRecord);
+  const checkpoint = slot ?? scope.Checkpoint;
+  const prior = assertExpected(checkpoint, priorRecord);
   if (!prior || !sameScope(scope, prior.scope)) throw conflict();
   const envelope = await createWalletEnvelope(scope, seed, credential);
-  archiveCopy(scope.Checkpoint, prior);
+  archiveCopy(checkpoint, prior);
   return saveInternal(scope, envelope, credential, { expected: prior, revision: prior.revision,
-    synced: false, deleted: prior.deleted, passkeyCredentials: [] });
+    synced: false, deleted: prior.deleted, passkeyCredentials: [], slot: checkpoint });
 }
 
 /**
@@ -386,9 +396,9 @@ export async function recoverAccountWallet(scope, priorRecord, seed, credential)
  * No HTTP request, remote overwrite, or remote deletion is performed here.
  */
 export async function recoverAccountWalletFromRemote(scope, priorRecord, remoteEnvelope, remoteRevision, seed, credential,
-  { deleted = false } = {}) {
+  { deleted = false, slot } = {}) {
   scope = validateWalletScope(scope);
-  const checkpoint = scope.Checkpoint;
+  const checkpoint = slot ?? scope.Checkpoint;
   const prior = assertExpected(checkpoint, priorRecord);
   if (prior && !sameScope(scope, prior.scope)) throw conflict();
   if (!prior && hasLegacyWallet(checkpoint)) throw changed();
@@ -421,11 +431,11 @@ export async function recoverAccountWalletFromRemote(scope, priorRecord, remoteE
   }
   return saveInternal(scope, envelope, credential, {
     expected: prior, revision: remoteRevision, synced: false, deleted,
-    remoteAnchor: anchor, passkeyCredentials: [],
+    remoteAnchor: anchor, passkeyCredentials: [], slot: checkpoint,
   });
 }
 
 /** Trusted service recovery into an otherwise empty browser/device. */
-export function recoverRemoteAccountWallet(scope, priorEnvelope, revision, seed, credential) {
-  return recoverAccountWalletFromRemote(scope, null, priorEnvelope, revision, seed, credential);
+export function recoverRemoteAccountWallet(scope, priorEnvelope, revision, seed, credential, { slot } = {}) {
+  return recoverAccountWalletFromRemote(scope, null, priorEnvelope, revision, seed, credential, { slot });
 }

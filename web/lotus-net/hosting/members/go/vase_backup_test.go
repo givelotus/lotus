@@ -572,3 +572,93 @@ func TestBackupEnvelopeOptionalStateCiphertext(t *testing.T) {
 		t.Fatalf("v1-only envelope should omit StateNonce/StateCiphertext, got %s", string(rawV1))
 	}
 }
+
+// A profile bound to a network rather than to one chain instance carries zeros
+// in the two chain fields. Backups stored under an older chain-bound profile
+// stay stored and readable beside it.
+func TestBackupNetworkBoundProfileBesideChainBoundProfiles(t *testing.T) {
+	now := time.Now().UTC()
+	pending := false
+	anyChain := strings.Repeat("0", 64)
+	profiles, err := parseBackupProfiles(`[
+		{"ProfileID":"lotus-testnet","ChainID":"` + strings.Repeat("a", 64) + `","Genesis":"` + anyChain + `","Checkpoint":"` + anyChain + `"},
+		{"ProfileID":"` + testBackupProfileID + `","ChainID":"` + strings.Repeat("a", 64) + `","Genesis":"` + strings.Repeat("b", 64) + `","Checkpoint":"` + strings.Repeat("c", 64) + `"}
+	]`)
+	if err != nil {
+		t.Fatalf("parseBackupProfiles: %v", err)
+	}
+	store := newMemoryBackupStore()
+	svc, err := newBackupService(backupServiceConfig{
+		Store: store,
+		Auth: &fakeBackupAuthorizer{claims: backupClaims{
+			Issuer: backupIssuer, Audience: backupAudience, Subject: testBackupAccountID,
+			CredentialEpoch: 1, ExpiresAt: now.Add(2 * time.Minute), AuthenticatedAt: now.Add(-10 * time.Second),
+			Scopes: []string{backupReadScope, backupWriteScope},
+			Credentials: []backupCredentialClaim{
+				{Kind: string(backupWrapOpaque), CredentialID: testBackupOpaqueCredID, KeyEpoch: 1, Pending: &pending},
+			},
+		}},
+		Profiles:             profiles,
+		Now:                  func() time.Time { return now },
+		Ready:                func(context.Context) error { return nil },
+		RotationServiceToken: testBackupRotationToken,
+	})
+	if err != nil {
+		t.Fatalf("newBackupService: %v", err)
+	}
+	h := buildBackupOnlyHandler(svc)
+	do := func(method, path string, body any) *httptest.ResponseRecorder {
+		var reader *bytes.Reader
+		if body != nil {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			reader = bytes.NewReader(raw)
+		} else {
+			reader = bytes.NewReader(nil)
+		}
+		req := httptest.NewRequest(method, path, reader)
+		req.Header.Set("Authorization", "Bearer test-token")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	rev0 := int64(0)
+	envelope := testBackupEnvelopeFixture(testBackupOpaqueCredID, 1)
+	oldWallet := "66666666-6666-4666-8666-666666666666"
+	for _, path := range []string{
+		"/api/v1/backups/" + testBackupProfileID + "/" + oldWallet,
+		"/api/v1/backups/lotus-testnet/" + testBackupWalletID,
+	} {
+		if rec := do(http.MethodPut, path, putBackupRequest{ExpectedRevision: &rev0, Envelope: envelope, Consent: true}); rec.Code != http.StatusOK {
+			t.Fatalf("PUT %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	rec := do(http.MethodGet, "/api/v1/backups/lotus-testnet/"+testBackupWalletID, nil)
+	var got backupResponse
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("GET network-bound backup: %d %s", rec.Code, rec.Body.String())
+	}
+	want := backupScope{AccountID: testBackupAccountID, WalletID: testBackupWalletID, ProfileID: "lotus-testnet",
+		ChainID: strings.Repeat("a", 64), Genesis: anyChain, Checkpoint: anyChain}
+	if got.Scope != want || got.Revision != 1 {
+		t.Fatalf("network-bound scope = %+v revision %d", got.Scope, got.Revision)
+	}
+	// The network profile does not reach a backup stored under a chain profile.
+	if rec := do(http.MethodGet, "/api/v1/backups/lotus-testnet/"+oldWallet, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 across profiles, got %d", rec.Code)
+	}
+	rec = do(http.MethodGet, "/api/v1/backups", nil)
+	var listed struct {
+		Backups []backupSummaryResponse `json:"backups"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &listed) != nil || len(listed.Backups) != 2 {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	if listed.Backups[0].Scope.ProfileID != testBackupProfileID || listed.Backups[0].Scope.Genesis != strings.Repeat("b", 64) ||
+		listed.Backups[1].Scope != want {
+		t.Fatalf("list scopes = %+v", listed.Backups)
+	}
+}
