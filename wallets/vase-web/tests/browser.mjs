@@ -216,9 +216,10 @@ try {
   await button(extensionHome, 'Receive').click();
   await heading(extensionHome, 'Receive');
   await checkAddressLayout(extensionHome, receiveAddress, 10);
-  const largerText = await extensionHome.addStyleTag({ content: ':root { font-size: 27px; }' });
+  await extensionHome.evaluate(() => { document.documentElement.style.fontSize = '27px'; });
+  assert.equal(await extensionHome.evaluate(() => getComputedStyle(document.documentElement).fontSize), '27px');
   await checkAddressLayout(extensionHome, receiveAddress, 10);
-  await largerText.evaluate(style => style.remove());
+  await extensionHome.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
   assert.ok((await button(extensionHome, 'Copy address').boundingBox()).y < 480);
 
   await button(extensionHome, 'Show full').click();
