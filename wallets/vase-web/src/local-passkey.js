@@ -53,6 +53,20 @@ function extractCredentialId(credential) {
 
 function extractPrfBytes(credential) {
   const value = credential?.getClientExtensionResults?.()?.prf?.results?.first;
+  // Some password managers return a plain byte array instead of a BufferSource.
+  if (Array.isArray(value)) {
+    if (value.length !== 32) return undefined;
+    const bytes = new Uint8Array(32);
+    for (let index = 0; index < bytes.length; index += 1) {
+      const byte = Object.hasOwn(value, index) ? value[index] : undefined;
+      if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
+        bytes.fill(0);
+        return undefined;
+      }
+      bytes[index] = byte;
+    }
+    return bytes;
+  }
   if (!(value instanceof ArrayBuffer || ArrayBuffer.isView(value))) return undefined;
   const bytes = value instanceof ArrayBuffer
     ? new Uint8Array(value)
