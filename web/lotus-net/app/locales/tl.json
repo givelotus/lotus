@@ -3065,7 +3065,7 @@
       "deepLink": "Subukan ang Bitag ng Kapihan & replay ng El Salvador sa Lab ng Bitcoin →"
     },
     "s4": {
-      "eyebrow": "4 · Ang Arkitektura",
+      "eyebrow": "3 · Ang Arkitektura",
       "title": "Paano Inaayos ng Lotus ang Pang-araw-araw na Digital Cash",
       "lead": "Pinagsasama ng Lotus ang bukas at work-anchored na tuntunin ng suplay at ang wala pang isang segundong Snowstorm finality. Mabilis at mahuhulaan ang araw-araw na bayaran nang hindi ipinapasa ang kontrol sa komite ng sentral na bangko.",
       "prompt": "I-tap para ihambing ang tatlong tuntunin ng salapi",
@@ -3097,7 +3097,7 @@
       "yearLabel": "Taon {n}"
     },
     "s5": {
-      "eyebrow": "5 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
+      "eyebrow": "4 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
       "title": "Hindi Kailangang Lumipat ang Lahat nang Sabay-Sabay",
       "lead": "Ang isang tapat na minorya ay simpleng maliit na bilog ng mga kapitbahay na kumikita, nagmimina, at gumagastos ng XPI kailanman nila kaya, pinapaboran ang mga tindahang tumatanggap ng XPI at nagbibigay ng panimulang balanse sa 1 o 2 kaibigan bawat buwan. Hindi tatanggihan ng mga praktikal na tindahan ang tuloy-tuloy na suki, kaya kapag kahit ilang porsyento lang ng isang bayan ang humiling magbayad ng XPI, idaragdag ito ng mga tindahan at susunod ang buong bayan.",
       "prompt": "Pandaigdigang pagtanggap & halaga ng 1 XPI sa pagtawid ng adoption threshold (2027 → 2087)",
@@ -3115,7 +3115,7 @@
       "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
-      "eyebrow": "6 · Kung Saan Tayo Magsisimula",
+      "eyebrow": "5 · Kung Saan Tayo Magsisimula",
       "title": "Magsimula nang Maliit. Isara ang Ikot. Sabay-Sabay Lumago.",
       "lead": "Ang pagsali ay $0 ang gastos, walang pre-mine at walang alokasyon para sa VC. Minahin ang unang XPI mo sa sarili mong computer, o pumili kung paano mo gustong magsimula:",
       "citizensTitle": "Sumali sa Citizens",

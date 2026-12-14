@@ -1925,8 +1925,14 @@ watch(currentSlide, (idx) => {
 
 .tour-action-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
+}
+
+@media (max-width: 40rem) {
+  .tour-action-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .tour-action-card {
