@@ -25,9 +25,9 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
     template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock',
   });
 
-  let issuedJob;
+  let issuedWork;
   let reviewed;
-  let reportedBlock;
+  const reportedBlocks = new WeakMap();
 
   function checkBinding(binding) {
     if (binding?.genesis !== profile.genesis_chronik_hex || binding.chainId !== descriptor.chainid ||
@@ -102,33 +102,42 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
         if (job?.prev_block_hash !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
           throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
         }
-        issuedJob = job;
+        if (issuedWork?.job.job_id !== job.job_id) {
+          issuedWork = { job, submittedNonces: new Set() };
+        }
         return job;
       }
-      if (method === 'submitminingshare' && params[1] === workerId && issuedJob?.job_id === params[0]) {
-        const job = issuedJob;
-        issuedJob = undefined;
+      if (method === 'submitminingshare' && issuedWork && params[1] === workerId && issuedWork.job.job_id === params[0]) {
+        const work = issuedWork;
+        const { job, submittedNonces } = work;
+        const nonce = params[2];
         const [tip, info] = await Promise.all([checkedTip(signal), request('stats', { signal })]);
-        if (tip.blockId !== job.prev_block_hash) throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
+        if (work !== issuedWork || tip.blockId !== job.prev_block_hash) {
+          throw new RetryablePoolWorkError('The mining work changed. Waiting for fresh work.');
+        }
         poolTerms(info);
         assertPoolTerms(info, reviewed);
-        const result = await request('submit', { method: 'POST', query: { worker: workerId, job_id: params[0], nonce: params[2] }, signal });
-        reportedBlock = result?.block_found === true && hash.test(result.block_hash) ? {
-          height: job.height,
-          hash: result.block_hash,
-          header: bytesToHex(setHeaderNonce(hexToBytes(job.header_hex), BigInt(params[2]))),
-        } : undefined;
+        if (submittedNonces.has(nonce)) throw new Error('This share was already submitted for the current work.');
+        submittedNonces.add(nonce);
+        const result = await request('submit', { method: 'POST', query: { worker: workerId, job_id: job.job_id, nonce }, signal });
+        if (result?.block_found === true && hash.test(result.block_hash)) {
+          reportedBlocks.set(result, {
+            height: job.height,
+            hash: result.block_hash,
+            header: bytesToHex(setHeaderNonce(hexToBytes(job.header_hex), BigInt(nonce))),
+          });
+        }
         return result;
       }
       throw new Error('The mining request does not match the current work.');
     },
-    async confirmedBlock(signal) {
-      const reported = reportedBlock;
+    async confirmedBlock(result, signal) {
+      const reported = reportedBlocks.get(result);
       if (!reported) return false;
-      const result = await chronik.explorerBlockByHeight(reported.height, { signal });
-      checkBinding(result.snapshot);
-      return result.block?.summary.blockId === reported.hash && result.block.summary.status === 'confirmed'
-        && result.block.summary.confirmations > 0n && result.block.headerWire === reported.header;
+      const indexed = await chronik.explorerBlockByHeight(reported.height, { signal });
+      checkBinding(indexed.snapshot);
+      return indexed.block?.summary.blockId === reported.hash && indexed.block.summary.status === 'confirmed'
+        && indexed.block.summary.confirmations > 0n && indexed.block.headerWire === reported.header;
     },
   };
 }

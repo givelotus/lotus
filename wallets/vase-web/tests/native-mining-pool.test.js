@@ -37,10 +37,12 @@ function fixture() {
     checkpoint, job, block: null, tip,
     status: { ready: true, binding, indexedAnchor: tip, authoritativeAnchor: tip },
     stats: { enabled: true, payout_ready: true, pool_address: feeAddress, operator_fee_bps: 125, operator_address: feeAddress, unpaid_weight: '42042' },
+    async verifyCheckpoint() { return { hash: data.checkpoint }; },
+    async submit() { return { accepted: true, block_found: true, block_hash: '07'.repeat(32) }; },
   };
   const pool = createNativeMiningPool({
     address, label: 'vase-fixture', profile, checkpoint,
-    verifyCheckpoint: async () => ({ hash: data.checkpoint }),
+    verifyCheckpoint: () => data.verifyCheckpoint(),
     chronik: {
       async status() { return data.status; },
       async explorerBlockByHeight(height) { assert.equal(height, 5); return { block: data.block, snapshot: binding }; },
@@ -51,7 +53,7 @@ function fixture() {
       if (url.pathname === '/pool/stats' && !url.search) return Response.json(data.stats);
       if (url.pathname === '/pool/stats') return new Response(`{"worker_id":"${worker}","expected_payment_sats":9007199254740993,"paid_next_block":true}`);
       if (url.pathname === '/pool/jobs') return Response.json(data.job);
-      if (url.pathname === '/pool/submit') return Response.json({ accepted: true, block_found: true, block_hash: '07'.repeat(32) });
+      if (url.pathname === '/pool/submit') return Response.json(await data.submit(url.searchParams));
       assert.fail(`Unexpected native request ${url.pathname}`);
     },
   });
@@ -70,15 +72,76 @@ test('native wallet mining preserves the numeric job, digest parent and uint64 s
   const result = await pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {});
   assert.deepEqual(calls.at(-1), { url: '/pool/submit', query: { worker, job_id: work.jobId, nonce }, method: 'POST', body: undefined });
   assert.equal(result.accepted, true);
-  assert.equal(await pool.confirmedBlock(), false);
+  assert.equal(await pool.confirmedBlock(result), false);
   data.block = {
     summary: { blockId: result.block_hash, status: 'confirmed', confirmations: 1n },
     headerWire: job.header_hex,
   };
-  assert.equal(await pool.confirmedBlock(), false);
+  assert.equal(await pool.confirmedBlock(result), false);
   data.block.headerWire = bytesToHex(setHeaderNonce(header, BigInt(nonce)));
-  assert.equal(await pool.confirmedBlock(), true);
+  assert.equal(await pool.confirmedBlock(result), true);
   await assert.rejects(pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {}), /current work/);
+
+  data.submit = async () => ({ accepted: true, block_found: false });
+  const next = await pool.call('submitminingshare', [work.jobId, pool.workerId, '18446744073709551614'], {});
+  assert.equal(next.accepted, true);
+  assert.equal(await pool.confirmedBlock(next), false);
+  assert.equal(await pool.confirmedBlock(result), true);
+});
+
+test('distinct shares can be in flight for one job, without posting duplicate or retired work', async () => {
+  const { calls, pool, data } = fixture();
+  const firstNonce = '18446744073709551615';
+  const secondNonce = '18446744073709551614';
+  const firstPosted = Promise.withResolvers();
+  const firstResponse = Promise.withResolvers();
+  data.submit = async query => {
+    if (query.get('nonce') === firstNonce) {
+      firstPosted.resolve();
+      await firstResponse.promise;
+    }
+    return { accepted: true, block_found: false, share_target: job.share_target };
+  };
+
+  await pool.review();
+  await pool.call('getminingjob', [pool.workerId], {});
+  const first = pool.call('submitminingshare', [job.job_id, pool.workerId, firstNonce], {});
+  try {
+    await firstPosted.promise;
+    const second = await pool.call('submitminingshare', [job.job_id, pool.workerId, secondNonce], {});
+    assert.equal(second.accepted, true);
+    await pool.call('getminingjob', [pool.workerId], {});
+    await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, firstNonce], {}), /current work/);
+    data.job = { ...job, job_id: '4' };
+    await pool.call('getminingjob', [pool.workerId], {});
+    await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551613'], {}), /current work/);
+  } finally {
+    firstResponse.resolve();
+  }
+  assert.equal((await first).accepted, true);
+  assert.deepEqual(calls.filter(call => call.url === '/pool/submit').map(call => call.query.nonce), [firstNonce, secondNonce]);
+});
+
+test('a job replaced while checking its share never posts that share', async () => {
+  const { calls, pool, data } = fixture();
+  await pool.review();
+  await pool.call('getminingjob', [pool.workerId], {});
+  const checkingTip = Promise.withResolvers();
+  const releaseTip = Promise.withResolvers();
+  const check = data.verifyCheckpoint;
+  data.verifyCheckpoint = async () => {
+    data.verifyCheckpoint = check;
+    checkingTip.resolve();
+    await releaseTip.promise;
+    return check();
+  };
+  const share = pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {});
+  await checkingTip.promise;
+  data.job = { ...job, job_id: '4' };
+  await pool.call('getminingjob', [pool.workerId], {});
+  releaseTip.resolve();
+  await assert.rejects(share, /Waiting for fresh work/);
+  assert.equal(calls.some(call => call.url === '/pool/submit'), false);
 });
 
 test('wrong checkpoint, binding or tip does not allow mining on a different chain', async () => {
