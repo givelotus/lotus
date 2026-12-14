@@ -3717,6 +3717,8 @@
       "intro": "Wer eine feste Adresse verteilt, lässt jeden Zahler Kontostand und Verlauf mitlesen.",
       "codesHeading": "Private Zahlungscodes",
       "codesBody": "Teile auf Profil oder Rechnung einen wiederverwendbaren Zahlungscode statt einer rohen Adresse. Jede eingehende Zahlung leitet automatisch eine frische On-Chain-Adresse ab, und du kannst einen Wunschbetrag direkt in den QR-Code einbetten.",
+      "contactsHeading": "Kontaktlisten & automatische Einrichtung",
+      "contactsBody": "Bezahle Menschen nach Namen statt rohe xpi1-Adressen einzufügen. Vase koppelt und speichert einen Kontakt automatisch über einen gescannten Zahlungscode, einen eingelösten Gift Link oder eine Rapture-Nachricht, und hält Namen, Zahlungscodes, private Notizen und Tags auf deinen gekoppelten Geräten Ende-zu-Ende-verschlüsselt.",
       "linksHeading": "1-Klick-Web-Checkout, Gift Links & Lotus Rain",
       "linksBody": "Zahle im Web mit XPI oder LRC-20-Token über xpi.cash-Links (/s, /a, /p, /c) oder Pay-with-Vase-Buttons, die Erweiterung, App oder wallet.lotus.net öffnen. Bei physischen Artikeln kannst du auf demselben Bestätigungsbildschirm optional eine gespeicherte Lieferadresse mitsenden, ganz ohne Shop-Konto. Verschicke PIN-geschützte Gift Links, deren Einlösegeheimnis im URL-#fragment bleibt und Kontakte automatisch koppelt, oder bezahle eine ganze Gruppe in einer Transaktion per Lotus Rain.",
       "inboxHeading": "Verschlüsselter Posteingang & Kontakte",

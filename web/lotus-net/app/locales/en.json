@@ -3717,6 +3717,8 @@
       "intro": "Hand out one static address and everyone who pays you can watch your balance and history.",
       "codesHeading": "Private Payment Codes",
       "codesBody": "Share one reusable payment code on your profile or invoice instead of a raw address. Every incoming payment derives a fresh on-chain address automatically, and you can bake a requested amount straight into the QR code.",
+      "contactsHeading": "Contact Lists & Automatic Setup",
+      "contactsBody": "Pay people by name instead of pasting raw xpi1 addresses. Vase pairs and saves a contact automatically from a scanned Payment Code, a claimed Gift Link, or a Rapture message, keeping names, payment codes, private notes, and tags encrypted end-to-end across your paired devices.",
       "linksHeading": "1-Click Web Checkout, Gift Links & Lotus Rain",
       "linksBody": "Buy with XPI or LRC-20 tokens across the web via xpi.cash links (/s, /a, /p, /c) or Pay with Vase buttons that open the extension, mobile app, or wallet.lotus.net. For physical goods, you can attach an optional saved delivery address on that same confirmation screen without creating a store account. Send PIN-protected Gift Links whose claim secret stays inside the URL #fragment while pairing contacts automatically, or pay a whole group in one transaction with Lotus Rain.",
       "inboxHeading": "Encrypted Inbox & Contacts",

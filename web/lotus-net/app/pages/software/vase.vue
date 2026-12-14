@@ -16,6 +16,7 @@ const securityItems = computed(() => [
 
 const paymentItems = computed(() => [
   { id: "codes", question: t("vasePage.payments.codesHeading") },
+  { id: "contacts", question: t("vasePage.payments.contactsHeading") },
   { id: "links", question: t("vasePage.payments.linksHeading") },
   { id: "inbox", question: t("vasePage.payments.inboxHeading") },
 ])
@@ -112,6 +113,9 @@ useHead({
         <LotusAccordion :items="paymentItems" :default-open="['codes']" type="multiple">
           <template #codes>
             <p>{{ t("vasePage.payments.codesBody") }}</p>
+          </template>
+          <template #contacts>
+            <p>{{ t("vasePage.payments.contactsBody") }}</p>
           </template>
           <template #links>
             <p>{{ t("vasePage.payments.linksBody") }}</p>

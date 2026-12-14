@@ -3717,6 +3717,8 @@
       "intro": "Kapag iisang static na address ang ipinamimigay mo, makikita ng lahat ng nagbabayad sa iyo ang balanse at kasaysayan mo.",
       "codesHeading": "Mga Pribadong Payment Code",
       "codesBody": "Magbahagi ng isang magagamit-muling payment code sa profile o invoice mo sa halip na hilaw na address. Bawat pumapasok na bayad ay awtomatikong gumagawa ng bagong on-chain address, at puwede mong isama ang hinihinging halaga sa mismong QR code.",
+      "contactsHeading": "Mga Listahan ng Contact at Awtomatikong Setup",
+      "contactsBody": "Magbayad sa mga tao gamit ang pangalan sa halip na mag-paste ng hilaw na xpi1 address. Awtomatikong nagpapares at nagse-save ng contact ang Vase mula sa na-scan na Payment Code, na-claim na Gift Link, o mensahe mula sa Rapture, habang naka-encrypt nang end-to-end ang mga pangalan, payment code, pribadong tala, at tag sa iyong mga nakapares na device.",
       "linksHeading": "1-Click Web Checkout, Gift Links at Lotus Rain",
       "linksBody": "Bumili gamit ang XPI o LRC-20 tokens sa buong web gamit ang mga link na xpi.cash (/s, /a, /p, /c) o mga button na Pay with Vase na nagbubukas ng extension, mobile app, o wallet.lotus.net. Para sa pisikal na produkto, puwede kang maglakip ng opsyonal na naka-save na delivery address sa mismong screen ng kumpirmasyon nang hindi gumagawa ng account sa tindahan. Magpadala ng PIN-protected na Gift Links kung saan nananatili sa URL #fragment ang sikreto habang awtomatikong nagpapares ng contact, o magbayad sa buong grupo sa isang transaksyon gamit ang Lotus Rain.",
       "inboxHeading": "Naka-encrypt na Inbox at Mga Contact",
