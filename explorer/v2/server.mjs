@@ -88,6 +88,7 @@ const assets = new Map([
   ['/dist/client.js', ['dist/client.js', 'text/javascript']],
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
+  ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
 ]);
 const files = new Map(await Promise.all([...assets].map(async ([path, [file, type]]) => {
   const content = await readFile(new URL(file, import.meta.url), 'utf8');

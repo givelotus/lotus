@@ -46,35 +46,81 @@ function details(title: string, content: HTMLElement) {
   return disclosure;
 }
 
-export function blockRows(items: ObjectValue[]) {
+function blockTime(seconds: Json | undefined): string {
+  const timestamp = new Date(Number(seconds) * 1000);
+  return Number.isFinite(timestamp.getTime())
+    ? timestamp.toISOString().replace('T', ' ').split('.')[0] + ' UTC'
+    : String(seconds) + ' Unix seconds';
+}
+
+export function recentBlockActivity(blocks: ObjectValue[]) {
+  if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
+
+  const transactions = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
+  const blockCount = blocks.length === 1 ? '1 block' : blocks.length + ' blocks';
+  const transactionCount = transactions + (transactions === 1n ? ' transaction' : ' transactions');
+  return [
+    node('p', blockCount + ' shown · ' + transactionCount + ' including block rewards'),
+    blockRows(blocks),
+  ];
+}
+
+function blockRows(items: ObjectValue[]) {
   const list = node('ul');
   list.className = 'block-list';
   for (const block of items) {
     const row = node('li');
     const id = String(block.block_id);
-    const timestamp = new Date(Number(block.time) * 1000);
-    const time = Number.isFinite(timestamp.getTime()) ? timestamp.toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : String(block.time) + ' Unix seconds';
     row.append(link('/blocks/' + id, 'Block ' + String(block.height)),
       node('span', String(block.tx_count) + (block.tx_count === '1' ? ' transaction' : ' transactions')),
-      node('span', time),
+      node('span', blockTime(block.time)),
       node('code', id));
     list.append(row);
   }
   return list;
 }
 
+export function blockSummary(record: ObjectValue) {
+  const confirmations = String(record.confirmations);
+  return [fields([
+    ['Block height', String(record.height)],
+    ['Block time', blockTime(record.time)],
+    ['Transactions', String(record.tx_count)],
+    ['Confirmations', confirmations],
+  ])];
+}
+
+export function blockTransactions(items: ObjectValue[]) {
+  const list = node('ul');
+  list.className = 'block-transactions';
+  for (const transaction of items) {
+    const item = node('li');
+    const index = String(object(transaction.location).tx_index);
+    const label = index === '0' ? 'Block reward transaction' : 'Transaction ' + index;
+    const id = String(transaction.txid);
+    item.append(link('/transactions/by-id/' + id, label), node('code', id));
+    list.append(item);
+  }
+  return list;
+}
+
 export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   const location = object(record.location);
+  const confirmations = String(record.confirmations);
+  const status = node('p');
+  status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
+    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'));
+  const technical = node('div');
+  technical.append(fields([
+    ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
+    ['Encoded size', String(record.wire_size) + ' bytes'],
+    ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
+  ]), raw);
   return [
-    fields([
-      ['Status', 'Confirmed · ' + String(record.confirmations) + ' confirmation' + (record.confirmations === '1' ? '' : 's')],
-      ['Block', link('/blocks/' + String(location.block_id), String(location.height))],
-      ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
-      ['Encoded size', String(record.wire_size) + ' bytes'],
-      ['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')],
-      ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
-    ]),
-    details('All transaction fields', raw),
+    status,
+    node('p', 'Network fee unavailable. This explorer can’t check finality yet.'),
+    fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
+    details('Technical details', technical),
   ];
 }
 

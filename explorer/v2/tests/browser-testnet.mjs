@@ -27,6 +27,7 @@ for (const engine of [chromium, webkit]) {
     await page.keyboard.press('Enter');
     await page.getByRole('heading', {name: 'Transactions', exact: true}).waitFor();
     assert.equal(new URL(page.url()).hash, blockRoute);
+    await page.waitForFunction(() => document.activeElement === document.querySelector('#results h2'));
 
     await page.getByRole('link', {name: 'Skip to records'}).focus();
     await page.keyboard.press('Enter');
@@ -43,14 +44,27 @@ for (const engine of [chromium, webkit]) {
     assert.ok(await page.locator('#roots').evaluate(element => element === document.activeElement));
     await noOverflow();
 
+    const transaction = page.locator('#results a[href^="#/transactions/by-id/"]').first();
+    const txid = (await transaction.getAttribute('href')).split('/').at(-1);
+    assert.match(txid, /^[0-9a-f]{64}$/);
+    const paymentLookup = page.getByRole('textbox', {name: 'Find a payment'});
+    await paymentLookup.fill('invalid');
+    await paymentLookup.press('Enter');
+    await page.getByText('Check the transaction ID. Copy it again from your wallet.').waitFor();
+    assert.equal(await paymentLookup.getAttribute('aria-invalid'), 'true');
+    await paymentLookup.fill(txid);
+    await paymentLookup.press('Enter');
+    await page.getByRole('heading', {name: 'Amounts in this transaction'}).waitFor();
+    await page.getByText(/Network fee unavailable/).waitFor();
+    assert.equal(new URL(page.url()).hash, '#/transactions/by-id/' + txid);
+    await noOverflow();
+
+    await page.getByText('Other search options', {exact: true}).click();
     await page.locator('#kind').selectOption('outpoint');
     const format = page.getByText('Enter the transaction ID, a colon, and the output number.');
     await format.waitFor();
     assert.equal(await page.locator('#query').getAttribute('aria-describedby'), 'query-format');
-    const transaction = page.locator('#results a[href^="#/transactions/by-id/"]').first();
-    const txid = (await transaction.getAttribute('href')).split('/').at(-1);
-    assert.match(txid, /^[0-9a-f]{64}$/);
-    await page.getByRole('textbox', {name: 'Search value'}).fill(txid + ':0');
+    await page.getByRole('textbox', {name: 'Find a transaction output'}).fill(txid + ':0');
     await page.getByRole('button', {name: 'Search', exact: true}).click();
     await page.getByRole('heading', {name: 'Historical output'}).waitFor();
     await page.locator('#results .flow-card').waitFor();

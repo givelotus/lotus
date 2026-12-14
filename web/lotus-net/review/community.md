@@ -59,6 +59,12 @@ The private card preview uses “Lotusia Citizen” as a community designation. 
 
 Qualify sponsorship after the account and group flow. Start with hosted recurring checkout and a hosted cancellation and billing page once the organization and provider are confirmed. Show the amount, renewal cadence, what funding supports, and how to stop it. Use the provider's signed lifecycle events and reconcile the current subscription. Deduplicate retries. An optional recognition label reflects active sponsorship, while a canceled or failed subscription never changes membership. Card payments would sponsor the project and would confer no XPI or promised return. Test renewal, cancellation, payment failure, duplicate events and access after cancellation before enabling live billing. [Stripe hosted subscription checkout](https://docs.stripe.com/payments/checkout/build-subscriptions) · [Stripe subscription events](https://docs.stripe.com/billing/subscriptions/webhooks)
 
+### Optional Citizen account in Vase
+
+Offer **Link Lotusia Citizen account** from settings in Vase Web and the V2 mobile app. Members can skip linking, unlink later, or open one shared member portal for subscriptions, billing, and communication preferences. Keep wallet keys and wallet access local. The account link shares an opaque member reference with the app and gives the membership service no wallet address or balance. In-app notifications and email newsletters have independent opt-ins.
+
+A possible follow-up is a capped monthly allotment of non-transferable member credits based on the paid plan. Define a concrete use for the credits before promising them. Reconcile successful renewals, issue once per paid period, and document refunds, cancellations, and expiry. A transferable token delivered to a wallet would be a separate product decision with its own issuance, redemption, and privacy review. The existing sponsorship proposal remains independent of XPI, voting, membership eligibility, and mining payouts.
+
 ### Card, event admission, and wallet QR
 
 Use a distinctive illustrated Lotusia document with original emblems and a visible community designation. The dark-plum specimen is a layout brief for the artist. The card can show an opt-in display name and recognition title. Avoid any machine-readable passport or government ID conventions.
