@@ -58,7 +58,7 @@ function extractPrfBytes(credential) {
     if (value.length !== 32) return undefined;
     const bytes = new Uint8Array(32);
     for (let index = 0; index < bytes.length; index += 1) {
-      const byte = value[index];
+      const byte = Object.hasOwn(value, index) ? value[index] : undefined;
       if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
         bytes.fill(0);
         return undefined;

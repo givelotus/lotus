@@ -278,8 +278,11 @@ test('local passkeys reject missing or invalid PRF output', async () => {
 
   await withMockBrowser({ credentials: invalidPrfOnGet, storage }, async () => {
     await enrollLocalPasskey(CHECKPOINT, seed, { label: 'Flaky Key' });
+    const inheritedByte = new Array(31).fill(0);
+    inheritedByte.length = 32;
+    Object.setPrototypeOf(inheritedByte, Object.assign(Object.create(Array.prototype), { 31: 0 }));
     const malformed = [-1, 256, 0.5, '0'].map(byte => [...new Array(31).fill(0), byte]);
-    for (const invalidResult of [undefined, new Array(31).fill(0), new Array(32), ...malformed]) {
+    for (const invalidResult of [undefined, new Array(31).fill(0), new Array(32), inheritedByte, ...malformed]) {
       result = invalidResult;
       await assert.rejects(
         () => unlockWithLocalPasskey(CHECKPOINT),
