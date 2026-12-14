@@ -4,7 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/chronik_v2.dart';
 import 'package:lotus_dart/v2.dart'
-    show LotusCommitmentDomain, LotusWalletProfile, V2Network, v2TxVersion;
+    show
+        LotusCommitmentDomain,
+        LotusWalletProfile,
+        V2Network,
+        publicTestnetProfileId,
+        v2TxVersion;
+
+/// Active public testnet profile ID, generated from
+/// `docs/lotus/network-profiles/v1.json`.
+export 'package:lotus_dart/v2.dart' show publicTestnetProfileId;
 
 const walletNetworkSelector = String.fromEnvironment(
   'LOTUS_NETWORK',
@@ -19,9 +28,6 @@ const unifiedWalletOrigin = 'https://wallet.lotus.net';
 
 /// Canonical unified Lotus Citizens & multi-device push origin.
 const unifiedLotusOrigin = 'https://lotus.net';
-
-/// Active public testnet profile ID from `docs/lotus/network-profiles/v1.json`.
-const publicTestnetProfileId = 'lotus-public-testnet-2';
 
 /// Default ephemeral pairing bouncer URL (configurable by the user).
 const defaultPairingBouncerUrl = String.fromEnvironment(

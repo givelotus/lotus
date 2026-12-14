@@ -24,7 +24,7 @@ const walletAddressAlphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 // What Citizens knows about a network without asking a node. Nothing here
 // identifies one particular chain: the testnet is reset from time to time.
 var walletNetworks = map[string]walletLinkProfile{
-	"testnet": {ID: "lotus-public-testnet-2", AddressHRP: "txpi", Network: "test"},
+	"testnet": {ID: activeTestnetProfileID, AddressHRP: "txpi", Network: "test"},
 }
 
 const walletChainMaxAge = 30 * time.Second

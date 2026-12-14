@@ -51,7 +51,7 @@ func TestWalletChainFollowsTheNode(t *testing.T) {
 		t.Helper()
 		profile, err := chain.profile(t.Context())
 		if (want == "") != (err != nil) || profile.Checkpoint != want || reads != wantReads ||
-			(err == nil && (profile.ID != "lotus-public-testnet-2" || profile.AddressHRP != "txpi" || profile.Network != "test")) {
+			(err == nil && (profile.ID != activeTestnetProfileID || profile.AddressHRP != "txpi" || profile.Network != "test")) {
 			t.Fatalf("%s: %#v, %v after %d reads", step, profile, err, reads)
 		}
 	}

@@ -34,6 +34,7 @@ func TestPayoutSigningProfilesMatchCanonicalRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var registry struct {
+		ActiveProfiles  map[string]string `json:"active_profiles"`
 		SigningProfiles map[string]string `json:"signing_profiles"`
 		Profiles        map[string]struct {
 			Name string `json:"signing_network_name"`
@@ -50,6 +51,9 @@ func TestPayoutSigningProfilesMatchCanonicalRegistry(t *testing.T) {
 	}
 	if historicalPayoutChainID != registry.Profiles["lotus-public-testnet-2"].ID {
 		t.Fatal("historical payout signing ID differs from the registry")
+	}
+	if activeTestnetProfileID != registry.ActiveProfiles["testnet"] || walletNetworks["testnet"].ID != activeTestnetProfileID {
+		t.Fatal("wallet links, the wallet gateway and the mining worker must name the registry's active testnet profile")
 	}
 }
 

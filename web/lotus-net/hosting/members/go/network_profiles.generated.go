@@ -3,6 +3,7 @@
 package main
 
 const (
+	activeTestnetProfileID  = "lotus-public-testnet-2"
 	historicalPayoutChainID = "5f5e904cc5dfab62a8b62ee22551bca02e47a6d92d0de1f73c150e906bc3851b"
 	resetPayoutChainID      = "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806"
 )

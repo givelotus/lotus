@@ -187,7 +187,7 @@ test('rejects tampered signatures, mismatched handles, revoked tombstones, and l
 });
 
 test('matches a testnet handle only to its profile chain', () => {
-  const legacy = registry.profiles[registry.active_profiles.testnet];
+  const legacy = registry.profiles['lotus-public-testnet-2'];
   const reset = registry.profiles[registry.signing_profiles.testnet];
   const chain = lotusTestnetDescriptor(registry.signing_profiles.testnet,
     reset.signing_chain_id_hex, reset.genesis_chronik_hex);

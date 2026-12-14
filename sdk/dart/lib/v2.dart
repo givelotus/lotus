@@ -15,6 +15,7 @@ export 'src/v2/public_testnet.dart'
         publicTestnetBlockOne,
         publicTestnetChainId,
         publicTestnetGenesis,
+        publicTestnetProfileId,
         publicTestnetSigningProfileId;
 export 'src/v2/units.dart';
 export 'src/v2/sighash.dart';

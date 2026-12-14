@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createServer} from 'vite';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
-const profileId=registry.active_profiles.testnet;
+// The testnet that the reset replaced. Its backups name one chain instance.
+const profileId='lotus-public-testnet-2';
 const profile=registry.profiles[profileId];
 // Every scenario runs twice. A network-bound backup names the network only and
 // is kept locally in the slot of whichever chain is being served: here a reset
