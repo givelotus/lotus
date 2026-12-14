@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import { createInterface } from 'node:readline';
@@ -9,20 +9,86 @@ import test from 'node:test';
 import { convertNodeHash } from './workbench-wire.mjs';
 import { fileURLToPath } from 'node:url';
 import { encodeLotusError, encodeLotusStatusResponse } from '../../explorer/chronik-proto.mjs';
-import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput, TxStatus } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
+import { Block, BlockInfo, BlockMetadata, BroadcastTxRequest, BroadcastTxResponse, Tx, TxHistoryPage, TxInput, TxMsgType, TxStatus, WsMsg, WsSub } from '../../sdk/typescript/chronik-client/dist/proto/chronik.js';
 import { LotusStatusResponse } from '../../sdk/typescript/chronik-client/dist/proto/lotus_index.js';
 import { LOTUS_NO_LOCK, LOTUS_REGTEST, LOTUS_SEQUENCE_FINAL, decodeLotusAddress, decodeLotusTransaction, encodeLotusKeyhashAddress, encodeLotusTransaction, lotusTransactionIdentities, parseLotusXpiToAtoms } from '../../sdk/typescript/nakamoto/dist/lotus.js';
 import { chainDiscovery } from '../../wallets/node-pwa/test/helpers/chain-discovery.mjs';
 
-async function listen(t, handler) {
+async function listen(t, handler, onUpgrade) {
   const server = http.createServer(handler);
+  const sockets = new Set();
+  if (onUpgrade) server.on('upgrade', (req, socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    onUpgrade(req, socket);
+  });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => {
+    for (const socket of sockets) socket.destroy();
     server.closeAllConnections();
     return new Promise((resolve) => server.close(resolve));
   });
   return server.address().port;
+}
+
+function chronikUpgrade(req, socket, subscribed) {
+  assert.equal(req.url, '/ws');
+  const accept = createHash('sha1')
+    .update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+    .digest('base64');
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n' +
+    `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+  );
+  let buffered = Buffer.alloc(0);
+  socket.on('data', chunk => {
+    buffered = Buffer.concat([buffered, chunk]);
+    while (buffered.length >= 6) {
+      const [opcode, size] = [buffered[0] & 15, buffered[1] & 127];
+      assert.ok(size < 126 && (buffered[1] & 128), 'expected a short masked client frame');
+      if (buffered.length < 6 + size) return;
+      const frame = Buffer.from(buffered.subarray(6, 6 + size));
+      for (let i = 0; i < size; i++) frame[i] ^= buffered[2 + (i % 4)];
+      buffered = buffered.subarray(6 + size);
+      if (opcode === 8) {
+        socket.end(Buffer.concat([Buffer.of(0x88, size), frame]));
+        return;
+      }
+      assert.equal(opcode, 2);
+      subscribed.emit('watch', WsSub.decode(frame), socket);
+    }
+  });
+}
+
+function writeChronikTxEvent(socket, txid, msgType, txStatus = TxStatus.TX_STATUS_UNCONFIRMED) {
+  const payload = WsMsg.encode({ tx: { txid: Buffer.from(txid, 'hex'), msgType, txStatus } }).finish();
+  assert.ok(payload.length < 126);
+  socket.write(Buffer.concat([Buffer.of(0x82, payload.length), payload]));
+}
+
+function watchEvents(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = '';
+  return {
+    close: () => reader.cancel(),
+    async next() {
+      for (;;) {
+        const end = buffered.indexOf('\n\n');
+        if (end >= 0) {
+          const frame = buffered.slice(0, end);
+          buffered = buffered.slice(end + 2);
+          const event = /^event: (\w+)\ndata: (.+)$/.exec(frame);
+          if (event) return { event: event[1], ...JSON.parse(event[2]) };
+        } else {
+          const { value, done } = await reader.read();
+          if (done) return null;
+          buffered += decoder.decode(value, { stream: true });
+        }
+      }
+    },
+  };
 }
 
 async function startWorkbench(t, node) {
@@ -208,6 +274,94 @@ test('workbench shows payment status and hides a funding coin spent in the mempo
     assert.equal(spent.txStatus, 'confirmed');
     assert.equal(spent.unspent, false);
   }
+});
+
+test('the live inspector relays status in wire order and qualifies again after disconnecting', { timeout: 10_000 }, async (t) => {
+  const paymentId = 'cd'.repeat(31) + '01';
+  const nextId = 'ef'.repeat(31) + '02';
+  const genesis = 'ab'.repeat(31) + '03';
+  const discovery = chainDiscovery({ native: true, reset: true, genesis });
+  const { chainid } = discovery.chain;
+  const subscribed = new EventEmitter();
+  let upstreamWatches = 0;
+  let bindingReads = 0;
+  let txReads = 0;
+  let indexedGenesis = genesis;
+  const rpcPort = await listen(t, async (req, res) => {
+    const { method } = await readJsonBody(req);
+    assert.ok(method === 'getchainconfig' || method === 'getblockhash');
+    res.end(JSON.stringify({ result: method === 'getchainconfig' ? discovery : genesis }));
+  });
+  const chronikPort = await listen(t, (req, res) => {
+    if (req.url !== '/status') {
+      txReads++;
+      res.writeHead(404).end();
+      return;
+    }
+    bindingReads++;
+    res.setHeader('Content-Type', 'application/x-protobuf');
+    res.end(LotusStatusResponse.encode({
+      ...LotusStatusResponse.decode(new Uint8Array()),
+      ready: true,
+      binding: {
+        chainId: Buffer.from(chainid, 'hex'),
+        genesis: Buffer.from(indexedGenesis, 'hex'),
+        profileId: Buffer.alloc(32, 4),
+      },
+    }).finish());
+  }, (req, socket) => {
+    upstreamWatches++;
+    chronikUpgrade(req, socket, subscribed);
+  });
+  const baseUrl = await startWorkbench(t, { rpcPort, chronikPort });
+  const url = id => new URL(`api/v1/workbench/transactions/${id}/events`, baseUrl);
+  const denied = await fetch(url(paymentId), { headers: { origin: 'https://other.invalid' } });
+  assert.equal(denied.status, 403);
+  assert.equal(upstreamWatches, 0);
+
+  async function open(id) {
+    const observed = once(subscribed, 'watch');
+    const response = await fetch(url(id));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/event-stream/);
+    const events = watchEvents(response);
+    const [sub, socket] = await observed;
+    assert.equal(sub.txid.txid, id);
+    assert.deepEqual(await events.next(), { event: 'reload' });
+    return { socket, events };
+  }
+
+  const first = await open(paymentId);
+  const changed = TxMsgType.TX_STATUS_CHANGED;
+  const { TX_STATUS_FROZEN: frozen, TX_STATUS_UNCONFIRMED: unconfirmed } = TxStatus;
+  writeChronikTxEvent(first.socket, nextId, changed, frozen);
+  writeChronikTxEvent(first.socket, paymentId, changed, frozen);
+  assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'frozen' });
+  writeChronikTxEvent(first.socket, paymentId, 113, frozen);
+  writeChronikTxEvent(first.socket, paymentId, changed, unconfirmed);
+  assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'unconfirmed' });
+  writeChronikTxEvent(first.socket, paymentId, changed, frozen);
+  writeChronikTxEvent(first.socket, paymentId, TxMsgType.TX_CONFIRMED);
+  assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'frozen' });
+  assert.deepEqual(await first.events.next(), { event: 'status', txStatus: 'confirmed' });
+  assert.deepEqual(await first.events.next(), { event: 'reload' });
+  assert.equal(txReads, 0);
+  first.socket.destroy();
+  assert.equal(await first.events.next(), null);
+
+  indexedGenesis = '99'.repeat(32);
+  const invalid = watchEvents(await fetch(url(paymentId)));
+  assert.equal(await invalid.next(), null);
+  assert.equal(upstreamWatches, 1);
+  indexedGenesis = genesis;
+  const reconnected = await open(paymentId);
+  const closed = once(reconnected.socket, 'close');
+  await reconnected.events.close();
+  await closed;
+  const other = await open(nextId);
+  await other.events.close();
+  assert.equal(upstreamWatches, 3);
+  assert.equal(bindingReads, 4);
 });
 
 test('workbench distinguishes a refused wallet payment from a missing record', { timeout: 10_000 }, async (t) => {

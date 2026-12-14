@@ -491,13 +491,24 @@
       }
     }
 
+    const watchModule = import('/workbench-watch.mjs').catch(() => null);
+    let inspection = 0;
+    let stopWatching;
+
+    function startInspection() {
+      stopWatching?.();
+      stopWatching = undefined;
+      return ++inspection;
+    }
+
     async function inspectBlock(idOrHeight) {
+      const current = startInspection();
       document.getElementById('inspect-input').value = idOrHeight;
       const out = document.getElementById('inspector-output');
       out.textContent = `Fetching block ${idOrHeight}...`;
       const res = await fetch(`/api/block/${encodeURIComponent(idOrHeight)}`);
       const data = await res.json();
-      out.textContent = JSON.stringify(data, null, 2);
+      if (current === inspection) out.textContent = JSON.stringify(data, null, 2);
     }
 
     function showTransactionDetails(output, data) {
@@ -506,33 +517,42 @@
       output.textContent = [status, unavailable, JSON.stringify(data, null, 2)].filter(Boolean).join('\n\n');
     }
 
-    async function inspectTx(txid) {
-      document.getElementById('inspect-input').value = txid;
+    async function inspectPayment(txid, path, tryBlock = false) {
+      const current = startInspection();
       const out = document.getElementById('inspector-output');
       out.textContent = `Fetching transaction ${txid}...`;
-      const res = await fetch(`/api/tx/${encodeURIComponent(txid)}`);
+      const res = await fetch(path);
       const data = await res.json();
+      if (current !== inspection) return;
+      if (!data.ok && tryBlock) {
+        await inspectBlock(txid);
+        return;
+      }
       showTransactionDetails(out, data);
+      if (!data.ok || !/^[a-f0-9]{64}$/i.test(txid)) return;
+      const watcher = await watchModule;
+      if (watcher && typeof EventSource === 'function' && current === inspection) {
+        stopWatching = watcher.watchTransaction(txid.toLowerCase(), path, data, details => {
+          if (current === inspection) showTransactionDetails(out, details);
+        });
+      }
+    }
+
+    async function inspectTx(txid, tryBlock = false) {
+      document.getElementById('inspect-input').value = txid;
+      await inspectPayment(txid, `/api/tx/${encodeURIComponent(txid)}`, tryBlock);
     }
 
     async function inspectTarget() {
       const val = document.getElementById('inspect-input').value.trim();
       if (!val) return;
-      const out = document.getElementById('inspector-output');
       if (val.includes(':')) {
         const [txid, vout] = val.split(':');
-        const res = await fetch(`/api/utxo/${encodeURIComponent(txid)}/${encodeURIComponent(vout)}`);
-        showTransactionDetails(out, await res.json());
+        await inspectPayment(txid, `/api/utxo/${encodeURIComponent(txid)}/${encodeURIComponent(vout)}`);
       } else if (/^\d+$/.test(val)) {
         await inspectBlock(val);
       } else if (val.length === 64) {
-        const txRes = await fetch(`/api/tx/${encodeURIComponent(val)}`);
-        const txData = await txRes.json();
-        if (txData.ok) {
-          showTransactionDetails(out, txData);
-        } else {
-          await inspectBlock(val);
-        }
+        await inspectTx(val, true);
       }
     }
 

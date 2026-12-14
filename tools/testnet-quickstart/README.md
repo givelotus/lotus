@@ -8,7 +8,7 @@ Turnkey local 3-node Lotus V2 regtest cluster with **embedded Chronik (`libmdbx`
 
 - Built `lotusd` and `lotus-cli` binaries with Chronik and native wallet payments (either in `build/src/` or specified via `LOTUS_BIN_DIR=/path/to/build/src`).
 - Use a node build that reads and prints hashes in digest order in RPC and Chronik.
-- Node.js 20+ (`node` and `npm`).
+- Node.js 22+ (`node` and `npm`). The live transaction inspector uses its built-in WebSocket client.
 - Install the Explorer dependencies and run `npm run build` in each of `tools/lotus-compiler`, `sdk/typescript/nakamoto`, and `sdk/typescript/chronik-client` after installing their dependencies.
 
 ---
@@ -58,11 +58,19 @@ mint and transfer. Each mint input stays in transaction order, has no resolved
 coin, and still contributes to the input count. The token quantity remains
 visible on the asset view and contributes zero to native totals.
 
-On those same endpoints, inspect a new payment in Workbench and Chronik before
-mining. Check that it shows Unconfirmed, then Frozen when peers running
-Snowstorm freeze it, then Confirmed after it mines. Record the freeze check as
-pending if the supplied node cannot run Snowstorm. Allow one extra block when
-the node holds a newly frozen payment out of the next template.
+On those same endpoints, keep every node connected and mine at least 22 blocks
+one at a time after the last restart. On a network below the Snowstorm sample
+size, a node can freeze payments once its network-size estimate covers its
+peers. A restarted node takes about 19 blocks to establish an estimate.
+
+Inspect a new payment in Workbench and Chronik before mining. Check that, with
+the inspector left open, the label changes to Frozen when peers freeze it and
+back to Unconfirmed if its frozen layer is dropped before it mines. Once it
+mines, check for Confirmed. Disconnect Workbench from its event stream during
+a status change and confirm that it reloads the payment details after
+reconnecting. Record the freeze check as pending if the supplied node cannot
+run Snowstorm. Allow one extra block when a newly frozen payment is held out of
+the next template.
 
 Before mining, inspect the original funding outpoint in Workbench. It should
 show Unavailable to spend, and the wallet should exclude it from another

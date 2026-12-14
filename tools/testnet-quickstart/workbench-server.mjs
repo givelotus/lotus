@@ -825,6 +825,58 @@ async function handleUtxoDetail(txid, vout) {
   };
 }
 
+async function streamTransactionStatus(req, res, txid) {
+  const { origin, host, 'sec-fetch-site': site } = req.headers;
+  if ((origin && origin !== `http://${host}`) || (site && site !== 'same-origin' && site !== 'none')) {
+    sendJson(res, 403, { error: 'Open the watch from the Workbench.' });
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.write('retry: 1000\n\n');
+
+  let subscription;
+  res.once('close', () => subscription?.close());
+  const emit = (event, data = {}) => {
+    if (!res.destroyed && !res.writableEnded &&
+        !res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) res.end();
+  };
+
+  try {
+    const { chronik, status } = await getLocalRegtest(NODES[0]);
+    if (res.destroyed || res.writableEnded) return;
+    if (!status.ready) {
+      res.end();
+      return;
+    }
+    subscription = chronik.ws({
+      // A new browser stream rechecks the node and index before subscribing.
+      autoReconnect: false,
+      onConnect: () => emit('reload'),
+      onEnd: () => res.end(),
+      onError: () => res.end(),
+      onMessage(message) {
+        if (message.type !== 'Tx' || message.txid !== txid) return;
+        if (message.msgType === 'TX_STATUS_CHANGED') {
+          emit('status', { txStatus: message.txStatus });
+        } else if (message.msgType === 'TX_CONFIRMED') {
+          emit('status', { txStatus: 'confirmed' });
+          emit('reload');
+        } else if (message.msgType === 'TX_ADDED_TO_MEMPOOL' ||
+                   message.msgType === 'TX_REMOVED_FROM_MEMPOOL') {
+          emit('reload');
+        }
+      },
+    });
+    subscription.subscribeToTxid(chronik.coreHashFromDigest(txid));
+  } catch {
+    res.end();
+  }
+}
+
 async function handleCompile(body) {
   const { compileContract, formatDiagnostics } = await getCompiler();
   const source = String(body.source || '');
@@ -1764,6 +1816,19 @@ const server = http.createServer(async (req, res) => {
       const html = await readFile(join(__dirname, 'workbench.html'), 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/workbench-watch.mjs') {
+      const source = await readFile(join(__dirname, 'workbench-watch.mjs'), 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(source);
+      return;
+    }
+
+    const txWatch = /^\/api\/v1\/workbench\/transactions\/([a-f0-9]{64})\/events$/.exec(pathname);
+    if (req.method === 'GET' && txWatch) {
+      await streamTransactionStatus(req, res, txWatch[1]);
       return;
     }
 
