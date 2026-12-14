@@ -85,6 +85,16 @@ const resolvedTotal = computed(() => {
   }
 });
 
+const noSpendableBalance = computed(() => props.spendableAtoms === 0n);
+const amountError = computed(() => {
+  if (amountMode.value === 'percent') {
+    return !noSpendableBalance.value && !resolvedTotal.value.atoms
+      ? 'Choose a larger percentage or enter an exact amount.'
+      : '';
+  }
+  return exactInput.value.trim() ? resolvedTotal.value.error : '';
+});
+
 const splitPreview = computed(() => {
   if (!minimumPayment.value || !resolvedTotal.value.atoms || selectedRecipients.value.length === 0) {
     return { shares: null, error: '' };
@@ -205,7 +215,7 @@ async function preparePreview() {
       totalAtoms: resolvedTotal.value.atoms,
     });
   } catch (failure) {
-    error.value = failure?.message || 'Could not build Lotus Rain transaction.';
+    error.value = failure?.message || 'Could not prepare the payment.';
   } finally {
     sending.value = false;
   }
@@ -232,7 +242,7 @@ async function confirmAndSend() {
     preview.value = null;
     emit('complete', outcome);
   } catch (failure) {
-    error.value = failure?.message || 'Lotus Rain broadcast failed.';
+    error.value = failure?.message || 'Could not send the payment.';
   } finally {
     sending.value = false;
   }
@@ -256,7 +266,7 @@ watch(
 <template>
   <div
     v-if="open"
-    class="inbox-drawer-backdrop"
+    class="rain-sheet-backdrop"
     role="dialog"
     aria-modal="true"
     aria-labelledby="rain-sheet-title"
@@ -267,143 +277,137 @@ watch(
       <header class="rain-sheet-header">
         <div>
           <h2 id="rain-sheet-title">Lotus Rain</h2>
-          <p class="small muted">Send one atomic multi-output splash to your contacts.</p>
+          <p class="small muted">Share one amount of XPI among several recipients.</p>
         </div>
-        <button type="button" class="icon-action-btn" aria-label="Close Lotus Rain" @click="emit('close')">✕</button>
+        <button type="button" class="rain-close secondary" aria-label="Close Lotus Rain" @click="emit('close')">×</button>
       </header>
 
-      <div v-if="result" class="rain-result" data-testid="rain-result">
-        <p class="rain-result-headline">
-          Rained {{ formatGroupedExactXpi(result.totalAtoms) }} to {{ result.recipientCount }}
-          {{ result.recipientCount === 1 ? 'recipient' : 'recipients' }}
-          <template v-if="result.paymentCodeCount > 0">
-            ({{ result.notifiedCount }} notified)
-          </template>
-        </p>
-        <p class="small muted">
-          Fee: {{ formatGroupedExactXpi(result.feeAtoms) }} · TxID:
-          <code>{{ result.txid.slice(0, 14) }}…{{ result.txid.slice(-8) }}</code>
-        </p>
-        <p v-if="result.failedNotifications.length > 0" class="small muted">
-          {{ result.failedNotifications.length }} private inbox notification(s) could not be delivered, but the on-chain transaction succeeded.
-        </p>
-        <div class="rain-sheet-actions">
-          <button type="button" @click="emit('close')">Done</button>
-        </div>
-      </div>
-
-      <template v-else-if="preview">
-        <div class="rain-review" data-testid="rain-review">
-          <h3>Review Lotus Rain</h3>
-          <dl class="rain-review-dl">
-            <div>
-              <dt>Recipients</dt>
-              <dd>{{ preview.recipients.length }} ({{ preview.outputCount }} outputs)</dd>
-            </div>
-            <div>
-              <dt>Total Rain</dt>
-              <dd>{{ formatGroupedExactXpi(preview.totalAtoms) }}</dd>
-            </div>
-            <div>
-              <dt>Network fee</dt>
-              <dd>{{ formatGroupedExactXpi(preview.feeAtoms) }}</dd>
-            </div>
-            <div>
-              <dt>Total spend</dt>
-              <dd>
-                <strong>{{ formatGroupedExactXpi(preview.totalWithFeeAtoms) }}</strong>
-                <span v-if="priceReference" class="small muted">
-                  (≈ {{ formatXpiUsdEstimate(preview.totalWithFeeAtoms, priceReference.usdPerXpi) }} USD)
-                </span>
-              </dd>
-            </div>
-            <div v-if="note.trim()">
-              <dt>Private note</dt>
-              <dd>{{ note.trim() }}</dd>
-            </div>
-          </dl>
-          <p v-if="error" role="alert" class="error small">{{ error }}</p>
-          <div class="rain-sheet-actions">
-            <button type="button" class="secondary" :disabled="sending" @click="preview = null">Back</button>
-            <button type="button" :disabled="sending" data-testid="rain-confirm-btn" @click="confirmAndSend">
-              {{ sending ? 'Broadcasting…' : 'Confirm & Rain' }}
-            </button>
-          </div>
-        </div>
-      </template>
-
-      <template v-else>
-        <div class="rain-section">
-          <div class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Rain amount mode">
-            <button
-              type="button"
-              class="ledger-pill"
-              :class="{ active: amountMode === 'percent' }"
-              :aria-pressed="amountMode === 'percent'"
-              @click="amountMode = 'percent'"
-            >% of Balance</button>
-            <button
-              type="button"
-              class="ledger-pill"
-              :class="{ active: amountMode === 'exact' }"
-              :aria-pressed="amountMode === 'exact'"
-              @click="amountMode = 'exact'"
-            >Exact Amount</button>
-          </div>
-
-          <div v-if="amountMode === 'percent'" class="rain-percent-grid">
-            <button
-              v-for="pct in RAIN_PERCENT_PRESETS"
-              :key="pct"
-              type="button"
-              class="ledger-pill"
-              :class="{ active: selectedPercent === pct }"
-              :aria-pressed="selectedPercent === pct"
-              @click="selectedPercent = pct"
-            >{{ pct }}%</button>
-          </div>
-
-          <div v-else class="rain-exact-row">
-            <input
-              v-model="exactInput"
-              type="text"
-              inputmode="decimal"
-              class="rain-input"
-              :placeholder="`Amount in ${exactUnit}`"
-              aria-label="Exact Rain amount"
-            >
-            <select v-model="exactUnit" class="rain-unit-select" aria-label="Rain amount unit">
-              <option v-for="unit in availableUnits" :key="unit" :value="unit">{{ unit }}</option>
-            </select>
-          </div>
-
-          <p v-if="resolvedTotal.atoms" class="small muted">
-            Total: <strong>{{ formatGroupedExactXpi(resolvedTotal.atoms) }}</strong>
-            <template v-if="perRecipientDisplay"> · {{ perRecipientDisplay }}</template>
+      <div class="rain-sheet-body">
+        <div v-if="result" class="rain-result" data-testid="rain-result">
+          <p class="rain-result-headline">
+            Sent {{ formatGroupedExactXpi(result.totalAtoms) }} to {{ result.recipientCount }}
+            {{ result.recipientCount === 1 ? 'recipient' : 'recipients' }}
+            <template v-if="result.paymentCodeCount > 0">
+              ({{ result.notifiedCount }} notified)
+            </template>
           </p>
-          <p v-else-if="resolvedTotal.error" class="small error">{{ resolvedTotal.error }}</p>
-          <p v-if="splitPreview.error" class="small error">{{ splitPreview.error }}</p>
+          <p class="small muted">
+            Fee {{ formatGroupedExactXpi(result.feeAtoms) }} · Payment ID
+            <code>{{ result.txid.slice(0, 14) }}…{{ result.txid.slice(-8) }}</code>
+          </p>
+          <p v-if="result.failedNotifications.length > 0" class="small muted">
+            The payment went through. A private message could not be delivered to {{ result.failedNotifications.length }}
+            {{ result.failedNotifications.length === 1 ? 'recipient' : 'recipients' }}.
+          </p>
         </div>
 
-        <div class="rain-section">
-          <div class="rain-recipients-header">
-            <div class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Recipient selection mode">
+        <template v-else-if="preview">
+          <div class="rain-review" data-testid="rain-review">
+            <h3>Review Lotus Rain</h3>
+            <dl class="rain-review-dl">
+              <div>
+                <dt>Recipients</dt>
+                <dd>{{ preview.recipients.length }}</dd>
+              </div>
+              <div>
+                <dt>Amount to send</dt>
+                <dd>{{ formatGroupedExactXpi(preview.totalAtoms) }}</dd>
+              </div>
+              <div>
+                <dt>Network fee</dt>
+                <dd>{{ formatGroupedExactXpi(preview.feeAtoms) }}</dd>
+              </div>
+              <div>
+                <dt>Total with fee</dt>
+                <dd>
+                  <strong>{{ formatGroupedExactXpi(preview.totalWithFeeAtoms) }}</strong>
+                  <span v-if="priceReference" class="small muted">
+                    (≈ {{ formatXpiUsdEstimate(preview.totalWithFeeAtoms, priceReference.usdPerXpi) }} USD)
+                  </span>
+                </dd>
+              </div>
+              <div v-if="note.trim()">
+                <dt>Private note</dt>
+                <dd>{{ note.trim() }}</dd>
+              </div>
+            </dl>
+            <p v-if="error" role="alert" class="error small">{{ error }}</p>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="rain-section">
+            <div class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Rain amount mode">
+              <button
+                type="button"
+                class="ledger-pill"
+                :class="{ active: amountMode === 'percent' }"
+                :aria-pressed="amountMode === 'percent'"
+                @click="amountMode = 'percent'"
+              >Percent of balance</button>
+              <button
+                type="button"
+                class="ledger-pill"
+                :class="{ active: amountMode === 'exact' }"
+                :aria-pressed="amountMode === 'exact'"
+                @click="amountMode = 'exact'"
+              >Exact amount</button>
+            </div>
+
+            <div v-if="amountMode === 'percent'" class="rain-percent-grid">
+              <button
+                v-for="pct in RAIN_PERCENT_PRESETS"
+                :key="pct"
+                type="button"
+                class="ledger-pill"
+                :class="{ active: selectedPercent === pct }"
+                :aria-pressed="selectedPercent === pct"
+                @click="selectedPercent = pct"
+              >{{ pct }}%</button>
+            </div>
+
+            <div v-else class="rain-exact-row">
+              <input
+                v-model="exactInput"
+                type="text"
+                inputmode="decimal"
+                class="rain-input"
+                :placeholder="`Amount in ${exactUnit}`"
+                aria-label="Exact Rain amount"
+              >
+              <select v-model="exactUnit" class="rain-unit-select" aria-label="Rain amount unit">
+                <option v-for="unit in availableUnits" :key="unit" :value="unit">{{ unit }}</option>
+              </select>
+            </div>
+
+            <p v-if="resolvedTotal.atoms" class="small muted">
+              Total: <strong>{{ formatGroupedExactXpi(resolvedTotal.atoms) }}</strong>
+              <template v-if="perRecipientDisplay"> · {{ perRecipientDisplay }}</template>
+            </p>
+            <p v-if="noSpendableBalance" class="small muted" role="status">Add XPI to your wallet before sending Rain.</p>
+            <p v-if="amountError" class="small error">{{ amountError }}</p>
+            <p v-if="splitPreview.error" class="small error">{{ splitPreview.error }}</p>
+          </div>
+
+          <div class="rain-section">
+            <div v-if="contacts.length > 0" class="rain-mode-tabs ledger-direction-pills" role="group" aria-label="Recipient selection mode">
               <button
                 type="button"
                 class="ledger-pill"
                 :class="{ active: selectionMode === 'random' }"
                 :aria-pressed="selectionMode === 'random'"
                 @click="selectionMode = 'random'"
-              >Random Contacts</button>
+              >Random contacts</button>
               <button
                 type="button"
                 class="ledger-pill"
                 :class="{ active: selectionMode === 'manual' }"
                 :aria-pressed="selectionMode === 'manual'"
                 @click="selectionMode = 'manual'"
-              >Pick Manually</button>
+              >Pick contacts</button>
             </div>
-            <div v-if="selectionMode === 'random'" class="rain-random-controls">
+
+            <div v-if="contacts.length > 0 && selectionMode === 'random'" class="rain-random-controls">
               <label class="small" for="rain-random-count">Count</label>
               <input
                 id="rain-random-count"
@@ -416,68 +420,79 @@ watch(
               <button
                 type="button"
                 class="secondary"
-                :disabled="contacts.length === 0"
                 data-testid="rain-shuffle-btn"
                 @click="rollRandomRecipients"
               >Shuffle</button>
             </div>
-          </div>
+            <p v-if="contacts.length === 0 && selectedRecipients.length === 0" class="small muted">
+              No saved contacts yet. Add a recipient below.
+            </p>
 
-          <div v-if="selectionMode === 'manual' && contacts.length > 0" class="rain-contact-picker">
-            <button
-              v-for="contact in contacts"
-              :key="contact.address"
-              type="button"
-              class="rain-contact-chip"
-              :class="{ selected: isContactSelected(contact.address) }"
-              @click="toggleContactRecipient(contact)"
-            >
-              <span>{{ contact.label || truncateContactAddress(contact.address) }}</span>
-              <span class="small muted">{{ isPaymentCodeAddress(contact.address) ? 'PC' : 'Addr' }}</span>
-            </button>
-          </div>
-
-          <div class="rain-manual-add">
-            <input
-              v-model="manualAddressInput"
-              type="text"
-              class="rain-input"
-              placeholder="Add Lotus address or Payment Code…"
-              aria-label="Add recipient address or Payment Code"
-              @keydown.enter.prevent="addManualRecipient"
-            >
-            <button type="button" class="secondary" @click="addManualRecipient">Add</button>
-          </div>
-
-          <ul v-if="selectedRecipients.length > 0" class="rain-selected-list" aria-label="Selected Rain recipients">
-            <li v-for="recipient in selectedRecipients" :key="recipient.address" class="rain-selected-item">
-              <span>{{ recipient.label || truncateContactAddress(recipient.address) }}</span>
+            <div v-if="selectionMode === 'manual' && contacts.length > 0" class="rain-contact-picker">
               <button
+                v-for="contact in contacts"
+                :key="contact.address"
                 type="button"
-                class="text-button small"
-                :aria-label="`Remove ${recipient.label || recipient.address}`"
-                @click="removeRecipient(recipient.address)"
-              >Remove</button>
-            </li>
-          </ul>
-          <p v-else class="small muted">No recipients selected yet.</p>
-        </div>
+                class="rain-contact-chip"
+                :class="{ selected: isContactSelected(contact.address) }"
+                @click="toggleContactRecipient(contact)"
+              >
+                <span>{{ contact.label || truncateContactAddress(contact.address) }}</span>
+                <span class="small muted">{{ isPaymentCodeAddress(contact.address) ? 'Payment Code' : 'Address' }}</span>
+              </button>
+            </div>
 
-        <div class="rain-section">
-          <label for="rain-note-input" class="small">Optional private message (sent E2E to Payment Code recipients)</label>
-          <input
-            id="rain-note-input"
-            v-model="note"
-            type="text"
-            class="rain-input"
-            :maxlength="RAIN_NOTE_MAX_LENGTH"
-            placeholder="Happy Lotus Rain!"
-          >
-        </div>
+            <div class="rain-manual-add">
+              <input
+                v-model="manualAddressInput"
+                type="text"
+                class="rain-input"
+                placeholder="Address or code"
+                aria-label="Recipient address or Payment Code"
+                @keydown.enter.prevent="addManualRecipient"
+              >
+              <button type="button" class="secondary" :disabled="!manualAddressInput.trim()" @click="addManualRecipient">Add</button>
+            </div>
 
-        <p v-if="error" role="alert" class="error small">{{ error }}</p>
+            <ul v-if="selectedRecipients.length > 0" class="rain-selected-list" aria-label="Selected Rain recipients">
+              <li v-for="recipient in selectedRecipients" :key="recipient.address" class="rain-selected-item">
+                <span>{{ recipient.label || truncateContactAddress(recipient.address) }}</span>
+                <button
+                  type="button"
+                  class="text-button small"
+                  :aria-label="`Remove ${recipient.label || recipient.address}`"
+                  @click="removeRecipient(recipient.address)"
+                >Remove</button>
+              </li>
+            </ul>
+            <p v-else-if="contacts.length > 0" class="small muted">No recipients selected yet.</p>
+          </div>
 
-        <div class="rain-sheet-actions">
+          <div class="rain-section">
+            <label for="rain-note-input" class="small">Private message (optional)</label>
+            <p id="rain-note-help" class="small muted">Only recipients added with a Payment Code receive this message.</p>
+            <input
+              id="rain-note-input"
+              v-model="note"
+              type="text"
+              :maxlength="RAIN_NOTE_MAX_LENGTH"
+              aria-describedby="rain-note-help"
+            >
+          </div>
+
+          <p v-if="error" role="alert" class="error small">{{ error }}</p>
+        </template>
+      </div>
+
+      <footer class="rain-sheet-actions">
+        <button v-if="result" type="button" @click="emit('close')">Done</button>
+        <template v-else-if="preview">
+          <button type="button" class="secondary" :disabled="sending" @click="preview = null">Back</button>
+          <button type="button" :disabled="sending" data-testid="rain-confirm-btn" @click="confirmAndSend">
+            {{ sending ? 'Sending…' : 'Confirm and send' }}
+          </button>
+        </template>
+        <template v-else>
           <button type="button" class="secondary" @click="emit('close')">Cancel</button>
           <button
             type="button"
@@ -485,22 +500,47 @@ watch(
             data-testid="rain-preview-btn"
             @click="preparePreview"
           >{{ sending ? 'Calculating…' : 'Review Rain' }}</button>
-        </div>
-      </template>
+        </template>
+      </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
+.rain-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(.6rem, env(safe-area-inset-top))
+    max(.6rem, env(safe-area-inset-right))
+    max(.6rem, env(safe-area-inset-bottom))
+    max(.6rem, env(safe-area-inset-left));
+  background: rgba(6, 8, 12, 0.62);
+}
 .rain-sheet-card {
   width: min(100%, 540px);
-  max-height: 90vh;
-  overflow-y: auto;
-  background: var(--surface, #141820);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  max-height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 16px;
-  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
+  padding: clamp(.85rem, 3vw, 1.25rem);
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1rem;
+}
+.rain-sheet-body {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
   gap: 1rem;
 }
 .rain-sheet-header {
@@ -513,36 +553,61 @@ watch(
 .rain-sheet-header p {
   margin: 0;
 }
+.rain-close.secondary {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
 .rain-section {
   display: grid;
-  gap: 0.6rem;
+  min-width: 0;
+  gap: .55rem;
+}
+.rain-section p,
+.rain-section label {
+  margin: 0;
 }
 .rain-mode-tabs {
   justify-self: start;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 .rain-percent-grid,
 .rain-random-controls,
-.rain-exact-row,
-.rain-manual-add,
 .rain-sheet-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: .5rem;
   align-items: center;
 }
-.rain-recipients-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem;
+.rain-sheet-actions {
+  justify-content: flex-end;
+}
+.rain-exact-row,
+.rain-manual-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  gap: .5rem;
 }
 .rain-input {
-  flex: 1 1 200px;
   min-width: 0;
 }
-.rain-count-input {
-  width: 72px;
+.rain-random-controls input.rain-count-input {
+  width: 4.5rem;
+}
+.rain-unit-select {
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 0 .45rem;
+  background: var(--bg-input);
+  color: var(--text-primary);
 }
 .rain-contact-picker {
   display: flex;
@@ -554,10 +619,13 @@ watch(
 .rain-contact-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.65rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  gap: .35rem;
+  padding: .3rem .65rem;
   border-radius: 999px;
-  font-size: 0.85rem;
+  font-size: .85rem;
 }
 .rain-contact-chip.selected {
   outline: 2px solid var(--accent, #22c55e);
@@ -580,6 +648,10 @@ watch(
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
 }
+.rain-selected-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .rain-review-dl {
   display: grid;
   gap: 0.5rem;
@@ -594,7 +666,9 @@ watch(
   opacity: 0.7;
 }
 .rain-review-dl dd {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 .rain-result-headline {
