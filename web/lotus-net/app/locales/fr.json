@@ -3641,95 +3641,95 @@
   },
   "softwarePage": {
     "metaTitle": "Logiciels Lotus",
-    "metaDescription": "Logiciels open source officiels de Lotus : Vase Wallet avec minage intégré dans le navigateur, messagerie chiffrée Rapture, Lotus Explorer, lotusd et compilateur de contrats intelligents.",
-    "eyebrow": "Logiciels officiels Lotus",
+    "metaDescription": "Logiciels open source Lotus : portefeuille Vase avec minage dans le navigateur, messagerie chiffrée Rapture, Lotus Explorer, nœud lotusd et compilateur de contrats intelligents.",
+    "eyebrow": "Suite open source Lotus",
     "heading": "Logiciels Lotus",
-    "lead": "Des outils open source conçus pour la monnaie numérique en auto-garde, la messagerie privée et la vérification locale. Chaque application garde les clés sur votre appareil et fonctionne sans intermédiaire central.",
+    "lead": "La plupart des portefeuilles et messageries gardent vos clés sur des serveurs d'entreprise et vous demandent de les croire sur parole. Chaque outil libre ici conserve vos clés de signature sur votre propre matériel et vérifie les données de la chaîne localement.",
     "gridLabel": "Autres logiciels Lotus",
     "vase": {
-      "badge": "Portefeuille phare et mineur web",
+      "badge": "Portefeuille et mineur navigateur",
       "heading": "Vase",
-      "body": "Vase est le portefeuille officiel de Lotus. Ouvrez-le dans n’importe quel navigateur en PWA, installez l’extension ou utilisez l’application mobile native. Minez vos premiers XPI directement dans la PWA sans mise de fonds, vérifiez les paiements de contrats avant de signer et gardez le contrôle de vos clés.",
+      "body": "Essayer une nouvelle monnaie impose souvent de créer un compte sur une plateforme et d'envoyer une pièce d'identité. Vase contourne cet obstacle. Ouvrez wallet.lotus.net dans n'importe quel navigateur, installez l'extension ou l'application mobile, puis minez vos premiers XPI directement dans la web app avec 0 $ de mise de départ. Vos clés restent sur votre appareil et chaque paiement de contrat est vérifié en local avant validation.",
       "ctaExplore": "Découvrir Vase",
       "ctaOpen": "Ouvrir Vase ↗"
     },
     "rapture": {
-      "badge": "Chat chiffré, forums et timbres",
+      "badge": "Chat chiffré et forums",
       "heading": "Rapture",
-      "body": "Messagerie privée, forums communautaires et portefeuille Lotus intégré au même endroit. De minuscules timbres XPI sur chaîne bloquent le spam sans confier la modération à une plateforme centrale.",
-      "ctaExplore": "Découvrir Rapture",
-      "ctaVisit": "Visiter Rapture.im ↗"
+      "body": "Les forums publics croulent sous le spam tant qu'une entreprise ne filtre pas chaque compte. Rapture remplace les modérateurs centraux par de minuscules timbres XPI inscrits sur la chaîne, réunissant messagerie chiffrée, forums communautaires et portefeuille Lotus intégré.",
+      "ctaExplore": "À propos de Rapture",
+      "ctaVisit": "Ouvrir Rapture.im ↗"
     },
     "explorer": {
       "badge": "Explorateur de blocs et contrats",
       "heading": "Lotus Explorer",
-      "body": "Inspectez en temps réel les blocs, transactions, jetons natifs et branches de contrats. Basé sur l’indexeur Chronik intégré pour des recherches rapides sans suivi tiers.",
+      "body": "Inspectez en direct les blocs, transactions, jetons natifs et covenants multibranches directement sur la chaîne. Explorer interroge l'indexeur Chronik intégré, ce qui garantit des recherches rapides sans envoyer votre historique à un proxy d'analyse.",
       "ctaOpen": "Ouvrir Explorer ↗",
-      "ctaDetails": "Détails Explorer"
+      "ctaDetails": "Aperçu d'Explorer"
     },
     "node": {
-      "badge": "Infrastructure centrale",
-      "heading": "Nœud Lotus (lotusd) et Compilateur",
-      "body": "Exécutez un nœud validateur complet avec finalité Snowstorm et indexation Chronik, ou compilez des covenants MAST multi-branches avec le compilateur de contrats intelligents Lotus.",
-      "ctaDownloads": "Téléchargements",
-      "ctaDevelopers": "Documentation"
+      "badge": "Nœud et compilateur",
+      "heading": "Nœud Lotus (lotusd) et compilateur",
+      "body": "Vérifiez vous-même les règles de consensus en exécutant lotusd avec la finalité Snowstorm et l'indexeur Chronik, ou écrivez et compilez des covenants MAST multibranches avec le compilateur de contrats intelligents Lotus.",
+      "ctaDownloads": "Télécharger lotusd",
+      "ctaDevelopers": "Docs développeurs"
     }
   },
   "vasePage": {
-    "metaTitle": "Vase Wallet",
-    "metaDescription": "Portefeuille Lotus en auto-garde avec minage intégré en PWA, mots de passe OPAQUE, clés d’accès WebAuthn, Codes de Récupération LRC-1, Codes de Paiement, Liens Cadeaux et vérification locale des covenants.",
+    "metaTitle": "Portefeuille Vase",
+    "metaDescription": "Portefeuille Lotus en auto-garde dans le navigateur, en extension ou sur mobile. Minez vos premiers XPI dans la PWA, payez en un clic, connectez-vous sans empreinte via browser-connect/1 et vérifiez les contrats en local.",
     "eyebrow": "Portefeuille officiel Lotus",
-    "heading": "Vase Wallet",
-    "tagline": "Portefeuille en auto-garde, signature claire et minage intégré dans le navigateur.",
-    "lead": "Vase place la monnaie numérique Lotus dans un onglet, une extension ou un téléphone sans confier vos clés à un dépositaire. Démarrez sans installation sur wallet.lotus.net, minez vos premiers XPI dans l’application et vérifiez les montants exacts avant d’approuver toute transaction.",
-    "platformsLabel": "Plateformes prises en charge par Vase",
+    "heading": "Portefeuille Vase",
+    "tagline": "Monnaie Lotus en auto-garde, signature claire et minage dans le navigateur.",
+    "lead": "La plupart des portefeuilles crypto imposent un mauvais choix : confier la garde à une plateforme, ou jongler avec des phrases de récupération brutes et signer des données hexadécimales illisibles. Vase tourne dans un onglet sur wallet.lotus.net, en extension ou sur votre téléphone tout en gardant les clés de signature sur votre appareil. Vous pouvez miner vos premiers XPI avec 0 $ de mise de départ et voir les variations exactes de jetons et de frais avant d'approuver toute transaction.",
+    "platformsLabel": "Plateformes Vase prises en charge",
     "platforms": {
       "pwa": "Web PWA",
       "extension": "Extension Chrome / Firefox / Safari",
       "mobile": "iOS et Android"
     },
     "ctaOpen": "Ouvrir Vase ↗",
-    "ctaHelp": "Aide et guides",
-    "ctaWallets": "Tous les portefeuilles",
+    "ctaHelp": "Lire les guides",
+    "ctaWallets": "Comparer les portefeuilles",
     "mining": {
-      "badge": "Minage intégré dans le navigateur (PWA)",
-      "heading": "Minez vos premiers XPI directement dans le navigateur",
-      "body": "Vase intègre un mineur de pool directement dans la PWA sur wallet.lotus.net. Aucun plugin, aucune extension ni téléchargement sur boutique d’applications n’est requis. Ouvrez Vase sur téléphone ou ordinateur, réglez l’intensité et minez vos premiers XPI à $0 directement vers votre adresse.",
-      "cta": "Miner gratuitement dans Vase ↗"
+      "badge": "Mineur de pool navigateur (PWA)",
+      "heading": "Minez vos premiers XPI sans passer par une plateforme",
+      "body": "S'il faut associer une carte bancaire rien que pour essayer une monnaie numérique, presque personne ne le fait. Vase intègre un mineur de pool directement dans la PWA sur wallet.lotus.net, sans extension ni boutique d'applications. Ouvrez-la sur ordinateur ou téléphone, choisissez la part de CPU avec le curseur d'intensité et minez de petites sommes de départ en XPI vers votre propre adresse. Il ne tourne que lorsque l'onglet reste ouvert.",
+      "cta": "Commencer à miner dans Vase ↗"
     },
     "security": {
-      "heading": "Sécurité, récupération et accès",
-      "intro": "Une cryptographie robuste qui reste discrète jusqu’au moment où vous en avez besoin.",
-      "opaqueHeading": "Mots de passe OPAQUE et clés WebAuthn",
-      "opaqueBody": "Vase authentifie votre compte via OPAQUE PAKE à divulgation nulle afin que votre mot de passe ne quitte jamais l’appareil en clair. Associez-le à Touch ID, Face ID ou une clé matérielle WebAuthn pour un déverrouillage local rapide anti-phishing et une sauvegarde cloud chiffrée.",
+      "heading": "Sécurité, récupération et synchronisation",
+      "intro": "Un téléphone perdu ou un ordinateur en panne arrivent à tout le monde. La récupération doit résister aux deux sans confier vos clés en clair à un serveur.",
+      "opaqueHeading": "Mots de passe OPAQUE et passkeys WebAuthn",
+      "opaqueBody": "La connexion repose sur le protocole OPAQUE afin que votre mot de passe en clair ne quitte jamais votre appareil et que les sauvegardes cloud chiffrées restent illisibles pour le serveur. Ajoutez Touch ID, Face ID ou une clé matérielle via WebAuthn pour un déverrouillage local rapide et résistant au phishing.",
       "recoveryHeading": "Récupération LRC-1 et parts fractionnées",
-      "recoveryBody": "Sauvegardez hors ligne avec un Code de Récupération Lotus (LRC-1) doté d’une somme de contrôle qui détecte les fautes de frappe. Pour une garde répartie, divisez la récupération en Parts de Récupération à seuil de 2-sur-3 jusqu’à 6-sur-10 sans qu’aucune part isolée ne révèle vos clés.",
-      "pairingHeading": "Appairage chiffré des appareils (xpi.cash/p)",
-      "pairingBody": "Synchronisez Vase Mobile et Web par un scan QR chiffré de bout en bout via xpi.cash/p. Les clés d’appairage restent strictement dans le #fragment de l’URL, vérifiées par un code PIN unique à 6 chiffres."
+      "recoveryBody": "Notez sur papier un code de récupération Lotus (LRC-1) dont la somme de contrôle signale les fautes de frappe dès la saisie. Pour une garde répartie, vous pouvez aussi diviser la récupération en parts à seuil de 2-sur-3 jusqu'à 6-sur-10 afin qu'aucune part isolée n'expose vos clés.",
+      "pairingHeading": "Appairage chiffré d'appareils (xpi.cash/p)",
+      "pairingBody": "Associez Vase Mobile et Web en scannant un QR code sur xpi.cash/p puis en confirmant un code PIN unique à 6 chiffres. Comme la clé d'appairage reste dans le #fragment de l'URL, votre navigateur ne l'envoie jamais au serveur relais."
     },
     "payments": {
-      "heading": "Paiements, confidentialité et messagerie",
-      "intro": "Des paiements directs sans exposer votre historique ni valider de requêtes opaques.",
+      "heading": "Paiements, confidentialité et boîte de réception",
+      "intro": "Diffuser une adresse fixe permet à toute personne qui vous paie de consulter votre solde et votre historique.",
       "codesHeading": "Codes de paiement privés",
-      "codesBody": "Partagez un seul code de paiement public réutilisable au lieu de réutiliser une adresse brute. Chaque paiement entrant dérive automatiquement une nouvelle adresse sur chaîne, avec un montant demandé optionnel intégré au QR.",
-      "linksHeading": "Paiements en 1 clic, Liens Cadeaux et Lotus Rain",
-      "linksBody": "Partagez des liens xpi.cash (/s, /a, /p, /c) ou des boutons Payer avec Vase ouvrant l’extension, l’app native ou wallet.lotus.net. Envoyez des Liens Cadeaux thématiques protégés par PIN réclamables sans portefeuille (le secret reste dans le #fragment d’URL et associe les contacts), ou lancez un Lotus Rain en une transaction vers un groupe.",
+      "codesBody": "Partagez un code de paiement réutilisable sur votre profil ou vos factures au lieu d'une adresse brute. Chaque paiement entrant dérive automatiquement une nouvelle adresse sur la chaîne, et vous pouvez intégrer un montant demandé directement dans le QR code.",
+      "linksHeading": "Paiement web en 1 clic, Gift Links et Lotus Rain",
+      "linksBody": "Payez en XPI ou en jetons LRC-20 sur le web via des liens xpi.cash (/s, /a, /p, /c) ou des boutons Pay with Vase ouvrant l'extension, l'application mobile ou wallet.lotus.net. Pour des biens physiques, joignez une adresse de livraison enregistrée en option sur le même écran de confirmation, sans créer de compte marchand. Envoyez aussi des Gift Links protégés par PIN dont le secret reste dans le #fragment de l'URL tout en associant vos contacts, ou payez tout un groupe en une transaction avec Lotus Rain.",
       "inboxHeading": "Boîte de réception chiffrée et contacts",
-      "inboxBody": "Recevez des demandes de paiement et reçus CBOR Rapture avec badge d’expéditeur scellé et timbres anti-spam. Bloquez les expéditeurs indésirables en un geste et conservez vos notes et étiquettes privées sur votre appareil."
+      "inboxBody": "Les demandes de paiement et reçus de Rapture arrivent sous forme de messages CBOR chiffrés avec badge d'expéditeur scellé et timbres antispam. Un geste suffit pour bloquer un expéditeur indésirable, et vos notes et étiquettes privées ne quittent jamais votre appareil."
     },
     "apps": {
-      "heading": "Applications web, contrats et outils",
-      "intro": "Connexion web privée, covenants vérifiables et comptabilité quotidienne intégrés.",
-      "signinHeading": "Connexion sans mot de passe (browser-connect/1)",
-      "signinBody": "Connectez-vous aux sites via browser-connect/1 avec des clés Schnorr BIP-340 non corrélables par origine (SLIP-0013) en 1 clic depuis l’extension ou par QR mobile. La négociation furtive n’injecte aucun script dans la page, empêchant tout pistage du portefeuille.",
-      "contractsHeading": "Signature claire et contrats sur l’appareil",
-      "contractsBody": "Avant d’approuver un appel de contrat comme GiftClaim, Vase exécute walletChecks localement dans la VM de l’appareil et affiche les variations exactes de XPI et jetons LRC-20 ainsi que les frais maximaux. Les allocations de session par site se révoquent en 1 clic.",
-      "toolsHeading": "Oracle AVU et export CSV fiscal",
-      "toolsBody": "Convertissez instantanément vos montants avec la calculatrice XPI, AVU et USD en direct (1 AVU = 1 kWh), et exportez votre historique en CSV fiscal propre dès que vous en avez besoin."
+      "heading": "Connexion web, covenants et comptabilité",
+      "intro": "Visiter un site web ne devrait ni exposer votre portefeuille ni vous demander d'approuver un contrat illisible.",
+      "signinHeading": "Connexion sans empreinte (browser-connect/1)",
+      "signinBody": "Connectez-vous aux sites via browser-connect/1 avec une clé BIP-340 Schnorr fraîche et non corrélable par origine (SLIP-0013) d'un clic dans l'extension ou par QR mobile. Vase n'injecte rien dans window, de sorte que les traceurs et scripts publicitaires ne peuvent même pas détecter que vous possédez un portefeuille avant votre clic délibéré.",
+      "contractsHeading": "Signature claire, contrats et brûlages vérifiables",
+      "contractsBody": "Avant d'approuver un appel de contrat intelligent comme GiftClaim ou un brûlage vérifiable, Vase exécute walletChecks dans sa VM locale et affiche les variations exactes de XPI et de jetons LRC-20 ainsi que les frais maximaux à l'avance. Les autorisations de session par origine plafonnent ce qu'un site peut dépenser et se révoquent en un clic.",
+      "toolsHeading": "Calculatrice AVU et export Tax CSV",
+      "toolsBody": "Convertissez vos montants en XPI, AVU ou USD avec la calculatrice en direct (1 AVU = 1 kWh), et exportez tout votre historique au format Tax CSV dès que vous avez besoin de pièces comptables."
     },
     "cta": {
-      "heading": "Prêt à essayer Vase ?",
-      "body": "Ouvrez Vase dans votre navigateur dès maintenant pour créer votre portefeuille et miner vos premiers XPI, ou parcourez les guides si vous souhaitez une visite guidée."
+      "heading": "Ouvrir Vase dans ce navigateur",
+      "body": "Rendez-vous sur wallet.lotus.net pour créer un portefeuille sur votre propre appareil et miner vos premiers XPI. Vous préférez voir chaque écran avant de commencer ? Consultez d'abord les guides."
     }
   }
 }

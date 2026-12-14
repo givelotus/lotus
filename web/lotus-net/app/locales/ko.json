@@ -3641,95 +3641,95 @@
   },
   "softwarePage": {
     "metaTitle": "Lotus 소프트웨어",
-    "metaDescription": "Lotus 공식 오픈소스 소프트웨어: 브라우저 내장 채굴을 지원하는 Vase 지갑, 암호화 메시징 Rapture, Lotus Explorer, lotusd, 스마트 컨트랙트 컴파일러.",
-    "eyebrow": "Lotus 공식 소프트웨어",
+    "metaDescription": "브라우저 채굴을 내장한 Vase 지갑, Rapture 암호화 메신저, Lotus Explorer, lotusd 노드, 스마트 컨트랙트 컴파일러 등 Lotus 공식 오픈소스 소프트웨어.",
+    "eyebrow": "Lotus 오픈소스 스택",
     "heading": "Lotus 소프트웨어",
-    "lead": "자기 수탁 디지털 현금, 프라이빗 메시징, 로컬 검증을 위한 오픈소스 도구입니다. 모든 앱은 키를 사용자 기기에 보관하며 중앙 중개자 없이 동작합니다.",
+    "lead": "대부분의 지갑과 채팅 앱은 키를 회사 서버에 보관한 채 말만 믿으라고 요구합니다. 이곳의 모든 오픈소스 도구는 서명 키를 사용자 기기에 직접 두고 체인 데이터를 로컬에서 검증합니다.",
     "gridLabel": "추가 Lotus 소프트웨어",
     "vase": {
-      "badge": "대표 지갑 및 브라우저 마이너",
+      "badge": "지갑 및 브라우저 채굴기",
       "heading": "Vase",
-      "body": "Vase는 Lotus의 공식 지갑입니다. 어떤 브라우저에서든 PWA로 열거나 브라우저 확장 프로그램, 네이티브 모바일 앱으로 실행할 수 있습니다. 브라우저 PWA 안에서 초기 비용 $0로 첫 XPI를 채굴하고, 서명 전에 컨트랙트 지급 내역을 검증하며 키를 직접 통제하세요.",
-      "ctaExplore": "Vase 살펴보기",
+      "body": "새 화폐를 써 보려면 보통 거래소에 가입해 신분증을 제출해야 합니다. Vase는 그 문턱을 건너뜁니다. 어떤 브라우저에서든 wallet.lotus.net을 열거나 확장 프로그램·모바일 앱을 설치해 $0 비용으로 웹 앱 안에서 첫 XPI를 채굴하세요. 키는 기기에 남으며 모든 컨트랙트 지급 내역은 승인 전에 로컬에서 확인합니다.",
+      "ctaExplore": "Vase 작동 방식 보기",
       "ctaOpen": "Vase 열기 ↗"
     },
     "rapture": {
-      "badge": "암호화 채팅, 포럼 및 스탬프",
+      "badge": "암호화 채팅 및 포럼",
       "heading": "Rapture",
-      "body": "프라이빗 메시지, 커뮤니티 포럼, 내장 Lotus 지갑이 한곳에 있습니다. 작은 온체인 XPI 스탬프가 중앙 플랫폼에 검열 권한을 넘기지 않고도 스팸을 차단합니다.",
-      "ctaExplore": "Rapture 살펴보기",
-      "ctaVisit": "Rapture.im 방문 ↗"
+      "body": "공개 포럼은 회사가 모든 계정을 통제하지 않으면 스팸에 파묻힙니다. Rapture는 중앙 관리자 대신 메시지에 붙는 소액 온체인 XPI 스탬프로 스팸을 막고, 암호화 채팅·커뮤니티 포럼·내장 Lotus 지갑을 하나로 묶습니다.",
+      "ctaExplore": "Rapture 알아보기",
+      "ctaVisit": "Rapture.im 열기 ↗"
     },
     "explorer": {
       "badge": "블록 및 컨트랙트 탐색기",
       "heading": "Lotus Explorer",
-      "body": "실시간 블록, 트랜잭션, 네이티브 토큰, 컨트랙트 분기를 즉시 확인하세요. 프로세스 내장 Chronik 인덱서 기반으로 제3자 추적 없이 빠르게 조회할 수 있습니다.",
+      "body": "실시간 블록, 거래, 네이티브 토큰, 다중 분기 코버넌트를 체인에서 바로 확인하세요. 내장 Chronik 인덱서를 조회하므로 방문 기록을 분석 프록시에 넘기지 않고도 빠르게 검색합니다.",
       "ctaOpen": "Explorer 열기 ↗",
-      "ctaDetails": "Explorer 세부 정보"
+      "ctaDetails": "Explorer 개요"
     },
     "node": {
-      "badge": "핵심 인프라",
+      "badge": "노드 및 컴파일러",
       "heading": "Lotus 노드 (lotusd) 및 컴파일러",
-      "body": "Snowstorm 완결성과 Chronik 인덱싱을 갖춘 풀 검증 노드를 운영하거나 Lotus 스마트 컨트랙트 컴파일러로 다중 분기 MAST 코버넌트를 컴파일하세요.",
-      "ctaDownloads": "다운로드",
+      "body": "Snowstorm 최종성과 Chronik 인덱서가 포함된 lotusd를 실행해 합의 규칙을 직접 검증하거나, Lotus 스마트 컨트랙트 컴파일러로 다중 분기 MAST 코버넌트를 작성하고 컴파일하세요.",
+      "ctaDownloads": "lotusd 다운로드",
       "ctaDevelopers": "개발자 문서"
     }
   },
   "vasePage": {
     "metaTitle": "Vase 지갑",
-    "metaDescription": "브라우저 PWA 내장 채굴, OPAQUE 비밀번호, WebAuthn 패스키, LRC-1 복구 코드, 결제 코드, 기프트 링크, 로컬 코버넌트 검증을 지원하는 자기 수탁 Lotus 지갑.",
-    "eyebrow": "Lotus 공식 지갑",
+    "metaDescription": "브라우저, 확장 프로그램, 모바일에서 쓰는 자기수탁 Lotus 지갑. PWA에서 시작 XPI 채굴, 원클릭 웹 결제, browser-connect/1 무지문 로그인, 로컬 컨트랙트 검증을 지원합니다.",
+    "eyebrow": "공식 Lotus 지갑",
     "heading": "Vase 지갑",
-    "tagline": "자기 수탁 지갑, 명확한 서명, 브라우저 내장 채굴.",
-    "lead": "Vase는 수탁 기관에 키를 맡기지 않고 브라우저 탭, 확장 프로그램, 스마트폰에서 Lotus 디지털 현금을 쓸 수 있게 합니다. wallet.lotus.net에서 설치 없이 시작해 앱 안에서 첫 XPI를 채굴하고, 모든 트랜잭션 승인 전에 정확한 지급액을 확인하세요.",
-    "platformsLabel": "Vase 지원 플랫폼",
+    "tagline": "자기수탁 Lotus 디지털 현금, 명확한 서명, 브라우저 탭 채굴.",
+    "lead": "대부분의 암호화폐 지갑은 나쁜 선택을 강요합니다. 거래소에 수탁을 맡기거나, 날것의 시드 문구를 다루며 읽을 수 없는 16진수 데이터에 서명해야 합니다. Vase는 wallet.lotus.net 브라우저 탭, 확장 프로그램, 휴대폰에서 실행되며 서명 키를 사용자 기기에 보관합니다. $0 비용으로 첫 XPI를 채굴하고, 어떤 거래든 승인하기 전에 정확한 토큰과 수수료 변동을 확인할 수 있습니다.",
+    "platformsLabel": "지원되는 Vase 플랫폼",
     "platforms": {
-      "pwa": "Web PWA",
+      "pwa": "웹 PWA",
       "extension": "Chrome / Firefox / Safari 확장 프로그램",
       "mobile": "iOS 및 Android"
     },
     "ctaOpen": "Vase 열기 ↗",
-    "ctaHelp": "도움말 및 가이드",
-    "ctaWallets": "모든 지갑",
+    "ctaHelp": "가이드 읽기",
+    "ctaWallets": "지갑 비교",
     "mining": {
-      "badge": "브라우저 내장 채굴 (PWA)",
-      "heading": "브라우저에서 바로 첫 XPI를 채굴하세요",
-      "body": "Vase는 wallet.lotus.net 웹 PWA 안에 풀 마이너를 직접 내장하고 있습니다. 브라우저 플러그인, 확장 프로그램, 앱스토어 다운로드가 필요 없습니다. 스마트폰이나 노트북에서 Vase를 열고 강도 슬라이더를 조절해 $0 비용으로 첫 XPI를 내 지갑 주소로 바로 채굴하세요.",
-      "cta": "Vase에서 무료 채굴 ↗"
+      "badge": "브라우저 풀 채굴기 (PWA)",
+      "heading": "거래소 구매 없이 시작용 XPI 채굴",
+      "body": "디지털 현금을 시험해 보려고 은행 카드부터 연결해야 한다면 대부분 시도조차 하지 않습니다. Vase는 확장 프로그램이나 앱스토어 설치 없이 wallet.lotus.net 웹 PWA 안에 풀 채굴기를 기본 탑재했습니다. 노트북이나 휴대폰에서 열고 강도 슬라이더로 사용할 CPU 비중을 고르면 소액의 시작용 XPI가 내 주소로 바로 채굴됩니다. 탭이 열려 있는 동안에만 작동합니다.",
+      "cta": "Vase에서 채굴 시작 ↗"
     },
     "security": {
-      "heading": "보안, 복구 및 접근",
-      "intro": "필요할 때만 드러나는 강력한 암호학.",
+      "heading": "보안, 복구 및 기기 동기화",
+      "intro": "휴대폰은 잃어버릴 수 있고 노트북은 고장 날 수 있습니다. 복구 체계는 평문 키를 서버에 넘기지 않고도 두 상황 모두 버텨야 합니다.",
       "opaqueHeading": "OPAQUE 비밀번호 및 WebAuthn 패스키",
-      "opaqueBody": "Vase는 영지식 OPAQUE PAKE로 계정을 인증하므로 비밀번호가 평문으로 기기 밖을 떠나지 않습니다. WebAuthn 기반 Touch ID, Face ID 또는 하드웨어 보안 키와 함께 사용해 피싱에 강한 빠른 로컬 잠금 해제와 암호화 클라우드 백업을 보호하세요.",
-      "recoveryHeading": "LRC-1 복구 및 분할 지분",
-      "recoveryBody": "입력 즉시 오타를 잡아내는 체크섬 포함 Lotus 복구 코드(LRC-1)로 오프라인 백업을 보관하세요. 분산 보관이 필요하다면 2-of-3부터 6-of-10까지 임계값 복구 지분으로 나눌 수 있으며, 개별 지분만으로는 키가 드러나지 않습니다.",
+      "opaqueBody": "계정 로그인에 OPAQUE 비밀번호 프로토콜을 사용해 평문 비밀번호가 기기 밖으로 나가지 않으며, 암호화된 클라우드 백업도 서버가 읽을 수 없습니다. WebAuthn으로 Touch ID, Face ID 또는 하드웨어 보안 키를 추가해 빠르고 피싱에 강한 로컬 잠금 해제를 쓰세요.",
+      "recoveryHeading": "LRC-1 복구 코드 및 분할 지분",
+      "recoveryBody": "종이에 적어 두는 Lotus Recovery Code (LRC-1)는 다시 입력할 때 체크섬으로 오타를 즉시 잡아냅니다. 분산 보관이 필요하다면 2-of-3부터 6-of-10까지의 임계값 복구 지분으로 나누어 어느 한 조각만으로는 키가 드러나지 않게 할 수 있습니다.",
       "pairingHeading": "암호화 기기 페어링 (xpi.cash/p)",
-      "pairingBody": "xpi.cash/p의 종단간 암호화 QR 스캔 한 번으로 Vase 모바일과 웹을 동기화하세요. 페어링 키는 URL #fragment에만 머무르며 일회용 6자리 PIN으로 검증됩니다."
+      "pairingBody": "xpi.cash/p에서 QR 코드 한 번 스캔하고 일회용 6자리 PIN을 맞춰 Vase 모바일과 웹을 연결하세요. 페어링 키가 URL #fragment 안에만 머물기 때문에 브라우저가 중계 서버로 전송하지 않습니다."
     },
     "payments": {
-      "heading": "결제, 프라이버시 및 메시징",
-      "intro": "내역을 노출하거나 불투명한 요청을 신뢰하지 않는 직접 결제.",
+      "heading": "결제, 개인정보 및 받은편지함",
+      "intro": "고정 주소 하나만 나눠 주면 송금하는 누구나 당신의 잔액과 거래 내역을 들여다볼 수 있습니다.",
       "codesHeading": "프라이빗 결제 코드",
-      "codesBody": "원시 주소를 재사용하는 대신 재사용 가능한 공개 결제 코드 하나를 공유하세요. 입금마다 새로운 온체인 주소가 자동 파생되며, 요청 금액을 QR에 직접 담을 수도 있습니다.",
-      "linksHeading": "원클릭 결제, 기프트 링크 및 Lotus Rain",
-      "linksBody": "확장 프로그램, 네이티브 앱 또는 wallet.lotus.net을 여는 xpi.cash 링크(/s, /a, /p, /c)나 Vase로 결제 버튼을 공유하세요. 지갑 없이도 받을 수 있는 PIN 보호 테마 기프트 링크(비밀값은 URL #fragment에만 유지되고 연락처 자동 페어링)나 그룹에 한 번의 트랜잭션으로 보내는 Lotus Rain을 지원합니다.",
+      "codesBody": "생 주소 대신 프로필이나 청구서에 재사용 가능한 결제 코드 하나를 공유하세요. 입금될 때마다 새 온체인 주소가 자동 파생되며, 요청 금액을 QR 코드에 바로 담을 수 있습니다.",
+      "linksHeading": "원클릭 웹 결제, Gift Links 및 Lotus Rain",
+      "linksBody": "확장 프로그램, 모바일 앱, 또는 wallet.lotus.net을 여는 xpi.cash 링크(/s, /a, /p, /c)나 Pay with Vase 버튼으로 웹 전역에서 XPI나 LRC-20 토큰으로 결제하세요. 실물 상품이라면 상점 계정을 만들지 않고도 같은 확인 화면에 저장된 배송지 주소를 선택 첨부할 수 있습니다. 수령 비밀값이 URL #fragment에 머물며 연락처까지 자동 연결되는 PIN 보호 Gift Links나, 한 번의 거래로 여러 사람에게 보내는 Lotus Rain도 지원합니다.",
       "inboxHeading": "암호화 받은편지함 및 연락처",
-      "inboxBody": "봉인 발신자 배지와 스팸 방지 스탬프가 포함된 Rapture CBOR 결제 요청 및 영수증을 받아보세요. 원하지 않는 발신자는 한 번의 탭으로 차단하고, 비공개 거래 메모와 태그는 내 기기에 보관합니다."
+      "inboxBody": "Rapture의 결제 요청과 영수증은 봉인 발신자 배지와 스팸 방지 스탬프가 붙은 암호화 CBOR 메시지로 도착합니다. 한 번의 탭으로 성가신 발신자를 차단하고, 개인 메모와 태그는 기기 밖으로 나가지 않습니다."
     },
     "apps": {
-      "heading": "웹 앱, 컨트랙트 및 도구",
-      "intro": "프라이빗 웹 로그인, 검증 가능한 코버넌트, 일상 회계 기능이 기본 내장되어 있습니다.",
-      "signinHeading": "비밀번호 없는 로그인 (browser-connect/1)",
-      "signinBody": "browser-connect/1을 통해 사이트별 연결 불가능한 BIP-340 Schnorr 키(SLIP-0013)로 원클릭 확장 팝업 또는 모바일 QR 스캔 로그인을 지원합니다. 스텔스 핸드셰이크는 페이지에 스크립트를 주입하지 않아 웹사이트가 지갑을 핑거프린팅할 수 없습니다.",
-      "contractsHeading": "명확한 서명 및 온디바이스 컨트랙트",
-      "contractsBody": "GiftClaim 같은 컨트랙트 호출을 승인하기 전에 Vase가 기기 내 VM에서 walletChecks를 로컬 실행해 정확한 XPI 및 LRC-20 토큰 변화량과 최대 수수료를 보여줍니다. 사이트별 세션 한도는 한 번의 클릭으로 철회할 수 있습니다.",
-      "toolsHeading": "AVU 오라클 및 세무 CSV 내보내기",
-      "toolsBody": "실시간 XPI, AVU, USD 계산기(1 AVU = 1 kWh)로 즉시 환산하고, 기록이 필요할 때마다 깔끔한 세무용 CSV로 내역을 내보내세요."
+      "heading": "웹 로그인, 코버넌트 및 회계",
+      "intro": "웹사이트를 열었다고 지갑이 노출되거나 읽을 수 없는 컨트랙트를 승인하게 만들어서는 안 됩니다.",
+      "signinHeading": "무지문 로그인 (browser-connect/1)",
+      "signinBody": "확장 프로그램 원클릭이나 모바일 QR 스캔으로 browser-connect/1을 통해 출처마다 연결 불가능한 새 BIP-340 Schnorr 키(SLIP-0013)로 로그인하세요. Vase는 window에 아무것도 주입하지 않으므로 사용자가 직접 클릭하기 전까지 광고 스크립트와 추적기가 지갑 보유 여부조차 알 수 없습니다.",
+      "contractsHeading": "명확한 서명, 컨트랙트 및 검증 가능한 소각",
+      "contractsBody": "GiftClaim 같은 스마트 컨트랙트 호출이나 검증 가능한 소각을 승인하기 전에 Vase는 로컬 VM에서 walletChecks를 실행해 정확한 XPI 및 LRC-20 토큰 증감과 최대 수수료를 미리 보여 줍니다. 출처별 세션 한도로 사이트 지출을 제한하고 원클릭으로 철회할 수 있습니다.",
+      "toolsHeading": "AVU 계산기 및 Tax CSV 내보내기",
+      "toolsBody": "실시간 변환기(1 AVU = 1 kWh)로 XPI, AVU, USD 금액을 바로 확인하고, 회계 자료가 필요할 때 전체 거래 내역을 깔끔한 Tax CSV로 내보내세요."
     },
     "cta": {
-      "heading": "Vase를 사용해 볼 준비가 되셨나요?",
-      "body": "지금 브라우저에서 Vase를 열어 지갑을 만들고 초기 XPI를 채굴하거나, 단계별 안내가 필요하면 가이드를 먼저 읽어보세요."
+      "heading": "이 브라우저에서 Vase 열기",
+      "body": "wallet.lotus.net으로 이동해 내 기기에서 지갑을 만들고 첫 XPI를 채굴해 보세요. 각 화면이 어떻게 작동하는지 먼저 보고 싶다면 가이드부터 확인하세요."
     }
   }
 }
