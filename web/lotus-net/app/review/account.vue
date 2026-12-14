@@ -1200,12 +1200,12 @@ async function changeSponsorRecognition(event) {
         <section ref="firstSteps" class="citizens-home-hero" aria-labelledby="testnet-mining-hero-heading">
           <p class="citizens-eyebrow">Public testnet · Practice XPI</p>
           <h2 id="testnet-mining-hero-heading">Testnet Mining &amp; Payouts</h2>
-          <p>Mine free test XPI in your browser to test the network. Save your Vase receiving address so payouts land in your wallet.</p>
+          <p>{{ t('memberMining.accountHint') }}</p>
           <div class="citizens-hero-actions">
             <NuxtLink :to="miningHash" class="citizens-btn-primary" @click="focusAccountLink($event, miningHash)">Open Mining Pool</NuxtLink>
             <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizens-btn-secondary"
               @click="focusAccountLink($event, walletAddressHash)">Save Vase address</NuxtLink>
-            <a class="citizens-btn-secondary" :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Open Vase Web ↗</a>
+            <a class="citizens-btn-secondary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>
           </div>
         </section>
 
@@ -1270,7 +1270,7 @@ async function changeSponsorRecognition(event) {
             </NuxtLink>
             <NuxtLink :to="miningHash" class="citizen-task" @click="focusAccountLink($event, miningHash)">
               <strong>Mining Pool</strong>
-              <span>Start mining test XPI in your browser and see your payouts.</span>
+              <span>{{ t('memberMining.accountHint') }}</span>
             </NuxtLink>
             <NuxtLink to="#email-preferences" class="citizen-task" @click="focusAccountLink($event, '#email-preferences')">
               <strong>Lotus Updates</strong>

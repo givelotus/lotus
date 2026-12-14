@@ -7,6 +7,7 @@ import LotusCard from '../components/ui/LotusCard.vue'
 
 const lp = useLocalizedHref()
 const { t } = useI18n({ useScope: 'global' })
+const walletMineUrl = `${useRuntimeConfig().public.publicWallet || 'https://wallet.lotus.net/'}#mine`
 
 const guideItems = computed(() => [
   { id: 'getting-started', question: t('help.guides.gettingStarted.title') },
@@ -117,12 +118,9 @@ useHead(() => ({
         </template>
 
         <template #mining>
-          <p>{{ t('help.guides.mining.body') }}</p>
-          <ul class="help-list">
-            <li>{{ t('help.guides.mining.pwaStep') }}</li>
-            <li>{{ t('help.guides.mining.citizensStep') }}</li>
-            <li>{{ t('help.guides.mining.mobileNote') }}</li>
-          </ul>
+          <p>{{ t('getStarted.step2.vaseMineNote') }}</p>
+          <LotusButton :href="walletMineUrl" external variant="primary">{{ t('memberMining.openVase') }}</LotusButton>
+          <p>{{ t('getStarted.step2.nodeLabel') }} <NuxtLink :to="lp('/downloads/')">{{ t('getStarted.step2.nodeLink') }}</NuxtLink>.</p>
         </template>
       </LotusAccordion>
     </section>

@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "accountHint": "Mine in Vase. Save your receiving address here to see your payouts.",
     "openVase": "Mine in Vase",
     "terms": "Pool fee {fee}%. The pool keeps unpaid work for future blocks.",
     "unpaid": "Unpaid work for this address",
@@ -75,7 +76,7 @@
     "joinFree": "Join Lotusia for free. You can join without a wallet.",
     "signInHeading": "Sign in to Lotusia Citizens",
     "createTab": "Create account",
-    "subtitle": "Mine free test XPI, link your Vase wallet, and try Lotus apps in one account.",
+    "subtitle": "Link your Vase wallet and try Lotus apps in one account.",
     "signInWithPassword": "Sign in with Password",
     "orContinueWith": "or continue with",
     "continueWithPasskey": "Continue with Passkey",
@@ -590,12 +591,6 @@
     },
     "step2": {
       "title": "Mine XPI on your own computer",
-      "bodyBefore": "Sign up for a free ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " account, connect your ",
-      "bodyVase": "Vase",
-      "bodyAfter": " address, then mine XPI straight from a desktop or laptop browser (needs WebGPU, or ask a friend for a starter gift on mobile). Citizens is optional. It's our network-state app for liquid voting, member perks, and backing core devs. Running a standalone node or PoW miner doesn't require an account at all.",
-      "ctaSignUp": "Join Citizens & start mining",
       "ctaConnect": "Connect Vase address",
       "friendLabel": "Or ask a friend:",
       "friendBody": "copy your receiving address from Vase and share it with someone who already has XPI.",
@@ -604,7 +599,6 @@
       "requestReview": "Request XPI from your review account",
       "tradeLink": "Try a direct trade with your group",
       "tradeAfter": " once your balance arrives.",
-      "ctaMineVase": "Mine in Vase (~5 min) →",
       "vaseMineNote": "Opens Vase in your browser. Create your wallet, and the browser miner opens automatically on the next screen (or open More → Mine anytime)."
     },
     "step3": {
@@ -631,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "How do I get or mine XPI?",
-        "body": "Ask a friend to send XPI to your Vase Web address, or mine in a WebGPU browser via the optional non-custodial Citizens miner. Prefer zero accounts? Grab the open-source Lotus node from Downloads and mine directly. There was no pre-mine and no VC cut."
+        "body": "Ask a friend to send XPI to your Vase address, mine in Vase Web, or download and run a Lotus node. There was no pre-mine and no VC cut."
       },
       "whichWallet": {
         "question": "What wallet should I use for Lotus (XPI)?",
@@ -1113,7 +1107,7 @@
       "followUpdates": "Follow Lotus Updates",
       "subscribeRss": "Subscribe via RSS"
     },
-    "citizensNote": "Citizens is completely optional. It is our network-state app for liquid voting, member perks, browser mining, and supporting core developers. Your wallet keys stay in Vase, and standalone node mining doesn't require an account.",
+    "citizensNote": "Citizens is completely optional. It is our network-state app for liquid voting, member perks, and supporting core developers. Your wallet keys stay in Vase, and standalone node mining doesn't require an account.",
     "getInvolved": {
       "heading": "Ways to get involved",
       "rapture": {
@@ -1358,7 +1352,7 @@
       },
       "testXpi": {
         "title": "Send test XPI with a friend",
-        "body": "Open Vase Web, mine some free test XPI in Citizens or ask a friend for a starter gift, and watch how fast a payment clears. Test XPI has no cash value.",
+        "body": "Open Vase Web, mine some free test XPI in Vase or ask a friend for a starter gift, and watch how fast a payment clears. Test XPI has no cash value.",
         "link": "Get test XPI"
       },
       "neighborhood": {
@@ -3126,7 +3120,6 @@
       "title": "Start Small. Close the Loop. Grow Together.",
       "lead": "Joining costs $0, with zero pre-mine and zero VC allocation. Mine your first XPI on your own computer, or pick how you want to jump in:",
       "citizensTitle": "Join Citizens",
-      "citizensSub": "Free to join · mine XPI on your own computer",
       "vaseTitle": "Get Vase Wallet",
       "vaseSub": "Browser wallet (desktop & mobile PWA; native apps in dev)",
       "gameplanTitle": "Read the Full Gameplan",
@@ -3272,11 +3265,7 @@
         "pinStep": "End-to-end encrypted: scan the pairing QR and match the 6-digit PIN on both devices. The bouncer only relays ciphertext, and you can point Vase at your own bouncer URL."
       },
       "mining": {
-        "title": "How do I mine?",
-        "body": "You can mine XPI in a browser via Vase PWA or the Citizens web app, or point a standalone GPU miner at the network.",
-        "pwaStep": "Vase PWA: open wallet.lotus.net in a browser to mine XPI straight into your self-custodial wallet.",
-        "citizensStep": "Citizens app: load lotus.net/citizens in any browser to mine under your Lotus Citizens account.",
-        "mobileNote": "Mobile & extensions: app store and browser extension policies prohibit built-in miners, so iOS/Android Vase and browser extensions omit mining. Use wallet.lotus.net or lotus.net/citizens on the web instead."
+        "title": "How do I mine?"
       }
     },
     "cta": {

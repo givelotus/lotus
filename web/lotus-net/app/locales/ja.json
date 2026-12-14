@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "accountHint": "Vase でマイニングできます。受取アドレスをここに保存すると、報酬を確認できます。",
     "openVase": "Vase でマイニングする",
     "terms": "プール手数料は{fee}%です。プールは未払いの作業分を今後のブロックに繰り越します。",
     "unpaid": "このアドレスの未払い作業分",
@@ -75,7 +76,7 @@
     "joinFree": "Lotusia に無料で参加できます。ウォレットは不要です。",
     "signInHeading": "Lotusia Citizens にサインイン",
     "createTab": "アカウント作成",
-    "subtitle": "無料のテスト XPI をマイニングし、Vase ウォレットを連携して、1つのアカウントで Lotus アプリを体験できます。",
+    "subtitle": "Vase ウォレットを連携して、ひとつのアカウントで Lotus アプリを試せます。",
     "signInWithPassword": "パスワードでサインイン",
     "orContinueWith": "または以下で続行",
     "continueWithPasskey": "パスキーで続行",
@@ -590,12 +591,6 @@
     },
     "step2": {
       "title": "自分のコンピュータで XPI をマイニング",
-      "bodyBefore": "無料の ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " アカウントを作成し、あなたの ",
-      "bodyVase": "Vase",
-      "bodyAfter": " アドレスを取得し、デスクトップやノート PC のブラウザから直接 XPI をマイニングしましょう（WebGPU が必要です。モバイルでは友人からスターターギフトをもらってください）。Citizens は任意です。リキッド投票、メンバー特典、コア開発者支援のためのネットワーク国家アプリです。スタンドアロンノードや PoW マイナーの実行にアカウントは一切不要です。",
-      "ctaSignUp": "Citizens に参加してマイニング開始",
       "ctaConnect": "Vase アドレスを接続",
       "friendLabel": "または友人にお願いする：",
       "friendBody": "Vase から受取アドレスをコピーし、すでに XPI を持っている相手に共有してください。",
@@ -604,7 +599,6 @@
       "requestReview": "審査用アカウントから XPI をリクエスト",
       "tradeLink": "グループと直接トレードを試す",
       "tradeAfter": "（残高が届き次第利用できます）。",
-      "ctaMineVase": "Vaseでマイニング（約5分）→",
       "vaseMineNote": "ブラウザでVaseが開きます。ウォレットを作成すると次の画面で自動的にマイニング画面が開きます（いつでも「その他 → マイニング」からも開けます）。"
     },
     "step3": {
@@ -631,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "XPI はどうやって入手・マイニングできますか？",
-        "body": "友人に Vase Web アドレスへ XPI を送ってもらうか、任意のノンカストディアル Citizens マイナーを使って WebGPU 対応ブラウザでマイニングできます。アカウントを一切作りたくない場合は、ダウンロードページからオープンソースの Lotus ノードを入手して直接マイニングしてください。プレマインも VC の取り分もありません。"
+        "body": "友人に Vase のアドレスへ XPI を送ってもらうか、Vase Web でマイニングするか、Lotus ノードをダウンロードして実行できます。プレマインも VC の取り分もありません。"
       },
       "whichWallet": {
         "question": "Lotus (XPI) にはどのウォレットを使えばよいですか？",
@@ -1113,7 +1107,7 @@
       "followUpdates": "Lotus Updates をフォロー",
       "subscribeRss": "RSS で購読"
     },
-    "citizensNote": "Citizens は完全に任意です。流動民主主義の投票、メンバー特典、ブラウザマイニング、コア開発者への支援をまとめたネットワーク国家アプリです。ウォレットの鍵は Vase に留まり、単体ノードでのマイニングにアカウントは不要です。",
+    "citizensNote": "Citizens は完全に任意です。流動民主主義の投票、メンバー特典、コア開発者への支援をまとめたネットワーク国家アプリです。ウォレットの鍵は Vase に留まり、単体ノードでのマイニングにアカウントは不要です。",
     "getInvolved": {
       "heading": "参加する方法",
       "rapture": {
@@ -1358,7 +1352,7 @@
       },
       "testXpi": {
         "title": "友人とテスト XPI を送り合う",
-        "body": "Vase Web を開き、Citizens で無料のテスト XPI をマイニングするか友人からスターターギフトを受け取って、支払いがどれだけ速く確定するか確かめてください。テスト XPI に現金価値はありません。",
+        "body": "Vase Web を開き、Vase で無料のテスト XPI をマイニングするか友人からスターターギフトを受け取って、支払いがどれだけ速く確定するか確かめてください。テスト XPI に現金価値はありません。",
         "link": "テスト XPI を入手"
       },
       "neighborhood": {
@@ -3126,7 +3120,6 @@
       "title": "小さく始める。循環を閉じる。共に育つ。",
       "lead": "参加費は 0 ドル。プレマインゼロ、VC 割当ゼロ。自分のコンピュータで最初の XPI を掘るか、好きな入口から飛び込もう：",
       "citizensTitle": "Citizens に参加",
-      "citizensSub": "参加無料 · 自分のコンピュータで XPI をマイニング",
       "vaseTitle": "Vase ウォレットを入手",
       "vaseSub": "ブラウザウォレット（デスクトップ＆モバイル PWA／ネイティブアプリ開発中）",
       "gameplanTitle": "計画の全文を読む",
@@ -3272,11 +3265,7 @@
         "pinStep": "エンドツーエンド暗号化: ペアリング QR をスキャンし、両方のデバイスで 6 桁の PIN が一致することを確認します。リレーが中継するのは暗号文のみで、Vase に独自のバウンサー URL を指定することもできます。"
       },
       "mining": {
-        "title": "マイニングはどのように行いますか？",
-        "body": "Vase PWA や Citizens ウェブアプリを使えばブラウザで XPI をマイニングでき、独立した GPU マイナーをネットワークに向けることもできます。",
-        "pwaStep": "Vase PWA: ブラウザで wallet.lotus.net を開くと、セルフカストディウォレットへ直接 XPI をマイニングできます。",
-        "citizensStep": "Citizens アプリ: 任意のブラウザで lotus.net/citizens を開き、Lotus Citizens アカウントでマイニングできます。",
-        "mobileNote": "モバイル＆拡張機能: アプリストアおよびブラウザ拡張機能の規約により内蔵マイナーが禁止されているため、iOS/Android 版 Vase とブラウザ拡張機能にはマイニング機能がありません。代わりにウェブ版の wallet.lotus.net または lotus.net/citizens をご利用ください。"
+        "title": "マイニングはどのように行いますか？"
       }
     },
     "cta": {

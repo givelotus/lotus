@@ -1,5 +1,6 @@
 {
   "memberMining": {
+    "accountHint": "使用 Vase 挖矿。在此保存收款地址，即可查看挖矿收益。",
     "openVase": "使用 Vase 挖矿",
     "terms": "矿池手续费为 {fee}%。矿池会为后续区块保留尚未结算的工作量。",
     "unpaid": "此地址尚未结算的工作量",
@@ -75,7 +76,7 @@
     "joinFree": "免费加入 Lotusia，无需钱包。",
     "signInHeading": "登录 Lotusia Citizens",
     "createTab": "创建账户",
-    "subtitle": "在一个账户中免费挖取测试 XPI、关联 Vase 钱包并体验 Lotus 应用。",
+    "subtitle": "关联你的 Vase 钱包，通过一个账户体验 Lotus 应用。",
     "signInWithPassword": "使用密码登录",
     "orContinueWith": "或通过以下方式继续",
     "continueWithPasskey": "使用通行密钥继续",
@@ -590,12 +591,6 @@
     },
     "step2": {
       "title": "用自己的电脑挖取 XPI",
-      "bodyBefore": "免费注册 ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " 账号，连接你的 ",
-      "bodyVase": "Vase",
-      "bodyAfter": " 地址，然后直接在台式机或笔记本浏览器中挖取 XPI（需要 WebGPU；手机用户可请朋友送一笔启动资金）。Citizens 完全可选，它是我们的网络国家应用，用于流动投票、成员权益与支持核心开发者。运行独立节点或 PoW 挖矿根本不需要任何账号。",
-      "ctaSignUp": "加入 Citizens 并开始挖矿",
       "ctaConnect": "绑定 Vase 地址",
       "friendLabel": "或向朋友索取：",
       "friendBody": "从 Vase 复制你的收款地址，分享给已经拥有 XPI 的人。",
@@ -604,7 +599,6 @@
       "requestReview": "从你的审核账号请求 XPI",
       "tradeLink": "与小组尝试直接交易",
       "tradeAfter": "（余额到账后即可开始）。",
-      "ctaMineVase": "在 Vase 挖矿（约 5 分钟）→",
       "vaseMineNote": "在浏览器中直接打开 Vase。创建钱包后，下一页会自动进入浏览器挖矿界面（也可随时点击“更多 → 挖矿”）。"
     },
     "step3": {
@@ -631,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "如何获取或挖矿 XPI？",
-        "body": "可以请朋友往你的 Vase Web 地址转一笔 XPI，或通过可选的非托管 Citizens 矿工在支持 WebGPU 的浏览器里挖矿。想要完全免账号？直接到“下载”页获取开源 Lotus 节点自行挖矿。没有预挖，也没有风投抽成。"
+        "body": "请朋友向你的 Vase 地址发送 XPI，使用 Vase Web 挖矿，或下载并运行 Lotus 节点。没有预挖，也没有风投抽成。"
       },
       "whichWallet": {
         "question": "我应该使用哪个钱包来管理 Lotus (XPI)？",
@@ -1113,7 +1107,7 @@
       "followUpdates": "关注 Lotus 动态",
       "subscribeRss": "通过 RSS 订阅"
     },
-    "citizensNote": "Citizens 完全可选。它是我们的网络国家应用，提供流动投票、成员权益、浏览器挖矿以及支持核心开发者的渠道。你的钱包私钥始终留在 Vase 中，独立节点挖矿也无需注册账号。",
+    "citizensNote": "Citizens 完全可选。它是我们的网络国家应用，提供流动投票、成员权益以及支持核心开发者的渠道。你的钱包私钥始终留在 Vase 中，独立节点挖矿也无需注册账号。",
     "getInvolved": {
       "heading": "参与方式",
       "rapture": {
@@ -1358,7 +1352,7 @@
       },
       "testXpi": {
         "title": "与朋友互发测试 XPI",
-        "body": "打开 Vase Web，在 Citizens 里挖一点免费测试 XPI，或请朋友送你一份起步礼物，亲眼看看一笔付款结算得有多快。测试 XPI 没有现金价值。",
+        "body": "打开 Vase Web，在 Vase 里挖一点免费测试 XPI，或请朋友送你一份起步礼物，亲眼看看一笔付款结算得有多快。测试 XPI 没有现金价值。",
         "link": "获取测试 XPI"
       },
       "neighborhood": {
@@ -3126,7 +3120,6 @@
       "title": "从小处起步，把闭环闭合，一起成长。",
       "lead": "加入成本为 0 元，无预挖、无风投份额。用自己的电脑挖出第一枚 XPI，或选择你喜欢的方式立即出发：",
       "citizensTitle": "加入 Citizens",
-      "citizensSub": "免费加入 · 用自己的电脑挖取 XPI",
       "vaseTitle": "获取 Vase 钱包",
       "vaseSub": "浏览器钱包（桌面与移动端 PWA；原生应用开发中）",
       "gameplanTitle": "阅读完整路线图",
@@ -3272,11 +3265,7 @@
         "pinStep": "端到端加密：扫描配对二维码并在两台设备上核对 6 位 PIN 码。中继服务器只转发密文，你也可以让 Vase 指向自己的中继 URL。"
       },
       "mining": {
-        "title": "如何挖矿？",
-        "body": "你可以通过 Vase PWA 或 Citizens 网页应用在浏览器里挖 XPI，也可以将独立 GPU 矿机接入网络。",
-        "pwaStep": "Vase PWA：在浏览器打开 wallet.lotus.net，将挖出的 XPI 直接存入你的自托管钱包。",
-        "citizensStep": "Citizens 应用：在任意浏览器中打开 lotus.net/citizens，以你的 Lotus Citizens 账户进行挖矿。",
-        "mobileNote": "移动端与扩展：应用商店与浏览器扩展政策禁止内置挖矿功能，因此 iOS/Android 版 Vase 与浏览器扩展不包含挖矿。请改用网页端的 wallet.lotus.net 或 lotus.net/citizens。"
+        "title": "如何挖矿？"
       }
     },
     "cta": {

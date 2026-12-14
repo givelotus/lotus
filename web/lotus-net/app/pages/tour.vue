@@ -1368,7 +1368,7 @@ watch(currentSlide, (idx) => {
       <div class="tour-action-grid">
         <NuxtLink :to="canJoin ? '/citizens/' : lp('/get-started/')" class="tour-action-card tour-action-card--primary">
           <h3>{{ t("tourPage.s6.citizensTitle") }}</h3>
-          <p>{{ t("tourPage.s6.citizensSub") }}</p>
+          <p>{{ t("citizensAuth.joinFree") }}</p>
         </NuxtLink>
         <NuxtLink :to="lp('/wallets/')" class="tour-action-card">
           <h3>{{ t("tourPage.s6.vaseTitle") }}</h3>
