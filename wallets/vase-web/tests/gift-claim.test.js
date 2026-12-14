@@ -53,10 +53,13 @@ async function withViteModules(fn, define = {}) {
   }
 }
 
-test('captured regtest blocks payment links before wallet or indexer work', async () => {
+test('reset networks block payment links before wallet or indexer work', async () => {
   const reset = JSON.parse(readFileSync(new URL(
     '../../../tools/lotus-compiler/test/fixtures/reset-gift-claim.json', import.meta.url,
   ), 'utf8'));
+  const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus/network-profiles/v1.json', import.meta.url)));
+  const historicalId = 'lotus-public-testnet-2';
+  const historical = registry.profiles[historicalId];
   await withViteModules(async ({ giftMod, sdkMod, server }) => {
     const { paymentChain } = await server.ssrLoadModule('/src/live-wallet.js');
     const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
@@ -65,7 +68,10 @@ test('captured regtest blocks payment links before wallet or indexer work', asyn
     assert.equal(giftMod.chainNetworkName(paymentChain), 'regtest');
     assert.equal(giftMod.supportsGiftClaim(paymentChain), false);
     assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_REGTEST), true);
-    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), true);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.LOTUS_TESTNET), false);
+    assert.equal(giftMod.supportsGiftClaim(sdkMod.lotusTestnetDescriptor(
+      historicalId, historical.signing_chain_id_hex, historical.genesis_chronik_hex,
+    )), true);
 
     const unused = new Proxy({}, {
       get: (_target, key) => assert.fail(`Payment link touched ${String(key)}`),
@@ -95,9 +101,11 @@ test('captured regtest blocks payment links before wallet or indexer work', asyn
       assert.ok(html.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
       assert.doesNotMatch(html, /data-testid="gift-claim-btn"/);
     }
-    const createHtml = await render(paymentChain, { mode: 'create' });
-    assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
-    assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    for (const chain of [paymentChain, sdkMod.LOTUS_TESTNET]) {
+      const createHtml = await render(chain, { mode: 'create' });
+      assert.ok(createHtml.includes(giftMod.GIFT_CLAIM_UNAVAILABLE));
+      assert.doesNotMatch(createHtml, /data-testid="gift-create-btn"/);
+    }
     assert.match(
       await render(sdkMod.LOTUS_REGTEST, { mode: 'claim', parsedClaim }),
       /data-testid="gift-claim-btn"/,

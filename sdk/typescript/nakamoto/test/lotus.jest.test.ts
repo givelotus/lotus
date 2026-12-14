@@ -55,6 +55,7 @@ import {
   encodeLotusTransaction,
   lotusBranchLeaf,
   lotusBranchNode,
+  lotusTestnetDescriptor,
   lotusBranchProofRoot,
   lotusCoinsRoot,
   lotusIndexedTreeRoot,
@@ -320,12 +321,25 @@ describe('Lotus addresses', () => {
     const profiles = [
       { chain: LOTUS_REGTEST, roots: keyHashAddresses.branch_roots },
       { chain: reset, roots: keyHashAddresses.reset_branch_roots },
+      { chain: LOTUS_TESTNET, roots: keyHashAddresses.reset_branch_roots },
+      {
+        chain: lotusTestnetDescriptor(
+          LOTUS_TESTNET.protocolId,
+          LOTUS_TESTNET.chainId,
+          LOTUS_TESTNET.genesisHash,
+        ),
+        roots: keyHashAddresses.reset_branch_roots,
+      },
+      {
+        chain: lotusTestnetDescriptor('lotus-public-testnet-2', '11'.repeat(32)),
+        roots: keyHashAddresses.branch_roots,
+      },
     ]
-    for (const vector of keyHashAddresses.vectors.filter(
-      v => v.hrp === 'rxpi',
-    )) {
-      const keyhash = bytes(vector.payload)
-      for (const { chain, roots } of profiles) {
+    for (const { chain, roots } of profiles) {
+      for (const vector of keyHashAddresses.vectors.filter(
+        v => v.hrp === chain.address.hrp,
+      )) {
+        const keyhash = bytes(vector.payload)
         expect(encodeLotusKeyhashAddress(chain, keyhash)).toBe(vector.address)
         expect(decodeLotusAddress(chain, vector.address)).toMatchObject({
           ok: true,

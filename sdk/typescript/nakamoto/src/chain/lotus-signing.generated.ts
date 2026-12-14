@@ -5,6 +5,7 @@ export const LOTUS_SIGNING_PROFILES = Object.freeze({
     chainId: "36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab",
   }),
   testnet: Object.freeze({
+    profileId: "lotus-testnet",
     name: "Lotus testnet",
     chainId: "351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806",
     genesisHash: "5041555a85275ac0428b7aa9c65b65f70b2095e7cfa557676653d1bc03000000",
@@ -23,3 +24,8 @@ export const LOTUS_SIGNING_PROFILES = Object.freeze({
     caip2: "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
   }),
 })
+
+export const LOTUS_TESTNET_COMMITMENT_PROFILES = Object.freeze({
+  "lotus-public-testnet-2": "historical",
+  "lotus-testnet": "reset"
+} as const)
