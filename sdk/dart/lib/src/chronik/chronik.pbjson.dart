@@ -132,6 +132,7 @@ const TxMsgType$json = {
     {'1': 'TX_CONFIRMED', '2': 2},
     {'1': 'TX_FINALIZED', '2': 3},
     {'1': 'TX_INVALIDATED', '2': 4},
+    {'1': 'TX_STATUS_CHANGED', '2': 5},
   ],
 };
 
@@ -139,7 +140,7 @@ const TxMsgType$json = {
 final $typed_data.Uint8List txMsgTypeDescriptor = $convert.base64Decode(
     'CglUeE1zZ1R5cGUSFwoTVFhfQURERURfVE9fTUVNUE9PTBAAEhsKF1RYX1JFTU9WRURfRlJPTV'
     '9NRU1QT09MEAESEAoMVFhfQ09ORklSTUVEEAISEAoMVFhfRklOQUxJWkVEEAMSEgoOVFhfSU5W'
-    'QUxJREFURUQQBA==');
+    'QUxJREFURUQQBBIVChFUWF9TVEFUVVNfQ0hBTkdFRBAF');
 
 @$core.Deprecated('Use blockDescriptor instead')
 const Block$json = {
@@ -1637,6 +1638,14 @@ const MsgTx$json = {
       '6': '.chronik.TxFinalizationReason',
       '10': 'finalizationReason'
     },
+    {
+      '1': 'tx_status',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.chronik.TxStatus',
+      '10': 'txStatus'
+    },
   ],
 };
 
@@ -1644,7 +1653,8 @@ const MsgTx$json = {
 final $typed_data.Uint8List msgTxDescriptor = $convert.base64Decode(
     'CgVNc2dUeBItCghtc2dfdHlwZRgBIAEoDjISLmNocm9uaWsuVHhNc2dUeXBlUgdtc2dUeXBlEh'
     'IKBHR4aWQYAiABKAxSBHR4aWQSTgoTZmluYWxpemF0aW9uX3JlYXNvbhgDIAEoCzIdLmNocm9u'
-    'aWsuVHhGaW5hbGl6YXRpb25SZWFzb25SEmZpbmFsaXphdGlvblJlYXNvbg==');
+    'aWsuVHhGaW5hbGl6YXRpb25SZWFzb25SEmZpbmFsaXphdGlvblJlYXNvbhIuCgl0eF9zdGF0dX'
+    'MYBCABKA4yES5jaHJvbmlrLlR4U3RhdHVzUgh0eFN0YXR1cw==');
 
 @$core.Deprecated('Use emptyDescriptor instead')
 const Empty$json = {

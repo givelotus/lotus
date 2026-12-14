@@ -954,6 +954,120 @@ void main() {
     },
   );
 
+  test('WebSocket decodes freeze, unfreeze, refreeze and confirmation', () {
+    final txid = List<int>.generate(32, (i) => i);
+    ChronikTxEvent freezeEvent([TxStatus? status]) => decodeChronikTxEvent(
+      WsMsg.fromBuffer(
+        WsMsg(
+          tx: MsgTx(
+            msgType: TxMsgType.TX_STATUS_CHANGED,
+            txid: txid,
+            txStatus: status,
+          ),
+        ).writeToBuffer(),
+      ).tx,
+    )!;
+
+    final confirmed = decodeChronikTxEvent(
+      WsMsg.fromBuffer(
+        WsMsg(
+          tx: MsgTx(msgType: TxMsgType.TX_CONFIRMED, txid: txid),
+        ).writeToBuffer(),
+      ).tx,
+    )!;
+    final events = [
+      freezeEvent(TxStatus.TX_STATUS_FROZEN),
+      freezeEvent(), // The wire omits the default TX_STATUS_UNCONFIRMED.
+      freezeEvent(TxStatus.TX_STATUS_FROZEN),
+      confirmed,
+    ];
+    expect(events.map((event) => event.kind), [
+      ChronikTxEventKind.statusChanged,
+      ChronikTxEventKind.statusChanged,
+      ChronikTxEventKind.statusChanged,
+      ChronikTxEventKind.confirmed,
+    ]);
+    expect(events.map((event) => event.status), [
+      TxStatus.TX_STATUS_FROZEN,
+      TxStatus.TX_STATUS_UNCONFIRMED,
+      TxStatus.TX_STATUS_FROZEN,
+      null,
+    ]);
+    for (final event in events) {
+      expect(event.txid, txid);
+    }
+  });
+
+  test('WebSocket ignores unknown transaction events and status values', () {
+    final txid = List<int>.generate(32, (i) => i);
+    final unknown = MsgTx(txid: txid);
+    unknown.unknownFields.mergeVarintField(
+      unknown.getTagNumber('msgType')!,
+      Int64(TxMsgType.values.last.value + 1),
+    );
+    final tx = WsMsg.fromBuffer(WsMsg(tx: unknown).writeToBuffer()).tx;
+    expect(tx.msgType, TxMsgType.TX_ADDED_TO_MEMPOOL);
+    expect(decodeChronikTxEvent(tx), isNull);
+    expect(
+      decodeChronikTxEvent(MsgTx(txid: txid))!.kind,
+      ChronikTxEventKind.added,
+    );
+
+    final unknownStatus = MsgTx(
+      msgType: TxMsgType.TX_STATUS_CHANGED,
+      txid: txid,
+    );
+    unknownStatus.unknownFields.mergeVarintField(
+      unknownStatus.getTagNumber('txStatus')!,
+      Int64(TxStatus.values.last.value + 1),
+    );
+    expect(
+      decodeChronikTxEvent(MsgTx.fromBuffer(unknownStatus.writeToBuffer())),
+      isNull,
+    );
+    expect(
+      decodeChronikTxEvent(
+        MsgTx(
+          msgType: TxMsgType.TX_STATUS_CHANGED,
+          txid: txid,
+          txStatus: TxStatus.TX_STATUS_CONFIRMED,
+        ),
+      ),
+      isNull,
+    );
+  });
+
+  test('HTTP reconnect read can recover a missed status change', () async {
+    final txid = List<int>.generate(32, (i) => i);
+    final event = decodeChronikTxEvent(
+      MsgTx(
+        msgType: TxMsgType.TX_STATUS_CHANGED,
+        txid: txid,
+        txStatus: TxStatus.TX_STATUS_FROZEN,
+      ),
+    );
+    expect(event?.status, TxStatus.TX_STATUS_FROZEN);
+    final client = ChronikV2Client(
+      'http://127.0.0.1',
+      nodeHashOrder: LotusNodeHashOrder.digest,
+      client: MockClient((request) async {
+        expect(request.url.path, '/tx/${HEX.encode(txid)}');
+        return http.Response.bytes(
+          Tx(
+            txid: txid,
+            txStatus: TxStatus.TX_STATUS_UNCONFIRMED,
+          ).writeToBuffer(),
+          200,
+        );
+      }),
+    );
+    addTearDown(client.close);
+    expect(
+      (await client.tx(event!.txid)).status,
+      TxStatus.TX_STATUS_UNCONFIRMED,
+    );
+  });
+
   test('WebSocket subscription bytes for a V2 branch', () {
     final sub = WsSub.fromBuffer(v2BranchSubscription(Uint8List(32)..[0] = 1));
     expect(sub.script.scriptType, 'v2-branch');

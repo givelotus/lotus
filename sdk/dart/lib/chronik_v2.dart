@@ -29,6 +29,7 @@ import 'src/v2/transaction.dart';
 
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
+export 'src/chronik/ws_transaction.dart';
 export 'src/v2/node_hash_order.dart' show LotusNodeHashOrder;
 
 /// A non-successful Chronik response. [code] is the `LotusError.code`

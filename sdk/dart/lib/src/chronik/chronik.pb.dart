@@ -4987,12 +4987,14 @@ class MsgTx extends $pb.GeneratedMessage {
     TxMsgType? msgType,
     $core.List<$core.int>? txid,
     TxFinalizationReason? finalizationReason,
+    TxStatus? txStatus,
   }) {
     final result = MsgTx._();
     if (msgType != null) result.msgType = msgType;
     if (txid != null) result.txid = txid;
     if (finalizationReason != null)
       result.finalizationReason = finalizationReason;
+    if (txStatus != null) result.txStatus = txStatus;
     return result;
   }
 
@@ -5015,6 +5017,8 @@ class MsgTx extends $pb.GeneratedMessage {
         2, _omitFieldNames ? '' : 'txid', $pb.PbFieldType.OY)
     ..aOM<TxFinalizationReason>(3, _omitFieldNames ? '' : 'finalizationReason',
         subBuilder: TxFinalizationReason.$_createMessage)
+    ..aE<TxStatus>(4, _omitFieldNames ? '' : 'txStatus',
+        enumValues: TxStatus.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5069,6 +5073,17 @@ class MsgTx extends $pb.GeneratedMessage {
   void clearFinalizationReason() => $_clearField(3);
   @$pb.TagNumber(3)
   TxFinalizationReason ensureFinalizationReason() => $_ensure(2);
+
+  /// For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+  /// TX_STATUS_UNCONFIRMED.
+  @$pb.TagNumber(4)
+  TxStatus get txStatus => $_getN(3);
+  @$pb.TagNumber(4)
+  set txStatus(TxStatus value) => $_setField(4, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTxStatus() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTxStatus() => $_clearField(4);
 }
 
 /// Empty msg without any data

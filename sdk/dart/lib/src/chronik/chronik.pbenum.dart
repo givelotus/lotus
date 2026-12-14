@@ -255,16 +255,25 @@ class TxMsgType extends $pb.ProtobufEnum {
   static const TxMsgType TX_INVALIDATED =
       TxMsgType._(4, _omitEnumNames ? '' : 'TX_INVALIDATED');
 
+  /// Tx still in the mempool became frozen by Snowstorm, or stopped being
+  /// frozen when a new tip dropped its layer; `tx_status` says which. A tx
+  /// mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+  /// it can be missed (a dropped connection, a full send queue): a client
+  /// that reconnects reloads `tx_status` over HTTP.
+  static const TxMsgType TX_STATUS_CHANGED =
+      TxMsgType._(5, _omitEnumNames ? '' : 'TX_STATUS_CHANGED');
+
   static const $core.List<TxMsgType> values = <TxMsgType>[
     TX_ADDED_TO_MEMPOOL,
     TX_REMOVED_FROM_MEMPOOL,
     TX_CONFIRMED,
     TX_FINALIZED,
     TX_INVALIDATED,
+    TX_STATUS_CHANGED,
   ];
 
   static final $core.List<TxMsgType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static TxMsgType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
