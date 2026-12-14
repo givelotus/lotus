@@ -3717,6 +3717,8 @@
       "intro": "Dùng mãi một địa chỉ công khai sẽ khiến bất kỳ ai trả tiền cho bạn đều thấy số dư và lịch sử giao dịch.",
       "codesHeading": "Mã thanh toán riêng tư",
       "codesBody": "Chia sẻ một mã thanh toán tái sử dụng trên trang cá nhân hoặc hóa đơn thay vì địa chỉ cố định. Mỗi khoản thanh toán đến tự động sinh một địa chỉ mới trên chuỗi, và bạn có thể gắn sẵn số tiền yêu cầu vào mã QR.",
+      "contactsHeading": "Danh bạ & thiết lập tự động",
+      "contactsBody": "Trả tiền cho mọi người theo tên thay vì dán địa chỉ xpi1 thô. Vase tự động ghép nối và lưu liên hệ từ một mã thanh toán đã quét, một Gift Link đã nhận hoặc một tin nhắn Rapture, giữ tên, mã thanh toán, ghi chú riêng tư và thẻ được mã hóa đầu cuối trên các thiết bị đã ghép đôi của bạn.",
       "linksHeading": "Thanh toán web 1 chạm, Gift Links & Lotus Rain",
       "linksBody": "Mua sắm bằng XPI hoặc token LRC-20 khắp web qua liên kết xpi.cash (/s, /a, /p, /c) hoặc nút Pay with Vase mở tiện ích, ứng dụng di động hay wallet.lotus.net. Với hàng hóa vật lý, bạn có thể kèm địa chỉ giao hàng đã lưu ngay trên cùng màn hình xác nhận đó mà không cần tạo tài khoản cửa hàng. Bạn cũng có thể gửi Gift Links có PIN với bí mật nhận tiền nằm trong #fragment của URL đồng thời tự ghép liên hệ, hoặc tặng cả nhóm trong một giao dịch bằng Lotus Rain.",
       "inboxHeading": "Hộp thư mã hóa & danh bạ",

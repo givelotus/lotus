@@ -3717,6 +3717,8 @@
       "intro": "长期只用同一个公开地址，任何给你付款的人都能顺藤摸瓜看清你的余额与流水。",
       "codesHeading": "私密支付码",
       "codesBody": "在个人主页或账单上分享一个可重复使用的支付码，而不是裸露的收款地址。每笔来款都会自动派生全新的链上地址，你也可以直接把请求金额写进二维码。",
+      "contactsHeading": "联系人列表与自动配对",
+      "contactsBody": "直接按名称向对方付款，而不必粘贴原始 xpi1 地址。通过扫描支付码、领取 Gift Link 或收到 Rapture 消息，Vase 会自动配对并保存联系人，并将姓名、支付码、私密备注和标签在已配对设备间端到端加密同步。",
       "linksHeading": "一键网页结账、Gift Links 与 Lotus Rain",
       "linksBody": "在全网通过 xpi.cash 链接 (/s, /a, /p, /c) 或 Pay with Vase 按钮用 XPI 或 LRC-20 代币一键付款，直接唤起扩展、移动应用或 wallet.lotus.net。购买实物时，可在同一确认界面附带已保存的收货地址，无需注册商店账号。你还能发送带 PIN 保护的 Gift Links（领取密钥留在 URL #fragment 中并自动配对联系人），或用 Lotus Rain 一笔交易发给整群人。",
       "inboxHeading": "加密收件箱与联系人",

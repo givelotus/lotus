@@ -3717,6 +3717,8 @@
       "intro": "Divulgar um único endereço fixo deixa qualquer pessoa que te paga ver seu saldo e histórico.",
       "codesHeading": "Códigos de pagamento privados",
       "codesBody": "Compartilhe um código de pagamento reutilizável no seu perfil ou fatura em vez de um endereço fixo. Cada pagamento recebido deriva automaticamente um endereço novo na cadeia, e você pode embutir o valor pedido direto no QR code.",
+      "contactsHeading": "Listas de contatos e configuração automática",
+      "contactsBody": "Pague pessoas pelo nome em vez de colar endereços xpi1 brutos. O Vase pareia e salva um contato automaticamente a partir de um código de pagamento escaneado, um Gift Link resgatado ou uma mensagem do Rapture, mantendo nomes, códigos de pagamento, notas privadas e etiquetas criptografados de ponta a ponta entre seus dispositivos pareados.",
       "linksHeading": "Checkout web em 1 clique, Gift Links e Lotus Rain",
       "linksBody": "Compre com XPI ou tokens LRC-20 pela web usando links xpi.cash (/s, /a, /p, /c) ou botões Pay with Vase que abrem a extensão, o app móvel ou wallet.lotus.net. Para itens físicos, você pode incluir um endereço de entrega salvo opcional na mesma tela de confirmação sem criar conta na loja. Envie Gift Links com PIN cujo segredo de resgate fica no #fragment da URL enquanto pareia contatos automaticamente, ou pague um grupo inteiro em uma só transação com o Lotus Rain.",
       "inboxHeading": "Caixa de entrada criptografada e contatos",

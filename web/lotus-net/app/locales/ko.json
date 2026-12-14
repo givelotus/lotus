@@ -3717,6 +3717,8 @@
       "intro": "고정 주소 하나만 나눠 주면 송금하는 누구나 당신의 잔액과 거래 내역을 들여다볼 수 있습니다.",
       "codesHeading": "프라이빗 결제 코드",
       "codesBody": "생 주소 대신 프로필이나 청구서에 재사용 가능한 결제 코드 하나를 공유하세요. 입금될 때마다 새 온체인 주소가 자동 파생되며, 요청 금액을 QR 코드에 바로 담을 수 있습니다.",
+      "contactsHeading": "연락처 목록 및 자동 설정",
+      "contactsBody": "생 xpi1 주소를 붙여 넣는 대신 이름으로 송금하세요. 스캔한 결제 코드, 수령한 Gift Link 또는 Rapture 메시지를 통해 Vase가 연락처를 자동으로 연결하고 저장하며, 이름·결제 코드·개인 메모·태그는 페어링된 기기 간에 종단간 암호화 상태로 유지됩니다.",
       "linksHeading": "원클릭 웹 결제, Gift Links 및 Lotus Rain",
       "linksBody": "확장 프로그램, 모바일 앱, 또는 wallet.lotus.net을 여는 xpi.cash 링크(/s, /a, /p, /c)나 Pay with Vase 버튼으로 웹 전역에서 XPI나 LRC-20 토큰으로 결제하세요. 실물 상품이라면 상점 계정을 만들지 않고도 같은 확인 화면에 저장된 배송지 주소를 선택 첨부할 수 있습니다. 수령 비밀값이 URL #fragment에 머물며 연락처까지 자동 연결되는 PIN 보호 Gift Links나, 한 번의 거래로 여러 사람에게 보내는 Lotus Rain도 지원합니다.",
       "inboxHeading": "암호화 받은편지함 및 연락처",

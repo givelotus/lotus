@@ -3717,6 +3717,8 @@
       "intro": "Diffuser une adresse fixe permet à toute personne qui vous paie de consulter votre solde et votre historique.",
       "codesHeading": "Codes de paiement privés",
       "codesBody": "Partagez un code de paiement réutilisable sur votre profil ou vos factures au lieu d'une adresse brute. Chaque paiement entrant dérive automatiquement une nouvelle adresse sur la chaîne, et vous pouvez intégrer un montant demandé directement dans le QR code.",
+      "contactsHeading": "Listes de contacts et configuration automatique",
+      "contactsBody": "Payez vos proches par leur nom au lieu de coller des adresses xpi1 brutes. Vase associe et enregistre automatiquement un contact à partir d'un code de paiement scanné, d'un Gift Link réclamé ou d'un message Rapture, en gardant les noms, codes de paiement, notes privées et étiquettes chiffrés de bout en bout sur vos appareils appairés.",
       "linksHeading": "Paiement web en 1 clic, Gift Links et Lotus Rain",
       "linksBody": "Payez en XPI ou en jetons LRC-20 sur le web via des liens xpi.cash (/s, /a, /p, /c) ou des boutons Pay with Vase ouvrant l'extension, l'application mobile ou wallet.lotus.net. Pour des biens physiques, joignez une adresse de livraison enregistrée en option sur le même écran de confirmation, sans créer de compte marchand. Envoyez aussi des Gift Links protégés par PIN dont le secret reste dans le #fragment de l'URL tout en associant vos contacts, ou payez tout un groupe en une transaction avec Lotus Rain.",
       "inboxHeading": "Boîte de réception chiffrée et contacts",

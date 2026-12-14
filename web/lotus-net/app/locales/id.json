@@ -3717,6 +3717,8 @@
       "intro": "Membagikan satu alamat tetap membuat siapa pun yang membayar Anda bisa mengintip saldo dan riwayat Anda.",
       "codesHeading": "Kode Pembayaran Privat",
       "codesBody": "Bagikan satu kode pembayaran yang dapat dipakai ulang di profil atau faktur alih-alih alamat mentah. Setiap pembayaran masuk otomatis menurunkan alamat on-chain baru, dan Anda bisa menyertakan jumlah tagihan langsung ke dalam kode QR.",
+      "contactsHeading": "Daftar Kontak & Pengaturan Otomatis",
+      "contactsBody": "Bayar orang berdasarkan nama alih-alih menempel alamat xpi1 mentah. Vase otomatis memasangkan dan menyimpan kontak dari kode pembayaran yang dipindai, Gift Link yang diklaim, atau pesan Rapture, sambil menjaga nama, kode pembayaran, catatan pribadi, dan tag tetap terenkripsi ujung-ke-ujung di seluruh perangkat yang dipasangkan.",
       "linksHeading": "Checkout Web 1-Klik, Gift Links & Lotus Rain",
       "linksBody": "Bayar dengan XPI atau token LRC-20 di seluruh web lewat tautan xpi.cash (/s, /a, /p, /c) atau tombol Pay with Vase yang membuka ekstensi, aplikasi seluler, atau wallet.lotus.net. Untuk barang fisik, Anda bisa melampirkan alamat pengiriman tersimpan opsional di layar konfirmasi yang sama tanpa membuat akun toko. Kirim Gift Links ber-PIN dengan rahasia klaim yang tetap di #fragment URL sambil memasangkan kontak otomatis, atau bayar satu kelompok sekaligus dalam satu transaksi dengan Lotus Rain.",
       "inboxHeading": "Kotak Masuk Terenkripsi & Kontak",
