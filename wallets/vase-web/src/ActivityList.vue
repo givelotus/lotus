@@ -178,67 +178,80 @@ function signedAmount(record) {
 
     <ul class="payment-history ledger-list">
       <li v-for="record in records" :key="record.txid" class="ledger-row">
-        <button type="button" class="payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
-          <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
-          <span
-            v-else
-            class="direction-badge"
-            :class="record.direction === 'sent' ? 'is-sent' : record.maturing ? 'is-maturing' : 'is-received'"
-            aria-hidden="true"
-          >
-            <svg v-if="record.direction === 'sent'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
-            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
-          </span>
-
-          <span class="payment-main">
-            <strong class="payment-title">{{ rowTitle(record) }}</strong>
-            <span class="payment-meta">
-              <span class="payment-status" :class="statusClass(record)">{{ statusLabel(record) }}</span>
-              <template v-if="formattedTime(record).short">
-                <span class="meta-dot" aria-hidden="true">·</span>
-                <time
-                  class="payment-timestamp"
-                  :datetime="formattedTime(record).iso"
-                  :title="formattedTime(record).full"
-                >{{ formattedTime(record).short }}</time>
-              </template>
-              <span v-if="annotationFor(record.txid).tag" class="private-tag" data-testid="tx-tag-badge">{{ annotationFor(record.txid).tag }}</span>
-              <template v-if="annotationFor(record.txid).note">
-                <span class="meta-dot" aria-hidden="true">·</span>
-                <span class="private-note">{{ annotationFor(record.txid).note }}</span>
-              </template>
+        <div class="ledger-row-main">
+          <button type="button" class="payment-card" :disabled="disabled" @click="$emit('open', record.txid)">
+            <span v-if="contactFor(record.recipient)" class="contact-avatar" aria-hidden="true">{{ monogram(contactFor(record.recipient)) }}</span>
+            <span
+              v-else
+              class="direction-badge"
+              :class="record.direction === 'sent' ? 'is-sent' : record.maturing ? 'is-maturing' : 'is-received'"
+              aria-hidden="true"
+            >
+              <svg v-if="record.direction === 'sent'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+              <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
             </span>
-            <CompactAddress v-if="record.recipient && !record.purpose && !contactFor(record.recipient)" :address="record.recipient" />
-          </span>
 
-          <span class="payment-amount-col">
-            <strong
-              class="payment-amount"
-              :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
-              :title="formatGroupedExactXpi(record.purpose === 'coin-renewal' ? (record.fee ?? 0n) : record.value)"
-            >{{ signedAmount(record) }}</strong>
-            <span class="row-chevron" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            <span class="payment-main">
+              <strong class="payment-title">{{ rowTitle(record) }}</strong>
+              <span class="payment-meta">
+                <span class="payment-status" :class="statusClass(record)">{{ statusLabel(record) }}</span>
+                <template v-if="formattedTime(record).short">
+                  <span class="meta-dot" aria-hidden="true">·</span>
+                  <time
+                    class="payment-timestamp"
+                    :datetime="formattedTime(record).iso"
+                    :title="formattedTime(record).full"
+                  >{{ formattedTime(record).short }}</time>
+                </template>
+                <span v-if="annotationFor(record.txid).tag" class="private-tag" data-testid="tx-tag-badge">{{ annotationFor(record.txid).tag }}</span>
+                <template v-if="annotationFor(record.txid).note">
+                  <span class="meta-dot" aria-hidden="true">·</span>
+                  <span class="private-note">{{ annotationFor(record.txid).note }}</span>
+                </template>
+              </span>
+              <CompactAddress v-if="record.recipient && !record.purpose && !contactFor(record.recipient)" :address="record.recipient" />
             </span>
-          </span>
-        </button>
 
-        <div class="row-actions">
+            <span class="payment-amount-col">
+              <strong
+                class="payment-amount"
+                :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
+                :title="formatGroupedExactXpi(record.purpose === 'coin-renewal' ? (record.fee ?? 0n) : record.value)"
+              >{{ signedAmount(record) }}</strong>
+              <span class="row-chevron" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </span>
+          </button>
+
           <button
-            v-if="record.direction === 'sent' && record.recipient && !record.purpose && record.valueKind !== 'net-wallet-debit'"
+            v-if="allowAnnotate"
+            type="button"
+            class="annotate-btn"
+            :class="{ 'annotate-btn--has-note': Boolean(annotationFor(record.txid).note || annotationFor(record.txid).tag), 'annotate-btn--active': editingTxid === record.txid }"
+            data-testid="tx-annotate-btn"
+            :aria-label="annotationFor(record.txid).note || annotationFor(record.txid).tag ? 'Edit note / tag' : 'Add note / tag'"
+            :title="annotationFor(record.txid).note || annotationFor(record.txid).tag ? 'Edit note / tag' : 'Add note / tag'"
+            :disabled="disabled"
+            @click="editingTxid === record.txid ? cancelAnnotationEditor() : openAnnotationEditor(record)"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+              <line x1="7" y1="7" x2="7.01" y2="7"/>
+            </svg>
+          </button>
+        </div>
+
+        <div
+          v-if="record.direction === 'sent' && record.recipient && !record.purpose && record.valueKind !== 'net-wallet-debit'"
+          class="row-actions"
+        >
+          <button
             type="button"
             class="text-button pay-again"
             :disabled="disabled"
             @click="$emit('pay-again', record)"
           >Pay again</button>
-          <button
-            v-if="allowAnnotate"
-            type="button"
-            class="text-button annotate-btn"
-            data-testid="tx-annotate-btn"
-            :disabled="disabled"
-            @click="editingTxid === record.txid ? cancelAnnotationEditor() : openAnnotationEditor(record)"
-          >{{ annotationFor(record.txid).note || annotationFor(record.txid).tag ? 'Edit note / tag' : 'Add note / tag' }}</button>
         </div>
 
         <form
@@ -311,13 +324,21 @@ function signedAmount(record) {
   border-bottom: 1px solid var(--border-subtle);
 }
 .payment-history li:last-child { border-bottom: 0; }
+.ledger-row-main {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+}
 .payment-history .payment-card {
   display: grid;
   grid-template-columns: 2.25rem minmax(0, 1fr) auto;
   align-items: center;
   gap: .85rem;
-  width: 100%;
-  padding: .85rem .65rem;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  width: auto;
+  padding: .85rem .45rem .85rem .65rem;
   box-sizing: border-box;
   text-align: left;
   background: transparent;
@@ -436,11 +457,42 @@ function signedAmount(record) {
   gap: .75rem;
   margin: -.15rem 0 .45rem 3.1rem;
 }
-.payment-history .pay-again,
-.payment-history .annotate-btn {
+.payment-history .pay-again {
   min-block-size: 2rem;
   margin: 0;
   font-size: .8rem;
+}
+.payment-history .annotate-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: 0 .35rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  opacity: .72;
+  transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.payment-history .annotate-btn:hover:not(:disabled) {
+  opacity: 1;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  transform: none;
+}
+.payment-history .annotate-btn--has-note,
+.payment-history .annotate-btn--active {
+  opacity: 1;
+  color: #f9a8d4;
+  background: rgba(232, 93, 153, 0.14);
 }
 .annotation-editor {
   display: grid;
