@@ -130,7 +130,7 @@ test('assertNoMiningCode rejects forbidden mining patterns', () => {
   assert.doesNotThrow(() =>
     assertNoMiningCode([{ name: 'assets/wallet.js', data: 'console.log("lotus")' }]),
   );
-  for (const pattern of ['BrowserPoolMiner', '/mining/pool', 'blake3.wgsl', 'Direct browser mining']) {
+  for (const pattern of ['BrowserPoolMiner', '/pool/stats', '/pool/jobs', '/pool/submit', 'blake3.wgsl', 'Direct browser mining']) {
     assert.throws(
       () => assertNoMiningCode([{ name: 'assets/wallet.js', data: `const x = "${pattern}";` }]),
       /forbidden mining pattern/,

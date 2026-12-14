@@ -16,7 +16,9 @@ export const EXTENSION_POPUP_HEIGHT = 600;
 export const SAFARI_TOOLBAR_COLOR = '#E85D99';
 export const FORBIDDEN_MINING_PATTERNS = [
   'BrowserPoolMiner',
-  '/mining/pool',
+  '/pool/stats',
+  '/pool/jobs',
+  '/pool/submit',
   'blake3.wgsl',
   'Direct browser mining',
 ];
