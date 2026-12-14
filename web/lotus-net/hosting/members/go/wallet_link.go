@@ -41,10 +41,14 @@ func walletLinkScope(profile walletLinkProfile, account, generation string, revi
 	return tokenEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *signup) registerWalletLink(mux *http.ServeMux, profile walletLinkProfile, miningPayouts bool, miningWorker *miningActionWorker) {
+func (s *signup) registerWalletLink(mux *http.ServeMux, chain *walletChain, miningPayouts bool, miningWorker *miningActionWorker) {
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
 		mux.HandleFunc(method+" "+walletLinkPath, s.protect(method, func(w http.ResponseWriter, r *http.Request) {
-			s.walletLink(w, r, profile, miningPayouts, miningWorker)
+			profile, ok := chain.forRequest(w, r)
+			if !ok {
+				return
+			}
+			s.walletLink(w, r, profile, miningPayouts, miningWorker.on(profile))
 		}))
 	}
 }
