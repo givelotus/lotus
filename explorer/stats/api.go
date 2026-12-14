@@ -58,7 +58,7 @@ func (s store) daily(ctx context.Context, from, to time.Time) (dailySeries, erro
 		if err != nil {
 			return err
 		}
-		if v.revision == 0 {
+		if v.revision == 0 || v.tipHeight < 0 { // No publication yet, also after a chain reset.
 			return errNoRevision
 		}
 		result.AsOf = anchor{v.tipHash, strconv.FormatInt(v.tipHeight, 10)}

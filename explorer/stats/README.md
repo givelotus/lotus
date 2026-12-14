@@ -162,6 +162,19 @@ The replacement increments the revision even when the canonical tip is unchanged
 A lost source capability on an upgraded deployment leaves the last complete
 revision stale; it never silently downgrades known facts to guessed zeros.
 
+### Chain reset
+
+A reset network needs no database step. When `stats init` finds the database
+bound to another chain, it asks the native source at `STATS_CHRONIK_ORIGIN` for
+the configured identity, with the same binding and block-one checks the
+ingester applies. If the source proves it, `init` deletes the rows derived from
+the old chain (`blocks`, `daily`, `economic_hourly` and `economic_totals`, both
+slots), resets `state` to the configured identity with `revision` and `attempt`
+one higher, and logs what it discarded. Reference source observations are kept.
+If the source is unset, unreachable, not ready or serves any other chain,
+`init` changes nothing and fails with the identity error, so a mistaken
+environment cannot discard the statistics of the chain still being served.
+
 The source is qualified on each poll; the stored facts and hourly/lifetime
 aggregate deltas are transactionally committed with the revised anchor. Rollback
 leaves the prior revision, and restart resumes the durable stage. Retired slots

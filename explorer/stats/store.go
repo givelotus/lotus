@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,7 @@ var schema string
 
 var (
 	errOtherWriter = errors.New("another reconciler updated the database")
+	errOtherChain  = errors.New("statistics database belongs to a different source identity")
 	readOnly       = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 )
 
@@ -57,10 +59,18 @@ type plan struct {
 func (s store) init(ctx context.Context) error { return s.initManaged(ctx, "") }
 
 func (s store) initManaged(ctx context.Context, suffix string) error {
+	return s.initProving(ctx, suffix, nil)
+}
+
+// initProving migrates the schema and binds the database to the configured
+// chain. prove asks the native source whether it serves that chain; it is
+// consulted only when the database is bound to another chain.
+func (s store) initProving(ctx context.Context, suffix string, prove func(context.Context) error) error {
 	if suffix != "" && suffix != "stage" && suffix != "prod" {
 		return errors.New("STATS_MANAGED_ROLE_SUFFIX must be stage or prod")
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	var rebound string
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(108258, 117565)"); err != nil {
 			return err
 		}
@@ -71,6 +81,10 @@ func (s store) initManaged(ctx context.Context, suffix string) error {
 INSERT INTO lotus_stats.state (profile, genesis, signing_chain, index_profile, block_one)
 VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 			s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne); err != nil {
+			return err
+		}
+		var err error
+		if rebound, err = s.rebind(ctx, tx, prove); err != nil {
 			return err
 		}
 		if _, err := s.load(ctx, tx, false); err != nil {
@@ -84,6 +98,57 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
 		}
 		return nil
 	})
+	if err == nil && rebound != "" {
+		log.Print(rebound)
+	}
+	return err
+}
+
+// rebind follows a chain reset. A database bound to another chain is emptied
+// of everything derived from that chain and bound to the configured identity,
+// but only once the native source proves it serves the configured chain with
+// the same checks the ingester applies. Otherwise nothing changes: a mistaken
+// environment must not discard the statistics of the chain still being served.
+// Reference source observations do not depend on the chain and are kept. The
+// result describes what was discarded, to be logged once it is committed.
+func (s store) rebind(ctx context.Context, tx pgx.Tx, prove func(context.Context) error) (string, error) {
+	var old identity
+	var tipHeight int64
+	var tipHash string
+	if err := tx.QueryRow(ctx, `
+SELECT profile, genesis, signing_chain, index_profile, block_one, COALESCE(tip_height, -1), COALESCE(tip_hash, '')
+  FROM lotus_stats.state WHERE singleton FOR UPDATE`).Scan(&old.Profile, &old.Binding.Genesis, &old.Binding.ChainID,
+		&old.Binding.IndexProfile, &old.BlockOne, &tipHeight, &tipHash); err != nil {
+		return "", err
+	}
+	if old.Binding == s.id.Binding && old.BlockOne == s.id.BlockOne {
+		return "", nil
+	}
+	if prove == nil {
+		return "", fmt.Errorf("%w: no native source was asked for the configured identity", errOtherChain)
+	}
+	if err := prove(ctx); err != nil {
+		return "", fmt.Errorf("%w: native source did not prove the configured identity: %v", errOtherChain, err)
+	}
+	for _, table := range []string{"blocks", "daily", "economic_hourly", "economic_totals"} {
+		if _, err := tx.Exec(ctx, "DELETE FROM lotus_stats."+table); err != nil {
+			return "", err
+		}
+	}
+	// Revision and attempt stay monotonic: clients cache by revision, and a
+	// writer that read the old row must fail its attempt guard.
+	if _, err := tx.Exec(ctx, `
+UPDATE lotus_stats.state
+SET profile = $1, genesis = $2, signing_chain = $3, index_profile = $4, block_one = $5,
+    revision = revision + 1, attempt = attempt + 1, active_slot = 0, rebuild_phase = 'idle', retired_pending = false,
+    staged_height = NULL, staged_hash = NULL, tip_height = NULL, tip_hash = NULL, source_height = NULL, source_hash = NULL,
+    observed_at = NULL, validated_at = NULL, freshness = 'initializing', economic_version = 0, staged_economic_version = 0
+WHERE singleton`, s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("statistics database rebound after a chain reset: discarded profile %s genesis %s signing chain %s index profile %s block one %s at tip %d %s; now profile %s genesis %s signing chain %s index profile %s block one %s",
+		old.Profile, old.Binding.Genesis, old.Binding.ChainID, old.Binding.IndexProfile, old.BlockOne, tipHeight, tipHash,
+		s.id.Profile, s.id.Binding.Genesis, s.id.Binding.ChainID, s.id.Binding.IndexProfile, s.id.BlockOne), nil
 }
 
 func (s store) load(ctx context.Context, tx pgx.Tx, lock bool) (state, error) {
@@ -105,7 +170,7 @@ SELECT profile, genesis, signing_chain, index_profile, block_one, revision, atte
 	// The chain is identified by its binding and block one. The profile is a
 	// name for that chain and is reported, not compared.
 	if err == nil && (id.Binding != s.id.Binding || id.BlockOne != s.id.BlockOne) {
-		return state{}, errors.New("statistics database belongs to a different source identity")
+		return state{}, errOtherChain
 	}
 	return v, err
 }
