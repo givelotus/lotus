@@ -201,6 +201,22 @@ function whenPageHides() {
   if (canStop.value) stopMining('Mining stopped.', false);
 }
 
+const addressCopied = ref(false);
+let addressCopyTimer;
+
+async function copyPayoutAddress() {
+  const addr = displayAddress.value;
+  if (!addr) return;
+  try {
+    await navigator.clipboard.writeText(addr);
+    addressCopied.value = true;
+    clearTimeout(addressCopyTimer);
+    addressCopyTimer = setTimeout(() => { addressCopied.value = false; }, 1800);
+  } catch {
+    // Ignore clipboard rejection in restricted contexts.
+  }
+}
+
 watch(() => props.address, () => { if (!canStop.value) void loadPoolTerms(); });
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu);
@@ -208,6 +224,7 @@ onMounted(() => {
   void loadPoolTerms();
 });
 onBeforeUnmount(() => {
+  clearTimeout(addressCopyTimer);
   termsController?.abort();
   window.removeEventListener('pagehide', whenPageHides);
   if (canStop.value) emit('mining-status', { active: false, phase: 'idle', hashRate: '' });
@@ -234,15 +251,35 @@ onBeforeUnmount(() => {
       </p>
 
       <div class="mining-payout-box">
-        <span class="mining-meta-label">Payout address</span>
-        <CompactAddress
+        <div class="mining-payout-copy">
+          <span class="mining-meta-label">Payout address</span>
+          <CompactAddress
+            v-if="displayAddress"
+            :address="displayAddress"
+            :leading-chars="10"
+            :trailing-chars="10"
+            class="mining-address"
+          />
+          <code v-else class="mining-address">Waiting for wallet address…</code>
+        </div>
+        <button
           v-if="displayAddress"
-          :address="displayAddress"
-          :leading-chars="10"
-          :trailing-chars="10"
-          class="mining-address"
-        />
-        <code v-else class="mining-address">Waiting for wallet address…</code>
+          type="button"
+          class="mining-copy-btn"
+          :class="{ copied: addressCopied }"
+          :aria-label="addressCopied ? 'Payout address copied' : 'Copy payout address'"
+          :title="addressCopied ? 'Copied' : 'Copy payout address'"
+          data-testid="mining-copy-payout-address"
+          @click="copyPayoutAddress"
+        >
+          <svg v-if="addressCopied" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
       </div>
 
       <p v-if="!gpu" role="status" class="mining-notice">
@@ -434,13 +471,54 @@ onBeforeUnmount(() => {
 }
 
 .mining-payout-box {
-  display: grid;
-  gap: .15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
   min-inline-size: 0;
-  padding: .55rem .75rem;
+  padding: .55rem .55rem .55rem .75rem;
   border-radius: .65rem;
   background: rgba(12, 16, 24, 0.6);
   border: 1px solid var(--border-subtle);
+}
+
+.mining-payout-copy {
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.mining-copy-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: .5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.mining-copy-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.mining-copy-btn.copied {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .mining-meta-label {
