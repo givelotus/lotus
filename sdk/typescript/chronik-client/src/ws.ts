@@ -2,6 +2,7 @@ import {
   BlockMsgType,
   TxFinalizationReasonType,
   TxMsgType,
+  TxStatus,
   WsMsg as ProtoWsMsg,
   WsSub as ProtoWsSub,
 } from './proto/chronik.js'
@@ -34,9 +35,14 @@ export type WsMsgClient =
         | 'TX_CONFIRMED'
         | 'TX_FINALIZED'
         | 'TX_INVALIDATED'
-        | 'UNKNOWN'
       readonly txid: string
       readonly finalizationReason?: 'POST_CONSENSUS' | 'PRE_CONSENSUS'
+    }
+  | {
+      readonly type: 'Tx'
+      readonly msgType: 'TX_STATUS_CHANGED'
+      readonly txid: string
+      readonly txStatus: 'unconfirmed' | 'frozen'
     }
 
 export interface WsEndpointConfig {
@@ -160,7 +166,7 @@ function mapTxMsgType(
   | 'TX_CONFIRMED'
   | 'TX_FINALIZED'
   | 'TX_INVALIDATED'
-  | 'UNKNOWN' {
+  | undefined {
   switch (t) {
     case TxMsgType.TX_REMOVED_FROM_MEMPOOL:
       return 'TX_REMOVED_FROM_MEMPOOL'
@@ -173,11 +179,14 @@ function mapTxMsgType(
     case TxMsgType.TX_ADDED_TO_MEMPOOL:
       return 'TX_ADDED_TO_MEMPOOL'
     default:
-      return 'UNKNOWN'
+      return undefined
   }
 }
 
-export function decodeWsMsg(bytes: Uint8Array, hashOrder?: ChronikCoreHashOrder): WsMsgClient {
+export function decodeWsMsg(
+  bytes: Uint8Array,
+  hashOrder?: ChronikCoreHashOrder,
+): WsMsgClient | undefined {
   const decoded = ProtoWsMsg.decode(bytes)
   if (decoded.error) {
     return { type: 'Error', msg: decoded.error.msg }
@@ -192,6 +201,20 @@ export function decodeWsMsg(bytes: Uint8Array, hashOrder?: ChronikCoreHashOrder)
     }
   }
   if (decoded.tx) {
+    if (decoded.tx.msgType === TxMsgType.TX_STATUS_CHANGED) {
+      const status = decoded.tx.txStatus
+      if (status !== TxStatus.TX_STATUS_FROZEN && status !== TxStatus.TX_STATUS_UNCONFIRMED) {
+        return undefined
+      }
+      return {
+        type: 'Tx',
+        msgType: 'TX_STATUS_CHANGED',
+        txid: coreHashHex(decoded.tx.txid, hashOrder),
+        txStatus: status === TxStatus.TX_STATUS_FROZEN ? 'frozen' : 'unconfirmed',
+      }
+    }
+    const msgType = mapTxMsgType(decoded.tx.msgType)
+    if (msgType === undefined) return undefined
     const reason = decoded.tx.finalizationReason
       ? decoded.tx.finalizationReason.finalizationType ===
         TxFinalizationReasonType.TX_FINALIZATION_REASON_PRE_CONSENSUS
@@ -200,12 +223,20 @@ export function decodeWsMsg(bytes: Uint8Array, hashOrder?: ChronikCoreHashOrder)
       : undefined
     return {
       type: 'Tx',
-      msgType: mapTxMsgType(decoded.tx.msgType),
+      msgType,
       txid: coreHashHex(decoded.tx.txid, hashOrder),
       ...(reason ? { finalizationReason: reason } : {}),
     }
   }
   return { type: 'Error', msg: 'Empty WsMsg payload' }
+}
+
+/** Decode WebSocket data from either a browser or a Node transport. */
+export async function decodeWsMessageData(
+  data: unknown,
+  hashOrder?: ChronikCoreHashOrder,
+): Promise<WsMsgClient | undefined> {
+  return decodeWsMsg(await toUint8Array(data), hashOrder)
 }
 
 export interface WebSocketLike {
@@ -381,9 +412,9 @@ export class ChronikWsEndpoint {
     socket.onmessage = async (ev: { data: unknown }) => {
       if (this.ws !== socket || this.manuallyClosed) return
       try {
-        const raw = await toUint8Array(ev.data)
+        const msg = await decodeWsMessageData(ev.data, this.config.coreHashOrder)
         if (this.ws !== socket || this.manuallyClosed) return
-        const msg = decodeWsMsg(raw, this.config.coreHashOrder)
+        if (msg === undefined) return
         if (
           msg.type === 'Block' &&
           msg.msgType === 'BLK_CONNECTED' &&

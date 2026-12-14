@@ -36,6 +36,7 @@ export {
 export {
   ChronikWsEndpoint,
   decodeWsMsg,
+  decodeWsMessageData,
   type WebSocketLike,
   type WsEndpointConfig,
   type WsMsgClient,

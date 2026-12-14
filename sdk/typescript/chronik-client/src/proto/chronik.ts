@@ -120,6 +120,14 @@ export enum TxMsgType {
   TX_FINALIZED = 3,
   /** TX_INVALIDATED - Tx invalidated by Avalanche */
   TX_INVALIDATED = 4,
+  /**
+   * TX_STATUS_CHANGED - Tx still in the mempool became frozen by Snowstorm, or stopped being
+   * frozen when a new tip dropped its layer; `tx_status` says which. A tx
+   * mined while frozen gets TX_CONFIRMED only. Like every WebSocket event
+   * it can be missed (a dropped connection, a full send queue): a client
+   * that reconnects reloads `tx_status` over HTTP.
+   */
+  TX_STATUS_CHANGED = 5,
   UNRECOGNIZED = -1,
 }
 
@@ -902,7 +910,14 @@ export interface MsgTx {
    * If the transaction is finalized, whether it's from pre-consensus or
    * post-consensus
    */
-  finalizationReason: TxFinalizationReason | undefined;
+  finalizationReason:
+    | TxFinalizationReason
+    | undefined;
+  /**
+   * For TX_STATUS_CHANGED: the status the tx has now, TX_STATUS_FROZEN or
+   * TX_STATUS_UNCONFIRMED.
+   */
+  txStatus: TxStatus;
 }
 
 /** Empty msg without any data */
@@ -5162,7 +5177,7 @@ export const TxFinalizationReason: MessageFns<TxFinalizationReason> = {
 };
 
 function createBaseMsgTx(): MsgTx {
-  return { msgType: 0, txid: new Uint8Array(0), finalizationReason: undefined };
+  return { msgType: 0, txid: new Uint8Array(0), finalizationReason: undefined, txStatus: 0 };
 }
 
 export const MsgTx: MessageFns<MsgTx> = {
@@ -5175,6 +5190,9 @@ export const MsgTx: MessageFns<MsgTx> = {
     }
     if (message.finalizationReason !== undefined) {
       TxFinalizationReason.encode(message.finalizationReason, writer.uint32(26).fork()).join();
+    }
+    if (message.txStatus !== 0) {
+      writer.uint32(32).int32(message.txStatus);
     }
     return writer;
   },
@@ -5214,6 +5232,14 @@ export const MsgTx: MessageFns<MsgTx> = {
             }
 
             message.finalizationReason = TxFinalizationReason.decode(reader, reader.uint32());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.txStatus = reader.int32() as any;
             continue;
           }
         }

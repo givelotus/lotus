@@ -54,12 +54,101 @@ class FakeWebSocket implements WebSocketLike {
 }
 
 describe('ChronikWsEndpoint', () => {
-  test('dispatches an unfamiliar transaction event without assigning a known state', () => {
+  test('reads freeze transitions without HTTP and leaves unknown events silent', async () => {
+    FakeWebSocket.instances = []
     const txid = '01' + 'cc'.repeat(31)
-    const event = CoreProto.WsMsg.encode({
-      tx: { msgType: CoreProto.TxMsgType.UNRECOGNIZED, txid: fromHex(txid) },
-    }).finish()
-    assert.deepEqual(decodeWsMsg(event, 'native'), { type: 'Tx', msgType: 'UNKNOWN', txid })
+    const digest = fromHex(txid)
+    const { TxMsgType, TxStatus } = CoreProto
+    const received: WsMsgClient[] = []
+    const errors: unknown[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://index.example',
+      coreHashOrder: 'native',
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      fetch: async () => assert.fail('a status event must not make an HTTP request'),
+    })
+    const ws = client.ws({
+      autoReconnect: false,
+      onMessage: msg => received.push(msg),
+      onError: error => errors.push(error),
+    })
+    try {
+      const socket = FakeWebSocket.instances[0]!
+      socket.emitOpen()
+      function emit(
+        msgType: CoreProto.TxMsgType,
+        txStatus = TxStatus.TX_STATUS_UNCONFIRMED,
+      ) {
+        socket.emitBinary(CoreProto.WsMsg.encode({
+          tx: { msgType, txid: digest, txStatus },
+        }).finish())
+      }
+      emit(TxMsgType.TX_STATUS_CHANGED, TxStatus.TX_STATUS_FROZEN)
+      emit(113 as CoreProto.TxMsgType, TxStatus.TX_STATUS_FROZEN)
+      // The proto omits the zero-valued UNCONFIRMED field on the wire.
+      emit(TxMsgType.TX_STATUS_CHANGED)
+      emit(TxMsgType.TX_STATUS_CHANGED, TxStatus.TX_STATUS_FROZEN)
+      emit(TxMsgType.TX_STATUS_CHANGED, TxStatus.TX_STATUS_CONFIRMED)
+      emit(TxMsgType.TX_CONFIRMED)
+      await setImmediate()
+      assert.deepEqual(received, [
+        { type: 'Tx', msgType: 'TX_STATUS_CHANGED', txid, txStatus: 'frozen' },
+        { type: 'Tx', msgType: 'TX_STATUS_CHANGED', txid, txStatus: 'unconfirmed' },
+        { type: 'Tx', msgType: 'TX_STATUS_CHANGED', txid, txStatus: 'frozen' },
+        { type: 'Tx', msgType: 'TX_CONFIRMED', txid },
+      ])
+      assert.deepEqual(errors, [])
+      assert.equal(decodeWsMsg(CoreProto.WsMsg.encode({
+        tx: { msgType: 113 as CoreProto.TxMsgType, txid: digest, txStatus: TxStatus.TX_STATUS_UNCONFIRMED },
+      }).finish(), 'native'), undefined)
+    } finally {
+      ws.close()
+    }
+  })
+
+  test('replays watched ids and lets the caller reload missed status on reconnect', async () => {
+    FakeWebSocket.instances = []
+    const txid = '12' + 'cd'.repeat(31)
+    const requests: string[] = []
+    const client = new ChronikClient({
+      baseUrl: 'https://index.example',
+      coreHashOrder: 'native',
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
+      fetch: async request => {
+        requests.push(String(request))
+        return new Response(Buffer.from(CoreProto.Tx.encode({
+          ...CoreProto.Tx.decode(new Uint8Array()),
+          txid: fromHex(txid),
+          txStatus: CoreProto.TxStatus.TX_STATUS_FROZEN,
+        }).finish()))
+      },
+    })
+    let connects = 0
+    const reloaded = Promise.withResolvers<string>()
+    const ws = client.ws({
+      reconnectDelayMs: 0,
+      onConnect: () => {
+        if (connects++ > 0) {
+          void client.tx(txid).then(tx => reloaded.resolve(tx.txStatus), reloaded.reject)
+        }
+      },
+    })
+    try {
+      ws.subscribeToTxid(txid)
+      FakeWebSocket.instances[0]!.emitOpen()
+      assert.deepEqual(requests, [])
+      FakeWebSocket.instances[0]!.emitClose()
+      const opened = ws.waitForOpen()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      const socket = FakeWebSocket.instances[1]!
+      socket.emitOpen()
+      await opened
+      assert.equal(CoreProto.WsSub.decode(socket.sent[0]!).txid?.txid, txid)
+      assert.equal(await reloaded.promise, 'frozen')
+      assert.deepEqual(requests, [`https://index.example/tx/${txid}`])
+    } finally {
+      ws.close()
+    }
   })
 
   test('watches native branches and assets with their digest bytes', async () => {
@@ -188,9 +277,13 @@ describe('ChronikWsEndpoint', () => {
           },
         }).finish())
         sock.emitBinary(CoreProto.WsMsg.encode({
-          tx: { msgType: CoreProto.TxMsgType.TX_ADDED_TO_MEMPOOL, txid: blockHash },
+          tx: {
+            msgType: CoreProto.TxMsgType.TX_ADDED_TO_MEMPOOL,
+            txid: blockHash,
+            txStatus: CoreProto.TxStatus.TX_STATUS_UNCONFIRMED,
+          },
         }).finish())
-        await Promise.resolve()
+        await setImmediate()
         assert.deepEqual(received, [
           { type: 'Block', msgType: 'BLK_CONNECTED', blockHash: expected, blockHeight: 7, blockTimestamp: 8n },
           { type: 'Tx', msgType: 'TX_ADDED_TO_MEMPOOL', txid: expected },
