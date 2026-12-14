@@ -2,12 +2,27 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 import { reverseBytes } from '../bytes.js'
 import type { LotusChainDescriptor } from './types.js'
-import { LOTUS_SIGNING_PROFILES } from './lotus-signing.generated.js'
+import {
+  LOTUS_SIGNING_PROFILES,
+  LOTUS_TESTNET_COMMITMENT_PROFILES,
+} from './lotus-signing.generated.js'
 
 // Mainnet signing metadata is known before a genesis admits transactions.
 
 const SPEC =
   'Lotus repository docs/lotus/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
+
+export const LOTUS_RESET_COMMITMENTS: LotusChainDescriptor['hash'] = Object.freeze({
+  kind: 'blake3-tagged',
+  tagPrefix: 'Lotus/',
+})
+
+function testnetCommitments(profileId: string): LotusChainDescriptor['hash'] {
+  const profile = LOTUS_TESTNET_COMMITMENT_PROFILES[
+    profileId as keyof typeof LOTUS_TESTNET_COMMITMENT_PROFILES
+  ]
+  return profile === 'reset' ? LOTUS_RESET_COMMITMENTS : LOTUS_REGTEST.hash
+}
 
 export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
   format: 'lotus' as const,
@@ -60,10 +75,11 @@ export const LOTUS_REGTEST: LotusChainDescriptor = Object.freeze({
 /** The reset profile supports offline signing before an endpoint is qualified. */
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   ...LOTUS_REGTEST,
-  protocolId: 'lotus-testnet',
+  protocolId: LOTUS_SIGNING_PROFILES.testnet.profileId,
   network: 'testnet',
   chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
+  hash: testnetCommitments(LOTUS_SIGNING_PROFILES.testnet.profileId),
   identityProbes: Object.freeze([]),
   allowedProxyCapabilities: Object.freeze([]),
   address: Object.freeze({
@@ -148,6 +164,7 @@ export function lotusTestnetDescriptor(
     network: 'testnet' as const,
     chainId,
     genesisHash,
+    hash: testnetCommitments(id),
     address: Object.freeze({
       ...LOTUS_REGTEST.address,
       hrp: 'txpi',

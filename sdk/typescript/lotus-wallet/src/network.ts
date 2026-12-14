@@ -16,7 +16,9 @@ import {
   encodeLotusKeyhashAddress,
   LOTUS_ADDRESS_PREFIXES,
   LOTUS_REGTEST as NAKAMOTO_REGTEST,
+  LOTUS_RESET_COMMITMENTS,
   LOTUS_SIGNING_PROFILES,
+  LOTUS_TESTNET as NAKAMOTO_TESTNET,
   lotusBranchLeaf,
   lotusKeyhash,
   lotusKeyhashTemplate,
@@ -50,11 +52,6 @@ export interface LotusChainDescriptor {
   readonly decimals: number;
 }
 
-const STAGED_COMMITMENTS: NakamotoLotusChain['hash'] = Object.freeze({
-  kind: 'blake3-tagged',
-  tagPrefix: 'Lotus/',
-});
-
 export const LOTUS_MAINNET = Object.freeze({
   network: 'mainnet',
   chainIdentifier: 'lotus-mainnet',
@@ -66,11 +63,12 @@ export const LOTUS_MAINNET = Object.freeze({
 
 export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
   network: 'testnet',
-  chainIdentifier: 'lotus-testnet',
+  chainIdentifier: NAKAMOTO_TESTNET.protocolId,
   caip2: LOTUS_SIGNING_PROFILES.testnet.caip2,
   hrp: 'txpi',
   chainId: LOTUS_SIGNING_PROFILES.testnet.chainId,
   genesisHash: LOTUS_SIGNING_PROFILES.testnet.genesisHash,
+  hash: NAKAMOTO_TESTNET.hash,
   symbol: 'tXPI',
   decimals: 6,
 });
@@ -136,7 +134,7 @@ function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain[
   if (hash === undefined) return NAKAMOTO_REGTEST.hash;
   if (hash?.kind === 'blake3-tagged') {
     if (hash.tagPrefix === NAKAMOTO_REGTEST.hash.tagPrefix) return NAKAMOTO_REGTEST.hash;
-    if (hash.tagPrefix === STAGED_COMMITMENTS.tagPrefix) return STAGED_COMMITMENTS;
+    if (hash.tagPrefix === LOTUS_RESET_COMMITMENTS.tagPrefix) return LOTUS_RESET_COMMITMENTS;
   }
   throw new Error('Unsupported Lotus commitment domain');
 }

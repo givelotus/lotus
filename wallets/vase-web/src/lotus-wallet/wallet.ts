@@ -35,6 +35,7 @@ import {
   fetchLotusPaymentCodeRecovery,
   LOTUS_MAX_INPUTS,
   LOTUS_MAX_MONEY,
+  LOTUS_RESET_COMMITMENTS,
   lotusMoneyRange,
   normalizeLotusCoinStatus,
   recoverLotusPaymentCodeSpendKey,
@@ -709,7 +710,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       ) ||
       (rpcOrder !== "native" && rpcOrder !== "reverse-native") ||
       hash?.kind !== base.hash.kind ||
-      (hash.tagPrefix !== base.hash.tagPrefix && hash.tagPrefix !== "Lotus/")
+      (hash.tagPrefix !== base.hash.tagPrefix && hash.tagPrefix !== LOTUS_RESET_COMMITMENTS.tagPrefix)
     ) {
       throw new Error("Select a pinned Lotus regtest identity and commitment domain");
     }

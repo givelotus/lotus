@@ -6,6 +6,7 @@
 export {
   LOTUS_CHAINS,
   LOTUS_REGTEST,
+  LOTUS_RESET_COMMITMENTS,
   LOTUS_TESTNET,
   lotusPublicTestnetDescriptor,
   lotusTestnetDescriptor,

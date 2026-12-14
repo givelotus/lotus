@@ -1,4 +1,4 @@
-import { LOTUS_REGTEST, lotusTestnetDescriptor } from '@givelotus/nakamoto/lotus';
+import { LOTUS_REGTEST, LOTUS_RESET_COMMITMENTS, lotusTestnetDescriptor } from '@givelotus/nakamoto/lotus';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 import { regtestProfile } from './connect-check.js';
 import { hostedVaseNetworkProfile, qualifiedHostedVaseProfile } from './testnet-review-profile.js';
@@ -18,7 +18,7 @@ export function capturedRegtestPaymentChain(capture) {
     chainId: capture.profile.signing_chain_id_hex,
     genesisHash: capture.profile.genesis_chronik_hex,
     caip2: capture.profile.caip2,
-    hash: Object.freeze({ kind: 'blake3-tagged', tagPrefix: 'Lotus/' }),
+    hash: LOTUS_RESET_COMMITMENTS,
   });
 }
 

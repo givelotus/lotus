@@ -83,6 +83,14 @@ def bindings(registry):
     signing = {network: signing_profile(registry, network) for network in ('mainnet', 'testnet', 'regtest')}
     testnet = signing['testnet']
     active_testnet_id = active_testnet(registry)
+    testnet_commitments = {
+        profile_id: profile.get('native_commitment_profile')
+        for profile_id, profile in registry['profiles'].items()
+        if profile.get('rpc_network') == 'test'
+    }
+    for profile_id, commitment in testnet_commitments.items():
+        if commitment not in ('historical', 'reset'):
+            raise ValueError(f'Invalid native commitment profile for {profile_id}')
     dart_identities = ''.join(
         f"const {network}SigningNetworkName = {json.dumps(profile['name'])};\n"
         f"const {network}SigningChainId =\n    '{profile['chainId']}';\n"
@@ -106,14 +114,17 @@ const publicTestnetCaip2 = '{testnet['caip2']}';
 const publicTestnetRpcReversesHashes = {str(testnet['reversesRpcHashes']).lower()};
 """
 
+    ts_signing = {**signing, 'testnet': {'profileId': registry['signing_profiles']['testnet'], **testnet}}
     ts_identities = '\n'.join(
         f'  {network}: Object.freeze({{\n'
         + ''.join(f'    {key}: {json.dumps(value)},\n' for key, value in profile.items())
         + '  }),'
-        for network, profile in signing.items()
+        for network, profile in ts_signing.items()
     )
     yield 'sdk/typescript/nakamoto/src/chain/lotus-signing.generated.ts', (
         HEADER + f'export const LOTUS_SIGNING_PROFILES = Object.freeze({{\n{ts_identities}\n}})\n'
+        + '\nexport const LOTUS_TESTNET_COMMITMENT_PROFILES = Object.freeze('
+        + json.dumps(testnet_commitments, indent=2) + ' as const)\n'
     )
     yield 'sdk/typescript/browser-connect/src/lotus-networks.generated.ts', HEADER + f"""\
 export const LOTUS_MAINNET_CAIP2: string | null = {json.dumps(signing['mainnet'].get('caip2'))}
