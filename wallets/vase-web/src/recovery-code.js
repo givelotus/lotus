@@ -8,6 +8,7 @@ import {
   RECOVERY_SHARE_PRESETS,
   verifyVaseRecoveryMatchesSeed,
 } from '@givelotus/recovery-code/vase';
+import { previousTestnetCheckpoints, resetTestnetRecoveryCodeMessage } from './account-backup-network.js';
 
 export {
   isVaseRecoveryCode,
@@ -60,13 +61,22 @@ export function encodeRecoveryShares(seed, checkpoint, threshold, count) {
   }
 }
 
-export function decodeRecoveryCode(text, checkpoint) {
+export function decodeRecoveryCode(text, checkpoint, { chainId } = {}) {
   const result = decodeVaseRecoveryInput(text, { expectedCheckpoint: checkpoint });
   if (!result.ok) {
     if (result.error.code === 'conflicting-wallets') {
       throw new Error('These recovery shares belong to different wallets.');
     }
     if (result.error.code === 'wrong-network') {
+      const oldCheckpoints = previousTestnetCheckpoints(chainId);
+      if (oldCheckpoints.length > 0) {
+        const matchesOldTestnet = oldCheckpoints.some(
+          (oldCp) => decodeVaseRecoveryInput(text, { expectedCheckpoint: oldCp }).ok,
+        );
+        if (matchesOldTestnet) {
+          throw new Error(resetTestnetRecoveryCodeMessage);
+        }
+      }
       throw new Error('This code belongs to a different Lotus test network.');
     }
     throw invalid();
@@ -74,8 +84,15 @@ export function decodeRecoveryCode(text, checkpoint) {
   return result.value.seed;
 }
 
-export function inspectRecoveryInput(text, checkpoint = '') {
-  return inspectVaseRecoveryInput(text, checkpoint);
+export function inspectRecoveryInput(text, checkpoint = '', { chainId } = {}) {
+  const status = inspectVaseRecoveryInput(text, checkpoint);
+  if (status && status.state !== 'valid' && status.state !== 'empty') {
+    const oldCheckpoints = previousTestnetCheckpoints(chainId);
+    if (oldCheckpoints.some((oldCp) => decodeVaseRecoveryInput(text, { expectedCheckpoint: oldCp }).ok)) {
+      return { ...status, message: resetTestnetRecoveryCodeMessage };
+    }
+  }
+  return status;
 }
 
 export function verifyRecoveryMatchesSeed(text, checkpoint, expectedSeed) {

@@ -88,7 +88,7 @@ export async function openVault(checkpoint, password, mode, file, { chainId } = 
   if (mode === 'create' || mode === 'migrate' || mode === 'recover') {
     if (password.length < 12) throw new Error('Use at least 12 characters.');
     if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
-    const newSeed = mode === 'recover' ? decodeRecoveryCode(file, checkpoint)
+    const newSeed = mode === 'recover' ? decodeRecoveryCode(file, checkpoint, { chainId })
       : legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
     try {
       sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(newSeed) });

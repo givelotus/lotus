@@ -117,7 +117,7 @@ const miningHashRate = ref('');
 const miningSubtitle = computed(() => {
   if (!miningEnabled) return '';
   if (miningActive.value) return miningPhase.value === 'starting' ? 'Starting…' : 'Running in background';
-  return 'Direct browser mining';
+  return 'Browser pool mining';
 });
 const isExtensionRuntime = detectExtensionRuntime();
 const showExtensionsEntry = shouldShowBrowserExtensions({ isExtension: isExtensionRuntime });
@@ -226,6 +226,8 @@ if (screen.value === 'mine') {
 }
 const balance = ref();
 const immatureBalance = ref(0n);
+const tipHeight = ref(null);
+const miningPayouts = ref([]);
 const balanceFresh = ref(false);
 const priceReference = ref(null);
 const receiveAddress = ref('');
@@ -989,6 +991,8 @@ async function sync({ background = false } = {}) {
       if (!mounted) return;
       balance.value = nextBalance.spendable;
       immatureBalance.value = immatureTracker ? immatureTracker.getImmatureBalance() : 0n;
+      tipHeight.value = immatureTracker ? immatureTracker.getTipHeight() : null;
+      miningPayouts.value = immatureTracker ? immatureTracker.getCoinbasePayouts() : [];
       balanceFresh.value = true;
       if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
     });
@@ -2930,6 +2934,8 @@ onBeforeUnmount(() => {
         :address="miningAddress"
         :checkpoint="props.checkpoint"
         :network-name="networkName"
+        :mining-payouts="miningPayouts"
+        :tip-height="tipHeight"
         @mining-status="onMiningStatus"
         @pool-block="() => void sync({ background: true })"
       />

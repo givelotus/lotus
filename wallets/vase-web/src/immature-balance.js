@@ -37,21 +37,36 @@ function wrapReader(reader, state) {
   }
   let passTip;
   const passCoins = new Map();
+  const passCoinbasePayouts = new Map();
   const originalTipHeight = reader.tipHeight.bind(reader);
   const track = (read) => async (root) => {
     const coins = await read(root);
     if (Number.isSafeInteger(passTip) && Array.isArray(coins)) {
       for (const coin of coins) {
-        if (coin.tokenId || !isImmatureCoinbase(coin, passTip)) continue;
+        if (coin.tokenId || !(coin.coinbase || coin.isCoinbase)) continue;
+        const rawHeight = coin.height ?? coin.blockHeight;
+        const height = Number(rawHeight);
+        const value = typeof coin.value === 'bigint' ? coin.value : BigInt(coin.value ?? 0);
+        if (value <= 0n) continue;
         const key = typeof coin.txid === 'string' && Number.isInteger(coin.outIdx)
           ? `${coin.txid}:${coin.outIdx}`
-          : `${root}:${passCoins.size}`;
-        const value = typeof coin.value === 'bigint' ? coin.value : BigInt(coin.value ?? 0);
-        if (value > 0n) passCoins.set(key, value);
+          : `${root}:${passCoinbasePayouts.size}`;
+        if (Number.isSafeInteger(height) && height >= 0) {
+          passCoinbasePayouts.set(key, {
+            txid: typeof coin.txid === 'string' ? coin.txid : '',
+            height,
+            value,
+          });
+        }
+        if (isImmatureCoinbase(coin, passTip)) {
+          passCoins.set(key, value);
+        }
       }
       let sum = 0n;
       for (const value of passCoins.values()) sum += value;
       state.immature = sum;
+      state.tipHeight = passTip;
+      state.coinbasePayouts = [...passCoinbasePayouts.values()];
     }
     return coins;
   };
@@ -61,8 +76,11 @@ function wrapReader(reader, state) {
     async tipHeight() {
       const tip = await originalTipHeight();
       passTip = tip;
+      state.tipHeight = tip;
       passCoins.clear();
+      passCoinbasePayouts.clear();
       state.immature = 0n;
+      state.coinbasePayouts = [];
       return tip;
     },
     listUnspent: track(reader.listUnspent.bind(reader)),
@@ -72,12 +90,16 @@ function wrapReader(reader, state) {
 
 export function attachImmatureBalanceTracker(wallet) {
   if (!wallet || typeof wallet !== 'object') {
-    return { getImmatureBalance: () => 0n };
+    return {
+      getImmatureBalance: () => 0n,
+      getTipHeight: () => null,
+      getCoinbasePayouts: () => [],
+    };
   }
   const existing = trackers.get(wallet);
   if (existing) return existing;
 
-  const state = { immature: 0n };
+  const state = { immature: 0n, tipHeight: null, coinbasePayouts: [] };
 
   if (typeof wallet.getImmatureBalance === 'function') {
     const tracker = {
@@ -89,6 +111,8 @@ export function attachImmatureBalanceTracker(wallet) {
           return 0n;
         }
       },
+      getTipHeight: () => state.tipHeight,
+      getCoinbasePayouts: () => state.coinbasePayouts,
     };
     trackers.set(wallet, tracker);
     return tracker;
@@ -113,6 +137,8 @@ export function attachImmatureBalanceTracker(wallet) {
 
   const tracker = {
     getImmatureBalance: () => state.immature,
+    getTipHeight: () => state.tipHeight,
+    getCoinbasePayouts: () => state.coinbasePayouts,
   };
   trackers.set(wallet, tracker);
   return tracker;

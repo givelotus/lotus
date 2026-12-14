@@ -6,6 +6,13 @@ import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-has
 import { poolUnpaidWeight, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 import CompactAddress from './CompactAddress.vue';
 import { formatAtomsInput as formatAmount } from './live-amount.js';
+import {
+  buildMiningPayoutRows,
+  estimateSecondsToBlock,
+  formatDurationEstimate,
+  formatExpectedHashesFromWeight,
+  formatHashRate,
+} from './mining-display.js';
 import { createNativeMiningPool } from './native-mining-pool.js';
 import { hostedPayments, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
@@ -13,6 +20,8 @@ const props = defineProps({
   address: { type: String, required: true },
   checkpoint: { type: String, default: '' },
   networkName: { type: String, default: 'Lotus' },
+  miningPayouts: { type: Array, default: () => [] },
+  tipHeight: { type: Number, default: null },
 });
 const emit = defineEmits(['mining-status', 'pool-block']);
 
@@ -32,6 +41,9 @@ const paidNextBlock = ref(null);
 const unpaidWeight = ref(null);
 const poolJobPayout = ref(null);
 const poolBlockHeld = ref(false);
+const poolHashRate = ref(null);
+const poolNetworkTarget = ref('');
+const poolExpectedBlockSeconds = ref(null);
 const activePayoutAddress = ref('');
 const stopControl = ref(null);
 const statusElement = ref(null);
@@ -54,14 +66,20 @@ const statusLabel = computed(() => ({
   idle: 'Idle', starting: 'Starting', mining: 'Mining', error: 'Error',
 })[statusPhase.value]);
 const displayAddress = computed(() => activePayoutAddress.value || props.address);
-const formattedHashRate = computed(() => {
-  const rate = hashRate.value;
-  if (!Number.isFinite(rate) || rate <= 0) return '0 H/s';
-  if (rate >= 1e9) return `${(rate / 1e9).toFixed(2)} GH/s`;
-  if (rate >= 1e6) return `${(rate / 1e6).toFixed(2)} MH/s`;
-  if (rate >= 1e3) return `${(rate / 1e3).toFixed(1)} kH/s`;
-  return `${Math.round(rate)} H/s`;
+const formattedHashRate = computed(() => formatHashRate(hashRate.value));
+const formattedUnpaidHashes = computed(() => formatExpectedHashesFromWeight(unpaidWeight.value));
+const formattedPoolHashRate = computed(() =>
+  Number.isFinite(poolHashRate.value) && poolHashRate.value > 0
+    ? formatHashRate(poolHashRate.value)
+    : null,
+);
+const formattedTimeToBlock = computed(() => {
+  const sec = Number.isFinite(poolExpectedBlockSeconds.value) && poolExpectedBlockSeconds.value > 0
+    ? poolExpectedBlockSeconds.value
+    : estimateSecondsToBlock(poolHashRate.value, poolNetworkTarget.value);
+  return formatDurationEstimate(sec);
 });
+const payoutRows = computed(() => buildMiningPayoutRows(props.miningPayouts, props.tipHeight));
 
 watch([canStop, statusPhase, formattedHashRate], ([active, phase, rate]) => {
   emit('mining-status', { active, phase, hashRate: active && hashRate.value > 0 ? rate : '' });
@@ -106,6 +124,22 @@ async function loadPoolTerms() {
     pool = direct;
     reviewed.value = terms;
     readWorkerStats(worker);
+    try {
+      const info = await direct.call('getpoolinfo');
+      if (!controller.signal.aborted && info) {
+        if (Number.isFinite(Number(info.pool_hashrate)) && Number(info.pool_hashrate) > 0) {
+          poolHashRate.value = Number(info.pool_hashrate);
+        }
+        if (typeof info.network_target === 'string' && info.network_target) {
+          poolNetworkTarget.value = info.network_target;
+        }
+        if (Number.isFinite(Number(info.expected_block_seconds)) && Number(info.expected_block_seconds) > 0) {
+          poolExpectedBlockSeconds.value = Number(info.expected_block_seconds);
+        }
+      }
+    } catch {
+      // Optional pool rate telemetry; never blocks mining review.
+    }
   } catch (failure) {
     if (!controller.signal.aborted) termsError.value = failure.message || 'The mining pool could not be reached.';
   } finally {
@@ -163,7 +197,21 @@ async function startMining(event) {
         starting.value = false;
         poolJobPayout.value = state.poolJobPayout;
       }
-      if (state.poolInfo) poolBlockHeld.value = state.poolInfo.block_held === true;
+      if (state.poolInfo) {
+        poolBlockHeld.value = state.poolInfo.block_held === true;
+        if (Number.isFinite(Number(state.poolInfo.pool_hashrate)) && Number(state.poolInfo.pool_hashrate) > 0) {
+          poolHashRate.value = Number(state.poolInfo.pool_hashrate);
+        }
+        if (typeof state.poolInfo.network_target === 'string' && state.poolInfo.network_target) {
+          poolNetworkTarget.value = state.poolInfo.network_target;
+        }
+        if (Number.isFinite(Number(state.poolInfo.expected_block_seconds)) && Number(state.poolInfo.expected_block_seconds) > 0) {
+          poolExpectedBlockSeconds.value = Number(state.poolInfo.expected_block_seconds);
+        }
+      }
+      if (typeof state.networkTarget === 'string' && state.networkTarget) {
+        poolNetworkTarget.value = state.networkTarget;
+      }
       if (state.running === false && running.value) {
         const hadStopFocus = document.activeElement === stopControl.value;
         stopMining('Mining stopped.', false);
@@ -250,7 +298,7 @@ onBeforeUnmount(() => {
       <div class="mining-card-head">
         <div>
           <p class="mining-eyebrow">{{ networkName }}</p>
-          <h2 class="mining-heading">Direct browser mining</h2>
+          <h2 class="mining-heading">Browser pool mining</h2>
         </div>
         <span class="mining-status-badge" :class="`mining-status-badge--${statusPhase}`">
           <span class="mining-status-dot" aria-hidden="true"></span>
@@ -259,7 +307,7 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="small muted mining-intro">
-        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Shares count toward a payout when this pool finds a block. Rewards appear in Balance and History and can be spent after 100 confirmations.
+        Mine Lotus (XPI) in your browser through the node’s mining pool using WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Each pool block pays out the oldest 1/8 (12.5%) of unpaid work to your wallet, and each reward becomes spendable 100 blocks after it is mined.
       </p>
 
       <div class="mining-payout-box">
@@ -378,8 +426,11 @@ onBeforeUnmount(() => {
             <dd>{{ acceptedShares ?? '—' }}</dd>
           </div>
           <div class="mining-stat">
-            <dt>Unpaid work for this address</dt>
-            <dd>{{ unpaidWeight ?? '—' }}</dd>
+            <dt>Unpaid work (expected hashes)</dt>
+            <dd :title="unpaidWeight !== null ? `Share weight: ${unpaidWeight} (×2 expected hashes)` : undefined">
+              {{ formattedUnpaidHashes ?? '—' }}
+            </dd>
+            <span class="mining-stat-note">Each pool block pays the oldest 1/8 (12.5%) of unpaid work.</span>
           </div>
           <div class="mining-stat">
             <dt>Expected payment in the next pool block</dt>
@@ -388,6 +439,17 @@ onBeforeUnmount(() => {
               <template v-else-if="paidNextBlock === false">No payment estimated for the next block</template>
               <template v-else>Estimate unavailable</template>
             </dd>
+            <span class="mining-stat-note" data-testid="mining-pool-eta">
+              <template v-if="formattedPoolHashRate && formattedTimeToBlock">
+                Pool rate {{ formattedPoolHashRate }} · Est. next block {{ formattedTimeToBlock }}
+              </template>
+              <template v-else-if="formattedPoolHashRate">
+                Pool rate {{ formattedPoolHashRate }}
+              </template>
+              <template v-else>
+                Pool rate &amp; block ETA unavailable from pool feed.
+              </template>
+            </span>
           </div>
           <div v-if="running && poolJobPayout" class="mining-stat">
             <dt>Total miner rewards in this job</dt>
@@ -398,6 +460,32 @@ onBeforeUnmount(() => {
             <dd>{{ formatAmount(poolJobPayout.operator_commission_sats) }} XPI</dd>
           </div>
         </dl>
+
+        <section class="mining-payouts" aria-label="Recent pool payouts" data-testid="mining-payouts-section">
+          <h3 class="mining-payouts-heading">Recent pool payouts</h3>
+          <ul v-if="payoutRows.length" class="mining-payouts-list">
+            <li v-for="row in payoutRows" :key="`${row.txid}:${row.height}`" class="mining-payout-row">
+              <div class="mining-payout-main">
+                <strong class="mining-payout-amount">+{{ formatAmount(row.value) }} XPI</strong>
+                <span class="small muted">Block #{{ row.height.toLocaleString('en-US') }}</span>
+              </div>
+              <span class="small" :class="row.spendable ? 'mining-payout-ready' : 'mining-payout-maturing'">
+                <template v-if="row.spendable">
+                  Spendable (block #{{ row.spendableHeight.toLocaleString('en-US') }})
+                </template>
+                <template v-else-if="row.blocksRemaining !== null">
+                  Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} ({{ row.blocksRemaining }} {{ row.blocksRemaining === 1 ? 'block' : 'blocks' }} left)
+                </template>
+                <template v-else>
+                  Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} (+100 blocks)
+                </template>
+              </span>
+            </li>
+          </ul>
+          <p v-else class="small muted mining-payouts-empty">
+            No pool payouts received by this wallet yet. Rewards appear here as pool blocks land and become spendable 100 blocks after the reward block.
+          </p>
+        </section>
       </template>
     </div>
   </section>
@@ -675,6 +763,73 @@ onBeforeUnmount(() => {
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+}
+
+.mining-stat-note {
+  display: block;
+  margin-top: .2rem;
+  font-size: .74rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.mining-payouts {
+  display: grid;
+  gap: .45rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mining-payouts-heading {
+  margin: 0;
+  font-size: .84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mining-payouts-empty {
+  margin: 0;
+}
+
+.mining-payouts-list {
+  display: grid;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mining-payout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+  padding: .5rem .7rem;
+  border-radius: .6rem;
+  background: rgba(12, 16, 24, 0.55);
+  border: 1px solid var(--border-subtle);
+}
+
+.mining-payout-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.mining-payout-amount {
+  font-size: .9rem;
+  font-weight: 700;
+  color: #6ee7b7;
+  font-variant-numeric: tabular-nums;
+}
+
+.mining-payout-maturing {
+  color: #fde68a;
+}
+
+.mining-payout-ready {
+  color: #6ee7b7;
 }
 
 </style>
