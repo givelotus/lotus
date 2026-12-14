@@ -2204,7 +2204,12 @@ onBeforeUnmount(() => {
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="venmo-amount-row">
             <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
-              class="venmo-amount-input" :style="{ width: `${Math.max(2, (amount || '0').length + 1)}ch` }"
+              class="venmo-amount-input"
+              :class="{
+                'venmo-amount-input--medium': (amount || '').length > 10 && (amount || '').length <= 15,
+                'venmo-amount-input--compact': (amount || '').length > 15,
+              }"
+              :style="{ width: `${Math.max(2, (amount || '0').length + 1)}ch` }"
               autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
             <span class="venmo-amount-unit" aria-hidden="true">XPI</span>
           </div>
@@ -4620,12 +4625,13 @@ onBeforeUnmount(() => {
   align-items: baseline;
   justify-content: center;
   gap: .35rem;
+  width: 100%;
   max-width: 100%;
 }
 .venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]) {
   width: auto;
   min-width: 2.5ch;
-  max-width: 13rem;
+  max-width: calc(100% - 3.5rem);
   min-height: 0;
   padding: .1rem .2rem;
   border: 0;
@@ -4639,6 +4645,12 @@ onBeforeUnmount(() => {
   line-height: 1.1;
   text-align: center;
   box-shadow: none;
+}
+.venmo-send input.venmo-amount-input.venmo-amount-input--medium:not([type="checkbox"]):not([type="radio"]) {
+  font-size: clamp(1.35rem, 5vw, 1.95rem);
+}
+.venmo-send input.venmo-amount-input.venmo-amount-input--compact:not([type="checkbox"]):not([type="radio"]) {
+  font-size: clamp(1.05rem, 3.8vw, 1.45rem);
 }
 .venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
 .venmo-send input.venmo-amount-input:not([type="checkbox"]):not([type="radio"]):focus-visible {
