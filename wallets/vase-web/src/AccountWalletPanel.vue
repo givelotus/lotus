@@ -387,7 +387,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         </div>
         <div class="field">
           <label for="lotus-signup-password">Lotus account password</label>
-          <input id="lotus-signup-password" v-model="signupPassword" name="password" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+          <input id="lotus-signup-password" v-model="signupPassword" name="new-password" type="password" required minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" autocomplete="new-password" :disabled="pending||busy" @change="signupPassword = $event.target.value">
           <PasswordStrengthMeter :password="signupPassword" />
         </div>
         <div class="field">
@@ -400,7 +400,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               data-testid="signup-password-match-status"
             >{{ signupPassword === signupConfirm ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
           </div>
-          <input id="lotus-signup-confirm" v-model="signupConfirm" name="password-confirmation" type="password" required minlength="12" autocomplete="new-password" :disabled="pending||busy">
+          <input id="lotus-signup-confirm" v-model="signupConfirm" name="confirm-new-password" type="password" required minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" autocomplete="new-password" :disabled="pending||busy" @change="signupConfirm = $event.target.value">
         </div>
         <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy||signupPassword.length<12||signupPassword!==signupConfirm">Create Lotus account &amp; wallet</button>
@@ -506,7 +506,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
                 <input id="lotus-change-password-email" type="email" name="username" :value="auth?.email || email" autocomplete="username" readonly class="readonly-email-input">
               </template>
               <label for="lotus-new-password">New account password</label>
-              <input id="lotus-new-password" v-model="newPassword" name="password" type="password" minlength="12" required autocomplete="new-password">
+              <input id="lotus-new-password" v-model="newPassword" name="new-password" type="password" minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" required autocomplete="new-password" @change="newPassword = $event.target.value">
               <PasswordStrengthMeter :password="newPassword" />
               <div class="field-label-row">
                 <label for="lotus-confirm-new-password">Confirm new account password</label>
@@ -516,7 +516,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
                   :class="newPassword === newPasswordConfirmation ? 'is-match' : 'is-mismatch'"
                 >{{ newPassword === newPasswordConfirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
               </div>
-              <input id="lotus-confirm-new-password" v-model="newPasswordConfirmation" name="password-confirmation" type="password" minlength="12" required autocomplete="new-password">
+              <input id="lotus-confirm-new-password" v-model="newPasswordConfirmation" name="confirm-new-password" type="password" minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" required autocomplete="new-password" @change="newPasswordConfirmation = $event.target.value">
               <label class="backup-consent"><input v-model="confirmPasswordChange" type="checkbox"> I have saved my private recovery code and want to change my account password.</label>
               <button type="submit" data-testid="lotus-wallet-password-change" :disabled="busy||!confirmPasswordChange||newPassword.length<12||newPassword!==newPasswordConfirmation">Change account password and preserve wallet</button>
             </form>

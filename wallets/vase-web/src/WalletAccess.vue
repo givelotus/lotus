@@ -1133,7 +1133,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" method="post" autocomplete="on" @submit.prevent="submit">
+    <form v-else-if="mode && mode !== 'account' && !mode.startsWith('account-')" :key="mode" :name="`vase-local-${mode}`" method="post" autocomplete="on" @submit.prevent="submit">
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create'" class="muted">Keys stay encrypted only in this browser. No email or server backup — save your Recovery Code.</p>
@@ -1151,8 +1151,17 @@ onBeforeUnmount(() => {
       <input type="text" name="username" autocomplete="username" value="Vase Wallet" readonly tabindex="-1" aria-hidden="true" class="sr-only">
       <div class="field">
         <label for="vase-password">Wallet password</label>
-        <input id="vase-password" v-model="password" name="password" type="password" required
-          :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'">
+        <input
+          id="vase-password"
+          v-model="password"
+          :name="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"
+          type="password"
+          required
+          :minlength="['create','migrate','recover'].includes(mode) ? 12 : undefined"
+          :passwordrules="['create','migrate','recover'].includes(mode) ? 'minlength: 12; required: lower; required: upper; required: digit;' : undefined"
+          :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"
+          @change="password = $event.target.value"
+        >
         <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
       </div>
       <div v-if="['create','migrate','recover'].includes(mode)" class="field">
@@ -1165,11 +1174,20 @@ onBeforeUnmount(() => {
             data-testid="password-match-status"
           >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
         </div>
-        <input id="vase-password-confirmation" v-model="confirmation" name="password-confirmation"
-          type="password" required autocomplete="new-password">
+        <input
+          id="vase-password-confirmation"
+          v-model="confirmation"
+          name="confirm-new-password"
+          type="password"
+          required
+          minlength="12"
+          passwordrules="minlength: 12; required: lower; required: upper; required: digit;"
+          autocomplete="new-password"
+          @change="confirmation = $event.target.value"
+        >
       </div>
       <div class="actions access-primary-actions" :class="{ 'unlock-actions': mode === 'unlock' }">
-        <button :disabled="busy || applying || accountBusy || (['create','migrate','recover'].includes(mode) ? (password.length < 12 || password !== confirmation) : !password.length)">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
+        <button type="submit" :disabled="busy || applying || accountBusy || (['create','migrate','recover'].includes(mode) ? (password.length < 12 || password !== confirmation) : !password.length)">{{ pendingMineIntent && mode === 'create' ? 'Create wallet & open miner' : pendingMineIntent && mode === 'unlock' ? 'Unlock & open miner' : { unlock:'Unlock wallet', create: sharedAccountWallet && accountChain ? 'Create local wallet' : 'Create wallet', migrate:'Protect wallet', restore:'Restore wallet', recover:'Restore from code' }[mode] }}</button>
       </div>
     </form>
     <AccountWalletPanel
