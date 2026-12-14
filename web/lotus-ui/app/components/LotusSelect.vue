@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import {
   SelectContent,
   SelectGroup,
@@ -39,6 +39,24 @@ const emit = defineEmits<{
   "update:modelValue": [value: string];
 }>();
 
+const internalValue = ref<string | undefined>(props.defaultValue);
+
+const activeValue = computed(() =>
+  props.modelValue !== undefined ? props.modelValue : internalValue.value,
+);
+
+const selectedLabel = computed(() => {
+  const val = activeValue.value;
+  if (val === undefined) return "";
+  return props.options.find((opt) => opt.value === val)?.label ?? "";
+});
+
+function onUpdateModelValue(val: unknown) {
+  const next = String(val);
+  internalValue.value = next;
+  emit("update:modelValue", next);
+}
+
 const groupedOptions = computed(() => {
   const groups = new Map<string, LotusSelectOption[]>();
   for (const opt of props.options) {
@@ -57,10 +75,12 @@ const groupedOptions = computed(() => {
     :default-value="modelValue === undefined ? defaultValue : undefined"
     :disabled="disabled"
     :name="name"
-    @update:model-value="(val) => emit('update:modelValue', String(val))"
+    @update:model-value="onUpdateModelValue"
   >
     <SelectTrigger class="lotus-select__trigger" :aria-label="ariaLabel">
-      <SelectValue :placeholder="placeholder" class="lotus-select__value" />
+      <SelectValue :placeholder="placeholder" class="lotus-select__value">
+        {{ selectedLabel || placeholder }}
+      </SelectValue>
       <svg
         class="lotus-select__chevron"
         viewBox="0 0 24 24"

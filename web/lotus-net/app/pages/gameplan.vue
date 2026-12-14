@@ -430,11 +430,16 @@ useHead({
 }
 .join-paths {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
   margin-block: 1.2rem 2.2rem;
   padding: 0;
   list-style: none;
+}
+@media (max-width: 52rem) {
+  .join-paths {
+    grid-template-columns: 1fr;
+  }
 }
 .join-paths li {
   min-width: 0;
