@@ -325,7 +325,7 @@ onBeforeUnmount(() => {
           <div class="mining-stat">
             <dt>Expected payment in the next pool block</dt>
             <dd>
-              <template v-if="paidNextBlock === true && estimateAtoms !== null">{{ formatAmount(estimateAtoms) }} XPI if the pool finds a block now</template>
+              <template v-if="paidNextBlock === true && estimateAtoms !== null">{{ formatAmount(estimateAtoms) }} XPI</template>
               <template v-else-if="paidNextBlock === false">No payment estimated for the next block</template>
               <template v-else>Estimate unavailable</template>
             </dd>
