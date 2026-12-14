@@ -511,7 +511,7 @@
       "sourceBuild": "Biên dịch macOS / ARM64"
     },
     "compiler": {
-      "tag": "Trình biên dịch · v0.3.0 · ấn bản \"2026.3\"",
+      "tag": "Trình biên dịch · v0.4.0 · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Biên dịch hợp đồng Lotus và chính sách token thành mã byte Lotus VM cùng cây MAST, xuất ra các liên kết ABI định kiểu kèm giới hạn chi phí ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Ngôn ngữ & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Ngôn ngữ & VM",
         "body": "Biên dịch các covenant phiên bản 2026.2 với kiểu băm định danh, trạng thái khai báo, giới hạn đơn vị tính toán tĩnh và các mẫu chuẩn đã được kiểm toán.",
         "primaryLink": "Cài đặt trên npm ↗",
         "secondaryLink": "Tài liệu tham khảo ngôn ngữ"
@@ -1710,7 +1710,7 @@
       "heading": "Ngăn xếp giao thức",
       "compiler": {
         "title": "Lotus Compiler & Hợp đồng Chuẩn",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
         "body": "Ngôn ngữ hợp đồng kiểu tĩnh biên dịch ra mã byte Lotus VM Stack + MAST kèm cây chính sách và ràng buộc ABI có kiểu. Tải qua npm hoặc tarball để dùng các mẫu std/ đã kiểm chứng biên dịch với giới hạn staticInvocationCu ngay lúc build.",
         "linkLabel": "Tài liệu tham khảo ngôn ngữ"
       },

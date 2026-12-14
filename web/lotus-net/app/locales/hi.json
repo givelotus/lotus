@@ -511,7 +511,7 @@
       "sourceBuild": "macOS / ARM64 बिल्ड"
     },
     "compiler": {
-      "tag": "कम्पाइलर · v0.3.0 · संस्करण \"2026.3\"",
+      "tag": "कम्पाइलर · v0.4.0 · संस्करण \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Lotus कॉन्ट्रैक्ट्स और टोकन नीतियों को Lotus VM बाइटकोड और MAST ट्री में बदलता है, और स्थिर ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · भाषा और VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · भाषा और VM",
         "body": "नॉमिनल हैश टाइप, डिक्लेरेटिव स्टेट, स्थिर कंप्यूट-यूनिट सीमा और ऑडिट किए गए मानक टेम्पलेट्स के साथ एडिशन 2026.2 कोवेनेंट्स कंपाइल करें।",
         "primaryLink": "npm पर इंस्टॉल करें ↗",
         "secondaryLink": "भाषा संदर्भ"
@@ -1710,7 +1710,7 @@
       "heading": "प्रोटोकॉल स्टैक",
       "compiler": {
         "title": "Lotus Compiler और मानक कॉन्ट्रैक्ट्स",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
         "body": "स्टैटिकली टाइप्ड कॉन्ट्रैक्ट भाषा जो पॉलिसी ट्री और टाइप्ड ABI बाइंडिंग के साथ Lotus VM Stack + MAST बाइटकोड को लक्षित करती है। बिल्ड-टाइम staticInvocationCu सीमाओं वाले कंपाइल-सत्यापित std/ टेम्पलेट के लिए इसे npm या tarball से प्राप्त करें।",
         "linkLabel": "भाषा संदर्भ"
       },

@@ -511,7 +511,7 @@
       "sourceBuild": "Compilación macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compilador · v0.3.0 · edición \"2026.3\"",
+      "tag": "Compilador · v0.4.0 · edición \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Convierte contratos de Lotus y políticas de tokens en bytecode de Lotus VM y árboles MAST, generando enlaces ABI tipados con límites estáticos de coste en ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Lenguaje y VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Lenguaje y VM",
         "body": "Compila covenants de la edición 2026.2 con tipos hash nominales, estado declarativo, límites estáticos de unidades de cómputo y plantillas estándar auditadas.",
         "primaryLink": "Instalar en npm ↗",
         "secondaryLink": "Referencia del lenguaje"
@@ -1710,7 +1710,7 @@
       "heading": "Pila del protocolo",
       "compiler": {
         "title": "Lotus Compiler y Contratos estándar",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
         "body": "Lenguaje de contratos de tipado estático orientado a bytecode Stack + MAST de Lotus VM junto con árboles de políticas y enlaces ABI tipados. Instálalo por npm o tarball para obtener plantillas std/ verificadas al compilar con límites staticInvocationCu en tiempo de compilación.",
         "linkLabel": "Referencia del lenguaje"
       },

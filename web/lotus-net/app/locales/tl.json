@@ -511,7 +511,7 @@
       "sourceBuild": "Pag-build sa macOS / ARM64"
     },
     "compiler": {
-      "tag": "Compiler · v0.3.0 · edisyon \"2026.3\"",
+      "tag": "Compiler · v0.4.0 · edisyon \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
       "titleSuffix": ")",
       "bodyBefore": "Ginagawang Lotus VM bytecode at mga MAST tree ang mga Lotus contract at token policy, at naglalabas ng mga typed ABI binding na may static na hangganan ng gastos sa ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Wika at VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Wika at VM",
         "body": "Mag-compile ng mga covenant na edition 2026.2 na may nominal hash types, declarative state, static na hangganan ng compute-unit, at mga na-audit na standard template.",
         "primaryLink": "I-install sa npm ↗",
         "secondaryLink": "Sanggunian ng wika"
@@ -1710,7 +1710,7 @@
       "heading": "Stack ng protocol",
       "compiler": {
         "title": "Lotus Compiler at Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edisyon \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edisyon \"2026.3\"",
         "body": "Statically typed na wika ng kontrata na naka-target sa Lotus VM Stack + MAST bytecode kasama ang mga policy tree at typed ABI binding. Kunin ito sa npm o tarball para sa mga compile-verified na std/ template na may build-time na hangganang staticInvocationCu.",
         "linkLabel": "Sanggunian ng wika"
       },

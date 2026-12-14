@@ -511,7 +511,7 @@
       "sourceBuild": "macOS / ARM64 ビルド"
     },
     "compiler": {
-      "tag": "コンパイラ · v0.3.0 · エディション \"2026.3\"",
+      "tag": "コンパイラ · v0.4.0 · エディション \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
       "titleSuffix": "）",
       "bodyBefore": "Lotus コントラクトとトークンポリシーを Lotus VM バイトコードと MAST ツリーへ変換し、静的な ",
@@ -1000,7 +1000,7 @@
       },
       "compiler": {
         "title": "Lotus Compiler",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · 言語＆VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · 言語＆VM",
         "body": "エディション 2026.2 のコベナンツをコンパイル。公称ハッシュ型、宣言的ステート、静的な計算単位上限、監査済みの標準テンプレートを備えています。",
         "primaryLink": "npm でインストール ↗",
         "secondaryLink": "言語リファレンス"
@@ -1710,7 +1710,7 @@
       "heading": "プロトコルスタック",
       "compiler": {
         "title": "Lotus Compiler & Standard Contracts",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edition \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edition \"2026.3\"",
         "body": "Lotus VM の Stack + MAST バイトコードをターゲットとし、ポリシーツリーと型付き ABI バインディングも出力する静的型付きコントラクト言語。npm または tarball で入手でき、ビルド時 staticInvocationCu 上限付きのコンパイル検証済み std/ テンプレートを利用できます。",
         "linkLabel": "言語リファレンス"
       },
