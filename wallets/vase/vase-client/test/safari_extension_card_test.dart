@@ -119,7 +119,7 @@ void main() {
       final bundlerText = bundler.readAsStringSync();
       expect(bundlerText, contains('VITE_VASE_ENABLE_MINING=0'));
       expect(bundlerText, contains('BrowserPoolMiner'));
-      expect(bundlerText, contains('/mining/pool'));
+      expect(bundlerText, contains('/pool/'));
       expect(bundlerText, contains('blake3.wgsl'));
 
       for (final text in [plistText, entText, handlerText, bundlerText]) {

@@ -2918,10 +2918,8 @@ onBeforeUnmount(() => {
         :address="miningAddress"
         :checkpoint="props.checkpoint"
         :network-name="networkName"
-        :explorer-origin="explorerOrigin"
         @mining-active="active => { miningActive = active; }"
         @mining-status="onMiningStatus"
-        @payout="() => void sync()"
         @pool-block="() => void sync({ background: true })"
       />
     </section>

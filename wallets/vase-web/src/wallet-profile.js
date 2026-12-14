@@ -77,7 +77,7 @@ export const explorerOrigin = hostedPayments
 export const networkName = profile ? (network?.name ?? 'Lotus') : 'Local Lotus network';
 export const networkLabel = profile ? (network ? labelFor(network) : 'No network available') : networkName + ' · Test funds only';
 
-export async function walletCheckpoint() {
+export async function walletCheckpoint({ signal } = {}) {
   if (isExtensionOrigin) {
     if (regtestCapture && location.protocol !== 'chrome-extension:') {
       throw new Error('Open Vase at its configured address.');
@@ -86,6 +86,7 @@ export async function walletCheckpoint() {
     // verified checkpoint before opening the wallet or its vault.
     return verifiedCheckpoint(await fetch(`${walletOrigin}${networkEndpoint('nodeProfile')}`, {
       cache: 'no-store',
+      signal,
       ...(!profile && { redirect: 'error' }),
     }));
   }
@@ -94,6 +95,7 @@ export async function walletCheckpoint() {
   }
   return verifiedCheckpoint(await fetch(networkEndpoint('nodeProfile'), {
     cache: 'no-store',
+    signal,
     ...(regtestCapture && { redirect: 'error' }),
   }));
 }
