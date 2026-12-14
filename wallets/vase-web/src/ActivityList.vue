@@ -160,6 +160,8 @@ function signedAmount(record) {
   const sign = record.direction === 'sent' ? '\u2212' : '+';
   return `${sign}${formatWholeXpi(record.value)}`;
 }
+
+defineExpose({ exportCsv: onExportCsv });
 </script>
 
 <template>
