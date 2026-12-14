@@ -240,6 +240,15 @@ test('enforces Origin and Content-Type on mutations and never forwards a client-
   })
 })
 
+test('keeps the retired hosted mining endpoint off the Citizens upstream', async () => {
+  await withMockFetch(async () => assert.fail('retired route reached Citizens'), async () => {
+    for (const method of ['GET', 'POST']) {
+      const response = await worker.fetch(new Request(`${SITE_ORIGIN}/api/member/mining/pool`, { method }), configuredEnv())
+      assert.equal(response.status, 404)
+    }
+  })
+})
+
 test('supports approved mining payouts cursor, scope headers, and IPv6 client IP', async () => {
   let capturedHeaders = null
   let capturedUrl = null

@@ -56,12 +56,8 @@ useHead({
         <span class="step-num" aria-hidden="true">2</span>
         <div class="step-body">
           <h2 id="get-xpi" ref="fundsHeading" tabindex="-1">{{ t('getStarted.step2.title') }}</h2>
-          <p>
-            {{ t('getStarted.step2.bodyBefore') }}<strong>{{ t('getStarted.step2.bodyCitizens') }}</strong>{{ t('getStarted.step2.bodyMiddle') }}<strong>{{ t('getStarted.step2.bodyVase') }}</strong>{{ t('getStarted.step2.bodyAfter') }}
-          </p>
           <div class="step-actions">
-            <LotusButton :href="walletMineUrl" external variant="primary">{{ t('getStarted.step2.ctaMineVase') }}</LotusButton>
-            <LotusButton to="/citizens/#member-mining-heading" variant="secondary">{{ t('getStarted.step2.ctaSignUp') }}</LotusButton>
+            <LotusButton :href="walletMineUrl" external variant="primary">{{ t('memberMining.openVase') }}</LotusButton>
           </div>
           <p class="mine-hint">{{ t('getStarted.step2.vaseMineNote') }}</p>
           <ul class="funding-options">

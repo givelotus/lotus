@@ -1,5 +1,7 @@
 {
   "memberMining": {
+    "accountHint": "Menambanglah di Vase. Simpan alamat penerimaan di sini untuk melihat imbalan Anda.",
+    "openVase": "Menambang di Vase",
     "terms": "Biaya pool {fee}%. Pool menyimpan pekerjaan yang belum dibayar untuk blok berikutnya.",
     "unpaid": "Pekerjaan yang belum dibayar untuk alamat ini",
     "estimate": "Perkiraan pembayaran jika pool menemukan blok sekarang",
@@ -74,7 +76,7 @@
     "joinFree": "Bergabunglah dengan Lotusia secara gratis. Anda tidak memerlukan dompet.",
     "signInHeading": "Masuk ke Lotusia Citizens",
     "createTab": "Buat akun",
-    "subtitle": "Tambang test XPI gratis, hubungkan dompet Vase Anda, dan coba aplikasi Lotus dalam satu akun.",
+    "subtitle": "Hubungkan dompet Vase Anda dan coba aplikasi Lotus dengan satu akun.",
     "signInWithPassword": "Masuk dengan Kata Sandi",
     "orContinueWith": "atau lanjutkan dengan",
     "continueWithPasskey": "Lanjutkan dengan Passkey",
@@ -589,12 +591,6 @@
     },
     "step2": {
       "title": "Tambang XPI di komputer Anda sendiri",
-      "bodyBefore": "Daftar akun ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " gratis, hubungkan alamat ",
-      "bodyVase": "Vase",
-      "bodyAfter": " Anda, lalu tambang XPI langsung dari browser desktop atau laptop (memerlukan WebGPU, atau minta hadiah awal dari teman jika memakai ponsel). Citizens bersifat opsional. Ini aplikasi network-state kami untuk pemungutan suara cair, manfaat anggota, dan mendukung pengembang inti. Menjalankan node mandiri atau penambang PoW sama sekali tidak memerlukan akun.",
-      "ctaSignUp": "Gabung Citizens & mulai menambang",
       "ctaConnect": "Hubungkan alamat Vase",
       "friendLabel": "Atau minta ke teman:",
       "friendBody": "salin alamat penerima Anda dari Vase dan bagikan kepada seseorang yang sudah memiliki XPI.",
@@ -603,7 +599,6 @@
       "requestReview": "Minta XPI dari akun peninjauan Anda",
       "tradeLink": "Coba transaksi langsung dengan grup Anda",
       "tradeAfter": " setelah saldo Anda masuk.",
-      "ctaMineVase": "Tambang di Vase (~5 mnt) →",
       "vaseMineNote": "Membuka Vase di browser Anda. Buat dompet Anda, lalu penambang browser otomatis terbuka di layar berikutnya (atau buka Lainnya → Tambang kapan saja)."
     },
     "step3": {
@@ -630,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "Bagaimana cara mendapatkan atau menambang XPI?",
-        "body": "Minta teman mengirim XPI ke alamat Vase Web Anda, atau tambang di browser WebGPU melalui penambang Citizens non-kustodian yang opsional. Lebih suka tanpa akun sama sekali? Ambil node Lotus sumber terbuka di halaman Unduhan dan tambang langsung. Tidak ada pre-mine dan tidak ada jatah VC."
+        "body": "Minta teman mengirim XPI ke alamat Vase Anda, tambang di Vase Web, atau unduh dan jalankan node Lotus. Tidak ada pre-mine dan tidak ada jatah VC."
       },
       "whichWallet": {
         "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
@@ -1112,7 +1107,7 @@
       "followUpdates": "Ikuti Pembaruan Lotus",
       "subscribeRss": "Berlangganan via RSS"
     },
-    "citizensNote": "Citizens sepenuhnya opsional. Ini adalah aplikasi network-state kami untuk pemungutan suara cair, keuntungan anggota, penambangan di peramban, dan mendukung pengembang inti. Kunci dompet Anda tetap di Vase, dan penambangan node mandiri tidak memerlukan akun.",
+    "citizensNote": "Citizens sepenuhnya opsional. Ini adalah aplikasi network-state kami untuk pemungutan suara cair, keuntungan anggota, dan mendukung pengembang inti. Kunci dompet Anda tetap di Vase, dan penambangan node mandiri tidak memerlukan akun.",
     "getInvolved": {
       "heading": "Cara ikut terlibat",
       "rapture": {
@@ -1357,7 +1352,7 @@
       },
       "testXpi": {
         "title": "Kirim XPI uji bersama teman",
-        "body": "Buka Vase Web, tambang test XPI gratis di Citizens atau minta hadiah awal dari teman, lalu lihat seberapa cepat pembayaran selesai. Test XPI tidak memiliki nilai tunai.",
+        "body": "Buka Vase Web, tambang test XPI gratis di Vase atau minta hadiah awal dari teman, lalu lihat seberapa cepat pembayaran selesai. Test XPI tidak memiliki nilai tunai.",
         "link": "Dapatkan XPI uji"
       },
       "neighborhood": {
@@ -3125,7 +3120,6 @@
       "title": "Mulai Kecil. Tutup Lingkaran. Tumbuh Bersama.",
       "lead": "Bergabung berbiaya $0, tanpa pre-mine dan tanpa alokasi VC. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
       "citizensTitle": "Gabung Citizens",
-      "citizensSub": "Gratis bergabung · tambang XPI di komputer Anda sendiri",
       "vaseTitle": "Dapatkan Vase Wallet",
       "vaseSub": "Dompet peramban (PWA desktop & seluler; aplikasi native dalam pengembangan)",
       "gameplanTitle": "Baca Rencana Aksi Lengkap",
@@ -3271,11 +3265,7 @@
         "pinStep": "Terenkripsi ujung-ke-ujung: pindai QR pemasangan dan cocokkan PIN 6 digit di kedua perangkat. Relay hanya meneruskan ciphertext, dan Anda bisa mengarahkan Vase ke URL relay Anda sendiri."
       },
       "mining": {
-        "title": "Bagaimana cara menambang?",
-        "body": "Anda dapat menambang XPI di peramban lewat Vase PWA atau aplikasi web Citizens, atau mengarahkan penambang GPU mandiri ke jaringan.",
-        "pwaStep": "Vase PWA: buka wallet.lotus.net di peramban untuk menambang XPI langsung ke dompet swakelola Anda.",
-        "citizensStep": "Aplikasi Citizens: buka lotus.net/citizens di peramban mana saja untuk menambang dengan akun Lotus Citizens Anda.",
-        "mobileNote": "Ponsel & ekstensi: kebijakan toko aplikasi dan ekstensi peramban melarang penambang bawaan, sehingga Vase iOS/Android dan ekstensi peramban tidak menyertakan fitur menambang. Gunakan wallet.lotus.net atau lotus.net/citizens di web sebagai gantinya."
+        "title": "Bagaimana cara menambang?"
       }
     },
     "cta": {

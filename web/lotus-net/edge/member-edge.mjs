@@ -76,8 +76,6 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   // Mining
   'GET /api/member/mining',
   'PUT /api/member/mining',
-  'GET /api/member/mining/pool',
-  'POST /api/member/mining/pool',
 
   // Sponsorship
   'POST /api/member/sponsorship/checkout',
@@ -107,8 +105,6 @@ const SCOPE_HEADER_BY_ROUTE = new Map([
   ['POST /api/member/distribution-address', 'x-lotus-distribution-session'],
   ['GET /api/member/mining', 'x-lotus-mining-session'],
   ['PUT /api/member/mining', 'x-lotus-mining-session'],
-  ['GET /api/member/mining/pool', 'x-lotus-mining-session'],
-  ['POST /api/member/mining/pool', 'x-lotus-mining-session'],
   ['GET /api/member/mining/payouts', 'x-lotus-mining-session'],
   ['POST /api/member/sponsorship/checkout', 'x-lotus-sponsorship-session'],
   ['POST /api/member/sponsorship/portal', 'x-lotus-sponsorship-session'],

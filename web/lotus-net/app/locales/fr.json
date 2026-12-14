@@ -1,5 +1,7 @@
 {
   "memberMining": {
+    "accountHint": "Minez dans Vase. Enregistrez votre adresse de réception ici pour voir vos récompenses.",
+    "openVase": "Miner dans Vase",
     "terms": "Frais du pool : {fee} %. Le pool conserve le travail non rémunéré pour les prochains blocs.",
     "unpaid": "Travail non rémunéré pour cette adresse",
     "estimate": "Paiement estimé si le pool trouve un bloc maintenant",
@@ -74,7 +76,7 @@
     "joinFree": "Rejoignez Lotusia gratuitement, sans portefeuille.",
     "signInHeading": "Connexion à Lotusia Citizens",
     "createTab": "Créer un compte",
-    "subtitle": "Minez des XPI de test gratuits, liez votre portefeuille Vase et essayez les applications Lotus avec un seul compte.",
+    "subtitle": "Associez votre portefeuille Vase et essayez les applications Lotus avec un seul compte.",
     "signInWithPassword": "Se connecter avec un mot de passe",
     "orContinueWith": "ou continuer avec",
     "continueWithPasskey": "Continuer avec une clé d’accès",
@@ -589,12 +591,6 @@
     },
     "step2": {
       "title": "Minez des XPI sur votre propre ordinateur",
-      "bodyBefore": "Créez un compte gratuit ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": ", connectez votre adresse ",
-      "bodyVase": "Vase",
-      "bodyAfter": " puis minez des XPI directement depuis le navigateur de votre ordinateur de bureau ou portable (WebGPU requis ; sur mobile, demandez un don de départ à un ami). Citizens est facultatif : c’est notre application d’État-réseau pour le vote liquide, les avantages membres et le soutien aux développeurs principaux. Exécuter un nœud autonome ou un mineur PoW ne requiert aucun compte.",
-      "ctaSignUp": "Rejoindre Citizens et commencer à miner",
       "ctaConnect": "Connecter une adresse Vase",
       "friendLabel": "Ou demandez à un ami :",
       "friendBody": "copiez votre adresse de réception depuis Vase et partagez-la avec quelqu’un qui possède déjà des XPI.",
@@ -603,7 +599,6 @@
       "requestReview": "Demander des XPI depuis votre compte d’évaluation",
       "tradeLink": "Essayer un échange direct avec votre groupe",
       "tradeAfter": " dès que votre solde arrive.",
-      "ctaMineVase": "Miner dans Vase (~5 min) →",
       "vaseMineNote": "Ouvre Vase dans votre navigateur. Créez votre portefeuille et le mineur s'ouvre automatiquement sur l'écran suivant (ou via Plus → Miner à tout moment)."
     },
     "step3": {
@@ -630,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "Comment obtenir ou miner des XPI ?",
-        "body": "Demandez à un ami d’envoyer des XPI vers votre adresse Vase Web, ou minez dans un navigateur compatible WebGPU via le mineur facultatif et non dépositaire de Citizens. Vous préférez zéro compte ? Récupérez le nœud open source Lotus dans Téléchargements et minez directement. Il n’y a eu ni préminage ni part réservée au capital-risque."
+        "body": "Demandez à un ami d’envoyer des XPI à votre adresse Vase, minez dans Vase Web ou téléchargez et lancez un nœud Lotus. Il n’y a eu ni préminage ni part réservée au capital-risque."
       },
       "whichWallet": {
         "question": "Quel portefeuille utiliser pour Lotus (XPI) ?",
@@ -1112,7 +1107,7 @@
       "followUpdates": "Suivre les actualités Lotus",
       "subscribeRss": "S’abonner via RSS"
     },
-    "citizensNote": "Citizens est entièrement facultatif. C’est notre application d’État-réseau pour le vote liquide, les avantages membres, le minage dans le navigateur et le soutien aux développeurs principaux. Vos clés de portefeuille restent dans Vase, et miner avec un nœud autonome ne nécessite aucun compte.",
+    "citizensNote": "Citizens est entièrement facultatif. C’est notre application d’État-réseau pour le vote liquide, les avantages membres et le soutien aux développeurs principaux. Vos clés de portefeuille restent dans Vase, et miner avec un nœud autonome ne nécessite aucun compte.",
     "getInvolved": {
       "heading": "Comment participer",
       "rapture": {
@@ -1357,7 +1352,7 @@
       },
       "testXpi": {
         "title": "Envoyer des XPI de test avec un ami",
-        "body": "Ouvrez Vase Web, minez quelques XPI de test gratuits dans Citizens ou demandez un don de départ à un ami, et constatez la vitesse d’un paiement. Les XPI de test n’ont aucune valeur monétaire.",
+        "body": "Ouvrez Vase Web, minez quelques XPI de test gratuits dans Vase ou demandez un don de départ à un ami, et constatez la vitesse d’un paiement. Les XPI de test n’ont aucune valeur monétaire.",
         "link": "Obtenir des XPI de test"
       },
       "neighborhood": {
@@ -3125,7 +3120,6 @@
       "title": "Commencer petit. Boucler le circuit. Grandir ensemble.",
       "lead": "Rejoindre coûte 0 $, sans préminage ni allocation au capital-risque. Minez vos premiers XPI sur votre propre ordinateur ou choisissez comment vous lancer :",
       "citizensTitle": "Rejoindre Citizens",
-      "citizensSub": "Gratuit · minez des XPI sur votre propre ordinateur",
       "vaseTitle": "Obtenir Vase Wallet",
       "vaseSub": "Portefeuille navigateur (PWA ordinateur et mobile ; applis natives en cours)",
       "gameplanTitle": "Lire la Feuille de route complète",
@@ -3271,11 +3265,7 @@
         "pinStep": "Chiffrement de bout en bout : scannez le QR d’association et vérifiez que le code PIN à 6 chiffres correspond sur les deux appareils. Le relais ne transmet que du texte chiffré, et vous pouvez faire pointer Vase vers votre propre URL de relais."
       },
       "mining": {
-        "title": "Comment miner ?",
-        "body": "Vous pouvez miner du XPI dans un navigateur via Vase PWA ou l’appli web Citizens, ou connecter un mineur GPU autonome au réseau.",
-        "pwaStep": "Vase PWA : ouvrez wallet.lotus.net dans un navigateur pour miner du XPI directement dans votre portefeuille en garde autonome.",
-        "citizensStep": "Appli Citizens : ouvrez lotus.net/citizens dans n’importe quel navigateur pour miner avec votre compte Lotus Citizens.",
-        "mobileNote": "Mobile et extensions : les règles des magasins d’applis et d’extensions de navigateur interdisent les mineurs intégrés ; Vase sur iOS/Android et les extensions n’incluent donc pas le minage. Utilisez wallet.lotus.net ou lotus.net/citizens sur le web à la place."
+        "title": "Comment miner ?"
       }
     },
     "cta": {

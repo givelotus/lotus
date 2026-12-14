@@ -1,5 +1,7 @@
 {
   "memberMining": {
+    "accountHint": "Đào bằng Vase. Lưu địa chỉ nhận tại đây để xem các khoản thưởng.",
+    "openVase": "Đào bằng Vase",
     "terms": "Phí nhóm đào là {fee}%. Nhóm lưu phần đóng góp chưa được trả thưởng cho các khối sau.",
     "unpaid": "Phần đóng góp chưa được trả thưởng cho địa chỉ này",
     "estimate": "Khoản trả thưởng ước tính nếu nhóm đào tìm được một khối ngay bây giờ",
@@ -74,7 +76,7 @@
     "joinFree": "Tham gia Lotusia miễn phí. Bạn không cần ví.",
     "signInHeading": "Đăng nhập Lotusia Citizens",
     "createTab": "Tạo tài khoản",
-    "subtitle": "Khai thác XPI thử nghiệm miễn phí, liên kết ví Vase và trải nghiệm ứng dụng Lotus trong một tài khoản.",
+    "subtitle": "Liên kết ví Vase và dùng thử các ứng dụng Lotus bằng một tài khoản.",
     "signInWithPassword": "Đăng nhập bằng mật khẩu",
     "orContinueWith": "hoặc tiếp tục với",
     "continueWithPasskey": "Tiếp tục với Passkey",
@@ -589,12 +591,6 @@
     },
     "step2": {
       "title": "Đào XPI trên chính máy tính của bạn",
-      "bodyBefore": "Đăng ký tài khoản ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " miễn phí, kết nối địa chỉ ",
-      "bodyVase": "Vase",
-      "bodyAfter": " của bạn, rồi đào XPI ngay từ trình duyệt máy tính để bàn hoặc laptop (cần WebGPU; trên điện thoại bạn có thể nhờ bạn bè tặng số dư khởi đầu). Citizens là tùy chọn. Đó là ứng dụng network-state của chúng tôi để bỏ phiếu ủy quyền linh hoạt, nhận quyền lợi thành viên và ủng hộ đội ngũ phát triển lõi. Chạy node độc lập hay đào PoW hoàn toàn không cần tài khoản.",
-      "ctaSignUp": "Tham gia Citizens & bắt đầu đào",
       "ctaConnect": "Kết nối địa chỉ Vase",
       "friendLabel": "Hoặc nhờ một người bạn:",
       "friendBody": "sao chép địa chỉ nhận từ Vase và chia sẻ với ai đó đã có XPI.",
@@ -603,7 +599,6 @@
       "requestReview": "Yêu cầu XPI từ tài khoản đánh giá của bạn",
       "tradeLink": "Thử giao dịch trực tiếp với nhóm của bạn",
       "tradeAfter": " ngay khi số dư về ví.",
-      "ctaMineVase": "Đào trên Vase (~5 phút) →",
       "vaseMineNote": "Mở Vase trực tiếp trên trình duyệt. Tạo ví của bạn và màn hình đào sẽ tự động mở ngay bước tiếp theo (hoặc vào Thêm → Đào bất cứ lúc nào)."
     },
     "step3": {
@@ -630,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "Làm sao để nhận hoặc khai thác XPI?",
-        "body": "Nhờ một người bạn gửi XPI vào địa chỉ Vase Web của bạn, hoặc đào trên trình duyệt hỗ trợ WebGPU qua trình đào Citizens không lưu ký (tùy chọn). Muốn hoàn toàn không cần tài khoản? Tải node Lotus mã nguồn mở tại mục Tải xuống và tự đào trực tiếp. Không hề có đào trước hay phần chia cho VC."
+        "body": "Nhờ bạn bè gửi XPI đến địa chỉ Vase của bạn, đào bằng Vase Web hoặc tải xuống và chạy một nút Lotus. Không hề có đào trước hay phần chia cho VC."
       },
       "whichWallet": {
         "question": "Tôi nên dùng ví nào cho Lotus (XPI)?",
@@ -1112,7 +1107,7 @@
       "followUpdates": "Theo dõi Lotus Updates",
       "subscribeRss": "Đăng ký qua RSS"
     },
-    "citizensNote": "Citizens hoàn toàn không bắt buộc. Đây là ứng dụng quốc gia mạng của chúng tôi dành cho biểu quyết linh hoạt, quyền lợi thành viên, đào trên trình duyệt và ủng hộ các nhà phát triển cốt lõi. Khóa ví của bạn luôn nằm trong Vase, và việc đào bằng nút độc lập không yêu cầu tài khoản.",
+    "citizensNote": "Citizens hoàn toàn không bắt buộc. Đây là ứng dụng quốc gia mạng của chúng tôi dành cho biểu quyết linh hoạt, quyền lợi thành viên và ủng hộ các nhà phát triển cốt lõi. Khóa ví của bạn luôn nằm trong Vase, và việc đào bằng nút độc lập không yêu cầu tài khoản.",
     "getInvolved": {
       "heading": "Những cách để tham gia",
       "rapture": {
@@ -1357,7 +1352,7 @@
       },
       "testXpi": {
         "title": "Gửi XPI thử nghiệm cùng bạn bè",
-        "body": "Mở Vase Web, đào ít XPI thử nghiệm miễn phí trong Citizens hoặc xin bạn bè một món quà khởi đầu, rồi xem giao dịch hoàn tất nhanh đến mức nào. XPI thử nghiệm không có giá trị tiền mặt.",
+        "body": "Mở Vase Web, đào ít XPI thử nghiệm miễn phí trong Vase hoặc xin bạn bè một món quà khởi đầu, rồi xem giao dịch hoàn tất nhanh đến mức nào. XPI thử nghiệm không có giá trị tiền mặt.",
         "link": "Nhận XPI thử nghiệm"
       },
       "neighborhood": {
@@ -3125,7 +3120,6 @@
       "title": "Bắt Đầu Nhỏ. Khép Kín Vòng Lặp. Cùng Nhau Lớn Mạnh.",
       "lead": "Tham gia tốn 0 USD, không đào trước và không chia phần cho VC. Hãy tự đào những đồng XPI đầu tiên trên máy tính của bạn, hoặc chọn cách bạn muốn bắt đầu:",
       "citizensTitle": "Tham gia Citizens",
-      "citizensSub": "Tham gia miễn phí · đào XPI trên chính máy tính của bạn",
       "vaseTitle": "Tải Ví Vase",
       "vaseSub": "Ví trình duyệt (PWA cho máy tính & di động; ứng dụng gốc đang phát triển)",
       "gameplanTitle": "Đọc Toàn Bộ Lộ Trình",
@@ -3271,11 +3265,7 @@
         "pinStep": "Mã hóa đầu cuối: quét mã QR ghép nối và đối chiếu mã PIN 6 chữ số trên cả hai thiết bị. Máy chủ chuyển tiếp chỉ chuyển dữ liệu đã mã hóa, và bạn có thể trỏ Vase về URL máy chủ chuyển tiếp của riêng mình."
       },
       "mining": {
-        "title": "Làm thế nào để đào Lotus (XPI)?",
-        "body": "Bạn có thể đào XPI ngay trên trình duyệt qua Vase PWA hoặc ứng dụng web Citizens, hoặc trỏ máy đào GPU độc lập vào mạng lưới.",
-        "pwaStep": "Vase PWA: mở wallet.lotus.net trong trình duyệt để đào XPI thẳng vào ví tự quản lý khóa của bạn.",
-        "citizensStep": "Ứng dụng Citizens: mở lotus.net/citizens trên bất kỳ trình duyệt nào để đào bằng tài khoản Lotus Citizens của bạn.",
-        "mobileNote": "Di động & tiện ích: chính sách của kho ứng dụng và tiện ích trình duyệt cấm tích hợp trình đào, nên Vase trên iOS/Android và các tiện ích trình duyệt không có tính năng đào. Hãy dùng wallet.lotus.net hoặc lotus.net/citizens trên web thay thế."
+        "title": "Làm thế nào để đào Lotus (XPI)?"
       }
     },
     "cta": {

@@ -1,13 +1,13 @@
 <script setup>
 import MemberPayoutHistory from './MemberPayoutHistory.vue'
-import MemberMining from './MemberMining.vue'
 import UiAlert from '../components/ui/UiAlert.vue'
 import UiButton from '../components/ui/UiButton.vue'
 import UiCard from '../components/ui/UiCard.vue'
 import UiFormField from '../components/ui/UiFormField.vue'
 
-const props = defineProps({ email: { type: String, required: true }, separateMining: Boolean, showWallet: Boolean, showMining: Boolean })
-const emit = defineEmits(['session-changed', 'mining-capability', 'mining-active'])
+const props = defineProps({ email: { type: String, required: true }, separateMining: Boolean, showWallet: Boolean, showMining: Boolean, miningUrl: String })
+const emit = defineEmits(['session-changed'])
+const { t } = useI18n({ useScope: 'global' })
 const endpoint = '/api/member/wallet-address'
 const { publicWallet, reviewPeerWallet } = useRuntimeConfig().public
 const walletURL = publicWallet || reviewPeerWallet
@@ -16,8 +16,6 @@ const address = ref('')
 const input = ref(null)
 const editingAddress = ref(false)
 const changeAddressButton = ref(null)
-const miningPanel = ref(null)
-defineExpose({ stopMiningFromShell: () => miningPanel.value?.stopMiningFromShell() })
 const addressHeading = ref(null)
 const busy = ref(false)
 const retrying = ref(false)
@@ -25,7 +23,6 @@ const message = ref('')
 const loadError = ref('')
 const formError = ref('')
 const lifetime = new AbortController()
-const miningReceipt = ref(null)
 const requestNotice = ref('')
 const showRequestText = ref(false)
 const requestField = ref(null)
@@ -63,7 +60,6 @@ function useAddressState(next) {
     resetAccount()
     return false
   }
-  if (next.scope !== saved.value?.scope) miningReceipt.value = null
   saved.value = next
   editingAddress.value = false
   return true
@@ -208,9 +204,6 @@ watch(paymentRequest, () => {
   requestNotice.value = ''
   showRequestText.value = false
 })
-watch(saved, value => {
-  emit('mining-capability', value?.miningWorker ? { addressSaved: Boolean(value.address) } : null)
-})
 onMounted(load)
 onBeforeUnmount(() => lifetime.abort())
 </script>
@@ -252,7 +245,7 @@ onBeforeUnmount(() => lifetime.abort())
             external
           >Open Vase on testnet (new tab)</UiButton>
           <UiButton
-            v-if="separateMining && saved.miningWorker"
+            v-if="separateMining"
             variant="secondary"
             to="#member-mining-heading"
           >Go to Mining Pool</UiButton>
@@ -314,20 +307,12 @@ onBeforeUnmount(() => lifetime.abort())
   </section>
   <div v-show="!separateMining || showMining" class="wallet-mining">
     <h2 v-if="separateMining" id="member-mining-heading" class="wallet-mining-title" tabindex="-1">Mining Pool</h2>
-    <section v-if="separateMining && (!saved?.address || !saved.miningWorker)" class="wallet-link" aria-labelledby="member-mining-heading">
-      <UiAlert v-if="!saved && loadError" tone="danger">{{ loadError }}</UiAlert>
-      <p v-else-if="!saved">Loading mining availability…</p>
-      <p v-else-if="!saved.miningWorker">Browser mining is unavailable for this account.</p>
-      <template v-else>
-        <p>Save your Vase receiving address to mine test XPI and track payouts.</p>
-        <div class="wallet-link-actions">
-          <UiButton variant="secondary" to="#vase-address">Save a receiving address</UiButton>
-        </div>
-      </template>
-    </section>
-    <MemberMining v-if="saved?.address && saved.miningWorker" ref="miningPanel" :key="'miner-' + saved.scope" :linked-wallet="saved" :compact-heading="separateMining" :active="!separateMining || showMining"
-      @session-changed="resetAccount" @payout="miningReceipt = $event" @mining-active="emit('mining-active', $event)" />
-    <MemberPayoutHistory v-if="saved?.address && saved.miningPayouts" :key="saved.scope" :receipt="miningReceipt" :fetch-page="fetchPayouts" />
+    <div v-if="separateMining" class="wallet-link-actions">
+      <UiButton variant="primary" :href="miningUrl" external>{{ t('memberMining.openVase') }}</UiButton>
+      <UiButton v-if="saved && !saved.address" variant="secondary" to="#vase-address">Save a receiving address</UiButton>
+    </div>
+    <UiAlert v-if="separateMining && !saved && loadError" tone="danger">{{ loadError }}</UiAlert>
+    <MemberPayoutHistory v-if="saved?.address && saved.miningPayouts" :key="saved.scope" :fetch-page="fetchPayouts" />
   </div>
 </template>
 

@@ -1,5 +1,7 @@
 {
   "memberMining": {
+    "accountHint": "Magmina sa Vase. I-save rito ang address na ginagamit mo sa pagtanggap para makita ang mga bayad sa iyo.",
+    "openVase": "Magmina sa Vase",
     "terms": "{fee}% ang bayad sa pool. Itinatabi ng pool ang trabahong hindi pa nababayaran para sa mga susunod na block.",
     "unpaid": "Trabahong hindi pa nababayaran para sa address na ito",
     "estimate": "Tinatayang bayad kung makahanap ng block ang pool ngayon",
@@ -74,7 +76,7 @@
     "joinFree": "Sumali sa Lotusia nang libre. Hindi kailangan ng wallet.",
     "signInHeading": "Mag-sign in sa Lotusia Citizens",
     "createTab": "Gumawa ng account",
-    "subtitle": "Mag-mine ng libreng test XPI, i-link ang iyong Vase wallet, at subukan ang mga Lotus app sa isang account.",
+    "subtitle": "I-link ang iyong Vase wallet at subukan ang mga Lotus app gamit ang iisang account.",
     "signInWithPassword": "Mag-sign in gamit ang Password",
     "orContinueWith": "o magpatuloy gamit ang",
     "continueWithPasskey": "Magpatuloy gamit ang Passkey",
@@ -589,12 +591,6 @@
     },
     "step2": {
       "title": "Magmina ng XPI sa sarili mong computer",
-      "bodyBefore": "Gumawa ng libreng ",
-      "bodyCitizens": "Citizens",
-      "bodyMiddle": " account, ikonekta ang iyong ",
-      "bodyVase": "Vase",
-      "bodyAfter": " address, saka magmina ng XPI direkta mula sa browser ng desktop o laptop (kailangan ng WebGPU, o humingi sa kaibigan ng panimulang regalo kung naka-mobile). Opsyonal ang Citizens. Ito ang aming network-state app para sa liquid voting, benepisyo ng miyembro, at pagsuporta sa core devs. Hindi kailangan ng account kung magpapatakbo ka ng sariling node o PoW miner.",
-      "ctaSignUp": "Sumali sa Citizens at magsimulang magmina",
       "ctaConnect": "Ikonekta ang Vase address",
       "friendLabel": "O humingi sa isang kaibigan:",
       "friendBody": "kopyahin ang iyong receiving address mula sa Vase at ibahagi ito sa taong mayroon nang XPI.",
@@ -603,7 +599,6 @@
       "requestReview": "Humiling ng XPI mula sa iyong review account",
       "tradeLink": "Subukan ang direktang pakikipagpalitan sa iyong grupo",
       "tradeAfter": " kapag dumating na ang iyong balanse.",
-      "ctaMineVase": "Mag-mine sa Vase (~5 min) →",
       "vaseMineNote": "Bubukas ang Vase sa browser mo. Gumawa ng wallet at kusang magbubukas ang browser miner sa susunod na screen (o buksan ang Higit pa → Mag-mine anumang oras)."
     },
     "step3": {
@@ -630,7 +625,7 @@
       },
       "howToGetXpi": {
         "question": "Paano ako makakakuha o makakapag-mine ng XPI?",
-        "body": "Humingi sa kaibigan na magpadala ng XPI sa iyong Vase Web address, o magmina sa WebGPU browser gamit ang opsyonal at non-custodial na Citizens miner. Mas gusto mong walang account? Kunin ang open-source na Lotus node sa Downloads at magmina nang direkta. Walang pre-mine at walang parte ang VC."
+        "body": "Hilingin sa kaibigan na magpadala ng XPI sa iyong Vase address, magmina sa Vase Web, o mag-download at magpatakbo ng Lotus node. Walang pre-mine at walang parte ang VC."
       },
       "whichWallet": {
         "question": "Anong wallet ang dapat kong gamitin para sa Lotus (XPI)?",
@@ -1112,7 +1107,7 @@
       "followUpdates": "Sundan ang Lotus Updates",
       "subscribeRss": "Mag-subscribe sa RSS"
     },
-    "citizensNote": "Ganap na opsyonal ang Citizens. Ito ang aming network-state app para sa liquid voting, mga benepisyo ng miyembro, pag-mine sa browser, at pagsuporta sa mga core developer. Mananatili sa Vase ang iyong mga wallet key, at hindi kailangan ng account para sa standalone node mining.",
+    "citizensNote": "Ganap na opsyonal ang Citizens. Ito ang aming network-state app para sa liquid voting, mga benepisyo ng miyembro, at pagsuporta sa mga core developer. Mananatili sa Vase ang iyong mga wallet key, at hindi kailangan ng account para sa standalone node mining.",
     "getInvolved": {
       "heading": "Mga paraan upang makilahok",
       "rapture": {
@@ -1357,7 +1352,7 @@
       },
       "testXpi": {
         "title": "Magpadala ng test XPI sa isang kaibigan",
-        "body": "Buksan ang Vase Web, magmina ng libreng test XPI sa Citizens o humingi sa kaibigan ng panimulang regalo, at tingnan kung gaano kabilis pumasok ang bayad. Walang halagang salapi ang test XPI.",
+        "body": "Buksan ang Vase Web, magmina ng libreng test XPI sa Vase o humingi sa kaibigan ng panimulang regalo, at tingnan kung gaano kabilis pumasok ang bayad. Walang halagang salapi ang test XPI.",
         "link": "Kumuha ng test XPI"
       },
       "neighborhood": {
@@ -3125,7 +3120,6 @@
       "title": "Magsimula nang Maliit. Isara ang Ikot. Sabay-Sabay Lumago.",
       "lead": "Ang pagsali ay $0 ang gastos, walang pre-mine at walang alokasyon para sa VC. Minahin ang unang XPI mo sa sarili mong computer, o pumili kung paano mo gustong magsimula:",
       "citizensTitle": "Sumali sa Citizens",
-      "citizensSub": "Libreng sumali · magmina ng XPI sa sarili mong computer",
       "vaseTitle": "Kunin ang Vase Wallet",
       "vaseSub": "Browser wallet (desktop at mobile PWA; ginagawa pa ang mga native app)",
       "gameplanTitle": "Basahin ang Buong Plano",
@@ -3271,11 +3265,7 @@
         "pinStep": "End-to-end encrypted: i-scan ang pairing QR at itugma ang 6-digit PIN sa dalawang device. Ciphertext lang ang ipinapasa ng bouncer, at puwede mong ituro ang Vase sa sarili mong bouncer URL."
       },
       "mining": {
-        "title": "Paano ako magmina?",
-        "body": "Puwede kang magmina ng XPI sa browser gamit ang Vase PWA o ang Citizens web app, o itutok ang standalone GPU miner sa network.",
-        "pwaStep": "Vase PWA: buksan ang wallet.lotus.net sa browser para magmina ng XPI direkta sa self-custodial mong wallet.",
-        "citizensStep": "Citizens app: buksan ang lotus.net/citizens sa kahit anong browser para magmina gamit ang iyong Lotus Citizens account.",
-        "mobileNote": "Mobile at mga extension: ipinagbabawal ng mga patakaran ng app store at browser extension ang mga built-in na miner, kaya walang pagmimina sa Vase sa iOS/Android at sa mga browser extension. Gamitin na lang ang wallet.lotus.net o lotus.net/citizens sa web."
+        "title": "Paano ako magmina?"
       }
     },
     "cta": {
