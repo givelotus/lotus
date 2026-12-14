@@ -65,20 +65,27 @@ Configure the typed client's core selector order to match `nativeRead.rpcOrder`.
 The wrapper uses that order when comparing the checkpoint hash.
 For the historic JSON gateway, use the first example with its gateway URL.
 
-### WebSocket Block Subscriptions
+### WebSocket Block and Transaction Subscriptions
 
 ```ts
 import { subscribeChronikBlocks } from '@givelotus/chronik'
 
 const sub = subscribeChronikBlocks({
   origin: window.location.origin,
-  onBlock: (msg) => console.log('New block/tx:', msg),
-  onReconnect: () => console.log('Reconnected to Chronik'),
+  txids: watchedTransactionIds,
+  onBlock: updateBlock,
+  onTx: updateTransaction,
+  onReconnect: reloadWatchedTransactions,
 })
 
 // Later:
 sub.close()
 ```
+
+`TX_STATUS_CHANGED` carries `txStatus` as `frozen` or `unconfirmed`. Apply it
+directly to the watched transaction and handle `TX_CONFIRMED` separately.
+The subscription restores its watches on reconnect. Use `onReconnect` to
+reload the current HTTP state because events can be missed while disconnected.
 
 ## Development
 
