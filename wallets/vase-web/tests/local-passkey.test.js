@@ -97,6 +97,7 @@ test('enrollLocalPasskey -> unlockWithLocalPasskey roundtrip preserves password 
 
   let capturedCreateOpts;
   let capturedGetOpts;
+  let resultAsByteArray = false;
 
   const credentials = {
     async create(opts) {
@@ -114,12 +115,13 @@ test('enrollLocalPasskey -> unlockWithLocalPasskey roundtrip preserves password 
     async get(opts) {
       capturedGetOpts = opts;
       const salt = new Uint8Array(opts.publicKey.extensions.prf.eval.first);
+      const result = makePrfOutput(0x5a, salt);
       return {
         id: credId,
         rawId: rawId.buffer,
         type: 'public-key',
         getClientExtensionResults: () => ({
-          prf: { results: { first: makePrfOutput(0x5a, salt).buffer } },
+          prf: { results: { first: resultAsByteArray ? Array.from(result) : result.buffer } },
         }),
       };
     },
@@ -171,6 +173,12 @@ test('enrollLocalPasskey -> unlockWithLocalPasskey roundtrip preserves password 
     assert.equal(capturedGetOpts.publicKey.allowCredentials[0].type, 'public-key');
     assert.equal(toBase64url(capturedGetOpts.publicKey.allowCredentials[0].id), credId);
     assert.equal(toBase64url(capturedGetOpts.publicKey.extensions.prf.eval.first), stored[0].salt);
+
+    // A password manager may return the same bytes as a plain array on unlock.
+    resultAsByteArray = true;
+    assert.deepEqual(await unlockWithLocalPasskey(CHECKPOINT), seed);
+    assert.deepEqual(JSON.parse(storage.getItem(localPasskeyStorageKey(CHECKPOINT))), stored);
+    assert.equal(storage.getItem(VAULT_KEY), '{"encrypted":"password-vault-intact"}');
   });
 });
 
@@ -215,7 +223,7 @@ test('unlockWithLocalPasskey rejects wrong PRF output', async () => {
   });
 });
 
-test('enrollLocalPasskey and unlockWithLocalPasskey reject missing PRF extension', async () => {
+test('local passkeys reject missing or invalid PRF output', async () => {
   const seed = webcrypto.getRandomValues(new Uint8Array(32));
   const rawId = webcrypto.getRandomValues(new Uint8Array(16));
   const credId = toBase64url(rawId);
@@ -244,8 +252,9 @@ test('enrollLocalPasskey and unlockWithLocalPasskey reject missing PRF extension
     assert.equal(hasLocalPasskeys(CHECKPOINT), false);
   });
 
-  // 2. Valid create, missing PRF on get
-  const missingPrfOnGet = {
+  // 2. Valid create, then an absent or invalid byte array on get.
+  let result;
+  const invalidPrfOnGet = {
     async create(opts) {
       const salt = new Uint8Array(opts.publicKey.extensions.prf.eval.first);
       return {
@@ -262,17 +271,21 @@ test('enrollLocalPasskey and unlockWithLocalPasskey reject missing PRF extension
         id: credId,
         rawId: rawId.buffer,
         type: 'public-key',
-        getClientExtensionResults: () => ({ prf: {} }),
+        getClientExtensionResults: () => ({ prf: result === undefined ? {} : { results: { first: result } } }),
       };
     },
   };
 
-  await withMockBrowser({ credentials: missingPrfOnGet, storage }, async () => {
+  await withMockBrowser({ credentials: invalidPrfOnGet, storage }, async () => {
     await enrollLocalPasskey(CHECKPOINT, seed, { label: 'Flaky Key' });
-    await assert.rejects(
-      () => unlockWithLocalPasskey(CHECKPOINT),
-      /did not return the required PRF encryption key/,
-    );
+    const malformed = [-1, 256, 0.5, '0'].map(byte => [...new Array(31).fill(0), byte]);
+    for (const invalidResult of [undefined, new Array(31).fill(0), new Array(32), ...malformed]) {
+      result = invalidResult;
+      await assert.rejects(
+        () => unlockWithLocalPasskey(CHECKPOINT),
+        /did not return the required PRF encryption key/,
+      );
+    }
   });
 });
 
