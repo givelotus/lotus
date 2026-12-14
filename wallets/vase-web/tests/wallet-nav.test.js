@@ -68,6 +68,17 @@ test('More menu recognizes all grouped sub-screens and routes Back to More', () 
   assert.equal(backAriaLabelForScreen('more'), 'Back to balance');
 });
 
+test('the mining header opens Mine and its copy action uses the full payout address', async () => {
+  const [wallet, miner] = await Promise.all(['LiveWallet', 'WalletMining']
+    .map(name => readFile(new URL(`../src/${name}.vue`, import.meta.url), 'utf8')));
+  const chip = wallet.match(/<button[^>]*class="header-mining-chip"[^>]*>/)?.[0];
+  assert.ok(chip);
+  assert.match(chip, /@click="show\('mine'\)"/);
+  assert.match(miner, /data-testid="mining-copy-payout-address"\s*@click="copyPayoutAddress"/);
+  assert.match(miner, /const addr = displayAddress\.value;\s*if \(!addr\) return;\s*try \{\s*await navigator\.clipboard\.writeText\(addr\)/);
+  assert.match(miner, /aria-label="Full payout address"\s*:value="displayAddress"\s*readonly/);
+});
+
 test('detectExtensionRuntime identifies extension protocols and data-ext-mode attribute', () => {
   assert.equal(detectExtensionRuntime({ protocol: 'https:' }, {}), false);
   assert.equal(detectExtensionRuntime({ protocol: 'chrome-extension:' }, {}), true);

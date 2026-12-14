@@ -202,6 +202,8 @@ function whenPageHides() {
 }
 
 const addressCopied = ref(false);
+const showFullPayoutAddress = ref(false);
+const payoutAddressField = ref(null);
 let addressCopyTimer;
 
 async function copyPayoutAddress() {
@@ -209,14 +211,24 @@ async function copyPayoutAddress() {
   if (!addr) return;
   try {
     await navigator.clipboard.writeText(addr);
+    if (addr !== displayAddress.value) return;
+    showFullPayoutAddress.value = false;
     addressCopied.value = true;
     clearTimeout(addressCopyTimer);
     addressCopyTimer = setTimeout(() => { addressCopied.value = false; }, 1800);
   } catch {
-    // Ignore clipboard rejection in restricted contexts.
+    if (addr !== displayAddress.value) return;
+    showFullPayoutAddress.value = true;
+    await nextTick();
+    payoutAddressField.value?.focus();
   }
 }
 
+watch(displayAddress, () => {
+  clearTimeout(addressCopyTimer);
+  addressCopied.value = false;
+  showFullPayoutAddress.value = false;
+});
 watch(() => props.address, () => { if (!canStop.value) void loadPoolTerms(); });
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu);
@@ -247,20 +259,30 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="small muted mining-intro">
-        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Mining rewards appear in Balance and History and can be spent after 100 confirmations.
+        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Shares count toward a payout when this pool finds a block. Rewards appear in Balance and History and can be spent after 100 confirmations.
       </p>
 
       <div class="mining-payout-box">
         <div class="mining-payout-copy">
           <span class="mining-meta-label">Payout address</span>
+          <input
+            v-if="showFullPayoutAddress"
+            ref="payoutAddressField"
+            class="mining-address mining-address-field"
+            aria-label="Full payout address"
+            :value="displayAddress"
+            readonly
+            @focus="$event.target.select()"
+          >
           <CompactAddress
-            v-if="displayAddress"
+            v-else-if="displayAddress"
             :address="displayAddress"
             :leading-chars="10"
             :trailing-chars="10"
             class="mining-address"
           />
           <code v-else class="mining-address">Waiting for wallet address…</code>
+          <span v-if="showFullPayoutAddress" class="small muted" role="status">Select and copy the full payout address.</span>
         </div>
         <button
           v-if="displayAddress"
@@ -533,6 +555,12 @@ onBeforeUnmount(() => {
   font-size: .86rem;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+.mining-address-field {
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-family: ui-monospace, monospace;
 }
 
 .mining-notice {
