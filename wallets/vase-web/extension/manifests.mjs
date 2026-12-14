@@ -6,6 +6,8 @@ export const EXTENSION_CONTENT_MATCHES = [
   'http://127.0.0.1/*',
 ];
 
+export const STORE_CONTENT_MATCHES = ['https://*/*'];
+
 export const EXTENSION_ICONS = {
   16: 'icons/extension-16x16.png',
   32: 'icons/extension-32x32.png',
@@ -27,6 +29,19 @@ export const SAFARI_POPUP_PATH = 'popup.html';
 export const EXTENSION_CSP =
   "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https://wallet.lotus.net wss://wallet.lotus.net http://127.0.0.1:* http://localhost:*; img-src 'self' data:";
 
+export const STORE_EXTENSION_CSP =
+  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https://wallet.lotus.net wss://wallet.lotus.net; img-src 'self' data:";
+
+const STORE_VERSION_RE = /^\d+\.\d+\.\d+$/;
+
+export function validateExtensionVersion(version) {
+  const clean = String(version ?? '').trim();
+  if (!STORE_VERSION_RE.test(clean)) {
+    throw new Error(`Extension version must be numeric X.Y.Z semver for store submission, got: ${String(version)}`);
+  }
+  return clean;
+}
+
 export function normalizeExtensionTarget(target) {
   if (target === 'chromium') return 'chrome';
   if (EXTENSION_TARGETS.includes(target)) return target;
@@ -38,10 +53,11 @@ export function normalizeExtensionTarget(target) {
  * Only injects an ISOLATED-world MessageChannel bridge (`content.js`).
  * Never injects a MAIN-world script or ambient `window.lotus` globals.
  */
-export function buildContentScripts(target = 'chrome') {
+export function buildContentScripts(target = 'chrome', { storeRelease = false } = {}) {
   const normalized = normalizeExtensionTarget(target);
+  const matches = storeRelease ? STORE_CONTENT_MATCHES : EXTENSION_CONTENT_MATCHES;
   const entry = {
-    matches: [...EXTENSION_CONTENT_MATCHES],
+    matches: [...matches],
     js: ['content.js'],
     run_at: 'document_start',
     all_frames: false,
@@ -54,15 +70,22 @@ export function buildContentScripts(target = 'chrome') {
 
 export function buildExtensionManifest(target, options = {}) {
   const normalized = normalizeExtensionTarget(target);
-  const version = options.version ?? '0.1.0';
+  const storeRelease = Boolean(options.storeRelease);
+  const version = validateExtensionVersion(options.version ?? '0.1.0');
   const name = options.name ?? 'Vase';
   const description =
     options.description ?? 'Vase Lotus (XPI) wallet and browser-connect/1 companion.';
   const geckoId = options.geckoId ?? 'vase-web@lotus.net';
   const { localOrigin } = options;
+  if (localOrigin && storeRelease) {
+    throw new Error('Cannot combine storeRelease with a localOrigin regtest capture.');
+  }
   if (localOrigin && (normalized !== 'chrome' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(localOrigin))) {
     throw new Error('A captured regtest extension requires a Chromium package and an exact loopback origin.');
   }
+
+  const matches = storeRelease ? STORE_CONTENT_MATCHES : EXTENSION_CONTENT_MATCHES;
+  const csp = storeRelease ? STORE_EXTENSION_CSP : EXTENSION_CSP;
 
   const baseManifest = {
     manifest_version: 3,
@@ -76,10 +99,10 @@ export function buildExtensionManifest(target, options = {}) {
       default_icon: { ...EXTENSION_ICONS },
     },
     content_security_policy: {
-      extension_pages: EXTENSION_CSP,
+      extension_pages: csp,
     },
-    host_permissions: [...EXTENSION_CONTENT_MATCHES],
-    content_scripts: buildContentScripts(normalized),
+    host_permissions: [...matches],
+    content_scripts: buildContentScripts(normalized, { storeRelease }),
   };
   if (localOrigin) {
     baseManifest.content_security_policy.extension_pages =
@@ -91,7 +114,7 @@ export function buildExtensionManifest(target, options = {}) {
   if (normalized === 'chrome') {
     return {
       ...baseManifest,
-      permissions: ['storage', 'sidePanel', 'activeTab', 'scripting', 'offscreen', 'alarms'],
+      permissions: ['storage', 'sidePanel', 'activeTab', 'offscreen', 'alarms'],
       background: {
         service_worker: 'background.js',
         type: 'module',
@@ -114,7 +137,7 @@ export function buildExtensionManifest(target, options = {}) {
           },
         },
       },
-      permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
+      permissions: ['storage', 'activeTab', 'alarms'],
       background: {
         scripts: ['background.js'],
         type: 'module',
@@ -136,7 +159,7 @@ export function buildExtensionManifest(target, options = {}) {
       default_popup: SAFARI_POPUP_PATH,
       default_icon: { ...SAFARI_EXTENSION_ICONS },
     },
-    permissions: ['storage', 'activeTab', 'scripting', 'alarms'],
+    permissions: ['storage', 'activeTab', 'alarms'],
     background: {
       service_worker: 'background.js',
     },

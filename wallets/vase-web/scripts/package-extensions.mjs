@@ -5,7 +5,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync, deflateSync, inflateSync } from 'node:zlib';
 import { build as viteBuild } from 'vite';
-import { buildExtensionManifest } from '../extension/manifests.mjs';
+import { buildExtensionManifest, validateExtensionVersion } from '../extension/manifests.mjs';
 import { configuredRegtestCapture, liveConnectOrigin } from '../src/connect-check.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -440,11 +440,68 @@ async function bundleExtensionScript({ entry, fileName, format, name, localOrigi
   }
 }
 
+export async function readPackageVersion() {
+  const pkg = JSON.parse(await readFile(resolve(APP_DIR, 'package.json'), 'utf8'));
+  return validateExtensionVersion(pkg.version);
+}
+
+/**
+ * Creates a clean reproducible source archive (`vase-firefox-source-<version>.tar.gz`)
+ * for Mozilla AMO reviewers using `git archive` over the exact tracked sources needed
+ * to rebuild `vase-firefox.zip`.
+ */
+export async function packageFirefoxSourceArchive({
+  outputDir = resolve(APP_DIR, 'dist-live'),
+  version,
+} = {}) {
+  const resolvedVersion = validateExtensionVersion(
+    version ?? process.env.VASE_EXTENSION_VERSION ?? (await readPackageVersion()),
+  );
+  const repoRoot = resolve(APP_DIR, '../..');
+  const downloadsDir = resolve(outputDir, 'downloads');
+  await mkdir(downloadsDir, { recursive: true });
+  const archivePath = join(downloadsDir, `vase-firefox-source-${resolvedVersion}.tar.gz`);
+  const paths = [
+    'wallets/vase-web',
+    'sdk/typescript/chronik-client',
+    'sdk/typescript/chronik',
+    'sdk/typescript/nakamoto',
+    'sdk/typescript/browser-connect',
+    'tools/lotus-compiler',
+    'docs/lotus/network-profiles',
+  ];
+  const res = spawnSync(
+    'git',
+    [
+      '-C',
+      repoRoot,
+      'archive',
+      '--format=tar.gz',
+      `--prefix=vase-extension-${resolvedVersion}/`,
+      '--output',
+      archivePath,
+      'HEAD',
+      '--',
+      ...paths,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (res.status !== 0) {
+    throw new Error(`git archive failed (${res.status}): ${res.stderr || res.stdout}`);
+  }
+  const statBytes = (await readFile(archivePath)).length;
+  return { archivePath, size: statBytes, version: resolvedVersion };
+}
+
 export async function packageExtensions({
   outputDir = resolve(APP_DIR, 'dist-live'),
   buildDir,
-  version = '0.1.0',
+  version,
+  storeRelease = process.env.VASE_EXTENSION_STORE === '1' || process.env.VASE_EXTENSION_STORE === 'true',
 } = {}) {
+  const resolvedVersion = validateExtensionVersion(
+    version ?? process.env.VASE_EXTENSION_VERSION ?? (await readPackageVersion()),
+  );
   const localOrigin = configuredRegtestCapture(process.env) ? liveConnectOrigin : null;
   if (localOrigin && buildDir) {
     throw new Error('Build the captured profile as part of extension packaging.');
@@ -522,7 +579,11 @@ export async function packageExtensions({
 
     const outputs = {};
     for (const { target, zipName } of targets) {
-      const manifest = buildExtensionManifest(target, { version, localOrigin });
+      const manifest = buildExtensionManifest(target, {
+        version: resolvedVersion,
+        localOrigin,
+        storeRelease,
+      });
       const entries = [
         ...baseAppEntries,
         { name: 'background.js', data: target === 'safari' ? backgroundIife : backgroundEsm },
@@ -566,9 +627,27 @@ export async function packageExtensions({
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const storeRelease =
+    args.includes('--store') ||
+    process.env.VASE_EXTENSION_STORE === '1' ||
+    process.env.VASE_EXTENSION_STORE === 'true';
+  const includeFirefoxSource =
+    args.includes('--firefox-source') ||
+    process.env.VASE_FIREFOX_SOURCE === '1' ||
+    process.env.VASE_FIREFOX_SOURCE === 'true';
+  const versionFlagIdx = args.indexOf('--version');
+  const version =
+    versionFlagIdx >= 0 && args[versionFlagIdx + 1]
+      ? args[versionFlagIdx + 1]
+      : process.env.VASE_EXTENSION_VERSION;
   const outDir = process.env.VASE_LIVE_OUT_DIR ?? resolve(APP_DIR, 'dist-live');
-  const results = await packageExtensions({ outputDir: outDir });
+  const results = await packageExtensions({ outputDir: outDir, version, storeRelease });
   for (const [target, info] of Object.entries(results)) {
     console.log(`${target}: ${info.zipPath} (${info.entryCount} files, ${info.size} bytes)`);
+  }
+  if (includeFirefoxSource) {
+    const src = await packageFirefoxSourceArchive({ outputDir: outDir, version });
+    console.log(`firefox-source: ${src.archivePath} (${src.size} bytes, v${src.version})`);
   }
 }

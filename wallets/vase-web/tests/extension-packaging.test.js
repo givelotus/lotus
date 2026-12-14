@@ -11,6 +11,9 @@ import {
   EXTENSION_CSP,
   SAFARI_EXTENSION_ICONS,
   SAFARI_POPUP_PATH,
+  STORE_CONTENT_MATCHES,
+  STORE_EXTENSION_CSP,
+  validateExtensionVersion,
 } from '../extension/manifests.mjs';
 import {
   AUTH_TAG,
@@ -79,6 +82,26 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(safari.content_scripts.length, 1);
   assert.equal(safari.content_scripts[0].js[0], 'content.js');
   assert.equal(safari.content_security_policy.extension_pages, EXTENSION_CSP);
+
+  // Unused 'scripting' permission must never be requested on any target.
+  for (const manifest of [chrome, firefox, safari]) {
+    assert.equal(manifest.permissions.includes('scripting'), false);
+  }
+});
+
+test('storeRelease manifests strip localhost/127.0.0.1 and validate numeric X.Y.Z semver', () => {
+  assert.equal(validateExtensionVersion('1.2.3'), '1.2.3');
+  assert.throws(() => validateExtensionVersion('1.2.3-beta.1'), /numeric X\.Y\.Z/);
+  assert.throws(() => validateExtensionVersion('v1.0.0'), /numeric X\.Y\.Z/);
+
+  for (const target of ['chrome', 'firefox', 'safari']) {
+    const manifest = buildExtensionManifest(target, { storeRelease: true, version: '0.2.0' });
+    assert.equal(manifest.version, '0.2.0');
+    assert.deepEqual(manifest.host_permissions, STORE_CONTENT_MATCHES);
+    assert.deepEqual(manifest.content_scripts[0].matches, STORE_CONTENT_MATCHES);
+    assert.equal(manifest.content_security_policy.extension_pages, STORE_EXTENSION_CSP);
+    assert.doesNotMatch(JSON.stringify(manifest), /localhost|127\.0\.0\.1/);
+  }
 });
 
 test('transformExtensionIndexHtml enforces strict CSP and non-blocking popup boot', () => {
