@@ -1,6 +1,6 @@
 # Snowstorm: Multi-Peer Rateless $\text{GF}(2^{64})$ BCH Fountain Pseudo-Consensus
 
-**This paper describes an earlier design and isn't normative for the node's Snowstorm contract.** [snowstorm-core.md](snowstorm-core.md) is.
+**This paper describes an earlier design and isn't normative for the node's Snowstorm contract.** [snowstorm-core.md](snowstorm-core.md) is. Its sample sizes (`K_t`, `K_min`) are not the node's either: how many peers the node polls, and when a round may open, is stated in [snowstorm-core.md §8.1.1](snowstorm-core.md).
 
 Status: **implemented & verified in `lotusd` (`src/net/v2_protocol_handler.*`, `src/lotus_v2/mempool_overlay.*`, `src/avalanche/processor.*`, `src/txmempool.*`)**.
 
