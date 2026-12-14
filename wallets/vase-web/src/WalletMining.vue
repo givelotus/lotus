@@ -178,9 +178,9 @@ async function startMining(event) {
     onPoolBlock() {
       if (attempt === epoch) emit('pool-block');
     },
-    async onBlock() {
+    async onBlock(result) {
       if (attempt !== epoch) return;
-      const confirmed = await direct.confirmedBlock(runner.controller.signal).catch(() => false);
+      const confirmed = await direct.confirmedBlock(result, runner.controller.signal).catch(() => false);
       if (attempt !== epoch) return;
       if (confirmed) emit('pool-block');
       poolStatus.value = confirmed ? 'Block confirmed. Checking wallet history…' : 'Checking the reported block. Rewards appear in History when confirmed.';

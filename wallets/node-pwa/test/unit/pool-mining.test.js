@@ -4,7 +4,7 @@ import {
   decodePoolJob, decodePoolWorkerReply, memberPoolInfo, poolTerms, poolUnpaidWeight, poolWorkerId,
   poolWorkerPayout, validatePoolCandidate,
 } from '../../src/lib/pool-mining.js';
-import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
+import { BrowserPoolMiner, RetryablePoolWorkError } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
@@ -96,7 +96,7 @@ test('reset jobs require the integer protocol and validate work with the reset h
 });
 function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
-  const blocks = [];
+  const blocks = [], reportedBlocks = [];
   const miner = new BrowserPoolMiner({ rpcHashOrder, nonceCursors, rpc: { async call(method, params) {
     calls.push({ method, params });
     if (method === 'getpoolinfo') return { ...info, ...poolStats, ...(changedTerms ? { operator_fee_bps: 200 } : {}) };
@@ -110,11 +110,14 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false, i
       if (invalidPayout) work.coinbase_outputs = [];
       return { ...work, job_id: String(job) };
     }
-    if (method === 'submitminingshare') return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31), ...submitResult };
+    if (method === 'submitminingshare') {
+      if (typeof submitResult === 'function') return submitResult(params);
+      return { accepted: !reject, block_found: false, accepted_shares: reject ? 0 : 1, rejected_shares: reject ? 1 : 0, reason: reject ? 'nonce-prefix-mismatch' : 'accepted', share_target: '7f' + 'ff'.repeat(31), ...submitResult };
+    }
     throw new Error(method);
   } }, createWorker() { const worker = { terminate() { this.terminated = true; }, postMessage(message) { this.work = message.work; } }; workers.push(worker); return worker; },
-  onState(patch) { states.push(patch); }, onBlock() { blocks.push('submitted'); }, onPoolBlock() { blocks.push('observed'); } });
-  return { calls, workers, states, miner, blocks };
+  onState(patch) { states.push(patch); }, onBlock(result) { blocks.push('submitted'); reportedBlocks.push(result); }, onPoolBlock() { blocks.push('observed'); } });
+  return { calls, workers, states, miner, blocks, reportedBlocks };
 }
 test('reviewed terms precede registration; changed commission never dispatches GPU', async () => {
   const f = fake({ changedTerms: true }); assert.equal(f.calls.length, 0);
@@ -344,6 +347,37 @@ test('share submission is non-blocking and keeps the GPU worker hashing while RP
     assert.ok(states.some(s => s.acceptedShares === 1));
   } finally {
     miner.stop();
+  }
+});
+
+test('late share replies report their own block without affecting the replacement worker', async () => {
+  const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+  const blockNonce = solve(work, true);
+  const ordinaryNonce = solve(work, false);
+  const winningShare = Promise.withResolvers();
+  const retiredShare = Promise.withResolvers();
+  const run = fake({ submitResult: params => params[2] === blockNonce.toString() ? winningShare.promise : retiredShare.promise });
+  await run.miner.start(workerId, descriptor, terms);
+  try {
+    const firstWorker = run.workers[0];
+    const win = firstWorker.onmessage({ data: { type: 'candidate', nonce: blockNonce.toString(), hashes: 1024 } });
+    const retired = firstWorker.onmessage({ data: { type: 'candidate', nonce: ordinaryNonce.toString(), hashes: 1024 } });
+    await run.miner.next(run.miner.generation);
+    retiredShare.reject(new RetryablePoolWorkError('Old job retired.'));
+    await retired;
+    assert.equal(run.miner.shareRetryCount, 0);
+
+    const result = { accepted: true, block_found: true,
+      block_hash: encodeLotusRpcHash(validatePoolCandidate(work, blockNonce).digest, descriptor.algorithm) };
+    run.miner.shareRetryCount = 1;
+    winningShare.resolve(result);
+    await win;
+    assert.equal(run.reportedBlocks[0], result);
+    assert.equal(run.miner.shareRetryCount, 1);
+    assert.equal(run.miner.worker, run.workers[1]);
+    assert.equal(run.workers[1].terminated, undefined);
+  } finally {
+    run.miner.stop();
   }
 });
 

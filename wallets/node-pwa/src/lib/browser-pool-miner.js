@@ -160,18 +160,18 @@ export class BrowserPoolMiner extends BrowserMiner {
               this.controller?.signal,
             );
           } catch (error) {
-            if (generation !== this.generation) return;
+            if (!current()) return;
             if (!(error instanceof RetryablePoolWorkError) || this.shareRetryCount === retryDelays.length) throw error;
             this.shareRetryCount++;
-            if (jobGeneration === this.jobGeneration) {
-              clearTimeout(this.timer); worker.terminate(); this.worker = null;
-              this.onState({ running: true, status: 'Waiting for fresh pool work…' });
-              if (await waitForRetry(retryDelays[this.shareRetryCount - 1], this.controller.signal)) await this.next(generation);
+            clearTimeout(this.timer); worker.terminate(); this.worker = null;
+            this.onState({ running: true, status: 'Waiting for fresh pool work…' });
+            if (await waitForRetry(retryDelays[this.shareRetryCount - 1], this.controller.signal) && jobGeneration === this.jobGeneration) {
+              await this.next(generation);
             }
             return;
           }
-          this.shareRetryCount = 0;
           if (generation !== this.generation) return;
+          if (jobGeneration === this.jobGeneration) this.shareRetryCount = 0;
           if (typeof result?.accepted !== 'boolean' || typeof result.block_found !== 'boolean') throw new Error('Invalid pool share response.');
           if (result.block_found && (!result.accepted || !candidate.blockCandidate ||
               result.block_hash !== encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm, this.rpcHashOrder))) {
@@ -180,8 +180,10 @@ export class BrowserPoolMiner extends BrowserMiner {
           this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });
           if (result.block_found) {
             if (this.poolBlocksFound !== null) this.poolBlocksFound++;
-            clearTimeout(this.timer); worker.terminate(); this.worker = null;
-            await this.retryWork(generation, this.onBlock);
+            if (jobGeneration === this.jobGeneration) {
+              clearTimeout(this.timer); worker.terminate(); this.worker = null;
+            }
+            await this.retryWork(generation, () => this.onBlock(result));
             if (generation === this.generation && jobGeneration === this.jobGeneration) await this.next(generation);
             return;
           }
@@ -196,7 +198,7 @@ export class BrowserPoolMiner extends BrowserMiner {
             await this.next(generation);
           }
         }
-      } catch (error) { if (generation === this.generation) this.stop(error.message); }
+      } catch (error) { if (generation === this.generation && jobGeneration === this.jobGeneration) this.stop(error.message); }
     };
     worker.onerror = (event) => { if (current()) this.stop(event.message || 'GPU pool worker failed.'); };
     worker.postMessage({ type: 'start', intensity: this.intensity, work: { descriptor: work.descriptor, header: work.header, target: work.target, chainid: work.chainid,
