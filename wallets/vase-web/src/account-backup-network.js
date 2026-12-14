@@ -11,7 +11,9 @@ import { knownNetworks, networkForRpcName } from './networks.js';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 export const anyChain = '0'.repeat(64);
-export const resetTestnetBackupMessage = 'The Lotus testnet was reset. This backup belongs to the old testnet and can’t be opened on the new one.';
+export const resetTestnetBackupMessage = 'The Lotus testnet was reset on December 14, 2026 with a new signing chain ID. This backup belongs to the old testnet and can’t be opened on the new one.';
+export const resetTestnetWalletMessage = 'The Lotus testnet was reset on December 14, 2026 with a new signing chain ID. Your previous local testnet wallet in this browser can’t be opened on the new chain — create a new wallet below.';
+export const resetTestnetRecoveryCodeMessage = 'The Lotus testnet was reset on December 14, 2026 with a new signing chain ID. This recovery code belongs to the old testnet and can’t be opened on the new one.';
 const digest = /^[0-9a-f]{64}$/;
 
 export function networkBound(scope) {
@@ -30,6 +32,14 @@ export function previousTestnetCheckpoints(chainId) {
   return previousTestnetProfiles(chainId)
     .map(([, profile]) => profile.block_1_rpc_hex)
     .filter(checkpoint => digest.test(checkpoint ?? '') && checkpoint !== anyChain);
+}
+
+export function hasPreviousTestnetVault(chainId, storage = globalThis.localStorage) {
+  if (!chainId || !storage) return false;
+  return previousTestnetCheckpoints(chainId).some((oldCheckpoint) =>
+    storage.getItem(`vase-vault:1:${oldCheckpoint}`) !== null ||
+    storage.getItem(`vase-regtest-disposable-seed:${oldCheckpoint}`) !== null,
+  );
 }
 
 export function belongsToPreviousTestnet(scope, chain) {

@@ -13,7 +13,7 @@ import {
   formatGrantExpiry,
 } from './sign-in.js';
 import { matchWalletChain } from './account-backup-client.js';
-import { belongsToPreviousTestnet, resetTestnetBackupMessage } from './account-backup-network.js';
+import { belongsToPreviousTestnet, hasPreviousTestnetVault, resetTestnetBackupMessage, resetTestnetWalletMessage } from './account-backup-network.js';
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { clearUnlocked, openAccountWallet, manageAccountWallet, openLocalPasskeyWallet } from './account-wallet-flow.js';
 import AccountWalletPanel from './AccountWalletPanel.vue';
@@ -102,13 +102,20 @@ const recoveryCopyStatus = ref('');
 const settingsRestoreInput = ref('');
 const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
+const previousTestnetLocalVault = computed(() =>
+  mode.value === 'create' && hasPreviousTestnetVault(verifiedChainProfile()?.signing_chain_id_hex),
+);
 const onboardingRecoveryStatus = computed(() =>
   mode.value === 'recover'
-    ? inspectRecoveryInput(recoveryCode.value, checkpoint.value)
+    ? inspectRecoveryInput(recoveryCode.value, checkpoint.value, {
+        chainId: verifiedChainProfile()?.signing_chain_id_hex,
+      })
     : { state: 'empty', message: '' },
 );
 const settingsRecoveryStatus = computed(() =>
-  inspectRecoveryInput(settingsRestoreInput.value, checkpoint.value),
+  inspectRecoveryInput(settingsRestoreInput.value, checkpoint.value, {
+    chainId: verifiedChainProfile()?.signing_chain_id_hex,
+  }),
 );
 const eraseConfirm = ref('');
 const pendingPaymentRequest = ref(props.paymentEntry?.request ?? null);
@@ -1137,6 +1144,7 @@ onBeforeUnmount(() => {
       <p v-if="mode === 'restore'" class="muted">Choose your encrypted Vase backup and enter the wallet password used at the time of the backup.</p>
       <p v-else-if="mode === 'recover'" class="muted">Enter your Vase recovery code or the required number of shares for this network, then choose a new password to protect the wallet on this device.</p>
       <p v-else-if="mode === 'create'" class="muted">Keys stay encrypted only in this browser. No email or server backup — save your Recovery Code.</p>
+      <p v-if="previousTestnetLocalVault" role="status" class="offline-notice small" data-testid="previous-testnet-vault-notice">{{ resetTestnetWalletMessage }}</p>
       <p v-else-if="mode === 'migrate'" class="muted">Vase keeps your Lotus keys encrypted on this device. Choose a password to protect your wallet.</p>
       <p v-if="['restore', 'recover'].includes(mode)" class="small muted">Restoring brings back your balance and confirmed payments. For a sent payment, Vase can show how much left your wallet. The original recipient and fee breakdown are kept in the browser you sent it from.</p>
       <label v-if="mode === 'restore'">Backup file<input type="file" required accept=".json,application/json" @change="file = $event.target.files[0]"></label>
