@@ -93,6 +93,8 @@ The staged reset testnet node uses `testnet.lotus.net` as its first peer and lea
 
 For hosted browser mining, set `VASE_MINING_ORIGIN` to the private NGINX origin that serves the node's native pool endpoints. The gateway also accepts the existing `VASE_MINING_WORKER_ORIGIN` deployment name for that NGINX origin. HTTPS requires `VASE_MINING_TLS_CA`, `VASE_MINING_TLS_CERT` and `VASE_MINING_TLS_KEY`. The same-origin gateway forwards only `/pool/stats`, `/pool/jobs` and `/pool/submit` with a qualified native worker address where required. NGINX passes the request to the node's fixed pool handlers. The wallet's other node and account routes use their own gateway configuration.
 
+The `vaseMiningTransport` field in `package.json` tells TeamCity that this image uses the node pool. The deployment gives Vase only the three TLS files for NGINX. Roll out the [tracked NGINX configuration](https://github.com/givelotus/lotus-infra/tree/main/deploy/testnet-mining) and verify `/pool/stats` over the existing private connection before deploying the Vase image.
+
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 
 ### Firefox private testnet status launcher
