@@ -74,8 +74,8 @@ test('the mining header opens Mine and its copy action uses the full payout addr
   const chip = wallet.match(/<button[^>]*class="header-mining-chip"[^>]*>/)?.[0];
   assert.ok(chip);
   assert.match(chip, /@click="show\('mine'\)"/);
-  assert.match(miner, /aria-label="Copy payout address" @click="copyPayoutAddress"/);
-  assert.match(miner, /const address = displayAddress\.value;\s*if \(!address\) return;\s*try \{\s*await navigator\.clipboard\.writeText\(address\)/);
+  assert.match(miner, /data-testid="mining-copy-payout-address"\s*@click="copyPayoutAddress"/);
+  assert.match(miner, /const addr = displayAddress\.value;\s*if \(!addr\) return;\s*try \{\s*await navigator\.clipboard\.writeText\(addr\)/);
   assert.match(miner, /aria-label="Full payout address"\s*:value="displayAddress"\s*readonly/);
 });
 

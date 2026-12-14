@@ -33,9 +33,6 @@ const unpaidWeight = ref(null);
 const poolJobPayout = ref(null);
 const poolBlockHeld = ref(false);
 const activePayoutAddress = ref('');
-const payoutCopyStatus = ref('');
-const showFullPayoutAddress = ref(false);
-const payoutAddressField = ref(null);
 const stopControl = ref(null);
 const statusElement = ref(null);
 const errorElement = ref(null);
@@ -57,26 +54,6 @@ const statusLabel = computed(() => ({
   idle: 'Idle', starting: 'Starting', mining: 'Mining', error: 'Error',
 })[statusPhase.value]);
 const displayAddress = computed(() => activePayoutAddress.value || props.address);
-watch(displayAddress, () => {
-  payoutCopyStatus.value = '';
-  showFullPayoutAddress.value = false;
-});
-
-async function copyPayoutAddress() {
-  const address = displayAddress.value;
-  if (!address) return;
-  try {
-    await navigator.clipboard.writeText(address);
-    if (address === displayAddress.value) payoutCopyStatus.value = 'Payout address copied.';
-  } catch {
-    if (address !== displayAddress.value) return;
-    showFullPayoutAddress.value = true;
-    payoutCopyStatus.value = 'Select and copy the full payout address.';
-    await nextTick();
-    payoutAddressField.value?.focus();
-  }
-}
-
 const formattedHashRate = computed(() => {
   const rate = hashRate.value;
   if (!Number.isFinite(rate) || rate <= 0) return '0 H/s';
@@ -224,6 +201,34 @@ function whenPageHides() {
   if (canStop.value) stopMining('Mining stopped.', false);
 }
 
+const addressCopied = ref(false);
+const showFullPayoutAddress = ref(false);
+const payoutAddressField = ref(null);
+let addressCopyTimer;
+
+async function copyPayoutAddress() {
+  const addr = displayAddress.value;
+  if (!addr) return;
+  try {
+    await navigator.clipboard.writeText(addr);
+    if (addr !== displayAddress.value) return;
+    showFullPayoutAddress.value = false;
+    addressCopied.value = true;
+    clearTimeout(addressCopyTimer);
+    addressCopyTimer = setTimeout(() => { addressCopied.value = false; }, 1800);
+  } catch {
+    if (addr !== displayAddress.value) return;
+    showFullPayoutAddress.value = true;
+    await nextTick();
+    payoutAddressField.value?.focus();
+  }
+}
+
+watch(displayAddress, () => {
+  clearTimeout(addressCopyTimer);
+  addressCopied.value = false;
+  showFullPayoutAddress.value = false;
+});
 watch(() => props.address, () => { if (!canStop.value) void loadPoolTerms(); });
 onMounted(() => {
   gpu.value = Boolean(navigator.gpu);
@@ -231,6 +236,7 @@ onMounted(() => {
   void loadPoolTerms();
 });
 onBeforeUnmount(() => {
+  clearTimeout(addressCopyTimer);
   termsController?.abort();
   window.removeEventListener('pagehide', whenPageHides);
   if (canStop.value) emit('mining-status', { active: false, phase: 'idle', hashRate: '' });
@@ -257,28 +263,45 @@ onBeforeUnmount(() => {
       </p>
 
       <div class="mining-payout-box">
-        <div class="mining-payout-header">
+        <div class="mining-payout-copy">
           <span class="mining-meta-label">Payout address</span>
-          <button v-if="displayAddress" type="button" class="text-button" aria-label="Copy payout address" @click="copyPayoutAddress">Copy</button>
+          <input
+            v-if="showFullPayoutAddress"
+            ref="payoutAddressField"
+            class="mining-address mining-address-field"
+            aria-label="Full payout address"
+            :value="displayAddress"
+            readonly
+            @focus="$event.target.select()"
+          >
+          <CompactAddress
+            v-else-if="displayAddress"
+            :address="displayAddress"
+            :leading-chars="10"
+            :trailing-chars="10"
+            class="mining-address"
+          />
+          <code v-else class="mining-address">Waiting for wallet address…</code>
+          <span v-if="showFullPayoutAddress" class="small muted" role="status">Select and copy the full payout address.</span>
         </div>
-        <input
-          v-if="showFullPayoutAddress"
-          ref="payoutAddressField"
-          class="mining-address mining-address-field"
-          aria-label="Full payout address"
-          :value="displayAddress"
-          readonly
-          @focus="$event.target.select()"
+        <button
+          v-if="displayAddress"
+          type="button"
+          class="mining-copy-btn"
+          :class="{ copied: addressCopied }"
+          :aria-label="addressCopied ? 'Payout address copied' : 'Copy payout address'"
+          :title="addressCopied ? 'Copied' : 'Copy payout address'"
+          data-testid="mining-copy-payout-address"
+          @click="copyPayoutAddress"
         >
-        <CompactAddress
-          v-else-if="displayAddress"
-          :address="displayAddress"
-          :leading-chars="10"
-          :trailing-chars="10"
-          class="mining-address"
-        />
-        <code v-else class="mining-address">Waiting for wallet address…</code>
-        <span class="small muted" role="status">{{ payoutCopyStatus }}</span>
+          <svg v-if="addressCopied" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+        </button>
       </div>
 
       <p v-if="!gpu" role="status" class="mining-notice">
@@ -470,13 +493,54 @@ onBeforeUnmount(() => {
 }
 
 .mining-payout-box {
-  display: grid;
-  gap: .15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
   min-inline-size: 0;
-  padding: .55rem .75rem;
+  padding: .55rem .55rem .55rem .75rem;
   border-radius: .65rem;
   background: rgba(12, 16, 24, 0.6);
   border: 1px solid var(--border-subtle);
+}
+
+.mining-payout-copy {
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.mining-copy-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: .5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.mining-copy-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: none;
+  transform: none;
+}
+
+.mining-copy-btn.copied {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .mining-meta-label {
@@ -485,13 +549,6 @@ onBeforeUnmount(() => {
   letter-spacing: .04em;
   text-transform: uppercase;
   color: var(--text-secondary);
-}
-
-.mining-payout-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
 }
 
 .mining-address {
