@@ -44,6 +44,34 @@ test('offline shell service worker accepts status release and update messages fr
     vm.runInNewContext(swSource, { self: selfMock, URL });
     const onMessage = listeners.get('message');
     assert.equal(typeof onMessage, 'function');
+    const onPush = listeners.get('push');
+    assert.equal(typeof onPush, 'function');
+    const onNotificationClick = listeners.get('notificationclick');
+    assert.equal(typeof onNotificationClick, 'function');
+
+    const shown = [];
+    selfMock.registration.showNotification = async (title, options) => {
+      shown.push({ title, options });
+    };
+    const pushPromises = [];
+    onPush({
+      data: {
+        json: () => ({
+          v: 1,
+          event: 'fortune',
+          kind: 'fortune',
+          title: 'Lotus Fortune',
+          body: 'No mud, no lotus.',
+          url: 'https://wallet.lotus.net/',
+        }),
+      },
+      waitUntil: (p) => pushPromises.push(p),
+    });
+    await Promise.all(pushPromises);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0].title, 'Lotus Fortune');
+    assert.equal(shown[0].options.body, 'No mud, no lotus.');
+    assert.equal(shown[0].options.tag, 'lotus-fortune');
 
     function sendRelease(url, type = 'window') {
       const received = [];

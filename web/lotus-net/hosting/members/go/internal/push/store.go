@@ -14,6 +14,7 @@ import (
 type Store interface {
 	UpsertDevice(ctx context.Context, sub Subscription, topicHashes []string) error
 	DeleteDevice(ctx context.Context, deviceID string, topicHash string) (int64, error)
+	GetByDevice(ctx context.Context, deviceID string, now time.Time) (*Subscription, error)
 	ListByTopic(ctx context.Context, topicHash string, now time.Time) ([]Subscription, error)
 	ListWithinRadius(ctx context.Context, area NotifyArea, now time.Time) ([]Subscription, error)
 	DeleteDeadEndpoint(ctx context.Context, transport Transport, endpoint string) (int64, error)
@@ -100,6 +101,22 @@ func (m *MemoryStore) DeleteDevice(_ context.Context, deviceID string, topicHash
 	}
 	delete(m.locations, deviceID)
 	return deleted, nil
+}
+
+func (m *MemoryStore) GetByDevice(_ context.Context, deviceID string, now time.Time) (*Subscription, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var latest *Subscription
+	for _, row := range m.rows {
+		if row.DeviceID != deviceID || !row.ExpiresAt.After(now) {
+			continue
+		}
+		if latest == nil || row.UpdatedAt.After(latest.UpdatedAt) {
+			copyRow := row
+			latest = &copyRow
+		}
+	}
+	return latest, nil
 }
 
 func (m *MemoryStore) ListByTopic(_ context.Context, topicHash string, now time.Time) ([]Subscription, error) {
@@ -201,14 +218,16 @@ func (p *PostgresStore) UpsertDevice(ctx context.Context, sub Subscription, topi
 	const subQuery = `
 INSERT INTO push_subscriptions (
     id, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
-    apns_sandbox, created_at, updated_at, expires_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    apns_sandbox, fortunes_enabled, tz_offset_minutes, created_at, updated_at, expires_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (topic_hash, device_id) DO UPDATE SET
     transport = EXCLUDED.transport,
     endpoint = EXCLUDED.endpoint,
     p256dh = EXCLUDED.p256dh,
     auth_secret = EXCLUDED.auth_secret,
     apns_sandbox = EXCLUDED.apns_sandbox,
+    fortunes_enabled = EXCLUDED.fortunes_enabled,
+    tz_offset_minutes = EXCLUDED.tz_offset_minutes,
     updated_at = EXCLUDED.updated_at,
     expires_at = EXCLUDED.expires_at`
 	for _, topic := range topicHashes {
@@ -221,6 +240,8 @@ ON CONFLICT (topic_hash, device_id) DO UPDATE SET
 			sub.P256DH,
 			sub.AuthSecret,
 			sub.APNSSandbox,
+			sub.FortunesEnabled,
+			sub.TZOffsetMinutes,
 			now,
 			now,
 			sub.ExpiresAt,
@@ -271,10 +292,38 @@ func (p *PostgresStore) DeleteDevice(ctx context.Context, deviceID string, topic
 	return tag.RowsAffected(), nil
 }
 
+func (p *PostgresStore) GetByDevice(ctx context.Context, deviceID string, now time.Time) (*Subscription, error) {
+	row := p.pool.QueryRow(ctx, `
+SELECT id::text, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
+       apns_sandbox, fortunes_enabled, tz_offset_minutes, created_at, updated_at, expires_at
+FROM push_subscriptions
+WHERE device_id = $1 AND expires_at > $2
+ORDER BY updated_at DESC
+LIMIT 1`,
+		deviceID, now,
+	)
+	var s Subscription
+	var tr string
+	err := row.Scan(
+		&s.ID, &s.TopicHash, &s.DeviceID, &tr, &s.Endpoint,
+		&s.P256DH, &s.AuthSecret, &s.APNSSandbox,
+		&s.FortunesEnabled, &s.TZOffsetMinutes,
+		&s.CreatedAt, &s.UpdatedAt, &s.ExpiresAt,
+	)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	s.Transport = Transport(tr)
+	return &s, nil
+}
+
 func (p *PostgresStore) ListByTopic(ctx context.Context, topicHash string, now time.Time) ([]Subscription, error) {
 	rows, err := p.pool.Query(ctx, `
 SELECT id::text, topic_hash, device_id, transport, endpoint, p256dh, auth_secret,
-       apns_sandbox, created_at, updated_at, expires_at
+       apns_sandbox, fortunes_enabled, tz_offset_minutes, created_at, updated_at, expires_at
 FROM push_subscriptions
 WHERE topic_hash = $1 AND expires_at > $2`,
 		topicHash, now,
@@ -290,6 +339,7 @@ WHERE topic_hash = $1 AND expires_at > $2`,
 		if err := rows.Scan(
 			&s.ID, &s.TopicHash, &s.DeviceID, &tr, &s.Endpoint,
 			&s.P256DH, &s.AuthSecret, &s.APNSSandbox,
+			&s.FortunesEnabled, &s.TZOffsetMinutes,
 			&s.CreatedAt, &s.UpdatedAt, &s.ExpiresAt,
 		); err != nil {
 			return nil, err
