@@ -33,6 +33,9 @@ const unpaidWeight = ref(null);
 const poolJobPayout = ref(null);
 const poolBlockHeld = ref(false);
 const activePayoutAddress = ref('');
+const payoutCopyStatus = ref('');
+const showFullPayoutAddress = ref(false);
+const payoutAddressField = ref(null);
 const stopControl = ref(null);
 const statusElement = ref(null);
 const errorElement = ref(null);
@@ -54,6 +57,26 @@ const statusLabel = computed(() => ({
   idle: 'Idle', starting: 'Starting', mining: 'Mining', error: 'Error',
 })[statusPhase.value]);
 const displayAddress = computed(() => activePayoutAddress.value || props.address);
+watch(displayAddress, () => {
+  payoutCopyStatus.value = '';
+  showFullPayoutAddress.value = false;
+});
+
+async function copyPayoutAddress() {
+  const address = displayAddress.value;
+  if (!address) return;
+  try {
+    await navigator.clipboard.writeText(address);
+    if (address === displayAddress.value) payoutCopyStatus.value = 'Payout address copied.';
+  } catch {
+    if (address !== displayAddress.value) return;
+    showFullPayoutAddress.value = true;
+    payoutCopyStatus.value = 'Select and copy the full payout address.';
+    await nextTick();
+    payoutAddressField.value?.focus();
+  }
+}
+
 const formattedHashRate = computed(() => {
   const rate = hashRate.value;
   if (!Number.isFinite(rate) || rate <= 0) return '0 H/s';
@@ -230,19 +253,32 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="small muted mining-intro">
-        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Mining rewards appear in Balance and History and can be spent after 100 confirmations.
+        Mine Lotus (XPI) directly to this wallet with WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Shares count toward a payout when this pool finds a block. Rewards appear in Balance and History and can be spent after 100 confirmations.
       </p>
 
       <div class="mining-payout-box">
-        <span class="mining-meta-label">Payout address</span>
+        <div class="mining-payout-header">
+          <span class="mining-meta-label">Payout address</span>
+          <button v-if="displayAddress" type="button" class="text-button" aria-label="Copy payout address" @click="copyPayoutAddress">Copy</button>
+        </div>
+        <input
+          v-if="showFullPayoutAddress"
+          ref="payoutAddressField"
+          class="mining-address mining-address-field"
+          aria-label="Full payout address"
+          :value="displayAddress"
+          readonly
+          @focus="$event.target.select()"
+        >
         <CompactAddress
-          v-if="displayAddress"
+          v-else-if="displayAddress"
           :address="displayAddress"
           :leading-chars="10"
           :trailing-chars="10"
           class="mining-address"
         />
         <code v-else class="mining-address">Waiting for wallet address…</code>
+        <span class="small muted" role="status">{{ payoutCopyStatus }}</span>
       </div>
 
       <p v-if="!gpu" role="status" class="mining-notice">
@@ -451,10 +487,23 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
+.mining-payout-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
 .mining-address {
   font-size: .86rem;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+.mining-address-field {
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-family: ui-monospace, monospace;
 }
 
 .mining-notice {

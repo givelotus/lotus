@@ -2001,7 +2001,7 @@ onBeforeUnmount(() => {
           class="header-mining-chip"
           :aria-label="miningHashRate ? `Mining active at ${miningHashRate} — open Mine` : 'Mining active — open Mine'"
           :title="miningHashRate ? `Mining at ${miningHashRate}` : 'Mining active'"
-          @click="navigatePrimaryTab('mine')"
+          @click="show('mine')"
         >
           <span class="header-mining-dot" aria-hidden="true"></span>
           <span class="header-mining-label">{{ miningHashRate || 'Mining' }}</span>
