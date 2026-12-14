@@ -82,9 +82,23 @@ export async function handleWalletEntryRequest(request, response, outDir, { netw
     return false;
   }
   const html = await walletShell(outDir, networks);
-  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': html.length });
+  response.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-length': html.length,
+    'cache-control': 'no-store',
+  });
   response.end(request.method === 'GET' ? html : undefined);
   return true;
+}
+
+export function handleMissingWalletAssetRequest(request, response, next) {
+  if (!['GET', 'HEAD'].includes(request.method) || !request.url.startsWith('/assets/')) {
+    next();
+    return;
+  }
+  // During a rollout a different replica may already have this asset.
+  response.writeHead(404, { 'cache-control': 'no-store' });
+  response.end();
 }
 
 export async function handleSpaEntryRequest(request, response, outDir, { testnetStatusOnly = false, networks = defaultNetworks } = {}) {
@@ -453,6 +467,7 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
             upstreamUrl: chronikWsUpstreamUrl,
           });
         }
+        if (!stageSite) return () => server.middlewares.use(handleMissingWalletAssetRequest);
       },
     }],
   });

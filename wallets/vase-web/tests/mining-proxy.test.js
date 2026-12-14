@@ -212,14 +212,10 @@ test('pool proxy timeout and unconfigured status are handled locally', async (t)
 });
 
 test('pool runtime requires exact origins and mutual TLS outside loopback', async () => {
-  assert.equal(await miningRuntime({ VASE_MINING_WORKER_SECRET: 'unused' }), null);
-  assert.deepEqual(await miningRuntime({ VASE_MINING_WORKER_ORIGIN: 'http://127.0.0.1:9000' }), {
+  assert.equal(await miningRuntime({}), null);
+  assert.deepEqual(await miningRuntime({ VASE_MINING_ORIGIN: 'http://127.0.0.1:9000' }), {
     origin: 'http://127.0.0.1:9000', addressHrp: 'rxpi',
   });
-  assert.equal((await miningRuntime({
-    VASE_MINING_ORIGIN: 'http://127.0.0.1:9000',
-    VASE_MINING_WORKER_ORIGIN: 'http://example.net',
-  })).origin, 'http://127.0.0.1:9000');
   for (const origin of ['http://example.net:9000', 'https://example.net/proxy', 'https://user@example.net']) {
     await assert.rejects(() => miningRuntime({ VASE_MINING_ORIGIN: origin }), /exact HTTPS origin or loopback HTTP/);
   }

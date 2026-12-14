@@ -7,6 +7,7 @@ import {
   CLAIM_ENTRY_PATTERN,
   DOWNLOAD_FILENAME_PATTERN,
   handleDownloadRequest,
+  handleMissingWalletAssetRequest,
   handleSpaEntryRequest,
   handleWalletEntryRequest,
   handleWellKnownRequest,
@@ -125,11 +126,13 @@ test('handleWalletEntryRequest serves index.html with 200 OK for / and /live.htm
       assert.equal(getRes.statusCode, 200);
       assert.equal(getRes.headers['content-type'], 'text/html; charset=utf-8');
       assert.equal(getRes.headers['content-length'], html.length);
+      assert.equal(getRes.headers['cache-control'], 'no-store');
       assert.deepEqual(getRes.body, html);
 
       const headRes = createMockResponse();
       assert.equal(await handleWalletEntryRequest({ method: 'HEAD', url }, headRes, dir), true);
       assert.equal(headRes.statusCode, 200);
+      assert.equal(headRes.headers['cache-control'], 'no-store');
       assert.equal(headRes.body, undefined);
     }
 
@@ -140,6 +143,18 @@ test('handleWalletEntryRequest serves index.html with 200 OK for / and /live.htm
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('missing build assets return an uncacheable 404', () => {
+  for (const method of ['GET', 'HEAD']) {
+    const response = createMockResponse();
+    handleMissingWalletAssetRequest({ method, url: '/assets/live-main-missing.js' }, response, () => assert.fail());
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.headers['cache-control'], 'no-store');
+  }
+  let continued = false;
+  handleMissingWalletAssetRequest({ method: 'GET', url: '/other' }, createMockResponse(), () => { continued = true; });
+  assert.equal(continued, true);
 });
 
 test('isSpaEntrypoint and isEnteringWalletNavigation allow /send, /auth, /pair, /claim, and /claim/<id>', () => {
