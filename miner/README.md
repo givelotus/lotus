@@ -82,8 +82,11 @@ and both binaries from a separate directory without starting mining:
 python3 scripts/check-package.py
 ```
 
-`.github/workflows/build-miner.yml` provides manual/PR checks and native archive
-artifacts for Linux x86_64 and macOS arm64/x86_64. It does not publish a release.
+The TeamCity job `1. Lotus CI checks` (`Lotus_SourceLayout`) runs the format,
+Clippy and test checks and builds the Linux x86_64 archive whenever `miner/`
+changes on `main`, and keeps the archive as a build artifact. It does not publish
+a release. TeamCity has no macOS agents, so the macOS arm64 and x86_64 archives
+are built and checked locally with the commands above.
 
 ## Validation and provenance
 
