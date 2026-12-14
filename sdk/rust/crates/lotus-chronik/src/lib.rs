@@ -10,6 +10,8 @@
 //!
 //! All requests negotiate binary Protobuf (`application/x-protobuf`) using
 //! generated `prost` bindings from `chronik.proto` and `lotus_index.proto`.
+//! For an application-owned WebSocket subscription, [`decode_ws_tx_status`]
+//! reads transaction status updates from incoming binary messages.
 
 use lotus_core::block::{BlockHeader, MAX_BLOCK_TRANSACTIONS};
 use lotus_core::fees::FeeRates;
@@ -43,6 +45,37 @@ pub use proto::{
 
 const PROTOBUF_MIME: &str = "application/x-protobuf";
 const MAX_WIRE_CHUNK_BYTES: u64 = 32_768;
+
+/// A status update for a watched transaction, keyed by its digest bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TxStatusUpdate {
+    pub txid: Hash32,
+    pub status: TxStatus,
+}
+
+/// Decode a transaction status update from a binary `/ws` message.
+///
+/// Returns `None` for other events, including types a newer Chronik may add.
+/// After a reconnect, use [`ChronikClient::core_tx_by_digest`] to reload each
+/// watched transaction. Events sent while disconnected may have been missed.
+pub fn decode_ws_tx_status(frame: &[u8]) -> Result<Option<TxStatusUpdate>, ChronikError> {
+    let Some(proto::ws_msg::MsgType::Tx(tx)) = proto::WsMsg::decode(frame)?.msg_type else {
+        return Ok(None);
+    };
+    let status = match proto::TxMsgType::try_from(tx.msg_type) {
+        Ok(proto::TxMsgType::TxAddedToMempool) => TxStatus::Unconfirmed,
+        Ok(proto::TxMsgType::TxConfirmed) => TxStatus::Confirmed,
+        Ok(proto::TxMsgType::TxStatusChanged) => match TxStatus::try_from(tx.tx_status) {
+            Ok(status @ (TxStatus::Unconfirmed | TxStatus::Frozen)) => status,
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let Ok(txid) = tx.txid.as_slice().try_into() else {
+        return Ok(None);
+    };
+    Ok(Some(TxStatusUpdate { txid, status }))
+}
 
 /// Relay pricing for a transaction entering the next block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -888,8 +921,67 @@ fn validate_output_amounts<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proto::TxMsgType;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    fn ws_tx_frame(txid: Hash32, msg_type: i32, tx_status: i32) -> Vec<u8> {
+        proto::WsMsg {
+            msg_type: Some(proto::ws_msg::MsgType::Tx(proto::MsgTx {
+                msg_type,
+                txid: txid.to_vec(),
+                finalization_reason: None,
+                tx_status,
+            })),
+        }
+        .encode_to_vec()
+    }
+
+    #[test]
+    fn decodes_freeze_thaw_and_confirmation_while_ignoring_unknown_tx_events() {
+        let mut txid = [0; 32];
+        txid[0] = 0x35;
+        txid[31] = 0x9f;
+        let status_change = TxMsgType::TxStatusChanged as i32;
+        let sequence = [
+            (status_change, TxStatus::Frozen as i32),
+            (status_change, TxStatus::Unconfirmed as i32),
+            (i32::MAX, TxStatus::Confirmed as i32),
+            (status_change, TxStatus::Frozen as i32),
+            (TxMsgType::TxConfirmed as i32, TxStatus::Unconfirmed as i32),
+        ];
+        let statuses = sequence.map(|(msg_type, status)| {
+            decode_ws_tx_status(&ws_tx_frame(txid, msg_type, status)).unwrap()
+        });
+        assert_eq!(
+            statuses,
+            [
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Frozen
+                }),
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Unconfirmed
+                }),
+                None,
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Frozen
+                }),
+                Some(TxStatusUpdate {
+                    txid,
+                    status: TxStatus::Confirmed
+                }),
+            ],
+        );
+        for invalid_status in [TxStatus::Confirmed as i32, i32::MAX] {
+            assert_eq!(
+                decode_ws_tx_status(&ws_tx_frame(txid, status_change, invalid_status)).unwrap(),
+                None,
+            );
+        }
+    }
 
     #[test]
     fn decodes_native_status_and_separate_pending_branch_items() {
@@ -1028,6 +1120,35 @@ mod tests {
         });
 
         format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn recovers_a_status_missed_during_disconnect_from_http() {
+        let txid = [0x25; 32];
+        let last_event = ws_tx_frame(
+            txid,
+            TxMsgType::TxStatusChanged as i32,
+            TxStatus::Frozen as i32,
+        );
+        let watched = decode_ws_tx_status(&last_event).unwrap().unwrap();
+        assert_eq!(watched.status, TxStatus::Frozen);
+
+        let expected_path = format!("GET /tx/{} HTTP/1.1", hex::encode(txid));
+        let source = spawn_mock_server(move |req| {
+            assert_eq!(req.first_line, expected_path);
+            let tx = proto::Tx {
+                txid: txid.to_vec(),
+                tx_status: TxStatus::Confirmed as i32,
+                ..Default::default()
+            };
+            (200, tx.encode_to_vec())
+        })
+        .await;
+        let current = ChronikClient::new(source)
+            .core_tx_by_digest(&watched.txid)
+            .await
+            .unwrap();
+        assert_eq!(current.tx_status(), TxStatus::Confirmed);
     }
 
     #[tokio::test]
