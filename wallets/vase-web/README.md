@@ -95,6 +95,8 @@ For hosted browser mining, set `VASE_MINING_ORIGIN` to the private NGINX origin 
 
 The `vaseMiningTransport` field in `package.json` tells TeamCity that this image uses the node pool. The deployment gives Vase only the three TLS files for NGINX. Roll out the [tracked NGINX configuration](https://github.com/chancellordev/chancellor.dev/tree/main/infra/lotus/testnet-mining) and verify `/pool/stats` over the existing private connection before deploying the Vase image.
 
+After the Vase pods become ready, TeamCity allows the public route to catch up before checking the wallet page. It then verifies the wallet's chain and the public `/pool/stats` response.
+
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 
 ### Firefox private testnet status launcher
