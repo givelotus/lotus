@@ -59,6 +59,7 @@ useHead({
       <div class="hero-actions">
         <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t('wallets.vase.ctaOpen') }}</a>
         <NuxtLink class="btn-secondary" :to="lp('/get-started/')">{{ t('wallets.vase.ctaGetXpi') }}</NuxtLink>
+        <NuxtLink class="text-link" :to="lp('/software/vase/')">{{ t('wallets.vase.ctaLearnMore') }}</NuxtLink>
       </div>
       <div class="pwa-tip">
         <p class="pwa-tip-title">{{ t('wallets.vase.pwaTitle') }}</p>

@@ -56,6 +56,8 @@ export const LOCALIZED_PATHS: readonly string[] = [
   "/rapture/",
   "/ecosystem/",
   "/get-started/",
+  "/software/",
+  "/software/vase/",
   "/wallets/",
   "/faq/",
   "/help/",

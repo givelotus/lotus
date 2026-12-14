@@ -289,6 +289,34 @@ export function readStandardContractSource(id: string): string {
   return readFileSync(join(STD_ROOT, spec.file), 'utf8');
 }
 
+export type StandardInterfaceSpec = {
+  readonly id: string;
+  readonly name: string;
+  readonly summary: string;
+};
+
+export const STANDARD_INTERFACES: readonly StandardInterfaceSpec[] = Object.freeze<StandardInterfaceSpec[]>([
+  {
+    id: 'lotus/interface/lrc20-transfer-rules/1',
+    name: 'LRC20TransferRules',
+    summary: 'Standard fungible token Send with 0-argument transfer-rules witness.',
+  },
+  {
+    id: 'lotus/interface/inline-stateful-transfer-rules/1',
+    name: 'InlineStatefulTransferRules',
+    summary: 'Stateful token Send auto-populating transfer witness args from decoded inline state via stateBindings.',
+  },
+  {
+    id: 'lotus/interface/royalty-transfer-rules/1',
+    name: 'RoyaltyTransferRules',
+    summary: 'Standard Send surfacing mandatory creator royalty output before signing.',
+  },
+]);
+
+export function readStandardInterfacesSource(): string {
+  return readFileSync(join(STD_ROOT, 'interfaces.lotus'), 'utf8');
+}
+
 export function compileStandardContract(
   id: string,
   bindings: Record<string, BoundValue> = {},

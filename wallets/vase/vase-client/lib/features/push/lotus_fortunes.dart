@@ -20,119 +20,255 @@ class LotusFortune {
   final String text;
 }
 
-/// 28 curated, tasteful, concise Lotus / sound-money / Vase fortunes & gentle reminders.
+/// 36 curated Lotus koans, proverbs, and sound-money fortunes.
 const List<LotusFortune> lotusFortunes = <LotusFortune>[
   LotusFortune(
     id: 0,
-    text: 'A calm wallet is a backed-up wallet. Keep your Recovery Code somewhere safe offline.',
+    text: 'No mud, no lotus.',
   ),
   LotusFortune(
     id: 1,
-    text: 'Sound money needs no permission — only keys you hold yourself.',
+    text: 'Be like the lotus: rooted in the mud, rising clean into the sun.',
   ),
   LotusFortune(
     id: 2,
-    text: 'Share your Lotus payment code once; every payment arrives at a fresh private address.',
+    text: 'A lotus never hurries to bloom, yet it always arrives on time.',
   ),
   LotusFortune(
     id: 3,
-    text: 'Proof of Work turns energy into verifiable scarcity, block by steady block.',
+    text: 'Drop by drop fills the vase.',
   ),
   LotusFortune(
     id: 4,
-    text: 'Small habits compound. Check your recovery shares once a season.',
+    text: 'The flower does not dream of the bee — it blossoms, and the bee comes.',
   ),
   LotusFortune(
     id: 5,
-    text: 'Your Lotus keys belong to you — never to a custodian or a middleman.',
+    text: 'Still water reflects the sky; a calm mind sees the signal through the noise.',
   ),
   LotusFortune(
     id: 6,
-    text: 'A single scan sends XPI across the room or across the world.',
+    text: 'Even in deep water, the lotus knows which way is up.',
   ),
   LotusFortune(
     id: 7,
-    text: 'Good money is boring, predictable, and always there when you need it.',
+    text: 'What grows slowly puts down deeper roots.',
   ),
   LotusFortune(
     id: 8,
-    text: 'Split your backup into Recovery Shares so no single mishap costs your wallet.',
-  ),
-  LotusFortune(
-    id: 9,
-    text: 'Privacy is not secrecy — it is ordinary dignity in everyday payments.',
-  ),
-  LotusFortune(
-    id: 10,
-    text: 'Lotus issuance follows real-world difficulty, not committee promises.',
-  ),
-  LotusFortune(
-    id: 11,
-    text: 'Pair a second device anytime with Send Wallet — your keys travel end-to-end encrypted.',
-  ),
-  LotusFortune(
-    id: 12,
-    text: 'Sub-second finality, settled on Proof of Work: fast enough for coffee, strong enough for savings.',
-  ),
-  LotusFortune(
-    id: 13,
-    text: 'The best time to verify your Recovery Code is long before you ever need it.',
-  ),
-  LotusFortune(
-    id: 14,
-    text: 'Open protocols outlast closed platforms. Build and save on open rails.',
-  ),
-  LotusFortune(
-    id: 15,
-    text: 'Every Satoshi-inspired step forward begins with holding your own keys.',
-  ),
-  LotusFortune(
-    id: 16,
-    text: 'Need to split a bill? Vase’s RPN calculator is one swipe away.',
-  ),
-  LotusFortune(
-    id: 17,
-    text: 'Resilient networks grow quietly from people who value reliability over noise.',
-  ),
-  LotusFortune(
-    id: 18,
-    text: 'Verify, don’t trust — your wallet checks every checksum before it moves a single XPI.',
-  ),
-  LotusFortune(
-    id: 19,
     text: 'A lotus blooms cleanly above muddy water; keep your finances just as clear.',
   ),
   LotusFortune(
+    id: 9,
+    text: 'The best vault has no receptionist.',
+  ),
+  LotusFortune(
+    id: 10,
+    text: 'Real scarcity is forged in work, not in meeting rooms.',
+  ),
+  LotusFortune(
+    id: 11,
+    text: 'Good money is like good water: clear, steady, and never diluted.',
+  ),
+  LotusFortune(
+    id: 12,
+    text: 'Hold your own keys, and you will never need to ask permission for the door.',
+  ),
+  LotusFortune(
+    id: 13,
+    text: 'Not every block is a spectacle; the quiet ones carry the chain.',
+  ),
+  LotusFortune(
+    id: 14,
+    text: 'A gift shared in private weighs nothing and travels at the speed of light.',
+  ),
+  LotusFortune(
+    id: 15,
+    text: 'Your lucky numbers today: 256 bits of entropy.',
+  ),
+  LotusFortune(
+    id: 16,
+    text: 'A wise traveler checks their compass before the storm, and their Recovery Code before the phone drops.',
+  ),
+  LotusFortune(
+    id: 17,
+    text: 'A calm wallet is a backed-up wallet. Keep your Recovery Code somewhere safe offline.',
+  ),
+  LotusFortune(
+    id: 18,
+    text: 'Sound money needs no permission — only keys you hold yourself.',
+  ),
+  LotusFortune(
+    id: 19,
+    text: 'Share your Lotus payment code once; every payment arrives at a fresh private address.',
+  ),
+  LotusFortune(
     id: 20,
-    text: 'Keep one Recovery Share at home and one with someone you trust.',
+    text: 'Proof of Work turns energy into verifiable scarcity, block by steady block.',
   ),
   LotusFortune(
     id: 21,
-    text: 'Peer-to-peer cash works best when sending feels as natural as handing over a note.',
+    text: 'Small habits compound. Check your recovery shares once a season.',
   ),
   LotusFortune(
     id: 22,
-    text: 'Long-term thinking beats short-term noise.',
+    text: 'Privacy is not secrecy — it is ordinary dignity in everyday payments.',
   ),
   LotusFortune(
     id: 23,
-    text: 'Tip a creator, pay a friend, or save for tomorrow — XPI is ready when you are.',
+    text: 'Lotus issuance follows real-world difficulty, not committee promises.',
   ),
   LotusFortune(
     id: 24,
-    text: 'Simple tools endure. Vase keeps your Lotus wallet fast, private, and self-custodial.',
+    text: 'Sub-second finality, settled on Proof of Work: fast enough for coffee, strong enough for savings.',
   ),
   LotusFortune(
     id: 25,
-    text: 'True ownership means nobody can freeze, dilute, or revoke your savings.',
+    text: 'The best time to verify your Recovery Code is long before you ever need it.',
   ),
   LotusFortune(
     id: 26,
-    text: 'Curious what the community is building? Drop by lotus.net/community anytime.',
+    text: 'Open protocols outlast closed platforms. Build and save on open rails.',
   ),
   LotusFortune(
     id: 27,
+    text: 'Resilient networks grow quietly from people who value reliability over noise.',
+  ),
+  LotusFortune(
+    id: 28,
+    text: 'Verify, don’t trust — your wallet checks every checksum before it moves a single XPI.',
+  ),
+  LotusFortune(
+    id: 29,
+    text: 'Keep one Recovery Share at home and one with someone you trust.',
+  ),
+  LotusFortune(
+    id: 30,
+    text: 'Peer-to-peer cash works best when sending feels as natural as handing over a note.',
+  ),
+  LotusFortune(
+    id: 31,
+    text: 'Long-term thinking beats short-term noise.',
+  ),
+  LotusFortune(
+    id: 32,
+    text: 'True ownership means nobody can freeze, dilute, or revoke your savings.',
+  ),
+  LotusFortune(
+    id: 33,
     text: 'Patience and steady work build things that last.',
+  ),
+  LotusFortune(
+    id: 34,
+    text: 'The obstacle is the proof of work.',
+  ),
+  LotusFortune(
+    id: 35,
+    text: 'An empty cup can be filled; a clean ledger needs no excuses.',
+  ),
+  LotusFortune(
+    id: 36,
+    text: 'Clay makes the vase, but the empty space inside makes it useful.',
+  ),
+  LotusFortune(
+    id: 37,
+    text: 'A vase does not keep the water for itself; it holds it so the flower can live.',
+  ),
+  LotusFortune(
+    id: 38,
+    text: 'Empty your vase before trying to pour fresh water in.',
+  ),
+  LotusFortune(
+    id: 39,
+    text: 'A cracked vase still remembers the shape of the water.',
+  ),
+  LotusFortune(
+    id: 40,
+    text: 'It is not the glaze that holds the water, but the vessel beneath.',
+  ),
+  LotusFortune(
+    id: 41,
+    text: 'Pour slowly; a narrow vase overflows before it fills.',
+  ),
+  LotusFortune(
+    id: 42,
+    text: 'Water rolls off the lotus leaf without leaving a mark.',
+  ),
+  LotusFortune(
+    id: 43,
+    text: 'A lotus closes at dusk and opens at dawn; rest is part of the bloom.',
+  ),
+  LotusFortune(
+    id: 44,
+    text: 'The lotus does not ask the pond for permission to rise.',
+  ),
+  LotusFortune(
+    id: 45,
+    text: 'A thousand petals unfold from a single quiet stem.',
+  ),
+  LotusFortune(
+    id: 46,
+    text: 'The mud feeds the lotus, yet never stains the flower.',
+  ),
+  LotusFortune(
+    id: 47,
+    text: 'Before the lotus breaks the surface, all its work happens in the dark.',
+  ),
+  LotusFortune(
+    id: 48,
+    text: 'A single flower does not make a spring, yet every spring begins with one.',
+  ),
+  LotusFortune(
+    id: 49,
+    text: 'You cannot rush a flower by pulling on its petals.',
+  ),
+  LotusFortune(
+    id: 50,
+    text: 'The seed never sees the flower, yet it still opens.',
+  ),
+  LotusFortune(
+    id: 51,
+    text: 'Fragrance stays in the hand that gives the flower.',
+  ),
+  LotusFortune(
+    id: 52,
+    text: 'Every flower opens in its own season, not on another’s clock.',
+  ),
+  LotusFortune(
+    id: 53,
+    text: 'Cut flowers fade fast; rooted ones outlast the storm.',
+  ),
+  LotusFortune(
+    id: 54,
+    text: 'What is the sound of one key signing?',
+  ),
+  LotusFortune(
+    id: 55,
+    text: 'If a miner finds a block and nobody verifies the header, did it make a sound?',
+  ),
+  LotusFortune(
+    id: 56,
+    text: 'Never mistake a promise for a coin.',
+  ),
+  LotusFortune(
+    id: 57,
+    text: 'Those who print without work borrow from those who work without printing.',
+  ),
+  LotusFortune(
+    id: 58,
+    text: 'A heavy lock is useless if you leave the spare key with a stranger.',
+  ),
+  LotusFortune(
+    id: 59,
+    text: 'Trust is a bridge made of paper; verification is a bridge made of stone.',
+  ),
+  LotusFortune(
+    id: 60,
+    text: 'The quietest ledger is the one nobody can edit.',
+  ),
+  LotusFortune(
+    id: 61,
+    text: 'Fortune favors the self-custodied.',
   ),
 ];
 

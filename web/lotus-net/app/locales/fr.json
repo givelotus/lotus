@@ -137,7 +137,9 @@
     "whatIsCrypto": "Qu’est-ce que la cryptomonnaie ?",
     "mineFree": "Miner gratuitement",
     "brand": "Marque & Kit Média",
-    "guides": "Guides"
+    "guides": "Guides",
+    "software": "Logiciels",
+    "vase": "Vase Wallet"
   },
   "language": {
     "label": "Langue",
@@ -151,7 +153,7 @@
       "eyebrow": "Gratuit à rejoindre · Minez sur votre ordinateur · Zéro mise de départ",
       "headingPrefix": "La monnaie est ce que ",
       "headingEmphasis": "nous en faisons.",
-      "tagline": "Transformez votre ordinateur portable en planche à billets que vous seul contrôlez. Une monnaie numérique ouverte, de pair à pair, avec 0 $ de mise de départ.",
+      "tagline": "Minez votre propre monnaie saine sur l’ordinateur portable que vous possédez déjà. Une monnaie numérique ouverte, de pair à pair, avec 0 $ de mise de départ.",
       "missionHeading": "Vous n’avez pas échoué. C’est le système qui vous a trahi.",
       "promise": "Vous travaillez 40 heures par semaine et vous vérifiez encore votre application bancaire avant de faire les courses. Ceux qui se tiennent près de la planche à billets ne le font jamais. Notre système financier est truqué à la racine : la haute finance imprime de l’argent neuf et se sert d’abord, elle et ses proches, pendant que vous vous épuisez avec deux emplois. Rien ne change parce que ceux qui ont à perdre au changement détiennent tout le pouvoir, et ceux qui ont à y gagner n’en détiennent aucun. Lotus remet ce pouvoir entre nos mains.",
       "promise2": "Bitcoin nous a donné les outils pour quitter un système injuste, puis Satoshi a disparu avant que le travail ne soit achevé. Au lieu de libérer les gens, Bitcoin a été réabsorbé par les puissances financières qui mènent le vieux jeu. Lotus achève ce que Satoshi a commencé : deux personnes quelconques doivent pouvoir se payer directement, et personne ne doit occuper un siège privilégié sur la création de monnaie nouvelle. Comme Lotus démarre sans préminage, sans investisseurs en capital-risque ni droit d’entrée, vous n’avez cette fois besoin ni d’héritage ni de relations à Wall Street pour arriver tôt. Les premiers détenteurs sont simplement ceux qui se présentent avec du temps, un ordinateur et la volonté de s’en servir : des jeunes privés d’avenir et des familles du Sud global exclues de la banque occidentale. Quand ce réseau prend, il ne s’agit pas seulement de payer plus vite en caisse. C’est un transfert pacifique de richesse par le bas, repris à la classe de la planche à billets et rendu à ceux qui l’ont réellement bâti. Minez vos propres pièces sur votre propre ordinateur, dépensez-les avec des gens de confiance et contribuez à bâtir une monnaie que personne ne peut imprimer, geler ni couper.",
@@ -175,7 +177,7 @@
       "everyone": {
         "label": "Tout le monde",
         "eyebrow": "Gratuit · Minez sur votre PC · Zéro mise de départ",
-        "tagline": "Transformez votre ordinateur portable en planche à billets que vous seul contrôlez. Une monnaie numérique ouverte, de pair à pair, avec 0 $ de mise de départ.",
+        "tagline": "Minez votre propre monnaie saine sur l’ordinateur portable que vous possédez déjà. Une monnaie numérique ouverte, de pair à pair, avec 0 $ de mise de départ.",
         "missionHeading": "Vous n’avez pas échoué. C’est le système qui vous a trahi.",
         "promise": "Vous travaillez 40 heures par semaine et vous vérifiez encore votre application bancaire avant de faire les courses. Ceux qui se tiennent près de la planche à billets ne le font jamais. Notre système financier est truqué à la racine : la haute finance imprime de l’argent neuf et se sert d’abord, elle et ses proches, pendant que vous vous épuisez avec deux emplois. Rien ne change parce que ceux qui ont à perdre au changement détiennent tout le pouvoir, et ceux qui ont à y gagner n’en détiennent aucun. Lotus remet ce pouvoir entre nos mains.",
         "promise2": "Bitcoin nous a donné les outils pour quitter un système injuste, puis Satoshi a disparu avant que le travail ne soit achevé. Au lieu de libérer les gens, Bitcoin a été réabsorbé par les puissances financières qui mènent le vieux jeu. Lotus achève ce que Satoshi a commencé : deux personnes quelconques doivent pouvoir se payer directement, et personne ne doit occuper un siège privilégié sur la création de monnaie nouvelle. Comme Lotus démarre sans préminage, sans investisseurs en capital-risque ni droit d’entrée, vous n’avez cette fois besoin ni d’héritage ni de relations à Wall Street pour arriver tôt. Les premiers détenteurs sont simplement ceux qui se présentent avec du temps, un ordinateur et la volonté de s’en servir : des jeunes privés d’avenir et des familles du Sud global exclues de la banque occidentale. Quand ce réseau prend, il ne s’agit pas seulement de payer plus vite en caisse. C’est un transfert pacifique de richesse par le bas, repris à la classe de la planche à billets et rendu à ceux qui l’ont réellement bâti. Minez vos propres pièces sur votre propre ordinateur, dépensez-les avec des gens de confiance et contribuez à bâtir une monnaie que personne ne peut imprimer, geler ni couper."
@@ -183,7 +185,7 @@
       "builders": {
         "label": "Bâtisseurs",
         "eyebrow": "C++ & Rust · PoW adaptatif · Covenants MAST",
-        "tagline": "Une monnaie Proof-of-Work open source conçue pour passer à l’échelle sur la chaîne, sans préminage, sans capital-risque à la table de capitalisation et vérifiable intégralement depuis le bloc genèse.",
+        "tagline": "Une monnaie Proof-of-Work open source conçue pour passer à l’échelle sur la chaîne, lancée équitablement sans préminage et vérifiable depuis le bloc genèse.",
         "primaryCta": "Portail développeurs →",
         "missionHeading": "De la vraie ingénierie de protocole, pas un énième jeton financé par le capital-risque.",
         "promise": "Bitcoin a prouvé que la monnaie numérique sans permission fonctionne, puis s’est figé dans des blocs minuscules, des chocs de halving tous les 4 ans et des L2 dépositaires. Presque chaque chaîne bâtie depuis s’appuie sur des allocations au capital-risque, des déblocages d’initiés ou des séquenceurs centralisés vendus comme un progrès. Lotus est un moteur Proof-of-Work conçu de zéro pour achever le livre blanc : émission PoW adaptative ancrée sur la difficulté sans oracles de prix, finalité Snowstorm en moins d’une seconde, jetons natifs et covenants MAST à coût borné statiquement.",
@@ -914,7 +916,8 @@
       "pwaAddToHome": "Sur l’écran d’accueil",
       "pwaInstallApp": "Installer l’application",
       "previewCloud": "Ouvrir l’aperçu cloud de Vase Web",
-      "previewLocal": "Ouvrir l’aperçu local de Vase Web"
+      "previewLocal": "Ouvrir l’aperçu local de Vase Web",
+      "ctaLearnMore": "Comment fonctionne Vase →"
     },
     "otherLabel": "Autres portefeuilles en développement",
     "mobile": {
@@ -3201,7 +3204,7 @@
       "whyNotBitcoinLink": "Pourquoi pas Bitcoin ?",
       "p2": "Lotus est un descendant direct de Bitcoin, bâti sur sa base de code et rassemblant une décennie d’ingénierie éprouvée sur le terrain dans toute la crypto. Il réunit finalité en moins d’une seconde, mise à l’échelle sur chaîne, frais d’une fraction de centime, offre gouvernée par le travail de minage, jetons natifs et monnaie programmable qui comble les manques du scripting initial de Satoshi. Les paiements du quotidien restent sur la chaîne plutôt que de retourner chez des dépositaires. Nous construisons Bitcoin++, ce que nous espérons être la dernière cryptomonnaie dont quiconque aura besoin.",
       "p3": "L’auto-conservation ne réussit que si les gens ordinaires peuvent l’utiliser sans crainte. C’est pourquoi les portefeuilles Lotus comme Vase restent d’une simplicité limpide en surface tout en appliquant une sécurité stricte en dessous. Vos clés restent isolées sur votre propre appareil, chaque ligne de code est open source et des invites de transaction claires vous aident à repérer les arnaques, avec protection par passkey et parts de récupération divisées.",
-      "p4": "Lotus a démarré sans pré-minage, sans allocation au capital-risque et sans prévente d’initiés. Ouvrez Vase dans n’importe quel navigateur, minez sur votre propre ordinateur et auditez chaque règle dans le code open source.",
+      "p4": "Lotus a été lancé équitablement par Proof-of-Work, sans préminage ni allocation d’initiés. Ouvrez Vase dans n’importe quel navigateur, minez sur votre propre ordinateur et auditez chaque règle dans le code open source.",
       "historyCta": "Lire l’histoire de la monnaie",
       "whyLotusCta": "Pourquoi Lotus",
       "tourCta": "Faire la visite en 2 minutes"
@@ -3640,6 +3643,99 @@
       "notFound": "Guide introuvable",
       "allGuides": "Tous les guides",
       "updated": "Mis à jour le"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Logiciels Lotus",
+    "metaDescription": "Logiciels open source officiels de Lotus : Vase Wallet avec minage intégré dans le navigateur, messagerie chiffrée Rapture, Lotus Explorer, lotusd et compilateur de contrats intelligents.",
+    "eyebrow": "Logiciels officiels Lotus",
+    "heading": "Logiciels Lotus",
+    "lead": "Des outils open source conçus pour la monnaie numérique en auto-garde, la messagerie privée et la vérification locale. Chaque application garde les clés sur votre appareil et fonctionne sans intermédiaire central.",
+    "gridLabel": "Autres logiciels Lotus",
+    "vase": {
+      "badge": "Portefeuille phare et mineur web",
+      "heading": "Vase",
+      "body": "Vase est le portefeuille officiel de Lotus. Ouvrez-le dans n’importe quel navigateur en PWA, installez l’extension ou utilisez l’application mobile native. Minez vos premiers XPI directement dans la PWA sans mise de fonds, vérifiez les paiements de contrats avant de signer et gardez le contrôle de vos clés.",
+      "ctaExplore": "Découvrir Vase",
+      "ctaOpen": "Ouvrir Vase ↗"
+    },
+    "rapture": {
+      "badge": "Chat chiffré, forums et timbres",
+      "heading": "Rapture",
+      "body": "Messagerie privée, forums communautaires et portefeuille Lotus intégré au même endroit. De minuscules timbres XPI sur chaîne bloquent le spam sans confier la modération à une plateforme centrale.",
+      "ctaExplore": "Découvrir Rapture",
+      "ctaVisit": "Visiter Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "Explorateur de blocs et contrats",
+      "heading": "Lotus Explorer",
+      "body": "Inspectez en temps réel les blocs, transactions, jetons natifs et branches de contrats. Basé sur l’indexeur Chronik intégré pour des recherches rapides sans suivi tiers.",
+      "ctaOpen": "Ouvrir Explorer ↗",
+      "ctaDetails": "Détails Explorer"
+    },
+    "node": {
+      "badge": "Infrastructure centrale",
+      "heading": "Nœud Lotus (lotusd) et Compilateur",
+      "body": "Exécutez un nœud validateur complet avec finalité Snowstorm et indexation Chronik, ou compilez des covenants MAST multi-branches avec le compilateur de contrats intelligents Lotus.",
+      "ctaDownloads": "Téléchargements",
+      "ctaDevelopers": "Documentation"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase Wallet",
+    "metaDescription": "Portefeuille Lotus en auto-garde avec minage intégré en PWA, mots de passe OPAQUE, clés d’accès WebAuthn, Codes de Récupération LRC-1, Codes de Paiement, Liens Cadeaux et vérification locale des covenants.",
+    "eyebrow": "Portefeuille officiel Lotus",
+    "heading": "Vase Wallet",
+    "tagline": "Portefeuille en auto-garde, signature claire et minage intégré dans le navigateur.",
+    "lead": "Vase place la monnaie numérique Lotus dans un onglet, une extension ou un téléphone sans confier vos clés à un dépositaire. Démarrez sans installation sur wallet.lotus.net, minez vos premiers XPI dans l’application et vérifiez les montants exacts avant d’approuver toute transaction.",
+    "platformsLabel": "Plateformes prises en charge par Vase",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Extension Chrome / Firefox / Safari",
+      "mobile": "iOS et Android"
+    },
+    "ctaOpen": "Ouvrir Vase ↗",
+    "ctaHelp": "Aide et guides",
+    "ctaWallets": "Tous les portefeuilles",
+    "mining": {
+      "badge": "Minage intégré dans le navigateur (PWA)",
+      "heading": "Minez vos premiers XPI directement dans le navigateur",
+      "body": "Vase intègre un mineur de pool directement dans la PWA sur wallet.lotus.net. Aucun plugin, aucune extension ni téléchargement sur boutique d’applications n’est requis. Ouvrez Vase sur téléphone ou ordinateur, réglez l’intensité et minez vos premiers XPI à $0 directement vers votre adresse.",
+      "cta": "Miner gratuitement dans Vase ↗"
+    },
+    "security": {
+      "heading": "Sécurité, récupération et accès",
+      "intro": "Une cryptographie robuste qui reste discrète jusqu’au moment où vous en avez besoin.",
+      "opaqueHeading": "Mots de passe OPAQUE et clés WebAuthn",
+      "opaqueBody": "Vase authentifie votre compte via OPAQUE PAKE à divulgation nulle afin que votre mot de passe ne quitte jamais l’appareil en clair. Associez-le à Touch ID, Face ID ou une clé matérielle WebAuthn pour un déverrouillage local rapide anti-phishing et une sauvegarde cloud chiffrée.",
+      "recoveryHeading": "Récupération LRC-1 et parts fractionnées",
+      "recoveryBody": "Sauvegardez hors ligne avec un Code de Récupération Lotus (LRC-1) doté d’une somme de contrôle qui détecte les fautes de frappe. Pour une garde répartie, divisez la récupération en Parts de Récupération à seuil de 2-sur-3 jusqu’à 6-sur-10 sans qu’aucune part isolée ne révèle vos clés.",
+      "pairingHeading": "Appairage chiffré des appareils (xpi.cash/p)",
+      "pairingBody": "Synchronisez Vase Mobile et Web par un scan QR chiffré de bout en bout via xpi.cash/p. Les clés d’appairage restent strictement dans le #fragment de l’URL, vérifiées par un code PIN unique à 6 chiffres."
+    },
+    "payments": {
+      "heading": "Paiements, confidentialité et messagerie",
+      "intro": "Des paiements directs sans exposer votre historique ni valider de requêtes opaques.",
+      "codesHeading": "Codes de paiement privés",
+      "codesBody": "Partagez un seul code de paiement public réutilisable au lieu de réutiliser une adresse brute. Chaque paiement entrant dérive automatiquement une nouvelle adresse sur chaîne, avec un montant demandé optionnel intégré au QR.",
+      "linksHeading": "Paiements en 1 clic, Liens Cadeaux et Lotus Rain",
+      "linksBody": "Partagez des liens xpi.cash (/s, /a, /p, /c) ou des boutons Payer avec Vase ouvrant l’extension, l’app native ou wallet.lotus.net. Envoyez des Liens Cadeaux thématiques protégés par PIN réclamables sans portefeuille (le secret reste dans le #fragment d’URL et associe les contacts), ou lancez un Lotus Rain en une transaction vers un groupe.",
+      "inboxHeading": "Boîte de réception chiffrée et contacts",
+      "inboxBody": "Recevez des demandes de paiement et reçus CBOR Rapture avec badge d’expéditeur scellé et timbres anti-spam. Bloquez les expéditeurs indésirables en un geste et conservez vos notes et étiquettes privées sur votre appareil."
+    },
+    "apps": {
+      "heading": "Applications web, contrats et outils",
+      "intro": "Connexion web privée, covenants vérifiables et comptabilité quotidienne intégrés.",
+      "signinHeading": "Connexion sans mot de passe (browser-connect/1)",
+      "signinBody": "Connectez-vous aux sites via browser-connect/1 avec des clés Schnorr BIP-340 non corrélables par origine (SLIP-0013) en 1 clic depuis l’extension ou par QR mobile. La négociation furtive n’injecte aucun script dans la page, empêchant tout pistage du portefeuille.",
+      "contractsHeading": "Signature claire et contrats sur l’appareil",
+      "contractsBody": "Avant d’approuver un appel de contrat comme GiftClaim, Vase exécute walletChecks localement dans la VM de l’appareil et affiche les variations exactes de XPI et jetons LRC-20 ainsi que les frais maximaux. Les allocations de session par site se révoquent en 1 clic.",
+      "toolsHeading": "Oracle AVU et export CSV fiscal",
+      "toolsBody": "Convertissez instantanément vos montants avec la calculatrice XPI, AVU et USD en direct (1 AVU = 1 kWh), et exportez votre historique en CSV fiscal propre dès que vous en avez besoin."
+    },
+    "cta": {
+      "heading": "Prêt à essayer Vase ?",
+      "body": "Ouvrez Vase dans votre navigateur dès maintenant pour créer votre portefeuille et miner vos premiers XPI, ou parcourez les guides si vous souhaitez une visite guidée."
     }
   }
 }

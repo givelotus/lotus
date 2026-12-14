@@ -60,6 +60,8 @@ export type AssumptionDecl = {
 export type DocMetadata = {
   entityId?: string;
   entitySpan?: Span;
+  interfaceId?: string;
+  interfaceIdSpan?: Span;
   supersedes?: string;
   supersedesSpan?: Span;
   intent?: string;
@@ -106,6 +108,23 @@ export type HelperStmt =
 export type Visibility = 'private' | 'package' | 'export';
 export type StateMode = 'separate' | 'inline';
 export type StateDecl = { name: string; mode: StateMode; fields: Param[]; doc?: DocMetadata; span: Span; visibility: Visibility };
+export type InterfaceMethodSig = {
+  name: string;
+  params: Param[];
+  /** True when declared as `function <name>(state inline);` (bound to the contract's `state inline` fields). */
+  stateInlineParams?: true;
+  span: Span;
+};
+export type InterfaceDecl = {
+  name: string;
+  canonicalKey?: string;
+  id?: string;
+  methods: InterfaceMethodSig[];
+  doc?: DocMetadata;
+  span: Span;
+  visibility: Visibility;
+};
+export type InterfaceRef = { name: string; span: Span };
 export type Helper = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; doc?: DocMetadata; span: Span; visibility: Visibility };
 export type Method = {
   invocation?: 'spend' | 'mint';
@@ -121,6 +140,7 @@ export type Contract = {
   name: string;
   kind: 'contract' | 'token';
   params: Param[];
+  implements?: InterfaceRef[];
   invariants?: ClauseDecl[];
   methods: Method[];
   doc?: DocMetadata;
@@ -155,6 +175,7 @@ export type Program = {
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
   states?: Map<string, StateDecl>;
+  interfaces?: Map<string, InterfaceDecl>;
   helpers: Map<string, Helper>;
   contracts: Map<string, Contract>;
   imports: ImportDecl[];
@@ -198,11 +219,33 @@ export type MethodArtifact = {
 
 export type ArtifactCompiler = { name: string; version: string; edition: CompilerEdition; optimizerVersion: OptimizerVersion };
 
+export type InterfaceStateBinding = {
+  param: string;
+  state: string;
+  field: string;
+  fieldIndex: number;
+  type: ValueType;
+};
+
+export type InterfaceMethodArtifact = {
+  name: string;
+  params: { name: string; type: ValueType }[];
+};
+
+export type ImplementsEntry = {
+  id: string;
+  name: string;
+  digest: string;
+  methods: InterfaceMethodArtifact[];
+  stateBindings?: Record<string, InterfaceStateBinding[]>;
+};
+
 export type LinkedProgramSource = {
   languageVersion?: LanguageVersion;
   edition?: CompilerEdition;
   optimizerVersion?: OptimizerVersion;
   states?: StateDecl[];
+  interfaces?: InterfaceDecl[];
   helpers: Helper[];
   contracts: Contract[];
 };
@@ -233,6 +276,8 @@ export type ContractArtifact = {
   links?: LinkedContract[];
   /** Deterministic Design-by-Contract & provenance semantics (`lotus/contract-semantics/1`), present when declared. */
   semantics?: ContractSemantics;
+  /** Compile-time verified interface conformance entries (zero consensus impact); omitted when empty. */
+  implements?: ImplementsEntry[];
   /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
   compiler: ArtifactCompiler;
   /** Single-file builds: the exact source and options, so a reader can recompile and compare. */
@@ -269,6 +314,7 @@ export function linkedProgramSource(program: Program): LinkedProgramSource {
     ...(program.edition !== undefined ? { edition: program.edition } : {}),
     ...(program.optimizerVersion !== undefined ? { optimizerVersion: program.optimizerVersion } : {}),
     ...(program.states && program.states.size > 0 ? { states: [...program.states.values()] } : {}),
+    ...(program.interfaces && program.interfaces.size > 0 ? { interfaces: [...program.interfaces.values()] } : {}),
     helpers: [...program.helpers.values()],
     contracts: [...program.contracts.values()],
   }));

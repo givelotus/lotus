@@ -137,7 +137,9 @@
     "whatIsCrypto": "Apa itu Mata Uang Kripto?",
     "mineFree": "Tambang Gratis",
     "brand": "Merek & Kit Media",
-    "guides": "Panduan"
+    "guides": "Panduan",
+    "software": "Perangkat Lunak",
+    "vase": "Vase Wallet"
   },
   "language": {
     "label": "Bahasa",
@@ -151,7 +153,7 @@
       "eyebrow": "Gratis bergabung · Tambang di komputer sendiri · Tanpa modal awal",
       "headingPrefix": "Uang adalah apa yang ",
       "headingEmphasis": "kita buat sendiri.",
-      "tagline": "Ubah laptop Anda menjadi mesin cetak uang yang hanya Anda kendalikan. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
+      "tagline": "Tambang uang sehat Anda sendiri di laptop yang sudah Anda miliki. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
       "missionHeading": "Bukan Anda yang gagal. Sistemnya yang mengecewakan Anda.",
       "promise": "Anda bekerja 40 jam seminggu tetapi masih harus mengecek aplikasi bank sebelum belanja kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita curang sejak akarnya: lembaga keuangan raksasa mencetak uang baru lalu membagikannya ke diri sendiri dan kroninya terlebih dahulu, sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Tidak ada yang berubah karena pihak yang akan rugi dari perubahan memegang seluruh kekuasaan, sedangkan pihak yang seharusnya diuntungkan tidak punya kuasa sama sekali. Lotus mengembalikan kekuasaan itu ke tangan kita.",
       "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa pemodal ventura, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun.",
@@ -175,7 +177,7 @@
       "everyone": {
         "label": "Semua Orang",
         "eyebrow": "Gratis bergabung · Tambang di PC · Nol biaya masuk",
-        "tagline": "Ubah laptop Anda menjadi mesin cetak uang yang hanya Anda kendalikan. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
+        "tagline": "Tambang uang sehat Anda sendiri di laptop yang sudah Anda miliki. Uang tunai digital terbuka dan peer-to-peer dengan modal $0.",
         "missionHeading": "Bukan Anda yang gagal. Sistemnya yang mengecewakan Anda.",
         "promise": "Anda bekerja 40 jam seminggu tetapi masih harus mengecek aplikasi bank sebelum belanja kebutuhan pokok. Orang-orang di dekat mesin cetak uang tidak pernah melakukannya. Sistem keuangan kita curang sejak akarnya: lembaga keuangan raksasa mencetak uang baru lalu membagikannya ke diri sendiri dan kroninya terlebih dahulu, sementara Anda kehabisan tenaga bekerja di dua pekerjaan. Tidak ada yang berubah karena pihak yang akan rugi dari perubahan memegang seluruh kekuasaan, sedangkan pihak yang seharusnya diuntungkan tidak punya kuasa sama sekali. Lotus mengembalikan kekuasaan itu ke tangan kita.",
         "promise2": "Bitcoin memberi kita alat untuk meninggalkan sistem yang tidak adil, lalu Satoshi menghilang sebelum tugas itu tuntas. Alih-alih membebaskan masyarakat, Bitcoin justru ditarik kembali ke pangkuan kekuatan finansial yang menjalankan permainan lama. Lotus menuntaskan apa yang dimulai Satoshi: dua orang mana pun harus bisa saling membayar secara langsung, dan tak seorang pun boleh duduk di kursi istimewa atas penciptaan uang baru. Karena Lotus diluncurkan tanpa pre-mine, tanpa pemodal ventura, dan tanpa biaya masuk, kali ini Anda tidak butuh warisan kekayaan atau koneksi Wall Street untuk masuk lebih awal. Para pemegang awal hanyalah orang-orang yang hadir membawa waktu, sebuah komputer, dan tekad untuk menggunakannya: anak muda yang tersingkir dari masa depan, dan keluarga di negara-negara Global South yang dikunci di luar perbankan Barat. Saat jaringan itu mulai meluas, hasilnya bukan sekadar pembayaran lebih cepat. Ini adalah peralihan kekayaan secara damai dari bawah ke atas, menjauh dari kelas mesin cetak uang dan kembali ke orang-orang yang benar-benar membangunnya. Tambang koin Anda sendiri di komputer Anda, belanjakan bersama orang yang Anda percaya, dan ikut membangun uang yang tak bisa dicetak, dibekukan, atau dimatikan siapa pun."
@@ -183,7 +185,7 @@
       "builders": {
         "label": "Pembangun",
         "eyebrow": "C++ & Rust · PoW Adaptif · Covenant MAST",
-        "tagline": "Uang tunai Proof-of-Work sumber terbuka yang dirancang untuk berskala on-chain, tanpa pre-mine, tanpa cap table VC, dan verifikasi penuh sejak blok genesis.",
+        "tagline": "Uang tunai Proof-of-Work sumber terbuka yang dirancang untuk berskala on-chain, diluncurkan secara adil tanpa pre-mine dan dapat diverifikasi sejak blok genesis.",
         "primaryCta": "Portal pengembang →",
         "missionHeading": "Rekayasa protokol sungguhan, bukan token VC lainnya.",
         "promise": "Bitcoin membuktikan uang tunai digital tanpa izin bisa bekerja, lalu membeku pada blok kecil, guncangan halving 4 tahunan, dan L2 kustodian. Hampir setiap chain yang dibangun setelahnya bergantung pada alokasi VC, pembukaan kunci orang dalam, atau sequencer terpusat yang dipoles sebagai kemajuan. Lotus adalah mesin Proof-of-Work yang dibangun ulang dari nol untuk menuntaskan whitepaper: penerbitan Adaptive PoW yang ditambatkan pada tingkat kesulitan tanpa oracle harga, finalitas Snowstorm di bawah satu detik, token asli, dan covenant MAST dengan batas eksekusi statis.",
@@ -914,7 +916,8 @@
       "pwaAddToHome": "Tambahkan ke Layar Utama",
       "pwaInstallApp": "Instal aplikasi",
       "previewCloud": "Buka pratinjau cloud Vase Web",
-      "previewLocal": "Buka pratinjau lokal Vase Web"
+      "previewLocal": "Buka pratinjau lokal Vase Web",
+      "ctaLearnMore": "Pelajari cara kerja Vase →"
     },
     "otherLabel": "Dompet tambahan dalam pengembangan",
     "mobile": {
@@ -3201,7 +3204,7 @@
       "whyNotBitcoinLink": "Mengapa bukan Bitcoin?",
       "p2": "Lotus adalah keturunan langsung Bitcoin, dibangun di atas basis kode Bitcoin dan menyatukan satu dekade rekayasa teruji dari seluruh dunia kripto. Ia memadukan finalitas di bawah satu detik, penskalaan on-chain, biaya sepersekian sen, suplai yang diatur kerja penambangan, token asli, serta uang pintar terprogram yang menambal celah skrip awal Satoshi. Pembayaran sehari-hari tetap berada on-chain alih-alih didorong kembali ke kustodian. Kami membangun Bitcoin++, yang kami harap menjadi mata uang kripto terakhir yang dibutuhkan siapa pun.",
       "p3": "Penitipan mandiri hanya berhasil jika orang biasa bisa memakainya tanpa rasa takut. Itulah mengapa dompet Lotus seperti Vase tampil sangat sederhana di permukaan sembari menegakkan keamanan ketat di baliknya. Kunci Anda tetap terisolasi di perangkat sendiri, setiap baris kode bersifat sumber terbuka, dan layar konfirmasi transaksi yang jelas membantu Anda mengenali penipuan, didukung perlindungan passkey serta Recovery Shares yang terpecah.",
-      "p4": "Lotus meluncur tanpa pre-mine, tanpa alokasi VC, dan tanpa penjualan awal orang dalam. Buka Vase di peramban mana saja, tambang di komputer Anda sendiri, dan audit setiap aturan dalam kode sumber terbukanya.",
+      "p4": "Lotus diluncurkan secara adil melalui Proof-of-Work tanpa pre-mine maupun alokasi orang dalam. Buka Vase di peramban mana saja, tambang di komputer Anda sendiri, dan audit setiap aturan dalam kode sumber terbukanya.",
       "historyCta": "Baca Sejarah Uang",
       "whyLotusCta": "Mengapa Lotus",
       "tourCta": "Ikuti Tur 2 Menit"
@@ -3640,6 +3643,99 @@
       "notFound": "Panduan tidak ditemukan",
       "allGuides": "Semua panduan",
       "updated": "Diperbarui"
+    }
+  },
+  "softwarePage": {
+    "metaTitle": "Perangkat Lunak Lotus",
+    "metaDescription": "Perangkat lunak open-source resmi Lotus: Vase Wallet dengan penambangan bawaan di browser, pesan terenkripsi Rapture, Lotus Explorer, lotusd, dan kompiler kontrak pintar.",
+    "eyebrow": "Perangkat lunak resmi Lotus",
+    "heading": "Perangkat Lunak Lotus",
+    "lead": "Alat open-source untuk uang tunai digital hak asuh mandiri, pesan pribadi, dan verifikasi lokal. Setiap aplikasi menyimpan kunci di perangkat Anda dan berjalan tanpa perantara pusat.",
+    "gridLabel": "Perangkat lunak Lotus lainnya",
+    "vase": {
+      "badge": "Dompet Utama & Penambang Browser",
+      "heading": "Vase",
+      "body": "Vase adalah dompet resmi Lotus. Buka di browser mana saja sebagai PWA, pasang ekstensi browser, atau gunakan aplikasi seluler asli. Tambang XPI pertama Anda langsung di PWA browser tanpa modal, verifikasi pembayaran kontrak sebelum menandatangani, dan pegang kendali penuh atas kunci Anda.",
+      "ctaExplore": "Jelajahi Vase",
+      "ctaOpen": "Buka Vase ↗"
+    },
+    "rapture": {
+      "badge": "Obrolan Terenkripsi, Forum & Perangko",
+      "heading": "Rapture",
+      "body": "Pesan pribadi, forum komunitas, dan dompet Lotus terintegrasi dalam satu tempat. Perangko XPI kecil di on-chain menahan spam dari kotak masuk tanpa menyerahkan moderasi ke platform pusat.",
+      "ctaExplore": "Jelajahi Rapture",
+      "ctaVisit": "Kunjungi Rapture.im ↗"
+    },
+    "explorer": {
+      "badge": "Penjelajah Blok & Kontrak",
+      "heading": "Lotus Explorer",
+      "body": "Periksa blok langsung, transaksi, token asli, dan cabang kontrak secara real time. Dibangun di atas pengindeks Chronik internal untuk pencarian cepat tanpa pelacakan pihak ketiga.",
+      "ctaOpen": "Buka Explorer ↗",
+      "ctaDetails": "Detail Explorer"
+    },
+    "node": {
+      "badge": "Infrastruktur Inti",
+      "heading": "Node Lotus (lotusd) & Kompiler",
+      "body": "Jalankan node validator penuh dengan finalitas Snowstorm dan pengindeksan Chronik, atau kompilasi covenant MAST multi-cabang dengan kompiler kontrak pintar Lotus.",
+      "ctaDownloads": "Unduhan",
+      "ctaDevelopers": "Dokumentasi"
+    }
+  },
+  "vasePage": {
+    "metaTitle": "Vase Wallet",
+    "metaDescription": "Dompet Lotus hak asuh mandiri dengan penambangan PWA bawaan di browser, kata sandi OPAQUE, passkey WebAuthn, Kode Pemulihan LRC-1, Kode Pembayaran, Tautan Hadiah, dan pemeriksaan covenant lokal.",
+    "eyebrow": "Dompet resmi Lotus",
+    "heading": "Vase Wallet",
+    "tagline": "Dompet hak asuh mandiri, penandatanganan jelas, dan penambangan bawaan di browser.",
+    "lead": "Vase menghadirkan uang digital Lotus di tab browser, ekstensi, atau ponsel tanpa menyerahkan kunci ke kustodian. Mulai tanpa instalasi di wallet.lotus.net, tambang XPI pertama langsung di aplikasi, dan lihat jumlah pembayaran pasti sebelum menyetujui transaksi.",
+    "platformsLabel": "Platform Vase yang didukung",
+    "platforms": {
+      "pwa": "Web PWA",
+      "extension": "Ekstensi Chrome / Firefox / Safari",
+      "mobile": "iOS & Android"
+    },
+    "ctaOpen": "Buka Vase ↗",
+    "ctaHelp": "Bantuan & Panduan",
+    "ctaWallets": "Semua Dompet",
+    "mining": {
+      "badge": "Penambangan Bawaan di Browser (PWA)",
+      "heading": "Tambang XPI pertama Anda langsung di browser",
+      "body": "Vase menyertakan penambang pool bawaan langsung di dalam web PWA wallet.lotus.net. Anda tidak perlu plugin browser, ekstensi, atau unduhan toko aplikasi. Buka Vase di ponsel atau laptop, atur penggeser intensitas, dan tambang XPI pertama dengan $0 langsung ke alamat dompet Anda.",
+      "cta": "Tambang Gratis di Vase ↗"
+    },
+    "security": {
+      "heading": "Keamanan, Pemulihan & Akses",
+      "intro": "Kriptografi kuat yang tidak mengganggu sampai Anda membutuhkannya.",
+      "opaqueHeading": "Kata Sandi OPAQUE & Passkey WebAuthn",
+      "opaqueBody": "Vase mengautentikasi akun dengan OPAQUE PAKE zero-knowledge sehingga kata sandi tidak pernah meninggalkan perangkat dalam teks biasa. Pasangkan dengan Touch ID, Face ID, atau kunci keamanan perangkat keras via WebAuthn untuk buka kunci lokal cepat yang tahan phishing dan melindungi cadangan cloud terenkripsi.",
+      "recoveryHeading": "Pemulihan LRC-1 & Bagian Terpisah",
+      "recoveryBody": "Cadangkan secara offline dengan Kode Pemulihan Lotus (LRC-1) ber-checksum yang langsung mendeteksi salah ketik. Untuk kustodi terdistribusi, pecah pemulihan menjadi Bagian Pemulihan Ambang dari 2-dari-3 hingga 6-dari-10 sehingga tidak ada bagian tunggal yang mengungkap kunci Anda.",
+      "pairingHeading": "Pemasangan Perangkat Terenkripsi (xpi.cash/p)",
+      "pairingBody": "Sinkronkan Vase Seluler dan Web dengan satu pindaian QR terenkripsi ujung-ke-ujung melalui xpi.cash/p. Kunci pemasangan hanya tersimpan di #fragment URL dan diverifikasi oleh PIN 6 digit sekali pakai."
+    },
+    "payments": {
+      "heading": "Pembayaran, Privasi & Pesan",
+      "intro": "Pembayaran langsung tanpa membocorkan riwayat atau memercayai permintaan yang tidak jelas.",
+      "codesHeading": "Kode Pembayaran Pribadi",
+      "codesBody": "Bagikan satu kode pembayaran publik yang dapat dipakai ulang alih-alih memakai ulang alamat mentah. Setiap pembayaran masuk otomatis menurunkan alamat on-chain baru, dengan jumlah yang diminta opsional langsung di dalam QR.",
+      "linksHeading": "Pembayaran 1-Klik, Tautan Hadiah & Lotus Rain",
+      "linksBody": "Bagikan tautan xpi.cash (/s, /a, /p, /c) atau tombol Bayar dengan Vase yang membuka ekstensi, aplikasi asli, atau wallet.lotus.net. Kirim Tautan Hadiah bertema ber-PIN yang bisa diklaim tanpa dompet (rahasia tetap di #fragment URL sambil memasangkan kontak), atau kirim Lotus Rain satu transaksi ke grup.",
+      "inboxHeading": "Kotak Masuk Terenkripsi & Kontak",
+      "inboxBody": "Terima permintaan pembayaran dan tanda terima CBOR Rapture dengan lencana pengirim tersegel dan perangko anti-spam. Blokir pengirim yang tidak diinginkan dalam satu ketukan, dan simpan catatan serta tag transaksi pribadi di perangkat Anda sendiri."
+    },
+    "apps": {
+      "heading": "Aplikasi Web, Kontrak & Alat",
+      "intro": "Masuk web pribadi, covenant yang dapat diverifikasi, dan pencatatan harian bawaan.",
+      "signinHeading": "Masuk Tanpa Kata Sandi (browser-connect/1)",
+      "signinBody": "Masuk ke situs melalui browser-connect/1 dengan kunci BIP-340 Schnorr per situs yang tidak dapat ditautkan (SLIP-0013) lewat popup ekstensi 1-klik atau pindaian QR seluler. Jabat tangan siluman tidak pernah menyuntikkan skrip ke halaman sehingga situs tidak bisa melakukan fingerprinting dompet Anda.",
+      "contractsHeading": "Penandatanganan Jelas & Kontrak di Perangkat",
+      "contractsBody": "Sebelum menyetujui panggilan kontrak seperti GiftClaim, Vase menjalankan walletChecks secara lokal di VM perangkat dan menampilkan perubahan XPI serta token LRC-20 secara tepat beserta biaya maksimum. Batas sesi per situs dapat dicabut dengan 1 klik.",
+      "toolsHeading": "Oracle AVU & Ekspor CSV Pajak",
+      "toolsBody": "Konversi jumlah secara langsung dengan kalkulator XPI, AVU, dan USD (1 AVU = 1 kWh), dan ekspor riwayat Anda sebagai CSV Pajak yang rapi kapan pun dibutuhkan."
+    },
+    "cta": {
+      "heading": "Siap mencoba Vase?",
+      "body": "Buka Vase di browser Anda sekarang untuk membuat dompet dan menambang XPI awal, atau baca panduan langkah demi langkah terlebih dahulu."
     }
   }
 }

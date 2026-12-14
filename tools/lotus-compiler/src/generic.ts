@@ -52,7 +52,13 @@ import {
   type Expr,
   type Helper,
   type HelperStmt,
+  type ImplementsEntry,
   type ImportDecl,
+  type InterfaceDecl,
+  type InterfaceMethodArtifact,
+  type InterfaceMethodSig,
+  type InterfaceRef,
+  type InterfaceStateBinding,
   type LanguageVersion,
   type LinkedContract,
   type LinkedProgramSource,
@@ -94,6 +100,7 @@ import {
   type SemanticSpan,
   type StaticChecksSummary,
 } from './contract-semantics.js';
+import { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js';
 
 export {
   DEFAULT_COMPILER_EDITION,
@@ -128,7 +135,13 @@ export {
   type Expr,
   type Helper,
   type HelperStmt,
+  type ImplementsEntry,
   type ImportDecl,
+  type InterfaceDecl,
+  type InterfaceMethodArtifact,
+  type InterfaceMethodSig,
+  type InterfaceRef,
+  type InterfaceStateBinding,
   type LanguageVersion,
   type LinkedContract,
   type LinkedProgramSource,
@@ -166,6 +179,7 @@ export {
   type SemanticSpan,
   type StaticChecksSummary,
 } from './contract-semantics.js';
+export { checkAndBuildImplements, computeInterfaceDigest } from './interfaces.js';
 
 /** Notes for an inlined helper chain. The expansion stack itself is capped at 16. */
 const MAX_INLINE_NOTES = 16;
@@ -2055,7 +2069,9 @@ class Compiler {
           helperExpansions: emitter.expansions, dynamicSignatureChecks: worstCaseSignatureChecks } };
   }
   compile(contractName = this.options.contract): ContractArtifact {
-    const c = this.contract(contractName); const root = this.root(c.name); const bound = this.bound(c.name);
+    const c = this.contract(contractName);
+    const implementsEntries = checkAndBuildImplements(c, this.program, this.diag);
+    const root = this.root(c.name); const bound = this.bound(c.name);
     const methods: MethodArtifact[] = c.methods.map(m => {
       const compiled = this.method(c.name,m.name);
       return { name: m.name, invocation:c.kind === 'token' ? 'mint' as const : 'spend' as const,
@@ -2071,6 +2087,9 @@ class Compiler {
       constructor: c.params.map(p => ({ name:p.name,type:p.type })), bindings: c.params.map(p => ({ name:p.name,...bound.get(p.name)!.binding })),
       methods, policy: { branches: [hex(root.root)], paths: [[0]], root: hex(root.root), treeRecipe: 'sorted-leaves-largest-power-split-v1' },
       compiler: { name: COMPILER_NAME, version: COMPILER_VERSION, edition: this.resolvedEdition, optimizerVersion: this.resolvedOptimizerVersion } };
+    if (implementsEntries && implementsEntries.length > 0) {
+      artifact.implements = implementsEntries;
+    }
     if (hasContractSemantics(c)) {
       const walletScripts = new Map<string, string>();
       const collectAssignedLocals = (body: readonly Stmt[], out: Set<string>): void => {
@@ -2328,6 +2347,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
         ...(s.program.edition !== undefined ? { edition: s.program.edition } : {}),
         ...(s.program.optimizerVersion !== undefined ? { optimizerVersion: s.program.optimizerVersion } : {}),
         ...(s.program.states?.length ? { states: new Map(s.program.states.map(st => [st.name, st])) } : {}),
+        ...(s.program.interfaces?.length ? { interfaces: new Map(s.program.interfaces.map(i => [i.canonicalKey ?? i.name, i])) } : {}),
         helpers: new Map(s.program.helpers.map(h => [h.name, h])), contracts: new Map(s.program.contracts.map(x => [x.name, x])), imports: [],
       };
       const bag = new DiagnosticBag(new SourceManager(), '<source>'); requireOptions(options, bag);
