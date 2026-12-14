@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -400,12 +400,16 @@ test('paths: traversal, absolute, symlink escapes, case/Unicode collisions and u
   renameSync(join(dir, 'packages/core/src/internal.lotus'), join(dir, 'packages/core/src/tmp.lotus'));
   renameSync(join(dir, 'packages/core/src/tmp.lotus'), join(dir, 'packages/core/src/Internal.lotus'));
   await rejects(dir, 'undeclared-file', e => e.file === 'packages/core/src/Internal.lotus');
-  // Unicode normalization: NFC and NFD spellings of one name.
+  // Both spellings are undeclared, even on filesystems that store them separately.
   ({ dir } = copy());
   writeFileSync(join(dir, 'packages/core/src/caf\u00e9.lotus'), '');
   writeFileSync(join(dir, 'packages/core/src/cafe\u0301.lotus'), '');
-  const distinct = readdirSync(join(dir, 'packages/core/src')).filter(name => name.startsWith('caf')).length;
-  await rejects(dir, distinct === 2 ? 'path-collision' : 'undeclared-file');
+  await rejects(dir, 'undeclared-file', e => e.file.normalize('NFC') === 'packages/core/src/caf\u00e9.lotus');
+  // A folded alias of a declared ASCII path collides with the declared path.
+  ({ dir } = copy());
+  const alias = '\uff41mounts.lotus';
+  writeFileSync(join(dir, 'packages/core/src', alias), '');
+  await rejects(dir, 'path-collision', e => e.file === `packages/core/src/${alias}`);
   // Undeclared file inside a source root.
   ({ dir } = copy());
   writeFileSync(join(dir, 'packages/core/src/extra.lotus'), 'export function x(a: Amount): Amount { return a; }\n');

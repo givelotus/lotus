@@ -4,8 +4,9 @@ Start with the [contract gallery](examples/gallery/README.md) for payments, help
 
 ## Running tests
 
-Run `npm test` from this directory. The JavaScript-only tests and shared
-fee-vector checks need Node. Python-backed tests need the reference dependencies
+From this directory, run `npm ci`, `npm ci --prefix ../../web/lotus-net`, and
+`npm test`. The site dependencies let the suite render the language spec and
+check the generated SDK tabs. Python-backed tests need the reference dependencies
 from `../lotus-v2-reference/requirements.txt` and `jsonschema` from
 `test/requirements-vm.txt`. Set `LOTUS_V2_PYTHON` to that environment's Python.
 Tests that require unavailable dependencies report a skip or identify the
