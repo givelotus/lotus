@@ -36,6 +36,7 @@ const (
 	KindSync    NotifyKind = "sync"
 	KindEvent   NotifyKind = "event"
 	KindPayReq  NotifyKind = "payreq"
+	KindFortune NotifyKind = "fortune"
 )
 
 const (
@@ -78,8 +79,10 @@ type Subscription struct {
 	Endpoint    string    `json:"endpoint"`
 	P256DH      string    `json:"p256dh,omitempty"`
 	AuthSecret  string    `json:"authSecret,omitempty"`
-	APNSSandbox bool      `json:"apnsSandbox,omitempty"`
-	Location    *Location `json:"location,omitempty"`
+	APNSSandbox     bool      `json:"apnsSandbox,omitempty"`
+	FortunesEnabled bool      `json:"fortunesEnabled,omitempty"`
+	TZOffsetMinutes int       `json:"tzOffsetMinutes,omitempty"`
+	Location        *Location `json:"location,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	ExpiresAt   time.Time `json:"expiresAt"`
@@ -333,10 +336,14 @@ func NewSSRFSafeHTTPClient(timeout time.Duration, allowPrivate bool) *http.Clien
 // MarshalPayload produces the canonical JSON payload for Web Push / UnifiedPush.
 // Non-event kinds are strictly blind wake-up nudges with zero user/wallet metadata.
 func (p NotifyPayload) MarshalPayload() ([]byte, error) {
-	if p.Kind == KindEvent && p.Announcement != nil {
+	if (p.Kind == KindEvent || p.Kind == KindFortune) && p.Announcement != nil {
+		eventName := "announcement"
+		if p.Kind == KindFortune {
+			eventName = "fortune"
+		}
 		body := map[string]any{
 			"v":     1,
-			"event": "announcement",
+			"event": eventName,
 			"kind":  string(p.Kind),
 			"title": strings.TrimSpace(p.Announcement.Title),
 			"body":  strings.TrimSpace(p.Announcement.Body),

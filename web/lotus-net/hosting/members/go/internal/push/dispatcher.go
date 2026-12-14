@@ -147,6 +147,16 @@ func (d *Dispatcher) sendOne(ctx context.Context, sub Subscription, payload Noti
 	}
 }
 
+// SendSubscription delivers a single push payload to a specific subscription,
+// automatically pruning permanently dead endpoints from Store.
+func (d *Dispatcher) SendSubscription(ctx context.Context, sub Subscription, payload NotifyPayload) error {
+	err := d.sendOne(ctx, sub, payload)
+	if errors.Is(err, ErrDeadSubscription) && d.Store != nil {
+		_, _ = d.Store.DeleteDeadEndpoint(ctx, sub.Transport, sub.Endpoint)
+	}
+	return err
+}
+
 // FanOut delivers payload concurrently across all subscriptions, pruning permanently
 // dead endpoints automatically and never logging tokens or endpoints.
 func (d *Dispatcher) FanOut(ctx context.Context, subs []Subscription, payload NotifyPayload) NotifySummary {

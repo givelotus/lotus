@@ -7,11 +7,16 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     p256dh TEXT NOT NULL DEFAULT '',
     auth_secret TEXT NOT NULL DEFAULT '',
     apns_sandbox BOOLEAN NOT NULL DEFAULT FALSE,
+    fortunes_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    tz_offset_minutes INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT push_subscriptions_topic_device_unique UNIQUE (topic_hash, device_id)
 );
+
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS fortunes_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS tz_offset_minutes INTEGER NOT NULL DEFAULT 0;
 
 DROP INDEX IF EXISTS idx_push_subscriptions_geo_cell;
 ALTER TABLE push_subscriptions DROP COLUMN IF EXISTS geo_cell;

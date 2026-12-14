@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -11,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func pushAndPayreqHandlersFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bool) (*push.Handler, *payreq.Handler, error) {
+func pushAndPayreqHandlersFromEnvironment(ctx context.Context, pool *pgxpool.Pool, trustEdgeHeader bool) (*push.Handler, *payreq.Handler, error) {
 	var (
 		pushStore   push.Store
 		payreqStore payreq.Store
@@ -67,10 +68,38 @@ func pushAndPayreqHandlersFromEnvironment(pool *pgxpool.Pool, trustEdgeHeader bo
 		}
 	}
 
+	var fortuneScheduler push.FortuneScheduler
+	if temporalAddr := strings.TrimSpace(os.Getenv("TEMPORAL_ADDRESS")); temporalAddr != "" {
+		disableTLS := strings.EqualFold(strings.TrimSpace(os.Getenv("TEMPORAL_TLS")), "false") ||
+			strings.TrimSpace(os.Getenv("TEMPORAL_TLS")) == "0"
+		fortuneURL := strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN"))
+		if fortuneURL == "" {
+			fortuneURL = push.FortuneDefaultURL
+		}
+		sched, cleanup, err := push.StartTemporalFortuneWorker(ctx, push.TemporalFortuneConfig{
+			Address:    temporalAddr,
+			Namespace:  os.Getenv("TEMPORAL_NAMESPACE"),
+			APIKey:     os.Getenv("TEMPORAL_API_KEY"),
+			TaskQueue:  os.Getenv("TEMPORAL_TASK_QUEUE"),
+			DisableTLS: disableTLS,
+			FortuneURL: fortuneURL,
+		}, pushStore, dispatcher)
+		if err != nil {
+			log.Printf("temporal fortune worker disabled (dial/start failed): %v", err)
+		} else {
+			fortuneScheduler = sched
+			go func() {
+				<-ctx.Done()
+				cleanup()
+			}()
+		}
+	}
+
 	pushHandler := push.NewHandler(push.HandlerConfig{
-		Store:           pushStore,
-		Dispatcher:      dispatcher,
-		NotifyToken:     os.Getenv("LOTUS_PUSH_NOTIFY_TOKEN"),
+		Store:            pushStore,
+		Dispatcher:       dispatcher,
+		FortuneScheduler: fortuneScheduler,
+		NotifyToken:      os.Getenv("LOTUS_PUSH_NOTIFY_TOKEN"),
 		AllowedOrigins:  allowedOrigins,
 		TrustEdgeHeader: trustEdgeHeader,
 		ProtectedTopic: func(ctx context.Context, topicHash string) bool {
