@@ -427,7 +427,7 @@
         },
         "compiler": {
           "name": "@givelotus/compiler",
-          "version": "0.3.0",
+          "version": "0.4.0",
           "edition": "2026.2",
           "optimizerVersion": "v1"
         },
@@ -435,7 +435,7 @@
           "schema": "lotus/build-graph/1",
           "compiler": {
             "name": "@givelotus/compiler",
-            "version": "0.3.0",
+            "version": "0.4.0",
             "profile": "optimized"
           },
           "target": "P01-P02-P03-candidate-2026-10-14",
@@ -1813,7 +1813,7 @@
         },
         "compiler": {
           "name": "@givelotus/compiler",
-          "version": "0.3.0",
+          "version": "0.4.0",
           "edition": "2026.2",
           "optimizerVersion": "v1"
         },
@@ -1841,7 +1841,7 @@
           "schema": "lotus/build-graph/1",
           "compiler": {
             "name": "@givelotus/compiler",
-            "version": "0.3.0",
+            "version": "0.4.0",
             "profile": "optimized"
           },
           "target": "P01-P02-P03-candidate-2026-10-14",
@@ -3219,7 +3219,7 @@
         },
         "compiler": {
           "name": "@givelotus/compiler",
-          "version": "0.3.0",
+          "version": "0.4.0",
           "edition": "2026.2",
           "optimizerVersion": "v1"
         },
@@ -3247,7 +3247,7 @@
           "schema": "lotus/build-graph/1",
           "compiler": {
             "name": "@givelotus/compiler",
-            "version": "0.3.0",
+            "version": "0.4.0",
             "profile": "optimized"
           },
           "target": "P01-P02-P03-candidate-2026-10-14",

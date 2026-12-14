@@ -10,7 +10,7 @@ token VoucherMintToken<issuer: PublicKey, transfer_rules: ContractRootHash> {
     require(amount > 0);
     found = 0;
     for inp in tx.inputs {
-      if inp.is_spend && bytes32(inp.txid) == bound_txid && inp.vout == bound_vout {
+      if inp.is_spend && inp.txid == bound_txid && inp.vout == bound_vout {
         found += 1;
       }
     }

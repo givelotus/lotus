@@ -14,7 +14,7 @@ token UniqueNFT<
     require(commitment == metadata_hash);
     seed_spent = 0;
     for inp in tx.inputs {
-      if inp.is_spend && bytes32(inp.txid) == seed_txid && inp.vout == seed_vout {
+      if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
         seed_spent += 1;
       }
     }
