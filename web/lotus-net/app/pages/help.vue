@@ -176,9 +176,15 @@ useHead(() => ({
 
 .help-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 2.25rem;
+}
+
+@media (max-width: 40rem) {
+  .help-cards {
+    grid-template-columns: 1fr;
+  }
 }
 
 .help-topic-card h2 {

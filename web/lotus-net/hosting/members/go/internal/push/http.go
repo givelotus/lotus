@@ -29,6 +29,7 @@ const (
 type HandlerConfig struct {
 	Store                 Store
 	Dispatcher            *Dispatcher
+	FortuneScheduler      FortuneScheduler
 	NotifyToken           string
 	AllowedOrigins        []string
 	TrustEdgeHeader       bool
@@ -41,9 +42,10 @@ type HandlerConfig struct {
 }
 
 type Handler struct {
-	store           Store
-	dispatcher      *Dispatcher
-	notifyToken     string
+	store            Store
+	dispatcher       *Dispatcher
+	fortuneScheduler FortuneScheduler
+	notifyToken      string
 	allowedOrigins  map[string]struct{}
 	trustEdgeHeader bool
 	allowPrivate    bool
@@ -92,9 +94,10 @@ func NewHandler(cfg HandlerConfig) *Handler {
 		}
 	}
 	return &Handler{
-		store:           cfg.Store,
-		dispatcher:      cfg.Dispatcher,
-		notifyToken:     strings.TrimSpace(cfg.NotifyToken),
+		store:            cfg.Store,
+		dispatcher:       cfg.Dispatcher,
+		fortuneScheduler: cfg.FortuneScheduler,
+		notifyToken:      strings.TrimSpace(cfg.NotifyToken),
 		allowedOrigins:  origins,
 		trustEdgeHeader: cfg.TrustEdgeHeader,
 		allowPrivate:    cfg.AllowPrivateEndpoints,
@@ -251,16 +254,18 @@ type TopicProof struct {
 }
 
 type upsertSubscriptionRequest struct {
-	DeviceID    string       `json:"deviceId"`
-	Transport   Transport    `json:"transport"`
-	Endpoint    string       `json:"endpoint"`
-	P256DH      string       `json:"p256dh,omitempty"`
-	AuthSecret  string       `json:"authSecret,omitempty"`
-	APNSSandbox bool         `json:"apnsSandbox,omitempty"`
-	Topics      []string     `json:"topics,omitempty"`
-	Location    *Location    `json:"location,omitempty"`
-	Proof       *TopicProof  `json:"proof,omitempty"`
-	TopicProofs []TopicProof `json:"topicProofs,omitempty"`
+	DeviceID        string       `json:"deviceId"`
+	Transport       Transport    `json:"transport"`
+	Endpoint        string       `json:"endpoint"`
+	P256DH          string       `json:"p256dh,omitempty"`
+	AuthSecret      string       `json:"authSecret,omitempty"`
+	APNSSandbox     bool         `json:"apnsSandbox,omitempty"`
+	FortunesEnabled *bool        `json:"fortunesEnabled,omitempty"`
+	TZOffsetMinutes *int         `json:"tzOffsetMinutes,omitempty"`
+	Topics          []string     `json:"topics,omitempty"`
+	Location        *Location    `json:"location,omitempty"`
+	Proof           *TopicProof  `json:"proof,omitempty"`
+	TopicProofs     []TopicProof `json:"topicProofs,omitempty"`
 }
 
 // SubscribeProofDigest computes sha256("lotus/push/v1:subscribe:" + deviceId + ":" + topicHash + ":" + nonce).
@@ -353,6 +358,11 @@ func locationFallbackTopicHash(deviceID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func fortuneFallbackTopicHash(deviceID string) string {
+	sum := sha256.Sum256([]byte("fortune:" + deviceID))
+	return hex.EncodeToString(sum[:])
+}
+
 func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Request) {
 	h.applyCORS(w, r)
 	if !h.allowIP(r) {
@@ -382,6 +392,21 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	tzOffsetMinutes := 0
+	if req.TZOffsetMinutes != nil {
+		if err := ValidateTZOffsetMinutes(*req.TZOffsetMinutes); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		tzOffsetMinutes = *req.TZOffsetMinutes
+	}
+	// Default weekly Lotus Fortunes ON for Web Push (VAPID) subscribers;
+	// native APNS/FCM/UnifiedPush clients default OFF unless explicitly requested
+	// because Dart Vase schedules offline local notifications on-device.
+	fortunesEnabled := req.Transport == TransportVAPID
+	if req.FortunesEnabled != nil {
+		fortunesEnabled = *req.FortunesEnabled
+	}
 
 	seen := make(map[string]struct{}, len(req.Topics))
 	topics := make([]string, 0, len(req.Topics))
@@ -408,8 +433,11 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 	if len(topics) == 0 && req.Location != nil {
 		topics = append(topics, locationFallbackTopicHash(req.DeviceID))
 	}
+	if len(topics) == 0 && fortunesEnabled {
+		topics = append(topics, fortuneFallbackTopicHash(req.DeviceID))
+	}
 	if len(topics) == 0 || len(topics) > MaxTopicsPerDevice {
-		writeError(w, http.StatusBadRequest, "topics must contain 1 to 64 valid topic hashes (or specify opt-in location)")
+		writeError(w, http.StatusBadRequest, "topics must contain 1 to 64 valid topic hashes (or specify opt-in location or fortunes)")
 		return
 	}
 
@@ -497,16 +525,18 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 
 	expiresAt := now.Add(h.subscriptionTTL)
 	sub := Subscription{
-		DeviceID:    req.DeviceID,
-		Transport:   req.Transport,
-		Endpoint:    req.Endpoint,
-		P256DH:      req.P256DH,
-		AuthSecret:  req.AuthSecret,
-		APNSSandbox: req.APNSSandbox,
-		Location:    req.Location,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		ExpiresAt:   expiresAt,
+		DeviceID:        req.DeviceID,
+		Transport:       req.Transport,
+		Endpoint:        req.Endpoint,
+		P256DH:          req.P256DH,
+		AuthSecret:      req.AuthSecret,
+		APNSSandbox:     req.APNSSandbox,
+		FortunesEnabled: fortunesEnabled,
+		TZOffsetMinutes: tzOffsetMinutes,
+		Location:        req.Location,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+		ExpiresAt:       expiresAt,
 	}
 	if err := h.store.UpsertDevice(r.Context(), sub, topics); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not store push subscription")
@@ -515,10 +545,16 @@ func (h *Handler) handleUpsertSubscriptions(w http.ResponseWriter, r *http.Reque
 	for topicHash, pk := range verifiedTopics {
 		h.recordBoundTopic(topicHash, pk)
 	}
+	if h.fortuneScheduler != nil {
+		syncCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		_ = h.fortuneScheduler.SyncDevice(syncCtx, req.DeviceID, fortunesEnabled, tzOffsetMinutes)
+		cancel()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"deviceId":  req.DeviceID,
-		"topics":    len(topics),
-		"expiresAt": expiresAt.Format(time.RFC3339),
+		"deviceId":        req.DeviceID,
+		"topics":          len(topics),
+		"fortunesEnabled": fortunesEnabled,
+		"expiresAt":       expiresAt.Format(time.RFC3339),
 	})
 }
 
@@ -544,6 +580,11 @@ func (h *Handler) handleDeleteSubscription(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not delete push subscription")
 		return
+	}
+	if topicHash == "" && h.fortuneScheduler != nil {
+		cancelCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		_ = h.fortuneScheduler.CancelDevice(cancelCtx, deviceID)
+		cancel()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"deleted": deleted,

@@ -459,8 +459,8 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 .abm-shell__toolbar {
   position: -webkit-sticky;
   position: sticky;
-  top: 0.5rem;
-  z-index: 40;
+  top: var(--site-header-height, 4.9rem);
+  z-index: 30;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -474,6 +474,13 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 4px 16px rgba(28, 16, 38, 0.06);
   min-width: 0;
+}
+
+@media (max-width: 48rem) {
+  .abm-shell__toolbar {
+    position: static;
+    top: auto;
+  }
 }
 
 .abm-shell__transport {
@@ -610,9 +617,9 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
   }
 }
 
-@media (max-width: 30rem) {
-  .abm-shell__kpis {
-    grid-template-columns: 1fr;
+@media (max-width: 81.999rem) {
+  .abm-shell__kpi:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -689,10 +696,18 @@ function kpiBadgeVariant(tone?: AbmKpi["tone"]) {
 
 .abm-shell__views {
   min-width: 0;
+  scroll-margin-top: 10rem;
+}
+
+.abm-shell__views :deep([role="tabpanel"]),
+.abm-shell__views :deep([id]),
+.abm-shell__after :deep([id]) {
+  scroll-margin-top: 10rem;
 }
 
 .abm-shell__equations {
   min-width: 0;
+  scroll-margin-top: 10rem;
 }
 
 .abm-shell__equations-intro {

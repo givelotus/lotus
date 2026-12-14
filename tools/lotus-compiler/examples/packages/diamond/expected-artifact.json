@@ -837,7 +837,7 @@
   },
   "compiler": {
     "name": "@givelotus/compiler",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "edition": "2026.2",
     "optimizerVersion": "v1"
   },
@@ -845,7 +845,7 @@
     "schema": "lotus/build-graph/1",
     "compiler": {
       "name": "@givelotus/compiler",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "profile": "optimized"
     },
     "target": "P01-P02-P03-candidate-2026-10-14",
@@ -995,7 +995,7 @@
         ]
       }
     ],
-    "digest": "2caeebd1de4f6a5105974111ad36526d1c23c301ed11a47b1bdf97cefa19bdfc"
+    "digest": "b7563963cfbfb0250d8b1520489131cd200956b8c73c36b9814e4282ce2a045c"
   },
   "source": {
     "program": {

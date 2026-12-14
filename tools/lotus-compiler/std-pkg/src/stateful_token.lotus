@@ -3,12 +3,14 @@ pragma optimizer "v2";
 
 // Stateful fungible token with transfer, 1-to-2 split, and 2-to-1 UTXO merge.
 
+import package::interfaces::{InlineStatefulTransferRules};
+
 state inline TokenState {
     weight: Int,
     min_lock_height: Int,
 }
 
-export contract StatefulTokenRules {
+export contract StatefulTokenRules implements InlineStatefulTransferRules {
     function transfer(weight: Int, lock_h: Int) {
         require(weight >= 0);
         require(lock_h >= 0);
@@ -17,6 +19,7 @@ export contract StatefulTokenRules {
         in_count = 0;
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
                 in_count += 1;
             }
         }
@@ -45,6 +48,7 @@ export contract StatefulTokenRules {
         in_count = 0;
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
                 in_count += 1;
             }
         }

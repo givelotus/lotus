@@ -9,9 +9,14 @@ import {
 } from './server-config.js';
 import {
   COARSE_LOCATION_CONSENT_COPY,
+  canRequestWebNotifications,
+  getWebNotificationPermission,
   isCoarseLocationEnabled,
+  isFortunesEnabled,
   setCoarseLocationConsent,
+  setFortunesEnabled,
   shouldPromptCoarseLocation,
+  syncBrowserWebPushSubscription,
 } from './push-client.js';
 import { SETTINGS_COMMUNITY_LINKS } from './wallet-nav.js';
 
@@ -19,7 +24,7 @@ const props = defineProps({
   section: { type: String, required: true }, // 'server' | 'notifications' | 'help'
 });
 
-const emit = defineEmits(['server-change', 'coarse-location-change']);
+const emit = defineEmits(['server-change', 'coarse-location-change', 'fortunes-change', 'push-change']);
 
 // Unified Server setting state
 const serverInput = ref(getVaseServerOrigin());
@@ -52,10 +57,71 @@ function resetServer() {
   emit('server-change', clean);
 }
 
-// Notifications & Coarse Location state (OFF by default)
+// Notifications, Lotus Fortunes & Coarse Location state
+const notificationPermission = ref(getWebNotificationPermission());
+const pushBusy = ref(false);
+const pushStatus = ref('');
+const fortunesEnabled = ref(isFortunesEnabled());
 const coarseLocationEnabled = ref(isCoarseLocationEnabled());
 const showConsentDialog = ref(false);
 const locationStatus = ref('');
+
+async function enableWebNotifications() {
+  pushStatus.value = '';
+  if (!canRequestWebNotifications()) {
+    notificationPermission.value = 'unsupported';
+    pushStatus.value = 'This browser does not support push notifications.';
+    return;
+  }
+  pushBusy.value = true;
+  try {
+    const result = await globalThis.Notification.requestPermission();
+    notificationPermission.value = result;
+    if (result !== 'granted') {
+      pushStatus.value =
+        result === 'denied'
+          ? 'Notifications are blocked in your browser settings.'
+          : 'Notification permission was not granted.';
+      emit('push-change', { permission: result, subscribed: false });
+      return;
+    }
+    try {
+      const synced = await syncBrowserWebPushSubscription({
+        serverOrigin: getVaseServerOrigin(),
+        fortunesEnabled: fortunesEnabled.value,
+      });
+      pushStatus.value = synced.subscribed
+        ? 'Notifications enabled.'
+        : 'Notification permission granted.';
+      emit('push-change', synced);
+    } catch {
+      pushStatus.value = 'Notification permission granted; push sync will retry when online.';
+      emit('push-change', { permission: result, subscribed: false });
+    }
+  } finally {
+    pushBusy.value = false;
+  }
+}
+
+async function onToggleFortunes(event) {
+  const next = Boolean(event?.target?.checked);
+  setFortunesEnabled(next);
+  fortunesEnabled.value = next;
+  pushStatus.value = next
+    ? 'Weekly Lotus Fortunes enabled.'
+    : 'Weekly Lotus Fortunes paused.';
+  emit('fortunes-change', next);
+  if (notificationPermission.value === 'granted') {
+    try {
+      await syncBrowserWebPushSubscription({
+        serverOrigin: getVaseServerOrigin(),
+        fortunesEnabled: next,
+      });
+    } catch {
+      // Best-effort sync; local preference is saved and will re-sync on next open.
+    }
+  }
+}
 
 function onToggleCoarseLocation(event) {
   const next = Boolean(event?.target?.checked);
@@ -133,6 +199,55 @@ onMounted(() => {
 
   <section v-else-if="section === 'notifications'" class="exact-balance-card settings-panel-card" aria-label="Notifications and coarse location">
     <p class="small muted">Notifications</p>
+    <div class="settings-toggle-row">
+      <div class="settings-toggle-copy">
+        <strong>Push Notifications</strong>
+        <p class="small muted">
+          <template v-if="notificationPermission === 'granted'">
+            Enabled for payment alerts and weekly Lotus Fortunes.
+          </template>
+          <template v-else-if="notificationPermission === 'denied'">
+            Blocked by browser settings. Re-enable notifications for this site to receive alerts.
+          </template>
+          <template v-else-if="notificationPermission === 'unsupported'">
+            Push notifications are not available in this browser context.
+          </template>
+          <template v-else>
+            Receive incoming payment alerts and an occasional Lotus Fortune, even when Vase is closed.
+          </template>
+        </p>
+      </div>
+      <button
+        v-if="notificationPermission === 'default'"
+        type="button"
+        class="secondary"
+        :disabled="pushBusy"
+        data-testid="settings-enable-notifications"
+        @click="enableWebNotifications"
+      >
+        {{ pushBusy ? 'Enabling…' : 'Enable' }}
+      </button>
+      <span v-else-if="notificationPermission === 'granted'" class="small muted">On</span>
+    </div>
+
+    <div class="settings-toggle-row">
+      <div class="settings-toggle-copy">
+        <strong>Lotus Fortunes</strong>
+        <p class="small muted">A gentle Lotus proverb or koan about once a week during daytime hours.</p>
+      </div>
+      <label class="settings-switch">
+        <input
+          type="checkbox"
+          :checked="fortunesEnabled"
+          data-testid="fortunes-toggle"
+          @change="onToggleFortunes"
+        >
+        <span class="settings-switch-label">{{ fortunesEnabled ? 'On' : 'Off' }}</span>
+      </label>
+    </div>
+
+    <p v-if="pushStatus" role="status" class="small muted">{{ pushStatus }}</p>
+
     <div class="settings-toggle-row">
       <div class="settings-toggle-copy">
         <strong>Coarse Location</strong>

@@ -26,7 +26,7 @@ const SAMPLE_BINDINGS = {
   'std/tokens/stateful-token-rules': {},
   'std/tokens/stateful-token': { issuer: PK1 },
   'std/tokens/upgradable-rules': { governance: PK1 },
-  'std/tokens/upgradable-token': { issuer: PK1, initial_rules: HASH32 },
+  'std/tokens/upgradable-token': { issuer: PK1, initial_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/unique-nft': { seed_txid: HASH32, seed_vout: 0n, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/collection-authority': { creator: PK1, collection_token: TOKEN32, max_items: 1000n },
   'std/nft/collection-mint': { authority: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
@@ -47,7 +47,7 @@ test('StandardTransferRules matches universal PadmaSwap BranchRoot exactly', () 
   assert.equal(identifyStandardTemplate(artifact.policy.root)?.id, 'std/tokens/standard-transfer-rules');
 });
 
-test('all 21 canonical 95/5 standard contracts compile cleanly with zero lint warnings and reproducible SpendBundles', () => {
+test('all 21 canonical standard contracts compile cleanly with zero lint warnings and reproducible SpendBundles', () => {
   assert.equal(STANDARD_CONTRACTS.length, 21);
   assert.deepEqual(STANDARD_CONTRACTS.map(spec => spec.id).sort(), Object.keys(SAMPLE_BINDINGS).sort());
   for (const spec of STANDARD_CONTRACTS) {

@@ -5,16 +5,23 @@ import { bytesToHex } from '@noble/hashes/utils';
 import {
   COARSE_LOCATION_CONSENT_COPY,
   COARSE_LOCATION_PROMPT_DELAY_MS,
+  WEB_NOTIFICATION_PROMPT_COOLDOWN_MS,
   addCoarseLocationNoise,
+  canRequestWebNotifications,
   computePaymentCodeTopicHash,
   computePushSubscribeProofDigest,
+  dismissWebNotificationPrompt,
+  getBrowserTimezoneOffsetMinutes,
   getCoarseLocationConsent,
   getOrCreatePushDeviceId,
   haversineMeters,
   isCoarseLocationEnabled,
+  isFortunesEnabled,
   registerWebPushSubscription,
   setCoarseLocationConsent,
+  setFortunesEnabled,
   shouldPromptCoarseLocation,
+  shouldPromptWebNotifications,
   signPushSubscribeProof,
   unregisterWebPushSubscription,
   urlBase64ToUint8Array,
@@ -207,4 +214,72 @@ test('Coarse Location is OFF by default, defers prompt for 3 days, uses exact co
 
   // urlBase64ToUint8Array helper decodes base64url cleanly
   assert.deepEqual(urlBase64ToUint8Array('AQID'), new Uint8Array([1, 2, 3]));
+});
+
+test('web notifications prompt works outside installed PWA and respects 14-day cooldown', () => {
+  const storage = createMemoryStorage();
+  const mockEnv = {
+    Notification: { permission: 'default', requestPermission: async () => 'granted' },
+    navigator: { serviceWorker: {} },
+    PushManager: function PushManager() {},
+  };
+
+  assert.equal(canRequestWebNotifications(mockEnv), true);
+  assert.equal(isFortunesEnabled(storage), true);
+  setFortunesEnabled(false, storage);
+  assert.equal(isFortunesEnabled(storage), false);
+  setFortunesEnabled(true, storage);
+  assert.equal(isFortunesEnabled(storage), true);
+
+  const day0 = Date.UTC(2026, 11, 1, 12, 0, 0);
+  assert.equal(shouldPromptWebNotifications(storage, day0, mockEnv), true);
+  dismissWebNotificationPrompt(storage, day0);
+  assert.equal(shouldPromptWebNotifications(storage, day0 + 1000, mockEnv), false);
+  assert.equal(
+    shouldPromptWebNotifications(storage, day0 + WEB_NOTIFICATION_PROMPT_COOLDOWN_MS, mockEnv),
+    true,
+  );
+
+  const tz = getBrowserTimezoneOffsetMinutes();
+  assert.ok(tz >= -720 && tz <= 840);
+});
+
+test('registerWebPushSubscription supports fortune-only VAPID registration without payment code keys', async () => {
+  const storage = createMemoryStorage();
+  let postedBody = null;
+  const fakeFetch = async (url, init = {}) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/v1/push/subscriptions' && init.method === 'POST') {
+      postedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          deviceId: postedBody.deviceId,
+          topics: 1,
+          fortunesEnabled: postedBody.fortunesEnabled,
+          expiresAt: '2027-01-14T00:00:00Z',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`unexpected fetch: ${init.method} ${url}`);
+  };
+
+  const res = await registerWebPushSubscription({
+    serverOrigin: 'https://wallet.lotus.net',
+    deviceId: 'web-browser-9999',
+    endpoint: 'https://push.example.com/sub/xyz',
+    p256dh: 'BOr7_fake_p256dh_key_123456',
+    authSecret: 'fake_auth_secret_123456',
+    fortunesEnabled: true,
+    tzOffsetMinutes: -480,
+    storage,
+    fetchImpl: fakeFetch,
+  });
+
+  assert.equal(res.deviceId, 'web-browser-9999');
+  assert.equal(res.fortunesEnabled, true);
+  assert.equal(postedBody.fortunesEnabled, true);
+  assert.equal(postedBody.tzOffsetMinutes, -480);
+  assert.equal(postedBody.topics, undefined);
+  assert.equal(postedBody.proof, undefined);
 });

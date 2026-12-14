@@ -28,6 +28,14 @@ import { mobile, showCamera } from './mobile-camera.js';
 import Scanner from './Scanner.vue';
 import WalletPairing from './WalletPairing.vue';
 import WalletSettingsPanel from './WalletSettingsPanel.vue';
+import {
+  canRequestWebNotifications,
+  dismissWebNotificationPrompt,
+  getWebNotificationPermission,
+  isFortunesEnabled,
+  shouldPromptWebNotifications,
+  syncBrowserWebPushSubscription,
+} from './push-client.js';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
@@ -1830,11 +1838,55 @@ function onExtensionPairingHint(event) {
   });
 }
 
+const showNotificationPrompt = ref(false);
+const notificationPromptBusy = ref(false);
+
+async function syncPushIfGranted() {
+  if (getWebNotificationPermission() !== 'granted') return;
+  try {
+    await syncBrowserWebPushSubscription({
+      serverOrigin: unifiedServerOrigin.value,
+      fortunesEnabled: isFortunesEnabled(),
+    });
+  } catch {
+    // Best-effort background push sync (e.g. offline or VAPID not configured yet).
+  }
+}
+
+async function onEnableNotificationsFromBanner() {
+  if (!canRequestWebNotifications()) {
+    showNotificationPrompt.value = false;
+    return;
+  }
+  notificationPromptBusy.value = true;
+  try {
+    const result = await globalThis.Notification.requestPermission();
+    showNotificationPrompt.value = false;
+    if (result === 'granted') {
+      await syncPushIfGranted();
+    } else if (result === 'default') {
+      dismissWebNotificationPrompt();
+    }
+  } finally {
+    notificationPromptBusy.value = false;
+  }
+}
+
+function onDismissNotificationBanner() {
+  dismissWebNotificationPrompt();
+  showNotificationPrompt.value = false;
+}
+
 onMounted(() => {
   didMount=true;
   refreshContacts();
   refreshPasswordRecipesVault();
   void refreshPriceReference();
+  if (getWebNotificationPermission() === 'granted') {
+    void syncPushIfGranted();
+  } else if (shouldPromptWebNotifications()) {
+    showNotificationPrompt.value = true;
+  }
   window.addEventListener('message', onExtensionPairingHint);
   try {
     const params = new URLSearchParams(window.location.search);
@@ -2004,6 +2056,36 @@ onBeforeUnmount(() => {
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
           :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>
+        <aside
+          v-if="showNotificationPrompt"
+          class="notification-prompt-banner"
+          aria-label="Enable notifications"
+          data-testid="web-notification-prompt"
+        >
+          <p class="small">
+            <strong>Enable notifications</strong> for incoming payment alerts and an occasional Lotus Fortune.
+          </p>
+          <div class="notification-prompt-actions">
+            <button
+              type="button"
+              class="secondary"
+              :disabled="notificationPromptBusy"
+              data-testid="web-notification-enable"
+              @click="onEnableNotificationsFromBanner"
+            >
+              {{ notificationPromptBusy ? 'Enabling…' : 'Enable' }}
+            </button>
+            <button
+              type="button"
+              class="text-button"
+              :disabled="notificationPromptBusy"
+              data-testid="web-notification-dismiss"
+              @click="onDismissNotificationBanner"
+            >
+              Not now
+            </button>
+          </div>
+        </aside>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
@@ -4867,5 +4949,26 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   border: 1px solid currentColor;
   color: var(--warning, #92400e);
+}
+.notification-prompt-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  margin-top: .75rem;
+  padding: .65rem .85rem;
+  border-radius: .75rem;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  background: var(--bg-surface-elevated, rgba(255, 255, 255, 0.04));
+}
+.notification-prompt-banner p {
+  margin: 0;
+  flex: 1 1 14rem;
+}
+.notification-prompt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
 }
 </style>

@@ -5,7 +5,7 @@ pragma optimizer "v2";
 // Because (seed_txid, seed_vout) can only be spent once in UTXO consensus, future minting is
 // permanently impossible without needing a separate revocation transaction.
 token FixedSupplyToken<
-  seed_txid: Bytes32,
+  seed_txid: TxId,
   seed_vout: Int,
   total_supply: Amount,
   transfer_rules: ContractRootHash

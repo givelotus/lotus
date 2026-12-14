@@ -1,11 +1,31 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
+import LotusAccordion from "../../components/ui/LotusAccordion.vue"
 
 const { t } = useI18n({ useScope: "global" })
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/")
 const walletMineUrl = computed(() => `${walletUrl.value.replace(/\/$/, "")}/#mine`)
+
+const securityItems = computed(() => [
+  { id: "opaque", question: t("vasePage.security.opaqueHeading") },
+  { id: "recovery", question: t("vasePage.security.recoveryHeading") },
+  { id: "pairing", question: t("vasePage.security.pairingHeading") },
+])
+
+const paymentItems = computed(() => [
+  { id: "codes", question: t("vasePage.payments.codesHeading") },
+  { id: "contacts", question: t("vasePage.payments.contactsHeading") },
+  { id: "links", question: t("vasePage.payments.linksHeading") },
+  { id: "inbox", question: t("vasePage.payments.inboxHeading") },
+])
+
+const appItems = computed(() => [
+  { id: "signin", question: t("vasePage.apps.signinHeading") },
+  { id: "contracts", question: t("vasePage.apps.contractsHeading") },
+  { id: "tools", question: t("vasePage.apps.toolsHeading") },
+])
 
 const vaseStructuredData = {
   "@context": "https://schema.org",
@@ -71,57 +91,57 @@ useHead({
     <section class="feature-section" aria-labelledby="vase-security-heading">
       <h2 id="vase-security-heading">{{ t("vasePage.security.heading") }}</h2>
       <p class="section-intro">{{ t("vasePage.security.intro") }}</p>
-      <div class="feature-grid">
-        <article class="feature-card">
-          <h3>{{ t("vasePage.security.opaqueHeading") }}</h3>
-          <p>{{ t("vasePage.security.opaqueBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.security.recoveryHeading") }}</h3>
-          <p>{{ t("vasePage.security.recoveryBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.security.pairingHeading") }}</h3>
-          <p>{{ t("vasePage.security.pairingBody") }}</p>
-        </article>
+      <div class="feature-accordion">
+        <LotusAccordion :items="securityItems" :default-open="['opaque']" type="multiple">
+          <template #opaque>
+            <p>{{ t("vasePage.security.opaqueBody") }}</p>
+          </template>
+          <template #recovery>
+            <p>{{ t("vasePage.security.recoveryBody") }}</p>
+          </template>
+          <template #pairing>
+            <p>{{ t("vasePage.security.pairingBody") }}</p>
+          </template>
+        </LotusAccordion>
       </div>
     </section>
 
     <section class="feature-section" aria-labelledby="vase-payments-heading">
       <h2 id="vase-payments-heading">{{ t("vasePage.payments.heading") }}</h2>
       <p class="section-intro">{{ t("vasePage.payments.intro") }}</p>
-      <div class="feature-grid">
-        <article class="feature-card">
-          <h3>{{ t("vasePage.payments.codesHeading") }}</h3>
-          <p>{{ t("vasePage.payments.codesBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.payments.linksHeading") }}</h3>
-          <p>{{ t("vasePage.payments.linksBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.payments.inboxHeading") }}</h3>
-          <p>{{ t("vasePage.payments.inboxBody") }}</p>
-        </article>
+      <div class="feature-accordion">
+        <LotusAccordion :items="paymentItems" :default-open="['codes']" type="multiple">
+          <template #codes>
+            <p>{{ t("vasePage.payments.codesBody") }}</p>
+          </template>
+          <template #contacts>
+            <p>{{ t("vasePage.payments.contactsBody") }}</p>
+          </template>
+          <template #links>
+            <p>{{ t("vasePage.payments.linksBody") }}</p>
+          </template>
+          <template #inbox>
+            <p>{{ t("vasePage.payments.inboxBody") }}</p>
+          </template>
+        </LotusAccordion>
       </div>
     </section>
 
     <section class="feature-section" aria-labelledby="vase-apps-heading">
       <h2 id="vase-apps-heading">{{ t("vasePage.apps.heading") }}</h2>
       <p class="section-intro">{{ t("vasePage.apps.intro") }}</p>
-      <div class="feature-grid">
-        <article class="feature-card">
-          <h3>{{ t("vasePage.apps.signinHeading") }}</h3>
-          <p>{{ t("vasePage.apps.signinBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.apps.contractsHeading") }}</h3>
-          <p>{{ t("vasePage.apps.contractsBody") }}</p>
-        </article>
-        <article class="feature-card">
-          <h3>{{ t("vasePage.apps.toolsHeading") }}</h3>
-          <p>{{ t("vasePage.apps.toolsBody") }}</p>
-        </article>
+      <div class="feature-accordion">
+        <LotusAccordion :items="appItems" :default-open="['signin']" type="multiple">
+          <template #signin>
+            <p>{{ t("vasePage.apps.signinBody") }}</p>
+          </template>
+          <template #contracts>
+            <p>{{ t("vasePage.apps.contractsBody") }}</p>
+          </template>
+          <template #tools>
+            <p>{{ t("vasePage.apps.toolsBody") }}</p>
+          </template>
+        </LotusAccordion>
       </div>
     </section>
 
@@ -265,32 +285,14 @@ useHead({
   color: #4f4650;
 }
 
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16.5rem), 1fr));
-  gap: 1.15rem;
+.feature-accordion {
   margin-top: 1.1rem;
 }
 
-.feature-card {
-  display: grid;
-  align-content: start;
-  padding: clamp(1.1rem, 2.2vw, 1.45rem);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: #fcf9fd;
-}
-
-.feature-card h3 {
-  margin: 0 0 0.5rem;
-  font-size: 1.12rem;
-  color: var(--purple);
-}
-
-.feature-card p {
+.feature-accordion :deep(.lotus-accordion-body p) {
   margin: 0;
-  font-size: 0.95rem;
-  line-height: 1.56;
+  max-width: 64ch;
+  line-height: 1.62;
 }
 
 .cta-band {

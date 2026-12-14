@@ -87,6 +87,59 @@ self.addEventListener('fetch', (event) => {
     })());
   }` : ''}
 });
+
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    let payload = null;
+    try {
+      payload = event.data ? event.data.json() : null;
+    } catch {
+      try {
+        const text = event.data ? event.data.text() : '';
+        if (text) payload = { title: 'Lotus Vase', body: text };
+      } catch {
+        payload = null;
+      }
+    }
+    const kind = typeof payload?.kind === 'string' ? payload.kind : 'activity';
+    const title = typeof payload?.title === 'string' && payload.title.trim()
+      ? payload.title.trim()
+      : (kind === 'fortune' ? 'Lotus Fortune' : 'Lotus Vase');
+    const body = typeof payload?.body === 'string' && payload.body.trim()
+      ? payload.body.trim()
+      : 'New wallet activity is waiting in Vase.';
+    const targetUrl = typeof payload?.url === 'string' && payload.url.startsWith('https://')
+      ? payload.url
+      : new URL(shell[0], self.registration.scope).href;
+    const icon = new URL('icon-192.png', self.registration.scope).href;
+    await self.registration.showNotification(title, {
+      body,
+      icon,
+      badge: icon,
+      tag: kind === 'fortune' ? 'lotus-fortune' : 'lotus-vase-activity',
+      data: { url: targetUrl, kind },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = typeof event.notification?.data?.url === 'string'
+    ? event.notification.data.url
+    : new URL(shell[0], self.registration.scope).href;
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windowClients) {
+      if (client.url.startsWith(self.registration.scope) && 'focus' in client) {
+        return client.focus();
+      }
+    }
+    if (self.clients.openWindow) {
+      return self.clients.openWindow(targetUrl);
+    }
+    return undefined;
+  })());
+});
 `;
   const release = statusUpdates ? 'const release = ' + JSON.stringify(createHash('sha256').update(script).digest('hex')) + ';\n' : '';
   await writeFile(`${directory}/sw.js`, script + release);

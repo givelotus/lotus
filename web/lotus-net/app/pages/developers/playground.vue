@@ -205,7 +205,7 @@ contract Htlc<recipient: PublicKey, sender: PublicKey, digest: Bytes32, refund_h
   {
     id: 'fungible-token',
     labelKey: 'playground.presets.fungibleToken',
-    contract: 'FungibleToken',
+    contract: 'FungibleRules',
     source: `pragma edition "2026.3";
 pragma optimizer "v2";
 
@@ -217,8 +217,13 @@ contract TokenWallet<owner: PublicKey> {
     }
 }
 
+/// @interface lotus/interface/lrc20-transfer-rules/1
+interface LRC20TransferRules {
+    function transfer();
+}
+
 /// @notice Transfer covenant requiring every same-token output to retain FungibleRules plus a holder branch.
-contract FungibleRules {
+contract FungibleRules implements LRC20TransferRules {
     function transfer() {
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
@@ -262,8 +267,13 @@ contract UpgradableTokenWallet<owner: PublicKey> {
     }
 }
 
+/// @interface lotus/interface/lrc20-transfer-rules/1
+interface LRC20TransferRules {
+    function transfer();
+}
+
 /// @notice In-place upgradable token covenant via governance checkdatasig attestation.
-contract UpgradableRules<governance: PublicKey> {
+contract UpgradableRules<governance: PublicKey> implements LRC20TransferRules {
     function transfer() {
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
@@ -800,7 +810,7 @@ onBeforeUnmount(() => {
         {{
           t('playground.eyebrow', {
             name: compilerApi?.COMPILER_NAME ?? '@givelotus/compiler',
-            version: compilerApi?.COMPILER_VERSION ?? '0.3.0',
+            version: compilerApi?.COMPILER_VERSION ?? '0.4.0',
           })
         }}
       </p>
@@ -1043,6 +1053,53 @@ onBeforeUnmount(() => {
                       <code class="metric-val">{{ artifact.semantics.staticChecks.maxStackItems }}</code>
                     </div>
                   </div>
+
+                  <template v-if="artifact.implements && artifact.implements.length > 0">
+                    <h3 class="sub-heading">{{ t('playground.bytecodeTab.interfacesHeading') }}</h3>
+                    <div class="method-list">
+                      <article
+                        v-for="iface in artifact.implements"
+                        :key="`${iface.id}:${iface.digest}`"
+                        class="method-card"
+                      >
+                        <div class="method-head">
+                          <div class="method-title-row">
+                            <h4 class="method-name">{{ iface.name }}</h4>
+                            <span class="badge badge-accent">{{ iface.id || t('playground.bytecodeTab.localInterface') }}</span>
+                          </div>
+                        </div>
+                        <dl class="method-meta">
+                          <dt>{{ t('playground.bytecodeTab.interfaceDigest') }}</dt>
+                          <dd>
+                            <div class="metric-top">
+                              <code class="mono-hash">{{ iface.digest }}</code>
+                              <button
+                                type="button"
+                                class="mini-copy"
+                                @click="copyText(iface.digest, `iface-${iface.name}`)"
+                              >
+                                {{ copiedFieldKey === `iface-${iface.name}` ? t('playground.editor.copied') : t('playground.bytecodeTab.copyHex') }}
+                              </button>
+                            </div>
+                          </dd>
+                          <dt>{{ t('playground.bytecodeTab.interfaceMethods') }}</dt>
+                          <dd>
+                            <code>{{ iface.methods.map((m) => `${m.name}(${m.params.map((p) => `${p.name}: ${p.type}`).join(', ')})`).join(', ') }}</code>
+                          </dd>
+                          <template v-if="iface.stateBindings && Object.keys(iface.stateBindings).length > 0">
+                            <dt>{{ t('playground.bytecodeTab.stateBindings') }}</dt>
+                            <dd>
+                              <code>{{
+                                Object.entries(iface.stateBindings)
+                                  .map(([mName, list]) => `${mName}: ${list.map((b) => `${b.param} -> ${b.state}.${b.field}`).join(', ')}`)
+                                  .join('; ')
+                              }}</code>
+                            </dd>
+                          </template>
+                        </dl>
+                      </article>
+                    </div>
+                  </template>
 
                   <h3 class="sub-heading">{{ t('playground.bytecodeTab.methodsHeading') }}</h3>
                   <div class="method-list">

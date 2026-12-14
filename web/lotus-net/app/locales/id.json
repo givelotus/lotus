@@ -518,7 +518,7 @@
       "sourceBuild": "Build macOS / ARM64"
     },
     "compiler": {
-      "tag": "Kompiler · v0.3.0 · edisi \"2026.3\"",
+      "tag": "Kompiler · v0.4.0 · edisi \"2026.3\"",
       "titlePrefix": "Kompiler Lotus (",
       "titleSuffix": ")",
       "bodyBefore": "Mengubah kontrak Lotus dan kebijakan token menjadi bytecode Lotus VM serta pohon MAST, menghasilkan binding ABI bertipe dengan batas biaya ",
@@ -1007,7 +1007,7 @@
       },
       "compiler": {
         "title": "Kompiler Lotus",
-        "subtitle": "{'@'}givelotus/compiler v0.3.0 · Bahasa & VM",
+        "subtitle": "{'@'}givelotus/compiler v0.4.0 · Bahasa & VM",
         "body": "Kompilasi covenant edisi 2026.2 dengan tipe hash nominal, state deklaratif, batas unit komputasi statis, dan templat standar yang telah diaudit.",
         "primaryLink": "Pasang di npm ↗",
         "secondaryLink": "Referensi bahasa"
@@ -1717,7 +1717,7 @@
       "heading": "Tumpukan protokol",
       "compiler": {
         "title": "Kompiler Lotus & Kontrak Standar",
-        "meta": "{'@'}givelotus/compiler v0.3.0 · edisi \"2026.3\"",
+        "meta": "{'@'}givelotus/compiler v0.4.0 · edisi \"2026.3\"",
         "body": "Bahasa kontrak bertipe statis yang menargetkan bytecode Lotus VM Stack + MAST beserta pohon kebijakan dan binding ABI bertipe. Ambil melalui npm atau tarball untuk templat std/ terverifikasi kompilasi dengan batas staticInvocationCu saat build.",
         "linkLabel": "Referensi bahasa"
       },
@@ -3071,7 +3071,7 @@
       "deepLink": "Uji Jebakan Kedai Kopi & tayangan ulang El Salvador di Lab Bitcoin →"
     },
     "s4": {
-      "eyebrow": "4 · Arsitektur",
+      "eyebrow": "3 · Arsitektur",
       "title": "Bagaimana Lotus Memperbaiki Uang Tunai Digital Harian",
       "lead": "Lotus memadukan aturan suplai terbuka berbasis kerja dengan finalitas Snowstorm di bawah satu detik. Pembayaran harian tetap cepat dan dapat diprediksi tanpa menyerahkan kendali ke komite bank sentral.",
       "prompt": "Ketuk untuk membandingkan tiga aturan moneter",
@@ -3103,7 +3103,7 @@
       "yearLabel": "Tahun {n}"
     },
     "s5": {
-      "eyebrow": "5 · Bisakah Uang Jujur Benar-Benar Menang?",
+      "eyebrow": "4 · Bisakah Uang Jujur Benar-Benar Menang?",
       "title": "Tidak Perlu Semua Orang Beralih Sekaligus",
       "lead": "Minoritas berkomitmen hanyalah lingkaran kecil tetangga yang menghasilkan, menambang, dan membelanjakan XPI kapan pun memungkinkan, mengutamakan toko penerima XPI serta menghadiahkan saldo awal kepada 1 atau 2 teman setiap bulan. Toko yang fleksibel tidak akan menolak pelanggan tetap, jadi begitu beberapa persen warga kota meminta bayar pakai XPI, pedagang akan menambahkannya dan seluruh kota ikut menyusul.",
       "prompt": "Adopsi global & nilai 1 XPI melintasi ambang adopsi (2027 → 2087)",
@@ -3121,7 +3121,7 @@
       "chenowethLink": "Harvard Kennedy School →"
     },
     "s6": {
-      "eyebrow": "6 · Tempat Kami Memulai",
+      "eyebrow": "5 · Tempat Kami Memulai",
       "title": "Mulai Kecil. Tutup Lingkaran. Tumbuh Bersama.",
       "lead": "Bergabung berbiaya $0, tanpa pre-mine dan tanpa alokasi VC. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
       "citizensTitle": "Gabung Citizens",
@@ -3403,7 +3403,12 @@
       "opcodesCount": "{count} op",
       "stackCount": "tumpukan {count}",
       "sigsCount": "{count} cek tanda tangan",
-      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode Lotus VM."
+      "unavailable": "Perbaiki galat kompilasi di Diagnostik & Lint untuk memeriksa BranchRoot dan bytecode Lotus VM.",
+      "interfacesHeading": "Antarmuka yang Diimplementasikan",
+      "localInterface": "Antarmuka lokal",
+      "interfaceDigest": "Ringkasan Antarmuka",
+      "interfaceMethods": "Metode Wajib",
+      "stateBindings": "Pengikatan State"
     },
     "semanticsTab": {
       "schemaLabel": "Skema",
@@ -3647,47 +3652,47 @@
   },
   "softwarePage": {
     "metaTitle": "Perangkat Lunak Lotus",
-    "metaDescription": "Perangkat lunak open-source resmi Lotus: Vase Wallet dengan penambangan bawaan di browser, pesan terenkripsi Rapture, Lotus Explorer, lotusd, dan kompiler kontrak pintar.",
-    "eyebrow": "Perangkat lunak resmi Lotus",
+    "metaDescription": "Perangkat lunak sumber terbuka Lotus termasuk Dompet Vase dengan penambangan di browser, pesan terenkripsi Rapture, Lotus Explorer, node lotusd, dan kompilator kontrak pintar.",
+    "eyebrow": "Stack sumber terbuka Lotus",
     "heading": "Perangkat Lunak Lotus",
-    "lead": "Alat open-source untuk uang tunai digital hak asuh mandiri, pesan pribadi, dan verifikasi lokal. Setiap aplikasi menyimpan kunci di perangkat Anda dan berjalan tanpa perantara pusat.",
+    "lead": "Sebagian besar dompet dan aplikasi chat menyimpan kunci Anda di server perusahaan lalu meminta Anda percaya begitu saja. Setiap alat sumber terbuka di sini menyimpan kunci penandatanganan di perangkat Anda sendiri dan memverifikasi data rantai secara lokal.",
     "gridLabel": "Perangkat lunak Lotus lainnya",
     "vase": {
-      "badge": "Dompet Utama & Penambang Browser",
+      "badge": "Dompet & Penambang Browser",
       "heading": "Vase",
-      "body": "Vase adalah dompet resmi Lotus. Buka di browser mana saja sebagai PWA, pasang ekstensi browser, atau gunakan aplikasi seluler asli. Tambang XPI pertama Anda langsung di PWA browser tanpa modal, verifikasi pembayaran kontrak sebelum menandatangani, dan pegang kendali penuh atas kunci Anda.",
-      "ctaExplore": "Jelajahi Vase",
+      "body": "Mencoba mata uang baru biasanya berarti mendaftar di bursa dan menyerahkan kartu identitas. Vase melewati hambatan itu. Buka wallet.lotus.net di browser mana saja, pasang ekstensi, atau gunakan aplikasi seluler, lalu tambang XPI awal langsung di aplikasi web dengan biaya $0. Kunci tetap di perangkat Anda, dan setiap pembayaran kontrak diperiksa secara lokal sebelum Anda menyetujuinya.",
+      "ctaExplore": "Lihat cara kerja Vase",
       "ctaOpen": "Buka Vase ↗"
     },
     "rapture": {
-      "badge": "Obrolan Terenkripsi, Forum & Perangko",
+      "badge": "Chat Terenkripsi & Forum",
       "heading": "Rapture",
-      "body": "Pesan pribadi, forum komunitas, dan dompet Lotus terintegrasi dalam satu tempat. Perangko XPI kecil di on-chain menahan spam dari kotak masuk tanpa menyerahkan moderasi ke platform pusat.",
-      "ctaExplore": "Jelajahi Rapture",
-      "ctaVisit": "Kunjungi Rapture.im ↗"
+      "body": "Forum publik mudah tenggelam oleh spam kecuali ada perusahaan yang menyaring setiap akun. Rapture mengganti moderator terpusat dengan perangko XPI kecil di rantai yang melekat pada pesan, menggabungkan chat terenkripsi, forum komunitas, dan dompet Lotus bawaan.",
+      "ctaExplore": "Tentang Rapture",
+      "ctaVisit": "Buka Rapture.im ↗"
     },
     "explorer": {
       "badge": "Penjelajah Blok & Kontrak",
       "heading": "Lotus Explorer",
-      "body": "Periksa blok langsung, transaksi, token asli, dan cabang kontrak secara real time. Dibangun di atas pengindeks Chronik internal untuk pencarian cepat tanpa pelacakan pihak ketiga.",
+      "body": "Periksa blok langsung, transaksi, token asli, dan covenant multi-cabang langsung terhadap rantai. Explorer mengambil data dari pengindeks Chronik internal sehingga pencarian tetap cepat tanpa mengirim riwayat penjelajahan Anda ke proxy analitik.",
       "ctaOpen": "Buka Explorer ↗",
-      "ctaDetails": "Detail Explorer"
+      "ctaDetails": "Ringkasan Explorer"
     },
     "node": {
-      "badge": "Infrastruktur Inti",
-      "heading": "Node Lotus (lotusd) & Kompiler",
-      "body": "Jalankan node validator penuh dengan finalitas Snowstorm dan pengindeksan Chronik, atau kompilasi covenant MAST multi-cabang dengan kompiler kontrak pintar Lotus.",
-      "ctaDownloads": "Unduhan",
-      "ctaDevelopers": "Dokumentasi"
+      "badge": "Node & Kompilator",
+      "heading": "Node Lotus (lotusd) & Kompilator",
+      "body": "Verifikasi sendiri aturan konsensus dengan menjalankan lotusd lengkap dengan finalitas Snowstorm dan pengindeks Chronik, atau tulis dan kompilasi covenant MAST multi-cabang dengan kompilator kontrak pintar Lotus.",
+      "ctaDownloads": "Unduh lotusd",
+      "ctaDevelopers": "Dokumentasi pengembang"
     }
   },
   "vasePage": {
-    "metaTitle": "Vase Wallet",
-    "metaDescription": "Dompet Lotus hak asuh mandiri dengan penambangan PWA bawaan di browser, kata sandi OPAQUE, passkey WebAuthn, Kode Pemulihan LRC-1, Kode Pembayaran, Tautan Hadiah, dan pemeriksaan covenant lokal.",
+    "metaTitle": "Dompet Vase",
+    "metaDescription": "Dompet Lotus kustodi mandiri di browser, ekstensi, atau ponsel. Tambang XPI awal di PWA, bayar sekali klik, masuk tanpa sidik jari lewat browser-connect/1, dan verifikasi kontrak secara lokal.",
     "eyebrow": "Dompet resmi Lotus",
-    "heading": "Vase Wallet",
-    "tagline": "Dompet hak asuh mandiri, penandatanganan jelas, dan penambangan bawaan di browser.",
-    "lead": "Vase menghadirkan uang digital Lotus di tab browser, ekstensi, atau ponsel tanpa menyerahkan kunci ke kustodian. Mulai tanpa instalasi di wallet.lotus.net, tambang XPI pertama langsung di aplikasi, dan lihat jumlah pembayaran pasti sebelum menyetujui transaksi.",
+    "heading": "Dompet Vase",
+    "tagline": "Uang digital Lotus kustodi mandiri dengan penandatanganan jelas dan penambangan browser.",
+    "lead": "Sebagian besar dompet kripto memaksa pilihan buruk: serahkan kustodi ke bursa, atau kelola frasa benih mentah dan tandatangani payload heksadesimal yang tak terbaca. Vase berjalan di tab browser wallet.lotus.net, sebagai ekstensi, atau di ponsel sambil menyimpan kunci di perangkat Anda sendiri. Anda bisa menambang XPI pertama dengan biaya $0 dan melihat perubahan token serta biaya maksimum secara pasti sebelum menyetujui transaksi apa pun.",
     "platformsLabel": "Platform Vase yang didukung",
     "platforms": {
       "pwa": "Web PWA",
@@ -3695,47 +3700,49 @@
       "mobile": "iOS & Android"
     },
     "ctaOpen": "Buka Vase ↗",
-    "ctaHelp": "Bantuan & Panduan",
-    "ctaWallets": "Semua Dompet",
+    "ctaHelp": "Baca Panduan",
+    "ctaWallets": "Bandingkan Dompet",
     "mining": {
-      "badge": "Penambangan Bawaan di Browser (PWA)",
-      "heading": "Tambang XPI pertama Anda langsung di browser",
-      "body": "Vase menyertakan penambang pool bawaan langsung di dalam web PWA wallet.lotus.net. Anda tidak perlu plugin browser, ekstensi, atau unduhan toko aplikasi. Buka Vase di ponsel atau laptop, atur penggeser intensitas, dan tambang XPI pertama dengan $0 langsung ke alamat dompet Anda.",
-      "cta": "Tambang Gratis di Vase ↗"
+      "badge": "Penambang Pool Browser (PWA)",
+      "heading": "Tambang XPI awal tanpa membeli dari bursa",
+      "body": "Jika seseorang harus menautkan kartu bank hanya untuk mencoba uang digital, kebanyakan orang tidak akan repot. Vase menyertakan penambang pool langsung di dalam web PWA di wallet.lotus.net, tanpa perlu ekstensi atau toko aplikasi. Buka di laptop atau ponsel, atur porsi CPU dengan penggeser intensitas, dan tambang sedikit XPI awal langsung ke alamat Anda sendiri. Penambang hanya berjalan selama tab tetap terbuka.",
+      "cta": "Mulai Menambang di Vase ↗"
     },
     "security": {
-      "heading": "Keamanan, Pemulihan & Akses",
-      "intro": "Kriptografi kuat yang tidak mengganggu sampai Anda membutuhkannya.",
+      "heading": "Keamanan, Pemulihan & Sinkronisasi Perangkat",
+      "intro": "Ponsel bisa hilang dan laptop bisa rusak. Pemulihan harus bertahan menghadapi keduanya tanpa menyerahkan kunci teks biasa ke server mana pun.",
       "opaqueHeading": "Kata Sandi OPAQUE & Passkey WebAuthn",
-      "opaqueBody": "Vase mengautentikasi akun dengan OPAQUE PAKE zero-knowledge sehingga kata sandi tidak pernah meninggalkan perangkat dalam teks biasa. Pasangkan dengan Touch ID, Face ID, atau kunci keamanan perangkat keras via WebAuthn untuk buka kunci lokal cepat yang tahan phishing dan melindungi cadangan cloud terenkripsi.",
+      "opaqueBody": "Login akun memakai protokol kata sandi OPAQUE sehingga kata sandi teks biasa tidak pernah meninggalkan perangkat Anda dan cadangan cloud terenkripsi tetap tidak bisa dibaca server. Tambahkan Touch ID, Face ID, atau kunci keamanan perangkat keras lewat WebAuthn untuk buka kunci lokal yang cepat dan tahan phishing.",
       "recoveryHeading": "Pemulihan LRC-1 & Bagian Terpisah",
-      "recoveryBody": "Cadangkan secara offline dengan Kode Pemulihan Lotus (LRC-1) ber-checksum yang langsung mendeteksi salah ketik. Untuk kustodi terdistribusi, pecah pemulihan menjadi Bagian Pemulihan Ambang dari 2-dari-3 hingga 6-dari-10 sehingga tidak ada bagian tunggal yang mengungkap kunci Anda.",
+      "recoveryBody": "Catat Lotus Recovery Code (LRC-1) di kertas, dan checksum-nya langsung menandai salah ketik saat Anda memasukkannya kembali. Untuk kustodi terdistribusi, Anda juga bisa memecah pemulihan menjadi Threshold Recovery Shares dari 2-dari-3 hingga 6-dari-10 agar tidak ada satu bagian pun yang membuka kunci Anda.",
       "pairingHeading": "Pemasangan Perangkat Terenkripsi (xpi.cash/p)",
-      "pairingBody": "Sinkronkan Vase Seluler dan Web dengan satu pindaian QR terenkripsi ujung-ke-ujung melalui xpi.cash/p. Kunci pemasangan hanya tersimpan di #fragment URL dan diverifikasi oleh PIN 6 digit sekali pakai."
+      "pairingBody": "Pasangkan Vase Seluler dan Web dengan memindai satu kode QR di xpi.cash/p lalu mencocokkan PIN 6 digit sekali pakai. Karena kunci pemasangan tetap berada di dalam #fragment URL, browser Anda tidak pernah mengirimkannya ke server relai."
     },
     "payments": {
-      "heading": "Pembayaran, Privasi & Pesan",
-      "intro": "Pembayaran langsung tanpa membocorkan riwayat atau memercayai permintaan yang tidak jelas.",
-      "codesHeading": "Kode Pembayaran Pribadi",
-      "codesBody": "Bagikan satu kode pembayaran publik yang dapat dipakai ulang alih-alih memakai ulang alamat mentah. Setiap pembayaran masuk otomatis menurunkan alamat on-chain baru, dengan jumlah yang diminta opsional langsung di dalam QR.",
-      "linksHeading": "Pembayaran 1-Klik, Tautan Hadiah & Lotus Rain",
-      "linksBody": "Bagikan tautan xpi.cash (/s, /a, /p, /c) atau tombol Bayar dengan Vase yang membuka ekstensi, aplikasi asli, atau wallet.lotus.net. Kirim Tautan Hadiah bertema ber-PIN yang bisa diklaim tanpa dompet (rahasia tetap di #fragment URL sambil memasangkan kontak), atau kirim Lotus Rain satu transaksi ke grup.",
+      "heading": "Pembayaran, Privasi & Kotak Masuk",
+      "intro": "Membagikan satu alamat tetap membuat siapa pun yang membayar Anda bisa mengintip saldo dan riwayat Anda.",
+      "codesHeading": "Kode Pembayaran Privat",
+      "codesBody": "Bagikan satu kode pembayaran yang dapat dipakai ulang di profil atau faktur alih-alih alamat mentah. Setiap pembayaran masuk otomatis menurunkan alamat on-chain baru, dan Anda bisa menyertakan jumlah tagihan langsung ke dalam kode QR.",
+      "contactsHeading": "Daftar Kontak & Pengaturan Otomatis",
+      "contactsBody": "Bayar orang berdasarkan nama alih-alih menempel alamat xpi1 mentah. Vase otomatis memasangkan dan menyimpan kontak dari kode pembayaran yang dipindai, Gift Link yang diklaim, atau pesan Rapture, sambil menjaga nama, kode pembayaran, catatan pribadi, dan tag tetap terenkripsi ujung-ke-ujung di seluruh perangkat yang dipasangkan.",
+      "linksHeading": "Checkout Web 1-Klik, Gift Links & Lotus Rain",
+      "linksBody": "Bayar dengan XPI atau token LRC-20 di seluruh web lewat tautan xpi.cash (/s, /a, /p, /c) atau tombol Pay with Vase yang membuka ekstensi, aplikasi seluler, atau wallet.lotus.net. Untuk barang fisik, Anda bisa melampirkan alamat pengiriman tersimpan opsional di layar konfirmasi yang sama tanpa membuat akun toko. Kirim Gift Links ber-PIN dengan rahasia klaim yang tetap di #fragment URL sambil memasangkan kontak otomatis, atau bayar satu kelompok sekaligus dalam satu transaksi dengan Lotus Rain.",
       "inboxHeading": "Kotak Masuk Terenkripsi & Kontak",
-      "inboxBody": "Terima permintaan pembayaran dan tanda terima CBOR Rapture dengan lencana pengirim tersegel dan perangko anti-spam. Blokir pengirim yang tidak diinginkan dalam satu ketukan, dan simpan catatan serta tag transaksi pribadi di perangkat Anda sendiri."
+      "inboxBody": "Permintaan pembayaran dan tanda terima dari Rapture tiba sebagai pesan CBOR terenkripsi dengan lencana pengirim tertutup dan perangko anti-spam. Satu ketukan memblokir pengirim mengganggu, sementara catatan dan tag pribadi Anda tidak pernah meninggalkan perangkat."
     },
     "apps": {
-      "heading": "Aplikasi Web, Kontrak & Alat",
-      "intro": "Masuk web pribadi, covenant yang dapat diverifikasi, dan pencatatan harian bawaan.",
-      "signinHeading": "Masuk Tanpa Kata Sandi (browser-connect/1)",
-      "signinBody": "Masuk ke situs melalui browser-connect/1 dengan kunci BIP-340 Schnorr per situs yang tidak dapat ditautkan (SLIP-0013) lewat popup ekstensi 1-klik atau pindaian QR seluler. Jabat tangan siluman tidak pernah menyuntikkan skrip ke halaman sehingga situs tidak bisa melakukan fingerprinting dompet Anda.",
-      "contractsHeading": "Penandatanganan Jelas & Kontrak di Perangkat",
-      "contractsBody": "Sebelum menyetujui panggilan kontrak seperti GiftClaim, Vase menjalankan walletChecks secara lokal di VM perangkat dan menampilkan perubahan XPI serta token LRC-20 secara tepat beserta biaya maksimum. Batas sesi per situs dapat dicabut dengan 1 klik.",
-      "toolsHeading": "Oracle AVU & Ekspor CSV Pajak",
-      "toolsBody": "Konversi jumlah secara langsung dengan kalkulator XPI, AVU, dan USD (1 AVU = 1 kWh), dan ekspor riwayat Anda sebagai CSV Pajak yang rapi kapan pun dibutuhkan."
+      "heading": "Masuk Web, Covenant & Pembukuan",
+      "intro": "Mengunjungi situs web tidak seharusnya membocorkan dompet Anda atau meminta Anda menyetujui kontrak yang tidak terbaca.",
+      "signinHeading": "Masuk Tanpa Sidik Jari (browser-connect/1)",
+      "signinBody": "Masuk ke situs lewat browser-connect/1 dengan kunci BIP-340 Schnorr baru yang tidak dapat ditautkan per asal domain (SLIP-0013) melalui satu klik ekstensi atau pindai QR seluler. Vase tidak menyuntikkan apa pun ke window, sehingga skrip iklan dan pelacak bahkan tidak tahu Anda punya dompet sampai Anda sengaja mengklik.",
+      "contractsHeading": "Penandatanganan Jelas, Kontrak & Pembakaran Terverifikasi",
+      "contractsBody": "Sebelum Anda menyetujui panggilan kontrak pintar seperti GiftClaim atau pembakaran terverifikasi, Vase menjalankan walletChecks di VM lokalnya lalu menampilkan perubahan pasti XPI dan token LRC-20 bersama biaya maksimum di muka. Batas sesi terikat asal domain membatasi pengeluaran situs dan bisa dicabut dalam satu klik.",
+      "toolsHeading": "Kalkulator AVU & Ekspor Tax CSV",
+      "toolsBody": "Hitung nilai dalam XPI, AVU, atau USD dengan konverter langsung (1 AVU = 1 kWh), lalu ekspor seluruh riwayat transaksi sebagai Tax CSV bersih kapan pun dibutuhkan untuk pembukuan."
     },
     "cta": {
-      "heading": "Siap mencoba Vase?",
-      "body": "Buka Vase di browser Anda sekarang untuk membuat dompet dan menambang XPI awal, atau baca panduan langkah demi langkah terlebih dahulu."
+      "heading": "Buka Vase di browser ini",
+      "body": "Kunjungi wallet.lotus.net untuk membuat dompet di perangkat Anda sendiri dan menambang XPI pertama Anda. Ingin melihat cara kerja tiap layar lebih dulu? Mulai dari panduan."
     }
   }
 }

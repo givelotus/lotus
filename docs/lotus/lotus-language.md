@@ -745,6 +745,7 @@ contract TokenRules implements InlineStatefulTransferRules {
         in_count = 0;
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
                 in_count += 1;
             }
         }
@@ -1639,6 +1640,7 @@ contract StatefulTokenRules {
         in_count = 0;
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
                 in_count += 1;
             }
         }
@@ -1667,6 +1669,7 @@ contract StatefulTokenRules {
         in_count = 0;
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
+                require(input.coin.requires_branch(this.root));
                 in_count += 1;
             }
         }
@@ -1856,7 +1859,7 @@ std = "std@0.2.0"
 ```
 
 **`src/main.lotus`**
-```lotus
+```lotus-fragment
 pragma edition "2026.2";
 pragma optimizer "v2";
 

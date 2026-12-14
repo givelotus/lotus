@@ -32,6 +32,94 @@ export const PUSH_CONSENT_STORAGE_KEY = 'vase.push.coarseLocationConsent';
 export const PUSH_FIRST_SEEN_STORAGE_KEY = 'vase.push.firstSeenAt';
 export const PUSH_CONSENT_PROMPTED_STORAGE_KEY = 'vase.push.consentPrompted';
 export const PUSH_DEVICE_ID_STORAGE_KEY = 'vase.push.deviceId';
+export const PUSH_FORTUNES_ENABLED_STORAGE_KEY = 'vase.push.fortunesEnabled';
+export const PUSH_PROMPT_DISMISSED_AT_STORAGE_KEY = 'vase.push.promptDismissedAt';
+
+/** Re-prompt interval (14 days) if the user dismisses the gentle notification prompt. */
+export const WEB_NOTIFICATION_PROMPT_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+
+export function isFortunesEnabled(storage) {
+  const store = resolveStorage(storage);
+  try {
+    const raw = store?.getItem?.(PUSH_FORTUNES_ENABLED_STORAGE_KEY);
+    if (raw === null || raw === undefined) return true;
+    return raw !== '0' && raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setFortunesEnabled(enabled, storage) {
+  const store = resolveStorage(storage);
+  const val = Boolean(enabled);
+  try {
+    store?.setItem?.(PUSH_FORTUNES_ENABLED_STORAGE_KEY, val ? '1' : '0');
+  } catch {
+    // ignore storage quota errors
+  }
+  return val;
+}
+
+/**
+ * Returns the browser's current UTC offset in minutes east of UTC
+ * (e.g., PST UTC-8 => -480, JST UTC+9 => +540), clamped to [-720, 840].
+ */
+export function getBrowserTimezoneOffsetMinutes(date = new Date()) {
+  const raw = -date.getTimezoneOffset();
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(-720, Math.min(840, Math.trunc(raw)));
+}
+
+/**
+ * Returns true when this browser context supports Web Push notifications
+ * (works in regular browser tabs as well as installed PWAs).
+ */
+export function canRequestWebNotifications(env = globalThis) {
+  try {
+    return (
+      typeof env?.Notification !== 'undefined' &&
+      typeof env?.Notification?.requestPermission === 'function' &&
+      typeof env?.navigator?.serviceWorker !== 'undefined' &&
+      typeof env?.PushManager !== 'undefined'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function getWebNotificationPermission(env = globalThis) {
+  try {
+    return typeof env?.Notification?.permission === 'string'
+      ? env.Notification.permission
+      : 'unsupported';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export function shouldPromptWebNotifications(storage, nowMs = Date.now(), env = globalThis) {
+  if (!canRequestWebNotifications(env)) return false;
+  if (getWebNotificationPermission(env) !== 'default') return false;
+  const store = resolveStorage(storage);
+  try {
+    const raw = store?.getItem?.(PUSH_PROMPT_DISMISSED_AT_STORAGE_KEY);
+    if (!raw) return true;
+    const dismissedAt = Number(raw);
+    if (!Number.isFinite(dismissedAt) || dismissedAt <= 0) return true;
+    return nowMs - dismissedAt >= WEB_NOTIFICATION_PROMPT_COOLDOWN_MS;
+  } catch {
+    return true;
+  }
+}
+
+export function dismissWebNotificationPrompt(storage, nowMs = Date.now()) {
+  const store = resolveStorage(storage);
+  try {
+    store?.setItem?.(PUSH_PROMPT_DISMISSED_AT_STORAGE_KEY, String(Math.trunc(nowMs)));
+  } catch {
+    // ignore
+  }
+}
 
 function resolveStorage(storage) {
   if (storage !== undefined) return storage;
@@ -297,11 +385,19 @@ export async function registerWebPushSubscription({
   secretKey,
   pubkeyXOnly,
   topicHash,
+  fortunesEnabled,
+  tzOffsetMinutes,
   location = null,
   storage,
   fetchImpl = globalThis.fetch,
 }) {
   const resolvedDeviceId = deviceId || getOrCreatePushDeviceId(storage);
+  const resolvedFortunesEnabled =
+    typeof fortunesEnabled === 'boolean' ? fortunesEnabled : isFortunesEnabled(storage);
+  const resolvedTzOffset =
+    typeof tzOffsetMinutes === 'number' && Number.isFinite(tzOffsetMinutes)
+      ? Math.max(-720, Math.min(840, Math.trunc(tzOffsetMinutes)))
+      : getBrowserTimezoneOffsetMinutes();
   let subEndpoint = endpoint;
   let subP256dh = p256dh;
   let subAuthSecret = authSecret;
@@ -324,29 +420,34 @@ export async function registerWebPushSubscription({
     throw new Error('Web Push subscription requires endpoint, p256dh, and authSecret.');
   }
 
-  const { nonce } = await fetchPushChallenge({
-    serverOrigin,
-    deviceId: resolvedDeviceId,
-    fetchImpl,
-  });
-
-  const proof = signPushSubscribeProof({
-    secretKey,
-    pubkeyXOnly,
-    deviceId: resolvedDeviceId,
-    topicHash,
-    nonce,
-  });
-
   const body = {
     deviceId: resolvedDeviceId,
     transport: 'vapid',
     endpoint: subEndpoint,
     p256dh: subP256dh,
     authSecret: subAuthSecret,
-    topics: [proof.topicHash],
-    proof,
+    fortunesEnabled: resolvedFortunesEnabled,
+    tzOffsetMinutes: resolvedTzOffset,
   };
+
+  let proof = null;
+  if (secretKey) {
+    const { nonce } = await fetchPushChallenge({
+      serverOrigin,
+      deviceId: resolvedDeviceId,
+      fetchImpl,
+    });
+
+    proof = signPushSubscribeProof({
+      secretKey,
+      pubkeyXOnly,
+      deviceId: resolvedDeviceId,
+      topicHash,
+      nonce,
+    });
+    body.topics = [proof.topicHash];
+    body.proof = proof;
+  }
   if (location && Number.isFinite(location.lat) && Number.isFinite(location.lon)) {
     body.location = { lat: location.lat, lon: location.lon };
   }
@@ -366,11 +467,51 @@ export async function registerWebPushSubscription({
   const data = await res.json();
   return {
     deviceId: typeof data?.deviceId === 'string' ? data.deviceId : resolvedDeviceId,
-    topics: typeof data?.topics === 'number' ? data.topics : 1,
+    topics: typeof data?.topics === 'number' ? data.topics : (proof ? 1 : 0),
+    fortunesEnabled:
+      typeof data?.fortunesEnabled === 'boolean' ? data.fortunesEnabled : resolvedFortunesEnabled,
     expiresAt: typeof data?.expiresAt === 'string' ? data.expiresAt : '',
-    topicHash: proof.topicHash,
+    topicHash: proof?.topicHash ?? '',
     proof,
   };
+}
+
+/**
+ * Syncs the current browser's Web Push subscription with the Vase server whenever
+ * notification permission is granted (works in regular tabs and installed PWAs).
+ */
+export async function syncBrowserWebPushSubscription({
+  serverOrigin,
+  registration,
+  secretKey,
+  pubkeyXOnly,
+  topicHash,
+  fortunesEnabled,
+  location = null,
+  storage,
+  fetchImpl = globalThis.fetch,
+  env = globalThis,
+} = {}) {
+  const permission = getWebNotificationPermission(env);
+  if (permission !== 'granted') {
+    return { subscribed: false, permission };
+  }
+  const reg = registration ?? (await env?.navigator?.serviceWorker?.ready);
+  if (!reg?.pushManager) {
+    return { subscribed: false, permission: 'unsupported' };
+  }
+  const result = await registerWebPushSubscription({
+    serverOrigin,
+    registration: reg,
+    secretKey,
+    pubkeyXOnly,
+    topicHash,
+    fortunesEnabled,
+    location,
+    storage,
+    fetchImpl,
+  });
+  return { subscribed: true, permission, ...result };
 }
 
 /**

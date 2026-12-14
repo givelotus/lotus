@@ -1,0 +1,75 @@
+name: Publish Lotus Compiler
+
+on:
+  push:
+    tags:
+      - 'compiler-v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run tests and npm pack --dry-run without publishing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, test, and publish @givelotus/compiler
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/lotus-compiler
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+          cache-dependency-path: tools/lotus-compiler/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and run full test suite
+        run: |
+          npm run build
+          npm test
+
+      - name: Verify package version against tag
+        if: startsWith(github.ref, 'refs/tags/compiler-v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#compiler-v}"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VER" != "$PKG_VER" ]; then
+            echo "Tag version ($TAG_VER) does not match package.json version ($PKG_VER)" >&2
+            exit 1
+          fi
+
+      - name: Dry-run pack
+        run: npm pack --dry-run
+
+      - name: Check if version is already published
+        id: npm_check
+        run: |
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          if npm view "${PKG_NAME}@${PKG_VER}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "${PKG_NAME}@${PKG_VER} is already published on npm."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to npm
+        if: inputs.dry_run != true && steps.npm_check.outputs.published == 'false'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance

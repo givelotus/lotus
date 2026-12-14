@@ -230,7 +230,7 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	bouncer.register(routes)
 	bouncer.startCleanup(ctx)
 
-	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(nil, trustEdgeHeader)
+	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(ctx, nil, trustEdgeHeader)
 	if err != nil {
 		return nil, err
 	}
@@ -460,7 +460,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			}
 		}
 	}
-	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(pool, hosted != nil)
+	pushHandler, payreqHandler, err := pushAndPayreqHandlersFromEnvironment(ctx, pool, hosted != nil)
 	if err != nil {
 		return err
 	}
