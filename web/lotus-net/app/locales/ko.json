@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} ops",
       "stackCount": "스택 {count}",
       "sigsCount": "서명 검증 {count}회",
-      "unavailable": "BranchRoot와 Lotus VM 바이트코드를 검사하려면 진단 및 린트에서 컴파일 오류를 먼저 수정하세요."
+      "unavailable": "BranchRoot와 Lotus VM 바이트코드를 검사하려면 진단 및 린트에서 컴파일 오류를 먼저 수정하세요.",
+      "interfacesHeading": "구현된 인터페이스",
+      "localInterface": "로컬 인터페이스",
+      "interfaceDigest": "인터페이스 다이제스트",
+      "interfaceMethods": "필수 메서드",
+      "stateBindings": "상태 바인딩"
     },
     "semanticsTab": {
       "schemaLabel": "스키마",

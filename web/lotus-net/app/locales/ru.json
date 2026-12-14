@@ -3397,7 +3397,12 @@
       "opcodesCount": "опкодов: {count}",
       "stackCount": "стек {count}",
       "sigsCount": "проверок подписи: {count}",
-      "unavailable": "Исправьте ошибку компиляции во вкладке «Диагностика и линтер», чтобы увидеть BranchRoot и байт-код Lotus VM."
+      "unavailable": "Исправьте ошибку компиляции во вкладке «Диагностика и линтер», чтобы увидеть BranchRoot и байт-код Lotus VM.",
+      "interfacesHeading": "Реализованные интерфейсы",
+      "localInterface": "Локальный интерфейс",
+      "interfaceDigest": "Дайджест интерфейса",
+      "interfaceMethods": "Обязательные методы",
+      "stateBindings": "Привязки состояния"
     },
     "semanticsTab": {
       "schemaLabel": "Схема",

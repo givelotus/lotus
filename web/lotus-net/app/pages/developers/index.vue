@@ -61,9 +61,14 @@ const chapters = computed(() => [
 
 const sampleContract = `pragma edition "2026.3";
 
+/// @interface lotus/interface/inline-stateful-transfer-rules/1
+interface InlineStatefulTransferRules {
+    function transfer(state inline);
+}
+
 state inline TokenState { unlock_height: Int }
 
-contract TokenRules {
+contract TokenRules implements InlineStatefulTransferRules {
     function transfer(unlock_height: Int) {
         require(check_lock(1, unlock_height));
         require(TokenState.verify(unlock_height));

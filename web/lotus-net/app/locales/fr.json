@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} ops",
       "stackCount": "pile {count}",
       "sigsCount": "{count} vérif. de signature",
-      "unavailable": "Corrigez l'erreur dans Diagnostics & Lint pour inspecter BranchRoot et le bytecode Lotus VM."
+      "unavailable": "Corrigez l'erreur dans Diagnostics & Lint pour inspecter BranchRoot et le bytecode Lotus VM.",
+      "interfacesHeading": "Interfaces implémentées",
+      "localInterface": "Interface locale",
+      "interfaceDigest": "Empreinte d’interface",
+      "interfaceMethods": "Méthodes requises",
+      "stateBindings": "Liaisons d’état"
     },
     "semanticsTab": {
       "schemaLabel": "Schéma",

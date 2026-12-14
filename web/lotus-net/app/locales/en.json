@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} ops",
       "stackCount": "stack {count}",
       "sigsCount": "{count} sig check(s)",
-      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect BranchRoot and Lotus VM bytecode."
+      "unavailable": "Fix the compile error in Diagnostics & Lints to inspect BranchRoot and Lotus VM bytecode.",
+      "interfacesHeading": "Implemented Interfaces",
+      "localInterface": "Local interface",
+      "interfaceDigest": "Interface Digest",
+      "interfaceMethods": "Required Methods",
+      "stateBindings": "State Bindings"
     },
     "semanticsTab": {
       "schemaLabel": "Schema",

@@ -3397,7 +3397,12 @@
       "opcodesCount": "{count} lệnh",
       "stackCount": "ngăn xếp {count}",
       "sigsCount": "{count} kiểm tra chữ ký",
-      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem BranchRoot và bytecode Lotus VM."
+      "unavailable": "Hãy sửa lỗi biên dịch trong Chẩn đoán & Lint để xem BranchRoot và bytecode Lotus VM.",
+      "interfacesHeading": "Giao diện đã triển khai",
+      "localInterface": "Giao diện cục bộ",
+      "interfaceDigest": "Mã băm giao diện",
+      "interfaceMethods": "Phương thức bắt buộc",
+      "stateBindings": "Liên kết trạng thái"
     },
     "semanticsTab": {
       "schemaLabel": "Lược đồ",
