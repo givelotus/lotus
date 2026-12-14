@@ -33,7 +33,7 @@ function isLoopbackHost(hostname) {
 }
 
 export async function miningRuntime(env, { addressHrp = 'rxpi' } = {}) {
-  const origin = env.VASE_MINING_ORIGIN ?? env.VASE_MINING_WORKER_ORIGIN ?? '';
+  const origin = env.VASE_MINING_ORIGIN ?? '';
   if (!origin) return null;
   let url;
   try {
