@@ -4,8 +4,30 @@ import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from
 import { RPC_IN_WARMUP, RpcError } from './rpc.js';
 
 const retryDelays = [250, 750, 1500];
+const DEFAULT_SHARE_TIMEOUT_MS = 15_000;
 
 export class RetryablePoolWorkError extends Error {}
+
+function withTimeout(promise, ms, signal) {
+  if (!ms || ms <= 0) return promise;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      fn(val);
+    };
+    const onAbort = () => done(reject, new RetryablePoolWorkError('Pool share submission aborted.'));
+    const timer = setTimeout(() => done(reject, new RetryablePoolWorkError('Pool share submission timed out.')), ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      val => done(resolve, val),
+      err => done(reject, err),
+    );
+  });
+}
 
 function waitForRetry(delay, signal) {
   return new Promise(resolve => {
@@ -31,6 +53,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.cursors = options.nonceCursors ?? new Map();
     this.beforeJob = options.beforeJob;
     this.onPoolBlock = options.onPoolBlock ?? (() => {});
+    this.shareTimeoutMs = options.shareTimeoutMs ?? DEFAULT_SHARE_TIMEOUT_MS;
     this.intensity = 100;
   }
   setIntensity(value) {
@@ -121,23 +144,34 @@ export class BrowserPoolMiner extends BrowserMiner {
         this.cursors.set(cursorKey, this.cursor);
         if (this.cursors.size > 100) this.cursors.delete(this.cursors.keys().next().value);
         if (data.type === 'progress') return;
-        clearTimeout(this.timer); worker.terminate(); this.worker = null;
+        if (data.type === 'exhausted') {
+          clearTimeout(this.timer); worker.terminate(); this.worker = null;
+          await this.next(generation);
+          return;
+        }
         if (data.type === 'candidate') {
           const candidate = validatePoolCandidate(work, BigInt(data.nonce));
           if (BigInt(data.nonce) < first || BigInt(data.nonce) >= this.cursor) throw new Error('GPU pool candidate is outside its completed dispatch.');
-          this.onState({ running: true, status: 'Submitting CPU-verified pool share…' });
           let result;
           try {
-            result = await this.call('submitminingshare', [work.jobId, this.workerId, candidate.nonce]);
+            result = await withTimeout(
+              this.call('submitminingshare', [work.jobId, this.workerId, candidate.nonce]),
+              this.shareTimeoutMs,
+              this.controller?.signal,
+            );
           } catch (error) {
-            if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
+            if (generation !== this.generation) return;
             if (!(error instanceof RetryablePoolWorkError) || this.shareRetryCount === retryDelays.length) throw error;
-            this.onState({ running: true, status: 'Waiting for fresh pool work…' });
-            if (await waitForRetry(retryDelays[this.shareRetryCount++], this.controller.signal)) await this.next(generation);
+            this.shareRetryCount++;
+            if (jobGeneration === this.jobGeneration) {
+              clearTimeout(this.timer); worker.terminate(); this.worker = null;
+              this.onState({ running: true, status: 'Waiting for fresh pool work…' });
+              if (await waitForRetry(retryDelays[this.shareRetryCount - 1], this.controller.signal)) await this.next(generation);
+            }
             return;
           }
           this.shareRetryCount = 0;
-          if (generation !== this.generation || jobGeneration !== this.jobGeneration) return;
+          if (generation !== this.generation) return;
           if (typeof result?.accepted !== 'boolean' || typeof result.block_found !== 'boolean') throw new Error('Invalid pool share response.');
           if (result.block_found && (!result.accepted || !candidate.blockCandidate ||
               result.block_hash !== encodeLotusRpcHash(candidate.digest, work.descriptor.algorithm, this.rpcHashOrder))) {
@@ -146,17 +180,27 @@ export class BrowserPoolMiner extends BrowserMiner {
           this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });
           if (result.block_found) {
             if (this.poolBlocksFound !== null) this.poolBlocksFound++;
+            clearTimeout(this.timer); worker.terminate(); this.worker = null;
             await this.retryWork(generation, this.onBlock);
+            if (generation === this.generation && jobGeneration === this.jobGeneration) await this.next(generation);
+            return;
           }
-          if (!result.accepted && !['job-not-found', 'high-hash'].includes(result.reason)) throw new Error(`Pool rejected share: ${result.reason}`);
-
+          if (!result.accepted && !['job-not-found', 'high-hash'].includes(result.reason)) {
+            throw new Error(`Pool rejected share: ${result.reason}`);
+          }
+          const targetChanged = typeof result.share_target === 'string' &&
+            result.share_target.toLowerCase() !== String(raw.share_target ?? '').toLowerCase();
+          const staleJob = !result.accepted && ['job-not-found', 'high-hash'].includes(result.reason);
+          if ((targetChanged || staleJob) && jobGeneration === this.jobGeneration) {
+            clearTimeout(this.timer); worker.terminate(); this.worker = null;
+            await this.next(generation);
+          }
         }
-        await this.next(generation);
       } catch (error) { if (generation === this.generation) this.stop(error.message); }
     };
     worker.onerror = (event) => { if (current()) this.stop(event.message || 'GPU pool worker failed.'); };
     worker.postMessage({ type: 'start', intensity: this.intensity, work: { descriptor: work.descriptor, header: work.header, target: work.target, chainid: work.chainid,
-      nonceStart: first.toString(), nonceEnd: work.nonceEnd.toString() } });
+      nonceStart: first.toString(), nonceEnd: work.nonceEnd.toString(), continueOnCandidate: true } });
     this.timer = setTimeout(async () => {
       try { if (current()) await this.next(generation); }
       catch (error) { if (generation === this.generation) this.stop(error.message); }
