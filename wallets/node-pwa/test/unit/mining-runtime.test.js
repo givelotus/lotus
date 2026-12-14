@@ -94,3 +94,59 @@ test('GPU workers honor exact target equality, nonce boundaries and final partia
     }
   } finally { await browser.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
 });
+
+test('a pool dispatch reports every share in its range, spaces its progress reports and takes a new target mid-run', { skip: process.env.MINING_GPU !== '1' }, async () => {
+  const { chromium } = await import('@playwright/test');
+  const { server } = createDevServer({ root: fileURLToPath(new URL('../../src/', import.meta.url)), rpcUrl: 'http://127.0.0.1:1', auth: 'proxy' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('**/wallet/test.html', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
+    const algorithm = algorithms[2];
+    const header = new Uint8Array(134).fill(0x5a), chainid = new Uint8Array(32).fill(0x17);
+    const descriptor = { version: 1, algorithm, headerbytes: 134, nonceoffset: 42, noncebytes: 8, noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock', chainid: '17'.repeat(32) };
+    const mine = (target, start, count, retarget) => page.evaluate(async (input) => new Promise((resolve, reject) => {
+      const worker = new Worker('/wallet/mining/worker.js', { type: 'module' });
+      const nonces = []; let progress = 0, sent = false;
+      const timer = setTimeout(() => { worker.terminate(); reject(new Error('Pool GPU share test timed out')); }, 60000);
+      worker.onerror = (e) => { clearTimeout(timer); worker.terminate(); reject(new Error(e.message)); };
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'progress') { progress++; return; }
+        if (data.type === 'candidate') {
+          nonces.push(data.nonce);
+          if (input.retarget && !sent) { sent = true; worker.postMessage({ type: 'target', target: Uint8Array.from(input.retarget) }); }
+          return;
+        }
+        clearTimeout(timer); worker.terminate();
+        if (data.type === 'exhausted') resolve({ nonces, progress, hashes: data.hashes, elapsedMs: data.elapsedMs }); else reject(new Error(data.message ?? data.type));
+      };
+      worker.postMessage({ type: 'start', work: { descriptor: input.descriptor, header: Uint8Array.from(input.header), target: Uint8Array.from(input.target), chainid: Uint8Array.from(input.chainid),
+        nonceStart: input.start, nonceEnd: input.end, continueOnCandidate: true } });
+    }), { descriptor, header: Array.from(header), chainid: Array.from(chainid), target: Array.from(target), retarget: retarget && Array.from(retarget),
+      start: start.toString(), end: (start + BigInt(count)).toString() });
+
+    // One nonce in 2,048 is a share: about 64 in the range, every one reported.
+    const target = new Uint8Array(32).fill(0xff); target[31] = 0; target[30] = 0x1f;
+    const start = 0x0000012300000000n - 1000n, count = 131072;
+    const expected = [];
+    for (let i = 0; i < count; i++) {
+      const nonce = start + BigInt(i);
+      if (meetsTarget(v2BlockHash(setHeaderNonce(header, nonce), chainid, algorithm), target)) expected.push(nonce.toString());
+    }
+    assert.ok(expected.length > 30);
+    const all = await mine(target, start, count);
+    assert.deepEqual(all.nonces, expected);
+    assert.equal(all.hashes, count);
+    assert.ok(all.progress <= Math.ceil(all.elapsedMs / 100) + 1, `${all.progress} progress reports in ${all.elapsedMs} ms`);
+
+    // A target nothing meets, sent at the first share, ends the shares early.
+    const easy = new Uint8Array(32).fill(0xff); easy[31] = 0;
+    const long = 4 * 1024 * 1024;
+    const cut = await mine(easy, start, long, new Uint8Array(32));
+    assert.equal(cut.hashes, long);
+    assert.ok(cut.nonces.length >= 1 && cut.nonces.length < long / 256 / 4, `${cut.nonces.length} shares after the target changed`);
+    assert.ok(cut.progress <= Math.ceil(cut.elapsedMs / 100) + 1, `${cut.progress} progress reports in ${cut.elapsedMs} ms`);
+  } finally { await browser.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+});

@@ -58,6 +58,8 @@ function target(hex, label) {
   if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex) || BigInt(`0x${hex}`) === 0n) throw new Error(`Invalid pool ${label}.`);
   return hexToBytes(hex).reverse();
 }
+/** A share target as the pool writes it, in the byte order the miner compares. */
+export function decodePoolShareTarget(hex) { return target(hex, 'share target'); }
 export function poolWorkerId(address, label, config) {
   if (!config.features.nativeTransactions) throw new Error('Built-in pooled mining requires a Lotus node.');
   if (!config.address?.nativeHrp || !config.address.acceptedFormats?.includes('xpiaddr')) throw new Error('This node does not advertise a supported native payout address codec.');

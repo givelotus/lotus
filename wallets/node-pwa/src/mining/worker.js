@@ -5,10 +5,15 @@ import { sha256d, createSha256dMidstateCache, lotusMiningPreimages, v2BlockHash,
 
 const COUNT = 1024;
 const STRIDE = 32;
+// A progress report per batch arrives faster than a page can take them, and
+// what it has not yet read when the work changes is work it never counts.
+const PROGRESS_INTERVAL_MS = 100;
+const isTarget = value => value instanceof Uint8Array && value.length === 32;
 let device;
 let buffers = [];
 let running = false;
 let intensity = 100;
+let target;
 const isIntensity = value => Number.isInteger(value) && value > 0 && value <= 100;
 const sha256dMidstate = createSha256dMidstateCache();
 const hex8 = bytes => Array.from(bytes.subarray(0, 8), b => b.toString(16).padStart(2, '0')).join('');
@@ -28,11 +33,19 @@ self.onmessage = async ({ data }) => {
     intensity = data.value;
     return;
   }
+  // The pool may move the share target with any share it takes; the batch in
+  // hand finishes on the old one and the next is checked against the new.
+  if (data.type === 'target' && running && isTarget(data.target)) {
+    target = data.target;
+    return;
+  }
   if (data.type !== 'start' || running) return;
   if (isIntensity(data.intensity)) intensity = data.intensity;
   running = true;
+  target = data.work?.target;
   const start = performance.now();
   let hashes = 0;
+  let reported = start;
   try {
     if (!self.navigator.gpu) throw new Error('WebGPU is unavailable in this browser worker.');
     const adapter = await navigator.gpu.requestAdapter();
@@ -44,10 +57,10 @@ self.onmessage = async ({ data }) => {
       if (!gpuError) gpuError = event.error?.message || String(event.error || 'unknown WebGPU error');
     });
     device.lost.then((info) => { if (info.reason === 'destroyed') return; lost = true; self.postMessage({ type: 'error', message: `GPU device lost: ${info.message || info.reason}` }); });
-    const { header, target, chainid } = data.work;
+    const { header, chainid } = data.work;
     const descriptor = validateMiningDescriptor(data.work.descriptor);
     const { algorithm } = descriptor;
-    if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !(target instanceof Uint8Array) || target.length !== 32 || (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) throw new Error('Invalid mining work buffers.');
+    if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !isTarget(target) || (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) throw new Error('Invalid mining work buffers.');
     const file = algorithm === 'sha256d' ? new URL('./sha256d.wgsl', import.meta.url)
       : new URL('./blake3.wgsl', import.meta.url);
     const response = await fetch(file);
@@ -100,7 +113,11 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ type: 'candidate', nonce: solvedNonce.toString(), hashes, elapsedMs: performance.now() - start });
         if (!data.work.continueOnCandidate) return;
       }
-      self.postMessage({ type: 'progress', hashes, elapsedMs: performance.now() - start });
+      const now = performance.now();
+      if (now - reported >= PROGRESS_INTERVAL_MS) {
+        reported = now;
+        self.postMessage({ type: 'progress', hashes, elapsedMs: now - start });
+      }
       await waitForIntensity(batchStarted);
     }
     if (!lost) self.postMessage({ type: 'exhausted', hashes, elapsedMs: performance.now() - start });
