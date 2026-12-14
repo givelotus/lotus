@@ -42,6 +42,7 @@ let epoch = 0;
 let miner = null;
 let pool = null;
 let label;
+const nonceCursors = new Map();
 
 const canStop = computed(() => starting.value || running.value);
 const statusPhase = computed(() => {
@@ -149,6 +150,7 @@ async function startMining(event) {
   const runner = new BrowserPoolMiner({
     rpc: direct,
     rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
+    nonceCursors,
     onState(state) {
       if (attempt !== epoch) return;
       if (state.running === true) {

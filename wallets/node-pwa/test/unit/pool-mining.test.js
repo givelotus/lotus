@@ -94,10 +94,10 @@ test('reset jobs require the integer protocol and validate work with the reset h
   assert.deepEqual(validatePoolCandidate(work, nonce).digest,
     v2BlockHash(setHeaderNonce(work.header, nonce), work.chainid, reset.algorithm));
 });
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {}, jobFixture = fixture, rpcHashOrder } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const blocks = [];
-  const miner = new BrowserPoolMiner({ rpcHashOrder, rpc: { async call(method, params) {
+  const miner = new BrowserPoolMiner({ rpcHashOrder, nonceCursors, rpc: { async call(method, params) {
     calls.push({ method, params });
     if (method === 'getpoolinfo') return { ...info, ...poolStats, ...(changedTerms ? { operator_fee_bps: 200 } : {}) };
     if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5' };
@@ -267,6 +267,23 @@ test('explicit restart does not replay a completed nonce batch for the same work
   f.miner.stop(); await f.miner.start(workerId, descriptor, terms);
   try { assert.equal(f.workers[1].work.nonceStart, (first + 1024n).toString()); }
   finally { f.miner.stop(); }
+});
+
+test('a replacement miner keeps the completed nonce cursor when its native worker ID is unchanged', async () => {
+  const nonceCursors = new Map();
+  const first = fake({ nonceCursors });
+  const replacement = fake({ nonceCursors });
+  try {
+    await first.miner.start(workerId, descriptor, terms);
+    const start = BigInt(first.workers[0].work.nonceStart);
+    await first.workers[0].onmessage({ data: { type: 'progress', hashes: 1024 } });
+    first.miner.stop();
+    await replacement.miner.start(workerId, descriptor, terms);
+    assert.equal(replacement.workers[0].work.nonceStart, (start + 1024n).toString());
+  } finally {
+    first.miner.stop();
+    replacement.miner.stop();
+  }
 });
 
 test('pool payout accepts genuine type1 backend keyhash addresses without treating payload as a branch root', () => {
