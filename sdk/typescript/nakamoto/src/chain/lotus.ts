@@ -12,15 +12,17 @@ import {
 const SPEC =
   'Lotus repository docs/lotus/ (read 2026-11-19): decisions/encoding-and-signatures.md (P01), decisions/commitments-and-state.md (P02), addresses.md'
 
-export const LOTUS_RESET_COMMITMENTS: LotusChainDescriptor['hash'] = Object.freeze({
-  kind: 'blake3-tagged',
-  tagPrefix: 'Lotus/',
-})
+export const LOTUS_RESET_COMMITMENTS: LotusChainDescriptor['hash'] =
+  Object.freeze({
+    kind: 'blake3-tagged',
+    tagPrefix: 'Lotus/',
+  })
 
 function testnetCommitments(profileId: string): LotusChainDescriptor['hash'] {
-  const profile = LOTUS_TESTNET_COMMITMENT_PROFILES[
-    profileId as keyof typeof LOTUS_TESTNET_COMMITMENT_PROFILES
-  ]
+  const profile =
+    LOTUS_TESTNET_COMMITMENT_PROFILES[
+      profileId as keyof typeof LOTUS_TESTNET_COMMITMENT_PROFILES
+    ]
   return profile === 'reset' ? LOTUS_RESET_COMMITMENTS : LOTUS_REGTEST.hash
 }
 

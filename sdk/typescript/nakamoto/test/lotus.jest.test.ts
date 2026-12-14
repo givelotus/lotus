@@ -331,7 +331,10 @@ describe('Lotus addresses', () => {
         roots: keyHashAddresses.reset_branch_roots,
       },
       {
-        chain: lotusTestnetDescriptor('lotus-public-testnet-2', '11'.repeat(32)),
+        chain: lotusTestnetDescriptor(
+          'lotus-public-testnet-2',
+          '11'.repeat(32),
+        ),
         roots: keyHashAddresses.branch_roots,
       },
     ]
