@@ -2918,7 +2918,6 @@ onBeforeUnmount(() => {
         :address="miningAddress"
         :checkpoint="props.checkpoint"
         :network-name="networkName"
-        @mining-active="active => { miningActive = active; }"
         @mining-status="onMiningStatus"
         @pool-block="() => void sync({ background: true })"
       />

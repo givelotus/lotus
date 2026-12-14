@@ -14,7 +14,7 @@ const props = defineProps({
   checkpoint: { type: String, default: '' },
   networkName: { type: String, default: 'Lotus' },
 });
-const emit = defineEmits(['mining-active', 'mining-status', 'pool-block']);
+const emit = defineEmits(['mining-status', 'pool-block']);
 
 const gpu = ref(false);
 const intensity = ref(50);
@@ -63,7 +63,6 @@ const formattedHashRate = computed(() => {
   return `${Math.round(rate)} H/s`;
 });
 
-watch(canStop, active => emit('mining-active', active));
 watch([canStop, statusPhase, formattedHashRate], ([active, phase, rate]) => {
   emit('mining-status', { active, phase, hashRate: active && hashRate.value > 0 ? rate : '' });
 }, { immediate: true });
@@ -211,7 +210,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   termsController?.abort();
   window.removeEventListener('pagehide', whenPageHides);
-  if (canStop.value) emit('mining-active', false);
+  if (canStop.value) emit('mining-status', { active: false, phase: 'idle', hashRate: '' });
   stopMining('Mining stopped.', false);
 });
 </script>
