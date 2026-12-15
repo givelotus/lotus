@@ -196,13 +196,17 @@ const localPasskeyBusy = ref(false);
 const localPasskeyError = ref('');
 const localPasskeyStatus = ref('');
 const passkeyBannerDismissed = ref(false);
+const showUpdateBanner = computed(() =>
+  Boolean(hostedPayments && (updateReady.value || applying.value || updated.value || updateError.value)),
+);
 const showPasskeyPromptBanner = computed(
   () =>
     Boolean(seed.value) &&
     !accountRecord.value &&
     canLocalPasskey &&
     localPasskeys.value.length === 0 &&
-    !passkeyBannerDismissed.value,
+    !passkeyBannerDismissed.value &&
+    !showUpdateBanner.value,
 );
 let accountTask;
 const seed = shallowRef();
@@ -785,21 +789,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside v-if="hostedPayments && (updateReady || applying || updated || updateError)" class="update-notice">
+  <aside v-if="showUpdateBanner" class="update-notice">
     <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
-  </aside>
-  <aside v-if="showPasskeyPromptBanner" class="update-notice passkey-prompt-banner" data-testid="passkey-prompt-banner">
-    <p role="status">{{ localPasskeyError || 'Unlock Vase faster with a passkey on this device.' }}</p>
-    <div class="passkey-banner-actions">
-      <button type="button" data-testid="passkey-banner-setup"
-        :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
-        {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey' }}
-      </button>
-      <button type="button" class="secondary" data-testid="passkey-banner-dismiss"
-        :disabled="localPasskeyBusy" @click="dismissLocalPasskeyBanner">Dismiss</button>
-    </div>
   </aside>
   <main v-if="paymentLinkError" class="wallet panel wallet-access">
     <h1>Payment link unavailable</h1>
@@ -865,6 +858,19 @@ onBeforeUnmount(() => {
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="pendingClaimEntry = null" @lock-wallet="lock">
+      <template #home-prompt>
+        <aside v-if="showPasskeyPromptBanner" class="passkey-prompt-card passkey-prompt-banner" data-testid="passkey-prompt-banner">
+          <p role="status" class="passkey-prompt-copy">{{ localPasskeyError || 'Unlock Vase faster with a passkey on this device.' }}</p>
+          <div class="passkey-banner-actions">
+            <button type="button" class="passkey-prompt-btn" data-testid="passkey-banner-setup"
+              :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
+              {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey' }}
+            </button>
+            <button type="button" class="secondary passkey-prompt-btn" data-testid="passkey-banner-dismiss"
+              :disabled="localPasskeyBusy" @click="dismissLocalPasskeyBanner">Dismiss</button>
+          </div>
+        </aside>
+      </template>
       <template #settings-backup>
         <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
           <h2 id="wallet-local-passkey">Passkey unlock</h2>
@@ -1270,7 +1276,28 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border-subtle);
 }
 .update-notice p { margin: 0; font-size: .9rem; color: var(--text-label); }
+.passkey-prompt-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem .85rem;
+  padding: .75rem 1rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.passkey-prompt-copy {
+  margin: 0;
+  font-size: .88rem;
+  color: var(--text-label);
+}
 .passkey-banner-actions { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.passkey-prompt-btn {
+  min-height: 36px;
+  padding: .35rem .8rem;
+  font-size: .84rem;
+}
 .access-header {
   display: flex;
   align-items: center;

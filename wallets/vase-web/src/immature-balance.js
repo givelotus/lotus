@@ -2,6 +2,25 @@ export const LOTUS_COINBASE_MATURITY = 100;
 
 const trackers = new WeakMap();
 
+export function coinbaseMaturityConfirmations(record, tipHeight, maturity = LOTUS_COINBASE_MATURITY) {
+  if (!record || typeof record !== 'object') return null;
+  if (Number.isSafeInteger(record.confirmations) && record.confirmations >= 0) {
+    return Math.min(record.confirmations, maturity);
+  }
+  const rawHeight = record.height ?? record.blockHeight;
+  if (rawHeight === undefined || rawHeight === null || rawHeight === '') return null;
+  const height = Number(rawHeight);
+  if (!Number.isSafeInteger(height) || height < 0) return null;
+  if (!Number.isSafeInteger(tipHeight) || tipHeight < 0 || tipHeight < height) return null;
+  return Math.min(tipHeight + 1 - height, maturity);
+}
+
+export function formatMaturingStatus(record, tipHeight, maturity = LOTUS_COINBASE_MATURITY) {
+  const confirmations = coinbaseMaturityConfirmations(record, tipHeight, maturity);
+  if (confirmations === null) return 'Maturing';
+  return `Maturing (${confirmations}/${maturity})`;
+}
+
 export function isImmatureCoinbase(coin, tipHeight, maturity = LOTUS_COINBASE_MATURITY) {
   if (!coin || !(coin.coinbase || coin.isCoinbase)) return false;
   const rawHeight = coin.height ?? coin.blockHeight;
