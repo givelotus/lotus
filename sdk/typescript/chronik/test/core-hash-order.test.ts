@@ -25,7 +25,7 @@ const { WebSocketServer } = createRequire(require.resolve("chronik-client"))("ws
 const DIGEST = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const DISPLAY = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
 const DIGEST_BYTES = Buffer.from(DIGEST, "hex");
-const MODES = [[{}, DISPLAY], [{ coreHashOrder: "native" }, DIGEST]] as const;
+const MODES = [[{}, DIGEST], [{ coreHashOrder: "reverse-native" }, DISPLAY]] as const;
 
 async function listen(server: Server) {
   server.listen(0, "127.0.0.1");
@@ -64,7 +64,7 @@ test("the default HTTP client uses the configured order for core transaction and
     assert.equal(await client.blockHash(7), expected);
     assert.equal(await client.blockTimestamp?.(7), 1_700_000_000);
   }
-  assert.deepEqual(requested.filter(path => path.startsWith("/tx/")), [`/tx/${DISPLAY}`, `/tx/${DIGEST}`]);
+  assert.deepEqual(requested.filter(path => path.startsWith("/tx/")), [`/tx/${DIGEST}`, `/tx/${DISPLAY}`]);
 });
 
 test("the hash-order option leaves injected HTTP clients on the existing contract", async () => {

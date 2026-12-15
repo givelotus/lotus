@@ -26,7 +26,7 @@ const chronik = createLotusChronikClient({
     chainId: '...',
     genesis: '...',
     indexProfile: '...',
-    rpcOrder: 'reverse-native',
+    rpcOrder: 'native',
   },
 })
 
