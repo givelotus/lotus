@@ -1,0 +1,11 @@
+# Windows GNU (MinGW-w64) link arguments required when statically linking the
+# Khronos OpenCL-ICD-Loader (libOpenCL.a), which references Windows registry,
+# token, COM, and SetupAPI/CfgMgr32 symbols, plus static libgcc to avoid
+# shipping MinGW runtime DLLs.
+[target.x86_64-pc-windows-gnu]
+rustflags = [
+    "-C", "link-arg=-lcfgmgr32",
+    "-C", "link-arg=-lole32",
+    "-C", "link-arg=-ladvapi32",
+    "-C", "link-arg=-static-libgcc",
+]
