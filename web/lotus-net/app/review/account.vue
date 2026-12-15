@@ -68,12 +68,12 @@ const { t } = useI18n({ useScope: 'global' })
 const sections = computed(() => [
   ['overview', '#overview', 'Overview', 'Overview'],
   ['wallet', walletAddressHash, 'Receiving address', 'Address'],
-  ['mining', miningHash, 'Mining Pool', 'Mining'],
+  ...(!publicCitizens ? [['mining', miningHash, 'Mining Pool', 'Mining']] : []),
   ['email', '#email-preferences', 'Email', 'Email'],
   ['membership', '#membership', 'Membership', 'Membership'],
   ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading'), 'Security']] : []),
 ])
-const primarySectionIds = new Set(['overview', 'wallet', 'mining', 'security'])
+const primarySectionIds = new Set(['overview', 'wallet', 'security'])
 const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
 const secondarySections = computed(() => sections.value.filter(([panel]) => !primarySectionIds.has(panel)))
 const secondaryActive = computed(() => secondarySections.value.some(([panel]) => panel === activePanel.value))
@@ -1163,6 +1163,12 @@ async function changeSponsorRecognition(event) {
             </span>
             <span class="nav-label-full">{{ label }}</span>
           </NuxtLink>
+          <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer" aria-label="Vase (opens in a new tab)">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            </span>
+            <span class="nav-label-full">Vase</span>
+          </a>
           <a :href="explorerUrl" target="_blank" rel="noopener noreferrer" aria-label="Explorer (opens in a new tab)">
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18 14.5 14.5 0 0 0 0-18"/><path d="M3 12h18"/></svg>
