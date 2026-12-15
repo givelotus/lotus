@@ -111,29 +111,20 @@ void main() {
     }
   });
 
-  test('the branch group switch applies only to pinned regtest', () {
-    final publicTestnet = config.configuredChronik(
-      network: V2Network.testnet,
-      regtestUsesBranchGroup: true,
-    )!;
-    addTearDown(publicTestnet.close);
+  test('every configured client subscribes with the "branch" group', () {
     final root = Uint8List(32)..[0] = 1;
-    expect(publicTestnet.branchSubscription(root), v2BranchSubscription(root));
-    for (final enable in [false, true]) {
-      final regtest = config.configuredChronik(
+    for (final client in [
+      config.configuredChronik(network: V2Network.testnet)!,
+      config.configuredChronik(
         network: V2Network.regtest,
         url: 'http://127.0.0.1:18442',
         checkpoint: 'ab' * 32,
-        regtestUsesBranchGroup: enable,
-      )!;
-      addTearDown(regtest.close);
-      final sub = WsSub.fromBuffer(regtest.branchSubscription(root));
-      expect(
-        sub.script.scriptType,
-        enable
-            ? 'branch'
-            : WsSub.fromBuffer(v2BranchSubscription(root)).script.scriptType,
-      );
+      )!,
+    ]) {
+      addTearDown(client.close);
+      final sub = WsSub.fromBuffer(client.branchSubscription(root));
+      expect(sub.script.scriptType, 'branch');
+      expect(sub.script.payload, root);
     }
   });
 
@@ -167,6 +158,9 @@ void main() {
     expect(chronik.requestedRoots.last, roots);
     final subs = [for (final m in socket.sent) WsSub.fromBuffer(m)];
     expect(subs.where((s) => s.hasScript()), hasLength(roots.length));
+    for (final sub in subs.where((s) => s.hasScript())) {
+      expect(sub.script.scriptType, 'branch');
+    }
     expect(
       socket.sent.map(HEX.encode),
       containsAll(
@@ -236,7 +230,6 @@ void main() {
     await wallet.close();
     chronik = FakeChronik(
       network: V2Network.regtest,
-      branchSubscriptions: ChronikBranchSubscriptionType.branch,
     );
     keys = fixtureKeys(
       network: V2Network.regtest,
@@ -919,7 +912,6 @@ void main() {
       'https://127.0.0.1',
       profile: pins,
       nodeHashOrder: LotusNodeHashOrder.reverseDigest,
-      branchSubscriptions: ChronikBranchSubscriptionType.branch,
       client: transport,
     );
     final storage = _MemoryPaymentStorage();

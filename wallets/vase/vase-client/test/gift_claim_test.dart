@@ -68,7 +68,6 @@ Future<ChronikV2Client> _pinnedGiftChronik() async {
     'http://127.0.0.1:9999',
     profile: profile,
     nodeHashOrder: LotusNodeHashOrder.reverseDigest,
-    branchSubscriptions: ChronikBranchSubscriptionType.branch,
     client: transport,
   );
   addTearDown(chronik.close);

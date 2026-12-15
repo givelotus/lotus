@@ -56,7 +56,6 @@ class _Fixture {
       '$scheme://127.0.0.1:$port',
       profile: pins,
       nodeHashOrder: LotusNodeHashOrder.reverseDigest,
-      branchSubscriptions: ChronikBranchSubscriptionType.branch,
       client: transport,
     );
     addTearDown(client.close);

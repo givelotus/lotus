@@ -127,7 +127,7 @@ Uint8List _secureEphemeralScalar() {
 ///
 /// Balance = confirmed outputs paying the wallet's branch roots, minus those
 /// spent by pending transactions, plus pending outputs paying the wallet.
-/// Pending state comes from `v2-branch` WebSocket notifications (both receive
+/// Pending state comes from `branch` WebSocket notifications (both receive
 /// and spend sides) and from this wallet's own broadcasts.
 class Wallet {
   Wallet(
