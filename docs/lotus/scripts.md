@@ -748,7 +748,7 @@ CHECKSIG stack order is `[..., signature, public_key]`; it consumes both and pus
 
 ### Signature results
 
-Owner decision of 2026-12-15 (the second of that day). It covers every signature opcode and all four `CHECKDATASIG` profiles, and replaces the rule of the morning, in which `CHECKDATASIG` failed the script on a failing 64-byte signature and `CHECKMULTISIG` pushed false only for the 64-zero abstain value.
+The rules below cover every signature opcode and all four `CHECKDATASIG` profiles.
 
 | Form | Opcodes | A signature that does not verify | Checked |
 | --- | --- | --- | --- |
@@ -767,7 +767,7 @@ The price of each form and profile is in the [cost schedule](costs-and-fees.md#c
 
 ### CHECKMULTISIG
 
-`CHECKMULTISIG` (`c4`) checks m signatures against m of n public keys in one instruction (owner decision of 2026-12-11). It uses the bitfield design of the 2019 Bitcoin Cash Schnorr multisignature upgrade: the spender states which keys signed, and each signature is checked against exactly one key. Nothing is tried against a second key.
+`CHECKMULTISIG` (`c4`) checks m signatures against m of n public keys in one instruction. It uses the bitfield design of the 2019 Bitcoin Cash Schnorr multisignature upgrade: the spender states which keys signed, and each signature is checked against exactly one key. Nothing is tried against a second key.
 
 **Stack.** Bottom to top, with `N(n)` on top:
 
@@ -795,7 +795,7 @@ So `CHECKMULTISIG` pushes true when the m selected keys all signed and false whe
 - An unselected key is not parsed as a curve point. It must be 32 bytes and nothing more, so an output with a malformed key in one position can still be spent by the other keys.
 - Positions are counted, not keys. If the same key appears in two positions and both are selected, a signature is needed for each, and the same signature serves both. A script that lists a key twice gives that key two votes.
 - The bitfield and the signatures are witness arguments. They are not part of the TxID and no signature covers them, so the m signers need not be chosen before the transaction is signed: any m of the n can sign, and the bitfield is filled in when the witness is assembled.
-- `CHECKMULTISIGVERIFY` (`c5`) is assigned with `CHECKDATASIGVERIFY` (`c6`) by the decision of 2026-12-15. A compiler emits it where the result is only required, followed by the script's closing `TRUE` if nothing comes after it.
+- `CHECKMULTISIGVERIFY` (`c5`) is the VERIFY form. A compiler emits it where the result is only required, followed by the script's closing `TRUE` if nothing comes after it.
 - The spend reveals all n keys.
 
 **Charge.** The static charge of the instruction is the BIP340 signature price ([cost schedule](costs-and-fees.md#cost-schedule)) for each of the m signatures, the same for both forms: `210 · m`. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before `CHECKMULTISIG` or `CHECKMULTISIGVERIFY`, first m and then n (a constant opcode `ONE`..`SIXTEEN`, or a 16-byte push), with `1 ≤ m ≤ n ≤ 64`. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 13,440 `cu`, just as `CHECKDATASIG` without a constant selector is charged its dearest profile. A compiler should always emit the two constants.
@@ -828,7 +828,7 @@ Shared test vectors: `tools/lotus-v2-reference/vectors/checkmultisig_vectors.jso
 
 Message operand is exactly 32 bytes for every defined profile (0..3). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..3 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.
 
-**Result rule** (owner decision of 2026-12-15, the second of that day; it replaces the first, in which a failing 64-byte signature failed the script). Apply these steps in order; a step that fails is a script error.
+**Result rule.** Apply these steps in order; a step that fails is a script error.
 
 1. The algorithm is 0..3 and the message is exactly 32 bytes.
 2. The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding. A malformed key is a script error whatever the signature, the empty signature included.

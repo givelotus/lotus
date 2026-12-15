@@ -623,7 +623,7 @@ These do not enter any block's validity.
 
 | Label | Construction | Use |
 | --- | --- | --- |
-| `lotus.preconsensus.batch` | Tagged BLAKE3 of the batch announcement | Snowstorm batch ID (`src/avalanche/preconsensus.cpp`) |
+| `lotus.preconsensus.batch` | Tagged BLAKE3 of the batch announcement | Avalanche pre-consensus batch ID (`src/avalanche/preconsensus.cpp`) |
 | `Lotus/recon/sipkey` | Tagged BLAKE3 of `prev_block_id \|\| epoch:u64 \|\| parent_overlay_id` | Per-epoch SipHash key of mempool reconciliation (`src/lotus_v2/set_reconciliation.cpp`) |
 | `lotus.ava.treasury_contender` | BLAKE3 keyed with the label, zero-padded to 32 bytes, over `prev_block_hash \|\| CS(n) \|\| outputs` | Treasury contender ID (`src/avalanche/treasury.cpp`) |
 | `Lotus/snowstorm/context`, `Lotus/snowstorm/short-id-key` | SHA-256 of `label \|\| tip \|\| height:u64` | Snowstorm per-tip keys (`src/node/snowstorm_policy.cpp`) |
@@ -689,11 +689,59 @@ Ids are append-only: a slot is never reordered or reused.
 | 21–30 | `filterclear`, `sendheaders`, `feefilter`, `sendcmpct`, `cmpctblock`, `getblocktxn`, `blocktxn`, `getcfilters`, `cfilter`, `getcfheaders` |
 | 31–41 | `cfheaders`, `getcfcheckpt`, `cfcheckpt`, `avahello`, `avapoll`, `avaresponse`, `avaproof`, `getavaaddr`, `getavaproofs`, `avaproofs`, `avaproofsreq` |
 | 42–46 | `avatreasury`, `avabatch`, `minedheader`, `sealedheader`, `sealedblock` |
-| 47–49 | Retired (formerly `merklixsync`, `getmerklixbuck`, `merklixbuck`); kept empty |
+| 47–49 | Unassigned |
 | 50–57 | `getshorttx`, `shorttx`, `getutxoroots`, `utxoroots`, `getutxoshard`, `utxoshard`, `getblockundo`, `blockundo` |
 | 58–60 | `sendinvshort`, `invshort`, `netsize` |
 
 The Snowstorm messages `snowstorm`, `ssgetbody`, `ssbody` and `ssstate` have no id and are sent by name.
+
+## Snowstorm messages
+
+Integers are little-endian. `CS` is a canonical CompactSize; a non-minimal one is malformed. A message with trailing bytes is malformed. [Snowstorm](snowstorm.md) states what the messages do.
+
+### snowstorm
+
+A `snowstorm` message is one frame of at most 2,097,152 bytes. Every frame starts with an 82-byte header.
+
+| Offset | Size | Field | Rule |
+| ---: | ---: | --- | --- |
+| 0 | 1 | `version` | 3. A frame of any other version is dropped |
+| 1 | 1 | `kind` | 0–6 |
+| 2 | 32 | `tip_context` | The sender's tip context |
+| 34 | 8 | `epoch` | At least 1 |
+| 42 | 32 | `prefix_root` | Root of the batches frozen before this epoch |
+| 74 | 8 | `poll_id` | At least 1. A reply carries the id of the poll it answers |
+
+A cell is 28 bytes: `count:i32`, `s1:u64`, `s3:u64`, `s5:u64`. A count may not be −2³¹.
+
+| Kind | Name | Body after the header |
+| ---: | --- | --- |
+| 0 | `POLL` | `nonce[16]`, `root[32]`, `set_size:u64`, `mode:u8` (0 prefix, 1 probe), `n:u64`, `m:CS`, `cells[m]` |
+| 1 | `REPLY_MATCH` | `proof[16]`; the frame is exactly 98 bytes |
+| 2 | `REPLY` | `root_vote[32]`, `set_size:u64`, `excl_count:CS`, `exclusions[excl_count]:u64`, `m:CS`, `cells[m]` |
+| 3 | `REPLY_DIFF` | `root_vote[32]`, `set_size:u64`, `basis_check:u64`, `missing:CS` and IDs, `wanted:CS` and IDs, `encoding:u8` (0 raw, 1 bitmap, 2 rank), `exclusion_count:CS`, `exclusion_bytes:CS`, payload |
+| 4 | `REPLY_ABSTAIN` | `reason:u8`: 0 behind epoch, 1 prefix mismatch, 2 resource limited, 3 tip mismatch; the frame is exactly 83 bytes |
+| 5 | `REPAIR_REQ` | `nonce[16]`, `root[32]`, `scope:u8` (0), `range_count:CS` (1–16), then `lo:u64`, `hi:u64` per range |
+| 6 | `REPAIR_REPLY` | `root_vote[32]`, `range_count:CS` (1–16), then per range `count:u64`, `xor[16]`, `hash_count:CS` (at most 4), `tx_hash[32]` × `hash_count` |
+
+- A prefix-mode `POLL` has `n` ≥ 1 and `m = n`. A probe-mode `POLL` has `n = 0` and 1 ≤ `m` ≤ 1 + ⌊log₂(`set_size` + 1)⌋, the cells at index 0 and at each 2ʲ − 1 ≤ `set_size`.
+- Every cell count of a `POLL` is between 0 and `set_size`, and cell 0 holds exactly `set_size`. `set_size` is at most 262,112.
+- Short-ID lists (exclusions, `missing`, `wanted`) are ascending and nonzero; `missing` and `wanted` are disjoint, and `excl_count` is at most `set_size`.
+- `REPAIR_REQ` ranges are ascending and disjoint, with `lo` ≤ `hi`. A `REPAIR_REPLY` range carries hashes only when `lo = hi`.
+- A frame holds at most 74,892 cells and 262,123 short IDs.
+- A proof is SipHash-2-4 keyed by the poll's nonce over `domain:u8 || id:u64`: domains 0 and 1 make the match proof, domain 2 the `basis_check`.
+
+### ssgetbody, ssbody, ssstate
+
+| Message | Layout | Rule |
+| --- | --- | --- |
+| `ssgetbody` | `tip_context[32]`, `count:CS`, then `fetch_id:u64`, `short_id:u64` per entry | At most 256 entries |
+| `ssbody` | `fetch_id:u64`, `status:u8`; status 0 is followed by the transaction, status 1 by nothing | Any other status is malformed |
+| `ssstate` | `flags:u8`. Bit 0 `READY`: the sender has left initial block download. Bit 1 `EXCLUSIVE`: the sender takes transactions by reconciliation and wants no ordinary transaction announcements | Exactly 1 byte |
+
+### sealedheader
+
+`sealedheader` (id 45) is the 134-byte [block header](#header) followed by the coinbase transaction in its ordinary serialization. A receiver drops one larger than `MAX_COINBASE_BYTES` + 256 bytes before decoding it.
 
 ## Other formats
 
