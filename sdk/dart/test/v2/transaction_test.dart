@@ -433,6 +433,126 @@ void main() {
     );
   });
 
+  group('node output rules (test_output.cpp, tx_check.cpp)', () {
+    // Byte vectors from src/lotus_v2/test_output.cpp StateRoot().
+    final native = _hex(
+      '00e80300000000000001a88cef369f758aec3e594eaa4e'
+      '8d08c9f12ef3f11bea972ec53a416a148f0605010100',
+    );
+    final burn = _hex(
+      '02f40100000000000001a88cef369f758aec3e594eaa4e8d'
+      '08c9f12ef3f11bea972ec53a416a148f060500',
+    );
+    final root = Uint8List(32)
+      ..[0] = 0x5a
+      ..[31] = 0x01;
+    final token = Uint8List(32)..[0] = 1;
+    Uint8List withFlags(Uint8List bytes, int flags, List<List<int>> fields) =>
+        Uint8List.fromList([
+          flags,
+          ...bytes.sublist(1, 9),
+          for (final f in fields) ...f,
+          ...bytes.sublist(9),
+        ]);
+
+    test('accepts a stateful output with a non-zero root', () {
+      final stateful = withFlags(native, 4, [root]);
+      expect(V2Output.decode(stateful).stateRoot, root);
+      expect(
+        V2Output.decode(withFlags(native, 5, [token, root])).encode(),
+        withFlags(native, 5, [token, root]),
+      );
+    });
+
+    test('rejects a zero state root', () {
+      expect(
+        () => V2Output.decode(withFlags(native, 4, [Uint8List(32)])),
+        throwsA(isA<V2FormatException>()),
+      );
+    });
+
+    test('rejects a burn that carries state (flags 0x06 and 0x07)', () {
+      expect(
+        () => V2Output.decode(withFlags(burn, 6, [root])),
+        throwsA(isA<V2FormatException>()),
+      );
+      expect(
+        () => V2Output.decode(withFlags(burn, 7, [token, root])),
+        throwsA(isA<V2FormatException>()),
+      );
+    });
+
+    test('the largest output the limits allow is 227 bytes', () {
+      final largest = V2Output(
+        flags: V2OutputFlags.hasToken | V2OutputFlags.hasState,
+        value: (BigInt.one << 64) - BigInt.one,
+        tokenId: token,
+        stateRoot: Uint8List(32)..[31] = 9,
+        branches: [for (var i = 0; i < 4; i++) Uint8List(32)..[0] = i],
+        paths: const [
+          [0, 1],
+          [0, 1, 2],
+          [0, 1, 2, 3],
+          [0, 1, 3],
+          [0, 2, 3],
+          [1, 2, 3],
+        ],
+      );
+      expect(largest.encode().length, 227);
+    });
+
+    V2Transaction spend(List<V2Output> outputs) => V2Transaction(
+      inputs: [
+        V2Input.spend(
+          prevTxid: Uint8List(32)..[0] = 3,
+          prevIndex: 0,
+          pathIndex: 0,
+          witnesses: [
+            V2Witness(script: [0x51]),
+          ],
+        ),
+      ],
+      outputs: outputs,
+    );
+    final maxMoney = BigInt.one << 62;
+    final branch = Uint8List(32)..[0] = 1;
+
+    test('a transaction needs an output', () {
+      expect(() => spend([]), throwsA(isA<V2FormatException>()));
+    });
+
+    test('every output value is at most 2^62 (bad-txns-vout-toolarge)', () {
+      expect(spend([V2Output.payment(maxMoney, branch)]).outputs, hasLength(1));
+      expect(
+        () => spend([V2Output.payment(maxMoney + BigInt.one, branch)]),
+        throwsA(isA<V2FormatException>()),
+      );
+      final tokenOutput = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: maxMoney + BigInt.one,
+        tokenId: token,
+        branches: [branch],
+        paths: const [
+          [0],
+        ],
+      );
+      expect(() => spend([tokenOutput]), throwsA(isA<V2FormatException>()));
+    });
+
+    test(
+      'native outputs total at most 2^62 (bad-txns-txouttotal-toolarge)',
+      () {
+        expect(
+          () => spend([
+            V2Output.payment(maxMoney, branch),
+            V2Output.payment(BigInt.one, branch),
+          ]),
+          throwsA(isA<V2FormatException>()),
+        );
+      },
+    );
+  });
+
   test('a keyhash payment output is 45 bytes', () {
     final out = V2Output.payment(BigInt.from(1000), Uint8List(32));
     expect(out.encode().length, 45);

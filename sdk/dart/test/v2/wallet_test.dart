@@ -358,7 +358,7 @@ void main() {
         final extra = V2Output(
           flags: V2OutputFlags.hasState,
           value: policy.dustLimit - BigInt.one,
-          stateRoot: Uint8List(32),
+          stateRoot: Uint8List(32)..[0] = 1,
           branches: [change.branchRoot],
           paths: const [
             [0],
