@@ -341,6 +341,20 @@ function submitPairedPassword() {
   emit('paired', payload);
 }
 
+async function pasteCodeFromClipboard() {
+  error.value = '';
+  try {
+    const text = await navigator.clipboard?.readText?.();
+    if (!text || !text.trim()) {
+      error.value = 'Clipboard is empty. Copy the pairing link from your other device first.';
+      return;
+    }
+    codeInput.value = text.trim();
+  } catch {
+    error.value = 'Clipboard paste was blocked by the browser. Paste directly into the field.';
+  }
+}
+
 async function openWebAppPairing() {
   webHintBusy.value = true;
   webHintNotice.value = '';
@@ -516,16 +530,27 @@ onBeforeUnmount(() => {
 
         <form class="pairing-receive-form" autocomplete="off" @submit.prevent="startReceiving">
           <label for="vase-pairing-code-input">Pairing link or session ID</label>
-          <input
-            id="vase-pairing-code-input"
-            v-model="codeInput"
-            type="text"
-            required
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="https://xpi.cash/p?v=1&s=… or 32-hex-123456"
-            :disabled="isRunning"
-          >
+          <div class="pairing-input-row">
+            <input
+              id="vase-pairing-code-input"
+              v-model="codeInput"
+              type="text"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Paste pairing link or session ID"
+              :disabled="isRunning"
+            >
+            <button
+              type="button"
+              class="secondary"
+              data-testid="pairing-paste-btn"
+              :disabled="isRunning"
+              @click="pasteCodeFromClipboard"
+            >
+              Paste
+            </button>
+          </div>
 
           <label for="vase-pairing-pin-input">6-digit PIN</label>
           <input
@@ -535,7 +560,7 @@ onBeforeUnmount(() => {
             inputmode="numeric"
             maxlength="7"
             autocomplete="off"
-            placeholder="123 456"
+            placeholder="Enter 6-digit PIN"
             :disabled="isRunning"
           >
 
@@ -647,6 +672,12 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
+}
+.pairing-input-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
 }
 .pairing-session-card {
   display: grid;

@@ -96,24 +96,36 @@ test('offline shell service worker accepts status release and update messages fr
 
     const rootRelease = sendRelease('https://wallet.lotus.net/');
     const rootHashRelease = sendRelease('https://wallet.lotus.net/#payments');
+    const rootQueryRelease = sendRelease('https://wallet.lotus.net/?v=1797296722076');
     const liveRelease = sendRelease('https://wallet.lotus.net/live.html');
     const liveHashRelease = sendRelease('https://wallet.lotus.net/live.html#payments=1234');
+    const liveQueryRelease = sendRelease('https://wallet.lotus.net/live.html?foo=1');
+    const spaPairRelease = sendRelease('https://wallet.lotus.net/pair?v=1');
+    const spaClaimRelease = sendRelease('https://wallet.lotus.net/claim/abc123def');
 
     assert.match(rootRelease, /^[0-9a-f]{64}$/);
     assert.equal(rootHashRelease, rootRelease);
+    assert.equal(rootQueryRelease, rootRelease);
     assert.equal(liveRelease, rootRelease);
     assert.equal(liveHashRelease, rootRelease);
+    assert.equal(liveQueryRelease, rootRelease);
+    assert.equal(spaPairRelease, rootRelease);
+    assert.equal(spaClaimRelease, rootRelease);
 
     assert.equal(sendApply('https://wallet.lotus.net/'), 1);
+    assert.equal(sendApply('https://wallet.lotus.net/?v=1797296722076'), 1);
     assert.equal(sendApply('https://wallet.lotus.net/live.html'), 1);
-    assert.equal(skipWaitingCalls, 2);
+    assert.equal(sendApply('https://wallet.lotus.net/pair'), 1);
+    assert.equal(skipWaitingCalls, 4);
 
-    // Launcher or non-window documents must still be rejected
+    // Launcher, non-wallet paths, foreign origins, and non-window documents must still be rejected
     assert.equal(sendRelease('https://wallet.lotus.net/testnet-status.html?profile=test'), null);
-    assert.equal(sendRelease('https://wallet.lotus.net/live.html?foo=1'), null);
+    assert.equal(sendRelease('https://wallet.lotus.net/connect.html'), null);
+    assert.equal(sendRelease('https://wallet.lotus.net/live.html/'), null);
+    assert.equal(sendRelease('https://evil.example/'), null);
     assert.equal(sendRelease('https://wallet.lotus.net/', 'worker'), null);
     assert.equal(sendApply('https://wallet.lotus.net/testnet-status.html'), 0);
-    assert.equal(skipWaitingCalls, 2);
+    assert.equal(skipWaitingCalls, 4);
 
     // Fetch handler serves the cached root shell for both / and /live.html navigations
     const onFetch = listeners.get('fetch');

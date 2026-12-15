@@ -32,8 +32,23 @@ async function findLegacyShell(previous) {
   return '';
 }
 
+const scopeOrigin = new URL(self.registration.scope).origin;
+const spaWalletPaths = ['/send', '/auth', '/pair', '/claim'];
+const claimPathRe = /^\\/claim\\/[A-Za-z0-9_-]{6,32}$/;
+
+function isUpdatableClientUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.origin !== scopeOrigin) return false;
+    const base = parsed.origin + parsed.pathname;
+    return walletPaths.includes(base) || spaWalletPaths.includes(parsed.pathname) || claimPathRe.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 self.addEventListener('message', (event) => {
-  if (event.source?.type !== 'window' || !walletPaths.includes(event.source.url.split('#', 1)[0])) return;
+  if (event.source?.type !== 'window' || !isUpdatableClientUrl(event.source.url)) return;
   if (event.data === 'VASE_STATUS_RELEASE') event.ports[0]?.postMessage(release);
   if (event.data === 'VASE_APPLY_STATUS_UPDATE') event.waitUntil(self.skipWaiting());
 });
