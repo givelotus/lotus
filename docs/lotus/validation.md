@@ -45,6 +45,8 @@ Formal obligations are conditional statements, not labels: unique decoding; ever
 
 `CHECKSIG` and `CHECKSIGVERIFY` with an empty (zero-byte) signature operand and a valid 32-byte key MUST give a script error, not false, because P01 has no empty-signature special case. Generators must emit that case next to the 63-, 66- and `00`-terminated 65-byte operands.
 
+`CHECKDATASIG` follows P03's result rule under each of the four profiles: a malformed key is a script error with an empty or a 64-byte signature; an empty signature with a well-formed key and a 32-byte message pushes false; 63- and 65-byte signatures are script errors; a 64-byte signature that fails, high-S, out-of-range or off-subgroup forms included, is a script error (NULLFAIL), never false. Vectors must cover each of these per profile. The node's `differential_wide.py` and the reference model's `tests/test_vm_checkdatasig.py` encode them.
+
 `CHECKMULTISIG` applies the same operand rules to each selected pair. Its cases are the shared file `tools/lotus-v2-reference/vectors/checkmultisig_vectors.json` (written by `gen_checkmultisig_vectors.py`, which works out every expected result from the rule and the charge formula alone), which the reference model and the node's unit tests both check row by row: every m-of-n shape up to 64-of-64, every malformed bitfield, signatures in the wrong order or for an unselected key, partial-mode signatures, full and partial abstention, key widths, count bounds, stack underflow, counts that are not constants, and the scripts the compiler emits. A row gives the transaction, the coin, the three signing messages, the validity and the static charge.
 
 ## Generic success-opcode cases

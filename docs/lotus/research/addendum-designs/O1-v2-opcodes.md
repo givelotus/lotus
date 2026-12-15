@@ -58,9 +58,12 @@ Prepared 2026-10-19.
 - `tagged_hash.cpp` **already uses `Lotus/v2/state` (`HashDomain::State`)** for the chain StateRoot envelope
   (`sparse_state.cpp::StateRoot`, 130-byte preimage).
 - Caches are keyed by TxHash: `ScriptCacheKey` uses `tx.GetHash()`, and `OrdinaryCacheKey` includes txid and txhash.
-- Existing divergences that are **out of scope** but should be noted: `CHECKSIG` has an empty-signature special case
-  (`vm.cpp` ~1925), while P01 says "No empty-signature special case". An invalid correctly-sized signature throws `NULLFAIL`,
-  while P01 says it "pushes false".
+- Divergences noted here earlier are settled. `CHECKSIG` now follows P01: an empty signature is a script error and a
+  correctly sized signature that fails pushes false. For `CHECKDATASIG` the node's behaviour became the rule (owner
+  decision of 2026-12-15, [P03](../../decisions/vm-semantics.md#checkdatasig-profile-proposal)): an empty signature pushes
+  false, and a non-empty signature that is not 64 bytes, or that is 64 bytes and fails, is a script error (`NULLFAIL`),
+  because the node defers signature checks to a batch verified together, which is exact only if a failing signature
+  aborts the script.
 - The registry has 225 names, no duplicates, and 31 unassigned bytes: `5e 5f 67 68 6d 6e 6f 82–87 95–97 b5–b7 c4–c7 f7–fe`.
   This matches the P03 listing. Registry bytes for every opcode in this plan match the P03 tables: ENUMERATE 69, ENDENUMERATE 6a,
   BREAK 6b, EMITLOG 6c, STATEHASH c3, TXINPUTCOUNT c9, TXOUTPUTCOUNT ca, UTXOFLAGS de, INPUTWITNESSARG df,
@@ -473,7 +476,8 @@ charge `Worst(eb)` with operands at the limit. This needs the new `per_tx_output
   - state: the expected root when `state_mode != 0`.
   Report `{draft index, template bytes, popped values, claim, preceding "lotus.output.draft" event}`.
 - CHECKSIG/CHECKSIGVERIFY/CHECKDATASIG: `SimOptions::signatures = Verify | AssumeValid`. With AssumeValid, a correctly sized signature
-  pushes true and records a signing request (input, witness, mode, provisional digest).
+  pushes true and records a signing request (input, witness, mode, provisional digest). For CHECKDATASIG an empty signature is
+  not a request: it takes the ordinary path and pushes false (P03).
 - TXID, SIGHASH, OUTPUTRECORD, OUTPUTSTATEROOT and counts are flagged **provisional** in the result whenever drafts were appended.
 - The post-check is reported, not enforced.
 

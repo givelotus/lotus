@@ -43,3 +43,38 @@ test("lint W0703: a Signature argument the method never checks", () => {
   assert.deepEqual(lint(`function ok(s: Signature, k: PublicKey): Bool { return checksig(s, k); }
     contract W<owner: PublicKey> { function spend(signature: Signature) { require(ok(signature, owner)); } }`, "W", { owner: key }), []);
 });
+
+test("lint W0705: a checkdatasig result used as a value", () => {
+  const contract = (body) => `contract D<pk: Bytes(32), msg: Bytes32> { function m(sig: Bytes(64), other: Bytes(64)) { ${body} } }`;
+  const bindings = { pk: key, msg: "00".repeat(32) };
+  const check = "checkdatasig(sig, msg, pk, 0)";
+  // A requirement fails whether the signature is wrong or empty: no warning.
+  for (const body of [`require(${check});`, `require(${check} && checkdatasig(other, msg, pk, 0));`,
+    `require(msg == msg && ${check});`]) assert.deepEqual(codes(lint(contract(body), "D", bindings)), [], body);
+  // Its false path is reached only by an empty signature: a wrong one aborts.
+  for (const body of [`require(!${check});`, `require(${check} || checkdatasig(other, msg, pk, 0));`,
+    `if (${check}) { require(true); } else { require(checkdatasig(other, msg, pk, 0)); }`,
+    `require(${check} == false);`]) {
+    const warnings = lint(contract(body), "D", bindings);
+    assert.ok(codes(warnings).includes("W0705"), body);
+    const w = warnings.find((d) => d.code === "W0705");
+    assert.equal(w.severity, "warning");
+    assert.match(w.message, /uses the result of checkdatasig as a value/);
+    assert.match(w.notes.join(" "), /only an empty signature gives false/);
+  }
+  // A helper that returns the result carries it to its callers.
+  const helper = (body) => `function ok(s: Bytes(64), m: Bytes32, k: Bytes(32)): Bool { return checkdatasig(s, m, k, 0); }
+    function nested(s: Bytes(64), m: Bytes32, k: Bytes(32)): Bool { return ok(s, m, k); }
+    ${contract(body)}`;
+  for (const body of ["require(ok(sig, msg, pk));", "require(nested(sig, msg, pk) && ok(other, msg, pk));"])
+    assert.deepEqual(codes(lint(helper(body), "D", bindings)), [], body);
+  for (const body of ["require(!ok(sig, msg, pk));", "require(nested(sig, msg, pk) || ok(other, msg, pk));"]) {
+    const warnings = lint(helper(body), "D", bindings).filter((d) => d.code === "W0705");
+    assert.ok(warnings.length > 0, body);
+    assert.match(warnings[0].message, /through (ok|nested)/);
+  }
+  // A misuse inside a helper is flagged there.
+  const inside = `function bad(s: Bytes(64), m: Bytes32, k: Bytes(32)): Bool { return !checkdatasig(s, m, k, 0); }
+    ${contract("require(bad(sig, msg, pk));")}`;
+  assert.ok(lint(inside, "D", bindings).some((d) => d.code === "W0705" && /function bad/.test(d.message)));
+});
