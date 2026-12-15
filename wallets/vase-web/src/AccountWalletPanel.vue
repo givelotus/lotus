@@ -152,9 +152,15 @@ function authenticate(method) {
         backups.value=found.backups;
         previousTestnetBackup.value=found.previousTestnet;
         selected.value=(recovering.value?backups.value:availableBackups.value)[0]?.scope.WalletID || '';
-        status.value=(recovering.value?backups.value:availableBackups.value).length
-          ? 'Choose the encrypted wallet you want to restore.'
-          : previousTestnetBackup.value ? '' : 'No encrypted backups exist on this network.';
+        if (!recovering.value && !availableBackups.value.length && !previousTestnetBackup.value && freshPassword.value && !props.legacy) {
+          await props.perform('create', { auth: auth.value, authority, credential: getCredential(), check, busyOwner });
+          check();
+          dispose();
+        } else {
+          status.value=(recovering.value?backups.value:availableBackups.value).length
+            ? 'Choose the encrypted wallet you want to restore.'
+            : previousTestnetBackup.value ? '' : 'No encrypted backups exist on this network.';
+        }
       } else if(localWallet.value) {
         const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
         check();
@@ -427,8 +433,8 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
         </div>
         <div class="actions account-signin-actions">
-          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">{{ hideHeading && !record ? 'Restore with Lotus account' : 'Sign in to Lotus' }}</button>
-          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">{{ hideHeading && !record ? 'Restore with passkey' : 'Sign in with passkey' }}</button>
+          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">{{ hideHeading && !record ? 'Sign in with Lotus account' : 'Sign in to Lotus' }}</button>
+          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
         </div>
         <template v-if="!unlocked && record && canPasskey && !previous && !refreshingLocked && !recovering && record.passkeyCredentials.length">
           <p class="small muted">Use a locally enrolled wallet passkey without signing in to Lotus. This only opens the encrypted local key and cannot authorize account backup actions.</p>

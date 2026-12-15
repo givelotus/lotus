@@ -234,10 +234,14 @@ try {
   const secretsA = [fixture.password, fixture.newPassword];
   const trafficA = observeWalletTraffic(a.context, origins, secretsA);
   await openWallet(a.page);
-  await walletPassword(a.page, fixture);
+  step('sign in with fresh account auto-creates wallet without upload', a.page);
+  const [openedA] = await Promise.all([
+    a.page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok()),
+    walletPassword(a.page, fixture),
+  ]);
   const firstFixtureLoginAt = Date.now();
-  step('create account wallet without upload', a.page);
-  await openAccountWalletReady(a.page, 'lotus-wallet-create');
+  assert.ok(openedA.ok(), 'Wallet did not initiate its independent qualified network open.');
+  await exactButton(a.page, 'Receive').waitFor();
   const firstAddress = await address(a.page);
   const { code, shares } = await recoveryCode(a.page);
   secretsA.push(code, ...shares);

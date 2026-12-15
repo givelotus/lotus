@@ -1274,7 +1274,7 @@ onBeforeUnmount(() => {
         :disabled="busy || applying || accountBusy"
         :options="[
           { value: 'new', label: 'New wallet', testId: 'onboarding-tab-new' },
-          { value: 'restore', label: 'Restore wallet', testId: 'onboarding-tab-restore' },
+          { value: 'restore', label: 'Sign in / Restore', testId: 'onboarding-tab-restore' },
         ]"
         @update:model-value="(val) => { onboardingTab = val; error = ''; }"
       />
