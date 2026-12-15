@@ -405,11 +405,14 @@ pub struct PoolClient {
 impl PoolClient {
     pub fn new(pool_url: &str) -> Result<Self> {
         let base_url = normalize_pool_url(pool_url)?;
+        let connect_timeout = Duration::from_secs(5);
         let submit_client = reqwest::Client::builder()
+            .connect_timeout(connect_timeout)
             .timeout(Duration::from_secs(SUBMIT_HTTP_TIMEOUT_SECS))
             .build()
             .wrap_err("failed to build HTTP pool submit client")?;
         let jobs_client = reqwest::Client::builder()
+            .connect_timeout(connect_timeout)
             .timeout(Duration::from_secs(JOBS_HTTP_TIMEOUT_SECS))
             .build()
             .wrap_err("failed to build HTTP pool jobs client")?;

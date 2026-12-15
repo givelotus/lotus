@@ -160,6 +160,7 @@ enum WorkerState {
     #[default]
     Idle,
     Starting,
+    Connecting,
     Mining,
     PoolUnreachable,
     Stopping,
@@ -172,6 +173,7 @@ impl WorkerState {
         matches!(
             self,
             Self::Starting
+                | Self::Connecting
                 | Self::Mining
                 | Self::PoolUnreachable
                 | Self::Stopping
@@ -183,6 +185,7 @@ impl WorkerState {
         match self {
             Self::Idle => "Idle",
             Self::Starting => "Initializing backend...",
+            Self::Connecting => "Connecting to pool...",
             Self::Mining => "Mining",
             Self::PoolUnreachable => "Pool unreachable (reconnecting...)",
             Self::Stopping => "Stopping...",
@@ -194,7 +197,7 @@ impl WorkerState {
     fn color(&self) -> Color32 {
         match self {
             Self::Idle => Color32::GRAY,
-            Self::Starting | Self::Benchmarking | Self::PoolUnreachable => {
+            Self::Starting | Self::Connecting | Self::Benchmarking | Self::PoolUnreachable => {
                 Color32::from_rgb(230, 175, 45)
             }
             Self::Mining => Color32::from_rgb(70, 190, 110),
@@ -293,7 +296,7 @@ impl MinerApp {
         let mut status = self.status.lock().unwrap();
         if matches!(
             status.state,
-            WorkerState::Mining | WorkerState::PoolUnreachable
+            WorkerState::Connecting | WorkerState::Mining | WorkerState::PoolUnreachable
         ) {
             if got_new_job {
                 status.state = WorkerState::Mining;
@@ -397,7 +400,7 @@ impl MinerApp {
                     log.info("Mining stopped before loop started.");
                     return;
                 }
-                st.state = WorkerState::Mining;
+                st.state = WorkerState::Connecting;
             }
 
             let miner_config = V2MinerConfig {
@@ -446,7 +449,10 @@ impl MinerApp {
             let mut status = self.status.lock().unwrap();
             if matches!(
                 status.state,
-                WorkerState::Starting | WorkerState::Mining | WorkerState::PoolUnreachable
+                WorkerState::Starting
+                    | WorkerState::Connecting
+                    | WorkerState::Mining
+                    | WorkerState::PoolUnreachable
             ) {
                 status.state = WorkerState::Stopping;
             }
@@ -521,7 +527,10 @@ impl MinerApp {
     fn current_stats(&self, last_stats: &V2Stats, state: &WorkerState) -> V2Stats {
         if matches!(
             state,
-            WorkerState::Mining | WorkerState::PoolUnreachable | WorkerState::Stopping
+            WorkerState::Connecting
+                | WorkerState::Mining
+                | WorkerState::PoolUnreachable
+                | WorkerState::Stopping
         ) {
             if let Some(control) = &self.active_control {
                 return control.snapshot();
@@ -698,7 +707,10 @@ impl eframe::App for MinerApp {
         let is_busy = state.is_busy();
         let can_stop = matches!(
             state,
-            WorkerState::Starting | WorkerState::Mining | WorkerState::PoolUnreachable
+            WorkerState::Starting
+                | WorkerState::Connecting
+                | WorkerState::Mining
+                | WorkerState::PoolUnreachable
         );
 
         egui::SidePanel::left("settings_panel")
@@ -893,7 +905,10 @@ impl eframe::App for MinerApp {
                         ui.end_row();
 
                         ui.label(RichText::new("Hashrate:").strong());
-                        let rate_text = if matches!(state, WorkerState::PoolUnreachable) {
+                        let rate_text = if matches!(
+                            state,
+                            WorkerState::Connecting | WorkerState::PoolUnreachable
+                        ) {
                             "— (waiting for pool)".to_string()
                         } else {
                             match measured_mh_s {
