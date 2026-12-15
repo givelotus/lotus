@@ -25,7 +25,9 @@ async function serve(t, handle) {
 
 async function walletProxy(t, upstream, opts = {}) {
   const runtime = await miningRuntime(upstream ? { VASE_MINING_ORIGIN: upstream } : {}, { addressHrp: 'txpi' });
-  const handle = createMiningProxyHandler(runtime, { origin: walletOrigin, ...opts });
+  const { edgeToken, ...options } = opts;
+  if (runtime && edgeToken) runtime.edgeToken = edgeToken;
+  const handle = createMiningProxyHandler(runtime, { origin: walletOrigin, ...options });
   const origin = await serve(t, async (req, res) => {
     if (!(await handle(req, res))) res.writeHead(404).end();
   });
@@ -223,4 +225,27 @@ test('pool runtime requires exact origins and mutual TLS outside loopback', asyn
   await assert.rejects(() => miningRuntime({
     VASE_MINING_ORIGIN: 'http://127.0.0.1:9000', VASE_MINING_TLS_CA: '/test/ca.pem',
   }), /requires HTTPS/);
+});
+
+test('attested mining visitors have separate quotas independent of their Cloudflare edge', async t => {
+  const edgeToken = Buffer.alloc(32, 19);
+  const upstream = await serve(t, (request, response) => {
+    assert.equal(request.headers['x-vase-mining-visitor'], undefined);
+    assert.equal(request.headers['x-vase-mining-edge-token'], undefined);
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  });
+  const local = await walletProxy(t, upstream, {
+    edgeToken, rateLimitMaxRequests: 1, visitor: request => request.headers['x-test-peer'],
+  });
+  const admitted = (address, token = edgeToken.toString('hex'), peer = '192.0.2.5') => ({
+    'x-vase-mining-visitor': address, 'x-vase-mining-edge-token': token, 'x-test-peer': peer,
+  });
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.6') })).status, 200);
+  assert.equal((await local('/pool/stats', { headers: admitted('2001:db8::a') })).status, 200);
+  assert.equal((await local(`/pool/jobs?worker=${worker}`, { headers: admitted('198.51.100.6', undefined, '192.0.2.6') })).status, 429);
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.7', '00'.repeat(32)) })).status, 200);
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.8', '00'.repeat(32)) })).status, 429);
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.9, 198.51.100.10') })).status, 429);
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.11', undefined, '') })).status, 200);
+  assert.equal((await local('/pool/stats', { headers: admitted('198.51.100.12', undefined, '') })).status, 429);
 });

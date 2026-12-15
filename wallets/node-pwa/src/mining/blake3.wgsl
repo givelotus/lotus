@@ -1,6 +1,6 @@
 // One candidate per invocation. Input and output words are packed
 // little-endian bytes. params = [nonceLow, count, nonceHigh, reserved].
-// Dispatch ceil(count/64) workgroups; bound count and buffers on the host.
+// Search appends eight words for its target. Bound count and buffers on the host.
 //
 // Avoids ptr<function, array<...>>, 256-byte by-value arrays, and implicit
 // zero-initialization so Safari/WebKit's WGSL->MSL compiler and Apple Silicon
@@ -9,6 +9,14 @@
 @group(0) @binding(0) var<storage, read> preimages: array<u32>;
 @group(0) @binding(1) var<storage, read> params: array<u32>;
 @group(0) @binding(2) var<storage, read_write> output: array<u32>;
+
+struct SearchOutput {
+  firstDigest: array<u32, 8>,
+  hitCount: atomic<u32>,
+  offsets: array<u32>,
+}
+
+@group(0) @binding(3) var<storage, read_write> searchOutput: SearchOutput;
 
 const IV0: u32 = 0x6a09e667u;
 const IV1: u32 = 0xbb67ae85u;
@@ -85,10 +93,7 @@ fn compress(cv: array<u32, 8>, block: array<u32, 16>, blockLen: u32, flags: u32)
   );
 }
 
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let index = gid.x;
-  if (index >= params[1]) { return; }
+fn candidateDigest(index: u32) -> array<u32, 8> {
   let low = params[0] + index;
   let high = params[2] + select(0u, 1u, low < params[0]);
 
@@ -121,9 +126,41 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       idLast[wordIndex - 16u] |= payload;
     }
   }
-  let result = compress(compress(IV, idFirst, 64u, 1u), idLast, preimages[3] - 64u, 10u);
+  return compress(compress(IV, idFirst, 64u, 1u), idLast, preimages[3] - 64u, 10u);
+}
 
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let index = gid.x;
+  if (index >= params[1]) { return; }
+  let result = candidateDigest(index);
   for (var i = 0u; i < 8u; i++) {
     output[index * 8u + i] = result[i];
+  }
+}
+
+fn meetsSearchTarget(digest: array<u32, 8>) -> bool {
+  for (var i = 8u; i > 0u; i--) {
+    let word = digest[i - 1u];
+    let targetWord = params[i + 3u];
+    if (word != targetWord) { return word < targetWord; }
+  }
+  return true;
+}
+
+// Clear hitCount before dispatch. A count larger than the output capacity
+// signals that the host must retry the nonce range in smaller batches.
+@compute @workgroup_size(64)
+fn search(@builtin(global_invocation_id) gid: vec3<u32>,
+          @builtin(num_workgroups) groups: vec3<u32>) {
+  let index = gid.x + gid.y * groups.x * 64u;
+  if (index >= params[1]) { return; }
+  let digest = candidateDigest(index);
+  if (index == 0u) { searchOutput.firstDigest = digest; }
+  if (meetsSearchTarget(digest)) {
+    let slot = atomicAdd(&searchOutput.hitCount, 1u);
+    if (slot < arrayLength(&searchOutput.offsets)) {
+      searchOutput.offsets[slot] = index;
+    }
   }
 }

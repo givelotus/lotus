@@ -85,8 +85,8 @@ test('GPU workers honor exact target equality, nonce boundaries and final partia
             clearTimeout(timer); worker.terminate();
             if (data.type === 'candidate') resolve(data); else reject(new Error(data.message ?? data.type));
           };
-          worker.postMessage({ type: 'start', work: { descriptor: input.descriptor, header: Uint8Array.from(input.header), target: Uint8Array.from(input.target), ...(input.chainid ? { chainid: Uint8Array.from(input.chainid) } : {}), nonceStart: input.start, nonceEnd: input.end } });
-        }), { descriptor, header: Array.from(header), target: Array.from(target), chainid: chainid && Array.from(chainid), start: start.toString(), end: end.toString() });
+          worker.postMessage({ type: 'start', work: { descriptor: input.descriptor, header: Uint8Array.from(input.header), target: Uint8Array.from(input.target), ...(input.chainid ? { chainid: Uint8Array.from(input.chainid) } : {}), nonceStart: input.start, nonceEnd: input.end, dispatchId: input.dispatchId } });
+        }), { descriptor, header: Array.from(header), target: Array.from(target), chainid: chainid && Array.from(chainid), start: start.toString(), end: end.toString(), dispatchId: native ? 1 : undefined });
         assert.equal(result.nonce, expected.toString());
         assert.equal(result.hashes, Number(end - start));
         assert.ok(meetsTarget(hash(setHeaderNonce(header, BigInt(result.nonce))), target));
@@ -111,7 +111,7 @@ test('pool jobs replace GPU input at a batch boundary and account for all comple
         template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
       const makeWork = dispatchId => ({
         dispatchId, descriptor, header: new Uint8Array(134).fill(dispatchId), chainid: new Uint8Array(32).fill(0x17),
-        target: new Uint8Array(32), continueOnCandidate: true, nonceStart: '0', nonceEnd: '10000000',
+        target: new Uint8Array(32), continueOnCandidate: true, nonceStart: '0', nonceEnd: '10000000000',
       });
       const finish = (callback, result) => {
         clearTimeout(timeout);

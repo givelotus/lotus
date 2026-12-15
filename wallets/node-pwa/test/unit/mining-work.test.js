@@ -285,3 +285,17 @@ test('solo mining can build the first native block while the node is bootstrappi
     f.miner.stop();
   }
 });
+
+test('displayed hash rate uses the recent window and the worker measurement times', () => {
+  const states = [];
+  const miner = new BrowserMiner({ onState: patch => states.push(patch) });
+  miner.resetHashStats();
+  miner.updateStats({ hashes: 100, elapsedMs: 100, measuredAt: 10_000 });
+  assert.equal(states.at(-1).hashRate, 1000);
+
+  for (let second = 1; second <= 6; second++) {
+    miner.updateStats({ hashes: 100 + 500 * second, measuredAt: 10_000 + 1000 * second });
+  }
+  assert.equal(states.at(-1).hashRate, 500);
+  assert.equal(states.at(-1).hashes, 3100);
+});

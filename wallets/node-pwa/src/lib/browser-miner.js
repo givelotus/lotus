@@ -4,6 +4,7 @@ import { meetsTarget } from './mining-hashes.js';
 import { RpcError } from './rpc.js';
 
 const RPC_VERIFY_ERROR = -25;
+const HASH_RATE_WINDOW_MS = 5000;
 
 // Lifecycle owner for one explicitly started mining session. No persistence,
 // automatic start, or automatic resume after hidden tabs/device failures.
@@ -24,7 +25,7 @@ export class BrowserMiner {
   async start(address, descriptor) {
     this.stop();
     this.address = address; this.descriptor = descriptor;
-    this.totalHashes = 0; this.started = performance.now();
+    this.resetHashStats();
     this.controller = new AbortController();
     const generation = this.generation;
     this.onState({ running: true, status: 'Requesting a candidate from the node…', hashes: 0, hashRate: 0 });
@@ -32,11 +33,30 @@ export class BrowserMiner {
     catch (error) { if (generation === this.generation) this.stop(error.message); }
   }
   call(method, params = []) { return this.rpc.call(method, params, { signal: this.controller.signal }); }
+  resetHashStats() {
+    this.totalHashes = 0;
+    this.lastHashes = 0;
+    this.hashSamples = [];
+    this.started = performance.timeOrigin + performance.now();
+  }
   updateStats(message) {
     if (!Number.isSafeInteger(message.hashes) || message.hashes < this.lastHashes) throw new Error('Invalid GPU hash counter.');
-    this.totalHashes += message.hashes - this.lastHashes; this.lastHashes = message.hashes;
-    this.onState({ running: true, status: 'Hashing with WebGPU', hashes: this.totalHashes,
-      hashRate: this.totalHashes / Math.max(0.001, (performance.now() - this.started) / 1000) });
+    const previous = this.totalHashes;
+    this.totalHashes += message.hashes - this.lastHashes;
+    this.lastHashes = message.hashes;
+    const at = Number.isFinite(message.measuredAt) ? message.measuredAt : performance.timeOrigin + performance.now();
+    const samples = this.hashSamples;
+    if (!samples.length) {
+      const started = Number.isFinite(message.elapsedMs) ? at - message.elapsedMs : this.started;
+      samples.push({ at: started, hashes: previous });
+    }
+    if (samples.at(-1).at === at) samples.pop();
+    samples.push({ at, hashes: this.totalHashes });
+    while (samples.length > 2 && samples[1].at <= at - HASH_RATE_WINDOW_MS) samples.shift();
+    const oldest = samples[0];
+    const elapsedSeconds = (at - oldest.at) / 1000;
+    const hashRate = elapsedSeconds > 0 ? (this.totalHashes - oldest.hashes) / elapsedSeconds : 0;
+    this.onState({ running: true, status: 'Hashing with WebGPU', hashes: this.totalHashes, hashRate });
   }
   async submitCandidate(work, candidate, generation) {
     if (generation !== this.generation) return;

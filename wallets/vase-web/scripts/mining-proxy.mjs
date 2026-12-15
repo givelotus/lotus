@@ -1,9 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isAbsolute } from 'node:path';
 import { decodeTyped, XpiAddrError } from '../../node-pwa/src/lib/xpiaddr.js';
-import { trustedVisitor } from './shared-account-proxy.mjs';
+import { normalizedIp, trustedVisitor } from './shared-account-proxy.mjs';
 
 const POOL_METHODS = new Map([
   ['/pool/stats', 'GET'],
@@ -47,6 +48,9 @@ export async function miningRuntime(env, { addressHrp = 'rxpi' } = {}) {
     throw new Error('VASE_MINING_ORIGIN must be an exact HTTPS origin or loopback HTTP origin.');
   }
 
+  const token = env.VASE_MINING_EDGE_TOKEN ?? '';
+  if (token && !/^[a-f0-9]{64}$/.test(token)) throw new Error('Invalid Vase mining edge credential.');
+  const edgeToken = token ? Buffer.from(token, 'hex') : null;
   const tlsFiles = [env.VASE_MINING_TLS_CA, env.VASE_MINING_TLS_CERT, env.VASE_MINING_TLS_KEY];
   if (!https && tlsFiles.some(Boolean)) throw new Error('Vase pool mTLS requires HTTPS.');
   if (!https) return { origin, addressHrp };
@@ -54,7 +58,7 @@ export async function miningRuntime(env, { addressHrp = 'rxpi' } = {}) {
     throw new Error('Vase pool mTLS requires absolute paths for CA, certificate, and key.');
   }
   const [ca, cert, key] = await Promise.all(tlsFiles.map(file => readFile(file)));
-  return { origin, addressHrp, tls: { ca, cert, key } };
+  return { origin, addressHrp, edgeToken, tls: { ca, cert, key } };
 }
 
 function validWorker(worker, addressHrp) {
@@ -154,6 +158,13 @@ function requestPool(runtime, method, target, timeoutMs) {
   });
 }
 
+function attestedVisitor(request, token) {
+  const proof = request.headers['x-vase-mining-edge-token'];
+  if (!token || typeof proof !== 'string' || !/^[a-f0-9]{64}$/.test(proof)
+      || !timingSafeEqual(Buffer.from(proof, 'hex'), token)) return '';
+  return normalizedIp(request.headers['x-vase-mining-visitor']);
+}
+
 export function createMiningProxyHandler(runtime, {
   origin = '',
   upstreamTimeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
@@ -165,7 +176,10 @@ export function createMiningProxyHandler(runtime, {
   const rateBuckets = new Map();
 
   function checkRateLimit(request) {
-    const client = visitor?.(request) || trustedVisitor(request, 'local') || 'unknown';
+    // The existing gateway callback authenticates the path into GKE. Only the
+    // edge credential lets a proxied client use the visitor address in its quota.
+    const peer = visitor?.(request);
+    const client = (peer && attestedVisitor(request, runtime.edgeToken)) || peer || trustedVisitor(request, 'local') || 'unknown';
     const time = now();
     const cutoff = time - rateLimitWindowMs;
     const retryAfter = first => Math.max(1, Math.ceil((first - cutoff) / 1000));

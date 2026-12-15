@@ -3,7 +3,15 @@
 import { validateMiningDescriptor } from '../lib/chainconfig.js';
 import { sha256d, createSha256dMidstateCache, lotusMiningPreimages, v2BlockHash, setHeaderNonce, meetsTarget } from '../lib/mining-hashes.js';
 
-const COUNT = 1024;
+const SOLO_BATCH_HASHES = 1024;
+const MIN_POOL_BATCH_HASHES = 64;
+const INITIAL_POOL_BATCH_HASHES = 4096;
+const MAX_POOL_BATCH_HASHES = 32 * 1024 * 1024;
+const POOL_BATCH_TARGET_MS = 30;
+const MAX_BATCH_HITS = 4096;
+const HIT_COUNT_OFFSET = 32;
+const OFFSETS_START = 36;
+const SEARCH_RESULT_BYTES = OFFSETS_START + MAX_BATCH_HITS * 4;
 const STRIDE = 32;
 const PROGRESS_INTERVAL_MS = 100;
 const isIntensity = value => Number.isInteger(value) && value > 0 && value <= 100;
@@ -16,6 +24,7 @@ let intensity = 100;
 let currentWork;
 let nextWork;
 let wakeWorker;
+let wakeCooldown;
 
 function mismatchError(gpu, cpu, gpuError) {
   if (gpuError) return new Error(`GPU WebGPU error: ${gpuError}`);
@@ -24,14 +33,41 @@ function mismatchError(gpu, cpu, gpuError) {
   return new Error(`GPU result disagrees with CPU hash verification (${detail}).`);
 }
 
-function waitForIntensity(batchStarted) {
-  if (intensity === 100) return;
-  const activeMs = performance.now() - batchStarted;
-  return new Promise(resolve => setTimeout(resolve, activeMs * (100 - intensity) / intensity));
+async function waitForIntensity(batchStarted) {
+  const finished = performance.now();
+  const activeMs = finished - batchStarted;
+  while (intensity < 100 && !nextWork && !currentWork.paused) {
+    const remaining = finished + activeMs * (100 - intensity) / intensity - performance.now();
+    if (remaining <= 0) return;
+    await new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        wakeCooldown = undefined;
+        resolve();
+      };
+      const timer = setTimeout(done, remaining);
+      wakeCooldown = done;
+    });
+  }
+}
+
+function poolBatchLimit(fullBatch, target) {
+  // Keep the expected result count comfortably below the compact buffer size,
+  // including on development chains with very easy share targets.
+  const highWord = new DataView(target.buffer, target.byteOffset, target.byteLength).getUint32(28, true);
+  const hitProbability = (highWord + 1) / 0x100000000;
+  const hitBound = Math.floor((MAX_BATCH_HITS / 4) / hitProbability);
+  return Math.max(MIN_POOL_BATCH_HASHES, Math.min(hitBound, Math.floor(fullBatch * intensity / 100)));
+}
+
+function adjustPoolBatch(fullBatch, count, elapsedMs) {
+  // Shrink promptly on a slow device and grow gradually when there is headroom.
+  const sample = Math.floor(count * POOL_BATCH_TARGET_MS / Math.max(0.25, elapsedMs));
+  return Math.max(MIN_POOL_BATCH_HASHES, Math.min(sample, fullBatch * 2, MAX_POOL_BATCH_HASHES));
 }
 
 function miningWork(raw, previous) {
-  const { dispatchId, header, chainid, target, continueOnCandidate } = raw;
+  const { dispatchId, header, chainid, target, continueOnCandidate, candidateLimit } = raw;
   const descriptor = validateMiningDescriptor(raw.descriptor);
   if (!(header instanceof Uint8Array) || header.length !== descriptor.headerbytes || !isTarget(target) ||
       (descriptor.chainid && (!(chainid instanceof Uint8Array) || chainid.length !== 32))) {
@@ -42,13 +78,17 @@ function miningWork(raw, previous) {
   const limit = raw.nonceEnd === undefined ? fullLimit : BigInt(raw.nonceEnd);
   if (start < 0n || start >= limit || limit > fullLimit) throw new Error('Invalid mining nonce range.');
   const first = previous?.limit === limit && previous.nonce > start ? previous.nonce : start;
-  return { dispatchId, descriptor, header, chainid, target, continueOnCandidate, first, nonce: first, limit, hashes: 0 };
+  return { dispatchId, descriptor, header, chainid, target, continueOnCandidate, candidateLimit, first, nonce: first, limit,
+    hashes: 0, gpuElapsedMs: 0, largestBatch: 0, longestBatchMs: 0 };
 }
 
 function report(type, work, now, extra) {
   self.postMessage({
-    type, ...(work.dispatchId === undefined ? {} : { dispatchId: work.dispatchId, nonceStart: work.first.toString() }),
-    hashes: work.hashes, elapsedMs: now - work.started, ...extra,
+    type, ...(work.dispatchId === undefined ? {} : {
+      dispatchId: work.dispatchId, nonceStart: work.first.toString(), gpuElapsedMs: work.gpuElapsedMs,
+      largestBatch: work.largestBatch, longestBatchMs: work.longestBatchMs,
+    }),
+    hashes: work.hashes, elapsedMs: now - work.started, measuredAt: performance.timeOrigin + now, ...extra,
   });
 }
 
@@ -59,6 +99,7 @@ async function mine(start) {
     currentWork = miningWork(start);
     const algorithm = currentWork.descriptor.algorithm;
     const isSha256 = algorithm === 'sha256d';
+    const search = !isSha256 && currentWork.dispatchId !== undefined;
     if (!self.navigator.gpu) throw new Error('WebGPU is unavailable in this browser worker.');
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('No WebGPU adapter is available.');
@@ -81,7 +122,9 @@ async function mine(start) {
     const diagnostics = await module.getCompilationInfo();
     const errors = diagnostics.messages.filter(message => message.type === 'error');
     if (errors.length) throw new Error(errors.map(message => message.message).join('; '));
-    const pipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } });
+    const pipeline = await device.createComputePipelineAsync({
+      layout: 'auto', compute: { module, entryPoint: search ? 'search' : 'main' },
+    });
     const make = (size, usage) => {
       const buffer = device.createBuffer({ size, usage });
       buffers.push(buffer);
@@ -89,13 +132,21 @@ async function mine(start) {
     };
     const headerInput = ({ header, chainid }) => isSha256 ? header : lotusMiningPreimages(header, chainid, algorithm);
     const head = make(headerInput(currentWork).byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    const params = make(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    const result = make(COUNT * STRIDE, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC);
-    const readback = make(COUNT * STRIDE, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
-    const entries = [head, params, result].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    const params = make(search ? 48 : 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    const resultBytes = search ? SEARCH_RESULT_BYTES : SOLO_BATCH_HASHES * STRIDE;
+    const result = make(resultBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+    const readback = make(resultBytes, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+    const entries = [
+      { binding: 0, resource: { buffer: head } }, { binding: 1, resource: { buffer: params } },
+      { binding: search ? 3 : 2, resource: { buffer: result } },
+    ];
     const midstate = isSha256 ? make(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST) : null;
     if (midstate) entries.push({ binding: 3, resource: { buffer: midstate } });
     const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
+    const maxGroups = device.limits.maxComputeWorkgroupsPerDimension;
+    const parameterBytes = new Uint32Array(search ? 12 : 4);
+    let fullBatch = INITIAL_POOL_BATCH_HASHES;
+    let overflowLimit = MAX_POOL_BATCH_HASHES;
 
     while (!lost) {
       const work = currentWork;
@@ -108,38 +159,90 @@ async function mine(start) {
       };
       work.started = performance.now();
       let reported = work.started;
-      while (work.nonce < work.limit && !nextWork && !lost) {
+      while (work.nonce < work.limit && !work.paused && !nextWork && !lost) {
         const batchStarted = performance.now();
         const nonce = work.nonce;
-        const count = Number(work.limit - nonce < BigInt(COUNT) ? work.limit - nonce : BigInt(COUNT));
-        device.queue.writeBuffer(params, 0, new Uint32Array([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), 0]));
+        const target = work.target;
+        const desired = search ? Math.min(overflowLimit, poolBatchLimit(fullBatch, target)) : SOLO_BATCH_HASHES;
+        const count = Number(work.limit - nonce < BigInt(desired) ? work.limit - nonce : BigInt(desired));
+        parameterBytes.set([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), 0]);
+        if (search) {
+          const bytes = new Uint8Array(parameterBytes.buffer);
+          bytes.set(target, 16);
+        }
+        device.queue.writeBuffer(params, 0, parameterBytes);
         const encoder = device.createCommandEncoder();
+        if (search) encoder.clearBuffer(result, HIT_COUNT_OFFSET, 4);
         const pass = encoder.beginComputePass();
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        pass.dispatchWorkgroups(Math.ceil(count / 64));
+        const groups = Math.ceil(count / 64);
+        const rows = Math.ceil(groups / maxGroups);
+        pass.dispatchWorkgroups(Math.ceil(groups / rows), rows);
         pass.end();
-        encoder.copyBufferToBuffer(result, 0, readback, 0, count * STRIDE);
+        const copyBytes = search ? resultBytes : count * STRIDE;
+        encoder.copyBufferToBuffer(result, 0, readback, 0, copyBytes);
+        const submitted = performance.now();
         device.queue.submit([encoder.finish()]);
-        await readback.mapAsync(GPUMapMode.READ, 0, count * STRIDE);
-        const digests = new Uint8Array(readback.getMappedRange(0, count * STRIDE)).slice();
+        await readback.mapAsync(GPUMapMode.READ, 0, copyBytes);
+        const elapsed = performance.now() - submitted;
+        work.gpuElapsedMs += elapsed;
+        work.largestBatch = Math.max(work.largestBatch, count);
+        work.longestBatchMs = Math.max(work.longestBatchMs, elapsed);
+        const resultBytesCopy = new Uint8Array(readback.getMappedRange(0, copyBytes)).slice();
         readback.unmap();
         if (lost) break;
         const firstCpu = cpuHash(nonce);
-        if (firstCpu.some((byte, index) => byte !== digests[index])) {
-          throw mismatchError(digests.subarray(0, STRIDE), firstCpu, gpuError);
+        if (firstCpu.some((byte, index) => byte !== resultBytesCopy[index])) {
+          throw mismatchError(resultBytesCopy.subarray(0, STRIDE), firstCpu, gpuError);
+        }
+        let offsets;
+        if (search) {
+          const hits = new DataView(resultBytesCopy.buffer).getUint32(HIT_COUNT_OFFSET, true);
+          if (hits > MAX_BATCH_HITS) {
+            // Replay this range in smaller batches. A full buffer never silently
+            // drops a qualifying nonce, and this attempt doesn't advance the cursor.
+            overflowLimit = Math.max(MIN_POOL_BATCH_HASHES, Math.floor(count / 2));
+            await waitForIntensity(batchStarted);
+            continue;
+          }
+          overflowLimit = MAX_POOL_BATCH_HASHES;
+          fullBatch = adjustPoolBatch(fullBatch, count, elapsed);
+          offsets = new Uint32Array(resultBytesCopy.buffer, OFFSETS_START, hits).sort();
         }
         work.nonce += BigInt(count);
         work.hashes += count;
-        for (let index = 0; index < count; ++index) {
-          const digest = digests.subarray(index * STRIDE, (index + 1) * STRIDE);
-          if (!meetsTarget(digest, work.target)) continue;
+        const candidates = [];
+        for (let hit = 0; hit < (offsets?.length ?? count); ++hit) {
+          const index = offsets ? offsets[hit] : hit;
+          if (index >= count) throw new Error('GPU result escaped its dispatch.');
+          const digest = search ? null : resultBytesCopy.subarray(index * STRIDE, (index + 1) * STRIDE);
+          if (digest && !meetsTarget(digest, target)) continue;
           const solvedNonce = nonce + BigInt(index);
           const cpu = index === 0 ? firstCpu : cpuHash(solvedNonce);
-          if (cpu.some((byte, offset) => byte !== digest[offset])) throw mismatchError(digest, cpu, gpuError);
+          if (digest && cpu.some((byte, offset) => byte !== digest[offset])) throw mismatchError(digest, cpu, gpuError);
+          if (!meetsTarget(cpu, target)) throw new Error('GPU share failed CPU proof-of-work verification.');
+          const nonceText = solvedNonce.toString();
+          if (!work.continueOnCandidate) {
+            report('candidate', work, performance.now(), { nonce: nonceText });
+            return;
+          }
+          candidates.push({ nonce: nonceText, digest: cpu });
+        }
+        if (candidates.length > work.candidateLimit) {
+          // At a temporarily easy target, retain the strongest nonces. A
+          // winning block is stronger than every share-only result in its job.
+          candidates.sort((left, right) => {
+            if (!meetsTarget(left.digest, right.digest)) return 1;
+            return meetsTarget(right.digest, left.digest) ? 0 : -1;
+          });
+          candidates.length = work.candidateLimit;
+        }
+        const nonces = candidates.map(candidate => candidate.nonce);
+        if (nonces.length) {
           reported = performance.now();
-          report('candidate', work, reported, { nonce: solvedNonce.toString() });
-          if (!work.continueOnCandidate) return;
+          if (nonces.length === 1) report('candidate', work, reported, { nonce: nonces[0] });
+          else report('candidates', work, reported, { nonces });
         }
         const now = performance.now();
         if (now - reported >= PROGRESS_INTERVAL_MS) {
@@ -153,7 +256,7 @@ async function mine(start) {
         report('exhausted', work, performance.now());
         return;
       }
-      report(nextWork ? 'retired' : 'exhausted', work, performance.now());
+      report(nextWork || work.paused ? 'retired' : 'exhausted', work, performance.now());
       if (!nextWork) await new Promise(resolve => { wakeWorker = resolve; });
       if (lost) return;
       wakeWorker = undefined;
@@ -170,17 +273,23 @@ async function mine(start) {
     currentWork = undefined;
     nextWork = undefined;
     wakeWorker = undefined;
+    wakeCooldown = undefined;
   }
 }
 
 self.onmessage = ({ data }) => {
   if (data.type === 'intensity' && isIntensity(data.value)) {
     intensity = data.value;
+    wakeCooldown?.();
   } else if (data.type === 'target' && isTarget(data.target)) {
     if (nextWork && nextWork.dispatchId === data.dispatchId) nextWork.target = data.target;
     if (currentWork && currentWork.dispatchId === data.dispatchId) currentWork.target = data.target;
+  } else if (data.type === 'pause' && currentWork?.dispatchId === data.dispatchId) {
+    currentWork.paused = true;
+    wakeCooldown?.();
   } else if (data.type === 'work' && running && data.work?.dispatchId !== undefined) {
     nextWork = data.work;
+    wakeCooldown?.();
     wakeWorker?.();
   } else if (data.type === 'start' && !running) {
     if (isIntensity(data.intensity)) intensity = data.intensity;

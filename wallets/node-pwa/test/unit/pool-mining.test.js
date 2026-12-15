@@ -4,7 +4,7 @@ import {
   decodePoolJob, decodePoolWorkerReply, memberPoolInfo, poolTerms, poolUnpaidWeight, poolWorkerId,
   poolWorkerPayout, validatePoolCandidate,
 } from '../../src/lib/pool-mining.js';
-import { BrowserPoolMiner } from '../../src/lib/browser-pool-miner.js';
+import { BrowserPoolMiner, RetryablePoolWorkError } from '../../src/lib/browser-pool-miner.js';
 import { parse } from '../../src/lib/json.js';
 import { RPC_IN_WARMUP, RpcError } from '../../src/lib/rpc.js';
 import { encode } from '../../src/lib/xpiaddr.js';
@@ -102,6 +102,10 @@ function fakeWorker(workers) {
     postMessage(message) {
       this.updates.push(message);
       if (message.type === 'target') return;
+      if (message.type === 'pause') {
+        void this.emit({ type: 'retired', hashes: this.hashes });
+        return;
+      }
       if (message.type === 'work') void this.emit({ type: 'retired', hashes: this.hashes });
       this.work = message.work;
       this.hashes = 0;
@@ -116,16 +120,17 @@ function fakeWorker(workers) {
   workers.push(worker);
   return worker;
 }
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, invalidPayout = false, poolStats = {}, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, unavailableJobs = 0, invalidPayout = false, poolStats = {}, workerStats, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const blocks = [], reportedBlocks = [];
   const miner = new BrowserPoolMiner({ rpcHashOrder, nonceCursors, rpc: { async call(method, params) {
     calls.push({ method, params });
     if (method === 'getpoolinfo') return { ...info, ...poolStats, ...(changedTerms ? { operator_fee_bps: 200 } : {}) };
-    if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5' };
+    if (method === 'getpoolworker') return workerStats ?? { estimated_hashrate: 123, unpaid_weight: '5' };
     if (method === 'getminingjob') {
-      if (unavailableOnce) {
+      if (unavailableOnce || unavailableJobs > 0) {
         unavailableOnce = false;
+        unavailableJobs--;
         throw new RpcError(RPC_IN_WARMUP, 'Mining template snapshot unavailable', method);
       }
       const work = jobFixture({ target: job++ ? '7f' + 'ff'.repeat(31) : undefined });
@@ -165,6 +170,35 @@ test('a temporarily unavailable template is retried before reading the worker es
     assert.equal(run.states.at(-1).poolJobPayout.worker_reward_sats, '9007199254740993');
   } finally {
     run.miner.stop();
+  }
+});
+test('the miner resumes after more than three consecutive unavailable jobs', async () => {
+  const run = fake({ unavailableJobs: 4 });
+  try {
+    await run.miner.start(workerId, descriptor, terms);
+    assert.equal(run.calls.filter(call => call.method === 'getminingjob').length, 5);
+    assert.equal(run.workers.length, 1);
+    assert.equal(run.states.at(-1).running ?? true, true);
+  } finally {
+    run.miner.stop();
+  }
+});
+test('a rate-limited share pauses and resumes on fresh work without repeating the submission', async () => {
+  const pendingStats = Promise.withResolvers();
+  const run = fake({ workerStats: pendingStats.promise,
+    submitResult() { throw new RetryablePoolWorkError('Rate limited.', 100); } });
+  await run.miner.start(workerId, descriptor, terms);
+  try {
+    const worker = run.workers[0];
+    const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+    await worker.emit({ type: 'candidate', nonce: solve(work, false).toString(), hashes: 1024 });
+    assert.deepEqual(worker.updates.map(message => message.type), ['start', 'pause', 'work']);
+    assert.equal(run.calls.filter(call => call.method === 'submitminingshare').length, 1);
+    assert.equal(run.calls.filter(call => call.method === 'getminingjob').length, 2);
+    assert.ok(run.states.some(state => state.status === 'Waiting for fresh pool work…'));
+  } finally {
+    run.miner.stop();
+    pendingStats.resolve({ accepted_shares: 0 });
   }
 });
 test('share submits exact uint64 string, updates VarDiff in place and advances nonce cursor', async () => {
@@ -404,17 +438,46 @@ test('refresh waits for the current share, drops retired queued shares and keeps
   }
 });
 
+test('a queued block candidate is submitted before a routine job refresh', async () => {
+  const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+  const blockNonce = solve(work, true);
+  const ordinaryNonce = solve(work, false);
+  const ordinaryShare = Promise.withResolvers();
+  const acceptedBlock = { accepted: true, block_found: true,
+    block_hash: encodeLotusRpcHash(validatePoolCandidate(work, blockNonce).digest, descriptor.algorithm) };
+  const run = fake({ submitResult: params =>
+    params[2] === ordinaryNonce.toString() ? ordinaryShare.promise : acceptedBlock });
+  await run.miner.start(workerId, descriptor, terms);
+  try {
+    const worker = run.workers[0];
+    const share = worker.emit({ type: 'candidate', nonce: ordinaryNonce.toString(), hashes: 1024 });
+    await worker.emit({ type: 'candidate', nonce: blockNonce.toString(), hashes: 1024 });
+    const refresh = run.miner.next(run.miner.generation);
+    ordinaryShare.resolve({ accepted: true, block_found: false });
+    await Promise.all([share, refresh]);
+    assert.deepEqual(run.calls.filter(call => call.method === 'submitminingshare').map(call => call.params[2]),
+      [ordinaryNonce.toString(), blockNonce.toString()]);
+    assert.deepEqual(run.reportedBlocks, [acceptedBlock]);
+    assert.equal(run.calls.filter(call => call.method === 'getminingjob').length, 2);
+  } finally {
+    run.miner.stop();
+  }
+});
+
 test('hung share submission times out and recovers with fresh pool work', async () => {
   const workers = [];
   let job = 0;
+  let wasAborted = false;
   const miner = new BrowserPoolMiner({
     shareTimeoutMs: 30,
     rpc: {
-      async call(method) {
+      async call(method, _params, { signal }) {
         if (method === 'getpoolinfo') return info;
         if (method === 'getpoolworker') return { estimated_hashrate: 123, unpaid_weight: '5', accepted_shares: 0, rejected_shares: 0 };
         if (method === 'getminingjob') return { ...fixture(), job_id: String(++job) };
-        if (method === 'submitminingshare') return new Promise(() => {}); // hangs forever
+        if (method === 'submitminingshare') return new Promise(() => {
+          signal.addEventListener('abort', () => { wasAborted = true; });
+        });
         throw new Error(method);
       },
     },
@@ -425,6 +488,7 @@ test('hung share submission times out and recovers with fresh pool work', async 
   try {
     const work = decodePoolJob(fixture(), descriptor, workerId, terms);
     await workers[0].emit({ type: 'candidate', nonce: solve(work, false).toString(), hashes: 1024 });
+    assert.equal(wasAborted, true);
     assert.equal(workers.length, 1);
     assert.equal(workers[0].updates.at(-1).type, 'work', 'timed-out share should trigger fresh work on the same GPU worker');
   } finally {

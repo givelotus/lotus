@@ -2,14 +2,28 @@ import { BrowserMiner } from './browser-miner.js';
 import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { hexToBytes, meetsTarget } from './mining-hashes.js';
 import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
-import { RPC_IN_WARMUP, RpcError } from './rpc.js';
+import { HttpError, NetworkError, RPC_IN_WARMUP, RpcError } from './rpc.js';
 
-const retryDelays = [250, 750, 1500];
+const retryDelays = [250, 750, 1500, 3000, 6000, 15_000];
 const DEFAULT_SHARE_TIMEOUT_MS = 15_000;
 const JOB_REFRESH_MS = 5000;
 const MAX_PENDING_SHARES = 16;
 
-export class RetryablePoolWorkError extends Error {}
+export class RetryablePoolWorkError extends Error {
+  constructor(message, retryAfterMs = 0) {
+    super(message);
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+function transientPoolError(error) {
+  if (error instanceof RetryablePoolWorkError) return error;
+  if (error instanceof NetworkError || (error instanceof HttpError && [429, 502, 503, 504].includes(error.status))
+      || (error instanceof RpcError && error.code === RPC_IN_WARMUP)) {
+    return new RetryablePoolWorkError(error.message);
+  }
+  return null;
+}
 
 function submitWithTimeout(send, timeout, sessionSignal) {
   const controller = new AbortController();
@@ -70,13 +84,12 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.descriptor = descriptor;
     this.terms = reviewedTerms;
     this.cursor = null;
-    this.totalHashes = 0;
-    this.started = performance.now();
+    this.resetHashStats();
     this.poolBlocksFound = null;
     this.controller = new AbortController();
     const session = {
       signal: this.controller.signal, operations: Promise.resolve(), dispatches: new Map(),
-      dispatchId: 0, shares: [], shareRevision: 0, shareFailures: 0,
+      dispatchId: 0, shares: [], shareRevision: 0, shareFailures: 0, pausedUntil: 0,
     };
     this.session = session;
     this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0,
@@ -92,15 +105,27 @@ export class BrowserPoolMiner extends BrowserMiner {
       if (session === this.session) this.stop(error.message);
     }
   }
+  deferPool(session, error, failures) {
+    const retryDelay = retryDelays[Math.min(failures, retryDelays.length - 1)];
+    const delay = Math.min(2 ** 31 - 1, Math.max(retryDelay, error.retryAfterMs));
+    session.pausedUntil = Math.max(session.pausedUntil, performance.now() + delay);
+    this.onState({ running: true, status: 'Waiting for fresh pool work…' });
+  }
+  async waitForPool(session) {
+    while (session === this.session && performance.now() < session.pausedUntil) {
+      if (!await waitForRetry(session.pausedUntil - performance.now(), session.signal)) return false;
+    }
+    return session === this.session;
+  }
   async retryWork(session, action) {
-    for (let retries = 0; session === this.session; retries++) {
+    for (let failures = 0; await this.waitForPool(session); failures++) {
       try {
         return await action();
       } catch (error) {
         if (session !== this.session) return;
-        if (!(error instanceof RetryablePoolWorkError) || retries === retryDelays.length) throw error;
-        this.onState({ running: true, status: 'Waiting for fresh pool work…' });
-        if (!await waitForRetry(retryDelays[retries], session.signal)) return;
+        const retry = transientPoolError(error);
+        if (!retry) throw error;
+        this.deferPool(session, retry, failures);
       }
     }
   }
@@ -114,8 +139,8 @@ export class BrowserPoolMiner extends BrowserMiner {
   // Both operations can change the pool's target for this worker. Keep their
   // replies ordered while leaving the GPU and statistics reads independent.
   poolAction(session, action) {
-    const result = session.operations.then(() => {
-      if (session === this.session) return action();
+    const result = session.operations.then(async () => {
+      if (await this.waitForPool(session)) return action();
     });
     session.operations = result.catch(() => {});
     return result;
@@ -141,28 +166,45 @@ export class BrowserPoolMiner extends BrowserMiner {
     if (session.dispatches.size > 1) return;
     if (this.beforeJob) await this.retryWork(session, this.beforeJob);
     if (session !== this.session) return;
-    await this.retryWork(session, () => this.poolAction(session, async () => {
-      let raw;
-      try {
-        raw = await this.call('getminingjob', [this.workerId, false]);
-      } catch (error) {
-        if (error instanceof RpcError && error.code === RPC_IN_WARMUP) throw new RetryablePoolWorkError(error.message);
-        throw error;
-      }
+    const issued = await this.retryWork(session, () => this.poolAction(session, async () => {
+      const dispatch = session.dispatch;
+      const isWinningShare = share => share?.blockCandidate && meetsTarget(share.digest, dispatch.target);
+      // Do not replace a job while a possible block from it is waiting for
+      // the one submission slot. Ordinary queued shares can expire on refresh.
+      if (dispatch && !dispatch.paused &&
+          (isWinningShare(session.queuedSubmission) || session.shares.some(isWinningShare))) return false;
+      const raw = await this.call('getminingjob', [this.workerId, false]);
       if (session !== this.session) return;
       const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms, this.rpcHashOrder);
       this.dispatchWork(session, work);
+      return true;
     }));
-    if (session !== this.session) return;
+    if (!issued || session !== this.session) return;
+    if (!session.stats) {
+      const dispatch = session.dispatch;
+      session.stats = this.updatePoolStats(session, dispatch).catch(error => {
+        if (session === this.session) this.stop(error.message);
+      }).finally(() => { session.stats = null; });
+    }
+  }
+  async updatePoolStats(session, dispatch) {
     const revision = session.shareRevision;
-    const [info, stats] = await this.retryWork(session, () => Promise.all([
-      this.call('getpoolinfo'), this.call('getpoolworker', [this.workerId]),
-    ])) ?? [];
-    if (session !== this.session || !info || !stats) return;
+    let info, stats;
+    try {
+      if (!await this.waitForPool(session)) return;
+      [info, stats] = await Promise.all([this.call('getpoolinfo'), this.call('getpoolworker', [this.workerId])]);
+    } catch (error) {
+      if (session !== this.session) return;
+      const retry = transientPoolError(error);
+      if (!retry) throw error;
+      this.deferPool(session, retry, 0);
+      return;
+    }
+    if (session !== this.session || dispatch !== session.dispatch) return;
     poolTerms(info);
     assertPoolTerms(info, this.terms);
     const { accepted_shares, rejected_shares } = stats;
-    this.onState({ poolInfo: info, poolJobPayout: session.dispatch.work.payout, ...(revision === session.shareRevision && {
+    this.onState({ poolInfo: info, poolJobPayout: dispatch.work.payout, ...(revision === session.shareRevision && {
       workerStats: stats, acceptedShares: accepted_shares, rejectedShares: rejected_shares,
     }) });
     if (revision === session.shareRevision) this.observePoolBlocks(info);
@@ -189,14 +231,14 @@ export class BrowserPoolMiner extends BrowserMiner {
     worker.postMessage({
       type: replacing ? 'work' : 'start', intensity: this.intensity,
       work: { dispatchId: id, descriptor: work.descriptor, header: work.header, target: work.target, chainid: work.chainid,
-        nonceStart: first.toString(), nonceEnd: work.nonceEnd.toString(), continueOnCandidate: true },
+        nonceStart: first.toString(), nonceEnd: work.nonceEnd.toString(), continueOnCandidate: true, candidateLimit: MAX_PENDING_SHARES },
     });
   }
   async handleWorkerMessage(session, data) {
     if (session !== this.session) return;
     try {
       if (data.type === 'error') throw new Error(data.message);
-      if (!['progress', 'candidate', 'retired', 'exhausted'].includes(data.type)) throw new Error('Invalid GPU pool response.');
+      if (!['progress', 'candidate', 'candidates', 'retired', 'exhausted'].includes(data.type)) throw new Error('Invalid GPU pool response.');
       const dispatch = session.dispatches.get(data.dispatchId);
       if (!dispatch) return;
       const { work } = dispatch;
@@ -213,23 +255,30 @@ export class BrowserPoolMiner extends BrowserMiner {
       this.cursors.set(dispatch.cursorKey, this.cursor);
       if (this.cursors.size > 100) this.cursors.delete(this.cursors.keys().next().value);
       if (data.type === 'progress') return;
-      if (data.type !== 'candidate') {
+      if (data.type === 'retired' || data.type === 'exhausted') {
         session.dispatches.delete(dispatch.id);
+        if (dispatch === session.dispatch && dispatch.paused) this.onState({ hashRate: 0 });
         if (data.type === 'exhausted' && dispatch === session.dispatch) await this.next(this.generation);
         return;
       }
-      if (dispatch !== session.dispatch) return;
-      const nonce = BigInt(data.nonce);
-      if (nonce < first || nonce >= this.cursor) throw new Error('GPU pool candidate is outside its completed dispatch.');
-      const candidate = validatePoolCandidate({ ...work, target: dispatch.loosest }, nonce);
-      if (!meetsTarget(candidate.digest, dispatch.target)) return;
-      if (session.shares.length === MAX_PENDING_SHARES) {
-        const ordinaryShare = session.shares.findIndex(share => !share.blockCandidate);
-        if (ordinaryShare === -1) return;
-        session.shares.splice(ordinaryShare, 1);
+      if (dispatch !== session.dispatch || dispatch.paused) return;
+      const nonces = data.type === 'candidate' ? [data.nonce] : data.nonces;
+      for (const value of nonces) {
+        const nonce = BigInt(value);
+        if (nonce < first || nonce >= this.cursor) throw new Error('GPU pool candidate is outside its completed dispatch.');
+        const candidate = validatePoolCandidate({ ...work, target: dispatch.loosest }, nonce);
+        if (!meetsTarget(candidate.digest, dispatch.target)) continue;
+        if (session.shares.length === MAX_PENDING_SHARES) {
+          let weakest = 0;
+          for (let index = 1; index < session.shares.length; index++) {
+            if (!meetsTarget(session.shares[index].digest, session.shares[weakest].digest)) weakest = index;
+          }
+          if (!meetsTarget(candidate.digest, session.shares[weakest].digest)) continue;
+          session.shares.splice(weakest, 1);
+        }
+        session.shares.push(candidate);
       }
-      session.shares.push(candidate);
-      await this.submitShares(session, dispatch);
+      await this.submitShares(session);
     } catch (error) {
       if (session === this.session) this.stop(error.message);
     }
@@ -245,20 +294,40 @@ export class BrowserPoolMiner extends BrowserMiner {
     if (!meetsTarget(target, dispatch.loosest)) dispatch.loosest = target;
     this.worker.postMessage({ type: 'target', dispatchId: dispatch.id, target });
   }
-  async submitShares(session, dispatch) {
+  retireDispatch(session, dispatch) {
+    if (dispatch !== session.dispatch) return;
+    session.shares.length = 0;
+    dispatch.paused = true;
+    this.onState({ hashRate: 0 });
+    this.worker.postMessage({ type: 'pause', dispatchId: dispatch.id });
+  }
+  async submitShares(session) {
     if (session.submitting) return;
     session.submitting = true;
     try {
       while (session.shares.length && session === this.session) {
-        dispatch = session.dispatch;
-        const candidate = session.shares.shift();
+        const dispatch = session.dispatch;
+        const winner = session.shares.findIndex(share => share.blockCandidate);
+        const [candidate] = session.shares.splice(Math.max(0, winner), 1);
         const { work } = dispatch;
+        session.queuedSubmission = candidate;
         let result;
         try {
           result = await this.poolAction(session, async () => {
-            if (dispatch !== session.dispatch || !meetsTarget(candidate.digest, dispatch.target)) return;
-            const reply = await submitWithTimeout(signal => this.rpc.call('submitminingshare',
-              [work.jobId, this.workerId, candidate.nonce], { signal }), this.shareTimeoutMs, session.signal);
+            session.queuedSubmission = null;
+            if (dispatch !== session.dispatch || dispatch.paused || !meetsTarget(candidate.digest, dispatch.target)) return;
+            let reply;
+            try {
+              reply = await submitWithTimeout(signal => this.rpc.call('submitminingshare',
+                [work.jobId, this.workerId, candidate.nonce], { signal }), this.shareTimeoutMs, session.signal);
+            } catch (error) {
+              const retry = transientPoolError(error);
+              if (retry && session === this.session) {
+                this.retireDispatch(session, dispatch);
+                this.deferPool(session, retry, session.shareFailures++);
+              }
+              throw error;
+            }
             if (session !== this.session) return;
             if (typeof reply?.accepted !== 'boolean' || typeof reply.block_found !== 'boolean') throw new Error('Invalid pool share response.');
             if (reply.block_found && (!reply.accepted || !candidate.blockCandidate ||
@@ -271,10 +340,10 @@ export class BrowserPoolMiner extends BrowserMiner {
           });
         } catch (error) {
           if (session !== this.session) return;
-          if (!(error instanceof RetryablePoolWorkError) || session.shareFailures === retryDelays.length) throw error;
-          session.shares.length = 0;
-          this.onState({ running: true, status: 'Waiting for fresh pool work…' });
-          if (await waitForRetry(retryDelays[session.shareFailures++], session.signal)) await this.next(this.generation);
+          if (!transientPoolError(error)) throw error;
+          // An ambiguous submission is never sent again. Start from a new job
+          // after the pause, keeping the same GPU device and nonce cursor.
+          await this.next(this.generation);
           continue;
         }
         if (session !== this.session || !result) continue;
@@ -287,8 +356,9 @@ export class BrowserPoolMiner extends BrowserMiner {
         if (!result.accepted && !['job-not-found', 'high-hash'].includes(result.reason)) {
           throw new Error(`Pool rejected share: ${result.reason}`);
         }
-        if ((result.block_found || result.reason === 'job-not-found') && dispatch === session.dispatch) {
-          session.shares.length = 0;
+        const staleTarget = !result.accepted && result.reason === 'high-hash' && !result.share_target;
+        if ((result.block_found || result.reason === 'job-not-found' || staleTarget) && dispatch === session.dispatch) {
+          this.retireDispatch(session, dispatch);
           await this.next(this.generation);
         }
       }
