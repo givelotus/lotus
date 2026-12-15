@@ -417,28 +417,30 @@ onBeforeUnmount(() => {
 
         <div class="pairing-manual-block">
           <label for="vase-pairing-link">Pairing link (PIN kept separate)</label>
-          <input
-            id="vase-pairing-link"
-            type="text"
-            readonly
-            :value="universalPairUrl"
-            spellcheck="false"
-            data-testid="pairing-universal-url"
-          >
-          <div class="pairing-copy-row">
+          <div class="pairing-input-row">
+            <input
+              id="vase-pairing-link"
+              type="text"
+              readonly
+              :value="universalPairUrl"
+              spellcheck="false"
+              data-testid="pairing-universal-url"
+            >
             <button
               type="button"
-              class="secondary"
+              class="secondary pairing-icon-copy-btn"
+              data-testid="pairing-copy-link-btn"
+              :aria-label="copied === 'link' ? 'Copied pairing link' : 'Copy pairing link'"
+              :title="copied === 'link' ? 'Copied pairing link' : 'Copy pairing link'"
               @click="copyText(universalPairUrl, 'link')"
             >
-              {{ copied === 'link' ? 'Copied link ✓' : 'Copy pairing link' }}
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              @click="copyText(manualCode, 'code')"
-            >
-              {{ copied === 'code' ? 'Copied code ✓' : 'Copy manual code' }}
+              <svg v-if="copied === 'link'" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6L9 17l-5-5"/>
+              </svg>
+              <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
             </button>
           </div>
         </div>
@@ -678,6 +680,13 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr auto;
   gap: 0.5rem;
   align-items: center;
+}
+.pairing-icon-copy-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0;
 }
 .pairing-session-card {
   display: grid;
