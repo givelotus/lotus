@@ -8,7 +8,7 @@ import {
   networkIdentityFailure, networkLabel, networksMeta, offeredNetworks, selectNetwork, showNetworkChoice,
   storeNetworkChoice, storedNetworkChoice, withNetworksMeta,
 } from '../src/networks.js';
-import { deploymentNetworkSetting, handleWalletEntryRequest } from '../scripts/live-server.mjs';
+import { connectSrcDirective, deploymentNetworkSetting, handleWalletEntryRequest, resolveMiningPoolOrigin } from '../scripts/live-server.mjs';
 import { cachedBalance, cacheConfirmedCoins, coinCacheKey } from '../src/coin-cache.js';
 import { listContacts, saveContact } from '../src/contacts.js';
 import { hostedGatewayIdentity } from './connect-fixture.js';
@@ -31,6 +31,7 @@ test('the wallet knows testnet and mainnet, each with its own endpoints, prefix,
   assert.notEqual(testnet.endpoints.chronik, mainnet.endpoints.chronik);
   assert.deepEqual([testnet.addressPrefix, mainnet.addressPrefix], ['txpi', 'xpi']);
   assert.deepEqual([testnet.backupProfile, mainnet.backupProfile], ['lotus-testnet', 'lotus-mainnet']);
+  assert.deepEqual([testnet.poolOrigin, mainnet.poolOrigin], ['https://testnet.lotus.net', 'https://mainnet.lotus.net']);
   assert.equal(testnet.features.testFunds, true);
   assert.equal(mainnet.features.testFunds, false);
   assert.equal(mainnet.features.mining, false);
@@ -222,10 +223,15 @@ test('one built wallet: offers what its page says, never requests a network that
     const early = await load('testnet,mainnet', 'mainnet');
     assert.deepEqual(ids(early.networkChoices), ['testnet']);
     assert.equal(early.network.id, 'testnet');
+    assert.equal(early.miningPoolOrigin(), 'https://testnet.lotus.net');
+    assert.equal(early.miningPoolOrigin(knownNetworks.mainnet), 'https://mainnet.lotus.net');
     assert.equal(early.networkChoiceVisible, false);
     assert.throws(() => early.chooseNetwork('mainnet'), /not available/);
-    served = chain('73' + '38'.repeat(27) + '00000000', 'a8' + '4e'.repeat(29) + '0000');
+    served = { ...chain('73' + '38'.repeat(27) + '00000000', 'a8' + '4e'.repeat(29) + '0000'), miningPoolUrl: 'https://override-testnet.lotus.net' };
     assert.equal((await early.walletCheckpoint()).hash, 'a8' + '4e'.repeat(29) + '0000');
+    assert.equal(early.miningPoolOrigin(), 'https://override-testnet.lotus.net');
+    // Testnet's verified pool origin never bleeds into mainnet.
+    assert.equal(early.miningPoolOrigin(knownNetworks.mainnet), 'https://mainnet.lotus.net');
 
     // The testnet is reset: new genesis, new block 1. The same build and the
     // same setting accept it from the node, and state moves to a new slot.
@@ -265,4 +271,30 @@ test('the opening screen shows a network selector only when there is a choice', 
   assert.match(source, /<p class="network-pill">\{\{ networkLabel \}\}<\/p>\s*<label v-if="networkChoiceVisible" class="network-choice">/);
   assert.match(source, /<option v-for="item in networkChoices" :key="item\.id" :value="item\.id">/);
   assert.equal(source.match(/networkChoiceVisible/g).length, 2, 'the selector is rendered in exactly one place');
+});
+
+test('gateway resolves hosted mining pool defaults and includes all offered network pool origins in connect-src', () => {
+  assert.equal(resolveMiningPoolOrigin({}, { hosted: true }), 'https://testnet.lotus.net');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: '' }, { hosted: true }), 'https://testnet.lotus.net');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: 'off' }, { hosted: true }), '');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: 'none' }, { hosted: true }), '');
+  assert.equal(resolveMiningPoolOrigin({}, { hosted: false }), '');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: 'https://custom.lotus.net' }, { hosted: true }), 'https://custom.lotus.net');
+
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet' }),
+    "'self' https://testnet.lotus.net",
+  );
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet,mainnet', known: afterLaunch }),
+    "'self' https://testnet.lotus.net https://mainnet.lotus.net",
+  );
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: '', hosted: true, miningPoolDisabled: true, networks: 'testnet,mainnet', known: afterLaunch }),
+    "'self'",
+  );
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: '', hosted: false, networks: 'testnet' }),
+    "'self'",
+  );
 });
