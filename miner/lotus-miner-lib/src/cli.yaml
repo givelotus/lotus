@@ -10,35 +10,39 @@ args:
                   long: config
                   help: Configuration file
                   takes_value: true
+        - pool_url:
+                  long: pool-url
+                  help: "Lotus pool URL, DNS name, or IP:port (default: https://pool.lotus.net)"
+                  takes_value: true
         - rpc_url:
                   long: rpc-url
                   short: a
-                  help: Lotus RPC address
+                  help: "Alias for --pool-url (or node RPC URL for Dogecoin/legacy)"
                   takes_value: true
         - rpc_poll_interval:
                   long: rpc-poll-interval
                   short: i
-                  help: Lotus RPC getblocktemplate poll interval
+                  help: Job poll interval in seconds
                   takes_value: true
         - rpc_user:
                   long: rpc-user
                   short: u
-                  help: Lotus RPC username
+                  help: Node RPC username (Dogecoin and legacy only)
                   takes_value: true
         - rpc_password:
                   long: rpc-password
                   short: p
-                  help: Lotus RPC password
+                  help: Node RPC password (Dogecoin and legacy only)
                   takes_value: true
         - mine_to_address:
                   short: o
                   long: mine-to-address
-                  help: Coinbase Output Address
+                  help: Payout address
                   takes_value: true
         - kernel_size:
                   short: s
                   long: kernel-size
-                  help: Kernel size
+                  help: Kernel size (legacy/Dogecoin)
                   takes_value: true
         - gpu_index:
                   short: g
@@ -47,17 +51,17 @@ args:
                   takes_value: true
         - protocol:
                   long: protocol
-                  help: Lotus header protocol (v1 = 160-byte SHA-256, v2 = 134-byte BLAKE3)
+                  help: "Lotus header protocol (default: v2 = current 134-byte BLAKE3, v1 = legacy 160-byte SHA-256)"
                   possible_values: [v1, v2]
                   takes_value: true
         - v2_mode:
                   long: v2-mode
-                  help: "V2 work source: pool (getminingjob/submitminingshare) or solo (getrawunsolvedblock/submitblock)"
-                  possible_values: [pool, solo]
+                  help: "Lotus mining mode (pool via HTTP /pool/jobs + /pool/submit)"
+                  possible_values: [pool]
                   takes_value: true
         - worker_id:
                   long: worker-id
-                  help: V2 pool worker id (default mine_to_address)
+                  help: "Worker label or full <address>.<label> (default: <mine-to-address>.miner)"
                   takes_value: true
         - device:
                   long: device
@@ -71,23 +75,23 @@ args:
                   takes_value: true
         - cpu_threads:
                   long: cpu-threads
-                  help: V2 CPU hasher threads (0 = all cores)
+                  help: CPU hasher threads (0 = all cores)
                   takes_value: true
         - v2_global_size:
                   long: v2-global-size
-                  help: V2 OpenCL work items per batch
+                  help: OpenCL work items per batch
                   takes_value: true
         - v2_iters:
                   long: v2-iters
-                  help: V2 nonces per OpenCL work item per batch
+                  help: Nonces per OpenCL work item per batch
                   takes_value: true
         - max_blocks:
                   long: max-blocks
-                  help: Stop after this many accepted V2 blocks (0 = run forever)
+                  help: Stop after this many accepted blocks (0 = run forever)
                   takes_value: true
         - bench:
                   long: bench
-                  help: Benchmark the V2 hasher for this many seconds instead of mining
+                  help: Benchmark the hasher for this many seconds instead of mining
                   takes_value: true
         - genesis_header:
                   long: genesis-header

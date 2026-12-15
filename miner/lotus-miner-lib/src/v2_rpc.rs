@@ -1,27 +1,28 @@
-//! Daemon jobs for Lotus V2 mining over JSON-RPC.
+//! Lotus HTTP pool client for `/pool/stats`, `/pool/jobs`, and `/pool/submit`.
 //!
-//! Two daemon paths are supported:
+//! Lotus mining (both the public pool at `https://pool.lotus.net` and a local
+//! `lotusd` node's built-in HTTP pool) uses the node's HTTP pool API:
 //!
-//! - **pool**: `getminingjob(worker_id)` / `submitminingshare(job_id,
-//!   worker_id, nonce)`, the node's built-in PPLNS pool. The node builds the
-//!   coinbase and full header; the miner only varies the low 40 nonce bits
-//!   under its assigned 24-bit `nonce_prefix`.
-//! - **solo**: `getrawunsolvedblock(address)` / `submitblock(blockhex)`, the
-//!   path `getchainconfig.mining.pow` names as `template_rpc`/`submit_rpc`.
-//!   The search target is the real-time target `rtt.nexttarget` when the
-//!   node reports one, since enforcing nodes park a block above it.
+//! - `GET /pool/stats` — pool status and fee metadata.
+//! - `GET /pool/jobs?worker=<address>.<label>` — fetch a 134-byte header job
+//!   with an assigned 24-bit `nonce_prefix` (40-bit local nonce space).
+//! - `POST /pool/submit` with `Content-Type: application/json` and body
+//!   `{"job_id":"...","worker":"...","nonce":"..."}` — submit a share or block.
 //!
 //! Byte order follows P04 and the daemon's descriptor. Header, ChainID and
-//! BodyHash hex are raw bytes. Target strings are big-endian integers
-//! (`targetbyteorder: "big"`); they are reversed into the raw little-endian
-//! bytes that BlockID is compared against, and every target is checked
-//! against the header's compact bits before any work starts. The nonce is
-//! written little endian at header offset 42 and submitted as a `0x` hex
-//! integer.
+//! BodyHash hex are raw bytes. Target strings are big-endian integers; they are
+//! reversed into the raw little-endian bytes that BlockID is compared against,
+//! and every `network_target` is checked against the header's compact bits
+//! before any work starts. The nonce is written little endian at header offset
+//! 42 and submitted as a decimal uint64 string.
 
-use std::convert::TryInto;
+use std::{convert::TryInto, net::IpAddr, time::Duration};
 
 use eyre::{bail, eyre, Result, WrapErr};
+use reqwest::{
+    header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER},
+    StatusCode, Url,
+};
 use serde_json::{json, Value};
 
 use crate::v2_header::{
@@ -31,76 +32,199 @@ use crate::v2_search::SearchJob;
 
 /// Low nonce bits a pool worker may vary under its 24-bit prefix.
 pub const POOL_NONCE_BITS: u32 = 40;
-/// The `protocol` number of a `getminingjob` reply this miner implements.
+/// The `protocol` number of a `/pool/jobs` reply this miner implements.
 pub const POOL_PROTOCOL: u64 = 1;
-const SIZE_OFFSET: usize = 54;
+/// Default worker label appended when only a payout address is provided.
+pub const DEFAULT_WORKER_LABEL: &str = "miner";
+/// Default backoff when an HTTP 429 response omits a valid `Retry-After` header.
+pub const DEFAULT_RETRY_AFTER_SECS: u64 = 5;
+const MAX_RETRY_AFTER_SECS: u64 = 120;
+const HTTP_TIMEOUT_SECS: u64 = 15;
 const HEIGHT_OFFSET: usize = 62;
 
-/// What `getchainconfig.mining.pow` must say for this miner to start.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChainProfile {
-    pub network: String,
-    pub chain_id: [u8; 32],
+/// Returned when the pool responds with HTTP 429 Too Many Requests.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("pool rate limited (HTTP 429); retry after {}s", retry_after.as_secs())]
+pub struct RateLimitedError {
+    pub retry_after: Duration,
 }
 
-impl ChainProfile {
-    pub fn from_chain_config(config: &Value) -> Result<Self> {
-        if config["version"] != 1 {
-            bail!("unsupported getchainconfig version {}", config["version"]);
+/// Normalize a user-supplied pool URL, DNS hostname, or IP[:port] into a base
+/// `http://` or `https://` URL with no trailing slash.
+///
+/// Bare host/IP rules:
+/// - IP addresses (IPv4/IPv6), `localhost`, and hosts with an explicit non-443
+///   port default to `http://`.
+/// - Bare DNS hostnames without a port (or with port `:443`) default to
+///   `https://`.
+pub fn normalize_pool_url(input: &str) -> Result<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        bail!("pool URL must not be empty");
+    }
+
+    let candidate = if let Some((scheme, rest)) = trimmed.split_once("://") {
+        let scheme_lower = scheme.to_ascii_lowercase();
+        if scheme_lower != "http" && scheme_lower != "https" {
+            bail!("unsupported pool URL scheme {scheme:?} (expected http or https)");
         }
-        let pow = &config["mining"]["pow"];
-        let expect = [
-            ("version", json!(1)),
-            ("algorithm", json!("lotus-blockid")),
-            ("headerbytes", json!(HEADER_LEN)),
-            ("nonceoffset", json!(NONCE_OFFSET)),
-            ("noncebytes", json!(8)),
-            ("noncebyteorder", json!("little")),
-            ("hashbyteorder", json!("little")),
-            ("targetbyteorder", json!("big")),
-        ];
-        for (key, value) in expect {
-            if pow[key] != value {
-                bail!(
-                    "daemon mining descriptor {key} is {}, this miner implements {value}",
-                    pow[key]
-                );
+        format!("{scheme_lower}://{rest}")
+    } else {
+        let stripped = trimmed.trim_end_matches('/');
+        let (authority, path) = match stripped.find('/') {
+            Some(idx) => (&stripped[..idx], &stripped[idx..]),
+            None => (stripped, ""),
+        };
+        if authority.is_empty() {
+            bail!("pool URL {input:?} is missing a host");
+        }
+        let (host, port, formatted_authority) = parse_bare_authority(authority)?;
+        let is_ip = host.parse::<IpAddr>().is_ok();
+        let is_localhost = host.eq_ignore_ascii_case("localhost")
+            || host.to_ascii_lowercase().ends_with(".localhost");
+        let scheme = if is_ip || is_localhost || matches!(port, Some(p) if p != "443") {
+            "http"
+        } else {
+            "https"
+        };
+        format!("{scheme}://{formatted_authority}{path}")
+    };
+
+    let parsed = Url::parse(&candidate).wrap_err_with(|| format!("invalid pool URL {input:?}"))?;
+    if parsed.host_str().is_none() {
+        bail!("pool URL {input:?} is missing a host");
+    }
+    Ok(parsed.as_str().trim_end_matches('/').to_string())
+}
+
+fn parse_bare_authority(authority: &str) -> Result<(&str, Option<&str>, String)> {
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some(end) = rest.find(']') else {
+            bail!("unclosed IPv6 bracket in pool URL {authority:?}");
+        };
+        let host = &rest[..end];
+        let after = &rest[end + 1..];
+        let port = if after.is_empty() {
+            None
+        } else if let Some(p) = after.strip_prefix(':') {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+                bail!("invalid port in pool URL {authority:?}");
             }
+            Some(p)
+        } else {
+            bail!("invalid authority in pool URL {authority:?}");
+        };
+        return Ok((host, port, authority.to_string()));
+    }
+
+    if authority.parse::<std::net::Ipv6Addr>().is_ok() {
+        return Ok((authority, None, format!("[{authority}]")));
+    }
+
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        if host.contains(':') {
+            bail!("IPv6 address with port must use brackets: [{host}]:{port}");
         }
-        let chain_id = hex32(&pow["chainid"], "chainid")?;
-        if config["chain"]["chainid"] != pow["chainid"] {
-            bail!("getchainconfig chain.chainid and mining.pow.chainid disagree");
+        if host.is_empty() || port.is_empty() || !port.bytes().all(|b| b.is_ascii_digit()) {
+            bail!("invalid host:port in pool URL {authority:?}");
         }
-        Ok(Self {
-            network: config["chain"]["network"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
-            chain_id,
-        })
+        return Ok((host, Some(port), authority.to_string()));
+    }
+
+    Ok((authority, None, authority.to_string()))
+}
+
+/// Validate that a worker label matches `[A-Za-z0-9_-]{1,32}`.
+pub fn is_valid_worker_label(label: &str) -> bool {
+    (1..=32).contains(&label.len())
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Format a pool worker identifier as `<address>.<label>`.
+///
+/// - If `label` is `None` or empty and `address` already contains `.`, the
+///   existing `<address>.<label>` pair is validated and normalized.
+/// - If `label` is `None` or empty and `address` has no `.`, `.miner` is
+///   appended.
+/// - The address portion is lowercased (canonical bech32m); the label's case is
+///   preserved and must match `[A-Za-z0-9_-]{1,32}`.
+pub fn format_worker_id(address: &str, label: Option<&str>) -> Result<String> {
+    let address = address.trim();
+    let label = label.map(str::trim).filter(|s| !s.is_empty());
+    if address.is_empty() {
+        bail!("payout address must not be empty");
+    }
+
+    let (addr_part, label_part) = match label {
+        Some(lbl) => {
+            if address.contains('.') {
+                bail!("payout address already includes a worker label; omit the separate label");
+            }
+            (address, lbl)
+        }
+        None => match address.split_once('.') {
+            Some((addr, lbl)) => (addr, lbl),
+            None => (address, DEFAULT_WORKER_LABEL),
+        },
+    };
+
+    if addr_part.is_empty()
+        || !addr_part
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
+    {
+        bail!("invalid payout address {addr_part:?}");
+    }
+    if !is_valid_worker_label(label_part) {
+        bail!("worker label {label_part:?} must be 1-32 characters matching [A-Za-z0-9_-]");
+    }
+    Ok(format!("{}.{label_part}", addr_part.to_ascii_lowercase()))
+}
+
+/// Resolve CLI/config `mine_to_address` and optional `worker_id` into a pool
+/// worker identifier (`<address>.<label>`).
+///
+/// - If `worker_id` is empty, appends `.miner` to `mine_to_address` (unless
+///   `mine_to_address` already carries `.<label>`).
+/// - If `worker_id` contains `.` (or `mine_to_address` is empty), treats
+///   `worker_id` as a full `<address>.<label>` (or bare address).
+/// - Otherwise treats `worker_id` as `<label>` for `mine_to_address`.
+pub fn resolve_worker_id(mine_to_address: &str, worker_id: &str) -> Result<String> {
+    let addr = mine_to_address.trim();
+    let worker = worker_id.trim();
+    if worker.is_empty() {
+        format_worker_id(addr, None)
+    } else if worker.contains('.') || addr.is_empty() {
+        format_worker_id(worker, None)
+    } else {
+        format_worker_id(addr, Some(worker))
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum JobSource {
-    Pool {
-        job_id: String,
-        worker_id: String,
-        nonce_prefix: u32,
-    },
-    /// The rest of the serialized block after the 134-byte header.
-    Solo { body: Vec<u8> },
+/// Parse an HTTP `Retry-After` header (integer seconds) with safe clamping.
+pub fn parse_retry_after(headers: &HeaderMap) -> Duration {
+    let secs = headers
+        .get(RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .map(|s| s.clamp(1, MAX_RETRY_AFTER_SECS))
+        .unwrap_or(DEFAULT_RETRY_AFTER_SECS);
+    Duration::from_secs(secs)
 }
 
-/// A validated daemon job. `search.target` is the share target for pool jobs
-/// (which may be harder than the network target) and the network target for
-/// solo jobs.
+/// A validated pool job. `search.target` is the share target (which may be
+/// harder than `network_target` under vardiff).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkJob {
     pub search: SearchJob,
     pub network_target: [u8; 32],
     pub height: u64,
-    pub source: JobSource,
+    pub job_id: String,
+    pub worker_id: String,
+    pub nonce_prefix: u32,
+    pub chain_id: [u8; 32],
 }
 
 impl NetworkJob {
@@ -110,21 +234,18 @@ impl NetworkJob {
 
     /// The first nonce and how many nonces this job may search.
     pub fn nonce_space(&self) -> (u64, u64) {
-        match &self.source {
-            JobSource::Pool { nonce_prefix, .. } => (
-                u64::from(*nonce_prefix) << POOL_NONCE_BITS,
-                1u64 << POOL_NONCE_BITS,
-            ),
-            JobSource::Solo { .. } => (0, u64::MAX),
-        }
+        (
+            u64::from(self.nonce_prefix) << POOL_NONCE_BITS,
+            1u64 << POOL_NONCE_BITS,
+        )
     }
 
     pub fn is_block(&self, nonce: u64) -> bool {
         meets_target(&self.search.block_id(nonce), &self.network_target)
     }
 
-    /// Parse a `getminingjob` result.
-    pub fn from_pool_job(job: &Value, profile: &ChainProfile) -> Result<Self> {
+    /// Parse a `/pool/jobs` JSON reply.
+    pub fn from_pool_job(job: &Value, expected_chain_id: Option<&[u8; 32]>) -> Result<Self> {
         // The pool protocol's own version, a JSON number.
         if job["protocol"] != json!(POOL_PROTOCOL) {
             bail!(
@@ -137,15 +258,22 @@ impl NetworkJob {
             bail!("mining job_id must be a decimal string, got {job_id:?}");
         }
         let worker_id = text(&job["worker_id"], "worker_id")?.to_string();
-        let header = header_from(&job["header"])?;
-        if let Some(alias) = job.get("header_hex") {
-            if alias != &job["header"] {
-                bail!("mining job header and header_hex disagree");
+        let header_val = match (job.get("header_hex"), job.get("header")) {
+            (Some(h1), Some(h2)) => {
+                if h1 != h2 {
+                    bail!("mining job header and header_hex disagree");
+                }
+                h1
             }
-        }
+            (Some(h), None) | (None, Some(h)) => h,
+            (None, None) => bail!("mining job field header_hex must be a string"),
+        };
+        let header = header_from(header_val)?;
         let chain_id = hex32(&job["chain_id"], "chain_id")?;
-        if chain_id != profile.chain_id {
-            bail!("mining job chain_id differs from getchainconfig");
+        if let Some(expected) = expected_chain_id {
+            if &chain_id != expected {
+                bail!("mining job chain_id changed mid-session");
+            }
         }
         if let Some(body_hash) = job.get("body_hash") {
             let (computed, _, _) = crate::v2_header::hashes(&header, &chain_id)?;
@@ -153,15 +281,18 @@ impl NetworkJob {
                 bail!("mining job body_hash differs from BodyHash(chain_id, header)");
             }
         }
-        let bits_text = text(&job["bits"], "bits")?;
-        let bits = u32::from_str_radix(bits_text, 16)
-            .ok()
-            .filter(|_| bits_text.len() == 8)
-            .ok_or_else(|| eyre!("mining job bits must be 8 hex digits"))?;
-        if bits != header_bits(&header) {
-            bail!("mining job bits {bits:08x} differ from header bits");
+        let hdr_bits = header_bits(&header);
+        if let Some(bits_val) = job.get("bits") {
+            let bits_text = text(bits_val, "bits")?;
+            let bits = u32::from_str_radix(bits_text, 16)
+                .ok()
+                .filter(|_| bits_text.len() == 8)
+                .ok_or_else(|| eyre!("mining job bits must be 8 hex digits"))?;
+            if bits != hdr_bits {
+                bail!("mining job bits {bits:08x} differ from header bits");
+            }
         }
-        let network_target = checked_target(&job["network_target"], bits, "network_target")?;
+        let network_target = checked_target(&job["network_target"], hdr_bits, "network_target")?;
         let share_target = target_from_rpc_hex(text(&job["share_target"], "share_target")?)?;
         if let Some(alias) = job.get("target") {
             if alias != &job["share_target"] {
@@ -169,9 +300,9 @@ impl NetworkJob {
             }
         }
         // The daemon's vardiff can tighten a share target past the network
-        // target (seen on regtest). submitminingshare checks the share target
-        // first, so a block that misses it is rejected: search at the share
-        // target, the only nonces the daemon will take.
+        // target (seen on regtest). /pool/submit checks the share target first,
+        // so a block that misses it is rejected: search at the share target,
+        // the only nonces the pool will take.
         let nonce_prefix = job["nonce_prefix"]
             .as_u64()
             .filter(|p| *p > 0 && *p < 1 << 24)
@@ -189,57 +320,11 @@ impl NetworkJob {
             search: SearchJob::new(header, &chain_id, share_target),
             network_target,
             height,
-            source: JobSource::Pool {
-                job_id,
-                worker_id,
-                nonce_prefix,
-            },
+            job_id,
+            worker_id,
+            nonce_prefix,
+            chain_id,
         })
-    }
-
-    /// Parse a `getrawunsolvedblock` result.
-    pub fn from_unsolved_block(block: &Value, profile: &ChainProfile) -> Result<Self> {
-        let bytes =
-            hex::decode(text(&block["blockhex"], "blockhex")?).wrap_err("blockhex is not hex")?;
-        if bytes.len() <= HEADER_LEN {
-            bail!(
-                "unsolved block is {} bytes, shorter than a V2 header",
-                bytes.len()
-            );
-        }
-        let header: [u8; HEADER_LEN] = bytes[..HEADER_LEN].try_into()?;
-        let size = u64::from_le_bytes(header[SIZE_OFFSET..SIZE_OFFSET + 8].try_into()?);
-        if size != bytes.len() as u64 {
-            bail!(
-                "unsolved block is {} bytes but its header says {size}; not a V2 block",
-                bytes.len()
-            );
-        }
-        let target = checked_target(&block["target"], header_bits(&header), "target")?;
-        let search_target = match block.get("rtt") {
-            None => target,
-            Some(rtt) => real_time_target(rtt, &target)?,
-        };
-        Ok(Self {
-            search: SearchJob::new(header, &profile.chain_id, search_target),
-            network_target: target,
-            height: header_height(&header),
-            source: JobSource::Solo {
-                body: bytes[HEADER_LEN..].to_vec(),
-            },
-        })
-    }
-
-    /// The complete block for `submitblock` with `nonce` filled in.
-    pub fn block_hex(&self, nonce: u64) -> Result<String> {
-        match &self.source {
-            JobSource::Solo { body } => {
-                let mut block = self.search.with_nonce(nonce).to_vec();
-                block.extend_from_slice(body);
-                Ok(hex::encode(block))
-            }
-            JobSource::Pool { .. } => bail!("pool jobs are submitted as shares"),
-        }
     }
 }
 
@@ -264,7 +349,7 @@ fn header_from(value: &Value) -> Result<[u8; HEADER_LEN]> {
     let bytes = hex::decode(text(value, "header")?).wrap_err("header is not hex")?;
     bytes
         .try_into()
-        .map_err(|b: Vec<u8>| eyre!("V2 header must be {HEADER_LEN} bytes, got {}", b.len()))
+        .map_err(|b: Vec<u8>| eyre!("Lotus header must be {HEADER_LEN} bytes, got {}", b.len()))
 }
 
 /// Parse a big-endian RPC target and require it to equal the decoded bits.
@@ -277,26 +362,7 @@ fn checked_target(value: &Value, bits: u32, name: &str) -> Result<[u8; 32]> {
     Ok(target)
 }
 
-/// The target of `rtt.nexttarget`, 8 hex digits of compact bits. Once
-/// Avalanche has finalized a block, nodes park a block whose hash is above it
-/// when its header arrives (`policy-bad-rtt`); a block that meets only the
-/// network target is valid but lost. The node never reports one easier than
-/// the block's own target. It rises with time, so the job is refetched every
-/// poll interval to pick up the latest value.
-fn real_time_target(rtt: &Value, network_target: &[u8; 32]) -> Result<[u8; 32]> {
-    let text = text(&rtt["nexttarget"], "rtt.nexttarget")?;
-    let bits = u32::from_str_radix(text, 16)
-        .ok()
-        .filter(|_| text.len() == 8)
-        .ok_or_else(|| eyre!("rtt.nexttarget must be 8 hex digits"))?;
-    let target = decode_compact(bits)?;
-    if !meets_target(&target, network_target) {
-        bail!("rtt.nexttarget {bits:08x} is easier than the block's target");
-    }
-    Ok(target)
-}
-
-/// Result of one submission, as the daemon reported it.
+/// Result of one share submission, as the pool reported it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Submission {
     pub accepted: bool,
@@ -304,103 +370,134 @@ pub struct Submission {
     pub reason: String,
 }
 
-pub struct RpcClient {
-    url: String,
-    user: String,
-    password: String,
+/// HTTP client for a Lotus node's built-in mining pool (or public relay such
+/// as `https://pool.lotus.net`).
+pub struct PoolClient {
+    base_url: String,
     client: reqwest::Client,
 }
 
-impl RpcClient {
-    pub fn new(url: &str, user: &str, password: &str) -> Self {
-        Self {
-            url: url.to_string(),
-            user: user.to_string(),
-            password: password.to_string(),
-            client: reqwest::Client::new(),
-        }
+impl PoolClient {
+    pub fn new(pool_url: &str) -> Result<Self> {
+        let base_url = normalize_pool_url(pool_url)?;
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(HTTP_TIMEOUT_SECS))
+            .build()
+            .wrap_err("failed to build HTTP pool client")?;
+        Ok(Self { base_url, client })
     }
 
-    pub async fn call(&self, method: &str, params: Value) -> Result<Value> {
-        let body =
-            json!({"jsonrpc": "1.0", "id": "lotus-miner", "method": method, "params": params});
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    pub async fn pool_stats(&self) -> Result<Value> {
+        let url = format!("{}/pool/stats", self.base_url);
         let response = self
             .client
-            .post(&self.url)
-            .basic_auth(&self.user, Some(&self.password))
-            .header("content-type", "application/json")
+            .get(&url)
+            .header(ACCEPT, "application/json")
+            .send()
+            .await
+            .wrap_err_with(|| format!("GET /pool/stats: cannot reach {}", self.base_url))?;
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            let retry_after = parse_retry_after(response.headers());
+            return Err(RateLimitedError { retry_after }.into());
+        }
+        let text = response.text().await?;
+        if !status.is_success() {
+            bail!("GET /pool/stats failed ({status}): {}", text.trim());
+        }
+        serde_json::from_str(&text)
+            .wrap_err_with(|| format!("GET /pool/stats returned invalid JSON: {}", text.trim()))
+    }
+
+    pub async fn pool_job(
+        &self,
+        worker_id: &str,
+        expected_chain_id: Option<&[u8; 32]>,
+    ) -> Result<NetworkJob> {
+        let url = format!("{}/pool/jobs?worker={worker_id}", self.base_url);
+        let response = self
+            .client
+            .get(&url)
+            .header(ACCEPT, "application/json")
+            .send()
+            .await
+            .wrap_err_with(|| format!("GET /pool/jobs: cannot reach {}", self.base_url))?;
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            let retry_after = parse_retry_after(response.headers());
+            return Err(RateLimitedError { retry_after }.into());
+        }
+        let text = response.text().await?;
+        if !status.is_success() {
+            bail!("GET /pool/jobs failed ({status}): {}", text.trim());
+        }
+        let job: Value = serde_json::from_str(&text)
+            .wrap_err_with(|| format!("GET /pool/jobs returned invalid JSON: {}", text.trim()))?;
+        if let Some(err) = job.get("error").filter(|v| !v.is_null()) {
+            bail!("GET /pool/jobs error: {err}");
+        }
+        NetworkJob::from_pool_job(&job, expected_chain_id)
+    }
+
+    /// Submit `nonce` for `job` via `POST /pool/submit`.
+    pub async fn submit(&self, job: &NetworkJob, nonce: u64) -> Result<Submission> {
+        let url = format!("{}/pool/submit", self.base_url);
+        let body = json!({
+            "job_id": job.job_id,
+            "worker": job.worker_id,
+            "nonce": nonce.to_string(),
+        });
+        let response = self
+            .client
+            .post(&url)
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "application/json")
             .body(body.to_string())
             .send()
             .await
-            .wrap_err_with(|| format!("{method}: cannot reach {}", self.url))?;
+            .wrap_err_with(|| format!("POST /pool/submit: cannot reach {}", self.base_url))?;
         let status = response.status();
-        let text = response.text().await?;
-        let reply: Value = serde_json::from_str(&text)
-            .map_err(|_| eyre!("{method} failed ({status}): {}", text.trim()))?;
-        if !reply["error"].is_null() {
-            bail!("{method} RPC error: {}", reply["error"]);
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            let retry_after = parse_retry_after(response.headers());
+            return Err(RateLimitedError { retry_after }.into());
         }
-        Ok(reply["result"].clone())
-    }
-
-    pub async fn chain_profile(&self) -> Result<ChainProfile> {
-        ChainProfile::from_chain_config(&self.call("getchainconfig", json!([])).await?)
-    }
-
-    pub async fn pool_job(&self, worker_id: &str, profile: &ChainProfile) -> Result<NetworkJob> {
-        let job = self.call("getminingjob", json!([worker_id])).await?;
-        NetworkJob::from_pool_job(&job, profile)
-    }
-
-    pub async fn solo_job(&self, address: &str, profile: &ChainProfile) -> Result<NetworkJob> {
-        let block = self.call("getrawunsolvedblock", json!([address])).await?;
-        NetworkJob::from_unsolved_block(&block, profile)
-    }
-
-    /// Submit `nonce` for `job`, as a share or as a full block.
-    pub async fn submit(&self, job: &NetworkJob, nonce: u64) -> Result<Submission> {
-        match &job.source {
-            JobSource::Pool {
-                job_id, worker_id, ..
-            } => {
-                let reply = self
-                    .call(
-                        "submitminingshare",
-                        json!([job_id, worker_id, format!("0x{nonce:016x}")]),
-                    )
-                    .await?;
-                Ok(Submission {
-                    accepted: reply["accepted"] == true,
+        let text = response.text().await?;
+        if let Ok(reply) = serde_json::from_str::<Value>(&text) {
+            if let Some(accepted) = reply.get("accepted").and_then(Value::as_bool) {
+                return Ok(Submission {
+                    accepted,
                     block_found: reply["block_found"] == true,
                     reason: reply["reason"].as_str().unwrap_or_default().to_string(),
-                })
-            }
-            JobSource::Solo { .. } => {
-                let reply = self
-                    .call("submitblock", json!([job.block_hex(nonce)?]))
-                    .await?;
-                let accepted = reply.is_null();
-                Ok(Submission {
-                    accepted,
-                    block_found: accepted,
-                    reason: reply.as_str().unwrap_or("accepted").to_string(),
-                })
+                });
             }
         }
+        if !status.is_success() {
+            bail!("POST /pool/submit failed ({status}): {}", text.trim());
+        }
+        bail!(
+            "POST /pool/submit returned unexpected response: {}",
+            text.trim()
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
     use super::*;
     use crate::v2_header::target_to_rpc_hex;
 
-    fn profile() -> ChainProfile {
-        ChainProfile {
-            network: "regtest".to_string(),
-            chain_id: [0; 32],
-        }
-    }
+    const SIZE_OFFSET: usize = 54;
 
     fn header(bits: u32, prefix: u32, height: u64, size: u64) -> [u8; HEADER_LEN] {
         let mut header = [0u8; HEADER_LEN];
@@ -415,8 +512,8 @@ mod tests {
         header
     }
 
-    /// Shape of the reset node's `getminingjob` reply on regtest.
-    fn pool_job() -> Value {
+    /// Shape of a `lotusd` `/pool/jobs` reply.
+    fn sample_pool_job(worker_id: &str) -> Value {
         let bits = 0x207f_ffffu32;
         let header_bytes = header(bits, 1, 5, 400);
         let body_hash = crate::v2_header::hashes(&header_bytes, &[0; 32]).unwrap().0;
@@ -426,7 +523,7 @@ mod tests {
         share[31] = 0xbf;
         let share = target_to_rpc_hex(&share);
         json!({
-            "job_id": "3", "job_id_num": 3, "protocol": 1, "worker_id": "rig1",
+            "job_id": "3", "job_id_num": 3, "protocol": 1, "worker_id": worker_id,
             "height": 5, "prev_block_hash": "ab".repeat(32),
             "header_hex": header, "header": header,
             "body_hash": hex::encode(body_hash), "chain_id": "00".repeat(32),
@@ -439,47 +536,223 @@ mod tests {
         })
     }
 
+    #[derive(Debug, Clone)]
+    struct RecordedRequest {
+        method: String,
+        target: String,
+        headers: Vec<(String, String)>,
+        body: String,
+    }
+
+    type MockResponse = (u16, Vec<(&'static str, &'static str)>, String);
+
+    async fn spawn_mock_pool(
+        responses: Vec<MockResponse>,
+    ) -> (String, Arc<Mutex<Vec<RecordedRequest>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let recorded = Arc::new(Mutex::new(Vec::new()));
+        let rec_clone = Arc::clone(&recorded);
+        tokio::spawn(async move {
+            for (status, extra_headers, body) in responses {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let mut header_end = None;
+                let mut content_length = 0usize;
+                loop {
+                    let n = stream.read(&mut chunk).await.unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if header_end.is_none() {
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            header_end = Some(pos + 4);
+                            let head = String::from_utf8_lossy(&buf[..pos]);
+                            for line in head.lines().skip(1) {
+                                if let Some((k, v)) = line.split_once(':') {
+                                    if k.eq_ignore_ascii_case("content-length") {
+                                        content_length = v.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(end) = header_end {
+                        if buf.len() >= end + content_length {
+                            break;
+                        }
+                    }
+                }
+                let end = header_end.unwrap_or(buf.len());
+                let head_str = String::from_utf8_lossy(&buf[..end]).to_string();
+                let req_body = String::from_utf8_lossy(&buf[end..]).to_string();
+                let mut lines = head_str.lines();
+                let first = lines.next().unwrap_or_default();
+                let mut parts = first.split_whitespace();
+                let method = parts.next().unwrap_or_default().to_string();
+                let target = parts.next().unwrap_or_default().to_string();
+                let headers = lines
+                    .filter_map(|l| l.split_once(':'))
+                    .map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_string()))
+                    .collect();
+                rec_clone.lock().unwrap().push(RecordedRequest {
+                    method,
+                    target,
+                    headers,
+                    body: req_body,
+                });
+
+                let reason = match status {
+                    200 => "OK",
+                    429 => "Too Many Requests",
+                    400 => "Bad Request",
+                    _ => "Error",
+                };
+                let mut resp = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    body.len()
+                );
+                for (k, v) in extra_headers {
+                    resp.push_str(&format!("{k}: {v}\r\n"));
+                }
+                resp.push_str("\r\n");
+                resp.push_str(&body);
+                stream.write_all(resp.as_bytes()).await.unwrap();
+            }
+        });
+        (format!("http://{addr}"), recorded)
+    }
+
+    #[test]
+    fn normalizes_pool_urls_for_dns_and_ip() {
+        assert_eq!(
+            normalize_pool_url("https://pool.lotus.net").unwrap(),
+            "https://pool.lotus.net"
+        );
+        assert_eq!(
+            normalize_pool_url("https://pool.lotus.net/").unwrap(),
+            "https://pool.lotus.net"
+        );
+        assert_eq!(
+            normalize_pool_url("http://127.0.0.1:11604/").unwrap(),
+            "http://127.0.0.1:11604"
+        );
+        assert_eq!(
+            normalize_pool_url("pool.lotus.net").unwrap(),
+            "https://pool.lotus.net"
+        );
+        assert_eq!(
+            normalize_pool_url("my-node.example.com").unwrap(),
+            "https://my-node.example.com"
+        );
+        assert_eq!(
+            normalize_pool_url("my-node.example.com:443").unwrap(),
+            "https://my-node.example.com"
+        );
+        assert_eq!(
+            normalize_pool_url("my-node.example.com:11604").unwrap(),
+            "http://my-node.example.com:11604"
+        );
+        assert_eq!(
+            normalize_pool_url("192.168.1.50").unwrap(),
+            "http://192.168.1.50"
+        );
+        assert_eq!(
+            normalize_pool_url("192.168.1.50:11604").unwrap(),
+            "http://192.168.1.50:11604"
+        );
+        assert_eq!(normalize_pool_url("localhost").unwrap(), "http://localhost");
+        assert_eq!(
+            normalize_pool_url("localhost:11604").unwrap(),
+            "http://localhost:11604"
+        );
+        assert_eq!(
+            normalize_pool_url("[::1]:11604").unwrap(),
+            "http://[::1]:11604"
+        );
+        assert_eq!(normalize_pool_url("[::1]").unwrap(), "http://[::1]");
+        assert_eq!(normalize_pool_url("::1").unwrap(), "http://[::1]");
+
+        assert!(normalize_pool_url("").is_err());
+        assert!(normalize_pool_url("   ").is_err());
+        assert!(normalize_pool_url("ftp://pool.lotus.net").is_err());
+        assert!(normalize_pool_url("192.168.1.50:notaport").is_err());
+    }
+
+    #[test]
+    fn formats_worker_ids() {
+        assert_eq!(
+            format_worker_id("txpi1pqqqq", None).unwrap(),
+            "txpi1pqqqq.miner"
+        );
+        assert_eq!(
+            format_worker_id("TXPI1PQQQQ", Some("Rig_01-a")).unwrap(),
+            "txpi1pqqqq.Rig_01-a"
+        );
+        assert_eq!(
+            format_worker_id("txpi1pqqqq.rig2", None).unwrap(),
+            "txpi1pqqqq.rig2"
+        );
+        assert_eq!(
+            resolve_worker_id("txpi1pqqqq", "").unwrap(),
+            "txpi1pqqqq.miner"
+        );
+        assert_eq!(
+            resolve_worker_id("txpi1pqqqq", "rig1").unwrap(),
+            "txpi1pqqqq.rig1"
+        );
+        assert_eq!(
+            resolve_worker_id("txpi1pqqqq", "txpi1pother.rig2").unwrap(),
+            "txpi1pother.rig2"
+        );
+        assert_eq!(
+            resolve_worker_id("", "txpi1pother.rig2").unwrap(),
+            "txpi1pother.rig2"
+        );
+
+        assert!(format_worker_id("", None).is_err());
+        assert!(format_worker_id("txpi1pqqqq.", None).is_err());
+        assert!(format_worker_id("txpi1pqqqq", Some("bad label")).is_err());
+        assert!(format_worker_id("txpi1pqqqq", Some(&"a".repeat(33))).is_err());
+        assert!(format_worker_id("txpi1pqqqq?foo=1", None).is_err());
+        assert!(format_worker_id("txpi1pqqqq.rig1", Some("rig2")).is_err());
+    }
+
     #[test]
     fn parses_daemon_pool_job() {
-        let job = NetworkJob::from_pool_job(&pool_job(), &profile()).unwrap();
+        let job = NetworkJob::from_pool_job(&sample_pool_job("txpi1pqqqq.rig1"), None).unwrap();
         assert_eq!(job.height, 5);
         assert_eq!(job.search.target[31], 0xbf);
         assert_eq!(job.network_target, decode_compact(0x207f_ffff).unwrap());
         assert_eq!(job.nonce_space(), (1 << 40, 1 << 40));
-        assert!(
-            matches!(&job.source, JobSource::Pool { job_id, nonce_prefix: 1, .. } if job_id == "3")
-        );
+        assert_eq!(job.job_id, "3");
+        assert_eq!(job.nonce_prefix, 1);
+
+        // Header-only (`header_hex` without `header` alias) is also accepted.
+        let mut header_hex_only = sample_pool_job("txpi1pqqqq.rig1");
+        header_hex_only.as_object_mut().unwrap().remove("header");
+        assert!(NetworkJob::from_pool_job(&header_hex_only, Some(&[0; 32])).is_ok());
+
         // Vardiff past the network target: mine at the share target.
-        let mut hard = pool_job();
+        let mut hard = sample_pool_job("txpi1pqqqq.rig1");
         let mut target = [0u8; 32];
         target[30] = 1;
         hard["share_target"] = json!(target_to_rpc_hex(&target));
         hard["target"] = hard["share_target"].clone();
-        let job = NetworkJob::from_pool_job(&hard, &profile()).unwrap();
+        let job = NetworkJob::from_pool_job(&hard, Some(&[0; 32])).unwrap();
         assert_eq!(job.search.target, target);
     }
 
     #[test]
     fn rejects_targets_in_raw_byte_order() {
-        // The pre-V2 miner read target hex as raw little-endian bytes. The
-        // network target is tied to the header bits, so that misreading fails.
-        let mut job = pool_job();
+        let mut job = sample_pool_job("txpi1pqqqq.rig1");
         let mut raw = hex::decode(job["network_target"].as_str().unwrap()).unwrap();
         raw.reverse();
         job["network_target"] = json!(hex::encode(raw));
-        let err = NetworkJob::from_pool_job(&job, &profile()).unwrap_err();
+        let err = NetworkJob::from_pool_job(&job, None).unwrap_err();
         assert!(err.to_string().contains("compact bits"), "{}", err);
-        // The share target has no header field to check against. A reversed
-        // share target parses to a different number; only the daemon's
-        // high-hash rejection catches a miner that uses it (see the regtest
-        // test in v2_mine).
-        let mut job = pool_job();
-        let mut raw = hex::decode(job["share_target"].as_str().unwrap()).unwrap();
-        raw.reverse();
-        job["share_target"] = json!(hex::encode(raw));
-        job["target"] = job["share_target"].clone();
-        let parsed = NetworkJob::from_pool_job(&job, &profile()).unwrap();
-        assert_ne!(parsed.search.target[31], 0xbf);
     }
 
     #[test]
@@ -499,101 +772,94 @@ mod tests {
             ("body_hash", json!("00".repeat(32))),
         ];
         for (field, value) in cases {
-            let mut job = pool_job();
+            let mut job = sample_pool_job("txpi1pqqqq.rig1");
             job[field] = value;
             assert!(
-                NetworkJob::from_pool_job(&job, &profile()).is_err(),
+                NetworkJob::from_pool_job(&job, Some(&[0; 32])).is_err(),
                 "accepted bad {}",
                 field
             );
         }
-        let mut job = pool_job();
+        let mut job = sample_pool_job("txpi1pqqqq.rig1");
         job.as_object_mut().unwrap().remove("share_target");
-        assert!(NetworkJob::from_pool_job(&job, &profile()).is_err());
+        assert!(NetworkJob::from_pool_job(&job, None).is_err());
     }
 
-    #[test]
-    fn parses_unsolved_block_and_rebuilds_it() {
-        let bits = 0x207f_ffffu32;
-        let mut block = header(bits, 0, 9, HEADER_LEN as u64 + 3).to_vec();
-        block.extend_from_slice(&[1, 2, 3]);
-        let target = target_to_rpc_hex(&decode_compact(bits).unwrap());
-        let reply = json!({"blockhex": hex::encode(&block), "target": target});
-        let job = NetworkJob::from_unsolved_block(&reply, &profile()).unwrap();
-        assert_eq!(job.height, 9);
-        let rebuilt = hex::decode(job.block_hex(0x0102_0304_0506_0708).unwrap()).unwrap();
-        assert_eq!(
-            &rebuilt[NONCE_OFFSET..NONCE_OFFSET + 8],
-            &[8, 7, 6, 5, 4, 3, 2, 1]
-        );
-        assert_eq!(&rebuilt[HEADER_LEN..], &[1, 2, 3]);
-
-        let mut misread = reply.clone();
-        let mut raw = hex::decode(&target).unwrap();
-        raw.reverse();
-        misread["target"] = json!(hex::encode(raw));
-        assert!(NetworkJob::from_unsolved_block(&misread, &profile()).is_err());
-        let mut v1 = reply.clone();
-        v1["blockhex"] = json!(hex::encode([0u8; 200]));
-        assert!(NetworkJob::from_unsolved_block(&v1, &profile()).is_err());
-    }
-
-    /// The reset node's `getrawunsolvedblock` adds `rtt`; once Avalanche has
-    /// finalized a block, a block above `rtt.nexttarget` is parked
-    /// (`policy-bad-rtt`), so a solo job searches at `nexttarget`.
-    #[test]
-    fn solo_job_searches_at_the_real_time_target() {
-        let bits = 0x207f_ffffu32;
-        let mut block = header(bits, 0, 9, HEADER_LEN as u64 + 3).to_vec();
-        block.extend_from_slice(&[1, 2, 3]);
-        let target = target_to_rpc_hex(&decode_compact(bits).unwrap());
-        let rtt = |next: &str| {
-            json!({"blockhex": hex::encode(&block), "target": target, "rtt": {
-                "prevheadertime": [1_800_000_000u64, 0, 0, 0, 0],
-                "prevbits": "207fffff", "nodetime": 1_800_000_010u64,
-                "nexttarget": next,
-            }})
-        };
-        let job = NetworkJob::from_unsolved_block(&rtt("1f00ffff"), &profile()).unwrap();
-        assert_eq!(job.search.target, decode_compact(0x1f00_ffff).unwrap());
-        assert_eq!(job.network_target, decode_compact(bits).unwrap());
-        // No real-time target yet: nexttarget equals bits.
-        let job = NetworkJob::from_unsolved_block(&rtt("207fffff"), &profile()).unwrap();
-        assert_eq!(job.search.target, job.network_target);
-        // A real-time target is never easier than the block's own.
-        for bad in ["2100ffff", "1f00fff", "zzzzzzzz", ""] {
-            assert!(
-                NetworkJob::from_unsolved_block(&rtt(bad), &profile()).is_err(),
-                "accepted nexttarget {:?}",
-                bad
-            );
-        }
-    }
-
-    #[test]
-    fn chain_profile_requires_the_v2_descriptor() {
-        let pow = json!({
-            "version": 1, "algorithm": "lotus-blockid", "headerbytes": 134,
-            "nonceoffset": 42, "noncebytes": 8, "noncebyteorder": "little",
-            "hashbyteorder": "little", "targetbyteorder": "big",
-            "chainid": "00".repeat(32), "template_rpc": "getrawunsolvedblock",
-            "submit_rpc": "submitblock",
+    #[tokio::test]
+    async fn http_pool_jobs_and_submit_roundtrip() {
+        let worker = "txpi1pqqqq.rig1";
+        let job_json = sample_pool_job(worker);
+        let submit_reply = json!({
+            "accepted": true,
+            "block_found": true,
+            "reason": "accepted",
         });
-        let config = json!({"version": 1, "chain": {"network": "regtest", "chainid": "00".repeat(32)}, "mining": {"pow": pow}});
-        assert_eq!(ChainProfile::from_chain_config(&config).unwrap(), profile());
-        for (key, value) in [
-            ("algorithm", json!("sha256d")),
-            ("algorithm", json!("lotus-v2-blockid")),
-            ("targetbyteorder", json!("little")),
-            ("headerbytes", json!(160)),
-        ] {
-            let mut changed = config.clone();
-            changed["mining"]["pow"][key] = value;
-            assert!(
-                ChainProfile::from_chain_config(&changed).is_err(),
-                "{}",
-                key
-            );
-        }
+        let (base_url, recorded) = spawn_mock_pool(vec![
+            (200, vec![], job_json.to_string()),
+            (200, vec![], submit_reply.to_string()),
+        ])
+        .await;
+
+        let client = PoolClient::new(&base_url).unwrap();
+        let job = client.pool_job(worker, None).await.unwrap();
+        assert_eq!(job.job_id, "3");
+        assert_eq!(job.worker_id, worker);
+
+        let nonce = (1u64 << 40) + 42;
+        let submission = client.submit(&job, nonce).await.unwrap();
+        assert!(submission.accepted);
+        assert!(submission.block_found);
+        assert_eq!(submission.reason, "accepted");
+
+        let reqs = recorded.lock().unwrap();
+        assert_eq!(reqs.len(), 2);
+
+        // GET /pool/jobs?worker=<worker> with no Origin header.
+        assert_eq!(reqs[0].method, "GET");
+        assert_eq!(reqs[0].target, format!("/pool/jobs?worker={worker}"));
+        assert!(!reqs[0].headers.iter().any(|(k, _)| k == "origin"));
+
+        // POST /pool/submit with JSON body {"job_id","worker","nonce"} and no Origin header.
+        assert_eq!(reqs[1].method, "POST");
+        assert_eq!(reqs[1].target, "/pool/submit");
+        assert!(!reqs[1].headers.iter().any(|(k, _)| k == "origin"));
+        assert!(reqs[1]
+            .headers
+            .iter()
+            .any(|(k, v)| k == "content-type" && v.starts_with("application/json")));
+        let sent_body: Value = serde_json::from_str(&reqs[1].body).unwrap();
+        assert_eq!(
+            sent_body,
+            json!({
+                "job_id": "3",
+                "worker": worker,
+                "nonce": nonce.to_string(),
+            })
+        );
+        // Never calls JSON-RPC getrawunsolvedblock.
+        assert!(!reqs
+            .iter()
+            .any(|r| r.body.contains("getrawunsolvedblock") || r.target == "/"));
+    }
+
+    #[tokio::test]
+    async fn http_429_parses_retry_after() {
+        let (base_url, _) = spawn_mock_pool(vec![
+            (429, vec![("Retry-After", "7")], "rate limited".to_string()),
+            (429, vec![], "rate limited".to_string()),
+        ])
+        .await;
+
+        let client = PoolClient::new(&base_url).unwrap();
+        let err1 = client.pool_job("txpi1pqqqq.miner", None).await.unwrap_err();
+        let rl1 = err1.downcast_ref::<RateLimitedError>().unwrap();
+        assert_eq!(rl1.retry_after, Duration::from_secs(7));
+
+        let err2 = client.pool_job("txpi1pqqqq.miner", None).await.unwrap_err();
+        let rl2 = err2.downcast_ref::<RateLimitedError>().unwrap();
+        assert_eq!(
+            rl2.retry_after,
+            Duration::from_secs(DEFAULT_RETRY_AFTER_SECS)
+        );
     }
 }

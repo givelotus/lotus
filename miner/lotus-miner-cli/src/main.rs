@@ -5,7 +5,8 @@ use lotus_miner_lib::{
     genesis::{self, GenesisWork, GrindConfig, ResultsFile},
     settings::{Chain, Protocol},
     v2_gpu::V2GpuSearcher,
-    v2_mine::{self, V2MinerConfig, V2Mode},
+    v2_mine::{self, V2MinerConfig},
+    v2_rpc,
     v2_search::CpuSearcher,
     ConfigSettings, Log, Server,
 };
@@ -131,9 +132,9 @@ fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>> {
-    if config.chain != Chain::Lotus {
-        return Err("--protocol v2 requires --chain lotus".into());
+async fn run_lotus_pool(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>> {
+    if config.chain != Chain::Lotus && config.v2.bench_seconds <= 0 {
+        return Err("Lotus pool mining requires --chain lotus".into());
     }
     let selected = select_v2_searcher(&config)?;
     let mut searcher = selected.searcher;
@@ -146,7 +147,7 @@ async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>
         })
         .await??;
         println!(
-            "V2 bench: {} hashed {} nonces in {:.3} s over {} batches = {:.2} MH/s",
+            "Bench: {} hashed {} nonces in {:.3} s over {} batches = {:.2} MH/s",
             result.searcher,
             result.hashes,
             result.seconds,
@@ -155,33 +156,27 @@ async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>
         );
         return Ok(());
     }
-    let mode = match config.v2.mode.as_str() {
-        "pool" => V2Mode::Pool {
-            worker_id: if config.v2.worker_id.is_empty() {
-                config.mine_to_address.clone()
-            } else {
-                config.v2.worker_id.clone()
-            },
-        },
-        "solo" => V2Mode::Solo {
-            address: config.mine_to_address.clone(),
-        },
-        other => return Err(format!("unknown V2 mode {other:?} (pool or solo)").into()),
-    };
-    let v2_config = V2MinerConfig {
-        rpc_url: config.rpc_url.clone(),
-        rpc_user: config.rpc_user.clone(),
-        rpc_password: config.rpc_password.clone(),
-        mode,
+    if config.v2.mode != "pool" {
+        return Err(format!(
+            "unsupported mining mode {:?}; Lotus mining uses the HTTP pool API (set --pool-url to https://pool.lotus.net or your node's pool address)",
+            config.v2.mode
+        )
+        .into());
+    }
+    let pool_url = v2_rpc::normalize_pool_url(config.effective_pool_url())?;
+    let worker_id = v2_rpc::resolve_worker_id(&config.mine_to_address, &config.v2.worker_id)?;
+    let miner_config = V2MinerConfig {
+        pool_url,
+        worker_id,
         poll_interval: Duration::from_secs(config.rpc_poll_interval.max(1) as u64),
         max_blocks: (config.v2.max_blocks > 0).then_some(config.v2.max_blocks as u64),
         max_shares_per_batch: 8,
         report_interval: Duration::from_secs(10),
     };
     let log = Log::new();
-    let stats = v2_mine::run(v2_config, searcher, &log).await?;
+    let stats = v2_mine::run(miner_config, searcher, &log).await?;
     println!(
-        "V2 mining stopped: {} blocks, {} shares accepted, {} rejected, {} jobs, {} hashes",
+        "Mining stopped: {} blocks, {} shares accepted, {} rejected, {} jobs, {} hashes",
         stats.blocks, stats.shares_accepted, stats.shares_rejected, stats.jobs, stats.hashes
     );
     Ok(())
@@ -197,9 +192,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .map_err(Into::into);
     }
-    // A benchmark always measures the current header's hasher.
-    if config.protocol == Protocol::V2 || config.v2.bench_seconds > 0 {
-        return run_v2(config).await;
+    // A benchmark always measures the current Lotus header's hasher.
+    // Default Lotus runs always use the HTTP pool path; Dogecoin and explicit
+    // legacy (`--protocol v1`) runs use the legacy RPC Server.
+    if config.v2.bench_seconds > 0
+        || (config.chain == Chain::Lotus && config.protocol == Protocol::V2)
+    {
+        return run_lotus_pool(config).await;
     }
     let report_hashrate_interval = Duration::from_secs(10);
     let server = Arc::new(Server::from_config(config, report_hashrate_interval));

@@ -1,11 +1,12 @@
-//! Lotus V2 network mining loop and kernel benchmark.
+//! Lotus HTTP pool mining loop and kernel benchmark.
 //!
-//! The loop fetches a job, searches its nonce space in batches and submits
-//! the hits: every hit that meets the network target first, then at most
-//! `max_shares_per_batch` other shares in pool mode (the first hit in solo
-//! mode). It refetches when a block is found, a share is rejected as stale
-//! or above the worker's current share target (`high-hash`: the pool
-//! tightened it), the poll interval passes, or the nonce space runs out.
+//! The loop fetches a job from `/pool/jobs`, searches its assigned 40-bit nonce
+//! space in batches, and submits hits to `/pool/submit`: every hit that meets
+//! the network target first, then at most `max_shares_per_batch` other shares.
+//! It refetches when a block is found, a share is rejected as stale or above
+//! the worker's current share target (`high-hash`: the pool tightened it), the
+//! poll interval passes, or the nonce space runs out. HTTP 429 (`Retry-After`)
+//! responses back off cleanly without terminating the loop.
 
 use std::{
     sync::{
@@ -19,25 +20,17 @@ use eyre::{bail, Result};
 
 use crate::{
     v2_header::meets_target,
-    v2_rpc::{ChainProfile, JobSource, NetworkJob, RpcClient, Submission},
+    v2_rpc::{NetworkJob, PoolClient, RateLimitedError, Submission},
     v2_search::{NonceSearcher, SearchJob},
     Log,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum V2Mode {
-    /// `getminingjob`/`submitminingshare` with this worker id.
-    Pool { worker_id: String },
-    /// `getrawunsolvedblock`/`submitblock` paying this address.
-    Solo { address: String },
-}
+const MAX_SUBMIT_429_RETRIES: usize = 3;
 
 #[derive(Debug, Clone)]
 pub struct V2MinerConfig {
-    pub rpc_url: String,
-    pub rpc_user: String,
-    pub rpc_password: String,
-    pub mode: V2Mode,
+    pub pool_url: String,
+    pub worker_id: String,
     pub poll_interval: Duration,
     /// Stop after this many accepted blocks (tests and demos).
     pub max_blocks: Option<u64>,
@@ -101,13 +94,6 @@ impl V2RunControl {
 }
 
 type SharedSearcher = Arc<Mutex<Box<dyn NonceSearcher>>>;
-
-async fn fetch(rpc: &RpcClient, mode: &V2Mode, profile: &ChainProfile) -> Result<NetworkJob> {
-    match mode {
-        V2Mode::Pool { worker_id } => rpc.pool_job(worker_id, profile).await,
-        V2Mode::Solo { address } => rpc.solo_job(address, profile).await,
-    }
-}
 
 async fn search(
     searcher: &SharedSearcher,
@@ -235,6 +221,40 @@ async fn sleep_or_stop(duration: Duration, control: &V2RunControl) -> bool {
     control.is_stopped()
 }
 
+async fn submit_with_retry(
+    pool: &PoolClient,
+    job: &NetworkJob,
+    nonce: u64,
+    log: &Log,
+    control: &V2RunControl,
+) -> Option<Submission> {
+    for attempt in 0..=MAX_SUBMIT_429_RETRIES {
+        if control.is_stopped() {
+            return None;
+        }
+        match pool.submit(job, nonce).await {
+            Ok(result) => return Some(result),
+            Err(err) => {
+                if let Some(rl) = err.downcast_ref::<RateLimitedError>() {
+                    log.warn(format!(
+                        "pool rate limited on share submit (HTTP 429); retrying in {}s",
+                        rl.retry_after.as_secs()
+                    ));
+                    if attempt == MAX_SUBMIT_429_RETRIES
+                        || sleep_or_stop(rl.retry_after, control).await
+                    {
+                        return None;
+                    }
+                } else {
+                    log.error(format!("share submit failed: {err:#}"));
+                    return None;
+                }
+            }
+        }
+    }
+    None
+}
+
 pub async fn run_cancellable(
     config: V2MinerConfig,
     searcher: Box<dyn NonceSearcher>,
@@ -244,16 +264,11 @@ pub async fn run_cancellable(
     if control.is_stopped() {
         return Ok(V2Stats::default());
     }
-    let rpc = RpcClient::new(&config.rpc_url, &config.rpc_user, &config.rpc_password);
-    let profile = rpc.chain_profile().await?;
+    let pool = PoolClient::new(&config.pool_url)?;
     log.info(format!(
-        "Lotus {} via {}, ChainID {}, {}",
-        profile.network,
-        match &config.mode {
-            V2Mode::Pool { .. } => "getminingjob/submitminingshare",
-            V2Mode::Solo { .. } => "getrawunsolvedblock/submitblock",
-        },
-        hex::encode(profile.chain_id),
+        "Lotus pool {}, worker {}, {}",
+        pool.base_url(),
+        config.worker_id,
         searcher.name()
     ));
     let batch = searcher.preferred_batch();
@@ -261,16 +276,38 @@ pub async fn run_cancellable(
     let mut stats = V2Stats::default();
     let mut report_at = Instant::now();
     let mut report_hashes = 0u64;
+    let mut pinned_chain_id: Option<[u8; 32]> = None;
 
     'jobs: loop {
         if control.is_stopped() {
             return Ok(stats);
         }
-        let job = match fetch(&rpc, &config.mode, &profile).await {
-            Ok(job) => job,
+        let job = match pool
+            .pool_job(&config.worker_id, pinned_chain_id.as_ref())
+            .await
+        {
+            Ok(job) => {
+                if pinned_chain_id.is_none() {
+                    pinned_chain_id = Some(job.chain_id);
+                    log.info(format!(
+                        "Connected to ChainID {}",
+                        hex::encode(job.chain_id)
+                    ));
+                }
+                job
+            }
             Err(err) => {
-                log.error(format!("cannot get a mining job: {err:#}"));
-                if sleep_or_stop(config.poll_interval, &control).await {
+                let wait = if let Some(rl) = err.downcast_ref::<RateLimitedError>() {
+                    log.warn(format!(
+                        "pool rate limited (HTTP 429); waiting {}s before fetching next job",
+                        rl.retry_after.as_secs()
+                    ));
+                    rl.retry_after
+                } else {
+                    log.error(format!("cannot get a mining job: {err:#}"));
+                    config.poll_interval
+                };
+                if sleep_or_stop(wait, &control).await {
                     return Ok(stats);
                 }
                 continue;
@@ -279,11 +316,7 @@ pub async fn run_cancellable(
         stats.jobs += 1;
         control.sync_from(&stats);
         let (base, space) = job.nonce_space();
-        // Solo jobs start at a random point so restarts do not repeat work.
-        let mut offset = match job.source {
-            JobSource::Solo { .. } => rand::random::<u64>() >> 1,
-            JobSource::Pool { .. } => 0,
-        };
+        let mut offset = 0u64;
         let fetched = Instant::now();
         loop {
             if control.is_stopped() {
@@ -298,11 +331,7 @@ pub async fn run_cancellable(
                 continue 'jobs;
             }
             let start = base + offset;
-            let limit = match job.source {
-                JobSource::Pool { .. } => config.max_shares_per_batch,
-                JobSource::Solo { .. } => 1,
-            };
-            let hits = search(&searcher, &job, start, count, limit).await?;
+            let hits = search(&searcher, &job, start, count, config.max_shares_per_batch).await?;
             offset += count;
             stats.hashes += count;
             report_hashes += count;
@@ -325,7 +354,11 @@ pub async fn run_cancellable(
                     // remaining plain shares would only be rejected.
                     break;
                 }
-                let result = rpc.submit(&job, nonce).await?;
+                let Some(result) = submit_with_retry(&pool, &job, nonce, log, &control).await
+                else {
+                    refetch = true;
+                    break;
+                };
                 if result.accepted {
                     stats.shares_accepted += 1;
                 } else {
@@ -341,15 +374,14 @@ pub async fn run_cancellable(
                     // The pool reports block_found only when this share's
                     // block joined the chain during the call. A block found
                     // too soon for the real-time target is held by the pool
-                    // and released later (getpoolinfo block_held and
-                    // blocks_found show it), so it is not counted here.
+                    // and released later, so it is not counted here.
                     log.info(format!(
                         "share at height {} meets the network target; the pool holds it or the chain moved",
                         job.height
                     ));
                 } else if !result.accepted {
                     log.error(format!(
-                        "daemon rejected nonce {nonce:#018x} for height {}: {}",
+                        "pool rejected nonce {nonce:#018x} for height {}: {}",
                         job.height, result.reason
                     ));
                 }
@@ -418,8 +450,16 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
     use super::*;
     use crate::genesis::tests::Capped;
+    use crate::v2_header::{decode_compact, target_to_rpc_hex, HEADER_LEN, NONCE_OFFSET};
+    use crate::v2_rpc::POOL_NONCE_BITS;
     use crate::v2_search::{tests::sample_job, CpuSearcher};
 
     fn pool_job(share_target: [u8; 32], network_target: [u8; 32]) -> NetworkJob {
@@ -427,11 +467,10 @@ mod tests {
             search: sample_job(share_target),
             network_target,
             height: 7,
-            source: JobSource::Pool {
-                job_id: "1".to_string(),
-                worker_id: "w".to_string(),
-                nonce_prefix: 1,
-            },
+            job_id: "1".to_string(),
+            worker_id: "txpi1pqqqq.miner".to_string(),
+            nonce_prefix: 1,
+            chain_id: [0; 32],
         }
     }
 
@@ -442,6 +481,198 @@ mod tests {
             target[bit / 8] &= !(1 << (bit % 8));
         }
         target
+    }
+
+    fn mock_easy_job_json(worker: &str) -> String {
+        let bits = 0x207f_ffffu32;
+        let mut header = [0u8; HEADER_LEN];
+        header[..32].copy_from_slice(&[0xab; 32]);
+        header[32..36].copy_from_slice(&bits.to_le_bytes());
+        header[36..42].copy_from_slice(&1_800_000_000u64.to_le_bytes()[..6]);
+        header[NONCE_OFFSET..NONCE_OFFSET + 8]
+            .copy_from_slice(&(1u64 << POOL_NONCE_BITS).to_le_bytes());
+        header[50..54].copy_from_slice(&2u32.to_le_bytes());
+        header[54..62].copy_from_slice(&400u64.to_le_bytes());
+        header[62..70].copy_from_slice(&5u64.to_le_bytes());
+        let body_hash = crate::v2_header::hashes(&header, &[0; 32]).unwrap().0;
+        let network = target_to_rpc_hex(&decode_compact(bits).unwrap());
+        json!({
+            "job_id": "42",
+            "protocol": 1,
+            "worker_id": worker,
+            "height": 5,
+            "prev_block_hash": "ab".repeat(32),
+            "header_hex": hex::encode(header),
+            "body_hash": hex::encode(body_hash),
+            "chain_id": "00".repeat(32),
+            "bits": "207fffff",
+            "nonce_prefix": 1,
+            "share_target": network,
+            "network_target": network,
+        })
+        .to_string()
+    }
+
+    async fn start_scripted_pool(
+        rate_limit_once_per_endpoint: bool,
+        worker: String,
+    ) -> (String, Arc<Mutex<Vec<(String, String, String)>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let rec = Arc::clone(&requests);
+        let job_body = mock_easy_job_json(&worker);
+        tokio::spawn(async move {
+            let mut job_429_sent = false;
+            let mut submit_429_sent = false;
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let mut header_end = None;
+                let mut content_length = 0usize;
+                loop {
+                    let n = stream.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if header_end.is_none() {
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            header_end = Some(pos + 4);
+                            let head = String::from_utf8_lossy(&buf[..pos]);
+                            for line in head.lines().skip(1) {
+                                if let Some((k, v)) = line.split_once(':') {
+                                    if k.eq_ignore_ascii_case("content-length") {
+                                        content_length = v.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(end) = header_end {
+                        if buf.len() >= end + content_length {
+                            break;
+                        }
+                    }
+                }
+                if buf.is_empty() {
+                    continue;
+                }
+                let end = header_end.unwrap_or(buf.len());
+                let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                let body = String::from_utf8_lossy(&buf[end..]).to_string();
+                let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+                let method = parts.next().unwrap_or_default().to_string();
+                let path = parts.next().unwrap_or_default().to_string();
+                rec.lock()
+                    .unwrap()
+                    .push((method.clone(), path.clone(), body));
+
+                let (status, reason, extra, resp_body) = if path.starts_with("/pool/jobs") {
+                    if rate_limit_once_per_endpoint && !job_429_sent {
+                        job_429_sent = true;
+                        (
+                            429,
+                            "Too Many Requests",
+                            "Retry-After: 1\r\n",
+                            r#"{"error":"rate-limited"}"#.to_string(),
+                        )
+                    } else {
+                        (200, "OK", "", job_body.clone())
+                    }
+                } else if path == "/pool/submit" {
+                    if rate_limit_once_per_endpoint && !submit_429_sent {
+                        submit_429_sent = true;
+                        (
+                            429,
+                            "Too Many Requests",
+                            "Retry-After: 1\r\n",
+                            r#"{"accepted":false,"reason":"rate-limited"}"#.to_string(),
+                        )
+                    } else {
+                        (
+                            200,
+                            "OK",
+                            "",
+                            json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                                .to_string(),
+                        )
+                    }
+                } else {
+                    (404, "Not Found", "", r#"{"error":"not-found"}"#.to_string())
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                    resp_body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+        (format!("http://{addr}"), requests)
+    }
+
+    #[tokio::test]
+    async fn lotus_mining_loop_uses_http_pool_and_never_calls_getrawunsolvedblock() {
+        let worker = "txpi1pqqqq.rig1".to_string();
+        let (pool_url, requests) = start_scripted_pool(false, worker.clone()).await;
+        let config = V2MinerConfig {
+            pool_url,
+            worker_id: worker.clone(),
+            poll_interval: Duration::from_secs(3),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(10),
+        };
+        let log = Log::new();
+        let stats = run(config, Box::new(CpuSearcher::new(2)), &log)
+            .await
+            .unwrap();
+        assert_eq!(stats.blocks, 1);
+        assert!(stats.shares_accepted >= 1);
+        assert!(stats.jobs >= 1);
+
+        let recorded = requests.lock().unwrap();
+        assert!(recorded
+            .iter()
+            .any(|(m, p, _)| m == "GET" && p == &format!("/pool/jobs?worker={worker}")));
+        assert!(recorded
+            .iter()
+            .any(|(m, p, _)| m == "POST" && p == "/pool/submit"));
+        assert!(!recorded
+            .iter()
+            .any(|(_, p, b)| p == "/" || b.contains("getrawunsolvedblock")));
+    }
+
+    #[tokio::test]
+    async fn http_429_retries_gracefully_without_crashing() {
+        let worker = "txpi1pqqqq.miner".to_string();
+        let (pool_url, requests) = start_scripted_pool(true, worker.clone()).await;
+        let config = V2MinerConfig {
+            pool_url,
+            worker_id: worker,
+            poll_interval: Duration::from_secs(3),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(10),
+        };
+        let log = Log::new();
+        let stats = run(config, Box::new(CpuSearcher::new(2)), &log)
+            .await
+            .unwrap();
+        assert_eq!(stats.blocks, 1);
+        assert!(stats.shares_accepted >= 1);
+
+        let recorded = requests.lock().unwrap();
+        let job_calls = recorded
+            .iter()
+            .filter(|(m, p, _)| m == "GET" && p.starts_with("/pool/jobs"))
+            .count();
+        let submit_calls = recorded
+            .iter()
+            .filter(|(m, p, _)| m == "POST" && p == "/pool/submit")
+            .count();
+        assert!(job_calls >= 2, "expected 429 retry on /pool/jobs");
+        assert!(submit_calls >= 2, "expected 429 retry on /pool/submit");
     }
 
     #[test]
@@ -529,173 +760,5 @@ mod tests {
             ..accepted
         };
         assert!(after_submit(false, &found).stop);
-    }
-}
-
-/// End-to-end tests against a running regtest node of the testnet reset
-/// started with `-regtest -pooladdress=<native regtest address>`. Configure with
-/// LOTUS_V2_REGTEST_RPC_URL, _RPC_USER, _RPC_PASSWORD and _ADDRESS.
-#[cfg(test)]
-mod regtest {
-    use std::convert::TryInto;
-
-    use serde_json::json;
-
-    use super::*;
-    use crate::v2_header::{meets_target, NONCE_OFFSET};
-    use crate::v2_search::CpuSearcher;
-
-    fn env(name: &str) -> String {
-        std::env::var(format!("LOTUS_V2_REGTEST_{name}"))
-            .unwrap_or_else(|_| panic!("set LOTUS_V2_REGTEST_{}", name))
-    }
-
-    fn config(mode: V2Mode, max_blocks: u64) -> V2MinerConfig {
-        V2MinerConfig {
-            rpc_url: env("RPC_URL"),
-            rpc_user: env("RPC_USER"),
-            rpc_password: env("RPC_PASSWORD"),
-            mode,
-            poll_interval: Duration::from_secs(3),
-            max_blocks: Some(max_blocks),
-            max_shares_per_batch: 8,
-            report_interval: Duration::from_secs(10),
-        }
-    }
-
-    /// A fresh label worker. Without a `1` it cannot be read as a
-    /// bech32 address, which the node refuses as an invalid payout.
-    fn label(prefix: &str) -> String {
-        format!("{prefix}{:x}", rand::random::<u32>()).replace('1', "g")
-    }
-
-    async fn setup() -> (RpcClient, ChainProfile) {
-        let rpc = RpcClient::new(&env("RPC_URL"), &env("RPC_USER"), &env("RPC_PASSWORD"));
-        let profile = rpc.chain_profile().await.unwrap();
-        assert_eq!(
-            profile.network, "regtest",
-            "refusing to test outside regtest"
-        );
-        (rpc, profile)
-    }
-
-    async fn height(rpc: &RpcClient) -> u64 {
-        rpc.call("getblockcount", json!([]))
-            .await
-            .unwrap()
-            .as_u64()
-            .unwrap()
-    }
-
-    /// The first nonce from `start` for which `wrong` accepts and `right` does not.
-    fn find(
-        start: u64,
-        mut wrong: impl FnMut(u64) -> bool,
-        mut right: impl FnMut(u64) -> bool,
-    ) -> u64 {
-        (start..start + 100_000)
-            .find(|n| wrong(*n) && !right(*n))
-            .expect("no distinguishing nonce in 100k tries")
-    }
-
-    #[tokio::test]
-    #[ignore = "requires a regtest node; see module docs"]
-    async fn wrong_byte_order_is_rejected() {
-        let (rpc, profile) = setup().await;
-        let before = height(&rpc).await;
-        let worker = label("bo");
-
-        // 1. Pool share target read as raw bytes (the pre-V2 miner's reading).
-        let raw = rpc.call("getminingjob", json!([worker])).await.unwrap();
-        let job = NetworkJob::from_pool_job(&raw, &profile).unwrap();
-        let misread: [u8; 32] = hex::decode(raw["share_target"].as_str().unwrap())
-            .unwrap()
-            .try_into()
-            .unwrap();
-        let (base, _) = job.nonce_space();
-        let nonce = find(
-            base,
-            |n| meets_target(&job.search.block_id(n), &misread),
-            |n| meets_target(&job.search.block_id(n), &job.search.target),
-        );
-        let reply = rpc.submit(&job, nonce).await.unwrap();
-        println!(
-            "share target {} misread as raw bytes; nonce {nonce:#018x}: accepted={} reason={}",
-            raw["share_target"], reply.accepted, reply.reason
-        );
-        assert!(!reply.accepted);
-        assert_eq!(reply.reason, "high-hash");
-
-        // 2. The same misreading of a solo template's target is refused by the
-        //    miner before hashing, because it disagrees with the header bits.
-        let address = env("ADDRESS");
-        let mut block = rpc
-            .call("getrawunsolvedblock", json!([address]))
-            .await
-            .unwrap();
-        let mut reversed = hex::decode(block["target"].as_str().unwrap()).unwrap();
-        reversed.reverse();
-        let good = NetworkJob::from_unsolved_block(&block, &profile).unwrap();
-        block["target"] = json!(hex::encode(reversed));
-        let err = NetworkJob::from_unsolved_block(&block, &profile).unwrap_err();
-        println!("solo target in raw byte order: miner refuses job: {err}");
-
-        // 3. Nonce written big endian into the header: the daemon recomputes
-        //    BlockID from the bytes it gets and rejects the block.
-        let nonce = find(0, |n| good.is_block(n), |n| good.is_block(n.swap_bytes()));
-        let mut header = good.search.header;
-        header[NONCE_OFFSET..NONCE_OFFSET + 8].copy_from_slice(&nonce.to_be_bytes());
-        let mut bytes = header.to_vec();
-        let JobSource::Solo { body } = &good.source else {
-            unreachable!()
-        };
-        bytes.extend_from_slice(body);
-        let reply = rpc
-            .call("submitblock", json!([hex::encode(bytes)]))
-            .await
-            .unwrap();
-        println!("nonce {nonce:#018x} written big endian: submitblock -> {reply}");
-        assert!(!reply.is_null(), "big-endian nonce must not be accepted");
-
-        assert_eq!(height(&rpc).await, before, "no block may be accepted");
-    }
-
-    #[tokio::test]
-    #[ignore = "requires a regtest node; see module docs"]
-    async fn mines_accepted_blocks_in_pool_and_solo_modes() {
-        let (rpc, _) = setup().await;
-        let log = Log::new();
-        let device = std::env::var("LOTUS_V2_REGTEST_DEVICE").unwrap_or_default();
-        let searcher = || -> Box<dyn NonceSearcher> {
-            if device == "gpu" {
-                Box::new(crate::v2_gpu::V2GpuSearcher::setup(0, 1 << 16, 4).unwrap())
-            } else {
-                Box::new(CpuSearcher::new(4))
-            }
-        };
-        for mode in [
-            V2Mode::Pool {
-                worker_id: label("e2e"),
-            },
-            V2Mode::Pool {
-                worker_id: env("ADDRESS"),
-            },
-            V2Mode::Solo {
-                address: env("ADDRESS"),
-            },
-        ] {
-            let before = height(&rpc).await;
-            let stats = run(config(mode.clone(), 3), searcher(), &log)
-                .await
-                .unwrap();
-            let after = height(&rpc).await;
-            let tip = rpc.call("getbestblockhash", json!([])).await.unwrap();
-            println!("{mode:?}: height {before} -> {after}, tip {tip}, {stats:?}");
-            assert_eq!(stats.blocks, 3);
-            assert_eq!(after, before + 3);
-        }
-        for entry in log.get_logs_and_clear() {
-            println!("{entry}");
-        }
     }
 }

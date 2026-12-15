@@ -489,6 +489,7 @@ mod dogecoin_rpc_tests {
         let config = ConfigSettings {
             chain: settings::Chain::Dogecoin,
             scrypt_work_size: 1024,
+            pool_url: String::new(),
             rpc_url: std::env::var("DOGE_REGTEST_RPC_URL").unwrap(),
             rpc_user: std::env::var("DOGE_REGTEST_RPC_USER").unwrap(),
             rpc_password: std::env::var("DOGE_REGTEST_RPC_PASSWORD").unwrap(),

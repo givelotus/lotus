@@ -4,7 +4,8 @@ use clap::{crate_description, crate_version, load_yaml, App};
 use config::{Config, ConfigError, File};
 use serde::Deserialize;
 
-pub const DEFAULT_URL: &str = "http://127.0.0.1:10604";
+pub const DEFAULT_POOL_URL: &str = "https://pool.lotus.net";
+pub const DEFAULT_URL: &str = DEFAULT_POOL_URL;
 pub const DEFAULT_USER: &str = "lotus";
 pub const DEFAULT_PASSWORD: &str = "lotus";
 pub const DEFAULT_RPC_POLL_INTERVAL: i64 = 3;
@@ -17,6 +18,8 @@ pub struct ConfigSettings {
     #[serde(default)]
     pub chain: Chain,
     pub scrypt_work_size: u32,
+    #[serde(default)]
+    pub pool_url: String,
     pub rpc_url: String,
     pub rpc_user: String,
     pub rpc_password: String,
@@ -24,7 +27,7 @@ pub struct ConfigSettings {
     pub mine_to_address: String,
     pub kernel_size: i64,
     pub gpu_index: i64,
-    /// `v1` (160-byte SHA-256 header) or `v2` (134-byte BLAKE3 header).
+    /// `v2` (current 134-byte BLAKE3 header) or `v1` (legacy 160-byte SHA-256 header).
     #[serde(default)]
     pub protocol: Protocol,
     #[serde(default)]
@@ -46,16 +49,15 @@ pub struct GenesisSettings {
     pub stop_target: String,
 }
 
-/// Lotus V2 options; ignored unless `protocol = "v2"`.
+/// Lotus pool miner options; ignored for legacy `v1` and Dogecoin.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct V2Settings {
-    /// `pool` (getminingjob/submitminingshare) or `solo`
-    /// (getrawunsolvedblock/submitblock).
+    /// Pool mode (`pool`); Lotus mining always uses the HTTP `/pool/jobs` + `/pool/submit` API.
     pub mode: String,
-    /// Pool worker id; empty means `mine_to_address`.
+    /// Optional worker label (appended to `mine_to_address`) or full `<address>.<label>`.
     pub worker_id: String,
-    /// `gpu` or `cpu`.
+    /// `auto`, `opencl`/`gpu`, `wgpu`, or `cpu`.
     pub device: String,
     pub cpu_threads: i64,
     /// OpenCL work items per batch and nonces per work item.
@@ -85,18 +87,15 @@ impl Default for V2Settings {
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
-    #[default]
     V1,
+    #[default]
     V2,
 }
 
 const DEFAULT_CONFIG_FILE_CONTENT: &str = r#"mine_to_address = ""
-rpc_url = "http://127.0.0.1:10604"
+pool_url = "https://pool.lotus.net"
 rpc_poll_interval = 3
-rpc_user = "lotus"
-rpc_password = "lotus"
 gpu_index = 0
-kernel_size = 23
 "#;
 
 impl ConfigSettings {
@@ -116,13 +115,14 @@ impl ConfigSettings {
         };
         s.set_default("chain", "lotus")?;
         s.set_default("scrypt_work_size", 1024)?;
-        s.set_default("rpc_url", DEFAULT_URL)?;
+        s.set_default("pool_url", "")?;
+        s.set_default("rpc_url", DEFAULT_POOL_URL)?;
         s.set_default("rpc_poll_interval", DEFAULT_RPC_POLL_INTERVAL)?;
         s.set_default("rpc_user", DEFAULT_USER)?;
         s.set_default("rpc_password", DEFAULT_PASSWORD)?;
         s.set_default("kernel_size", DEFAULT_KERNEL_SIZE)?;
         s.set_default("gpu_index", DEFAULT_GPU_INDEX)?;
-        s.set_default("protocol", "v1")?;
+        s.set_default("protocol", "v2")?;
         s.set_default("mine_to_address", "")?;
 
         // Load config from file
@@ -171,12 +171,16 @@ impl ConfigSettings {
             s.set("chain", chain)?;
         }
 
-        // Set bind address from cmd line
+        // Pool / RPC URL from command line (`--pool-url` overrides `--rpc-url`)
         if let Some(rpc_url) = matches.value_of("rpc_url") {
             s.set("rpc_url", rpc_url)?;
+            s.set("pool_url", rpc_url)?;
+        }
+        if let Some(pool_url) = matches.value_of("pool_url") {
+            s.set("pool_url", pool_url)?;
+            s.set("rpc_url", pool_url)?;
         }
 
-        // Set the bitcoin network
         if let Some(rpc_poll_interval) = matches.value_of("rpc_poll_interval") {
             s.set(
                 "rpc_poll_interval",
@@ -184,26 +188,21 @@ impl ConfigSettings {
             )?;
         }
 
-        // Set bind address from cmd line
         if let Some(rpc_password) = matches.value_of("rpc_password") {
             s.set("rpc_password", rpc_password)?;
         }
 
-        // Set the bitcoin network
         if let Some(rpc_user) = matches.value_of("rpc_user") {
             s.set("rpc_user", rpc_user)?;
         }
 
-        // Set the bitcoin network
         if let Some(mine_to_address) = matches.value_of("mine_to_address") {
             s.set("mine_to_address", mine_to_address)?;
         }
-        // Set the bitcoin network
         if let Some(kernel_size) = matches.value_of("kernel_size") {
             s.set("kernel_size", kernel_size.parse::<i64>().unwrap())?;
         }
 
-        // Set the GPU index
         if let Some(gpu_index) = matches.value_of("gpu_index") {
             s.set("gpu_index", gpu_index.parse::<i64>().unwrap())?;
         }
@@ -249,7 +248,12 @@ impl ConfigSettings {
             }
         }
 
-        let config: Self = s.try_into()?;
+        let mut config: Self = s.try_into()?;
+        if config.pool_url.trim().is_empty() {
+            config.pool_url = config.rpc_url.clone();
+        } else if matches.value_of("rpc_url").is_none() {
+            config.rpc_url = config.pool_url.clone();
+        }
         // Benchmarks and the genesis grind contact no node and pay no one.
         if expect_mine_to_address && config.needs_mine_to_address() {
             return Err(ConfigError::Message(format!(
@@ -262,9 +266,19 @@ impl ConfigSettings {
         Ok(config)
     }
 
+    /// The resolved pool URL (`pool_url` if set, otherwise `rpc_url`).
+    pub fn effective_pool_url(&self) -> &str {
+        if self.pool_url.trim().is_empty() {
+            &self.rpc_url
+        } else {
+            &self.pool_url
+        }
+    }
+
     /// Whether this run mines to an address that must be configured.
     pub fn needs_mine_to_address(&self) -> bool {
         self.mine_to_address.is_empty()
+            && !self.v2.worker_id.contains('.')
             && self.v2.bench_seconds <= 0
             && self.genesis.header.is_empty()
     }
@@ -284,5 +298,19 @@ impl Chain {
             Self::Lotus => 160,
             Self::Dogecoin => 80,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_to_public_pool_and_current_protocol() {
+        assert_eq!(DEFAULT_POOL_URL, "https://pool.lotus.net");
+        assert_eq!(DEFAULT_URL, "https://pool.lotus.net");
+        assert_eq!(Protocol::default(), Protocol::V2);
+        assert_eq!(Chain::default(), Chain::Lotus);
+        assert_eq!(V2Settings::default().mode, "pool");
     }
 }
