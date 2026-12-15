@@ -375,7 +375,19 @@ Relay/mining policy refuses a transaction if the scan finds an unassigned single
 
 ## CHECKDATASIG profile proposal
 
-Message operand is exactly 32 bytes for every defined profile (0..3). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..3 errors; there are no reserved success selectors. A wrong size or a malformed/noncanonical public key errors. Any correctly sized signature that fails the selected profile, including scalar/point canonicality, subgroup or verification checks, produces false. Application protocols must domain-separate their message construction.
+Message operand is exactly 32 bytes for every defined profile (0..3). Stack signature, message, public_key, N(algorithm) are consumed. Every algorithm outside 0..3 errors; there are no reserved success selectors. Application protocols must domain-separate their message construction.
+
+**Result rule** (owner decision of 2026-12-15). Apply these steps in order; a step that fails is a script error.
+
+1. The algorithm is 0..3 and the message is exactly 32 bytes.
+2. The public key is well formed for the profile (below): its size, its encoding and, for profiles 1 and 3, a point on the curve; for profile 0, a valid x-only key; for profile 2, a canonical point encoding. A malformed key is a script error whatever the signature, the empty signature included.
+3. An empty (zero-byte) signature pushes false. No cryptographic check is made.
+4. Any other signature is exactly 64 bytes; another size is a script error.
+5. The 64-byte signature must verify under the profile, including its scalar, point canonicality and subgroup checks. If it does not, the script fails (NULLFAIL); it never pushes false. If it does, CHECKDATASIG pushes true.
+
+So a script can observe false only for an empty signature, and a contract that needs a "did not sign" outcome must supply the empty signature in that position. Reason: the node defers signature checks to a batch that is verified together and in parallel (today every non-empty profile 0 signature), which is exact only if a failing signature aborts the script, because then the script never needs the answer before the batch runs. A rule in which a failing well-formed signature pushes false would force each check to be verified immediately. The other profiles follow the same rule, so what a script observes does not depend on the profile.
+
+An Ed25519 key that decodes but is not in the prime-order subgroup (for example the 32 zero bytes) is well formed for step 2: with an empty signature it pushes false, and with any 64-byte signature it fails step 5. CHECKDATASIG has no VERIFY form; `CHECKDATASIG VERIFY` is the verifying idiom. The rule differs from CHECKSIG's ([P01](encoding-and-signatures.md)), where an empty signature is a script error and a correctly sized failing signature pushes false, and from CHECKMULTISIG's ([below](#checkmultisig)), where the abstain value is 64 zero bytes.
 
 - **0:** BIP340, 32-byte x-only secp256k1 key, 64-byte signature, direct verification over message bytes.
 - **1:** ECDSA over P-256, SEC1 compressed 33-byte key, signature r||s as two unsigned big-endian 32-byte integers; 1≤r<n and 1≤s≤floor(n/2). The message is the already-computed 256-bit digest supplied to ECDSA, not hashed again. DER and high-S encodings are not accepted. P-256 point/domain parameters and ECDSA follow [SEC1](https://www.secg.org/sec1-v2.pdf) and [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final).
