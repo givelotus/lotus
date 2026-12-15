@@ -67,10 +67,13 @@ export class BrowserPoolMiner extends BrowserMiner {
     this.beforeJob = options.beforeJob;
     this.onPoolBlock = options.onPoolBlock ?? (() => {});
     this.shareTimeoutMs = options.shareTimeoutMs ?? DEFAULT_SHARE_TIMEOUT_MS;
+    this.jobRefreshMs = options.jobRefreshMs ?? JOB_REFRESH_MS;
     this.intensity = 100;
   }
   stop(reason) {
+    const unsubscribe = this.session?.unsubscribeJobs;
     this.session = null;
+    unsubscribe?.();
     super.stop(reason);
   }
   setIntensity(value) {
@@ -90,6 +93,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     const session = {
       signal: this.controller.signal, operations: Promise.resolve(), dispatches: new Map(),
       dispatchId: 0, shares: [], shareRevision: 0, shareFailures: 0, pausedUntil: 0,
+      sseActive: false, unsubscribeJobs: null,
     };
     this.session = session;
     this.onState({ running: true, status: 'Checking reviewed pool terms…', hashes: 0, hashRate: 0,
@@ -100,6 +104,7 @@ export class BrowserPoolMiner extends BrowserMiner {
       poolTerms(raw);
       assertPoolTerms(raw, reviewedTerms);
       this.observePoolBlocks(raw);
+      this.startJobSubscription(session, this.generation);
       await this.next(this.generation);
     } catch (error) {
       if (session === this.session) this.stop(error.message);
@@ -145,6 +150,75 @@ export class BrowserPoolMiner extends BrowserMiner {
     session.operations = result.catch(() => {});
     return result;
   }
+  schedulePoll(session, generation) {
+    if (session !== this.session || session.sseActive || session.refresh) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.next(generation).catch(error => {
+        if (session === this.session) this.stop(error.message);
+      });
+    }, this.jobRefreshMs);
+  }
+  startJobSubscription(session, generation) {
+    if (typeof this.rpc.subscribeJobs !== 'function') return;
+    session.sseActive = true;
+    const unsubscribe = this.rpc.subscribeJobs({
+      signal: session.signal,
+      onJob: raw => {
+        if (session !== this.session || generation !== this.generation) return;
+        this.applyPushedJob(session, raw).catch(error => {
+          if (session === this.session) this.stop(error.message);
+        });
+      },
+      onTipChanged: () => {
+        if (session !== this.session || generation !== this.generation) return;
+        this.next(generation).catch(error => {
+          if (session === this.session) this.stop(error.message);
+        });
+      },
+      onFallback: () => {
+        if (session !== this.session || generation !== this.generation) return;
+        session.sseActive = false;
+        session.unsubscribeJobs = null;
+        this.schedulePoll(session, generation);
+      },
+      onError: error => {
+        if (session === this.session) this.stop(error.message);
+      },
+    });
+    if (session === this.session && session.sseActive && typeof unsubscribe === 'function') {
+      session.unsubscribeJobs = unsubscribe;
+    }
+  }
+  async applyPushedJob(session, raw) {
+    if (session !== this.session || session.dispatches.size > 1) return;
+    if (this.beforeJob) await this.retryWork(session, this.beforeJob);
+    if (session !== this.session) return;
+    const issued = await this.poolAction(session, async () => {
+      if (session !== this.session || session.dispatches.size > 1) return false;
+      const dispatch = session.dispatch;
+      const isWinningShare = share => share?.blockCandidate && meetsTarget(share.digest, dispatch.target);
+      if (dispatch && !dispatch.paused &&
+          (isWinningShare(session.queuedSubmission) || session.shares.some(isWinningShare))) return false;
+      if (raw?.code === POOL_JOB_RETRY) return false;
+      const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms, this.rpcHashOrder);
+      if (dispatch && !dispatch.paused &&
+          dispatch.work.jobId === work.jobId &&
+          dispatch.work.raw.header_hex === work.raw.header_hex &&
+          work.target.every((byte, index) => byte === dispatch.target[index])) {
+        return false;
+      }
+      this.dispatchWork(session, work);
+      return true;
+    });
+    if (!issued || session !== this.session) return;
+    if (!session.stats) {
+      const dispatch = session.dispatch;
+      session.stats = this.updatePoolStats(session, dispatch).catch(error => {
+        if (session === this.session) this.stop(error.message);
+      }).finally(() => { session.stats = null; });
+    }
+  }
   next(generation) {
     const session = this.session;
     if (!session || generation !== this.generation) return;
@@ -153,11 +227,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     session.refresh = this.refreshJob(session).finally(() => {
       session.refresh = null;
       if (session !== this.session) return;
-      this.timer = setTimeout(() => {
-        this.next(generation).catch(error => {
-          if (session === this.session) this.stop(error.message);
-        });
-      }, JOB_REFRESH_MS);
+      this.schedulePoll(session, generation);
     });
     return session.refresh;
   }

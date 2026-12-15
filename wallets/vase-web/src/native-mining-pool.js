@@ -7,8 +7,20 @@ import { retryAfterMs } from '../../node-pwa/src/lib/rpc.js';
 import { decodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 
 const hash = /^[0-9a-f]{64}$/;
+const SSE_MAX_RECONNECT_ERRORS = 3;
+const SSE_LONGPOLL_TIMEOUT_MS = 15000;
 
-export function createNativeMiningPool({ address, label, profile, checkpoint, chronik, verifyCheckpoint, poolOrigin = '', fetcher = fetch }) {
+export function createNativeMiningPool({
+  address,
+  label,
+  profile,
+  checkpoint,
+  chronik,
+  verifyCheckpoint,
+  poolOrigin = '',
+  fetcher = fetch,
+  EventSource: EventSourceCtor = globalThis.EventSource,
+}) {
   if (profile?.rpc_genesis_byte_order !== 'native' || !hash.test(checkpoint) ||
       ![profile.genesis_chronik_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id].every(value => hash.test(value))) {
     throw new Error('Mining requires a verified Lotus network.');
@@ -107,6 +119,16 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
     return stats;
   }
 
+  function recordValidatedJob(job, tip) {
+    if (job?.prev_block_hash !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
+      throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
+    }
+    if (!issuedWork || issuedWork.job.job_id !== job.job_id || issuedWork.job.header_hex !== job.header_hex) {
+      issuedWork = { job, submittedNonces: new Set() };
+    }
+    return job;
+  }
+
   return {
     address, descriptor, workerId,
     async review(signal) {
@@ -115,19 +137,128 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
       reviewed = poolTerms(stats);
       return { terms: reviewed, worker };
     },
+    subscribeJobs({ signal, onJob, onTipChanged, onFallback, onError } = {}) {
+      let closed = false;
+      let fellBack = false;
+      let hasOpened = false;
+      let hasDeliveredJob = false;
+      let consecutiveErrors = 0;
+      let eventSeq = 0;
+      let source = null;
+
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        signal?.removeEventListener('abort', close);
+        if (source) {
+          source.removeEventListener('open', handleOpen);
+          source.removeEventListener('job', handleJobEvent);
+          source.removeEventListener('message', handleJobEvent);
+          source.removeEventListener('error', handleError);
+          try { source.close(); } catch { /* ignore */ }
+          source = null;
+        }
+      };
+
+      const triggerFallback = () => {
+        if (fellBack) return;
+        fellBack = true;
+        close();
+        onFallback?.();
+      };
+
+      const handleOpen = () => {
+        if (closed) return;
+        hasOpened = true;
+        consecutiveErrors = 0;
+      };
+
+      const handleJobEvent = event => {
+        if (closed) return;
+        const seq = ++eventSeq;
+        let job;
+        try {
+          job = parse(event?.data);
+        } catch {
+          if (!hasDeliveredJob) triggerFallback();
+          return;
+        }
+        if (!job || typeof job !== 'object') {
+          if (!hasDeliveredJob) triggerFallback();
+          return;
+        }
+        if (job.code === 'disabled' || job.error === 'Mining is not configured on this server.') {
+          close();
+          onError?.(new Error(job.error || 'The mining pool is disabled.'));
+          return;
+        }
+        if (job.code === POOL_JOB_RETRY || job.error) {
+          return;
+        }
+        hasOpened = true;
+        hasDeliveredJob = true;
+        consecutiveErrors = 0;
+        void checkedTip(signal).then(tip => {
+          if (closed || seq !== eventSeq) return;
+          const validated = recordValidatedJob(job, tip);
+          onJob?.(validated);
+        }).catch(error => {
+          if (closed || signal?.aborted || seq !== eventSeq) return;
+          if (error instanceof RetryablePoolWorkError) {
+            onTipChanged?.();
+            return;
+          }
+          close();
+          onError?.(error);
+        });
+      };
+
+      const handleError = () => {
+        if (closed) return;
+        const readyState = source?.readyState;
+        const isClosed = readyState === 2 || (typeof EventSourceCtor?.CLOSED === 'number' && readyState === EventSourceCtor.CLOSED);
+        consecutiveErrors++;
+        if (isClosed || (!hasOpened && !hasDeliveredJob) || consecutiveErrors >= SSE_MAX_RECONNECT_ERRORS) {
+          triggerFallback();
+        }
+      };
+
+      if (signal?.aborted) {
+        closed = true;
+        return close;
+      }
+      if (typeof EventSourceCtor !== 'function') {
+        triggerFallback();
+        return close;
+      }
+
+      const url = base + '/pool/jobs?' + new URLSearchParams({
+        worker: workerId,
+        sse: '1',
+        longpoll: '1',
+        timeout_ms: String(SSE_LONGPOLL_TIMEOUT_MS),
+      });
+      try {
+        source = new EventSourceCtor(url, { withCredentials: false });
+      } catch {
+        triggerFallback();
+        return close;
+      }
+
+      source.addEventListener('open', handleOpen);
+      source.addEventListener('job', handleJobEvent);
+      source.addEventListener('message', handleJobEvent);
+      source.addEventListener('error', handleError);
+      signal?.addEventListener('abort', close, { once: true });
+      return close;
+    },
     async call(method, params, { signal }) {
       if (method === 'getpoolinfo') return request('stats', { signal });
       if (method === 'getpoolworker' && params[0] === workerId) return workerStats(signal);
       if (method === 'getminingjob' && params[0] === workerId) {
         const tip = await checkedTip(signal);
         const job = await request('jobs', { query: { worker: workerId }, signal });
-        if (job?.prev_block_hash !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
-          throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
-        }
-        if (!issuedWork || issuedWork.job.job_id !== job.job_id || issuedWork.job.header_hex !== job.header_hex) {
-          issuedWork = { job, submittedNonces: new Set() };
-        }
-        return job;
+        return recordValidatedJob(job, tip);
       }
       if (method === 'submitminingshare' && issuedWork && params[1] === workerId && issuedWork.job.job_id === params[0]) {
         const work = issuedWork;
