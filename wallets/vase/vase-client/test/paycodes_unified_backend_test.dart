@@ -98,6 +98,27 @@ void main() {
       send.setAddress(fixtureKey(1).address(V2Network.testnet).encode());
       expect(send.isPaymentCode(network: V2Network.testnet), isFalse);
     });
+
+    test('a payment code is recognized only on its own network', () {
+      final send = SendModel();
+      addTearDown(send.dispose);
+      for (final network in [V2Network.testnet, V2Network.regtest]) {
+        final payCode = _fixturePaymentCode(network);
+        send.setAddress(payCode);
+        for (final other in V2Network.values) {
+          expect(
+            send.isPaymentCode(network: other),
+            other == network,
+            reason: '${network.name} code on ${other.name}',
+          );
+          expect(
+            isPaymentCodeContact(payCode, network: other),
+            other == network,
+            reason: '${network.name} contact on ${other.name}',
+          );
+        }
+      }
+    });
   });
 
   group('Contacts Payment Code support & Contact Detail sheet', () {

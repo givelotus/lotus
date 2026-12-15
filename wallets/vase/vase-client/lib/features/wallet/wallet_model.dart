@@ -178,9 +178,7 @@ class WalletModel with ChangeNotifier {
     if (chronik?.regtestProfile case final profile?) {
       return LotusPaymentCodeNetwork.forRegtestProfile(profile);
     }
-    return network == V2Network.testnet
-        ? LotusPaymentCodeNetwork.testnet
-        : LotusPaymentCodeNetwork.regtest;
+    return LotusPaymentCodeNetwork.forNetwork(network);
   }
 
   /// Reusable private Lotus Payment Code (`xpi1...` / `txpi1...` / `rxpi1...`).

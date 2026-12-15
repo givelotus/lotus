@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/nakamoto.dart' show LotusPaymentCodeNetwork;
-import 'package:lotus_dart/v2.dart' show V2Network, atomsToXpi, xpiToAtoms;
+import 'package:lotus_dart/v2.dart' show atomsToXpi, xpiToAtoms;
 import 'package:provider/provider.dart';
 import 'package:vase/config/colors.dart';
 import 'package:vase/features/avu/avu_rate_service.dart';
@@ -140,12 +140,12 @@ class _RainSheetState extends State<RainSheet> {
     final spendable = wallet.balanceSatoshis();
     final totalAtoms = _resolveTotalAtoms(spendable);
     if (totalAtoms == null || totalAtoms <= BigInt.zero) {
-      setState(() => _error = 'Enter a valid Rain amount or select a % preset.');
+      setState(
+        () => _error = 'Enter a valid Rain amount or select a % preset.',
+      );
       return;
     }
-    final pcNet = wallet.network == V2Network.testnet
-        ? LotusPaymentCodeNetwork.testnet
-        : LotusPaymentCodeNetwork.regtest;
+    final pcNet = LotusPaymentCodeNetwork.forNetwork(wallet.network);
     final recipients = [
       for (final c in _selected)
         RainRecipient.fromContact(c, paymentCodeNetwork: pcNet),
@@ -244,7 +244,9 @@ class _RainSheetState extends State<RainSheet> {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close),
-                  onPressed: _sending ? null : () => Navigator.of(context).pop(),
+                  onPressed: _sending
+                      ? null
+                      : () => Navigator.of(context).pop(),
                 ),
               ],
             ),
@@ -294,9 +296,18 @@ class _RainSheetState extends State<RainSheet> {
                 const SizedBox(width: 8),
                 SegmentedButton<RainAmountUnit>(
                   segments: const [
-                    ButtonSegment(value: RainAmountUnit.xpi, label: Text('XPI')),
-                    ButtonSegment(value: RainAmountUnit.avu, label: Text('AVU')),
-                    ButtonSegment(value: RainAmountUnit.usd, label: Text('USD')),
+                    ButtonSegment(
+                      value: RainAmountUnit.xpi,
+                      label: Text('XPI'),
+                    ),
+                    ButtonSegment(
+                      value: RainAmountUnit.avu,
+                      label: Text('AVU'),
+                    ),
+                    ButtonSegment(
+                      value: RainAmountUnit.usd,
+                      label: Text('USD'),
+                    ),
                   ],
                   selected: {_unit},
                   onSelectionChanged: _sending
@@ -325,9 +336,7 @@ class _RainSheetState extends State<RainSheet> {
             if (_allContacts.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'Add Lotus contacts first to Rain XPI to them.',
-                ),
+                child: Text('Add Lotus contacts first to Rain XPI to them.'),
               )
             else ...[
               if (_allContacts.length > 1)

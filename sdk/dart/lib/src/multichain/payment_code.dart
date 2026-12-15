@@ -15,6 +15,7 @@ import '../chronik/lotus_index.pb.dart' as li;
 import '../chronik/output_status.dart';
 import '../v2/address.dart' show keyHashProgram, nativeKeyHash;
 import '../v2/hash.dart' show LotusCommitmentDomain, branchLeaf;
+import '../v2/network.dart' show V2Network;
 import '../v2/public_testnet.dart'
     show publicTestnetChainId, publicTestnetGenesis;
 import '../v2/regtest.g.dart' show regtestGenesisChronik, regtestSigningDomain;
@@ -91,6 +92,17 @@ class LotusPaymentCodeNetwork {
     hrp: 'txpi',
     checksumConstantHex: 'adda0f1635',
   );
+
+  /// The registered payment-code network of [network]. Mainnet has none
+  /// until its genesis is configured.
+  static LotusPaymentCodeNetwork forNetwork(V2Network network) =>
+      switch (network) {
+        V2Network.testnet => testnet,
+        V2Network.regtest => regtest,
+        V2Network.mainnet => throw UnsupportedError(
+          'Lotus mainnet genesis is not configured',
+        ),
+      };
 }
 
 class LotusPaymentCodeBinding {

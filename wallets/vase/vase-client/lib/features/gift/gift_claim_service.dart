@@ -238,7 +238,11 @@ Uint8List _randomSecp256k1Secret([Random? rng]) {
     );
     if (scalar > BigInt.zero && scalar < order) {
       final pub = xOnlyPubkeyFromSecret(out);
-      return (secret: out, pubkey: pub, pubkeyHex: HEX.encode(pub).toLowerCase());
+      return (
+        secret: out,
+        pubkey: pub,
+        pubkeyHex: HEX.encode(pub).toLowerCase(),
+      );
     }
     counter++;
   }
@@ -285,7 +289,9 @@ class ClaimBlobClient {
       throw StateError('Claim upload failed (${response.statusCode}).');
     }
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map || decoded['id'] is! String || (decoded['id'] as String).isEmpty) {
+    if (decoded is! Map ||
+        decoded['id'] is! String ||
+        (decoded['id'] as String).isEmpty) {
       throw const FormatException('Invalid claim upload response.');
     }
     final expRaw = decoded['expiresAt'];
@@ -306,10 +312,14 @@ class ClaimBlobClient {
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Could not fetch payment link (${response.statusCode}).');
+      throw StateError(
+        'Could not fetch payment link (${response.statusCode}).',
+      );
     }
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map || decoded['blob'] is! String || (decoded['blob'] as String).isEmpty) {
+    if (decoded is! Map ||
+        decoded['blob'] is! String ||
+        (decoded['blob'] as String).isEmpty) {
       throw const FormatException('Claim payload missing.');
     }
     return decoded['blob'] as String;
@@ -499,9 +509,7 @@ class PendingGiftsStore extends ChangeNotifier {
   /// existing local records and updating only when the incoming record is newer.
   Future<int> mergeRecords(Iterable<PendingGiftRecord> incoming) async {
     if (!_loaded) await load();
-    final byId = <String, PendingGiftRecord>{
-      for (final r in _records) r.id: r,
-    };
+    final byId = <String, PendingGiftRecord>{for (final r in _records) r.id: r};
     final idByOutpoint = <String, String>{
       for (final r in _records) '${r.txid.toLowerCase()}:${r.vout}': r.id,
     };
@@ -609,7 +617,10 @@ Future<CreatedGiftResult> createAndFundGift({
 
   final tip = wallet.tipHeight;
   final targetRefundHeight = BigInt.from(
-    refundHeight ?? (tip > 0 ? tip + giftClaimDefaultExpiryBlocks : giftClaimDefaultExpiryBlocks),
+    refundHeight ??
+        (tip > 0
+            ? tip + giftClaimDefaultExpiryBlocks
+            : giftClaimDefaultExpiryBlocks),
   );
   final refundIndex = pendingGiftsStore.nextRefundKeyIndex();
   final refundKey = deriveGiftRefundKey(wallet, refundIndex);
@@ -673,7 +684,11 @@ Future<CreatedGiftResult> createAndFundGift({
             : (recipientName != null && recipientName.trim().isNotEmpty
                   ? 'Payment link for ${recipientName.trim()}'
                   : 'Payment link');
-        await notesStore.setAnnotation(receiptTxid, note: historyNote, tag: 'Gift');
+        await notesStore.setAnnotation(
+          receiptTxid,
+          note: historyNote,
+          tag: 'Gift',
+        );
       } catch (_) {
         // Never fail gift creation if local note save fails.
       }
@@ -852,7 +867,9 @@ Future<GiftSweepResult> sweepGiftClaim({
     );
   }
 
-  final destBranchRoot = HEX.encode(wallet.keys.receiveKey.branchRoot).toLowerCase();
+  final destBranchRoot = HEX
+      .encode(wallet.keys.receiveKey.branchRoot)
+      .toLowerCase();
   final chainIdHex = HEX.encode(wallet.signingChainId);
   final lock = methodName == 'refund'
       ? encodeP01HeightLock(refundHeight.toInt())
@@ -883,7 +900,8 @@ Future<GiftSweepResult> sweepGiftClaim({
   final sigs = <String, Uint8List>{};
   for (final req in plan.requests) {
     final rand =
-        auxRand ?? Uint8List.fromList(List<int>.generate(32, (_) => rng.nextInt(256)));
+        auxRand ??
+        Uint8List.fromList(List<int>.generate(32, (_) => rng.nextInt(256)));
     sigs[req.key] = signSchnorrBip340(
       unhexLower(req.digest, 32),
       signingSecretKey,
@@ -963,9 +981,7 @@ Future<GiftSweepResult> sweepGiftClaim({
     }
 
     if (recipientPaymentCode.trim().isNotEmpty) {
-      final pcNet = wallet.network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
+      final pcNet = LotusPaymentCodeNetwork.forNetwork(wallet.network);
       try {
         final senderPc = decodeLotusPaymentCodeAddress(pcNet, cleanSenderCode);
         final envelope = PayreqEnvelope.giftClaimed(

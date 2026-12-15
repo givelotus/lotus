@@ -24,13 +24,16 @@ bool isPaymentCodeContact(
 }) {
   final value = text.trim();
   if (value.isEmpty || value.contains('?')) return false;
-  final descriptor = network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
   try {
-    decodeLotusPaymentCodeAddress(descriptor, value);
+    decodeLotusPaymentCodeAddress(
+      LotusPaymentCodeNetwork.forNetwork(network),
+      value,
+    );
     return true;
   } on FormatException {
+    return false;
+  } on UnsupportedError {
+    // No payment codes on a network without a configured genesis.
     return false;
   }
 }
@@ -228,9 +231,7 @@ class ContactsModel extends ChangeNotifier {
     if (!loaded || unavailable || _disposed) {
       throw StateError('Contacts unavailable');
     }
-    final byId = <String, WalletContact>{
-      for (final c in _contacts) c.id: c,
-    };
+    final byId = <String, WalletContact>{for (final c in _contacts) c.id: c};
     final idByAddress = <String, String>{
       for (final c in _contacts) c.address.toLowerCase(): c.id,
     };

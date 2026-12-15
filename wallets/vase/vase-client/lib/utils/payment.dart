@@ -29,17 +29,19 @@ ParsedPayment parsePayment(
 }) {
   final trimmed = text.trim();
   final lower = trimmed.toLowerCase();
-  final paymentCodeNetwork = network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
   if (lower.startsWith('xpi1') ||
       lower.startsWith('txpi1') ||
       lower.startsWith('rxpi1')) {
     try {
-      decodeLotusPaymentCodeAddress(paymentCodeNetwork, trimmed);
+      decodeLotusPaymentCodeAddress(
+        LotusPaymentCodeNetwork.forNetwork(network),
+        trimmed,
+      );
       return ParsedPayment(trimmed, BigInt.zero);
     } on FormatException {
       // Fall through to ordinary V2 address / payment URI parsing.
+    } on UnsupportedError {
+      // No payment codes without a configured genesis; parse an address.
     }
   }
   final request = parseV2PaymentUri(text, network: network);
