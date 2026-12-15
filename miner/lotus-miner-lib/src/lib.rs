@@ -1,3 +1,4 @@
+pub mod backend;
 mod block;
 pub mod genesis;
 mod miner;
@@ -10,6 +11,7 @@ pub mod v2_job;
 pub mod v2_mine;
 pub mod v2_rpc;
 pub mod v2_search;
+pub mod wgpu_search;
 
 use eyre::Result;
 pub use miner::Miner;

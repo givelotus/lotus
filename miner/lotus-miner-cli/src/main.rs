@@ -1,27 +1,27 @@
 use std::{convert::TryFrom, path::Path, sync::Arc, time::Duration};
 
 use lotus_miner_lib::{
+    backend::{self, BackendKind, DevicePreference, SelectedSearcher},
     genesis::{self, GenesisWork, GrindConfig, ResultsFile},
     settings::{Chain, Protocol},
     v2_gpu::V2GpuSearcher,
     v2_mine::{self, V2MinerConfig, V2Mode},
-    v2_search::{CpuSearcher, NonceSearcher},
+    v2_search::CpuSearcher,
     ConfigSettings, Log, Server,
 };
 
-fn v2_searcher(
+fn select_v2_searcher(
     config: &ConfigSettings,
-) -> Result<Box<dyn NonceSearcher>, Box<dyn std::error::Error>> {
+) -> Result<SelectedSearcher, Box<dyn std::error::Error>> {
     let v2 = &config.v2;
-    Ok(match v2.device.as_str() {
-        "cpu" => Box::new(CpuSearcher::new(v2.cpu_threads.max(0) as usize)),
-        "gpu" => Box::new(V2GpuSearcher::setup(
-            config.gpu_index as usize,
-            usize::try_from(v2.global_size)?,
-            u32::try_from(v2.iters)?,
-        )?),
-        other => return Err(format!("unknown V2 device {other:?} (gpu or cpu)").into()),
-    })
+    let pref = DevicePreference::parse(&v2.device)?;
+    Ok(backend::select_searcher(
+        pref,
+        config.gpu_index as usize,
+        usize::try_from(v2.global_size)?,
+        u32::try_from(v2.iters)?,
+        v2.cpu_threads.max(0) as usize,
+    )?)
 }
 
 /// Offline genesis grind: no node, no previous block. See `genesis.rs`.
@@ -51,11 +51,14 @@ fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>>
         report_interval: Duration::from_secs(10),
     };
     grind_config.check()?;
-    let device = config.v2.device.as_str();
+    let cpu_threads = config.v2.cpu_threads.max(0) as usize;
+    let mut reference = CpuSearcher::new(cpu_threads);
+    let mut selected = select_v2_searcher(&config)?;
     let results_path = if settings.results_file.is_empty() {
-        match device {
-            "gpu" => format!("genesis-gpu{}.txt", config.gpu_index),
-            _ => "genesis-cpu.txt".to_string(),
+        match selected.kind {
+            BackendKind::OpenCl => format!("genesis-gpu{}.txt", config.gpu_index),
+            BackendKind::Wgpu => format!("genesis-wgpu{}.txt", config.gpu_index),
+            BackendKind::Cpu => "genesis-cpu.txt".to_string(),
         }
     } else {
         settings.results_file.clone()
@@ -68,10 +71,7 @@ fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>>
     if let Some(best) = best {
         eprintln!("best so far from {results_path}: {}", best.line());
     }
-    let cpu_threads = config.v2.cpu_threads.max(0) as usize;
-    let mut reference = CpuSearcher::new(cpu_threads);
-    let mut searcher = v2_searcher(&config)?;
-    if device == "gpu" {
+    if selected.kind == BackendKind::OpenCl {
         eprintln!(
             "device: {}",
             lotus_miner_lib::v2_gpu::device_info(config.gpu_index as usize)?
@@ -80,20 +80,34 @@ fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>>
         // a small launch, then one full batch of the configured size.
         let mut small = V2GpuSearcher::setup(config.gpu_index as usize, 256, 4)?;
         let hits = genesis::check_agreement(&mut small, &mut reference, &work, start, 1024)?;
-        let batch = searcher.preferred_batch();
-        let full =
-            genesis::check_agreement(searcher.as_mut(), &mut reference, &work, start, batch)?;
+        let batch = selected.searcher.preferred_batch();
+        let full = genesis::check_agreement(
+            selected.searcher.as_mut(),
+            &mut reference,
+            &work,
+            start,
+            batch,
+        )?;
         eprintln!(
             "GPU and CPU agree on this header: {hits} hits in 1024 nonces, {full} in {batch}"
         );
+    } else if selected.kind == BackendKind::Wgpu {
+        let hits = genesis::check_agreement(
+            selected.searcher.as_mut(),
+            &mut reference,
+            &work,
+            start,
+            1024,
+        )?;
+        eprintln!("wgpu and CPU agree on this header: {hits} hits in 1024 nonces");
     }
-    eprintln!("searching with {}", searcher.name());
+    eprintln!("searching with {}", selected.searcher.name());
     results.note(&format!(
         "start {start} count {count} on {}",
-        searcher.name()
+        selected.searcher.name()
     ))?;
     let outcome = genesis::grind(
-        searcher.as_mut(),
+        selected.searcher.as_mut(),
         &mut reference,
         &work,
         &grind_config,
@@ -121,14 +135,9 @@ async fn run_v2(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>
     if config.chain != Chain::Lotus {
         return Err("--protocol v2 requires --chain lotus".into());
     }
-    let mut searcher = v2_searcher(&config)?;
+    let selected = select_v2_searcher(&config)?;
+    let mut searcher = selected.searcher;
     if config.v2.bench_seconds > 0 {
-        if config.v2.device == "gpu" {
-            println!(
-                "V2 bench device: {}",
-                lotus_miner_lib::v2_gpu::device_info(config.gpu_index as usize)?
-            );
-        }
         let result = tokio::task::spawn_blocking(move || {
             v2_mine::bench(
                 searcher.as_mut(),
