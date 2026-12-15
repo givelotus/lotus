@@ -276,7 +276,7 @@ The profile constant $T_{\text{idx}} = 7{,}000$ XPI (`index_tail`) must be posit
 - A native burn output may carry zero, and a token output pays the [token burn](costs-and-fees.md#token-output-burn) instead.
 - A coinbase share too small to make an output is not paid as one ([small shares](#small-shares)).
 
-The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The relay fee is not set by any of them: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
+The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The relay fee is not set by it: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
 
 ## Coin expiry
 

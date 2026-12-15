@@ -748,7 +748,7 @@ CHECKSIG stack order is `[..., signature, public_key]`; it consumes both and pus
 
 ### Signature results
 
-This covers every signature opcode and all four `CHECKDATASIG` profiles.
+The rules below cover every signature opcode and all four `CHECKDATASIG` profiles.
 
 | Form | Opcodes | A signature that does not verify | Checked |
 | --- | --- | --- | --- |
