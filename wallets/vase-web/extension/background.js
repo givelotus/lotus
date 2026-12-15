@@ -31,7 +31,6 @@ export { CUSTOMER_INFO_FIELDS };
 export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
 export const GRANT_KEY_PREFIX = 'vase.authGrant.v1:';
 export const SWEEP_ALARM_NAME = 'vase-session-sweep';
-export const OFFSCREEN_DOCUMENT_PATH = 'offscreen.html';
 export const DEFAULT_LIFETIME_MS = 90_000;
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
@@ -169,7 +168,6 @@ export function createBackgroundController(api, options = {}) {
   const activeByTab = new Map();
   const pendingById = new Map();
   let approvalPort = null;
-  let offscreenPromise = null;
 
   async function persistPending() {
     if (!api?.storage?.session?.set) return;
@@ -200,30 +198,6 @@ export function createBackgroundController(api, options = {}) {
       // Ignore restore errors on fresh install.
     }
   })();
-
-  async function ensureOffscreenWarmup() {
-    if (typeof api?.offscreen?.createDocument !== 'function') return false;
-    if (offscreenPromise) return offscreenPromise;
-    offscreenPromise = (async () => {
-      try {
-        if (typeof api.offscreen.hasDocument === 'function') {
-          const exists = await api.offscreen.hasDocument();
-          if (exists) return true;
-        }
-        await api.offscreen.createDocument({
-          url: OFFSCREEN_DOCUMENT_PATH,
-          reasons: ['BLOBS'],
-          justification: 'Warm up Vase wallet assets and V8 bytecode for fast popup boot.',
-        });
-        return true;
-      } catch {
-        return false;
-      } finally {
-        offscreenPromise = null;
-      }
-    })();
-    return offscreenPromise;
-  }
 
   function finishSession(session, error, result, { keepWindowOpen = false } = {}) {
     if (session.finished) return;
@@ -535,17 +509,9 @@ export function createBackgroundController(api, options = {}) {
     }
   });
 
-  api?.runtime?.onInstalled?.addListener?.(() => {
-    void ensureOffscreenWarmup();
-  });
-  api?.runtime?.onStartup?.addListener?.(() => {
-    void ensureOffscreenWarmup();
-  });
-
   return {
     restored,
     grants,
-    ensureOffscreenWarmup,
     sweepExpired,
     getPendingRequests: () => [...pendingById.values()].map(({ id, origin, request, createdAt }) => ({
       id,

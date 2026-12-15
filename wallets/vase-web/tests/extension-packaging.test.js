@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { formatUtcTimestamp, LOTUS_MAINNET_CAIP2, LOTUS_TESTNET_CAIP2 } from '@givelotus/browser-connect';
 import {
   buildExtensionManifest,
+  DEFAULT_EXTENSION_VERSION,
   EXTENSION_CSP,
   SAFARI_EXTENSION_ICONS,
   SAFARI_POPUP_PATH,
@@ -50,14 +51,18 @@ test('a captured Chromium package keeps wallet and approval surfaces with exact 
   assert.throws(() => buildExtensionManifest('firefox', { localOrigin }), /Chromium package/);
 });
 
-test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari (omitting Safari SW type:module)', () => {
+test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, and safari (omitting Safari SW type:module)', async () => {
+  const pkg = JSON.parse(await readFile(resolve(APP_DIR, 'package.json'), 'utf8'));
+  assert.equal(DEFAULT_EXTENSION_VERSION, pkg.version);
+
   const chrome = buildExtensionManifest('chrome');
   assert.equal(chrome.manifest_version, 3);
+  assert.equal(chrome.version, pkg.version);
   assert.equal(chrome.side_panel.default_path, 'index.html?extMode=sidepanel');
-  assert.ok(chrome.permissions.includes('offscreen'));
-  assert.ok(chrome.permissions.includes('alarms'));
+  assert.deepEqual(chrome.permissions, ['storage', 'sidePanel', 'alarms']);
   assert.equal(chrome.background.service_worker, 'background.js');
   assert.equal(chrome.content_security_policy.extension_pages, EXTENSION_CSP);
+  assert.match(chrome.content_security_policy.extension_pages, /connect-src 'self' https: wss:/);
   assert.equal(chrome.content_scripts.length, 1);
   assert.equal(chrome.content_scripts[0].js[0], 'content.js');
   assert.equal(chrome.content_scripts[0].run_at, 'document_start');
@@ -65,6 +70,8 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(chrome.content_scripts[0].all_frames, false);
 
   const firefox = buildExtensionManifest('firefox');
+  assert.equal(firefox.version, pkg.version);
+  assert.deepEqual(firefox.permissions, ['storage', 'alarms']);
   assert.equal(firefox.sidebar_action.default_panel, 'index.html?extMode=sidebar');
   assert.deepEqual(firefox.background.scripts, ['background.js']);
   assert.equal(firefox.browser_specific_settings.gecko.id, 'vase-web@lotus.net');
@@ -74,6 +81,8 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(firefox.content_security_policy.extension_pages, EXTENSION_CSP);
 
   const safari = buildExtensionManifest('safari');
+  assert.equal(safari.version, pkg.version);
+  assert.deepEqual(safari.permissions, ['storage', 'alarms']);
   assert.equal(safari.action.default_popup, SAFARI_POPUP_PATH);
   assert.deepEqual(safari.icons, SAFARI_EXTENSION_ICONS);
   assert.deepEqual(safari.action.default_icon, SAFARI_EXTENSION_ICONS);
@@ -83,25 +92,44 @@ test('buildExtensionManifest generates valid MV3 manifests for chrome, firefox, 
   assert.equal(safari.content_scripts[0].js[0], 'content.js');
   assert.equal(safari.content_security_policy.extension_pages, EXTENSION_CSP);
 
-  // Unused 'scripting' permission must never be requested on any target.
+  // Unused 'scripting', 'activeTab', and 'offscreen' permissions must never be requested on any target.
   for (const manifest of [chrome, firefox, safari]) {
     assert.equal(manifest.permissions.includes('scripting'), false);
+    assert.equal(manifest.permissions.includes('activeTab'), false);
+    assert.equal(manifest.permissions.includes('offscreen'), false);
   }
 });
 
-test('storeRelease manifests strip localhost/127.0.0.1 and validate numeric X.Y.Z semver', () => {
+test('storeRelease and storeBuild manifests strip localhost/127.0.0.1 and validate numeric X.Y.Z semver', () => {
   assert.equal(validateExtensionVersion('1.2.3'), '1.2.3');
   assert.throws(() => validateExtensionVersion('1.2.3-beta.1'), /numeric X\.Y\.Z/);
   assert.throws(() => validateExtensionVersion('v1.0.0'), /numeric X\.Y\.Z/);
 
-  for (const target of ['chrome', 'firefox', 'safari']) {
-    const manifest = buildExtensionManifest(target, { storeRelease: true, version: '0.2.0' });
-    assert.equal(manifest.version, '0.2.0');
-    assert.deepEqual(manifest.host_permissions, STORE_CONTENT_MATCHES);
-    assert.deepEqual(manifest.content_scripts[0].matches, STORE_CONTENT_MATCHES);
-    assert.equal(manifest.content_security_policy.extension_pages, STORE_EXTENSION_CSP);
-    assert.doesNotMatch(JSON.stringify(manifest), /localhost|127\.0\.0\.1/);
+  for (const flag of [{ storeRelease: true }, { storeBuild: true }]) {
+    for (const target of ['chrome', 'firefox', 'safari']) {
+      const manifest = buildExtensionManifest(target, { ...flag, version: '0.2.0' });
+      assert.equal(manifest.version, '0.2.0');
+      assert.deepEqual(manifest.host_permissions, STORE_CONTENT_MATCHES);
+      assert.deepEqual(manifest.content_scripts[0].matches, STORE_CONTENT_MATCHES);
+      assert.equal(manifest.content_security_policy.extension_pages, STORE_EXTENSION_CSP);
+      assert.match(manifest.content_security_policy.extension_pages, /connect-src 'self' https: wss:;/);
+      assert.doesNotMatch(JSON.stringify(manifest), /localhost|127\.0\.0\.1/);
+    }
   }
+});
+
+test('public/wallet.webmanifest aligns theme_color with index.html and includes description and maskable icon', async () => {
+  const manifest = JSON.parse(await readFile(resolve(APP_DIR, 'public/wallet.webmanifest'), 'utf8'));
+  const indexHtml = await readFile(resolve(APP_DIR, 'index.html'), 'utf8');
+  const themeMatch = indexHtml.match(/<meta\s+name="theme-color"\s+content="([^"]+)"/i);
+  assert.ok(themeMatch, 'index.html must declare theme-color meta tag');
+  assert.equal(manifest.theme_color, themeMatch[1]);
+  assert.equal(manifest.background_color, themeMatch[1]);
+  assert.ok(typeof manifest.description === 'string' && manifest.description.trim().length > 0);
+  assert.ok(
+    manifest.icons.some((icon) => typeof icon.purpose === 'string' && icon.purpose.split(/\s+/).includes('maskable')),
+    'wallet.webmanifest must declare a maskable icon entry',
+  );
 });
 
 test('transformExtensionIndexHtml enforces strict CSP and non-blocking popup boot', () => {
@@ -178,15 +206,12 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
   const tabReplacedListeners = [];
   let createdWindows = 0;
   let removedWindows = 0;
-  let offscreenCreated = 0;
 
   const mockApi = {
     runtime: {
       id: 'vase-test-ext',
       getURL: (p) => `chrome-extension://vase-test-ext/${p}`,
       onConnect: { addListener: (fn) => connectListeners.push(fn) },
-      onInstalled: { addListener: () => {} },
-      onStartup: { addListener: () => {} },
     },
     storage: {
       session: {
@@ -217,20 +242,10 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
       onUpdated: { addListener: (fn) => tabUpdatedListeners.push(fn) },
       onReplaced: { addListener: (fn) => tabReplacedListeners.push(fn) },
     },
-    offscreen: {
-      hasDocument: async () => offscreenCreated > 0,
-      createDocument: async () => {
-        offscreenCreated += 1;
-      },
-    },
   };
 
   const controller = createBackgroundController(mockApi);
   await controller.restored;
-
-  assert.equal(await controller.ensureOffscreenWarmup(), true);
-  assert.equal(await controller.ensureOffscreenWarmup(), true);
-  assert.equal(offscreenCreated, 1);
 
   function makePort(name, sender) {
     const msgListeners = [];
@@ -457,6 +472,8 @@ assert 'background.js' in names
 assert 'content.js' in names
 assert 'approval-window.js' not in names, 'raw approval-window.js must be inlined and excluded'
 assert 'runtime-adapter.js' not in names, 'raw runtime-adapter.js must be inlined and excluded'
+assert 'offscreen.html' not in names, 'unused offscreen.html must not be packaged'
+assert 'offscreen.js' not in names, 'unused offscreen.js must not be packaged'
 manifest = json.loads(z.read('manifest.json'))
 if sys.argv[2] == 'safari':
   assert 'type' not in manifest['background']
