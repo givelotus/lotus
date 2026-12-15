@@ -388,7 +388,7 @@ function inspectMode() {
     const previous=inspectPreviousAccountWallet(checkpoint.value);
     if(previous){accountRecord.value=previous;accountPrevious.value=true;}
   }
-  mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value);
+  mode.value=accountRecord.value?(accountPrevious.value?'account-recover-previous':'account-unlock'):vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() });
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
     accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
@@ -523,7 +523,7 @@ async function init() {
       // so users can always access their Recovery Code or download a backup.
       const known = lastVerifiedCheckpoint();
       if (!known) throw failure;
-      const hasLocalWallet = ['unlock', 'migrate'].includes(vaultStatus(known));
+      const hasLocalWallet = ['unlock', 'migrate'].includes(vaultStatus(known, { chainId: network?.value?.chainId ?? activeChainId() }));
       const hasAccountWallet = Boolean(
         sharedAccountWallet && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
       );
@@ -697,7 +697,7 @@ async function unlockWithPasskey() {
     await navigator.locks.request(sessionLockName, { ifAvailable: true }, async lease => {
       if (!lease) throw new Error('Lock the wallet in the other tab first.');
       if (!isExtensionOrigin && inspectAccountWallet(checkpoint.value)) throw new Error('An account wallet exists. Reload Vase before continuing.');
-      if (vaultStatus(checkpoint.value) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
+      if (vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() }) !== 'unlock') throw new Error('Wallet storage changed. Reload before continuing.');
       const opened = await unlockWithLocalPasskey(checkpoint.value);
       if (opening !== generation) { opened.fill(0); return; }
       password.value = confirmation.value = '';
@@ -867,7 +867,7 @@ async function performAccount(action,args) {
       let opened;
       try {
         check();
-        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && vaultStatus(checkpoint.value)!=='create')throw new Error('Wallet storage changed. Reload Vase.');
+        if(!['unlock','offline-passkey','restore-current','recover-previous'].includes(action) && !(['recover-account','recover-account-server'].includes(action)&&accountRecord.value) && vaultStatus(checkpoint.value, { chainId: network?.value?.chainId ?? activeChainId() })!=='create')throw new Error('Wallet storage changed. Reload Vase.');
         if(action==='offline-passkey'){
           const current=inspectAccountWallet(checkpoint.value);
           if(!current||!accountRecord.value||JSON.stringify(current)!==JSON.stringify(accountRecord.value))throw new Error('Wallet storage changed. Reload Vase.');

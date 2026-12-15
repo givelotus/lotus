@@ -322,3 +322,51 @@ test('#754 opening Payment Link with an amount always syncs XPI and the latest a
   assert.doesNotMatch(gift, /props\.initialAmount && !amountInput\.value/);
   assert.doesNotMatch(gift, /props\.initialNote && !giftNote\.value/);
 });
+
+test('retired pre-reset testnet vault never traps WalletAccess in Wallet storage changed', async () => {
+  const access = read('../src/WalletAccess.vue');
+  // Every vaultStatus call in WalletAccess forwards chainId context.
+  const bareCalls = access.match(/vaultStatus\([^,)]+\)/g) ?? [];
+  assert.deepEqual(bareCalls, [], 'WalletAccess.vue must pass { chainId } to every vaultStatus(...) call');
+
+  await withVite(async (server) => {
+    const registryMod = await import('../../../docs/lotus/network-profiles/v1.json', { with: { type: 'json' } });
+    const registry = registryMod.default;
+    const oldCheckpoint = registry.profiles['lotus-public-testnet-2'].block_1_rpc_hex;
+    const resetProfile = registry.profiles[registry.signing_profiles.testnet];
+    const newTestnetChainId = resetProfile.signing_chain_id_hex;
+    const newTestnetCheckpoint = resetProfile.block_1_rpc_hex;
+
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const store = new Map([[`vase-vault:1:${oldCheckpoint}`, '{"data":"retired"}']]);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        get length() { return store.size; },
+        key(index) { return [...store.keys()][index] ?? null; },
+        getItem(key) { return store.has(key) ? store.get(key) : null; },
+        setItem(key, value) { store.set(key, String(value)); },
+        removeItem(key) { store.delete(key); },
+        clear() { store.clear(); },
+      },
+    });
+    try {
+      const { openVault, vaultStatus } = await server.ssrLoadModule('/src/vault.js');
+      assert.equal(vaultStatus(newTestnetCheckpoint), 'create');
+      assert.equal(vaultStatus(newTestnetCheckpoint, { chainId: newTestnetChainId }), 'create');
+      const created = await openVault(
+        newTestnetCheckpoint,
+        'correct-horse-battery',
+        'create',
+        '',
+        { chainId: newTestnetChainId },
+      );
+      assert.equal(created.length, 32);
+      created.fill(0);
+    } finally {
+      if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      else delete globalThis.localStorage;
+    }
+  });
+});

@@ -27,7 +27,7 @@ function findLocalVaultRecord(checkpoint, chainId) {
   for (let i = 0; i < localStorage.length; i += 1) {
     const key = localStorage.key(i);
     const match = /^vase-vault:1:([0-9a-f]{64})$/.exec(key ?? '');
-    if (!match || retired.has(match[1])) continue;
+    if (!match || retired.has(match[1]) || isRetiredTestnetCheckpoint(match[1])) continue;
     const sealed = localStorage.getItem(key);
     if (sealed !== null) {
       return { key, sealed, unified: false, crossNetwork: true };
