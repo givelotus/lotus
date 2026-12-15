@@ -67,11 +67,39 @@ pub fn meets_target(block_id: &[u8; 32], target: &[u8; 32]) -> bool {
 /// Offset of the compact target `bits:u32` in the header.
 pub const BITS_OFFSET: usize = 32;
 
+/// Encode a 32-byte little-endian target as P04 compact bits, as the node's
+/// `EncodeTarget` (`src/lotus_v2/header.cpp`) does. Zero encodes as 0.
+pub fn encode_compact(target: &[u8; 32]) -> u32 {
+    let Some(top) = target.iter().rposition(|byte| *byte != 0) else {
+        return 0;
+    };
+    let mut exponent = top as u32 + 1;
+    let mut mantissa = if exponent <= 3 {
+        let value = target[..=top]
+            .iter()
+            .rev()
+            .fold(0u32, |value, byte| (value << 8) | u32::from(*byte));
+        value << (8 * (3 - exponent))
+    } else {
+        (u32::from(target[top]) << 16)
+            | (u32::from(target[top - 1]) << 8)
+            | u32::from(target[top - 2])
+    };
+    if mantissa & 0x0080_0000 != 0 {
+        mantissa >>= 8;
+        exponent += 1;
+    }
+    (exponent << 24) | mantissa
+}
+
 /// Decode P04 compact bits into a 32-byte little-endian target.
 ///
 /// e is the high byte and m the low 23 bits; the sign bit (0x00800000) must be
-/// zero. T = m >> 8*(3-e) when e <= 3, else m << 8*(e-3). Zero and values
-/// wider than 256 bits are rejected. The POW_LIMIT check is the node's.
+/// zero. T = m >> 8*(3-e) when e <= 3, else m << 8*(e-3). Zero, values wider
+/// than 256 bits and non-canonical bits (those that [`encode_compact`] does
+/// not give back from their own target) are rejected, as the node's
+/// `DecodeTarget` rejects them. The proof-of-work limit is checked by
+/// [`decode_compact_within`].
 pub fn decode_compact(bits: u32) -> Result<[u8; 32]> {
     if bits & 0x0080_0000 != 0 {
         bail!("compact target {bits:08x} has the sign bit set");
@@ -96,6 +124,24 @@ pub fn decode_compact(bits: u32) -> Result<[u8; 32]> {
     }
     if target.iter().all(|byte| *byte == 0) {
         bail!("compact target {bits:08x} decodes to zero");
+    }
+    let canonical = encode_compact(&target);
+    if canonical != bits {
+        bail!("compact target {bits:08x} is not canonical (the node writes {canonical:08x})");
+    }
+    Ok(target)
+}
+
+/// [`decode_compact`], and the target must be at or below `limit` (a 32-byte
+/// little-endian target, such as the network's proof-of-work limit), as the
+/// node's `DecodeTarget` requires.
+pub fn decode_compact_within(bits: u32, limit: &[u8; 32]) -> Result<[u8; 32]> {
+    let target = decode_compact(bits)?;
+    if !meets_target(&target, limit) {
+        bail!(
+            "compact target {bits:08x} is above the limit {}",
+            target_to_rpc_hex(limit)
+        );
     }
     Ok(target)
 }
@@ -197,8 +243,8 @@ mod tests {
 
     /// The regtest genesis block of the reset node: its header from
     /// `test/functional/test_framework/blocktools.py` and the chain id of
-    /// "Lotus regtest". The node prints the id byte-reversed
-    /// (`40c4d549...33a5`); the raw digest is its reverse.
+    /// "Lotus regtest". The node prints the id with its bytes in order, so
+    /// `getblockhash 0` is the hex of the raw digest (`a5333ff9...c440`).
     #[test]
     fn reset_regtest_genesis_block_id() {
         let header = hex::decode(concat!(
@@ -214,11 +260,10 @@ mod tests {
                 .unwrap()
                 .try_into()
                 .unwrap();
-        let mut id = hashes(&header, &chain_id).unwrap().2;
-        id.reverse();
+        let id = hashes(&header, &chain_id).unwrap().2;
         assert_eq!(
-            hex::encode(id),
-            "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5"
+            id_to_display_hex(&id),
+            "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440"
         );
     }
 
@@ -239,12 +284,70 @@ mod tests {
             decode_compact(0x0312_3456).unwrap()[..3],
             [0x56, 0x34, 0x12]
         );
-        assert_eq!(decode_compact(0x0212_3456).unwrap()[..2], [0x34, 0x12]);
+        assert_eq!(decode_compact(0x0212_3400).unwrap()[..2], [0x34, 0x12]);
+        assert_eq!(decode_compact(0x0500_8000).unwrap()[3], 0x80);
         assert!(decode_compact(0x0480_0001).is_err(), "sign bit");
-        assert!(decode_compact(0x2100_0001).is_ok());
+        assert!(decode_compact(0x1f01_0000).unwrap()[30] == 1);
         assert!(decode_compact(0x2201_0000).is_err(), "overflow");
         assert!(decode_compact(0x1d00_0000).is_err(), "zero");
         assert!(decode_compact(0x0100_00ff).is_err(), "shifted to zero");
+    }
+
+    #[test]
+    fn compact_decoding_rejects_noncanonical_bits() {
+        // Each pair: bits the node refuses, and the bits it writes for the
+        // same target.
+        for (loose, canonical) in [
+            (0x0212_3456, 0x0212_3400), // a dropped low byte that is not zero
+            (0x0400_1234, 0x0312_3400), // a leading zero byte in the mantissa
+            (0x1e00_00ff, 0x1d00_ff00), // two leading zero bytes
+            (0x2100_0001, 0x1f01_0000), // exponent above the top byte
+            (0x0112_0034, 0x0112_0000), // e = 1 with a dropped byte that is not zero
+        ] {
+            let target = decode_compact(canonical).unwrap();
+            assert_eq!(encode_compact(&target), canonical);
+            let error = decode_compact(loose).unwrap_err().to_string();
+            assert!(error.contains("not canonical"), "{:08x}: {}", loose, error);
+        }
+    }
+
+    #[test]
+    fn compact_encoding_round_trips() {
+        for bits in [
+            0x207f_ffff,
+            0x1d00_ffff,
+            0x1d05_0000,
+            0x1f00_ffff,
+            0x0312_3456,
+            0x0500_8000,
+            0x0101_0000,
+        ] {
+            assert_eq!(
+                encode_compact(&decode_compact(bits).unwrap()),
+                bits,
+                "{bits:08x}"
+            );
+        }
+        assert_eq!(encode_compact(&[0; 32]), 0);
+        // A top byte with its high bit set moves into a wider exponent.
+        let mut target = [0u8; 32];
+        target[2] = 0x80;
+        assert_eq!(encode_compact(&target), 0x0400_8000);
+    }
+
+    #[test]
+    fn compact_decoding_within_a_limit() {
+        let limit = decode_compact(0x207f_ffff).unwrap();
+        assert_eq!(decode_compact_within(0x207f_ffff, &limit).unwrap(), limit);
+        assert!(decode_compact_within(0x1d00_ffff, &limit).is_ok());
+        let error = decode_compact_within(0x2100_8000, &limit)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("above the limit"), "{}", error);
+        assert!(
+            decode_compact_within(0x2100_0001, &limit).is_err(),
+            "non-canonical first"
+        );
     }
 
     #[test]
