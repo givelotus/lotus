@@ -630,8 +630,11 @@ watch(
       void inspectIncomingClaim();
       void refreshFeeRate();
     } else if (paymentLinksAvailable.value) {
-      if (props.initialAmount && !amountInput.value) amountInput.value = props.initialAmount;
-      if (props.initialNote && !giftNote.value) giftNote.value = props.initialNote;
+      if (props.initialAmount) {
+        amountUnit.value = 'XPI';
+        amountInput.value = props.initialAmount;
+      }
+      if (props.initialNote) giftNote.value = props.initialNote;
       giftPin.value = generateRandomGiftPin();
       refreshPendingGifts();
       void syncDiscoveredGifts();

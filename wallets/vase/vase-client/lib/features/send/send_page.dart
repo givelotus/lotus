@@ -73,6 +73,9 @@ class SendPage extends HookWidget {
     final supportsGiftLinks = context.select<WalletModel, bool>(
       (model) => model.supportsGiftLinks,
     );
+    final spendableBalance = context.select<WalletModel, BigInt?>(
+      (model) => model.balance?.balance,
+    );
     final amountCtrl = useTextEditingController();
     final addressCtrl = useTextEditingController();
     final noteCtrl = useTextEditingController();
@@ -114,8 +117,14 @@ class SendPage extends HookWidget {
       }
       return null;
     }, [sendModel.address]);
+    final exceedsBalance =
+        spendableBalance != null &&
+        sendModel.amount > BigInt.zero &&
+        sendModel.amount > spendableBalance;
+    final canGenerateLink = sendModel.amount > BigInt.zero && !exceedsBalance;
     final sendEnabled =
         amountCtrl.text.isNotEmpty &&
+        !exceedsBalance &&
         addressCtrl.text.isNotEmpty &&
         (!isHandle ||
             verifiedHandle.value?.handle ==
@@ -192,13 +201,25 @@ class SendPage extends HookWidget {
                                 minLines: 1,
                                 maxLines: 2,
                                 readOnly: true,
-                                decoration: const InputDecoration(
+                                style: exceedsBalance
+                                    ? TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                      )
+                                    : null,
+                                decoration: InputDecoration(
                                   labelText: 'Amount',
                                   floatingLabelBehavior:
                                       FloatingLabelBehavior.always,
                                   hintText: 'Enter or scan qr code',
+                                  errorText: exceedsBalance
+                                      ? 'Exceeds spendable balance'
+                                      : null,
                                   labelStyle: TextStyle(
-                                    color: AppColors.lotusPink,
+                                    color: exceedsBalance
+                                        ? Theme.of(context).colorScheme.error
+                                        : AppColors.lotusPink,
                                   ),
                                   border: InputBorder.none,
                                 ),
@@ -480,11 +501,11 @@ class SendPage extends HookWidget {
           : !hasAddress
           ? FloatingActionButton.extended(
               tooltip: 'Generate Payment Link',
-              backgroundColor: sendModel.amount > BigInt.zero
+              backgroundColor: canGenerateLink
                   ? AppColors.lotusPink
                   : Colors.grey,
-              elevation: sendModel.amount > BigInt.zero ? 1 : 0,
-              onPressed: sendModel.amount > BigInt.zero
+              elevation: canGenerateLink ? 1 : 0,
+              onPressed: canGenerateLink
                   ? () async {
                       if (sendModel.reviewOpen) return;
                       sendModel.reviewOpen = true;
