@@ -520,6 +520,16 @@
       "linuxSetup": "Cài đặt trên Linux",
       "sourceBuild": "Biên dịch macOS / ARM64"
     },
+    "miner": {
+      "tag": "Trình đào",
+      "titlePrefix": "Trình đào GPU Lotus (",
+      "titleSuffix": ")",
+      "body": "Trình đào GPU OpenCL (CLI và giao diện desktop tùy chọn) để đào Lotus (XPI) với nút lotusd của riêng bạn hoặc qua pool.",
+      "ctaDownloads": "Tải tệp nhị phân",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Ghi chú phát hành",
+      "sourceSetup": "Mã nguồn & cài đặt ↗"
+    },
     "compiler": {
       "tag": "Trình biên dịch · v0.4.0 · ấn bản \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Node Lotus",
         "body": "Các bản phát hành nút Lotus hiện tại. Khu vực này sẽ cung cấp bản mạng thử nghiệm cho đến khi mạng chính ra mắt."
+      },
+      "miner": {
+        "title": "Trình đào GPU Lotus",
+        "body": "Các gói trình đào GPU OpenCL biên dịch sẵn cho macOS, Linux và Windows, được xác minh bằng SHA256SUMS."
       },
       "legacy": {
         "title": "Node Lotus Legacy (v1)",

@@ -520,6 +520,16 @@
       "linuxSetup": "Linux सेटअप",
       "sourceBuild": "macOS / ARM64 बिल्ड"
     },
+    "miner": {
+      "tag": "माइनर",
+      "titlePrefix": "Lotus GPU माइनर (",
+      "titleSuffix": ")",
+      "body": "अपने स्वयं के lotusd नोड या पूल के साथ Lotus (XPI) माइन करने के लिए OpenCL GPU माइनर (CLI और वैकल्पिक डेस्कटॉप GUI)।",
+      "ctaDownloads": "बाइनरी डाउनलोड करें",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "रिलीज़ नोट्स",
+      "sourceSetup": "सोर्स और सेटअप ↗"
+    },
     "compiler": {
       "tag": "कम्पाइलर · v0.4.0 · संस्करण \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Lotus नोड",
         "body": "मौजूदा Lotus नोड रिलीज़। मेननेट लॉन्च होने तक यहाँ टेस्टनेट बिल्ड ही मिलेंगे।"
+      },
+      "miner": {
+        "title": "Lotus GPU माइनर",
+        "body": "macOS, Linux और Windows के लिए पहले से बने OpenCL GPU माइनर पैकेज, SHA256SUMS के साथ सत्यापित।"
       },
       "legacy": {
         "title": "Lotus Legacy (v1) नोड",

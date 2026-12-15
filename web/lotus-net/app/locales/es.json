@@ -520,6 +520,16 @@
       "linuxSetup": "Configuración en Linux",
       "sourceBuild": "Compilación macOS / ARM64"
     },
+    "miner": {
+      "tag": "Minero",
+      "titlePrefix": "Minero GPU de Lotus (",
+      "titleSuffix": ")",
+      "body": "Minero GPU OpenCL (CLI y GUI de escritorio opcional) para minar Lotus (XPI) con tu propio nodo lotusd o en un pool.",
+      "ctaDownloads": "Descargar binarios",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Notas de la versión",
+      "sourceSetup": "Código y configuración ↗"
+    },
     "compiler": {
       "tag": "Compilador · v0.4.0 · edición \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Nodo de Lotus",
         "body": "Lanzamientos actuales del nodo Lotus. Aquí encontrarás compilaciones de testnet hasta que se lance la mainnet."
+      },
+      "miner": {
+        "title": "Minero GPU de Lotus",
+        "body": "Paquetes precompilados del minero GPU OpenCL para macOS, Linux y Windows, verificados con SHA256SUMS."
       },
       "legacy": {
         "title": "Nodo Lotus Legacy (v1)",

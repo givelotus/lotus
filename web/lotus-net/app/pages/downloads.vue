@@ -17,19 +17,22 @@ useHead({
 
 const { public: config } = useRuntimeConfig()
 
-// Published daemon releases, collected by scripts/releases.mjs at build time.
+// Published releases, collected by scripts/releases.mjs at build time.
 const releaseSections = [
   { id: 'node', repository: 'givelotus/lotusd' },
+  { id: 'miner', repository: 'givelotus/lotus' },
   { id: 'legacy', repository: 'givelotus/lotusd' },
   { id: 'ecashd', repository: 'givelotus/ecashd' },
 ].map(section => ({ ...section, release: releaseData.products[section.id] }))
 const megabytes = bytes => (bytes / 1048576).toFixed(1) + ' MB'
 const repository = 'https://github.com/givelotus/lotusd/releases'
+const minerRepository = 'https://github.com/givelotus/lotus/releases'
 // The node card and the Linux steps follow the newest published node release,
 // so a site build after a release needs no edit here. Until one is published
 // the card links to the release list instead of to files that do not exist.
 const nodeRelease = releaseData.products.node
 const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64') || null : null
+const minerRelease = releaseData.products.miner
 // Each archive unpacks to a directory named after its source revision.
 const linuxDirectory = 'lotusd-*-linux-amd64'
 
@@ -105,6 +108,30 @@ const compilerBuild = [
           <a :href="repository">{{ t('downloads.releases.all') }}</a>
         </p>
         <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
+      </LotusCard>
+
+      <LotusCard class="dl-card">
+        <p class="dl-tag">{{ t('downloads.miner.tag') }}<template v-if="minerRelease"> · {{ minerRelease.tag }}</template></p>
+        <h2>{{ t('downloads.miner.titlePrefix') }}<code>lotus-miner</code>{{ t('downloads.miner.titleSuffix') }}</h2>
+        <p>{{ t('downloads.miner.body') }}</p>
+        <div v-if="minerRelease" class="dl-actions">
+          <LotusButton href="#release-miner" variant="primary">{{ t('downloads.miner.ctaDownloads') }}</LotusButton>
+          <a v-if="minerRelease.checksums" :href="minerRelease.checksums">{{ t('downloads.miner.ctaChecksums') }}</a>
+          <a :href="minerRelease.url">{{ t('downloads.miner.ctaReleaseNotes') }}</a>
+        </div>
+        <p v-else>
+          {{ t('downloads.releases.none') }}
+          <a :href="minerRepository">{{ t('downloads.releases.all') }}</a>
+        </p>
+        <p class="dl-footnote">
+          <template v-if="minerRelease">
+            <template v-for="(file, index) in minerRelease.files" :key="file.name">
+              <a :href="file.url">{{ file.platform }}</a><template v-if="index < minerRelease.files.length - 1"> · </template>
+            </template>
+            ·
+          </template>
+          <a href="https://github.com/givelotus/lotus/tree/main/miner" target="_blank" rel="noopener noreferrer">{{ t('downloads.miner.sourceSetup') }}</a>
+        </p>
       </LotusCard>
 
       <LotusCard class="dl-card">

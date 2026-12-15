@@ -520,6 +520,16 @@
       "linuxSetup": "Installation Linux",
       "sourceBuild": "Compilation macOS / ARM64"
     },
+    "miner": {
+      "tag": "Mineur",
+      "titlePrefix": "Mineur GPU Lotus (",
+      "titleSuffix": ")",
+      "body": "Mineur GPU OpenCL (CLI et interface graphique de bureau en option) pour miner Lotus (XPI) avec votre propre nœud lotusd ou sur un pool.",
+      "ctaDownloads": "Télécharger les binaires",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Notes de version",
+      "sourceSetup": "Code source et configuration ↗"
+    },
     "compiler": {
       "tag": "Compilateur · v0.4.0 · édition \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Nœud Lotus",
         "body": "Versions actuelles du nœud Lotus. Attendez-vous à trouver ici des versions testnet jusqu’au lancement du mainnet."
+      },
+      "miner": {
+        "title": "Mineur GPU Lotus",
+        "body": "Paquets précompilés du mineur GPU OpenCL pour macOS, Linux et Windows, vérifiés avec SHA256SUMS."
       },
       "legacy": {
         "title": "Nœud Lotus Legacy (v1)",

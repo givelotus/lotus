@@ -520,6 +520,16 @@
       "linuxSetup": "Установка на Linux",
       "sourceBuild": "Сборка на macOS / ARM64"
     },
+    "miner": {
+      "tag": "Майнер",
+      "titlePrefix": "GPU-майнер Lotus (",
+      "titleSuffix": ")",
+      "body": "OpenCL GPU-майнер (CLI и опциональный десктопный GUI) для майнинга Lotus (XPI) через собственный узел lotusd или пул.",
+      "ctaDownloads": "Скачать бинарные файлы",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Примечания к выпуску",
+      "sourceSetup": "Исходный код и настройка ↗"
+    },
     "compiler": {
       "tag": "Компилятор · v0.4.0 · редакция \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Узел Lotus",
         "body": "Актуальные релизы ноды Lotus. До запуска мейннета здесь публикуются сборки тестнета."
+      },
+      "miner": {
+        "title": "GPU-майнер Lotus",
+        "body": "Готовые сборки OpenCL GPU-майнера для macOS, Linux и Windows с проверкой через SHA256SUMS."
       },
       "legacy": {
         "title": "Узел Lotus Legacy (v1)",

@@ -520,6 +520,16 @@
       "linuxSetup": "Linux セットアップ",
       "sourceBuild": "macOS / ARM64 ビルド"
     },
+    "miner": {
+      "tag": "マイナー",
+      "titlePrefix": "Lotus GPU マイナー（",
+      "titleSuffix": "）",
+      "body": "OpenCL 対応の GPU マイナー（CLI および任意のデスクトップ GUI）。自身の lotusd ノードまたはプールで Lotus (XPI) をマイニングできます。",
+      "ctaDownloads": "バイナリをダウンロード",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "リリースノート",
+      "sourceSetup": "ソースとセットアップ ↗"
+    },
     "compiler": {
       "tag": "コンパイラ · v0.4.0 · エディション \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Lotus ノード",
         "body": "現行の Lotus ノードリリース。メインネット公開まではテストネットビルドが提供されます。"
+      },
+      "miner": {
+        "title": "Lotus GPU マイナー",
+        "body": "macOS・Linux・Windows 向けのビルド済み OpenCL GPU マイナーパッケージ（SHA256SUMS 検証済み）。"
       },
       "legacy": {
         "title": "Lotus Legacy（v1）ノード",
