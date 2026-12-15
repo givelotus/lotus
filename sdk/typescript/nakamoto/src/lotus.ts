@@ -153,6 +153,7 @@ export {
   LotusUnsupportedError,
   lotusCoinsRoot,
   lotusOwnInputHash,
+  lotusMintDelta,
   lotusSignatureMessage,
   lotusSignatureOperand,
   lotusTemplatePaymentSize,
