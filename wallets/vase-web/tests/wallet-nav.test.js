@@ -102,16 +102,20 @@ test('Browser extensions and App installation entries hide in extension runtime'
   assert.equal(shouldShowAppInstallation({ isExtension: true, canInstall: true }), false);
 });
 
-test('Settings grouping and community links align with Dart Vase with zero direct Telegram links', () => {
+test('Settings grouping and community links include Help, Website, Community, Telegram, Discord, and Privacy', () => {
   assert.deepEqual(
     SETTINGS_GROUPS.map((g) => g.title),
     ['Wallet & Security', 'Notifications', 'More'],
   );
   assert.deepEqual(
     SETTINGS_COMMUNITY_LINKS.map((l) => l.url),
-    ['https://lotus.net/help', 'https://lotus.net', 'https://lotus.net/community'],
+    [
+      'https://lotus.net/help',
+      'https://lotus.net',
+      'https://lotus.net/community',
+      'https://t.me/TheLotusNetwork',
+      'https://discord.gg/KECbh3JEmm',
+      'https://lotus.net/privacy',
+    ],
   );
-  for (const link of SETTINGS_COMMUNITY_LINKS) {
-    assert.equal(/t\.me|telegram/i.test(link.url), false);
-  }
 });

@@ -56,6 +56,24 @@ export const SETTINGS_COMMUNITY_LINKS = Object.freeze([
     subtitle: 'lotus.net/community',
     url: 'https://lotus.net/community',
   }),
+  Object.freeze({
+    id: 'telegram',
+    label: 'Telegram',
+    subtitle: 't.me/TheLotusNetwork',
+    url: 'https://t.me/TheLotusNetwork',
+  }),
+  Object.freeze({
+    id: 'discord',
+    label: 'Discord',
+    subtitle: 'discord.gg/KECbh3JEmm',
+    url: 'https://discord.gg/KECbh3JEmm',
+  }),
+  Object.freeze({
+    id: 'privacy',
+    label: 'Privacy Policy',
+    subtitle: 'lotus.net/privacy',
+    url: 'https://lotus.net/privacy',
+  }),
 ]);
 
 export function detectExtensionRuntime(loc = globalThis.location, doc = globalThis.document) {
