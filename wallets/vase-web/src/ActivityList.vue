@@ -17,6 +17,7 @@ import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 
 const props = defineProps({
   records: { type: Array, required: true },
+  exportRecords: { type: Array, default: null },
   tipHeight: { type: Number, default: null },
   disabled: Boolean,
   unresolvedPayment: String,
@@ -106,16 +107,17 @@ function submitAnnotation(record) {
 }
 
 function onExportCsv() {
-  if (!props.records.length) return;
-  const csv = buildTransactionsCsv(props.records, {
+  const rows = props.exportRecords ?? props.records;
+  if (!rows.length) return;
+  const csv = buildTransactionsCsv(rows, {
     annotations: mergedAnnotations.value,
     notes: props.notes,
     contacts: props.contacts,
     oracleRate: props.oracleRate,
   });
   const downloaded = downloadTransactionsCsv(csv);
-  exportStatus.value = downloaded ? `Exported ${props.records.length} rows to CSV.` : 'CSV ready.';
-  emit('export-csv', { csv, count: props.records.length, downloaded });
+  exportStatus.value = downloaded ? `Exported ${rows.length} rows to CSV.` : 'CSV ready.';
+  emit('export-csv', { csv, count: rows.length, downloaded });
 }
 
 function monogram(name) {
