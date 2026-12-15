@@ -131,6 +131,7 @@ export async function handleFulfillIntentRequest(
       let maxFeeAtoms = 0n;
       let hasTokenOutflow = false;
       let branchRoots = [];
+      let methodName;
       let walletChecksPassed = true;
 
       if (intent.kind === 'payment' || intent.kind === 'burn') {
@@ -143,7 +144,7 @@ export async function handleFulfillIntentRequest(
         const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset));
         hasTokenOutflow = hasNegativeTokenDelta || hasTokenOutput;
         maxFeeAtoms = s.maxFeeAtoms;
-        if (s.mode === 'fund') {
+        if (s.mode === 'fund' || s.mode === 'cofund') {
           const grossOut = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
           netOutflowAtoms = grossOut > s.feeAtoms ? grossOut - s.feeAtoms : 0n;
         } else {
@@ -156,6 +157,7 @@ export async function handleFulfillIntentRequest(
           }
         }
         branchRoots = [...roots];
+        methodName = s.methodName;
         walletChecksPassed = s.walletChecks.passed === s.walletChecks.total;
       }
 
@@ -166,6 +168,7 @@ export async function handleFulfillIntentRequest(
         netOutflowAtoms,
         maxFeeAtoms,
         branchRoots,
+        methodName,
         walletChecksPassed,
         hasTokenOutflow,
         hasRequestedCustomerInfo: Boolean(validated.requestedCustomerInfo),
@@ -358,6 +361,9 @@ export async function handleSessionAllowanceRequest(
         allowedKinds: validated.allowedKinds,
         ...(validated.allowedBranchRoots
           ? { allowedBranchRoots: validated.allowedBranchRoots }
+          : {}),
+        ...(validated.allowedMethods
+          ? { allowedMethods: validated.allowedMethods }
           : {}),
         expiresAt: validated.expiresAt,
         ...(validated.label ? { label: validated.label } : {}),

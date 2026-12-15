@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createServer } from 'vite';
-import { LOTUS_REGTEST, decodeLotusTransaction } from '@givelotus/nakamoto/lotus';
+import { LOTUS_REGTEST, decodeLotusTransaction, verifyLotusSignature } from '@givelotus/nakamoto/lotus';
 import {
   BROWSER_CONNECT_PROTOCOL,
   LOTUS_REGTEST_CAIP2,
@@ -785,5 +785,244 @@ contract CheckedVault<owner: PublicKey> {
     });
     assert.equal(extValidated.intent.kind, 'contractCall');
     assert.equal(extValidated.intent.method, 'spend');
+  });
+});
+
+test('handleFulfillIntentRequest supports co-funded multi-input contractCall (join & move) with exact BIP-340 signatures and net wallet delta accounting', async () => {
+  await withViteModules(async ({ walletMod, networkMod, intentMod, compilerGenericMod }) => {
+    const { handleFulfillIntentRequest } = intentMod;
+    const { compileContract } = compilerGenericMod;
+    const { toHex } = networkMod;
+
+    const ctx = await createFundedTestWallet(
+      { walletMod, networkMod },
+      { nativeCoins: [500_000n, 500_000n] },
+    );
+    const playerPubHex = ctx.wallet.primaryPublicKeyHex;
+
+    const chessStubSource = `pragma edition "2026.3";
+contract ChessStub<owner: PublicKey, stake: Amount> {
+  wallet invariant {
+    require(this.coin.value >= stake);
+  }
+  function join(sig: Signature)
+    wallet out {
+      require(tx.outputs[0].value == stake + stake);
+    }
+  {
+    require(this.coin.value == stake);
+    require(tx.outputs[0].value == stake + stake);
+    require(checksig(sig, owner));
+  }
+  function move(sig: Signature)
+    wallet out {
+      require(tx.outputs[0].value == stake + stake);
+    }
+  {
+    require(this.coin.value == stake + stake);
+    require(tx.outputs[0].value == stake + stake);
+    require(checksig(sig, owner));
+  }
+}`;
+    const stake = 100_000n;
+    const artifact = compileContract(chessStubSource, {
+      contract: 'ChessStub',
+      bindings: { ChessStub: { owner: playerPubHex, stake } },
+    });
+
+    const stateRootHex = 'cc'.repeat(32);
+
+    // 1. Co-funded `join`: Phase 1 coin holds `stake` (100_000n), output 0 needs `2 * stake` (200_000n) + stateRoot.
+    // Wallet must attach its own UTXO to supply matching stake + relay fee and return change.
+    let joinApproval = null;
+    const joinResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-cofund-join',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: true,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'join',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '55'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake, branches: [artifact.policy.root], paths: [[0]] },
+            },
+          ],
+          outputs: [
+            {
+              value: stake * 2n,
+              branches: [artifact.policy.root],
+              paths: [[0]],
+              stateRoot: stateRootHex,
+            },
+          ],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: 'https://chess.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async (payload) => {
+          joinApproval = payload;
+          return { approved: true };
+        },
+      },
+    );
+
+    assert.ok(joinResp.result, `Expected co-funded join success, got ${JSON.stringify(joinResp.error)}`);
+    assert.equal(joinApproval.contractCall.mode, 'cofund');
+    assert.equal(joinApproval.contractCall.contractSpendAtoms, stake);
+    assert.equal(joinApproval.contractCall.contractContinuationAtoms, stake * 2n);
+    assert.ok(joinApproval.contractCall.feeAtoms > 0n);
+    // Strict net wallet delta: -(stake + feeAtoms)
+    assert.equal(
+      joinApproval.contractCall.xpiDeltaAtoms,
+      -(stake + joinApproval.contractCall.feeAtoms),
+    );
+    assert.equal(joinApproval.contractCall.walletChecks.total, 2);
+    assert.equal(joinApproval.contractCall.walletChecks.passed, 2);
+
+    const decodedJoin = decodeLotusTransaction(LOTUS_REGTEST, joinResp.result.rawTx);
+    assert.equal(decodedJoin.inputs.length, 2, '1 contract input + 1 wallet funding input');
+    assert.equal(decodedJoin.outputs.length, 2, '1 stateful contract output + 1 wallet change output');
+    assert.equal(decodedJoin.outputs[0].value, stake * 2n);
+    assert.equal(toHex(decodedJoin.outputs[0].stateRoot), stateRootHex);
+    assert.equal(
+      decodedJoin.outputs[1].value,
+      500_000n - stake - joinApproval.contractCall.feeAtoms,
+    );
+
+    // Cryptographically verify BOTH BIP-340 FULL signatures (input 0 contract + input 1 wallet UTXO)
+    const resolvedJoinCoins = [
+      { value: stake, branches: [hexToUint8(artifact.policy.root)], paths: [[0]] },
+      { value: 500_000n, branches: [hexToUint8(ctx.firstRoot)], paths: [[0]] },
+    ];
+    assert.equal(
+      verifyLotusSignature(
+        LOTUS_REGTEST,
+        decodedJoin,
+        resolvedJoinCoins,
+        { inputIndex: 0, witnessIndex: 0, mode: 0 },
+        decodedJoin.inputs[0].witnesses[0].arguments[0],
+        hexToUint8(playerPubHex),
+      ),
+      true,
+      'Contract input 0 BIP-340 signature must verify',
+    );
+    assert.equal(
+      verifyLotusSignature(
+        LOTUS_REGTEST,
+        decodedJoin,
+        resolvedJoinCoins,
+        { inputIndex: 1, witnessIndex: 0, mode: 0 },
+        decodedJoin.inputs[1].witnesses[0].arguments[0],
+        decodedJoin.inputs[1].witnesses[0].arguments[1],
+      ),
+      true,
+      'Wallet funding input 1 BIP-340 signature must verify',
+    );
+
+    // 2. Co-funded `move`: Phase 2 coin holds `2 * stake` (200_000n), output 0 keeps `2 * stake` intact.
+    // Wallet pays ONLY the relay fee from its own UTXO.
+    const nextStateRootHex = 'dd'.repeat(32);
+    let moveApproval = null;
+    const moveResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-cofund-move',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'move',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '66'.repeat(32),
+              prevIndex: 0,
+              coin: {
+                value: stake * 2n,
+                branches: [artifact.policy.root],
+                paths: [[0]],
+                stateRoot: stateRootHex,
+              },
+            },
+          ],
+          outputs: [
+            {
+              value: stake * 2n,
+              branches: [artifact.policy.root],
+              paths: [[0]],
+              stateRoot: nextStateRootHex,
+            },
+          ],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: 'https://chess.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async (payload) => {
+          moveApproval = payload;
+          return { approved: true };
+        },
+      },
+    );
+
+    assert.ok(moveResp.result, `Expected co-funded move success, got ${JSON.stringify(moveResp.error)}`);
+    assert.equal(moveApproval.contractCall.mode, 'cofund');
+    assert.equal(moveApproval.contractCall.xpiDeltaAtoms, -moveApproval.contractCall.feeAtoms);
+    const decodedMove = decodeLotusTransaction(LOTUS_REGTEST, moveResp.result.rawTx);
+    assert.equal(decodedMove.inputs.length, 2);
+    assert.equal(decodedMove.outputs.length, 2);
+    assert.equal(decodedMove.outputs[0].value, stake * 2n);
+    assert.equal(toHex(decodedMove.outputs[0].stateRoot), nextStateRootHex);
+
+    // 3. Co-funded maxFeeAtoms exceeded -> fails closed BEFORE approval
+    const highFeeResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'cc-cofund-high-fee',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'move',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '77'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake * 2n, branches: [artifact.policy.root], paths: [[0]], stateRoot: stateRootHex },
+            },
+          ],
+          outputs: [
+            { value: stake * 2n, branches: [artifact.policy.root], paths: [[0]], stateRoot: nextStateRootHex },
+          ],
+          maxFeeAtoms: 100n,
+        },
+      },
+      { verifiedOrigin: 'https://chess.lotus.net' },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => {
+          throw new Error('should not prompt when co-funded fee exceeds maxFeeAtoms');
+        },
+      },
+    );
+    assert.equal(highFeeResp.error?.code, 'invalid_request');
+    assert.match(highFeeResp.error?.message ?? '', /maxFeeAtoms/);
   });
 });

@@ -36,6 +36,8 @@ import {
   LOTUS_MAX_INPUTS,
   LOTUS_MAX_MONEY,
   LOTUS_RESET_COMMITMENTS,
+  lotusKeyhash,
+  lotusKeyhashProgram,
   lotusMoneyRange,
   normalizeLotusCoinStatus,
   recoverLotusPaymentCodeSpendKey,
@@ -2047,6 +2049,158 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       rawTransactions: [params.rawHex],
       rawTx,
       broadcast: true,
+    };
+  }
+
+  /**
+   * Select native wallet UTXOs to co-fund a multi-input contractCall where the
+   * contract outputs + relay fee exceed the spent covenant UTXO value.
+   */
+  async planCoFundedInputs(params: {
+    readonly deficitAtoms: bigint;
+    readonly feeForShape: (
+      walletInputCount: number,
+      hasChange: boolean,
+      rate: FeeParameters
+    ) => bigint;
+  }): Promise<{
+    readonly selectedCoins: readonly (LotusCoin & { readonly root: string; readonly script?: Uint8Array })[];
+    readonly walletInTotal: bigint;
+    readonly changeRoot: string;
+    readonly changeAtoms: bigint;
+    readonly feeAtoms: bigint;
+    readonly rate: FeeParameters;
+    readonly chain: LotusChainDescriptor;
+  }> {
+    if (params.deficitAtoms < 0n) {
+      throw new RangeError("Co-funding deficitAtoms must be non-negative");
+    }
+    const { coins, rate } = await this.readPaymentView();
+    const nativeCoins = coins
+      .filter((coin) => !coin.tokenId && coin.value > 0n)
+      .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
+
+    const changeRoot = this.rootAt(1, this.state.changeIndex);
+    const selected: (LotusCoin & { readonly root: string; readonly script?: Uint8Array })[] = [];
+    let walletInTotal = 0n;
+
+    for (const coin of nativeCoins) {
+      let root: string | undefined;
+      let script: Uint8Array | undefined;
+      if (coin.origin === "payment-code") {
+        root = coin.paymentCodeMeta?.destinationRoot;
+      } else if (coin.secret) {
+        const pub = lotusXOnlyKey(coin.secret);
+        root = this.paymentCodec.keyhashDestination(pub).root;
+        script = lotusKeyhashProgram(lotusKeyhash(pub));
+      }
+      if (!root) continue;
+      selected.push({ ...coin, root, ...(script ? { script } : {}) });
+      walletInTotal += coin.value;
+
+      const feeWithChange = params.feeForShape(selected.length, true, rate);
+      if (walletInTotal >= params.deficitAtoms + feeWithChange + rate.dustLimitAtoms) {
+        const changeAtoms = walletInTotal - params.deficitAtoms - feeWithChange;
+        return {
+          selectedCoins: selected,
+          walletInTotal,
+          changeRoot,
+          changeAtoms,
+          feeAtoms: feeWithChange,
+          rate,
+          chain: this.chain,
+        };
+      }
+
+      const feeNoChange = params.feeForShape(selected.length, false, rate);
+      if (walletInTotal >= params.deficitAtoms + feeNoChange) {
+        return {
+          selectedCoins: selected,
+          walletInTotal,
+          changeRoot,
+          changeAtoms: 0n,
+          feeAtoms: walletInTotal - params.deficitAtoms,
+          rate,
+          chain: this.chain,
+        };
+      }
+    }
+
+    throw new LotusInsufficientFundsError(
+      `Insufficient XPI balance to co-fund contract call (needed at least ${params.deficitAtoms} atoms plus fee).`
+    );
+  }
+
+  /**
+   * Sign and optionally broadcast a co-funded multi-input P01 contract transaction,
+   * recording spent wallet inputs and change index atomically under the wallet lock.
+   */
+  async signAndBroadcastCoFundedTransaction(params: {
+    readonly selectedCoins: readonly LotusCoin[];
+    readonly changeAtoms: bigint;
+    readonly nativeOutflowAtoms: bigint;
+    readonly feeAtoms: bigint;
+    readonly broadcast?: boolean;
+    readonly memoLabel?: string;
+    readonly buildAndSign: (
+      resolvedInputs: readonly {
+        readonly txid: string;
+        readonly outIdx: number;
+        readonly value: bigint;
+        readonly tokenId?: string;
+        readonly secret: Uint8Array;
+      }[],
+      chain: LotusChainDescriptor
+    ) => {
+      readonly txid: string;
+      readonly txHash: string;
+      readonly rawHex: string;
+      readonly rawTx: Uint8Array;
+    };
+  }): Promise<ChainTransaction> {
+    await this.finishPending();
+    const signed = await this.exclusive(async () => {
+      const result = this.withResolvedInputSecrets(params.selectedCoins, (resolvedInputs) =>
+        params.buildAndSign(resolvedInputs, this.chain)
+      );
+      const usedChange = params.changeAtoms > 0n;
+      const changeIndex = this.state.changeIndex;
+      this.persist({
+        ...this.state,
+        changeIndex: usedChange ? changeIndex + 1 : changeIndex,
+        pending: [
+          ...this.state.pending,
+          {
+            txid: result.txid,
+            raw: result.rawHex,
+            inputs: params.selectedCoins.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          },
+        ],
+        sends: [
+          ...this.state.sends,
+          {
+            txid: result.txid,
+            recipient: params.memoLabel ?? "contract",
+            value: params.nativeOutflowAtoms.toString(),
+            fee: params.feeAtoms.toString(),
+            recordedAt: Date.now(),
+          },
+        ],
+      });
+      this.inFlight.add(result.txid);
+      this.markClaims();
+      return result;
+    });
+    const broadcastResult = await this.broadcastRawTransaction({
+      txid: signed.txid,
+      rawHex: signed.rawHex,
+      broadcast: params.broadcast,
+    });
+    return {
+      ...broadcastResult,
+      txid: signed.txid,
+      txHash: signed.txHash,
+      rawTx: signed.rawTx,
     };
   }
 

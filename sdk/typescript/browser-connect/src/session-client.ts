@@ -389,6 +389,9 @@ function buildRequestSessionAllowanceRequest(
       ...(options.allowedBranchRoots !== undefined
         ? { allowedBranchRoots: options.allowedBranchRoots }
         : {}),
+      ...(options.allowedMethods !== undefined
+        ? { allowedMethods: options.allowedMethods }
+        : {}),
       ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
       ...(options.label !== undefined ? { label: options.label } : {}),
     })
@@ -408,6 +411,9 @@ function buildRequestSessionAllowanceRequest(
     allowedKinds: [...validated.allowedKinds],
     ...(validated.allowedBranchRoots !== undefined
       ? { allowedBranchRoots: [...validated.allowedBranchRoots] }
+      : {}),
+    ...(validated.allowedMethods !== undefined
+      ? { allowedMethods: [...validated.allowedMethods] }
       : {}),
     expiresAt: validated.expiresAt,
     ...(validated.label !== undefined ? { label: validated.label } : {}),

@@ -1,5 +1,16 @@
 import { blake3 } from '@noble/hashes/blake3';
-import { LOTUS_REGTEST, lotusTaggedHash } from '@givelotus/nakamoto/lotus';
+import { schnorr } from '@noble/curves/secp256k1';
+import { randomBytes } from '@noble/hashes/utils';
+import {
+  LOTUS_REGTEST,
+  encodeLotusTransaction,
+  lotusBranchLeaf,
+  lotusKeyhashProgram,
+  lotusKeyhashTemplate,
+  lotusSignatureMessage,
+  lotusTaggedHash,
+  lotusTransactionIdentities,
+} from '@givelotus/nakamoto/lotus';
 import { sha256 } from '@noble/hashes/sha256';
 import {
   assertContractArtifact,
@@ -7,11 +18,12 @@ import {
   finalizeContractCall,
   prepareContractCall,
 } from '@givelotus/compiler/call-runtime';
-import { staticInvocationCu } from '@givelotus/compiler/browser';
+import { feeRequirement, staticInvocationCu } from '@givelotus/compiler/fees';
 import { parseLotusTokenAsset } from '@givelotus/browser-connect/wallet';
 
 const ZERO_32 = new Uint8Array(32);
 const ZERO_SIG = new Uint8Array(64);
+const DUMMY_KEYHASH_PROGRAM = lotusKeyhashProgram(ZERO_32);
 const HEX_RE = /^(?:0x)?([0-9a-fA-F]*)$/;
 const INT128_MIN = -(1n << 127n);
 const INT128_MAX = (1n << 127n) - 1n;
@@ -719,6 +731,55 @@ function extractProvenance(artifact, methodName) {
   };
 }
 
+function extractWalletChecks(artifact, methodName) {
+  const checks = [];
+  if (artifact?.semantics) {
+    for (const inv of artifact.semantics.invariants ?? []) {
+      if (inv.enforcement === 'wallet' && inv.scriptHex) {
+        checks.push({ id: inv.id, kind: 'invariant', scriptHex: inv.scriptHex });
+      }
+    }
+    const ms = artifact.semantics.methods?.[methodName];
+    if (ms) {
+      for (const cl of ms.in ?? []) {
+        if (cl.enforcement === 'wallet' && cl.scriptHex) {
+          checks.push({ id: cl.id, kind: 'in', scriptHex: cl.scriptHex });
+        }
+      }
+      for (const cl of ms.out ?? []) {
+        if (cl.enforcement === 'wallet' && cl.scriptHex) {
+          checks.push({ id: cl.id, kind: 'out', scriptHex: cl.scriptHex });
+        }
+      }
+    }
+  }
+  return checks;
+}
+
+function decodeLotusLock(lockBigInt = 0n) {
+  const lock = typeof lockBigInt === 'bigint' ? lockBigInt : BigInt(lockBigInt);
+  if (lock < 0n || lock > (1n << 64n) - 1n) {
+    throw new Error('Invalid P01 lock encoding.');
+  }
+  const kind = Number(lock & 255n);
+  const value = lock >> 8n;
+  if (kind > 2 || (kind === 0 && value !== 0n)) {
+    throw new Error('Invalid P01 lock encoding.');
+  }
+  return { kind, value };
+}
+
+function toLotusOutput(o) {
+  return {
+    value: o.value,
+    ...(o.tokenId ? { tokenId: fromHex(o.tokenId, 32) } : {}),
+    ...(o.burn ? { burn: true } : {}),
+    ...(o.stateRoot ? { stateRoot: fromHex(o.stateRoot, 32) } : {}),
+    branches: o.branches.map((b) => fromHex(b, 32)),
+    paths: o.paths.map((p) => [...p]),
+  };
+}
+
 function findMatchingWalletBindingPubKey(artifact, wallet) {
   if (!Array.isArray(artifact?.bindings) || typeof wallet?.primaryPublicKeyHex !== 'string') {
     return undefined;
@@ -831,7 +892,8 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
     };
   }
 
-  // Path B: Covenant spend via @givelotus/compiler/call-runtime prepareContractCall()
+  // Path B: Covenant spend (single-input via prepareContractCall, or co-funded multi-input
+  // when contract outputs + fee exceed the spent covenant UTXO value).
   if (contractInputs.length !== 1) {
     throw new Error('Single-covenant contractCall currently supports exactly 1 contractInput.');
   }
@@ -851,6 +913,425 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
     throw new Error('Active wallet is missing a valid 32-byte Lotus chainId.');
   }
 
+  const totalOutNative = resolvedOutputs
+    .filter((o) => !o.tokenId)
+    .reduce((sum, o) => sum + o.value, 0n);
+
+  // Path B2: Co-funded multi-input covenant spend (e.g. `join` adding Black's stake + fee,
+  // or `move` paying relay fee from wallet UTXOs while keeping the game pot intact).
+  if (totalOutNative >= resolvedCoin.value) {
+    if (
+      typeof wallet.planCoFundedInputs !== 'function' ||
+      typeof wallet.signAndBroadcastCoFundedTransaction !== 'function'
+    ) {
+      throw new Error('Active wallet does not support co-funded contract calls.');
+    }
+    if (resolvedCoin.burn) {
+      throw new Error('Burn output cannot be spent as a contract input.');
+    }
+    const sequence = input.sequence ?? 0xffffffff;
+    if (sequence !== 0xffffffff && (sequence & ~0x40ffff) !== 0) {
+      throw new Error('Invalid P01 sequence bits.');
+    }
+    const branchIndex = resolvedCoin.branches.indexOf(contractRoot);
+    if (branchIndex < 0) {
+      throw new Error('Resolved coin policy mismatch: contract root not in coin branches.');
+    }
+    const pathIndex = resolvedCoin.paths.findIndex(
+      (p) => p.length === 1 && p[0] === branchIndex,
+    );
+    if (pathIndex < 0) {
+      throw new Error('Resolved coin policy mismatch: missing single-branch spend path.');
+    }
+
+    const contractScriptBytes = fromHex(methodSpec.scriptHex);
+    const contractProofBytes = methodSpec.proof.map((p) => fromHex(p, 32));
+    const lotusLock = decodeLotusLock(intent.lock ?? 0n);
+    const argStack = methodSpec.args.map((param) => {
+      if (param.type === 'Signature') {
+        if (coercedArgs[param.name] !== null) {
+          throw new Error(`Signature argument "${param.name}" must be null.`);
+        }
+        return Uint8Array.from(ZERO_SIG);
+      }
+      return encodeCallValue(param.type, coercedArgs[param.name]);
+    });
+    const argInitialSizes = argStack.map((b) => b.length);
+    const tokenOutputCount = resolvedOutputs.filter((o) => Boolean(o.tokenId)).length;
+    const deficitAtoms = totalOutNative - resolvedCoin.value;
+
+    const feeForShape = (walletInputCount, hasChange, rate) => {
+      const numInputs = 1 + walletInputCount;
+      const numOutputs = resolvedOutputs.length + (hasChange ? 1 : 0);
+      const probeOutputs = [
+        ...resolvedOutputs.map(toLotusOutput),
+        ...(hasChange ? [{ value: 0n, branches: [ZERO_32], paths: [[0]] }] : []),
+      ];
+      const probeInputs = [
+        {
+          kind: 'spend',
+          prevTxid: fromHex(input.prevTxid, 32),
+          prevIndex: input.prevIndex,
+          sequence,
+          pathIndex,
+          witnesses: [
+            {
+              script: contractScriptBytes,
+              siblings: contractProofBytes,
+              arguments: argStack,
+            },
+          ],
+        },
+        ...Array.from({ length: walletInputCount }, () => ({
+          kind: 'spend',
+          prevTxid: ZERO_32,
+          prevIndex: 0,
+          sequence: 0xffffffff,
+          pathIndex: 0,
+          witnesses: [
+            {
+              script: DUMMY_KEYHASH_PROGRAM,
+              siblings: [],
+              arguments: [ZERO_SIG, ZERO_32],
+            },
+          ],
+        })),
+      ];
+      const wireBytes = encodeLotusTransaction(LOTUS_REGTEST, {
+        lock: lotusLock,
+        inputs: probeInputs,
+        outputs: probeOutputs,
+      }).length;
+      const contractCu = staticInvocationCu(
+        contractScriptBytes,
+        argInitialSizes,
+        numInputs,
+        numOutputs,
+      );
+      const walletCu = staticInvocationCu(
+        DUMMY_KEYHASH_PROGRAM,
+        [64, 32],
+        numInputs,
+        numOutputs,
+      );
+      return feeRequirement(
+        {
+          wireBytes,
+          inputs: [
+            { kind: 'spend', scriptCosts: [contractCu] },
+            ...Array.from({ length: walletInputCount }, () => ({
+              kind: 'spend',
+              scriptCosts: [walletCu],
+            })),
+          ],
+          outputs: probeOutputs.map((o) => ({ burn: Boolean(o.burn) })),
+        },
+        tokenOutputCount,
+        { parameters: rate },
+      ).requiredFeeAtoms;
+    };
+
+    const coFundPlan = await wallet.planCoFundedInputs({
+      deficitAtoms,
+      feeForShape,
+    });
+    const { selectedCoins, walletInTotal, changeRoot, changeAtoms, feeAtoms, chain } = coFundPlan;
+    const maxFeeAtoms = intent.maxFeeAtoms ?? feeAtoms;
+    if (intent.maxFeeAtoms !== undefined && feeAtoms > intent.maxFeeAtoms) {
+      throw new Error(
+        `Contract call fee (${feeAtoms} atoms) exceeds maxFeeAtoms (${intent.maxFeeAtoms} atoms).`,
+      );
+    }
+
+    const allResolvedOutputs =
+      changeAtoms > 0n
+        ? [...resolvedOutputs, { value: changeAtoms, branches: [changeRoot], paths: [[0]] }]
+        : resolvedOutputs;
+    const txOutputs = allResolvedOutputs.map(toLotusOutput);
+
+    // Compute final txid (InputCore does not commit to witness arguments).
+    const unsignedTx = {
+      lock: lotusLock,
+      inputs: [
+        {
+          kind: 'spend',
+          prevTxid: fromHex(input.prevTxid, 32),
+          prevIndex: input.prevIndex,
+          sequence,
+          pathIndex,
+          witnesses: [
+            {
+              script: contractScriptBytes,
+              siblings: contractProofBytes,
+              arguments: methodSpec.args.map((param) =>
+                param.type === 'Signature'
+                  ? new Uint8Array(0)
+                  : encodeCallValue(param.type, coercedArgs[param.name]),
+              ),
+            },
+          ],
+        },
+        ...selectedCoins.map((c) => ({
+          kind: 'spend',
+          prevTxid: fromHex(c.txid, 32),
+          prevIndex: c.outIdx,
+          sequence: 0xffffffff,
+          pathIndex: 0,
+          witnesses: [
+            {
+              script: c.script ?? DUMMY_KEYHASH_PROGRAM,
+              siblings: [],
+              arguments: [new Uint8Array(0), ZERO_32],
+            },
+          ],
+        })),
+      ],
+      outputs: txOutputs,
+    };
+    const txidHex = toHex(lotusTransactionIdentities(chain, unsignedTx).txid);
+
+    // Evaluate EVERY compiled Edition "2026.3" walletCheck locally in P03 VM. Fail closed on any failure!
+    const vmTxContext = {
+      chainId,
+      txid: txidHex,
+      lock: intent.lock ?? 0n,
+      branchRoot: contractRoot,
+      inputIndex: 0,
+      inputs: [
+        {
+          prevTxid: input.prevTxid,
+          prevIndex: input.prevIndex,
+          sequence,
+          coin: resolvedCoin,
+        },
+        ...selectedCoins.map((c) => ({
+          prevTxid: c.txid,
+          prevIndex: c.outIdx,
+          sequence: 0xffffffff,
+          coin: { value: c.value, branches: [c.root], paths: [[0]] },
+        })),
+      ],
+      outputs: allResolvedOutputs,
+    };
+
+    const rawChecks = extractWalletChecks(artifact, methodName);
+    const verifiedChecks = [];
+    for (const check of rawChecks) {
+      const initialStack = check.kind === 'invariant' ? [] : argStack;
+      try {
+        evaluateP03WalletCheck(check.scriptHex, initialStack, vmTxContext);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`);
+      }
+      verifiedChecks.push({ id: check.id, kind: check.kind, passed: true });
+    }
+
+    let estimatedCu;
+    try {
+      estimatedCu = staticInvocationCu(
+        contractScriptBytes,
+        argInitialSizes,
+        1 + selectedCoins.length,
+        allResolvedOutputs.length,
+      );
+    } catch {
+      estimatedCu = undefined;
+    }
+
+    // Strict net wallet delta accounting (SEC-03):
+    // xpiDeltaAtoms = (wallet outputs + change) - wallet inputs
+    let walletReceiveNative = changeAtoms;
+    let contractContinuationAtoms = 0n;
+    const tokenDeltaMap = new Map();
+
+    for (const o of resolvedOutputs) {
+      const toWallet = !o.burn && o.branches.length === 1 && ownsRoot(o.branches[0]);
+      const toContract = !o.burn && o.branches.includes(contractRoot);
+      if (o.tokenId) {
+        if (toWallet) {
+          tokenDeltaMap.set(o.tokenId, (tokenDeltaMap.get(o.tokenId) ?? 0n) + o.value);
+        }
+      } else {
+        if (toWallet) walletReceiveNative += o.value;
+        if (toContract) contractContinuationAtoms += o.value;
+      }
+    }
+    const coinOwnedByWallet =
+      resolvedCoin.branches.length === 1 && ownsRoot(resolvedCoin.branches[0]);
+    if (coinOwnedByWallet && resolvedCoin.tokenId) {
+      tokenDeltaMap.set(
+        resolvedCoin.tokenId,
+        (tokenDeltaMap.get(resolvedCoin.tokenId) ?? 0n) - resolvedCoin.value,
+      );
+    }
+    const walletInputsNative =
+      walletInTotal + (coinOwnedByWallet && !resolvedCoin.tokenId ? resolvedCoin.value : 0n);
+    const xpiDeltaAtoms = walletReceiveNative - walletInputsNative;
+    const tokenDeltas = [...tokenDeltaMap.entries()]
+      .filter(([, delta]) => delta !== 0n)
+      .map(([tokenId, deltaAtoms]) => ({ tokenId, deltaAtoms }));
+
+    return {
+      summary: {
+        contractName: artifact.contract,
+        methodName,
+        contractRoot,
+        mode: 'cofund',
+        feeAtoms,
+        maxFeeAtoms,
+        xpiDeltaAtoms,
+        contractSpendAtoms: resolvedCoin.value,
+        contractContinuationAtoms,
+        tokenDeltas,
+        ...(estimatedCu !== undefined ? { estimatedCu } : {}),
+        walletChecks: {
+          total: verifiedChecks.length,
+          passed: verifiedChecks.length,
+          checks: verifiedChecks,
+        },
+        ...(provenance ? { provenance } : {}),
+      },
+      async execute({ broadcast }) {
+        const matchedPubKey = findMatchingWalletBindingPubKey(artifact, wallet);
+        const nativeOutflowAtoms = xpiDeltaAtoms < 0n ? -xpiDeltaAtoms : 0n;
+        return wallet.signAndBroadcastCoFundedTransaction({
+          selectedCoins,
+          changeAtoms,
+          nativeOutflowAtoms,
+          feeAtoms,
+          broadcast,
+          memoLabel: `contract:${artifact.contract}.${methodName}`,
+          buildAndSign(resolvedInputs, activeChain) {
+            const templates = resolvedInputs.map((ri, idx) => {
+              const pubKey = schnorr.getPublicKey(ri.secret);
+              const template = lotusKeyhashTemplate(pubKey);
+              const leafHex = toHex(lotusBranchLeaf(activeChain, template.script));
+              if (leafHex !== selectedCoins[idx].root.toLowerCase()) {
+                throw new Error('Wallet funding coin key does not match its UTXO branch root.');
+              }
+              return { ri, template };
+            });
+
+            const resolvedCoins = [
+              toLotusOutput(resolvedCoin),
+              ...selectedCoins.map((c) => ({
+                value: c.value,
+                branches: [fromHex(c.root, 32)],
+                paths: [[0]],
+              })),
+            ];
+
+            const signingTx = {
+              lock: lotusLock,
+              inputs: [
+                {
+                  kind: 'spend',
+                  prevTxid: fromHex(input.prevTxid, 32),
+                  prevIndex: input.prevIndex,
+                  sequence,
+                  pathIndex,
+                  witnesses: [
+                    {
+                      script: contractScriptBytes,
+                      siblings: contractProofBytes,
+                      arguments: methodSpec.args.map((param) =>
+                        param.type === 'Signature'
+                          ? new Uint8Array(0)
+                          : encodeCallValue(param.type, coercedArgs[param.name]),
+                      ),
+                    },
+                  ],
+                },
+                ...templates.map(({ ri, template }) => ({
+                  kind: 'spend',
+                  prevTxid: fromHex(ri.txid, 32),
+                  prevIndex: ri.outIdx,
+                  sequence: 0xffffffff,
+                  pathIndex: 0,
+                  witnesses: [
+                    {
+                      script: template.script,
+                      siblings: [],
+                      arguments: [new Uint8Array(0), template.publicKey],
+                    },
+                  ],
+                })),
+              ],
+              outputs: txOutputs,
+            };
+
+            // Sign contract input 0 (mode 00 FULL, SEC-06)
+            const hasContractSig = methodSpec.args.some((p) => p.type === 'Signature');
+            const contractDigest = hasContractSig
+              ? lotusSignatureMessage(activeChain, signingTx, resolvedCoins, {
+                  inputIndex: 0,
+                  witnessIndex: 0,
+                  mode: 0,
+                })
+              : null;
+            const signedContractArgs = methodSpec.args.map((param) =>
+              param.type === 'Signature'
+                ? wallet.signContractDigest(toHex(contractDigest), matchedPubKey)
+                : encodeCallValue(param.type, coercedArgs[param.name]),
+            );
+
+            // Sign each wallet funding input 1..k (mode 00 FULL, SEC-06)
+            const signedWalletInputs = templates.map(({ ri, template }, idx) => {
+              const digest = lotusSignatureMessage(activeChain, signingTx, resolvedCoins, {
+                inputIndex: idx + 1,
+                witnessIndex: 0,
+                mode: 0,
+              });
+              const sig = schnorr.sign(digest, ri.secret, randomBytes(32));
+              return {
+                kind: 'spend',
+                prevTxid: fromHex(ri.txid, 32),
+                prevIndex: ri.outIdx,
+                sequence: 0xffffffff,
+                pathIndex: 0,
+                witnesses: [
+                  {
+                    script: template.script,
+                    siblings: [],
+                    arguments: [...template.arguments(sig)],
+                  },
+                ],
+              };
+            });
+
+            const finalTx = {
+              lock: lotusLock,
+              inputs: [
+                {
+                  ...signingTx.inputs[0],
+                  witnesses: [
+                    {
+                      script: contractScriptBytes,
+                      siblings: contractProofBytes,
+                      arguments: signedContractArgs,
+                    },
+                  ],
+                },
+                ...signedWalletInputs,
+              ],
+              outputs: txOutputs,
+            };
+
+            const rawTx = encodeLotusTransaction(activeChain, finalTx);
+            const ids = lotusTransactionIdentities(activeChain, finalTx);
+            return {
+              txid: toHex(ids.txid),
+              txHash: toHex(ids.txhash ?? ids.txHash),
+              rawHex: toHex(rawTx),
+              rawTx,
+            };
+          },
+        });
+      },
+    };
+  }
+
   const callContext = {
     profile: artifact.target,
     chainId,
@@ -866,9 +1347,6 @@ export async function prepareVerifiedContractCall({ intent, caip2, wallet }) {
   // coin policy root match, MoneyRange, non-negative fee, and derives P01 digests & walletChecks.
   const callPlan = prepareContractCall(artifact, methodName, callContext, coercedArgs);
 
-  const totalOutNative = resolvedOutputs
-    .filter((o) => !o.tokenId)
-    .reduce((sum, o) => sum + o.value, 0n);
   const feeAtoms = resolvedCoin.value - totalOutNative;
   const maxFeeAtoms = intent.maxFeeAtoms ?? feeAtoms;
   if (intent.maxFeeAtoms !== undefined && feeAtoms > intent.maxFeeAtoms) {
