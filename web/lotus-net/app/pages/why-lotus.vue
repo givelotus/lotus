@@ -340,7 +340,7 @@ useHead({
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
-            <a href="/developers/specs/snowstorm/#a-missing-transaction-at-an-epoch-boundary">Lotus Mempool Reconciliation spec</a> ·
+            <a href="/developers/specs/snowstorm/#sets-and-epochs">Lotus Mempool Reconciliation spec</a> ·
             <a href="/developers/specs/costs-and-fees/">Lotus Resources &amp; Parameters spec</a>
           </p>
         </LotusCard>
