@@ -1106,9 +1106,9 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
     assert.doesNotMatch(activityListSource, />Pay again<\/button>/);
     assert.match(activityListSource, /\.activity-toolbar\s*\{[\s\S]*margin-top:\s*\.65rem;/);
 
-    // Web live config uses root-relative '/' base for nested /claim/:id routes while extension builds keep './'
+    // Web live config uses root-relative '/' base for nested /claim/:id routes while extension/desktop builds keep './'
     const viteLiveConfig = readFileSync(new URL('../vite.live.config.js', import.meta.url), 'utf8');
-    assert.match(viteLiveConfig, /base:\s*extensionBuild\s*\?\s*'\.\/'\s*:\s*'\/'/);
+    assert.match(viteLiveConfig, /base:\s*(?:\(extensionBuild\s*\|\|\s*desktopBuild\)|extensionBuild)\s*\?\s*'\.\/'\s*:\s*'\/'/);
     const pkgExtSource = readFileSync(new URL('../scripts/package-extensions.mjs', import.meta.url), 'utf8');
     assert.match(pkgExtSource, /VASE_EXTENSION_BUILD:\s*'1'/);
   });
