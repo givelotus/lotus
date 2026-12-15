@@ -23,8 +23,10 @@ shares.
 
 Vase uses typed shares for two secret kinds:
 
-- A Frank root is 32 bytes and derives payment keys through the Frank-specific
-  domain-separated derivation.
+- A root is 32 bytes and is itself the BIP32 seed, with keys at
+  `m/44'/10605'/0'`, exactly as Vase Web derives it (vectors in
+  sdk/fixtures/wallet-derivation). Vase no longer applies the Frank
+  domain-separated payment seed to a root.
 - A historical BIP39 wallet is backed up as the 64-byte BIP39-derived BIP32
   seed. Its optional passphrase is already included. Shares preserve the wallet's
   keys but cannot reconstruct the original mnemonic or passphrase.

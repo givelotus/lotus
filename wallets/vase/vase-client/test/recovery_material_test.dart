@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_dart/bip39/bip39.dart';
 import 'package:lotus_dart/codex32.dart';
 import 'package:lotus_dart/nakamoto.dart' show deriveLotusPaymentCodeKeys;
+import 'package:lotus_dart/v2.dart' show lotusAccountPath, v2AccountPath;
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/recovery_material.dart';
 
@@ -19,6 +20,7 @@ void main() {
       expect(actual, Mnemonic().toSeed(words, passphrase));
       actual.fillRange(0, actual.length, 0);
     }
+    expect(walletAccountPath(words), v2AccountPath);
   });
 
   test('BIP39 backups recover the same native Lotus wallet keys', () async {
@@ -68,7 +70,7 @@ void main() {
     );
   });
 
-  test('Frank root shares retain domain-separated seed derivation', () {
+  test('a root restored from shares is the BIP32 seed, as in Vase Web', () {
     final root = Uint8List.fromList(List.generate(32, (i) => i));
     final shares = exportRecoveryShares(
       format: RecoverySecretFormat.root,
@@ -78,7 +80,8 @@ void main() {
       randomBytes: random,
     );
     final material = materialFromShares(shares);
-    expect(walletSeedBytes(material, ''), deriveFrankPaymentSeed(root));
+    expect(walletSeedBytes(material, ''), root);
+    expect(walletAccountPath(material), lotusAccountPath);
     expect(
       recoverFrankBackup(
         backupWalletMaterial(material, '', randomBytes: random),

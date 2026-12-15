@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:lotus_dart/bip39/bip39.dart';
 import 'package:lotus_dart/codex32.dart';
+import 'package:lotus_dart/v2.dart' show lotusAccountPath, v2AccountPath;
 import 'package:vase/crypto/recovery_code.dart' as lrc;
 
 const _rootPrefix = 'vase-frank-root-v1:';
@@ -23,17 +24,14 @@ Uint8List _unhex(String value, int length) {
   ]);
 }
 
+/// The BIP32 seed for [material]. A 32-byte root is the seed itself, as in
+/// Vase Web, so a root restored from either wallet derives the same keys.
 /// Existing mnemonic wallets keep their original BIP39 derivation unchanged.
 Uint8List walletSeedBytes(String material, String passphrase) {
   if (material.startsWith(_rootPrefix)) {
     if (passphrase.isNotEmpty)
       throw const FormatException('Unexpected passphrase');
-    final root = _unhex(material.substring(_rootPrefix.length), 32);
-    try {
-      return deriveFrankPaymentSeed(root);
-    } finally {
-      root.fillRange(0, root.length, 0);
-    }
+    return _unhex(material.substring(_rootPrefix.length), 32);
   }
   if (material.startsWith(_seedPrefix)) {
     if (passphrase.isNotEmpty)
@@ -43,6 +41,12 @@ Uint8List walletSeedBytes(String material, String passphrase) {
   // Do not normalize persisted phrases or passphrases. Import UI validates words.
   return Mnemonic().toSeed(material, passphrase);
 }
+
+/// The BIP32 account path for [material]: [lotusAccountPath] for a 32-byte
+/// root, as in Vase Web; mnemonic and 64-byte seed wallets keep
+/// [v2AccountPath], the path they have always used.
+String walletAccountPath(String material) =>
+    material.startsWith(_rootPrefix) ? lotusAccountPath : v2AccountPath;
 
 String materialFromShares(List<String> shares) {
   final recovered = recoverFrankBackup(shares);

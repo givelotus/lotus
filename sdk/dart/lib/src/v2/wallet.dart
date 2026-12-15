@@ -23,13 +23,16 @@ import 'transaction.dart';
 import 'units.dart';
 import 'vm_cost.dart';
 
-/// BIP32 account path for V2 keys: BIP86's purpose (single-key BIP340
-/// x-only outputs) with Lotus's SLIP-44 coin type 10605. Receive keys are
-/// `/0/i`, change keys `/1/i`.
-///
-/// PROPOSED, awaiting owner sign-off. The specification defines no V2
-/// derivation path. A separate purpose from V1 Vase's `m/44'/10605'/0'`
-/// keeps V1 and V2 public keys unlinkable from the same seed.
+/// BIP32 account path for keys from a 32-byte wallet root, the wallet secret
+/// Vase Web creates and its Recovery Code, backup file and pairing carry. The
+/// root is the BIP32 seed itself. Receive keys are `/0/i`, change keys
+/// `/1/i`. Matches `LOTUS_ACCOUNT_PATH` in sdk/typescript/lotus-wallet and the
+/// vectors in sdk/fixtures/wallet-derivation.
+const String lotusAccountPath = "m/44'/10605'/0'";
+
+/// BIP32 account path Vase Mobile's BIP39 mnemonic wallets have always used.
+/// Vase Web has no mnemonic wallets; this path is kept so existing mnemonic
+/// wallets keep their keys. Every 32-byte root uses [lotusAccountPath].
 const String v2AccountPath = "m/86'/10605'/0'";
 
 /// Coinbase outputs can be spent once `tipHeight + 1 - height >= 100`.
@@ -134,17 +137,18 @@ List<V2KeyPair> deriveV2Keys({
   return deriveV2KeysFromRoot(root, change: change, start: start, count: count);
 }
 
-/// As [deriveV2Keys], from an existing BIP32 root.
+/// As [deriveV2Keys], from an existing BIP32 root, at [accountPath].
 List<V2KeyPair> deriveV2KeysFromRoot(
   HDPrivateKey root, {
   required bool change,
   required int start,
   required int count,
+  String accountPath = v2AccountPath,
 }) {
   if (start < 0 || count < 0 || start + count > 0x80000000) {
     throw RangeError('child index range');
   }
-  final chain = root.deriveChildKey('$v2AccountPath/${change ? 1 : 0}');
+  final chain = root.deriveChildKey('$accountPath/${change ? 1 : 0}');
   return [
     for (var i = start; i < start + count; i++)
       _keyFromHd(chain.deriveChildNumber(i)),
