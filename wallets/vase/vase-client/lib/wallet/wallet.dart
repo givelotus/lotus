@@ -179,10 +179,9 @@ class Wallet {
     if (chronik?.regtestProfile case final profile?) {
       return LotusPaymentCodeNetwork.forRegtestProfile(profile);
     }
-    return network == V2Network.testnet
-        ? LotusPaymentCodeNetwork.testnet
-        : LotusPaymentCodeNetwork.regtest;
+    return LotusPaymentCodeNetwork.forNetwork(network);
   }
+
   static const _maxReservations = 64;
   static const _settledConfirmations = 6;
   static final _txidPattern = RegExp(r'^[a-f0-9]{64}$');
@@ -520,24 +519,26 @@ class Wallet {
     }
   }
 
-  Future<void> _updateWatchedTransactionStatus(Uint8List txid, TxStatus status) =>
-      _withWalletState(() async {
-        if (_closed) return;
-        final id = HEX.encode(txid);
-        var changed = false;
-        for (final payments in [_pending, _locatedPayments]) {
-          final payment = payments[id];
-          if (payment == null || payment.status == status) continue;
-          payments[id] = _Pending(payment.spent, payment.outputs, status: status);
-          changed = true;
-        }
-        _indexedPending.updateAll((key, entry) {
-          if (!key.startsWith('$id:') || entry.status == status) return entry;
-          changed = true;
-          return (coin: entry.coin, status: status);
-        });
-        if (changed) refreshBalanceLocal();
-      });
+  Future<void> _updateWatchedTransactionStatus(
+    Uint8List txid,
+    TxStatus status,
+  ) => _withWalletState(() async {
+    if (_closed) return;
+    final id = HEX.encode(txid);
+    var changed = false;
+    for (final payments in [_pending, _locatedPayments]) {
+      final payment = payments[id];
+      if (payment == null || payment.status == status) continue;
+      payments[id] = _Pending(payment.spent, payment.outputs, status: status);
+      changed = true;
+    }
+    _indexedPending.updateAll((key, entry) {
+      if (!key.startsWith('$id:') || entry.status == status) return entry;
+      changed = true;
+      return (coin: entry.coin, status: status);
+    });
+    if (changed) refreshBalanceLocal();
+  });
 
   Future<void> _refreshWatchedTransaction(Uint8List txid) async {
     try {
@@ -625,7 +626,8 @@ class Wallet {
           : await _loadPaymentCodeNotifications();
       if (paymentKeys != null) {
         final descriptor = paymentCodeNetwork;
-        final pinned = chronik.isPublicTestnet || chronik.regtestProfile != null;
+        final pinned =
+            chronik.isPublicTestnet || chronik.regtestProfile != null;
         paymentRecovery = pinned
             ? await fetchPinnedLotusPaymentCodeRecovery(
                 chronik,
@@ -758,7 +760,9 @@ class Wallet {
       _locatedPayments
         ..clear()
         ..addEntries(
-          located.entries.where((entry) => _reservations.containsKey(entry.key)),
+          located.entries.where(
+            (entry) => _reservations.containsKey(entry.key),
+          ),
         );
       _confirmed
         ..clear()

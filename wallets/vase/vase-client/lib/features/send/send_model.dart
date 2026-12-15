@@ -21,13 +21,16 @@ class SendModel extends ChangeNotifier {
   bool isPaymentCode({V2Network network = constants.v2Network}) {
     final trimmed = _address.trim();
     if (trimmed.isEmpty) return false;
-    final descriptor = network == V2Network.testnet
-        ? LotusPaymentCodeNetwork.testnet
-        : LotusPaymentCodeNetwork.regtest;
     try {
-      decodeLotusPaymentCodeAddress(descriptor, trimmed);
+      decodeLotusPaymentCodeAddress(
+        LotusPaymentCodeNetwork.forNetwork(network),
+        trimmed,
+      );
       return true;
     } on FormatException {
+      return false;
+    } on UnsupportedError {
+      // No payment codes on a network without a configured genesis.
       return false;
     }
   }

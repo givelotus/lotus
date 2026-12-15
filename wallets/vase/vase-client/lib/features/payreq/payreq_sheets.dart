@@ -110,9 +110,7 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
       widget.contact.isPaymentCode(network: widget.network);
 
   LotusPaymentCodeNetwork get _paymentCodeNetwork =>
-      widget.network == V2Network.testnet
-      ? LotusPaymentCodeNetwork.testnet
-      : LotusPaymentCodeNetwork.regtest;
+      LotusPaymentCodeNetwork.forNetwork(widget.network);
 
   @override
   void dispose() {
@@ -333,10 +331,7 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
                   textInputAction: TextInputAction.next,
                   onSubmitted: (_) => _memoFocus.requestFocus(),
                   style: const TextStyle(color: LotusTokens.darkInkPrimary),
-                  decoration: _decoration(
-                    label: 'Amount (XPI)',
-                    hint: '10.00',
-                  ),
+                  decoration: _decoration(label: 'Amount (XPI)', hint: '10.00'),
                 ),
                 const SizedBox(height: LotusTokens.space3),
                 TextField(
@@ -484,7 +479,8 @@ class _IncomingPaymentRequestSheetState
   @override
   Widget build(BuildContext context) {
     final body = widget.envelope.paymentRequestBody;
-    final senderLabel = (widget.envelope.sender.name?.trim().isNotEmpty ?? false)
+    final senderLabel =
+        (widget.envelope.sender.name?.trim().isNotEmpty ?? false)
         ? widget.envelope.sender.name!.trim()
         : (body?.replyDestination ?? 'Lotus contact');
     final formattedAmount = body != null

@@ -131,10 +131,9 @@ class SendPage extends HookWidget {
         return;
       }
       handleLoading.value = true;
-      final descriptor =
-          context.read<WalletModel>().network == V2Network.testnet
-          ? LotusPaymentCodeNetwork.testnet
-          : LotusPaymentCodeNetwork.regtest;
+      final descriptor = LotusPaymentCodeNetwork.forNetwork(
+        context.read<WalletModel>().network,
+      );
       unawaited(
         resolveVaseHandle(vaseHandleApi, trimmed, descriptor)
             .then((record) {
@@ -346,9 +345,9 @@ class SendPage extends HookWidget {
                       ),
                     const SizedBox(height: 12),
                     Theme(
-                      data: Theme.of(context).copyWith(
-                        dividerColor: Colors.transparent,
-                      ),
+                      data: Theme.of(
+                        context,
+                      ).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
                         key: const ValueKey('send-annotation-tile'),
                         tilePadding: EdgeInsets.zero,
@@ -392,8 +391,9 @@ class SendPage extends HookWidget {
                                     ),
                                     onSelected: (isSelected) {
                                       HapticFeedback.selectionClick();
-                                      selectedTag.value =
-                                          isSelected ? preset : '';
+                                      selectedTag.value = isSelected
+                                          ? preset
+                                          : '';
                                     },
                                   ),
                               ],
@@ -523,11 +523,9 @@ class SendPage extends HookWidget {
                       final currentHandle = verifiedHandle.value;
                       final resolvedAddress =
                           currentHandle?.paymentCode ?? address;
-                      final descriptor =
-                          context.read<WalletModel>().network ==
-                              V2Network.testnet
-                          ? LotusPaymentCodeNetwork.testnet
-                          : LotusPaymentCodeNetwork.regtest;
+                      final descriptor = LotusPaymentCodeNetwork.forNetwork(
+                        context.read<WalletModel>().network,
+                      );
                       final paymentCode =
                           currentHandle?.decodedPaymentCode ??
                           _decodePaymentCode(resolvedAddress, descriptor);
@@ -708,7 +706,8 @@ class TransactionModal extends HookWidget {
               .sendEnvelope(
                 recipientPaymentCode: paymentCode!,
                 envelope: envelope,
-                senderSecretKey: walletModel.wallet?.keys.paymentCodeKeys?.scanSecret,
+                senderSecretKey:
+                    walletModel.wallet?.keys.paymentCodeKeys?.scanSecret,
               )
               .then<void>((_) {}, onError: (Object _) {})
               .whenComplete(() {
