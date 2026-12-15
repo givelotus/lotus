@@ -171,7 +171,22 @@ input, select, textarea, button {
   background: #0f131c;
   color: var(--ink);
   font: inherit;
+  color-scheme: dark;
 }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 2.1rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.5 4.25L6 7.75L9.5 4.25' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right .65rem center;
+  background-size: 12px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:hover { border-color: rgba(244, 114, 182, 0.45); }
 input { flex: 1; }
 button {
   border-color: var(--accent-dark);
@@ -923,7 +938,7 @@ footer p { margin: 0; }
 }
 .analytics-metric-field { flex: 0 1 18rem; min-inline-size: 0; }
 .analytics-controls label { margin: 0; }
-.analytics-controls select { display: block; width: 100%; min-block-size: 44px; margin-block-start: .25rem; }
+.analytics-controls select { display: block; width: 100%; min-block-size: 40px; padding-block: .42rem; margin-block-start: .25rem; }
 .analytics-ranges { display: flex; flex-wrap: wrap; align-items: stretch; gap: .25rem; }
 .analytics-ranges a {
   display: inline-flex;
