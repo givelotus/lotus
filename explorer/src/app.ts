@@ -2,7 +2,8 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
+import { copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
+import { nativeAddress } from './address-codec.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
 import { TransactionWatches, observeTransaction, watchPanel, watchTransactionButton } from './watches.js';
@@ -28,18 +29,55 @@ const areaLabels: Readonly<Record<string, string>> = {
  network: 'Network', stats: 'Network', history: 'Network', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
  assets: 'Assets', watches: 'Watches', status: 'Index status', 'mining-cost': 'Mining cost', branches: 'Branch inspector',
 };
+const mobileMoreBtn = document.querySelector<HTMLButtonElement>('#mobile-nav-more');
+const mobileMoreDrawer = document.querySelector<HTMLElement>('#mobile-nav-drawer');
+function closeMobileMore() {
+ if (!mobileMoreBtn || !mobileMoreDrawer) return;
+ mobileMoreDrawer.classList.remove('is-open');
+ mobileMoreBtn.setAttribute('aria-expanded', 'false');
+}
+if (mobileMoreBtn && mobileMoreDrawer) {
+ mobileMoreBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const next = !mobileMoreDrawer.classList.contains('is-open');
+  mobileMoreDrawer.classList.toggle('is-open', next);
+  mobileMoreBtn.setAttribute('aria-expanded', String(next));
+ });
+ mobileMoreDrawer.addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('a')) closeMobileMore();
+ });
+ document.addEventListener('click', (event) => {
+  if (!mobileMoreDrawer.classList.contains('is-open')) return;
+  if (event.target instanceof Node && (mobileMoreDrawer.contains(event.target) || mobileMoreBtn.contains(event.target))) return;
+  closeMobileMore();
+ });
+ document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeMobileMore();
+ });
+}
 function syncPageShell(route: string) {
  const area = route.split('?')[0]?.split('/')[1] ?? '';
  const title = Object.hasOwn(areaLabels, area) ? areaLabels[area] : undefined;
  pageSections.classList.toggle('analytics-page-sections', ['network','stats','price'].includes(area));
  branchForm.hidden = area !== 'branches';
  $('#workspace-title').textContent = title ?? 'Explorer';
+ closeMobileMore();
+ let moreActive = false;
  for (const item of document.querySelectorAll<HTMLAnchorElement>('.primary-nav a[href^="#/"]')) {
-  if (item.hash === '#/' + (['stats', 'history'].includes(area) ? 'network' : area)) item.setAttribute('aria-current', 'page');
-  else item.removeAttribute('aria-current');
+  const isCurrent = item.hash === '#/' + (['stats', 'history'].includes(area) ? 'network' : area);
+  if (isCurrent) {
+   item.setAttribute('aria-current', 'page');
+   if (mobileMoreDrawer?.contains(item)) moreActive = true;
+  } else {
+   item.removeAttribute('aria-current');
+  }
+ }
+ if (mobileMoreBtn) {
+  if (moreActive) mobileMoreBtn.dataset.hasActive = 'true';
+  else delete mobileMoreBtn.dataset.hasActive;
  }
  const destinations: {label:string; target:HTMLElement; focus:HTMLElement}[] = [];
- for (const section of renderedRoute === route ? results.querySelectorAll<HTMLElement>(':scope > section, :scope > details') : []) {
+ for (const section of renderedRoute === route ? results.querySelectorAll<HTMLElement>(':scope > section, :scope > details, :scope > .tx-flow-grid > section') : []) {
   const heading = section.querySelector<HTMLElement>(':scope > h3, :scope > summary');
   if (!heading?.textContent) continue;
   section.id = 'record-section-' + (destinations.length + 1);
@@ -143,7 +181,9 @@ async function transactionOverview(route:string,target:ParentNode,signal:AbortSi
   const summary=node('section');
   const status=node('h3',transactionStatusLabel(pending.tx_status));
   status.setAttribute('aria-live', 'polite');
-  summary.append(status,node('p','Transaction ID'),node('code',id));
+  const idCode = node('code', id);
+  idCode.className = 'id-pill';
+  summary.append(status, node('p', 'Transaction ID'), copyableWrap(idCode, id, 'transaction ID'));
   if(watches){
    summary.append(watchTransactionButton(watches,id));
    const scope=watches.scope;
@@ -324,9 +364,19 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
       return outputCard(output,render(output),link('/outputs/'+id+'/'+index,'Output '+index));
      }),outputs),
     ]);
+    const flowGrid=node('div');
+    flowGrid.className='tx-flow-grid';
+    const flowArrow=node('div','→');
+    flowArrow.className='tx-flow-arrow';
+    flowArrow.setAttribute('aria-hidden','true');
+    const outputsSec=outputs.firstElementChild;
+    const inputsSec=inputs.firstElementChild;
+    if(outputsSec) outputsSec.classList.add('tx-flow-col-outputs');
+    if(inputsSec) inputsSec.classList.add('tx-flow-col-inputs');
+    flowGrid.append(outputs,flowArrow,inputs);
     const normalizedCoinbase=(inputPage.data.items as Json[]).some(item=>hasNormalizedCoinbaseSelector(object(item)));
     const wireLabel=normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
-    pending.append(outputs,inputs,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
+    pending.append(flowGrid,button(wireLabel,()=>void extra(()=>wire(env.data,'0',normalizedCoinbase))));
    }
   }else if(/^\/blocks\/(by-height\/)?[^/?]+$/.test(route)){
    pending.append(node('h2','Block'));
@@ -367,6 +417,21 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    await navigate(route,payload,retry+1);
    return;
   }
+  if(e instanceof ApiError&&e.status===404&&autoHashFallback&&route==='/transactions/by-id/'+autoHashFallback){
+   const fallbackHash=autoHashFallback;
+   autoHashFallback='';
+   try{
+    await client.request('/blocks/'+fallbackHash,own.signal);
+    own.signal.throwIfAborted();
+    clearTimeout(showProgress);
+    setHashSilently('/blocks/'+fallbackHash);
+    await navigate('/blocks/'+fallbackHash);
+    return;
+   }catch{
+    if(own.signal.aborted)return;
+   }
+  }
+  autoHashFallback='';
   if(!(e instanceof ApiError&&e.status===503)){
    renderedRoute='';
    results.replaceChildren();
@@ -397,6 +462,8 @@ $('#connect').addEventListener('submit',e=>{e.preventDefault();try{try{client=ne
 const searchKind = $<HTMLSelectElement>('#kind');
 const query = $<HTMLInputElement>('#query');
 const queryError = $('#query-error');
+const searchDetect = document.querySelector<HTMLElement>('#search-detect');
+let autoHashFallback = '';
 const searchOptions: Record<SearchKind, [string, string]> = {
  address: ['Vase receiving address', 'Paste a receiving address from Vase to watch it.'],
  txid: ['Find a payment', 'Paste the transaction ID from your wallet.'],
@@ -408,6 +475,32 @@ const searchOptions: Record<SearchKind, [string, string]> = {
  outpoint: ['Find a transaction output', 'Enter the transaction ID, a colon, and the output number.'],
 };
 
+function detectAutoSearchKind(entered: string): { kind: SearchKind; badge: string } | null {
+ if (!entered) return null;
+ if (entered.includes(':')) return { kind: 'outpoint', badge: 'Output' };
+ if (/^[0-9]{1,20}$/.test(entered)) return { kind: 'height', badge: 'Block height' };
+ if (/^(?:t|r)?xpi1/i.test(entered)) return { kind: 'address', badge: 'Address' };
+ if (/^[0-9a-f]{64}$/i.test(entered)) return { kind: 'txid', badge: 'Tx / Block' };
+ return null;
+}
+
+function updateSearchDetect() {
+ if (!searchDetect) return;
+ if (searchKind.value !== 'auto') {
+  searchDetect.hidden = true;
+  searchDetect.textContent = '';
+  return;
+ }
+ const detected = detectAutoSearchKind(query.value.trim());
+ if (detected) {
+  searchDetect.textContent = detected.badge;
+  searchDetect.hidden = false;
+ } else {
+  searchDetect.hidden = true;
+  searchDetect.textContent = '';
+ }
+}
+
 function clearSearchError() {
  queryError.hidden = true;
  queryError.textContent = '';
@@ -416,33 +509,49 @@ function clearSearchError() {
 }
 
 function describeSearchValue() {
- const [label, hint] = searchOptions[searchKind.value as SearchKind] ?? ['Search Explorer', 'Enter a transaction ID, block height, receiving address, or transaction output.'];
+ const [label, hint] = searchOptions[searchKind.value as SearchKind] ?? ['Search Explorer', 'Enter a block height, 64-character transaction or block hash, xpi1/txpi1/rxpi1 address, or transaction output.'];
  $('#query-label').textContent = label;
  $('#query-format').textContent = hint;
  clearSearchError();
+ updateSearchDetect();
 }
 
 $('#search').addEventListener('submit', event => {
  event.preventDefault();
  const entered = query.value.trim();
+ const isAuto = searchKind.value === 'auto';
  let kind = searchKind.value as SearchKind | 'auto';
+ let normalized = entered;
+ autoHashFallback = '';
  if (kind === 'auto') {
-  if (entered.includes(':')) kind = 'outpoint';
-  else if (/^[0-9]{1,20}$/.test(entered)) kind = 'height';
-  else if (/^(?:t|r)?xpi1/i.test(entered)) kind = 'address';
-  else kind = 'txid';
+  const detected = detectAutoSearchKind(entered);
+  if (detected) {
+   kind = detected.kind;
+   if (kind === 'txid' && /^[0-9a-f]{64}$/i.test(entered)) {
+    normalized = entered.toLowerCase();
+    autoHashFallback = normalized;
+   } else if (kind === 'outpoint') {
+    const parts = entered.split(':');
+    if (parts.length === 2 && /^[0-9a-f]{64}$/i.test(parts[0] ?? '')) {
+     normalized = (parts[0] ?? '').toLowerCase() + ':' + (parts[1] ?? '');
+    }
+   }
+  } else {
+   kind = 'txid';
+  }
  }
  let route: string;
  try {
   if (kind === 'address') {
    if (!addressWatches) throw new Error('Address watches require a pinned test network.');
-   const { address } = addressWatches.decode(query.value);
+   const { address } = addressWatches.decode(normalized);
    route = '/watches?' + new URLSearchParams({ address });
-  } else route = searchRoute(kind, query.value);
+  } else route = searchRoute(kind, normalized);
  } catch (error) {
+  autoHashFallback = '';
   queryError.hidden = false;
   queryError.textContent = kind === 'address' && error instanceof Error ? error.message
-   : kind === 'txid' && searchKind.value === 'auto' ? 'Enter a transaction ID, block height, receiving address, or transaction output.'
+   : kind === 'txid' && isAuto ? 'Enter a transaction ID, block height, receiving address, or transaction output.'
    : kind === 'txid' ? 'Check the transaction ID. Copy it again from your wallet.' : searchOptions[kind][1];
   query.setAttribute('aria-invalid', 'true');
   query.setAttribute('aria-describedby', 'query-format query-error');
@@ -451,7 +560,7 @@ $('#search').addEventListener('submit', event => {
  }
  clearSearchError();
  if (kind === 'branch') {
-  const branchRoute = '/branches/outputs?' + new URLSearchParams({root: hash(entered)});
+  const branchRoute = '/branches/outputs?' + new URLSearchParams({root: hash(normalized.toLowerCase())});
   if (location.hash === '#' + branchRoute) void navigateHash(branchRoute);
   else location.hash = branchRoute;
  } else if (location.hash === '#' + route) {
@@ -460,7 +569,7 @@ $('#search').addEventListener('submit', event => {
   location.hash = route;
  }
 });
-query.addEventListener('input', clearSearchError);
+query.addEventListener('input', () => { clearSearchError(); updateSearchDetect(); });
 searchKind.addEventListener('change', describeSearchValue);
 window.addEventListener('pageshow', describeSearchValue);
 describeSearchValue();
@@ -504,12 +613,29 @@ function showUnknownRoute(route: string) {
  notice.textContent = 'Unknown route: ' + route + '.';
  notice.append(button('Go to Blocks', () => { location.hash = '#/blocks'; }));
 }
+function resolveBranchToken(raw: string): string {
+ const trimmed = raw.trim();
+ if (/^(?:t|r)?xpi1/i.test(trimmed)) {
+  const lower = trimmed.toLowerCase();
+  const hrp = lower.startsWith('txpi1') ? 'txpi' : lower.startsWith('rxpi1') ? 'rxpi' : 'xpi';
+  try {
+   if (addressWatches && addressWatches.hrp === hrp) return addressWatches.decode(trimmed).root;
+   return nativeAddress(trimmed, hrp, document.body.dataset.watchBranchDomain === 'reset').root;
+  } catch (err) {
+   throw new ValidationError(err instanceof Error ? err.message : 'Enter a valid Lotus receiving address or 64-character hex branch root.');
+  }
+ }
+ try {
+  return hash(trimmed.toLowerCase());
+ } catch {
+  throw new ValidationError('Enter a 64-character lowercase hex ID for each branch root, or paste a Lotus receiving address.');
+ }
+}
 function parseBranchForm(): {route: string; payload: ObjectValue} {
  const rawRoots = $<HTMLTextAreaElement>('#roots').value.split(/\s+/).filter(Boolean);
  const any_branch: string[] = [];
  for (const r of rawRoots) {
-  try { any_branch.push(hash(r)); }
-  catch { throw new ValidationError('Enter a 64-character lowercase hex ID for each branch root.'); }
+  any_branch.push(resolveBranchToken(r));
  }
  const rawPositions = $<HTMLTextAreaElement>('#positions').value.trim();
  let parsed: unknown = [];
@@ -585,6 +711,39 @@ $('#branches').addEventListener('submit', e => {
   error(err);
  }
 });
+const branchTrySample = document.querySelector<HTMLButtonElement>('#branch-try-sample');
+if (branchTrySample) {
+ branchTrySample.addEventListener('click', () => {
+  void (async () => {
+   branchTrySample.disabled = true;
+   notice.classList.remove('error');
+   notice.textContent = 'Finding latest block coinbase branch…';
+   try {
+    const sampleView = new PinnedView(client, controller.signal);
+    const blocksEnv = await sampleView.get('/blocks?page_size=1');
+    const latest = (blocksEnv.data.items as Json[])[0];
+    if (!latest) throw new ValidationError('No indexed blocks are available yet.');
+    const txsEnv = await sampleView.get('/blocks/' + hash(object(latest).block_id) + '/transactions?page_size=1');
+    const firstTx = (txsEnv.data.items as Json[])[0];
+    if (!firstTx) throw new ValidationError('No transactions found in the latest block.');
+    const outsEnv = await sampleView.get('/transactions/by-id/' + hash(object(firstTx).txid) + '/outputs?page_size=1');
+    const firstOut = (outsEnv.data.items as Json[])[0];
+    const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
+    const sampleRoot = typeof branches[0] === 'string' ? hash(branches[0]) : '';
+    if (!sampleRoot) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+    $<HTMLTextAreaElement>('#roots').value = sampleRoot;
+    $<HTMLTextAreaElement>('#positions').value = '[]';
+    const {route, payload} = parseBranchForm();
+    setHashSilently(route);
+    await navigate(route, payload);
+   } catch (err) {
+    if (!controller.signal.aborted) error(err);
+   } finally {
+    branchTrySample.disabled = false;
+   }
+  })();
+ });
+}
 const knownRoutePattern = /^\/(network|stats|history|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/;
 window.addEventListener('hashchange', async () => {
  if (suppressHash && location.hash === suppressHash) {

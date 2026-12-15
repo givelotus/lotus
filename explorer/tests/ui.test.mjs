@@ -479,3 +479,161 @@ test('block and transaction overviews reflect the published block finalization',
     assert.equal(label?.nextElementSibling?.textContent, blockStatus);
   }
 });
+
+test('recentBlockActivity strip toggle persists preference and renders block cards', async t => {
+  const win = new Window({url: 'http://127.0.0.1:9000/'});
+  t.after(() => win.happyDOM.abort());
+  globalThis.window = win;
+  globalThis.document = win.document;
+  const {recentBlockActivity} = await import('../dist/records.js');
+  const withReward = {...block, height: '42', tx_count: '5', size: '2048', totals: {reward_atoms: '260000000'}};
+  const [bar, strip, table] = recentBlockActivity([withReward]);
+  const toggle = bar.querySelector('.block-strip-toggle');
+  assert.equal(toggle.textContent, 'Block strip: Off');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(strip.hidden, true);
+  assert.ok(table.querySelector('.copy-btn'));
+  assert.equal(table.querySelector('.copy-btn').textContent, '');
+
+  toggle.click();
+  assert.equal(toggle.textContent, 'Block strip: On');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(strip.hidden, false);
+  assert.equal(win.localStorage.getItem('lotus-explorer-block-strip'), 'on');
+  const card = strip.querySelector('.block-strip-card');
+  assert.ok(card.classList.contains('is-latest'));
+  assert.match(card.textContent, /#42/);
+  assert.match(card.textContent, /5 txs/);
+  assert.match(card.textContent, /2\.0 kB/);
+  assert.match(card.textContent, /260 XPI/);
+
+  // Second render respects saved preference
+  const [bar2, strip2] = recentBlockActivity([withReward]);
+  assert.equal(bar2.querySelector('.block-strip-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(strip2.hidden, false);
+});
+
+test('flow cards render Coinbase, Token, Burn, Contract badges and inline copy feedback', async t => {
+  const win = new Window({url: 'http://127.0.0.1:9000/'});
+  t.after(() => win.happyDOM.abort());
+  globalThis.window = win;
+  globalThis.document = win.document;
+  const {inputCard, outputCard, node} = await import('../dist/records.js');
+
+  const coinbase = {input_index:'0',flags:'2',kind:'coinbase',prev_txid:'00'.repeat(32),prev_index:'4294967295',sequence:'4294967295',path_index:null,witness_count:'0',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}};
+  const cbCard = inputCard(coinbase, node('div'), node('div'), '7');
+  assert.equal(cbCard.querySelector('.tx-badge-coinbase')?.textContent, 'Coinbase');
+
+  const burnContractOut = {
+    ...output,
+    is_burn: true,
+    has_token: true,
+    branches: [root, h],
+    paths: [['0', '1']],
+  };
+  const outCard = outputCard(burnContractOut, node('div'));
+  assert.equal(outCard.querySelector('.tx-badge-burn')?.textContent, 'Burn');
+  assert.equal(outCard.querySelector('.tx-badge-token')?.textContent, 'Token');
+  assert.equal(outCard.querySelector('.tx-badge-contract')?.textContent, 'Contract');
+  assert.equal(outCard.querySelector('.flow-card-amount')?.textContent, '4611686018427387904 asset units');
+
+  const copyBtn = outCard.querySelector('.copy-btn');
+  assert.ok(copyBtn);
+  copyBtn.click();
+  assert.equal(copyBtn.dataset.copied, 'true');
+});
+
+test('nav icons, mobile more drawer, smart search block fallback, and branch address decode', async t => {
+  const blockOnlyHash = 'ee'.repeat(32);
+  const {encodeTyped} = await import('../../wallets/node-pwa/src/lib/xpiaddr.js');
+  const {nativeAddress} = await import('../dist/address-codec.js');
+  const sampleAddr = encodeTyped('txpi', new Uint8Array(32).fill(0x2a), 1);
+  const expectedBranchRoot = nativeAddress(sampleAddr, 'txpi', false).root;
+
+  const win = new Window({url: 'http://127.0.0.1:9000/?api=http://127.0.0.1:9000'});
+  t.after(() => win.happyDOM.abort());
+  win.document.write(await readFile('index.html', 'utf8'));
+  win.document.body.dataset.watchScope = [h, h, h].join(':');
+  win.document.body.dataset.watchHrp = 'txpi';
+  for (const k of ['window', 'document', 'location', 'sessionStorage']) globalThis[k] = k === 'window' ? win : win[k];
+
+  // Every primary nav link has an inline SVG icon
+  const navLinks = [...win.document.querySelectorAll('.primary-nav a')];
+  assert.equal(navLinks.length, 9);
+  for (const a of navLinks) assert.ok(a.querySelector('svg.nav-icon'), 'Missing icon on ' + a.href);
+
+  const calls = [];
+  globalThis.fetch = async function(url, options) {
+    const u = new URL(url);
+    const path = u.pathname.replace('/api/v1/explorer', '');
+    calls.push({path, options});
+    if (path === '/blocks') return Response.json(env(page([block])));
+    if (path === '/blocks/' + blockOnlyHash) {
+      return Response.json(env({...block, block_id: blockOnlyHash, header_wire: '00'.repeat(134), header: {prev_id: block.prev_id, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height, tx_root: h, state_root: h}, body_availability: 'complete', finality: 'unknown'}));
+    }
+    if (path === '/transactions/by-id/' + blockOnlyHash || path === '/transactions/by-id/' + blockOnlyHash + '/pending') {
+      return Response.json({api_version: '1', error: {code: 'not_in_covered_chain', meaning: 'Not found'}, snapshot: env({}).snapshot, coverage: env({}).coverage}, {status: 404});
+    }
+    if (path === '/blocks/' + blockOnlyHash + '/transactions') {
+      return Response.json(env(page([{...coinbaseTx, location: {...location, block_id: blockOnlyHash}}])));
+    }
+    if (path.endsWith('/transactions')) return Response.json(env(page([coinbaseTx])));
+    if (path.endsWith('/inputs')) return Response.json(env(page([{input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:'0',sequence:'0',path_index:null,witness_count:'0',coinbase_data:{present:false,wire_ref:null},resolved_coin:{availability:'not_applicable'}}])));
+    if (path === '/transactions/by-id/' + coinbaseId + '/outputs') {
+      return Response.json(env(page([{...output, txid: coinbaseId}])));
+    }
+    if (path.endsWith('/outputs')) return Response.json(env(page([output])));
+    if (path.startsWith('/branches/')) return Response.json(env({...page([{record: output, matching_positions: ['0']}]), posting_reads: '1', work: '1'}));
+    throw new Error('Unexpected route ' + path);
+  };
+
+  await import('../dist/app.js?polish-test');
+  const wait = async () => { for (let i = 0; i < 25; i++) await new Promise(r => setTimeout(r, 1)); };
+  await wait();
+
+  // Mobile More drawer toggles cleanly
+  const moreBtn = win.document.querySelector('#mobile-nav-more');
+  const drawer = win.document.querySelector('#mobile-nav-drawer');
+  assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+  moreBtn.click();
+  assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
+  assert.ok(drawer.classList.contains('is-open'));
+  moreBtn.click();
+  assert.equal(moreBtn.getAttribute('aria-expanded'), 'false');
+  assert.equal(drawer.classList.contains('is-open'), false);
+
+  // Smart search live detection + 64-hex block fallback
+  const query = win.document.querySelector('#query');
+  const detect = win.document.querySelector('#search-detect');
+  query.value = '1234';
+  query.dispatchEvent(new win.Event('input', {bubbles: true}));
+  assert.equal(detect.textContent, 'Block height');
+  query.value = sampleAddr;
+  query.dispatchEvent(new win.Event('input', {bubbles: true}));
+  assert.equal(detect.textContent, 'Address');
+  query.value = blockOnlyHash.toUpperCase();
+  query.dispatchEvent(new win.Event('input', {bubbles: true}));
+  assert.equal(detect.textContent, 'Tx / Block');
+  win.document.querySelector('#search').dispatchEvent(new win.Event('submit', {cancelable: true}));
+  await wait();
+  assert.equal(win.location.hash, '#/blocks/' + blockOnlyHash);
+  assert.match(win.document.querySelector('#results').textContent, /Block height0/);
+
+  // Branch inspector auto-decodes txpi1... address to its 64-hex branch root
+  win.location.hash = '#/branches';
+  await wait();
+  win.document.querySelector('#roots').value = sampleAddr;
+  win.document.querySelector('#positions').value = '[]';
+  win.document.querySelector('#branches').dispatchEvent(new win.Event('submit', {cancelable: true}));
+  await wait();
+  const branchCall = calls.findLast(c => c.path === '/branches/outputs');
+  assert.deepEqual(JSON.parse(branchCall.options.body).any_branch, [expectedBranchRoot]);
+
+  // "Try latest block coinbase" fills #roots with the latest coinbase branch root and queries it
+  win.document.querySelector('#roots').value = '';
+  win.document.querySelector('#branch-try-sample').click();
+  await wait();
+  assert.equal(win.document.querySelector('#roots').value, root);
+  const sampleCall = calls.findLast(c => c.path === '/branches/outputs');
+  assert.deepEqual(JSON.parse(sampleCall.options.body).any_branch, [root]);
+});

@@ -1,5 +1,66 @@
 import { object, type Json, type ObjectValue } from './client.js';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgIcon(paths: string[], size = 14): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
+const COPY_PATHS = ['M9 9h10v10H9z', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'];
+const CHECK_PATHS = ['M20 6 9 17l-5-5'];
+
+export function copyButton(value: string, label: string): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'copy-btn';
+  btn.setAttribute('aria-label', 'Copy ' + label);
+  btn.title = 'Copy ' + label;
+  btn.append(svgIcon(COPY_PATHS, 14));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  btn.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const markCopied = () => {
+      btn.dataset.copied = 'true';
+      btn.replaceChildren(svgIcon(CHECK_PATHS, 14));
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        delete btn.dataset.copied;
+        btn.replaceChildren(svgIcon(COPY_PATHS, 14));
+      }, 1600);
+    };
+    const clip = globalThis.navigator?.clipboard;
+    if (clip?.writeText) {
+      void clip.writeText(value).then(markCopied, markCopied);
+    } else {
+      markCopied();
+    }
+  });
+  return btn;
+}
+
+export function copyableWrap(content: HTMLElement, value: string, label: string): HTMLElement {
+  const wrap = node('span');
+  wrap.className = 'copyable-id';
+  wrap.append(content, copyButton(value, label));
+  return wrap;
+}
+
 export function node(tag: string, text?: string): HTMLElement {
   const element = document.createElement(tag);
   if (text !== undefined) element.textContent = text;
@@ -26,8 +87,9 @@ function fields(entries: [string, string | HTMLElement][]) {
 function wireIdentity(label: string, value: Json | undefined, route: string) {
   const id = String(value);
   const anchor = link(route + id, id);
+  anchor.className = 'id-pill';
   anchor.setAttribute('aria-label', label + ' ' + id);
-  return anchor;
+  return copyableWrap(anchor, id, label);
 }
 
 function nativeAmount(atoms: Json | undefined): string {
@@ -53,14 +115,121 @@ function blockTime(seconds: Json | undefined): string {
     : String(seconds) + ' Unix seconds';
 }
 
+const BLOCK_STRIP_KEY = 'lotus-explorer-block-strip';
+
+function readBlockStripPref(): boolean {
+  try {
+    return globalThis.window?.localStorage?.getItem(BLOCK_STRIP_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+function writeBlockStripPref(enabled: boolean): void {
+  try {
+    globalThis.window?.localStorage?.setItem(BLOCK_STRIP_KEY, enabled ? 'on' : 'off');
+  } catch { /* Ignore unavailable storage. */ }
+}
+
+function formatBytes(raw: Json | undefined): string {
+  const bytes = Number(raw);
+  if (!Number.isFinite(bytes) || bytes < 0) return String(raw ?? '0') + ' B';
+  if (bytes < 1024) return Math.round(bytes) + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' kB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function formatRelativeAge(seconds: Json | undefined): string {
+  const ts = Number(seconds);
+  if (!Number.isFinite(ts) || ts <= 0) return '—';
+  const diff = Math.floor(Date.now() / 1000) - ts;
+  if (diff < 0) return 'just now';
+  if (diff < 60) return diff + 's ago';
+  if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+  if (diff < 86400 * 30) return Math.floor(diff / 86400) + 'd ago';
+  return blockTime(seconds).split(' ')[0] ?? '—';
+}
+
+function blockStrip(items: ObjectValue[]): HTMLElement {
+  const strip = node('div');
+  strip.className = 'block-strip';
+  strip.setAttribute('role', 'region');
+  strip.setAttribute('aria-label', 'Recent blocks visual strip');
+  for (let i = 0; i < items.length; i++) {
+    const block = items[i]!;
+    const id = String(block.block_id);
+    const card = link('/blocks/' + id, '');
+    card.className = i === 0 ? 'block-strip-card is-latest' : 'block-strip-card';
+    card.setAttribute('aria-label', 'Block ' + String(block.height));
+
+    const top = node('div');
+    top.className = 'block-strip-top';
+    const height = node('span', '#' + String(block.height));
+    height.className = 'block-strip-height';
+    const age = node('span', formatRelativeAge(block.time));
+    age.className = 'block-strip-age';
+    top.append(height, age);
+
+    const txCount = String(block.tx_count);
+    const meta = node('div');
+    meta.className = 'block-strip-meta';
+    meta.append(
+      node('span', txCount + (txCount === '1' ? ' tx' : ' txs')),
+      node('span', formatBytes(block.size)),
+    );
+
+    const foot = node('div');
+    foot.className = 'block-strip-foot';
+    if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) && 'reward_atoms' in block.totals) {
+      const reward = node('span', nativeAmount(object(block.totals).reward_atoms));
+      reward.className = 'block-strip-reward';
+      foot.append(reward);
+    } else {
+      const conf = String(block.confirmations ?? '1');
+      const confBadge = node('span', conf + (conf === '1' ? ' conf' : ' confs'));
+      confBadge.className = 'block-strip-conf';
+      foot.append(confBadge);
+    }
+
+    card.append(top, meta, foot);
+    strip.append(card);
+  }
+  return strip;
+}
+
 export function recentBlockActivity(blocks: ObjectValue[]) {
   if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
 
   const transactions = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
   const blockCount = blocks.length === 1 ? '1 block' : blocks.length + ' blocks';
   const transactionCount = transactions + (transactions === 1n ? ' transaction' : ' transactions');
+
+  let stripEnabled = readBlockStripPref();
+  const bar = node('div');
+  bar.className = 'block-activity-bar';
+  const summary = node('p', blockCount + ' shown · ' + transactionCount + ' including block rewards');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'block-strip-toggle';
+  const syncToggle = () => {
+    toggle.setAttribute('aria-pressed', String(stripEnabled));
+    toggle.textContent = stripEnabled ? 'Block strip: On' : 'Block strip: Off';
+  };
+  syncToggle();
+  const strip = blockStrip(blocks);
+  strip.hidden = !stripEnabled;
+  toggle.addEventListener('click', () => {
+    stripEnabled = !stripEnabled;
+    writeBlockStripPref(stripEnabled);
+    strip.hidden = !stripEnabled;
+    syncToggle();
+  });
+  bar.append(summary, toggle);
+
   return [
-    node('p', blockCount + ' shown · ' + transactionCount + ' including block rewards'),
+    bar,
+    strip,
     blockRows(blocks),
   ];
 }
@@ -85,12 +254,12 @@ function blockRows(items: ObjectValue[]) {
     const anchor = link('/blocks/' + id, String(block.height));
     anchor.setAttribute('aria-label', 'Block ' + String(block.height));
     height.append(anchor);
-    const hash = node('td');
+    const hashCell = node('td');
     const code = node('code', id);
     code.title = id;
-    hash.append(code);
+    hashCell.append(copyableWrap(code, id, 'block hash'));
     row.append(height, node('td', String(block.tx_count)),
-      node('td', blockTime(block.time).replace(/ UTC$/, '')), hash);
+      node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
     body.append(row);
   }
   table.append(head, body);
@@ -125,7 +294,9 @@ export function blockTransactions(items: ObjectValue[]) {
     const index = String(object(transaction.location).tx_index);
     const label = index === '0' ? 'Block reward transaction' : 'Transaction ' + index;
     const id = String(transaction.txid);
-    item.append(link('/transactions/by-id/' + id, label), node('code', id));
+    const code = node('code', id);
+    code.className = 'id-pill';
+    item.append(link('/transactions/by-id/' + id, label), copyableWrap(code, id, 'transaction ID'));
     list.append(item);
   }
   return list;
@@ -159,32 +330,60 @@ export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
     typeof record.prev_txid === 'string' && NULL_HASH.test(record.prev_txid);
 }
 
+function txBadge(label: string, variant: 'coinbase' | 'token' | 'burn' | 'contract'): HTMLElement {
+  const el = node('span', label);
+  el.className = 'tx-badge tx-badge-' + variant;
+  return el;
+}
+
 export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string) {
   const card = node('article');
-  card.className = 'flow-card';
+  card.className = 'flow-card flow-card-input';
   const desc: [string, string | HTMLElement][] = [];
   const previous = String(record.prev_txid);
   const index = String(record.prev_index);
   let title = 'Block reward';
+  const badges: HTMLElement[] = [];
+  let headerAmount: string | undefined;
   if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
     title = record.kind === 'expired_spend' ? 'Claims an expired coin' : 'Spends a previous output';
     const coin = object(object(record.resolved_coin).output);
-    desc.push(['Previous output', link('/outputs/' + previous + '/' + index, previous + ':' + index)],
-      ['Value carried in', amount(coin)]);
+    const outpoint = previous + ':' + index;
+    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
+    outpointLink.className = 'id-pill';
+    headerAmount = amount(coin);
+    if (coin.has_token) badges.push(txBadge('Token', 'token'));
+    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')],
+      ['Value carried in', headerAmount]);
     if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
+    badges.push(txBadge('Token', 'token'));
     desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
   } else if (hasNormalizedCoinbaseSelector(record)) {
+    badges.push(txBadge('Coinbase', 'coinbase'));
     desc.push(['Block height', blockHeight ?? 'Unknown']);
   } else {
+    badges.push(txBadge('Coinbase', 'coinbase'));
     const parentSelector = NULL_HASH.test(previous)
       ? node('code', 'None (coinbase)')
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
   if (record.kind !== 'expired_spend') desc.push(['Public witnesses', String(record.witness_count)]);
-  card.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), fields(desc));
+
+  const head = node('div');
+  head.className = 'flow-card-head';
+  const titleWrap = node('div');
+  titleWrap.className = 'flow-card-title';
+  titleWrap.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), ...badges);
+  head.append(titleWrap);
+  if (headerAmount) {
+    const amt = node('span', headerAmount);
+    amt.className = 'flow-card-amount';
+    head.append(amt);
+  }
+  card.append(head, fields(desc));
   const expanded = details('All input fields', raw);
   if (record.witness_count !== '0') card.append(witness);
   card.append(expanded);
@@ -199,13 +398,14 @@ export function transactionStatusLabel(value: Json | undefined) {
 
 export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
   const card = node('article');
-  card.className = 'flow-card';
+  card.className = 'flow-card flow-card-output';
   const spend = record.spend === null ? undefined : object(record.spend);
   const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
   const branches = record.branches as string[];
+  const formattedValue = amount(record);
   const rows: [string, string | HTMLElement][] = [
-    ['Value', amount(record)],
+    ['Value', formattedValue],
     ['Transaction status', transactionStatusLabel(record.tx_status)],
     ['Spend status', record.is_burn ? 'Burned' : spend
       ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')
@@ -220,17 +420,36 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
   if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
   if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
-  if (record.has_state) rows.push(['State root', node('code', String(record.state_root))]);
+  if (record.has_state) rows.push(['State root', copyableWrap(node('code', String(record.state_root)), String(record.state_root), 'state root')]);
   const branchList = node('ol');
   branchList.setAttribute('start', '0');
   for (const branch of branches) {
     const item = node('li');
-    item.append(node('code', branch));
+    const code = node('code', branch);
+    code.className = 'id-pill';
+    item.append(copyableWrap(code, branch, 'branch root'));
     branchList.append(item);
   }
+
+  const badges: HTMLElement[] = [];
+  if (record.is_burn) badges.push(txBadge('Burn', 'burn'));
+  if (record.has_token) badges.push(txBadge('Token', 'token'));
+  if (branches.length > 1 || record.has_state === true || paths.some(path => path.length > 1)) {
+    badges.push(txBadge('Contract', 'contract'));
+  }
+
+  const head = node('div');
+  head.className = 'flow-card-head';
+  const titleWrap = node('div');
+  titleWrap.className = 'flow-card-title';
   const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
   if (detailLink) title.append(detailLink);
-  card.append(title, fields(rows),
+  titleWrap.append(title, ...badges);
+  const amt = node('span', formattedValue);
+  amt.className = 'flow-card-amount';
+  head.append(titleWrap, amt);
+
+  card.append(head, fields(rows),
     details('Ordered branch roots (' + branches.length + ')', branchList),
     details('All output fields', raw));
   return card;
@@ -325,7 +544,9 @@ function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): strin
   const anchor = object(value);
   const id = String(anchor.block_id);
   const wrap = node('span');
-  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', node('code', id));
+  const code = node('code', id);
+  code.className = 'id-pill';
+  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', copyableWrap(code, id, 'block hash'));
   return wrap;
 }
 
