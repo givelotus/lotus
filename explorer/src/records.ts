@@ -710,19 +710,19 @@ export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
 
 export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   const hasLocation = record.location !== null && typeof record.location === 'object' && !Array.isArray(record.location);
-  const status = node('p');
+  const statusBar = node('div');
+  statusBar.className = 'tx-status-bar';
+  statusBar.append(transactionFinalityBadge(record));
+  const statusMeta = node('span');
+  statusMeta.className = 'tx-status-meta';
   if (hasLocation) {
     const location = object(record.location);
-    const confirmations = String(record.confirmations);
-    status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
-      ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'),
-      record.finality === 'finalized' ? ' · Block finalized' : ' · Block finalization unknown');
+    statusMeta.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)));
+    if (record.finality === 'finalized') statusMeta.append(' · Finalized');
   } else {
-    status.textContent = 'Not yet included in a block';
+    statusMeta.textContent = 'Not yet included in a block';
   }
-  const badgeBar = node('div');
-  badgeBar.className = 'tx-status-bar';
-  badgeBar.append(transactionFinalityBadge(record));
+  statusBar.append(statusMeta);
   const technical = node('div');
   technical.append(fields([
     ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
@@ -730,9 +730,7 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
     ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
   ]), raw);
   return [
-    status,
-    node('p', 'Network fee unavailable.'),
-    badgeBar,
+    statusBar,
     fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
     details('Technical details', technical),
   ];
@@ -844,13 +842,9 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   if (record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
     rows.push(['Transaction status', transactionStatusLabel(record.tx_status)]);
   }
-  rows.push(
-    ['Spend status', record.is_burn ? 'Burned' : spend
-      ? wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')
-      : pendingSpend ? 'A pending transaction spends this output'
-      : record.creation === null ? 'No spend observed' : 'Unspent in this snapshot'],
-    ['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None'],
-  );
+  if (spend) {
+    rows.push(['Spent by', wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')]);
+  }
   if (pendingSpend) {
     rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
       ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
@@ -868,6 +862,12 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     item.append(copyableWrap(code, branch, 'branch root'));
     branchList.append(item);
   }
+  const technical = node('div');
+  technical.append(
+    fields([['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None']]),
+    details('Ordered branch roots (' + branches.length + ')', branchList),
+    raw,
+  );
 
   const badges: HTMLElement[] = [];
   const creation = record.creation !== null && typeof record.creation === 'object' && !Array.isArray(record.creation)
@@ -916,9 +916,8 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   amt.className = 'flow-card-amount';
   head.append(titleWrap, amt);
 
-  card.append(head, fields(rows),
-    details('Ordered branch roots (' + branches.length + ')', branchList),
-    details('All output fields', raw));
+  if (rows.length) card.append(head, fields(rows), details('Technical details', technical));
+  else card.append(head, details('Technical details', technical));
   return card;
 }
 

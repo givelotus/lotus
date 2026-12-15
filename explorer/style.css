@@ -580,7 +580,8 @@ a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: r
 .tx-badge-confirmed { background: rgba(244, 114, 182, 0.14); border-color: rgba(244, 114, 182, 0.4); color: #f9a8d4; }
 .tx-badge-frozen { background: rgba(56, 189, 248, 0.16); border-color: rgba(125, 211, 252, 0.45); color: #7dd3fc; }
 .tx-badge-unconfirmed { background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.38); color: #fbbf24; }
-.tx-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .4rem .6rem; }
+.tx-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-block: .2rem .65rem; }
+.tx-status-meta { color: var(--muted); font-size: .9rem; }
 .flow-card details, section > details { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; min-inline-size: 0; overflow-x: auto; }
 .flow-card details dl { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
 .flow-card details dt { margin-block-start: .35rem; }
@@ -715,8 +716,20 @@ a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: r
 .mining-cost-form label { margin-block: .75rem; }
 .mining-cost-form input { display: block; inline-size: 100%; margin-block-start: .2rem; }
 #mining-payout-note { font-size: .88rem; margin-block-start: -.35rem; }
-.watch-actions { display: flex; flex-wrap: wrap; gap: .45rem .85rem; align-items: center; }
-.watch-actions button, .watch-list button { min-block-size: 44px; }
+.watch-actions { display: flex; flex-wrap: wrap; gap: .5rem .85rem; align-items: center; margin-block-start: .75rem; padding-block-start: .7rem; border-top: 1px solid rgba(148, 163, 184, 0.14); }
+.watch-actions button {
+  min-block-size: 36px;
+  padding: .35rem .78rem;
+  font-size: .84rem;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.watch-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.watch-list button { min-block-size: 44px; }
 .watch-actions span:empty { display: none; }
 .watch-list { padding: 0; list-style: none; }
 .watch-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; }

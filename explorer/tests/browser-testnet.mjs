@@ -76,7 +76,7 @@ for (const engine of [chromium, webkit]) {
     await paymentLookup.fill(txid);
     await paymentLookup.press('Enter');
     await page.getByRole('heading', {name: 'Amounts in this transaction'}).waitFor();
-    await page.getByText(/Network fee unavailable/).waitFor();
+    await page.getByText(/Included in block/).waitFor();
     assert.equal(new URL(page.url()).hash, '#/transactions/by-id/' + txid);
     await noOverflow();
 

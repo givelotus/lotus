@@ -236,7 +236,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  assert.equal(win.document.activeElement, query);
  const transactionSections = [...win.document.querySelectorAll('#page-sections a')];
  assert.deepEqual(transactionSections.map(link => link.textContent),
-  ['Overview', 'Amounts in this transaction', 'Inputs', 'Index details']);
+  ['Overview', 'Amounts in this transaction', 'Inputs']);
  transactionSections[2].dispatchEvent(new win.MouseEvent('click', {bubbles:true,cancelable:true,detail:0}));
  assert.equal(win.location.hash, '#/transactions/by-id/' + h);
  assert.equal(win.document.activeElement?.textContent, 'Inputs');
@@ -252,10 +252,10 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  await go('/transactions/by-id/'+h);
  assert.equal(watchButton().textContent, 'Watch transaction');
  const payment = win.document.querySelector('#results').textContent;
- assert.match(payment, /Included in block 0 · 1 confirmation/);
- assert.match(payment, /Network fee unavailable/);
+ assert.match(payment, /Included in block 0/);
+ assert.match(payment, /Confirmed · 1 block/);
  assert.ok(payment.indexOf('Amounts in this transaction') < payment.indexOf('Mints a native asset'));
- await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/4611686018427387904 asset units/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent in this snapshot/);
+ await go('/transactions/by-id/'+h);let content=win.document.querySelector('#results');assert.match(content.textContent,/4611686018427387904 asset units/);assert.match(content.textContent,/<img src=x onerror=alert\(1\)>/);assert.equal(content.querySelector('img'),null);assert.ok(content.querySelector('a[href="#/assets/'+token+'"]'));assert.match(content.textContent,/Spending paths/);assert.match(content.textContent,/Mints a native asset/);assert.match(content.textContent,/Unspent/);
  [...content.querySelectorAll('button')].find(b=>b.textContent==='Witnesses: input 0').click();await wait();assert.match(content.textContent,/Public witnesses/);
  const clickWire=async label=>{[...content.querySelectorAll('button')].find(b=>b.textContent===label).click();await wait();};
  const wireHeadings=()=>[...content.querySelectorAll('h3')].map(heading=>heading.textContent).filter(text=>text.startsWith('Exact wire bytes at '));
@@ -272,7 +272,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  const lastChunk={...firstChunk,offset:'32768',bytes_hex:'5a',next_offset:null};
  transactionWire=offset=>offset==='0'?firstChunk:{...lastChunk,txhash:token};
  await go('/transactions/by-hash/'+x);
- assert.match(content.textContent,/Block finalized/);
+ assert.match(content.textContent,/Finalized/);
  await clickWire('Inspect exact transaction wire');
  await clickWire('Next wire chunk');
  assert.match(wireNotice.textContent,/conflicting wire details/);
@@ -298,7 +298,7 @@ test('DOM screens, explicit navigation, exact units, escaping, witnesses, wire a
  }
  await go('/assets/'+token);assert.match(content.textContent,/mint cap and supply unknown/);assert.match(content.textContent,/Output history including burns/);
  win.document.querySelector('#roots').value=root;win.document.querySelector('#positions').value=JSON.stringify([{position:'0',roots:[root]}]);win.document.querySelector('#branches').dispatchEvent(new win.Event('submit',{cancelable:true}));await wait();assert.match(content.textContent,/Public branch \/ path inspector/);assert.equal(calls.at(-1).options.method,'POST');
- assert.match(content.textContent,/Confirmed snapshot.*A pending transaction spends this output.*Pending spend statusUnconfirmed.*Mempool observations.*Transaction statusUnconfirmed/);
+ assert.match(content.textContent,/Confirmed snapshot.*Spent \(pending\).*Pending spend statusUnconfirmed.*Mempool observations.*Transaction statusUnconfirmed/);
  const pendingOutputLink=content.querySelector('a[href="#/transactions/by-id/'+pendingID+'"]');
  assert.ok(pendingOutputLink);
  assert.equal(content.querySelector('a[href="#/outputs/'+pendingID+'/0"]'),null);
@@ -464,15 +464,15 @@ test('block and transaction overviews reflect the published block finalization',
   t.after(() => win.happyDOM.abort());
   globalThis.document = win.document;
   const {blockSummary, transactionSummary} = await import('../dist/records.js');
-  for (const [finality, blockStatus, transactionStatus] of [
-    ['unknown', 'Unknown', 'Block finalization unknown'],
-    ['finalized', 'Yes', 'Block finalized'],
+  for (const [finality, blockStatus, expectedBadge] of [
+    ['unknown', 'Unknown', 'Confirmed · 20 blocks'],
+    ['finalized', 'Yes', 'Finalized'],
   ]) {
-    const [status, fee] = transactionSummary(
+    const [statusBar] = transactionSummary(
       {...tx, confirmations: '20', finality}, win.document.createElement('pre'),
     );
-    assert.equal(status.textContent, 'Included in block 0 · 20 confirmations · ' + transactionStatus);
-    assert.equal(fee.textContent, 'Network fee unavailable.');
+    assert.match(statusBar.textContent, new RegExp(expectedBadge));
+    assert.match(statusBar.textContent, /Included in block 0/);
 
     const [summary] = blockSummary({...block, confirmations: '20', finality});
     const label = [...summary.querySelectorAll('dt')].find(label => label.textContent === 'Block finalized');
