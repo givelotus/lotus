@@ -1,6 +1,6 @@
 # Lotus Recovery Code (`LRC-1` / `lotus/recovery-code/1`)
 
-Status: **normative wallet recovery specification**.
+A Lotus Recovery Code backs up a wallet's master key as one checksummed code, or as $k$-of-$n$ Recovery Shares. This page specifies the alphabet, the 64-byte payload, the framing, the checksum, threshold splitting and recovery.
 
 ---
 

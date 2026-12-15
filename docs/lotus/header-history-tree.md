@@ -1,6 +1,8 @@
-# Header History Merkle Tree (`HEADER_HISTORY`)
+# Header history tree
 
-Status: **consensus.** Every block commits the root of this tree over its ancestors. The format in section 3 is implemented on the node branch `feat/summed-history-tree` (`src/lotus_v2/header_history.{h,cpp}`) and by the reference model (`tools/lotus-v2-reference/lotus_v2_reference/header_history.py`); both reproduce one shared vector file. The proofs of section 4 are for light clients and are not consensus. No RPC or P2P message serves a proof yet (section 6).
+Every block commits the root of a Merkle tree over all of its ancestors. Each node of the tree carries the summed work and the median time past of the blocks under it, so one header and a short proof show a block's ancestry, the work before it and the order of time. Section 3 is consensus; section 4 describes the light-client proofs, which are not.
+
+The node implements the format in `src/lotus_v2/header_history.{h,cpp}`, and the reference model in `tools/lotus-v2-reference/lotus_v2_reference/header_history.py`; both reproduce one shared vector file.
 
 ---
 
@@ -24,7 +26,7 @@ Every Lotus block instead commits one 32-byte root over **every block from genes
 - **Consensus state:** a frontier of at most 64 nodes, one for each set bit of the block count: $8 + 72 \cdot \text{popcount}(h)$ bytes.
 - **Per block:** one leaf, and one internal node for each trailing set bit of the count, less than one on average; then the fold of the peaks into the root, at most $\lfloor \log_2 h \rfloor$ nodes more.
 - **Proof:** $\lceil \log_2 h \rceil$ siblings of 72 bytes after an 89-byte head: 1,529 bytes at a million blocks.
-- **Opening:** a header's `state_root` opens to its history root with one 32-byte value ([P02](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)).
+- **Opening:** a header's `state_root` opens to its history root with one 32-byte value ([state](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)).
 
 </div>
 </div>
@@ -58,7 +60,7 @@ flowchart TD
 
 ## 3. What: the format (consensus)
 
-Integers are little-endian. `H_hh(x)` is the tagged hash of the `header/history` domain in [P02's hash registry](decisions/commitments-and-state.md#hash-registry), the one table that names every hash tag.
+Integers are little-endian. `H_hh(x)` is the tagged hash of the `header/history` domain in [hash registry](decisions/commitments-and-state.md#hash-registry), the one table that names every hash tag.
 
 ### 3.1 Nodes
 
@@ -92,7 +94,7 @@ Root of the empty tree (count 0):
 
 - **Lengths.** A leaf preimage is 73 bytes, an internal preimage 178 and a root preimage 113.
 - **Leaf work** is the work chain selection sums: $\lfloor 2^{256} / (\text{target} + 1) \rfloor$ of the target decoded from the header's `bits`. The genesis leaf carries the work of the genesis block's own bits.
-- **Median time past** of a block is the median of its own time and the times of up to ten blocks before it ([P01](decisions/encoding-and-signatures.md#absolute-and-relative-locks)).
+- **Median time past** of a block is the median of its own time and the times of up to ten blocks before it ([locks](decisions/encoding-and-signatures.md#absolute-and-relative-locks)).
 - **Separation.** The bytes `00`, `01` and `02` keep a leaf, an internal node and a root apart. `j` binds a leaf to its height, `k` an internal node to its level, and `count` the root to the number of leaves.
 - **The empty tree** is committed by the genesis block only. A zero history root at any other height is invalid.
 
@@ -127,7 +129,7 @@ Nothing. A header's time must exceed its parent's median time past, which keeps 
 
 ### 3.4 What the tree gives
 
-- **Chain work.** The work of the chain through block $h$ is `top.w` of the tree block $h$ commits plus the work of block $h$'s own bits. No field of the state holds it ([P02](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)).
+- **Chain work.** The work of the chain through block $h$ is `top.w` of the tree block $h$ commits plus the work of block $h$'s own bits. No field of the state holds it ([state](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)).
 - **Ancestry.** A leaf proves that a block ID is the block at a height.
 - **Order of time.** Every node proves that the blocks under its left child are not later, by median time past, than those under its right.
 
@@ -143,7 +145,7 @@ Nothing in this section makes a block valid or invalid. It is what a client that
 
 ### 4.1 Opening the history root
 
-A header's `state_root` is `H_state(00 || ChainID || height:u64 || core || history_root)` ([P02](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)). Given the header, the 32-byte `core` is the whole opening: a client recomputes the hash and compares (`VerifyHistoryOpening`). It needs neither the coin tree's root nor the monetary record.
+A header's `state_root` is `H_state(00 || ChainID || height:u64 || core || history_root)` ([state](decisions/commitments-and-state.md#full-state-root-and-canonical-monetarystate)). Given the header, the 32-byte `core` is the whole opening: a client recomputes the hash and compares (`VerifyHistoryOpening`). It needs neither the coin tree's root nor the monetary record.
 
 ### 4.2 Inclusion proof
 
@@ -191,7 +193,7 @@ A verifier samples blocks of a claimed chain and checks each. For a sampled bloc
 9. **Order of time.** The leaf's `mtp` is not below the `mtp` of any left sibling on its path (enforced by 2), and the header's time is above the parent leaf's `mtp`.
 10. **Sample count.** The number of samples is computed from the work the proof itself shows, the sums at the sampled positions, not from a figure the prover states.
 
-How many blocks a verifier samples, how it chooses them, the 99% margin and the levels it tests are the verifier's parameters. They can change without a fork. The node has the checks above as library functions (`VerifyHeaderInclusionProof`, `VerifyHistoryPrefix`, `VerifyHistoryWindow`, `VerifyHeaderNodeProof`); the sampling verifier itself is not written.
+How many blocks a verifier samples, how it chooses them, the 99% margin and the levels it tests are the verifier's parameters. They can change without a fork. The node has the checks above as library functions (`VerifyHeaderInclusionProof`, `VerifyHistoryPrefix`, `VerifyHistoryWindow`, `VerifyHeaderNodeProof`); the sampling verifier itself is not part of the node.
 
 ---
 
@@ -203,11 +205,11 @@ How many blocks a verifier samples, how it chooses them, the 99% margin and the 
 
 ---
 
-## 6. Not implemented
+## 6. Anchor
 
-- **No RPC and no P2P message serves or checks a proof.** The proof encoding of 4.2 is defined and implemented as a library; nothing carries it yet.
-- **The sampling verifier** of 4.4 is specified as a list of checks, not written.
-- **The anchor** is settled: block $h$'s header commits the tree of `count = h`, opened as in 4.1. The tip proves its ancestors and not itself.
+Block $h$'s header commits the tree of `count = h`, opened as in 4.1. The tip proves its ancestors and not itself.
+
+Proof serving and the sampling verifier are not in the node at launch: see [Not in Lotus at launch](not-in-lotus-at-launch.md).
 
 ---
 

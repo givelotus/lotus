@@ -1,17 +1,15 @@
-# Multi-chain Browser Connect protocol (`browser-connect/1`)
+# Browser Connect (`browser-connect/1`)
 
-Status: candidate browser and multi-chain wallet connection specification,
-provisional through pre-launch testnet. This is an application and
-wallet-bridge protocol, not a consensus change. It defines how web applications
-discover and communicate with a user's browser extension or companion wallet
-over a dedicated W3C `MessageChannel` (`MessagePort`), how intent-first native
-Lotus transactions and contract calls integrate with
-[`@lotus/compiler/transaction-runtime`](../../tools/lotus-compiler/TRANSACTION-RUNTIME.md)
-(`prepareTransactionCall` / `finalizeTransactionCall`, `lotus/contract-artifact/2`,
-`lotus/policy-artifact/1`) and [Lotus PSBT profile 1 (`0x4c560001`)](psbt.md),
-how origin-bound personas and [application message signatures (`lotus-chain-bound-compact-ecdsa-v1`)](message-signing.md)
-prevent cross-site tracking, and how the same envelope dispatches across
-multi-chain CAIP-2 namespaces (`bip122:*`, `eip155:*`, `solana:*`).
+`browser-connect/1` connects a web page to a user's Lotus wallet: a browser
+extension, or a companion wallet on another device. It defines the private
+W3C `MessageChannel` (`MessagePort`) handshake, the intent requests a page sends
+(`wallet_fulfillIntent`), bounded session allowances, passwordless sign-in
+(`wallet_authenticate`, `browser-connect-auth/1`), and the mobile link and callback
+routes. It is an application protocol, not a consensus rule.
+
+Implementations: `@givelotus/browser-connect` (`sdk/typescript/browser-connect`),
+the Dart SDK (`sdk/dart/lib/src/v2/lotus_connect.dart`), the Go SDK
+(`sdk/go/browserconnect`), and the Vase wallet (`wallets/vase-web`).
 
 In examples, `bip122:<genesis-id-prefix>` stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (`getblockhash 0`). The mainnet value does not exist until the mainnet genesis is mined.
 
@@ -53,8 +51,8 @@ eCash Cashtab `window.postMessage` broadcasts) share four structural flaws:
 
 `browser-connect/1` replaces ambient globals and shared-bus broadcasts with a
 capability-scoped W3C `MessageChannel` (`MessagePort`), connectless transaction
-intent fulfillment (`wallet_fulfillIntent`), and per-origin cryptographic
-persona isolation (`account = 1'`).
+intent fulfillment (`wallet_fulfillIntent`), and per-origin authentication keys
+(`wallet_authenticate`).
 
 ## Transport layer: W3C `MessageChannel` (`MessagePort`) handshake
 
@@ -82,11 +80,7 @@ window.postMessage(
   {
     protocol: "browser-connect/1",
     type: "handshake-init",
-    requestedChains: [
-      "bip122:<genesis-id-prefix>",            // the network's chain id
-      "eip155:143",                              // Monad mainnet
-      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", // Solana mainnet
-    ],
+    requestedChains: ["bip122:<genesis-id-prefix>"], // the network's chain id
   },
   window.location.origin,
   [channel.port2],
@@ -115,11 +109,16 @@ window.postMessage(
    `<iframe>` contexts without explicit user activation MUST be rejected before
    reaching the signing engine.
 4. **Handshake response (`handshake-ack`)**:
-   The wallet replies on `port2` with `handshake-ack` containing only non-identifying
-   protocol support metadata (`protocol: "browser-connect/1"`, supported CAIP-2
-   chain IDs, and Lotus compiler/ABI profile `'P01-P02-P03-candidate-2026-10-14'`).
-   No account address, public key, UTXO, or persistent wallet UUID is returned
-   during `handshake-init` / `handshake-ack`.
+   The wallet replies on `port2` with `handshake-ack`. It carries
+   `protocol: "browser-connect/1"`, `type`, the supported `methods`, `authTag`,
+   and optionally the wallet product's `walletId`, `name`, `icon` and
+   `supportedChains`. No account address, public key, UTXO, or per-user
+   identifier is returned during `handshake-init` / `handshake-ack`.
+5. **Several installed wallets (`handshake-discover` / `handshake-offer`)**:
+   A page may broadcast `handshake-discover` with a `discoveryId`. Each wallet
+   answers with `handshake-offer` (`discoveryId`, `walletId`, `name`, optional
+   `icon`, `methods`). The page then sends `handshake-init` with
+   `targetWalletId` to the wallet it chose.
 
 ## CAIP-2 chain identification
 
@@ -132,7 +131,7 @@ chains).
 
 | Chain family | Network | Canonical `caip2` identifier | Lotus `ChainID[32]` / native binding |
 | --- | --- | --- | --- |
-| Lotus (`xpi`) | Mainnet | `bip122:` and the first 32 hex characters of the genesis block id; the genesis nonce is not chosen yet | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
+| Lotus (`xpi`) | Mainnet | `bip122:` and the first 32 hex characters of the genesis block id (set at launch) | `36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab` (`hrp = xpi`) |
 | Lotus (`xpi`) | Testnet | `bip122:5041555a85275ac0428b7aa9c65b65f7` (the first 32 hex characters of `getblockhash 0`, in digest order) | `351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806` (`hrp = txpi`) |
 | Lotus (`xpi`) | Regtest | `bip122:a5333ff94c5e5c1d82649917d3f6ed5d` *(alias `bip122:xpi-regtest`)* | `244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a` (`hrp = rxpi`) |
 | EVM (`evm`) | Monad / ETH / L2s | `eip155:<decimal_chain_id>` (e.g. `eip155:143`, `eip155:1`, `eip155:8453`) | EIP-155 `chainId` uint256 |
@@ -142,6 +141,11 @@ chains).
 | eCash (`xec`) | Mainnet / Testnet / Regtest | `bip122:000000000000000004284c9d8b2c8ff7` / `bip122:00000000062c7f32591d883c99fc89eb` / `bip122:xec-regtest` | Post-fork checkpoint hash prefix |
 | Dogecoin (`doge`) | Mainnet / Testnet | `bip122:1a91e3dace36e2be3bf030a65679fe82` / `bip122:bb0a78264637406b6360aad926284d54` | Genesis hash prefix |
 | Litecoin (`ltc`) | Mainnet / Testnet | `bip122:12a765e31ffd4059bada1e25190f6e98` / `bip122:4966625a4b2851d9fdee139e56211a0d` | Genesis hash prefix |
+
+The mainnet Lotus value is set at launch, from the mainnet genesis block id.
+The other chain families are listed so that a request naming one is
+identified. Vase fulfils requests only for the Lotus network it is on and
+rejects any other `caip2`.
 
 ## Core primitive 1: `wallet_fulfillIntent` (connectless transaction and contract-call fulfillment)
 
@@ -158,26 +162,6 @@ signs, and broadcasts or returns the finalized transaction.
 ```ts
 export type CustomerInfoField = "name" | "email" | "phone" | "shippingAddress";
 
-export type CustomFieldType =
-  | "text"
-  | "handle"
-  | "email"
-  | "tel"
-  | "url"
-  | "date"
-  | "boolean"
-  | "select";
-
-export type CustomFieldSpec = {
-  key: string;             // ^[a-zA-Z][a-zA-Z0-9_-]{0,31}$ (unique within customFields)
-  label: string;           // plain-text display label (1..48 UTF-8 chars, single-line)
-  type: CustomFieldType;   // drives native control; password/secret/recovery types are FORBIDDEN
-  required?: boolean;      // default false
-  placeholder?: string;    // optional plain-text hint (<= 64 UTF-8 chars)
-  options?: string[];      // REQUIRED iff type === "select" (1..20 plain-text items, <= 48 chars each)
-  maxLength?: number;      // optional bound for text/handle/email/tel/url (1..280, default 140)
-};
-
 export type CustomerShippingAddress = {
   line1: string;
   line2?: string;
@@ -192,13 +176,11 @@ export type CustomerInfoPayload = {
   email?: string;
   phone?: string;
   shippingAddress?: CustomerShippingAddress;
-  custom?: Record<string, string | boolean>; // present iff customFields requested & approved
 };
 
 export type RequestedCustomerInfo = {
   fields?: CustomerInfoField[];     // standard auto-filled Vase profile fields
   required?: CustomerInfoField[];   // subset of `fields` that MUST be non-empty on approval
-  customFields?: CustomFieldSpec[]; // optional site-defined typed fields (max 8)
 };
 
 export type WalletFulfillIntentRequest = {
@@ -210,11 +192,8 @@ export type WalletFulfillIntentRequest = {
   requestedCustomerInfo?: RequestedCustomerInfo; // optional off-chain checkout profile
   intent:
     | PaymentIntentPayload
-    | LotusV2TransactionIntentPayload
-    | LotusV2PsbtIntentPayload
-    | EvmCallBundleIntentPayload
-    | SolanaInstructionIntentPayload
-    | BitcoinUtxoIntentPayload;
+    | BurnIntentPayload
+    | ContractCallIntentPayload;
 };
 
 export type WalletFulfillIntentResponse = {
@@ -233,7 +212,7 @@ export type WalletFulfillIntentResponse = {
 ### Chain-agnostic `PaymentIntentPayload` (`kind: "payment"`)
 
 Ordinary storefronts and checkout flows do not need to construct chain-specific
-transaction templates, UTXO coin proofs, or MAST covenant structures. They submit
+transaction templates, coin proofs, or branch structures. They submit
 a chain-agnostic `PaymentIntentPayload` paired with `request.caip2`:
 
 ```ts
@@ -280,21 +259,11 @@ payment and release shipping/contact details in a single confirmation prompt:
    Any locally saved standard customer profile (`name`, `email`, `phone`,
    `shippingAddress`) MUST be stored encrypted at rest under the wallet's vault
    encryption key (never plaintext in `localStorage` or unencrypted extension
-   storage). Values entered for `customFields` MAY be pre-filled on repeat
-   requests ONLY for the exact same canonical `origin` — wallets MUST NEVER
-   auto-fill one site's custom field values into a different origin.
-4. **Typed `customFields` validation & anti-phishing guardrails**:
-   - At most **8** entries in `customFields`; every `key` MUST be unique and
-     match `^[a-zA-Z][a-zA-Z0-9_-]{0,31}$`.
-   - `type` MUST be one of `"text" | "handle" | "email" | "tel" | "url" | "date" | "boolean" | "select"`.
-     Wallets MUST reject unknown types and MUST NEVER support `password`,
-     `secret`, `seed`, or `recovery` input types so no site can spoof a
-     credential or recovery-code prompt inside the wallet.
-   - `label` (`1..48` chars), `placeholder` (`<= 64` chars), and `options`
-     (`1..20` entries, `<= 48` chars each, allowed only when `type === "select"`)
-     MUST be rendered as plain text (zero HTML/Markdown).
-   - At least one of `fields` (non-empty) or `customFields` (non-empty) MUST be
-     present when `requestedCustomerInfo` is supplied.
+   storage).
+4. **Field validation**:
+   - `fields` MUST be a non-empty array of distinct names from `name`, `email`,
+     `phone`, `shippingAddress`; wallets reject unknown names.
+   - Every entry of `required` MUST also be in `fields`, without duplicates.
 5. **Site-driven login vs. signup flow (no silent wallet consent cache)**:
    Avoiding re-prompting returning users is the **relying party's**
    responsibility, not the wallet's:
@@ -329,271 +298,107 @@ to the merchant over `MessagePort` without broadcasting to the P2P network:
    mempool or a confirmed block, when the user explicitly cancels/replaces it, or
    after a bounded local TTL if the merchant never broadcasts `rawTx`.
 
-### Lotus native integration with `@lotus/compiler/transaction-runtime` and `psbt.md`
-
-On Lotus (any of the Lotus identifiers in the table of
-[CAIP-2 chain identification](#caip-2-chain-identification)), a dApp
-submits either a structured **Partial `TransactionIntent`** compatible with
-`@lotus/compiler/transaction-runtime` (`prepareTransactionCall` /
-`finalizeTransactionCall`) or a binary **[Lotus PSBT Profile 1 (`0x4c560001`)](psbt.md)**
-document (`Uint8Array`).
-
-#### Mode A: Partial `TransactionIntent` with symbolic wallet slots
-
-When interacting with compiled Lotus contracts (`lotus/contract-artifact/2`)
-and policies (`lotus/policy-artifact/1`), the dApp knows the protocol
-outpoints (e.g., an AMM pool UTXO, vault singleton, or orderbook covenant) and
-the required contract outputs, but does **not** know the user's funding UTXOs
-or destination policy. The dApp supplies a `LotusV2TransactionIntentPayload`:
+### Burn intent (`kind: "burn"`)
 
 ```ts
-export type WalletPolicyPlaceholder =
-  | "$WALLET_FRESH_RECEIVE_POLICY"
-  | "$WALLET_PERSONA_POLICY";
-
-export type IntentAssetOutput = {
-  flags: 0 | 1 | 2 | 3 | 4 | 5; // 0=native, 1=token, 2=native burn, 3=token burn, 4=native HAS_STATE, 5=token HAS_STATE
-  value: bigint;        // u64 atoms (1 XPI = 10^6 atoms) or token units
-  tokenId?: string;     // 32-byte hex for flags 1, 3, or 5
-  stateRoot?: string;   // nonzero 32-byte hex required iff flags is 4 or 5 (HAS_STATE); forbidden for flags 0..3
-  branches: string[] | WalletPolicyPlaceholder;
-  paths: number[][] | WalletPolicyPlaceholder;
-  policyArtifact?: PolicyArtifactV1; // optional companion lotus/policy-artifact/1
-};
-
-export type IntentSpendInput = {
-  kind: "spend";
-  prevTxid: string;
-  prevIndex: number;
-  sequence: number;
-  coin: AssetOutput;          // resolved CoinOutput
-  rawCoinBytes?: Uint8Array;  // full sparse_state EncodeCoin bytes (with 34-byte suffix)
-  coinProof?: Uint8Array;     // sparse_state Present CoinProof against UTXO_ROOT
-  pathIndex: number;
-  witnesses: {
-    artifact: ContractArtifact; // schema: 'lotus/contract-artifact/2'
-    methodName: string;
-    args: Record<string, Uint8Array | bigint | boolean | null | "$WALLET_PUBKEY" | "$WALLET_SIG">;
-  }[];
-};
-
-export type IntentMintInput = {
-  kind: "mint";
-  artifact: ContractArtifact; // schema: 'lotus/contract-artifact/2', kind: 'token'
-  methodName: string;
-  args: Record<string, Uint8Array | bigint | boolean | null | "$WALLET_PUBKEY" | "$WALLET_SIG">;
-};
-
-export type WalletFundingRequirement = {
-  kind: "$WALLET_FUNDING_INPUTS";
-  nativeAtomsRequired?: bigint;         // optional hint; wallet recomputes exact deficit + fee
-  tokenAmountsRequired?: Record<string, bigint>; // tokenId (32-byte hex) -> required u128 amount
-};
-
-export type LotusV2TransactionIntentPayload = {
-  kind: "lotus-transaction-intent";
-  profile: "P01-P02-P03-candidate-2026-10-14";
-  chainId: string;          // 32-byte raw digest order hex
-  utxoRoot?: Uint8Array;    // 32-byte header state commitment for COIN_PROOF verification
-  lock?: bigint;            // u64 P01 lock encoding
-  dustLimitAtoms: bigint;
-  /** Optional plain-English signing summary and canonical std template ID (e.g. "std/defi/amm-pool-v2"). */
-  actionSummary?: string;
-  templateId?: string;
-  inputs: (IntentSpendInput | IntentMintInput | WalletFundingRequirement)[];
-  outputs: (IntentAssetOutput | { kind: "$WALLET_CHANGE_OUTPUT" })[];
+export type BurnIntentPayload = {
+  kind: "burn";
+  amountAtoms: bigint;     // native XPI atoms or token units to burn
+  asset?: string;          // optional CAIP-19 asset or 64-hex token ID
+  commitmentHex?: string;  // optional 32-byte commitment (64 hex characters)
+  memo?: string;           // off-chain, single line, at most 140 characters
+  orderId?: string;        // off-chain, 1..128 characters
+  expiresAt?: number;      // optional unix ms deadline
 };
 ```
 
-#### Mode B: Binary Lotus PSBT Profile 1 (`0x4c560001`)
+The wallet builds a transaction with a provable burn output (`IS_BURN`) of the
+amount and asset, and shows the burn in its confirmation sheet.
 
-For partially signed multiparty workflows or hardware-wallet interchange
-defined in [`psbt.md`](psbt.md), the dApp supplies a binary PSBT container
-directly as a `Uint8Array`:
+### Contract-call intent (`kind: "contractCall"`)
+
+A page that drives a compiled Lotus contract sends the artifact, the method and
+its arguments. The wallet funds, plans, signs and verifies the call.
 
 ```ts
-export type LotusV2PsbtIntentPayload = {
-  kind: "lotus-psbt";
-  psbtBytes: Uint8Array; // Magic 70736274ff, global VERSION 0100564c (0x4c560001), proprietary "lotus-v2"
-  contractArtifacts?: ContractArtifact[]; // optional schema-2 artifacts for human-readable method/arg decoding
-  policyArtifacts?: PolicyArtifactV1[];   // optional schema-1 policy artifacts for multi-branch verification
+export type ContractCallIntentPayload = {
+  kind: "contractCall";
+  artifact: object;                 // `lotus/contract-artifact/2` JSON
+  method: string;                   // method name declared by the artifact
+  args?: Record<string, bigint | boolean | number | string | Uint8Array | null>; // null = wallet-filled Signature slot
+  contractInputs?: ContractCallInputSpec[];   // at most 16 existing contract coins to spend
+  outputs?: ContractCallOutputSpec[];         // at most 64 outputs the call requires
+  lock?: bigint;                    // transaction lock, fits in uint64
+  maxFeeAtoms?: bigint;             // wallet refuses to sign above this fee
+  memo?: string;                    // off-chain, at most 140 characters
+  orderId?: string;                 // off-chain, 1..128 characters
+  expiresAt?: number;               // optional unix ms deadline
+};
+
+export type ContractCallInputSpec = {
+  prevTxid: string;                 // 64 hex characters
+  prevIndex: number;                // u32
+  sequence?: number;                // default 0xffffffff
+  coin?: ContractCallOutputSpec;    // the coin; optional when the wallet resolves it from Chronik
+};
+
+export type ContractCallOutputSpec = {
+  value: bigint | string | number;  // atoms or token units
+  branches?: string[];              // 1..4 branch roots (64 hex each); or `recipient`
+  paths?: number[][];               // at most 6 paths; default [[0]], [] for a burn
+  recipient?: string;               // Lotus address; resolves to branches [root], paths [[0]]
+  asset?: string;                   // CAIP-19 asset or 64-hex token ID
+  tokenId?: string;                 // alias of `asset`
+  stateRoot?: string;               // 64 hex characters
+  burn?: boolean;                   // provable IS_BURN output
 };
 ```
 
-#### Wallet enclave verification and completion pipeline (7 steps)
+- The artifact's `schema` is `lotus/contract-artifact/2`; it declares a contract
+  name, a `constructor` array and at least one method.
+- Output bounds follow the consensus output limits of
+  [transactions](consensus.md): at most 4 branches and 6 paths.
+- The wallet selects its own funding inputs and change, pays the relay fee at the
+  node's published rate, signs with BIP-340, and checks every spent branch with
+  the VM before it broadcasts or returns the transaction.
 
-When the wallet enclave receives a `LotusV2TransactionIntentPayload` or
-`LotusV2PsbtIntentPayload`, it MUST execute the following deterministic pipeline
-before rendering the user approval prompt:
+## Core primitive 2: session allowances (`wallet_requestSessionAllowance`)
 
-1. **Chain identity verification**:
-   Verify `caip2` and the 32-byte `chainId` (`CHAIN_ID` global proprietary key
-   `01` in PSBT) against the wallet's active local chain configuration. Reject
-   immediately on mismatch.
-2. **Sparse-state coin authentication (`COIN` + `COIN_PROOF`)**:
-   For every application-supplied `SpendInput` (or PSBT input record), verify
-   the full canonical `Coin-v2` bytes (`prev_txid:32 || prev_index:u32 || Bytes(CoinOutput) || creation_height:u64 || creation_parent_mtp:u64 || coinbase:u8 || encoding_version:u8 (=2) || fee_per_output:u64 || expiration_height:u64`)
-   and verify its `COIN_PROOF` (`bitmap:32 || CS(sibling_count) || sibling:32*`)
-   against the wallet's independently obtained `UTXO_ROOT` / validated chain
-   header commitment, as required by [`psbt.md`](psbt.md#coin-authentication-and-signing).
-   Never trust an attacker-supplied `UTXO_ROOT` without header/chainstate
-   validation.
-3. **Contract and policy artifact verification (`lotus/contract-artifact/2` & `lotus/policy-artifact/1`)**:
-   Run `assertContractArtifact(artifact)` from `@lotus/compiler/call-runtime`
-   on every supplied contract artifact. Recompute `methodRoot(m.scriptHex, m.proof)`,
-   verify `sorted-leaves-largest-power-split-v1` tree construction, verify that
-   each witness method's root matches `coin.branches[coin.paths[pathIndex][w]]`,
-   and verify any companion `lotus/policy-artifact/1` branch-and-path lowering
-   (`Vec(h32)||Vec(Vec(CS(index)))`). Unsupported bytecode without a verified
-   policy or explicit user override MUST fail closed.
-4. **Private wallet input selection and fresh policy substitution**:
-   - Replace every `$WALLET_FRESH_RECEIVE_POLICY` placeholder with a freshly
-     derived, unlinked single-key Type-1 policy (`DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG`,
-     `flags = 0 | 1`, `branches = [BranchLeaf(program)]`, `paths = [[0]]`; see
-     [`addresses.md`](addresses.md#type-1-x-only-keyhash-template-candidate)).
-   - Replace `$WALLET_PERSONA_POLICY` (and any `$WALLET_PUBKEY` / `$WALLET_SIG`
-     witness placeholders) with the x-only public key and policy bound to the
-     origin's isolated `account = 1'` Persona (`Persona(origin, xpi)`).
-   - Select uncorrelated wallet UTXOs (`planUtxoPersonaJitInputSelection`) to
-     satisfy the transaction's native XPI deficit, token input deficits, the
-     token burn of its token outputs, and the relay fee at the node's
-     published rate (P05; `simulateFeeAndAdjustChange`).
-   - Append fresh change output(s) (`$WALLET_CHANGE_OUTPUT`) locked to newly
-     derived wallet change policies.
-5. **Transaction planning (`prepareTransactionCall`)**:
-   Construct the complete `TransactionIntent` and execute
-   `prepareTransactionCall(completeIntent)` from
-   `@lotus/compiler/transaction-runtime` (or `PrepareSigningContextChecked`
-   for PSBT Profile 1). This validates canonical framing, duplicate outpoints,
-   checked `u128` per-asset sums, `int128` mint deltas, and produces the
-   immutable `TransactionPlan` containing `txid`, `unsignedWire`,
-   `projectedFullBytes`, `feeAtoms`, `minimumFeeAtoms`, `tokenDeltas`,
-   `tokenBurns`, and `FullSignatureRequest[]`.
-6. **Human-readable intent approval UI**:
-   Present the verified `TransactionPlan` in the wallet's trusted UI (Chrome
-   Side Panel, Firefox Sidebar, Safari extension sheet, or PWA modal):
-   - **Native XPI formatting**: Display native XPI amounts and net balance
-     changes formatted to **2 decimal places (`1.00 XPI`, like dollars and cents)**
-     by default, hiding the lower 4 sub-cent decimal places (`0.00_0000`) while
-     exposing exact 6-decimal atom counts (`1 XPI = 10^6 atoms`, e.g. `feeAtoms = 420 atoms = 0.000420 XPI`)
-     in the expandable detail/hardware-wallet inspection view (per [`script-abi.md`](script-abi.md#signing-and-addresses)).
-   - **Asset deltas, mints, and burns**: Display per-token net user debits/credits,
-     positive `tokenDeltas` (minting), and `tokenBurns` (implicit input-minus-output
-     burns plus explicit `flags = 2 | 3` burn outputs).
-   - **Contract and method provenance**: Display the verified `artifact.contract`
-     name, `methodName`, decoded typed arguments, and signing mode (`mode = 0`
-     full transaction vs `mode = 1 | 2` partial sighash with explicit warning).
-7. **BIP-340 Schnorr signing, finalization (`finalizeTransactionCall`), and branch verification**:
-   Upon user approval, sign each `FullSignatureRequest.digest` belonging to the
-   wallet's keys using native BIP-340 Schnorr (`scheme = 0`, 64 bytes for
-   `mode = 0`, or 64 bytes + 1 mode byte for `mode = 1 | 2` in PSBT Profile 1).
-   Execute `finalizeTransactionCall(plan, signatures)` to produce
-   `{ wire, txid, txhash }`, run local VM branch verification over all spent
-   inputs and mints, and either broadcast `wire` via the configured relay/node
-   or return `{ txid, txhash, wire }` over the `MessagePort`.
+A page that sends many small intents (games, tips, micro-payments) asks once for
+a bounded allowance. While the allowance lasts, the wallet fulfils matching
+intents from that origin without a prompt.
 
-### Multi-chain `wallet_fulfillIntent` dispatch across EVM, Solana, and Bitcoin-family chains
+```ts
+export type WalletRequestSessionAllowanceRequest = {
+  protocol: "browser-connect/1";
+  id: string;
+  method: "wallet_requestSessionAllowance";
+  caip2?: string;                  // optional chain scope
+  maxPerTxAtoms: bigint;           // cap per transaction
+  maxTotalAtoms: bigint;           // cumulative cap for the session
+  allowedKinds: ("payment" | "burn" | "contractCall")[];
+  allowedBranchRoots?: string[];   // for contractCall: allowlist of 32-byte branch roots
+  expiresAt?: number;              // unix ms
+  label?: string;                  // reason shown in the approval sheet
+};
+```
 
-The same `wallet_fulfillIntent` method dispatches by `caip2` prefix across all
-other supported chain families:
+| Rule | Value |
+| --- | --- |
+| `maxPerTxAtoms` | at most `maxTotalAtoms` |
+| `allowedKinds` | non-empty; `payment`, `burn`, `contractCall` |
+| `allowedBranchRoots` | 1 to 32 distinct 32-byte roots |
+| Default lifetime | 1 hour |
+| Longest lifetime | 24 hours; a later `expiresAt` is rejected |
+| `label` | at most 80 characters |
 
-| `caip2` namespace | Intent payload kind | Enclave completion and anti-correlation mechanics |
-| --- | --- | --- |
-| `eip155:<chainId>` (EVM: Monad, Ethereum, Base, Arbitrum, Polygon, BNB, Hyperliquid, Tempo) | `evm-call-bundle`: `{ calls: { to, data, value }[], requiredTokens?: { token, amount }[] }` | Derives the origin's isolated `account = 1'` Persona EOA (`m/44'/60'/1'/0/k`). Computes $\Delta_{\text{shortfall}} = \max(0, V_{\text{tx}} + G_{\text{dapp}} \cdot F_{\max} - B_{\text{persona}})$. If $\Delta_{\text{shortfall}} > 0$, executes a Just-In-Time (JIT) Stamp Pool sweep (`executeDappJitSweepAndSignTx`) into the Persona EOA, prepends exact-amount ERC-20 `approve` calls (never unlimited `MAX_UINT256`), simulates net balance changes, signs EIP-1559 (Type 2), and broadcasts. |
-| `solana:<genesisPrefix>` (Solana Mainnet, Devnet, Testnet) | `solana-instruction-intent`: `{ instructions: IntentInstruction[], lookupTables?: string[] }` with `$WALLET_FEE_PAYER` / `$WALLET_FRESH_RECEIVE` slots | Resolves the origin's `account = 1'` SLIP-0010 Ed25519 Persona (`m/44'/501'/1'/k'`) and Associated Token Accounts (ATAs). Fetches a fresh `recentBlockhash` and attaches `ComputeBudgetProgram` priority fees **at the moment of user approval** (eliminating Solana's 60-second pre-built transaction expiration bug), signs with Ed25519, and broadcasts. |
-| `bip122:<genesisOrForkPrefix>` (Bitcoin, BCH, eCash, Dogecoin, Litecoin) | `bitcoin-utxo-intent`: declarative `{ outputs: { addressOrScript, valueSats }[] }` or BIP-174 PSBT (`0x70736274ff` with `PSBT_GLOBAL_UNSIGNED_TX`) | Verifies that a Bitcoin PSBT does not mix native Lotus `0x4c560001` global version keys (`psbt.md`). Uses `planUtxoPersonaJitInputSelection` to fund from the origin's `account = 1'` Persona UTXOs or a 1-hop JIT funding output so the dApp never links the user's primary UTXO cluster, signs via `@frank/nakamoto` (secp256k1 ECDSA or BIP-340 Taproot Schnorr), finalizes, and returns `{ txid, psbtBytes, rawTxHex }`. |
-
-## Core primitive 2: `wallet_requestSession` and `wallet_signMessage` (origin-bound personas and scoped session keys)
-
-When a web application genuinely requires a persistent session identity,
-off-chain authentication, or high-frequency micro-actions (such as social
-stamps, games, or orderbook cancellations), it invokes `wallet_requestSession`
-or `wallet_signMessage` over the `MessagePort`.
-
-### Cryptographic per-origin persona isolation (`account = 1'`)
-
-To prevent cross-site address correlation across all 7 chain families:
-
-1. **Dedicated HD account branch (`account = 1'`)**:
-   Primary holdings and privacy/stamp pools reside at `account = 0'` and are
-   **never** exposed to any browser origin. All dApp personas are derived under
-   `account = 1'` (using SLIP-0044 coin type `10605'` `m/44'/10605'/1'/0/k` for native Lotus `xpi`, and `899'` `m/44'/899'/1'/0/k` for eCash `xec` / legacy compatibility,
-   `m/44'/60'/1'/0/k` for EVM, `m/44'/501'/1'/k'` for Solana, `m/84'/0'/1'/0/k`
-   and `m/86'/0'/1'/0/k` for Bitcoin SegWit/Taproot, `m/44'/145'/1'/0/k` for
-   BCH, `m/44'/3'/1'/0/k` for Dogecoin, and `m/84'/2'/1'/0/k` for Litecoin).
-2. **Default `'per-origin-burner'` mode**:
-   Each origin `https://app-a.example` vs `https://app-b.example` is assigned a
-   cryptographically distinct Persona index $k \ge 1$:
-   $$\text{Persona}(\text{origin}, \text{caip2}) \neq \text{Persona}(\text{origin}', \text{caip2}) \quad \text{for } \text{origin} \neq \text{origin}'$$
-   Two websites cannot correlate a user by comparing returned `xpi1p...`,
-   `0x...`, `bc1q...`, or Solana base58 addresses.
-
-### Lotus application message signing (`lotus-chain-bound-compact-ecdsa-v1`)
-
-When a web application requests `wallet_signMessage` on a Lotus chain (`xpi`,
-`txpi`, `rxpi`), the wallet uses the exact scheme defined in
-[`message-signing.md`](message-signing.md) and [`addresses.md`](addresses.md):
-
-1. **Mandatory origin and nonce binding for web sessions**:
-   To prevent a malicious website from tricking a user into signing an off-chain
-   challenge belonging to another origin, the wallet enforces or prepends canonical
-   origin framing in the UTF-8 `message` body unless the user explicitly unlocks
-   raw-text signing in an advanced warning flow:
-   ```text
-   <domain> wants you to sign in with your Lotus account:
-   <xpi1p...>
-
-   Origin: <https://origin>
-   Chain ID: <caip2>
-   Nonce: <nonce>
-   Issued At: <ISO-8601 timestamp>
-   ```
-   The wallet verifies that `Origin:` matches the browser-verified
-   `window.location.origin` attached by the isolated content script.
-2. **Exact chain-bound digest (`message-signing.md`)**:
-   ```text
-   preimage = CompactSize(22) || UTF8("Lotus Signed Message:\n")
-              || 0x01 || ChainID[32]
-              || CompactSize(len(message)) || message
-   digest = SHA256(SHA256(preimage))
-   ```
-   where `ChainID[32]` is in raw digest byte order (`36df495b...` on mainnet,
-   `351f977d...` on testnet, `24489817...` on regtest).
-3. **65-byte recoverable compact ECDSA signature and Type-1 address check**:
-   The wallet signs `digest` using deterministic RFC 6979 low-$S$ secp256k1
-   recoverable ECDSA (`ECDSA+Recovery  ` 16-byte personalization) with native
-   Type-1 header byte `header = 27 + recovery_id + 4` (`31..34`), returning
-   both the 65-byte `Uint8Array` and canonical padded RFC 4648 Base64 string.
-   Verifiers recover the secp256k1 public key, extract its 32-byte big-endian
-   x-coordinate, and check `BLAKE3(xonly_public_key) == address.payload`
-   against the origin's Type-1 `xpi1p...` persona address.
-
-### Scoped session keys and bounded micro-budgets
-
-To eliminate repetitive popup fatigue for high-frequency dApp actions (such as
-1-cent `0.01 XPI` micro-stamps, forum upvotes, or game moves):
-
-1. The web application generates a non-extractable WebCrypto or in-memory
-   ephemeral secp256k1 x-only keypair (`sessionPublicKey: Uint8Array` of length
-   32) inside the browser tab and passes it in `wallet_requestSession`:
-   ```ts
-   export type WalletRequestSessionParams = {
-     caip2: string;
-     personaMode?: "per-origin-burner" | "selected-persona";
-     sessionKey?: {
-       sessionPublicKey: Uint8Array; // 32-byte BIP-340 x-only pubkey (or Ed25519/secp256k1 per chain)
-       maxSpendAtoms: bigint;        // e.g. 5_000_000n = 5.00 XPI
-       expiresAtUnix: number;        // bounded session TTL
-       allowedContractRoots?: string[]; // optional whitelist of 32-byte branch roots
-     };
-   };
-   ```
-2. Upon a **single user approval**, the wallet either:
-   - Funds a dedicated session UTXO locked to a 2-path policy (`branches = [OwnerPersonaRoot, SessionKeyRoot]`, `paths = [[0], [1]]`) containing at most `maxSpendAtoms`, or
-   - Enforces the `maxSpendAtoms` and `expiresAtUnix` allowance inside the background enclave for silent `wallet_fulfillIntent` calls authenticated by `sessionPublicKey`.
-3. If the web page is compromised, the maximum value at risk is strictly bounded
-   by the session UTXO's `maxSpendAtoms` (e.g., `5.00 XPI`), while the user's
-   primary `account = 0'` vault and other origin personas remain unreachable.
+- The grant is bound to the browser-verified origin, never to an origin named in
+  the payload.
+- `wallet_getSessionAllowanceStatus` returns whether a grant is active, the
+  amount spent, the amount remaining, the transaction count and the expiry.
+- `wallet_revokeSessionAllowance` ends the grant.
+- An intent outside the allowance (another kind, a larger amount, another branch
+  root, after expiry) gets the ordinary approval prompt.
 
 ## Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
 
@@ -612,12 +417,12 @@ boundaries:
 | Capability tier | Method(s) | Scope granted to origin |
 | --- | --- | --- |
 | **`identity`** | `wallet_authenticate` | Proves control of an unlinkable per-origin BIP-340 `pubkey` for authentication only. **Zero** balance/UTXO visibility, **zero** address disclosure, and **zero** spending authority. |
-| **`session`** | `wallet_requestSession`, `wallet_signMessage` | Grants an origin-isolated `account = 1'` persona address (and optional bounded micro-budget session key) for a specific CAIP-2 chain. |
+| **`session`** | `wallet_requestSessionAllowance` | Lets the origin's matching intents run without a prompt, within a per-transaction and total cap, for at most 24 hours. |
 | **`payment`** | `wallet_fulfillIntent` | Executes a single user-approved payment, token transfer, or contract call without revealing unrelated addresses or UTXO inventory. |
 
 Normative least-privilege rules for `wallet_authenticate`:
 1. **Identity-only by default**: `wallet_authenticate` MUST succeed as a pure
-   identity flow without requiring a prior `wallet_requestSession`, without
+   identity flow without requiring a prior session allowance, without
    disclosing any on-chain address, balance, or UTXO inventory, and without
    granting any signing or spending authority.
 2. **Strict opt-in scope expansion**: `requestedChains` and
@@ -655,7 +460,7 @@ hardened path construction of [SLIP-0013](#references)):
 Properties:
 - **Chain-agnostic & recoverable**: Identical keypair regardless of which chain
   or currency is active in the wallet, and deterministically recoverable from a
-  single Codex32 or BIP-39 recovery seed.
+  single Recovery Code or BIP-39 recovery seed.
 - **Unlinkable across origins**: Distinct origins yield cryptographically
   independent public keys with zero cross-site correlation.
 
@@ -673,7 +478,7 @@ export type WalletAuthenticateRequest = {
   expiresAt: string;          // RFC 3339 UTC timestamp (short-lived, recommended <= 5 min)
   action?: WalletAuthenticateAction; // default "login"
   statement?: string;         // optional human-readable prompt (max 280 chars)
-  requestedChains?: string[]; // optional CAIP-2 chains if site also wants linked payout/persona address(es)
+  requestedChains?: string[]; // optional CAIP-2 chains if the site also wants payout address(es)
   requestedCustomerInfo?: RequestedCustomerInfo; // optional off-chain profile fields
 };
 
@@ -689,7 +494,7 @@ export type WalletAuthenticateResponse = {
     issuedAt: string;         // echoed RFC 3339 timestamp
     expiresAt: string;        // echoed RFC 3339 timestamp
     action: WalletAuthenticateAction; // resolved action (default "login")
-    chainAddresses?: Record<string, string>; // caip2 -> origin-isolated persona address, iff requestedChains approved
+    chainAddresses?: Record<string, string>; // caip2 -> address, iff requestedChains approved; not covered by the signature
     customerInfo?: CustomerInfoPayload;      // iff requestedCustomerInfo approved
   };
 };
@@ -732,9 +537,10 @@ and returns `pubkey` and `signature` as lowercase hex strings.
    and verify `origin`, `expiresAt`, and `bip340_verify(pubkey, challenge_digest, signature)`.
 3. **Optional chain addresses and customer info**: If `requestedChains` or
    `requestedCustomerInfo` are present, the wallet MUST display them in the same
-   approval prompt; `chainAddresses` MUST use `account = 1'` origin-isolated
-   personas, and `customerInfo` follows the same off-chain privacy invariants as
-   `wallet_fulfillIntent`.
+   approval prompt. `chainAddresses` and `customerInfo` are supplied by the
+   wallet and are not covered by the BIP-340 challenge signature; a relying
+   party treats them as unauthenticated. `customerInfo` follows the same
+   off-chain privacy invariants as `wallet_fulfillIntent`.
 
 ### Authentication session lifecycle
 
@@ -781,7 +587,7 @@ decouples server-side authentication sessions from wallet availability:
 - **Cross-device and recovery stability**: Because key derivation is purely
   deterministic from the master seed and `(origin, index)`, the user's `pubkey`
   for a given origin is identical across browser reloads, browsers, mobile and
-  desktop devices, and full wallet recovery from a Codex32 or BIP-39 seed.
+  desktop devices, and full wallet recovery from a Recovery Code or BIP-39 seed.
 - **Multi-identity (`index > 0`) and wallet switching**: Incrementing `index`
   (or switching to a different master seed/wallet) produces a cryptographically
   distinct `pubkey`. RPs MUST treat each distinct `pubkey` as a separate account
@@ -797,7 +603,7 @@ decouples server-side authentication sessions from wallet availability:
 2. **Wallet-side origin revocation**:
    When the user revokes an origin inside the wallet, the wallet MUST clear any
    remembered origin consent for `wallet_authenticate` and revoke any active
-   scoped `wallet_requestSession` keys or grants for that origin. The next
+   session allowance for that origin. The next
    `wallet_authenticate` request from that origin MUST require explicit user
    approval.
 3. **Account unlink and key rotation**:
@@ -870,9 +676,9 @@ aux_rand (32 bytes)   = 00000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = c065e3f7d2b1dda7d0fa10f6f6d4a877610dd25233b9e6303ac8e89af660b5c86b1f691b14be533f029bd184cea9cc661cf927fc0626d799aa5cf9f59eab5d2f
 ```
 
-#### Vector 2: 32-byte `root32` master seed (Codex32 / cross-wallet parity)
+#### Vector 2: 32-byte `root32` master seed (Recovery Code / cross-wallet parity)
 
-Wallets deriving from a 32-byte raw master seed (`root32`, e.g. Codex32) MUST
+Wallets deriving from a 32-byte raw master seed (`root32`, e.g. from a Recovery Code) MUST
 pass the 32 raw bytes directly to BIP-32 `"Bitcoin seed"` master key derivation
 (without any wallet-specific intermediate HKDF) so identical `root32` bytes yield
 the exact same per-origin `pubkey` across Vase, Rapture, and third-party wallets:
@@ -1008,7 +814,6 @@ auth-query         = param *( "&" param )
 | `destinationKind` | Enum: `"address"` \| `"payment-code"` | 12 | OMITTED | OPTIONAL (default `"address"`) | OPTIONAL (default `"address"`) | Requests a fresh receive address (`xpi1...`) or reusable BIP-47 payment code (`PM8T...`). |
 | `requestedFields` | Comma-separated standard customer profile field names (`name,email,phone,shippingAddress`) | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Optional off-chain standard profile fields. |
 | `requiredFields` | Comma-separated subset of `requestedFields` | 256 | OPTIONAL | OPTIONAL | OPTIONAL | Subset of `requestedFields` required by the RP. |
-| `customFields` | Base64url-encoded JSON array of `CustomFieldSpec` (max 8 entries) | 2048 | OPTIONAL | OPTIONAL | OPTIONAL | Site-defined typed off-chain fields (no `password`/`secret` types); returned under `customerInfo.custom`. |
 
 Normative action rules:
 
@@ -1084,7 +889,6 @@ send-scheme-uri    = "lotus:" lotus-address [ "?" send-query ]
 | `expiresAt` | RFC 3339 UTC timestamp (`TTL <= 600 s`) | 32 | OPTIONAL (RECOMMENDED for checkout intents) | Wallet MUST reject expired payment intents with `EXPIRED_REQUEST`. |
 | `requestedCustomerInfo` | Comma-separated profile fields (`email,name,shippingAddress`) | 256 | OPTIONAL | Off-chain checkout fulfillment fields returned only on explicit user approval. |
 | `requiredCustomerInfo` | Comma-separated subset of `requestedCustomerInfo` | 256 | OPTIONAL | Subset of `requestedCustomerInfo` that MUST be non-empty on approval (must be a subset of `requestedCustomerInfo`). |
-| `customFields` | Base64url-encoded JSON array of `CustomFieldSpec` (max 8 entries) | 2048 | OPTIONAL | Site-defined typed off-chain checkout fields returned under `customerInfo.custom`. |
 
 Payment return result JSON schema:
 
@@ -1495,59 +1299,6 @@ whether they have a browser extension or native mobile app installed:
      `challengeId` atomically ensures that an attacker who observes
      `challengeId` cannot claim the approved session, and that cross-device
      approval can only complete in the exact browser that initiated the flow.
-
-## Legacy compatibility shims
-
-While native Lotus and privacy-first multi-chain applications communicate
-directly over `browser-connect/1` `MessagePort` channels, browser wallets MUST
-remain compatible with existing EVM, Solana, Bitcoin, eCash, and Nostr websites.
-A compliant wallet architecture layers thin in-page compatibility shims on top of
-the exact same internal router and per-origin persona engine:
-
-| Legacy ecosystem surface | In-page shim behavior | Internal mapping to `browser-connect/1` enclave |
-| --- | --- | --- |
-| **EVM (`EIP-6963` + `EIP-1193`)** | Announces `rdns: 'mx.signet.frank'` with a **per-page-load ephemeral `crypto.randomUUID()`** (never a static trackable UUID) when allowed by `DappTrackabilityPolicy`. | Maps `eth_requestAccounts` to `wallet_requestSession` (`account = 1'` per-origin burner EOA) and `eth_sendTransaction` to `wallet_fulfillIntent` with automatic JIT Stamp Pool sweeps (`executeDappJitSweepAndSignTx`). |
-| **Solana (`@wallet-standard`)** | Registers `standard:connect`, `standard:disconnect`, `solana:signIn` (SIWS), `solana:signMessage`, `solana:signTransaction`, and `solana:signAndSendTransaction`. | Maps `solana:signIn` and `standard:connect` to `account = 1'` per-origin SLIP-0010 Ed25519 personas (`m/44'/501'/1'/k'`). |
-| **Bitcoin (`WBIP004` / `sats-connect` + `window.unisat`)** | Exposes `BitcoinProvider` and `window.unisat` shims for `getAccounts`, `signMessage` (ECDSA & BIP-322), and `signPsbt` / `signPsbts`. | Maps each origin to isolated `m/84'/0'/1'/0/k` (`p2wpkh`) and `m/86'/0'/1'/0/k` (`p2tr`) personas, using `planUtxoPersonaJitInputSelection` and `@frank/nakamoto` BIP-174 PSBT signing. |
-| **eCash (`Cashtab` `FROM_PAGE` / `FROM_CASHTAB`)** | Listens for `window.postMessage` `{ type: 'FROM_PAGE', text: 'Cashtab' }` requests. | Maps `addressRequest` and `txInfo` to `account = 1'` `ecash:q...` per-origin personas (`m/44'/899'/1'/0/k`) and uncorrelated UTXO selection. |
-| **BCH / Doge / Litecoin (`bch_*`, `doge_*`, `ltc_*`)** | Exposes per-family RPC methods over the in-page bridge. | Maps to `m/44'/145'/1'/0/k`, `m/44'/3'/1'/0/k`, and `m/84'/2'/1'/0/k` per-origin personas with anti-cluster UTXO selection. |
-| **Nostr (`NIP-07` `window.nostr` + `NIP-05` / `NIP-98`)** | Opt-in `window.nostr` shim (`getPublicKey`, `signEvent`) for NIP-98 HTTP Auth and NIP-42 relay auth; disabled by default in stealth mode. | Defaults to the origin-isolated BIP-340 keypair (`m / 13' / a' / b' / c' / d'`); shared portable Nostr keypair is strictly opt-in. |
-
-### Backwards-compatible Nostr identity & login interoperability (NIP-05, NIP-07, NIP-98)
-
-Because `wallet_authenticate` uses 32-byte BIP-340 x-only secp256k1 public keys
-and BIP-340 Schnorr signatures, wallets can interoperate cleanly with existing
-Nostr identity and HTTP authentication ecosystems without weakening
-`browser-connect/1`'s anti-tracking guarantees:
-
-1. **NIP-05 identifier resolution (`/.well-known/nostr.json`)**:
-   [NIP-05](#references) maps human-readable internet identifiers
-   (`name@domain`) to a 32-byte hex BIP-340 `pubkey` and optional relay URLs
-   via a read-only HTTPS `GET` to `https://<domain>/.well-known/nostr.json?name=<name>`.
-   NIP-05 resolution is strictly read-only and out-of-band: it does **not**
-   inject any global into web pages and does **not** expose any wallet address,
-   UTXO, or key material to visited origins.
-2. **NIP-07 browser signer shim (`window.nostr`) for NIP-98 HTTP Auth and NIP-42 relay auth**:
-   Existing web apps that authenticate users with [NIP-07](#references)
-   (`window.nostr.getPublicKey()` and `window.nostr.signEvent()` — e.g., to sign
-   [NIP-98](#references) `kind: 27235` HTTP Auth headers or NIP-42 relay
-   challenges) MAY be supported via a thin compatibility shim subject to four
-   mandatory privacy invariants:
-   - **Opt-in only**: `window.nostr` MUST be an opt-in compatibility shim and
-     MUST NOT be injected on arbitrary origins when the wallet is in `stealth`
-     or `connected-only` mode.
-   - **Zero passive disclosure**: The shim MUST NOT silently expose any public
-     key or wallet address on page load.
-   - **Explicit per-origin permission**: Both `getPublicKey()` and
-     `signEvent()` MUST be gated behind explicit per-origin user permission
-     (displaying the exact event `kind`, target URL/relay, and origin).
-   - **Origin-isolated keypair by default**: The shim SHOULD default to the
-     origin-isolated BIP-340 keypair (`m / 13' / a' / b' / c' / d'`) so
-     unrelated Nostr-login websites cannot correlate the user across origins. A
-     shared portable Nostr keypair (for cross-client Nostr social portability)
-     MUST ONLY be exposed when the user explicitly opts in for that origin.
-
----
 
 ## References
 

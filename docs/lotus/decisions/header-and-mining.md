@@ -1,114 +1,133 @@
-# Header design from Lotus v1's useful properties
+# Block headers, proof of work and difficulty
 
-Decision packet P04. **Recommended candidate**, not frozen. Refines D12/D14. Design requirements: v2 need not preserve a deployed ASIC interface; the lucky-block pointer is not useful to the intended design; v1's recursive hashes exist to reveal useful header portions without Merkle-path overhead; and **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) is the candidate consensus hash for both the 134-byte recursive header and Proof-of-Work (`BlockID`), keeping BLAKE3 as the single hash primitive across the entire Lotus protocol.
+This page specifies the 134-byte block header, how it is hashed, the proof-of-work target and chain work, the ASERT difficulty rule, the timestamp rules, and how Avalanche finality relates to proof of work. Every hash in it is tagged BLAKE3, the one hash Lotus uses throughout. Byte layouts of every structure are collected in [Serialization formats](../serialization.md).
 
-## Verified v1 source evidence
+## Header layout
 
-Historical patch `daemon/patches/v1/094-new-lotus-block-header.patch`, original commit `fb997e62174368720901d4af7a8b312f5970f68f`, introduces this layout. The local historical workspace's `src/primitives/block.h/.cpp` corroborates it; this is source evidence, not a new live-network test.
+The header is 134 bytes. Integers are unsigned little-endian. Hashes are 32 bytes in digest order.
 
-| V1 field | Bytes | Purpose |
-| --- | ---: | --- |
-| Previous block | 32 | Chain linkage |
-| Compact target | 4 | Work target |
-| Timestamp | 6 | **Unsigned 48-bit little-endian seconds**, not Bitcoin's 32-bit timestamp |
-| Reserved | 2 | Required reserved value |
-| Nonce | 8 | Larger search space, less frequent template/coinbase mutation |
-| Header version | 1 | Versioned remainder |
-| Advertised block size | 7 | Early size/context validation |
-| Height | 4 | Header-committed height |
-| Epoch/lucky-block pointer | 32 | Historical sparse-chain/epoch design |
-| Transaction root | 32 | Transaction commitment |
-| Extended metadata root | 32 | Metadata commitment |
-| **Total** | **160** | Explicit wire serialization, not C++ struct size |
+| Offset | Field | Type | Bytes | Meaning |
+| ---: | --- | --- | ---: | --- |
+| 0 | `prev_id` | h32 | 32 | `BlockID` of the parent; 32 zero bytes for genesis |
+| 32 | `bits` | u32 | 4 | Compact target |
+| 36 | `time` | u48 | 6 | Seconds since the Unix epoch |
+| 42 | `nonce` | u64 | 8 | Miner's search space |
+| 50 | `version` | u32 | 4 | Header version, `2` |
+| 54 | `size` | u64 | 8 | Exact encoded block length |
+| 62 | `height` | u64 | 8 | Parent's height plus one; genesis is 0 |
+| 70 | `tx_root` | h32 | 32 | Transaction root |
+| 102 | `state_root` | h32 | 32 | State root after this block ([state](commitments-and-state.md)) |
+| | **Total** | | **134** | |
 
-V1 hashes three groups using SHA256: body fields → work fields plus body hash → previous-block hash plus work hash. Its patch already contains functional cases at 2^32 and 2^48−1 seconds. Forty-eight bits spans roughly 8.9 million years of seconds. The earlier v2 draft's 32-bit timestamp was a regression, not an unsolved v1 limitation. Existing SetBlockTime masks six bytes; v2 encoders should reject out-of-range arguments rather than silently truncate them.
+- A `time` above 2^48 − 1 cannot be encoded; an encoder rejects it rather than truncating it.
+- The coinbase carries the height as u32 ([consensus](../consensus.md)), so height cannot exceed 2^32 − 1, about 16,000 years at 120-second blocks.
+- Header version and ChainID are fixed by the chain's parameters.
 
-## Recommended field treatment
+Node: `src/lotus_v2/header.h` (`HEADER_SIZE = 134`, `MAX_TIME`, `kHeaderVersion = 2`), `src/lotus_v2/header.cpp` `SerializeHeader`.
 
-Remove the epoch/lucky-block pointer. Replace the old metadata commitment with the full state commitment described by P02. Retain explicit target, timestamp, height, size and the 64-bit nonce because each has a concrete validation/mining role. Do not retain unused reserved bytes as an implied post-genesis extension mechanism.
+## Header hashing
 
-For the candidate, keep v1's six-byte timestamp (u48, unsigned little-endian seconds) and its 64-bit nonce, and use ordinary widths elsewhere: version u32, height/size u64. The coinbase carries its height as u32 (C06), so height cannot exceed 2^32−1, about 16,000 years at 120-second blocks. Forty-eight bits spans roughly 8.9 million years, so a wider timestamp buys nothing. A 64-bit nonce gives 2^64 attempts per template per timestamp second. No single mining device approaches that rate, so a pool can give each worker its own template by varying the optional opaque `CoinbaseData` element in the coinbase input (P01), serving the role of a pool extranonce. This changes the coinbase TxID, TxHash and block transaction root; byte and hash costs still apply. A pool sharing one template among all workers would need more than about 18 EH/s in aggregate to exhaust its nonce space in one second. A wider nonce is therefore not needed. Neither format prevents a miner choosing to mutate coinbase outputs or timestamp for other reasons.
-
-Recommend **recursive field groups**, not a Merkle leaf per header field. This preserves short ancestry/work disclosures. Mainnet selection still requires reference vectors and mining/tooling cost measurements; no deployed-ASIC compatibility constrains that selection.
-
-## Concrete recursive candidate (134 bytes)
+The header is hashed in three recursive groups:
 
 ```text
-Header = prev_id:h32 || bits:u32 || time:u48 || nonce:u64
-         || version:u32(2) || size:u64 || height:u64
-         || tx_root:h32 || state_root:h32
-
-Body = version:u32 || size:u64 || height:u64 || tx_root:h32 || state_root:h32
-BodyHash = H_headerbody(ChainID || Body)
-Work = bits:u32 || time:u48 || nonce:u64 || BodyHash:h32
-WorkHash = H_headerwork(Work)
-BlockID = H_blockid(prev_id:h32 || WorkHash:h32)
+Body      = version:u32 || size:u64 || height:u64 || tx_root:h32 || state_root:h32   (84 bytes)
+BodyHash  = H_headerbody(ChainID || Body)
+Work      = bits:u32 || time:u48 || nonce:u64 || BodyHash:h32                         (50 bytes; 18 bytes of work fields)
+WorkHash  = H_headerwork(Work)
+BlockID   = H_blockid(prev_id:h32 || WorkHash:h32)
 ```
 
-P02's registry includes `headerbody = Lotus/header/body` and `headerwork = Lotus/header/work`. `BlockID` is the PoW digest as well as chain identity, using **pure tagged BLAKE3** (`H_headerbody`, `H_headerwork`, `H_blockid`) so that BLAKE3 is the single consensus hash primitive across the entire Lotus protocol (headers, PoW, `TxID`, `TxHash`, `UtxoRoot`, `StateRoot`, and branch MASTs). Each layer uses the P02 application hash definition (`BLAKE3(ASCII(tag) || 0x00 || payload)`); do not substitute raw, double, keyed or derive-key BLAKE3.
+| Hash | Tag | Preimage after tag and `0x00` |
+| --- | --- | --- |
+| `H_headerbody` | `Lotus/header/body` | ChainID and Body, 116 bytes |
+| `H_headerwork` | `Lotus/header/work` | Work, 50 bytes |
+| `H_blockid` | `Lotus/blockid` | `prev_id` and `WorkHash`, 64 bytes |
 
-### Why pure BLAKE3 PoW was chosen over memory-hard / GPU-specific PoW algorithms
+- Each layer is the application hash of the [hash registry](commitments-and-state.md#hash-registry): `BLAKE3(ASCII(tag) || 0x00 || payload)`. Raw, double, keyed or derive-key BLAKE3 is not used.
+- `BlockID` is both the chain identity of a block and its proof-of-work digest.
+- Mining one nonce costs four BLAKE3 compressions: the 68-byte Work preimage and the 78-byte BlockID preimage take two each. The nonce sits in Work's first 64-byte block, so neither can be cached across nonces.
+- A nonce change does not recompute the body, transaction or state commitments.
 
-Memory-hard and dynamic-program PoW algorithms (`ProgPoW`, `KawPoW`, `Ethash`, `RandomX`) were audited and explicitly rejected for `D12`:
+Node: `src/lotus_v2/header.cpp` `BodyHash`, `WorkHash`, `BlockId`; tags in `src/lotus_v2/tagged_hash.cpp`.
 
-1. **Verification symmetry and header-sync DoS resistance:** Memory-hard PoW algorithms destroy the fundamental asymmetry of Proof-of-Work (expensive to find, instantaneous to verify). Requiring multi-megabyte or multi-gigabyte DAGs/scratchpads, random DRAM gathers, or runtime program compilation for every header check slows initial header synchronization by $10^3\times$–$10^5\times$, opens cheap header-spam DoS vectors against full nodes, and prevents ultra-light SPV, browser, and mobile clients from verifying header chains directly.
-2. **Illusory ASIC resistance and the defensive hardfork treadmill:** Empirically, complex or memory-hard PoW algorithms do not prevent specialized hardware—they merely shift advantage from commodity hardware to covert FPGAs and privately financed ASICs, forcing chains onto a perpetual emergency-hardfork treadmill while imposing permanent verification overhead on every node.
-3. **Native 32-bit ARX GPU parallelism with ~50 ns CPU verification:** Pure BLAKE3 is built entirely from 32-bit addition, rotation, and XOR (`ARX`) operations with zero lookup tables and zero S-boxes. Commodity GPUs execute 32-bit ARX natively across thousands of SIMD lanes at massive throughput, while CPUs verify a 134-byte header in ~50–100 ns (two tiny single-chunk tagged BLAKE3 evaluations for `WorkHash` and `BlockID` once `BodyHash` is computed, or four BLAKE3 compressions per nonce while mining: the 71-byte Work preimage and the 81-byte BlockID preimage each take two, and the nonce sits in Work's first block, so neither can be cached).
+### Partial disclosures
 
-Body is 84 bytes; explicit work fields are 18 bytes; previous ID is 32 bytes. A complete block is `Header || transaction_count:u32 || Bytes(Tx)[transaction_count]`. Every framed transaction must consume its frame exactly. Size is the exact encoded block length including header, counts and framing; height equals parent.height+1 (genesis zero); parent ID must match the selected parent; tx_root and state_root must match full validation. Validate all declared sizes against limits before allocating. A header's declared size is checked against the block size limit (C25) when the header is received, against the headers before it on its own chain, so a block over the limit is refused before it is fetched. The other limits here are the transport receive caps in [peering](../peering.md). That the block has the declared size, and its roots, remain unverified until the body and state transition are checked.
+Given a trusted or independently validated `BlockID`:
 
-Genesis has zero previous ID, selected initial target/time and a specified initial monetary state. Header version and ChainID are fixed by the chain's manifest. No unvalidated header field is trusted merely because its PoW passes.
-
-### Useful partial disclosures
-
-Given a trusted or independently validated BlockID:
-
-| Claim disclosed | Bytes, excluding enclosing framing | Reconstruction |
+| Claim disclosed | Bytes, excluding framing | Reconstruction |
 | --- | ---: | --- |
-| Previous ID only | 64 | prev_id + WorkHash |
-| Previous ID, target, time and nonce | 82 | prev_id + 18 work bytes + BodyHash |
-| Body fields including transaction/state roots | 134 | Complete header fields are needed for this layout |
+| Previous ID only | 64 | `prev_id` + `WorkHash` |
+| Previous ID, target, time and nonce | 82 | `prev_id` + 18 work bytes + `BodyHash` |
+| Body fields including transaction and state roots | 134 | The complete header |
 
-The first two cases preserve the reason for v1's recursion. The layout does not make an isolated state-root proof smaller than the header. A UTXO proof additionally connects its map root to the full state envelope and that header's state_root. Proving a hash relationship does not prove the referenced chain's validity or work ancestry.
+- An isolated state-root proof is not smaller than the header.
+- A coin proof also connects its map root to the full state envelope and the header's `state_root`.
+- Proving a hash relationship does not prove the referenced chain's validity or work.
 
-## Alternatives compared on the same candidate fields
+## Block layout
 
-| Design | Header bytes | Per-field disclosure | Tradeoff |
-| --- | ---: | --- | --- |
-| Flat `H_blockid(ChainID \|\| Header)` | 134 | Supply header (134 bytes) and parse fixed offsets | Least hash-structure complexity; fixed prefixes can be precomputed when nonce is last |
-| Recommended recursive groups | 134 | 64-byte linkage or 82-byte work disclosure | Preserves useful script/light-client boundary; more hash layers |
-| Fully field-Merkleized template plus nonce | 134 | Three siblings for the eight template fields | General field proofs often exceed the complete header; useful only with demonstrated composability/reuse benefits |
+A complete block is:
 
-For the Merkle alternative, a 32-byte field plus three 32-byte siblings plus the 8-byte nonce is already **136 bytes**, more than the whole 134-byte header, before its selector/framing. A compact header and a large transaction/state tree do not have the same proof economics. Do not select the Merkle alternative merely because state commitments themselves use a tree.
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `header` | 134 bytes | The header above |
+| `transaction_count` | u32 | At most `MAX_BLOCK_TRANSACTIONS` = 33,554,432 (2^25) |
+| transactions | `transaction_count` × (CompactSize length, bytes) | Each transaction framed by its shortest CompactSize byte length, at most `MAX_TX_SIZE` = 33,554,432 bytes |
 
-Nonce changes do not require recomputing body/transaction/state commitments in the recursive design. Flat hashing also permits prefix caching; recursive hashing has no assumed mining-speed advantage. Count compression work and benchmark actual implementations rather than comparing only the number of top-level hash calls. Separately measure timestamp changes, new transaction templates, pool job turnover, light-client/script verification and hardware implementation complexity.
+- Every framed transaction consumes its frame exactly.
+- `size` is the exact encoded block length, including header, count and framing.
+- `height` equals the parent's height plus one (`bad-blk-height`).
+- `prev_id` matches the selected parent; `tx_root` and `state_root` match full validation.
+- Declared sizes are validated against limits before allocation.
 
-## Target encoding and chainwork candidate
+Node: `src/primitives/block.h` `BlockTransactionsFormatter`, `MAX_BLOCK_TRANSACTIONS`; `src/consensus/consensus.h:27` `MAX_TX_SIZE`.
 
-Interpret BlockID as an unsigned little-endian 256-bit integer; valid PoW requires `value <= T`. Compact target encoding uses unsigned exponent e (high byte) and 23-bit mantissa m (low bits); the sign bit must be zero. Decode T as `m >> (8*(3−e))` when e≤3 and `m << (8*(e−3))` otherwise. Reject zero, overflow beyond 256 bits and T>POW_LIMIT. Require canonical re-encoding: set e=ceil(bit_length(T)/8); set m=T<<[8*(3−e)] if e≤3, otherwise m=T>>[8*(e−3)]; if m has bit 23 set, shift m right by eight and increment e. Return (e<<24)|m. Decoding and re-encoding must reproduce bits.
+### Declared size
 
-Per-block chainwork is `floor(2^256/(T+1))`, with mathematical or sufficiently wide intermediates. Accumulate without wrapping. A node follows the valid chain with the greatest accumulated work and keeps its current tip at equal work, subject to the Avalanche policy below. The ASERT arithmetic below fixes the algorithm and its anchor, each network's genesis block.
+- A header's declared `size` is checked against the block size limit ([consensus](../consensus.md), 4 times the median size of the previous 5,040 blocks, at least 32,000,000 bytes) when the header is received, against the headers before it on its own chain (`bad-blk-size`). A block over the limit is refused before it is fetched.
+- The transport receive caps are in [peering](../peering.md).
+- That the block has the declared size, and its roots, are verified when the body and state transition are checked.
+- No unvalidated header field is trusted because its proof of work passes.
 
-## Avalanche and proof of work (policy)
+Node: `src/validation.cpp` `ContextualCheckBlockHeader` (`bad-blk-size`).
 
-Avalanche decides nothing about whether a block is valid. It is node policy over valid blocks: which of them a node follows, parks and treats as final. Polling knowledge is never an input to block validation, `UtxoRoot` or `MonetaryState`.
+## Genesis
 
-**Stakes and the quorum.** A stake is a native key-hash coin of the stake key ([peering](../peering.md#avalanche-stake-ownership)). On mainnet and testnet a staked coin holds at least 100,000 XPI and has 5,040 confirmations (a week of blocks). A node has a quorum once the stake of the proofs it knows totals at least 62,500,000,000 XPI (about 5,040 blocks of issuance at launch) and at least 1% of the issued supply. These are per-network chain parameters; regtest uses small values.
+| Network | Target `bits` | Time | Nonce and `BlockID` |
+| --- | --- | --- | --- |
+| Mainnet | `0x1a280830` | 2026-12-21T20:50:00Z (1797886200) | Set at launch, when the genesis block is ground |
+| Testnet | `0x1d050000` | 1796947200 | Fixed in the node |
+| Regtest | Trivial target | Fixed in the node | Fixed in the node |
 
-**Parked blocks.** The rule depends on one thing, whether the node has a quorum at the moment it looks for its best chain:
+- Genesis has a zero previous ID, its network's target and time, and the initial monetary state ([state](commitments-and-state.md)).
+- The genesis target is not passed through the difficulty rule.
+- Until the mainnet nonce and ID are set, the node refuses to start on mainnet.
 
-- With a quorum, a parked chain is released only by an Avalanche vote or by the operator (`unparkblock`). No amount of work releases it. A block that would rewind more than one block of the active chain is parked on arrival, for the quorum to vote on.
-- Without a quorum nobody can vote, so nothing is parked for a vote: a deep reorganisation is an ordinary candidate, and a parked chain that competes with the active chain is released once it has more than twice the work the active chain has added since the two split (half of that or less for a split one to three blocks deep). The node then follows the valid chain with the most work.
+Node: `src/kernel/chainparams.cpp:268-277` (mainnet genesis, `m_unset_launch_constants`), `:390-392` (testnet).
 
-A node whose quorum goes away returns to the work rule, and one that gains a quorum leaves its parked chains to the votes. There is no setting for this: the node's actual state decides.
+## Target encoding and chain work
 
-**Finality.** A block the quorum finalizes is never reorganised away: a chain that leaves out a finalized block is not released by any amount of work. *Pending in node:* finality and the quorum are held in memory, so after a restart a node has neither until it has a quorum again, and in that interval the work rule applies. Finality is to persist across a restart.
+- `BlockID` is read as an unsigned little-endian 256-bit integer. Valid proof of work requires `value <= T`.
+- The compact target has an unsigned exponent `e` (high byte) and a 23-bit mantissa `m` (low bits). The sign bit (`0x00800000`) must be zero.
+- Decode: `T = m >> (8*(3−e))` when `e ≤ 3`, else `T = m << (8*(e−3))`.
+- Reject zero, overflow beyond 256 bits and `T > POW_LIMIT`.
+- Encoding must be canonical: set `e = ceil(bit_length(T)/8)`; set `m = T << 8*(3−e)` if `e ≤ 3`, else `m = T >> 8*(e−3)`; if `m` has bit 23 set, shift `m` right by eight and increment `e`; return `(e << 24) | m`. Decoding and re-encoding must reproduce `bits`.
+- Per-block chain work is `floor(2^256 / (T + 1))`, computed without wrapping, and accumulated without wrapping.
+- A node follows the valid chain with the greatest accumulated work and keeps its current tip at equal work, subject to Avalanche parking below.
 
-## ASERT arithmetic candidate
+Node: `src/lotus_v2/header.cpp` `DecodeTarget`, `MeetsTarget`; `src/lotus_v2/asert_candidate.cpp` `DecodeCompactTarget`, `EncodeCompactTarget`.
 
-Reuse the bounded integer ASERT polynomial already present in the historical Lotus `src/pow/aserti32d.cpp`, with a **new fixed genesis anchor**. The historical implementation chooses the first post-genesis block as anchor; this candidate deliberately removes that bootstrap dependency for a new chain. V1 retains its historical rule.
+## Difficulty (ASERT)
 
-Let T0 be the decoded canonical genesis target, t0 its timestamp, p the validated parent, τ=120 seconds and H>0 the half-life parameter. For every non-genesis candidate:
+Every block after genesis on mainnet and testnet takes the target this rule gives. The rule is anchored at each network's genesis block. Block 1 is not a special case, and there is no minimum-difficulty exception. Regtest never retargets.
+
+| Constant | Value |
+| --- | --- |
+| Target spacing τ | 120 seconds |
+| Half-life H | 172,800 seconds (two days) |
+| Anchor | Decoded genesis target T0 and genesis time t0 |
+
+For every non-genesis block with validated parent `p`:
 
 ```text
 drift = p.time - t0 - τ*p.height
@@ -123,25 +142,118 @@ clamped = min(POW_LIMIT, max(1, raw_target))
 required_bits = CompactEncode(clamped)
 ```
 
-This fixes the integer approximation itself, not just a real-valued exponential. Require block.bits=required_bits. Use the **decoded** target from those bits for PoW and work, since compact encoding can round the unclipped integer downward. Genesis uses its manifest's fixed target and is not passed through this non-genesis rule. Mainnet's genesis target is `0x1a280830` and its time 2026-12-21T20:50:00Z (1797886200); its nonce is still to be found, and the node refuses to start on mainnet until it is set. An on-schedule parent's drift is zero, so block one and subsequent on-schedule blocks retain T0. There is no minimum-difficulty exception on mainnet or testnet: every block after genesis takes the target this rule gives, and block 1 is not a special case. Regtest never retargets. (Pending in the node: `staging/testnet-reset` still has testnet's earlier exception, an easiest-target block more than four minutes after its parent. It is removed on `fix/launch-parameters`, not yet merged, where testnet starts from the easier genesis target `0x1d050000` instead.)
+- A block's `bits` must equal `required_bits` (`bad-diffbits`).
+- Proof of work and chain work use the target decoded from those bits, since compact encoding can round the integer down.
+- An on-schedule parent has zero drift, so block 1 and later on-schedule blocks keep T0.
+- The polynomial coefficients are those of the inherited `src/pow/aserti32d.cpp`; the anchor is the genesis block, not the first block after it.
 
-Signed time/height drift uses at least signed 128-bit arithmetic; do not subtract u64 fields in unsigned arithmetic. V needs at most 273 bits when T0<2^256. Huge exponent values must **not** allocate exponentially sized integers: for a nonnegative shift, compare to POW_LIMIT before shifting (a shift ≥256 already saturates); for a negative shift with magnitude ≥bit_length(V), raw_target is zero. Remaining shifts/intermediates have bounded size. Round the exponent toward zero, then decompose it with floor division: those two operations are intentionally different for negative drift.
+### Integer arithmetic
 
-Test zero drift, exact ±H drift, negative fractional exponents, powLimit saturation, minimum target, compact rounding and very large time/height differences in independent implementations. Half-life 172800 seconds (two days) is the working value, carried from Lotus v1. A simple simulation (`tools/asert_sim.py`) supports it over shorter values: the gap between actual and target block time halves once per half-life after a hashrate shock, so two days recovers slowly (about 6.3 days to come within twice the target after 90% of hashrate leaves), but half-lives of six hours or less oscillate violently against profit-switching miners who react with a lag of hours, and one day does so under stronger switching. The model omits reward-difficulty coupling and timestamp manipulation, so the value is not yet a calibration.
+- Signed time and height drift uses at least signed 128-bit arithmetic. u64 fields are not subtracted unsigned.
+- `V` needs at most 273 bits when `T0 < 2^256`.
+- A nonnegative shift is compared to `POW_LIMIT` before shifting: a shift of 256 or more already saturates.
+- A negative shift with magnitude at least `bit_length(V)` gives `raw_target = 0`.
+- The exponent is rounded toward zero, then decomposed with floor division. These differ for negative drift.
 
-## Timestamp eligibility candidate and open parameters
+Node: `src/pow/pow.cpp` `GetNextWorkRequired`; `src/lotus_v2/asert_candidate.cpp` `RequiredAsertCandidateBits`; `src/kernel/chainparams.cpp:209,213` (mainnet), `:333,337` (testnet), `:445,454` (regtest `fPowNoRetargeting`).
 
-**As built.** The inherited rule is unchanged: a block's timestamp is later than the median of the previous 11 blocks' timestamps, and a header more than 7,200 seconds ahead of the node's clock is not accepted yet (`FUTURE_SKEW_SECONDS = 7200`). The rest of this section is the reasoning and what remains to document.
+### Half-life
 
-Width is independent of timestamp incentive design. Recommend the median rule: `time > MTP(parent)`, with MTP as defined in P01 (median of up to the last eleven ancestor timestamps including the parent). A timestamp may therefore be earlier than its parent's. This matters when a miner dates a block ahead of real time: under a nondecreasing-parent rule every later miner would have to copy that false time until the clock caught up, while under the median rule they can report the true time at once. A rule that consults the node's present time to choose between the two is not a consensus rule, because nodes validating later see a different present. The parent-derived DAA above uses signed drift and accepts decreasing timestamps. The current miner's timestamp does not select its own required target. That helps define the economic analysis but is not a truthfulness proof.
+The two-day half-life is carried from the legacy Lotus chain. A simple simulation (`tools/asert_sim.py`) favours it over shorter values. After a hashrate shock, the gap between actual and target block time halves once per half-life: after 90% of hashrate leaves, two days takes about 6.3 days to come within twice the target. Half-lives of six hours or less oscillate violently against profit-switching miners who react with a lag of hours, and one day does so under stronger switching. The model omits reward-difficulty coupling and timestamp manipulation.
 
-Distinguish deterministic header/transition validity from **temporary future-time eligibility**. A proposed network rule defers a header whose timestamp exceeds the node's current UTC plus a frozen FUTURE_SKEW_SECONDS; it does not mark the header permanently invalid or discard descendants as consensus-invalid. Reconsider when time advances. The implementation must document clock rollback, restart, eligibility of ancestor chains and timestamp overflow. The clock source, its assumptions and those operational semantics remain to be documented. Do not quietly call a local wall-clock predicate a pure function of chain history.
+## Timestamps
 
-A selected future-time rule must be shared by the economic/network model and node tests. Until then, reference transition evaluation can implement the deterministic part with eligibility as an explicit external result, but cannot claim a complete production chain-selection implementation.
+| Rule | Value | Reject reason |
+| --- | --- | --- |
+| A block's time is later than the median time past of its parent (the median of up to the last 11 ancestor timestamps, including the parent) | | `time-too-old` |
+| A header more than `MAX_FUTURE_BLOCK_TIME` ahead of the node's clock is not accepted yet | 7,200 seconds | `time-too-new` |
 
-## Acceptance
+- A timestamp may be earlier than its parent's. A miner who dates a block ahead of real time does not force later miners to copy that time; they can report the true time at once.
+- The difficulty rule uses signed drift and accepts decreasing timestamps. A miner's own timestamp does not select its required target.
+- The future-time check is not a consensus rule: it depends on the node's clock. A header refused for it is not marked permanently invalid, and is reconsidered as time advances.
 
-Before closure: recompute v1 source layout/hashes and carry forward its timestamp fixtures; generate independent v2 full/partial hash vectors; measure hashing/pool/script costs; independently check the specified target/ASERT candidate; freeze time eligibility and genesis values. The 134-byte candidate is an explicit proposal for review, not a new silently assumed constant in daemon code.
+Node: `src/validation.cpp` `ContextualCheckBlockHeader` (`time-too-old`, `time-too-new`); `src/chain.h:28` `MAX_FUTURE_BLOCK_TIME = 2 * 60 * 60`.
+
+## Avalanche and proof of work
+
+Avalanche decides nothing about whether a block is valid. It is node policy over valid blocks: which of them a node follows, parks and treats as final. Polling knowledge is never an input to block validation, `UtxoRoot` or `MonetaryState`.
+
+### Stakes and the quorum
+
+A stake is a native key-hash coin of the stake key ([peering](../peering.md#avalanche-stake-ownership)).
+
+| Parameter | Mainnet | Testnet | Regtest |
+| --- | --- | --- | --- |
+| Least value of a staked coin | 100,000 XPI | 100,000 XPI | 100 XPI |
+| Confirmations of a staked coin | 5,040 (a week of blocks) | 5,040 | 2,016 |
+| Least total stake of known proofs | 62,500,000,000 XPI (about 5,040 blocks of issuance at launch) | 62,500,000,000 XPI | 10,000 XPI |
+| Least share of the issued supply staked | 1% | 1% | 0.1% |
+| Least number of Avalanche nodes | 8 | 15 | 8 |
+
+A node has a quorum when all of these hold, it is not in initial block download, and enough of the total stake is connected. Once established, the quorum stays established unless the node count falls below its minimum.
+
+Node: `src/kernel/chainparams.cpp:222-227` (mainnet), `:346-352` (testnet); `src/avalanche/processor.cpp:1005` `isQuorumEstablished`.
+
+### Parked blocks
+
+The rule depends on one thing: whether the node has a quorum at the moment it looks for its best chain.
+
+- **With a quorum.** A parked chain is released only by an Avalanche vote or by the operator (`unparkblock`). No amount of work releases it. A block that would rewind more than one block of the active chain is parked on arrival, for the quorum to vote on.
+- **Without a quorum.** Nobody can vote, so nothing is parked for a vote. A deep reorganisation is an ordinary candidate. A parked chain that competes with the active chain is released once it has more than twice the work the active chain has added since the two split (half of that or less for a split one to three blocks deep). The node then follows the valid chain with the most work.
+- **Batch-mismatch parks.** A block parked because it does not match a finalized [Snowstorm](../snowstorm.md) batch is released by the same work rule with or without a quorum, even when it builds on the active tip, provided every park on its path is of this kind; it needs at least one block more work than the parked block itself.
+- A node whose quorum goes away returns to the work rule. One that gains a quorum leaves its parked chains to the votes. There is no setting for this: the node's actual state decides.
+
+Node: `src/validation.cpp` `FindMostWorkChain` (from line 8909), `AcceptBlock` deep-reorg parking (line 11536).
+
+### Finality
+
+- A block the quorum finalizes is never reorganised away. A chain that leaves out a finalized block is not released by any amount of work, with or without a quorum.
+- The finalized block is stored on disk and restored at startup.
+
+Node: `src/validation.cpp` `FindMostWorkChain` (`conflictsFinalizedAncestry`), `RestoreAvalancheFinalizedBlock` (line 10524); `src/txdb.cpp:34` `DB_FINALIZED_BLOCK`.
+
+## Design rationale
+
+### Proof-of-work hash
+
+Pure tagged BLAKE3 is the proof-of-work hash. Memory-hard and dynamic-program algorithms (`ProgPoW`, `KawPoW`, `Ethash`, `RandomX`) were considered and rejected:
+
+1. **Verification symmetry and header-sync DoS resistance.** Multi-megabyte or multi-gigabyte DAGs or scratchpads, random DRAM gathers, or runtime program compilation for every header check slow initial header synchronization by $10^3\times$–$10^5\times$. They open cheap header-spam DoS vectors against full nodes and stop light, browser and mobile clients from verifying header chains directly.
+2. **No real ASIC resistance.** Complex or memory-hard algorithms shift advantage from commodity hardware to covert FPGAs and privately financed ASICs, and push chains onto repeated emergency hard forks while every node pays the verification cost.
+3. **GPU-native, fast to verify.** BLAKE3 is built from 32-bit addition, rotation and XOR (`ARX`), with no lookup tables or S-boxes. GPUs run it natively across thousands of SIMD lanes. A CPU verifies a 134-byte header in about 50–100 ns: two single-chunk tagged BLAKE3 evaluations for `WorkHash` and `BlockID` once `BodyHash` is known.
+
+### Nonce width
+
+The 64-bit nonce gives 2^64 attempts per template per timestamp second. A pool can give each worker its own template by varying the optional `CoinbaseData` element of the coinbase input ([transaction format](encoding-and-signatures.md)), which acts as an extranonce. That changes the coinbase TxID, TxHash and the block's transaction root; byte and hash costs still apply. A pool sharing one template among all workers would need more than about 18 EH/s to exhaust its nonce space in one second.
+
+### Recursive groups instead of a flat or Merkleized header
+
+| Design | Header bytes | Per-field disclosure | Tradeoff |
+| --- | ---: | --- | --- |
+| Flat `H_blockid(ChainID \|\| Header)` | 134 | Supply the header and parse fixed offsets | Least hash structure; fixed prefixes can be precomputed when the nonce is last |
+| Recursive groups (Lotus) | 134 | 64-byte linkage or 82-byte work disclosure | Short ancestry and work disclosures; more hash layers |
+| Field-Merkleized template plus nonce | 134 | Three siblings for the eight template fields | A field proof often exceeds the header |
+
+A 32-byte field plus three 32-byte siblings plus the 8-byte nonce is already 136 bytes, more than the whole header, before selector and framing. Flat hashing also permits prefix caching, so recursion has no mining-speed advantage.
+
+### Relation to the legacy Lotus header
+
+The legacy Lotus header (historical patch `daemon/patches/v1/094-new-lotus-block-header.patch`, commit `fb997e62174368720901d4af7a8b312f5970f68f`) was 160 bytes and hashed three groups with SHA256: body fields, then work fields plus the body hash, then the previous-block hash plus the work hash. Lotus keeps that recursion, the 48-bit timestamp (about 8.9 million years of seconds) and the 64-bit nonce.
+
+| Legacy field | Bytes | In Lotus |
+| --- | ---: | --- |
+| Previous block | 32 | Kept |
+| Compact target | 4 | Kept |
+| Timestamp, unsigned 48-bit little-endian seconds | 6 | Kept |
+| Reserved | 2 | Removed |
+| Nonce | 8 | Kept |
+| Header version | 1 | Widened to u32 |
+| Advertised block size | 7 | Widened to u64 |
+| Height | 4 | Widened to u64 |
+| Epoch/lucky-block pointer | 32 | Removed |
+| Transaction root | 32 | Kept |
+| Extended metadata root | 32 | Replaced by the state root |
+| **Total** | **160** | **134** |
 
 ---
 
