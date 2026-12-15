@@ -40,6 +40,18 @@ class NumpadView extends HookWidget {
     );
     final finishing = useState(false);
     final unit = useState<AmountUnit>(AmountUnit.xpi);
+    final submissionError = useState<String?>(null);
+    final numpadModelForListener = context.read<NumpadModel>();
+    useEffect(() {
+      void clearError() {
+        if (submissionError.value != null) {
+          submissionError.value = null;
+        }
+      }
+
+      numpadModelForListener.addListener(clearError);
+      return () => numpadModelForListener.removeListener(clearError);
+    }, [numpadModelForListener]);
     final providedRateService =
         avuRateService ?? Provider.of<AvuRateService?>(context, listen: false);
     final ownedRateService = useMemoized<AvuRateService?>(
@@ -135,7 +147,9 @@ class NumpadView extends HookWidget {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    numpadModel.error ?? '',
+                                    numpadModel.error ??
+                                        submissionError.value ??
+                                        '',
                                     key: const ValueKey('calculator-error'),
                                     style: const TextStyle(
                                       color: LotusTokens.darkSemanticDanger,
@@ -168,6 +182,7 @@ class NumpadView extends HookWidget {
                         unit: unit.value,
                         onToggle: () {
                           HapticFeedback.selectionClick();
+                          submissionError.value = null;
                           unit.value = unit.value.next;
                         },
                       ),
@@ -274,7 +289,6 @@ class NumpadView extends HookWidget {
                         ),
                         onPressed: () async {
                           if (finishing.value) return;
-                          finishing.value = true;
                           final amount = resolveNumpadAmountAtoms(
                             context.read<NumpadModel>(),
                             unit.value,
@@ -286,17 +300,22 @@ class NumpadView extends HookWidget {
                             requireBalance: requireBalance,
                             transfer: false,
                             resolvedAmount: amount,
+                            onValidationError: (msg) =>
+                                submissionError.value = msg,
                           )) {
+                            if (finishing.value ||
+                                !context.mounted ||
+                                amount == null) {
+                              return;
+                            }
+                            finishing.value = true;
                             HapticFeedback.lightImpact();
-                            if (!context.mounted || amount == null) return;
                             if (onAmountDone != null) {
                               onAmountDone!(amount);
                             } else {
                               context.read<SendModel>().setAmount(amount);
                               onDoneTap?.call();
                             }
-                          } else if (context.mounted) {
-                            finishing.value = false;
                           }
                         },
                       ),
@@ -344,6 +363,8 @@ class NumpadView extends HookWidget {
                                   requireBalance: false,
                                   transfer: false,
                                   resolvedAmount: amount,
+                                  onValidationError: (msg) =>
+                                      submissionError.value = msg,
                                 )) {
                                   HapticFeedback.lightImpact();
                                   if (context.mounted && amount != null) {
@@ -389,6 +410,8 @@ class NumpadView extends HookWidget {
                                   context,
                                   controller,
                                   resolvedAmount: amount,
+                                  onValidationError: (msg) =>
+                                      submissionError.value = msg,
                                 )) {
                                   HapticFeedback.lightImpact();
                                   if (context.mounted) context.push('/send');
@@ -580,20 +603,36 @@ Future<bool> isValid(
   bool requireBalance = true,
   bool transfer = true,
   BigInt? resolvedAmount,
+  ValueChanged<String?>? onValidationError,
 }) async {
   final walletModel = ctx.read<WalletModel>();
   final numpadModel = ctx.read<NumpadModel>();
   final balance = walletModel.balance?.balance;
   final amount = resolvedAmount ?? numpadModel.amount;
 
-  if (amount == null ||
-      amount <= BigInt.zero ||
-      (requireBalance && (balance == null || balance <= amount))) {
+  String? validationError;
+  if (numpadModel.error != null) {
+    validationError = numpadModel.error;
+  } else if (amount == null) {
+    validationError = 'Exchange rate unavailable — switch to XPI';
+  } else if (amount <= BigInt.zero) {
+    validationError = 'Enter an amount greater than 0';
+  } else if (requireBalance && balance == null) {
+    validationError = 'Balance still loading';
+  } else if (requireBalance && balance != null && balance < amount) {
+    validationError = 'Insufficient balance';
+  } else if (requireBalance && balance != null && balance == amount) {
+    validationError = 'Leave enough XPI for the network fee';
+  }
+
+  if (validationError != null || amount == null) {
+    onValidationError?.call(validationError);
     controller.forward(from: 0);
-    await HapticFeedback.heavyImpact();
+    HapticFeedback.heavyImpact();
     return false;
   }
 
+  onValidationError?.call(null);
   if (transfer) ctx.read<SendModel>().setAmount(amount);
   return true;
 }

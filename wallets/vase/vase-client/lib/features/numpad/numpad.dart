@@ -78,7 +78,7 @@ extension KeyValueExts on KeyValue {
       case KeyValue.clear:
         return KeyTone.utility;
       case KeyValue.equals:
-        return KeyTone.primary;
+        return KeyTone.operator;
       default:
         return KeyTone.digit;
     }

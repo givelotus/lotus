@@ -70,9 +70,7 @@ class KeyWidget extends StatelessWidget {
             minimumSize: Size(wide ? 120 : 56, 56),
             padding: const EdgeInsets.symmetric(horizontal: 12),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(
-                wide ? LotusTokens.radiusPill : LotusTokens.radiusLg,
-              ),
+              borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
               side: BorderSide(color: borderColor, width: 1),
             ),
           ),
