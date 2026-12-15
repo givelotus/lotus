@@ -136,6 +136,11 @@ export type Method = {
   doc?: DocMetadata;
   span: Span;
 };
+/**
+ * `view name(params): T { ... }`: a pure function the wallet runs. It is not a
+ * method: it compiles to no leaf, guards nothing and never changes the root.
+ */
+export type ViewDecl = { name: string; params: Param[]; result: ValueType; body: HelperStmt[]; span: Span };
 export type Contract = {
   name: string;
   kind: 'contract' | 'token';
@@ -143,6 +148,8 @@ export type Contract = {
   implements?: InterfaceRef[];
   invariants?: ClauseDecl[];
   methods: Method[];
+  /** Wallet-only view functions; omitted when none are declared. */
+  views?: ViewDecl[];
   doc?: DocMetadata;
   span: Span;
   visibility: Visibility;
@@ -217,6 +224,16 @@ export type MethodArtifact = {
   };
 };
 
+/** A compiled view: a pure script the wallet runs locally. Not part of the policy. */
+export type ViewArtifact = {
+  name: string;
+  params: { name: string; type: ValueType }[];
+  returns: ValueType;
+  scriptHex: string;
+  sourceMap: MethodArtifact['sourceMap'];
+  templateSlots?: TemplateSlot[];
+};
+
 export type ArtifactCompiler = { name: string; version: string; edition: CompilerEdition; optimizerVersion: OptimizerVersion };
 
 export type InterfaceStateBinding = {
@@ -278,6 +295,8 @@ export type ContractArtifact = {
   semantics?: ContractSemantics;
   /** Compile-time verified interface conformance entries (zero consensus impact); omitted when empty. */
   implements?: ImplementsEntry[];
+  /** Wallet-only view functions (zero consensus impact); omitted when none are declared. */
+  views?: ViewArtifact[];
   /** The compiler that produced the scripts; roots depend on its version, edition and optimizer. */
   compiler: ArtifactCompiler;
   /** Single-file builds: the exact source and options, so a reader can recompile and compare. */

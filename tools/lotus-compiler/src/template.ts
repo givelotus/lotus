@@ -106,12 +106,12 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
   };
   const patched: PatchedMethod[] = [];
 
-  for (const method of template.methods) {
-    if (!Array.isArray(method.templateSlots)) {
-      throw new Error(`method ${method.name} has no templateSlots; compile with compileContractTemplate or includeTemplateSlots: true`);
+  // Replace each slot's constant push with the new binding and shift the source map.
+  const patchScript = (what: string, scriptHex: string, slots: TemplateSlot[] | undefined, sourceMap: MethodArtifact['sourceMap'] | undefined) => {
+    if (!Array.isArray(slots)) {
+      throw new Error(`${what} has no templateSlots; compile with compileContractTemplate or includeTemplateSlots: true`);
     }
-    const oldScript = unhex(method.scriptHex);
-    const slots = method.templateSlots;
+    const oldScript = unhex(scriptHex);
     const chunks: Uint8Array[] = [];
     const nextSlots: TemplateSlot[] = [];
     const slotShifts: { oldStart: number; oldEnd: number; newStart: number; newEnd: number; delta: number; newOp: string }[] = [];
@@ -126,7 +126,7 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
         slot.byteEnd <= slot.byteStart ||
         slot.byteEnd > oldScript.length
       ) {
-        throw new Error(`invalid template slot range in method ${method.name}`);
+        throw new Error(`invalid template slot range in ${what}`);
       }
       const bound = encodedBindings.get(slot.name);
       if (!bound || bound.type !== slot.type) {
@@ -151,19 +151,18 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
 
     const newScript = concat(...chunks);
     if (newScript.length === 0 || newScript.length > MAX_SCRIPT) {
-      throw new Error(`instantiated script for ${method.name} exceeds MAX_SCRIPT_BYTES (${MAX_SCRIPT})`);
+      throw new Error(`instantiated script for ${what} exceeds MAX_SCRIPT_BYTES (${MAX_SCRIPT})`);
     }
-    const leaf = leafHash(newScript, hash);
 
-    let nextSourceMap = method.sourceMap;
-    if (Array.isArray(method.sourceMap)) {
+    let nextSourceMap = sourceMap;
+    if (Array.isArray(sourceMap)) {
       if (delta === 0 && slotShifts.every(s => s.delta === 0)) {
-        nextSourceMap = method.sourceMap.map(entry => {
+        nextSourceMap = sourceMap.map(entry => {
           const hit = slotShifts.find(s => s.oldStart === entry.byteStart && s.oldEnd === entry.byteEnd);
           return hit ? { ...entry, op: hit.newOp } : { ...entry };
         });
       } else {
-        nextSourceMap = method.sourceMap.map(entry => {
+        nextSourceMap = sourceMap.map(entry => {
           const hit = slotShifts.find(s => s.oldStart === entry.byteStart && s.oldEnd === entry.byteEnd);
           if (hit) {
             return { ...entry, byteStart: hit.newStart, byteEnd: hit.newEnd, op: hit.newOp };
@@ -176,6 +175,12 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
         });
       }
     }
+    return { newScript, nextSlots, nextSourceMap };
+  };
+
+  for (const method of template.methods) {
+    const { newScript, nextSlots, nextSourceMap } = patchScript(`method ${method.name}`, method.scriptHex, method.templateSlots, method.sourceMap);
+    const leaf = leafHash(newScript, hash);
 
     const nextResources = method.staticResources
       ? { ...method.staticResources, scriptBytes: newScript.length }
@@ -191,6 +196,11 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
     };
     patched.push({ method: updatedMethod, script: newScript, leaf });
   }
+  // Views carry the same constructor constants, so they are rebound the same way.
+  const nextViews = template.views?.map(view => {
+    const { newScript, nextSlots, nextSourceMap } = patchScript(`view ${view.name}`, view.scriptHex, view.templateSlots, view.sourceMap);
+    return { ...view, scriptHex: hex(newScript), templateSlots: nextSlots, ...(nextSourceMap !== undefined ? { sourceMap: nextSourceMap } : {}) };
+  });
 
   const built = tree(patched.map(p => ({ name: p.method.name, hash: p.leaf })), hash);
   const rootHex = hex(built.root);
@@ -219,6 +229,7 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
       branches: [rootHex] as [string],
       root: rootHex,
     },
+    ...(nextViews !== undefined ? { views: nextViews } : {}),
     ...(nextSource !== undefined ? { source: nextSource } : {}),
   };
 }

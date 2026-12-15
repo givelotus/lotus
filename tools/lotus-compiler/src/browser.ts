@@ -123,3 +123,11 @@ export {
   WIRE_BYTE_COST,
   staticInvocationCu,
 } from './fees.js';
+export {
+  ViewError,
+  decodeViewResult,
+  evaluateViewScript,
+  runView,
+  type ViewArtifact,
+  type ViewResult,
+} from './views.js';

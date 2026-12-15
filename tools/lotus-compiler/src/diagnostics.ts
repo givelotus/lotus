@@ -159,6 +159,8 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   E0423: 'interface method parameter count mismatch',
   E0424: 'interface method parameter type mismatch',
   E0425: 'inline stateful interface requires matching state inline verification',
+  E0426: 'a view function is called; views run only in the wallet and guard nothing',
+  E0427: 'a view function reads something it was not given',
   E0708: 'optimizer budget exceeded',
   E0930: 'invalid program instance binding',
   E0931: 'program root dependency cycle',

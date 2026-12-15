@@ -73,8 +73,11 @@ import {
   type TemplateSlot,
   type Tree,
   type ValueType,
+  type ViewArtifact,
+  type ViewDecl,
   type Visibility,
 } from './ast.js';
+import { decodeScript, isViewOpcode } from './view-vm.js';
 import { instantiateContractArtifact } from './template.js';
 import { lex, Parser } from './parser.js';
 import { ForthEmitter, type Frame } from './forth-ir.js';
@@ -155,6 +158,8 @@ export {
   type TaggedHashType,
   type TemplateSlot,
   type ValueType,
+  type ViewArtifact,
+  type ViewDecl,
   type Visibility,
 } from './ast.js';
 export { instantiateContractArtifact } from './template.js';
@@ -353,6 +358,17 @@ class Compiler {
     ]);
     return best ? { help: `did you mean '${best}'?` } : {};
   }
+  /** A call to a view: views are not callable, from a method, a helper or another view. */
+  private viewCall(name: string, expr: Expr, frames: Frame[]): 'Error' | undefined {
+    for (const contract of this.program.contracts.values()) {
+      if (contract.views?.some(v => v.name === name)) {
+        return this.problem('E0426', `${contract.name}.${name} is a view: it runs only in the wallet and guards nothing, so no script can call it`, expr.span, frames, {
+          help: `move the formula into a top-level \`function\` and call that from both the view and the method`,
+        });
+      }
+    }
+    return undefined;
+  }
   private contract(name: string, span?: Span): Contract { const c = this.program.contracts.get(name); if (!c) this.fatal(span ? 'E0303' : 'E0605', `unknown contract ${name}`, span ?? this.program.contracts.values().next().value?.span); return c; }
   private bound(name: string): Map<string, { bytes: Uint8Array; binding: Binding }> {
     const old = this.bindingMemo.get(name); if (old) return old;
@@ -504,6 +520,8 @@ class Compiler {
     body: Stmt[];
     consensusOut?: ClauseDecl[];
     bodyLocalNames?: ReadonlySet<string>;
+    /** Compile this view's body instead: the script leaves its one result. */
+    view?: ViewDecl;
   }): Compiled {
       const { contract: c, bindings, stackParams, span: unitSpan, trackSlots } = opts;
       const constEnv: Env = new Map();
@@ -1048,7 +1066,7 @@ class Compiler {
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
-        const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
+        const helper = this.program.helpers.get(name); if (!helper) return this.viewCall(name, expr, frames) ?? this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (active.includes(name) || active.length >= 16) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
         const inner: Env = new Map();
@@ -1775,7 +1793,7 @@ class Compiler {
         if (['mul128_wide', 'add_carry', 'sub_carry', 'split', 'less_swap', 'tx_token_balance'].includes(name)) {
           return this.problem('E0125', `${name} returns a 2-tuple; bind it with \`let (a, b) = ${name}(...);\``, expr.span, frames);
         }
-        const helper = this.program.helpers.get(name); if (!helper) return this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
+        const helper = this.program.helpers.get(name); if (!helper) return this.viewCall(name, expr, frames) ?? this.problem('E0302', `unknown function ${name}`, expr.span, frames, this.hint(name, scope));
         if (helper.params.length !== args.length) return this.problem('E0501', `helper ${name} arity mismatch`, expr.span, frames);
         if (helperStack.includes(name)) this.fatal('E0503', `recursive helper ${name}`, expr.span, frames);
         if (++emitter.expansions > MAX_EXPANSIONS || helperStack.length >= 16) this.fatal('E0703', 'helper expansion budget exceeded', expr.span, frames);
@@ -2028,6 +2046,21 @@ class Compiler {
           for (const name of introduced) targetEnv.delete(name);
         }
       };
+      if (opts.view) {
+        // A view leaves exactly its result: the helper body's value with the
+        // arguments rolled out from under it.
+        const v = opts.view;
+        const t = emitBlock(v.body, env, undefined, [], true);
+        this.diag.checkpoint();
+        if (t !== 'Error' && !typeMatches(t, v.result)) this.fatal('E0407', `view ${v.name} returns ${t}, declared ${v.result}`, helperReturn(v.body)?.expr.span ?? v.span, [], taggedHashHelp(t, v.result));
+        for (let i = 0; i < stackParams.length; i++) {
+          emitter.number(1n, unitSpan); emitter.op('ROLL', unitSpan, undefined, -1); emitter.op('DROP', unitSpan, undefined, -1);
+        }
+        if (emitter.height !== 1) this.fatal('E9001', 'compiled view final stack mismatch', unitSpan);
+        const finished = emitter.finish(this.resolvedOptimizerVersion);
+        return { script: finished.script, leaf: new Uint8Array(32), map: finished.map, templateSlots: finished.templateSlots,
+          resources: { ...finished.resources, helperExpansions: emitter.expansions, dynamicSignatureChecks: 0 } };
+      }
       // 1. Consensus invariants in isolated lexical scope (constructor constants only; locals dropped after each invariant).
       const baseHeight = emitter.height;
       for (const inv of opts.consensusInvariants ?? []) {
@@ -2162,7 +2195,29 @@ class Compiler {
         warnings,
       });
     }
+    if (c.views?.length) artifact.views = c.views.map(v => this.view(c, v, bound));
     return artifact;
+  }
+  /**
+   * A view's script. It is compiled after the root and never enters the method
+   * tree. Any opcode outside the pure set (transaction, coin, signature, lock,
+   * loop) rejects the view, so it can read only its arguments and constants.
+   */
+  private view(c: Contract, v: ViewDecl, bound: Map<string, { bytes: Uint8Array; binding: Binding }>): ViewArtifact {
+    const compiled = this.lowerScript({
+      contract: c, bindings: bound, stackParams: v.params, span: v.span,
+      trackSlots: !!this.options.includeTemplateSlots && c.name === this.options.contract, body: [], view: v,
+    });
+    for (const ins of decodeScript(compiled.script)) {
+      if (isViewOpcode(ins.op)) continue;
+      const entry = compiled.map.find(m => m.byteStart === ins.start);
+      const op = entry?.op ?? `0x${ins.op.toString(16).padStart(2, '0')}`;
+      this.fatal('E0427', `view ${v.name} cannot use ${op}: a view reads only its arguments and constructor values, never the transaction, a coin, a signature, a lock or a loop`, entry?.expandedFrom ?? entry?.source ?? v.span, [], {
+        help: 'pass the value the wallet already knows (coin value, decoded state, height) as a view parameter',
+      });
+    }
+    return { name: v.name, params: v.params.map(p => ({ name: p.name, type: p.type })), returns: v.result, scriptHex: hex(compiled.script),
+      sourceMap: compiled.map, ...(this.options.includeTemplateSlots ? { templateSlots: compiled.templateSlots } : {}) };
   }
   /** Roots actually compiled for this program, including dependencies of the selected contract. */
   computedRoots(): { name: string; root: string; methods: { name: string; leaf: string }[] }[] {
