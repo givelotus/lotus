@@ -1289,4 +1289,50 @@ class Wallet {
       _sending = false;
     }
   }
+
+  /// Prepares an ABI-driven contract transaction plan on this wallet's network
+  /// (or an explicit [chainId] override for deterministic offline testing).
+  LotusContractCallPlan prepareContractCall({
+    required List<LotusTxInputSpec> inputs,
+    required List<V2Output> outputs,
+    List<int>? chainId,
+    BigInt? lock,
+  }) => prepareContractTransaction(
+    chainId: chainId ?? network.chainId,
+    inputs: inputs,
+    outputs: outputs,
+    lock: lock,
+  );
+
+  /// Signs every signature request in [plan] using the matching key from this
+  /// wallet's derived HD keys (resolved by `expectedPublicKey` or spent coin
+  /// `branchRoot`), or from [extraKeys] (keyed by request key or 64-char hex
+  /// x-only public key).
+  LotusFinalizedContractTx signContractCall(
+    LotusContractCallPlan plan, {
+    Map<String, V2KeyPair> extraKeys = const {},
+  }) => signContractTransaction(
+    plan,
+    auxRand: _auxRand,
+    resolveKey: (req) {
+      if (extraKeys.containsKey(req.key)) return extraKeys[req.key]!;
+      final expectedPk = req.expectedPublicKey;
+      if (expectedPk != null) {
+        final pkHex = HEX.encode(expectedPk);
+        if (extraKeys.containsKey(pkHex)) return extraKeys[pkHex]!;
+        final walletKey = keys.byXOnlyPublicKey(expectedPk);
+        if (walletKey != null) return walletKey.key;
+      }
+      final coin = plan.resolvedCoins[req.inputIndex];
+      if (coin != null) {
+        final inp = plan.unsignedTx.inputs[req.inputIndex];
+        final branchIdx = coin.paths[inp.pathIndex][req.witnessIndex];
+        final walletKey = keys.byBranchRoot(coin.branches[branchIdx]);
+        if (walletKey != null) return walletKey.key;
+      }
+      throw StateError(
+        'No signing key available in Vase wallet for request "${req.key}"',
+      );
+    },
+  );
 }

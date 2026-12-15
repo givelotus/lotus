@@ -22,6 +22,7 @@ abstract final class V2Tag {
   static const merkleIndex = '${_prefix}merkleidx';
   static const txid = '${_prefix}txid';
   static const txhash = '${_prefix}txhash';
+  static const state = '${_prefix}state';
 }
 
 /// The node's commitment domain. It is the only one: every network hashes
@@ -39,6 +40,15 @@ enum LotusCommitmentDomain {
 
 Uint8List taggedHash(String tag, List<int> payload) =>
     blake3([...ascii.encode(tag), 0, ...payload]);
+
+/// `StateHash(items) = H_state(item_0 || item_1 || ...)`.
+Uint8List stateHash(List<List<int>> items) {
+  final payload = <int>[];
+  for (final item in items) {
+    payload.addAll(item);
+  }
+  return taggedHash(V2Tag.state, payload);
+}
 
 /// `Leaf(script) = H_branch(00 || Bytes(script))`.
 Uint8List branchLeaf(
