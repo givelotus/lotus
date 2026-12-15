@@ -4,6 +4,22 @@ import { fileURLToPath } from 'node:url';
 import {
   defaultNetworks, enabledNetworks, knownNetworks, networkAvailable, networksMeta, offeredNetworks, withNetworksMeta,
 } from '../src/networks.js';
+import {
+  TAURI_DESKTOP_ORIGINS,
+  allowQualifiedBroadcast as defaultAllowQualifiedBroadcast,
+  exactRequestHost,
+  isBackupPath,
+  isBrowserExtensionOrigin,
+  isDesktopAppOrigin,
+  isStandaloneClientOrigin,
+} from './shared-account-proxy.mjs';
+
+export {
+  TAURI_DESKTOP_ORIGINS,
+  isBrowserExtensionOrigin,
+  isDesktopAppOrigin,
+  isStandaloneClientOrigin,
+};
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
 export const CLAIM_ENTRY_PATTERN = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
@@ -31,13 +47,9 @@ export function isEnteringWalletNavigation(request, launcherEntry = null) {
     && request.headers?.['sec-fetch-dest'] === 'document';
 }
 
-export function isBrowserExtensionOrigin(value) {
-  return typeof value === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-zA-Z0-9._-]+$/.test(value);
-}
-
-function extensionCorsHeaders(request) {
+export function extensionCorsHeaders(request) {
   const reqOrigin = request.headers?.origin;
-  if (!isBrowserExtensionOrigin(reqOrigin)) return {};
+  if (!isStandaloneClientOrigin(reqOrigin)) return {};
   return {
     'access-control-allow-origin': reqOrigin,
     'access-control-allow-methods': 'GET, POST, OPTIONS',
@@ -246,11 +258,207 @@ export function isExtensionWalletPath(url = '') {
   );
 }
 
+async function requestBody(request, maxBytes) {
+  if (!/^\d+$/.test(request.headers['content-length'] ?? '')
+      || Number(request.headers['content-length']) > maxBytes) {
+    throw new Error('Request exceeds the lab body limit.');
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maxBytes) throw new Error('Request exceeds the lab body limit.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
+
+export function createLiveGateway({
+  output,
+  networks = defaultNetworks,
+  hosted = false,
+  miningPoolOrigin = '',
+  miningPoolDisabled = false,
+  regtestCapture = null,
+  regtestExtensionOrigin = undefined,
+  launcherEntry = null,
+  testnetProfileId = undefined,
+  paymentMarker = null,
+  accountRuntime = null,
+  readIdentity,
+  checkIdentity = readIdentity,
+  fetchChronik,
+  proxySharedAccount = async () => {},
+  allowQualifiedBroadcast = defaultAllowQualifiedBroadcast,
+  retryNativeIndexRead = (fn) => fn(),
+  maxNativeBranchBodyBytes = 65_536,
+  validBranchQuery = () => true,
+  testnetStatusPath = '/testnet-status.html',
+}) {
+  return async function gateway(request, response, next, origin, account) {
+    const originHost = new URL(origin).host;
+    const connectSrc = connectSrcDirective({ miningPoolOrigin, hosted, miningPoolDisabled, networks });
+    response.setHeader('content-security-policy',
+      "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+    response.setHeader('x-content-type-options', 'nosniff');
+    const site = request.headers['sec-fetch-site'];
+    const extensionRequest = isBrowserExtensionOrigin(request.headers.origin);
+    const standaloneClientRequest = isStandaloneClientOrigin(request.headers.origin);
+    const capturedExtension = regtestCapture && extensionRequest
+      && request.headers.origin === regtestExtensionOrigin
+      && (request.url === '/node-profile' || request.url.startsWith('/api/v1/chronik/'));
+    const extensionWalletRequest = !regtestCapture && standaloneClientRequest
+      && isExtensionWalletPath(request.url);
+    const extensionBackupRequest = !regtestCapture && standaloneClientRequest && Boolean(account)
+      && isBackupPath(request.url);
+    if (isSpaEntrypoint(request.url)) {
+      response.setHeader('cache-control', 'no-store');
+      response.setHeader('referrer-policy', 'no-referrer');
+      response.setHeader('x-robots-tag', 'noindex');
+    }
+    // Allow a user following the preview site's link to load the public shell.
+    // Requests for wallet data and Chronik continue to require a same-origin context
+    // unless they come from an allowlisted browser extension or desktop app origin targeting wallet API paths.
+    const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
+    if (!exactRequestHost(request, originHost) || (regtestCapture && standaloneClientRequest && !capturedExtension)
+        || (site && !capturedExtension && !extensionWalletRequest && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+      send(response, 403, { error: 'Open Vase at its configured origin.' });
+      return;
+    }
+    if (await handleWalletEntryRequest(request, response, output, { networks })) return;
+    if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker), networks })) return;
+    if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
+      const script = await readFile(resolve(output, 'sw.js'));
+      response.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': script.length,
+      });
+      response.end(request.method === 'GET' ? script : undefined);
+      return;
+    }
+    if (await handleDownloadRequest(request, response, output)) return;
+    if (await handleWellKnownRequest(request, response, output)) return;
+    if (request.url.split('?')[0] === testnetStatusPath) {
+      if (request.method !== 'GET' || request.url !== launcherEntry) {
+        send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
+        return;
+      }
+      request.url = testnetStatusPath;
+      next();
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/readyz') {
+      try {
+        await readIdentity();
+        send(response, 200, { ready: true });
+      } catch {
+        send(response, 503, { ready: false });
+      }
+      return;
+    }
+    if (request.method === 'OPTIONS' && standaloneClientRequest
+        && (capturedExtension || extensionWalletRequest)) {
+      response.writeHead(204, { 'cache-control': 'no-store', ...extensionCorsHeaders(request) });
+      response.end();
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/node-profile') {
+      try {
+        const identity = await readIdentity();
+        const payload = {
+          ...identity,
+          ...(paymentMarker && { walletPayments: true }),
+          ...(miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
+        };
+        send(response, 200, payload, extensionCorsHeaders(request));
+      } catch {
+        send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
+      }
+      return;
+    }
+    if (testnetProfileId && (request.url.startsWith('/connect.html')
+        || (!paymentMarker && request.url.startsWith('/api/v1/chronik/')))) {
+      send(response, 404, { error: 'This testnet preview serves network status only.' });
+      return;
+    }
+    if (!request.url.startsWith('/api/v1/chronik/')) {
+      if (request.url.startsWith('/api/')) {
+        await proxySharedAccount(request, response, account);
+        return;
+      }
+      next();
+      return;
+    }
+
+    const path = request.url.slice('/api/v1/chronik'.length);
+    const read = request.method === 'GET' &&
+      ((!hosted && /^\/block\/[01]$/.test(path))
+        || /^\/(?:tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
+        || /^\/explorer\/transactions\/by-id\/[0-9a-f]{64}(?:\/outputs)?\?snapshot_token=[A-Za-z0-9_-]{1,2048}(?:&page_size=\d+)?$/.test(path));
+    const query = request.method === 'POST'
+      && /^\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?$/.test(path);
+    const broadcast = request.method === 'POST' && path === '/broadcast-tx'
+      && allowQualifiedBroadcast(accountRuntime);
+    const cors = extensionCorsHeaders(request);
+    if (!read && !query && !broadcast) {
+      send(response, 404, { error: 'Chronik route unavailable in the lab.' }, cors);
+      return;
+    }
+    const contentType = request.headers['content-type']?.split(';')[0]?.trim();
+    const allowedOrigin = request.headers.origin === origin || standaloneClientRequest;
+    if (!read && (!allowedOrigin
+        || (query ? !['application/x-protobuf', 'application/json'].includes(contentType)
+          : contentType !== 'application/x-protobuf'))) {
+      send(response, 403, { error: 'Invalid lab origin or content type.' }, cors);
+      return;
+    }
+    let body;
+    if (!read) {
+      try {
+        body = await requestBody(request, query ? maxNativeBranchBodyBytes : 16_384);
+        if (query && !validBranchQuery(body, contentType)) throw new Error('Invalid branch query.');
+      } catch {
+        send(response, 400, { error: 'Invalid lab request body.' }, cors);
+        return;
+      }
+    }
+    try {
+      if (broadcast) await checkIdentity();
+      const signal = AbortSignal.timeout(10_000);
+      const upstreamHeaders = {};
+      const accept = request.headers.accept?.split(',')[0]?.split(';')[0]?.trim();
+      if (accept && ['application/x-protobuf', 'application/json', '*/*'].includes(accept)) {
+        upstreamHeaders.accept = accept;
+      }
+      if (!read) upstreamHeaders['content-type'] = contentType;
+      const fetchFromNode = () => fetchChronik(path, {
+        method: request.method,
+        body,
+        headers: Object.keys(upstreamHeaders).length ? upstreamHeaders : undefined,
+        redirect: 'error',
+        signal,
+      });
+      const nativeIndexRead = (read && (path === '/status' || path.startsWith('/explorer/'))) || query;
+      const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
+      const payload = Buffer.from(await upstream.arrayBuffer());
+      response.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+        'cache-control': 'no-store',
+        ...cors,
+      });
+      response.end(payload);
+    } catch {
+      send(response, 502, { error: 'The isolated Chronik node is unavailable.' }, cors);
+    }
+  };
+}
+
 async function startLiveServer() {
 const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
-const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost, isBackupPath } = await import('./shared-account-proxy.mjs');
+const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast } = await import('./shared-account-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
 const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = await import('../src/testnet-review-profile.js');
@@ -282,180 +490,31 @@ function readIdentity() {
   return testnetIdentityCheck;
 }
 
-async function requestBody(request, maxBytes) {
-  if (!/^\d+$/.test(request.headers['content-length'] ?? '')
-      || Number(request.headers['content-length']) > maxBytes) {
-    throw new Error('Request exceeds the lab body limit.');
-  }
-  const chunks = [];
-  let length = 0;
-  for await (const chunk of request) {
-    length += chunk.length;
-    if (length > maxBytes) throw new Error('Request exceeds the lab body limit.');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks, length);
-}
-
 const miningPoolDisabled = DISABLED_MINING_POOL_VALUES.has(String(process.env.VASE_MINING_POOL_URL ?? '').trim().toLowerCase());
 const miningPoolOrigin = resolveMiningPoolOrigin(process.env, { hosted });
 
-async function gateway(request, response, next, origin, account) {
-  const originHost = new URL(origin).host;
-  const connectSrc = connectSrcDirective({ miningPoolOrigin, hosted, miningPoolDisabled, networks });
-  response.setHeader('content-security-policy',
-    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
-  response.setHeader('x-content-type-options', 'nosniff');
-  const site = request.headers['sec-fetch-site'];
-  const extensionRequest = isBrowserExtensionOrigin(request.headers.origin);
-  const capturedExtension = regtestCapture && extensionRequest
-    && request.headers.origin === regtestExtensionOrigin
-    && (request.url === '/node-profile' || request.url.startsWith('/api/v1/chronik/'));
-  const extensionWalletRequest = !regtestCapture && extensionRequest
-    && isExtensionWalletPath(request.url);
-  const extensionBackupRequest = !regtestCapture && extensionRequest && Boolean(account)
-    && isBackupPath(request.url);
-  if (isSpaEntrypoint(request.url)) {
-    response.setHeader('cache-control', 'no-store');
-    response.setHeader('referrer-policy', 'no-referrer');
-    response.setHeader('x-robots-tag', 'noindex');
-  }
-  // Allow a user following the preview site's link to load the public shell.
-  // Requests for wallet data and Chronik continue to require a same-origin context
-  // unless they come from a browser extension origin targeting wallet API paths.
-  const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
-  if (!exactRequestHost(request, originHost) || (regtestCapture && extensionRequest && !capturedExtension)
-      || (site && !capturedExtension && !extensionWalletRequest && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
-    send(response, 403, { error: 'Open Vase at its configured origin.' });
-    return;
-  }
-  if (await handleWalletEntryRequest(request, response, output, { networks })) return;
-  if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker), networks })) return;
-  if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
-    const script = await readFile(resolve(output, 'sw.js'));
-    response.writeHead(200, {
-      'content-type': 'text/javascript; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-length': script.length,
-    });
-    response.end(request.method === 'GET' ? script : undefined);
-    return;
-  }
-  if (await handleDownloadRequest(request, response, output)) return;
-  if (await handleWellKnownRequest(request, response, output)) return;
-  if (request.url.split('?')[0] === testnetStatusPath) {
-    if (request.method !== 'GET' || request.url !== launcherEntry) {
-      send(response, 404, { error: 'The requested testnet profile and checkpoint are unavailable.' });
-      return;
-    }
-    request.url = testnetStatusPath;
-    next();
-    return;
-  }
-  if (request.method === 'GET' && request.url === '/readyz') {
-    try {
-      await readIdentity();
-      send(response, 200, { ready: true });
-    } catch {
-      send(response, 503, { ready: false });
-    }
-    return;
-  }
-  if (request.method === 'OPTIONS' && extensionRequest
-      && (capturedExtension || extensionWalletRequest)) {
-    response.writeHead(204, { 'cache-control': 'no-store', ...extensionCorsHeaders(request) });
-    response.end();
-    return;
-  }
-  if (request.method === 'GET' && request.url === '/node-profile') {
-    try {
-      const identity = await readIdentity();
-      const payload = {
-        ...identity,
-        ...(paymentMarker && { walletPayments: true }),
-        ...(miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
-      };
-      send(response, 200, payload, extensionCorsHeaders(request));
-    } catch {
-      send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
-    }
-    return;
-  }
-  if (testnetProfileId && (request.url.startsWith('/connect.html')
-      || (!paymentMarker && request.url.startsWith('/api/v1/chronik/')))) {
-    send(response, 404, { error: 'This testnet preview serves network status only.' });
-    return;
-  }
-  if (!request.url.startsWith('/api/v1/chronik/')) {
-    if (request.url.startsWith('/api/')) {
-      await proxySharedAccount(request, response, account);
-      return;
-    }
-    next();
-    return;
-  }
-
-  const path = request.url.slice('/api/v1/chronik'.length);
-  const read = request.method === 'GET' &&
-    ((!hosted && /^\/block\/[01]$/.test(path))
-      || /^\/(?:tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
-      || /^\/explorer\/transactions\/by-id\/[0-9a-f]{64}(?:\/outputs)?\?snapshot_token=[A-Za-z0-9_-]{1,2048}(?:&page_size=\d+)?$/.test(path));
-  const query = request.method === 'POST'
-    && /^\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?$/.test(path);
-  const broadcast = request.method === 'POST' && path === '/broadcast-tx'
-    && allowQualifiedBroadcast(accountRuntime);
-  const cors = extensionCorsHeaders(request);
-  if (!read && !query && !broadcast) {
-    send(response, 404, { error: 'Chronik route unavailable in the lab.' }, cors);
-    return;
-  }
-  const contentType = request.headers['content-type']?.split(';')[0]?.trim();
-  const allowedOrigin = request.headers.origin === origin || extensionRequest;
-  if (!read && (!allowedOrigin
-      || (query ? !['application/x-protobuf', 'application/json'].includes(contentType)
-        : contentType !== 'application/x-protobuf'))) {
-    send(response, 403, { error: 'Invalid lab origin or content type.' }, cors);
-    return;
-  }
-  let body;
-  if (!read) {
-    try {
-      body = await requestBody(request, query ? MAX_NATIVE_BRANCH_BODY_BYTES : 16_384);
-      if (query && !validBranchQuery(body, contentType)) throw new Error('Invalid branch query.');
-    } catch {
-      send(response, 400, { error: 'Invalid lab request body.' }, cors);
-      return;
-    }
-  }
-  try {
-    if (broadcast) await checkIdentity();
-    const signal = AbortSignal.timeout(10_000);
-    const upstreamHeaders = {};
-    const accept = request.headers.accept?.split(',')[0]?.split(';')[0]?.trim();
-    if (accept && ['application/x-protobuf', 'application/json', '*/*'].includes(accept)) {
-      upstreamHeaders.accept = accept;
-    }
-    if (!read) upstreamHeaders['content-type'] = contentType;
-    const fetchFromNode = () => fetchChronik(path, {
-      method: request.method,
-      body,
-      headers: Object.keys(upstreamHeaders).length ? upstreamHeaders : undefined,
-      redirect: 'error',
-      signal,
-    });
-    const nativeIndexRead = (read && (path === '/status' || path.startsWith('/explorer/'))) || query;
-    const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
-    const payload = Buffer.from(await upstream.arrayBuffer());
-    response.writeHead(upstream.status, {
-      'content-type': upstream.headers.get('content-type') ?? 'application/octet-stream',
-      'cache-control': 'no-store',
-      ...cors,
-    });
-    response.end(payload);
-  } catch {
-    send(response, 502, { error: 'The isolated Chronik node is unavailable.' }, cors);
-  }
-}
+const gateway = createLiveGateway({
+  output,
+  networks,
+  hosted,
+  miningPoolOrigin,
+  miningPoolDisabled,
+  regtestCapture,
+  regtestExtensionOrigin,
+  launcherEntry,
+  testnetProfileId,
+  paymentMarker,
+  accountRuntime,
+  readIdentity,
+  checkIdentity,
+  fetchChronik,
+  proxySharedAccount,
+  allowQualifiedBroadcast,
+  retryNativeIndexRead,
+  maxNativeBranchBodyBytes: MAX_NATIVE_BRANCH_BODY_BYTES,
+  validBranchQuery,
+  testnetStatusPath,
+});
 
 if (launcherEntry) {
   await access(resolve(output, testnetStatusPath.slice(1)));

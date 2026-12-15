@@ -190,8 +190,22 @@ export function allowQualifiedBroadcast(runtime) {
   return runtime?.mode !== 'stage' && runtime?.mode !== 'local';
 }
 
+export const TAURI_DESKTOP_ORIGINS = new Set([
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+]);
+
 export function isBrowserExtensionOrigin(value) {
   return typeof value === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-zA-Z0-9._-]+$/.test(value);
+}
+
+export function isDesktopAppOrigin(value) {
+  return typeof value === 'string' && TAURI_DESKTOP_ORIGINS.has(value);
+}
+
+export function isStandaloneClientOrigin(value) {
+  return isBrowserExtensionOrigin(value) || isDesktopAppOrigin(value);
 }
 
 export function isBackupPath(path) {
@@ -201,7 +215,7 @@ export function isBackupPath(path) {
 }
 
 function backupExtensionCorsHeaders(origin) {
-  if (!isBrowserExtensionOrigin(origin)) return {};
+  if (!isStandaloneClientOrigin(origin)) return {};
   return {
     'access-control-allow-origin': origin,
     'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
@@ -264,7 +278,7 @@ function json(response, code, error, extraHeaders = {}) {
 
 export async function proxySharedAccount(request, response, runtime) {
   const origin = request.headers.origin;
-  const extensionOrigin = isBrowserExtensionOrigin(origin);
+  const extensionOrigin = isStandaloneClientOrigin(origin);
   if (request.method === 'OPTIONS' && runtime && isBackupPath(request.url) && extensionOrigin) {
     if (!exactRequestHost(request, new URL(runtime.browserOrigin).host)) {
       json(response, 403, 'Invalid account origin.');
