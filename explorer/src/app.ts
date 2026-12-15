@@ -124,7 +124,15 @@ function render(value:Json,key='',parent?:ObjectValue):HTMLElement {
  if(prefix&&typeof value==='string'&&/^[0-9a-f]{64}$/.test(value)&&!(prefix==='/blocks/'&&/^0{64}$/.test(value))){const a=node('a',value) as HTMLAnchorElement;a.href='#'+prefix+value;return a;}
  return node(key.includes('wire')||key.includes('hex')?'code':'span',String(value));
 }
-function observation(e:Envelope){const details=node('details');details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));anchor.replaceChildren(details);}
+function observation(e:Envelope){
+ if (current !== '/index' && !current.startsWith('/index?')) {
+  anchor.replaceChildren();
+  return;
+ }
+ const details=node('details');
+ details.append(node('summary','Indexed through block '+e.coverage.through_height),render(e.snapshot));
+ anchor.replaceChildren(details);
+}
 function showValidationError(message:string){
  notice.classList.add('error');
  notice.textContent=message;
@@ -495,7 +503,11 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const env=await transactionOverview(route,pending,own.signal);
    if(env){
     const id=hash(env.data.txid);
-    if(watches) pending.append(watchTransactionButton(watches,id));
+    if(watches){
+     const overviewSec=pending.querySelector('section');
+     if(overviewSec) overviewSec.append(watchTransactionButton(watches,id));
+     else pending.append(watchTransactionButton(watches,id));
+    }
     const txRoute='/transactions/by-id/'+id;
     const inputs=document.createDocumentFragment();
     const outputs=document.createDocumentFragment();
