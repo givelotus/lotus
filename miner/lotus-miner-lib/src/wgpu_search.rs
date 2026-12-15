@@ -1,26 +1,28 @@
 //! Production `wgpu` (WebGPU in Rust: Vulkan, DirectX 12, Metal) backend for
 //! the Lotus search kernel.
 //!
-//! Uses `miner/kernels/lotus_v2_search.wgsl` (which adapts `compress()` from
-//! `wallets/node-pwa/src/mining/blake3.wgsl` into the same batched `iters`
-//! loop shape as `miner/kernels/lotus_v2_search.cl`). Every hit reported by
-//! the GPU is re-hashed and verified on the CPU before being returned.
+//! Directly shares `wallets/node-pwa/src/mining/blake3.wgsl` (the `search`
+//! compute entry point with unrolled 7-round BLAKE3, batched `iters` loop, and
+//! direct `u32` word splicing) and uses double-buffered command submission to
+//! hide GPU->CPU readback latency. Every hit is re-verified on the CPU.
 
 use std::convert::TryInto;
 
 use eyre::{bail, eyre, Result};
 use wgpu::util::DeviceExt;
 
-use crate::v2_search::{check_range, NonceSearcher, SearchJob, TEMPLATE_WORDS};
+use crate::v2_search::{check_range, NonceSearcher, SearchJob, ID_LEN, WORK_LEN};
 
-const SHADER_SOURCE: &str = include_str!("../../kernels/lotus_v2_search.wgsl");
+const SHADER_SOURCE: &str = include_str!("../../../wallets/node-pwa/src/mining/blake3.wgsl");
 
 const WORKGROUP_SIZE: u32 = 64;
 const MAX_GROUPS_X: u32 = 65535;
+const WORK_NONCE_OFFSET: u32 = 28;
+const ID_WORK_OFFSET: u32 = 46;
 pub const WGPU_MAX_HITS: usize = 64;
-/// `HitOutput`: 1 word `hit_count` + 64 `hits_lo` + 64 `hits_hi`.
-const HIT_OUTPUT_WORDS: usize = 1 + WGPU_MAX_HITS + WGPU_MAX_HITS;
-const HIT_OUTPUT_BYTES: u64 = (HIT_OUTPUT_WORDS * 4) as u64;
+/// `SearchOutput`: 8 words `firstDigest` + 1 word `hitCount` + `WGPU_MAX_HITS` offset words.
+const SEARCH_OUTPUT_WORDS: usize = 8 + 1 + WGPU_MAX_HITS;
+const SEARCH_OUTPUT_BYTES: u64 = (SEARCH_OUTPUT_WORDS * 4) as u64;
 
 fn u32_slice_as_bytes(words: &[u32]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(words.len() * 4);
@@ -30,15 +32,72 @@ fn u32_slice_as_bytes(words: &[u32]) -> Vec<u8> {
     bytes
 }
 
+struct DispatchSlot {
+    bind_group: wgpu::BindGroup,
+    params_buf: wgpu::Buffer,
+    search_output_buf: wgpu::Buffer,
+    readback_buf: wgpu::Buffer,
+}
+
+impl DispatchSlot {
+    fn new(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        preimages_buf: &wgpu::Buffer,
+        idx: usize,
+    ) -> Self {
+        let params_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some(&format!("params-{idx}")),
+            contents: &[0u8; 12 * 4],
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        });
+        let search_output_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("search-output-{idx}")),
+            size: SEARCH_OUTPUT_BYTES,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let readback_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("search-readback-{idx}")),
+            size: SEARCH_OUTPUT_BYTES,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(&format!("lotus-search-bg-{idx}")),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: preimages_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: params_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: search_output_buf.as_entire_binding(),
+                },
+            ],
+        });
+        Self {
+            bind_group,
+            params_buf,
+            search_output_buf,
+            readback_buf,
+        }
+    }
+}
+
 pub struct WgpuSearcher {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::ComputePipeline,
-    bind_group: wgpu::BindGroup,
-    templates_buf: wgpu::Buffer,
-    params_buf: wgpu::Buffer,
-    hit_out_buf: wgpu::Buffer,
-    readback_buf: wgpu::Buffer,
+    preimages_buf: wgpu::Buffer,
+    slots: [DispatchSlot; 2],
     adapter_name: String,
     global_size: usize,
     iters: u32,
@@ -81,73 +140,35 @@ impl WgpuSearcher {
         .map_err(|e| eyre!("wgpu request_device failed: {e}"))?;
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("lotus-v2-search-wgsl"),
+            label: Some("lotus-blake3-wgsl"),
             source: wgpu::ShaderSource::Wgsl(SHADER_SOURCE.into()),
         });
 
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("lotus-v2-search-pipeline"),
+            label: Some("lotus-blake3-search"),
             layout: None,
             module: &shader,
-            entry_point: Some("search_nonces"),
+            entry_point: Some("search"),
             compilation_options: Default::default(),
             cache: None,
         });
 
-        let templates_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("templates"),
-            contents: &[0u8; TEMPLATE_WORDS * 4],
+        let preimages_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("preimages"),
+            contents: &[0u8; 68 * 4],
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
-        let params_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("params"),
-            contents: &[0u8; 8 * 4],
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-        let hit_out_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hit-out"),
-            size: HIT_OUTPUT_BYTES,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let readback_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hit-readback"),
-            size: HIT_OUTPUT_BYTES,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
 
-        let bind_group_layout = pipeline.get_bind_group_layout(0);
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("lotus-v2-search-bg"),
-            layout: &bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: templates_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: params_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: hit_out_buf.as_entire_binding(),
-                },
-            ],
-        });
+        let layout = pipeline.get_bind_group_layout(0);
+        let slot0 = DispatchSlot::new(&device, &layout, &preimages_buf, 0);
+        let slot1 = DispatchSlot::new(&device, &layout, &preimages_buf, 1);
 
         Ok(Self {
             device,
             queue,
             pipeline,
-            bind_group,
-            templates_buf,
-            params_buf,
-            hit_out_buf,
-            readback_buf,
+            preimages_buf,
+            slots: [slot0, slot1],
             adapter_name,
             global_size,
             iters,
@@ -158,61 +179,76 @@ impl WgpuSearcher {
         &self.adapter_name
     }
 
-    fn dispatch_exact(
-        &mut self,
-        job: &SearchJob,
+    fn upload_preimages(&self, templates: &[u32; 72]) {
+        let mut preimages = [0u32; 68];
+        preimages[0] = WORK_NONCE_OFFSET;
+        preimages[1] = WORK_LEN as u32;
+        preimages[2] = ID_WORK_OFFSET;
+        preimages[3] = ID_LEN as u32;
+        preimages[4..68].copy_from_slice(&templates[..64]);
+        self.queue
+            .write_buffer(&self.preimages_buf, 0, &u32_slice_as_bytes(&preimages));
+    }
+
+    fn submit_slot(
+        &self,
+        slot_idx: usize,
+        templates: &[u32; 72],
         start: u64,
-        stride: u32,
+        count: u32,
         iters: u32,
-    ) -> Result<(Vec<u64>, bool)> {
-        let templates = job.templates();
-        let total = (stride as u64) * (iters as u64);
-        let params: [u32; 8] = [
-            start as u32,
-            (start >> 32) as u32,
-            iters,
-            stride,
-            total as u32,
-            (total >> 32) as u32,
-            0,
-            0,
-        ];
+    ) {
+        let slot = &self.slots[slot_idx];
+        let mut params = [0u32; 12];
+        params[0] = start as u32;
+        params[1] = count;
+        params[2] = (start >> 32) as u32;
+        params[3] = iters;
+        params[4..12].copy_from_slice(&templates[64..72]);
 
         self.queue
-            .write_buffer(&self.templates_buf, 0, &u32_slice_as_bytes(&templates));
+            .write_buffer(&slot.params_buf, 0, &u32_slice_as_bytes(&params));
+        // Clear firstDigest + hitCount (first 9 u32 words = 36 bytes).
         self.queue
-            .write_buffer(&self.params_buf, 0, &u32_slice_as_bytes(&params));
-        // Clear hit_count (first 4 bytes).
-        self.queue.write_buffer(&self.hit_out_buf, 0, &[0u8; 4]);
+            .write_buffer(&slot.search_output_buf, 0, &[0u8; 36]);
 
-        let total_groups = stride.div_ceil(WORKGROUP_SIZE);
+        let lanes = count.div_ceil(iters.max(1));
+        let total_groups = lanes.div_ceil(WORKGROUP_SIZE);
         let groups_x = total_groups.min(MAX_GROUPS_X);
         let groups_y = total_groups.div_ceil(groups_x);
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("lotus-v2-search-enc"),
+                label: Some("lotus-search-enc"),
             });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("lotus-v2-search-pass"),
+                label: Some("lotus-search-pass"),
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_bind_group(0, &slot.bind_group, &[]);
             pass.dispatch_workgroups(groups_x, groups_y, 1);
         }
         encoder.copy_buffer_to_buffer(
-            &self.hit_out_buf,
+            &slot.search_output_buf,
             0,
-            &self.readback_buf,
+            &slot.readback_buf,
             0,
-            HIT_OUTPUT_BYTES,
+            SEARCH_OUTPUT_BYTES,
         );
         self.queue.submit(Some(encoder.finish()));
+    }
 
-        let slice = self.readback_buf.slice(..);
+    fn readback_slot(
+        &self,
+        slot_idx: usize,
+        job: &SearchJob,
+        start: u64,
+    ) -> Result<(Vec<u64>, bool)> {
+        let slot = &self.slots[slot_idx];
+        let slice = slot.readback_buf.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |res| {
             let _ = tx.send(res);
@@ -223,30 +259,19 @@ impl WgpuSearcher {
             .map_err(|e| eyre!("wgpu buffer map failed: {e}"))?;
 
         let data = slice.get_mapped_range();
-        let hit_count = u32::from_le_bytes(data[0..4].try_into().unwrap()) as usize;
+        let hit_count = u32::from_le_bytes(data[32..36].try_into().unwrap()) as usize;
         let capped = hit_count > WGPU_MAX_HITS;
         let stored = hit_count.min(WGPU_MAX_HITS);
         let mut hits = Vec::with_capacity(stored);
-        let lo_base = 4;
-        let hi_base = 4 + WGPU_MAX_HITS * 4;
         for i in 0..stored {
-            let lo = u32::from_le_bytes(
-                data[lo_base + i * 4..lo_base + i * 4 + 4]
-                    .try_into()
-                    .unwrap(),
-            );
-            let hi = u32::from_le_bytes(
-                data[hi_base + i * 4..hi_base + i * 4 + 4]
-                    .try_into()
-                    .unwrap(),
-            );
-            let nonce = (lo as u64) | ((hi as u64) << 32);
+            let base = 36 + i * 4;
+            let offset = u32::from_le_bytes(data[base..base + 4].try_into().unwrap()) as u64;
+            let nonce = start + offset;
             job.verify(nonce)?;
             hits.push(nonce);
         }
         drop(data);
-        self.readback_buf.unmap();
-        hits.sort_unstable();
+        slot.readback_buf.unmap();
         Ok((hits, capped))
     }
 }
@@ -278,30 +303,41 @@ impl NonceSearcher for WgpuSearcher {
         count: u64,
     ) -> Result<(Vec<u64>, bool)> {
         check_range(start, count)?;
-        let full_batch = self.preferred_batch();
-        if count == full_batch {
-            return self.dispatch_exact(job, start, self.global_size as u32, self.iters);
-        }
-        // Support arbitrary counts (e.g. self-checks, genesis tail ranges, tests).
-        let mut all_hits = Vec::new();
-        let mut any_capped = false;
+        let templates = job.templates();
+        self.upload_preimages(&templates);
+
+        // Split large batches into double-buffered chunks so the GPU computes
+        // chunk N+1 while the CPU maps and verifies chunk N.
+        let chunk_target =
+            ((self.global_size as u64) * (self.iters as u64) / 2).clamp(1 << 20, u32::MAX as u64);
+        let mut chunks: Vec<(u64, u32)> = Vec::new();
         let mut done = 0u64;
         while done < count {
-            let rem = count - done;
-            if rem >= full_batch {
-                let (hits, capped) =
-                    self.dispatch_exact(job, start + done, self.global_size as u32, self.iters)?;
+            let len = (count - done).min(chunk_target) as u32;
+            chunks.push((start + done, len));
+            done += len as u64;
+        }
+
+        let mut all_hits = Vec::new();
+        let mut any_capped = false;
+        let mut inflight: Option<(usize, u64)> = None;
+
+        for (i, &(chunk_start, chunk_len)) in chunks.iter().enumerate() {
+            let slot_idx = i & 1;
+            let iters = if chunk_len >= 1024 { self.iters } else { 1 };
+            self.submit_slot(slot_idx, &templates, chunk_start, chunk_len, iters);
+            if let Some((prev_slot, prev_start)) = inflight.replace((slot_idx, chunk_start)) {
+                let (hits, capped) = self.readback_slot(prev_slot, job, prev_start)?;
                 all_hits.extend(hits);
                 any_capped |= capped;
-                done += full_batch;
-            } else {
-                let chunk = rem.min(u32::MAX as u64) as u32;
-                let (hits, capped) = self.dispatch_exact(job, start + done, chunk, 1)?;
-                all_hits.extend(hits);
-                any_capped |= capped;
-                done += chunk as u64;
             }
         }
+        if let Some((last_slot, last_start)) = inflight {
+            let (hits, capped) = self.readback_slot(last_slot, job, last_start)?;
+            all_hits.extend(hits);
+            any_capped |= capped;
+        }
+
         all_hits.sort_unstable();
         Ok((all_hits, any_capped))
     }

@@ -168,7 +168,8 @@ async function mine(start) {
         const target = work.target;
         const desired = search ? Math.min(overflowLimit, poolBatchLimit(fullBatch, target)) : SOLO_BATCH_HASHES;
         const count = Number(work.limit - nonce < BigInt(desired) ? work.limit - nonce : BigInt(desired));
-        parameterBytes.set([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), 0]);
+        const iters = search && count >= 1024 ? 16 : 1;
+        parameterBytes.set([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), iters]);
         if (search) {
           const bytes = new Uint8Array(parameterBytes.buffer);
           bytes.set(target, 16);
@@ -179,7 +180,7 @@ async function mine(start) {
         const pass = encoder.beginComputePass();
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, group);
-        const groups = Math.ceil(count / 64);
+        const groups = Math.ceil(Math.ceil(count / iters) / 64);
         const rows = Math.ceil(groups / maxGroups);
         pass.dispatchWorkgroups(Math.ceil(groups / rows), rows);
         pass.end();
