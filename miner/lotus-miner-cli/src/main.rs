@@ -188,7 +188,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?
         .map_err(Into::into);
     }
-    if config.protocol == Protocol::V2 {
+    // A benchmark always measures the current header's hasher.
+    if config.protocol == Protocol::V2 || config.v2.bench_seconds > 0 {
         return run_v2(config).await;
     }
     let report_hashrate_interval = Duration::from_secs(10);

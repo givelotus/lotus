@@ -99,8 +99,8 @@ iters = 16                   # nonces per work item per batch
 
 Each setting has a matching flag: `--protocol v2`, `--v2-mode`, `--worker-id`,
 `--v2-device`, `--cpu-threads`, `--v2-global-size`, `--v2-iters`. `--max-blocks N`
-stops the miner after N accepted blocks. `--bench S` measures the hasher for S seconds
-and doesn't connect to a node.
+stops the miner after N accepted blocks. `--bench S` measures the hasher for S seconds.
+It doesn't connect to a node and needs no `mine_to_address`.
 
 To grind a genesis block offline (no node, no previous block), see
 [genesis-grind.md](genesis-grind.md).

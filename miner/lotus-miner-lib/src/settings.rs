@@ -248,12 +248,9 @@ impl ConfigSettings {
             }
         }
 
-        let benchmarking = matches
-            .value_of("bench")
-            .is_some_and(|seconds| seconds != "0");
         let config: Self = s.try_into()?;
         // Benchmarks and the genesis grind contact no node and pay no one.
-        if expect_mine_to_address && !benchmarking && config.needs_mine_to_address() {
+        if expect_mine_to_address && config.needs_mine_to_address() {
             return Err(ConfigError::Message(format!(
                 "Must set mine_to_address config option. You can find it in {}.toml",
                 std::fs::canonicalize(config_path)
@@ -266,7 +263,9 @@ impl ConfigSettings {
 
     /// Whether this run mines to an address that must be configured.
     pub fn needs_mine_to_address(&self) -> bool {
-        self.mine_to_address.is_empty() && self.genesis.header.is_empty()
+        self.mine_to_address.is_empty()
+            && self.v2.bench_seconds <= 0
+            && self.genesis.header.is_empty()
     }
 }
 
