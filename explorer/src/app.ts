@@ -55,7 +55,7 @@ if (mobileMoreBtn && mobileMoreDrawer) {
   if (event.key === 'Escape') closeMobileMore();
  });
 }
-function syncPageShell(route: string) {
+function syncPageShell(route: string, preserveSections = false) {
  const area = route.split('?')[0]?.split('/')[1] ?? '';
  const title = Object.hasOwn(areaLabels, area) ? areaLabels[area] : undefined;
  pageSections.classList.toggle('analytics-page-sections', ['network','stats','price'].includes(area));
@@ -76,6 +76,7 @@ function syncPageShell(route: string) {
   if (moreActive) mobileMoreBtn.dataset.hasActive = 'true';
   else delete mobileMoreBtn.dataset.hasActive;
  }
+ if (preserveSections && !['network', 'stats', 'history'].includes(area)) return;
  const destinations: {label:string; target:HTMLElement; focus:HTMLElement}[] = [];
  for (const section of renderedRoute === route ? results.querySelectorAll<HTMLElement>(':scope > section, :scope > details, :scope > .tx-flow-grid > section') : []) {
   const heading = section.querySelector<HTMLElement>(':scope > h3, :scope > summary');
@@ -268,14 +269,14 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
  view=pinned;
  current=route;
  body=payload;
- syncPageShell(route);
+ syncPageShell(route, true);
  const pending=document.createDocumentFragment();
- let startAnalytics: (() => void) | undefined;
+ let startAnalytics: (() => Promise<void>) | undefined;
  const load=(title:string,path:string,body?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[])=>
   section(title,path,body,presentation,pending);
  notice.classList.remove('error');
  notice.textContent='';
- notice.classList.toggle('loading-previous',Boolean(results.firstElementChild));
+ notice.classList.add('loading-previous');
  results.setAttribute('aria-busy','true');
  const showProgress=setTimeout(()=>{
   if(!own.signal.aborted)notice.textContent='Loading records…';
@@ -399,6 +400,15 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   else if(route==='/assets'||route.startsWith('/assets?')){pending.append(node('h2','Native assets'));await load('Indexed assets',route,undefined,assetList);}
   else{pending.append(node('h2','Native assets'));await load('Records',route);}
   own.signal.throwIfAborted();
+  if(startAnalytics){
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   await Promise.race([
+    startAnalytics(),
+    new Promise<void>(resolve=>{ timer=setTimeout(resolve,1500); }),
+   ]);
+   if(timer)clearTimeout(timer);
+   own.signal.throwIfAborted();
+  }
   const moveFocus=results.contains(document.activeElement) && document.activeElement!==results;
   results.replaceChildren(pending);
   renderedRoute=route;
@@ -409,7 +419,6 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   notice.classList.remove('loading-previous');
   syncPageShell(route);
   if(moveFocus)results.focus();
-  startAnalytics?.();
  }catch(e){
   if(own.signal.aborted)return;
   if(e instanceof ApiError&&e.status===409&&retry<1){
