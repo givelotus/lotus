@@ -1342,6 +1342,22 @@ onBeforeUnmount(() => {
   gap: 0.6rem;
 }
 
+@media (min-width: 1120px) {
+  .playground-toolbar,
+  .toolbar-controls {
+    flex-wrap: nowrap;
+  }
+
+  .control-group {
+    min-width: 0;
+  }
+
+  .toolbar-actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+  }
+}
+
 .playground-loading,
 .playground-fatal {
   padding: 1rem 1.15rem;
