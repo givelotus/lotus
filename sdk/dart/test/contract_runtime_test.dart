@@ -661,7 +661,7 @@ void main() {
         expect(c.requests[1].digest, equals(a.requests[1].digest));
       });
 
-      test('ABSTAIN emits 64 zero bytes and omits signature request', () {
+      test('ABSTAIN leaves the slot empty and omits the signature request', () {
         final plan = prepareTransactionCall(
           TransactionIntent(
             chainId: chainId,
@@ -673,7 +673,7 @@ void main() {
         expect(plan.requests, isEmpty);
         final finalized = finalizeTransactionCall(plan, const {});
         expect(finalized.wire.length, equals(plan.projectedFullBytes));
-        expect(hexLower(finalized.wire), contains('40${'00' * 64}'));
+        expect(hexLower(finalized.wire), isNot(contains('40${'00' * 64}')));
       });
 
       test(

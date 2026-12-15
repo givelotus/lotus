@@ -1,8 +1,15 @@
-"""Shared test vectors for CHECKMULTISIG (opcode c4, consensus).
+"""Shared test vectors for CHECKMULTISIG (c4) and CHECKMULTISIGVERIFY (c5),
+consensus.
 
 The rule is P03's (docs/lotus/decisions/vm-semantics.md, "CHECKMULTISIG"):
 
     bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) CHECKMULTISIG -> Boolean
+    bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) CHECKMULTISIGVERIFY ->
+
+CHECKMULTISIG pushes true when every selected signature verifies and false
+when any does not (of any size, the empty one included).
+CHECKMULTISIGVERIFY pushes nothing and fails the script unless every one
+verifies. A malformed key, count or bitfield is a script error under both.
 
 Every vector is one spend of one coin by one witness. It gives the
 transaction and the coin in wire form, the chain ID, the three P01 signing
@@ -41,9 +48,10 @@ from lotus_v2_reference.vm import branch_leaf_hash
 OUTPUT_FILE = Path(__file__).resolve().parent / "checkmultisig_vectors.json"
 
 OPCODE = 0xC4
+VERIFY_OPCODE = 0xC5
 MAX_KEYS = 64
-SIG_PRICE = 210          # one BIP340 signature check
-ABSTAIN = bytes(64)
+SIG_PRICE = 210          # one BIP340 signature check, verified in place
+VERIFY_SIG_PRICE = 150   # one BIP340 signature check, verified in a batch
 TX_PROFILE = TxProfile(256, 256, 256, 8192, 1024, 8192, 64)
 OUTPUT_PROFILE = Profile(4, 6, 227, 8192)
 CHAIN_ID = bytes(range(32))
@@ -73,10 +81,11 @@ def literal(value: int) -> bytes:
     return push(num(value))
 
 
-def multisig_script(keys, m: int, n: int | None = None, suffix: bytes = b"") -> bytes:
+def multisig_script(keys, m: int, n: int | None = None, suffix: bytes = b"",
+                    opcode: int = OPCODE) -> bytes:
     n = len(keys) if n is None else n
     return (b"".join(push(k) for k in keys) + literal(m) + literal(n)
-            + bytes([OPCODE]) + suffix)
+            + bytes([opcode]) + suffix)
 
 
 def bitfield(n: int, selected) -> bytes:
@@ -87,19 +96,23 @@ def bitfield(n: int, selected) -> bytes:
 
 
 def verifies(key: bytes, signature: bytes, messages) -> bool | None:
-    """CHECKSIG's check of one pair: True, False, or None for a script error."""
-    if len(signature) == 64:
-        mode = 0
-    elif len(signature) == 65 and signature[64] in (1, 2):
-        mode = signature[64]
-    else:
-        return None
+    """CHECKSIG's check of one pair: True, False, or None for a script error.
+
+    The key is checked first: one that is not a curve point is a script
+    error. A signature that is not 64 bytes, or 65 with mode 01 or 02, does
+    not verify."""
     if len(key) != 32:
         return None
     try:
         parsed = PublicKeyXOnly(key)
     except ValueError:
         return None
+    if len(signature) == 64:
+        mode = 0
+    elif len(signature) == 65 and signature[64] in (1, 2):
+        mode = signature[64]
+    else:
+        return False
     try:
         return parsed.verify(signature[:64], messages[mode])
     except ValueError:
@@ -107,7 +120,8 @@ def verifies(key: bytes, signature: bytes, messages) -> bool | None:
 
 
 def rule(m: int, n: int, keys, signatures, field: bytes, messages) -> bool | None:
-    """The CHECKMULTISIG rule: the Boolean pushed, or None for a script error."""
+    """The CHECKMULTISIG rule: the Boolean pushed, or None for a script error.
+    CHECKMULTISIGVERIFY succeeds exactly when this is True."""
     if not 1 <= n <= MAX_KEYS or not 1 <= m <= n:
         return None
     if len(keys) != n or len(signatures) != m:
@@ -122,22 +136,21 @@ def rule(m: int, n: int, keys, signatures, field: bytes, messages) -> bool | Non
     checks = [verifies(keys[i], sig, messages) for i, sig in zip(bits, signatures)]
     if any(check is None for check in checks):
         return None
-    if all(sig == ABSTAIN for sig in signatures):
-        return False
-    return True if all(checks) else None
+    return all(checks)
 
 
 def charge(script: bytes, n_pushes: int, n_literals: int, m: int | None,
-           extra: int = 0) -> int:
+           extra: int = 0, price: int = SIG_PRICE) -> int:
     """Static charge on the approved schedule.
 
     One unit per script byte; two for each push or constant (one to
-    dispatch, one for the started KiB of its result); SIG_PRICE for each of
-    the m signatures, or for MAX_KEYS when the counts are not constants;
+    dispatch, one for the started KiB of its result); `price` (SIG_PRICE,
+    or VERIFY_SIG_PRICE for CHECKMULTISIGVERIFY) for each of the m
+    signatures, or for MAX_KEYS when the counts are not constants;
     `extra` for any other instruction of the script.
     """
     signatures = MAX_KEYS if m is None else m
-    return len(script) + 2 * (n_pushes + n_literals) + SIG_PRICE * signatures + extra
+    return len(script) + 2 * (n_pushes + n_literals) + price * signatures + extra
 
 
 def transaction(script: bytes, arguments=()):
@@ -181,15 +194,21 @@ def build():
 
     def plain(name, n, selected, note, *, m=None, keys=None, signers=None,
               modes=None, field=None, signatures=None, suffix=b"", expect=True,
-              extra=0):
-        """`<key>*n <m> <n> c4 [suffix]` spent by `selected` (key indexes).
+              extra=0, verify=False):
+        """`<key>*n <m> <n> c4 [suffix]` spent by `selected` (key indexes);
+        with `verify`, `<key>*n <m> <n> c5 TRUE`.
 
         `expect` is the Boolean the case was written to show CHECKMULTISIG
         push, or None for a script error.
         """
         keys = KEYS[:n] if keys is None else keys
         m = len(selected) if m is None else m
-        script = multisig_script(keys, m, n, suffix)
+        given, given_field = signatures, field
+        if verify:
+            assert suffix == b""
+            suffix, extra = b"\x4e", extra + 2
+        script = multisig_script(keys, m, n, suffix,
+                                 VERIFY_OPCODE if verify else OPCODE)
         messages = messages_for(script)
         signers = selected if signers is None else signers
         modes = [0] * len(signers) if modes is None else modes
@@ -198,7 +217,9 @@ def build():
         field = bitfield(n, selected) if field is None else field
         outcome = rule(m, n, keys, signatures, field, messages)
         assert outcome == expect, (name, outcome, expect)
-        if suffix == b"":
+        if verify:
+            valid = outcome is True
+        elif suffix == b"":
             valid = outcome is True
         elif suffix == b"\x9c":            # NOT
             valid = outcome is False
@@ -207,9 +228,16 @@ def build():
         else:
             raise AssertionError(suffix)
         cost = charge(script, len(keys), 2, m if 1 <= m <= n <= MAX_KEYS else None,
-                      extra)
+                      extra, VERIFY_SIG_PRICE if verify else SIG_PRICE)
         add(name, script, [field, *signatures], valid, cost, note,
-            None if outcome is None else outcome)
+            None if outcome is None or verify else outcome)
+        # The VERIFY form of each case with constant counts in range (after
+        # counts that are not, the size pass no longer knows the stack, and
+        # TRUE is charged as for any unknown stack).
+        if not verify and suffix == b"" and 1 <= m <= n <= MAX_KEYS:
+            plain(name + ", VERIFY opcode", n, selected, "", m=m, keys=keys,
+                  signers=signers, modes=modes, field=given_field,
+                  signatures=given, expect=expect, extra=extra, verify=True)
 
     # --- valid spends, by shape -------------------------------------------
     plain("1-of-1", 1, [0], "the smallest multisig")
@@ -284,47 +312,51 @@ def build():
     # --- signatures against the wrong keys ---------------------------------
     plain("signatures in the wrong order", 3, [0, 2],
           "signatures answer the selected keys in ascending key order",
-          signers=[2, 0], expect=None)
+          signers=[2, 0], expect=False)
     plain("signature for an unselected key", 3, [0, 1],
           "keys 1 and 3 signed, the bitfield names keys 1 and 2", signers=[0, 2],
-          expect=None)
+          expect=False)
     plain("bitfield names the wrong pair", 3, [1, 2],
           "keys 1 and 2 signed, the bitfield names keys 2 and 3", signers=[0, 1],
-          expect=None)
+          expect=False)
     script = multisig_script(KEYS[:3], 2)
     messages = messages_for(script)
     flipped = bytearray(sign(1, messages))
     flipped[10] ^= 1
-    plain("one signature altered", 3, [0, 1], "every selected signature must verify",
-          signatures=[sign(0, messages), bytes(flipped)], expect=None)
+    plain("one signature altered", 3, [0, 1], "every selected signature must verify: false",
+          signatures=[sign(0, messages), bytes(flipped)], expect=False)
     other = messages_for(multisig_script(KEYS[:3], 2, suffix=b"\x9c"))
     plain("signature over another script", 3, [0, 1],
           "the message commits to the script",
-          signatures=[sign(0, messages), sign(1, other)], expect=None)
+          signatures=[sign(0, messages), sign(1, other)], expect=False)
     plain("same signature twice for two keys", 3, [0, 1], "",
-          signatures=[sign(0, messages), sign(0, messages)], expect=None)
+          signatures=[sign(0, messages), sign(0, messages)], expect=False)
 
-    # --- abstain --------------------------------------------------------------
-    plain("all abstain", 3, [0, 1], "every signature is 64 zero bytes: the result is "
-          "false and the script fails on a false final stack",
-          signatures=[ABSTAIN, ABSTAIN], expect=False)
-    plain("all abstain, NOT", 3, [0, 1], "false is pushed cleanly: NOT makes it true",
-          signatures=[ABSTAIN, ABSTAIN], suffix=b"\x9c", expect=False, extra=3)
-    plain("all abstain, VERIFY", 3, [0, 1], "", signatures=[ABSTAIN, ABSTAIN],
-          suffix=b"\x65\x4e", expect=False, extra=4)
-    plain("1-of-1 abstain, NOT", 1, [0], "", signatures=[ABSTAIN], suffix=b"\x9c",
+    # --- signatures that do not verify ----------------------------------------
+    plain("all signatures 64 zero bytes", 3, [0, 1], "64 zero bytes is an ordinary "
+          "signature that does not verify: false, and the script fails on a false "
+          "final stack", signatures=[bytes(64), bytes(64)], expect=False)
+    plain("all signatures 64 zero bytes, NOT", 3, [0, 1], "false is pushed cleanly",
+          signatures=[bytes(64), bytes(64)], suffix=b"\x9c", expect=False, extra=3)
+    plain("all signatures 64 zero bytes, VERIFY opcode", 3, [0, 1], "",
+          signatures=[bytes(64), bytes(64)], expect=False, verify=True)
+    plain("one signature altered, NOT", 3, [0, 1], "one failing signature is enough "
+          "for false", signatures=[sign(0, messages), bytes(flipped)], suffix=b"\x9c",
           expect=False, extra=3)
-    plain("abstain then signature", 3, [0, 1],
-          "abstaining in part is a script error, with or without NOT",
-          signatures=[ABSTAIN, sign(1, messages)], expect=None)
-    plain("signature then abstain, NOT", 3, [0, 1], "",
-          signatures=[sign(0, other), ABSTAIN], suffix=b"\x9c", expect=None, extra=3)
-    plain("all abstain, selected key is not a curve point", 3, [0, 1],
-          "the key is still checked", keys=[KEYS[0], OFF_CURVE, KEYS[2]],
-          signatures=[ABSTAIN, ABSTAIN], suffix=b"\x9c", expect=None, extra=3)
-    plain("65 zero bytes is not the abstain value", 3, [0, 1],
-          "65 bytes ending 00 is a malformed signature",
-          signatures=[bytes(65), bytes(65)], suffix=b"\x9c", expect=None, extra=3)
+    plain("one signature altered, VERIFY opcode", 3, [0, 1], "",
+          signatures=[sign(0, messages), bytes(flipped)], expect=False, verify=True)
+    plain("1-of-1 empty signature, NOT", 1, [0], "", signatures=[b""], suffix=b"\x9c",
+          expect=False, extra=3)
+    plain("failing signature, selected key is not a curve point", 3, [0, 1],
+          "the key is still checked: a script error",
+          keys=[KEYS[0], OFF_CURVE, KEYS[2]], signatures=[bytes(64), bytes(64)],
+          suffix=b"\x9c", expect=None, extra=3)
+    plain("first signature fails, second selected key is not a curve point", 3, [0, 1],
+          "every selected key is checked, after a signature that does not verify",
+          keys=[KEYS[0], OFF_CURVE, KEYS[2]], signatures=[b"", b""],
+          suffix=b"\x9c", expect=None, extra=3)
+    plain("65 zero bytes, NOT", 3, [0, 1], "65 bytes ending 00 does not verify",
+          signatures=[bytes(65), bytes(65)], suffix=b"\x9c", expect=False, extra=3)
 
     # --- malformed signatures -------------------------------------------------
     good = sign(0, messages)
@@ -332,8 +364,10 @@ def build():
                        ("66 bytes", bytes([0x11]) * 66),
                        ("65 bytes mode 00", bytes([0x11]) * 64 + b"\x00"),
                        ("65 bytes mode 03", bytes([0x11]) * 64 + b"\x03")):
-        plain(f"second signature {label}", 3, [0, 1], "CHECKSIG's rule: a script error",
-              signatures=[good, bad], expect=None)
+        plain(f"second signature {label}", 3, [0, 1], "CHECKSIG's rule: false",
+              signatures=[good, bad], suffix=b"\x9c", expect=False, extra=3)
+        plain(f"second signature {label}, VERIFY opcode", 3, [0, 1], "",
+              signatures=[good, bad], expect=False, verify=True)
     plain("VERIFY form", 3, [0, 2], "CHECKMULTISIG VERIFY TRUE", suffix=b"\x65\x4e",
           extra=4)
 
@@ -348,7 +382,7 @@ def build():
         "n must be at least 1")
     plain("m exceeds n", 3, [0, 1, 2], "m must be at most n", m=4, field=b"\x07",
           signatures=[sign(i, messages_for(multisig_script(KEYS[:3], 4))) for i in range(3)]
-          + [ABSTAIN], expect=None)
+          + [bytes(64)], expect=None)
     script = b"".join(push(k) for k in KEYS) + push(KEYS[0]) + literal(1) + literal(65) \
         + bytes([OPCODE])
     add("n is 65", script, [bitfield(65, [0]), sign(0, messages_for(script))], False,
@@ -401,13 +435,13 @@ def build():
     # A method `spend(signers, sig_1 .. sig_m)` whose body is
     # `require(checkmultisig(signers, sig_1 .. sig_m, pk_1 .. pk_n));` copies its
     # m + 1 arguments (N(m) PICK each), pushes the keys and the counts, runs
-    # CHECKMULTISIG VERIFY, drops the arguments and leaves TRUE. The compiler's
+    # CHECKMULTISIGVERIFY, drops the arguments and leaves TRUE. The compiler's
     # tests compile that source with these keys and require these bytes and
     # this charge.
     def compiled(name, n, selected, note, *, signers=None, expect=True):
         m = len(selected)
         copies = (literal(m) + b"\x7d") * (m + 1)
-        script = (copies + multisig_script(KEYS[:n], m) + b"\x65"
+        script = (copies + multisig_script(KEYS[:n], m, opcode=VERIFY_OPCODE)
                   + b"\x79" * (m + 1) + b"\x4e")
         messages = messages_for(script)
         signers = selected if signers is None else signers
@@ -415,14 +449,14 @@ def build():
         field = bitfield(n, selected)
         outcome = rule(m, n, KEYS[:n], signatures, field, messages)
         assert outcome == expect, (name, outcome, expect)
-        # Each PICK, the VERIFY and each DROP is charged 2.
-        cost = charge(script, n, (m + 1) + 2 + 1, m, extra=2 * (2 * (m + 1) + 1))
-        add(name, script, [field, *signatures], outcome is True, cost, note,
-            None if outcome is None else outcome)
+        # Each PICK and each DROP is charged 2.
+        cost = charge(script, n, (m + 1) + 2 + 1, m, extra=2 * 2 * (m + 1),
+                      price=VERIFY_SIG_PRICE)
+        add(name, script, [field, *signatures], outcome is True, cost, note)
 
     compiled("compiler 2-of-3 keys 1+3", 3, [0, 2],
              "the compiler's output for a 2-of-3 checkmultisig contract")
-    compiled("compiler 2-of-3 wrong pair", 3, [0, 1], "", signers=[0, 2], expect=None)
+    compiled("compiler 2-of-3 wrong pair", 3, [0, 1], "", signers=[0, 2], expect=False)
     compiled("compiler 3-of-5 keys 2+3+5", 5, [1, 2, 4],
              "the compiler's output for a 3-of-5 checkmultisig contract")
 
@@ -431,13 +465,17 @@ def build():
         "rule": "bitfield sig_1 ... sig_m key_1 ... key_n N(m) N(n) CHECKMULTISIG -> Boolean; "
                 "1 <= m <= n <= 64; bitfield is ceil(n/8) bytes, bit i (byte i/8, bit i%8) "
                 "selects key_(i+1), no bit at or above n, exactly m bits; signatures answer "
-                "the selected keys in ascending order through CHECKSIG's check; all m "
-                "signatures 64 zero bytes -> false; otherwise all must verify or the script fails",
+                "the selected keys in ascending order through CHECKSIG's check; true when "
+                "all verify, false when any does not; a malformed key, count or bitfield "
+                "is a script error. CHECKMULTISIGVERIFY takes the same operands, pushes "
+                "nothing, and fails the script unless the result is true",
         "consensus": True,
         "opcode": "c4",
+        "verify_opcode": "c5",
         "chain_id": CHAIN_ID.hex(),
         "tx_profile": [256, 256, 256, 8192, 1024, 8192, 64],
         "signature_price": SIG_PRICE,
+        "verify_signature_price": VERIFY_SIG_PRICE,
         "max_keys": MAX_KEYS,
         "cases": cases,
     }

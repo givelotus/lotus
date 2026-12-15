@@ -206,7 +206,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'custody',
     file: 'custody/multisig-2of3.lotus',
-    summary: '2-of-3 threshold Schnorr multisig with BIP-340 abstain support.',
+    summary: '2-of-3 threshold Schnorr multisig; a signer may abstain with an empty slot.',
     walletBadge: '2-of-3 Multisig',
     actions: { spend: 'Spend coins with at least 2 of 3 signer signatures' },
   },

@@ -37,11 +37,14 @@ function compile(m, n, pragma = '') {
 const cost = (scriptHex, m, n) =>
   staticInvocationCu(unhex(scriptHex), [Math.ceil(n / 8), ...Array(m).fill(64)], 1, 1);
 
-test('CHECKMULTISIG is byte c4 in the compiler and in the registry', () => {
+test('CHECKMULTISIG is byte c4 and CHECKMULTISIGVERIFY c5 in the compiler and in the registry', () => {
   const registry = JSON.parse(readFileSync(new URL('../../../docs/lotus/tools/opcodes.json', import.meta.url)));
   assert.equal(registry.opcodes.find(x => x.name === 'CHECKMULTISIG').byte, 'c4');
+  assert.equal(registry.opcodes.find(x => x.name === 'CHECKMULTISIGVERIFY').byte, 'c5');
   assert.equal(P03_OPCODES.CHECKMULTISIG.byte, 0xc4);
+  assert.equal(P03_OPCODES.CHECKMULTISIGVERIFY.byte, 0xc5);
   assert.equal(vectors.opcode, 'c4');
+  assert.equal(vectors.verify_opcode, 'c5');
 });
 
 test('a compiled 2-of-3 and 3-of-5 are the scripts of the shared vectors, at the node\'s charge', () => {
@@ -55,9 +58,10 @@ test('a compiled 2-of-3 and 3-of-5 are the scripts of the shared vectors, at the
       assert.equal(method.staticResources.dynamicSignatureChecks, m);
     }
   }
-  // The compiled script holds the hand-built one: <keys> N(m) N(n) CHECKMULTISIG.
-  assert.ok(compile(2, 3).scriptHex.includes(vector('2-of-3 keys 1+2').script));
-  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 565);
+  // The compiled script holds the hand-built one, <keys> N(m) N(n), then
+  // CHECKMULTISIGVERIFY: the result is only required.
+  assert.ok(compile(2, 3).scriptHex.includes(vector('2-of-3 keys 1+2').script.slice(0, -2) + 'c5'));
+  assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 442);
   assert.equal(vector('2-of-3 keys 1+2').static_cost, 532);
 });
 
@@ -88,13 +92,14 @@ test('the charge is 210 cu for each signature the counts name, for every m-of-n'
 
 test('compiled contracts above 16 keys push the counts as 16-byte constants', () => {
   const method = compile(17, 17);
-  assert.equal(method.scriptHex.slice(-2 * (34 + 1 + 1 + 18 + 1)).slice(0, 2 * 35),
-    '10' + '11' + '00'.repeat(15) + '10' + '11' + '00'.repeat(15) + 'c4');
+  assert.equal(method.scriptHex.slice(-2 * (34 + 1 + 18 + 1)).slice(0, 2 * 35),
+    '10' + '11' + '00'.repeat(15) + '10' + '11' + '00'.repeat(15) + 'c5');
   assert.equal(method.staticResources.dynamicSignatureChecks, 17);
   const script = unhex(method.scriptHex);
   // bytes + 17 keys, 18 argument copies (constant and PICK), two counts,
-  // VERIFY, 18 DROPs and TRUE, each 2, + 17 signatures.
-  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 1 + 18 + 1) + 210 * 17));
+  // 18 DROPs and TRUE, each 2, + 17 signatures at the CHECKMULTISIGVERIFY
+  // price.
+  assert.equal(cost(method.scriptHex, 17, 17), BigInt(script.length + 2 * (17 + 36 + 2 + 18 + 1) + 150 * 17));
 });
 
 test('checkmultisig is typed by its arguments', () => {
@@ -114,7 +119,9 @@ test('checkmultisig is typed by its arguments', () => {
 });
 
 test('checkmultisig returns a Bool a contract may branch on', () => {
-  // All-abstain is false, so a contract can offer another path.
+  // CHECKMULTISIG pushes false when a signature does not verify (an empty
+  // one, say), so a contract can offer another path: a result used as a
+  // value keeps the plain opcode.
   const artifact = compileContract(`contract C<a: PublicKey, b: PublicKey, c: PublicKey, heir: PublicKey> {
     function m(f: Bytes(1), s: Signature, t: Signature, h: Signature) {
       if checkmultisig(f, s, t, a, b, c) { require(true); } else { require(checksig(h, heir)); }
@@ -124,4 +131,6 @@ test('checkmultisig returns a Bool a contract may branch on', () => {
   const at = ops.indexOf('CHECKMULTISIG');
   assert.deepEqual(ops.slice(at - 2, at + 2), ['N(2)', 'N(3)', 'CHECKMULTISIG', 'IF']);
   assert.equal(artifact.methods[0].staticResources.dynamicSignatureChecks, 3);
+  // The heir's required checksig is the VERIFY form.
+  assert.ok(ops.includes('CHECKSIGVERIFY'));
 });

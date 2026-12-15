@@ -40,9 +40,12 @@ def approved_vm_profile(max_script_bytes: int = 8192, max_arguments: int = 64,
     ops = r.recommended_opcodes()
 
     def price(op: int):
-        # CHECKSIG, CHECKSIGVERIFY; CHECKMULTISIG pays it once per signature.
-        if op in (0xbb, 0xbc, 0xc4):
+        # CHECKSIG; CHECKMULTISIG pays it once per signature. The VERIFY
+        # forms are batched and pay the lower price.
+        if op in (0xbb, 0xc4):
             return r.SIG_BIP340
+        if op in (0xbc, 0xc5):
+            return r.SIG_BIP340_VERIFY
         charge = ops.get(op, r.DEFAULT_OP)
         return lambda operands, results: charge.charge(operands, results)
 
