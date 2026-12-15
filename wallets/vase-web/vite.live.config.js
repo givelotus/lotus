@@ -14,6 +14,7 @@ const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 const extensionBuild = process.env.VASE_EXTENSION_BUILD === '1';
+const desktopBuild = process.env.VASE_DESKTOP_BUILD === '1';
 const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
@@ -35,7 +36,7 @@ if (hostedTestnet || testnetReview) {
 }
 
 export default defineConfig({
-  base: extensionBuild ? './' : '/',
+  base: (extensionBuild || desktopBuild) ? './' : '/',
   define: {
     __VASE_MINING_ENABLED__: JSON.stringify(miningEnabled),
     __VASE_REGTEST_CAPTURE__: JSON.stringify(regtestCapture),
@@ -43,7 +44,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  plugins: [vue(), ...(!extensionBuild ? [{
+  plugins: [vue(), ...(!(extensionBuild || desktopBuild) ? [{
     name: 'vase-root-relative-shell-links',
     transformIndexHtml(html) {
       return html
@@ -92,8 +93,8 @@ export default defineConfig({
       '@noble/curves': resolve('node_modules/@noble/curves/esm'),
     },
   },
-  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: false,
+  build: { outDir: process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', copyPublicDir: desktopBuild,
     rollupOptions: { input: { wallet: 'index.html',
       ...(testnetReview && { status: 'testnet-status.html' }),
-      ...(!testnetReview && { connect: 'connect.html' }) } } },
+      ...(!testnetReview && !desktopBuild && { connect: 'connect.html' }) } } },
 });

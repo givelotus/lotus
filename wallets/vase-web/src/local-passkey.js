@@ -1,4 +1,13 @@
 import { supportsPasskey as supportsWebAuthnPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
+import {
+  desktopKeyringSlot,
+  getDesktopKek,
+  getOrCreateDesktopKek,
+  hasTauriIpc,
+  isDesktopKeyringAvailable,
+  isTauriOrigin,
+  isValidDesktopKeyringSlot,
+} from './desktop-keyring.js';
 
 const EXTENSION_ORIGIN_RE = /^(chrome-extension|moz-extension|safari-web-extension):$/i;
 
@@ -8,6 +17,7 @@ export function isExtensionOriginProtocol(protocol = globalThis.location?.protoc
 
 export function supportsPasskey() {
   if (isExtensionOriginProtocol()) return false;
+  if (isTauriOrigin()) return hasTauriIpc();
   return supportsWebAuthnPasskey();
 }
 
@@ -175,6 +185,7 @@ export async function enrollLocalPasskey(
     credentials = globalThis.navigator?.credentials,
     cryptoImpl = globalThis.crypto,
     storage = globalThis.localStorage,
+    tauriInvoke,
   } = {},
 ) {
   if (typeof checkpoint !== 'string' || !checkpoint) {
@@ -186,6 +197,62 @@ export async function enrollLocalPasskey(
   if (isExtensionOriginProtocol()) {
     throw new Error('Passkeys are not supported in browser extensions.');
   }
+
+  if (isTauriOrigin() || typeof tauriInvoke === 'function') {
+    if (!cryptoImpl?.subtle || !cryptoImpl?.getRandomValues) {
+      throw new Error('OS keychain unlock is unavailable in this environment. Your wallet password still works.');
+    }
+    const available = await isDesktopKeyringAvailable({ tauriInvoke });
+    if (!available) {
+      throw new Error('OS keychain unlock is unavailable on this system. Your wallet password still works.');
+    }
+    const existing = readRecords(checkpoint, storage);
+    if (existing.length >= MAX_LOCAL_PASSKEYS) {
+      throw new Error('Maximum number of local passkeys reached. Remove one before adding another.');
+    }
+    const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 60) : '';
+    const displayLabel = cleanLabel || 'Device keychain';
+    const slot = await desktopKeyringSlot(checkpoint, cryptoImpl);
+    const credentialId = `desktop-keyring-${slot.slice('device-kek:'.length, 'device-kek:'.length + 16)}`;
+    let kekBytes;
+    try {
+      kekBytes = await getOrCreateDesktopKek(slot, { tauriInvoke });
+    } catch {
+      throw new Error('Could not access the OS keychain. Your wallet password still works.');
+    }
+    try {
+      const salt = randomBytes(cryptoImpl, 32);
+      const iv = randomBytes(cryptoImpl, 12);
+      const key = await deriveWrappingKey(cryptoImpl, kekBytes, salt, checkpoint, credentialId, ['encrypt']);
+      const ciphertext = new Uint8Array(
+        await cryptoImpl.subtle.encrypt(
+          { name: 'AES-GCM', iv, additionalData: seedAad(checkpoint, credentialId), tagLength: 128 },
+          key,
+          seed,
+        ),
+      );
+      const record = {
+        credentialId,
+        kind: 'desktop-keyring',
+        slot,
+        salt: toBase64url(salt),
+        iv: toBase64url(iv),
+        ciphertext: toBase64url(ciphertext),
+        label: displayLabel,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [...existing.filter(item => item.credentialId !== credentialId), record];
+      writeRecords(checkpoint, next, storage);
+      return {
+        credentialId: record.credentialId,
+        label: record.label,
+        createdAt: record.createdAt,
+      };
+    } finally {
+      kekBytes.fill(0);
+    }
+  }
+
   if (!credentials?.create || !cryptoImpl?.subtle || !cryptoImpl?.getRandomValues || !rpId) {
     throw new Error('Passkeys are not supported in this browser.');
   }
@@ -309,6 +376,7 @@ export async function unlockWithLocalPasskey(
     credentials = globalThis.navigator?.credentials,
     cryptoImpl = globalThis.crypto,
     storage = globalThis.localStorage,
+    tauriInvoke,
   } = {},
 ) {
   if (typeof checkpoint !== 'string' || !checkpoint) {
@@ -317,6 +385,62 @@ export async function unlockWithLocalPasskey(
   if (isExtensionOriginProtocol()) {
     throw new Error('Passkeys are not supported in browser extensions.');
   }
+
+  if (isTauriOrigin() || typeof tauriInvoke === 'function') {
+    if (!cryptoImpl?.subtle || !cryptoImpl?.getRandomValues) {
+      throw new Error('OS keychain unlock is unavailable in this environment. Use your wallet password instead.');
+    }
+    const available = await isDesktopKeyringAvailable({ tauriInvoke });
+    if (!available) {
+      throw new Error('OS keychain unlock is unavailable on this system. Use your wallet password instead.');
+    }
+    const allRecords = readRecords(checkpoint, storage);
+    const targets = credentialId
+      ? allRecords.filter(item => item.credentialId === credentialId)
+      : allRecords;
+    const matched = targets.find(item => item.kind === 'desktop-keyring') ?? targets[0];
+    if (!matched) {
+      throw new Error('No local passkey is enrolled for this wallet.');
+    }
+    const slot = isValidDesktopKeyringSlot(matched.slot)
+      ? matched.slot
+      : await desktopKeyringSlot(checkpoint, cryptoImpl);
+    let kekBytes;
+    try {
+      kekBytes = await getDesktopKek(slot, { tauriInvoke });
+    } catch {
+      throw new Error('Could not read the OS keychain. Use your wallet password instead.');
+    }
+    if (!kekBytes) {
+      throw new Error('No OS keychain key was found for this wallet. Use your wallet password instead.');
+    }
+    try {
+      const salt = fromBase64url(matched.salt, 32);
+      const iv = fromBase64url(matched.iv, 12);
+      const ciphertext = fromBase64url(matched.ciphertext, 48);
+      const key = await deriveWrappingKey(cryptoImpl, kekBytes, salt, checkpoint, matched.credentialId, ['decrypt']);
+      let plaintext;
+      try {
+        plaintext = new Uint8Array(
+          await cryptoImpl.subtle.decrypt(
+            { name: 'AES-GCM', iv, additionalData: seedAad(checkpoint, matched.credentialId), tagLength: 128 },
+            key,
+            ciphertext,
+          ),
+        );
+      } catch {
+        throw new Error('Could not unlock wallet with the OS keychain. Use your wallet password instead.');
+      }
+      if (plaintext.byteLength !== 32) {
+        plaintext.fill(0);
+        throw new Error('Could not unlock wallet with the OS keychain. Use your wallet password instead.');
+      }
+      return plaintext;
+    } finally {
+      kekBytes.fill(0);
+    }
+  }
+
   if (!credentials?.get || !cryptoImpl?.subtle || !cryptoImpl?.getRandomValues || !rpId) {
     throw new Error('Passkeys are not supported in this browser.');
   }

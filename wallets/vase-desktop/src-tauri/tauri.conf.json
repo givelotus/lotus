@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Vase",
+  "version": "0.1.0",
+  "identifier": "net.lotus.wallet",
+  "build": {
+    "frontendDist": "../../vase-web/dist-desktop-direct"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Vase · Lotus Wallet",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 420,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' tauri: http://tauri.localhost https://tauri.localhost; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "Finance",
+    "shortDescription": "Lotus (XPI) self-custody desktop wallet",
+    "longDescription": "Vase is a self-custody desktop wallet for Lotus (XPI) with native OS keychain-backed unlock.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  }
+}
