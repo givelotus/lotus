@@ -1,5 +1,6 @@
 import { ATOMS_PER_XPI } from './price-reference.js';
 import { paymentTimestampMs } from './payment-time.js';
+import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 export const NOTE_MAX_LENGTH = 240;
 export const TAG_MAX_LENGTH = 32;
@@ -144,6 +145,7 @@ export function savePaymentAnnotation(checkpoint, txid, annotation, storage) {
     else delete rawMap[id];
     if (Object.keys(rawMap).length) store.setItem(key, JSON.stringify(rawMap));
     else store.removeItem(key);
+    if (storage === undefined) notifyWalletStateDirty();
     return true;
   } catch {
     return false;

@@ -1,3 +1,5 @@
+import { notifyWalletStateDirty } from './state-sync-bus.js';
+
 export const CONTACT_LABEL_MAX_LENGTH = 40;
 export const CONTACT_NOTES_MAX_LENGTH = 500;
 
@@ -84,6 +86,7 @@ function writeContactMap(checkpoint, map, storage) {
       }
       store.setItem(key, JSON.stringify(plain));
     }
+    if (storage === undefined) notifyWalletStateDirty();
     return true;
   } catch {
     return false;
@@ -129,6 +132,7 @@ function writeNotesMap(checkpoint, map, storage) {
       }
       store.setItem(key, JSON.stringify(plain));
     }
+    if (storage === undefined) notifyWalletStateDirty();
     return true;
   } catch {
     return false;

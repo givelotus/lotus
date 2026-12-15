@@ -59,6 +59,7 @@ message PendingGiftRecord {
   string note = 8;
   string delete_token = 9;
   int64 created_at_unix_ms = 10;
+  string recipient_label = 11;
 }
 
 message WalletPreferences {

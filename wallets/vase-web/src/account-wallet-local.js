@@ -335,6 +335,32 @@ export function saveAccountWallet(scope, envelope, credential, options = {}) {
   return saveInternal(scope, envelope, credential, { expected, revision, synced, passkeyCredentials, deleted, slot });
 }
 
+export async function saveAccountWalletStateRevision(scope, envelope, { slot, expected, revision } = {}) {
+  scope = validateWalletScope(scope);
+  envelope = validateWalletEnvelope(envelope);
+  const checkpoint = slot ?? scope.Checkpoint;
+  checkCheckpoint(checkpoint);
+  const prior = inspectAccountWallet(checkpoint);
+  if (!prior || !expected || JSON.stringify(prior) !== JSON.stringify(expected) || !sameScope(prior.scope, scope)) {
+    throw changed();
+  }
+  if (!revisionOK(revision) || revision < prior.revision) throw conflict();
+  const remoteDigest = revision > 0 ? await walletEnvelopeDigest(envelope) : null;
+  const record = normalizeRecord({
+    version: recordFormat,
+    scope,
+    envelope,
+    revision,
+    remoteDigest,
+    deleted: prior.deleted,
+    passkeyCredentials: prior.passkeyCredentials,
+  }, checkpoint);
+  const encoded = JSON.stringify(record);
+  if (encoded.length > MAX_RECORD_LENGTH) throw invalid();
+  localStorage.setItem(recordKey(checkpoint), encoded);
+  return record;
+}
+
 /** Existing PBKDF2 wallet or legacy active key: preserve entropy and archive. */
 export async function migrateAccountWallet(checkpoint, password, scope, credential, expectedSeed) {
   checkCheckpoint(checkpoint);

@@ -43,6 +43,7 @@ import {
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
 import VaseDrawer from './VaseDrawer.vue';
+import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
@@ -2010,6 +2011,12 @@ function onDismissNotificationBanner() {
   showNotificationPrompt.value = false;
 }
 
+function onRemoteWalletStateSynced() {
+  refreshContacts();
+  notesByTxid.value = getNotesMap(props.checkpoint);
+  refreshPendingOutgoingGifts();
+}
+
 onMounted(() => {
   didMount=true;
   try { window.scrollTo(0, 0); } catch {}
@@ -2023,6 +2030,7 @@ onMounted(() => {
     showNotificationPrompt.value = true;
   }
   window.addEventListener('message', onExtensionPairingHint);
+  window.addEventListener(WALLET_STATE_SYNCED_EVENT, onRemoteWalletStateSynced);
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get('pair') === '1') {
@@ -2036,6 +2044,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener('message', onExtensionPairingHint);
+  window.removeEventListener(WALLET_STATE_SYNCED_EVENT, onRemoteWalletStateSynced);
   mounted = false;
   disconnectLedgerObserver();
   clearTimeout(contactCopyTimer);
