@@ -47,6 +47,7 @@ type TransactionLimits = ReturnType<typeof lotusTransactionLimits>
  * C16a `MAX_MONEY`: `MoneyRange(v)` is `0 <= v <= MAX_MONEY`. It bounds every
  * amount: native outputs (spendable or burn), token output amounts, mint
  * amounts and legacy coin values. Token supply across mints is not capped.
+ * It is a validation rule, not a codec rule: outputs decode with any u64.
  * The value is "recommended, awaiting owner sign-off" (Lotus consensus.md
  * C16a) and may change; this is its one definition in Frank.
  */
@@ -205,9 +206,17 @@ export function validateLotusOutput(output: LotusOutput): void {
 }
 
 function validateOutput(output: LotusOutput, limits: TransactionLimits): void {
-  // C16a: any output amount (native, burn or token) outside MoneyRange is
-  // invalid on sight.
-  check(lotusMoneyRange(output.value), 'output amount')
+  // The codec takes any u64 amount, as lotusd's DecodeOutput and
+  // EncodeOutput do. C16a's MoneyRange is a validation rule
+  // (consensus/tx_check.cpp CheckOutputAmount): a transaction with an amount
+  // above it decodes, has its identities, and is then rejected. Builders
+  // apply it (signLotusTransaction).
+  check(
+    typeof output.value === 'bigint' &&
+      output.value >= 0n &&
+      output.value < 1n << 64n,
+    'output amount',
+  )
   if (output.tokenId !== undefined)
     check(!isZero(hash32(output.tokenId, 'token id')), 'zero token')
   if (output.stateRoot !== undefined)

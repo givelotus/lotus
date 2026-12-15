@@ -384,15 +384,9 @@ class V2Input {
   factory V2Input.mint({
     required List<int> tokenId,
     required V2Witness witness,
-  }) => V2Input._(
-    tokenId,
-    0,
-    sequenceFinal,
-    V2InputFlags.mint,
-    0,
-    [witness],
-    null,
-  );
+  }) => V2Input._(tokenId, 0, sequenceFinal, V2InputFlags.mint, 0, [
+    witness,
+  ], null);
 
   bool get isCoinbase => flags == V2InputFlags.coinbase;
   bool get isMint => flags == V2InputFlags.mint;
@@ -537,6 +531,22 @@ class V2Transaction {
 
   V2Transaction({BigInt? lock, required this.inputs, required this.outputs})
     : lock = lock ?? BigInt.zero {
+    _check(moneyRange: true);
+  }
+
+  /// A transaction as decoded from the wire. The node's decoder takes any
+  /// u64 output amount; C16a's MoneyRange is a validation rule
+  /// (CheckOutputAmount), so a decoded transaction keeps amounts above it
+  /// and has its identities.
+  V2Transaction._decoded({
+    required this.lock,
+    required this.inputs,
+    required this.outputs,
+  }) {
+    _check(moneyRange: false);
+  }
+
+  void _check({required bool moneyRange}) {
     final kind = (this.lock & BigInt.from(255)).toInt();
     if (this.lock.isNegative ||
         this.lock.bitLength > 64 ||
@@ -550,14 +560,17 @@ class V2Transaction {
         outputs.length > maxV2Outputs) {
       throw const V2FormatException('transaction counts');
     }
-    // Every output value, and the native total, stays within MoneyRange.
-    var nativeTotal = BigInt.zero;
-    for (final o in outputs) {
-      if (o.value > maxMoney) throw const V2FormatException('output value');
-      if (!o.hasToken) nativeTotal += o.value;
-    }
-    if (nativeTotal > maxMoney) {
-      throw const V2FormatException('output total');
+    // A transaction built here keeps every output value, and the native
+    // total, within MoneyRange.
+    if (moneyRange) {
+      var nativeTotal = BigInt.zero;
+      for (final o in outputs) {
+        if (o.value > maxMoney) throw const V2FormatException('output value');
+        if (!o.hasToken) nativeTotal += o.value;
+      }
+      if (nativeTotal > maxMoney) {
+        throw const V2FormatException('output total');
+      }
     }
     final seen = <String>{};
     for (final i in inputs) {
@@ -627,7 +640,7 @@ class V2Transaction {
     final inputs = [for (var i = 0; i < ni; i++) V2Input.read(r)];
     final outputs = [for (var i = 0; i < no; i++) V2Output.read(r)];
     if (!r.isDone) throw const V2FormatException('trailing transaction bytes');
-    return V2Transaction(lock: lock, inputs: inputs, outputs: outputs);
+    return V2Transaction._decoded(lock: lock, inputs: inputs, outputs: outputs);
   }
 
   V2TxIdentities identities(
