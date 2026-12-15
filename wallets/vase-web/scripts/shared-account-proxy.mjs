@@ -190,6 +190,26 @@ export function allowQualifiedBroadcast(runtime) {
   return runtime?.mode !== 'stage' && runtime?.mode !== 'local';
 }
 
+export function isBrowserExtensionOrigin(value) {
+  return typeof value === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\/[a-zA-Z0-9._-]+$/.test(value);
+}
+
+export function isBackupPath(path) {
+  if (typeof path !== 'string' || path.length > 2_048 || path.includes('?') || path.includes('%')) return false;
+  if (path === '/api/v1/backup-profiles' || path === '/api/v1/backups') return true;
+  return /^\/api\/v1\/backups\/[a-z0-9][a-z0-9._-]{0,127}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(path);
+}
+
+function backupExtensionCorsHeaders(origin) {
+  if (!isBrowserExtensionOrigin(origin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type',
+    vary: 'Origin',
+  };
+}
+
 export function sharedRoute(method, path, stageSite = false) {
   if (typeof path !== 'string' || path.length > 2_048 || path.includes('?') || path.includes('%')) return null;
   if (authRoutes.has(method + ' ' + path)) return 'auth';
@@ -237,21 +257,34 @@ async function readBounded(stream, limit) {
   }
   return Buffer.concat(parts, size);
 }
-function json(response, code, error) {
-  response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+function json(response, code, error, extraHeaders = {}) {
+  response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...extraHeaders });
   response.end(JSON.stringify({ error }));
 }
 
 export async function proxySharedAccount(request, response, runtime) {
+  const origin = request.headers.origin;
+  const extensionOrigin = isBrowserExtensionOrigin(origin);
+  if (request.method === 'OPTIONS' && runtime && isBackupPath(request.url) && extensionOrigin) {
+    if (!exactRequestHost(request, new URL(runtime.browserOrigin).host)) {
+      json(response, 403, 'Invalid account origin.');
+      return;
+    }
+    response.writeHead(204, { 'cache-control': 'no-store', ...backupExtensionCorsHeaders(origin) });
+    response.end();
+    return;
+  }
   const route = sharedRoute(request.method, request.url, runtime?.mode === 'stage' && runtime?.site === true);
   if (!runtime || !route) {
     json(response, 404, 'Shared account route unavailable.');
     return;
   }
-  const origin = request.headers.origin;
+  const isExtensionBackup = route === 'backup' && extensionOrigin;
+  const corsHeaders = isExtensionBackup ? backupExtensionCorsHeaders(origin) : {};
+  const originAllowed = origin === runtime.browserOrigin || isExtensionBackup;
   if (!exactRequestHost(request, new URL(runtime.browserOrigin).host)
-    || (origin !== undefined && origin !== runtime.browserOrigin)
-    || (request.method !== 'GET' && origin !== runtime.browserOrigin)) {
+    || (origin !== undefined && !originAllowed)
+    || (request.method !== 'GET' && !originAllowed)) {
     json(response, 403, 'Invalid account origin.');
     return;
   }
@@ -261,13 +294,13 @@ export async function proxySharedAccount(request, response, runtime) {
     const length = request.headers['content-length'];
     if (contentType?.split(';')[0] !== 'application/json' || typeof length !== 'string'
       || !/^\d+$/.test(length) || Number(length) > maxRequestBytes) {
-      json(response, 400, 'Invalid account request.');
+      json(response, 400, 'Invalid account request.', corsHeaders);
       return;
     }
     try {
       body = await readBounded(request, maxRequestBytes);
     } catch {
-      json(response, 400, 'Invalid account request.');
+      json(response, 400, 'Invalid account request.', corsHeaders);
       return;
     }
   }
@@ -313,12 +346,12 @@ export async function proxySharedAccount(request, response, runtime) {
     });
     const payload = await readBounded(incoming, maxResponseBytes);
     if (route === 'backup' && incoming.statusCode === 503) {
-      json(response, 503, 'Backup service unavailable.');
+      json(response, 503, 'Backup service unavailable.', corsHeaders);
       return;
     }
     if (incoming.statusCode < 200 || incoming.statusCode >= 500
       || (incoming.statusCode >= 300 && incoming.statusCode < 400)) {
-      json(response, 502, 'Account service unavailable.');
+      json(response, 502, 'Account service unavailable.', corsHeaders);
       return;
     }
     const upstreamType = incoming.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
@@ -326,13 +359,13 @@ export async function proxySharedAccount(request, response, runtime) {
       if (incoming.statusCode === 404) {
         json(response, 404, request.url.startsWith('/api/auth/passkey/')
           ? 'Passkey sign-in is not enabled on the Lotus account service.'
-          : 'Account route is not available on the Lotus account service.');
+          : 'Account route is not available on the Lotus account service.', corsHeaders);
         return;
       }
-      json(response, 502, 'Account service unavailable.');
+      json(response, 502, 'Account service unavailable.', corsHeaders);
       return;
     }
-    const outgoingHeaders = { 'cache-control': 'no-store', 'content-type': 'application/json' };
+    const outgoingHeaders = { 'cache-control': 'no-store', 'content-type': 'application/json', ...corsHeaders };
     const cookies = route === 'auth' ? onlyAccountSetCookies(incoming.headers['set-cookie']) : [];
     if (cookies.length) outgoingHeaders['set-cookie'] = cookies;
     if (route === 'backup' && typeof incoming.headers['www-authenticate'] === 'string' && /^Bearer(?: [^\r\n]{1,128})?$/i.test(incoming.headers['www-authenticate'])) outgoingHeaders['www-authenticate'] = incoming.headers['www-authenticate'];
@@ -340,6 +373,6 @@ export async function proxySharedAccount(request, response, runtime) {
     response.writeHead(incoming.statusCode, outgoingHeaders);
     response.end(payload);
   } catch {
-    json(response, 502, 'Account service unavailable.');
+    json(response, 502, 'Account service unavailable.', corsHeaders);
   }
 }

@@ -20,8 +20,9 @@ export function isSpaEntrypoint(requestUrl) {
 }
 
 export function isEnteringWalletNavigation(request, launcherEntry = null) {
+  const pathname = String(request.url ?? '').split('?', 1)[0];
   return request.method === 'GET'
-    && (request.url === '/' || request.url === '/live.html'
+    && (pathname === '/' || pathname === '/live.html'
       || (launcherEntry !== null && request.url === launcherEntry)
       || isSpaEntrypoint(request.url))
     && request.headers?.['sec-fetch-mode'] === 'navigate'
@@ -78,7 +79,8 @@ export function deploymentNetworkSetting(env, warn = console.warn) {
 }
 
 export async function handleWalletEntryRequest(request, response, outDir, { networks = defaultNetworks } = {}) {
-  if (!['GET', 'HEAD'].includes(request.method) || (request.url !== '/' && request.url !== '/live.html')) {
+  const pathname = String(request.url ?? '').split('?', 1)[0];
+  if (!['GET', 'HEAD'].includes(request.method) || (pathname !== '/' && pathname !== '/live.html')) {
     return false;
   }
   const html = await walletShell(outDir, networks);
@@ -193,7 +195,7 @@ async function startLiveServer() {
 const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
-const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
+const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost, isBackupPath } = await import('./shared-account-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
 const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = await import('../src/testnet-review-profile.js');
@@ -269,6 +271,8 @@ async function gateway(request, response, next, origin, account) {
   const capturedExtension = regtestCapture && extensionRequest
     && request.headers.origin === regtestExtensionOrigin
     && (request.url === '/node-profile' || request.url.startsWith('/api/v1/chronik/'));
+  const extensionBackupRequest = !regtestCapture && extensionRequest && Boolean(account)
+    && isBackupPath(request.url);
   if (isSpaEntrypoint(request.url)) {
     response.setHeader('cache-control', 'no-store');
     response.setHeader('referrer-policy', 'no-referrer');
@@ -278,7 +282,7 @@ async function gateway(request, response, next, origin, account) {
   // Requests for wallet data and Chronik continue to require a same-origin context.
   const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
   if (!exactRequestHost(request, originHost) || (regtestCapture && extensionRequest && !capturedExtension)
-      || (site && !capturedExtension && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+      || (site && !capturedExtension && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
