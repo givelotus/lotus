@@ -2,7 +2,7 @@
   "reset": {
     "policyRoot": "277eb43de797eba109cfaf3784425b888b39356a5f5dd07f08d9e5c4ab3ccbcb",
     "lockDigest": "0f94446826035769e074af50b1a935ddde9fc7187c8553bb962bf350b54a2d5d",
-    "buildDigest": "5d71a63ec655ff0080c5bbc443bb5fd12fd728206b1f78a64fb76876c1e36c25",
+    "buildDigest": "5189eb713ccb0baf0ca603b39a14834eff5d5a12e986c24d83c986e50c978f0a",
     "methods": [
       {
         "name": "spend",
