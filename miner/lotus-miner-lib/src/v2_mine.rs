@@ -1,14 +1,23 @@
 //! Lotus HTTP pool mining loop and kernel benchmark.
 //!
-//! The loop fetches a job from `/pool/jobs`, searches its assigned 40-bit nonce
-//! space in batches, and submits hits to `/pool/submit`: every hit that meets
-//! the network target first, then at most `max_shares_per_batch` other shares.
-//! It refetches when a block is found, a share is rejected as stale or above
-//! the worker's current share target (`high-hash`: the pool tightened it), the
-//! poll interval passes, or the nonce space runs out. HTTP 429 (`Retry-After`)
-//! responses back off cleanly without terminating the loop.
+//! A background job-watcher task fetches an initial job from `/pool/jobs`,
+//! publishes it over a `tokio::sync::watch` channel, and then long-polls
+//! `/pool/jobs?worker=...&longpoll=1&since_tip=...&timeout_ms=...` so new
+//! chain tips arrive immediately. If the server or proxy rejects long-polling
+//! (HTTP 504/400/501), the watcher falls back cleanly to `poll_interval`
+//! polling and retries long-polling periodically.
+//!
+//! The mining loop searches each job's assigned 40-bit nonce space in batches,
+//! checks `job_rx.has_changed()` after every batch to switch immediately on
+//! new tips, and submits hits to `/pool/submit`: every hit that meets the
+//! network target first, then at most `max_shares_per_batch` other shares.
+//! Share-target tightening (`high-hash`), stale rejections, block finds, or
+//! nonce-space exhaustion trigger an immediate non-longpoll refresh via
+//! `Notify`. HTTP 429 (`Retry-After`) responses back off cleanly without
+//! terminating the loop.
 
 use std::{
+    convert::TryInto,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
@@ -17,15 +26,19 @@ use std::{
 };
 
 use eyre::{bail, Result};
+use rand::Rng;
+use tokio::sync::{mpsc, watch, Notify};
 
 use crate::{
     v2_header::meets_target,
-    v2_rpc::{NetworkJob, PoolClient, RateLimitedError, Submission},
+    v2_rpc::{LongPollUnsupportedError, NetworkJob, PoolClient, RateLimitedError, Submission},
     v2_search::{NonceSearcher, SearchJob},
-    Log,
+    Log, LogSeverity,
 };
 
 const MAX_SUBMIT_429_RETRIES: usize = 3;
+const LONGPOLL_TIMEOUT_MS: u64 = 25_000;
+const LONGPOLL_FALLBACK_RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct V2MinerConfig {
@@ -52,6 +65,7 @@ pub struct V2Stats {
 #[derive(Debug, Default)]
 pub struct V2RunControl {
     stop: AtomicBool,
+    stop_notify: Notify,
     hashes: AtomicU64,
     jobs: AtomicU64,
     shares_accepted: AtomicU64,
@@ -66,10 +80,23 @@ impl V2RunControl {
 
     pub fn request_stop(&self) {
         self.stop.store(true, Ordering::Release);
+        self.stop_notify.notify_waiters();
     }
 
     pub fn is_stopped(&self) -> bool {
         self.stop.load(Ordering::Acquire)
+    }
+
+    async fn stopped(&self) {
+        loop {
+            let notified = self.stop_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_stopped() {
+                return;
+            }
+            notified.await;
+        }
     }
 
     pub fn snapshot(&self) -> V2Stats {
@@ -210,15 +237,220 @@ pub async fn run(
 }
 
 async fn sleep_or_stop(duration: Duration, control: &V2RunControl) -> bool {
-    let deadline = Instant::now() + duration;
-    while Instant::now() < deadline {
-        if control.is_stopped() {
-            return true;
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        tokio::time::sleep(remaining.min(Duration::from_millis(200))).await;
+    tokio::select! {
+        biased;
+        _ = control.stopped() => true,
+        _ = tokio::time::sleep(duration) => control.is_stopped(),
     }
-    control.is_stopped()
+}
+
+enum SleepOutcome {
+    Elapsed,
+    RefreshRequested,
+    Stopped,
+}
+
+async fn sleep_or_interrupt(
+    duration: Duration,
+    control: &V2RunControl,
+    refresh_notify: &Notify,
+) -> SleepOutcome {
+    tokio::select! {
+        biased;
+        _ = control.stopped() => SleepOutcome::Stopped,
+        _ = refresh_notify.notified() => SleepOutcome::RefreshRequested,
+        _ = tokio::time::sleep(duration) => {
+            if control.is_stopped() {
+                SleepOutcome::Stopped
+            } else {
+                SleepOutcome::Elapsed
+            }
+        }
+    }
+}
+
+fn jittered_longpoll_timeout_ms(base_ms: u64) -> u64 {
+    let spread = base_ms / 10;
+    if spread == 0 {
+        return base_ms;
+    }
+    let delta = rand::thread_rng().gen_range(0..=spread * 2);
+    base_ms.saturating_sub(spread).saturating_add(delta)
+}
+
+struct WatcherGuard(Option<tokio::task::JoinHandle<()>>);
+
+impl WatcherGuard {
+    async fn shutdown(mut self) {
+        if let Some(handle) = self.0.take() {
+            handle.abort();
+            let _ = handle.await;
+        }
+    }
+}
+
+impl Drop for WatcherGuard {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            handle.abort();
+        }
+    }
+}
+
+fn drain_logs(log_rx: &mut mpsc::UnboundedReceiver<(LogSeverity, String)>, log: &Log) {
+    while let Ok((severity, msg)) = log_rx.try_recv() {
+        log.log_str(msg, severity);
+    }
+}
+
+async fn wait_for_next_job(
+    job_rx: &mut watch::Receiver<Option<NetworkJob>>,
+    log_rx: &mut mpsc::UnboundedReceiver<(LogSeverity, String)>,
+    log: &Log,
+    control: &V2RunControl,
+) -> bool {
+    loop {
+        tokio::select! {
+            biased;
+            _ = control.stopped() => return false,
+            Some((severity, msg)) = log_rx.recv() => log.log_str(msg, severity),
+            changed = job_rx.changed() => return changed.is_ok(),
+        }
+    }
+}
+
+async fn job_watcher(
+    pool: PoolClient,
+    worker_id: String,
+    poll_interval: Duration,
+    job_tx: watch::Sender<Option<NetworkJob>>,
+    refresh_notify: Arc<Notify>,
+    control: Arc<V2RunControl>,
+    log_tx: mpsc::UnboundedSender<(LogSeverity, String)>,
+) {
+    let mut pinned_chain_id: Option<[u8; 32]> = None;
+    let mut last_tip: Option<String> = None;
+    let mut last_prev_id: Option<[u8; 32]> = None;
+    let mut longpoll_disabled_until: Option<Instant> = None;
+    let mut force_immediate_poll = true;
+
+    loop {
+        if control.is_stopped() || job_tx.is_closed() {
+            break;
+        }
+        if let Some(until) = longpoll_disabled_until {
+            if Instant::now() >= until {
+                longpoll_disabled_until = None;
+            }
+        }
+        let use_longpoll = !force_immediate_poll && longpoll_disabled_until.is_none();
+        let started = Instant::now();
+
+        let fetch_result = if use_longpoll {
+            let timeout_ms = jittered_longpoll_timeout_ms(LONGPOLL_TIMEOUT_MS);
+            let fut = pool.get_job_longpoll(
+                &worker_id,
+                last_tip.as_deref(),
+                timeout_ms,
+                pinned_chain_id.as_ref(),
+            );
+            tokio::select! {
+                biased;
+                _ = control.stopped() => break,
+                _ = refresh_notify.notified() => {
+                    force_immediate_poll = true;
+                    continue;
+                }
+                res = fut => res,
+            }
+        } else {
+            let fut = pool.pool_job(&worker_id, pinned_chain_id.as_ref());
+            tokio::select! {
+                biased;
+                _ = control.stopped() => break,
+                res = fut => res,
+            }
+        };
+
+        match fetch_result {
+            Ok(job) => {
+                if pinned_chain_id.is_none() {
+                    pinned_chain_id = Some(job.chain_id);
+                    let _ = log_tx.send((
+                        LogSeverity::Info,
+                        format!("Connected to ChainID {}", hex::encode(job.chain_id)),
+                    ));
+                }
+                let new_tip =
+                    (!job.prev_block_hash.is_empty()).then(|| job.prev_block_hash.clone());
+                let new_prev_id: [u8; 32] = job.prev_id().try_into().unwrap_or([0u8; 32]);
+                let tip_changed = match (&last_tip, &new_tip) {
+                    (Some(old), Some(new)) => old != new,
+                    _ => last_prev_id != Some(new_prev_id),
+                };
+                last_tip = new_tip;
+                last_prev_id = Some(new_prev_id);
+                if job_tx.send(Some(job)).is_err() {
+                    break;
+                }
+                force_immediate_poll = false;
+
+                // In fallback polling mode, or when a server/proxy ignores longpoll=1
+                // (or is busy) and returns the same tip immediately, pace by poll_interval.
+                let rapid_same_tip = use_longpoll
+                    && !tip_changed
+                    && started.elapsed() < poll_interval.min(Duration::from_secs(1));
+                if longpoll_disabled_until.is_some() || rapid_same_tip {
+                    match sleep_or_interrupt(poll_interval, &control, &refresh_notify).await {
+                        SleepOutcome::Stopped => break,
+                        SleepOutcome::RefreshRequested => force_immediate_poll = true,
+                        SleepOutcome::Elapsed => {}
+                    }
+                }
+            }
+            Err(err) => {
+                if let Some(lp_err) = err.downcast_ref::<LongPollUnsupportedError>() {
+                    let _ = log_tx.send((
+                        LogSeverity::Warn,
+                        format!(
+                            "pool long-poll unavailable (HTTP {}); falling back to {}s polling",
+                            lp_err.status.as_u16(),
+                            poll_interval.as_secs()
+                        ),
+                    ));
+                    longpoll_disabled_until =
+                        Some(Instant::now() + LONGPOLL_FALLBACK_RETRY_INTERVAL);
+                    force_immediate_poll = false;
+                    match sleep_or_interrupt(poll_interval, &control, &refresh_notify).await {
+                        SleepOutcome::Stopped => break,
+                        SleepOutcome::RefreshRequested => force_immediate_poll = true,
+                        SleepOutcome::Elapsed => {}
+                    }
+                } else if let Some(rl) = err.downcast_ref::<RateLimitedError>() {
+                    let _ = log_tx.send((
+                        LogSeverity::Warn,
+                        format!(
+                            "pool rate limited (HTTP 429); waiting {}s before fetching next job",
+                            rl.retry_after.as_secs()
+                        ),
+                    ));
+                    if sleep_or_stop(rl.retry_after, &control).await {
+                        break;
+                    }
+                } else {
+                    let _ = log_tx.send((
+                        LogSeverity::Error,
+                        format!("cannot get a mining job: {err:#}"),
+                    ));
+                    match sleep_or_interrupt(poll_interval, &control, &refresh_notify).await {
+                        SleepOutcome::Stopped => break,
+                        SleepOutcome::RefreshRequested => force_immediate_poll = true,
+                        SleepOutcome::Elapsed => {}
+                    }
+                }
+            }
+        }
+    }
 }
 
 async fn submit_with_retry(
@@ -276,58 +508,52 @@ pub async fn run_cancellable(
     let mut stats = V2Stats::default();
     let mut report_at = Instant::now();
     let mut report_hashes = 0u64;
-    let mut pinned_chain_id: Option<[u8; 32]> = None;
+
+    let (job_tx, mut job_rx) = watch::channel::<Option<NetworkJob>>(None);
+    let (log_tx, mut log_rx) = mpsc::unbounded_channel::<(LogSeverity, String)>();
+    let refresh_notify = Arc::new(Notify::new());
+    let watcher_guard = WatcherGuard(Some(tokio::spawn(job_watcher(
+        pool.clone(),
+        config.worker_id.clone(),
+        config.poll_interval,
+        job_tx,
+        Arc::clone(&refresh_notify),
+        Arc::clone(&control),
+        log_tx,
+    ))));
 
     'jobs: loop {
         if control.is_stopped() {
-            return Ok(stats);
+            break 'jobs;
         }
-        let job = match pool
-            .pool_job(&config.worker_id, pinned_chain_id.as_ref())
-            .await
-        {
-            Ok(job) => {
-                if pinned_chain_id.is_none() {
-                    pinned_chain_id = Some(job.chain_id);
-                    log.info(format!(
-                        "Connected to ChainID {}",
-                        hex::encode(job.chain_id)
-                    ));
-                }
-                job
+        drain_logs(&mut log_rx, log);
+        let job = loop {
+            if let Some(job) = job_rx.borrow_and_update().clone() {
+                break job;
             }
-            Err(err) => {
-                let wait = if let Some(rl) = err.downcast_ref::<RateLimitedError>() {
-                    log.warn(format!(
-                        "pool rate limited (HTTP 429); waiting {}s before fetching next job",
-                        rl.retry_after.as_secs()
-                    ));
-                    rl.retry_after
-                } else {
-                    log.error(format!("cannot get a mining job: {err:#}"));
-                    config.poll_interval
-                };
-                if sleep_or_stop(wait, &control).await {
-                    return Ok(stats);
-                }
-                continue;
+            if !wait_for_next_job(&mut job_rx, &mut log_rx, log, &control).await {
+                break 'jobs;
             }
         };
         stats.jobs += 1;
         control.sync_from(&stats);
         let (base, space) = job.nonce_space();
         let mut offset = 0u64;
-        let fetched = Instant::now();
         loop {
             if control.is_stopped() {
-                return Ok(stats);
+                break 'jobs;
             }
-            if fetched.elapsed() >= config.poll_interval {
+            drain_logs(&mut log_rx, log);
+            if job_rx.has_changed().unwrap_or(false) {
                 continue 'jobs;
             }
             let count = batch.min(space - offset.min(space));
             if count < batch {
                 log.warn("job nonce space exhausted; fetching a new job");
+                refresh_notify.notify_one();
+                if !wait_for_next_job(&mut job_rx, &mut log_rx, log, &control).await {
+                    break 'jobs;
+                }
                 continue 'jobs;
             }
             let start = base + offset;
@@ -346,7 +572,7 @@ pub async fn run_cancellable(
             let mut refetch = false;
             for nonce in hits {
                 if control.is_stopped() {
-                    return Ok(stats);
+                    break 'jobs;
                 }
                 let is_block = job.is_block(nonce);
                 if refetch && !is_block {
@@ -394,14 +620,25 @@ pub async fn run_cancellable(
             }
             if let Some(max) = config.max_blocks {
                 if stats.blocks >= max {
-                    return Ok(stats);
+                    break 'jobs;
                 }
             }
+            if job_rx.has_changed().unwrap_or(false) {
+                continue 'jobs;
+            }
             if refetch {
+                refresh_notify.notify_one();
+                if !wait_for_next_job(&mut job_rx, &mut log_rx, log, &control).await {
+                    break 'jobs;
+                }
                 continue 'jobs;
             }
         }
     }
+
+    watcher_guard.shutdown().await;
+    drain_logs(&mut log_rx, log);
+    Ok(stats)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -471,6 +708,7 @@ mod tests {
             worker_id: "txpi1pqqqq.miner".to_string(),
             nonce_prefix: 1,
             chain_id: [0; 32],
+            prev_block_hash: String::new(),
         }
     }
 
@@ -760,5 +998,375 @@ mod tests {
             ..accepted
         };
         assert!(after_submit(false, &found).stop);
+    }
+
+    fn mock_job_json(worker: &str, job_id: &str, height: u64, prev_byte: u8, bits: u32) -> String {
+        let mut header = [0u8; HEADER_LEN];
+        header[..32].copy_from_slice(&[prev_byte; 32]);
+        header[32..36].copy_from_slice(&bits.to_le_bytes());
+        header[36..42].copy_from_slice(&1_800_000_000u64.to_le_bytes()[..6]);
+        header[NONCE_OFFSET..NONCE_OFFSET + 8]
+            .copy_from_slice(&(1u64 << POOL_NONCE_BITS).to_le_bytes());
+        header[50..54].copy_from_slice(&2u32.to_le_bytes());
+        header[54..62].copy_from_slice(&400u64.to_le_bytes());
+        header[62..70].copy_from_slice(&height.to_le_bytes());
+        let body_hash = crate::v2_header::hashes(&header, &[0; 32]).unwrap().0;
+        let network = target_to_rpc_hex(&decode_compact(bits).unwrap());
+        let prev_hex = hex::encode([prev_byte; 32]);
+        json!({
+            "job_id": job_id,
+            "protocol": 1,
+            "worker_id": worker,
+            "height": height,
+            "prev_block_hash": prev_hex,
+            "header_hex": hex::encode(header),
+            "body_hash": hex::encode(body_hash),
+            "chain_id": "00".repeat(32),
+            "bits": format!("{bits:08x}"),
+            "nonce_prefix": 1,
+            "share_target": network,
+            "network_target": network,
+        })
+        .to_string()
+    }
+
+    struct TipTrackingSearcher {
+        inner: CpuSearcher,
+        batch: u64,
+        tip1_prev: [u8; 32],
+        tip1_pushed: Arc<AtomicBool>,
+        tip1_batches_after_push: Arc<AtomicU64>,
+        on_first_tip1_batch: Option<Arc<Notify>>,
+    }
+
+    impl NonceSearcher for TipTrackingSearcher {
+        fn name(&self) -> String {
+            "tip-tracking-cpu".to_string()
+        }
+
+        fn preferred_batch(&self) -> u64 {
+            self.batch
+        }
+
+        fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>> {
+            self.inner.search(job, start, count)
+        }
+
+        fn search_capped(
+            &mut self,
+            job: &SearchJob,
+            start: u64,
+            count: u64,
+        ) -> Result<(Vec<u64>, bool)> {
+            let is_tip1 = job.header[..32] == self.tip1_prev;
+            if is_tip1 && self.tip1_pushed.load(Ordering::Acquire) {
+                self.tip1_batches_after_push.fetch_add(1, Ordering::Relaxed);
+            }
+            let res = self.inner.search_capped(job, start, count);
+            if is_tip1 {
+                // Slow down slightly so the watcher task has a clear window to
+                // deliver tip 2 while at most one batch is in flight.
+                std::thread::sleep(Duration::from_millis(15));
+                if let Some(notify) = self.on_first_tip1_batch.take() {
+                    notify.notify_one();
+                }
+            }
+            res
+        }
+    }
+
+    #[tokio::test]
+    async fn longpoll_pushes_new_tip_and_switches_miner_within_one_batch() {
+        let worker = "txpi1pqqqq.rig1".to_string();
+        let tip1_hash = "aa".repeat(32);
+        let tip1_body = mock_job_json(&worker, "10", 5, 0xaa, 0x1d00_ffff);
+        let tip2_body = mock_job_json(&worker, "11", 6, 0xbb, 0x207f_ffff);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<(String, String, String)>::new()));
+        let rec = Arc::clone(&requests);
+        let tip1_started = Arc::new(Notify::new());
+        let tip1_started_srv = Arc::clone(&tip1_started);
+        let tip2_pushed = Arc::new(AtomicBool::new(false));
+        let tip2_pushed_srv = Arc::clone(&tip2_pushed);
+
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let rec = Arc::clone(&rec);
+                let tip1_started = Arc::clone(&tip1_started_srv);
+                let tip2_pushed = Arc::clone(&tip2_pushed_srv);
+                let tip1_body = tip1_body.clone();
+                let tip2_body = tip2_body.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_length = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                for line in head.lines().skip(1) {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_length = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len() >= end + content_length {
+                                break;
+                            }
+                        }
+                    }
+                    if buf.is_empty() {
+                        return;
+                    }
+                    let end = header_end.unwrap_or(buf.len());
+                    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                    let body = String::from_utf8_lossy(&buf[end..]).to_string();
+                    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+                    let method = parts.next().unwrap_or_default().to_string();
+                    let path = parts.next().unwrap_or_default().to_string();
+                    rec.lock()
+                        .unwrap()
+                        .push((method.clone(), path.clone(), body));
+
+                    let resp_body = if path.starts_with("/pool/jobs") {
+                        if path.contains("longpoll=1") {
+                            if !tip2_pushed.load(Ordering::Acquire) {
+                                tip1_started.notified().await;
+                                tip2_pushed.store(true, Ordering::Release);
+                                tip2_body
+                            } else {
+                                // Subsequent long-poll for tip 2: sleep until aborted.
+                                tokio::time::sleep(Duration::from_secs(30)).await;
+                                tip2_body
+                            }
+                        } else {
+                            tip1_body
+                        }
+                    } else if path == "/pool/submit" {
+                        json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                            .to_string()
+                    } else {
+                        r#"{"error":"not-found"}"#.to_string()
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                        resp_body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let tip1_batches_after_push = Arc::new(AtomicU64::new(0));
+        let searcher = TipTrackingSearcher {
+            inner: CpuSearcher::new(2),
+            batch: 64,
+            tip1_prev: [0xaa; 32],
+            tip1_pushed: Arc::clone(&tip2_pushed),
+            tip1_batches_after_push: Arc::clone(&tip1_batches_after_push),
+            on_first_tip1_batch: Some(tip1_started),
+        };
+        let config = V2MinerConfig {
+            pool_url: format!("http://{addr}"),
+            worker_id: worker.clone(),
+            // Very large poll_interval so standard polling cannot fire in this test.
+            poll_interval: Duration::from_secs(60),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(60),
+        };
+        let log = Log::new();
+        let started = Instant::now();
+        let stats = tokio::time::timeout(
+            Duration::from_secs(5),
+            run(config, Box::new(searcher), &log),
+        )
+        .await
+        .expect("miner did not switch to long-polled tip in time")
+        .unwrap();
+
+        assert_eq!(stats.blocks, 1);
+        assert!(stats.jobs >= 2);
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "switched too slowly: {:?}",
+            started.elapsed()
+        );
+        assert!(
+            tip1_batches_after_push.load(Ordering::Relaxed) <= 1,
+            "miner ran {} extra batches on stale tip after push",
+            tip1_batches_after_push.load(Ordering::Relaxed)
+        );
+
+        let recorded = requests.lock().unwrap();
+        assert!(
+            recorded.iter().any(|(m, p, _)| {
+                m == "GET"
+                    && p.starts_with(&format!("/pool/jobs?worker={worker}&longpoll=1"))
+                    && p.contains(&format!("since_tip={tip1_hash}"))
+            }),
+            "expected longpoll=1 with since_tip={}, got: {:?}",
+            tip1_hash,
+            recorded
+        );
+        assert!(
+            recorded.iter().any(|(m, p, b)| m == "POST"
+                && p == "/pool/submit"
+                && b.contains(r#""job_id":"11""#)),
+            "expected submit for pushed job 11, got: {:?}",
+            recorded
+        );
+    }
+
+    #[tokio::test]
+    async fn http_504_on_longpoll_falls_back_cleanly_to_polling() {
+        let worker = "txpi1pqqqq.rig2".to_string();
+        let tip1_body = mock_job_json(&worker, "20", 5, 0xcc, 0x1d00_ffff);
+        let tip2_body = mock_job_json(&worker, "21", 6, 0xdd, 0x207f_ffff);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+        let rec = Arc::clone(&requests);
+        let non_longpoll_count = Arc::new(AtomicU64::new(0));
+        let non_lp_srv = Arc::clone(&non_longpoll_count);
+
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let rec = Arc::clone(&rec);
+                let non_lp = Arc::clone(&non_lp_srv);
+                let tip1_body = tip1_body.clone();
+                let tip2_body = tip2_body.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_length = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                for line in head.lines().skip(1) {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_length = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len() >= end + content_length {
+                                break;
+                            }
+                        }
+                    }
+                    if buf.is_empty() {
+                        return;
+                    }
+                    let end = header_end.unwrap_or(buf.len());
+                    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+                    let mut parts = head.lines().next().unwrap_or_default().split_whitespace();
+                    let method = parts.next().unwrap_or_default().to_string();
+                    let path = parts.next().unwrap_or_default().to_string();
+                    rec.lock().unwrap().push((method.clone(), path.clone()));
+
+                    let (status, reason, resp_body) = if path.starts_with("/pool/jobs") {
+                        if path.contains("longpoll=1") {
+                            (
+                                504,
+                                "Gateway Timeout",
+                                r#"{"error":"gateway timeout"}"#.to_string(),
+                            )
+                        } else {
+                            let n = non_lp.fetch_add(1, Ordering::Relaxed);
+                            if n == 0 {
+                                (200, "OK", tip1_body)
+                            } else {
+                                (200, "OK", tip2_body)
+                            }
+                        }
+                    } else if path == "/pool/submit" {
+                        (
+                            200,
+                            "OK",
+                            json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                                .to_string(),
+                        )
+                    } else {
+                        (404, "Not Found", r#"{"error":"not-found"}"#.to_string())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                        resp_body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let config = V2MinerConfig {
+            pool_url: format!("http://{addr}"),
+            worker_id: worker.clone(),
+            poll_interval: Duration::from_millis(100),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(60),
+        };
+        let log = Log::new();
+        let searcher = Capped {
+            inner: CpuSearcher::new(2),
+            cap: 64,
+            batch: 64,
+            calls: 0,
+        };
+        let stats = tokio::time::timeout(
+            Duration::from_secs(5),
+            run(config, Box::new(searcher), &log),
+        )
+        .await
+        .expect("miner did not fall back to polling after HTTP 504")
+        .unwrap();
+
+        assert_eq!(stats.blocks, 1);
+        assert!(stats.jobs >= 2);
+
+        let recorded = requests.lock().unwrap();
+        let longpoll_calls = recorded
+            .iter()
+            .filter(|(m, p)| m == "GET" && p.contains("longpoll=1"))
+            .count();
+        let plain_job_calls = recorded
+            .iter()
+            .filter(|(m, p)| m == "GET" && p == &format!("/pool/jobs?worker={worker}"))
+            .count();
+        assert_eq!(
+            longpoll_calls, 1,
+            "expected 1 long-poll attempt before 504 fallback"
+        );
+        assert!(
+            plain_job_calls >= 2,
+            "expected initial + fallback standard polling calls, got {}",
+            plain_job_calls
+        );
     }
 }

@@ -39,7 +39,8 @@ pub const DEFAULT_WORKER_LABEL: &str = "miner";
 /// Default backoff when an HTTP 429 response omits a valid `Retry-After` header.
 pub const DEFAULT_RETRY_AFTER_SECS: u64 = 5;
 const MAX_RETRY_AFTER_SECS: u64 = 120;
-const HTTP_TIMEOUT_SECS: u64 = 15;
+const SUBMIT_HTTP_TIMEOUT_SECS: u64 = 10;
+const JOBS_HTTP_TIMEOUT_SECS: u64 = 35;
 const HEIGHT_OFFSET: usize = 62;
 
 /// Returned when the pool responds with HTTP 429 Too Many Requests.
@@ -47,6 +48,15 @@ const HEIGHT_OFFSET: usize = 62;
 #[error("pool rate limited (HTTP 429); retry after {}s", retry_after.as_secs())]
 pub struct RateLimitedError {
     pub retry_after: Duration,
+}
+
+/// Returned when `GET /pool/jobs?longpoll=1` fails with a status indicating
+/// that the server or proxy does not support long-polling (400, 501, 504).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("pool long-poll unavailable (HTTP {status}): {body}")]
+pub struct LongPollUnsupportedError {
+    pub status: StatusCode,
+    pub body: String,
 }
 
 /// Normalize a user-supplied pool URL, DNS hostname, or IP[:port] into a base
@@ -225,6 +235,7 @@ pub struct NetworkJob {
     pub worker_id: String,
     pub nonce_prefix: u32,
     pub chain_id: [u8; 32],
+    pub prev_block_hash: String,
 }
 
 impl NetworkJob {
@@ -316,6 +327,12 @@ impl NetworkJob {
         if job["height"].as_u64() != Some(height) {
             bail!("mining job height differs from header height {height}");
         }
+        let prev_block_hash = job
+            .get("prev_block_hash")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         Ok(Self {
             search: SearchJob::new(header, &chain_id, share_target),
             network_target,
@@ -324,6 +341,7 @@ impl NetworkJob {
             worker_id,
             nonce_prefix,
             chain_id,
+            prev_block_hash,
         })
     }
 }
@@ -372,19 +390,34 @@ pub struct Submission {
 
 /// HTTP client for a Lotus node's built-in mining pool (or public relay such
 /// as `https://pool.lotus.net`).
+///
+/// Uses two independent `reqwest::Client` instances (`submit_client` for
+/// `/pool/submit` and `/pool/stats`, `jobs_client` for `/pool/jobs`) so that
+/// submitting a winning block is never head-of-line blocked by a sleeping
+/// long-poll connection.
+#[derive(Clone)]
 pub struct PoolClient {
     base_url: String,
-    client: reqwest::Client,
+    submit_client: reqwest::Client,
+    jobs_client: reqwest::Client,
 }
 
 impl PoolClient {
     pub fn new(pool_url: &str) -> Result<Self> {
         let base_url = normalize_pool_url(pool_url)?;
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(HTTP_TIMEOUT_SECS))
+        let submit_client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(SUBMIT_HTTP_TIMEOUT_SECS))
             .build()
-            .wrap_err("failed to build HTTP pool client")?;
-        Ok(Self { base_url, client })
+            .wrap_err("failed to build HTTP pool submit client")?;
+        let jobs_client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(JOBS_HTTP_TIMEOUT_SECS))
+            .build()
+            .wrap_err("failed to build HTTP pool jobs client")?;
+        Ok(Self {
+            base_url,
+            submit_client,
+            jobs_client,
+        })
     }
 
     pub fn base_url(&self) -> &str {
@@ -394,7 +427,7 @@ impl PoolClient {
     pub async fn pool_stats(&self) -> Result<Value> {
         let url = format!("{}/pool/stats", self.base_url);
         let response = self
-            .client
+            .submit_client
             .get(&url)
             .header(ACCEPT, "application/json")
             .send()
@@ -419,9 +452,40 @@ impl PoolClient {
         expected_chain_id: Option<&[u8; 32]>,
     ) -> Result<NetworkJob> {
         let url = format!("{}/pool/jobs?worker={worker_id}", self.base_url);
+        self.fetch_job(&url, expected_chain_id, false).await
+    }
+
+    /// Long-poll `GET /pool/jobs` waiting up to `timeout_ms` for a new chain tip
+    /// different from `since_tip`.
+    pub async fn get_job_longpoll(
+        &self,
+        worker_id: &str,
+        since_tip: Option<&str>,
+        timeout_ms: u64,
+        expected_chain_id: Option<&[u8; 32]>,
+    ) -> Result<NetworkJob> {
+        let url = match since_tip.filter(|s| !s.is_empty()) {
+            Some(tip) => format!(
+                "{}/pool/jobs?worker={worker_id}&longpoll=1&since_tip={tip}&timeout_ms={timeout_ms}",
+                self.base_url
+            ),
+            None => format!(
+                "{}/pool/jobs?worker={worker_id}&longpoll=1&timeout_ms={timeout_ms}",
+                self.base_url
+            ),
+        };
+        self.fetch_job(&url, expected_chain_id, true).await
+    }
+
+    async fn fetch_job(
+        &self,
+        url: &str,
+        expected_chain_id: Option<&[u8; 32]>,
+        is_longpoll: bool,
+    ) -> Result<NetworkJob> {
         let response = self
-            .client
-            .get(&url)
+            .jobs_client
+            .get(url)
             .header(ACCEPT, "application/json")
             .send()
             .await
@@ -432,6 +496,18 @@ impl PoolClient {
             return Err(RateLimitedError { retry_after }.into());
         }
         let text = response.text().await?;
+        if is_longpoll
+            && matches!(
+                status,
+                StatusCode::GATEWAY_TIMEOUT | StatusCode::BAD_REQUEST | StatusCode::NOT_IMPLEMENTED
+            )
+        {
+            return Err(LongPollUnsupportedError {
+                status,
+                body: text.trim().to_string(),
+            }
+            .into());
+        }
         if !status.is_success() {
             bail!("GET /pool/jobs failed ({status}): {}", text.trim());
         }
@@ -452,7 +528,7 @@ impl PoolClient {
             "nonce": nonce.to_string(),
         });
         let response = self
-            .client
+            .submit_client
             .post(&url)
             .header(CONTENT_TYPE, "application/json")
             .header(ACCEPT, "application/json")
@@ -608,6 +684,8 @@ mod tests {
                     200 => "OK",
                     429 => "Too Many Requests",
                     400 => "Bad Request",
+                    501 => "Not Implemented",
+                    504 => "Gateway Timeout",
                     _ => "Error",
                 };
                 let mut resp = format!(
@@ -729,6 +807,16 @@ mod tests {
         assert_eq!(job.nonce_space(), (1 << 40, 1 << 40));
         assert_eq!(job.job_id, "3");
         assert_eq!(job.nonce_prefix, 1);
+        assert_eq!(job.prev_block_hash, "ab".repeat(32));
+
+        // Older servers omitting `prev_block_hash` still parse with empty string.
+        let mut without_prev = sample_pool_job("txpi1pqqqq.rig1");
+        without_prev
+            .as_object_mut()
+            .unwrap()
+            .remove("prev_block_hash");
+        let parsed_without_prev = NetworkJob::from_pool_job(&without_prev, Some(&[0; 32])).unwrap();
+        assert!(parsed_without_prev.prev_block_hash.is_empty());
 
         // Header-only (`header_hex` without `header` alias) is also accepted.
         let mut header_hex_only = sample_pool_job("txpi1pqqqq.rig1");
@@ -861,5 +949,154 @@ mod tests {
             rl2.retry_after,
             Duration::from_secs(DEFAULT_RETRY_AFTER_SECS)
         );
+    }
+
+    #[tokio::test]
+    async fn get_job_longpoll_sends_query_params_and_detects_unsupported_status() {
+        let worker = "txpi1pqqqq.rig1";
+        let tip = "ab".repeat(32);
+        let job_json = sample_pool_job(worker);
+        let (base_url, recorded) = spawn_mock_pool(vec![
+            (200, vec![], job_json.to_string()),
+            (504, vec![], "gateway timeout".to_string()),
+            (400, vec![], "bad request".to_string()),
+            (501, vec![], "not implemented".to_string()),
+        ])
+        .await;
+
+        let client = PoolClient::new(&base_url).unwrap();
+        let job = client
+            .get_job_longpoll(worker, Some(&tip), 25_000, None)
+            .await
+            .unwrap();
+        assert_eq!(job.prev_block_hash, tip);
+
+        for expected_status in [
+            StatusCode::GATEWAY_TIMEOUT,
+            StatusCode::BAD_REQUEST,
+            StatusCode::NOT_IMPLEMENTED,
+        ] {
+            let err = client
+                .get_job_longpoll(worker, None, 25_000, None)
+                .await
+                .unwrap_err();
+            let lp_err = err
+                .downcast_ref::<LongPollUnsupportedError>()
+                .expect("expected LongPollUnsupportedError");
+            assert_eq!(lp_err.status, expected_status);
+        }
+
+        let reqs = recorded.lock().unwrap();
+        assert_eq!(reqs.len(), 4);
+        assert_eq!(
+            reqs[0].target,
+            format!("/pool/jobs?worker={worker}&longpoll=1&since_tip={tip}&timeout_ms=25000")
+        );
+        assert_eq!(
+            reqs[1].target,
+            format!("/pool/jobs?worker={worker}&longpoll=1&timeout_ms=25000")
+        );
+    }
+
+    #[tokio::test]
+    async fn submit_succeeds_concurrently_while_longpoll_is_sleeping() {
+        use std::time::Instant;
+        use tokio::sync::Notify;
+
+        let worker = "txpi1pqqqq.rig1";
+        let tip = "ab".repeat(32);
+        let job_json = sample_pool_job(worker).to_string();
+        let job = NetworkJob::from_pool_job(&sample_pool_job(worker), None).unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let longpoll_entered = Arc::new(Notify::new());
+        let release_longpoll = Arc::new(Notify::new());
+        let lp_entered_srv = Arc::clone(&longpoll_entered);
+        let lp_release_srv = Arc::clone(&release_longpoll);
+        let job_body_srv = job_json.clone();
+
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let lp_entered = Arc::clone(&lp_entered_srv);
+                let lp_release = Arc::clone(&lp_release_srv);
+                let job_body = job_body_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_length = 0usize;
+                    loop {
+                        let n = stream.read(&mut chunk).await.unwrap();
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(pos + 4);
+                                let head = String::from_utf8_lossy(&buf[..pos]);
+                                for line in head.lines().skip(1) {
+                                    if let Some((k, v)) = line.split_once(':') {
+                                        if k.eq_ignore_ascii_case("content-length") {
+                                            content_length = v.trim().parse().unwrap_or(0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len() >= end + content_length {
+                                break;
+                            }
+                        }
+                    }
+                    let head = String::from_utf8_lossy(&buf[..header_end.unwrap_or(buf.len())]);
+                    let first = head.lines().next().unwrap_or_default();
+                    let target = first.split_whitespace().nth(1).unwrap_or_default();
+                    let body = if target.contains("longpoll=1") {
+                        lp_entered.notify_one();
+                        lp_release.notified().await;
+                        job_body
+                    } else {
+                        json!({"accepted": true, "block_found": true, "reason": "accepted"})
+                            .to_string()
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    stream.write_all(resp.as_bytes()).await.unwrap();
+                });
+            }
+        });
+
+        let client = PoolClient::new(&format!("http://{addr}")).unwrap();
+        let lp_client = client.clone();
+        let lp_task = tokio::spawn(async move {
+            lp_client
+                .get_job_longpoll(worker, Some(&tip), 25_000, None)
+                .await
+        });
+
+        // Wait until the long-poll request is actively sleeping on the server.
+        longpoll_entered.notified().await;
+
+        // Submit a winning block concurrently while the long-poll is sleeping.
+        let started = Instant::now();
+        let submission = client.submit(&job, (1u64 << 40) + 7).await.unwrap();
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "submit must not be blocked by sleeping long-poll"
+        );
+        assert!(submission.accepted);
+        assert!(submission.block_found);
+
+        // Now release the sleeping long-poll and ensure it completes cleanly.
+        release_longpoll.notify_one();
+        let lp_job = lp_task.await.unwrap().unwrap();
+        assert_eq!(lp_job.job_id, "3");
+        server.await.unwrap();
     }
 }
