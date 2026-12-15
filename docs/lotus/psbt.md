@@ -196,7 +196,7 @@ The digest comes from `PrepareSigningContextChecked` and `SigningMessage` with t
 
 The node dispatches native documents in `decodepsbt`, `combinepsbt`, `finalizepsbt`, `converttopsbt` and `utxoupdatepsbt`, and in the wallet's `walletprocesspsbt`; `walletcreatefundednativepsbt` creates one. Native documents use their own container path with the shared map framing and the consensus codecs, never `ProduceSignature` or `final_script_sig`. The inherited `src/psbt.*` handles legacy PSBTs only; legacy bridge signatures are checked by `src/script/bridge_checker.*` and `CScriptCheck::CheckLegacyBridgeInput`.
 
-## Test vectors
+## Conformance tests
 
 - `examples/psbt-profile-vectors.json`, checked by `tools/psbt_profile_checks.py`, covers container and schema rejection and round-trip preservation. It does not test signatures, coin proofs or the VM.
 - The node's `src/lotus_v2/psbt_test/profile_vectors.json` is checked by `psbt_test/check_vectors.py`.

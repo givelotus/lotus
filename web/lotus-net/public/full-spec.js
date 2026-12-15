@@ -35,7 +35,6 @@ if (diagrams.length) {
     }
   } catch {
     // Keep the authored diagram text when the renderer cannot be loaded.
-  } finally {
-    content.dataset.diagramsReady = 'true'
   }
 }
+content.dataset.diagramsReady = 'true'

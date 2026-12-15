@@ -387,6 +387,9 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), r
     const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
     const vectors = vectorSection(page.slug)
     const article = body.replace(/<\/h1>/, () => '</h1>' + vectors)
+    const ids = [...article.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
+    const repeated = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
+    if (repeated.length) throw new Error(`Specification structure:\n${file}: duplicate anchor ${repeated.map(id => '#' + id).join(', ')} with the test-vector section`)
     return { ...page, file, content, title, number, route: routeOf(page), article, headings, source: blob + file }
   })
   pages.forEach((page, index) => {
