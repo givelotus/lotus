@@ -28,7 +28,7 @@ import { verifyRecoveryBackup } from './recovery-verify.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
-import { archiveVault, backup, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
+import { archiveVault, backup, changeVaultPassword, importPairedSeed, openVault, vaultIdentifier, vaultStatus } from './vault.js';
 import { detectExtensionRuntime } from './wallet-nav.js';
 import {
   clearExtensionAccountSession,
@@ -603,8 +603,56 @@ async function flushAccountStateSync() {
   }
 }
 
+const localPwCurrent = ref('');
+const localPwNext = ref('');
+const localPwConfirm = ref('');
+const localPwBusy = ref(false);
+const localPwStatus = ref('');
+const localPwError = ref('');
+
+function clearLocalPasswordForm() {
+  localPwCurrent.value = '';
+  localPwNext.value = '';
+  localPwConfirm.value = '';
+  localPwStatus.value = '';
+  localPwError.value = '';
+}
+
+async function submitLocalPasswordChange() {
+  if (localPwBusy.value || walletBusy.value || accountBusy.value || accountRecord.value) return;
+  localPwStatus.value = '';
+  localPwError.value = '';
+  if (!localPwCurrent.value) {
+    localPwError.value = 'Enter your current wallet password.';
+    return;
+  }
+  if (localPwNext.value.length < 12) {
+    localPwError.value = 'Use at least 12 characters for your new password.';
+    return;
+  }
+  if (localPwNext.value !== localPwConfirm.value) {
+    localPwError.value = 'New passwords do not match.';
+    return;
+  }
+  localPwBusy.value = true;
+  try {
+    await changeVaultPassword(checkpoint.value, localPwCurrent.value, localPwNext.value, {
+      chainId: network.value.chainId,
+    });
+    localPwCurrent.value = '';
+    localPwNext.value = '';
+    localPwConfirm.value = '';
+    localPwStatus.value = 'Wallet password updated for this browser.';
+  } catch (failure) {
+    localPwError.value = failure?.message || 'Could not update the wallet password.';
+  } finally {
+    localPwBusy.value = false;
+  }
+}
+
 function lock() {
   clearSessionAccountSync();
+  clearLocalPasswordForm();
   const pendingApproval = pendingApprovalResolve;
   pendingApprovalResolve = null;
   pendingApproval?.({ approved: false });
@@ -1290,6 +1338,75 @@ onBeforeUnmount(() => {
           :chain-id="network.chainId"
           :disabled="walletBusy || accountBusy"
         />
+
+        <section v-if="!accountRecord" class="wallet-setting" aria-labelledby="wallet-change-password">
+          <h2 id="wallet-change-password">Wallet password</h2>
+          <p class="small muted">Changing your password re-encrypts this browser’s local wallet in place. If you forget your password later, your wallet can only be recovered with your Recovery Code.</p>
+          <details>
+            <summary>Change local wallet password</summary>
+            <form method="post" name="vase-local-password-change" class="local-pw-form" autocomplete="on" @submit.prevent="submitLocalPasswordChange">
+              <label for="vase-local-pw-username" class="sr-only">Wallet identifier</label>
+              <input id="vase-local-pw-username" type="text" name="username" :value="vaultIdentifier(checkpoint)" autocomplete="username" readonly class="sr-only">
+              <div class="field">
+                <label for="vase-local-pw-current">Current wallet password</label>
+                <input
+                  id="vase-local-pw-current"
+                  v-model="localPwCurrent"
+                  name="current-password"
+                  type="password"
+                  required
+                  autocomplete="current-password"
+                  :disabled="localPwBusy || walletBusy || accountBusy"
+                >
+              </div>
+              <div class="field">
+                <label for="vase-local-pw-next">New wallet password (at least 12 characters)</label>
+                <input
+                  id="vase-local-pw-next"
+                  v-model="localPwNext"
+                  name="new-password"
+                  type="password"
+                  minlength="12"
+                  passwordrules="minlength: 12; required: lower; required: upper; required: digit;"
+                  required
+                  autocomplete="new-password"
+                  :disabled="localPwBusy || walletBusy || accountBusy"
+                  @change="localPwNext = $event.target.value"
+                >
+                <PasswordStrengthMeter :password="localPwNext" />
+              </div>
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="vase-local-pw-confirm">Confirm new wallet password</label>
+                  <span
+                    v-if="localPwConfirm.length > 0"
+                    class="pw-match"
+                    :class="localPwNext === localPwConfirm ? 'is-match' : 'is-mismatch'"
+                  >{{ localPwNext === localPwConfirm ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+                </div>
+                <input
+                  id="vase-local-pw-confirm"
+                  v-model="localPwConfirm"
+                  name="confirm-new-password"
+                  type="password"
+                  minlength="12"
+                  passwordrules="minlength: 12; required: lower; required: upper; required: digit;"
+                  required
+                  autocomplete="new-password"
+                  :disabled="localPwBusy || walletBusy || accountBusy"
+                  @change="localPwConfirm = $event.target.value"
+                >
+              </div>
+              <p v-if="localPwStatus" role="status" class="recovery-status is-valid" data-testid="local-pw-status">{{ localPwStatus }}</p>
+              <p v-if="localPwError" role="alert" class="recovery-status is-invalid" data-testid="local-pw-error">{{ localPwError }}</p>
+              <button
+                type="submit"
+                data-testid="local-pw-submit"
+                :disabled="localPwBusy || walletBusy || accountBusy || !localPwCurrent || localPwNext.length < 12 || localPwNext !== localPwConfirm"
+              >{{ localPwBusy ? 'Updating password…' : 'Change wallet password' }}</button>
+            </form>
+          </details>
+        </section>
 
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>

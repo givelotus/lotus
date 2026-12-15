@@ -274,6 +274,7 @@ export function createAccountClient({
     account: async () => account(await request('account')),
     loginOpaque, registerOpaque, prepareOpaqueRegistration, migrateLegacy,
     startEnrollment: email => request('start-enrollment', { email: String(email ?? '').trim() }),
+    requestPasswordReset: email => request('request-password-reset', { email: String(email ?? '').trim() }),
     enrollmentDetails: async token => {
       const result = await request('enrollment-details', { token: String(token ?? '').trim() })
       if (typeof result?.email !== 'string' || !result.email) throw new TypeError('Invalid enrollment response')

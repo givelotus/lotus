@@ -11,6 +11,8 @@ const emit=defineEmits(['busy-change','signout','close','switch-signin','authent
 const expanded=ref(Boolean(props.record || props.startExpanded || props.signupOnly));
 const email=ref('');
 const password=ref('');
+const forgotPasswordMode=ref(false);
+const resetLinkSent=ref(false);
 const signupStep=ref('email');
 const signupTokenInput=ref('');
 const enrollToken=ref('');
@@ -292,6 +294,16 @@ function extractEnrollmentToken(raw) {
   const match = trimmed.match(/(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])/);
   return match ? match[1] : '';
 }
+function requestAccountPasswordReset() {
+  return run(async (check) => {
+    const trimmed = email.value.trim();
+    if (!trimmed) throw new Error('Enter your email address.');
+    await accountClient().requestPasswordReset(trimmed);
+    check();
+    resetLinkSent.value = true;
+    status.value = 'If this email belongs to a verified account, check your inbox for a password reset link.';
+  });
+}
 function startAccountSignup() {
   return run(async (check) => {
     const trimmed = email.value.trim();
@@ -423,13 +435,29 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
       <p v-if="record" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
-      <form v-if="!auth" method="post" name="lotus-account-signin" @submit.prevent="authenticate('password')" autocomplete="on">
+      <form v-if="!auth && forgotPasswordMode" method="post" name="lotus-account-password-reset" @submit.prevent="requestAccountPasswordReset" autocomplete="on">
+        <p class="recovery-status is-invalid reset-warning-box" role="note" data-testid="lotus-account-reset-warning">
+          Resetting your password (instead of changing it while signed in) cannot decrypt your existing cloud wallet backup. Your wallet will be lost unless you have your Recovery Code or Recovery Shares.
+        </p>
+        <div class="field">
+          <label for="lotus-reset-email">Lotus account email</label>
+          <input id="lotus-reset-email" v-model="email" name="username" type="email" required autocomplete="username" placeholder="you@example.com" :disabled="pending||busy">
+        </div>
+        <div class="actions account-signin-actions">
+          <button type="submit" data-testid="lotus-account-reset-submit" :disabled="pending||busy">{{ resetLinkSent ? 'Send reset link again' : 'Send password reset link' }}</button>
+          <button type="button" class="secondary" :disabled="pending||busy" @click="forgotPasswordMode=false; resetLinkSent=false; error=''; status=''">Back to sign in</button>
+        </div>
+      </form>
+      <form v-else-if="!auth" method="post" name="lotus-account-signin" @submit.prevent="authenticate('password')" autocomplete="on">
         <div class="field">
           <label for="lotus-wallet-email">Lotus account email</label>
           <input id="lotus-wallet-email" v-model="email" name="username" type="email" required autocomplete="username" placeholder="you@example.com" :disabled="pending||busy">
         </div>
         <div class="field">
-          <label for="lotus-wallet-account-password">Lotus account password</label>
+          <div class="field-label-row">
+            <label for="lotus-wallet-account-password">Lotus account password</label>
+            <button type="button" class="text-button inline-forgot-btn" data-testid="lotus-account-forgot-password" :disabled="pending||busy" @click="forgotPasswordMode=true; resetLinkSent=false; error=''; status=''">Forgot password?</button>
+          </div>
           <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
         </div>
         <div class="actions account-signin-actions">
@@ -441,8 +469,8 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
             :disabled="pending||busy" @click="offlineUnlock(mapping)">Unlock locally with passkey {{index+1}}</button>
         </template>
-        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. An account password reset by itself cannot recover your wallet.</p>
-        <p v-else class="small muted restore-note">An account password reset by itself cannot recover your wallet.</p>
+        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>. Resetting a forgotten password cannot unlock your wallet backup without your Recovery Code.</p>
+        <p v-else class="small muted restore-note">Resetting a forgotten password (instead of changing it while signed in) cannot unlock your wallet backup — your wallet will be lost unless you have your Recovery Code.</p>
       </form>
       <template v-if="auth && !pending">
         <p v-if="previousTestnetBackup" role="status" data-testid="lotus-wallet-testnet-reset">{{ resetTestnetBackupMessage }}</p>
@@ -507,7 +535,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <details v-if="freshPassword">
             <summary>Change Lotus account password safely</summary>
             <form method="post" name="lotus-account-password-change" @submit.prevent="action('change-password')" autocomplete="on">
-              <p>Your next password will receive a verified wallet wrapper before activation. If an existing server backup is present, its updated encrypted copy is also verified before changing the credential.</p>
+              <p>Changes your shared Lotus account password (used in both Citizens and Vase) and re-encrypts your cloud wallet backup in one step. Every existing server backup is re-wrapped and verified before the new password activates.</p>
               <template v-if="auth?.email || email">
                 <label for="lotus-change-password-email">Lotus account email</label>
                 <input id="lotus-change-password-email" type="email" name="username" :value="auth?.email || email" autocomplete="username" readonly class="readonly-email-input">
@@ -608,6 +636,9 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 .account-wallet-panel .field {display:grid; gap:.25rem;}
 .account-wallet-panel label {margin:0; font-size:.9rem; font-weight:600; color:var(--text-label, var(--text-primary));}
 .account-wallet-panel .field-label-row {display:flex; align-items:baseline; justify-content:space-between; gap:.5rem;}
+.account-wallet-panel .inline-forgot-btn {width:auto; min-height:24px; padding:.1rem .2rem; border:0; background:transparent; box-shadow:none; color:var(--text-secondary); font-size:.82rem; font-weight:500;}
+.account-wallet-panel .inline-forgot-btn:hover:not(:disabled) {background:transparent; color:var(--text-primary); text-decoration:underline; transform:none; box-shadow:none;}
+.account-wallet-panel .reset-warning-box {line-height:1.4; font-weight:500;}
 .account-wallet-panel .pw-match {font-size:.8rem; font-weight:600;}
 .account-wallet-panel .pw-match.is-match {color:var(--status-ok, #34d399);}
 .account-wallet-panel .pw-match.is-mismatch {color:#fca5a5;}
