@@ -2246,11 +2246,10 @@ onBeforeUnmount(() => {
           </div>
           <div class="ledger-filters">
             <button
-              v-if="paginatedPayments.items?.length"
               type="button"
               class="ledger-export-btn"
               data-testid="export-tax-csv"
-              :disabled="busy"
+              :disabled="busy || !history?.length"
               @click="homeActivityRef?.exportCsv()"
             >Export Tax CSV</button>
             <div class="ledger-direction-pills" role="group" aria-label="Filter payments by direction">
@@ -2289,6 +2288,7 @@ onBeforeUnmount(() => {
           v-if="paginatedPayments.items && (paginatedPayments.items.length || historyFresh)"
           ref="homeActivityRef"
           :records="paginatedPayments.items"
+          :export-records="history ?? []"
           :tip-height="tipHeight"
           :unresolved-payment="unresolved"
           :contacts="contactsByAddress"
