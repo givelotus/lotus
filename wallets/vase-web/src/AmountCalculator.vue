@@ -549,4 +549,56 @@ function onCycleUnit() {
 .calc-equals:hover:not(:disabled) {
   background: rgba(232, 93, 153, 0.34);
 }
+@media (max-height: 780px) {
+  .calc-keypad { gap: .22rem; margin-top: 0; }
+  .calc-display { gap: .05rem; padding: .28rem .5rem .22rem; border-radius: 10px; }
+  .calc-hero { font-size: 1.35rem; line-height: 1.1; }
+  .calc-expression { height: 18px; min-height: 18px; font-size: .75rem; }
+  .calc-secondary { min-height: 16px; font-size: .72rem; }
+  .calc-util-row { gap: .25rem; }
+  .calc-util-btn { min-height: 30px; padding: .15rem .55rem; font-size: .75rem; border-radius: 8px; }
+  .calc-grid { gap: .22rem; }
+  .calc-key { min-height: 34px; padding: .15rem; border-radius: 9px; font-size: 1.02rem; }
+  .calc-op, .calc-equals { font-size: 1.15rem; }
+  .calc-back, .calc-ac { font-size: .9rem; }
+}
+:global(html[data-ext-mode="sidebar"]) .calc-keypad,
+:global(html[data-ext-mode="sidepanel"]) .calc-keypad,
+:global(html[data-ext-mode="popup"]) .calc-keypad { gap: .22rem; margin-top: 0; }
+:global(html[data-ext-mode="sidebar"]) .calc-display,
+:global(html[data-ext-mode="sidepanel"]) .calc-display,
+:global(html[data-ext-mode="popup"]) .calc-display { gap: .05rem; padding: .28rem .5rem .22rem; border-radius: 10px; }
+:global(html[data-ext-mode="sidebar"]) .calc-hero,
+:global(html[data-ext-mode="sidepanel"]) .calc-hero,
+:global(html[data-ext-mode="popup"]) .calc-hero { font-size: 1.35rem; line-height: 1.1; }
+:global(html[data-ext-mode="sidebar"]) .calc-expression,
+:global(html[data-ext-mode="sidepanel"]) .calc-expression,
+:global(html[data-ext-mode="popup"]) .calc-expression { height: 18px; min-height: 18px; font-size: .75rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-secondary,
+:global(html[data-ext-mode="sidepanel"]) .calc-secondary,
+:global(html[data-ext-mode="popup"]) .calc-secondary { min-height: 16px; font-size: .72rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-util-row,
+:global(html[data-ext-mode="sidepanel"]) .calc-util-row,
+:global(html[data-ext-mode="popup"]) .calc-util-row { gap: .25rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-util-btn,
+:global(html[data-ext-mode="sidepanel"]) .calc-util-btn,
+:global(html[data-ext-mode="popup"]) .calc-util-btn { min-height: 30px; padding: .15rem .55rem; font-size: .75rem; border-radius: 8px; }
+:global(html[data-ext-mode="sidebar"]) .calc-grid,
+:global(html[data-ext-mode="sidepanel"]) .calc-grid,
+:global(html[data-ext-mode="popup"]) .calc-grid { gap: .22rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-key,
+:global(html[data-ext-mode="sidepanel"]) .calc-key,
+:global(html[data-ext-mode="popup"]) .calc-key { min-height: 34px; padding: .15rem; border-radius: 9px; font-size: 1.02rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-op,
+:global(html[data-ext-mode="sidepanel"]) .calc-op,
+:global(html[data-ext-mode="popup"]) .calc-op,
+:global(html[data-ext-mode="sidebar"]) .calc-equals,
+:global(html[data-ext-mode="sidepanel"]) .calc-equals,
+:global(html[data-ext-mode="popup"]) .calc-equals { font-size: 1.15rem; }
+:global(html[data-ext-mode="sidebar"]) .calc-back,
+:global(html[data-ext-mode="sidepanel"]) .calc-back,
+:global(html[data-ext-mode="popup"]) .calc-back,
+:global(html[data-ext-mode="sidebar"]) .calc-ac,
+:global(html[data-ext-mode="sidepanel"]) .calc-ac,
+:global(html[data-ext-mode="popup"]) .calc-ac { font-size: .9rem; }
 </style>

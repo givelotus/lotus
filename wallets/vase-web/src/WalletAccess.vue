@@ -330,7 +330,7 @@ if (typeof globalThis.location?.hash === 'string' && globalThis.location.hash.in
     try { globalThis.history?.replaceState?.(null, '', globalThis.location.pathname + globalThis.location.search); } catch {}
   }
 }
-const canLocalPasskey = supportsPasskey();
+const canLocalPasskey = !isExtensionOrigin && supportsPasskey();
 const isExtensionRuntime = detectExtensionRuntime();
 const localPasskeys = ref([]);
 const localPasskeyLabel = ref('');
@@ -899,14 +899,15 @@ async function resetActiveWallet() {
     error.value = failure.message;
   }
 }
-function isMobileViewport() {
-  if (typeof window === 'undefined') return false;
-  return Boolean(window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
+function shouldLockOnHide() {
+  if (isExtensionOrigin || isExtensionRuntime) return false;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 }
 function onVisible() {
   if (!seed.value) return;
   if (document.hidden) {
-    if (isMobileViewport() && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) {
+    if (shouldLockOnHide() && !walletBusy.value && !accountBusy.value && !miningBusy.value && !localPasskeyBusy.value) {
       lock();
     }
     return;
