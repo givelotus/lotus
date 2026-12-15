@@ -1671,8 +1671,6 @@
     "leadAfter": "上限を備えた UTXO ネイティブのスマートコントラクトを記述でき、すべての支出でブロードキャスト前に最悪コストが確定します。ノード内蔵の Chronik インデクサーとコンセンサス強制のネイティブトークンが支えます。",
     "hero": {
       "languageRef": "Lotus 言語リファレンス",
-      "vmSpec": "Lotus VM 仕様",
-      "exchangeIntegration": "取引所連携",
       "playground": "コントラクトプレイグラウンドを開く"
     },
     "showcase": {

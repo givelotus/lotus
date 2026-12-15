@@ -1671,8 +1671,6 @@
     "leadAfter": "tại thời điểm biên dịch để mọi giao dịch chi tiêu đều biết trước chi phí xấu nhất trước khi phát đi. Được hậu thuẫn bởi trình lập chỉ mục Chronik tích hợp sẵn trong nút và token bản địa thực thi ở tầng đồng thuận.",
     "hero": {
       "languageRef": "Tài liệu tham khảo ngôn ngữ Lotus",
-      "vmSpec": "Đặc tả Lotus VM",
-      "exchangeIntegration": "Tích hợp cho sàn giao dịch",
       "playground": "Mở Playground Hợp đồng"
     },
     "showcase": {

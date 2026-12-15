@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { after, test } from 'node:test'
-import { buildRevision, checkLinks, renderSpecs, specPages, structure } from './specs.mjs'
+import { buildRevision, checkAppLinks, checkLinks, renderSpecs, specPages, structure } from './specs.mjs'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'lotus-specs-test-'))
 after(() => rmSync(scratch, { recursive: true, force: true }))
@@ -67,4 +67,20 @@ test('the stylesheet link carries the hash of the stylesheet it names', () => {
   const css = readFileSync(new URL('../public/spec.css', import.meta.url))
   const hash = createHash('sha256').update(css).digest('hex').slice(0, 10)
   assert.match(html, new RegExp(`<link rel="stylesheet" href="/spec\\.css\\?v=${hash}">`))
+})
+
+test('a site page linking a specification page or anchor that was not generated fails the build', () => {
+  const out = path.join(scratch, 'app-links')
+  mkdirSync(path.join(out, 'developers/specs/a'), { recursive: true })
+  writeFileSync(path.join(out, 'developers/specs/index.html'), '<h1 id="t">T</h1>')
+  writeFileSync(path.join(out, 'developers/specs/a/index.html'), '<h2 id="here">x</h2>')
+  const app = path.join(scratch, 'app')
+  mkdirSync(path.join(app, 'pages'), { recursive: true })
+  writeFileSync(path.join(app, 'pages/good.vue'), `<a href="/developers/specs/a/#here">ok</a>
+<script setup>const specs = '/developers/specs/'</script><a :href="specs + 'a/'">ok</a><a :href="specs">ok</a>`)
+  assert.equal(checkAppLinks(out, app), 3)
+  writeFileSync(path.join(app, 'pages/bad.vue'), `<script setup>const specs = '/developers/specs/'</script>
+<a :href="specs + 'gone/'">x</a><a href="/developers/specs/a/#missing">x</a>`)
+  assert.throws(() => checkAppLinks(out, app), err =>
+    /bad\.vue: \/developers\/specs\/gone\/ \(no such page\)/.test(err.message) && /a\/#missing \(no such anchor\)/.test(err.message) && !/good\.vue/.test(err.message))
 })

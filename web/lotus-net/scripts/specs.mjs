@@ -462,6 +462,42 @@ export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
   return pages.size
 }
 
+// Links from the site's own pages into the specification. The Nuxt pages are generated after
+// this script, so their source is read: every '/developers/specs/...' literal, and every
+// `specs + '...'` where the file sets `const specs = '/developers/specs/'`, must name a
+// generated page or file, and its fragment an anchor on that page.
+export function checkAppLinks(out, appDir = path.join(project, 'app')) {
+  const files = []
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(abs)
+      else if (/\.(vue|js|mjs|ts|json)$/.test(entry.name)) files.push(abs)
+    }
+  }
+  walk(appDir)
+  const broken = []
+  let count = 0
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8')
+    const hrefs = [...source.matchAll(/\/developers\/specs\/[^\s'"`<>)\\]*/g)].map(m => m[0])
+    if (/const specs = '\/developers\/specs\/'/.test(source)) {
+      hrefs.push(...[...source.matchAll(/\bspecs \+ '([^']*)'/g)].map(m => base + m[1]))
+    }
+    for (const href of hrefs) {
+      count++
+      const url = new URL(href, 'https://lotus.net')
+      const target = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname)
+      const fragment = decodeURIComponent(url.hash.slice(1))
+      const where = `${path.relative(appDir, file)}: ${href}`
+      if (!existsSync(target)) broken.push(`${where} (no such page)`)
+      else if (fragment && target.endsWith('.html') && ![...readFileSync(target, 'utf8').matchAll(/\sid="([^"]+)"/g)].some(m => m[1] === fragment)) broken.push(`${where} (no such anchor)`)
+    }
+  }
+  if (broken.length) throw new Error('Site pages link to specification pages that were not generated:\n' + broken.join('\n'))
+  return count
+}
+
 function publishLegacy(root, out, blob) {
   // Historical Lotus Legacy specifications, kept apart from the current specification.
   for (const slug of ['addresses', 'blockheader', 'txid', 'subsidy']) {
@@ -495,7 +531,8 @@ async function main() {
   publishDocs({ project, revision, chapters, registry: read(docsDir + 'tools/opcodes.json'), instructionAnchors, escape: esc })
   publishLegacy(repo, out, blob)
   const checked = checkLinks(out)
-  console.log(`specs: ${chapters.length} pages at ${revision}, ${checked} files link-checked`)
+  const appLinks = checkAppLinks(out)
+  console.log(`specs: ${chapters.length} pages at ${revision}, ${checked} files link-checked, ${appLinks} site links into the specification checked`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()

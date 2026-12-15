@@ -1671,8 +1671,6 @@
     "leadAfter": "상한을 갖춘 UTXO 네이티브 스마트 컨트랙트를 작성해 모든 지출의 최악 비용을 브로드캐스트 전에 확정하세요. 노드 내장 Chronik 인덱서와 컨센서스 강제 네이티브 토큰이 뒷받침합니다.",
     "hero": {
       "languageRef": "Lotus 언어 레퍼런스",
-      "vmSpec": "Lotus VM 명세",
-      "exchangeIntegration": "거래소 연동",
       "playground": "컨트랙트 플레이그라운드 열기"
     },
     "showcase": {

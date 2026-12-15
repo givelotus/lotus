@@ -1671,8 +1671,6 @@
     "leadAfter": "上限的 UTXO 原生智能合约，让每笔花费在广播前都有确切的最坏情况成本。由节点内置 Chronik 索引器与共识强制执行的原生代币提供支撑。",
     "hero": {
       "languageRef": "Lotus 语言参考",
-      "vmSpec": "Lotus 虚拟机规范",
-      "exchangeIntegration": "交易所接入",
       "playground": "打开合约演练场"
     },
     "showcase": {

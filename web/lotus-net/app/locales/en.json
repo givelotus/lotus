@@ -1671,8 +1671,6 @@
     "leadAfter": "bounds so every spend has a known worst-case cost before broadcast. Backed by an in-node Chronik indexer and consensus-enforced native tokens.",
     "hero": {
       "languageRef": "Lotus Language Reference",
-      "vmSpec": "Lotus VM Spec",
-      "exchangeIntegration": "Exchange integration",
       "playground": "Open Contract Playground"
     },
     "showcase": {

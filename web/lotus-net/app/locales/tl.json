@@ -1671,8 +1671,6 @@
     "leadAfter": "para alam na ang eksaktong worst-case na gastos ng bawat paggastos bago pa i-broadcast. Sinusuportahan ng in-node na Chronik indexer at native token na ipinapatupad ng consensus.",
     "hero": {
       "languageRef": "Sanggunian ng Wika ng Lotus",
-      "vmSpec": "Espesipikasyon ng Lotus VM",
-      "exchangeIntegration": "Integrasyon ng exchange",
       "playground": "Buksan ang Contract Playground"
     },
     "showcase": {
