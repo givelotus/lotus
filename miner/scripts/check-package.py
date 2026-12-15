@@ -52,9 +52,10 @@ for archive in archives:
             assert (contents / 'Resources' / 'LICENSE').is_file()
             assert (contents / 'Resources' / 'DEPENDENCIES.json').is_file()
             info = plistlib.loads((contents / 'Info.plist').read_bytes())
+            assert info.get('CFBundleIdentifier') == 'net.lotus.gpu-miner', info.get('CFBundleIdentifier')
             binaries.append(contents / 'MacOS' / info['CFBundleExecutable'])
             if host_system == 'darwin':
-                subprocess.run(['codesign', '--verify', '--strict', str(app)], check=True)
+                subprocess.run(['codesign', '--verify', '--strict', '--deep', str(app)], check=True)
 
         can_exec = (
             (is_macos and host_system == 'darwin')
@@ -78,3 +79,10 @@ for archive in archives:
                 help_out = subprocess.check_output([str(binary), '--help'], cwd=directory, text=True)
                 assert '--mine-to-address' in help_out and '--rpc-url' in help_out
     print(f'Verified {archive.name}')
+
+for dmg in sorted((root / 'dist').glob('*.dmg')):
+    expected = dmg.with_suffix(dmg.suffix + '.sha256').read_text().split()[0]
+    assert hashlib.sha256(dmg.read_bytes()).hexdigest() == expected, dmg
+    if host_system == 'darwin':
+        subprocess.run(['codesign', '--verify', '--strict', str(dmg)], check=True)
+    print(f'Verified {dmg.name}')
