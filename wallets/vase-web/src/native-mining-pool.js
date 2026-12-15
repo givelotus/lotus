@@ -58,24 +58,34 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
   async function request(path, { method = 'GET', query, signal } = {}) {
     const url = '/pool/' + path + (query ? '?' + new URLSearchParams(query) : '');
     const submitting = method === 'POST';
+    const unavailable = submitting ? 'The pool did not confirm the share. Waiting for fresh work.'
+      : 'The mining pool could not supply fresh work.';
     let response;
-    let data;
     try {
       response = await fetcher(url, { method, signal, cache: 'no-store', credentials: 'same-origin' });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new RetryablePoolWorkError(unavailable);
+    }
+    if (response.status === 429) {
+      const header = response.headers.get('retry-after');
+      const wait = header && /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      throw new RetryablePoolWorkError('The pool asked the miner to wait.', Number.isFinite(wait) ? Math.max(0, wait) : 0);
+    }
+    if ([502, 504].includes(response.status)) throw new RetryablePoolWorkError(unavailable);
+    let data;
+    try {
       data = parse(await response.text());
     } catch (error) {
       if (signal?.aborted) throw error;
-      if (!submitting && !response?.ok) throw new RetryablePoolWorkError('The mining pool could not supply fresh work.');
-      throw new Error(submitting ? 'The pool did not confirm the share. Check History for rewards.'
-        : 'The mining pool sent an invalid reply.');
+      if (response.status === 503) throw new RetryablePoolWorkError(unavailable);
+      throw new Error('The mining pool sent an invalid reply.');
     }
     if (response.ok) return data;
-    if (!submitting && (data?.code === POOL_JOB_RETRY || [429, 502, 504].includes(response.status))) {
-      throw new RetryablePoolWorkError('The mining pool could not supply fresh work.');
+    if (data?.code === 'disabled' || data?.error === 'Mining is not configured on this server.') {
+      throw new Error(data.error || 'The mining pool is disabled.');
     }
-    if (submitting && response.status >= 500) {
-      throw new Error('The pool did not confirm the share. Check History for rewards.');
-    }
+    if (response.status === 503 || data?.code === POOL_JOB_RETRY) throw new RetryablePoolWorkError(unavailable);
     throw new Error(data?.error || 'The mining pool is unavailable.');
   }
 

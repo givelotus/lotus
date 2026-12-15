@@ -85,12 +85,61 @@ test('GPU workers honor exact target equality, nonce boundaries and final partia
             clearTimeout(timer); worker.terminate();
             if (data.type === 'candidate') resolve(data); else reject(new Error(data.message ?? data.type));
           };
-          worker.postMessage({ type: 'start', work: { descriptor: input.descriptor, header: Uint8Array.from(input.header), target: Uint8Array.from(input.target), ...(input.chainid ? { chainid: Uint8Array.from(input.chainid) } : {}), nonceStart: input.start, nonceEnd: input.end } });
-        }), { descriptor, header: Array.from(header), target: Array.from(target), chainid: chainid && Array.from(chainid), start: start.toString(), end: end.toString() });
+          worker.postMessage({ type: 'start', work: { descriptor: input.descriptor, header: Uint8Array.from(input.header), target: Uint8Array.from(input.target), ...(input.chainid ? { chainid: Uint8Array.from(input.chainid) } : {}), nonceStart: input.start, nonceEnd: input.end, dispatchId: input.dispatchId } });
+        }), { descriptor, header: Array.from(header), target: Array.from(target), chainid: chainid && Array.from(chainid), start: start.toString(), end: end.toString(), dispatchId: native ? 1 : undefined });
         assert.equal(result.nonce, expected.toString());
         assert.equal(result.hashes, Number(end - start));
         assert.ok(meetsTarget(hash(setHeaderNonce(header, BigInt(result.nonce))), target));
       }
     }
   } finally { await browser.close(); server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
+});
+
+test('pool jobs replace GPU input at a batch boundary and account for all completed nonces', { skip: process.env.MINING_GPU !== '1' }, async () => {
+  const { chromium } = await import('@playwright/test');
+  const { server } = createDevServer({ root: fileURLToPath(new URL('../../src/', import.meta.url)), rpcUrl: 'http://127.0.0.1:1', auth: 'proxy' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('**/wallet/test.html', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
+    const { firstProgress, retired, replacement } = await page.evaluate(algorithm => new Promise((resolve, reject) => {
+      const worker = new Worker('/wallet/mining/worker.js', { type: 'module' });
+      const descriptor = { version: 1, algorithm, headerbytes: 134, nonceoffset: 42, noncebytes: 8,
+        noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', chainid: '17'.repeat(32),
+        template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
+      const makeWork = dispatchId => ({
+        dispatchId, descriptor, header: new Uint8Array(134).fill(dispatchId), chainid: new Uint8Array(32).fill(0x17),
+        target: new Uint8Array(32), continueOnCandidate: true, nonceStart: '0', nonceEnd: '10000000000',
+      });
+      const finish = (callback, result) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        callback(result);
+      };
+      const timeout = setTimeout(() => finish(reject, new Error('GPU work handoff timed out')), 30000);
+      let firstProgress, retired;
+      worker.onerror = error => finish(reject, new Error(error.message));
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'error') return finish(reject, new Error(data.message));
+        if (data.type === 'progress' && data.dispatchId === 1 && !firstProgress) {
+          firstProgress = data;
+          worker.postMessage({ type: 'work', work: makeWork(2) });
+        }
+        if (data.type === 'retired') retired = data;
+        if (data.type === 'progress' && data.dispatchId === 2) finish(resolve, { firstProgress, retired, replacement: data });
+      };
+      worker.postMessage({ type: 'start', work: makeWork(1) });
+    }), algorithms.at(-1));
+    assert.ok(firstProgress.elapsedMs >= 100);
+    assert.equal(retired.dispatchId, 1);
+    assert.ok(retired.hashes >= firstProgress.hashes);
+    assert.equal(replacement.nonceStart, String(retired.hashes));
+    assert.ok(replacement.hashes > 0);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
 });

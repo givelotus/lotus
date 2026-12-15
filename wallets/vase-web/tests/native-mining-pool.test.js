@@ -5,6 +5,7 @@ import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-has
 import { compactTarget } from '../../node-pwa/src/lib/mining-work.js';
 import { decodePoolJob, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
+import { RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
 import { createNativeMiningPool } from '../src/native-mining-pool.js';
 
 const address = encodeTyped('txpi', new Uint8Array(32).fill(3), 1);
@@ -52,8 +53,11 @@ function fixture() {
       calls.push({ url: url.pathname, query: Object.fromEntries(url.searchParams), method: options.method, body: options.body });
       if (url.pathname === '/pool/stats' && !url.search) return Response.json(data.stats);
       if (url.pathname === '/pool/stats') return new Response(`{"worker_id":"${worker}","expected_payment_sats":9007199254740993,"paid_next_block":true}`);
-      if (url.pathname === '/pool/jobs') return Response.json(data.job);
-      if (url.pathname === '/pool/submit') return Response.json(await data.submit(url.searchParams));
+      if (url.pathname === '/pool/jobs') return data.job instanceof Response ? data.job : Response.json(data.job);
+      if (url.pathname === '/pool/submit') {
+        const result = await data.submit(url.searchParams);
+        return result instanceof Response ? result : Response.json(result);
+      }
       assert.fail(`Unexpected native request ${url.pathname}`);
     },
   });
@@ -172,4 +176,26 @@ test('pool terms and tip are checked again just before posting a share', async (
   data.status = { ...data.status, indexedAnchor: { ...data.tip, blockId: 'ff'.repeat(32) } };
   await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {}), /same tip/);
   assert.equal(calls.some(call => call.url === '/pool/submit'), false);
+});
+
+test('native mining retains Retry-After on jobs and shares without requiring a JSON body', async () => {
+  const { pool, data } = fixture();
+  await pool.review();
+  await pool.call('getminingjob', [pool.workerId], {});
+  const limited = () => new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '11' } });
+  const expected = error => error instanceof RetryablePoolWorkError && error.retryAfterMs === 11000;
+  data.submit = async () => limited();
+  await assert.rejects(pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {}), expected);
+  data.job = limited();
+  await assert.rejects(pool.call('getminingjob', [pool.workerId], {}), expected);
+});
+
+test('native mining treats node-disabled and unconfigured replies as terminal', async () => {
+  const { pool, data } = fixture();
+  for (const reply of [{ code: 'disabled', error: 'Built-in pool is disabled' },
+    { error: 'Mining is not configured on this server.' }]) {
+    data.job = Response.json(reply, { status: 503 });
+    await assert.rejects(pool.call('getminingjob', [pool.workerId], {}),
+      error => !(error instanceof RetryablePoolWorkError) && error.message === reply.error);
+  }
 });

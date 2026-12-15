@@ -33,7 +33,7 @@ export function exactRequestHost(request, expected) {
   return authority === undefined && host === expected;
 }
 
-function normalizedIp(value) {
+export function normalizedIp(value) {
   if (typeof value !== 'string') return '';
   if (value.startsWith('::ffff:')) value = value.slice(7);
   return isIP(value) ? value : '';
