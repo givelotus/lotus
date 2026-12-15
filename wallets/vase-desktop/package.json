@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Lotus Vase desktop wallet (Tauri v2 wrapper around Vase web with native OS keychain custody)",
   "scripts": {
+    "tauri": "tauri",
     "build:store": "tauri build --config src-tauri/tauri.store.conf.json && npm run verify:store",
     "build:direct": "tauri build --config src-tauri/tauri.direct.conf.json",
     "verify:store": "node scripts/verify-store.mjs",
