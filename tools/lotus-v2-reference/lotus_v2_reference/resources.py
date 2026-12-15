@@ -233,7 +233,7 @@ def recommended_opcodes() -> dict[int, OpCharge]:
 
 # Signature checks: one charge per check, including key parsing and, for
 # CHECKSIG, the fixed signing preimage (at most four BLAKE3 blocks).
-SIG_BIP340 = 210  # CHECKSIG, CHECKSIGVERIFY, CHECKDATASIG profile 0
+SIG_BIP340 = 210  # CHECKSIG, CHECKDATASIG profile 0 (CHECKSIGVERIFY: SIG_BIP340_VERIFY)
 SIG_P256 = 620  # profile 1
 SIG_ED25519_TARGET = 1_700  # profile 2, for a verifier of at most ~113 us
 SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c, in 100 ns units
@@ -245,7 +245,7 @@ SIG_ECDSA_K1 = 210  # profile 3
 # (ECDSA). Owner decision 2026-12-15; measured on the calibration machine as
 # 1.5 x time / BLAKE3 hash time, medians of six runs: BIP340 in batches of
 # 1,024 at 143 (148 for CHECKSIGVERIFY with its preimage), Ed25519 in
-# batches of 64 at 30,553. ECDSA has no batch and no saving: equal prices.
+# batches of 64 at 30,553 (30,494 and 31,151 in batches of 8 on other runs). ECDSA has no batch and no saving: equal prices.
 SIG_BIP340_VERIFY = 150
 SIG_P256_VERIFY = SIG_P256
 SIG_ED25519_VERIFY = 32_000

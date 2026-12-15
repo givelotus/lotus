@@ -103,10 +103,12 @@ test('optimized and unoptimized scripts agree in independent P03 VM', { skip: !a
     const before = compileContract(source, { ...dataSigOptions, optimize: false }).methods[0].scriptHex;
     const optimized = compileContract(source, dataSigOptions).methods[0];
     const after = optimized.scriptHex;
-    // Required: the VERIFY form, c6; as a value: the plain form, bd.
-    const ops = optimized.sourceMap.map(x => x.op);
-    assert.equal(ops.includes('CHECKDATASIGVERIFY'), shape === 'required', `${shape}: ${ops}`);
-    assert.equal(ops.includes('CHECKDATASIG'), shape !== 'required', `${shape}: ${ops}`);
+    // The frozen v1 keeps CHECKDATASIG; v2 emits the VERIFY form, c6, for a
+    // required result and the plain form, bd, for a value.
+    assert.ok(optimized.sourceMap.some(x => x.op === 'CHECKDATASIG'), shape);
+    const v2 = compileContract(`pragma optimizer "v2";\n${source}`, dataSigOptions).methods[0].sourceMap.map(x => x.op);
+    assert.equal(v2.includes('CHECKDATASIGVERIFY'), shape === 'required', `${shape}: ${v2}`);
+    assert.equal(v2.includes('CHECKDATASIG'), shape !== 'required', `${shape}: ${v2}`);
     for (const [name, signature, expected] of cases)
       fixtures.push({ name: `checkdatasig ${shape}: ${name}`, before, after, args: [signature], expected });
   }

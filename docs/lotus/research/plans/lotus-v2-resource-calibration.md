@@ -163,7 +163,7 @@ The VERIFY forms (owner decision of 2026-12-15) are deferred and checked after t
 | Ed25519 (`CHECKDATASIGVERIFY` 2) | 39,564 | 30,494 | | | **32,000** |
 | ECDSA P-256 and secp256k1 (`CHECKDATASIGVERIFY` 1, 3) | no batch: the plain measurement | | | | **620**, **210** |
 
-The VERIFY prices keep the 1.5 margin at block scale. A lone deferred check is above its price with the margin but below it without (about 140 cu for BIP340 and 27,000 for Ed25519), which keeps every price an upper bound on the work.
+The VERIFY prices keep the 1.5 margin at block scale. A lone deferred check is above its price with the margin. Without it the Ed25519 one is about 26,400 cu, below 32,000; the BIP340 one measured 137 to 166 cu across runs, around its price of 150. The ECDSA rows of the same runs measured above their plain prices under load (P-256 664 against 620); they are a recalibration item for both forms.
 
 `CHECKDATASIG` should be charged by its selector when the instruction just before it pushes a constant 0..3, and at the most expensive profile otherwise. P03 already says a nonconstant selector pays the maximum. The size pass already reads the preceding constant for `NUM2BIN`, `PICK` and loop bounds, so this uses the same mechanism. Without it, every BIP340 `CHECKDATASIG` would pay the Ed25519 price.
 

@@ -51,16 +51,24 @@ test('a compiled 2-of-3 and 3-of-5 are the scripts of the shared vectors, at the
   for (const [m, n, name] of [[2, 3, 'compiler 2-of-3 keys 1+3'], [3, 5, 'compiler 3-of-5 keys 2+3+5']]) {
     const row = vector(name);
     assert.equal(row.valid, true);
-    for (const pragma of ['', 'pragma optimizer "v1";', 'pragma edition "2026.2";\npragma optimizer "v2";']) {
-      const method = compile(m, n, pragma);
-      assert.equal(method.scriptHex, row.script, `${name} ${pragma}`);
-      assert.equal(cost(method.scriptHex, m, n), BigInt(row.static_cost));
-      assert.equal(method.staticResources.dynamicSignatureChecks, m);
+    // v2 emits CHECKMULTISIGVERIFY where the result is only required.
+    const method = compile(m, n, 'pragma edition "2026.2";\npragma optimizer "v2";');
+    assert.equal(method.scriptHex, row.script, name);
+    assert.equal(cost(method.scriptHex, m, n), BigInt(row.static_cost));
+    assert.equal(method.staticResources.dynamicSignatureChecks, m);
+    // v1 is frozen: CHECKMULTISIG VERIFY, the same script with c5 written c4 65,
+    // and its roots do not change.
+    const at = method.sourceMap.find(x => x.op === 'CHECKMULTISIGVERIFY').byteStart;
+    for (const pragma of ['', 'pragma optimizer "v1";']) {
+      const frozen = compile(m, n, pragma);
+      assert.equal(frozen.scriptHex, row.script.slice(0, 2 * at) + 'c465' + row.script.slice(2 * at + 2), `${name} ${pragma}`);
+      assert.equal(cost(frozen.scriptHex, m, n), BigInt(row.static_cost) + 1n + 2n + 60n * BigInt(m));
+      assert.equal(frozen.staticResources.dynamicSignatureChecks, m);
     }
   }
   // The compiled script holds the hand-built one, <keys> N(m) N(n), then
   // CHECKMULTISIGVERIFY: the result is only required.
-  assert.ok(compile(2, 3).scriptHex.includes(vector('2-of-3 keys 1+2').script.slice(0, -2) + 'c5'));
+  assert.ok(compile(2, 3, 'pragma optimizer "v2";').scriptHex.includes(vector('2-of-3 keys 1+2').script.slice(0, -2) + 'c5'));
   assert.equal(vector('compiler 2-of-3 keys 1+3').static_cost, 442);
   assert.equal(vector('2-of-3 keys 1+2').static_cost, 532);
 });
@@ -91,7 +99,7 @@ test('the charge is 210 cu for each signature the counts name, for every m-of-n'
 });
 
 test('compiled contracts above 16 keys push the counts as 16-byte constants', () => {
-  const method = compile(17, 17);
+  const method = compile(17, 17, 'pragma optimizer "v2";');
   assert.equal(method.scriptHex.slice(-2 * (34 + 1 + 18 + 1)).slice(0, 2 * 35),
     '10' + '11' + '00'.repeat(15) + '10' + '11' + '00'.repeat(15) + 'c5');
   assert.equal(method.staticResources.dynamicSignatureChecks, 17);
