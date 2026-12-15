@@ -45,3 +45,39 @@ test('loop fallback keeps literal selectors with worst-case sizes', () => {
 test('the byte rate rounds the combined operand and result sizes once', () => {
   assert.equal(instructionCost('7a', [32]), 2n);
 });
+
+// Expected charges from tools/lotus-v2-reference (approved_cost.static_invocation_charges),
+// which follows the node's size pass (vm_cost.inc, ENFORCEOUTPUT): one input, two outputs.
+// `<template> ZERO ENFORCEOUTPUT SHA256` over a 32-byte argument is 12 bytes + PUSH 2
+// + ZERO 2 + ENFORCEOUTPUT (2 + 1 per output) 4 + SHA256 of 32 bytes 4 = 24 cu.
+test('ENFORCEOUTPUT with a template push keeps the stack sizes it leaves', () => {
+  const cu = (hex, sizes) => staticInvocationCu(Buffer.from(hex, 'hex'), sizes, 1, 2);
+  const hdr = (flags = 0, { pre = '', count = 0, mask = 0, smask = 0, state = 0, output = 0, post = '' } = {}) => {
+    const u16 = (n) => Buffer.from([n & 0xff, n >> 8]).toString('hex');
+    const t = Buffer.from(flags.toString(16).padStart(2, '0') + pre + count.toString(16).padStart(2, '0')
+      + u16(mask) + u16(smask) + state.toString(16).padStart(2, '0') + output.toString(16).padStart(2, '0') + post, 'hex');
+    return Buffer.concat([Buffer.from([t.length]), t]).toString('hex');
+  };
+  const tail = '00ebb8';
+  // Every mode off; the claim may be any number push.
+  assert.equal(cu(hdr() + tail, [32]), 24n);
+  assert.equal(cu(hdr() + '51eb7ab8', [32]), 27n);
+  // FROM_STACK value and one stack root, or a stack state root and output index: two more pops.
+  assert.equal(cu(hdr(3, { smask: 1 }) + tail, [7, 32, 16]), 24n);
+  assert.equal(cu(hdr(0, { state: 2, output: 2 }) + tail, [7, 32, 16]), 24n);
+  // Fields carried in the template.
+  assert.equal(cu(hdr(1, { pre: '0100000000000000' }) + tail, [32]), 32n);
+  assert.equal(cu(hdr(8, { pre: '22'.repeat(32) }) + tail, [32]), 56n);
+  assert.equal(cu(hdr(0, { state: 1, post: '11'.repeat(32) }) + tail, [32]), 56n);
+  assert.equal(cu(hdr(0, { output: 1, post: '0500' }) + tail, [32]), 26n);
+  assert.equal(cu(hdr(0, { count: 2, mask: 2, post: '33'.repeat(32) }) + tail, [32]), 56n);
+  assert.equal(cu(hdr(0x10, { post: '010103' }) + tail, [32]), 27n);
+  // Templates the node rejects, and a claim that is not a push, charge the rest at the limit.
+  assert.equal(cu('09' + '00'.repeat(9) + tail, [32]), 264n); // trailing byte
+  assert.equal(cu(hdr(0, { count: 1, mask: 2 }) + tail, [32]), 263n); // mask beyond count
+  assert.equal(cu(hdr(0, { state: 1, post: '00'.repeat(32) }) + tail, [32]), 295n); // zero state root
+  assert.equal(cu(hdr(0x10, { post: '010104' }) + tail, [32]), 266n); // path index past the branches
+  assert.equal(cu(hdr(0x10, { post: 'fd01000103' }) + tail, [32]), 268n); // non-shortest CompactSize
+  assert.equal(cu(hdr(0x60) + tail, [32]), 263n); // burn with inherited paths
+  assert.equal(cu(hdr() + '007aebb8', [32]), 266n);
+});
