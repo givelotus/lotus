@@ -397,7 +397,7 @@ The bytes a coin contributes wherever its output is hashed or stored (`CoinEntry
 - The metadata suffix after the output is 34 bytes, 17 of them the version and lifespan suffix.
 - No size here guarantees cache-line alignment.
 
-A record decodes only if it re-encodes to the same bytes. Example (116 bytes), shared by `tools/lotus-v2-reference/tests/test_coin_record.py` and the node's `src/lotus_v2/test_sparse_state.cpp`:
+A record decodes only if it re-encodes to the same bytes. Example (116 bytes), from the node's `src/test/data/utxo_tree_reference.json` and `tools/lotus-v2-reference/tests/test_coin_record.py`. The node decodes it; its expiry is below the 262,980-block minimum lifetime, so the node would not create it:
 
 ```text
 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f        txid
@@ -645,6 +645,7 @@ These do not enter any block's validity.
 | `Lotus/snowstorm/context`, `Lotus/snowstorm/short-id-key` | SHA-256 of `label \|\| tip \|\| height:u64` | Snowstorm per-tip keys (`src/node/snowstorm_policy.cpp`) |
 | `Lotus/vmprofile` | Tagged BLAKE3 | VM profile digest reported to compilers (`src/lotus_v2/vm.cpp`) |
 | `Lotus/txid/nonstructural` | Tagged BLAKE3 | Reserved name for a transaction with no structural identity |
+| `Lotus/outpointkey` | Tagged BLAKE3 | Defined in the node (`src/lotus_v2/tagged_hash.cpp`) and not used |
 | `Lotus/sim/placeholder` | Tagged BLAKE3 | Placeholder branch roots in simulation RPCs only |
 
 ## P2P message header

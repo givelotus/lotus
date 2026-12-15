@@ -73,7 +73,7 @@ Both public networks pay one key held by the fund, key hash `df19a6d0f98cf579c49
 
 ## What regtest keeps different
 
-Regtest runs the same rules as mainnet and testnet: the same issuance, the same 92-byte `MonetaryState` record, the same fee floor, the same indexed dust limit and coin rent, the same cost schedule and the same coinbase rule. Its own values are these.
+Regtest runs the same rules as mainnet and testnet: the same issuance, the same 92-byte `MonetaryState` record, the same fee floor, the same indexed dust limit and coin rent, the same cost schedule and the same coinbase rules. Its own values are these.
 
 | Item | Regtest |
 | --- | --- |
@@ -83,6 +83,7 @@ Regtest runs the same rules as mainnet and testnet: the same issuance, the same 
 | Transaction versions | Also accepts the inherited versions 1 and 2, so legacy coins exist only on regtest |
 | Coin lifetime minimum | 1,000 blocks ([Monetary rules](monetary.md)) |
 | Snowstorm minimum polled | May be lowered below K with `-snowstormminpolled` ([Snowstorm](snowstorm.md)) |
+| Coinbase split | Staking rewards and the treasury are off by default (`enableStakingRewards` and `enableTreasury` false), so the inherited tests keep one-output coinbases; tests of the split turn both on. Mainnet and testnet have both on. |
 | Stake payout scripts | Also accepts the inherited standard scripts ([Networking and sync](networking.md#stake-ownership)) |
 | Other test-chain parameters | As inherited. Coinbase maturity is 100 blocks, as on every network. |
 

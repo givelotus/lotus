@@ -62,7 +62,7 @@ Whether the revealed script and sibling hashes match the root the coin commits t
 2. A spend witness whose script is empty, the form that spends a legacy pay-to-key-hash coin through the version-7 bridge ([transactions](transactions.md)), is charged one signature check: 210 `cu`.
 3. A witness script the VM cannot charge, because it is malformed, over a framing limit, or over the per-invocation cap, is charged 1 `cu` per byte of the script and nothing more. This is what the redeem script of a legacy pay-to-script-hash coin generally is. A native coin spent with such a script is rejected at execution.
 
-A transaction in the inherited (legacy) format, that is, any version other than 7, runs no VM script; every input is charged one signature check, 210 `cu`. A coinbase has no script charge.
+A transaction in the inherited (legacy) format, that is, any version other than 7, exists only on regtest ([network parameters](network-parameters.md)). It runs no VM script; every input is charged one signature check, 210 `cu`. A coinbase has no script charge.
 
 ### Bounded coin memory
 
@@ -141,7 +141,7 @@ A script's charge is computed from decoded syntax before anything runs. The pass
 
 Apply the bounded instruction-boundary success scan of [scripts](scripts.md) first.
 
-- An invocation containing an unassigned OP_SUCCESS_N pays a structural charge covering its complete script bytes and scan.
+- An invocation containing an unassigned OP_SUCCESS_N pays a structural charge of its script bytes only.
 - The transaction pays for its wire bytes as any other does.
 - Its suffix need not form an AST and no ordinary VM instructions run.
 - The algebra and size pass below apply only when the scan finds no unassigned success opcode.
@@ -206,7 +206,7 @@ Every network (mainnet, testnet and regtest) charges every transaction `L(tx)` u
 - **A success-opcode script** is charged its structural bytes only.
 - **Every transaction that parses has a cost.** A script that is malformed, or whose static charge exceeds `MAX_INVOCATION_COST`, is charged its bytes and fails when the node comes to run it: the mempool refuses the transaction and a block holding it is invalid. The one exception is the redeem script of a legacy coin, which the VM never runs.
 - **`MAX_INVOCATION_COST` is 1,000,000 `cu`** per invocation, in the node and in the reference model's approved profile (`resources.INVOCATION_CAP`).
-- **Transactions in the inherited serialization** are charged 2 `cu` per byte of the serialization they actually travel in, plus 210 `cu` for every input.
+- **Transactions in the inherited serialization**, accepted only on regtest, are charged 2 `cu` per byte of the serialization they actually travel in, plus 210 `cu` for every input.
 - **A spend of a legacy coin runs no VM script**, whichever serialization spends it. The inherited interpreter is not priced separately. In a version-7 transaction a legacy pay-to-key-hash coin is spent by a witness with an empty script, charged **210 `cu`**, one BIP340 verification, and a legacy pay-to-script-hash coin by its redeem script, charged 1 `cu` per byte.
 - **The coinbase** is charged for its bytes like any transaction (it reveals no script). It is bound by the same limits as every transaction, at most 256 outputs, and carries at most 8,192 bytes of coinbase data (2 to 100 bytes of `scriptSig` in the inherited serialization). A coinbase is at most 10,000 bytes ([coinbase size](#maximum-coinbase-size)).
 
@@ -225,7 +225,7 @@ Consensus requires four things of fees, and nothing else:
 3. **The fee floor**: beyond its token burn, the fee is at least the transaction's cost at the floor rate of the block that holds it ([fee floor](#consensus-fee-floor)).
 4. **Half of the rest is burned**, and the coinbase may claim the other half ([coinbase claim](monetary.md#coinbase-claim)).
 
-There is no separate byte fee. `MIN_FEE_PER_KB = 1000` atoms per 1,000 bytes is the fixed floor of a node's mempool, not a block rule.
+There is no separate byte fee. A node's mempool also applies its rolling minimum fee rate, which is 0 until the mempool is full; that is policy, not a block rule.
 
 ### Token output burn
 
@@ -385,7 +385,7 @@ A coinbase pays no fee, so the floor cannot price its bytes. Its size is capped 
 
 Structural framing bounds are enforced before allocation, so parsers never allocate unbounded buffers. A transaction's size is priced by its cost, which grows in proportion to its bytes and scripts. What bounds a block is its [size limit](blocks.md#block-size-limit) and the structural limits, not a price.
 
-- $C_{\text{block}} = \sum_{\text{tx} \in \text{block}} C_{\text{tx}}$ over all transactions, the coinbase included, accumulated in checked `u128` arithmetic. No block-envelope work is charged.
+- $C_{\text{block}} = \sum_{\text{tx} \in \text{block}} C_{\text{tx}}$ over the block's transactions other than the coinbase, accumulated in checked `u128` arithmetic (`src/lotus_v2/monetary.cpp`). A block of the coinbase alone has no fee floor. No block-envelope work is charged.
 - No average of block cost is kept. The 92-byte `MonetaryState` record ([state](state.md)) has no `ema_block_cost` field, and no block is invalid for an average. The fee floor reads the block's own cost and relay reads the declared sizes of the last eight blocks. A client that wants a record of load computes it from block sizes.
 - Each script is limited to `MAX_INVOCATION_COST` per invocation, and to the VM's element, stack and byte limits ([scripts](scripts.md)).
 
@@ -499,7 +499,6 @@ A node that submits a transaction on a caller's behalf (Chronik `/broadcast-tx` 
 | Reference hash | 1 `cu` |
 | Wire byte | 2 `cu` |
 | `MAX_INVOCATION_COST` | 1,000,000 `cu` |
-| `MIN_FEE_PER_KB` | 1000 atoms per 1000 bytes (the fixed floor of a node's mempool only) |
 | `FEE_FLOOR_BASE_PER_KCU` | 3,700 atoms per 1,000 `cu` at the launch index |
 | `FEE_FLOOR_EXPONENT` | 10 |
 | `RELAY_FLOOR_MULTIPLE` | 4 (policy) |

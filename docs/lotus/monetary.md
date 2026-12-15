@@ -159,12 +159,12 @@ With nothing burned, gross issuance after $Y$ years is $R_0 + 262{,}980 \cdot Y 
 | Years | Gross issuance, steady work | Share of $2^{64}$ atoms |
 | --- | --- | --- |
 | 10 | 48.3 trillion XPI | 262% |
-| 40 | 67.3 trillion XPI | 365% |
+| 40 | 67.2 trillion XPI | 365% |
 | 100 | 105.1 trillion XPI | 570% |
 | 500 | 357.6 trillion XPI | 1,938% |
 
 - The absolute ceiling, every block at the largest possible tail, is $R_0 + 262{,}980 \cdot Y \cdot 724\,T_g$. No work sequence sustains it, because the tail returns to $T_g$ once work stops rising.
-- The bootstrap reserve alone is 91% of `MAX_MONEY`, so the total issued passes `MAX_MONEY` within about a decade of an adopted chain and within 1,000 years at any work above about 5 times the genesis work.
+- The bootstrap reserve alone, $R_0 = 4.2 \times 10^{19}$ atoms, is about 9.1 times `MAX_MONEY`. `MAX_MONEY` bounds single amounts, not total issuance ([per-amount limit](#per-amount-limit)).
 
 ## Per-amount limit
 
@@ -224,7 +224,7 @@ Three amounts are read through it, each from one named launch constant:
 | --- | --- | --- | --- |
 | Base rate of the [fee floor](costs-and-fees.md#consensus-fee-floor) (consensus); the relay rate of a quiet chain is 4 times it (policy) | 3,700 atoms per 1,000 `cu` (`FEE_FLOOR_BASE_PER_KCU`); relay 14,800 | up, never 0 | `fee_floor_base_rate` / `FeeFloorBaseRate` |
 | [Dust limit](#dust-limit) (consensus) | 10,000 atoms (`DUST_LIMIT`) | up, never 0 | `indexed_dust_limit` / `IndexedDustLimit` |
-| Coin rent per block per coin (consensus) | 1 atom (`RENT_ATOMS_PER_BLOCK`) | up, never 0 | `indexed_rent_per_block` / `IndexedRentPerBlock` |
+| Coin rent per block per coin (consensus) | 1 atom (`UtxoLifespanParams::rent_atoms_per_block`) | up, never 0 | `indexed_rent_per_block` / `IndexedRentPerBlock` |
 
 - Rent is carried as atoms times $2^{32}$ so that it does not round to zero or move in whole-atom steps when the index is below 1.
 - The number of blocks an amount pays for is `floor(atoms · 2^32 / rent)`, rounded down (`indexed_rent_lifetime` / `IndexedRentLifetime`).
@@ -248,7 +248,7 @@ The carried average includes the tip's own work, so $\bar W / W \ge 2^{-k_{\text
 
 ### What a change in work does
 
-Mainnet constants, quiet chain; relay fee of the standard payment / rent per coin per year / dust limit, in atoms (`docs/lotus/tools/index_sim.py` with the 10,000-atom dust limit):
+Mainnet constants, quiet chain; relay fee of the standard payment / rent per coin per year / dust limit, in atoms (`docs/lotus/tools/index_sim.py` with the 10,000-atom dust limit). The simulation counts a year as 262,800 blocks (365 × 720); the node's year for coin lifetimes is 262,980 blocks:
 
 | Work per block from block 1 | At once | 1 month | 6 months | 2 years | 5 years |
 | --- | --- | --- | --- | --- | --- |
@@ -277,7 +277,7 @@ The profile constant $T_{\text{idx}} = 7{,}000$ XPI (`index_tail`) must be posit
 - A native burn output may carry zero, and a token output pays the [token burn](costs-and-fees.md#token-output-burn) instead.
 - A coinbase share too small to make an output is not paid as one ([small shares](#small-shares)).
 
-The launch dust limit of 10,000 atoms, 0.01 XPI, is the owner's decision. It is `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The atom constants were not rescaled by the tenfold issuance scale of 2026-12-05, which leaves `MIN_FEE_PER_KB` as it was. The dust limit and the stake amounts were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
+The launch dust limit of 10,000 atoms, 0.01 XPI, is the owner's decision. It is `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The atom constants were not rescaled by the tenfold issuance scale of 2026-12-05. The dust limit and the stake amounts were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
 
 ## Coin expiry
 

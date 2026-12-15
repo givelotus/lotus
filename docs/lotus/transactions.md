@@ -42,7 +42,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 | Limit | Value | Reject reason |
 | --- | --- | --- |
 | Inputs per transaction (`MAX_TX_INPUTS`), spends and mints together | 1 to 256 | `bad-txns-vin-empty`, `bad-txns-too-many-inputs` |
-| Mint inputs per transaction (profile `max_mints`) | at most 256 | decode failure |
+| Mint inputs per transaction | counted in the 256 inputs; the node's encoder also caps mints at 256 (`max_mints`) | `bad-txns-too-many-inputs` |
 | Outputs per transaction (`MAX_TX_OUTPUTS`) | 1 to 256 | `bad-txns-vout-empty`, `bad-txns-too-many-outputs` |
 | Smallest serialized transaction (`MIN_TX_SIZE`) | 100 bytes | `bad-txns-undersize` |
 | Largest serialized transaction (`MAX_TX_SIZE`) | 33,554,432 bytes (2^25) | `bad-txns-oversize` |
@@ -57,6 +57,7 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 - Node: `src/lotus_v2/transaction.h` (input and output counts), `src/consensus/consensus.h` (`MAX_TX_SIZE`), `src/lotus_v2/output.h` (output bounds), `src/lotus_v2/transaction.cpp` (coinbase data).
 - The `u16` count fields could encode 65,535, but a transaction has at most 256 inputs and 256 outputs. That is also the largest bound one `ENUMERATE` loop takes ([Scripts](scripts.md)), so one loop always covers a whole transaction.
 - A larger payment set is expressed as chained transactions.
+- The consensus decoder reads counts up to 65,535 and the limits above reject afterwards. The node's second decoder, used to parse partially signed transactions, rejects while decoding when `input_count` is more than the remaining bytes divided by 42 ("transaction count", `src/lotus_v2/transaction.cpp`). An expired-spend input is 41 bytes, so a transaction of many expired spends and few outputs can be valid in a block and still fail that decoder.
 - Inputs and outputs are indexed from zero.
 - The per-block limits are in [Blocks](blocks.md).
 
@@ -132,7 +133,7 @@ A coinbase is a transaction whose only input has flags `02`. The first transacti
 - The derived height fits `u32`; overflow rejects rather than wrapping.
 - The parent BlockID and the derived height match the block, including the zero parent ID at genesis (`bad-cb-height`).
 - Its outputs are native only: `(flags & 0x05) == 0`, so no `HAS_TOKEN` and no `HAS_STATE`. A coinbase runs no script, so it can neither mint a token nor authorize a state root. It may still have `IS_BURN` outputs.
-- `CoinbaseData` with a count above one, an empty present element or an element above 8,192 bytes rejects (`bad-cb-length`).
+- `CoinbaseData` with a count above one, an empty present element or an element above 8,192 bytes fails to decode (`invalid coinbase flag`, `invalid coinbase data size`).
 - What a coinbase may claim, and the `bad-cb-amount` rejection, are in [Monetary rules](monetary.md). Its outputs enter the coin set in the next block ([State and commitments](state.md)).
 
 ### Coinbase size

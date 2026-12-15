@@ -71,7 +71,7 @@ bytes, where `median` is the median of 5,040 values: the sizes declared by the h
 - From 32 MB, blocks of 3.4 GB (12,000,000 payments) need four such steps: 14 days with every block full, 27.5 days at 51%.
 - Blocks that are full less than half the time never move it.
 - It falls the same way: once more than half of the window is small again, the limit is 4 times the new median.
-- Consensus puts no price on block space, so a miner can fill its blocks with its own transactions at no cost. What protects the limit is that it takes a majority of blocks to move it.
+- Every transaction in a block, a miner's own included, must meet the [fee floor](costs-and-fees.md#consensus-fee-floor), and half of each fee is burned. A miner that fills its blocks pays for it, and it takes a majority of blocks to move the limit.
 
 ## Headers
 

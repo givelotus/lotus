@@ -162,7 +162,7 @@ Every byte not assigned an instruction in these tables is `OP_SUCCESS_N`, where 
 | 69 | ENUMERATE | pop N in 0..256; structured loop (use `TXINPUTCOUNT ENUMERATE` or `TXOUTPUTCOUNT ENUMERATE` to iterate inputs/outputs; `67` and `68` are unassigned `OP_SUCCESS_N`) |
 | 6a | ENDENUMERATE | structural loop end |
 | 6b | BREAK | `N(depth) → empty`: pop `N(depth)` (`1 ≤ depth ≤ active_loop_depth`) and exit `depth` enclosing active loops |
-| 6c | EMITLOG | `item_1 ... item_k N(k) → empty` in off-chain simulation mode (e.g. `PICK(x) PICK(y) PICK(z) PUSH("required_output_template") 4 EMITLOG`); **consensus `OP_INVALID` on-chain** (unconditionally rejects if ever broadcast; the entire `emit` statement including its operand pushes/picks is omitted by the compiler in production builds) |
+| 6c | EMITLOG | `item_1 ... item_k N(k) → empty` in off-chain simulation mode (e.g. `PICK(x) PICK(y) PICK(z) PUSH("required_output_template") 4 EMITLOG`); **consensus `OP_INVALID` on-chain** (rejects as soon as the instruction-boundary scan reaches it, unless an unassigned success byte earlier in the script has already made the invocation succeed; the entire `emit` statement including its operand pushes/picks is omitted by the compiler in production builds) |
 | 6d | COND_BREAK | `Boolean(cond) N(depth) → empty`: pop `N(depth)` (`1 ≤ depth ≤ active_loop_depth`), then `Boolean(cond)`; if `cond` is `N(1)`, exit `depth` enclosing active loops; if `N(0)`, continue. The depth is checked on both outcomes |
 
 ### Stack (`70`–`81`)
@@ -424,7 +424,7 @@ Define evaluation results `Continue`, `ExitLoops(d)`, or `Error`.
 - In `sim_bytecode`, the compiler lowers an `emit` statement by pushing its arguments (via `PICK` for stack references, `PUSH` for constants, or arbitrary expressions) followed by the topic/event tag and `N(k)`.
 - `EMITLOG` pops `N(k)` and all `k` items, giving the entire `emit` statement a net stack delta of `0` (`+(k+1) - (k+1) = 0`). Arguments can be assembled in any standardized order expected by wallet event handlers without contorting the contract's working stack.
 - When compiling production on-chain `bytecode`, the compiler omits the entire `emit` statement (both its operand `PICK`/`PUSH` instructions and `EMITLOG`), preserving the exact same stack layout before and after.
-- On-chain, `EMITLOG` is **permanently `OP_INVALID`** (never `OP_SUCCESS_N`), so any accidental attempt to broadcast unstripped simulation bytecode is deterministically rejected by nodes.
+- On-chain, `EMITLOG` is **permanently `OP_INVALID`** (never `OP_SUCCESS_N`). It rejects when the scan reaches it, so a later success byte, a skipped arm or an earlier RETURN cannot hide it; only an unassigned success byte before it ends the scan first (`src/lotus_v2/vm.cpp`).
 
 ## Introspection
 
@@ -446,7 +446,7 @@ Lotus provides covenant and state primitives directly in the VM, so scripts do n
 - A mint input resolves no coin: UTXO-prefixed reads at a mint input's index error, and a script that scans inputs tests INPUTFLAGS first. A mint, coinbase or out-of-range index errors for the UTXO form.
 - A mint invocation receives the rest of its context on the stack instead of through context-only opcodes: after the witness arguments are pushed, the node pushes the positive mint delta as N, so it is on top.
 - The token ID is not pushed: in a mint it is the root the script was proven against, which BRANCHROOT returns in any invocation.
-- With u64 amounts and at most 256 outputs, a positive token delta is below 2^72, so it fits N. A mint script must consume the delta.
+- Each asset's total is at most `MAX_MONEY` ($2^{62}$ atoms), so a positive token delta fits N. A mint script must consume the delta.
 - This stack shape is not a security boundary between mint and spend scripts; they must be kept in separate trees ([Mint and spend scripts share one leaf function](#mint-and-spend-scripts-share-one-leaf-function)).
 
 ### Branch requirement checks
@@ -1017,6 +1017,7 @@ Each body is analyzed at most twice, so with nesting depth two the pass visits a
 | `STATEHASH` items | 0..64 |
 | `CHECKMULTISIG` keys | 1..64 |
 | `MAX_INVOCATION_COST` | 1,000,000 `cu` |
+| Steps per invocation | 1,000,000 (`step bound exceeded`) |
 
 - Element and stack-byte caps are enforced before every push or concatenation.
 - The per-transaction framing limits (inputs, outputs, branches, paths, membership-proof siblings, signature checks) are in [Transactions](transactions.md).

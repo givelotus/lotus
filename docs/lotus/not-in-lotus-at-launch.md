@@ -6,7 +6,7 @@ The earlier design text for these features is in the specification as of commit 
 
 ## Transactions and scripts
 
-- **Signature-check charge for inherited scripts.** Each input spending a legacy coin is charged one signature check (210 cu), whatever the number of checks its script makes; there is no per-check charge for such scripts.
+- **Per-check charge for inherited scripts.** Legacy scripts are not priced by the checks they make. In a version-7 transaction a legacy pay-to-key-hash spend is charged one signature check (210 cu) and a legacy pay-to-script-hash redeem script is charged by its bytes ([costs and fees](costs-and-fees.md)); an inherited-format transaction, on regtest only, is charged 210 cu per input.
 - **Master/Companion covenant shortcut.** Lotus has no shortcut that lets one input's checks stand in for another's.
 - **Machine-readable parameter manifest.** There is no canonical manifest of the consensus parameters with a fixed byte grammar and digest; the parameters are constants of the node.
 
@@ -40,12 +40,12 @@ The earlier design text for these features is in the specification as of commit 
 
 ## Snowstorm
 
-- **Scoped holding-space backoff.** `HoldSpaceAvailable` carries no scope and clears every backoff; there is no per-donor scope or backoff limit.
+- **Scoped holding-space clearing.** The core backs off per donor and ID, with a per-donor bound, but `HoldSpaceAvailable` carries no scope and clears every backoff.
 - **Stalled-epoch recovery.** There is no stall cut and no recovery within an epoch; a stalled epoch waits for the next tip.
 - **Recovery from a different frozen batch.** A node that froze a different batch from its peers stays apart until the next tip.
 - **Adversary model.** There is no normative adversary model; whether selective reply delay is in scope is undecided, and the plurality floor of 30 does not resist it.
 - **Peer selection.** Beyond polling outbound peers only and replacing silent peers, there is no peer-selection rule against Sybil peers.
-- **Evidence gate.** The evidence gate is built and off by default; whether to turn it on is undecided.
+- **Evidence gate.** The evidence gate is not built: the node refuses `evidence_gate = true` at construction. Whether to build it is undecided.
 - **Incumbency rules.** Where the node's code and its tests disagree on incumbency, the rule is unspecified.
 - **Repair vectors.** There are no golden vectors for the repair request and reply messages.
 - **Abstention when off.** A node with Snowstorm off has no abstention reason of its own, and the core does not report FINAL-in to the host.
@@ -54,7 +54,6 @@ The earlier design text for these features is in the specification as of commit 
 
 - **Avalanche transaction pre-consensus.** Snowstorm decides between mempool transactions. While Snowstorm is on, which is the default, the node refuses to start with `-avalanchepreconsensus` or `-avalanchepreconsensusmining`. Avalanche finalization of mempool batches is not used.
 - **Stratum.** The built-in pool has no Stratum interface.
-- **Digest-order display.** Pool and RPC output show hashes in display order (bytes reversed), not digest order.
 - **Bounded active-proof table.** There is no limit on active Avalanche proofs; the node limits only immature proofs (`AVALANCHE_MAX_IMMATURE_PROOFS` = 4000).
 
 ## Addresses
