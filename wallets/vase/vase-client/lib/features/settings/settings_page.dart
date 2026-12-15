@@ -572,13 +572,13 @@ class _HelpAndCommunityPage extends StatelessWidget {
             ListTile(
               dense: true,
               title: const Text('Help'),
-              subtitle: const Text('lotus.net/help'),
+              subtitle: const Text('lotus.net/support'),
               leading: const Icon(
                 Icons.help_outline_rounded,
                 color: LotusTokens.darkAccentPrimary,
               ),
               trailing: const Icon(Icons.keyboard_arrow_right),
-              onTap: () => _launchExternalUrl('https://lotus.net/help'),
+              onTap: () => _launchExternalUrl('https://lotus.net/support'),
             ),
             const Divider(height: 1),
             ListTile(
@@ -603,6 +603,18 @@ class _HelpAndCommunityPage extends StatelessWidget {
               ),
               trailing: const Icon(Icons.keyboard_arrow_right),
               onTap: () => _launchExternalUrl('https://lotus.net/community'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              dense: true,
+              title: const Text('Privacy Policy'),
+              subtitle: const Text('lotus.net/privacy'),
+              leading: const Icon(
+                Icons.privacy_tip_outlined,
+                color: LotusTokens.darkAccentPrimary,
+              ),
+              trailing: const Icon(Icons.keyboard_arrow_right),
+              onTap: () => _launchExternalUrl('https://lotus.net/privacy'),
             ),
           ],
         ),

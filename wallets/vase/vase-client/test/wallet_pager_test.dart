@@ -276,9 +276,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       for (final entry in {
-        'Help': 'lotus.net/help',
+        'Help': 'lotus.net/support',
         'Website': 'lotus.net',
         'Community': 'lotus.net/community',
+        'Privacy Policy': 'lotus.net/privacy',
       }.entries) {
         final tile = tester.widget<ListTile>(
           find.widgetWithText(ListTile, entry.key),

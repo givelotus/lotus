@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>cashew</string>
+	<string>Vase</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -32,7 +32,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>org.cryptonumismatics.cashew.payment</string>
+			<string>net.lotus.wallet.payment</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>lotus</string>
@@ -42,13 +42,15 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>org.cryptonumismatics.cashew.auth</string>
+			<string>net.lotus.wallet.auth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>lotus-auth</string>
 			</array>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -62,10 +64,6 @@
 	<string>Vase needs to use the Camera to scan QR codes</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Vase uses Face ID to lock your wallet and confirm sensitive actions such as sending XPI, viewing your Recovery Code, and pairing devices.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Your location is needed to find nearby events</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Your location is needed to find nearby events</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
