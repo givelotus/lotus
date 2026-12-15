@@ -192,7 +192,7 @@
         "tagline": "Dinheiro Proof-of-Work de código aberto feito para escalar on-chain, lançado de forma justa sem pré-mineração e verificável desde o gênesis.",
         "primaryCta": "Portal de desenvolvedores →",
         "missionHeading": "Engenharia de protocolo de verdade, não mais um token de capital de risco.",
-        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. Quase toda rede criada desde então se apoiou em alocações para VCs, desbloqueios de insiders ou sequenciadores centralizados vendidos como progresso. Lotus é um motor Proof-of-Work criado do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade sem oráculos de preço, finalidade Snowstorm abaixo de um segundo, tokens nativos e covenants MAST com custo estaticamente limitado.",
+        "promise": "O Bitcoin provou que dinheiro digital sem permissão funciona, mas congelou em blocos minúsculos, choques de halving a cada 4 anos e L2s custodiais. Quase toda rede criada desde então se apoiou em alocações para VCs, desbloqueios de insiders ou sequenciadores centralizados vendidos como progresso. Lotus é um motor Proof-of-Work criado do zero para concluir o whitepaper: emissão PoW adaptativa ancorada na dificuldade e sem oráculos de preço, acordo Snowstorm entre blocos de dois minutos, tokens nativos e covenants MAST com custo estaticamente limitado.",
         "promise2": "Cada linha do lotusd, do indexador embarcado Chronik, do conjunto de ferramentas lotus-compiler e da carteira Vase é de código aberto, com SHA256SUMS publicados, vetores de teste do protocolo e builds para Linux, macOS e ARM64. O financiamento de bens públicos é governado abertamente pelos usuários, que podem redirecioná-lo por voto. Inspecione o código, rode um nó e construa sobre trilhos que ninguém pode puxar debaixo dos seus pés."
       },
       "communities": {
@@ -206,12 +206,12 @@
       },
       "global": {
         "label": "Sem fronteiras",
-        "eyebrow": "Subsegundo · Sem banco · Sem chave de congelamento tipo USDT",
+        "eyebrow": "Blocos de dois minutos · Sem banco · Sem chave de congelamento de USDT",
         "tagline": "Dinheiro transfronteiriço incongelável para freelancers, famílias que enviam remessas e poupadores sob inflação.",
         "primaryCta": "Abrir Vase Web →",
         "missionHeading": "Fique com o que você ganha, através de qualquer fronteira.",
         "promise": "Quando sua moeda local perde metade do valor em um ano, uma remessa come 7% do dinheiro enviado para casa ou um processador congela sua fatura por 180 dias, você precisa de dinheiro que ninguém possa diluir imprimindo, abocanhar ou bloquear. Até stablecoins de dólar como USDT e USDC têm chaves de congelamento do emissor e continuam sangrando a inflação do dólar.",
-        "promise2": "O Vase roda direto em qualquer navegador sem loja de aplicativos, sem conta bancária e com chaves que ficam no seu dispositivo. Envie ou receba através de fronteiras em menos de um segundo por frações de centavo, use códigos de pagamento reutilizáveis para privacidade, recarregue créditos de celular, dados, eSIMs e vales-presente direto no Lotus Top Up e guarde dinheiro que não pode ser impresso, congelado nem interrompido."
+        "promise2": "O Vase roda direto em qualquer navegador, sem loja de apps, sem conta bancária e com chaves que ficam no seu dispositivo. Envie e receba dinheiro entre países por frações de centavo, com um bloco novo a cada dois minutos mais ou menos. Use códigos de pagamento reutilizáveis para ter privacidade, recarregue crédito de celular, dados, eSIMs e vales-presente direto no Lotus Top Up, e guarde dinheiro que não pode ser impresso, congelado nem barrado."
       }
     },
     "quotes": {
@@ -266,11 +266,11 @@
       },
       "card3": {
         "title": "Engenharia de verdade, feita em aberto",
-        "body": "Leia e compile toda a pilha você mesmo: lotusd (C++ e Rust), o indexador embarcado Chronik, lotus-compiler e Vase. Confira nossos SHA256SUMS publicados, rode os vetores de teste do protocolo ou compile a partir do código-fonte em Linux, macOS ou ARM64."
+        "body": "Leia e construa você mesmo toda a pilha: lotusd (C++ e Rust), o indexador Chronik embarcado, o lotus-compiler e o Vase. Confira nossos SHA256SUMS publicados, rode os vetores de teste do protocolo ou compile a partir do código-fonte no Linux, macOS ou ARM64. Os blocos novos viajam como um SnapBlock™: o resumo de 134 bytes do bloco e a única transação que paga a sua recompensa. Cada nó reconstrói o resto a partir de transações que já tem e confere o resultado."
       },
       "card4": {
         "title": "Verifique com as próprias mãos",
-        "body": "Abra a Vase direto no navegador sem loja de apps, conta bancária, custodiante ou chave de congelamento no estilo USDT. Você tem liquidação abaixo de um segundo, códigos de pagamento reutilizáveis, chaves locais no navegador apontando para o seu próprio nó e covenants multisig nativos verificados antes de clicar em Enviar."
+        "body": "Abra o Vase direto no navegador, sem loja de apps, sem conta bancária, sem custodiante e sem uma chave de congelamento como a do USDT. Você tem blocos de dois minutos, códigos de pagamento reutilizáveis, chaves locais no navegador apontadas para o seu próprio nó e covenants multiassinatura nativos que são verificados antes de você clicar em Enviar."
       }
     },
     "whatComes": {
@@ -406,12 +406,12 @@
   },
   "whyLotus": {
     "pageTitle": "Por que Lotus (XPI)",
-    "metaDescription": "Por que Lotus (XPI) é dinheiro digital Proof-of-Work que pessoas comuns conseguem realmente usar: liquidação abaixo de um segundo, saídas verificadas na carteira, oferta ancorada em trabalho e $0 de entrada.",
+    "metaDescription": "Por que o Lotus (XPI) é dinheiro digital Proof-of-Work que gente comum consegue usar de verdade: blocos de dois minutos, saídas de carteira verificadas, oferta ancorada no trabalho e $0 de entrada.",
     "status": "Dinheiro digital Proof-of-Work ponto a ponto",
     "heading": "Por que Lotus?",
     "lead1": "Hoje a maior parte do dinheiro entra em circulação como um empréstimo bancário com juros, tributando silenciosamente famílias trabalhadoras até sobreviverem só até sexta-feira. O Bitcoin provou que dinheiro sem permissão funciona, mas limites minúsculos de bloco e cortes abruptos de halving o transformaram em algo que as pessoas guardam em vez de gastar.",
     "lead2Strong": "Lotus (XPI) é uma saída sem pré-mineração e sem capital de risco na qual qualquer pessoa pode entrar de graça",
-    "lead2After": ", começando direto no seu próprio computador. Ele combina emissão Proof-of-Work ancorada em trabalho, finalidade Snowstorm abaixo de um segundo e verificação prévia na carteira para que o trabalho honesto e a poupança paciente conservem seu valor.",
+    "lead2After": ", começando no seu próprio computador. Ele combina uma emissão Proof-of-Work ancorada no trabalho, o acordo do Snowstorm entre blocos e a verificação prévia da carteira, para que o trabalho honesto e a poupança paciente mantenham seu valor.",
     "cta": {
       "tryVase": "Abrir Vase Web ↗",
       "whyNotBitcoin": "Por que não o Bitcoin?",
@@ -437,7 +437,7 @@
       },
       "card4": {
         "title": "Seu café nunca fica na fila",
-        "body": "Os nós verificam pagamentos independentes em paralelo em múltiplos núcleos de CPU, e a finalidade Snowstorm os confirma em segundos em vez de dez minutos."
+        "body": "Os nós verificam pagamentos independentes em paralelo, em vários núcleos de CPU. O Snowstorm permite que os nós entrem em acordo sobre os pagamentos em espera entre blocos, e um bloco novo chega a cada dois minutos mais ou menos, em vez de a cada dez."
       },
       "card5": {
         "title": "Taxas abaixo de um centavo, mesmo sob carga",
@@ -454,11 +454,23 @@
       "intro": "O Bitcoin provou que dinheiro eletrônico ponto a ponto funciona sem um banco central. Lotus mantém os alicerces mais fortes do Bitcoin (Proof-of-Work sem permissão e contabilidade UTXO) enquanto corrige os limites estruturais que o Bitcoin não pode alterar sem quebrar a compatibilidade retroativa:",
       "card6": {
         "label": "O que mudou e por quê:",
-        "body": "Os halvings fixos de quatro anos do Bitcoin levam os subsídios de bloco a zero independentemente da demanda da rede, expondo a cadeia ao roubo de taxas e à instabilidade de segurança no longo prazo quando as taxas dominam as recompensas. Lotus paga uma recompensa de cauda duradoura sobre a raiz quadrada da prova de trabalho medida contra sua própria média móvel de dois anos, de modo que a cauda amortiza oscilações no trabalho de mineração sem subir permanentemente quando o hardware melhora. Ele também queima 50% das taxas base mais cobranças parabólicas de congestionamento de {cu}, alinhando incentivos dos mineradores aos custos de verificação sem comitê central nem oráculo de preço."
+        "body": "Os halvings fixos de quatro anos do Bitcoin levam o subsídio dos blocos a zero, não importa a demanda da rede, e expõem a cadeia ao fee-sniping e à instabilidade de segurança no longo prazo quando as taxas superarem as recompensas. O Lotus paga uma recompensa residual duradoura sobre a raiz quadrada do proof-of-work, medido contra a sua própria média móvel de dois anos, de modo que essa recompensa compensa as oscilações do trabalho de mineração sem subir de forma permanente quando o hardware melhora. Pelo menos metade das taxas de cada bloco é queimada, e a taxa mínima por {cu} sobe com força à medida que o bloco enche, alinhando os incentivos dos mineradores aos custos de verificação sem nenhum comitê central nem oráculo de preço."
       },
       "card7": {
         "label": "O que mudou e por quê:",
-        "body": "Clientes leves de Bitcoin precisam baixar todos os cabeçalhos em sequência ou confiar em checkpoints fixos no código, e poeira abandonada fica no conjunto UTXO para sempre. Cada bloco Lotus compromete-se, pela raiz de estado em seu cabeçalho de 134 bytes, com uma única árvore de Merkle de formato fixo sobre todos os hashes de blocos anteriores ({historyRoot}), permitindo provar qualquer bloco passado com um único caminho logarítmico e sem as provas de agrupamento de picos exigidas por uma Merkle Mountain Range. Cada saída também tem um prazo de vida pago pela taxa da transação que a criou, de modo que poeira não renovada expira e é varrida do conjunto."
+        "body": "Os clientes leves do Bitcoin precisam baixar todos os cabeçalhos em sequência ou confiar em pontos de controle fixos no código, e a poeira abandonada fica para sempre no conjunto UTXO. Cada bloco do Lotus se compromete, por meio da raiz de estado do seu cabeçalho de 134 bytes, com uma única árvore de Merkle de formato fixo sobre os hashes de todos os blocos anteriores ({historyRoot}). Assim, qualquer bloco passado pode ser provado com um único caminho logarítmico, sem as provas de reunião de picos de que um Merkle Mountain Range precisa. Além disso, toda saída tem um tempo de vida: no mínimo cerca de um ano, e mais longo quanto mais taxa a sua transação pagou. Quando uma moeda expira, qualquer pessoa pode gastá-la e ficar com o valor, e nada a remove automaticamente."
+      },
+      "card1": {
+        "title": "1. Eliminar o teto de ~7 TPS e os picos de taxa (uma só unidade de custo, {cu}, para dados e computação)",
+        "body": "O Bitcoin limita o peso de bloco da sua camada base a 4 MWU a cada 10 minutos, cerca de 3–7 transações por segundo para o planeta inteiro, o que faz as taxas dispararem para $10–$100 ou mais em momentos de congestionamento e tira do jogo os pagamentos do dia a dia. O Lotus elimina o limite fixo e arbitrário de tamanho de bloco e o substitui por verificação UTXO em paralelo, reconciliação compacta do mempool e uma taxa mínima por Cost Unit ({cu}) que sobe com força só quando o bloco enche. A meta é {tps} na carga de projeto (12 milhões de pagamentos padrão por bloco de 120 segundos), com taxas do dia a dia abaixo de um centavo.",
+        "tps": "~100.000 TPS"
+      },
+      "card4": {
+        "body": "O Bitcoin Script não tem introspecção nativa de transações nem covenants, limita os inteiros a 32 bits e desativa a multiplicação e a divisão, então cofres, AMMs, depósitos em garantia e matemática financeira exigem transações pré-assinadas frágeis ou camadas externas. O Lotus dá a cada saída de um a quatro ramos MAST combináveis, unidos em até seis caminhos de gasto (políticas E/OU com privacidade de ramo), executados por uma VM limitada por capacidades com aritmética de inteiros grandes de 8.192 bits (base de 128 bits até operandos de 1.024 bytes, produtos {mul} que se ampliam sozinhos até 16.384 bits, mais {div}, {mod}, {sqrt} e {log} nativos) e com limites de custo {cu} determinísticos, de modo que as carteiras verificam as saídas exatas e as taxas máximas antes de assinar."
+      },
+      "card5": {
+        "title": "5. Acordo antes do bloco, finalidade depois (Snowstorm / Avalanche sobre PoW)",
+        "body": "O PoW puro obriga a esperar de 10 a 60 minutos para ter uma certeza sólida de liquidação e não oferece defesa confiável contra o gasto duplo sem confirmação no caixa de uma loja. O Lotus acrescenta as consultas do Snowstorm sobre o PoW para que os nós entrem em acordo sobre as transações em espera entre blocos, e herda a votação do Avalanche do eCash para a finalidade, quando pessoas suficientes que apostam moedas para votar participam. O PoW continua sendo a âncora sem permissão contra ataques sybil."
       }
     },
     "chainMatrix": {
@@ -473,7 +485,9 @@
         "walletSafety": "Segurança da carteira e contratos",
         "monetaryPolicy": "Política monetária"
       },
-      "lotusMonetaryPolicy": "Cauda por √trabalho em relação a uma média móvel de dois anos + queima de 50% das taxas e do congestionamento"
+      "lotusMonetaryPolicy": "Cauda por √trabalho em relação a uma média móvel de dois anos + queima de 50% das taxas e do congestionamento",
+      "lotusFee": "Abaixo de um centavo (taxa mínima por {cu}, que sobe à medida que o bloco enche)",
+      "lotusFinality": "Blocos PoW de 2 min; finalidade do Avalanche quando há stake suficiente participando"
     },
     "issuance": {
       "heading": "De onde vêm as moedas novas?",
@@ -503,6 +517,60 @@
       "ctaCredit": "Explorar lab de crédito",
       "ctaBitcoin": "Explorar lab de Bitcoin",
       "ctaCompetition": "Explorar USD vs. BTC vs. XPI"
+    },
+    "skeptic": {
+      "lotusScale": "Verificação UTXO em paralelo + acordo do Snowstorm entre blocos"
+    },
+    "underHood": {
+      "coinPromise": {
+        "heading": "O que uma moeda pode prometer?",
+        "body": "Sobre a linhagem UTXO do Bitcoin e do Bitcoin Cash (incluindo os CashTokens), cada moeda do Lotus leva de um a quatro conjuntos independentes de regras de gasto, combinados em até seis caminhos de gasto. Por isso, uma única moeda pode impor políticas combináveis do tipo E/OU, como um cofre com recuperação por guardiões, um depósito em garantia ou um token nativo cujas regras de transferência não podem ser contornadas. O consenso faz cumprir diretamente a conservação dos tokens junto com o XPI nativo, sem contratos intermediários."
+      },
+      "settled": {
+        "heading": "Quando uma loja pode considerar um pagamento liquidado?",
+        "body": "A mineração produz um bloco a cada dois minutos mais ou menos e ancora a segurança de longo prazo. Entre blocos, as consultas do Snowstorm permitem que os nós participantes entrem em acordo sobre quais transações em espera vêm a seguir. Esse acordo não é finalidade. A finalidade vem da votação do Avalanche, herdada do eCash, e só quando pessoas suficientes que apostam moedas para votar participam. Cada nó continua aplicando por conta própria todas as regras de gasto, e as carteiras honestas só mostram a finalidade quando conseguem verificá-la, então um lojista nunca precisa confiar em um processador de pagamentos centralizado."
+      }
+    },
+    "builtHere": {
+      "eyebrow": "Feito para o Lotus",
+      "heading": "O que acrescentamos",
+      "intro": "Boa parte do Lotus se apoia no trabalho de outras pessoas, e preferimos dizer isso logo de início. A prova de trabalho e o modelo de moedas vêm do Bitcoin. A regra que ajusta a dificuldade de mineração vem do Bitcoin Cash, e o eCash nos deu a votação do Avalanche, o índice da cadeia e o motor das nossas conexões web. O hash BLAKE3 também não é nosso. O que vem a seguir é a parte que nós acrescentamos.",
+      "snap": {
+        "heading": "Snowstorm™ e SnapBlock™",
+        "p1": "Quando um minerador encontra um bloco, o resto da rede precisa ficar sabendo. Um bloco compacto, a forma usual de anunciá-lo, envia um código curto para cada transação do bloco. Queríamos que o anúncio continuasse pequeno por mais cheio que o bloco esteja. No Lotus, o trabalho para isso começa antes de o bloco existir.",
+        "p2": "Entre blocos, cada nó do Lotus compara as transações que tem em espera com as de uma amostra dos seus pares. Os nós votam e congelam em um lote o conjunto em que concordam. Chamamos isso de Snowstorm™. Enquanto o Snowstorm funciona, os mineradores constroem o próximo bloco sobre esses lotes congelados.",
+        "p3": "Assim, quando um bloco é encontrado, os pares já têm as suas transações, e o bloco pode ser anunciado como um SnapBlock™. Isso é o cabeçalho do bloco (134 bytes, um resumo curto dele) mais a única transação que paga a recompensa do bloco. Nada além disso é enviado. Cada par reconstrói o bloco a partir de transações que já tem e só aceita a reconstrução se ela bater com o cabeçalho. Depois valida o bloco por completo. E se um par não conseguir reconstruí-lo? Ele pede o bloco da forma usual.",
+        "quote": "Por mais transações que um bloco tenha, o seu anúncio não cresce.",
+        "p4": "Para dar números: um bloco cuja recompensa tem poucos pagamentos é anunciado em algumas centenas de bytes. Nenhum anúncio pode passar de cerca de dez quilobytes. Para uma moeda minerada, achamos que isso é um avanço de verdade.",
+        "p5": "O Snowstorm é acordo, não finalidade. Os blocos continuam sendo julgados pelas regras de bloco normais da rede, digam o que disserem os lotes. Além disso, o Snowstorm só funciona em um nó que tenha se conectado por conta própria a pelo menos 37 pares na rede principal, ou 15 na rede de testes. Com menos pares que isso, a votação nunca abre. A liquidação final vem da votação do Avalanche, e só quando pessoas suficientes que apostam moedas para votar participam.",
+        "link": "Especificação do Snowstorm"
+      },
+      "net": {
+        "heading": "Feito para uma internet censurada",
+        "p1": "Projetamos a rede do Lotus para que um nó possa funcionar onde a internet é censurada. Os nós do Lotus se conectam entre si somente por conexões web, as mesmas que as páginas da web usam. A conexão simples de antes é recusada, e toda conexão com um par público é criptografada do mesmo jeito que nos sites seguros. Coloque um nó atrás de um servidor web comum, em um nome de domínio e na porta 443, e para quem observa a conexão ele parece tráfego web criptografado comum para esse domínio.",
+        "p2": "A segurança de alguém pode depender dos limites, então aqui estão eles. De fábrica, um nó usa a sua própria porta e um certificado de segurança criado por ele mesmo, e não passa despercebido até você configurar o domínio e o servidor web. Um nó que tenha os dois ainda pode ser identificado. Os detalhes da sua conexão diferem dos de um navegador e o seu ritmo de tráfego não é disfarçado. Um nó que anuncia o seu domínio também o entrega a cada par. Nada disso foi auditado de forma independente, e isso não garante segurança. Se ser descoberto colocaria você em perigo, use o Tor. O guia do nó explica como.",
+        "p3": "A parte seguinte nós não tínhamos planejado. Uma página web pode trabalhar diretamente com um nó, sem nada no meio. O Vase faz exatamente isso quando minera contra o pool embutido de um nó ou lê a cadeia a partir do índice do nó. A página não é um par da rede, é bom que se diga, mas aceitamos a vantagem de bom grado.",
+        "link": "Especificação de rede"
+      },
+      "cost": {
+        "heading": "Um custo que você conhece antes de assinar",
+        "body": "O custo das regras de gasto de uma moeda é calculado a partir das regras como estão escritas, antes de elas rodarem. Os laços são cobrados pelo seu limite, e as escolhas excludentes são cobradas pelo lado mais caro. Assim, uma carteira sabe o custo de um pagamento antes de assinar, e um nó sabe o custo antes de ler uma moeda. As regras da rede fixam uma taxa mínima para cada transação, proporcional a esse custo. O mínimo acompanha a recompensa do bloco em vez de uma constante fixa, e só sobe com força quando o bloco enche. Pelo menos metade das taxas de cada bloco é queimada, então um minerador que enche os próprios blocos paga por eles.",
+        "link": "Especificação de custos e taxas"
+      },
+      "expiry": {
+        "heading": "Moedas que expiram",
+        "body": "Toda moeda recebe uma data de expiração quando é criada. A mais curta é de cerca de um ano e a mais longa de cerca de oitenta, e pagar uma taxa maior compra um prazo mais longo. O dono pode gastar a moeda a qualquer momento, antes ou depois de ela expirar. Depois da expiração, qualquer pessoa pode gastar a moeda e ficar com o valor, embora nada a remova automaticamente. Gastar ou mover uma moeda dá à nova moeda uma expiração nova, então uma moeda que importa para você deve ser movida antes da data.",
+        "link": "Especificação de expiração de moedas"
+      },
+      "rest": {
+        "heading": "E o resto",
+        "sync": "Entrar na rede não significa ter de reproduzir primeiro todo o seu histórico. O cabeçalho de cada bloco inclui uma impressão digital de todas as moedas não gastas e de cada bloco anterior, de modo que um nó novo pode baixar as moedas atuais e conferi-las com um cabeçalho. Depois disso ele começa a validar os blocos novos e só então revisa o histórico de trás para frente.",
+        "coins": "Uma moeda pode levar até quatro conjuntos separados de regras de gasto e até seis formas de gastá-la. Ela também pode guardar um registro opcional do seu próprio estado. Essas regras podem limitar para onde a transação que gasta a moeda envia o dinheiro. Podem também conferir quatro tipos de assinatura digital, entre eles o usado pelas chaves de acesso e pelos chips de segurança dos celulares. Um token é identificado pelas regras que podem criá-lo, e só essas regras podem criar mais dele. Os contratos podem incluir cálculos auxiliares que rodam somente na carteira. Eles podem compartilhar fórmulas com as regras do contrato e não mudam nada do que a rede verifica.",
+        "pool": "Um pool de mineração também vem embutido no nó, e fica ligado por padrão quando o servidor do nó está ligado. O pool distribui trabalho e conta as participações. Ele paga os mineradores na transação de recompensa de cada bloco que encontra, então nunca fica com o dinheiro deles. A parte do operador é de 5% a menos que seja alterada, e por padrão vai para o endereço da tesouraria.",
+        "link": "Especificação de mineração"
+      },
+      "closing": "As regras exatas estão nas especificações. Se esta página e o nó algum dia divergirem, o nó está certo, e gostaríamos de saber.",
+      "cta": "Ler as especificações"
     }
   },
   "downloads": {

@@ -192,7 +192,7 @@
         "tagline": "Uang tunai Proof-of-Work sumber terbuka yang dirancang untuk berskala on-chain, diluncurkan secara adil tanpa pre-mine dan dapat diverifikasi sejak blok genesis.",
         "primaryCta": "Portal pengembang →",
         "missionHeading": "Rekayasa protokol sungguhan, bukan token VC lainnya.",
-        "promise": "Bitcoin membuktikan uang tunai digital tanpa izin bisa bekerja, lalu membeku pada blok kecil, guncangan halving 4 tahunan, dan L2 kustodian. Hampir setiap chain yang dibangun setelahnya bergantung pada alokasi VC, pembukaan kunci orang dalam, atau sequencer terpusat yang dipoles sebagai kemajuan. Lotus adalah mesin Proof-of-Work yang dibangun ulang dari nol untuk menuntaskan whitepaper: penerbitan Adaptive PoW yang ditambatkan pada tingkat kesulitan tanpa oracle harga, finalitas Snowstorm di bawah satu detik, token asli, dan covenant MAST dengan batas eksekusi statis.",
+        "promise": "Bitcoin membuktikan bahwa uang digital tanpa izin pihak mana pun itu mungkin, lalu berhenti berkembang di blok yang sangat kecil, guncangan halving setiap 4 tahun, dan L2 yang dipegang kustodian. Hampir semua rantai yang dibuat sesudahnya bertumpu pada jatah untuk VC, pembukaan kunci token bagi orang dalam, atau sequencer terpusat yang dijual sebagai kemajuan. Lotus adalah mesin Proof-of-Work yang dimulai dari nol, dibuat untuk menyelesaikan whitepaper itu: penerbitan koin Adaptive PoW yang terikat pada tingkat kesulitan (difficulty) tanpa oracle harga, kesepakatan Snowstorm di antara blok dua menit, token bawaan, dan covenant MAST dengan batas yang ditetapkan sejak awal.",
         "promise2": "Setiap baris kode lotusd, pengindeks Chronik tertanam, toolchain lotus-compiler, dan dompet Vase bersifat sumber terbuka dengan SHA256SUMS terpublikasi, vektor uji protokol, serta build untuk Linux, macOS, dan ARM64. Pendanaan barang publik dikelola secara terbuka oleh pengguna yang dapat mengalihkannya lewat pemungutan suara. Periksa kodenya, jalankan node, dan bangun di atas infrastruktur yang tak bisa ditarik paksa dari bawah kaki Anda."
       },
       "communities": {
@@ -206,12 +206,12 @@
       },
       "global": {
         "label": "Tanpa Batas",
-        "eyebrow": "Sub-detik · Tanpa bank · Tanpa kunci pembeku seperti USDT",
+        "eyebrow": "Blok dua menit · Tanpa bank · Tanpa kunci pembeku USDT",
         "tagline": "Uang tunai lintas batas yang tak dapat dibekukan bagi pekerja lepas, keluarga pengirim remitansi, dan penabung di tengah inflasi.",
         "primaryCta": "Buka Vase Web →",
         "missionHeading": "Simpan hasil jerih payah Anda, melintasi setiap batas negara.",
         "promise": "Saat mata uang lokal Anda kehilangan separuh nilainya dalam setahun, transfer bank memotong 7% dari kiriman uang pulang, atau pemroses pembayaran membekukan tagihan Anda selama 180 hari, Anda butuh uang tunai yang tidak bisa dicetak hingga menguap, dipotong, atau diblokir siapa pun. Bahkan stablecoin dolar seperti USDT dan USDC memiliki kunci pembeku penerbit dan tetap tergerus inflasi USD.",
-        "promise2": "Vase berjalan langsung di browser apa pun tanpa toko aplikasi, tanpa rekening bank, dengan kunci yang tetap di perangkat Anda. Kirim atau terima lintas negara dalam kurang dari satu detik dengan biaya sepersekian sen, gunakan kode pembayaran yang dapat dipakai ulang demi privasi, isi ulang pulsa, data, eSIM, dan kartu hadiah langsung di Lotus Top Up, serta simpan uang yang tidak dapat dicetak, dibekukan, atau dihentikan."
+        "promise2": "Vase langsung jalan di peramban apa pun, tanpa toko aplikasi, tanpa rekening bank, dan kuncinya tetap di perangkat Anda. Kirim atau terima uang lintas negara dengan biaya kurang dari sesen, dengan blok baru kira-kira setiap dua menit. Pakai kode pembayaran yang bisa dipakai ulang demi privasi, isi pulsa, paket data, eSIM, dan kartu hadiah langsung lewat Lotus Top Up, dan simpan uang yang tidak bisa dicetak, dibekukan, atau dihentikan."
       }
     },
     "quotes": {
@@ -266,11 +266,11 @@
       },
       "card3": {
         "title": "Rekayasa nyata, dibangun secara terbuka",
-        "body": "Baca dan kompilasi seluruh stack sendiri: lotusd (C++ dan Rust), pengindeks Chronik tertanam, lotus-compiler, dan Vase. Periksa SHA256SUMS terpublikasi kami, jalankan vektor uji protokol, atau kompilasi dari kode sumber di Linux, macOS, atau ARM64."
+        "body": "Baca dan bangun seluruh sistemnya sendiri: lotusd (C++ dan Rust), pengindeks Chronik yang tertanam, lotus-compiler, dan Vase. Periksa SHA256SUMS yang kami terbitkan, jalankan vektor uji protokol, atau kompilasi dari kode sumber di Linux, macOS, atau ARM64. Blok baru dikirim sebagai SnapBlock™: ringkasan blok sebesar 134 byte dan satu transaksi yang membayarkan hadiahnya. Setiap simpul menyusun ulang sisanya dari transaksi yang sudah dimilikinya, lalu memeriksa hasilnya."
       },
       "card4": {
         "title": "Verifikasi dengan tangan Anda sendiri",
-        "body": "Buka Vase langsung di browser tanpa toko aplikasi, rekening bank, kustodian, atau kunci pembekuan ala USDT. Anda mendapatkan penyelesaian di bawah satu detik, kode pembayaran yang dapat dipakai ulang, kunci lokal di browser yang mengarah ke node Anda sendiri, serta covenant multi-sig asli yang diverifikasi sebelum Anda mengklik Kirim."
+        "body": "Buka Vase langsung di peramban Anda tanpa toko aplikasi, rekening bank, kustodian, atau kunci pembeku ala USDT. Anda mendapat blok dua menit, kode pembayaran yang bisa dipakai ulang, kunci yang tersimpan di peramban dan menunjuk ke simpul Anda sendiri, serta covenant multi-sig bawaan yang diperiksa sebelum Anda menekan Kirim."
       }
     },
     "whatComes": {
@@ -406,12 +406,12 @@
   },
   "whyLotus": {
     "pageTitle": "Mengapa Lotus (XPI)",
-    "metaDescription": "Mengapa Lotus (XPI) adalah uang tunai digital Proof-of-Work yang benar-benar bisa dipakai orang biasa: penyelesaian di bawah satu detik, output dompet terverifikasi, suplai berbasis kerja, dan modal $0.",
+    "metaDescription": "Mengapa Lotus (XPI) adalah uang digital Proof-of-Work yang benar-benar bisa dipakai orang biasa: blok dua menit, keluaran dompet yang terverifikasi, pasokan yang terikat pada kerja penambangan, dan modal awal $0.",
     "status": "Uang tunai digital Proof-of-Work peer-to-peer",
     "heading": "Mengapa Lotus?",
     "lead1": "Sebagian besar uang hari ini masuk ke peredaran sebagai pinjaman bank berbunga, diam-diam memajaki rumah tangga pekerja hingga hanya bisa bertahan sampai hari Jumat. Bitcoin membuktikan bahwa uang tanpa izin bisa bekerja, tetapi batas blok yang sangat kecil dan pemotongan halving yang mendadak mengubahnya menjadi sesuatu yang ditimbun alih-alih dibelanjakan.",
     "lead2Strong": "Lotus (XPI) adalah jalan keluar tanpa pre-mine dan tanpa VC yang dapat diikuti siapa saja secara gratis",
-    "lead2After": ", dimulai langsung dari komputer Anda sendiri. Protokol ini memadukan penerbitan Proof-of-Work yang ditambatkan pada kerja, finalitas Snowstorm di bawah satu detik, dan verifikasi dompet di muka agar kerja jujur dan tabungan yang sabar mempertahankan nilainya.",
+    "lead2After": ", mulai dari komputer Anda sendiri. Sistem ini memadukan penerbitan Proof-of-Work yang terikat pada kerja penambangan, kesepakatan Snowstorm di antara blok, dan verifikasi dompet sejak awal, supaya kerja yang jujur dan menabung dengan sabar tetap menjaga nilainya.",
     "cta": {
       "tryVase": "Buka Vase Web ↗",
       "whyNotBitcoin": "Mengapa bukan Bitcoin?",
@@ -437,7 +437,7 @@
       },
       "card4": {
         "title": "Kopi Anda tidak perlu menunggu antrean",
-        "body": "Node memverifikasi pembayaran independen secara paralel di banyak inti CPU, dan finalitas Snowstorm mengonfirmasinya dalam hitungan detik alih-alih sepuluh menit."
+        "body": "Simpul memverifikasi pembayaran yang tidak saling terkait secara paralel di beberapa inti CPU. Snowstorm membuat simpul bersepakat soal pembayaran yang sedang menunggu di antara blok, dan blok baru tiba kira-kira setiap dua menit, bukan setiap sepuluh menit."
       },
       "card5": {
         "title": "Biaya di bawah satu sen, bahkan saat sibuk",
@@ -454,11 +454,23 @@
       "intro": "Bitcoin membuktikan uang tunai elektronik peer-to-peer dapat bekerja tanpa bank sentral. Lotus mempertahankan fondasi terkuat Bitcoin (Proof-of-Work tanpa izin dan akuntansi UTXO) sambil memperbaiki batasan struktural yang tidak bisa diubah Bitcoin tanpa merusak kompatibilitas mundur:",
       "card6": {
         "label": "Apa yang berubah & mengapa:",
-        "body": "Halving empat tahunan tetap Bitcoin menekan subsidi blok menuju nol tanpa peduli permintaan jaringan, membuat chain rentan terhadap fee-sniping dan ketidakstabilan keamanan jangka panjang saat biaya transaksi mendominasi imbalan. Lotus membayar imbalan ekor berkelanjutan berdasarkan akar kuadrat proof-of-work yang diukur terhadap rata-rata bergerak dua tahunnya sendiri, sehingga imbalan ekor meredam gejolak daya tambang tanpa naik permanen saat perangkat keras membaik. Protokol ini juga membakar 50% biaya dasar ditambah biaya kemacetan parabolik {cu}, menyelaraskan insentif penambang dengan biaya verifikasi tanpa komite pusat atau oracle harga."
+        "body": "Halving empat tahunan Bitcoin yang tetap menekan subsidi blok sampai nol, berapa pun permintaan jaringan, sehingga rantai terpapar fee-sniping dan ketidakstabilan keamanan jangka panjang begitu biaya mendominasi hadiah. Lotus membayar hadiah ekor yang bertahan, dihitung dari akar kuadrat proof-of-work dibandingkan dengan rata-rata bergerak dua tahunnya sendiri, sehingga ekor itu melawan naik turunnya kerja penambangan tanpa naik permanen ketika perangkat keras membaik. Setidaknya separuh biaya di setiap blok dibakar, dan biaya minimum per {cu} naik tajam seiring blok terisi, sehingga insentif penambang selaras dengan biaya verifikasi tanpa komite pusat atau oracle harga."
       },
       "card7": {
         "label": "Apa yang berubah dan mengapa:",
-        "body": "Light client Bitcoin harus mengunduh setiap header secara berurutan atau memercayai checkpoint yang ditanam di kode, sementara debu (dust) yang ditinggalkan menetap di himpunan UTXO selamanya. Setiap blok Lotus berkomitmen, melalui state root di header 134 byte-nya, pada satu pohon Merkle berbentuk tetap atas seluruh hash blok sebelumnya ({historyRoot}), sehingga blok masa lalu mana pun dapat dibuktikan dengan satu jalur logaritmik tanpa bukti penggabungan puncak seperti pada Merkle Mountain Range. Setiap output juga memiliki masa berlaku yang dibayar oleh biaya transaksi pembuatnya, sehingga debu yang tidak diperpanjang akan kedaluwarsa dan disapu bersih dari himpunan."
+        "body": "Klien ringan Bitcoin harus mengunduh setiap header secara berurutan atau memercayai checkpoint yang tertanam di kode, dan debu yang ditinggalkan tetap berada di himpunan UTXO selamanya. Setiap blok Lotus mengikat, lewat akar status di header 134 byte-nya, satu pohon Merkle berbentuk tetap atas semua hash blok sebelumnya ({historyRoot}), sehingga blok mana pun di masa lalu bisa dibuktikan dengan satu jalur logaritmik, tanpa bukti peak-bagging yang dibutuhkan Merkle Mountain Range. Setiap keluaran juga punya masa hidup, minimal sekitar satu tahun dan makin panjang jika transaksinya membayar biaya lebih besar. Setelah koin kedaluwarsa, siapa pun boleh membelanjakannya dan menyimpan nilainya, dan tidak ada yang menghapusnya secara otomatis."
+      },
+      "card1": {
+        "title": "1. Menghapus batas kapasitas sekitar 7 TPS dan lonjakan biaya (satu satuan biaya, {cu}, untuk data dan komputasi)",
+        "body": "Bitcoin membatasi bobot blok di lapisan dasar pada 4 MWU setiap 10 menit, kira-kira 3–7 transaksi per detik untuk seluruh planet, sehingga biaya melonjak ke $10–$100+ saat padat dan pembayaran sehari-hari tersingkir. Lotus membuang batas ukuran blok tetap yang sewenang-wenang dan menggantinya dengan verifikasi UTXO paralel, rekonsiliasi mempool yang ringkas, dan biaya minimum per Cost Unit ({cu}) yang naik tajam hanya ketika blok terisi. Targetnya {tps} pada beban rancangan (12 juta pembayaran standar per blok 120 detik) dengan biaya harian di bawah satu sen.",
+        "tps": "~100.000 TPS"
+      },
+      "card4": {
+        "body": "Bitcoin Script tidak punya introspeksi transaksi dan covenant bawaan, membatasi bilangan bulat hanya 32 bit, dan menonaktifkan perkalian serta pembagian, sehingga brankas, AMM, escrow, dan hitungan keuangan membutuhkan transaksi yang ditandatangani lebih dulu yang rapuh atau lapisan eksternal. Lotus memberi setiap keluaran satu sampai empat cabang MAST yang dapat dirangkai, digabung menjadi hingga enam jalur pembelanjaan (kebijakan AND/OR dengan privasi cabang), dijalankan oleh VM dengan kemampuan terbatas yang punya aritmetika bilangan bulat besar 8.192 bit (dasar 128 bit hingga operand 1.024 byte, hasil kali {mul} yang melebar otomatis hingga 16.384 bit, plus {div}, {mod}, {sqrt}, dan {log} bawaan) dan batas biaya {cu} yang deterministik, sehingga dompet memverifikasi keluaran yang tepat dan biaya maksimum sebelum menandatangani."
+      },
+      "card5": {
+        "title": "5. Kesepakatan sebelum blok, finalitas sesudahnya (Snowstorm / Avalanche di atas PoW)",
+        "body": "PoW murni mengharuskan menunggu 10–60 menit untuk kepastian pembayaran yang kuat, dan tidak memberi pertahanan yang andal terhadap pembelanjaan ganda tanpa konfirmasi di meja kasir. Lotus menumpuk pemungutan suara Snowstorm di atas PoW sehingga simpul bersepakat soal transaksi yang menunggu di antara blok, dan mewarisi pemungutan suara Avalanche milik eCash untuk finalitas setelah cukup banyak orang yang mempertaruhkan koin untuk memilih ikut serta. PoW tetap menjadi jangkar sybil yang tanpa izin."
       }
     },
     "chainMatrix": {
@@ -473,7 +485,9 @@
         "walletSafety": "Keamanan dompet & kontrak",
         "monetaryPolicy": "Kebijakan moneter"
       },
-      "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya & biaya kepadatan"
+      "lotusMonetaryPolicy": "Imbalan ekor √kerja terhadap rata-rata bergerak dua tahun + pembakaran 50% biaya & biaya kepadatan",
+      "lotusFee": "Di bawah satu sen (biaya minimum per {cu}, naik seiring blok terisi)",
+      "lotusFinality": "Blok PoW 2 menit; finalitas Avalanche setelah cukup banyak pemilik koin ikut serta"
     },
     "issuance": {
       "heading": "Dari mana koin baru berasal?",
@@ -503,6 +517,60 @@
       "ctaCredit": "Jelajahi Lab Uang Kredit",
       "ctaBitcoin": "Jelajahi Lab Ekonomi Bitcoin",
       "ctaCompetition": "Jelajahi USD vs. BTC vs. XPI"
+    },
+    "skeptic": {
+      "lotusScale": "Verifikasi UTXO paralel + kesepakatan Snowstorm di antara blok"
+    },
+    "underHood": {
+      "coinPromise": {
+        "heading": "Apa yang bisa dijanjikan sebuah koin?",
+        "body": "Dibangun di atas garis keturunan UTXO milik Bitcoin dan Bitcoin Cash (termasuk CashTokens), setiap koin Lotus membawa satu sampai empat himpunan aturan pembelanjaan yang saling bebas, digabung menjadi hingga enam jalur pembelanjaan. Satu koin dengan demikian bisa menegakkan kebijakan AND/OR yang dapat dirangkai, seperti brankas dengan pemulihan oleh penjaga, escrow, atau token bawaan yang aturan transfernya tidak bisa dilewati. Konsensus menegakkan kekekalan jumlah token secara langsung bersama XPI bawaan, tanpa kontrak pembungkus."
+      },
+      "settled": {
+        "heading": "Kapan toko boleh menganggap sebuah pembayaran sudah tuntas?",
+        "body": "Penambangan menghasilkan blok kira-kira setiap dua menit dan menjadi jangkar keamanan jangka panjang. Di antara blok, pemungutan suara Snowstorm membuat simpul yang ikut serta bersepakat transaksi mana yang menunggu giliran berikutnya. Kesepakatan itu bukan finalitas. Finalitas datang dari pemungutan suara Avalanche, warisan dari eCash, dan hanya setelah cukup banyak orang yang mempertaruhkan koin untuk memilih ikut serta. Setiap simpul tetap menegakkan semua aturan pembelanjaan sendiri, dan dompet yang jujur hanya menampilkan finalitas jika bisa memverifikasinya, jadi pedagang tidak perlu memercayai pemroses pembayaran terpusat."
+      }
+    },
+    "builtHere": {
+      "eyebrow": "Dibuat untuk Lotus",
+      "heading": "Apa yang kami tambahkan",
+      "intro": "Sebagian besar Lotus berdiri di atas hasil kerja orang lain, dan kami lebih suka mengatakannya sejak awal. Proof of work dan model koinnya berasal dari Bitcoin. Aturan yang menyesuaikan kesulitan penambangan berasal dari Bitcoin Cash, dan eCash memberi kami pemungutan suara Avalanche, indeks rantai, serta mesin di balik sambungan web kami. Hash BLAKE3 juga bukan buatan kami. Apa yang menyusul adalah bagian yang kami tambahkan sendiri.",
+      "snap": {
+        "heading": "Snowstorm™ dan SnapBlock™",
+        "p1": "Ketika penambang menemukan blok, seluruh jaringan harus mengetahuinya. Compact block, cara yang biasa untuk mengumumkannya, mengirim kode pendek untuk setiap transaksi di dalam blok. Kami ingin pengumuman tetap kecil seberapa pun penuhnya blok. Di Lotus, kerja untuk itu dimulai sebelum bloknya ada.",
+        "p2": "Di antara blok, setiap simpul Lotus membandingkan transaksi yang dipegangnya dengan sampel dari rekan-rekannya. Simpul-simpul itu memberi suara dan membekukan himpunan yang mereka sepakati sebagai satu kelompok. Kami menyebutnya Snowstorm™. Selama Snowstorm berjalan, penambang membangun blok berikutnya di atas kelompok-kelompok beku itu.",
+        "p3": "Jadi, saat blok ditemukan, rekan-rekan sudah memegang transaksinya, dan blok bisa diumumkan sebagai SnapBlock™. Isinya header blok (134 byte, ringkasan singkatnya) ditambah satu transaksi yang membayarkan hadiah blok. Tidak ada yang lain yang dikirim. Setiap rekan menyusun ulang blok dari transaksi yang sudah dipegangnya dan hanya menerima hasil susunan itu jika cocok dengan header. Setelah itu ia memvalidasi blok sepenuhnya. Bagaimana kalau rekan tidak bisa menyusunnya? Ia meminta bloknya dengan cara biasa.",
+        "quote": "Berapa pun transaksi yang dimuat sebuah blok, pengumumannya tidak membesar.",
+        "p4": "Agar jelas dengan angka: blok yang hadiahnya punya beberapa pembayaran diumumkan dalam beberapa ratus byte. Tidak ada pengumuman yang bisa melewati sekitar sepuluh kilobyte. Untuk koin hasil tambang, kami menganggap itu kemajuan yang nyata.",
+        "p5": "Snowstorm adalah kesepakatan, bukan finalitas. Blok tetap dinilai menurut aturan blok biasa jaringan, apa pun kata kelompok-kelompok itu. Snowstorm juga hanya berjalan di simpul yang sendiri sudah tersambung keluar ke setidaknya 37 rekan di jaringan utama, atau 15 di jaringan uji. Dengan rekan lebih sedikit dari itu, pemungutan suara tidak pernah dibuka. Penyelesaian akhir datang dari pemungutan suara Avalanche, dan hanya setelah cukup banyak orang yang mempertaruhkan koin untuk memilih ikut serta.",
+        "link": "Spesifikasi Snowstorm"
+      },
+      "net": {
+        "heading": "Dibuat untuk internet yang disensor",
+        "p1": "Kami merancang jaringan Lotus agar simpul bisa berjalan di tempat internet disensor. Simpul Lotus saling terhubung hanya lewat sambungan web, jenis yang dipakai halaman web. Sambungan polos yang lebih lama ditolak, dan setiap sambungan ke rekan publik dienkripsi seperti situs web yang aman. Taruh simpul di belakang server web biasa, pada nama domain dan port 443, dan bagi orang yang mengamati sambungannya, ia tampak seperti lalu lintas web terenkripsi biasa ke domain itu.",
+        "p2": "Keselamatan seseorang mungkin bergantung pada batasannya, jadi inilah batasannya. Secara bawaan, simpul memakai port sendiri dan sertifikat keamanan buatan sendiri, dan ia tidak menyatu dengan lalu lintas lain sampai Anda menyiapkan domain dan server web. Simpul yang sudah punya keduanya pun masih bisa dikenali. Rincian sambungannya berbeda dari peramban dan waktunya tidak disamarkan. Simpul yang mengiklankan domainnya juga menyerahkan domain itu kepada setiap rekan. Semua ini belum diaudit secara independen, dan tidak menjamin keselamatan. Jika ketahuan akan membahayakan Anda, tolong gunakan Tor. Panduan simpul membahasnya.",
+        "p3": "Bagian berikutnya tidak kami rencanakan. Halaman web bisa bekerja langsung dengan simpul, tanpa perantara. Vase melakukan persis itu ketika menambang ke kolam bawaan simpul atau membaca rantai dari indeks simpul. Halaman itu bukan rekan di jaringan, perlu diingat, tetapi bonus ini kami terima dengan senang hati.",
+        "link": "Spesifikasi jaringan"
+      },
+      "cost": {
+        "heading": "Biaya yang Anda ketahui sebelum menandatangani",
+        "body": "Biaya aturan pembelanjaan pada sebuah koin dihitung dari aturan sebagaimana tertulis, sebelum aturan itu dijalankan. Perulangan dihitung pada batasnya, dan pilihan salah satu dihitung pada sisi yang lebih mahal. Jadi dompet tahu biaya pembayaran sebelum menandatangani, dan simpul tahu biayanya sebelum membaca sebuah koin. Aturan jaringan menetapkan biaya minimum untuk setiap transaksi sebanding dengan biaya itu. Minimum tersebut mengikuti hadiah blok, bukan konstanta tetap, dan naik tajam hanya ketika blok terisi. Setidaknya separuh biaya di setiap blok dibakar, sehingga penambang yang menjejali blok miliknya sendiri membayar sendiri untuk itu.",
+        "link": "Spesifikasi biaya dan ongkos"
+      },
+      "expiry": {
+        "heading": "Koin yang kedaluwarsa",
+        "body": "Setiap koin mendapat masa kedaluwarsa saat dibuat. Yang terpendek sekitar satu tahun dan yang terpanjang sekitar delapan puluh tahun, dan membayar biaya lebih besar membeli masa yang lebih panjang. Pemilik bisa membelanjakan koin kapan saja, sebelum maupun sesudah kedaluwarsa. Setelah kedaluwarsa, siapa pun boleh membelanjakan koin itu dan menyimpan nilainya, meski tidak ada yang menghapusnya secara otomatis. Membelanjakan atau memindahkan koin memberi koin baru masa kedaluwarsa yang segar, jadi koin yang Anda pedulikan sebaiknya dipindahkan sebelum tanggalnya.",
+        "link": "Spesifikasi kedaluwarsa koin"
+      },
+      "rest": {
+        "heading": "Dan sisanya",
+        "sync": "Bergabung ke jaringan tidak berarti memutar ulang seluruh riwayatnya lebih dulu. Header setiap blok memuat sidik jari dari semua koin yang belum dibelanjakan dan dari setiap blok sebelumnya, sehingga simpul baru bisa mengunduh koin saat ini dan mencocokkannya dengan sebuah header. Setelah itu ia mulai memvalidasi blok baru, lalu memeriksa riwayat ke belakang.",
+        "coins": "Sebuah koin bisa membawa hingga empat himpunan aturan pembelanjaan yang terpisah dan hingga enam cara untuk membelanjakannya. Ia juga bisa menyimpan catatan opsional tentang statusnya sendiri. Aturan-aturan itu bisa membatasi ke mana transaksi yang membelanjakan koin mengirim uangnya. Aturan itu juga bisa memeriksa empat jenis tanda tangan digital, di antaranya jenis yang dipakai passkey dan chip keamanan ponsel. Token dikenali dari aturan yang boleh membuatnya, dan hanya aturan itu yang bisa membuat lebih banyak. Kontrak bisa menyertakan perhitungan bantu yang hanya berjalan di dompet. Perhitungan ini bisa berbagi rumus dengan aturan kontrak, dan tidak mengubah apa pun yang diperiksa jaringan.",
+        "pool": "Kolam penambangan juga dibangun ke dalam simpul, dan aktif secara bawaan ketika server simpul menyala. Kolam membagikan pekerjaan dan menghitung share. Ia membayar penambang di dalam transaksi hadiah blok dari setiap blok yang ditemukannya, jadi ia tidak pernah memegang uang mereka. Bagian operator adalah 5% kecuali diubah, dan secara bawaan menuju alamat treasury.",
+        "link": "Spesifikasi penambangan"
+      },
+      "closing": "Aturan yang tepat ada di dalam spesifikasi. Jika halaman ini dan simpul suatu saat berbeda, simpul yang benar, dan kami ingin tahu soal itu.",
+      "cta": "Baca spesifikasi"
     }
   },
   "downloads": {

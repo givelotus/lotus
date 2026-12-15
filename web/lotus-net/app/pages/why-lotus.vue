@@ -157,7 +157,7 @@ useHead({
               <th scope="row">Can it scale to everyday checkout?</th>
               <td data-label="Banks &amp; Fiat">Yes, through intermediaries taking 2–3%</td>
               <td data-label="First-Gen Crypto">Slow blocks or shared-state fee spikes</td>
-              <td data-label="Lotus (XPI)">Parallel UTXO verification + fast finality polling</td>
+              <td data-label="Lotus (XPI)">{{ t('whyLotus.skeptic.lotusScale') }}</td>
             </tr>
           </tbody>
         </table>
@@ -204,14 +204,8 @@ useHead({
       <h3>{{ t('whyLotus.issuance.heading') }}</h3>
       <p>{{ t('whyLotus.issuance.body') }}</p>
 
-      <h3>What can a coin promise?</h3>
-      <p>
-        Building on the UTXO lineage of Bitcoin and Bitcoin Cash (including CashTokens), every Lotus
-        output commits to 1–16 independent script branches combined into spending paths—so a single coin
-        can enforce composable AND/OR policies (such as a vault with guardian recovery, an escrow, or a
-        native token whose transfer rules cannot be bypassed). Consensus enforces token conservation
-        directly alongside native XPI, with no wrapper contracts required.
-      </p>
+      <h3>{{ t('whyLotus.underHood.coinPromise.heading') }}</h3>
+      <p>{{ t('whyLotus.underHood.coinPromise.body') }}</p>
 
       <h3>What does a wallet know before you sign?</h3>
       <p>
@@ -251,14 +245,8 @@ useHead({
         internalize the verification cost imposed on every other node.
       </p>
 
-      <h3>When can a shop count a payment as settled?</h3>
-      <p>
-        Mining produces blocks and anchors long-term security; Snowstorm polling (drawing on eCash’s
-        Avalanche design) lets participating nodes converge rapidly on transaction and block finality.
-        Every node still enforces all spending rules itself, and honest wallets display finality only
-        when they can verify it—giving merchants sub-second confidence without asking them to trust a
-        centralized payment processor.
-      </p>
+      <h3>{{ t('whyLotus.underHood.settled.heading') }}</h3>
+      <p>{{ t('whyLotus.underHood.settled.body') }}</p>
 
       <h3>Wallets, language, and developer tools</h3>
       <p>
@@ -276,6 +264,60 @@ useHead({
         ethical money and mining energy, mempool reconciliation, and the CashWeb proposal for
         discouraging spam.
       </p>
+    </section>
+
+    <hr class="section-divider" />
+
+    <section id="built-here" aria-labelledby="built-here-heading" class="built-here">
+      <p class="eyebrow">{{ t('whyLotus.builtHere.eyebrow') }}</p>
+      <h2 id="built-here-heading">{{ t('whyLotus.builtHere.heading') }}</h2>
+      <p>{{ t('whyLotus.builtHere.intro') }}</p>
+
+      <h3 id="snapblock">{{ t('whyLotus.builtHere.snap.heading') }}</h3>
+      <p>{{ t('whyLotus.builtHere.snap.p1') }}</p>
+      <p>{{ t('whyLotus.builtHere.snap.p2') }}</p>
+      <p>{{ t('whyLotus.builtHere.snap.p3') }}</p>
+      <blockquote class="built-here-quote">
+        <p>{{ t('whyLotus.builtHere.snap.quote') }}</p>
+      </blockquote>
+      <p>{{ t('whyLotus.builtHere.snap.p4') }}</p>
+      <p>{{ t('whyLotus.builtHere.snap.p5') }}</p>
+      <p class="built-here-link">
+        <a href="/developers/specs/snowstorm/">{{ t('whyLotus.builtHere.snap.link') }}</a>
+      </p>
+
+      <h3 id="censored-internet">{{ t('whyLotus.builtHere.net.heading') }}</h3>
+      <p>{{ t('whyLotus.builtHere.net.p1') }}</p>
+      <p>{{ t('whyLotus.builtHere.net.p2') }}</p>
+      <p>{{ t('whyLotus.builtHere.net.p3') }}</p>
+      <p class="built-here-link">
+        <a href="/developers/specs/networking/">{{ t('whyLotus.builtHere.net.link') }}</a>
+      </p>
+
+      <h3>{{ t('whyLotus.builtHere.cost.heading') }}</h3>
+      <p>{{ t('whyLotus.builtHere.cost.body') }}</p>
+      <p class="built-here-link">
+        <a href="/developers/specs/costs-and-fees/">{{ t('whyLotus.builtHere.cost.link') }}</a>
+      </p>
+
+      <h3 id="coin-expiry">{{ t('whyLotus.builtHere.expiry.heading') }}</h3>
+      <p>{{ t('whyLotus.builtHere.expiry.body') }}</p>
+      <p class="built-here-link">
+        <a href="/developers/specs/monetary/#coin-expiry">{{ t('whyLotus.builtHere.expiry.link') }}</a>
+      </p>
+
+      <h3>{{ t('whyLotus.builtHere.rest.heading') }}</h3>
+      <p>{{ t('whyLotus.builtHere.rest.sync') }}</p>
+      <p>{{ t('whyLotus.builtHere.rest.coins') }}</p>
+      <p>{{ t('whyLotus.builtHere.rest.pool') }}</p>
+      <p class="built-here-link">
+        <a href="/developers/specs/mining-pool/">{{ t('whyLotus.builtHere.rest.link') }}</a>
+      </p>
+
+      <p>{{ t('whyLotus.builtHere.closing') }}</p>
+      <div class="hero-actions">
+        <LotusButton href="/developers/specs/">{{ t('whyLotus.builtHere.cta') }}</LotusButton>
+      </div>
     </section>
 
     <hr class="section-divider" />
@@ -328,15 +370,14 @@ useHead({
 
       <ol class="protocol-changes">
         <LotusCard as="li" class="change-card">
-          <h3>1. Removing the ~7 TPS throughput ceiling &amp; fee spikes (unified <code>cu</code> parabolic pricing)</h3>
+          <i18n-t keypath="whyLotus.whyNotBitcoin.card1.title" tag="h3" scope="global">
+            <template #cu><code>cu</code></template>
+          </i18n-t>
           <p>
-            <strong>What changed &amp; why:</strong> Bitcoin caps base-layer block weight at 4 MWU every
-            10 minutes—roughly 3–7 transactions per second for the entire planet—causing fees to spike
-            to $10–$100+ under congestion and pricing out everyday payments. Lotus removes the arbitrary
-            fixed block-size cap in favor of parallel UTXO verification, compact mempool reconciliation,
-            and unified Cost Unit (<code>cu</code>) parabolic congestion pricing—targeting
-            <strong>~100,000 TPS</strong> at design load (12 million standard payments per 120-second
-            block) with sub-cent everyday fees.
+            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong> <i18n-t keypath="whyLotus.whyNotBitcoin.card1.body" tag="span" scope="global">
+              <template #cu><code>cu</code></template>
+              <template #tps><strong>{{ t('whyLotus.whyNotBitcoin.card1.tps') }}</strong></template>
+            </i18n-t>
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
@@ -387,15 +428,14 @@ useHead({
         <LotusCard as="li" class="change-card">
           <h3>4. Multi-branch MAST covenants, 8,192-bit big-int math &amp; static Compute-Unit (<code>cu</code>) VM</h3>
           <p>
-            <strong>What changed &amp; why:</strong> Bitcoin Script lacks native transaction
-            introspection and covenants, caps integers at 32 bits, and disables multiplication and
-            division—making vaults, AMMs, escrows, and financial math require brittle pre-signed
-            transactions or external layers. Lotus gives every output 1–16 composable MAST branches
-            (AND/OR spending paths with branch privacy) executed by a capability-bounded VM with
-            <strong>8,192-bit big-int arithmetic</strong> (128-bit baseline up to 1,024-byte operands,
-            auto-widening <code>MUL</code> products up to 16,384 bits, plus native <code>DIV</code>,
-            <code>MOD</code>, <code>SQRT</code>, and <code>LOG</code>) and deterministic
-            <code>cu</code> cost bounds—so wallets verify exact outputs and maximum fees before signing.
+            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong> <i18n-t keypath="whyLotus.whyNotBitcoin.card4.body" tag="span" scope="global">
+              <template #cu><code>cu</code></template>
+              <template #mul><code>MUL</code></template>
+              <template #div><code>DIV</code></template>
+              <template #mod><code>MOD</code></template>
+              <template #sqrt><code>SQRT</code></template>
+              <template #log><code>LOG</code></template>
+            </i18n-t>
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
@@ -407,13 +447,9 @@ useHead({
         </LotusCard>
 
         <LotusCard as="li" class="change-card">
-          <h3>5. Pre-consensus &amp; post-consensus finality (Snowstorm / Avalanche over PoW)</h3>
+          <h3>{{ t('whyLotus.whyNotBitcoin.card5.title') }}</h3>
           <p>
-            <strong>What changed &amp; why:</strong> Pure PoW requires waiting 10–60 minutes for strong
-            settlement certainty and provides no reliable defense against zero-confirmation
-            double-spends at a checkout counter. Lotus layers <strong>Snowstorm</strong> metastable
-            polling on top of PoW for sub-second pre-consensus conflict resolution and rapid
-            post-consensus reorg resistance, while keeping PoW as the permissionless sybil anchor.
+            <strong>{{ t('whyLotus.whyNotBitcoin.card6.label') }}</strong> {{ t('whyLotus.whyNotBitcoin.card5.body') }}
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/1906.08936" target="_blank" rel="noopener">Team Rocket et al., Snowflake to Avalanche (2019)</a> ·
@@ -488,8 +524,8 @@ useHead({
             <tr class="lotus-row">
               <th scope="row">Lotus (XPI)</th>
               <td :data-label="t('whyLotus.chainMatrix.columns.tps')">~100,000 design load (12M tx / 120s; no fixed cap)</td>
-              <td :data-label="t('whyLotus.chainMatrix.columns.fee')">Sub-cent (unified <code>cu</code> parabolic pricing)</td>
-              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">Sub-second Snowstorm + 2 min PoW blocks</td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.fee')"><i18n-t keypath="whyLotus.chainMatrix.lotusFee" tag="span" scope="global"><template #cu><code>cu</code></template></i18n-t></td>
+              <td :data-label="t('whyLotus.chainMatrix.columns.finality')">{{ t('whyLotus.chainMatrix.lotusFinality') }}</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.consensus')">PoW (BLAKE3) + Snowstorm polling</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.walletSafety')">Multi-branch MAST + static <code>cu</code> VM; zero blind signing or revert gas loss</td>
               <td :data-label="t('whyLotus.chainMatrix.columns.monetaryPolicy')">{{ t('whyLotus.chainMatrix.lotusMonetaryPolicy') }}</td>
@@ -805,6 +841,26 @@ useHead({
   font-weight: 800;
   color: var(--purple);
   margin-bottom: 0.45rem;
+}
+.built-here h3 {
+  margin-top: 2.2rem;
+  margin-bottom: 0.55rem;
+  font-size: 1.25rem;
+}
+.built-here-quote {
+  margin: 1.6rem 0;
+  padding: 0.2rem 0 0.2rem 1.1rem;
+  border-left: 3px solid currentColor;
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.built-here-quote p {
+  margin: 0;
+}
+.built-here-link {
+  font-size: 0.95rem;
+  font-weight: 600;
 }
 .technical-part h3 {
   margin-top: 2rem;
