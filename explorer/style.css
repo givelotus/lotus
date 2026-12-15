@@ -1027,6 +1027,10 @@ footer p { margin: 0; }
 .analytics-info-body p { margin: 0 0 .4rem; }
 .analytics-info-body p:last-child { margin-block-end: 0; }
 
+.analytics-card[aria-current="true"] {
+  border-color: rgba(244, 114, 182, 0.55);
+  background: rgba(232, 93, 153, 0.08);
+}
 .analytics-panel [aria-busy="true"] { min-block-size: 6rem; }
 .analytics-custom-dates { flex: 1 1 100%; margin: .15rem 0; background: transparent; }
 .analytics-dates-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem .65rem; }
