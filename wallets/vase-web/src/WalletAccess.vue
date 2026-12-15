@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile } from './wallet-profile.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -102,19 +102,26 @@ const recoveryCopyStatus = ref('');
 const settingsRestoreInput = ref('');
 const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
+function activeChainId() {
+  try {
+    return verifiedChainProfile()?.signing_chain_id_hex;
+  } catch {
+    return undefined;
+  }
+}
 const previousTestnetLocalVault = computed(() =>
-  mode.value === 'create' && hasPreviousTestnetVault(verifiedChainProfile()?.signing_chain_id_hex),
+  mode.value === 'create' && hasPreviousTestnetVault(activeChainId()),
 );
 const onboardingRecoveryStatus = computed(() =>
   mode.value === 'recover'
     ? inspectRecoveryInput(recoveryCode.value, checkpoint.value, {
-        chainId: verifiedChainProfile()?.signing_chain_id_hex,
+        chainId: activeChainId(),
       })
     : { state: 'empty', message: '' },
 );
 const settingsRecoveryStatus = computed(() =>
   inspectRecoveryInput(settingsRestoreInput.value, checkpoint.value, {
-    chainId: verifiedChainProfile()?.signing_chain_id_hex,
+    chainId: activeChainId(),
   }),
 );
 const eraseConfirm = ref('');
