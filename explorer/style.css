@@ -283,7 +283,15 @@ details summary { cursor: pointer; font-weight: 650; }
 dl { display: grid; grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr); gap: .35rem .8rem; margin: .45rem 0; }
 dt { color: var(--muted); font-size: .86rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
-dd dl { border-inline-start: 2px solid var(--line); padding-inline-start: .6rem; }
+dd dl {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .12rem;
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: .65rem;
+}
+dd dl dt { margin-block-start: .35rem; }
+dd dl dt:first-child { margin-block-start: 0; }
+dd dl dd { margin-block-end: .2rem; }
 ol { padding-inline-start: 1.4rem; }
 li { padding: .55rem 0; border-block-end: 1px solid var(--line); }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .84em; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -558,7 +566,11 @@ a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: r
 .tx-badge-frozen { background: rgba(56, 189, 248, 0.16); border-color: rgba(125, 211, 252, 0.45); color: #7dd3fc; }
 .tx-badge-unconfirmed { background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.38); color: #fbbf24; }
 .tx-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .4rem .6rem; }
-.flow-card details, section > details { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; }
+.flow-card details, section > details { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; min-inline-size: 0; overflow-x: auto; }
+.flow-card details dl { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
+.flow-card details dt { margin-block-start: .35rem; }
+.flow-card details dt:first-child { margin-block-start: 0; }
+.flow-card details dd { margin-block-end: .2rem; }
 .flow-card details summary { color: var(--muted); font-weight: 600; }
 .flow-card details summary:hover { color: var(--ink); }
 .flow-card > button, section > button { margin-block-start: .55rem; }
