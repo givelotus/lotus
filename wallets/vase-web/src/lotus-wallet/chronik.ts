@@ -494,6 +494,7 @@ export function chronikLotusIndexer(params: {
   };
 
   const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? "native");
+  let txOutputsSnapshot: { token: string; at: number } | null = null;
 
   const transactionStatus = async (txid: string): Promise<LotusCoinStatus | "unknown"> => {
     try {
@@ -700,18 +701,28 @@ export function chronikLotusIndexer(params: {
     transactionStatus,
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];
-      const status = await chronik.status();
-      const snapshotToken = status?.snapshotToken;
-      if (!snapshotToken) return [];
-      const response = await chronik.explorerTxOutputs(txid, { snapshotToken, pageSize: 100 });
-      return (response.items ?? []).map((record) => ({
-        outIdx: record.outIdx,
-        value: record.value,
-        branches: record.branches,
-        paths: record.paths,
-        height: record.height !== undefined ? Number(record.height) : undefined,
-        spent: record.spend !== undefined,
-      }));
+      const fetchWithToken = async (snapshotToken: string) => {
+        const response = await chronik.explorerTxOutputs(txid, { snapshotToken, pageSize: 100 });
+        return (response.items ?? []).map((record) => ({
+          outIdx: record.outIdx,
+          value: record.value,
+          branches: record.branches,
+          paths: record.paths,
+          height: record.height !== undefined ? Number(record.height) : undefined,
+          spent: record.spend !== undefined,
+        }));
+      };
+      const now = Date.now();
+      if (txOutputsSnapshot && now - txOutputsSnapshot.at < 10_000) {
+        try {
+          return await fetchWithToken(txOutputsSnapshot.token);
+        } catch {
+          txOutputsSnapshot = null;
+        }
+      }
+      const { token } = await nativeBlock(1);
+      txOutputsSnapshot = { token, at: Date.now() };
+      return fetchWithToken(token);
     },
     async broadcast(rawHex, expectedTxid) {
       try {
