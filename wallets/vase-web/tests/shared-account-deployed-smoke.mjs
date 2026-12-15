@@ -177,14 +177,19 @@ async function accountRequest(page, path, body) {
 let stage = 'verify dedicated empty account';
 try {
   const a = await newDevice();
-  await go(a.page); await signIn(a.page);
-  await a.page.getByTestId('lotus-wallet-status').filter({ hasText: 'No encrypted backups exist' }).waitFor();
-  // Must not use an existing wallet. Take the normal fresh account create flow.
+  await go(a.page);
+  // Signing in with a fresh Lotus account (no backup on this network yet)
+  // automatically creates and opens the account wallet.
+  const [opened] = await Promise.all([
+    a.page.waitForResponse(res => new URL(res.url()).pathname === '/node-profile' && res.ok()),
+    signIn(a.page),
+  ]);
+  assert.ok(opened.ok(), 'Independent wallet network open missing.');
+  await exact(a.page, 'Receive').waitFor();
   const originalAccount = await accountRequest(a.page, 'account');
   assert.equal(originalAccount.status, 200);
   const accountId = originalAccount.data.accountId;
   assert.ok(accountId);
-  await openAccountWalletReady(a.page, 'lotus-wallet-create');
   const identity = await receive(a.page);
   await backupSettings(a.page);
   await a.page.getByText('Recovery code', { exact: true }).click();
