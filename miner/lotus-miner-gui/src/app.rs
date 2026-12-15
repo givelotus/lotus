@@ -1,10 +1,12 @@
 use std::{
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use eframe::egui::{
-    self, pos2, Color32, Pos2, Rect, RichText, ScrollArea, Shape, Stroke, TextEdit,
+    self, pos2, vec2, Align2, Color32, ColorImage, CornerRadius, FontId, Frame, Margin, Mesh, Pos2,
+    RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, TextureHandle,
+    TextureOptions,
 };
 use lotus_miner_lib::{
     backend::{self, DevicePreference},
@@ -15,8 +17,36 @@ use lotus_miner_lib::{
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
+use crate::theme::{self, LotusPalette, ThemeMode};
+
 const BENCHMARK_DURATION_SECS: u64 = 5;
 const MAX_LOG_ENTRIES: usize = 2_000;
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MIN_INTENSITY: u32 = 12;
+const MAX_INTENSITY: u32 = 24;
+
+pub fn intensity_from_global_size(global_size: usize) -> u32 {
+    global_size
+        .max(1usize << MIN_INTENSITY)
+        .ilog2()
+        .clamp(MIN_INTENSITY, MAX_INTENSITY)
+}
+
+pub fn global_size_from_intensity(intensity: u32) -> usize {
+    1usize << intensity.clamp(MIN_INTENSITY, MAX_INTENSITY)
+}
+
+fn format_compact_nonces(count: u64) -> String {
+    if count >= 1_000_000_000 {
+        format!("{:.1}B", count as f64 / 1e9)
+    } else if count >= 1_000_000 {
+        format!("{:.1}M", count as f64 / 1e6)
+    } else if count >= 1_000 {
+        format!("{:.0}K", count as f64 / 1e3)
+    } else {
+        count.to_string()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NetworkPreset {
@@ -91,6 +121,7 @@ pub struct GuiSettings {
     pub global_size: usize,
     pub iters: u32,
     pub cpu_threads: usize,
+    pub theme: ThemeMode,
 }
 
 impl Default for GuiSettings {
@@ -106,6 +137,7 @@ impl Default for GuiSettings {
             global_size: defaults.global_size.max(256) as usize,
             iters: defaults.iters.max(1) as u32,
             cpu_threads: defaults.cpu_threads.max(0) as usize,
+            theme: ThemeMode::default(),
         }
     }
 }
@@ -122,6 +154,7 @@ impl GuiSettings {
             global_size: config.v2.global_size.max(256) as usize,
             iters: config.v2.iters.max(1) as u32,
             cpu_threads: config.v2.cpu_threads.max(0) as usize,
+            theme: ThemeMode::default(),
         }
     }
 }
@@ -136,21 +169,33 @@ enum HashrateZoom {
 }
 
 impl HashrateZoom {
-    fn label(self) -> &'static str {
-        match self {
-            Self::T10m => "10m",
-            Self::T1h => "1h",
-            Self::T1d => "1d",
-            Self::Max => "Max",
-        }
-    }
-
     fn duration(self) -> Option<chrono::Duration> {
         match self {
             Self::T10m => Some(chrono::Duration::minutes(10)),
             Self::T1h => Some(chrono::Duration::hours(1)),
             Self::T1d => Some(chrono::Duration::days(1)),
             Self::Max => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum LogFilter {
+    #[default]
+    All,
+    WarnPlus,
+    ErrorsOnly,
+}
+
+impl LogFilter {
+    fn matches(self, severity: LogSeverity) -> bool {
+        match self {
+            Self::All => true,
+            Self::WarnPlus => matches!(
+                severity,
+                LogSeverity::Warn | LogSeverity::Error | LogSeverity::Bug
+            ),
+            Self::ErrorsOnly => matches!(severity, LogSeverity::Error | LogSeverity::Bug),
         }
     }
 }
@@ -181,28 +226,44 @@ impl WorkerState {
         )
     }
 
+    fn is_pulsing(&self) -> bool {
+        matches!(
+            self,
+            Self::Starting
+                | Self::Connecting
+                | Self::Mining
+                | Self::PoolUnreachable
+                | Self::Benchmarking
+        )
+    }
+
     fn label(&self) -> &str {
         match self {
             Self::Idle => "Idle",
-            Self::Starting => "Initializing backend...",
-            Self::Connecting => "Connecting to pool...",
+            Self::Starting => "Initializing...",
+            Self::Connecting => "Connecting...",
             Self::Mining => "Mining",
-            Self::PoolUnreachable => "Pool unreachable (reconnecting...)",
+            Self::PoolUnreachable => "Reconnecting...",
             Self::Stopping => "Stopping...",
-            Self::Benchmarking => "Benchmarking (5s)...",
+            Self::Benchmarking => "Benchmarking...",
             Self::Error(_) => "Error",
         }
     }
 
-    fn color(&self) -> Color32 {
+    fn pill_colors(&self, p: &LotusPalette) -> (Color32, Color32, Color32, Color32) {
         match self {
-            Self::Idle => Color32::GRAY,
-            Self::Starting | Self::Connecting | Self::Benchmarking | Self::PoolUnreachable => {
-                Color32::from_rgb(230, 175, 45)
+            Self::Idle => (
+                p.ink_muted,
+                p.surface_subtle,
+                p.border_default,
+                p.ink_secondary,
+            ),
+            Self::Mining => (p.success, p.success_bg, p.success_border, p.success_text),
+            Self::Benchmarking => (p.info, p.info_bg, p.info_border, p.info_text),
+            Self::Starting | Self::Connecting | Self::PoolUnreachable | Self::Stopping => {
+                (p.warning, p.warning_bg, p.warning_border, p.warning_text)
             }
-            Self::Mining => Color32::from_rgb(70, 190, 110),
-            Self::Stopping => Color32::from_rgb(215, 140, 60),
-            Self::Error(_) => Color32::from_rgb(220, 75, 75),
+            Self::Error(_) => (p.danger, p.danger_bg, p.danger_border, p.danger_text),
         }
     }
 }
@@ -216,6 +277,19 @@ struct SharedStatus {
     last_stats: V2Stats,
 }
 
+struct WindowSample {
+    age_ms: f64,
+    mh_s: f64,
+    timestamp: chrono::DateTime<chrono::Local>,
+}
+
+struct ChartWindowStats {
+    samples: Vec<WindowSample>,
+    max_age_ms: f64,
+    max_mh_s: f64,
+    avg_mh_s: f64,
+}
+
 pub struct MinerApp {
     settings: GuiSettings,
     detected_opencl_devices: Vec<String>,
@@ -225,7 +299,13 @@ pub struct MinerApp {
     status: Arc<Mutex<SharedStatus>>,
     active_control: Option<Arc<V2RunControl>>,
     hashrate_zoom: HashrateZoom,
+    log_filter: LogFilter,
     last_seen_jobs: u64,
+    logo_texture: Option<TextureHandle>,
+    applied_theme: Option<ThemeMode>,
+    palette: LotusPalette,
+    mining_started_at: Option<Instant>,
+    copied_logs_until: Option<Instant>,
 }
 
 impl MinerApp {
@@ -244,6 +324,19 @@ impl MinerApp {
             settings.pool_url = settings::DEFAULT_POOL_URL.to_string();
         }
 
+        let palette = theme::apply_theme(&cc.egui_ctx, settings.theme);
+
+        let logo_texture = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png"))
+            .ok()
+            .map(|icon| {
+                let image = ColorImage::from_rgba_unmultiplied(
+                    [icon.width as usize, icon.height as usize],
+                    &icon.rgba,
+                );
+                cc.egui_ctx
+                    .load_texture("lotus_miner_logo", image, TextureOptions::LINEAR)
+            });
+
         let detected_opencl_devices =
             std::panic::catch_unwind(Miner::list_device_names).unwrap_or_default();
 
@@ -251,6 +344,8 @@ impl MinerApp {
         log.info(
             "Lotus Miner ready. Enter your payout address and click Start Mining or Benchmark.",
         );
+
+        let applied_theme = Some(settings.theme);
 
         Self {
             settings,
@@ -261,7 +356,13 @@ impl MinerApp {
             status: Arc::new(Mutex::new(SharedStatus::default())),
             active_control: None,
             hashrate_zoom: HashrateZoom::default(),
+            log_filter: LogFilter::default(),
             last_seen_jobs: 0,
+            logo_texture,
+            applied_theme,
+            palette,
+            mining_started_at: None,
+            copied_logs_until: None,
         }
     }
 
@@ -309,6 +410,9 @@ impl MinerApp {
                 }
             }
         }
+        if matches!(status.state, WorkerState::Idle | WorkerState::Error(_)) {
+            self.mining_started_at = None;
+        }
     }
 
     fn start_mining(&mut self) {
@@ -338,6 +442,7 @@ impl MinerApp {
         let control = Arc::new(V2RunControl::new());
         self.active_control = Some(Arc::clone(&control));
         self.last_seen_jobs = 0;
+        self.mining_started_at = Some(Instant::now());
 
         {
             let mut status = self.status.lock().unwrap();
@@ -539,97 +644,789 @@ impl MinerApp {
         last_stats.clone()
     }
 
-    fn render_hashrate_graph(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+    fn collect_chart_window(&self) -> ChartWindowStats {
+        let now = chrono::Local::now();
+        let window = self.hashrate_zoom.duration();
+        let hashrates = self.log.hashrates();
+
+        let mut samples = Vec::new();
+        let mut max_age_ms = 0.0_f64;
+        let mut max_mh_s = 0.0_f64;
+        let mut sum_mh_s = 0.0_f64;
+
+        for entry in hashrates.iter() {
+            let age = now.signed_duration_since(entry.timestamp);
+            if age < chrono::Duration::zero() {
+                continue;
+            }
+            if let Some(limit) = window {
+                if age > limit {
+                    continue;
+                }
+            }
+            let age_ms = age.num_milliseconds().max(0) as f64;
+            let mh_s = (entry.hashrate / 1e6).max(0.0);
+            samples.push(WindowSample {
+                age_ms,
+                mh_s,
+                timestamp: entry.timestamp,
+            });
+            if age_ms > max_age_ms {
+                max_age_ms = age_ms;
+            }
+            if mh_s > max_mh_s {
+                max_mh_s = mh_s;
+            }
+            sum_mh_s += mh_s;
+        }
+
+        let avg_mh_s = if samples.is_empty() {
+            0.0
+        } else {
+            sum_mh_s / (samples.len() as f64)
+        };
+
+        ChartWindowStats {
+            samples,
+            max_age_ms,
+            max_mh_s,
+            avg_mh_s,
+        }
+    }
+
+    fn render_sidebar(
+        &mut self,
+        ctx: &egui::Context,
+        state: &WorkerState,
+        is_busy: bool,
+        can_stop: bool,
+    ) {
+        let p = self.palette;
+        let panel_frame = Frame::new()
+            .fill(p.sidebar_bg)
+            .stroke(Stroke::new(1.0_f32, p.border_default))
+            .inner_margin(Margin::symmetric(18, 16));
+
+        egui::SidePanel::left("settings_panel")
+            .resizable(true)
+            .default_width(316.0)
+            .min_width(276.0)
+            .max_width(420.0)
+            .frame(panel_frame)
+            .show(ctx, |ui| {
+                // Brand header with embedded Lotus icon + theme toggle
+                ui.horizontal(|ui| {
+                    if let Some(tex) = &self.logo_texture {
+                        ui.add(
+                            egui::Image::new((tex.id(), vec2(34.0, 34.0)))
+                                .corner_radius(CornerRadius::same(8)),
+                        );
+                    }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.0;
+                        ui.label(
+                            RichText::new("Lotus Miner")
+                                .size(17.0)
+                                .strong()
+                                .color(p.ink_primary),
+                        );
+                        ui.label(
+                            RichText::new("XPI Proof-of-Work")
+                                .size(11.0)
+                                .color(p.ink_muted),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let toggle = egui::Button::new(
+                            RichText::new(self.settings.theme.toggle_label())
+                                .size(11.5)
+                                .color(p.ink_secondary),
+                        )
+                        .fill(p.surface)
+                        .stroke(Stroke::new(1.0_f32, p.border_default))
+                        .corner_radius(CornerRadius::same(7))
+                        .min_size(vec2(48.0, 24.0));
+                        if ui
+                            .add(toggle)
+                            .on_hover_text("Switch between Dark and Light themes")
+                            .clicked()
+                        {
+                            self.settings.theme = self.settings.theme.toggled();
+                        }
+                    });
+                });
+
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(10.0);
+
+                // Configuration form + action buttons inside a vertical scroll area
+                ScrollArea::vertical()
+                    .id_salt("sidebar_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let field_width = ui.available_width();
+                        ui.add_enabled_ui(!is_busy, |ui| {
+                            theme::section_label(ui, &p, "Network");
+                            ui.add_space(4.0);
+                            let mut active_network =
+                                NetworkPreset::from_pool_url(&self.settings.pool_url);
+                            if theme::segmented_control(
+                                ui,
+                                &p,
+                                &mut active_network,
+                                &[
+                                    (NetworkPreset::Testnet, "Testnet"),
+                                    (NetworkPreset::Mainnet, "Mainnet"),
+                                    (NetworkPreset::Custom, "Custom"),
+                                ],
+                                !is_busy,
+                            ) {
+                                match active_network {
+                                    NetworkPreset::Testnet => {
+                                        self.settings.pool_url =
+                                            settings::TESTNET_POOL_URL.to_string();
+                                    }
+                                    NetworkPreset::Mainnet => {
+                                        self.settings.pool_url =
+                                            settings::MAINNET_POOL_URL.to_string();
+                                    }
+                                    NetworkPreset::Custom => {}
+                                }
+                            }
+
+                            ui.add_space(12.0);
+                            theme::section_label(ui, &p, "Pool URL");
+                            ui.add_space(4.0);
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.pool_url)
+                                    .hint_text("https://testnet.lotus.net or host:port")
+                                    .margin(Margin::symmetric(10, 7))
+                                    .desired_width(field_width),
+                            );
+
+                            ui.add_space(12.0);
+                            theme::section_label(ui, &p, "Payout Address");
+                            ui.add_space(4.0);
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.payout_address)
+                                    .hint_text("xpi1...")
+                                    .font(egui::TextStyle::Monospace)
+                                    .margin(Margin::symmetric(10, 7))
+                                    .desired_width(field_width),
+                            );
+
+                            ui.add_space(12.0);
+                            theme::section_label(ui, &p, "Worker Label");
+                            ui.add_space(4.0);
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.worker_label)
+                                    .hint_text("miner (optional)")
+                                    .margin(Margin::symmetric(10, 7))
+                                    .desired_width(field_width),
+                            );
+
+                            ui.add_space(12.0);
+                            theme::section_label(ui, &p, "Compute Backend");
+                            ui.add_space(4.0);
+                            egui::ComboBox::from_id_salt("backend_combo")
+                                .selected_text(self.settings.backend.label())
+                                .width(field_width)
+                                .show_ui(ui, |ui| {
+                                    for choice in [
+                                        BackendChoice::Auto,
+                                        BackendChoice::OpenCl,
+                                        BackendChoice::Wgpu,
+                                        BackendChoice::Cpu,
+                                    ] {
+                                        ui.selectable_value(
+                                            &mut self.settings.backend,
+                                            choice,
+                                            choice.label(),
+                                        );
+                                    }
+                                });
+
+                            ui.add_space(12.0);
+                            if self.settings.backend == BackendChoice::Cpu {
+                                ui.horizontal(|ui| {
+                                    theme::section_label(ui, &p, "CPU Threads");
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let label = if self.settings.cpu_threads == 0 {
+                                                "Auto (all cores)".to_string()
+                                            } else {
+                                                format!("{} threads", self.settings.cpu_threads)
+                                            };
+                                            ui.label(
+                                                RichText::new(label)
+                                                    .size(11.0)
+                                                    .monospace()
+                                                    .color(p.ink_muted),
+                                            );
+                                        },
+                                    );
+                                });
+                                ui.add_space(4.0);
+                                let max_threads = std::thread::available_parallelism()
+                                    .map(|n| n.get())
+                                    .unwrap_or(64)
+                                    .max(1);
+                                ui.spacing_mut().slider_width = (field_width - 68.0).max(120.0);
+                                ui.add(
+                                    egui::Slider::new(
+                                        &mut self.settings.cpu_threads,
+                                        0..=max_threads,
+                                    )
+                                    .clamping(egui::SliderClamping::Always),
+                                )
+                                .on_hover_text("0 uses all available CPU cores");
+                            } else {
+                                theme::section_label(ui, &p, "GPU Device");
+                                ui.add_space(4.0);
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::DragValue::new(&mut self.settings.gpu_index)
+                                            .prefix("#")
+                                            .range(0..=15),
+                                    );
+                                    if !self.detected_opencl_devices.is_empty() {
+                                        let selected_label = self
+                                            .detected_opencl_devices
+                                            .get(self.settings.gpu_index)
+                                            .map(String::as_str)
+                                            .unwrap_or("Custom index");
+                                        let combo_w = (ui.available_width()).max(120.0);
+                                        egui::ComboBox::from_id_salt("gpu_device_combo")
+                                            .selected_text(selected_label)
+                                            .width(combo_w)
+                                            .show_ui(ui, |ui| {
+                                                for (idx, name) in
+                                                    self.detected_opencl_devices.iter().enumerate()
+                                                {
+                                                    ui.selectable_value(
+                                                        &mut self.settings.gpu_index,
+                                                        idx,
+                                                        format!("{idx}: {name}"),
+                                                    );
+                                                }
+                                            });
+                                    } else {
+                                        ui.label(
+                                            RichText::new("Auto-detected on start")
+                                                .size(12.0)
+                                                .color(p.ink_muted),
+                                        );
+                                    }
+                                });
+
+                                ui.add_space(12.0);
+                                let mut intensity =
+                                    intensity_from_global_size(self.settings.global_size);
+                                let batch_nonces = (self.settings.global_size as u64)
+                                    .saturating_mul(u64::from(self.settings.iters.max(1)));
+                                ui.horizontal(|ui| {
+                                    theme::section_label(ui, &p, "Intensity");
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "{} nonces/batch",
+                                                    format_compact_nonces(batch_nonces)
+                                                ))
+                                                .size(11.0)
+                                                .monospace()
+                                                .color(p.ink_muted),
+                                            );
+                                        },
+                                    );
+                                });
+                                ui.add_space(4.0);
+                                ui.spacing_mut().slider_width = (field_width - 56.0).max(120.0);
+                                let slider_resp = ui
+                                    .add(
+                                        egui::Slider::new(
+                                            &mut intensity,
+                                            MIN_INTENSITY..=MAX_INTENSITY,
+                                        )
+                                        .step_by(1.0),
+                                    )
+                                    .on_hover_text(
+                                        "GPU work size (2^intensity work items per kernel launch). Higher values can improve throughput; lower values keep the desktop more responsive.",
+                                    );
+                                if slider_resp.changed() {
+                                    self.settings.global_size =
+                                        global_size_from_intensity(intensity);
+                                }
+                            }
+
+                            ui.add_space(10.0);
+                            egui::CollapsingHeader::new(
+                                RichText::new("Advanced Tuning")
+                                    .size(12.0)
+                                    .color(p.ink_secondary),
+                            )
+                            .default_open(false)
+                            .show(ui, |ui| {
+                                ui.add_space(4.0);
+                                if self.settings.backend != BackendChoice::Cpu {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Iters / work item")
+                                                .size(12.0)
+                                                .color(p.ink_secondary),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.add(
+                                                    egui::DragValue::new(&mut self.settings.iters)
+                                                        .range(1..=256),
+                                                );
+                                            },
+                                        );
+                                    });
+                                }
+                                if self.settings.backend == BackendChoice::Auto {
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("CPU fallback threads")
+                                                .size(12.0)
+                                                .color(p.ink_secondary),
+                                        );
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                ui.add(
+                                                    egui::DragValue::new(
+                                                        &mut self.settings.cpu_threads,
+                                                    )
+                                                    .range(0..=256),
+                                                )
+                                                .on_hover_text("0 = all cores");
+                                            },
+                                        );
+                                    });
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new("Poll interval (s)")
+                                            .size(12.0)
+                                            .color(p.ink_secondary),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.add(
+                                                egui::DragValue::new(
+                                                    &mut self.settings.poll_interval,
+                                                )
+                                                .range(1..=60),
+                                            );
+                                        },
+                                    );
+                                });
+                            });
+                        });
+
+                        ui.add_space(14.0);
+                        ui.separator();
+                        ui.add_space(12.0);
+
+                        // Action buttons
+                        let btn_width = ui.available_width();
+                        if can_stop {
+                            let stop_btn = egui::Button::new(
+                                RichText::new("Stop Mining")
+                                    .size(14.0)
+                                    .color(Color32::WHITE)
+                                    .strong(),
+                            )
+                            .fill(p.danger)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(10))
+                            .min_size(vec2(btn_width, 38.0));
+                            if ui.add(stop_btn).clicked() {
+                                self.stop_mining();
+                            }
+                        } else {
+                            let start_btn = egui::Button::new(
+                                RichText::new("Start Mining")
+                                    .size(14.0)
+                                    .color(p.ink_on_accent)
+                                    .strong(),
+                            )
+                            .fill(p.accent)
+                            .stroke(Stroke::NONE)
+                            .corner_radius(CornerRadius::same(10))
+                            .min_size(vec2(btn_width, 38.0));
+                            if ui.add_enabled(!is_busy, start_btn).clicked() {
+                                self.start_mining();
+                            }
+                        }
+
+                        ui.add_space(8.0);
+                        let bench_btn = egui::Button::new(
+                            RichText::new(format!("Benchmark ({BENCHMARK_DURATION_SECS}s)"))
+                                .size(13.0)
+                                .color(p.ink_primary),
+                        )
+                        .fill(p.surface)
+                        .stroke(Stroke::new(1.0_f32, p.border_default))
+                        .corner_radius(CornerRadius::same(10))
+                        .min_size(vec2(btn_width, 34.0));
+                        if ui.add_enabled(!is_busy, bench_btn).clicked() {
+                            self.start_benchmark();
+                        }
+
+                        if let WorkerState::Error(ref err) = state {
+                            ui.add_space(12.0);
+                            Frame::new()
+                                .fill(p.danger_bg)
+                                .stroke(Stroke::new(1.0_f32, p.danger_border))
+                                .corner_radius(CornerRadius::same(8))
+                                .inner_margin(Margin::symmetric(10, 8))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.label(RichText::new(err).size(12.0).color(p.danger_text));
+                                });
+                        }
+
+                        ui.add_space(16.0);
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(format!("v{APP_VERSION}"))
+                                    .size(11.0)
+                                    .monospace()
+                                    .color(p.ink_muted),
+                            );
+                            if let Some(started) = self.mining_started_at {
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "Uptime {}",
+                                                theme::format_uptime(started.elapsed().as_secs())
+                                            ))
+                                            .size(11.0)
+                                            .monospace()
+                                            .color(p.ink_muted),
+                                        );
+                                    },
+                                );
+                            }
+                        });
+                    });
+            });
+    }
+
+    fn render_top_status_bar(
+        &self,
+        ui: &mut egui::Ui,
+        state: &WorkerState,
+        backend_label: Option<&str>,
+        device_name: Option<&str>,
+        pulse_phase: Option<f32>,
+    ) {
+        let p = self.palette;
+        ui.horizontal(|ui| {
+            let (dot, bg, border, text_color) = state.pill_colors(&p);
+            theme::status_pill(ui, state.label(), dot, bg, border, text_color, pulse_phase);
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (summary, full_detail) = match (backend_label, device_name) {
+                    (Some(kind), Some(device)) => (
+                        theme::summarize_device(kind, device),
+                        Some(format!("{kind} — {device}")),
+                    ),
+                    _ => ("No backend active yet".to_string(), None),
+                };
+
+                let pill = Frame::new()
+                    .fill(p.surface)
+                    .stroke(Stroke::new(1.0_f32, p.border_default))
+                    .corner_radius(CornerRadius::same(20))
+                    .inner_margin(Margin::symmetric(12, 4))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(summary).size(12.0).color(p.ink_secondary));
+                    })
+                    .response;
+
+                if let Some(detail) = full_detail {
+                    pill.on_hover_text(detail);
+                }
+            });
+        });
+    }
+
+    fn render_kpi_cards(
+        &self,
+        ui: &mut egui::Ui,
+        state: &WorkerState,
+        measured_mh_s: Option<f64>,
+        live_stats: &V2Stats,
+        chart_stats: &ChartWindowStats,
+    ) {
+        let p = self.palette;
+        let spacing = 10.0;
+        let card_height = 92.0;
+
+        ui.columns_const(|[col0, col1, col2]| {
+            // Card 1: Hero Hashrate
+            col0.spacing_mut().item_spacing.x = spacing;
+            theme::card_frame(&p).show(col0, |ui| {
+                ui.set_min_height(card_height - 28.0);
+                ui.set_width(ui.available_width());
+                theme::section_label(ui, &p, "Hashrate");
+                ui.add_space(4.0);
+
+                let waiting_pool = matches!(
+                    state,
+                    WorkerState::Connecting | WorkerState::PoolUnreachable
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    if waiting_pool {
+                        ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
+                    } else if let Some(rate) = measured_mh_s {
+                        let (val, unit) = theme::format_hashrate(rate);
+                        ui.label(RichText::new(val).size(25.0).strong().color(p.ink_primary));
+                        ui.label(RichText::new(unit).size(13.0).strong().color(p.accent));
+                    } else {
+                        ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
+                    }
+                });
+
+                ui.add_space(2.0);
+                let sub = if waiting_pool {
+                    "Waiting for pool job...".to_string()
+                } else if !chart_stats.samples.is_empty() {
+                    format!(
+                        "Avg {} · Peak {}",
+                        theme::format_hashrate_inline(chart_stats.avg_mh_s),
+                        theme::format_hashrate_inline(chart_stats.max_mh_s)
+                    )
+                } else {
+                    "Ready to mine".to_string()
+                };
+                ui.label(RichText::new(sub).size(11.5).color(p.ink_muted));
+            });
+
+            // Card 2: Accepted Shares
+            theme::card_frame(&p).show(col1, |ui| {
+                ui.set_min_height(card_height - 28.0);
+                ui.set_width(ui.available_width());
+                theme::section_label(ui, &p, "Accepted Shares");
+                ui.add_space(4.0);
+
+                let total_shares = live_stats.shares_accepted + live_stats.shares_rejected;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(theme::format_count(live_stats.shares_accepted))
+                            .size(25.0)
+                            .strong()
+                            .color(p.ink_primary),
+                    );
+                    if total_shares > 0 {
+                        let pct = (live_stats.shares_accepted as f64 / total_shares as f64) * 100.0;
+                        let (bg, border, fg) = if pct >= 95.0 {
+                            (p.success_bg, p.success_border, p.success_text)
+                        } else {
+                            (p.warning_bg, p.warning_border, p.warning_text)
+                        };
+                        Frame::new()
+                            .fill(bg)
+                            .stroke(Stroke::new(1.0_f32, border))
+                            .corner_radius(CornerRadius::same(10))
+                            .inner_margin(Margin::symmetric(6, 2))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(format!("{pct:.1}%"))
+                                        .size(11.0)
+                                        .strong()
+                                        .color(fg),
+                                );
+                            });
+                    }
+                });
+
+                ui.add_space(2.0);
+                let rej_text = if live_stats.shares_rejected > 0 {
+                    format!(
+                        "{} rejected",
+                        theme::format_count(live_stats.shares_rejected)
+                    )
+                } else if total_shares > 0 {
+                    "0 rejected".to_string()
+                } else {
+                    "No shares submitted yet".to_string()
+                };
+                ui.label(RichText::new(rej_text).size(11.5).color(p.ink_muted));
+            });
+
+            // Card 3: Blocks Found
+            theme::card_frame(&p).show(col2, |ui| {
+                ui.set_min_height(card_height - 28.0);
+                ui.set_width(ui.available_width());
+                theme::section_label(ui, &p, "Blocks Found");
+                ui.add_space(4.0);
+
+                let block_color = if live_stats.blocks > 0 {
+                    p.orchid
+                } else {
+                    p.ink_primary
+                };
+                ui.label(
+                    RichText::new(theme::format_count(live_stats.blocks))
+                        .size(25.0)
+                        .strong()
+                        .color(block_color),
+                );
+
+                ui.add_space(2.0);
+                let jobs_text = if live_stats.jobs > 0 {
+                    format!("{} pool jobs", theme::format_count(live_stats.jobs))
+                } else {
+                    "Awaiting first block".to_string()
+                };
+                ui.label(RichText::new(jobs_text).size(11.5).color(p.ink_muted));
+            });
+        });
+    }
+
+    fn render_hashrate_graph(
+        &mut self,
+        ui: &mut egui::Ui,
+        chart_stats: &ChartWindowStats,
+        pulse_phase: Option<f32>,
+    ) {
+        let p = self.palette;
+        theme::card_frame(&p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Hashrate History").strong());
+                ui.label(
+                    RichText::new("Hashrate History")
+                        .size(14.0)
+                        .strong()
+                        .color(p.ink_primary),
+                );
+                if !chart_stats.samples.is_empty() {
+                    ui.label(
+                        RichText::new(format!(
+                            "·  {} samples",
+                            theme::format_count(chart_stats.samples.len() as u64)
+                        ))
+                        .size(12.0)
+                        .color(p.ink_muted),
+                    );
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    for zoom in [
-                        HashrateZoom::Max,
-                        HashrateZoom::T1d,
-                        HashrateZoom::T1h,
-                        HashrateZoom::T10m,
-                    ] {
-                        ui.selectable_value(&mut self.hashrate_zoom, zoom, zoom.label());
-                    }
+                    theme::segmented_control(
+                        ui,
+                        &p,
+                        &mut self.hashrate_zoom,
+                        &[
+                            (HashrateZoom::T10m, "10m"),
+                            (HashrateZoom::T1h, "1h"),
+                            (HashrateZoom::T1d, "1d"),
+                            (HashrateZoom::Max, "Max"),
+                        ],
+                        true,
+                    );
                 });
             });
 
-            ui.add_space(4.0);
+            ui.add_space(8.0);
 
-            let graph_height = 120.0;
-            let desired_size = egui::vec2(ui.available_width(), graph_height);
-            let (_id, outer_rect) = ui.allocate_space(desired_size);
+            let graph_height = 148.0;
+            let desired_size = vec2(ui.available_width(), graph_height);
+            let (outer_rect, response) = ui.allocate_exact_size(desired_size, Sense::hover());
             let painter = ui.painter_at(outer_rect);
 
-            let bg_color = ui.visuals().extreme_bg_color;
-            let border_color = ui.visuals().widgets.noninteractive.bg_stroke.color;
             painter.rect(
                 outer_rect,
-                4.0,
-                bg_color,
-                Stroke::new(1.0_f32, border_color),
-                egui::StrokeKind::Inside,
+                CornerRadius::same(8),
+                p.console_bg,
+                Stroke::new(1.0_f32, p.border_subtle),
+                StrokeKind::Inside,
             );
 
-            let plot_rect = outer_rect.shrink2(egui::vec2(8.0, 12.0));
-            let now = chrono::Local::now();
-            let window = self.hashrate_zoom.duration();
-            let hashrates = self.log.hashrates();
+            let plot_rect = egui::Rect::from_min_max(
+                pos2(outer_rect.left() + 12.0, outer_rect.top() + 16.0),
+                pos2(outer_rect.right() - 12.0, outer_rect.bottom() - 16.0),
+            );
 
-            let mut points: Vec<(f64, f64)> = Vec::new();
-            let mut max_age_ms = 0.0_f64;
-            let mut max_mh_s = 0.0_f64;
-            for entry in hashrates.iter() {
-                let age = now.signed_duration_since(entry.timestamp);
-                if age < chrono::Duration::zero() {
-                    continue;
-                }
-                if let Some(limit) = window {
-                    if age > limit {
-                        continue;
-                    }
-                }
-                let age_ms = age.num_milliseconds().max(0) as f64;
-                let mh_s = (entry.hashrate / 1e6).max(0.0);
-                points.push((age_ms, mh_s));
-                if age_ms > max_age_ms {
-                    max_age_ms = age_ms;
-                }
-                if mh_s > max_mh_s {
-                    max_mh_s = mh_s;
-                }
-            }
-
-            if points.is_empty() {
+            if chart_stats.samples.is_empty() {
                 painter.text(
                     outer_rect.center(),
-                    egui::Align2::CENTER_CENTER,
+                    Align2::CENTER_CENTER,
                     "Waiting for hashrate samples...",
-                    egui::FontId::proportional(12.0),
-                    ui.visuals().weak_text_color(),
+                    FontId::proportional(12.5),
+                    p.ink_muted,
                 );
                 return;
             }
 
-            let y_max = (max_mh_s * 1.15).max(1.0);
-            let grid_color = border_color.gamma_multiply(0.5);
-            for frac in [0.0_f32, 0.5, 1.0] {
+            let y_max = (chart_stats.max_mh_s * 1.15).max(1.0);
+            let grid_stroke = Stroke::new(1.0_f32, p.border_subtle);
+            let label_font = FontId::monospace(10.0);
+
+            for (frac, value) in [(0.0_f32, 0.0), (0.5, y_max * 0.5), (1.0, y_max)] {
                 let y = plot_rect.bottom() - frac * plot_rect.height();
                 painter.line_segment(
                     [pos2(plot_rect.left(), y), pos2(plot_rect.right(), y)],
-                    Stroke::new(1.0_f32, grid_color),
+                    grid_stroke,
+                );
+                let label = if value <= 0.0 {
+                    "0".to_string()
+                } else {
+                    theme::format_hashrate_inline(value)
+                };
+                painter.text(
+                    pos2(plot_rect.left() + 4.0, y - 2.0),
+                    Align2::LEFT_BOTTOM,
+                    label,
+                    label_font.clone(),
+                    p.ink_muted,
                 );
             }
 
+            // Average dashed reference line
+            if chart_stats.samples.len() > 1 && chart_stats.avg_mh_s > 0.0 {
+                let avg_norm = (chart_stats.avg_mh_s / y_max).clamp(0.0, 1.0) as f32;
+                let avg_y = plot_rect.bottom() - avg_norm * plot_rect.height();
+                theme::draw_dashed_hline(
+                    &painter,
+                    plot_rect.left(),
+                    plot_rect.right(),
+                    avg_y,
+                    5.0,
+                    4.0,
+                    Stroke::new(1.0_f32, p.chart_avg_line),
+                );
+                painter.text(
+                    pos2(plot_rect.right() - 4.0, avg_y - 2.0),
+                    Align2::RIGHT_BOTTOM,
+                    format!(
+                        "avg {}",
+                        theme::format_hashrate_inline(chart_stats.avg_mh_s)
+                    ),
+                    label_font.clone(),
+                    p.chart_avg_line,
+                );
+            }
+
+            let window = self.hashrate_zoom.duration();
             let x_span_ms = match window {
-                Some(limit) => (limit.num_milliseconds().max(1) as f64).max(max_age_ms),
-                None => max_age_ms.max(1.0),
+                Some(limit) => (limit.num_milliseconds().max(1) as f64).max(chart_stats.max_age_ms),
+                None => chart_stats.max_age_ms.max(1.0),
             };
 
             let map_point = |age_ms: f64, mh_s: f64| -> Pos2 {
-                let x_norm = if points.len() == 1 {
+                let x_norm = if chart_stats.samples.len() == 1 {
                     1.0
                 } else {
                     (1.0 - (age_ms / x_span_ms)).clamp(0.0, 1.0)
@@ -641,35 +1438,302 @@ impl MinerApp {
                 )
             };
 
-            let screen_points: Vec<Pos2> = points
+            let screen_points: Vec<Pos2> = chart_stats
+                .samples
                 .iter()
-                .map(|&(age_ms, mh_s)| map_point(age_ms, mh_s))
+                .map(|s| map_point(s.age_ms, s.mh_s))
                 .collect();
 
-            let line_color = Color32::from_rgb(235, 64, 150);
-            if screen_points.len() == 1 {
-                painter.circle_filled(screen_points[0], 3.5, line_color);
-            } else {
-                painter.add(Shape::line(screen_points, Stroke::new(2.0_f32, line_color)));
+            // Smooth vertical gradient area fill under the curve
+            if screen_points.len() >= 2 {
+                let mut mesh = Mesh::default();
+                let baseline_y = plot_rect.bottom();
+                for pair in screen_points.windows(2) {
+                    let p0 = pair[0];
+                    let p1 = pair[1];
+                    let b0 = pos2(p0.x, baseline_y);
+                    let b1 = pos2(p1.x, baseline_y);
+                    let base_idx = mesh.vertices.len() as u32;
+                    mesh.colored_vertex(p0, p.chart_fill_top);
+                    mesh.colored_vertex(p1, p.chart_fill_top);
+                    mesh.colored_vertex(b1, p.chart_fill_bottom);
+                    mesh.colored_vertex(b0, p.chart_fill_bottom);
+                    mesh.add_triangle(base_idx, base_idx + 1, base_idx + 2);
+                    mesh.add_triangle(base_idx, base_idx + 2, base_idx + 3);
+                }
+                painter.add(Shape::mesh(mesh));
+
+                // Subtle soft glow + crisp foreground stroke
+                let glow_color = Color32::from_rgba_unmultiplied(
+                    p.chart_line.r(),
+                    p.chart_line.g(),
+                    p.chart_line.b(),
+                    48,
+                );
+                painter.add(Shape::line(
+                    screen_points.clone(),
+                    Stroke::new(5.5_f32, glow_color),
+                ));
+                painter.add(Shape::line(
+                    screen_points.clone(),
+                    Stroke::new(2.0_f32, p.chart_line),
+                ));
             }
 
-            let label_font = egui::FontId::monospace(10.0);
-            let label_color = ui.visuals().weak_text_color();
-            painter.text(
-                pos2(plot_rect.left() + 2.0, plot_rect.top() - 2.0),
-                egui::Align2::LEFT_TOP,
-                format!("{y_max:.0} MH/s"),
-                label_font.clone(),
-                label_color,
-            );
-            painter.text(
-                pos2(plot_rect.left() + 2.0, plot_rect.bottom() + 2.0),
-                egui::Align2::LEFT_BOTTOM,
-                "0 MH/s",
-                label_font,
-                label_color,
-            );
-            let _ = Rect::NOTHING;
+            // Live endpoint dot
+            if let Some(&last_pt) = screen_points.last() {
+                if let Some(phase) = pulse_phase {
+                    let halo_r = 4.0 + phase * 4.5;
+                    let halo_alpha = ((1.0 - phase) * 130.0).clamp(0.0, 255.0) as u8;
+                    painter.circle_filled(
+                        last_pt,
+                        halo_r,
+                        Color32::from_rgba_unmultiplied(
+                            p.chart_line.r(),
+                            p.chart_line.g(),
+                            p.chart_line.b(),
+                            halo_alpha,
+                        ),
+                    );
+                }
+                painter.circle_filled(last_pt, 3.5, p.chart_line);
+                painter.circle_stroke(last_pt, 3.5, Stroke::new(1.2_f32, p.console_bg));
+            }
+
+            // Interactive hover crosshair & tooltip
+            if let Some(pointer_pos) = response.hover_pos() {
+                if outer_rect.contains(pointer_pos) {
+                    if let Some((best_idx, &best_pt)) =
+                        screen_points.iter().enumerate().min_by(|(_, a), (_, b)| {
+                            (a.x - pointer_pos.x)
+                                .abs()
+                                .total_cmp(&(b.x - pointer_pos.x).abs())
+                        })
+                    {
+                        let sample = &chart_stats.samples[best_idx];
+                        painter.line_segment(
+                            [
+                                pos2(best_pt.x, plot_rect.top()),
+                                pos2(best_pt.x, plot_rect.bottom()),
+                            ],
+                            Stroke::new(1.0_f32, p.border_strong),
+                        );
+                        painter.circle_filled(best_pt, 5.0, p.chart_line);
+                        painter.circle_stroke(best_pt, 5.0, Stroke::new(1.5_f32, p.ink_primary));
+
+                        let tip_text = format!(
+                            "{}  ·  {}",
+                            theme::format_hashrate_inline(sample.mh_s),
+                            sample.timestamp.format("%H:%M:%S")
+                        );
+                        let galley = painter.layout_no_wrap(
+                            tip_text,
+                            FontId::monospace(11.0),
+                            p.ink_primary,
+                        );
+                        let pad = vec2(8.0, 4.0);
+                        let box_size = galley.size() + pad * 2.0;
+                        let desired_x = (best_pt.x - box_size.x * 0.5).clamp(
+                            outer_rect.left() + 6.0,
+                            outer_rect.right() - box_size.x - 6.0,
+                        );
+                        let desired_y = (best_pt.y - box_size.y - 10.0).max(outer_rect.top() + 4.0);
+                        let tip_rect =
+                            egui::Rect::from_min_size(pos2(desired_x, desired_y), box_size);
+
+                        painter.rect(
+                            tip_rect,
+                            CornerRadius::same(6),
+                            p.surface_elevated,
+                            Stroke::new(1.0_f32, p.border_strong),
+                            StrokeKind::Inside,
+                        );
+                        painter.galley(tip_rect.min + pad, galley, p.ink_primary);
+                    }
+                }
+            }
+        });
+    }
+
+    fn render_log_console(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let p = self.palette;
+        let total_count = self.logs.len();
+        let filtered_count = self
+            .logs
+            .iter()
+            .filter(|e| self.log_filter.matches(e.severity))
+            .count();
+
+        let copied_active = self
+            .copied_logs_until
+            .map(|until| Instant::now() < until)
+            .unwrap_or(false);
+        if copied_active {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+
+        theme::card_frame(&p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(ui.available_height());
+
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Activity Log")
+                        .size(14.0)
+                        .strong()
+                        .color(p.ink_primary),
+                );
+                let count_label = if self.log_filter == LogFilter::All {
+                    theme::format_count(total_count as u64)
+                } else {
+                    format!(
+                        "{} / {}",
+                        theme::format_count(filtered_count as u64),
+                        theme::format_count(total_count as u64)
+                    )
+                };
+                Frame::new()
+                    .fill(p.surface_subtle)
+                    .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                    .corner_radius(CornerRadius::same(10))
+                    .inner_margin(Margin::symmetric(7, 1))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(count_label)
+                                .size(11.0)
+                                .monospace()
+                                .color(p.ink_muted),
+                        );
+                    });
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let clear_btn =
+                        egui::Button::new(RichText::new("Clear").size(12.0).color(p.ink_secondary))
+                            .fill(p.surface_subtle)
+                            .stroke(Stroke::new(1.0_f32, p.border_default))
+                            .corner_radius(CornerRadius::same(7))
+                            .min_size(vec2(52.0, 26.0));
+                    if ui.add(clear_btn).clicked() {
+                        self.logs.clear();
+                    }
+
+                    let copy_label = if copied_active {
+                        "Copied!"
+                    } else {
+                        "Copy Logs"
+                    };
+                    let copy_color = if copied_active {
+                        p.success_text
+                    } else {
+                        p.ink_secondary
+                    };
+                    let copy_btn =
+                        egui::Button::new(RichText::new(copy_label).size(12.0).color(copy_color))
+                            .fill(p.surface_subtle)
+                            .stroke(Stroke::new(1.0_f32, p.border_default))
+                            .corner_radius(CornerRadius::same(7))
+                            .min_size(vec2(76.0, 26.0));
+                    if ui.add(copy_btn).clicked() {
+                        let text = self
+                            .logs
+                            .iter()
+                            .filter(|e| self.log_filter.matches(e.severity))
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        ctx.copy_text(text);
+                        self.copied_logs_until = Some(Instant::now() + Duration::from_millis(1800));
+                    }
+
+                    ui.add_space(4.0);
+                    theme::segmented_control(
+                        ui,
+                        &p,
+                        &mut self.log_filter,
+                        &[
+                            (LogFilter::All, "All"),
+                            (LogFilter::WarnPlus, "Warn+"),
+                            (LogFilter::ErrorsOnly, "Errors"),
+                        ],
+                        true,
+                    );
+                });
+            });
+
+            ui.add_space(8.0);
+
+            Frame::new()
+                .fill(p.console_bg)
+                .stroke(Stroke::new(1.0_f32, p.border_subtle))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(10, 8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_min_height(ui.available_height());
+
+                    ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 3.0;
+                            if filtered_count == 0 {
+                                ui.label(
+                                    RichText::new("No matching log entries.")
+                                        .size(12.0)
+                                        .color(p.ink_muted),
+                                );
+                                return;
+                            }
+                            for entry in self
+                                .logs
+                                .iter()
+                                .filter(|e| self.log_filter.matches(e.severity))
+                            {
+                                let (badge_text, badge_fg, badge_bg, msg_color) =
+                                    match entry.severity {
+                                        LogSeverity::Info => {
+                                            ("INFO", p.info_text, p.info_bg, p.ink_secondary)
+                                        }
+                                        LogSeverity::Warn => {
+                                            ("WARN", p.warning_text, p.warning_bg, p.warning_text)
+                                        }
+                                        LogSeverity::Error | LogSeverity::Bug => {
+                                            ("ERR ", p.danger_text, p.danger_bg, p.danger_text)
+                                        }
+                                    };
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 7.0;
+                                    ui.label(
+                                        RichText::new(
+                                            entry.timestamp.format("%H:%M:%S").to_string(),
+                                        )
+                                        .size(11.0)
+                                        .monospace()
+                                        .color(p.ink_muted),
+                                    );
+                                    Frame::new()
+                                        .fill(badge_bg)
+                                        .corner_radius(CornerRadius::same(4))
+                                        .inner_margin(Margin::symmetric(5, 0))
+                                        .show(ui, |ui| {
+                                            ui.label(
+                                                RichText::new(badge_text)
+                                                    .size(10.0)
+                                                    .monospace()
+                                                    .strong()
+                                                    .color(badge_fg),
+                                            );
+                                        });
+                                    ui.label(
+                                        RichText::new(&entry.msg)
+                                            .size(11.5)
+                                            .monospace()
+                                            .color(msg_color),
+                                    );
+                                });
+                            }
+                        });
+                });
         });
     }
 }
@@ -686,6 +1750,11 @@ impl eframe::App for MinerApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.applied_theme != Some(self.settings.theme) {
+            self.palette = theme::apply_theme(ctx, self.settings.theme);
+            self.applied_theme = Some(self.settings.theme);
+        }
+
         self.drain_logs();
 
         let (state, backend_label, device_name, measured_mh_s, last_stats) = {
@@ -699,9 +1768,16 @@ impl eframe::App for MinerApp {
             )
         };
 
-        if state.is_busy() {
+        let pulse_phase = if state.is_pulsing() {
+            ctx.request_repaint_after(Duration::from_millis(80));
+            let t = ctx.input(|i| i.time);
+            Some(((t * 0.75) % 1.0) as f32)
+        } else if state.is_busy() {
             ctx.request_repaint_after(Duration::from_millis(200));
-        }
+            None
+        } else {
+            None
+        };
 
         let live_stats = self.current_stats(&last_stats, &state);
         let is_busy = state.is_busy();
@@ -713,261 +1789,34 @@ impl eframe::App for MinerApp {
                 | WorkerState::PoolUnreachable
         );
 
-        egui::SidePanel::left("settings_panel")
-            .resizable(true)
-            .default_width(340.0)
-            .min_width(280.0)
+        self.render_sidebar(ctx, &state, is_busy, can_stop);
+
+        let p = self.palette;
+        let central_frame = Frame::new()
+            .fill(p.bg)
+            .inner_margin(Margin::symmetric(18, 16));
+
+        egui::CentralPanel::default()
+            .frame(central_frame)
             .show(ctx, |ui| {
-                ui.heading("Lotus Miner");
-                ui.add_space(4.0);
-                ui.separator();
-                ui.add_space(6.0);
-
-                ui.add_enabled_ui(!is_busy, |ui| {
-                    egui::Grid::new("settings_grid")
-                        .num_columns(2)
-                        .spacing([12.0, 8.0])
-                        .striped(false)
-                        .show(ui, |ui| {
-                            let active_network =
-                                NetworkPreset::from_pool_url(&self.settings.pool_url);
-                            ui.label("Network:");
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .selectable_label(
-                                        active_network == NetworkPreset::Testnet,
-                                        "Testnet",
-                                    )
-                                    .clicked()
-                                {
-                                    self.settings.pool_url = settings::TESTNET_POOL_URL.to_string();
-                                }
-                                if ui
-                                    .selectable_label(
-                                        active_network == NetworkPreset::Mainnet,
-                                        "Mainnet",
-                                    )
-                                    .clicked()
-                                {
-                                    self.settings.pool_url = settings::MAINNET_POOL_URL.to_string();
-                                }
-                                let _ = ui.selectable_label(
-                                    active_network == NetworkPreset::Custom,
-                                    "Custom",
-                                );
-                            });
-                            ui.end_row();
-
-                            ui.label("Pool URL:");
-                            ui.add(
-                                TextEdit::singleline(&mut self.settings.pool_url)
-                                    .hint_text("https://testnet.lotus.net or host:port")
-                                    .desired_width(200.0),
-                            );
-                            ui.end_row();
-
-                            ui.label("Payout Address:");
-                            ui.add(
-                                TextEdit::singleline(&mut self.settings.payout_address)
-                                    .hint_text("xpi1...")
-                                    .desired_width(200.0),
-                            );
-                            ui.end_row();
-
-                            ui.label("Worker Label:");
-                            ui.add(
-                                TextEdit::singleline(&mut self.settings.worker_label)
-                                    .hint_text("miner (optional)")
-                                    .desired_width(200.0),
-                            );
-                            ui.end_row();
-
-                            ui.label("Backend:");
-                            egui::ComboBox::from_id_salt("backend_combo")
-                                .selected_text(self.settings.backend.label())
-                                .width(200.0)
-                                .show_ui(ui, |ui| {
-                                    for choice in [
-                                        BackendChoice::Auto,
-                                        BackendChoice::OpenCl,
-                                        BackendChoice::Wgpu,
-                                        BackendChoice::Cpu,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut self.settings.backend,
-                                            choice,
-                                            choice.label(),
-                                        );
-                                    }
-                                });
-                            ui.end_row();
-
-                            ui.label("GPU Index:");
-                            ui.add_enabled_ui(self.settings.backend != BackendChoice::Cpu, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.add(
-                                        egui::DragValue::new(&mut self.settings.gpu_index)
-                                            .range(0..=15),
-                                    );
-                                    if !self.detected_opencl_devices.is_empty() {
-                                        let selected_label = self
-                                            .detected_opencl_devices
-                                            .get(self.settings.gpu_index)
-                                            .map(String::as_str)
-                                            .unwrap_or("Custom index");
-                                        egui::ComboBox::from_id_salt("gpu_device_combo")
-                                            .selected_text(selected_label)
-                                            .width(155.0)
-                                            .show_ui(ui, |ui| {
-                                                for (idx, name) in
-                                                    self.detected_opencl_devices.iter().enumerate()
-                                                {
-                                                    ui.selectable_value(
-                                                        &mut self.settings.gpu_index,
-                                                        idx,
-                                                        format!("{idx}: {name}"),
-                                                    );
-                                                }
-                                            });
-                                    }
-                                });
-                            });
-                            ui.end_row();
-                        });
-                });
-
+                self.render_top_status_bar(
+                    ui,
+                    &state,
+                    backend_label.as_deref(),
+                    device_name.as_deref(),
+                    pulse_phase,
+                );
                 ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(8.0);
 
-                ui.horizontal(|ui| {
-                    if can_stop {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new("Stop Mining").color(Color32::WHITE).strong(),
-                                )
-                                .fill(Color32::from_rgb(185, 55, 55))
-                                .min_size(egui::vec2(120.0, 32.0)),
-                            )
-                            .clicked()
-                        {
-                            self.stop_mining();
-                        }
-                    } else if ui
-                        .add_enabled(
-                            !is_busy,
-                            egui::Button::new(
-                                RichText::new("Start Mining").color(Color32::WHITE).strong(),
-                            )
-                            .fill(Color32::from_rgb(45, 145, 80))
-                            .min_size(egui::vec2(120.0, 32.0)),
-                        )
-                        .clicked()
-                    {
-                        self.start_mining();
-                    }
+                let chart_stats = self.collect_chart_window();
+                self.render_kpi_cards(ui, &state, measured_mh_s, &live_stats, &chart_stats);
+                ui.add_space(12.0);
 
-                    if ui
-                        .add_enabled(
-                            !is_busy,
-                            egui::Button::new("Benchmark (5s)").min_size(egui::vec2(120.0, 32.0)),
-                        )
-                        .clicked()
-                    {
-                        self.start_benchmark();
-                    }
-                });
+                self.render_hashrate_graph(ui, &chart_stats, pulse_phase);
+                ui.add_space(12.0);
 
-                if let WorkerState::Error(ref err) = state {
-                    ui.add_space(8.0);
-                    ui.colored_label(Color32::from_rgb(220, 75, 75), err);
-                }
+                self.render_log_console(ctx, ui);
             });
-
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::Frame::group(ui.style()).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                egui::Grid::new("status_grid")
-                    .num_columns(2)
-                    .spacing([16.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new("Status:").strong());
-                        ui.colored_label(state.color(), RichText::new(state.label()).strong());
-                        ui.end_row();
-
-                        ui.label(RichText::new("Active Backend:").strong());
-                        let device_text = match (&backend_label, &device_name) {
-                            (Some(kind), Some(device)) => format!("{kind} — {device}"),
-                            _ => "Not selected yet".to_string(),
-                        };
-                        ui.label(device_text);
-                        ui.end_row();
-
-                        ui.label(RichText::new("Hashrate:").strong());
-                        let rate_text = if matches!(
-                            state,
-                            WorkerState::Connecting | WorkerState::PoolUnreachable
-                        ) {
-                            "— (waiting for pool)".to_string()
-                        } else {
-                            match measured_mh_s {
-                                Some(rate) => format!("{rate:.2} MH/s"),
-                                None => "—".to_string(),
-                            }
-                        };
-                        ui.label(RichText::new(rate_text).heading());
-                        ui.end_row();
-
-                        ui.label(RichText::new("Accepted:").strong());
-                        ui.label(format!(
-                            "{} shares ({} rejected)  |  {} blocks",
-                            live_stats.shares_accepted,
-                            live_stats.shares_rejected,
-                            live_stats.blocks
-                        ));
-                        ui.end_row();
-                    });
-            });
-
-            ui.add_space(8.0);
-            self.render_hashrate_graph(ui);
-            ui.add_space(8.0);
-
-            ui.horizontal(|ui| {
-                ui.heading("Log Output");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Clear").clicked() {
-                        self.logs.clear();
-                    }
-                    if ui.button("Copy Logs").clicked() {
-                        let text = self
-                            .logs
-                            .iter()
-                            .map(ToString::to_string)
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        ctx.copy_text(text);
-                    }
-                });
-            });
-
-            ui.separator();
-
-            ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .stick_to_bottom(true)
-                .show(ui, |ui| {
-                    for entry in &self.logs {
-                        let color = match entry.severity {
-                            LogSeverity::Info => ui.visuals().text_color(),
-                            LogSeverity::Warn => Color32::from_rgb(230, 175, 45),
-                            LogSeverity::Error | LogSeverity::Bug => Color32::from_rgb(225, 85, 85),
-                        };
-                        ui.colored_label(color, RichText::new(entry.to_string()).monospace());
-                    }
-                });
-        });
     }
 }
 
@@ -997,6 +1846,7 @@ mod tests {
         );
         assert_eq!(defaults.backend, BackendChoice::Auto);
         assert!(defaults.worker_label.is_empty());
+        assert_eq!(defaults.theme, ThemeMode::Dark);
     }
 
     #[test]
@@ -1011,16 +1861,18 @@ mod tests {
             global_size: 1 << 18,
             iters: 8,
             cpu_threads: 4,
+            theme: ThemeMode::Light,
         };
         let encoded = serde_json::to_string(&original).unwrap();
         let decoded: GuiSettings = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, original);
 
-        // Older saved GUI settings used `rpc_url` / `rpc_poll_interval`.
+        // Older saved GUI settings used `rpc_url` / `rpc_poll_interval` and had no `theme`.
         let legacy_json = r#"{"rpc_url":"http://127.0.0.1:11604","rpc_poll_interval":4}"#;
         let migrated: GuiSettings = serde_json::from_str(legacy_json).unwrap();
         assert_eq!(migrated.pool_url, "http://127.0.0.1:11604");
         assert_eq!(migrated.poll_interval, 4);
+        assert_eq!(migrated.theme, ThemeMode::Dark);
     }
 
     #[test]
@@ -1040,5 +1892,14 @@ mod tests {
         );
         assert_eq!(BackendChoice::Wgpu.as_preference(), DevicePreference::Wgpu);
         assert_eq!(BackendChoice::Cpu.as_preference(), DevicePreference::Cpu);
+    }
+
+    #[test]
+    fn intensity_maps_to_power_of_two_global_size() {
+        assert_eq!(intensity_from_global_size(1 << 20), 20);
+        assert_eq!(global_size_from_intensity(20), 1 << 20);
+        assert_eq!(intensity_from_global_size(256), MIN_INTENSITY);
+        assert_eq!(intensity_from_global_size(1 << 30), MAX_INTENSITY);
+        assert_eq!(global_size_from_intensity(16), 1 << 16);
     }
 }
