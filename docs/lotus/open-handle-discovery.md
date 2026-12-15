@@ -387,12 +387,12 @@ enforce role-key separation:
 flowchart TD
     Start["Input handle"] --> Norm["1. Normalize local@domain<br/>(bare domain -> _@domain)"]
     Norm -->|Invalid| ErrSyntax["Error: INVALID_HANDLE"]
-    Norm -->|Valid| L1DNS["2. Level 1 DNS:<br/>TXT _handle.&lt;domain&gt;<br/>(+ optional SRV _handle._tcp.&lt;domain&gt;)"]
-    L1DNS -->|Positive v=oh1 TXT| L2Dir["3. Fetch Level 2:<br/>GET &lt;dir&gt;/v1/handles/&lt;local&gt;"]
-    L1DNS -->|No _handle DNS / Browser-only| L1WK["2b. Level 1 HTTPS:<br/>GET https://&lt;domain&gt;/.well-known/handle.json"]
+    Norm -->|Valid| L1DNS["2. Level 1 DNS:<br/>TXT _handle.{domain}<br/>(+ optional SRV _handle._tcp.{domain})"]
+    L1DNS -->|Positive v=oh1 TXT| L2Dir["3. Fetch Level 2:<br/>GET {dir}/v1/handles/{local}"]
+    L1DNS -->|No _handle DNS / Browser-only| L1WK["2b. Level 1 HTTPS:<br/>GET https://{domain}/.well-known/handle.json"]
     L1WK -->|200 Valid JSON| L2Check{"directory field<br/>present?"}
     L2Check -->|Yes| L2Dir
-    L2Check -->|No| L2Static["3b. Fetch static Level 2:<br/>GET https://&lt;domain&gt;/.well-known/handles/&lt;local&gt;.json"]
+    L2Check -->|No| L2Static["3b. Fetch static Level 2:<br/>GET https://{domain}/.well-known/handles/{local}.json"]
     L1WK -->|404 Not Found| Legacy["4. Optional Legacy Fallback:<br/>cashweb.json / NIP-05 / BIP-353 / LNURL-pay / MX"]
     L1WK -->|Malformed / Network Error| FailClosed["Error: DISCOVERY_FAILED<br/>(Fail Closed — NEVER downgrade)"]
     L2Dir -->|200 JSON| Verify["5. Verify JCS + Tagged Hash + Sig<br/>+ handle match + TOFU pin + seq"]

@@ -7,7 +7,7 @@
     "generate": "nuxt generate",
     "build": "nuxt build",
     "pregenerate": "npm run prepare:site",
-    "postgenerate": "node scripts/sitemap.mjs && node scripts/install-citizens-edge.mjs",
+    "postgenerate": "node scripts/check-escaping.mjs && node scripts/sitemap.mjs && node scripts/install-citizens-edge.mjs",
     "stage:citizens-edge": "node scripts/install-citizens-edge.mjs --force",
     "test:citizens-edge": "node --test edge/member-edge.test.mjs scripts/install-citizens-edge.test.mjs",
     "predev": "npm run prepare:site",

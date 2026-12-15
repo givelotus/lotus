@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { assetHref } from './asset-href.mjs'
+import { checkEscaping } from './check-escaping.mjs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -277,6 +278,12 @@ ${katexHead}
 ${tableScrollStyle}`
 }
 const stripTags = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+// Heading and page titles are kept as plain text, decoded once from the rendered HTML, and every
+// place that shows one escapes it once: the sidebar, the menu, the pager, <title>, the reader.
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+export const decodeEntities = text => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (whole, hex, dec, name) =>
+  hex ? String.fromCodePoint(parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : entities[name.toLowerCase()] ?? whole)
+export const plainText = html => decodeEntities(stripTags(html))
 
 // Number the page's h2 and h3 headings (page n: n.1, n.1.1, ...) and collect them for the tree.
 // The page must have exactly one h1, no skipped heading levels and no repeated id.
@@ -307,7 +314,7 @@ export function structure(html, number, file) {
     const label = selfNumbered
       ? (own ? own[0].trim().replace(/\.$/, '') : '')
       : number ? (level === '2' ? `${number}.${h2}` : `${number}.${h2}.${h3}`) : ''
-    headings.push({ level: Number(level), id, title: stripTags(text), number: label })
+    headings.push({ level: Number(level), id, title: plainText(text), number: label })
     return `<h${level} id="${id}">${label ? `<span class="secno">${label}</span> ` : ''}${text}</h${level}>`
   })
   return { body, headings, selfNumbered }
@@ -394,9 +401,10 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), a
       if (begin < 0 || end < begin) throw new Error(`${file}: missing ${page.span} markers`)
       content = content.slice(content.indexOf('\n', begin) + 1, end)
     }
-    const title = content.match(/^# (.+)/m)?.[1] ?? page.label
     const number = String(++counter)
     let html = renderMarkdown(content, { file, routes, blob, slugger: new GithubSlugger() })
+    const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)
+    const title = h1 ? plainText(h1[1]) : page.label
     if (page.slug === 'scripts') html = anchorInstructions(html, instructionAnchors)
     const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
     const vectors = vectorSection(page.slug)
@@ -581,6 +589,7 @@ async function main() {
   publishLegacy(repo, out, blob)
   const checked = checkLinks([check, out])
   const appLinks = checkAppLinks([check, out])
+  checkEscaping([check, path.join(out, 'developers'), path.join(out, 'legacy/specs'), data], /\.(html|json)$/)
   console.log(`specs: ${chapters.length} pages at ${revision}, ${checked} files link-checked, ${appLinks} site links into the specification checked`)
 }
 

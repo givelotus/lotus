@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { after, test } from 'node:test'
 import { buildRevision, checkAppLinks, checkLinks, renderSpecs, specPages, structure } from './specs.mjs'
+import { publishFullSpec } from './full-spec.mjs'
+import { checkEscaping } from './check-escaping.mjs'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'lotus-specs-test-'))
 after(() => rmSync(scratch, { recursive: true, force: true }))
@@ -104,4 +106,36 @@ test('no heading in the published specification shows two numbers', () => {
   for (const page of chapters) {
     for (const heading of page.headings) assert.doesNotMatch(heading.title, twice, `${page.file}: ${heading.number} ${heading.title}`)
   }
+})
+
+test('heading text with &, <, a code span and a quote is escaped exactly once wherever it is shown', () => {
+  const root = path.join(scratch, 'escape-tree')
+  cpSync(new URL('../../../docs/lotus/', import.meta.url), path.join(root, 'docs/lotus'), { recursive: true })
+  writeFileSync(path.join(root, 'docs/lotus/README.md'), '# Fees & "limits" for x < y in `cu`\n\nIntro.\n\n## Fees & "limits" for x < y in `cu`\n\nText.\n')
+  const out = path.join(scratch, 'escape-site')
+  const data = path.join(scratch, 'escape-data')
+  const { chapters } = renderSpecs({ root, out, data, revision: 'main' })
+  const plain = 'Fees & "limits" for x < y in cu'
+  const escaped = 'Fees &amp; &quot;limits&quot; for x &lt; y in cu'
+  const html = readFileSync(path.join(out, 'developers/specs/index.html'), 'utf8')
+  assert.ok(html.includes(`<title>${escaped} · Lotus Developers</title>`), 'title')
+  const side = html.match(/<aside class="spec-sidebar">([\s\S]*?)<\/aside>/)[1]
+  const menu = html.match(/<details class="spec-menu">([\s\S]*?)<\/details>\n<div/)[1]
+  for (const [where, nav] of [['sidebar', side], ['menu', menu]]) assert.ok(nav.includes(`<span class="secno">1.1</span> ${escaped}</a>`), where)
+  assert.ok(html.includes('<code>cu</code></h2>'), 'the page body keeps the code span')
+  const navJson = JSON.parse(readFileSync(path.join(data, 'nav.json'), 'utf8'))
+  assert.equal(navJson.groups[0].pages[0].headings[0].title, plain, 'nav.json holds plain text')
+  assert.equal(JSON.parse(readFileSync(path.join(data, 'pages/index.json'), 'utf8')).title, plain, 'page data holds plain text')
+  const escapeHtml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  publishFullSpec({ project: path.join(scratch, 'escape-reader'), revision: 'main', chapters, escape: escapeHtml })
+  const reader = readFileSync(path.join(scratch, 'escape-reader/public/developers/docs/spec/index.html'), 'utf8')
+  assert.ok(reader.includes(`>${escaped}</a></li>`), 'single-page reader contents')
+  checkEscaping([out, data, path.join(scratch, 'escape-reader')], /\.(html|json)$/)
+})
+
+test('text escaped twice fails the build', () => {
+  const dir = path.join(scratch, 'doubled')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(path.join(dir, 'index.html'), '<a>Overview &amp;amp; Architecture</a>')
+  assert.throws(() => checkEscaping(dir), /escaped twice/)
 })
