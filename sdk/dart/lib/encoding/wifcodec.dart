@@ -5,7 +5,7 @@ class WIFCodec {
     throw Exception('unimplemented');
   }
 
-// Used by ECKey.getPrivateKeyEncoded()
+  // Used by ECKey.getPrivateKeyEncoded()
   WIFCodec(params, List<int> keyBytes, bool compressed) {
     this.compressed = compressed;
   }

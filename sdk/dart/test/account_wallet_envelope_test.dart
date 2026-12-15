@@ -162,49 +162,55 @@ void main() {
       }
     });
 
-    test('enrolls and removes secondary WebAuthn PRF wrap, refuses removing last OPAQUE wrap',
-        () {
-      final opaqueCred = WalletWrapCredential(
-        kind: wrapKindOpaque,
-        credentialId: credentialId,
-        keyEpoch: 1,
-        secret: makeExportKey(),
-      );
-      final prfCred = WalletWrapCredential(
-        kind: wrapKindWebAuthnPrf,
-        credentialId: prfCredentialId,
-        keyEpoch: 1,
-        secret: makePrfKey(),
-      );
-
-      final initial = createWalletEnvelope(scope, makeSeed(), opaqueCred);
-      final unlocked = unlockWalletEnvelope(scope, initial, opaqueCred);
-      try {
-        final enrolled = enrollWalletWrap(scope, initial, unlocked, prfCred);
-        expect(enrolled.wraps.length, equals(2));
-
-        // Unlock with PRF wrap.
-        final prfOpened = unlockWalletEnvelope(scope, enrolled, prfCred);
-        try {
-          expect(prfOpened.seed, equals(makeSeed()));
-        } finally {
-          prfOpened.clearSecrets();
-        }
-
-        // Cannot remove the only OPAQUE wrap.
-        expect(
-          () => removeWalletWrap(scope, enrolled, unlocked, credentialId),
-          throwsA(isA<InvalidWalletEnvelopeException>()),
+    test(
+      'enrolls and removes secondary WebAuthn PRF wrap, refuses removing last OPAQUE wrap',
+      () {
+        final opaqueCred = WalletWrapCredential(
+          kind: wrapKindOpaque,
+          credentialId: credentialId,
+          keyEpoch: 1,
+          secret: makeExportKey(),
+        );
+        final prfCred = WalletWrapCredential(
+          kind: wrapKindWebAuthnPrf,
+          credentialId: prfCredentialId,
+          keyEpoch: 1,
+          secret: makePrfKey(),
         );
 
-        // Removing the PRF wrap succeeds.
-        final trimmed =
-            removeWalletWrap(scope, enrolled, unlocked, prfCredentialId);
-        expect(trimmed.wraps.length, equals(1));
-      } finally {
-        unlocked.clearSecrets();
-      }
-    });
+        final initial = createWalletEnvelope(scope, makeSeed(), opaqueCred);
+        final unlocked = unlockWalletEnvelope(scope, initial, opaqueCred);
+        try {
+          final enrolled = enrollWalletWrap(scope, initial, unlocked, prfCred);
+          expect(enrolled.wraps.length, equals(2));
+
+          // Unlock with PRF wrap.
+          final prfOpened = unlockWalletEnvelope(scope, enrolled, prfCred);
+          try {
+            expect(prfOpened.seed, equals(makeSeed()));
+          } finally {
+            prfOpened.clearSecrets();
+          }
+
+          // Cannot remove the only OPAQUE wrap.
+          expect(
+            () => removeWalletWrap(scope, enrolled, unlocked, credentialId),
+            throwsA(isA<InvalidWalletEnvelopeException>()),
+          );
+
+          // Removing the PRF wrap succeeds.
+          final trimmed = removeWalletWrap(
+            scope,
+            enrolled,
+            unlocked,
+            prfCredentialId,
+          );
+          expect(trimmed.wraps.length, equals(1));
+        } finally {
+          unlocked.clearSecrets();
+        }
+      },
+    );
 
     test('rejects wrong credential, tampered scope, and oversized state', () {
       final cred = WalletWrapCredential(

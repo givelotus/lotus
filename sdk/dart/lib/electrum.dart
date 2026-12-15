@@ -41,10 +41,9 @@ class ElectrumClient {
     bool tls = true,
     Duration timeout = const Duration(seconds: 30),
   }) async {
-    final socket =
-        tls
-            ? await SecureSocket.connect(host, port, timeout: timeout)
-            : await Socket.connect(host, port, timeout: timeout);
+    final socket = tls
+        ? await SecureSocket.connect(host, port, timeout: timeout)
+        : await Socket.connect(host, port, timeout: timeout);
     return ElectrumClient._(socket, timeout);
   }
 

@@ -38,8 +38,9 @@ mixin P2PKHLockMixin on _P2PKHLockBuilder implements LockingScriptBuilder {
     }
 
     var scriptString = sprintf(
-        'OP_DUP OP_HASH160 %s 0x%s OP_EQUALVERIFY OP_CHECKSIG',
-        [addressLength, destAddress]);
+      'OP_DUP OP_HASH160 %s 0x%s OP_EQUALVERIFY OP_CHECKSIG',
+      [addressLength, destAddress],
+    );
 
     return BCHScript.fromString(scriptString);
   }
@@ -51,8 +52,10 @@ abstract class _P2PKHLockBuilder implements LockingScriptBuilder {
 
   _P2PKHLockBuilder(this.address);
 
-  _P2PKHLockBuilder.fromPublicKey(BCHPublicKey publicKey,
-      {NetworkType networkType = NetworkType.MAIN}) {
+  _P2PKHLockBuilder.fromPublicKey(
+    BCHPublicKey publicKey, {
+    NetworkType networkType = NetworkType.MAIN,
+  }) {
     address = publicKey.toAddress(networkType: networkType);
     pubkeyHash = HEX.decode(address!.pubkeyHash160!);
   }
@@ -64,7 +67,8 @@ abstract class _P2PKHLockBuilder implements LockingScriptBuilder {
 
       if (chunkList.length != 5) {
         throw ScriptException(
-            'Wrong number of data elements for P2PKH ScriptPubkey');
+          'Wrong number of data elements for P2PKH ScriptPubkey',
+        );
       }
 
       if (chunkList[2].len != 20) {
@@ -76,7 +80,8 @@ abstract class _P2PKHLockBuilder implements LockingScriptBuilder {
           chunkList[3].opcodenum == OpCodes.OP_EQUALVERIFY &&
           chunkList[4].opcodenum == OpCodes.OP_CHECKSIG)) {
         throw ScriptException(
-            'Malformed P2PKH ScriptPubkey script. Mismatched OP_CODES.');
+          'Malformed P2PKH ScriptPubkey script. Mismatched OP_CODES.',
+        );
       }
 
       pubkeyHash = chunkList[2].buf;
@@ -88,9 +93,10 @@ abstract class _P2PKHLockBuilder implements LockingScriptBuilder {
 
 class P2PKHLockBuilder extends _P2PKHLockBuilder with P2PKHLockMixin {
   P2PKHLockBuilder(Address? address) : super(address);
-  P2PKHLockBuilder.fromPublicKey(BCHPublicKey publicKey,
-      {NetworkType networkType = NetworkType.MAIN})
-      : super.fromPublicKey(publicKey, networkType: networkType);
+  P2PKHLockBuilder.fromPublicKey(
+    BCHPublicKey publicKey, {
+    NetworkType networkType = NetworkType.MAIN,
+  }) : super.fromPublicKey(publicKey, networkType: networkType);
 }
 
 /// ** P2PKH unlocking Script (scriptSig / Input script) ***
@@ -112,7 +118,7 @@ mixin P2PKHUnlockMixin on _P2PKHUnlockBuilder
       signatureSize,
       signatures[0].toTxFormat(),
       pubKeySize,
-      signerPubkey.toString()
+      signerPubkey.toString(),
     ]);
 
     return BCHScript.fromString(scriptString);
@@ -140,7 +146,8 @@ abstract class _P2PKHUnlockBuilder extends SignedUnlockBuilder
 
       if (chunkList.length != 2) {
         throw ScriptException(
-            'Wrong number of data elements for P2PKH ScriptSig');
+          'Wrong number of data elements for P2PKH ScriptSig',
+        );
       }
 
       // removing for now... we might have compressed pubkey

@@ -237,105 +237,104 @@ void main() {
       }
     });
 
-    test('enforces 32-char nonce regex, <=10m lifetime, CAIP-2, and customerInfo allowlist', () {
-      // Valid URI with canonical CAIP-2 and requiredFields subset of requestedFields
-      final parsed = parseLotusAuthUri(
-        makeUri(
-          requestedChains: _fixtureChain,
-          requestedFields: 'name,email',
-          requiredFields: 'email',
-        ),
-        now: now,
-      );
-      expect(parsed.hasExpandedScope, isTrue);
-      expect(parsed.requestedChains, equals([_fixtureChain]));
-      expect(parsed.requestedFields, equals(['name', 'email']));
-      expect(parsed.requiredFields, equals(['email']));
-
-      // Nonce < 32 chars (e.g. 31 chars) rejected
-      expect(
-        () => parseLotusAuthUri(makeUri(nonce: 'a' * 31), now: now),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
-
-      // Nonce with invalid chars ('.' or '~') rejected
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(nonce: '0123456789abcdef.123456789abcdef'),
-          now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
-
-      // Lifetime > 10m rejected
-      expect(
-        () => parseLotusAuthUri(
+    test(
+      'enforces 32-char nonce regex, <=10m lifetime, CAIP-2, and customerInfo allowlist',
+      () {
+        // Valid URI with canonical CAIP-2 and requiredFields subset of requestedFields
+        final parsed = parseLotusAuthUri(
           makeUri(
-            issuedAt: '2026-12-08T00:00:00Z',
-            expiresAt: '2026-12-08T00:10:01Z',
+            requestedChains: _fixtureChain,
+            requestedFields: 'name,email',
+            requiredFields: 'email',
           ),
           now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
+        );
+        expect(parsed.hasExpandedScope, isTrue);
+        expect(parsed.requestedChains, equals([_fixtureChain]));
+        expect(parsed.requestedFields, equals(['name', 'email']));
+        expect(parsed.requiredFields, equals(['email']));
 
-      // requiredFields not in requestedFields rejected
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(requestedFields: 'name', requiredFields: 'email'),
-          now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
-
-      // requiredFields without requestedFields rejected
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(requiredFields: 'email'),
-          now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
-
-      // Unknown customerInfo field rejected
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(requestedFields: 'name,ssn'),
-          now: now,
-        ),
-        throwsA(isA<BrowserConnectAuthException>()),
-      );
-
-      for (final retired in [
-        'bip122:lotus',
-        'bip122:000000000abc0cde58ee7e919d3d4de1',
-      ]) {
+        // Nonce < 32 chars (e.g. 31 chars) rejected
         expect(
-          () => parseLotusAuthUri(makeUri(requestedChains: retired), now: now),
+          () => parseLotusAuthUri(makeUri(nonce: 'a' * 31), now: now),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        // Nonce with invalid chars ('.' or '~') rejected
+        expect(
+          () => parseLotusAuthUri(
+            makeUri(nonce: '0123456789abcdef.123456789abcdef'),
+            now: now,
+          ),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        // Lifetime > 10m rejected
+        expect(
+          () => parseLotusAuthUri(
+            makeUri(
+              issuedAt: '2026-12-08T00:00:00Z',
+              expiresAt: '2026-12-08T00:10:01Z',
+            ),
+            now: now,
+          ),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        // requiredFields not in requestedFields rejected
+        expect(
+          () => parseLotusAuthUri(
+            makeUri(requestedFields: 'name', requiredFields: 'email'),
+            now: now,
+          ),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        // requiredFields without requestedFields rejected
+        expect(
+          () => parseLotusAuthUri(makeUri(requiredFields: 'email'), now: now),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        // Unknown customerInfo field rejected
+        expect(
+          () =>
+              parseLotusAuthUri(makeUri(requestedFields: 'name,ssn'), now: now),
+          throwsA(isA<BrowserConnectAuthException>()),
+        );
+
+        for (final retired in [
+          'bip122:lotus',
+          'bip122:000000000abc0cde58ee7e919d3d4de1',
+        ]) {
+          expect(
+            () =>
+                parseLotusAuthUri(makeUri(requestedChains: retired), now: now),
+            throwsA(
+              isA<BrowserConnectAuthException>().having(
+                (error) => error.message,
+                'message',
+                contains('genesis is not configured'),
+              ),
+            ),
+          );
+        }
+
+        // Cross-origin callback rejected with originMismatch
+        expect(
+          () => parseLotusAuthUri(
+            makeUri(callback: 'https://evil.example/steal'),
+            now: now,
+          ),
           throwsA(
             isA<BrowserConnectAuthException>().having(
-              (error) => error.message,
-              'message',
-              contains('genesis is not configured'),
+              (e) => e.code,
+              'code',
+              BrowserConnectAuthErrorCode.originMismatch,
             ),
           ),
         );
-      }
-
-      // Cross-origin callback rejected with originMismatch
-      expect(
-        () => parseLotusAuthUri(
-          makeUri(callback: 'https://evil.example/steal'),
-          now: now,
-        ),
-        throwsA(
-          isA<BrowserConnectAuthException>().having(
-            (e) => e.code,
-            'code',
-            BrowserConnectAuthErrorCode.originMismatch,
-          ),
-        ),
-      );
-    });
+      },
+    );
   });
 }

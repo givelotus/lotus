@@ -2046,5 +2046,5 @@ const french = [
   'zèbre',
   'zénith',
   'zeste',
-  'zoologie'
+  'zoologie',
 ];

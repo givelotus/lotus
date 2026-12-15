@@ -28,8 +28,9 @@ final _uuidPattern = RegExp(
 /// Error returned by the `/api/v1/backups*` service.
 class BackupServiceException implements Exception {
   BackupServiceException(this.statusCode)
-      : message = _statusMessages[statusCode] ??
-            'The backup request could not be completed.';
+    : message =
+          _statusMessages[statusCode] ??
+          'The backup request could not be completed.';
 
   final int statusCode;
   final String message;
@@ -40,7 +41,8 @@ class BackupServiceException implements Exception {
     404: 'No encrypted backup exists.',
     409: 'The backup changed on another device. Do not overwrite it.',
     410: 'This server backup was deleted.',
-    429: 'The account service is temporarily rate limited. Wait before trying again.',
+    429:
+        'The account service is temporarily rate limited. Wait before trying again.',
     503: 'The backup service is unavailable.',
   };
 
@@ -86,12 +88,13 @@ class BackupAssertionPool {
     this.expectedSessionId,
     DateTime Function()? clock,
     int Function()? monotonicMs,
-  })  : _clock = clock ?? DateTime.now,
-        _monotonicMs = monotonicMs ??
-            (() {
-              _stopwatch.start();
-              return _stopwatch.elapsedMilliseconds;
-            });
+  }) : _clock = clock ?? DateTime.now,
+       _monotonicMs =
+           monotonicMs ??
+           (() {
+             _stopwatch.start();
+             return _stopwatch.elapsedMilliseconds;
+           });
 
   static final Stopwatch _stopwatch = Stopwatch();
 
@@ -206,22 +209,23 @@ class AccountBackupClient {
     BackupAssertionPool? assertionPool,
     http.Client? httpClient,
     Duration timeout = const Duration(seconds: 20),
-  })  : _accountId = accountId,
-        _chain = chain,
-        _baseOrigin = serverOrigin.endsWith('/')
-            ? serverOrigin.substring(0, serverOrigin.length - 1)
-            : serverOrigin,
-        _pool = assertionPool ??
-            BackupAssertionPool(
-              authority: authority,
-              accountId: accountId,
-              credentialEpoch: credentialEpoch,
-              expectedSessionId: sessionId,
-            ),
-        _ownsPool = assertionPool == null,
-        _http = httpClient ?? http.Client(),
-        _ownsHttp = httpClient == null,
-        _timeout = timeout;
+  }) : _accountId = accountId,
+       _chain = chain,
+       _baseOrigin = serverOrigin.endsWith('/')
+           ? serverOrigin.substring(0, serverOrigin.length - 1)
+           : serverOrigin,
+       _pool =
+           assertionPool ??
+           BackupAssertionPool(
+             authority: authority,
+             accountId: accountId,
+             credentialEpoch: credentialEpoch,
+             expectedSessionId: sessionId,
+           ),
+       _ownsPool = assertionPool == null,
+       _http = httpClient ?? http.Client(),
+       _ownsHttp = httpClient == null,
+       _timeout = timeout;
 
   final String _accountId;
   final WalletChainIdentity _chain;
@@ -333,7 +337,9 @@ class AccountBackupClient {
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('The encrypted backup response is invalid.');
+        throw const FormatException(
+          'The encrypted backup response is invalid.',
+        );
       }
       return decoded;
     } catch (_) {

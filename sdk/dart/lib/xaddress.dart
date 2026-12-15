@@ -9,9 +9,7 @@ import 'encoding/utils.dart';
 const TOKEN_NAME = 'lotus';
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
-enum XAddressType {
-  ScriptPubKey,
-}
+enum XAddressType { ScriptPubKey }
 
 class XAddress {
   XAddressType? type;
@@ -20,17 +18,19 @@ class XAddress {
 
   String? prefix;
 
-  XAddress(
-      {this.type = XAddressType.ScriptPubKey,
-      this.network,
-      this.payload,
-      this.prefix = TOKEN_NAME});
+  XAddress({
+    this.type = XAddressType.ScriptPubKey,
+    this.network,
+    this.payload,
+    this.prefix = TOKEN_NAME,
+  });
 
   XAddress.Decode(String address) {
     final splitLocation = address.indexOf(RegExp(r'[A-Z_]'));
     prefix = address.substring(0, splitLocation);
-    network =
-        _GetNetworkType(address.substring(splitLocation, splitLocation + 1));
+    network = _GetNetworkType(
+      address.substring(splitLocation, splitLocation + 1),
+    );
     final decodedBytes = base58.decode(address.substring(splitLocation + 1));
     type = _GetAddressType(decodedBytes.first);
     payload = decodedBytes.sublist(1, decodedBytes.length - 4);

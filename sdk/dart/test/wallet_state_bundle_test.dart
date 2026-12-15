@@ -14,7 +14,9 @@ void main() {
         List<int>.generate(32, (i) => 0xaa ^ i),
       );
       final recipeVault = Uint8List.fromList(
-        utf8.encode('{"version":1,"alg":"AES-256-GCM","iv":"abc","ciphertext":"xyz"}'),
+        utf8.encode(
+          '{"version":1,"alg":"AES-256-GCM","iv":"abc","ciphertext":"xyz"}',
+        ),
       );
 
       final original = WalletStateBundle(
@@ -70,10 +72,7 @@ void main() {
             createdAtUnixMs: 1765300002000,
           ),
         ],
-        blockedSenders: const <String>[
-          'txpi1qspammer1',
-          'txpi1qspammer2',
-        ],
+        blockedSenders: const <String>['txpi1qspammer1', 'txpi1qspammer2'],
         preferences: const WalletPreferences(
           activeNetwork: 'lotus-public-testnet-2',
           displayUnit: 'XPI',
@@ -103,10 +102,7 @@ void main() {
         blockedSenders: const <String>['x'],
         exportedAtUnixMs: 5,
       );
-      expect(
-        HEX.encode(bundle.toBuffer()),
-        '080110011a02dead4201785805',
-      );
+      expect(HEX.encode(bundle.toBuffer()), '080110011a02dead4201785805');
     });
 
     test('gracefully skips unknown field #99 across all wire types', () {
@@ -186,18 +182,17 @@ void main() {
     });
 
     test('falls back seamlessly to legacy JSON pairing payload', () {
-      final seedHex = List<int>.generate(32, (i) => 0x10 + i)
-          .map((b) => b.toRadixString(16).padLeft(2, '0'))
-          .join();
+      final seedHex = List<int>.generate(
+        32,
+        (i) => 0x10 + i,
+      ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       final legacyJson = jsonEncode(<String, Object?>{
         'format': legacyVasePairingBundleFormat,
         'version': 1,
         'exportedAtMs': 1765300099999,
         'checkpoint': 'lotus-public-testnet-2',
         'seedHex': seedHex,
-        'contacts': <String, String>{
-          'txpi1qalice': 'Alice',
-        },
+        'contacts': <String, String>{'txpi1qalice': 'Alice'},
         'shippingProfile': <String, String>{
           'name': 'Jane Doe',
           'email': 'jane@lotus.net',
@@ -226,55 +221,64 @@ void main() {
       expect(decoded.bundle.contacts.first.addresses, const ['txpi1qalice']);
       expect(decoded.bundle.customerProfile?.name, 'Jane Doe');
       expect(decoded.bundle.customerProfile?.shippingLine1, '123 Lotus Way');
-      expect(decoded.bundle.preferences?.activeNetwork, 'lotus-public-testnet-2');
+      expect(
+        decoded.bundle.preferences?.activeNetwork,
+        'lotus-public-testnet-2',
+      );
       expect(decoded.bundle.encryptedRecipeVault, isNotEmpty);
     });
 
-    test('decodes Vase PWA nested shippingAddress object in legacy JSON pairing payload', () {
-      final seedHex = List<int>.generate(32, (i) => 0x20 + i)
-          .map((b) => b.toRadixString(16).padLeft(2, '0'))
-          .join();
-      final legacyJson = jsonEncode(<String, Object?>{
-        'format': legacyVasePairingBundleFormat,
-        'version': 1,
-        'exportedAtMs': 1765300099999,
-        'checkpoint': 'lotus-public-testnet-2',
-        'seedHex': seedHex,
-        'shippingProfile': <String, Object?>{
-          'name': 'Alice Lotus',
-          'email': 'alice@lotus.net',
-          'phone': '+1-555-0199',
-          'shippingAddress': <String, String>{
-            'line1': '100 Lotus Way',
-            'line2': 'Suite 404',
-            'city': 'Austin',
-            'region': 'TX',
-            'postalCode': '78701',
-            'country': 'US',
+    test(
+      'decodes Vase PWA nested shippingAddress object in legacy JSON pairing payload',
+      () {
+        final seedHex = List<int>.generate(
+          32,
+          (i) => 0x20 + i,
+        ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+        final legacyJson = jsonEncode(<String, Object?>{
+          'format': legacyVasePairingBundleFormat,
+          'version': 1,
+          'exportedAtMs': 1765300099999,
+          'checkpoint': 'lotus-public-testnet-2',
+          'seedHex': seedHex,
+          'shippingProfile': <String, Object?>{
+            'name': 'Alice Lotus',
+            'email': 'alice@lotus.net',
+            'phone': '+1-555-0199',
+            'shippingAddress': <String, String>{
+              'line1': '100 Lotus Way',
+              'line2': 'Suite 404',
+              'city': 'Austin',
+              'region': 'TX',
+              'postalCode': '78701',
+              'country': 'US',
+            },
           },
-        },
-      });
+        });
 
-      final decoded = decodeVasePairingPayload(
-        Uint8List.fromList(utf8.encode(legacyJson)),
-      );
-      expect(decoded.isLegacyJson, isTrue);
-      final profile = decoded.bundle.customerProfile;
-      expect(profile, isNotNull);
-      expect(profile!.name, 'Alice Lotus');
-      expect(profile.email, 'alice@lotus.net');
-      expect(profile.phone, '+1-555-0199');
-      expect(profile.shippingLine1, '100 Lotus Way');
-      expect(profile.shippingLine2, 'Suite 404');
-      expect(profile.shippingCity, 'Austin');
-      expect(profile.shippingRegion, 'TX');
-      expect(profile.shippingPostalCode, '78701');
-      expect(profile.shippingCountry, 'US');
-    });
+        final decoded = decodeVasePairingPayload(
+          Uint8List.fromList(utf8.encode(legacyJson)),
+        );
+        expect(decoded.isLegacyJson, isTrue);
+        final profile = decoded.bundle.customerProfile;
+        expect(profile, isNotNull);
+        expect(profile!.name, 'Alice Lotus');
+        expect(profile.email, 'alice@lotus.net');
+        expect(profile.phone, '+1-555-0199');
+        expect(profile.shippingLine1, '100 Lotus Way');
+        expect(profile.shippingLine2, 'Suite 404');
+        expect(profile.shippingCity, 'Austin');
+        expect(profile.shippingRegion, 'TX');
+        expect(profile.shippingPostalCode, '78701');
+        expect(profile.shippingCountry, 'US');
+      },
+    );
 
     test('rejects unknown header bytes', () {
       expect(
-        () => decodeVasePairingPayload(Uint8List.fromList(<int>[0x00, 0x01, 0x02, 0x03])),
+        () => decodeVasePairingPayload(
+          Uint8List.fromList(<int>[0x00, 0x01, 0x02, 0x03]),
+        ),
         throwsFormatException,
       );
       expect(
@@ -284,123 +288,141 @@ void main() {
     });
   });
 
-  group('Cross-language golden vectors (docs/lotus/vectors/wallet-state-bundle-v1.json)', () {
-    final vectorFile = File('../../docs/lotus/vectors/wallet-state-bundle-v1.json');
-    final root = jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
-    final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
+  group(
+    'Cross-language golden vectors (docs/lotus/vectors/wallet-state-bundle-v1.json)',
+    () {
+      final vectorFile = File(
+        '../../docs/lotus/vectors/wallet-state-bundle-v1.json',
+      );
+      final root =
+          jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
+      final vectors = (root['vectors'] as List).cast<Map<String, dynamic>>();
 
-    Map<String, dynamic> vectorNamed(String name) =>
-        vectors.firstWhere((v) => v['name'] == name);
+      Map<String, dynamic> vectorNamed(String name) =>
+          vectors.firstWhere((v) => v['name'] == name);
 
-    test('full_bundle_roundtrip matches protoc/TS golden bytes byte-for-byte', () {
-      final v = vectorNamed('full_bundle_roundtrip');
-      final protobufHex = v['protobufHex'] as String;
-      final framedHex = v['framedHex'] as String;
-      final expected = v['bundle'] as Map<String, dynamic>;
+      test(
+        'full_bundle_roundtrip matches protoc/TS golden bytes byte-for-byte',
+        () {
+          final v = vectorNamed('full_bundle_roundtrip');
+          final protobufHex = v['protobufHex'] as String;
+          final framedHex = v['framedHex'] as String;
+          final expected = v['bundle'] as Map<String, dynamic>;
 
-      final rawProto = Uint8List.fromList(HEX.decode(protobufHex));
-      final decoded = WalletStateBundle.fromBuffer(rawProto);
+          final rawProto = Uint8List.fromList(HEX.decode(protobufHex));
+          final decoded = WalletStateBundle.fromBuffer(rawProto);
 
-      expect(decoded.schemaVersion, expected['schema_version']);
-      expect(decoded.minReaderVersion, expected['min_reader_version']);
-      expect(HEX.encode(decoded.seed), expected['seed_hex']);
-      expect(decoded.exportedAtUnixMs, expected['exported_at_unix_ms']);
-      expect(
-        HEX.encode(decoded.encryptedRecipeVault),
-        expected['encrypted_recipe_vault_hex'],
+          expect(decoded.schemaVersion, expected['schema_version']);
+          expect(decoded.minReaderVersion, expected['min_reader_version']);
+          expect(HEX.encode(decoded.seed), expected['seed_hex']);
+          expect(decoded.exportedAtUnixMs, expected['exported_at_unix_ms']);
+          expect(
+            HEX.encode(decoded.encryptedRecipeVault),
+            expected['encrypted_recipe_vault_hex'],
+          );
+
+          final expectedContacts = expected['contacts'] as List;
+          expect(decoded.contacts, hasLength(expectedContacts.length));
+          final c0 = decoded.contacts.first;
+          final ec0 = expectedContacts.first as Map<String, dynamic>;
+          expect(c0.id, ec0['id']);
+          expect(c0.name, ec0['name']);
+          expect(c0.paymentCode, ec0['payment_code']);
+          expect(c0.addresses, ec0['addresses']);
+          expect(c0.notes, ec0['notes']);
+          expect(c0.updatedAtUnixMs, ec0['updated_at_unix_ms']);
+
+          final expectedNotes = expected['tx_notes'] as List;
+          expect(decoded.txNotes, hasLength(expectedNotes.length));
+          final n0 = decoded.txNotes.first;
+          final en0 = expectedNotes.first as Map<String, dynamic>;
+          expect(n0.txid, en0['txid']);
+          expect(n0.note, en0['note']);
+          expect(n0.tags, en0['tags']);
+          expect(n0.updatedAtUnixMs, en0['updated_at_unix_ms']);
+
+          final ep = expected['customer_profile'] as Map<String, dynamic>;
+          expect(decoded.customerProfile?.name, ep['name']);
+          expect(decoded.customerProfile?.email, ep['email']);
+          expect(decoded.customerProfile?.phone, ep['phone']);
+          expect(decoded.customerProfile?.shippingLine1, ep['shipping_line1']);
+          expect(decoded.customerProfile?.shippingLine2, ep['shipping_line2']);
+          expect(decoded.customerProfile?.shippingCity, ep['shipping_city']);
+          expect(
+            decoded.customerProfile?.shippingRegion,
+            ep['shipping_region'],
+          );
+          expect(
+            decoded.customerProfile?.shippingPostalCode,
+            ep['shipping_postal_code'],
+          );
+          expect(
+            decoded.customerProfile?.shippingCountry,
+            ep['shipping_country'],
+          );
+
+          final expectedGifts = expected['pending_gifts'] as List;
+          expect(decoded.pendingGifts, hasLength(expectedGifts.length));
+          final g0 = decoded.pendingGifts.first;
+          final eg0 = expectedGifts.first as Map<String, dynamic>;
+          expect(g0.claimId, eg0['claim_id']);
+          expect(g0.txid, eg0['txid']);
+          expect(g0.vout, eg0['vout']);
+          expect(g0.amountAtoms, BigInt.parse(eg0['amount_atoms'] as String));
+          expect(g0.refundHeight, eg0['refund_height']);
+          expect(HEX.encode(g0.refundPrivkey), eg0['refund_privkey_hex']);
+          expect(g0.theme, eg0['theme']);
+          expect(g0.note, eg0['note']);
+          expect(g0.deleteToken, eg0['delete_token']);
+          expect(g0.createdAtUnixMs, eg0['created_at_unix_ms']);
+
+          expect(decoded.blockedSenders, expected['blocked_senders']);
+
+          final eprefs = expected['preferences'] as Map<String, dynamic>;
+          expect(decoded.preferences?.activeNetwork, eprefs['active_network']);
+          expect(decoded.preferences?.displayUnit, eprefs['display_unit']);
+          expect(
+            decoded.preferences?.customServerUrl,
+            eprefs['custom_server_url'],
+          );
+
+          // Byte-for-byte re-encode parity with protoc / @bufbuild/protobuf.
+          expect(HEX.encode(decoded.toBuffer()), protobufHex);
+          expect(HEX.encode(encodeVasePairingPayload(decoded)), framedHex);
+
+          // Decode via VSB\x01 framed pairing payload.
+          final framedDecoded = decodeVasePairingPayload(
+            Uint8List.fromList(HEX.decode(framedHex)),
+          );
+          expect(framedDecoded.isLegacyJson, isFalse);
+          expect(framedDecoded.bundle, equals(decoded));
+        },
       );
 
-      final expectedContacts = expected['contacts'] as List;
-      expect(decoded.contacts, hasLength(expectedContacts.length));
-      final c0 = decoded.contacts.first;
-      final ec0 = expectedContacts.first as Map<String, dynamic>;
-      expect(c0.id, ec0['id']);
-      expect(c0.name, ec0['name']);
-      expect(c0.paymentCode, ec0['payment_code']);
-      expect(c0.addresses, ec0['addresses']);
-      expect(c0.notes, ec0['notes']);
-      expect(c0.updatedAtUnixMs, ec0['updated_at_unix_ms']);
+      test('unknown_field_99_skip skips fields #99 and #100 cleanly', () {
+        final v = vectorNamed('unknown_field_99_skip');
+        final raw = Uint8List.fromList(HEX.decode(v['protobufHex'] as String));
+        final expected = v['bundle'] as Map<String, dynamic>;
 
-      final expectedNotes = expected['tx_notes'] as List;
-      expect(decoded.txNotes, hasLength(expectedNotes.length));
-      final n0 = decoded.txNotes.first;
-      final en0 = expectedNotes.first as Map<String, dynamic>;
-      expect(n0.txid, en0['txid']);
-      expect(n0.note, en0['note']);
-      expect(n0.tags, en0['tags']);
-      expect(n0.updatedAtUnixMs, en0['updated_at_unix_ms']);
+        final decoded = WalletStateBundle.fromBuffer(raw);
+        expect(decoded.schemaVersion, expected['schema_version']);
+        expect(decoded.minReaderVersion, expected['min_reader_version']);
+        expect(decoded.exportedAtUnixMs, expected['exported_at_unix_ms']);
+      });
 
-      final ep = expected['customer_profile'] as Map<String, dynamic>;
-      expect(decoded.customerProfile?.name, ep['name']);
-      expect(decoded.customerProfile?.email, ep['email']);
-      expect(decoded.customerProfile?.phone, ep['phone']);
-      expect(decoded.customerProfile?.shippingLine1, ep['shipping_line1']);
-      expect(decoded.customerProfile?.shippingLine2, ep['shipping_line2']);
-      expect(decoded.customerProfile?.shippingCity, ep['shipping_city']);
-      expect(decoded.customerProfile?.shippingRegion, ep['shipping_region']);
-      expect(
-        decoded.customerProfile?.shippingPostalCode,
-        ep['shipping_postal_code'],
-      );
-      expect(decoded.customerProfile?.shippingCountry, ep['shipping_country']);
+      test('min_reader_version_2_reject rejects version 2 bundle', () {
+        final v = vectorNamed('min_reader_version_2_reject');
+        final raw = Uint8List.fromList(HEX.decode(v['protobufHex'] as String));
 
-      final expectedGifts = expected['pending_gifts'] as List;
-      expect(decoded.pendingGifts, hasLength(expectedGifts.length));
-      final g0 = decoded.pendingGifts.first;
-      final eg0 = expectedGifts.first as Map<String, dynamic>;
-      expect(g0.claimId, eg0['claim_id']);
-      expect(g0.txid, eg0['txid']);
-      expect(g0.vout, eg0['vout']);
-      expect(g0.amountAtoms, BigInt.parse(eg0['amount_atoms'] as String));
-      expect(g0.refundHeight, eg0['refund_height']);
-      expect(HEX.encode(g0.refundPrivkey), eg0['refund_privkey_hex']);
-      expect(g0.theme, eg0['theme']);
-      expect(g0.note, eg0['note']);
-      expect(g0.deleteToken, eg0['delete_token']);
-      expect(g0.createdAtUnixMs, eg0['created_at_unix_ms']);
-
-      expect(decoded.blockedSenders, expected['blocked_senders']);
-
-      final eprefs = expected['preferences'] as Map<String, dynamic>;
-      expect(decoded.preferences?.activeNetwork, eprefs['active_network']);
-      expect(decoded.preferences?.displayUnit, eprefs['display_unit']);
-      expect(decoded.preferences?.customServerUrl, eprefs['custom_server_url']);
-
-      // Byte-for-byte re-encode parity with protoc / @bufbuild/protobuf.
-      expect(HEX.encode(decoded.toBuffer()), protobufHex);
-      expect(HEX.encode(encodeVasePairingPayload(decoded)), framedHex);
-
-      // Decode via VSB\x01 framed pairing payload.
-      final framedDecoded = decodeVasePairingPayload(
-        Uint8List.fromList(HEX.decode(framedHex)),
-      );
-      expect(framedDecoded.isLegacyJson, isFalse);
-      expect(framedDecoded.bundle, equals(decoded));
-    });
-
-    test('unknown_field_99_skip skips fields #99 and #100 cleanly', () {
-      final v = vectorNamed('unknown_field_99_skip');
-      final raw = Uint8List.fromList(HEX.decode(v['protobufHex'] as String));
-      final expected = v['bundle'] as Map<String, dynamic>;
-
-      final decoded = WalletStateBundle.fromBuffer(raw);
-      expect(decoded.schemaVersion, expected['schema_version']);
-      expect(decoded.minReaderVersion, expected['min_reader_version']);
-      expect(decoded.exportedAtUnixMs, expected['exported_at_unix_ms']);
-    });
-
-    test('min_reader_version_2_reject rejects version 2 bundle', () {
-      final v = vectorNamed('min_reader_version_2_reject');
-      final raw = Uint8List.fromList(HEX.decode(v['protobufHex'] as String));
-
-      expect(
-        () => WalletStateBundle.fromBuffer(raw),
-        throwsA(
-          isA<UnsupportedWalletStateBundleVersionException>()
-              .having((e) => e.minReaderVersion, 'minReaderVersion', 2)
-              .having((e) => e.maxSupportedVersion, 'maxSupportedVersion', 1),
-        ),
-      );
-    });
-  });
+        expect(
+          () => WalletStateBundle.fromBuffer(raw),
+          throwsA(
+            isA<UnsupportedWalletStateBundleVersionException>()
+                .having((e) => e.minReaderVersion, 'minReaderVersion', 2)
+                .having((e) => e.maxSupportedVersion, 'maxSupportedVersion', 1),
+          ),
+        );
+      });
+    },
+  );
 }

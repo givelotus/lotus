@@ -37,12 +37,16 @@ class BCHPublicKey {
     var point = (_domainParams.G * BigInt.parse(actualKey, radix: 16))!;
     if (point.x == null && point.y == null) {
       throw InvalidPointException(
-          'Cannot generate point from private key. Private key greater than N ?');
+        'Cannot generate point from private key. Private key greater than N ?',
+      );
     }
 
     // create a  point taking into account compression request/indicator of parent private key
     var finalPoint = _domainParams.curve.createPoint(
-        point.x!.toBigInteger()!, point.y!.toBigInteger()!, privkey.isCompressed);
+      point.x!.toBigInteger()!,
+      point.y!.toBigInteger()!,
+      privkey.isCompressed,
+    );
 
     _checkIfOnCurve(finalPoint); // a bit paranoid
 
@@ -58,7 +62,10 @@ class BCHPublicKey {
   BCHPublicKey.fromPoint(ECPoint pubkeyPoint) {
     // create a  point taking into account compression request/indicator of parent private key
     var finalPoint = _domainParams.curve.createPoint(
-        pubkeyPoint.x!.toBigInteger()!, pubkeyPoint.y!.toBigInteger()!, true);
+      pubkeyPoint.x!.toBigInteger()!,
+      pubkeyPoint.y!.toBigInteger()!,
+      true,
+    );
 
     _checkIfOnCurve(finalPoint); // a bit paranoid
 
@@ -111,7 +118,8 @@ class BCHPublicKey {
 
     if (_point!.isInfinity) {
       throw InvalidPointException(
-          'That public key generates point at infinity');
+        'That public key generates point at infinity',
+      );
     }
 
     if (_point!.y!.toBigInteger() == BigInt.zero) {
@@ -134,7 +142,8 @@ class BCHPublicKey {
 
     if (_point!.isInfinity) {
       throw InvalidPointException(
-          'That public key generates point at infinity');
+        'That public key generates point at infinity',
+      );
     }
 
     if (_point!.y!.toBigInteger() == BigInt.zero) {
@@ -265,10 +274,12 @@ class BCHPublicKey {
 
       if (point.isCompressed && encoded.length != 33) {
         throw BadParameterException(
-            'Compressed public keys must be 33 bytes long. Yours is [${encoded.length}]');
+          'Compressed public keys must be 33 bytes long. Yours is [${encoded.length}]',
+        );
       } else if (!point.isCompressed && encoded.length != 65) {
         throw BadParameterException(
-            'Uncompressed public keys must be 65 bytes long. Yours is [${encoded.length}]');
+          'Uncompressed public keys must be 65 bytes long. Yours is [${encoded.length}]',
+        );
       }
 
       _checkIfOnCurve(point);
@@ -286,7 +297,8 @@ class BCHPublicKey {
   bool _checkIfOnCurve(ECPoint point) {
     // a bit of math copied from PointyCastle. ecc/ecc_fp.dart -> decompressPoint()
     var x = _domainParams.curve.fromBigInteger(point.x!.toBigInteger()!);
-    var alpha = (x * ((x * x) + _domainParams.curve.a!)) + _domainParams.curve.b!;
+    var alpha =
+        (x * ((x * x) + _domainParams.curve.a!)) + _domainParams.curve.b!;
     var beta = alpha.sqrt();
 
     if (beta == null) {
@@ -295,8 +307,9 @@ class BCHPublicKey {
 
     // slight-of-hand. Create compressed point, reconstruct and check Y value.
     var compressedPoint = _compressPoint(point);
-    var checkPoint =
-        _domainParams.curve.decodePoint(HEX.decode(compressedPoint))!;
+    var checkPoint = _domainParams.curve.decodePoint(
+      HEX.decode(compressedPoint),
+    )!;
     if (checkPoint.y!.toBigInteger() != point.y!.toBigInteger()) {
       throw InvalidPointException('This point is not on the curve');
     }

@@ -11,11 +11,14 @@ String _h(List<int> b) => HEX.encode(b);
 final _zeroAux = Uint8List(32);
 
 void main() {
-  final regtestChainId =
-      const LotusWalletProfile(V2Network.regtest).chainId;
-  final fixture = jsonDecode(
-    File('../fixtures/vase-v2-regtest/v2_transactions.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
+  final regtestChainId = const LotusWalletProfile(V2Network.regtest).chainId;
+  final fixture =
+      jsonDecode(
+            File(
+              '../fixtures/vase-v2-regtest/v2_transactions.json',
+            ).readAsStringSync(),
+          )
+          as Map<String, dynamic>;
   final scenarios = (fixture['scenarios'] as List).cast<Map<String, dynamic>>();
   late final sharedFees =
       jsonDecode(
@@ -32,61 +35,68 @@ void main() {
 
   group('compiler transaction-runtime vectors', () {
     for (final s in scenarios) {
-      test(s['name'], () {
-        final chainId = s['name'].endsWith(', regtest') == true
-            ? regtestChainId
-            : _hex(s['chain_id']);
-        expect(HEX.encode(chainId), s['chain_id']);
-        final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
-        final keys = [
-          for (final i in ins) V2KeyPair.fromSecret(_hex(i['secret'])),
-        ];
-        for (var n = 0; n < ins.length; n++) {
-          expect(_h(keys[n].xOnlyPublicKey), ins[n]['xonly']);
-          expect(_h(keys[n].branchRoot), ins[n]['coin_root']);
-        }
-        final tx = V2Transaction(
-          lock: BigInt.parse(s['lock']),
-          inputs: [
+      test(
+        s['name'],
+        () {
+          final chainId = s['name'].endsWith(', regtest') == true
+              ? regtestChainId
+              : _hex(s['chain_id']);
+          expect(HEX.encode(chainId), s['chain_id']);
+          final ins = (s['inputs'] as List).cast<Map<String, dynamic>>();
+          final keys = [
+            for (final i in ins) V2KeyPair.fromSecret(_hex(i['secret'])),
+          ];
+          for (var n = 0; n < ins.length; n++) {
+            expect(_h(keys[n].xOnlyPublicKey), ins[n]['xonly']);
+            expect(_h(keys[n].branchRoot), ins[n]['coin_root']);
+          }
+          final tx = V2Transaction(
+            lock: BigInt.parse(s['lock']),
+            inputs: [
+              for (var n = 0; n < ins.length; n++)
+                V2Input.spend(
+                  prevTxid: _hex(ins[n]['prev_txid']),
+                  prevIndex: ins[n]['prev_index'],
+                  witnesses: [keys[n].unsignedWitness()],
+                ),
+            ],
+            outputs: [
+              for (final o
+                  in (s['outputs'] as List).cast<Map<String, dynamic>>())
+                V2Output.payment(BigInt.parse(o['value']), _hex(o['root'])),
+            ],
+          );
+          expect(_h(tx.encode()), s['unsigned_wire']);
+          final coins = [
             for (var n = 0; n < ins.length; n++)
-              V2Input.spend(
-                prevTxid: _hex(ins[n]['prev_txid']),
-                prevIndex: ins[n]['prev_index'],
-                witnesses: [keys[n].unsignedWitness()],
+              V2Output.payment(
+                BigInt.parse(ins[n]['value']),
+                keys[n].branchRoot,
               ),
-          ],
-          outputs: [
-            for (final o in (s['outputs'] as List).cast<Map<String, dynamic>>())
-              V2Output.payment(BigInt.parse(o['value']), _hex(o['root'])),
-          ],
-        );
-        expect(_h(tx.encode()), s['unsigned_wire']);
-        final coins = [
-          for (var n = 0; n < ins.length; n++)
-            V2Output.payment(BigInt.parse(ins[n]['value']), keys[n].branchRoot),
-        ];
-        final digests = (s['digests'] as List).cast<String>();
-        for (var n = 0; n < ins.length; n++) {
-          final m = v2SignatureMessage(
-            tx: tx,
-            chainId: chainId,
-            coins: coins,
-            inputIndex: n,
-            witnessIndex: 0,
-          );
-          expect(_h(m), digests[n]);
-          tx.inputs[n].witnesses[0].arguments[0] = keys[n].sign(
-            m,
-            auxRand: _zeroAux,
-          );
-        }
-        expect(_h(tx.encode()), s['wire']);
-        final ids = tx.identities(chainId);
-        expect(_h(ids.txid), s['txid']);
-        expect(_h(ids.txhash), s['txhash']);
-      },
-          skip:
-              'compiler fixture sdk/fixtures/vase-v2-regtest/v2_transactions.json uses retired tags; regenerate');
+          ];
+          final digests = (s['digests'] as List).cast<String>();
+          for (var n = 0; n < ins.length; n++) {
+            final m = v2SignatureMessage(
+              tx: tx,
+              chainId: chainId,
+              coins: coins,
+              inputIndex: n,
+              witnessIndex: 0,
+            );
+            expect(_h(m), digests[n]);
+            tx.inputs[n].witnesses[0].arguments[0] = keys[n].sign(
+              m,
+              auxRand: _zeroAux,
+            );
+          }
+          expect(_h(tx.encode()), s['wire']);
+          final ids = tx.identities(chainId);
+          expect(_h(ids.txid), s['txid']);
+          expect(_h(ids.txhash), s['txhash']);
+        },
+        skip:
+            'compiler fixture sdk/fixtures/vase-v2-regtest/v2_transactions.json uses retired tags; regenerate',
+      );
     }
   });
 

@@ -31,7 +31,8 @@ class Block {
 
   /// If the block contains no transactions it must have a null value as it's hash
   static final NULL_HASH = HEX.decode(
-      '0000000000000000000000000000000000000000000000000000000000000000');
+    '0000000000000000000000000000000000000000000000000000000000000000',
+  );
 
   List<Transaction>? _transactions;
   BlockHeader? _header;
@@ -134,7 +135,7 @@ class Block {
   Object toObject() {
     return {
       'header': _header!.toObject(),
-      'transactions': _transactions!.map((tx) => tx.toObject()).toList()
+      'transactions': _transactions!.map((tx) => tx.toObject()).toList(),
     };
   }
 
@@ -149,7 +150,7 @@ class Block {
   String toJSON() {
     return jsonEncode({
       'header': _header!.toObject(),
-      'transactions': _transactions!.map((tx) => tx.toObject()).toList()
+      'transactions': _transactions!.map((tx) => tx.toObject()).toList(),
     });
   }
 
@@ -190,9 +191,11 @@ class Block {
     var tree = getTransactionHashes();
 
     var j = 0;
-    for (var size = transactions!.length;
-        size > 1;
-        size = ((size + 1) / 2).floor()) {
+    for (
+      var size = transactions!.length;
+      size > 1;
+      size = ((size + 1) / 2).floor()
+    ) {
       for (var i = 0; i < size; i += 2) {
         var i2 = min(i + 1, size - 1);
         var buf = tree[j + i] + tree[j + i2];
@@ -237,7 +240,8 @@ class Block {
 
     if (rawDataRead) {
       dataReader.read(
-          START_OF_BLOCK); // consume first eight bytes if reading raw data
+        START_OF_BLOCK,
+      ); // consume first eight bytes if reading raw data
     }
 
     var headerBuf = dataReader.read(80);
@@ -257,9 +261,10 @@ class Block {
 
     // concatenate all transactions
     var txBuf = _transactions!.fold(
-        <int>[],
-        (List<int> prev, Transaction tx) =>
-            prev + HEX.decode(tx.serialize(performChecks: false)));
+      <int>[],
+      (List<int> prev, Transaction tx) =>
+          prev + HEX.decode(tx.serialize(performChecks: false)),
+    );
 
     writer.write(_header!.buffer);
     writer.write(varIntWriter(_transactions!.length).toList());

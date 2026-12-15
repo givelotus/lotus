@@ -24,8 +24,9 @@ class ChildNumber implements Comparable<ChildNumber> {
   ChildNumber(int childNumber, bool isHardened) {
     if (_hasHardenedBit(childNumber)) {
       throw IllegalArgumentException(
-          "Most significant bit is reserved and shouldn't be set: " +
-              childNumber.toString());
+        "Most significant bit is reserved and shouldn't be set: " +
+            childNumber.toString(),
+      );
     }
     _i = isHardened ? (childNumber | HARDENED_BIT) : childNumber;
   }

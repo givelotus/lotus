@@ -46,7 +46,7 @@ enum TransactionOption {
   DISABLE_DUST_OUTPUTS,
 
   ///  Disables checking if all inputs are fully signed
-  DISABLE_FULLY_SIGNED
+  DISABLE_FULLY_SIGNED,
 }
 
 /// Transactions are at the heart of this library. It is the primary means by which we
@@ -154,8 +154,13 @@ class Transaction {
     _version = map['version'];
     _nLockTime = map['nLockTime'];
     (map['inputs'] as List).forEach((input) {
-      var tmpTx = TransactionInput(input['prevTxId'], input['outputIndex'],
-          BCHScript(), BigInt.zero, input['sequenceNumber']);
+      var tmpTx = TransactionInput(
+        input['prevTxId'],
+        input['outputIndex'],
+        BCHScript(),
+        BigInt.zero,
+        input['sequenceNumber'],
+      );
       tmpTx.scriptBuilder!.fromScript(BCHScript.fromHex(input['script']));
       _txnInputs.add(tmpTx);
     });
@@ -189,7 +194,7 @@ class Transaction {
       'version': _version,
       'inputs': _txnInputs.map((input) => input.toObject()).toList(),
       'outputs': _txnOutputs.map((output) => output.toObject()).toList(),
-      'nLockTime': _nLockTime
+      'nLockTime': _nLockTime,
     };
   }
 
@@ -269,19 +274,23 @@ class Transaction {
   /// *Builder pattern*
   ///
   ///
-  Transaction spendTo(Address? recipient, BigInt sats,
-      {LockingScriptBuilder? scriptBuilder}) {
+  Transaction spendTo(
+    Address? recipient,
+    BigInt sats, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     if (sats <= BigInt.zero) {
       throw TransactionAmountException(
-          'You can only spend a positive amount of satoshis');
+        'You can only spend a positive amount of satoshis',
+      );
     }
 
     scriptBuilder ??= P2PKHLockBuilder(recipient);
 
     var txnOutput = TransactionOutput(scriptBuilder: scriptBuilder);
-//        txnOutput.recipient = recipient;
+    //        txnOutput.recipient = recipient;
     txnOutput.satoshis = sats;
-//        txnOutput.script = scriptBuilder.getScriptPubkey();
+    //        txnOutput.script = scriptBuilder.getScriptPubkey();
 
     return addOutput(txnOutput);
   }
@@ -302,8 +311,10 @@ class Transaction {
   ///                   A null value results in a [P2PKHLockBuilder] being used by default, which will create a Pay-to-Public-Key-Hash output script.
   ///
   /// Returns an instance of the current Transaction as part of the builder pattern.
-  Transaction sendChangeTo(Address changeAddress,
-      {LockingScriptBuilder? scriptBuilder}) {
+  Transaction sendChangeTo(
+    Address changeAddress, {
+    LockingScriptBuilder? scriptBuilder,
+  }) {
     scriptBuilder ??= P2PKHLockBuilder(changeAddress);
 
     _changeScriptFlag = true;
@@ -335,13 +346,21 @@ class Transaction {
     return this;
   }
 
-  Transaction spendFromOutput(TransactionOutput utxo, int sequenceNumber,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  Transaction spendFromOutput(
+    TransactionOutput utxo,
+    int sequenceNumber, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     scriptBuilder ??= DefaultUnlockBuilder();
 
-    var input = TransactionInput(utxo.transactionId, utxo.outputIndex,
-        utxo.script, utxo.satoshis, sequenceNumber,
-        scriptBuilder: scriptBuilder);
+    var input = TransactionInput(
+      utxo.transactionId,
+      utxo.outputIndex,
+      utxo.script,
+      utxo.satoshis,
+      sequenceNumber,
+      scriptBuilder: scriptBuilder,
+    );
 
     return addInput(input);
   }
@@ -368,8 +387,10 @@ class Transaction {
   ///
   /// Returns an instance of the current Transaction as part of the builder pattern.
   ///
-  Transaction spendFromMap(Map<String, Object> map,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  Transaction spendFromMap(
+    Map<String, Object> map, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     // TODO: FIX More robust validation / error handling needed here.
     if (map['satoshis'] == null || !(map['satoshis'] is BigInt)) {
       throw UTXOException('An amount to spend is required in BigInt format');
@@ -406,9 +427,14 @@ class Transaction {
       return this;
     }
 
-    var txnInput = TransactionInput(transactionId, outputIndex, script,
-        amountToSpend, TransactionInput.UINT_MAX,
-        scriptBuilder: scriptBuilder);
+    var txnInput = TransactionInput(
+      transactionId,
+      outputIndex,
+      script,
+      amountToSpend,
+      TransactionInput.UINT_MAX,
+      scriptBuilder: scriptBuilder,
+    );
 
     _txnInputs.add(txnInput);
 
@@ -419,17 +445,22 @@ class Transaction {
   void signInput(int index, BCHPrivateKey privateKey, {sighashType = 0}) {
     if (index + 1 > _txnInputs.length) {
       throw TransactionException(
-          'Input index out of range. Max index is ${_txnInputs.length + 1}');
+        'Input index out of range. Max index is ${_txnInputs.length + 1}',
+      );
     } else if (_txnInputs.isEmpty) {
       throw TransactionException(
-          'No Inputs defined. Please add some Transaction Inputs');
+        'No Inputs defined. Please add some Transaction Inputs',
+      );
     }
 
     _sign(_txnInputs[index], privateKey, sighashType: sighashType);
   }
 
-  void _sign(TransactionInput input, BCHPrivateKey privateKey,
-      {sighashType = SighashType.SIGHASH_ALL | SighashType.SIGHASH_FORKID}) {
+  void _sign(
+    TransactionInput input,
+    BCHPrivateKey privateKey, {
+    sighashType = SighashType.SIGHASH_ALL | SighashType.SIGHASH_FORKID,
+  }) {
     // TODO: FIX This is a test work-around for why I can't sign an unsigned raw txn
     // TODO: FIX This assumes we're signing P2PKH
 
@@ -440,8 +471,13 @@ class Transaction {
     var subscript = input.subScript!;
     var inputIndex = inputs.indexOf(input);
     var sigHash = Sighash();
-    var hash =
-        sigHash.hash(this, sighashType, inputIndex, subscript, input.satoshis);
+    var hash = sigHash.hash(
+      this,
+      sighashType,
+      inputIndex,
+      subscript,
+      input.satoshis,
+    );
 
     // TODO: FIX Revisit this issue surrounding the need to sign a reversed copy of the hash.
     ///      Right now I've factored this out of signature.dart because 'coupling' & 'seperation of concerns'.
@@ -457,17 +493,29 @@ class Transaction {
       (input.scriptBuilder as SignedUnlockBuilder).signatures.add(sig);
     } else {
       throw TransactionException(
-          'Trying to sign a Transaction Input that is missing a SignedUnlockBuilder');
+        'Trying to sign a Transaction Input that is missing a SignedUnlockBuilder',
+      );
     }
   }
 
   // TODO: FIX Check under which circumstances this long list of params is actually required. Can be trimmed ?
-  bool verifySignature(BCHSignature sig, BCHPublicKey pubKey, int inputNumber,
-      BCHScript subscript, BigInt satoshis, int flags) {
+  bool verifySignature(
+    BCHSignature sig,
+    BCHPublicKey pubKey,
+    int inputNumber,
+    BCHScript subscript,
+    BigInt satoshis,
+    int flags,
+  ) {
     var sigHash = Sighash();
     var hash = sigHash.hash(
-        this, sig.nhashtype, inputNumber, subscript, satoshis,
-        flags: flags);
+      this,
+      sig.nhashtype,
+      inputNumber,
+      subscript,
+      satoshis,
+      flags: flags,
+    );
 
     var publicKey = ECPublicKey(pubKey.point, _domainParams);
 
@@ -476,7 +524,9 @@ class Transaction {
     // TODO: FIX More reversi !
     var decodedMessage = Uint8List.fromList(HEX.decode(hash).reversed.toList());
     return _dsaSigner.verifySignature(
-        decodedMessage, ECSignature(sig.r!, sig.s!));
+      decodedMessage,
+      ECSignature(sig.r!, sig.s!),
+    );
   }
 
   Transaction withFee(BigInt value) {
@@ -638,7 +688,7 @@ class Transaction {
     if (outputs.isEmpty) {
       var out = TransactionOutput(scriptBuilder: changeBuilder);
       out.isChangeOutput = true;
-//            _txnOutputs.add(out);
+      //            _txnOutputs.add(out);
       return out;
     }
 
@@ -681,15 +731,16 @@ class Transaction {
     if (!_hasChangeScript()) {
       return _getUnspentValue();
     }
-//
+    //
     return _estimateFee();
   }
 
   bool _invalidSatoshis() {
     return _txnOutputs.fold(
-        true,
-        (bool valid, TransactionOutput output) =>
-            valid && output.invalidSatoshis());
+      true,
+      (bool valid, TransactionOutput output) =>
+          valid && output.invalidSatoshis(),
+    );
   }
 
   void _doSerializationChecks() {
@@ -699,8 +750,9 @@ class Transaction {
 
     var unspent = _getUnspentValue();
     if (unspent < BigInt.zero) {
-      if (!transactionOptions
-          .contains(TransactionOption.DISABLE_MORE_OUTPUT_THAN_INPUT)) {
+      if (!transactionOptions.contains(
+        TransactionOption.DISABLE_MORE_OUTPUT_THAN_INPUT,
+      )) {
         throw TransactionAmountException('Invalid output sum of satoshis');
       }
     } else {
@@ -719,7 +771,8 @@ class Transaction {
     for (var output in _txnOutputs) {
       if (output.satoshis < DUST_AMOUNT && !(output.isDataOut)) {
         throw TransactionAmountException(
-            'You have outputs with spending values below the dust limit');
+          'You have outputs with spending values below the dust limit',
+        );
       }
     }
   }
@@ -746,11 +799,13 @@ class Transaction {
       if (unspent > maximumFee) {
         if (!_hasChangeScript()) {
           throw TransactionFeeException(
-              'Fee is too large and no change address was provided');
+            'Fee is too large and no change address was provided',
+          );
         }
 
         throw TransactionFeeException(
-            'expected less than $maximumFee but got $unspent');
+          'expected less than $maximumFee but got $unspent',
+        );
       }
     }
   }
@@ -786,9 +841,11 @@ class Transaction {
   }
 
   bool _inputExists(String? transactionId, int? outputIndex) => _txnInputs
-      .where((input) =>
-          input.prevTxnId == transactionId &&
-          input.prevTxnOutputIndex == outputIndex)
+      .where(
+        (input) =>
+            input.prevTxnId == transactionId &&
+            input.prevTxnOutputIndex == outputIndex,
+      )
       .isNotEmpty;
 
   void _removeChangeOutputs() {
@@ -834,10 +891,14 @@ class Transaction {
   }
 
   BigInt _recipientTotals() => _txnOutputs.fold(
-      BigInt.zero, (BigInt prev, elem) => prev + elem.satoshis);
+    BigInt.zero,
+    (BigInt prev, elem) => prev + elem.satoshis,
+  );
 
   BigInt _inputTotals() => _txnInputs.fold(
-      BigInt.zero, (BigInt prev, elem) => prev + elem.satoshis!);
+    BigInt.zero,
+    (BigInt prev, elem) => prev + elem.satoshis!,
+  );
 
   BigInt _recalculateChange() {
     var inputAmount = _inputTotals();
@@ -852,8 +913,10 @@ class Transaction {
   /// Estimates fee from serialized transaction size in bytes.
   BigInt _getUnspentValue() {
     var inputAmount = _inputTotals();
-    var outputAmount = _txnOutputs.fold(BigInt.zero,
-        (BigInt prev, TransactionOutput elem) => prev + elem.satoshis);
+    var outputAmount = _txnOutputs.fold(
+      BigInt.zero,
+      (BigInt prev, TransactionOutput elem) => prev + elem.satoshis,
+    );
 
     return inputAmount - outputAmount;
   }
@@ -879,7 +942,8 @@ class Transaction {
     });
 
     _txnOutputs.forEach((output) {
-      result += HEX.decode(output.script.toHex()).length +
+      result +=
+          HEX.decode(output.script.toHex()).length +
           9; // <---- HOW DO WE CALCULATE SCRIPT FROM JUST AN ADDRESS !? AND LENGTH ???
     });
 

@@ -601,8 +601,9 @@ class CustomerProfile {
     }
 
     final rawNested = json['shippingAddress'] ?? json['shipping_address'];
-    final Map<Object?, Object?>? nested =
-        rawNested is Map<Object?, Object?> ? rawNested : null;
+    final Map<Object?, Object?>? nested = rawNested is Map<Object?, Object?>
+        ? rawNested
+        : null;
 
     String addr(List<String> keys) {
       final flat = strFrom(json, keys);
@@ -938,7 +939,10 @@ DecodedPairingPayload decodeVasePairingPayload(Uint8List bytes) {
     throw const FormatException('Pairing payload is empty.');
   }
   if (hasVaseStateBundleMagic(bytes)) {
-    final protoBytes = Uint8List.sublistView(bytes, vaseStateBundleMagic.length);
+    final protoBytes = Uint8List.sublistView(
+      bytes,
+      vaseStateBundleMagic.length,
+    );
     return DecodedPairingPayload(
       bundle: WalletStateBundle.fromBuffer(protoBytes),
       isLegacyJson: false,
@@ -971,7 +975,9 @@ DecodedPairingPayload _decodeLegacyJsonPairingPayload(Uint8List bytes) {
     throw FormatException('Invalid legacy JSON pairing payload: ${e.message}');
   }
   if (parsed is! Map<String, dynamic>) {
-    throw const FormatException('Legacy pairing payload must be a JSON object.');
+    throw const FormatException(
+      'Legacy pairing payload must be a JSON object.',
+    );
   }
 
   final rawSeedHex = parsed['seedHex'];
@@ -1190,7 +1196,9 @@ class _ProtoReader {
         final lenBig = _readVarintBigInt();
         if (lenBig.isNegative ||
             lenBig > BigInt.from(_bytes.length - _offset)) {
-          throw const FormatException('Truncated unknown length-delimited field.');
+          throw const FormatException(
+            'Truncated unknown length-delimited field.',
+          );
         }
         _advance(lenBig.toInt());
       case _wireFixed32:
