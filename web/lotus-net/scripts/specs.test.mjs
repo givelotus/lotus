@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { after, test } from 'node:test'
 import { buildRevision, checkLinks, renderSpecs, specPages, structure } from './specs.mjs'
 
@@ -57,4 +58,13 @@ test('skipped heading levels and repeated anchors fail the build', () => {
   assert.throws(() => structure('<h1 id="t">T</h1><h2 id="a">A</h2><h2 id="a">B</h2>', 1, 'x.md'), /duplicate anchor #a/)
   const { headings } = structure('<h1 id="t">T</h1><h2 id="a">A</h2><h3 id="b">B</h3><h2 id="c">C</h2>', 2, 'x.md')
   assert.deepEqual(headings.map(h => h.number), ['2.1', '2.1.1', '2.2'])
+})
+
+test('the stylesheet link carries the hash of the stylesheet it names', () => {
+  const out = path.join(scratch, 'hashed')
+  renderSpecs({ out, revision: 'main' })
+  const html = readFileSync(path.join(out, 'developers/specs/index.html'), 'utf8')
+  const css = readFileSync(new URL('../public/spec.css', import.meta.url))
+  const hash = createHash('sha256').update(css).digest('hex').slice(0, 10)
+  assert.match(html, new RegExp(`<link rel="stylesheet" href="/spec\\.css\\?v=${hash}">`))
 })
