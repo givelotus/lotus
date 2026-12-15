@@ -19,10 +19,11 @@ import 'package:vase/features/numpad/numpad_view.dart';
 import 'package:vase/features/payreq/payreq_client.dart';
 import 'package:vase/features/payreq/payreq_crypto.dart';
 import 'package:vase/features/send/send_model.dart';
+import 'package:vase/features/wallet/snowstorm_status_stepper.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/services/biometric_lock_service.dart';
-import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
+import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception, TxStatus;
 import 'package:lotus_dart/v2.dart';
 import 'package:lotus_dart/nakamoto.dart'
     show
@@ -826,6 +827,13 @@ class TransactionModal extends HookWidget {
               ],
               const Text(walletNetworkLabel),
               if (txid != null) ...[
+                const SizedBox(height: 12),
+                LiveSnowstormStatusStepper(
+                  txid: txid,
+                  initialStatus:
+                      walletModel.txStatusFor(txid) ??
+                      TxStatus.TX_STATUS_UNCONFIRMED,
+                ),
                 const SizedBox(height: 12),
                 const Text('Transaction ID'),
                 SelectableText(txid),

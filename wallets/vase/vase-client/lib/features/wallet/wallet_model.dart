@@ -16,6 +16,8 @@ import 'package:lotus_dart/nakamoto.dart'
 import 'package:lotus_dart/v2.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:vase/config/constants.dart' as config;
+import 'package:vase/features/contacts/contacts_model.dart';
+import 'package:vase/features/wallet/wallet_view.dart';
 import 'package:vase/wallet/keys.dart';
 import 'package:vase/wallet/storage/secure_storage.dart';
 import 'package:vase/wallet/wallet.dart';
@@ -29,6 +31,46 @@ const STORAGE_PASSWORD_KEY = 'password';
 const STORAGE_XPUB_KEY = 'rootKey';
 const storageBalanceKey = 'balance_v2';
 const currentWalletStorageKey = 'vase_lotus_wallet_1';
+
+/// Maps [WalletTxRecord]s into [WalletLedgerEntry]s, resolving counterparty
+/// addresses to saved contact labels (`name` / `@handle`) when available.
+List<WalletLedgerEntry> buildLedgerEntries(
+  Iterable<WalletTxRecord> records, {
+  Iterable<WalletContact> contacts = const [],
+}) {
+  final contactByAddress = <String, String>{};
+  for (final contact in contacts) {
+    final addr = contact.address.trim().toLowerCase();
+    final name = contact.name.trim();
+    if (addr.isNotEmpty && name.isNotEmpty) {
+      contactByAddress[addr] = name;
+    }
+  }
+  return [
+    for (final record in records)
+      WalletLedgerEntry(
+        txid: record.txid,
+        amountAtoms: record.amountAtoms,
+        timestamp: record.timestamp,
+        pending: record.pending,
+        txStatus: record.status,
+        counterpartyLabel: _resolveCounterpartyLabel(
+          record.counterpartyAddress,
+          contactByAddress,
+        ),
+        memo: record.memo,
+      ),
+  ];
+}
+
+String? _resolveCounterpartyLabel(
+  String? address,
+  Map<String, String> contactByAddress,
+) {
+  final trimmed = address?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  return contactByAddress[trimmed.toLowerCase()] ?? trimmed;
+}
 
 class WalletModel with ChangeNotifier {
   Wallet? _wallet;
@@ -229,6 +271,45 @@ class WalletModel with ChangeNotifier {
   bool get createdFreshWallet => _createdFreshWallet;
 
   Wallet? get wallet => _wallet;
+
+  /// Live recent Chronik / locally-broadcast transactions mapped to ledger
+  /// entries, resolving counterparty labels from [contacts] when available.
+  List<WalletLedgerEntry> ledgerEntries({
+    ContactsModel? contacts,
+    int? limit,
+  }) {
+    List<WalletTxRecord> records;
+    try {
+      records = _wallet?.recentTransactions ?? const <WalletTxRecord>[];
+    } on NoSuchMethodError {
+      records = const <WalletTxRecord>[];
+    }
+    final slice = (limit != null && records.length > limit)
+        ? records.take(limit)
+        : records;
+    return buildLedgerEntries(
+      slice,
+      contacts: contacts?.contacts ?? const <WalletContact>[],
+    );
+  }
+
+  /// Current known Snowstorm / block finality status for [txid].
+  TxStatus? txStatusFor(String txid) {
+    try {
+      return _wallet?.txStatus(txid);
+    } on NoSuchMethodError {
+      return null;
+    }
+  }
+
+  /// Live stream of transaction finality status transitions.
+  Stream<({String txid, TxStatus status})> get txStatusUpdates {
+    try {
+      return _wallet?.txStatusUpdates ?? const Stream.empty();
+    } on NoSuchMethodError {
+      return const Stream.empty();
+    }
+  }
 
   /// Uses the configured connection even before the wallet finishes opening.
   bool get supportsGiftLinks =>

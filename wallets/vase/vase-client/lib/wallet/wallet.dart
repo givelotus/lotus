@@ -40,6 +40,61 @@ class WalletBalance {
   });
 }
 
+/// A wallet-observed transaction record synthesized from Chronik UTXOs,
+/// WebSocket notifications, and locally broadcast sends.
+class WalletTxRecord {
+  const WalletTxRecord({
+    required this.txid,
+    required this.amountAtoms,
+    required this.status,
+    this.height,
+    this.timestamp,
+    this.counterpartyAddress,
+    this.memo,
+  });
+
+  /// Display / explorer transaction ID (from [Wallet.receiptTransactionId]).
+  final String txid;
+
+  /// Signed net XPI atom delta (positive = received, negative = sent).
+  final BigInt amountAtoms;
+
+  /// Live finality status (`TX_STATUS_UNCONFIRMED`, `TX_STATUS_FROZEN`,
+  /// or `TX_STATUS_CONFIRMED`).
+  final TxStatus status;
+
+  /// Confirmed block height, or null while pending.
+  final int? height;
+
+  /// Observed UTC timestamp, if known.
+  final DateTime? timestamp;
+
+  /// Known counterparty address (e.g., primary recipient for outgoing sends).
+  final String? counterpartyAddress;
+
+  /// Optional on-chain or local memo.
+  final String? memo;
+
+  bool get pending => status != TxStatus.TX_STATUS_CONFIRMED;
+
+  WalletTxRecord copyWith({
+    BigInt? amountAtoms,
+    TxStatus? status,
+    int? height,
+    DateTime? timestamp,
+    String? counterpartyAddress,
+    String? memo,
+  }) => WalletTxRecord(
+    txid: txid,
+    amountAtoms: amountAtoms ?? this.amountAtoms,
+    status: status ?? this.status,
+    height: height ?? this.height,
+    timestamp: timestamp ?? this.timestamp,
+    counterpartyAddress: counterpartyAddress ?? this.counterpartyAddress,
+    memo: memo ?? this.memo,
+  );
+}
+
 class PendingPaymentException implements Exception {
   const PendingPaymentException({this.recoveredTxid});
 
@@ -334,6 +389,9 @@ class Wallet {
   final Set<String> _indexedSpent = {};
   final Map<String, V2KeyPair> _paymentCodeSpendKeys = {};
   final Map<String, _Pending> _pending = {};
+  final Map<String, WalletTxRecord> _txHistory = {};
+  final StreamController<({String txid, TxStatus status})>
+  _txStatusController = StreamController.broadcast();
   int _tipHeight = 0;
   ({int height, String blockId})? _confirmedTip;
   int _changeCounter = 0;
@@ -351,6 +409,47 @@ class Wallet {
   bool _refreshAgain = false;
 
   int get tipHeight => _tipHeight;
+
+  /// Broadcast stream of live transaction finality status transitions.
+  Stream<({String txid, TxStatus status})> get txStatusUpdates =>
+      _txStatusController.stream;
+
+  /// Live recent transactions ordered newest-first (pending/frozen first, then
+  /// confirmed by descending block height).
+  List<WalletTxRecord> get recentTransactions {
+    final records = _txHistory.values.toList();
+    records.sort((a, b) {
+      if (a.pending != b.pending) return a.pending ? -1 : 1;
+      final heightCmp = (b.height ?? -1).compareTo(a.height ?? -1);
+      if (heightCmp != 0) return heightCmp;
+      final aMs = a.timestamp?.millisecondsSinceEpoch ?? 0;
+      final bMs = b.timestamp?.millisecondsSinceEpoch ?? 0;
+      final timeCmp = bMs.compareTo(aMs);
+      if (timeCmp != 0) return timeCmp;
+      return b.txid.compareTo(a.txid);
+    });
+    return List.unmodifiable(records);
+  }
+
+  /// Current known finality status for [txid] (matches either display receipt
+  /// txid or internal digest-order hex).
+  TxStatus? txStatus(String txid) {
+    final needle = txid.trim().toLowerCase();
+    if (needle.isEmpty) return null;
+    if (_txHistory[needle] case final direct?) return direct.status;
+    for (final entry in _txHistory.entries) {
+      if (entry.value.txid.toLowerCase() == needle) return entry.value.status;
+    }
+    if (_locatedPayments[needle] case final located?) return located.status;
+    if (_pending[needle] case final pending?) return pending.status;
+    for (final entry in _indexedPending.entries) {
+      if (entry.key.startsWith('$needle:')) return entry.value.status;
+    }
+    for (final key in _confirmed.keys) {
+      if (key.startsWith('$needle:')) return TxStatus.TX_STATUS_CONFIRMED;
+    }
+    return null;
+  }
 
   ChronikV2Client _requireChronik() =>
       chronik ?? (throw StateError('No Lotus index is configured'));
@@ -397,6 +496,9 @@ class Wallet {
     }
     _paymentCodeSpendKeys.clear();
     keys.paymentCodeKeys?.destroy();
+    if (!_txStatusController.isClosed) {
+      await _txStatusController.close();
+    }
   }
 
   void _startPolling() {
@@ -537,6 +639,13 @@ class Wallet {
       changed = true;
       return (coin: entry.coin, status: status);
     });
+    if (_txHistory[id] case final existing? when existing.status != status) {
+      _txHistory[id] = existing.copyWith(status: status);
+      if (!_txStatusController.isClosed) {
+        _txStatusController.add((txid: existing.txid, status: status));
+      }
+      changed = true;
+    }
     if (changed) refreshBalanceLocal();
   });
 
@@ -881,7 +990,132 @@ class Wallet {
     return coins.values;
   }
 
+  void _syncTxHistory() {
+    final previousStatuses = <String, TxStatus>{
+      for (final entry in _txHistory.entries) entry.key: entry.value.status,
+    };
+
+    final confirmedByTx = <String, List<V2SpendableCoin>>{};
+    for (final coin in _confirmed.values) {
+      if (!coin.isKeyHashCoinFor(keys.commitments)) continue;
+      confirmedByTx.putIfAbsent(HEX.encode(coin.txid), () => []).add(coin);
+    }
+    for (final entry in confirmedByTx.entries) {
+      final txidHex = entry.key;
+      final coins = entry.value;
+      final totalValue = coins.fold(
+        BigInt.zero,
+        (sum, coin) => sum + coin.output.value,
+      );
+      final height = coins.first.height;
+      final existing = _txHistory[txidHex];
+      if (existing != null && existing.amountAtoms < BigInt.zero) {
+        _txHistory[txidHex] = existing.copyWith(
+          status: TxStatus.TX_STATUS_CONFIRMED,
+          height: height ?? existing.height,
+        );
+      } else {
+        _txHistory[txidHex] = WalletTxRecord(
+          txid: receiptTransactionId(coins.first.txid),
+          amountAtoms: totalValue,
+          status: TxStatus.TX_STATUS_CONFIRMED,
+          height: height,
+          timestamp: existing?.timestamp,
+          counterpartyAddress: existing?.counterpartyAddress,
+          memo: existing?.memo,
+        );
+      }
+    }
+
+    final pendingByTx = <String, List<_WalletCoin>>{};
+    for (final entry in _indexedPending.values) {
+      if (!entry.coin.isKeyHashCoinFor(keys.commitments)) continue;
+      final txidHex = HEX.encode(entry.coin.txid);
+      if (confirmedByTx.containsKey(txidHex)) continue;
+      pendingByTx.putIfAbsent(txidHex, () => []).add(entry);
+    }
+    for (final entry in pendingByTx.entries) {
+      final txidHex = entry.key;
+      final coins = entry.value;
+      final totalValue = coins.fold(
+        BigInt.zero,
+        (sum, item) => sum + item.coin.output.value,
+      );
+      final status = coins.any((c) => c.status == TxStatus.TX_STATUS_FROZEN)
+          ? TxStatus.TX_STATUS_FROZEN
+          : coins.first.status;
+      final existing = _txHistory[txidHex];
+      if (existing != null && existing.amountAtoms < BigInt.zero) {
+        _txHistory[txidHex] = existing.copyWith(status: status);
+      } else {
+        _txHistory[txidHex] = WalletTxRecord(
+          txid: receiptTransactionId(coins.first.coin.txid),
+          amountAtoms: totalValue,
+          status: status,
+          timestamp: existing?.timestamp ?? DateTime.now().toUtc(),
+          counterpartyAddress: existing?.counterpartyAddress,
+          memo: existing?.memo,
+        );
+      }
+    }
+
+    for (final payments in [_pending, _locatedPayments]) {
+      for (final entry in payments.entries) {
+        final txidHex = entry.key;
+        if (confirmedByTx.containsKey(txidHex)) continue;
+        final payment = entry.value;
+        final existing = _txHistory[txidHex];
+        if (existing != null) {
+          if (existing.status != payment.status) {
+            _txHistory[txidHex] = existing.copyWith(status: payment.status);
+          }
+        } else if (payment.outputs.isNotEmpty) {
+          final totalValue = payment.outputs.fold(
+            BigInt.zero,
+            (sum, coin) => sum + coin.output.value,
+          );
+          _txHistory[txidHex] = WalletTxRecord(
+            txid: receiptTransactionId(payment.outputs.first.txid),
+            amountAtoms: totalValue,
+            status: payment.status,
+            timestamp: DateTime.now().toUtc(),
+          );
+        }
+      }
+    }
+
+    // Mark previously pending outgoing sends as confirmed once settled.
+    for (final entry in _txHistory.entries.toList()) {
+      final txidHex = entry.key;
+      final record = entry.value;
+      if (record.amountAtoms < BigInt.zero &&
+          record.pending &&
+          !_pending.containsKey(txidHex) &&
+          !_locatedPayments.containsKey(txidHex) &&
+          !pendingByTx.containsKey(txidHex) &&
+          !_reservations.containsKey(txidHex)) {
+        _txHistory[txidHex] = record.copyWith(
+          status: TxStatus.TX_STATUS_CONFIRMED,
+          height: record.height ?? (_tipHeight > 0 ? _tipHeight : null),
+        );
+      }
+    }
+
+    if (!_txStatusController.isClosed) {
+      for (final entry in _txHistory.entries) {
+        final prev = previousStatuses[entry.key];
+        if (prev != entry.value.status) {
+          _txStatusController.add((
+            txid: entry.value.txid,
+            status: entry.value.status,
+          ));
+        }
+      }
+    }
+  }
+
   void refreshBalanceLocal() {
+    _syncTxHistory();
     final confirmed = _confirmed.values
         .where((coin) => coin.isKeyHashCoinFor(keys.commitments))
         .fold(BigInt.zero, (sum, coin) => sum + coin.output.value);
@@ -1273,6 +1507,30 @@ class Wallet {
           );
         }
         _locatedPayments[txidHex] = _Pending(spent, outputs);
+        final spentValue = built.spent.fold(
+          BigInt.zero,
+          (sum, coin) => sum + coin.output.value,
+        );
+        final changeValue = outputs.fold(
+          BigInt.zero,
+          (sum, coin) => sum + coin.output.value,
+        );
+        final outgoingRecord = WalletTxRecord(
+          txid: receiptTransactionId(built.txid),
+          amountAtoms: changeValue - spentValue,
+          status: TxStatus.TX_STATUS_UNCONFIRMED,
+          timestamp: DateTime.now().toUtc(),
+          counterpartyAddress: recipients.isNotEmpty
+              ? recipients.first.address.encode()
+              : null,
+        );
+        _txHistory[txidHex] = outgoingRecord;
+        if (!_txStatusController.isClosed) {
+          _txStatusController.add((
+            txid: outgoingRecord.txid,
+            status: outgoingRecord.status,
+          ));
+        }
         try {
           await _saveReservations({
             ..._reservations,

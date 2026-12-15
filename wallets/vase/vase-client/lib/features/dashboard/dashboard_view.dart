@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/contacts/contacts_model.dart';
 import 'package:vase/features/send/send_model.dart';
 import 'package:vase/features/wallet/tx_csv_export.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
@@ -14,7 +15,7 @@ import 'package:vase/utils/currency.dart';
 class DashboardView extends HookWidget {
   const DashboardView({
     super.key,
-    this.entries = const [],
+    this.entries,
     this.notesStore,
     this.hasMore = false,
     this.loadingMore = false,
@@ -23,7 +24,12 @@ class DashboardView extends HookWidget {
     this.onExportCsv,
   });
 
-  final List<WalletLedgerEntry> entries;
+  static const int _livePageSize = 25;
+
+  /// Explicit ledger entries to display. When `null`, [DashboardView] reads
+  /// live transaction history from [WalletModel] (with counterparty labels
+  /// resolved via [ContactsModel] when available).
+  final List<WalletLedgerEntry>? entries;
   final TxNotesStore? notesStore;
   final bool hasMore;
   final bool loadingMore;
@@ -33,23 +39,37 @@ class DashboardView extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final walletBalance = context.select<WalletModel, BigInt?>(
-      (model) => model.balance?.balance,
+    final walletModel = context.watch<WalletModel>();
+    ContactsModel? contactsModel;
+    if (entries == null) {
+      try {
+        contactsModel = context.watch<ContactsModel>();
+      } on ProviderNotFoundException {
+        contactsModel = null;
+      }
+    }
+    final walletBalance = walletModel.balance?.balance;
+    final walletError = walletModel.balance?.error;
+    final paymentBalances = (
+      confirmed: walletModel.balance?.confirmedBalance,
+      unconfirmed: walletModel.balance?.unconfirmedBalance,
+      frozen: walletModel.balance?.frozenBalance,
     );
-    final walletError = context.select<WalletModel, dynamic>(
-      (model) => model.balance?.error,
-    );
-    final paymentBalances = context
-        .select<
-          WalletModel,
-          ({BigInt? confirmed, BigInt? unconfirmed, BigInt? frozen})
-        >(
-          (model) => (
-            confirmed: model.balance?.confirmedBalance,
-            unconfirmed: model.balance?.unconfirmedBalance,
-            frozen: model.balance?.frozenBalance,
-          ),
-        );
+    final visibleCount = useState(_livePageSize);
+    final allLiveEntries = entries == null
+        ? walletModel.ledgerEntries(contacts: contactsModel)
+        : null;
+    final activeEntries = entries ??
+        (allLiveEntries!.length > visibleCount.value
+            ? allLiveEntries.sublist(0, visibleCount.value)
+            : allLiveEntries);
+    final exportEntries = entries ?? allLiveEntries!;
+    final activeHasMore = entries != null
+        ? hasMore
+        : allLiveEntries!.length > visibleCount.value;
+    final activeOnLoadMore = entries != null
+        ? onLoadMore
+        : () => visibleCount.value += _livePageSize;
     final ownedNotesStore = useMemoized(
       () => notesStore == null ? TxNotesStore() : null,
       [notesStore],
@@ -189,7 +209,7 @@ class DashboardView extends HookWidget {
               ],
             ),
           ),
-          if (entries.isNotEmpty) ...[
+          if (exportEntries.isNotEmpty) ...[
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -208,7 +228,7 @@ class DashboardView extends HookWidget {
                   onPressed: () async {
                     HapticFeedback.lightImpact();
                     final result = await exportTransactionsCsv(
-                      entries,
+                      exportEntries,
                       notesStore: activeNotesStore,
                       onShareFile: onExportCsv,
                     );
@@ -217,8 +237,8 @@ class DashboardView extends HookWidget {
                       SnackBar(
                         content: Text(
                           result.method == TxCsvExportMethod.shareSheet
-                              ? 'Exported ${entries.length} transactions to CSV'
-                              : 'Copied CSV (${entries.length} transactions) to clipboard',
+                              ? 'Exported ${exportEntries.length} transactions to CSV'
+                              : 'Copied CSV (${exportEntries.length} transactions) to clipboard',
                         ),
                       ),
                     );
@@ -277,24 +297,27 @@ class DashboardView extends HookWidget {
             Expanded(
               child: activeNotesStore == null
                   ? WalletLedgerList(
-                      entries: filterLedgerEntries(entries, searchQuery.value),
-                      hasMore: hasMore,
+                      entries: filterLedgerEntries(
+                        activeEntries,
+                        searchQuery.value,
+                      ),
+                      hasMore: activeHasMore,
                       loadingMore: loadingMore,
-                      onLoadMore: onLoadMore,
+                      onLoadMore: activeOnLoadMore,
                       onEntryTap: onEntryTap,
                     )
                   : ListenableBuilder(
                       listenable: activeNotesStore,
                       builder: (context, _) => WalletLedgerList(
                         entries: filterLedgerEntries(
-                          entries,
+                          activeEntries,
                           searchQuery.value,
                           notesStore: activeNotesStore,
                         ),
                         notesStore: activeNotesStore,
-                        hasMore: hasMore,
+                        hasMore: activeHasMore,
                         loadingMore: loadingMore,
-                        onLoadMore: onLoadMore,
+                        onLoadMore: activeOnLoadMore,
                         onEntryTap: onEntryTap,
                       ),
                     ),

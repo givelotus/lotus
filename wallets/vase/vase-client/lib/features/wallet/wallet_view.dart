@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lotus_dart/chronik_v2.dart' show TxStatus;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/notifications/inbox_controller.dart';
 import 'package:vase/features/notifications/inbox_sheet.dart';
 import 'package:vase/features/numpad/numpad_model.dart';
+import 'package:vase/features/wallet/snowstorm_status_stepper.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/utils/currency.dart';
 
@@ -65,6 +67,7 @@ class WalletLedgerEntry {
     required this.amountAtoms,
     this.timestamp,
     this.pending = false,
+    this.txStatus,
     this.counterpartyLabel,
     this.memo,
   });
@@ -77,8 +80,14 @@ class WalletLedgerEntry {
   /// UTC or local timestamp; always rendered in the device's local timezone.
   final DateTime? timestamp;
   final bool pending;
+  final TxStatus? txStatus;
   final String? counterpartyLabel;
   final String? memo;
+
+  /// Resolved Snowstorm / block finality status.
+  TxStatus get effectiveTxStatus =>
+      txStatus ??
+      (pending ? TxStatus.TX_STATUS_UNCONFIRMED : TxStatus.TX_STATUS_CONFIRMED);
 }
 
 /// Filters ledger entries by counterparty, txid, on-chain memo, or private note.
@@ -296,7 +305,7 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${entry.pending ? 'Pending' : 'Confirmed'} · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}',
+                        '${formatTxStatusLabel(entry.effectiveTxStatus)} · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: LotusTokens.darkInkMuted,
@@ -306,6 +315,11 @@ class _TransactionDetailsSheetState extends State<_TransactionDetailsSheet> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            LiveSnowstormStatusStepper(
+              txid: entry.txid,
+              initialStatus: entry.effectiveTxStatus,
             ),
             if (entry.counterpartyLabel != null &&
                 entry.counterpartyLabel!.trim().isNotEmpty) ...[
@@ -657,11 +671,17 @@ class _WalletLedgerListState extends State<WalletLedgerList> {
         final title = (entry.counterpartyLabel?.trim().isNotEmpty ?? false)
             ? entry.counterpartyLabel!.trim()
             : (isIncoming ? 'Received XPI' : 'Sent XPI');
-        final subtitle = entry.pending
+        final status = entry.effectiveTxStatus;
+        final subtitle = status == TxStatus.TX_STATUS_FROZEN
+            ? 'Frozen · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}'
+            : entry.pending
             ? 'Pending · ${formatLocalLedgerTimestamp(entry.timestamp, now: widget.now)}'
             : formatLocalLedgerTimestamp(entry.timestamp, now: widget.now);
         final annotation = widget.notesStore?.annotationFor(entry.txid);
-        final privateNote = annotation?.note ?? '';
+        final savedNote = annotation?.note?.trim() ?? '';
+        final privateNote = savedNote.isNotEmpty
+            ? savedNote
+            : (entry.memo?.trim() ?? '');
         final privateTag = annotation?.tag ?? '';
 
         return Material(
