@@ -6,7 +6,13 @@ export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [vue()],
   resolve: {
+    // @givelotus/ui is consumed from source; keep one copy of vue/reka-ui (from this package).
+    dedupe: ['vue', 'reka-ui'],
     alias: {
+      '@givelotus/ui/lotus': resolve('../../web/lotus-ui/src/lotus.ts'),
+      '@givelotus/ui/tokens.css': resolve('../../web/lotus-ui/tokens.css'),
+      '@givelotus/ui/primitives.css': resolve('../../web/lotus-ui/primitives.css'),
+      '@givelotus/ui': resolve('../../web/lotus-ui/src/index.ts'),
       '@givelotus/nakamoto/lotus': resolve('../../sdk/typescript/nakamoto/src/lotus.ts'),
       '@givelotus/nakamoto': resolve('../../sdk/typescript/nakamoto/src/index.ts'),
       '@givelotus/browser-connect/client': resolve('../../sdk/typescript/browser-connect/src/client.ts'),

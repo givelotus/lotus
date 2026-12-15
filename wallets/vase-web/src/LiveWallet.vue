@@ -42,10 +42,12 @@ import {
 } from './push-client.js';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
-import VaseDrawer from './VaseDrawer.vue';
+import { UiDialog, UiDrawer } from '@givelotus/ui';
 import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
+import { enrichGiftClaimedInboxItem, hasInboxAmount } from './gift-claimed-inbox.js';
+import { amountExceedsBalance as exceedsBalance, formatGroupedAmount, normalizeTypedAmount } from './send-amount.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
 import { formatVaseServerDisplayHost, getVaseServerOrigin } from './server-config.js';
 import { loadEncryptedRecipeVault } from './password-vault.js';
@@ -349,24 +351,10 @@ async function refreshInbox({ background = false } = {}) {
     if (!mounted) return;
     for (const item of items) {
       if (item.kind === PAYREQ_KIND_GIFT_CLAIMED) {
-        const pending = listPendingGifts(props.checkpoint);
-        const match = pending.find(
-          (g) => (item.fundingTxid && g.txid === item.fundingTxid) || g.txid === item.claimTxid,
-        );
-        if (match?.giftAtoms) {
-          try {
-            item.amountSats = BigInt(match.giftAtoms);
-          } catch { /* ignore */ }
-        } else if (item.fundingTxid && Array.isArray(history.value)) {
-          const fundingTx = history.value.find((tx) => tx?.txid === item.fundingTxid);
-          if (fundingTx?.amountAtoms && BigInt(fundingTx.amountAtoms) > 0n) {
-            item.amountSats = BigInt(fundingTx.amountAtoms);
-          }
-        }
-        const label = item.recipientName || match?.recipientLabel || '';
-        if (label && (!item.title || item.title === 'Claim link claimed')) {
-          item.title = `${label} claimed your link`;
-        }
+        const { match, label } = enrichGiftClaimedInboxItem(item, {
+          pending: listPendingGifts(props.checkpoint),
+          history: history.value,
+        });
         if (item.senderVerified && item.recipientPaymentCode) {
           if (match) {
             updatePendingGiftStatus(props.checkpoint, match.id, 'claimed');
@@ -529,43 +517,11 @@ const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 /** What the payment needs, fee included, shown with the insufficient-balance notice. */
 const insufficientDetail = ref('');
-const amountExceedsBalance = computed(() => {
-  if (balance.value === undefined) return false;
-  const raw = (amount.value || '').replace(/,/g, '').trim();
-  if (!raw || raw === '.' || /^0+(?:\.0*)?$/.test(raw)) return false;
-  try {
-    return parseLiveAmount(raw) > balance.value;
-  } catch {
-    return /^\d+(?:\.\d*)?$/.test(raw) && !/^0+(?:\.0*)?$/.test(raw);
-  }
-});
-function formatLocalizedAmountInput(raw) {
-  const str = String(raw ?? '').trim();
-  if (!str) return '';
-  const match = /^(\d+)(\.(\d*))?$/.exec(str);
-  if (!match) return str;
-  const [, intPart, dotPart, fracPart] = match;
-  let groupedInt = intPart;
-  try {
-    groupedInt = new Intl.NumberFormat(undefined, { useGrouping: true }).format(BigInt(intPart));
-  } catch {
-    groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  }
-  if (!dotPart) return groupedInt;
-  const decSep = (() => {
-    try {
-      return new Intl.NumberFormat(undefined).formatToParts(1.1).find((p) => p.type === 'decimal')?.value || '.';
-    } catch {
-      return '.';
-    }
-  })();
-  return `${groupedInt}${decSep}${fracPart ?? ''}`;
-}
+const amountExceedsBalance = computed(() => exceedsBalance(amount.value, balance.value, parseLiveAmount));
 const formattedAmount = computed({
-  get: () => formatLocalizedAmountInput(amount.value),
+  get: () => formatGroupedAmount(amount.value),
   set: (val) => {
-    const cleaned = String(val ?? '').replace(/[\s,_'\u00A0\u202F]/g, '');
-    amount.value = cleaned;
+    amount.value = normalizeTypedAmount(val);
   },
 });
 watch(insufficientBalanceHint, (shown) => {
@@ -3311,12 +3267,17 @@ onBeforeUnmount(() => {
       @complete="() => { refreshContacts(); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); void sync(); }"
     />
 
-    <VaseDrawer
+    <UiDrawer
+      v-if="inboxOpen"
       :open="inboxOpen"
+      side="right"
+      flush
+      teleport
+      :width="420"
       title="Inbox"
       aria-label="Inbox"
       close-label="Close inbox"
-      test-id="inbox-drawer"
+      data-testid="inbox-drawer"
       @close="closeInboxDrawer"
     >
       <template #header-actions>
@@ -3340,7 +3301,7 @@ onBeforeUnmount(() => {
                 <strong class="inbox-card-title">{{ item.title }}</strong>
                 <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
               </div>
-              <p v-if="item.amountSats > 0n" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="hasInboxAmount(item)" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
               <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
               <div class="inbox-card-actions">
                 <button type="button" class="inbox-pay-btn" @click="payInboxRequest(item)">Pay</button>
@@ -3360,7 +3321,7 @@ onBeforeUnmount(() => {
                 <strong class="inbox-card-title">{{ item.title }}</strong>
                 <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
               </div>
-              <p v-if="item.amountSats > 0n" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="hasInboxAmount(item)" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
               <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
               <div class="inbox-card-actions">
                 <button
@@ -3376,18 +3337,17 @@ onBeforeUnmount(() => {
           </ul>
         </section>
       </div>
-    </VaseDrawer>
+    </UiDrawer>
 
-    <div
-      v-if="saveContactPrompt && saveContactPrompt.source === 'inbox'"
-      class="inbox-drawer-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Save to Contacts"
-      @click.self="closeSaveContactPrompt"
-      @keydown.esc="closeSaveContactPrompt"
+    <UiDialog
+      :open="Boolean(saveContactPrompt && saveContactPrompt.source === 'inbox')"
+      title="Save to Contacts"
+      size="sm"
+      hide-header
+      content-class="save-contact-dialog"
+      @update:open="(next) => { if (!next) closeSaveContactPrompt(); }"
     >
-      <div class="save-contact-modal">
+      <div v-if="saveContactPrompt" class="save-contact-modal save-contact-modal--dialog" data-testid="inbox-save-contact-dialog">
         <div class="save-contact-prompt-header">
           <div>
             <h3>Save to Contacts?</h3>
@@ -3439,7 +3399,7 @@ onBeforeUnmount(() => {
           </div>
         </form>
       </div>
-    </div>
+    </UiDialog>
   </main>
 </template>
 
@@ -5610,6 +5570,15 @@ onBeforeUnmount(() => {
 .save-contact-modal {
   margin: auto;
   width: min(400px, calc(100vw - 2rem));
+}
+/* UiDialog already supplies the card chrome, so drop the standalone card styling. */
+.save-contact-modal.save-contact-modal--dialog {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 .save-contact-prompt-header {
   display: flex;

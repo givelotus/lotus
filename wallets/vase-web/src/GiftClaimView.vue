@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
-import VaseDrawer from './VaseDrawer.vue';
+import { UiDrawer } from '@givelotus/ui';
 import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
@@ -785,14 +785,18 @@ onBeforeUnmount(() => {
   </Teleport>
 
   <!-- PENDING OUTGOING PAYMENT LINKS MODE -->
-  <VaseDrawer
+  <UiDrawer
     v-if="open && mode === 'pending'"
     :open="open"
+    side="right"
+    flush
+    teleport
+    :width="420"
     title="Pending Payment Links"
     subtitle="Track unclaimed links and reclaim expired funds back to your wallet."
     title-id="gift-claim-title"
     close-label="Close Pending Payment Links"
-    test-id="gift-claim-view"
+    data-testid="gift-claim-view"
     content-test-id="gift-pending-sheet"
     @close="closeSheet"
   >
@@ -862,17 +866,21 @@ onBeforeUnmount(() => {
           <button type="button" data-testid="gift-new-link-btn" @click="emit('switch-mode', 'create')">New Payment Link</button>
         </div>
       </template>
-  </VaseDrawer>
+  </UiDrawer>
 
   <!-- CREATE / GENERATE PAYMENT LINK MODE -->
-  <VaseDrawer
+  <UiDrawer
     v-else-if="open && mode !== 'claim'"
     :open="open"
+    side="right"
+    flush
+    teleport
+    :width="420"
     title="Generate Payment Link"
     subtitle="Lock XPI in a Claim Link with an optional 4-digit PIN and envelope theme."
     title-id="gift-claim-title"
     close-label="Close Payment Link view"
-    test-id="gift-claim-view"
+    data-testid="gift-claim-view"
     @close="closeSheet"
   >
 
@@ -1116,7 +1124,7 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </section>
-  </VaseDrawer>
+  </UiDrawer>
 </template>
 
 <style scoped>

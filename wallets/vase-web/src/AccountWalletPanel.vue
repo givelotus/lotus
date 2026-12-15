@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
-import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
+import { UiPasswordStrength } from '@givelotus/ui';
+import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
 const props=defineProps({record:Object,chain:Object,checkpoint:String,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
@@ -407,7 +408,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <div class="field">
           <label for="lotus-signup-password">Lotus account password</label>
           <input id="lotus-signup-password" v-model="signupPassword" name="new-password" type="password" required minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" autocomplete="new-password" :disabled="pending||busy" @change="signupPassword = $event.target.value">
-          <PasswordStrengthMeter :password="signupPassword" />
+          <UiPasswordStrength v-bind="PASSWORD_STRENGTH_PROPS" :password="signupPassword" data-testid="password-strength-meter" />
         </div>
         <div class="field">
           <div class="field-label-row">
@@ -542,7 +543,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               </template>
               <label for="lotus-new-password">New account password</label>
               <input id="lotus-new-password" v-model="newPassword" name="new-password" type="password" minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" required autocomplete="new-password" @change="newPassword = $event.target.value">
-              <PasswordStrengthMeter :password="newPassword" />
+              <UiPasswordStrength v-bind="PASSWORD_STRENGTH_PROPS" :password="newPassword" data-testid="password-strength-meter" />
               <div class="field-label-row">
                 <label for="lotus-confirm-new-password">Confirm new account password</label>
                 <span

@@ -8,6 +8,8 @@ import {
 } from '@givelotus/browser-connect';
 import { caip2 } from './protocol.js';
 import { recipientAddress } from './profile.js';
+import '@givelotus/ui/tokens.css';
+import '@givelotus/ui/primitives.css';
 import './style.css';
 
 const buyButton = document.querySelector('#buy-with-vase');

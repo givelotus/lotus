@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { formatGroupedAmount } from './send-amount.js';
 import {
   DEFAULT_ORACLE_ORIGIN,
   convertAtomsToAvu,
@@ -70,26 +71,7 @@ const secondaryConversion = computed(() =>
 );
 
 function formatGroupedNumericString(raw) {
-  const str = String(raw ?? '').trim();
-  if (!str) return '0';
-  const match = /^(-?)(\d+)(\.(\d*))?$/.exec(str);
-  if (!match) return str;
-  const [, sign, intPart, dotPart, fracPart] = match;
-  let groupedInt = intPart;
-  try {
-    groupedInt = new Intl.NumberFormat(undefined, { useGrouping: true }).format(BigInt(intPart));
-  } catch {
-    groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  }
-  if (!dotPart) return `${sign}${groupedInt}`;
-  const decSep = (() => {
-    try {
-      return new Intl.NumberFormat(undefined).formatToParts(1.1).find((p) => p.type === 'decimal')?.value || '.';
-    } catch {
-      return '.';
-    }
-  })();
-  return `${sign}${groupedInt}${decSep}${fracPart ?? ''}`;
+  return formatGroupedAmount(raw, { empty: '0', signed: true });
 }
 
 const heroDisplay = computed(() => {

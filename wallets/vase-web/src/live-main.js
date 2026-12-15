@@ -2,6 +2,8 @@ import { createApp } from 'vue';
 import { parseSendEntryLocation, paymentReturnOrigins } from './payment-intent.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
 import { isDesktopOrigin, isExtensionOrigin } from './wallet-profile.js';
+import '@givelotus/ui/tokens.css';
+import '@givelotus/ui/primitives.css';
 import './style.css';
 
 const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
