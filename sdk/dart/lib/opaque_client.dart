@@ -159,7 +159,7 @@ abstract interface class BackupAuthority {
 class LotusAccountClient implements BackupAuthority {
   LotusAccountClient({
     required String baseOrigin,
-    required OpaqueClientBridge opaqueBridge,
+    OpaqueClientBridge? opaqueBridge,
     http.Client? httpClient,
     String? expectedServerPublicKeyBase64Url,
     Duration timeout = const Duration(seconds: 20),
@@ -180,7 +180,17 @@ class LotusAccountClient implements BackupAuthority {
        _timeout = timeout;
 
   final String _baseOrigin;
-  final OpaqueClientBridge _bridge;
+  final OpaqueClientBridge? _bridge;
+
+  OpaqueClientBridge _requireOpaqueBridge() {
+    final bridge = _bridge;
+    if (bridge == null) {
+      throw OpaqueNativeUnavailableException(
+        'Native RFC 9807 OPAQUE crypto library is required for this operation.',
+      );
+    }
+    return bridge;
+  }
   final http.Client _http;
   final bool _ownsHttp;
   final Uint8List? _expectedServerKey;
@@ -298,11 +308,12 @@ class LotusAccountClient implements BackupAuthority {
   /// The caller owns the returned [OpaqueAuthIdentity.exportKey] (64 bytes)
   /// and must call [OpaqueAuthIdentity.clearSecrets] when finished.
   Future<OpaqueAuthIdentity> loginOpaque(String email, String password) async {
+    final bridge = _requireOpaqueBridge();
     final pwBytes = Uint8List.fromList(utf8.encode(password));
     OpaqueLoginStart? start;
     OpaqueLoginFinish? finish;
     try {
-      start = _bridge.startLogin(pwBytes);
+      start = bridge.startLogin(pwBytes);
     } finally {
       zeroBytes(pwBytes);
     }
@@ -329,7 +340,7 @@ class LotusAccountClient implements BackupAuthority {
 
       final currentStart = start;
       start = null; // Consumed by finishLogin (which frees the native handle).
-      finish = _bridge.finishLogin(
+      finish = bridge.finishLogin(
         currentStart,
         ke2Bytes,
         expectedServerPublicKey: _expectedServerKey,
@@ -348,7 +359,7 @@ class LotusAccountClient implements BackupAuthority {
         exportKey: finish.exportKey,
       );
     } catch (_) {
-      if (start != null) _bridge.disposeSession(start.handle);
+      if (start != null) bridge.disposeSession(start.handle);
       finish?.clearSecrets();
       rethrow;
     }
@@ -370,11 +381,12 @@ class LotusAccountClient implements BackupAuthority {
         'Expected enroll, reset, or migrate.',
       );
     }
+    final bridge = _requireOpaqueBridge();
     final pwBytes = Uint8List.fromList(utf8.encode(password));
     OpaqueRegistrationStart? start;
     OpaqueRegistrationFinish? finish;
     try {
-      start = _bridge.startRegistration(pwBytes);
+      start = bridge.startRegistration(pwBytes);
     } finally {
       zeroBytes(pwBytes);
     }
@@ -402,7 +414,7 @@ class LotusAccountClient implements BackupAuthority {
 
       final currentStart = start;
       start = null;
-      finish = _bridge.finishRegistration(
+      finish = bridge.finishRegistration(
         currentStart,
         respBytes,
         expectedServerPublicKey: _expectedServerKey,
@@ -431,7 +443,7 @@ class LotusAccountClient implements BackupAuthority {
         exportKey: finish.exportKey,
       );
     } catch (_) {
-      if (start != null) _bridge.disposeSession(start.handle);
+      if (start != null) bridge.disposeSession(start.handle);
       finish?.clearSecrets();
       rethrow;
     }
@@ -502,6 +514,41 @@ class LotusAccountClient implements BackupAuthority {
       token: token,
       expiresAt: expiresAt,
     );
+  }
+
+  /// Starts email-verified Lotus Account enrollment via
+  /// `POST /api/auth/start-enrollment`. Always returns cleanly without leaking
+  /// whether the address already has an account.
+  Future<void> startEnrollment(String email) async {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(email, 'email', 'Email address is required.');
+    }
+    await _request('start-enrollment', body: {'email': trimmed});
+  }
+
+  /// Resolves the verified email address bound to an enrollment token via
+  /// `POST /api/auth/enrollment-details` without consuming the token.
+  Future<String> enrollmentDetails(String token) async {
+    final trimmed = token.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(token, 'token', 'Enrollment token is required.');
+    }
+    final map = await _request('enrollment-details', body: {'token': trimmed});
+    final email = map['email'];
+    if (email is! String || email.trim().isEmpty) {
+      throw const FormatException('Invalid enrollment details response.');
+    }
+    return email.trim();
+  }
+
+  /// Requests a password reset link via `POST /api/auth/request-password-reset`.
+  Future<void> requestPasswordReset(String email) async {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(email, 'email', 'Email address is required.');
+    }
+    await _request('request-password-reset', body: {'email': trimmed});
   }
 
   Future<void> logout() async {

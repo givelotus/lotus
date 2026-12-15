@@ -177,9 +177,9 @@ class SettingsPage extends HookWidget {
                 ListTile(
                   key: const ValueKey('settings-cloud-backup-row'),
                   dense: true,
-                  title: const Text('Encrypted Cloud Backup'),
+                  title: const Text('Lotus Account & Cloud Backup'),
                   subtitle: Text(
-                    'OPAQUE password backup via ${activeServerConfig.displayHost}',
+                    'Sign in, create account, or restore via ${activeServerConfig.displayHost}',
                   ),
                   leading: const Icon(
                     Icons.cloud_done_outlined,
