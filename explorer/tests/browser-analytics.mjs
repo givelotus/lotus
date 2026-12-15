@@ -18,7 +18,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send(stats);
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
-  const type=staticTypes.get(url.pathname);
+  const type=staticTypes.get(url.pathname) ?? (/^\/dist\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : undefined);
   if(!type){res.writeHead(404);res.end();return;}
   try{
     let body=await readFile(new URL('../'+(url.pathname==='/'?'index.html':url.pathname.slice(1)),import.meta.url));
