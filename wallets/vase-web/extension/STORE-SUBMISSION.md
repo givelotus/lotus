@@ -42,10 +42,8 @@ Outputs in `wallets/vase-web/dist-live/downloads/`:
 | Permission | Targets | Justification |
 |---|---|---|
 | `storage` | Chrome, Firefox, Safari | Persists per-origin `browser-connect/1` site authorization grants and encrypted local wallet vault state. |
-| `activeTab` | Chrome, Firefox, Safari | Identifies the active tab origin when the user opens Vase to connect or approve a payment request. |
 | `alarms` | Chrome, Firefox, Safari | Periodically expires stale pending approval requests and cleans up idle MV3 service worker state. |
 | `sidePanel` | Chrome | Provides an optional persistent side-panel wallet view (`index.html?extMode=sidepanel`) alongside the toolbar popup. |
-| `offscreen` | Chrome | Runs WebAssembly / cryptographic signing operations in an offscreen document when the MV3 service worker cannot host DOM/WASM APIs directly. |
 | `https://*/*` (`host_permissions` & `content_scripts`) | Chrome, Firefox, Safari | Injects an isolated-world `MessageChannel` bridge (`content.js`) so any HTTPS web app implementing the open `browser-connect/1` protocol can request Lotus (XPI) sign-in or payment approval without injecting ambient `window.*` globals. |
 
 ---
@@ -54,7 +52,7 @@ Outputs in `wallets/vase-web/dist-live/downloads/`:
 
 - **Single purpose:** Self-custodial Lotus (XPI) wallet and `browser-connect/1` payment/sign-in approval companion.
 - **Data collection:** None (`data_collection_permissions.required: ["none"]` in Firefox). Private keys are generated and encrypted locally in the browser; no analytics, telemetry, or browsing history are collected or sold.
-- **Network endpoints (`connect-src`):** Strictly limited to `https://wallet.lotus.net` and `wss://wallet.lotus.net` in store releases (no `localhost` or arbitrary third-party hosts).
+- **Network endpoints (`connect-src`):** Strictly limited to encrypted `https:` and `wss:` connections (`connect-src 'self' https: wss:`) in store releases so the wallet can talk to `wallet.lotus.net`, user-configured Chronik/Vase servers, and Open-Handle endpoints with zero `localhost` or plaintext `http:` access.
 
 ---
 

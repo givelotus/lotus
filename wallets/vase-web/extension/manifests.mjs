@@ -1,4 +1,11 @@
+import { readFileSync } from 'node:fs';
+
 export const EXTENSION_TARGETS = ['chrome', 'firefox', 'safari'];
+
+const PACKAGE_JSON = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+);
+export const DEFAULT_EXTENSION_VERSION = PACKAGE_JSON.version;
 
 export const EXTENSION_CONTENT_MATCHES = [
   'https://*/*',
@@ -27,10 +34,10 @@ export const EXTENSION_POPUP_PATH = 'index.html';
 export const SAFARI_POPUP_PATH = 'popup.html';
 
 export const EXTENSION_CSP =
-  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https://wallet.lotus.net wss://wallet.lotus.net http://127.0.0.1:* http://localhost:*; img-src 'self' data:";
+  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https: wss: http://127.0.0.1:* http://localhost:*; img-src 'self' data:";
 
 export const STORE_EXTENSION_CSP =
-  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https://wallet.lotus.net wss://wallet.lotus.net; img-src 'self' data:";
+  "script-src 'self'; style-src 'self'; object-src 'none'; connect-src 'self' https: wss:; img-src 'self' data:";
 
 const STORE_VERSION_RE = /^\d+\.\d+\.\d+$/;
 
@@ -53,9 +60,9 @@ export function normalizeExtensionTarget(target) {
  * Only injects an ISOLATED-world MessageChannel bridge (`content.js`).
  * Never injects a MAIN-world script or ambient `window.lotus` globals.
  */
-export function buildContentScripts(target = 'chrome', { storeRelease = false } = {}) {
+export function buildContentScripts(target = 'chrome', { storeRelease = false, storeBuild = false } = {}) {
   const normalized = normalizeExtensionTarget(target);
-  const matches = storeRelease ? STORE_CONTENT_MATCHES : EXTENSION_CONTENT_MATCHES;
+  const matches = storeRelease || storeBuild ? STORE_CONTENT_MATCHES : EXTENSION_CONTENT_MATCHES;
   const entry = {
     matches: [...matches],
     js: ['content.js'],
@@ -70,8 +77,8 @@ export function buildContentScripts(target = 'chrome', { storeRelease = false } 
 
 export function buildExtensionManifest(target, options = {}) {
   const normalized = normalizeExtensionTarget(target);
-  const storeRelease = Boolean(options.storeRelease);
-  const version = validateExtensionVersion(options.version ?? '0.1.0');
+  const storeRelease = Boolean(options.storeRelease ?? options.storeBuild);
+  const version = validateExtensionVersion(options.version ?? DEFAULT_EXTENSION_VERSION);
   const name = options.name ?? 'Vase';
   const description =
     options.description ?? 'Vase Lotus (XPI) wallet and browser-connect/1 companion.';
@@ -114,7 +121,7 @@ export function buildExtensionManifest(target, options = {}) {
   if (normalized === 'chrome') {
     return {
       ...baseManifest,
-      permissions: ['storage', 'sidePanel', 'activeTab', 'offscreen', 'alarms'],
+      permissions: ['storage', 'sidePanel', 'alarms'],
       background: {
         service_worker: 'background.js',
         type: 'module',
@@ -137,7 +144,7 @@ export function buildExtensionManifest(target, options = {}) {
           },
         },
       },
-      permissions: ['storage', 'activeTab', 'alarms'],
+      permissions: ['storage', 'alarms'],
       background: {
         scripts: ['background.js'],
         type: 'module',
@@ -159,7 +166,7 @@ export function buildExtensionManifest(target, options = {}) {
       default_popup: SAFARI_POPUP_PATH,
       default_icon: { ...SAFARI_EXTENSION_ICONS },
     },
-    permissions: ['storage', 'activeTab', 'alarms'],
+    permissions: ['storage', 'alarms'],
     background: {
       service_worker: 'background.js',
     },

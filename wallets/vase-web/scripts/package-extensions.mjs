@@ -332,19 +332,6 @@ export function transformExtensionIndexHtml(rawHtml) {
   };
 }
 
-export function renderOffscreenAssets(entrySrc) {
-  const html = [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head><meta charset="utf-8"><title>Vase Warmup</title></head>',
-    '<body><script type="module" src="./offscreen.js"></script></body>',
-    '</html>',
-    '',
-  ].join('\n');
-  const script = `// Warm up Vase wallet bundle in Chrome offscreen document for fast popup boot.\nvoid fetch(${JSON.stringify(entrySrc)}).catch(() => {});\n`;
-  return { html, script };
-}
-
 async function collectFiles(dir, baseDir = dir) {
   const out = [];
   const entries = await readdir(dir, { withFileTypes: true });
@@ -493,12 +480,23 @@ export async function packageFirefoxSourceArchive({
   return { archivePath, size: statBytes, version: resolvedVersion };
 }
 
+function isStoreBuildEnv(env = process.env) {
+  return (
+    env.VASE_EXTENSION_STORE === '1' ||
+    env.VASE_EXTENSION_STORE === 'true' ||
+    env.VASE_STORE_BUILD === '1' ||
+    env.VASE_STORE_BUILD === 'true'
+  );
+}
+
 export async function packageExtensions({
   outputDir = resolve(APP_DIR, 'dist-live'),
   buildDir,
   version,
-  storeRelease = process.env.VASE_EXTENSION_STORE === '1' || process.env.VASE_EXTENSION_STORE === 'true',
+  storeRelease,
+  storeBuild,
 } = {}) {
+  const resolvedStoreRelease = Boolean(storeRelease ?? storeBuild ?? isStoreBuildEnv());
   const resolvedVersion = validateExtensionVersion(
     version ?? process.env.VASE_EXTENSION_VERSION ?? (await readPackageVersion()),
   );
@@ -523,9 +521,8 @@ export async function packageExtensions({
       throw new Error(`Expected index.html in ${sourceBuildDir}`);
     }
 
-    const { html: indexHtml, bootScript, popupCss, entrySrc } =
+    const { html: indexHtml, bootScript, popupCss } =
       transformExtensionIndexHtml(indexHtmlEntry.data.toString('utf8'));
-    const offscreen = renderOffscreenAssets(entrySrc);
 
     const baseAppEntries = builtFiles.filter((f) => f.name !== 'index.html');
     const icon192 = await readFile(resolve(APP_DIR, 'public/icon-192.png'));
@@ -582,7 +579,7 @@ export async function packageExtensions({
       const manifest = buildExtensionManifest(target, {
         version: resolvedVersion,
         localOrigin,
-        storeRelease,
+        storeRelease: resolvedStoreRelease,
       });
       const entries = [
         ...baseAppEntries,
@@ -595,11 +592,7 @@ export async function packageExtensions({
       ];
 
       if (target === 'chrome') {
-        entries.push(
-          ...standardIcons,
-          { name: 'offscreen.html', data: offscreen.html },
-          { name: 'offscreen.js', data: offscreen.script },
-        );
+        entries.push(...standardIcons);
       } else if (target === 'firefox') {
         entries.push(...standardIcons);
       } else if (target === 'safari') {
@@ -629,9 +622,7 @@ export async function packageExtensions({
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const storeRelease =
-    args.includes('--store') ||
-    process.env.VASE_EXTENSION_STORE === '1' ||
-    process.env.VASE_EXTENSION_STORE === 'true';
+    args.includes('--store') || isStoreBuildEnv();
   const includeFirefoxSource =
     args.includes('--firefox-source') ||
     process.env.VASE_FIREFOX_SOURCE === '1' ||
