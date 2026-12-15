@@ -1,5 +1,6 @@
 import http from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {access, readdir, readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 import {createOracleSource} from './oracle-source.mjs';
 import {createNativeReadGate} from './native-read-gate.mjs';
 import {isOracleRoute, oracleRead} from './oracle-api.mjs';
@@ -162,34 +163,44 @@ const explorerReads = [
   /^\/outputs\/[0-9a-f]{64}\/[0-9]+$/,
   /^\/assets\/[0-9a-f]{64}(?:\/(?:events|outputs))?$/,
 ];
-const assets = new Map([
-  ['/', ['index.html', 'text/html']],
-  ['/index.html', ['index.html', 'text/html']],
-  ['/favicon.png', ['favicon.png', 'image/png']],
-  ['/icon-512.png', ['icon-512.png', 'image/png']],
-  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
-  ['/style.css', ['style.css', 'text/css']],
-  ['/dist/app.js', ['dist/app.js', 'text/javascript']],
-  ['/dist/analytics.js', ['dist/analytics.js', 'text/javascript']],
-  ['/dist/client.js', ['dist/client.js', 'text/javascript']],
-  ['/dist/oracle.js', ['dist/oracle.js', 'text/javascript']],
-  ['/dist/exact-decimal.js', ['dist/exact-decimal.js', 'text/javascript']],
-  ['/dist/history.js', ['dist/history.js', 'text/javascript']],
-  ['/dist/records.js', ['dist/records.js', 'text/javascript']],
-  ['/dist/mempool-cloud.js', ['dist/mempool-cloud.js', 'text/javascript']],
-  ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
-  ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
-  ['/dist/watches.js', ['dist/watches.js', 'text/javascript']],
-  ['/dist/watch-events.js', ['dist/watch-events.js', 'text/javascript']],
-  ['/dist/address-codec.js', ['dist/address-codec.js', 'text/javascript']],
-  ['/dist/address-watches.js', ['dist/address-watches.js', 'text/javascript']],
-  ['/dist/address-view.js', ['dist/address-view.js', 'text/javascript']],
-]);
-const files = new Map(await Promise.all([...assets].map(async ([path, [file, type]]) => {
-  const content = await readFile(new URL(file, import.meta.url), type.startsWith('text/') ? 'utf8' : undefined);
+// Static web UI: the Nuxt build finalized into webui/ (npm run build). The
+// network profile registry is still served from dist/ for /dist/network-profiles.json.
+const webuiRoot = new URL(process.env.EXPLORER_WEBUI_DIR ? pathToFileURL(process.env.EXPLORER_WEBUI_DIR.replace(/\/?$/, '/')).href : './webui/', import.meta.url);
+const assetTypes = {
+  '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain',
+};
+// Nuxt client routes served by index.html. Keep in sync with app/utils/routes.ts and stats/web.go.
+const spaRoutePrefixes = ['/stats', '/economics', '/history', '/blocks', '/block/', '/transactions', '/tx/', '/output/',
+  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/branches'];
+function isSpaRoute(pathname) {
+  return spaRoutePrefixes.some(prefix => prefix.endsWith('/')
+    ? pathname.startsWith(prefix) && pathname.length > prefix.length
+    : pathname === prefix || pathname.startsWith(prefix + '/'));
+}
+async function listAssets(dir, prefix = '/') {
+  const out = [];
+  for (const entry of await readdir(dir, {withFileTypes: true})) {
+    if (entry.isDirectory()) out.push(...await listAssets(new URL(entry.name + '/', dir), prefix + entry.name + '/'));
+    else if (entry.isFile()) out.push([prefix + entry.name, new URL(entry.name, dir)]);
+  }
+  return out;
+}
+const assetEntries = await listAssets(webuiRoot).catch(error => {
+  throw new Error('Explorer web UI is not built (missing webui/). Run `npm run build` first.', {cause: error});
+});
+const bundledProfiles = new URL('./dist/network-profiles.json', import.meta.url);
+if (!assetEntries.some(([path]) => path === '/dist/network-profiles.json')) {
+  try { await access(bundledProfiles); assetEntries.push(['/dist/network-profiles.json', bundledProfiles]); } catch { /* optional */ }
+}
+const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) => {
+  const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
+  const type = assetTypes[ext] ?? 'application/octet-stream';
+  const content = await readFile(file, type.startsWith('text/') ? 'utf8' : undefined);
   return [path, {
     type,
-    content: pinned && file === 'index.html' ? content
+    content: pinned && path === '/index.html' ? content
       .replace('LOTUS EXPLORER', networkLabel)
       .replace('aria-label="Network" hidden', testnetReference ? 'aria-label="Network"' : 'aria-label="Network" hidden')
       .replace('data-watch-hrp=""', 'data-watch-hrp="' + (watchHrp ?? '') + '"')
@@ -199,6 +210,8 @@ const files = new Map(await Promise.all([...assets].map(async ([path, [file, typ
       .replace('<form id="connect">', '<form id="connect" hidden>') : content,
   }];
 })));
+if (!files.has('/index.html')) throw new Error('Explorer web UI is incomplete (webui/index.html missing).');
+files.set('/', files.get('/index.html'));
 const connectPolicy = pinned ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
 
 function unavailable(res, meaning, code = 'index_unavailable') {
@@ -533,7 +546,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(405).end();
       return;
     }
-    const entry = files.get(incoming.pathname);
+    const entry = files.get(incoming.pathname) ?? (isSpaRoute(incoming.pathname) ? files.get('/index.html') : undefined);
     if (!entry) {
       res.writeHead(404).end();
       return;

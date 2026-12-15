@@ -672,9 +672,12 @@ func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, req
 	data, err := fs.ReadFile(s.staticFS, fsPath)
 	if err != nil {
 		// SPA fallback for extensionless non-API UI routes (e.g. /blocks, /tx/...).
+		// The canonical public host only falls back for the Explorer's own client
+		// routes so arbitrary paths still return 404.
 		if !strings.HasPrefix(clean, "/v1/") && !strings.HasPrefix(clean, "/v2/") &&
 			!strings.HasPrefix(clean, "/api/") && !strings.HasPrefix(clean, "/dist/") &&
-			path.Ext(clean) == "" && !s.cfg.canonicalHost {
+			!strings.HasPrefix(clean, "/_nuxt/") && path.Ext(clean) == "" &&
+			(!s.cfg.canonicalHost || isSPARoute(clean)) {
 			s.serveIndexHTML(w, r)
 			return
 		}
@@ -687,6 +690,26 @@ func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, req
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
 	}
+}
+
+// spaRoutePrefixes are the Nuxt client routes served by index.html. Keep in
+// sync with explorer/app/utils/routes.ts (SPA_ROUTE_PREFIXES) and server.mjs.
+var spaRoutePrefixes = []string{
+	"/stats", "/economics", "/history", "/blocks", "/block/", "/transactions", "/tx/", "/output/",
+	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/branches",
+}
+
+func isSPARoute(clean string) bool {
+	for _, prefix := range spaRoutePrefixes {
+		if strings.HasSuffix(prefix, "/") {
+			if strings.HasPrefix(clean, prefix) && len(clean) > len(prefix) {
+				return true
+			}
+		} else if clean == prefix || strings.HasPrefix(clean, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *explorerServer) serveIndexHTML(w http.ResponseWriter, r *http.Request) {

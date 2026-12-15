@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -109,6 +110,21 @@ func explorerForCapturedTestnet(t *testing.T, dir, profile string) string {
 	}
 	copyFiles("..", root)
 	copyFiles(filepath.Join("..", "dist"), filepath.Join(root, "dist"))
+	// The Nuxt web UI (npm run build) is a directory tree served by server.mjs.
+	webui := filepath.Join("..", "webui")
+	if err := filepath.WalkDir(webui, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(webui, path)
+		if err != nil {
+			return err
+		}
+		copyFiles(path, filepath.Join(root, "webui", rel))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	baseline, err := os.ReadFile("source-baseline.json")
 	if err != nil {
 		t.Fatal(err)
