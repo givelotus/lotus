@@ -1,10 +1,14 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 export const VASE_WEB_DIR = resolve(__dirname, '..');
+export const DEFAULT_DESKTOP_WALLET_ORIGIN = 'https://wallet.lotus.net';
+export const CHRONIK_CLIENT_DIR = resolve(VASE_WEB_DIR, '../../sdk/typescript/chronik-client');
+export const CHRONIK_CLIENT_DIST = resolve(CHRONIK_CLIENT_DIR, 'dist/index.js');
 
 export const DESKTOP_PROFILES = Object.freeze({
   store: {
@@ -112,6 +116,47 @@ export async function verifyRequiredDesktopAssets(outDir) {
   }
 }
 
+export function ensureChronikClientBuilt(env = process.env) {
+  if (existsSync(CHRONIK_CLIENT_DIST)) return;
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  if (!existsSync(resolve(CHRONIK_CLIENT_DIR, 'node_modules'))) {
+    const install = spawnSync(npmCmd, ['install', '--no-package-lock', '--silent'], {
+      cwd: CHRONIK_CLIENT_DIR,
+      env,
+      encoding: 'utf8',
+    });
+    if (install.status !== 0) {
+      throw new Error(
+        `Missing ${CHRONIK_CLIENT_DIST} and failed to install @givelotus/chronik-client dependencies (exit ${install.status}).\n` +
+        `Run manually: npm --prefix sdk/typescript/chronik-client install && npm --prefix sdk/typescript/chronik-client run build\n` +
+        `${install.stderr || install.stdout}`,
+      );
+    }
+  }
+  const build = spawnSync(npmCmd, ['run', 'build'], {
+    cwd: CHRONIK_CLIENT_DIR,
+    env,
+    encoding: 'utf8',
+  });
+  if (build.status !== 0 || !existsSync(CHRONIK_CLIENT_DIST)) {
+    throw new Error(
+      `Missing ${CHRONIK_CLIENT_DIST} and failed to build @givelotus/chronik-client (exit ${build.status}).\n` +
+      `Run manually: npm --prefix sdk/typescript/chronik-client install && npm --prefix sdk/typescript/chronik-client run build\n` +
+      `${build.stderr || build.stdout}`,
+    );
+  }
+}
+
+export function resolveDesktopBuildEnv(config, targetOutDir, env = process.env) {
+  return {
+    ...env,
+    VASE_DESKTOP_BUILD: '1',
+    VASE_LIVE_OUT_DIR: targetOutDir,
+    VITE_VASE_ENABLE_MINING: config.miningEnabled ? '1' : '0',
+    VITE_VASE_WALLET_ORIGIN: env.VITE_VASE_WALLET_ORIGIN || DEFAULT_DESKTOP_WALLET_ORIGIN,
+  };
+}
+
 export async function buildDesktopWeb({
   profile,
   outDir,
@@ -134,13 +179,10 @@ export async function buildDesktopWeb({
     );
   }
 
+  ensureChronikClientBuilt(env);
+
   const viteBin = resolve(VASE_WEB_DIR, 'node_modules/.bin/vite');
-  const buildEnv = {
-    ...env,
-    VASE_DESKTOP_BUILD: '1',
-    VASE_LIVE_OUT_DIR: targetOutDir,
-    VITE_VASE_ENABLE_MINING: config.miningEnabled ? '1' : '0',
-  };
+  const buildEnv = resolveDesktopBuildEnv(config, targetOutDir, env);
 
   const result = spawnSync(viteBin, ['build', '--config', 'vite.live.config.js'], {
     cwd: VASE_WEB_DIR,

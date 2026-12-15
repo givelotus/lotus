@@ -1,7 +1,7 @@
 import { createApp } from 'vue';
 import { parseSendEntryLocation, paymentReturnOrigins } from './payment-intent.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
-import { isExtensionOrigin } from './wallet-profile.js';
+import { isDesktopOrigin, isExtensionOrigin } from './wallet-profile.js';
 import './style.css';
 
 const hostedPayments = import.meta.env.VITE_VASE_HOSTED_PAYMENTS === '1';
@@ -42,7 +42,8 @@ if (!testnetStatus && !extApproval && /^\/(?:c|claim)(?:\/[A-Za-z0-9_-]{6,32})?\
     claimEntry = { error: redactGiftSecret(error?.message || 'Invalid gift claim link.') };
   }
 }
-const registration = import.meta.env.PROD && !isExtensionOrigin && 'serviceWorker' in navigator
+const isStandaloneOrigin = isExtensionOrigin || isDesktopOrigin;
+const registration = import.meta.env.PROD && !isStandaloneOrigin && 'serviceWorker' in navigator
   ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null)
   : null;
 const screen = testnetStatus ? import('./TestnetStatus.vue') : import('./WalletAccess.vue');
@@ -51,7 +52,7 @@ void screen.then(({ default: view }) => createApp(
   testnetStatus
     ? { registration }
     : {
-        registration: hostedPayments && !isExtensionOrigin ? registration : null,
+        registration: hostedPayments && !isStandaloneOrigin ? registration : null,
         paymentEntry,
         claimEntry,
         connectEntry,
