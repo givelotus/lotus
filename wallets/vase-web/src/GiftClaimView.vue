@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
+import BalanceDiffCard from './BalanceDiffCard.vue';
 import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
@@ -88,6 +89,7 @@ const pairContacts = ref(true);
 const envelopePhase = ref('sealed'); // 'sealed' | 'opening' | 'fading'
 const shortBlobData = ref('');
 const shortOuterPreview = ref(null);
+const confirmingRefundGift = ref(null);
 
 const activeNetwork = computed(() => chainNetworkName(props.chain));
 const paymentLinksAvailable = computed(() => supportsGiftClaim(props.chain));
@@ -95,6 +97,49 @@ const activeTheme = computed(() => shortOuterPreview.value?.theme || props.parse
 const effectiveClaimNote = computed(() => shortOuterPreview.value?.messagePreview || props.parsedClaim?.note || '');
 const effectiveSenderName = computed(() => shortOuterPreview.value?.senderName || props.parsedClaim?.senderName || '');
 const effectivePinRequired = computed(() => Boolean(shortOuterPreview.value?.pinRequired || props.parsedClaim?.pinProtected));
+
+const claimPreviewAtoms = computed(() => {
+  if (shortOuterPreview.value?.amountAtoms) return BigInt(shortOuterPreview.value.amountAtoms);
+  if (utxoStatus.value?.status === 'unspent' && utxoStatus.value?.valueAtoms) {
+    return BigInt(utxoStatus.value.valueAtoms);
+  }
+  return null;
+});
+
+function estimateGiftFeeAtoms(amountAtoms, refundHeight, field) {
+  if (!amountAtoms || currentFeeRate.value === null || !paymentLinksAvailable.value) return null;
+  try {
+    const height = refundHeight !== undefined && refundHeight !== null
+      ? BigInt(refundHeight)
+      : (currentTipHeight.value ?? 1000n) + BigInt(GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS);
+    const dummyArtifact = buildGiftClaimArtifact({
+      claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
+      refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
+      refundHeight: height,
+    });
+    const quote = quoteGiftFunding({
+      chain: props.chain,
+      artifact: dummyArtifact,
+      refundHeight: height,
+      giftAtoms: amountAtoms,
+      feeRate: currentFeeRate.value,
+    });
+    return quote[field] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const claimPreviewFeeAtoms = computed(() => {
+  if (!claimPreviewAtoms.value) return null;
+  return estimateGiftFeeAtoms(claimPreviewAtoms.value, props.parsedClaim?.refundHeight, 'claimFeeAtoms');
+});
+
+const refundPreviewFeeAtoms = computed(() => {
+  const item = confirmingRefundGift.value;
+  if (!item?.giftAtoms) return null;
+  return estimateGiftFeeAtoms(BigInt(item.giftAtoms), item.refundHeight, 'refundFeeAtoms');
+});
 
 const expiryBlocks = computed(() => {
   if (expiryPreset.value === '1d') return 24 * 30;
@@ -458,6 +503,7 @@ async function handleRefund(giftRecord) {
       destinationAddress: dest,
       checkpoint: props.checkpoint,
     });
+    confirmingRefundGift.value = null;
     refreshPendingGifts();
     emit('complete', { refunded: giftRecord.id });
   } catch (failure) {
@@ -472,6 +518,7 @@ function closeSheet() {
   createdPin.value = '';
   claimPinInput.value = '';
   copyStatus.value = '';
+  confirmingRefundGift.value = null;
   envelopePhase.value = 'sealed';
   emit('close');
 }
@@ -482,10 +529,12 @@ watch(
     if (!isOpen) return;
     error.value = '';
     copyStatus.value = '';
+    confirmingRefundGift.value = null;
     if (props.mode === 'claim') {
       pairContacts.value = true;
       claimPinInput.value = '';
       void inspectIncomingClaim();
+      void refreshFeeRate();
     } else if (paymentLinksAvailable.value) {
       if (props.initialAmount && !amountInput.value) amountInput.value = props.initialAmount;
       if (props.initialNote && !giftNote.value) giftNote.value = props.initialNote;
@@ -501,6 +550,7 @@ watch(
 onMounted(() => {
   if (props.open && props.mode === 'claim') {
     void inspectIncomingClaim();
+    void refreshFeeRate();
   } else if (props.open && paymentLinksAvailable.value) {
     refreshPendingGifts();
     void refreshTipHeight();
@@ -566,6 +616,13 @@ onMounted(() => {
           <p v-if="!parsedClaim.isShortBlob" class="small envelope-subtitle">
             Network: <strong>{{ parsedClaim.network }}</strong> · Refund after block #{{ parsedClaim.refundHeight }}
           </p>
+
+          <BalanceDiffCard
+            v-if="claimPreviewAtoms && utxoStatus?.status !== 'already_claimed'"
+            kind="gift-claim"
+            :amount-atoms="claimPreviewAtoms"
+            :fee-atoms="claimPreviewFeeAtoms"
+          />
 
           <div v-if="effectivePinRequired && wallet" class="gift-field">
             <label for="claim-pin-input" class="small">Enter 4-digit PIN to unlock</label>
@@ -768,6 +825,30 @@ onMounted(() => {
 
       <section v-if="pendingGifts.length > 0" class="gift-pending-section" aria-label="Pending Claim Links">
         <h3>Pending Claim Links</h3>
+        <div
+          v-if="confirmingRefundGift"
+          class="gift-refund-confirm"
+          data-testid="gift-refund-confirm"
+        >
+          <p class="small">
+            Confirm reclaiming <strong>{{ confirmingRefundGift.recipientLabel || 'Payment Link' }}</strong> back to your wallet:
+          </p>
+          <BalanceDiffCard
+            kind="gift-refund"
+            :amount-atoms="BigInt(confirmingRefundGift.giftAtoms)"
+            :fee-atoms="refundPreviewFeeAtoms"
+          />
+          <div class="gift-sheet-actions">
+            <button type="button" class="secondary small" :disabled="working" @click="confirmingRefundGift = null">Cancel</button>
+            <button
+              type="button"
+              class="small"
+              :disabled="working"
+              data-testid="gift-refund-confirm-btn"
+              @click="handleRefund(confirmingRefundGift)"
+            >{{ working ? 'Reclaiming…' : 'Confirm Reclaim' }}</button>
+          </div>
+        </div>
         <ul class="gift-pending-list">
           <li v-for="item in pendingGifts" :key="item.id" class="gift-pending-item">
             <div>
@@ -782,7 +863,7 @@ onMounted(() => {
               type="button"
               class="secondary small"
               :disabled="working || (currentTipHeight !== null && currentTipHeight < BigInt(item.refundHeight))"
-              @click="handleRefund(item)"
+              @click="confirmingRefundGift = item"
             >Reclaim</button>
           </li>
         </ul>
