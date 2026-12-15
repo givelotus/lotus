@@ -207,3 +207,26 @@ test('native mining treats node-disabled and unconfigured replies as terminal', 
       error => !(error instanceof RetryablePoolWorkError) && error.message === reply.error);
   }
 });
+
+test('job retry replies respect Retry-After just like HTTP 429', async () => {
+  const { pool, data } = fixture();
+  await pool.review();
+  for (const status of [503, 429, 200]) {
+    data.job = Response.json({ code: 'retry', error: 'Mining template snapshot unavailable' },
+      { status, headers: { 'Retry-After': '1' } });
+    await assert.rejects(pool.call('getminingjob', [pool.workerId], {}),
+      error => error instanceof RetryablePoolWorkError && error.retryAfterMs === 1000);
+  }
+});
+
+test('a new header resets submitted nonces even if the node reuses a job number', async () => {
+  const { pool, data } = fixture();
+  await pool.review();
+  const submit = () => pool.call('submitminingshare', [job.job_id, pool.workerId, '18446744073709551615'], {});
+  await pool.call('getminingjob', [pool.workerId], {});
+  assert.ok((await submit()).accepted);
+  data.job = { ...job, header_hex: job.header_hex.slice(0, -2) + '01' };
+  await pool.call('getminingjob', [pool.workerId], {});
+  assert.ok((await submit()).accepted);
+  await assert.rejects(submit(), /already submitted/);
+});

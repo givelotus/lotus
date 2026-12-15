@@ -77,7 +77,10 @@ function miningWork(raw, previous) {
   const start = raw.nonceStart === undefined ? 0n : BigInt(raw.nonceStart);
   const limit = raw.nonceEnd === undefined ? fullLimit : BigInt(raw.nonceEnd);
   if (start < 0n || start >= limit || limit > fullLimit) throw new Error('Invalid mining nonce range.');
-  const first = previous?.limit === limit && previous.nonce > start ? previous.nonce : start;
+  // A new coinbase changes the header even on the same tip and nonce prefix.
+  const continuing = previous?.limit === limit && previous.descriptor.chainid === descriptor.chainid &&
+    previous.header.every((byte, i) => byte === header[i]);
+  const first = continuing && previous.nonce > start ? previous.nonce : start;
   return { dispatchId, descriptor, header, chainid, target, continueOnCandidate, candidateLimit, first, nonce: first, limit,
     hashes: 0, gpuElapsedMs: 0, largestBatch: 0, longestBatchMs: 0 };
 }

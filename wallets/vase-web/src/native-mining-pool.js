@@ -3,6 +3,7 @@ import { validateMiningDescriptor } from '../../node-pwa/src/lib/chainconfig.js'
 import { parse } from '../../node-pwa/src/lib/json.js';
 import { bytesToHex, hexToBytes, LOTUS_MINING_ALGORITHM, setHeaderNonce } from '../../node-pwa/src/lib/mining-hashes.js';
 import { assertPoolTerms, POOL_JOB_RETRY, poolTerms, poolWorkerId } from '../../node-pwa/src/lib/pool-mining.js';
+import { retryAfterMs } from '../../node-pwa/src/lib/rpc.js';
 import { decodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 
 const hash = /^[0-9a-f]{64}$/;
@@ -79,9 +80,7 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
       throw new RetryablePoolWorkError(unavailable);
     }
     if (response.status === 429) {
-      const header = response.headers.get('retry-after');
-      const wait = header && /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-      throw new RetryablePoolWorkError('The pool asked the miner to wait.', Number.isFinite(wait) ? Math.max(0, wait) : 0);
+      throw new RetryablePoolWorkError('The pool asked the miner to wait.', retryAfterMs(response));
     }
     if ([502, 504].includes(response.status)) throw new RetryablePoolWorkError(unavailable);
     let data;
@@ -92,11 +91,12 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
       if (response.status === 503) throw new RetryablePoolWorkError(unavailable);
       throw new Error('The mining pool sent an invalid reply.');
     }
+    if (data?.code === POOL_JOB_RETRY) throw new RetryablePoolWorkError(unavailable, retryAfterMs(response));
     if (response.ok) return data;
     if (data?.code === 'disabled' || data?.error === 'Mining is not configured on this server.') {
       throw new Error(data.error || 'The mining pool is disabled.');
     }
-    if (response.status === 503 || data?.code === POOL_JOB_RETRY) throw new RetryablePoolWorkError(unavailable);
+    if (response.status === 503) throw new RetryablePoolWorkError(unavailable, retryAfterMs(response));
     throw new Error(data?.error || 'The mining pool is unavailable.');
   }
 
@@ -123,7 +123,7 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
         if (job?.prev_block_hash !== tip.blockId || !Number.isSafeInteger(job.height) || BigInt(job.height) !== BigInt(tip.height) + 1n) {
           throw new RetryablePoolWorkError('The mining tip changed. Waiting for fresh work.');
         }
-        if (issuedWork?.job.job_id !== job.job_id) {
+        if (!issuedWork || issuedWork.job.job_id !== job.job_id || issuedWork.job.header_hex !== job.header_hex) {
           issuedWork = { job, submittedNonces: new Set() };
         }
         return job;
