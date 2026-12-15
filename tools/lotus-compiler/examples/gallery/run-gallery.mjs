@@ -5,17 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { blake3 } from '@noble/hashes/blake3';
 import { schnorr } from '@noble/curves/secp256k1';
-import { takeCommitmentProfile } from '../../dist/commitment-profile-args.js';
 import { compileContract } from '../../dist/generic.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { args, commitmentProfile = 'commissioned' } = takeCommitmentProfile(process.argv.slice(2));
+const args = process.argv.slice(2);
 const [out, explicitVmPackage] = args;
 if (!out || args.length > 2 || args.some(arg => arg.startsWith('--'))) {
-  throw new Error('usage: node examples/gallery/run-gallery.mjs OUTPUT_DIR [VM_REFERENCE_PACKAGE] [--commitment-profile commissioned|reset]');
+  throw new Error('usage: node examples/gallery/run-gallery.mjs OUTPUT_DIR [VM_REFERENCE_PACKAGE]');
 }
-const reset = commitmentProfile === 'reset';
-const profile = reset ? { commitmentProfile } : {};
 const artifacts = new Map();
 const owner3 = 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9';
 const owner4 = 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13';
@@ -24,8 +21,7 @@ preimage.set(Buffer.from('lotus gallery', 'utf8'));
 const digest = Buffer.from((await import('node:crypto')).createHash('sha256').update(preimage).digest()).toString('hex');
 const read = name => readFileSync(join(here, `${name}.lotus`), 'utf8');
 const hex = data => Buffer.from(data).toString('hex');
-const domain = reset ? 'Lotus/' : 'Lotus/v2/';
-const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`${domain}${name}\0`), data]));
+const tag = (name, data) => blake3(Buffer.concat([Buffer.from(`Lotus/${name}\0`), data]));
 const compactSize = n => n < 253 ? Buffer.from([n]) : n <= 65535 ? Buffer.from([253, n & 255, n >> 8]) : (() => { throw new Error('gallery script too large'); })();
 function compareLE(a, b) { for (let i = 31; i >= 0; i--) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }
 function checkMethod(method, root) {
@@ -42,7 +38,7 @@ function checkMethod(method, root) {
   if (hex(current) !== root) throw new Error(`${method.name}: proof root mismatch`);
 }
 function compile(name, sourceName, contract, bindings) {
-  const artifact = compileContract(read(sourceName), { contract, bindings, ...profile });
+  const artifact = compileContract(read(sourceName), { contract, bindings });
   if (artifact.policy.root !== artifact.policy.branches[0]) throw new Error(`${name}: output branch root mismatch`);
   for (const method of artifact.methods) checkMethod(method, artifact.policy.root);
   artifacts.set(name, artifact);
@@ -61,29 +57,28 @@ results.linked = compile('linked-verifier', 'linked', 'LinkedVerifier', {
   LinkedTarget: { owner: owner3 }, LinkedVerifier: { expectedRoot: target.policy.root, expectedLeaf: target.methods[0].leaf },
 });
 
-const changedPayment = compileContract(read('payment'), { contract: 'Payment', bindings: { Payment: { owner: owner4 } }, ...profile });
+const changedPayment = compileContract(read('payment'), { contract: 'Payment', bindings: { Payment: { owner: owner4 } } });
 if (changedPayment.policy.root === results.payment.policy.root) throw new Error('changed template key did not change root');
-const changedTarget = compileContract(read('linked'), { contract: 'LinkedTarget', bindings: { LinkedTarget: { owner: owner4 } }, ...profile });
+const changedTarget = compileContract(read('linked'), { contract: 'LinkedTarget', bindings: { LinkedTarget: { owner: owner4 } } });
 if (changedTarget.policy.root === target.policy.root) throw new Error('linked target root did not change');
 const changedLink = compileContract(read('linked'), { contract: 'LinkedVerifier', bindings: {
   LinkedTarget: { owner: owner4 }, LinkedVerifier: { expectedRoot: changedTarget.policy.root, expectedLeaf: changedTarget.methods[0].leaf },
-}, ...profile });
+} });
 if (changedLink.policy.root === results.linked.policy.root) throw new Error('linked commitment did not change with target');
 
-const fixturePath = join(here, reset ? '../../test/fixtures/reset-payment.json' : '../../fixtures/generic-payment-v2.json');
+const fixturePath = join(here, '../../fixtures/generic-payment-v2.json');
 let paymentEvidence;
-if (reset || existsSync(fixturePath)) {
+{
   const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
   const method = results.payment.methods[0];
   if (fixture.artifact.commitmentProfile !== results.payment.commitmentProfile ||
-      fixture.context.commitmentProfile !== results.payment.commitmentProfile ||
       fixture.artifact.methods[0].scriptHex !== method.scriptHex || fixture.valid.leaf !== method.leaf ||
       fixture.context.coin.branches[0] !== results.payment.policy.root) throw new Error('signed generic Payment fixture uses a different compiler artifact');
   const { prepareContractCall, finalizeContractCall } = await import('../../dist/call-runtime.js');
   const coin = o => ({ value: BigInt(o.valueAtoms), branches: o.branches, paths: o.paths });
   const context = { profile: fixture.context.profile, chainId: fixture.context.chainId, prevTxid: fixture.context.prevTxid,
     prevIndex: fixture.context.prevIndex, sequence: fixture.context.sequence, coin: coin(fixture.context.coin),
-    outputs: fixture.context.outputs.map(coin), ...profile };
+    outputs: fixture.context.outputs.map(coin) };
   const plan = prepareContractCall(results.payment, 'spend', context, { signature: null });
   const final = finalizeContractCall(plan, { signature: Buffer.from(fixture.valid.signature, 'hex') });
   if (plan.requests[0].digest !== fixture.valid.message || plan.requests[0].leaf !== method.leaf ||
@@ -97,9 +92,8 @@ if (reset || existsSync(fixturePath)) {
 
 const localVmPackage = join(here, '../../../../tools/lotus-v2-reference');
 const referenceModule = 'lotus_v2_reference';
-const compatibleDefault = reset
-  ? (existsSync(join(localVmPackage, referenceModule, 'vm_runner.py')) ? localVmPackage : undefined)
-  : process.env.LOTUS_V2_REFERENCE ?? process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ?? process.env.LOTUS_V2_REFERENCE_PATH;
+const compatibleDefault = process.env.LOTUS_V2_REFERENCE ?? process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ??
+  process.env.LOTUS_V2_REFERENCE_PATH ?? (existsSync(join(localVmPackage, referenceModule, 'vm_runner.py')) ? localVmPackage : undefined);
 const vmPackage = process.env.LOTUS_V2_SKIP_VM === '1' ? undefined :
   explicitVmPackage ?? compatibleDefault;
 const vmResults = {};
@@ -119,7 +113,7 @@ if (vmPackage) {
   const referenceLeaf = runVm(['-c', `import sys
 from lotus_v2_reference.vm import branch_leaf_hash
 print(branch_leaf_hash(bytes.fromhex(sys.argv[1])).hex())`, paymentMethod.scriptHex]).trim();
-  if (referenceLeaf !== paymentMethod.leaf) throw new Error(`reference VM does not match the ${commitmentProfile} commitment profile`);
+  if (referenceLeaf !== paymentMethod.leaf) throw new Error('reference VM does not match the node commitments');
   const assigned = [[0x00,0x5d],[0x60,0x66],[0x69,0x6b],[0x6d,0x6d],[0x70,0x81],[0x88,0x94],[0x98,0xb4],[0xb8,0xc2],[0xc8,0xdd],[0xe0,0xea],[0xf0,0xf4]];
   const opcodeCosts = {};
   for (const [first,last] of assigned) for (let op = first; op <= last; op++) opcodeCosts[op.toString(16).padStart(2,'0')] = (op === 0xbb || op === 0xbc) ? 1000 : 1;
@@ -155,7 +149,6 @@ print(branch_leaf_hash(bytes.fromhex(sys.argv[1])).hex())`, paymentMethod.script
 
 const summary = {
   schema: 'lotus/compiler-gallery-summary/1', target: results.payment.target,
-  ...profile,
   samplePreimageHex: hex(preimage), sampleSha256Hex: digest,
   examples: Object.entries(results).map(([name, artifact]) => ({ name, artifact: `${name === 'twoKey' ? 'two-key' : name === 'signedHashlock' ? 'signed-hashlock' : name === 'linked' ? 'linked-verifier' : name === 'recovery' ? 'recovery' : name === 'helper' ? 'helper' : name === 'hashlock' ? 'hashlock' : 'payment'}.json`, root: artifact.policy.root,
     methods: artifact.methods.map(m => ({ name: m.name, scriptHex: m.scriptHex, leaf: m.leaf, proof: m.proof, staticResources: m.staticResources })),

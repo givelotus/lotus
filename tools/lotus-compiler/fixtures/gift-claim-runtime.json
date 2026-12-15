@@ -16,16 +16,16 @@
     },
     "claimPrivateKeyHex": "000000000000000000000000000000000000000000000000000000000000000b",
     "refundPrivateKeyHex": "0000000000000000000000000000000000000000000000000000000000000016",
-    "policyRoot": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+    "policyRoot": "462aeab3410c8071fe4e8bda278ddb2a701ee109408dcf892535b230daf9dcb9",
     "methods": [
       {
         "name": "claim",
         "scriptHex": "20774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e",
-        "leaf": "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346",
+        "leaf": "133fd8c17d40aeebadc73bf7a668bf63e9d81d8e445847f28ea0caa055e27bb9",
         "proof": [
-          "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831"
+          "97864a626506c6dfe7b5019fab28a11e282f1cffc38fea17cbe69d59562233c3"
         ],
-        "root": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+        "root": "462aeab3410c8071fe4e8bda278ddb2a701ee109408dcf892535b230daf9dcb9",
         "templateSlots": [
           {
             "name": "claim_key",
@@ -38,11 +38,11 @@
       {
         "name": "refund",
         "scriptHex": "4e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e",
-        "leaf": "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831",
+        "leaf": "97864a626506c6dfe7b5019fab28a11e282f1cffc38fea17cbe69d59562233c3",
         "proof": [
-          "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346"
+          "133fd8c17d40aeebadc73bf7a668bf63e9d81d8e445847f28ea0caa055e27bb9"
         ],
-        "root": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+        "root": "462aeab3410c8071fe4e8bda278ddb2a701ee109408dcf892535b230daf9dcb9",
         "templateSlots": [
           {
             "name": "refund_height",
@@ -66,25 +66,25 @@
       "refund_key": "5d045857332d5b9e541514731622af8d60c180165d971a61e06b70a9b3834765",
       "refund_height": "900123"
     },
-    "policyRoot": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f",
+    "policyRoot": "a76fec5ff64d6cf1a49670a0fe9c2f3a108c1255bb8c3cac201bd37a6a95736c",
     "methods": [
       {
         "name": "claim",
         "scriptHex": "201697ffa6fd9de627c077e3d2fe541084ce13300b0bec1146f95ae57f0d0bd6a5bc4e",
-        "leaf": "ea129ae1c9386aebca1a37e1caba6320a2b516d86ee47b876125946e7dd0cf36",
+        "leaf": "4a4865076eef07551f92fbc365749a0e66d4b17ee114a7a14d59becc07317c03",
         "proof": [
-          "a8d9ec0984ab96effe72196dc4ba9ef24b63782d4cf9a2081923484c080b5b73"
+          "aa8c33c28d7ba99cbef1979ba81ee1a58535e90e2ce9b94578a97cc90b3ef2da"
         ],
-        "root": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f"
+        "root": "a76fec5ff64d6cf1a49670a0fe9c2f3a108c1255bb8c3cac201bd37a6a95736c"
       },
       {
         "name": "refund",
         "scriptHex": "4e101bbc0d00000000000000000000000000f37a205d045857332d5b9e541514731622af8d60c180165d971a61e06b70a9b3834765bc794e",
-        "leaf": "a8d9ec0984ab96effe72196dc4ba9ef24b63782d4cf9a2081923484c080b5b73",
+        "leaf": "aa8c33c28d7ba99cbef1979ba81ee1a58535e90e2ce9b94578a97cc90b3ef2da",
         "proof": [
-          "ea129ae1c9386aebca1a37e1caba6320a2b516d86ee47b876125946e7dd0cf36"
+          "4a4865076eef07551f92fbc365749a0e66d4b17ee114a7a14d59becc07317c03"
         ],
-        "root": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f"
+        "root": "a76fec5ff64d6cf1a49670a0fe9c2f3a108c1255bb8c3cac201bd37a6a95736c"
       }
     ]
   },
@@ -112,23 +112,23 @@
       "requiredFeeAtoms": "727",
       "maxFeeAtoms": "72700"
     },
-    "unsignedWireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e01bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831010000c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100",
+    "unsignedWireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e0197864a626506c6dfe7b5019fab28a11e282f1cffc38fea17cbe69d59562233c3010000c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100",
     "request": {
       "key": "0:0:signature",
       "argument": "signature",
       "mode": 0,
       "signingMode": "FULL",
-      "digest": "c3e48fa8670408e0f9a9217435b71190dc56b0c27f47f752de843a1356581ffb",
+      "digest": "5baa7b5279125e4b377112890aff04312d4081cc201e8c51fed033a4bfa71f70",
       "inputIndex": 0,
       "witnessIndex": 0,
       "branchIndex": 0,
-      "leaf": "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346",
+      "leaf": "133fd8c17d40aeebadc73bf7a668bf63e9d81d8e445847f28ea0caa055e27bb9",
       "feeAtoms": "727"
     },
-    "signatureHex": "0665e10cdbad0660e696c5ef706e17776ef543f96a25f6fda7d1d86eb3fdf8769ffa0a13d893c73219a4d5c6f40488c5a87d3efb8afc04195cd585de31230a62",
-    "txid": "bd75c6ec0a5f90a25736138b16df8aaf6c59bc277bc21ce4fdc9214246a31c39",
-    "txhash": "f8a75078e690cb67127e3e42d767a82b45f724e02660a85b2d198f9e3c4a5208",
-    "wireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e01bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d883101400665e10cdbad0660e696c5ef706e17776ef543f96a25f6fda7d1d86eb3fdf8769ffa0a13d893c73219a4d5c6f40488c5a87d3efb8afc04195cd585de31230a6200c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100"
+    "signatureHex": "a38aace12fd70304a62f559fc92c3a76eab4086d18595cfc39b5fe51693e4e54ca4849ffabd2ed61fdef427915d1f0aa907ee09bf58bbba2c570aee0f0cc515d",
+    "txid": "71a6ca1a91c4e3fe4e39e65f33e04c2cc951431ed172e13e870116d0cdb40938",
+    "txhash": "cddd45cb1d4e05913e9dd4da56d0f8715c592d2eb6bcf727e0fec15d552efc20",
+    "wireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e0197864a626506c6dfe7b5019fab28a11e282f1cffc38fea17cbe69d59562233c30140a38aace12fd70304a62f559fc92c3a76eab4086d18595cfc39b5fe51693e4e54ca4849ffabd2ed61fdef427915d1f0aa907ee09bf58bbba2c570aee0f0cc515d00c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100"
   },
   "refund": {
     "prevTxid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -155,22 +155,22 @@
       "requiredFeeAtoms": "800",
       "maxFeeAtoms": "80000"
     },
-    "unsignedWireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346010000808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100",
+    "unsignedWireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01133fd8c17d40aeebadc73bf7a668bf63e9d81d8e445847f28ea0caa055e27bb9010000808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100",
     "request": {
       "key": "0:0:signature",
       "argument": "signature",
       "mode": 0,
       "signingMode": "FULL",
-      "digest": "bf1f61540a7f6ed3ebb2b146b5cdb9c61bfd4ccf6317d22dc1cd1d792588194d",
+      "digest": "71705259fb36a972d741120659e42a013397990e4b5d60d1218883d57366ce98",
       "inputIndex": 0,
       "witnessIndex": 0,
       "branchIndex": 0,
-      "leaf": "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831",
+      "leaf": "97864a626506c6dfe7b5019fab28a11e282f1cffc38fea17cbe69d59562233c3",
       "feeAtoms": "800"
     },
-    "signatureHex": "a4929ce053197f22f3e73a3bbf6937ce4f18c7c141399727b84228de16d6680cb948f9d5cdbd6036aa1e1ef64ad3ce58158bc84941210cecc08770b46bbdfb41",
-    "txid": "4b2e73558948f7d1121daa545ecaa43295c51587734ea0293de757000657bfe0",
-    "txhash": "f2db6c4bc5498ff2ce887cb858ad68fd5c73b002e07767b028fceec38264b1f9",
-    "wireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a3460140a4929ce053197f22f3e73a3bbf6937ce4f18c7c141399727b84228de16d6680cb948f9d5cdbd6036aa1e1ef64ad3ce58158bc84941210cecc08770b46bbdfb4100808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100"
+    "signatureHex": "243a2218e4d93d69c4bc4ba41116799347531be1185d595183a870e7b0ddbd846dbf2ee16cc29234e97efa22e711bf0362f9afa0a42bf6c587498a1f10f6d431",
+    "txid": "a79ae9f76326a2053ade5d36f7ea1b5083976225d118401aac5a7522e7cca740",
+    "txhash": "534af05432aac374b9a58e98cef0191355ed07d2ad1270cfebb4ce4b60bec4a0",
+    "wireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01133fd8c17d40aeebadc73bf7a668bf63e9d81d8e445847f28ea0caa055e27bb90140243a2218e4d93d69c4bc4ba41116799347531be1185d595183a870e7b0ddbd846dbf2ee16cc29234e97efa22e711bf0362f9afa0a42bf6c587498a1f10f6d43100808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100"
   }
 }

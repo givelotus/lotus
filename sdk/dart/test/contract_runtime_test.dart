@@ -48,8 +48,6 @@ final testRates = FeeParameters(
 void main() {
   group(
     'Cross-language fixture parity: generic-payment-v2.json',
-    skip:
-        'compiler fixture tools/lotus-compiler/fixtures/generic-payment-v2.json uses retired tags; regenerate',
     () {
       test('matches exact wire bytes, txid, txhash, sighash, and leaf', () {
         final fixture = _readJson(
@@ -141,8 +139,6 @@ void main() {
 
   group(
     'Cross-language fixture parity: fungible-token-v2.json',
-    skip:
-        'compiler fixture tools/lotus-compiler/fixtures/fungible-token-v2.json uses retired tags; regenerate',
     () {
       test('mint, transfer, and merge match byte-for-byte', () {
         final fixture = _readJson(
@@ -351,7 +347,6 @@ void main() {
     ]) {
       test(
         'validates all artifacts in $path',
-        skip: 'compiler fixture $path uses retired tags; regenerate',
         () {
           final bundle = _readJson(path);
           final payload = bundle['payload'] as Map<String, dynamic>;
@@ -501,8 +496,6 @@ void main() {
 
   group(
     'P01 signing modes (FULL, OWN_INPUT_ALL_OUTPUTS, OWN_INPUT_ONE_OUTPUT, ABSTAIN)',
-    skip:
-        'compiler fixture tools/lotus-compiler/fixtures/generic-payment-v2.json uses retired tags; regenerate',
     () {
       late ContractArtifact wallet;
       late Uint8List secretKey;
@@ -749,8 +742,6 @@ void main() {
 
   group(
     'intent.change, estimateTransactionCuAndFee & simulateFeeAndAdjustChange',
-    skip:
-        'compiler fixture tools/lotus-compiler/fixtures/generic-payment-v2.json uses retired tags; regenerate',
     () {
       late ContractArtifact wallet;
       const chainId =
@@ -887,8 +878,6 @@ void main() {
 
   group(
     'Validation bounds (C06, C14, C16a, duplicates, contractSpendIntent)',
-    skip:
-        'compiler fixture tools/lotus-compiler/fixtures/generic-payment-v2.json uses retired tags; regenerate',
     () {
       late ContractArtifact wallet;
       const chainId =

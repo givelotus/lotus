@@ -9,9 +9,7 @@ import { compileContract } from '../dist/generic.js';
 import { pythonWith, referencePython } from './support.mjs';
 
 const compilerDir = fileURLToPath(new URL('..', import.meta.url));
-const resetReference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
-const commissionedReference = process.env.LOTUS_V2_REFERENCE ??
-  process.env.LOTUS_V2_VM_REFERENCE_PACKAGE ?? process.env.LOTUS_V2_REFERENCE_PATH;
+const reference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
 
 function runGallery(dir, args, verifyVm) {
   return spawnSync(process.execPath, ['examples/gallery/run-gallery.mjs', dir, ...args], {
@@ -24,7 +22,7 @@ function runGallery(dir, args, verifyVm) {
 test('gallery emits deterministically checked scripts and membership proofs', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lotus-v2-gallery-'));
   try {
-    const vm = commissionedReference && referencePython(['blake3', 'coincurve']);
+    const vm = referencePython(['blake3', 'coincurve']);
     const run = runGallery(dir, vm ? [vm.reference] : [], vm);
     assert.equal(run.status, 0, run.stderr);
     const summary = JSON.parse(readFileSync(join(dir, 'summary.json'), 'utf8'));
@@ -52,19 +50,18 @@ test('gallery emits deterministically checked scripts and membership proofs', ()
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('reset gallery reproduces linked artifacts and the signed reset payment', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'lotus-reset-gallery-'));
+test('gallery reproduces linked artifacts and the signed payment fixture', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'lotus-gallery-repeat-'));
   const repeatDir = join(dir, 'repeat');
   const outDir = join(dir, 'out');
   try {
-    const python = pythonWith(['lotus_v2_reference', 'blake3', 'coincurve'], resetReference);
-    if (!python) t.diagnostic('Reset reference verification requires blake3 and coincurve');
-    const run = runGallery(outDir, ['--commitment-profile', 'reset'], python);
+    const python = pythonWith(['lotus_v2_reference', 'blake3', 'coincurve'], reference);
+    if (!python) t.diagnostic('Reference verification requires blake3 and coincurve');
+    const run = runGallery(outDir, [], python);
     assert.equal(run.status, 0, run.stderr);
-    const fixture = JSON.parse(readFileSync(new URL('./fixtures/reset-payment.json', import.meta.url), 'utf8'));
+    const fixture = JSON.parse(readFileSync(new URL('../fixtures/generic-payment-v2.json', import.meta.url), 'utf8'));
     const read = name => JSON.parse(readFileSync(join(outDir, name), 'utf8'));
     const summary = read('summary.json');
-    assert.equal(summary.commitmentProfile, 'reset');
     assert.equal(summary.examples.length, 7);
     assert.deepEqual(summary.checks, { templateKeyChangesRoot: true, linkedTargetChangesRoot: true });
     const payment = read('payment.json');
@@ -83,7 +80,7 @@ test('reset gallery reproduces linked artifacts and the signed reset payment', t
     assert.equal(linked.bindings.find(binding => binding.name === 'expectedRoot').value, target.policy.root);
     assert.equal(linked.bindings.find(binding => binding.name === 'expectedLeaf').value, target.methods[0].leaf);
 
-    const repeated = runGallery(repeatDir, ['--commitment-profile=reset'], python);
+    const repeated = runGallery(repeatDir, [], python);
     assert.equal(repeated.status, 0, repeated.stderr);
     for (const name of readdirSync(outDir)) {
       assert.deepEqual(readFileSync(join(repeatDir, name)), readFileSync(join(outDir, name)));
@@ -96,7 +93,7 @@ test('reset gallery reproduces linked artifacts and the signed reset payment', t
       const runner = fileURLToPath(new URL('./reference-signing.py', import.meta.url));
       const proof = spawnSync(python, [runner], {
         encoding: 'utf8',
-        env: { ...process.env, PYTHONPATH: resetReference },
+        env: { ...process.env, PYTHONPATH: reference },
         input: JSON.stringify({
           wire: summary.payment.wire, chain: chainId,
           coins: [{ flags: 0, value: coin.valueAtoms, branches: coin.branches, paths: coin.paths }],
@@ -107,20 +104,6 @@ test('reset gallery reproduces linked artifacts and the signed reset payment', t
       const authenticated = JSON.parse(proof.stdout);
       assert.deepEqual(authenticated.messages, [fixture.valid.message]);
       assert.equal(authenticated.run[0].status, 'accepted');
-
-      const wrong = runGallery(outDir, ['--commitment-profile', 'commissioned', resetReference], python);
-      assert.notEqual(wrong.status, 0);
-      assert.match(wrong.stderr, /reference VM does not match the commissioned commitment profile/);
-      for (const name of readdirSync(outDir)) {
-        assert.deepEqual(readFileSync(join(outDir, name)), readFileSync(join(repeatDir, name)));
-      }
-    }
-
-    const archived = commissionedReference && referencePython(['blake3', 'coincurve']);
-    if (archived) {
-      const wrong = runGallery(join(dir, 'wrong'), ['--commitment-profile', 'reset', archived.reference], archived);
-      assert.notEqual(wrong.status, 0);
-      assert.match(wrong.stderr, /reference VM does not match the reset commitment profile/);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -67,21 +67,23 @@ export function uint(n: bigint, bytes: number): Uint8Array {
   return result;
 }
 export function bytes(x: Uint8Array): Uint8Array { return concat(cs(x.length), x); }
-export type CommitmentProfile = 'commissioned' | 'reset';
+/** The node's commitments: every tag is "Lotus/<name>". Artifacts record it as `commitmentProfile: 'reset'`. */
+export type CommitmentProfile = 'reset';
 
 export function resolveCommitmentProfile(profile: unknown): CommitmentProfile {
-  if (profile === undefined || profile === 'commissioned') return 'commissioned';
-  if (profile === 'reset') return profile;
+  if (profile === undefined || profile === 'reset') return 'reset';
   throw new Error('unsupported commitment profile');
 }
 
-export function commitmentHasher(profile: unknown): (name: string, payload: Uint8Array) => Uint8Array {
-  const prefix = resolveCommitmentProfile(profile) === 'reset' ? 'Lotus/' : 'Lotus/v2/';
-  const encode = new TextEncoder();
-  return (name, payload) => blake3(concat(encode.encode(`${prefix}${name}\0`), payload));
+const encoder = new TextEncoder();
+export function tagged(name: string, payload: Uint8Array): Uint8Array {
+  return blake3(concat(encoder.encode(`Lotus/${name}\0`), payload));
 }
 
-export const tagged = commitmentHasher('commissioned');
+export function commitmentHasher(profile: unknown): (name: string, payload: Uint8Array) => Uint8Array {
+  resolveCommitmentProfile(profile);
+  return tagged;
+}
 
 function tokenize(source: string): Token[] {
   const out: Token[] = [];

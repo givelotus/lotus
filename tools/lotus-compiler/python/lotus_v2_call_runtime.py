@@ -41,27 +41,20 @@ def sized(value: bytes) -> bytes:
 
 
 def commitment_profile(record: dict) -> str:
-    value = record.get('commitmentProfile', 'commissioned')
-    if value not in ('commissioned', 'reset'):
+    """The node's commitments are the only profile; artifacts may record it as 'reset'."""
+    if record.get('commitmentProfile', 'reset') != 'reset':
         raise ValueError('unsupported commitment profile')
-    return value
+    return 'reset'
+
+
+def tagged(name: str, payload: bytes) -> bytes:
+    return blake3(f'Lotus/{name}\0'.encode() + payload).digest()
 
 
 def commitment_hasher(profile: str):
-    if profile == 'commissioned':
-        prefix = 'Lotus/v2/'
-    elif profile == 'reset':
-        prefix = 'Lotus/'
-    else:
+    if profile != 'reset':
         raise ValueError('unsupported commitment profile')
-
-    def hash_commitment(name: str, payload: bytes) -> bytes:
-        return blake3(f'{prefix}{name}\0'.encode() + payload).digest()
-
-    return hash_commitment
-
-
-tagged = commitment_hasher('commissioned')
+    return tagged
 
 
 def node(a: bytes, b: bytes, hash_commitment=tagged) -> bytes:
@@ -122,12 +115,10 @@ def money_range(value: int, what: str) -> None:
 def output_policy_limits(profile: str) -> tuple[int, int, float]:
     if profile == 'reset':
         return 4, 6, 227
-    if profile == 'commissioned':
-        return 16, 16, float('inf')
     raise ValueError('unsupported commitment profile')
 
 
-def encode_output(output: dict, profile: str = 'commissioned') -> bytes:
+def encode_output(output: dict, profile: str = 'reset') -> bytes:
     flags = output.get('flags', 0)
     if flags != 0: raise ValueError('only native spendable output supported')
     branches, paths = output['branches'], output['paths']
@@ -157,15 +148,9 @@ def indexed_root(leaves: list[bytes], hash_commitment=tagged) -> bytes:
     return nodes[0]
 
 
-def selected(artifact: dict, method_name: str, *, allow_mint: bool = False, profile: str = 'commissioned') -> dict:
+def selected(artifact: dict, method_name: str, *, allow_mint: bool = False, profile: str = 'reset') -> dict:
     if commitment_profile(artifact) != profile:
         raise ValueError('artifact commitment profile does not match call context')
-    if 'commitmentProfile' in artifact and profile != 'reset':
-        raise ValueError('invalid artifact commitment profile')
-    if profile == 'reset':
-        source = artifact.get('source')
-        if not isinstance(source, dict) or not isinstance(source.get('text'), str) or artifact.get('build') or artifact.get('links'):
-            raise ValueError('reset commitments require a single-file artifact')
     hash_commitment = commitment_hasher(profile)
     if artifact.get('schema') != 'lotus/contract-artifact/2' or artifact.get('target') != TARGET: raise ValueError('unsupported artifact')
     if artifact.get('kind', 'contract') not in ('contract', 'token'): raise ValueError('unsupported artifact kind')

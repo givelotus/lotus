@@ -11,7 +11,6 @@ import { CompileError, DIAGNOSTIC_CODES, DiagnosticBag, SourceManager, errorDiag
 import { staticInvocationCu } from './fees.js';
 import { runDiffCli } from './diff.js';
 import { runAttestCli, runVerifyAttestationCli } from './attestation.js';
-import { takeCommitmentProfile } from './commitment-profile-args.js';
 
 function present(err: unknown, packageDir?: string): string {
   const color = shouldColor(process.stderr);
@@ -62,7 +61,7 @@ try {
   }
   const flags = new Set<string>();
   const positional: string[] = [];
-  const { args, commitmentProfile } = takeCommitmentProfile(rawArgs);
+  const args = rawArgs;
   let packageMode = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -75,7 +74,7 @@ try {
   const checkOnly = flags.has('--check');
   const expectedPositional = checkOnly ? 2 : 3;
   if (positional.length !== expectedPositional) {
-    throw new Error('usage: lotus-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--commitment-profile commissioned|reset] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
+    throw new Error('usage: lotus-contract-compile (SOURCE | --package DIR) OPTIONS.json [OUTPUT_DIR] [--check] [--trace] [--emit-ir] [--cost] | --explain <CODE>');
   }
   const inputPath = positional[0]!;
   const optionsPath = positional[1]!;
@@ -83,7 +82,7 @@ try {
   const fileOptions = JSON.parse(readFileSync(optionsPath, 'utf8')) as TargetCompileOptions;
   function fail(code: string, message: string): never { return new DiagnosticBag(new SourceManager()).raise(code, message); }
   if (!fileOptions || typeof fileOptions !== 'object' || Array.isArray(fileOptions)) fail('E0601', 'compile options must be an object with contract and bindings');
-  const options = commitmentProfile === undefined ? fileOptions : { ...fileOptions, commitmentProfile };
+  const options = fileOptions;
   let selected;
   try { selected = resolveTarget(options.target === undefined ? 'lotus-v2' : options.target); } catch (error) { fail('E1200', (error as Error).message); }
   let artifact: TargetArtifact, trace: SchedulerEvent[] = [];

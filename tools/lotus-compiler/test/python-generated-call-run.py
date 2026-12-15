@@ -5,7 +5,6 @@ import importlib.util
 import json
 import sys
 
-from lotus_v2_transaction_runtime import prepare_transaction_call
 from lotus_v2_call_runtime import finalize_call, prepare_call
 
 
@@ -59,10 +58,9 @@ def run(fixture_path):
         lambda: client.prepareSpend({**context, 'fee': {'parameters': higher_rates}}, args),
         'below the required',
     )
-    mismatch = 'commissioned' if context.get('commitmentProfile') == 'reset' else 'reset'
     expect_failure(
-        lambda: client.prepareSpend({**context, 'commitmentProfile': mismatch}, args),
-        'commitment profile',
+        lambda: client.prepareSpend({**context, 'commitmentProfile': 'commissioned'}, args),
+        'unsupported commitment profile',
     )
     other = {**plan.intent, 'inputs': [
         {**item, 'witnesses': [{**witness, 'methodName': 'other'} for witness in item['witnesses']]}
@@ -77,9 +75,4 @@ def run(fixture_path):
 
 
 runs = [run(path) for path in fixture_paths]
-commissioned, reset = (runs[index][0] for index in (0, 1))
-mixed = {**commissioned.intent, 'inputs': [
-    *commissioned.intent['inputs'], {**reset.intent['inputs'][0], 'prevIndex': 1},
-]}
-expect_failure(lambda: prepare_transaction_call(mixed), 'commitment profile')
 print(json.dumps([result for _, result in runs]))

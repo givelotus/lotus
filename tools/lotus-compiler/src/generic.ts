@@ -2261,13 +2261,13 @@ function withSource(artifact: ContractArtifact, text: string, options: CompileOp
   return { ...artifact, source: { text, file, bindings: sourceBindings(options.bindings) } };
 }
 
-function verifyResetBuildGraph(artifact: ContractArtifact, contracts: Contract[], compiler: Compiler, compiledEntry: ContractArtifact): void {
+function verifyBuildGraph(artifact: ContractArtifact, contracts: Contract[], compiler: Compiler, compiledEntry: ContractArtifact): void {
   const build = artifact.build;
   if (!build || build.schema !== 'lotus/build-graph/1' || build.target !== artifact.target ||
       !Array.isArray(build.packages) || !Array.isArray(build.modules) ||
       !build.modules.some(module => module.id === build.root?.module && module.package === build.root.package) ||
       !build.packages.some(pkg => pkg.id === build.root?.package)) {
-    throw new Error('reset linked artifact requires a package build graph');
+    throw new Error('linked artifact requires a package build graph');
   }
   const { digest, ...graph } = build;
   const hash = commitmentHasher(artifact.commitmentProfile);
@@ -2326,12 +2326,9 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
   if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
     throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
   const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
-  if (artifact.commitmentProfile === 'reset') {
-    if (linked) {
-      if (includeTemplateSlots) throw new Error('reset commitments are not supported for linked templates');
-    } else if (artifact.build || artifact.links?.length) {
-      throw new Error('reset package commitments require a linked program');
-    }
+  if (linked && includeTemplateSlots) throw new Error('linked templates are not supported');
+  if (!linked && (artifact.build || artifact.links?.length)) {
+    throw new Error('package commitments require a linked program');
   }
   const options: CompileOptions = { contract: artifact.contract, bindings: s.bindings, edition: c.edition, optimizerVersion: c.optimizerVersion,
     ...(artifact.commitmentProfile === undefined ? {} : { commitmentProfile: artifact.commitmentProfile }),
@@ -2356,7 +2353,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
     }
   } catch (error) { throw new Error(`artifact does not match its source: ${(error as Error).message.split('\n')[0]}`); }
   if ('program' in s && linkedCompiler) {
-    if (artifact.commitmentProfile === 'reset') verifyResetBuildGraph(artifact, s.program.contracts, linkedCompiler, fresh);
+    verifyBuildGraph(artifact, s.program.contracts, linkedCompiler, fresh);
     const roots = linkedCompiler.computedRoots();
     // Links name roots this program computed; their package digests are build metadata.
     for (const link of artifact.links ?? []) {
