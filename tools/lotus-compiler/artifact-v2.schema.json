@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://givelotus.org/schemas/lotus/contract-artifact/2",
+  "$id": "https://lotus.net/schemas/lotus/contract-artifact/2",
   "title": "Lotus V2 bounded contract artifact candidate",
   "type": "object",
   "required": ["schema", "target", "contract", "constructor", "bindings", "methods", "policy", "compiler", "source"],

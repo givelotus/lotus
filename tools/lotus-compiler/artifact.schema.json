@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://givelotus.org/schemas/lotus/payment-artifact/1",
+  "$id": "https://lotus.net/schemas/lotus/payment-artifact/1",
   "title": "Lotus V2 Payment compiler artifact candidate",
   "type": "object",
   "required": ["schema", "target", "contract", "constructor", "methods", "scriptHex", "policy", "sourceMap", "staticResources"],

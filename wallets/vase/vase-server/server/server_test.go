@@ -14,7 +14,7 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/storage"
 )
 
 func fixedClock(t time.Time) func() time.Time {

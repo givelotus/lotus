@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"vase.givelotus.org/server/server"
+	"vase.lotus.net/server/server"
 )
 
 func TestOpenStoreMemoryBackend(t *testing.T) {

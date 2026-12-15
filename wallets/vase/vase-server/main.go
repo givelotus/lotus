@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"vase.givelotus.org/server/initializers"
-	"vase.givelotus.org/server/server"
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/initializers"
+	"vase.lotus.net/server/server"
+	"vase.lotus.net/server/storage"
 )
 
 func openStore(ctx context.Context) (storage.HandleStore, func(), error) {

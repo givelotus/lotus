@@ -284,7 +284,7 @@ func fetchSource(ctx context.Context, client *http.Client, url string, max int64
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "LotusExplorer/reference-data/1 (givelotus.org)")
+	req.Header.Set("User-Agent", "LotusExplorer/reference-data/1 (lotus.net)")
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("EIA request failed")
