@@ -19,9 +19,9 @@ export const LOTUS_SIGNING_PROFILES = Object.freeze({
     name: "Lotus regtest",
     chainId: "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a",
     genesisHash: "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
-    rpcGenesisHash: "40c4d549e3c74ebfafa991bdee3f79ef5dedf6d3179964821d5c5e4cf93f33a5",
-    reversesRpcHashes: true,
-    caip2: "bip122:40c4d549e3c74ebfafa991bdee3f79ef",
+    rpcGenesisHash: "a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c440",
+    reversesRpcHashes: false,
+    caip2: "bip122:a5333ff94c5e5c1d82649917d3f6ed5d",
   }),
 })
 
