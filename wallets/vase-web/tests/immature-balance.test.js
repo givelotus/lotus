@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   LOTUS_COINBASE_MATURITY,
   attachImmatureBalanceTracker,
+  coinbaseMaturityConfirmations,
+  formatMaturingStatus,
   isImmatureCoinbase,
   sumImmatureCoinbase,
 } from '../src/immature-balance.js';
@@ -79,4 +82,46 @@ test('attachImmatureBalanceTracker observes snapshot indexer reads and resets as
   await reader2.tipHeight();
   await reader2.listUnspent('r0');
   assert.equal(tracker.getImmatureBalance(), 0n);
+});
+
+test('formatMaturingStatus displays N/100 progress when height and tip are known and falls back gracefully', () => {
+  // Mined at height 100, tip 141 => 141 + 1 - 100 = 42 confirmations
+  assert.equal(coinbaseMaturityConfirmations({ height: 100, maturing: true }, 141), 42);
+  assert.equal(formatMaturingStatus({ height: 100, maturing: true }, 141), 'Maturing (42/100)');
+  // First confirmation at tip === height
+  assert.equal(formatMaturingStatus({ height: 100, maturing: true }, 100), 'Maturing (1/100)');
+  // Explicit confirmations field takes precedence
+  assert.equal(formatMaturingStatus({ confirmations: 73, maturing: true }, null), 'Maturing (73/100)');
+  // Clamps at maturity ceiling
+  assert.equal(formatMaturingStatus({ height: 100, maturing: true }, 250), 'Maturing (100/100)');
+  // Graceful fallback when height or tip is missing, negative, or tip < height
+  assert.equal(formatMaturingStatus({ maturing: true }, 141), 'Maturing');
+  assert.equal(formatMaturingStatus({ height: 100, maturing: true }, null), 'Maturing');
+  assert.equal(formatMaturingStatus({ height: 100, maturing: true }, undefined), 'Maturing');
+  assert.equal(formatMaturingStatus({ height: -1, maturing: true }, 141), 'Maturing');
+  assert.equal(formatMaturingStatus({ height: 200, maturing: true }, 141), 'Maturing');
+});
+
+test('Vase UI polish: receipt card, single-banner gating, and maturity progress wiring', () => {
+  const liveWallet = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  const walletAccess = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const activityList = readFileSync(new URL('../src/ActivityList.vue', import.meta.url), 'utf8');
+
+  // Payment Details hero + structured receipt card without raw txid textarea or redundant bottom back button
+  assert.match(liveWallet, /data-testid="receipt-hero-amount"/);
+  assert.match(liveWallet, /data-testid="receipt-card"/);
+  assert.doesNotMatch(liveWallet, /<textarea[^>]*id="live-txid"/);
+  assert.match(liveWallet, /<data[\s\S]*?id="live-txid"/);
+  assert.match(liveWallet, /aria-label="Copy transaction ID"/);
+  assert.match(liveWallet, />Explorer ↗</);
+  assert.doesNotMatch(liveWallet, />Back to payments<\/button>/);
+
+  // Banner stacking prevented: passkey prompt gated by !showUpdateBanner and rendered in home-only slot
+  assert.match(walletAccess, /!showUpdateBanner\.value/);
+  assert.match(walletAccess, /<template #home-prompt>[\s\S]*?data-testid="passkey-prompt-banner"/);
+  assert.match(liveWallet, /<slot name="home-prompt"\s*\/>/);
+
+  // ActivityList displays Maturing (N/100) using tipHeight passed from LiveWallet
+  assert.match(activityList, /formatMaturingStatus\(record,\s*props\.tipHeight\)/);
+  assert.match(liveWallet, /:tip-height="tipHeight"/);
 });

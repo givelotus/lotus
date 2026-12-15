@@ -3,6 +3,7 @@ import { activityCopy } from './coin-expiry.js';
 import { computed, ref } from 'vue';
 import CompactAddress from './CompactAddress.vue';
 import { formatGroupedExactXpi, formatWholeXpi } from './display-xpi.js';
+import { formatMaturingStatus } from './immature-balance.js';
 import {
   ANNOTATION_PRESET_TAGS,
   NOTE_MAX_LENGTH,
@@ -16,6 +17,7 @@ import { formatPaymentTimestamp, paymentTimestampMs } from './payment-time.js';
 
 const props = defineProps({
   records: { type: Array, required: true },
+  tipHeight: { type: Number, default: null },
   disabled: Boolean,
   unresolvedPayment: String,
   contacts: { type: Object, default: () => ({}) },
@@ -127,7 +129,7 @@ function contactFor(address) {
 
 function statusLabel(record) {
   if (record.txid === props.unresolvedPayment) return 'Submission unverified';
-  if (record.maturing) return 'Maturing';
+  if (record.maturing) return formatMaturingStatus(record, props.tipHeight);
   return statuses[record.txStatus ?? record.state] ?? 'Confirmed';
 }
 

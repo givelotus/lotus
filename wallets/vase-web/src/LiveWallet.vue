@@ -4,6 +4,7 @@ import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
 import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
 import PaymentDetails from './PaymentDetails.vue';
+import CompactAddress from './CompactAddress.vue';
 import ReceiveAddress from './ReceiveAddress.vue';
 import ContactEditor from './ContactEditor.vue';
 import AmountCalculator from './AmountCalculator.vue';
@@ -79,7 +80,7 @@ import { explorerOrigin, hostedPayments, networkLabel, networkName, regtestCaptu
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
 import { HISTORY_PAGE_SIZE, nextHistoryLimit, paginatePayments } from './history-pagination.js';
 import { subscribeChronikBlocks } from './chronik-ws.js';
-import { attachImmatureBalanceTracker } from './immature-balance.js';
+import { attachImmatureBalanceTracker, formatMaturingStatus } from './immature-balance.js';
 import { usePwaInstall } from './pwa-install.js';
 import {
   PRIMARY_NAV_TABS,
@@ -523,6 +524,75 @@ const receiptContactLabel = computed(() => {
 });
 const receiptTimestamp = computed(() => paymentTimestampMs(receipt.value?.record));
 const receiptTime = computed(() => formatPaymentTimestamp(receiptTimestamp.value));
+const receiptShowFullRecipient = ref(false);
+watch(() => receipt.value?.txid, () => {
+  receiptShowFullRecipient.value = false;
+});
+const receiptStatusLabel = computed(() => {
+  const current = receipt.value;
+  if (!current) return '';
+  if (current.record?.maturing) {
+    return formatMaturingStatus(current.record, tipHeight.value);
+  }
+  const key = current.status === 'pending' ? (current.record?.txStatus ?? 'pending') : current.status;
+  return statusText[key] ?? 'Confirmed';
+});
+const receiptStatusClass = computed(() => {
+  const current = receipt.value;
+  if (!current) return '';
+  if (current.record?.maturing) return 'receipt-status--maturing';
+  return `receipt-status--${current.status}`;
+});
+const receiptHero = computed(() => {
+  const current = receipt.value;
+  if (!current) return null;
+  if (current.payment) {
+    return {
+      sign: '\u2212',
+      amount: formatGroupedExactXpi(current.payment.amountAtoms),
+      tone: 'sent',
+    };
+  }
+  const rec = current.record;
+  if (!rec) return null;
+  if (rec.purpose === 'coin-renewal') {
+    return {
+      sign: '\u2212',
+      amount: formatGroupedExactXpi(rec.fee ?? 0n),
+      tone: 'sent',
+    };
+  }
+  if (rec.direction === 'sent') {
+    return {
+      sign: '\u2212',
+      amount: formatGroupedExactXpi(rec.value),
+      tone: 'sent',
+    };
+  }
+  if (rec.direction === 'received') {
+    return {
+      sign: '+',
+      amount: formatGroupedExactXpi(rec.value),
+      tone: 'received',
+    };
+  }
+  return null;
+});
+const receiptFeeAtoms = computed(() => {
+  const current = receipt.value;
+  if (!current) return null;
+  if (current.payment && current.payment.feeAtoms !== undefined && current.payment.feeAtoms !== null) {
+    return current.payment.feeAtoms;
+  }
+  if (current.record?.fee !== undefined && current.record?.fee !== null) {
+    return current.record.fee;
+  }
+  return null;
+});
+function formatTruncatedTxid(txid) {
+  if (typeof txid !== 'string' || txid.length <= 22) return txid || '';
+  return `${txid.slice(0, 10)}\u2026${txid.slice(-8)}`;
+}
 
 function refreshContacts() {
   savedContacts.value = listContacts(props.checkpoint);
@@ -1536,21 +1606,17 @@ async function send(event) {
   });
 }
 
-async function copyTransactionId(event) {
-  const control = event.currentTarget;
-  const field = receiptIdField.value;
-  if (!field) return;
+async function copyTransactionId() {
+  const txid = receipt.value?.txid || receiptIdField.value?.value;
+  if (!txid) return;
   try {
-    await navigator.clipboard.writeText(field.value);
-    if (field.isConnected) copyStatus.value = 'Transaction ID copied.';
+    await navigator.clipboard.writeText(txid);
+    if (screen.value === 'receipt' && receipt.value?.txid === txid) {
+      copyStatus.value = 'Transaction ID copied.';
+    }
   } catch {
-    if (!field.isConnected) return;
-    if (document.activeElement === control || document.activeElement === document.body) {
-      field.focus();
-      field.select();
-      copyStatus.value = 'Transaction ID selected. Copy it to share.';
-    } else {
-      copyStatus.value = 'Select and copy the transaction ID to share.';
+    if (screen.value === 'receipt' && receipt.value?.txid === txid) {
+      copyStatus.value = 'Could not copy automatically. Copy the transaction ID from the explorer.';
     }
   }
 }
@@ -2113,6 +2179,8 @@ onBeforeUnmount(() => {
         </aside>
       </div>
 
+      <slot name="home-prompt" />
+
       <section class="recent-payments ledger-section" aria-labelledby="recent-payments">
         <header class="ledger-toolbar">
           <div class="ledger-toolbar-title">
@@ -2164,6 +2232,7 @@ onBeforeUnmount(() => {
           v-if="paginatedPayments.items && (paginatedPayments.items.length || historyFresh)"
           ref="homeActivityRef"
           :records="paginatedPayments.items"
+          :tip-height="tipHeight"
           :unresolved-payment="unresolved"
           :contacts="contactsByAddress"
           :notes="notesByTxid"
@@ -2430,6 +2499,7 @@ onBeforeUnmount(() => {
             <ActivityList
               v-if="selectedContactPayments.length"
               :records="selectedContactPayments"
+              :tip-height="tipHeight"
               :unresolved-payment="unresolved"
               :contacts="contactsByAddress"
               :notes="notesByTxid"
@@ -2509,7 +2579,7 @@ onBeforeUnmount(() => {
           <option v-for="contact in savedContacts" :key="contact.address" :value="contact.address">{{ contact.label }}</option>
         </select>
         <ActivityList v-if="paginatedPayments.items && (paginatedPayments.items.length || (historyFresh && !normalizedPaymentId))"
-          :records="paginatedPayments.items" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
+          :records="paginatedPayments.items" :tip-height="tipHeight" :unresolved-payment="unresolved" :contacts="contactsByAddress" :notes="notesByTxid" @open="openReceipt" @pay-again="payAgain" />
         <div
           v-if="paginatedPayments.hasMore"
           ref="ledgerSentinelRef"
@@ -2813,19 +2883,108 @@ onBeforeUnmount(() => {
       </section>
 
       <template v-else-if="screen === 'receipt'">
-        <p role="status" class="receipt-status" :class="`receipt-status--${receipt.status}`">
-          <span v-if="receipt.status === 'pending' || receipt.status === 'confirmed'" :key="receipt.status" class="payment-check" aria-hidden="true">✓</span>
-          {{ statusText[receipt.status === 'pending' ? receipt.record?.txStatus ?? 'pending' : receipt.status] }}
-        </p>
-        <a v-if="manualCheckoutReturn" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
-        <label for="live-txid">Transaction ID</label>
-        <textarea id="live-txid" ref="receiptIdField" readonly rows="2" :value="receipt.txid"></textarea>
-        <button type="button" class="text-button copy-btn" @click="copyTransactionId">Copy transaction ID</button>
+        <header class="receipt-hero">
+          <p
+            v-if="receiptHero"
+            class="receipt-hero-amount"
+            :class="`receipt-hero-amount--${receiptHero.tone}`"
+            data-testid="receipt-hero-amount"
+          >{{ receiptHero.sign }}{{ receiptHero.amount }}</p>
+          <p role="status" class="receipt-status" :class="receiptStatusClass">
+            <span v-if="!receipt.record?.maturing && (receipt.status === 'pending' || receipt.status === 'confirmed')" :key="receipt.status" class="payment-check" aria-hidden="true">✓</span>
+            {{ receiptStatusLabel }}
+          </p>
+          <a v-if="manualCheckoutReturn" class="explorer-link receipt-checkout-link" :href="manualCheckoutReturn" target="_blank" rel="noopener noreferrer">Open checkout receipt</a>
+        </header>
+
+        <dl class="receipt-card" data-testid="receipt-card">
+          <div class="receipt-row">
+            <dt>Status</dt>
+            <dd>{{ receiptStatusLabel }}</dd>
+          </div>
+          <div v-if="receiptTime.full" class="receipt-row">
+            <dt>Date</dt>
+            <dd><time :datetime="receiptTime.iso">{{ receiptTime.full }}</time></dd>
+          </div>
+          <div v-if="receipt.payment?.recipient" class="receipt-row receipt-row--stack">
+            <dt>Recipient</dt>
+            <dd class="receipt-recipient-value">
+              <span v-if="receiptContactLabel" class="receipt-contact-name">{{ receiptContactLabel }}</span>
+              <CompactAddress v-if="!receiptShowFullRecipient" :address="receipt.payment.recipient" />
+              <code v-else class="receipt-full-address">{{ receipt.payment.recipient }}</code>
+              <button
+                type="button"
+                class="text-button receipt-address-toggle"
+                :aria-expanded="receiptShowFullRecipient"
+                @click="receiptShowFullRecipient = !receiptShowFullRecipient"
+              >{{ receiptShowFullRecipient ? 'Show shortened address' : 'Show full address' }}</button>
+            </dd>
+          </div>
+          <div v-if="receipt.payment" class="receipt-row">
+            <dt>Network</dt>
+            <dd>{{ networkName }}</dd>
+          </div>
+          <div v-if="receiptFeeAtoms !== null" class="receipt-row">
+            <dt>Network fee</dt>
+            <dd class="receipt-num">{{ formatGroupedExactXpi(receiptFeeAtoms) }}</dd>
+          </div>
+          <div v-if="receipt.payment" class="receipt-row receipt-row--total">
+            <dt>Total debit</dt>
+            <dd class="receipt-num">{{ formatGroupedExactXpi(receipt.payment.totalAtoms) }}</dd>
+          </div>
+          <div class="receipt-row receipt-row--txid">
+            <dt>Transaction ID</dt>
+            <dd class="receipt-txid-cell">
+              <data
+                id="live-txid"
+                ref="receiptIdField"
+                class="receipt-txid-code"
+                :value="receipt.txid"
+                :title="receipt.txid"
+              >{{ formatTruncatedTxid(receipt.txid) }}</data>
+              <span class="receipt-txid-actions">
+                <button
+                  type="button"
+                  class="receipt-icon-btn"
+                  aria-label="Copy transaction ID"
+                  title="Copy transaction ID"
+                  @click="copyTransactionId"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                </button>
+                <a
+                  v-if="receiptUrl"
+                  class="receipt-explorer-link"
+                  :href="receiptUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  :title="hostedPayments ? 'Open in explorer' : 'Open in private explorer'"
+                >Explorer ↗</a>
+                <button
+                  v-if="receiptUrl"
+                  type="button"
+                  class="receipt-icon-btn"
+                  aria-label="Copy explorer link"
+                  title="Copy explorer link"
+                  @click="copyExplorerLink"
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                </button>
+              </span>
+            </dd>
+          </div>
+        </dl>
         <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
-        <PaymentDetails v-if="receipt.payment" :payment="receipt.payment" :network="networkName" :contact-label="receiptContactLabel" :timestamp="receiptTimestamp ?? undefined" allow-full-address />
-        <p v-else-if="receiptTime.full" class="small muted receipt-time">
-          Date: <time :datetime="receiptTime.iso">{{ receiptTime.full }}</time>
-        </p>
+        <p v-if="receipt.record?.purpose === 'coin-renewal'" class="small muted receipt-note-banner" data-testid="receipt-funds-refreshed">{{ refreshedLine(receipt.record.fee ?? 0n) }}</p>
+        <p v-else-if="receipt.record?.purpose === 'expired-claim'" class="small muted receipt-note-banner">{{ activityCopy.claimedDetail }}</p>
+        <p v-else-if="receipt.record?.valueKind === 'net-wallet-debit'" class="small muted receipt-note-banner">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
+        <p v-else-if="!receipt.payment && receipt.record?.direction === 'sent' && !receipt.record?.purpose" class="small muted receipt-note-banner">Actual fee unavailable. Refresh to check the payment.</p>
         <form v-if="receipt.record?.direction === 'sent' && !receipt.record?.purpose" class="receipt-contact-form" @submit.prevent="saveReceiptNote">
           <label for="receipt-note">Private note <span class="muted">(only in this browser)</span></label>
           <div class="receipt-contact-row"><input id="receipt-note" v-model="receiptNote" type="text" :maxlength="NOTE_MAX_LENGTH" placeholder="Dinner" :disabled="busy">
@@ -2914,26 +3073,14 @@ onBeforeUnmount(() => {
           </form>
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
         </div>
-        <p v-else-if="receipt.record?.purpose === 'coin-renewal'" data-testid="receipt-funds-refreshed">{{ refreshedLine(receipt.record.fee ?? 0n) }}</p>
-        <template v-else-if="receipt.record?.purpose === 'expired-claim'">
-          <p>{{ activityCopy.claimedTitle }}: {{ formatXpi(receipt.record.value) }}</p>
-          <p class="small muted">{{ activityCopy.claimedDetail }}</p>
-        </template>
-        <template v-else-if="receipt.record?.valueKind === 'net-wallet-debit'">
-          <p>Left this wallet {{ formatXpi(receipt.record.value) }}</p>
-          <p class="small muted">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
-        </template>
-        <p v-else-if="receipt.record?.direction === 'received'">Received {{ formatXpi(receipt.record.value) }}</p>
-        <p v-else class="small muted">Actual fee unavailable. Refresh to check the payment.</p>
-        <div v-if="receiptUrl" class="receipt-links">
-          <a class="explorer-link" :href="receiptUrl" target="_blank" rel="noopener noreferrer">{{ hostedPayments ? 'Open in explorer' : 'Open in private explorer' }}</a>
-          <button type="button" class="text-button" @click="copyExplorerLink">Copy explorer link</button>
-        </div>
-        <div class="actions">
-          <button type="button" :disabled="busy" @click="refreshReceipt">Refresh payment status</button>
-          <button v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
-            type="button" class="secondary" :disabled="busy || !!unresolved" @click="payAgain(receipt.record)">Pay again</button>
-          <button type="button" class="secondary" :disabled="busy" @click="home">Back to payments</button>
+        <div class="actions receipt-actions">
+          <button
+            v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
+            type="button"
+            :disabled="busy || !!unresolved"
+            @click="payAgain(receipt.record)"
+          >Pay again</button>
+          <button type="button" class="secondary receipt-refresh-btn" :disabled="busy" @click="refreshReceipt">Refresh payment status</button>
         </div>
       </template>
     </section>
@@ -4559,18 +4706,44 @@ onBeforeUnmount(() => {
 .receipt-contact-row button {
   flex: 0 0 auto;
 }
+.receipt-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: .55rem;
+  padding: .65rem 0 1.15rem;
+}
+.receipt-hero-amount {
+  margin: 0;
+  font-size: clamp(1.85rem, 6vw, 2.35rem);
+  font-weight: 750;
+  letter-spacing: -.02em;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-hero-amount--received {
+  color: #34d399;
+}
+.receipt-hero-amount--sent {
+  color: #f8fafc;
+}
 .receipt-status {
   display: inline-flex;
   align-items: center;
-  min-height: 2.35rem;
-  margin: .25rem 0 .5rem;
-  padding: .3rem .75rem;
+  justify-content: center;
+  gap: .35rem;
+  height: 2rem;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0 .85rem;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.14);
   border: 1px solid rgba(148, 163, 184, 0.32);
   color: var(--text-label);
-  font-size: .88rem;
+  font-size: .84rem;
   font-weight: 600;
+  line-height: 1;
   box-sizing: border-box;
 }
 .receipt-status--confirmed {
@@ -4583,10 +4756,159 @@ onBeforeUnmount(() => {
   border-color: rgba(96, 165, 250, 0.32);
   color: #bfdbfe;
 }
+.receipt-status--maturing,
 .receipt-status--unknown {
   background: rgba(251, 191, 36, 0.14);
   border-color: rgba(251, 191, 36, 0.36);
   color: #fde68a;
+}
+.receipt-checkout-link {
+  min-height: 36px;
+  font-size: .88rem;
+}
+.receipt-card {
+  margin: 0 0 .5rem;
+  padding: .2rem 1rem;
+  border-radius: 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+.receipt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.receipt-row:last-child {
+  border-bottom: 0;
+}
+.receipt-row dt {
+  flex: 0 0 auto;
+  font-size: .86rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.receipt-row dd {
+  margin: 0;
+  min-inline-size: 0;
+  font-size: .92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: right;
+}
+.receipt-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: .35rem;
+}
+.receipt-row--stack dd {
+  text-align: left;
+}
+.receipt-row--total {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.receipt-num {
+  font-variant-numeric: tabular-nums;
+}
+.receipt-recipient-value {
+  display: grid;
+  gap: .3rem;
+}
+.receipt-contact-name {
+  display: block;
+  font-size: .96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.receipt-full-address {
+  display: block;
+  direction: ltr;
+  font: .8rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.receipt-address-toggle {
+  justify-self: start;
+  min-height: 32px;
+  padding: .2rem .6rem;
+  font-size: .78rem;
+}
+.receipt-row--txid {
+  flex-wrap: wrap;
+}
+.receipt-txid-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .4rem;
+  flex-wrap: nowrap;
+  max-inline-size: 100%;
+}
+.receipt-txid-code {
+  font: .84rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.receipt-txid-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  flex: 0 0 auto;
+}
+.receipt-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-label);
+  box-shadow: none;
+}
+.receipt-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+.receipt-explorer-link {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 .55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 114, 182, 0.28);
+  background: rgba(232, 93, 153, 0.12);
+  color: var(--accent-soft);
+  font-size: .8rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.receipt-explorer-link:hover {
+  background: rgba(232, 93, 153, 0.2);
+  text-decoration: none;
+}
+.receipt-note-banner {
+  margin: .35rem 0 .6rem;
+}
+.receipt-actions {
+  margin-top: 1rem;
+}
+.receipt-refresh-btn {
+  justify-self: start;
+  min-height: 38px;
+  padding: .4rem .9rem;
+  font-size: .86rem;
 }
 .copy-btn { margin-top: .5rem; }
 .inline-status:empty { margin: 0; }
