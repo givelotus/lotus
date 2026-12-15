@@ -15,9 +15,14 @@ from math import ceil
 LIMIT = 8192
 MIN_NUMERIC, MAX_NUMERIC, MAX_MUL = 16, 1024, 2048
 ENFORCE_PER_OUTPUT = 1
+# By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
+# VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
+# no saving) and priced from that measurement (owner decision 2026-12-15).
 CHECKDATASIG_PRICES = (210, 620, 49_400, 210)
+CHECKDATASIGVERIFY_PRICES = (150, 620, 32_000, 210)
 MERKLE_STEP_PRICES = (2, 2, 2, 4)
 SIGNATURE_PRICE = 210
+VERIFY_SIGNATURE_PRICE = 150
 MAX_CHECKMULTISIG_KEYS = 64
 
 _COSTS: dict[int, tuple[int, int, int] | int] = {}
@@ -30,7 +35,7 @@ _COSTS.update({
     0xA1: (2, 24, 24), 0xA2: (2, 24, 24), 0xA3: (2, 25, 25), 0xB0: (2, 9, 9), 0xB1: (2, 9, 9), 0xB2: (2, 8, 8),
     0xB3: (3, 175, 1), 0xB4: (4, 34, 1), 0xB8: (3, 5, 0), 0xB9: (4, 5, 0), 0xBA: (2, 11, 0), 0xBE: (2, 14, 0),
     0xBF: (3, 0, 0), 0xC2: (4, 0, 1), 0xC3: (2, 11, 0),
-    0xBB: SIGNATURE_PRICE, 0xBC: SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
+    0xBB: SIGNATURE_PRICE, 0xBC: VERIFY_SIGNATURE_PRICE,  # CHECKSIG, CHECKSIGVERIFY
 })
 
 
@@ -247,9 +252,12 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
     def operation_cu(op, operands, results, previous, proof_bound=None, before=None):
         if op == 0xBD:
             return selector_price(CHECKDATASIG_PRICES, previous)
-        if op == 0xC4:
+        if op == 0xC6:
+            return selector_price(CHECKDATASIGVERIFY_PRICES, previous)
+        if op in (0xC4, 0xC5):
             counts = _multisig_counts(previous, before)
-            return SIGNATURE_PRICE * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
+            price = SIGNATURE_PRICE if op == 0xC4 else VERIFY_SIGNATURE_PRICE
+            return price * (counts[0] if counts else MAX_CHECKMULTISIG_KEYS)
         if op in (0xC0, 0xC1):
             cap = 64 if op == 0xC0 else 256
             steps = min(cap, (LIMIT if proof_bound is None else proof_bound) // 32)
@@ -442,16 +450,19 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop()
                 if op == 0xBB:
                     push(16)
-            elif op == 0xC4:
-                # bitfield sig_1..sig_m key_1..key_n N(m) N(n) -> Boolean
+            elif op in (0xC4, 0xC5):
+                # bitfield sig_1..sig_m key_1..key_n N(m) N(n) -> Boolean (C4) or nothing (C5)
                 counts = _multisig_counts(previous, before)
                 if counts is None:
                     return None, worst(op, previous, before)
                 for _ in range(counts[0] + counts[1] + 3):
                     pop()
-                push(16)
-            elif op == 0xBD:
-                pop(); pop(); pop(); pop(); push(16)
+                if op == 0xC4:
+                    push(16)
+            elif op in (0xBD, 0xC6):
+                pop(); pop(); pop(); pop()
+                if op == 0xBD:
+                    push(16)
             elif op == 0xDD:
                 pop(); pop(); push(16)
             elif op == 0xEC:

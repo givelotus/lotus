@@ -11,10 +11,15 @@ const int _minNumeric = 16;
 const int _maxNumeric = 1024;
 const int _maxMul = 2048;
 const int _signaturePrice = 210;
+const int _verifySignaturePrice = 150;
 const int _maxMultisigKeys = 64;
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
+// By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
+// VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
+// no saving) and priced from that measurement (owner decision 2026-12-15).
 const List<int> _checkDataSigPrices = [210, 620, 49400, 210];
+const List<int> _checkDataSigVerifyPrices = [150, 620, 32000, 210];
 const List<int> _merkleStepPrices = [2, 2, 2, 4];
 
 sealed class _CostFormula {
@@ -79,7 +84,7 @@ final Map<int, _CostFormula> _costs = () {
     0xc2: _LinearFormula(4, 0, 1),
     0xc3: _LinearFormula(2, 11, 0),
     0xbb: _FixedFormula(_signaturePrice), // CHECKSIG
-    0xbc: _FixedFormula(_signaturePrice), // CHECKSIGVERIFY
+    0xbc: _FixedFormula(_verifySignaturePrice), // CHECKSIGVERIFY
   });
   return ops;
 }();
@@ -514,9 +519,11 @@ BigInt staticInvocationCu(
     int? proofBound,
   }) {
     if (op == 0xbd) return selectorPrice(_checkDataSigPrices, previous);
-    if (op == 0xc4) {
+    if (op == 0xc6) return selectorPrice(_checkDataSigVerifyPrices, previous);
+    if (op == 0xc4 || op == 0xc5) {
       final signatures = _multisigCounts(previous, before)?.signatures;
-      return BigInt.from(_signaturePrice * (signatures ?? _maxMultisigKeys));
+      final price = op == 0xc4 ? _signaturePrice : _verifySignaturePrice;
+      return BigInt.from(price * (signatures ?? _maxMultisigKeys));
     }
     if (op == 0xc0 || op == 0xc1) {
       final cap = op == 0xc0 ? 64 : 256;
@@ -808,20 +815,20 @@ BigInt staticInvocationCu(
         pop();
         pop();
         if (op == 0xbb) push(16);
-      } else if (op == 0xc4) {
+      } else if (op == 0xc4 || op == 0xc5) {
         final counts = _multisigCounts(previous, before);
         if (counts == null) return (_unknown, worst(op, previous, before));
         // The two counts, all public keys, the selected signatures and the bitfield.
         for (var i = 0; i < counts.keys + counts.signatures + 3; i++) {
           pop();
         }
-        push(16);
-      } else if (op == 0xbd) {
+        if (op == 0xc4) push(16);
+      } else if (op == 0xbd || op == 0xc6) {
         pop();
         pop();
         pop();
         pop();
-        push(16);
+        if (op == 0xbd) push(16);
       } else if (op == 0xdd) {
         pop();
         pop();

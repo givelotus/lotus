@@ -2054,8 +2054,9 @@ class Compiler {
         // C06 caps inputs and outputs at 256, which is also ENUMERATE's bound.
         if (entry.op === 'ENUMERATE') loopMultiplier *= 256;
         else if (entry.op === 'ENDENUMERATE') loopMultiplier /= 256;
-        else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG') worstCaseSignatureChecks += loopMultiplier;
-        else if (entry.op === 'CHECKMULTISIG') {
+        else if (entry.op === 'CHECKSIG' || entry.op === 'CHECKSIGVERIFY' || entry.op === 'CHECKDATASIG' ||
+          entry.op === 'CHECKDATASIGVERIFY') worstCaseSignatureChecks += loopMultiplier;
+        else if (entry.op === 'CHECKMULTISIG' || entry.op === 'CHECKMULTISIGVERIFY') {
           // The count m is the constant two instructions before the opcode.
           const count = finished.map[finished.map.indexOf(entry) - 2];
           const wire = count ? script.subarray(count.byteStart, count.byteEnd) : new Uint8Array();

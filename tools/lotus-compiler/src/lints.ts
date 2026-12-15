@@ -3,7 +3,6 @@
  * with warnings compiles to the same artifact. Each warning has a stable `W` code.
  */
 import type { Contract, ContractArtifact, Expr, Method, Program, Stmt } from './generic.js';
-import type { Helper } from './ast.js';
 import { at, diagnostic, type Diagnostic } from './diagnostics.js';
 
 function walkExpr(expr: Expr | undefined, visit: (e: Expr) => void): void {
@@ -214,72 +213,6 @@ function unusedSignatures(contract: Contract, method: Method, file: string): Dia
       help: `check it with checksig(${p.name}, key) or checkmultisig, or remove the argument` }));
 }
 
-/**
- * W0705: a `checkdatasig` result is used other than as a requirement. A signature
- * that does not verify aborts the script (P03, NULLFAIL); only the empty signature
- * gives `false`. So `!checkdatasig(..)`, `a || checkdatasig(..)`, an `if` on it or a
- * count of results reaches its false path only when the spender passes an empty
- * signature, never a wrong one. A requirement, alone or as an `&&` conjunct of one,
- * fails either way and is not flagged. A helper that returns the result carries it:
- * a call of that helper is checked as checkdatasig itself is. A result stored in a
- * variable is flagged where it is stored, since what is done with it is not tracked.
- */
-type HelperStmt = Helper['body'][number];
-function dataSignatureHelpers(program: Program): Set<string> {
-  const carriers = new Set<string>();
-  const carries = (expr: Expr | undefined): boolean => !!expr && (
-    (expr.kind === 'binary' && expr.value === '&&' && (carries(expr.left) || carries(expr.right))) ||
-    (expr.kind === 'call' && (expr.value === 'checkdatasig' || carriers.has(expr.value!))));
-  const returns = (body: HelperStmt[]): Expr[] => body.flatMap(s =>
-    s.kind === 'return' ? [s.expr] : s.kind === 'if' ? [...returns(s.then), ...returns(s.otherwise)] : []);
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [name, helper] of program.helpers) {
-      if (!carriers.has(name) && returns(helper.body).some(carries)) { carriers.add(name); grew = true; }
-    }
-  }
-  return carriers;
-}
-function observedDataSignatures(program: Program, contract: Contract, file: string): Diagnostic[] {
-  const carriers = dataSignatureHelpers(program);
-  const out: Diagnostic[] = [];
-  const isCheck = (e: Expr) => e.kind === 'call' && (e.value === 'checkdatasig' || carriers.has(e.value!));
-  const scan = (where: string) => {
-    const flag = (expr: Expr | undefined): void => walkExpr(expr, e => {
-      if (!isCheck(e)) return;
-      const via = e.value === 'checkdatasig' ? '' : ` (through ${e.value})`;
-      out.push(diagnostic('W0705', `${where} uses the result of checkdatasig as a value${via}`, at(e.span, file), { severity: 'warning',
-        notes: ['a checkdatasig signature that does not verify aborts the script; only an empty signature gives false'],
-        help: 'require(checkdatasig(...)); or, for a branch a signer may skip, have the spender pass the empty signature 0x there' }));
-    });
-    const required = (expr: Expr | undefined): void => {
-      if (!expr) return;
-      if (expr.kind === 'binary' && expr.value === '&&') { required(expr.left); required(expr.right); return; }
-      if (isCheck(expr)) { for (const arg of expr.args ?? []) flag(arg); return; }
-      flag(expr);
-    };
-    return { flag, required };
-  };
-  for (const method of contract.methods) {
-    const { flag, required } = scan(`method ${method.name}`);
-    walkStmts(consensusStatements(contract, method), s => {
-      if (s.kind === 'require') required(s.expr); else flag(s.expr);
-    });
-  }
-  for (const [name, helper] of program.helpers) {
-    const { flag, required } = scan(`function ${name}`);
-    const visit = (body: HelperStmt[]): void => {
-      for (const s of body) {
-        if (s.kind === 'require' || (s.kind === 'return' && carriers.has(name))) required(s.expr);
-        else flag(s.expr);
-        if (s.kind === 'if') { visit(s.then); visit(s.otherwise); }
-      }
-    };
-    visit(helper.body);
-  }
-  return out;
-}
-
 /** Lint the methods of contract `name` in an already compiled program. */
 export function lintProgram(program: Program, name: string, file = '<source>', compiled?: ContractArtifact): Diagnostic[] {
   const contract = program.contracts.get(name);
@@ -291,6 +224,5 @@ export function lintProgram(program: Program, name: string, file = '<source>', c
     out.push(...unusedSignatures(contract, method, file));
     out.push(...unguardedDivisors(contract, method, file));
   }
-  out.push(...observedDataSignatures(program, contract, file));
   return out;
 }

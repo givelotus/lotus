@@ -31,10 +31,9 @@ export type AssetOutput = {
  * over the whole transaction. "OWN_INPUT_ALL_OUTPUTS" (mode 01) and
  * "OWN_INPUT_ONE_OUTPUT" (mode 02, paired with the output at the input's index) cover
  * only this input and the outputs; they are defined for spends only. "ABSTAIN" asks for
- * no signature and puts 64 zero bytes in the slot, which CHECKSIG reports as false:
- * an empty operand would be a script error. CHECKDATASIG is the opposite (P03): 64
- * zero bytes there abort the script, and only an empty operand is false, so a slot
- * that feeds checkdatasig is a Bytes(64) argument, not a Signature to abstain in.
+ * no signature and leaves the slot empty. The plain forms CHECKSIG and CHECKMULTISIG
+ * push false for any signature that does not verify, the empty one included; the VERIFY
+ * forms fail the script (P03). There is no 64-zero abstain value.
  */
 export type SigningMode = "FULL" | "OWN_INPUT_ALL_OUTPUTS" | "OWN_INPUT_ONE_OUTPUT" | "ABSTAIN";
 const MODE_BYTE = { FULL: 0, OWN_INPUT_ALL_OUTPUTS: 1, OWN_INPUT_ONE_OUTPUT: 2 } as const;
@@ -311,7 +310,7 @@ function valuesFor(
     return m.args.map((arg) => {
       if (arg.type !== "Signature") return encodeCallValue(arg.type, (w.args[arg.name] ?? null) as CallValue);
       const mode = signingMode(w, arg.name);
-      if (mode === "ABSTAIN") return new Uint8Array(64);
+      if (mode === "ABSTAIN") return new Uint8Array();
       const suffix = mode === "FULL" ? new Uint8Array() : Uint8Array.of(MODE_BYTE[mode]);
       if (projected) return new Uint8Array(64 + suffix.length);
       if (!sigs) return new Uint8Array();

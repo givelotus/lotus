@@ -118,7 +118,7 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Bytes | `Bytes32` | Exact 32-byte string | 64-char lowercase hex. Raw 32-byte values (`sha256`, `hash256`, `blake3`, hashlocks, salts). |
 | Bytes | `Bytes(N)` | Byte string of length `0 .. N` (`1 <= N <= 8192`) | Even-length lowercase hex up to `N` bytes. |
 | Crypto | `PublicKey` | 32-byte x-only BIP-340 secp256k1 point | Validated on curve via `lift_x` at bind time; 64-char lowercase hex. |
-| Crypto | `Signature` | 64-byte (`FULL` / `ABSTAIN`) or 65-byte (partial mode) BIP-340 signature | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN` (64 zero bytes). |
+| Crypto | `Signature` | 64-byte (`FULL`) or 65-byte (partial mode) BIP-340 signature, or empty (`ABSTAIN`) | Witness argument; runtime supports `FULL`, `OWN_INPUT_ALL_OUTPUTS`, `OWN_INPUT_ONE_OUTPUT`, and `ABSTAIN` (an empty slot, which `checksig` reads as `false`). |
 | Handle | `InputIndex` | Stack `Int` index into `tx.inputs` | Produced by `for inp in tx.inputs` or `tx.inputs[k]`. Cannot be a parameter type. |
 | Handle | `OutputIndex` | Stack `Int` index into `tx.outputs` | Produced by `for out in tx.outputs` or `tx.outputs[k]`. Cannot be a parameter type. |
 | Tagged Hash | `TxId` | Exact 32-byte transaction ID | Produced by `tx.id`, `this.coin.txid`, `inp.txid`. |
@@ -284,9 +284,9 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 | Builtin | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
-| `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. Fuses with `VERIFY` → `CHECKSIGVERIFY` (`0xbc`). 64 zero bytes (`ABSTAIN`) returns `false` without aborting. |
-| `checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)` | `(Bytes, Signature × m, PublicKey × n)`, `1 ≤ m ≤ n ≤ 64` | `Bool` | `N(m) N(n) CHECKMULTISIG` (`0xc4`) | m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. `bitfield` is `ceil(n/8)` bytes and names the keys that signed (bit `i` of byte `i/8` selects `pk_(i+1)`, exactly m bits set); the signatures follow in key order. `true` when all m verify, `false` only when all m slots are `ABSTAIN`, a script error otherwise. Charged `210 cu` for each of the m signatures. |
-| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies; `false` only for an empty signature (`0x`); any other failing signature, of any size, is a script error. A malformed key is a script error. |
+| `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. `false` for any signature that does not verify, the empty one (`ABSTAIN`) included; a key that is not a point is a script error. A required result compiles to `CHECKSIGVERIFY` (`0xbc`, `150 cu`, checked in a batch) under optimizers `v1` and `v2`; a result used as a value keeps `CHECKSIG` (`210 cu`). |
+| `checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)` | `(Bytes, Signature × m, PublicKey × n)`, `1 ≤ m ≤ n ≤ 64` | `Bool` | `N(m) N(n) CHECKMULTISIG` (`0xc4`) | m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. `bitfield` is `ceil(n/8)` bytes and names the keys that signed (bit `i` of byte `i/8` selects `pk_(i+1)`, exactly m bits set); the signatures follow in key order. `true` when all m verify, `false` when any does not. Under optimizer `v2` a required result compiles to `CHECKMULTISIGVERIFY` (`0xc5`, `150 cu` per signature, checked in a batch); the frozen `v1` keeps `CHECKMULTISIG VERIFY`; a result used as a value keeps `CHECKMULTISIG` (`210 cu` per signature). |
+| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies, `false` for any signature that does not (empty, of another size, or failing). A malformed key, an `alg` outside `0..3` or a message that is not 32 bytes is a script error. Under optimizer `v2` a required result compiles to `CHECKDATASIGVERIFY` (`0xc6`; the frozen `v1` keeps `CHECKDATASIG VERIFY`), which is checked in a batch (profiles 0 and 2) or in parallel (1 and 3) and priced accordingly. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time P02 method leaf hash of `Contract.method`; schedules dependency compilation. |
@@ -302,12 +302,12 @@ Native `checksig` always uses unmodified **BIP-340 Schnorr** (`210 cu`). To auth
 
 | `alg` | Profile | Public Key | Signature | Message | Charge (`cu`) | Typical Use |
 | --- | --- | --- | --- | --- | --- | --- |
-| `0` | **BIP-340 Schnorr** (`secp256k1`) | 32-byte x-only | 64-byte `(R_x \|\| s)` | 32 bytes | `210` | Oracle attestations, off-chain vouchers, preferred default. |
+| `0` | **BIP-340 Schnorr** (`secp256k1`) | 32-byte x-only | 64-byte `(R_x \|\| s)` | 32 bytes | `210`; `150` required | Oracle attestations, off-chain vouchers, preferred default. |
 | `1` | **ECDSA P-256** (`secp256r1`) | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `620` | WebAuthn passkeys, Apple Secure Enclave, Android Keystore. |
-| `2` | **Strict Ed25519** (prime-order subgroup) | 32-byte canonical point | 64-byte `R \|\| S` (`S < L`) | 32 bytes | `49,400` | Ed25519 hardware signers and cross-ecosystem keys. |
+| `2` | **Strict Ed25519** (prime-order subgroup) | 32-byte canonical point | 64-byte `R \|\| S` (`S < L`) | 32 bytes | `49,400`; `32,000` required | Ed25519 hardware signers and cross-ecosystem keys. |
 | `3` | **ECDSA `secp256k1`** | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `210` | Legacy HSMs and signing cards without BIP-340 support. |
 
-Every `alg` outside `0..3` is a script error. A signature that does not verify aborts the script rather than returning `false` ([P03](decisions/vm-semantics.md#checkdatasig-profile-proposal)); only the empty signature `0x` returns `false`. A branch that must survive a missing signer therefore needs the empty signature in that position, never a wrong one. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
+Every `alg` outside `0..3` is a script error. A signature that does not verify returns `false`, whatever its size; under `require(...)` optimizer `v2` emits `CHECKDATASIGVERIFY`, which fails the script instead ([P03](decisions/vm-semantics.md#signature-results)). The "required" charge is that of `CHECKDATASIGVERIFY`; P-256 and secp256k1 ECDSA cost the same in both forms. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
 
 ```lotus
 pragma edition "2026.2";
@@ -363,7 +363,7 @@ state inline VaultState {
 2. **Dependency scheduling (`src/scheduler.ts`):** `compileContractAsync` schedules method leaves and cross-contract `contract_root` / `leaf_hash` dependencies via memoized jobs, rejecting self/mutual cycles (`E0801`) with declaration spans.
 3. **Forth-like stack IR (`src/forth-ir.ts`):** AST lowering emits structured `ForthNode` instructions (`op`, `number`, `push`, `control`) tracking stack height, UTF-8 source spans, and inline helper frames.
 4. **Versioned bounded symbolic optimizer (`src/optimizer.ts`):**
-   - **Peephole fusion:** `CHECKSIG; VERIFY` → `CHECKSIGVERIFY`, `EQUAL; VERIFY` → `EQUALVERIFY`, `NUMEQUAL; VERIFY` → `NUMEQUALVERIFY` (`v2`), `ZERO; PICK` → `DUP`, and single-argument straight-line direct consumption (e.g., `require(checksig(sig, owner))` → `PUSH_32 owner; CHECKSIGVERIFY; N(1)`, 35 bytes).
+   - **Peephole fusion:** `CHECKSIG; VERIFY` → `CHECKSIGVERIFY`, `CHECKDATASIG; VERIFY` → `CHECKDATASIGVERIFY` (`v2`), `CHECKMULTISIG; VERIFY` → `CHECKMULTISIGVERIFY` (`v2`), `EQUAL; VERIFY` → `EQUALVERIFY`, `NUMEQUAL; VERIFY` → `NUMEQUALVERIFY` (`v2`), `ZERO; PICK` → `DUP`, and single-argument straight-line direct consumption (e.g., `require(checksig(sig, owner))` → `PUSH_32 owner; CHECKSIGVERIFY; N(1)`, 35 bytes).
    - **Constant folding:** Checked `int128` arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so MAST roots remain bound).
    - **Symbolic stack & branch facts:** Tracks argument identities and proven `IF` / `VERIFY` facts across branches while resetting mutable state at loop boundaries.
    - **Version freezing:** `"v1"` (default) is frozen for backwards-compatible MAST roots; `"v2"` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the full P03 opcode table. `"none"` (or `optimize: false`) disables optimization for differential testing.
@@ -424,7 +424,7 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 `@givelotus/compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
 
 1. **`prepareTransactionCall(intent)`** verifies artifact provenance (recompiling `source`), validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
-2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (64 zero bytes, no signature request, for $k$-of-$n$ counting).
+2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (an empty slot, no signature request, for $k$-of-$n$ counting; `checksig` reads it as `false`).
 3. **Fee calculation & change:** Enforces C14b byte fees, C14a token-output burn (`2 * DUST_LIMIT`), and P05 `cu-share` (default) or `consensus` rules using `FeeParameters`. Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees.
 4. **`finalizeTransactionCall(plan, signatures)`** attaches 64-byte BIP-340 signatures (appending mode bytes for `01`/`02`) and emits final serialized transaction bytes, `txid`, and `txhash`.
 
@@ -790,7 +790,7 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 | `E0901`–`E0931` | Packages, Locks & Program Instances | `E0901` manifest error, `E0907`–`E0909` `lotus.lock` missing/mismatch/stale, `E0911`/`E0918` dependency/import cycles, `E0914`–`E0916` visibility errors, `E0922` offline cache miss, `E0930`–`E0931` instance binding/cycle errors |
 | `E1200`–`E1210` | Multi-Target Compilation | `E1200` unknown target, `E1201`–`E1204` unsupported target capability/feature, `E1210` target resource limit |
 | `E9001` | Internal Invariant | `E9001` internal compiler/stack invariant failed (compiler bug) |
-| `W0701`–`W0705` | Advisory Lints | Security and correctness warnings (`lintContract`); never alter compiled bytecode |
+| `W0701`–`W0704` | Advisory Lints | Security and correctness warnings (`lintContract`); never alter compiled bytecode |
 
 ### 7.2 Advisory lints (`lintContract`)
 
@@ -866,30 +866,6 @@ function payout(num: Amount, den: Int) {
 }
 ```
 
-#### `W0705` — `checkdatasig` result used as a value (`observedDataSignatures`)
-Triggers when a `checkdatasig` result is used anywhere other than as a requirement (alone or as an `&&` conjunct of one): negated, in `||`, compared, or as an `if` condition. A `checkdatasig` signature that does not verify aborts the script ([P03](decisions/vm-semantics.md#checkdatasig-profile-proposal)); only the empty signature gives `false`. The false path is therefore reached only when the spender passes the empty signature `0x`, never a wrong one, and the argument must be typed `Bytes(64)` (which admits zero bytes), not `Signature` (exactly 64).
-
-```lotus-fragment
-// BAD (triggers W0705): a wrong oracle signature aborts; it does not take the fallback.
-function settle(oracle_sig: Bytes(64), owner_sig: Signature) {
-    if (checkdatasig(oracle_sig, report, oracle, 0)) { require(true); }
-    else { require(checksig(owner_sig, owner)); }
-}
-
-// GOOD: a requirement.
-function settle(oracle_sig: Bytes(64)) {
-    require(checkdatasig(oracle_sig, report, oracle, 0));
-}
-
-// GOOD, with the warning understood: the owner takes the fallback by passing the
-// empty signature 0x as oracle_sig; a wrong oracle signature still aborts.
-function settle_or_reclaim(oracle_sig: Bytes(64), owner_sig: Signature) {
-    require(checkdatasig(oracle_sig, report, oracle, 0) || checksig(owner_sig, owner));
-}
-```
-
-A helper that returns a `checkdatasig` result carries it: its calls are checked the same way, and a misuse inside the helper is reported there. A result stored in a variable is reported where it is stored.
-
 ---
 
 ## 8. Standard Contracts
@@ -917,18 +893,18 @@ contract SingleOwnerWallet<owner: PublicKey> {
 ```
 
 #### 2. `Multisig2of3`
-2-of-3 threshold custody using BIP-340 **abstain** semantics: a non-signing key holder supplies 64 zero bytes (`ABSTAIN`), causing `checksig` to return `false` cleanly instead of aborting.
+2-of-3 threshold custody by counting: a key holder who does not sign leaves the slot empty (`ABSTAIN`), and `checksig` returns `false` for it, as for any signature that does not verify.
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
-// 2-of-3 Threshold Multisig (supports BIP-340 abstain via 64 zero-byte signature slots).
+// 2-of-3 Threshold Multisig (a signer who abstains leaves the slot empty: checksig pushes false).
 contract Multisig2of3<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
     function spend(sig1: Signature, sig2: Signature, sig3: Signature) {
         // Initialize numeric accumulator at method top level so it is visible across all branches.
         valid = 0;
-        // Each slot either verifies a valid BIP-340 signature (+1) or abstains with 64 zero bytes (+0).
+        // Each slot either verifies a valid BIP-340 signature (+1) or does not (+0), an empty slot included.
         if checksig(sig1, pk1) { valid += 1; }
         if checksig(sig2, pk2) { valid += 1; }
         if checksig(sig3, pk3) { valid += 1; }
@@ -938,7 +914,7 @@ contract Multisig2of3<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
 }
 ```
 
-The same policy with `checkmultisig`: one `CHECKMULTISIG` (`0xc4`) checks the two signatures against the two keys the spender names. `signers` is a one-byte bitfield, `0x03` for keys 1 and 2, `0x05` for keys 1 and 3, `0x06` for keys 2 and 3, and the two signatures follow in key order. The signers supply nothing for the key that did not sign.
+The same policy with `checkmultisig`: one `CHECKMULTISIGVERIFY` (`0xc5`, since the result is required) checks the two signatures against the two keys the spender names. `signers` is a one-byte bitfield, `0x03` for keys 1 and 2, `0x05` for keys 1 and 3, `0x06` for keys 2 and 3, and the two signatures follow in key order. The signers supply nothing for the key that did not sign.
 
 ```lotus
 pragma edition "2026.2";
@@ -957,9 +933,9 @@ contract Multisig2of3Bitfield<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
 
 | Form | Script | Witness | Script charge | Input cost |
 | --- | --- | --- | --- | --- |
-| `Multisig2of3` (three `checksig`, abstain counting) | 145 B | 343 B | 865 `cu` | 1,551 `cu` |
-| `Multisig2of3Bitfield` (`checkmultisig`) | 113 B | 248 B | 565 `cu` | 1,061 `cu` |
-| One method per signer pair (`require(checksig(a, pk1)); require(checksig(b, pk2));`, three methods) | 74 B | 239 to 271 B | 510 `cu` | 988 to 1,052 `cu` |
+| `Multisig2of3` (three `checksig`, abstain counting) | 145 B | 279 B | 864 `cu` | 1,422 `cu` |
+| `Multisig2of3Bitfield` (`checkmultisig`) | 112 B | 247 B | 442 `cu` | 936 `cu` |
+| One method per signer pair (`require(checksig(a, pk1)); require(checksig(b, pk2));`, three methods) | 74 B | 239 to 271 B | 390 `cu` | 868 to 932 `cu` |
 
 Counting with `checksig` pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. `checkmultisig` pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs `C(n, m)` methods; it costs about the same as `checkmultisig` for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with `checkmultisig` any m of the n can sign afterwards. The exact rule and a larger comparison are in [P03](decisions/vm-semantics.md#checkmultisig).
 

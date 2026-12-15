@@ -588,7 +588,7 @@ List<List<Uint8List>> _valuesFor(
                 return encodeCallValue(arg.type, w.args[arg.name]);
               }
               final mode = _signingModeOf(w, arg.name);
-              if (mode == SigningMode.abstain) return Uint8List(64);
+              if (mode == SigningMode.abstain) return Uint8List(0);
               final suffixLen = mode == SigningMode.full ? 0 : 1;
               if (projected) return Uint8List(64 + suffixLen);
               if (sigs == null) return Uint8List(0);

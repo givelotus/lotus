@@ -73,16 +73,20 @@ class CheckMultisig(unittest.TestCase):
 
     def test_allocation(self):
         self.assertIn(0xC4, ASSIGNED)
-        self.assertNotIn(0xC5, ASSIGNED)
+        self.assertIn(0xC5, ASSIGNED)
         registry = json.loads(REGISTRY.read_text(encoding="utf-8"))["opcodes"]
-        entry = [op for op in registry if op["byte"] == "c4"]
+        entry = [op for op in registry if op["byte"] in ("c4", "c5")]
         self.assertEqual(entry, [{"name": "CHECKMULTISIG", "byte": "c4",
+                                  "group": "cryptography"},
+                                 {"name": "CHECKMULTISIGVERIFY", "byte": "c5",
                                   "group": "cryptography"}])
         self.assertEqual({int(op["byte"], 16) for op in registry}, set(ASSIGNED))
         self.assertFalse(success_scan(b"\xc4", VM))
-        self.assertTrue(success_scan(b"\xc5", VM))
+        self.assertFalse(success_scan(b"\xc5", VM))
         self.assertEqual(self.data["max_keys"], MAX_CHECKMULTISIG_KEYS)
         self.assertEqual(self.data["signature_price"], resources.SIG_BIP340)
+        self.assertEqual(self.data["verify_signature_price"],
+                         resources.SIG_BIP340_VERIFY)
 
     def test_every_vector(self):
         tx_profile = TxProfile(*self.data["tx_profile"])
@@ -136,9 +140,17 @@ class CheckMultisig(unittest.TestCase):
                          output_count=1, signing=context)
             return str(raised.exception)
 
-        self.assertEqual(error([b"\x03", s0, s2]), "CHECKMULTISIG signature")
-        self.assertEqual(error([b"\x05", s2, s0]), "CHECKMULTISIG signature")
-        self.assertEqual(error([b"\x03", s0, bytes(64)]), "CHECKMULTISIG signature")
+        # A signature that does not verify makes CHECKMULTISIG push false.
+        self.assertEqual(error([b"\x03", s0, s2]), "unclean final stacks")
+        self.assertEqual(error([b"\x05", s2, s0]), "unclean final stacks")
+        self.assertEqual(error([b"\x03", s0, bytes(64)]), "unclean final stacks")
+        verify = g.multisig_script(g.KEYS[:3], 2, suffix=b"\x4e", opcode=g.VERIFY_OPCODE)
+        verify_context = SigningContext(branch_leaf_hash(verify), g.messages_for(verify),
+                                        "spend", 0, 1)
+        self.assertEqual(error([b"\x03", s0, bytes(64)], verify, verify_context),
+                         "CHECKMULTISIGVERIFY false")
+        self.assertEqual(error([b"\x07", s0, s1], verify, verify_context),
+                         "CHECKMULTISIG bitfield count")
         self.assertEqual(error([b"\x07", s0, s1]), "CHECKMULTISIG bitfield count")
         self.assertEqual(error([b"\x0b", s0, s1]), "CHECKMULTISIG bitfield range")
         self.assertEqual(error([b"\x03\x00", s0, s1]), "CHECKMULTISIG bitfield width")

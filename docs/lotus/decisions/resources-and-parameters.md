@@ -114,10 +114,13 @@ A machine that is uniformly faster or slower changes no weight. Measuring anothe
 | Item | Charge (`cu`) |
 | --- | --- |
 | Wire byte | **2** per serialized byte, everywhere bytes are charged: every transaction byte, including the coinbase. Header, transaction-count and frame-prefix bytes are not charged |
-| BIP340 Schnorr and ECDSA secp256k1 verification (`CHECKSIG`, `CHECKSIGVERIFY`, `CHECKDATASIG` profiles 0 and 3) | **210**, which also covers `CHECKSIG`'s fixed signing preimage |
+| BIP340 Schnorr and ECDSA secp256k1 verification (`CHECKSIG`, `CHECKDATASIG` profiles 0 and 3; `CHECKDATASIGVERIFY` profile 3) | **210**, which also covers `CHECKSIG`'s fixed signing preimage |
+| BIP340 verification in a batch (`CHECKSIGVERIFY`, `CHECKDATASIGVERIFY` profile 0) | **150**, measured in block-scale batches (owner decision of 2026-12-15) |
 | `CHECKMULTISIG`, m signatures against m of n keys | **210 for each of the m signatures**, `210 · m`; nothing for the n keys beyond their pushes. 13,440 (64 signatures) when m and n are not constants |
-| ECDSA P-256 verification (`CHECKDATASIG` profile 1) | **620** |
+| `CHECKMULTISIGVERIFY` | **150 for each of the m signatures**, `150 · m`; 9,600 when m and n are not constants |
+| ECDSA P-256 verification (`CHECKDATASIG` and `CHECKDATASIGVERIFY` profile 1) | **620** |
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
+| Ed25519 verification in a batch (`CHECKDATASIGVERIFY` profile 2) | **32,000** |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
 | VM opcodes | The per-operand-byte table in [the resource calibration](../research/plans/lotus-v2-resource-calibration.md#vm-opcodes); unmeasured opcodes keep its conservative defaults |
 | `C_envelope` (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged (owner decision 2026-12-05; it was 286 + 2F + 7N) |
@@ -125,9 +128,10 @@ A machine that is uniformly faster or slower changes no weight. Measuring anothe
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
-For `CHECKDATASIG`, a selector literal from 0 through 3 pushed by the immediately
-preceding instruction in the same sequence selects the corresponding cost in
-the table. Charge 49,400 cu when the selector cannot be established this way.
+For `CHECKDATASIG` and `CHECKDATASIGVERIFY`, a selector literal from 0 through 3
+pushed by the immediately preceding instruction in the same sequence selects the
+corresponding cost in the table. Charge the form's dearest profile, 49,400 cu
+or 32,000 cu, when the selector cannot be established this way.
 
 For `CHECKMULTISIG`, the counts m and n are constants when the two instructions
 immediately before it in the same sequence push them, first m and then n, each

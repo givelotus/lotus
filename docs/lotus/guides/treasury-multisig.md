@@ -24,15 +24,17 @@ multisig address for the same keys leaves those coins at their existing address.
 
 ### Which form is cheaper
 
-The two cost about the same to spend. Per input, in bytes of witness and in cost
+xpimulti/1 is somewhat cheaper to spend, since its leaves check all but the last
+signature with `CHECKSIGVERIFY` at 150 `cu` (owner decision of 2026-12-15) and
+the node's `CHECKMULTISIG` script ends in the plain opcode at 210 per signature. Per input, in bytes of witness and in cost
 units (`2 · bytes + script charge`), with the proof depth of the best and the
 worst leaf:
 
 | Policy | xpimulti/1 leaves | xpimulti/1 witness | xpimulti/1 cost | `CHECKMULTISIG` witness | `CHECKMULTISIG` cost |
 | --- | --- | --- | --- | --- | --- |
-| 2-of-3 | 3 | 233 to 265 B | 958 to 1,022 `cu` | 237 B | 1,006 `cu` |
-| 3-of-5 | 10 | 364 to 428 B | 1,466 to 1,594 `cu` | 368 B | 1,548 `cu` |
-| 11-of-15 | 1,365 | 1,254 to 1,446 B | 5,214 to 5,598 `cu` | 1,221 B | 5,284 `cu` |
+| 2-of-3 | 3 | 233 to 265 B | 898 to 962 `cu` | 237 B | 1,006 `cu` |
+| 3-of-5 | 10 | 364 to 428 B | 1,346 to 1,474 `cu` | 368 B | 1,548 `cu` |
+| 11-of-15 | 1,365 | 1,254 to 1,446 B | 4,614 to 4,998 `cu` | 1,221 B | 5,284 `cu` |
 
 - xpimulti/1 pays 32 bytes for each step of the proof and nothing for the keys
   that did not sign. It is cheaper when few keys are left out and the tree is
@@ -40,13 +42,13 @@ worst leaf:
   when the transaction is created, and the policy is limited to 16 keys and
   12,870 leaves.
 - `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and
-  has no proof. It is cheaper when the tree would be deep, costs the same
+  has no proof. It costs the same
   whichever keys sign, allows up to 64 keys, and lets any m of the n sign after
   the transaction is built, because the bitfield and the signatures are not
   part of the TxID. Every spend reveals all n keys.
 
-For a 2-of-3 or 3-of-5 treasury the difference is a few dozen cost units either
-way. Choose by whether the signers should be free to change after the
+For a 2-of-3 or 3-of-5 treasury the difference is under 210 cost units per
+input. Choose by whether the signers should be free to change after the
 transaction is drafted (`CHECKMULTISIG`) or the unused keys should stay
 private (xpimulti/1).
 
