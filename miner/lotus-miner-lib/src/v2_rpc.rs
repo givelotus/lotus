@@ -51,7 +51,7 @@ pub struct RateLimitedError {
 }
 
 /// Returned when `GET /pool/jobs?longpoll=1` fails with a status indicating
-/// that the server or proxy does not support long-polling (400, 501, 504).
+/// that the server or proxy does not support long-polling (400, 404, 501, 504).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("pool long-poll unavailable (HTTP {status}): {body}")]
 pub struct LongPollUnsupportedError {
@@ -499,7 +499,10 @@ impl PoolClient {
         if is_longpoll
             && matches!(
                 status,
-                StatusCode::GATEWAY_TIMEOUT | StatusCode::BAD_REQUEST | StatusCode::NOT_IMPLEMENTED
+                StatusCode::GATEWAY_TIMEOUT
+                    | StatusCode::BAD_REQUEST
+                    | StatusCode::NOT_FOUND
+                    | StatusCode::NOT_IMPLEMENTED
             )
         {
             return Err(LongPollUnsupportedError {
@@ -684,6 +687,7 @@ mod tests {
                     200 => "OK",
                     429 => "Too Many Requests",
                     400 => "Bad Request",
+                    404 => "Not Found",
                     501 => "Not Implemented",
                     504 => "Gateway Timeout",
                     _ => "Error",
@@ -960,6 +964,7 @@ mod tests {
             (200, vec![], job_json.to_string()),
             (504, vec![], "gateway timeout".to_string()),
             (400, vec![], "bad request".to_string()),
+            (404, vec![], "not found".to_string()),
             (501, vec![], "not implemented".to_string()),
         ])
         .await;
@@ -974,6 +979,7 @@ mod tests {
         for expected_status in [
             StatusCode::GATEWAY_TIMEOUT,
             StatusCode::BAD_REQUEST,
+            StatusCode::NOT_FOUND,
             StatusCode::NOT_IMPLEMENTED,
         ] {
             let err = client
@@ -987,7 +993,7 @@ mod tests {
         }
 
         let reqs = recorded.lock().unwrap();
-        assert_eq!(reqs.len(), 4);
+        assert_eq!(reqs.len(), 5);
         assert_eq!(
             reqs[0].target,
             format!("/pool/jobs?worker={worker}&longpoll=1&since_tip={tip}&timeout_ms=25000")

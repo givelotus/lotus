@@ -4,7 +4,7 @@
 //! publishes it over a `tokio::sync::watch` channel, and then long-polls
 //! `/pool/jobs?worker=...&longpoll=1&since_tip=...&timeout_ms=...` so new
 //! chain tips arrive immediately. If the server or proxy rejects long-polling
-//! (HTTP 504/400/501), the watcher falls back cleanly to `poll_interval`
+//! (HTTP 504/400/404/501), the watcher falls back cleanly to `poll_interval`
 //! polling and retries long-polling periodically.
 //!
 //! The mining loop searches each job's assigned 40-bit nonce space in batches,
