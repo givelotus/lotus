@@ -47,8 +47,8 @@ var excludedIPv4 = []netip.Prefix{
 }
 
 type relay struct {
-	token, key, sender, origin string
-	client                     *http.Client
+	token, key, sender, origin, walletOrigin string
+	client                                   *http.Client
 }
 
 type message struct {
@@ -73,7 +73,16 @@ func (s relay) validate(mail message, kind string) bool {
 		return false
 	}
 	link, err := url.Parse(parts[1])
-	if err != nil || link.User != nil || link.EscapedPath() != expected.path || link.Scheme+"://"+link.Host != s.origin {
+	if err != nil || link.User != nil {
+		return false
+	}
+	linkOrigin := link.Scheme + "://" + link.Host
+	validOriginAndPath := linkOrigin == s.origin && link.EscapedPath() == expected.path
+	if !validOriginAndPath && kind == "enrollment" && s.walletOrigin != "" {
+		validOriginAndPath = linkOrigin == s.walletOrigin && link.EscapedPath() == "/" &&
+			link.RawQuery == "" && !link.ForceQuery && strings.HasPrefix(link.Fragment, "enroll=")
+	}
+	if !validOriginAndPath {
 		return false
 	}
 	if kind == "email-change" {
@@ -205,6 +214,7 @@ func main() {
 	token := os.Getenv("LOTUS_CITIZENS_RESEND_RELAY_TOKEN")
 	sender := os.Getenv("LOTUS_CITIZENS_RESEND_SENDER")
 	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
+	walletOrigin := os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")
 	addr, err := netmail(sender)
 	page, parseErr := url.Parse(origin)
 	if !apiKeyPattern.MatchString(key) || !relayKeyPattern.MatchString(token) ||
@@ -212,11 +222,20 @@ func main() {
 		page.Hostname() == "" || origin != "https://"+page.Host {
 		log.Fatal("invalid Citizens mail relay configuration")
 	}
+	if walletOrigin != "" {
+		walletPage, walletErr := url.Parse(walletOrigin)
+		if walletErr != nil || walletPage.Scheme != "https" || walletPage.Hostname() == "" ||
+			walletPage.User != nil || walletOrigin != "https://"+walletPage.Host || walletOrigin == origin {
+			log.Fatal("invalid Citizens mail relay wallet origin")
+		}
+	} else if host := page.Hostname(); host != "localhost" && net.ParseIP(host) == nil {
+		walletOrigin = "https://wallet." + page.Host
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = dialResend
 	handler := relay{
-		token: token, key: key, sender: (&mail.Address{Name: "Lotus", Address: sender}).String(), origin: origin,
+		token: token, key: key, sender: (&mail.Address{Name: "Lotus", Address: sender}).String(), origin: origin, walletOrigin: walletOrigin,
 		client: &http.Client{Transport: transport, Timeout: 4 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}

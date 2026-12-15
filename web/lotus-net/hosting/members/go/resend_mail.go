@@ -18,11 +18,26 @@ import (
 const resendSendEndpoint = "https://api.resend.com/emails"
 
 type resendAccountMail struct {
-	endpoint string
-	apiKey   string
-	sender   string
-	origin   string
-	client   *http.Client
+	endpoint     string
+	apiKey       string
+	sender       string
+	origin       string
+	walletOrigin string
+	client       *http.Client
+}
+
+func (m *resendAccountMail) configureWalletOrigin(raw string) error {
+	if raw == "" {
+		m.walletOrigin = ""
+		return nil
+	}
+	origin, err := url.Parse(raw)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" ||
+		origin.User != nil || raw != "https://"+origin.Host || raw == m.origin {
+		return errors.New("configure a canonical HTTPS Citizens wallet mail origin")
+	}
+	m.walletOrigin = raw
+	return nil
 }
 
 // resendMailError contains only information safe to record in application logs.
@@ -70,7 +85,7 @@ func bareMailAddress(value string) bool {
 }
 
 func enrollmentAccountMailToken(link *url.URL) ([]byte, bool) {
-	if link.EscapedPath() != "/citizens/" || link.RawQuery != "" || link.ForceQuery {
+	if (link.EscapedPath() != "/citizens/" && link.EscapedPath() != "/") || link.RawQuery != "" || link.ForceQuery {
 		return nil, false
 	}
 	token, ok := strings.CutPrefix(link.Fragment, "enroll=")
@@ -102,9 +117,15 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 	}
 
 	link, err := url.Parse(entry.URL)
-	if err != nil || link.Scheme+"://"+link.Host != m.origin ||
-		link.User != nil || link.EscapedPath() != path || strings.ContainsAny(entry.URL, "\r\n") ||
-		!bareMailAddress(entry.To) {
+	if err != nil || link.User != nil || strings.ContainsAny(entry.URL, "\r\n") || !bareMailAddress(entry.To) {
+		return errors.New("invalid Citizens account email")
+	}
+	linkOrigin := link.Scheme + "://" + link.Host
+	validOriginAndPath := linkOrigin == m.origin && link.EscapedPath() == path
+	if !validOriginAndPath && entry.Kind == enrollmentMailKind && m.walletOrigin != "" {
+		validOriginAndPath = linkOrigin == m.walletOrigin && link.EscapedPath() == "/"
+	}
+	if !validOriginAndPath {
 		return errors.New("invalid Citizens account email")
 	}
 	if entry.Kind == enrollmentMailKind {

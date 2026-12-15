@@ -24,7 +24,7 @@ func TestScopedAccountMail(t *testing.T) {
 	})
 	calls := 0
 	server := relay{
-		token: "internal", key: "provider", sender: sender, origin: "https://lotus.net",
+		token: "internal", key: "provider", sender: sender, origin: "https://lotus.net", walletOrigin: "https://wallet.lotus.net",
 		client: &http.Client{Transport: transport(func(req *http.Request) (*http.Response, error) {
 			calls++
 			if req.URL.String() != resendEndpoint || req.Method != http.MethodPost ||
@@ -33,7 +33,7 @@ func TestScopedAccountMail(t *testing.T) {
 				t.Error("Unexpected request to provider", req.Method, req.URL)
 			}
 			got, err := io.ReadAll(req.Body)
-			if err != nil || !bytes.Equal(got, body) {
+			if err != nil || (!bytes.Equal(got, body) && !bytes.Equal(got, bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/")))) {
 				t.Error("Unexpected body")
 			}
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"confirmed"}`))}, nil
@@ -45,6 +45,8 @@ func TestScopedAccountMail(t *testing.T) {
 		want                     int
 	}{
 		{"account mail", "POST", "/emails", "Bearer internal", body, 200},
+		{"wallet enrollment mail", "POST", "/emails", "Bearer internal", bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/")), 200},
+		{"wallet wrong path", "POST", "/emails", "Bearer internal", bytes.ReplaceAll(body, []byte("https://lotus.net/citizens/"), []byte("https://wallet.lotus.net/citizens/")), 400},
 		{"without proof", "POST", "/emails", "Bearer wrong", body, 401},
 		{"other route", "POST", "/newsletter", "Bearer internal", body, 404},
 		{"encoded path", "POST", "/%65mails", "Bearer internal", body, 404},
@@ -64,8 +66,8 @@ func TestScopedAccountMail(t *testing.T) {
 			}
 		})
 	}
-	if calls != 1 {
-		t.Fatalf("forwarded %d requests, expected 1", calls)
+	if calls != 2 {
+		t.Fatalf("forwarded %d requests, expected 2", calls)
 	}
 }
 

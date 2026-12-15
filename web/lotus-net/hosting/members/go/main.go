@@ -392,7 +392,11 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			}
 		}
 		if shared != nil {
-			if err := hosted.edge.configureWalletOrigin(os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")); err != nil {
+			walletOrigin := os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")
+			if err := hosted.edge.configureWalletOrigin(walletOrigin); err != nil {
+				return err
+			}
+			if err := hosted.mail.configureWalletOrigin(walletOrigin); err != nil {
 				return err
 			}
 			if err := shared.bindSetup(ctx, pool); err != nil {
