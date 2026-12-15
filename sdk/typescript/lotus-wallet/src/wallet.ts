@@ -12,7 +12,7 @@
  * - Brand-neutral storage/lock keys (`givelotus:lotus-wallet:v1:...`)
  */
 
-import { LOTUS_MAX_MONEY, lotusMoneyRange, type LotusCoinStatus } from '@givelotus/nakamoto/lotus';
+import { LOTUS_MAX_INPUTS, LOTUS_MAX_MONEY, lotusMoneyRange, type LotusCoinStatus } from '@givelotus/nakamoto/lotus';
 import type {
   BalanceQueryOptions,
   ChainWalletMetadata,
@@ -237,6 +237,12 @@ export function planLotusOutputs(
   if (!outputs.every(output => lotusMoneyRange(output.value)) || !lotusMoneyRange(targetOut)) {
     throw new RangeError('Native output total exceeds the consensus amount limit');
   }
+  // The node refuses a spendable, token-free output below the dust limit (bad-txns-vout-dust).
+  for (const output of outputs as readonly (LotusOutputSpec & { readonly tokenId?: string })[]) {
+    if (output.kind !== 'burn' && output.tokenId === undefined && output.value < rates.dustLimitAtoms) {
+      throw new RangeError(`A spendable output of ${output.value} atoms is below the dust limit of ${rates.dustLimitAtoms}`);
+    }
+  }
   // Deterministic ascending-outpoint selection preferring confirmed before pending-change.
   const ordered = [...coins].sort((a, b) => {
     if (a.confirmed !== b.confirmed) return a.confirmed ? -1 : 1;
@@ -259,6 +265,10 @@ export function planLotusOutputs(
     let totalIn = 0n;
     for (const coin of candidates) {
       if (!lotusMoneyRange(coin.value)) continue;
+      if (selected.length === LOTUS_MAX_INPUTS) {
+        limited = true;
+        break;
+      }
       if (totalIn + coin.value > LOTUS_MAX_MONEY) {
         limited = true;
         continue;
