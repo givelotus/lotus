@@ -1045,3 +1045,72 @@ test('create gift -> wipe browser storage -> restore from recovery phrase -> dis
     restoredSeed.fill(0);
   });
 });
+
+test('GiftClaimView create mode renders compact inline PIN refresh, styled multi-currency select, and native share/copy icons', async () => {
+  await withViteModules(async ({ sdkMod, server }) => {
+    const { default: GiftClaimView } = await server.ssrLoadModule('/src/GiftClaimView.vue');
+    const html = await renderToString(createSSRApp(GiftClaimView, {
+      chain: sdkMod.LOTUS_TESTNET,
+      open: true,
+      mode: 'create',
+      priceReference: {
+        avuPerXpi: 2,
+        avuPerUsd: 100,
+        usdPerXpi: 0.02,
+        xpiAvailable: true,
+      },
+    }));
+
+    // Compact inline PIN row + circular refresh icon button
+    assert.match(html, /class="gift-pin-row"/);
+    assert.match(html, /data-testid="gift-pin-input"/);
+    assert.match(html, /data-testid="gift-pin-refresh-btn"/);
+    assert.match(html, /aria-label="New PIN"/);
+    assert.doesNotMatch(html, />New PIN<\/button>/);
+
+    // Styled currency dropdown with XPI / USD / AVU when priceReference is available
+    assert.match(html, /class="gift-select gift-unit-select"/);
+    assert.match(html, /data-testid="gift-unit-select"/);
+    assert.match(html, /<option value="XPI"[^>]*>XPI<\/option>/);
+    assert.match(html, /<option value="USD"[^>]*>USD<\/option>/);
+    assert.match(html, /<option value="AVU"[^>]*>AVU<\/option>/);
+    assert.match(html, /id="gift-expiry-select"[^>]*class="gift-select"/);
+
+    // Source verification for generated-link copy icon + bare URL copy + navigator.share({ title, text, url })
+    const source = readFileSync(new URL('../src/GiftClaimView.vue', import.meta.url), 'utf8');
+    assert.match(source, /data-testid="gift-copy-url-icon-btn"/);
+    assert.match(source, /data-testid="gift-share-btn"/);
+    assert.match(source, /data-testid="gift-done-btn"[^>]*@click="closeSheet"/);
+    assert.match(source, /emit\('close',\s*\{\s*returnHome\s*\}\)/);
+    assert.match(source, /navigator\.clipboard\.writeText\(createdShareUrl\.value\)/);
+    assert.match(source, /navigator\.share\(\{[\s\S]*title:\s*'Lotus \(XPI\) Payment Link'[\s\S]*text:\s*shareText[\s\S]*url:\s*createdShareUrl\.value/);
+    assert.match(source, /if \(err\?\.name === 'AbortError'\) return;/);
+
+    // Pending mode renders dedicated Pending Payment Links sheet
+    const pendingHtml = await renderToString(createSSRApp(GiftClaimView, {
+      chain: sdkMod.LOTUS_TESTNET,
+      open: true,
+      mode: 'pending',
+    }));
+    assert.match(pendingHtml, /data-testid="gift-pending-sheet"/);
+    assert.match(pendingHtml, /Pending Payment Links/);
+    assert.match(pendingHtml, /data-testid="gift-new-link-btn"/);
+
+    // LiveWallet header has Gift icon button + Done returns to Home + non-gift Pay again guard
+    const liveWalletSource = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+    assert.match(liveWalletSource, /if \(detail\?\.returnHome\) void show\('home'\)/);
+    assert.match(liveWalletSource, /data-testid="pending-gifts-btn"/);
+    assert.match(liveWalletSource, /!receiptIsGiftLink/);
+
+    // ActivityList has no inline Pay again button on ledger rows and spaces Export Tax CSV from inputs
+    const activityListSource = readFileSync(new URL('../src/ActivityList.vue', import.meta.url), 'utf8');
+    assert.doesNotMatch(activityListSource, />Pay again<\/button>/);
+    assert.match(activityListSource, /\.activity-toolbar\s*\{[\s\S]*margin-top:\s*\.65rem;/);
+
+    // Web live config uses root-relative '/' base for nested /claim/:id routes while extension builds keep './'
+    const viteLiveConfig = readFileSync(new URL('../vite.live.config.js', import.meta.url), 'utf8');
+    assert.match(viteLiveConfig, /base:\s*extensionBuild\s*\?\s*'\.\/'\s*:\s*'\/'/);
+    const pkgExtSource = readFileSync(new URL('../scripts/package-extensions.mjs', import.meta.url), 'utf8');
+    assert.match(pkgExtSource, /VASE_EXTENSION_BUILD:\s*'1'/);
+  });
+});

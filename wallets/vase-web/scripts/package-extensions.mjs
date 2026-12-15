@@ -379,6 +379,7 @@ export function buildWalletWithoutMining(outDir) {
       cwd: APP_DIR,
       env: {
         ...process.env,
+        VASE_EXTENSION_BUILD: '1',
         VITE_VASE_ENABLE_MINING: '0',
         VASE_LIVE_OUT_DIR: outDir,
       },

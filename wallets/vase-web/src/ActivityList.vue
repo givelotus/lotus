@@ -254,18 +254,6 @@ defineExpose({ exportCsv: onExportCsv });
           </button>
         </div>
 
-        <div
-          v-if="record.direction === 'sent' && record.recipient && !record.purpose && record.valueKind !== 'net-wallet-debit'"
-          class="row-actions"
-        >
-          <button
-            type="button"
-            class="text-button pay-again"
-            :disabled="disabled"
-            @click="$emit('pay-again', record)"
-          >Pay again</button>
-        </div>
-
         <form
           v-if="allowAnnotate && editingTxid === record.txid"
           class="annotation-editor"
@@ -321,6 +309,8 @@ defineExpose({ exportCsv: onExportCsv });
   align-items: center;
   justify-content: flex-end;
   gap: .65rem;
+  margin-top: .65rem;
+  margin-bottom: .2rem;
 }
 .export-status {
   font-size: .78rem;

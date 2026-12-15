@@ -286,6 +286,25 @@ const rainOpen = ref(false);
 const giftOpen = ref(Boolean(props.claimEntry));
 const giftMode = ref(props.claimEntry ? 'claim' : 'create');
 const paymentLinksAvailable = supportsGiftClaim(paymentChain);
+const pendingOutgoingGifts = ref(props.checkpoint ? listPendingGifts(props.checkpoint) : []);
+const pendingOutgoingGiftCount = computed(() =>
+  pendingOutgoingGifts.value.filter((item) => item.status === 'pending').length,
+);
+const receiptIsGiftLink = computed(() => {
+  const txid = receipt.value?.txid;
+  if (!txid) return false;
+  return pendingOutgoingGifts.value.some((item) => item.txid === txid);
+});
+
+function refreshPendingOutgoingGifts() {
+  pendingOutgoingGifts.value = props.checkpoint ? listPendingGifts(props.checkpoint) : [];
+}
+
+function openPendingGifts() {
+  refreshPendingOutgoingGifts();
+  giftMode.value = 'pending';
+  giftOpen.value = true;
+}
 
 const payreqServerOrigin = computed(() => walletOrigin || DEFAULT_PAYREQ_SERVER_ORIGIN);
 
@@ -334,6 +353,7 @@ async function refreshInbox({ background = false } = {}) {
         );
         if (match) {
           updatePendingGiftStatus(props.checkpoint, match.id, 'claimed');
+          refreshPendingOutgoingGifts();
         }
         const label = item.recipientName || match?.recipientLabel || 'Claim Link Recipient';
         saveContact(props.checkpoint, item.recipientPaymentCode, label);
@@ -1679,7 +1699,7 @@ watch([() => props.externalBusy, chainBusy], maybeInitialSync);
 
 async function refreshPriceReference() {
   try {
-    const price = await fetchXpiReferencePrice();
+    const price = await fetchXpiReferencePrice(payreqServerOrigin.value);
     if (mounted) priceReference.value = price;
   } catch {
     if (mounted) priceReference.value = null;
@@ -1994,6 +2014,7 @@ onMounted(() => {
   try { window.scrollTo(0, 0); } catch {}
   refreshContacts();
   refreshPasswordRecipesVault();
+  refreshPendingOutgoingGifts();
   void refreshPriceReference();
   if (getWebNotificationPermission() === 'granted') {
     void syncPushIfGranted();
@@ -2118,6 +2139,23 @@ onBeforeUnmount(() => {
         >
           <span class="header-mining-dot" aria-hidden="true"></span>
           <span class="header-mining-label">{{ miningHashRate || 'Mining' }}</span>
+        </button>
+        <button
+          v-if="paymentLinksAvailable"
+          type="button"
+          class="icon-action-btn header-gift-pill"
+          data-testid="pending-gifts-btn"
+          :aria-label="pendingOutgoingGiftCount > 0 ? `Pending payment links (${pendingOutgoingGiftCount})` : 'Pending payment links'"
+          title="Pending payment links"
+          @click="openPendingGifts"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="8" width="18" height="4" rx="1" />
+            <path d="M12 8v13" />
+            <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+            <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+          </svg>
+          <span v-if="pendingOutgoingGiftCount > 0" class="inbox-unread-dot" aria-hidden="true"></span>
         </button>
         <button
           type="button"
@@ -3141,7 +3179,7 @@ onBeforeUnmount(() => {
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
         </div>
         <div
-          v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
+          v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && !receipt.record?.purpose && receipt.record?.valueKind !== 'net-wallet-debit' && !receiptIsGiftLink"
           class="actions receipt-actions"
         >
           <button
@@ -3203,8 +3241,9 @@ onBeforeUnmount(() => {
       :sender-keys="getWalletPaymentCodeKeys()"
       :payreq-server-origin="payreqServerOrigin"
       :busy="busy"
-      @close="giftOpen = false; if (giftMode === 'claim') emit('consume-claim-entry')"
-      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); notesByTxid = getNotesMap(props.checkpoint); void sync(); }"
+      @close="(detail) => { giftOpen = false; refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); if (detail?.returnHome) void show('home'); }"
+      @switch-mode="(nextMode) => { giftMode = nextMode; }"
+      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); void sync(); }"
     />
 
     <div
@@ -5364,7 +5403,8 @@ onBeforeUnmount(() => {
 :global(html[data-ext-mode="popup"]) .send-composer-pay-btn {
   padding-inline: .75rem;
 }
-.header-inbox-pill {
+.header-inbox-pill,
+.header-gift-pill {
   position: relative;
 }
 .inbox-unread-dot {

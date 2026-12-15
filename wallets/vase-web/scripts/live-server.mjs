@@ -521,7 +521,7 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
   await preview({
     // Every live preview serves an existing bundle, including in a read-only image.
     configFile: false,
-    base: './',
+    base: '/',
     build: { outDir: stageSite ? 'account-site' : output },
     appType: 'mpa',
     preview: {
