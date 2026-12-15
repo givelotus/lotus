@@ -431,6 +431,7 @@ function sanitizePendingGiftRecords(pendingGifts) {
       refundPrivkey,
       theme: typeof item.theme === 'string' ? item.theme.trim().slice(0, 64) : '',
       note: cleanNote(item.note ?? ''),
+      recipientLabel: typeof item.recipientLabel === 'string' ? item.recipientLabel.trim().slice(0, 128) : '',
       deleteToken: typeof item.deleteToken === 'string' ? item.deleteToken.trim().slice(0, 128) : '',
       createdAtUnixMs,
     });
@@ -948,6 +949,7 @@ export async function applyVasePairingBundleData(
         vout: gift.vout,
         giftAtoms: gift.amountAtoms.toString(),
         refundHeight: String(gift.refundHeight),
+        recipientLabel: gift.recipientLabel || local?.recipientLabel || '',
         note: gift.note,
         createdAt: gift.createdAtUnixMs || Date.now(),
         status: local?.status || 'pending',

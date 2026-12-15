@@ -1,3 +1,5 @@
+import { notifyWalletStateDirty } from './state-sync-bus.js';
+
 function resolveStorage(storage) {
   if (storage !== undefined) return storage;
   try {
@@ -59,6 +61,7 @@ export function savePendingGift(checkpoint, giftRecord, storage) {
   filtered.unshift(sanitized);
   try {
     store.setItem(key, JSON.stringify(filtered));
+    if (storage === undefined) notifyWalletStateDirty();
     return true;
   } catch {
     return false;
@@ -79,6 +82,7 @@ export function updatePendingGiftStatus(checkpoint, id, status, storage) {
   if (!updated) return false;
   try {
     store.setItem(key, JSON.stringify(next));
+    if (storage === undefined) notifyWalletStateDirty();
     return true;
   } catch {
     return false;

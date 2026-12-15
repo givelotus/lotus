@@ -1,5 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
 import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
@@ -546,7 +547,64 @@ async function init() {
     error.value = 'Cannot reach or verify the wallet or its storage. Nothing has been replaced.';
   }
 }
+let accountStateSyncModule;
+const loadAccountStateSync = () => (accountStateSyncModule ??= import('./account-state-sync.js'));
+let sessionAccountSync = null;
+let stateSyncTimer = null;
+let stateSyncInFlight = false;
+let stateSyncQueued = false;
+
+function clearSessionAccountSync() {
+  if (stateSyncTimer !== null) {
+    clearTimeout(stateSyncTimer);
+    stateSyncTimer = null;
+  }
+  stateSyncQueued = false;
+  sessionAccountSync?.dek?.fill(0);
+  sessionAccountSync = null;
+}
+
+function scheduleAccountStateSync() {
+  if (!sessionAccountSync || !seed.value) return;
+  if (stateSyncTimer !== null) clearTimeout(stateSyncTimer);
+  stateSyncTimer = setTimeout(() => {
+    stateSyncTimer = null;
+    void flushAccountStateSync();
+  }, 1500);
+}
+
+async function flushAccountStateSync() {
+  if (!sessionAccountSync || !seed.value) return;
+  if (stateSyncInFlight) {
+    stateSyncQueued = true;
+    return;
+  }
+  stateSyncInFlight = true;
+  const snap = sessionAccountSync;
+  const activeSeed = seed.value;
+  try {
+    const { syncAccountStateToCloud } = await loadAccountStateSync();
+    await syncAccountStateToCloud({
+      auth: snap.auth,
+      authority: snap.authority,
+      chain: snap.chain,
+      checkpoint: snap.checkpoint,
+      seed: activeSeed,
+      dek: snap.dek,
+    });
+  } catch {
+    // Non-fatal: local storage retains all edits; next edit or unlock retries.
+  } finally {
+    stateSyncInFlight = false;
+    if (stateSyncQueued && sessionAccountSync && seed.value) {
+      stateSyncQueued = false;
+      scheduleAccountStateSync();
+    }
+  }
+}
+
 function lock() {
+  clearSessionAccountSync();
   const pendingApproval = pendingApprovalResolve;
   pendingApprovalResolve = null;
   pendingApproval?.({ approved: false });
@@ -775,6 +833,39 @@ async function performAccount(action,args) {
         // A late completion from the unmounted panel cannot clear another owner.
         const holding=new Promise(done=>{release=done;});
         setAccountBusy({owner:args.busyOwner,busy:false});
+        if (opened.stateBundle instanceof Uint8Array && opened.stateBundle.byteLength > 0) {
+          try {
+            const { applyEncryptedStateBundle } = await loadAccountStateSync();
+            await applyEncryptedStateBundle(checkpoint.value, opened.seed, opened.stateBundle);
+          } catch {
+            // Non-fatal: wallet still opens even if optional StateCiphertext fails to parse.
+          }
+        }
+        clearSessionAccountSync();
+        if (args.auth && args.authority && accountChain.value && opened.dek instanceof Uint8Array) {
+          sessionAccountSync = {
+            auth: args.auth,
+            authority: args.authority,
+            chain: accountChain.value,
+            checkpoint: checkpoint.value,
+            dek: new Uint8Array(opened.dek),
+          };
+          if (action === 'unlock' && args.credential) {
+            const pullSnap = sessionAccountSync;
+            const pullSeed = opened.seed;
+            const pullCred = args.credential;
+            void loadAccountStateSync()
+              .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
+                auth: pullSnap.auth,
+                authority: pullSnap.authority,
+                chain: pullSnap.chain,
+                checkpoint: pullSnap.checkpoint,
+                seed: pullSeed,
+                credential: pullCred,
+              }))
+              .catch(() => {});
+          }
+        }
         seed.value=opened.seed;
         opened.dek?.fill(0);
         opened=undefined;
@@ -943,6 +1034,7 @@ onMounted(() => {
     history.replaceState(null, '', window.location.pathname + window.location.search);
   }
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
   document.addEventListener('visibilitychange', onVisible);
   init();
 });
@@ -950,6 +1042,7 @@ onBeforeUnmount(() => {
   unsubscribeExtAccountSession?.();
   unsubscribeExtAccountSession = null;
   window.removeEventListener('pagehide', onPageHide);
+  window.removeEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
   document.removeEventListener('visibilitychange', onVisible);
   connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
   connectSession = null;

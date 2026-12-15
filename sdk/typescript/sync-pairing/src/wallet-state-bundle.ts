@@ -79,6 +79,7 @@ export interface PendingGiftRecord {
   note: string
   deleteToken: string
   createdAtUnixMs: number
+  recipientLabel?: string
 }
 
 export interface WalletPreferences {
@@ -420,6 +421,7 @@ function encodePendingGiftRecord(
   w.writeStringField(8, gift.note)
   w.writeStringField(9, gift.deleteToken)
   w.writeInt64Field(10, gift.createdAtUnixMs)
+  w.writeStringField(11, gift.recipientLabel)
   return w.finish()
 }
 
@@ -641,6 +643,7 @@ function decodePendingGiftRecord(r: ProtoReader): PendingGiftRecord {
     note: '',
     deleteToken: '',
     createdAtUnixMs: 0,
+    recipientLabel: '',
   }
   while (r.hasMore()) {
     const { fieldNumber, wireType } = r.readTag()
@@ -684,6 +687,10 @@ function decodePendingGiftRecord(r: ProtoReader): PendingGiftRecord {
       case 10:
         expectWireType(wireType, WIRE_VARINT, 'PendingGiftRecord.created_at_unix_ms')
         out.createdAtUnixMs = r.readInt64Number()
+        break
+      case 11:
+        expectWireType(wireType, WIRE_LENGTH_DELIMITED, 'PendingGiftRecord.recipient_label')
+        out.recipientLabel = r.readString()
         break
       default:
         r.skipField(wireType)
