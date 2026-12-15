@@ -1519,16 +1519,32 @@ impl MinerApp {
                     4.0,
                     Stroke::new(1.0_f32, p.chart_avg_line),
                 );
-                painter.text(
-                    pos2(plot_rect.right() - 4.0, avg_y - 2.0),
-                    Align2::RIGHT_BOTTOM,
-                    format!(
-                        "avg {}",
-                        theme::format_hashrate_inline(chart_stats.avg_mh_s)
-                    ),
-                    label_font.clone(),
-                    p.chart_avg_line,
+                let avg_label = format!(
+                    "avg {}",
+                    theme::format_hashrate_inline(chart_stats.avg_mh_s)
                 );
+                let avg_galley =
+                    painter.layout_no_wrap(avg_label, label_font.clone(), p.chart_avg_line);
+                let pad = vec2(5.0, 1.5);
+                let box_size = avg_galley.size() + pad * 2.0;
+                let pill_rect = egui::Rect::from_min_size(
+                    pos2(
+                        plot_rect.right() - box_size.x - 2.0,
+                        (avg_y - box_size.y - 2.0).max(plot_rect.top()),
+                    ),
+                    box_size,
+                );
+                painter.rect_filled(
+                    pill_rect,
+                    CornerRadius::same(4),
+                    Color32::from_rgba_unmultiplied(
+                        p.console_bg.r(),
+                        p.console_bg.g(),
+                        p.console_bg.b(),
+                        215,
+                    ),
+                );
+                painter.galley(pill_rect.min + pad, avg_galley, p.chart_avg_line);
             }
 
             let window = self.hashrate_zoom.duration();
@@ -1783,66 +1799,74 @@ impl MinerApp {
                     ui.set_width(ui.available_width());
                     ui.set_min_height(ui.available_height());
 
+                    if filtered_count == 0 {
+                        ui.label(
+                            RichText::new("No matching log entries.")
+                                .size(12.0)
+                                .color(p.ink_muted),
+                        );
+                        return;
+                    }
+
+                    let filtered: Vec<&LogEntry> = self
+                        .logs
+                        .iter()
+                        .filter(|e| self.log_filter.matches(e.severity))
+                        .collect();
+
+                    let row_height = 18.0_f32;
                     ScrollArea::vertical()
+                        .id_salt("activity_log_scroll")
                         .auto_shrink([false, false])
                         .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            if filtered_count == 0 {
-                                ui.label(
-                                    RichText::new("No matching log entries.")
-                                        .size(12.0)
-                                        .color(p.ink_muted),
-                                );
-                                return;
-                            }
-                            for entry in self
-                                .logs
-                                .iter()
-                                .filter(|e| self.log_filter.matches(e.severity))
-                            {
+                        .show_rows(ui, row_height, filtered.len(), |ui, row_range| {
+                            ui.spacing_mut().item_spacing.y = 2.0;
+                            for entry in &filtered[row_range] {
                                 let (badge_text, badge_fg, badge_bg, msg_color) =
                                     match entry.severity {
                                         LogSeverity::Info => {
-                                            ("INFO", p.info_text, p.info_bg, p.ink_secondary)
+                                            (" INFO ", p.info_text, p.info_bg, p.ink_secondary)
                                         }
                                         LogSeverity::Warn => {
-                                            ("WARN", p.warning_text, p.warning_bg, p.warning_text)
+                                            (" WARN ", p.warning_text, p.warning_bg, p.warning_text)
                                         }
                                         LogSeverity::Error | LogSeverity::Bug => {
-                                            ("ERR ", p.danger_text, p.danger_bg, p.danger_text)
+                                            (" ERR  ", p.danger_text, p.danger_bg, p.danger_text)
                                         }
                                     };
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 7.0;
-                                    ui.label(
-                                        RichText::new(
-                                            entry.timestamp.format("%H:%M:%S").to_string(),
-                                        )
-                                        .size(11.0)
-                                        .monospace()
-                                        .color(p.ink_muted),
-                                    );
-                                    Frame::new()
-                                        .fill(badge_bg)
-                                        .corner_radius(CornerRadius::same(4))
-                                        .inner_margin(Margin::symmetric(5, 0))
-                                        .show(ui, |ui| {
-                                            ui.label(
-                                                RichText::new(badge_text)
-                                                    .size(10.0)
-                                                    .monospace()
-                                                    .strong()
-                                                    .color(badge_fg),
-                                            );
-                                        });
-                                    ui.label(
-                                        RichText::new(&entry.msg)
-                                            .size(11.5)
-                                            .monospace()
-                                            .color(msg_color),
-                                    );
-                                });
+                                let mut job = egui::text::LayoutJob::default();
+                                job.append(
+                                    &format!("{} ", entry.timestamp.format("%H:%M:%S")),
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: FontId::monospace(11.0),
+                                        color: p.ink_muted,
+                                        ..Default::default()
+                                    },
+                                );
+                                job.append(
+                                    badge_text,
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: FontId::monospace(10.0),
+                                        color: badge_fg,
+                                        background: badge_bg,
+                                        ..Default::default()
+                                    },
+                                );
+                                job.append(
+                                    &format!("  {}", entry.msg),
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: FontId::monospace(11.5),
+                                        color: msg_color,
+                                        ..Default::default()
+                                    },
+                                );
+                                let resp = ui.add(egui::Label::new(job).truncate());
+                                if resp.hovered() {
+                                    resp.on_hover_text(&entry.msg);
+                                }
                             }
                         });
                 });
