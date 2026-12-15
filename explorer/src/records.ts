@@ -1,4 +1,5 @@
 import { object, type Json, type ObjectValue } from './client.js';
+import { mempoolCloudElement } from './mempool-cloud.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -229,7 +230,13 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
   fee.className = 'mempool-fee';
   foot.append(fee);
 
-  card.append(top, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
+  const cloud = mempoolCloudElement({
+    txCount: Number(mempool.tx_count),
+    bytes: Number(mempool.bytes),
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+  }, { variant: 'strip', height: 42 });
+
+  card.append(top, cloud, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
   return card;
 }
 
@@ -251,10 +258,16 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   const main = node('strong', txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
   main.className = 'analytics-card-value';
 
+  const cloud = mempoolCloudElement({
+    txCount: Number(mempool.tx_count),
+    bytes: Number(mempool.bytes),
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+  }, { variant: 'overview', height: 96 });
+
   const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
   detail.className = 'analytics-card-detail';
 
-  card.append(head, main, mempoolFillBar(mempool.bytes, capacityBytes), detail);
+  card.append(head, main, cloud, mempoolFillBar(mempool.bytes, capacityBytes), detail);
   return card;
 }
 

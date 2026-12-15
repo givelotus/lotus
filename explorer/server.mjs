@@ -176,6 +176,7 @@ const assets = new Map([
   ['/dist/exact-decimal.js', ['dist/exact-decimal.js', 'text/javascript']],
   ['/dist/history.js', ['dist/history.js', 'text/javascript']],
   ['/dist/records.js', ['dist/records.js', 'text/javascript']],
+  ['/dist/mempool-cloud.js', ['dist/mempool-cloud.js', 'text/javascript']],
   ['/dist/miner-message.js', ['dist/miner-message.js', 'text/javascript']],
   ['/dist/mining-cost.js', ['dist/mining-cost.js', 'text/javascript']],
   ['/dist/watches.js', ['dist/watches.js', 'text/javascript']],

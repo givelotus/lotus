@@ -9,7 +9,7 @@ import { block, envelope, history, page, price, stats, priceValue } from './anal
 const staticTypes=new Map([
   ['/','text/html'],['/style.css','text/css'],['/favicon.png','image/png'],['/icon-512.png','image/png'],
   ['/manifest.webmanifest','application/manifest+json'],
-  ...['app','analytics','client','history','records','address-codec','address-watches','address-view','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
+  ...['app','analytics','client','history','records','mempool-cloud','address-codec','address-watches','address-view','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
 ]);
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
