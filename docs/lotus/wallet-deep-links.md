@@ -2,8 +2,6 @@
 
 A payment link asks a wallet to pay one address, optionally an exact amount. This page specifies the `lotus:` and `xpi:` URI grammar that Lotus wallets and SDKs parse, the chain identifiers a link may name, and how a wallet registers the scheme. It is an application format, not a consensus rule.
 
-The interactive receive-callback, message-sign and action URIs (`lotus:receive`, `lotus:sign`, `lotus:pay`) are not in Lotus at launch; see [Not in Lotus at launch](not-in-lotus-at-launch.md).
-
 ## Grammar
 
 ```text

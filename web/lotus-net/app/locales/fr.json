@@ -3800,5 +3800,21 @@
     "privacyLink": "Politique de confidentialité",
     "securityHeading": "Rappel de sécurité",
     "securityBody": "L’assistance Lotus et Vase ne vous demandera jamais votre phrase de récupération, vos clés privées ou vos parts de récupération. Ne les partagez jamais avec qui que ce soit."
+  },
+  "specPage": {
+    "titleSuffix": "Spécification",
+    "contents": "Sommaire de la spécification",
+    "navLabel": "Spécification",
+    "source": "Source de cette page",
+    "vectors": "Vecteurs de conformité",
+    "singlePage": "Lire sur une seule page",
+    "pager": "Pages précédente et suivante",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "groups": {
+      "protocol": "Protocole",
+      "building": "Construire sur Lotus",
+      "conformance": "Conformité"
+    }
   }
 }

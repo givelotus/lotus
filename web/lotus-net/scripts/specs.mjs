@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { assetHref } from './asset-href.mjs'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { publishVectors } from './spec-vectors.mjs'
@@ -29,7 +29,6 @@ export const specPages = [
   { group: 'Protocol', slug: 'snowstorm-core', file: 'snowstorm-core.md', label: 'Snowstorm reconciliation core', span: 'snowstorm-core-normative', numbered: false },
   { group: 'Protocol', slug: 'networking', file: 'networking.md', label: 'Networking and sync' },
   { group: 'Protocol', slug: 'network-parameters', file: 'network-parameters.md', label: 'Network parameters' },
-  { group: 'Protocol', slug: 'not-in-lotus-at-launch', file: 'not-in-lotus-at-launch.md', label: 'Not in Lotus at launch' },
   { group: 'Building on Lotus', slug: 'lotus-language', file: 'lotus-language.md', label: 'Lotus language' },
   { group: 'Building on Lotus', slug: 'script-abi', file: 'script-abi.md', label: 'Script ABI' },
   { group: 'Building on Lotus', slug: 'psbt', file: 'psbt.md', label: 'Partially signed transactions' },
@@ -240,7 +239,7 @@ const katexHead = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/kat
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous" onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>`
 const siteOrigin = 'https://lotus.net'
 const shareImage = siteOrigin + '/assets/lotus-share-card.png'
-const tableScrollStyle = '<style>.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:1.25rem 0}.table-scroll>table{display:table;width:max-content;min-width:100%;max-width:none;overflow:visible}</style>'
+const tableScrollStyle = '<style>.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;margin:1.25rem 0}.table-scroll>table{display:table;width:100%;max-width:none;overflow:visible}</style>'
 function extractDescription(markdown, fallback) {
   const plain = markdown
     .replace(/^---[\s\S]*?---\n/, '')
@@ -357,7 +356,10 @@ function anchorInstructions(html, anchors) {
   })
 }
 
-export function renderSpecs({ root = repo, out = path.join(project, 'public'), revision = buildRevision(), vectorSection = () => '' } = {}) {
+// Renders every page. `out` receives a standalone HTML copy of each page, which the link check
+// reads; `assets` receives the example files the pages link to; `data`, when given, receives the
+// JSON that the site's Nuxt page at /developers/specs/ renders inside the site's own header and footer.
+export function renderSpecs({ root = repo, out = path.join(project, 'public'), assets = out, data = null, revision = buildRevision(), vectorSection = () => '' } = {}) {
   const blob = 'https://github.com/givelotus/lotus/blob/' + revision + '/'
   const routes = new Map(specPages.map(page => [docsDir + page.file, routeOf(page)]))
   const examples = path.join(root, docsDir, 'examples')
@@ -365,8 +367,8 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), r
     for (const name of readdirSync(examples)) {
       if (!/^[\w-]+\.json$/.test(name)) continue
       routes.set(docsDir + 'examples/' + name, base + 'examples/' + name)
-      mkdirSync(path.join(out, base, 'examples'), { recursive: true })
-      writeFileSync(path.join(out, base, 'examples', name), readTree(root, docsDir + 'examples/' + name))
+      mkdirSync(path.join(assets, base, 'examples'), { recursive: true })
+      writeFileSync(path.join(assets, base, 'examples', name), readTree(root, docsDir + 'examples/' + name))
     }
   }
   const instructionAnchors = new Set()
@@ -382,7 +384,7 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), r
       content = content.slice(content.indexOf('\n', begin) + 1, end)
     }
     const title = content.match(/^# (.+)/m)?.[1] ?? page.label
-    const number = page.slug ? String(++counter) : ''
+    const number = String(++counter)
     let html = renderMarkdown(content, { file, routes, blob, slugger: new GithubSlugger() })
     if (page.slug === 'scripts') html = anchorInstructions(html, instructionAnchors)
     const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
@@ -418,22 +420,49 @@ ${scrollSpy}${tabScript}</body></html>
     mkdirSync(path.dirname(dest), { recursive: true })
     writeFileSync(dest, html)
   })
+  if (data) writeSpecData(data, pages)
   const chapters = pages.map(({ content, ...page }) => page)
   return { chapters, instructionAnchors, blob }
 }
 
+// The site's page reads nav.json for the sidebar and one file per page for its body.
+export const dataKey = page => page.slug || 'index'
+function writeSpecData(dir, pages) {
+  mkdirSync(path.join(dir, 'pages'), { recursive: true })
+  const groups = []
+  for (const page of pages) {
+    let group = groups.find(g => g.name === page.group)
+    if (!group) groups.push(group = { name: page.group, pages: [] })
+    group.pages.push({ key: dataKey(page), route: page.route, label: page.label, number: page.number, headings: page.headings })
+  }
+  writeFileSync(path.join(dir, 'nav.json'), JSON.stringify({ groups }) + '\n')
+  pages.forEach((page, index) => {
+    const link = other => other ? { route: other.route, label: other.label } : null
+    writeFileSync(path.join(dir, 'pages', dataKey(page) + '.json'), JSON.stringify({
+      route: page.route,
+      title: page.title,
+      description: extractDescription(page.content, `${page.title} — Lotus protocol specification.`),
+      article: page.article,
+      source: page.source,
+      prev: link(pages[index - 1]),
+      next: link(pages[index + 1]),
+    }) + '\n')
+  })
+}
+
 // Every link from a generated page into /developers/ must reach a generated file, and its
 // fragment must name an element of that file.
+// `out` is one output directory or several, read as one site.
 export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
   const pages = new Map()
-  const walk = dir => {
+  const walk = (root, dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(abs)
-      else pages.set('/' + path.relative(out, abs).split(path.sep).join('/'), abs)
+      if (entry.isDirectory()) walk(root, abs)
+      else pages.set('/' + path.relative(root, abs).split(path.sep).join('/'), abs)
     }
   }
-  for (const prefix of prefixes) if (existsSync(path.join(out, prefix))) walk(path.join(out, prefix))
+  for (const root of [out].flat()) for (const prefix of prefixes) if (existsSync(path.join(root, prefix))) walk(root, path.join(root, prefix))
   const ids = new Map()
   const idsOf = file => {
     if (!ids.has(file)) ids.set(file, new Set([...readFileSync(file, 'utf8').matchAll(/\sid="([^"]+)"/g)].map(m => m[1])))
@@ -468,10 +497,11 @@ export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
 // generated page or file, and its fragment an anchor on that page.
 export function checkAppLinks(out, appDir = path.join(project, 'app')) {
   const files = []
+  const generated = path.join(appDir, 'data/specs')
   const walk = dir => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(abs)
+      if (entry.isDirectory()) { if (abs !== generated) walk(abs) }
       else if (/\.(vue|js|mjs|ts|json)$/.test(entry.name)) files.push(abs)
     }
   }
@@ -487,7 +517,8 @@ export function checkAppLinks(out, appDir = path.join(project, 'app')) {
     for (const href of hrefs) {
       count++
       const url = new URL(href, 'https://lotus.net')
-      const target = path.join(out, url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname)
+      const page = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname
+      const target = [out].flat().map(root => path.join(root, page)).find(existsSync) ?? page
       const fragment = decodeURIComponent(url.hash.slice(1))
       const where = `${path.relative(appDir, file)}: ${href}`
       if (!existsSync(target)) broken.push(`${where} (no such page)`)
@@ -520,6 +551,12 @@ ${renderMarkdown(body, { file, routes: new Map(), blob, slugger: new GithubSlugg
 
 async function main() {
   const out = path.join(project, 'public')
+  // The pages themselves are Nuxt pages now; only the vectors and examples are files in public/.
+  rmSync(path.join(out, base), { recursive: true, force: true })
+  const check = path.join(project, '.spec-check')
+  rmSync(check, { recursive: true, force: true })
+  const data = path.join(project, 'app/data/specs')
+  rmSync(data, { recursive: true, force: true })
   const revision = buildRevision()
   const { wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures } = profile
   const testedProfiles = [{ profile: profile.profile, wallet, daemon, daemon_tree, network, address_hrp, decimals, observed_payment, fixtures }]
@@ -527,11 +564,11 @@ async function main() {
   writeFileSync(path.join(out, 'developers/tooling-v1.json'), JSON.stringify({ ...catalog, testedProfiles }, null, 2) + '\n')
   const read = file => readTree(repo, file)
   const vectorSection = await publishVectors({ project, revision, base, read, escape: esc })
-  const { chapters, instructionAnchors, blob } = renderSpecs({ out, revision, vectorSection })
+  const { chapters, instructionAnchors, blob } = renderSpecs({ out: check, assets: out, data, revision, vectorSection })
   publishDocs({ project, revision, chapters, registry: read(docsDir + 'tools/opcodes.json'), instructionAnchors, escape: esc })
   publishLegacy(repo, out, blob)
-  const checked = checkLinks(out)
-  const appLinks = checkAppLinks(out)
+  const checked = checkLinks([check, out])
+  const appLinks = checkAppLinks([check, out])
   console.log(`specs: ${chapters.length} pages at ${revision}, ${checked} files link-checked, ${appLinks} site links into the specification checked`)
 }
 

@@ -18,7 +18,7 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 
 - A chain id is the tagged hash of the network's name, `ChainID = H_chain(ASCII(name))`, that is `B3("Lotus/chain" || 00 || ASCII(name))`. Every network uses this rule, regtest included. The tag is listed in [Serialization formats](serialization.md#tagged-hash-labels).
 - The first peer is a public node, not a DNS seeder. Finding no seeder records under the name, the node keeps the name as a peer address on the default port, syncs from it as an outbound peer, and learns the rest by address gossip.
-- There are no fixed seeds. The inherited eCash seeders and fixed seeds are removed.
+- The node has no fixed seeds.
 - RPC binds to loopback with the inherited authenticated RPC controls. Tests use separate data directories and dynamically allocated loopback ports, never the live defaults.
 - The P2P magic is used only where the 28-byte message header is ([Serialization formats](serialization.md#p2p-message-header)); `p2p-lotus` messages carry no magic ([Networking and sync](networking.md#transports)).
 - CAIP-2 chain identifiers for applications are listed in [Browser Connect](browser-connect.md#caip-2-chain-identification).
@@ -80,11 +80,10 @@ Regtest runs the same rules as mainnet and testnet: the same issuance, the same 
 | Target | Genesis target `0x207fffff`, never retargets, so every block's work is $W_g = 2$. The reference work stays at $W_g$ and the tail stays at $T_g$. |
 | Genesis block and chain id | Its own, from the name `Lotus regtest` (table above) |
 | Block size floor and window | Settable at startup with `-regtestblocksizefloor` and `-regtestblocksizewindow`, so tests reach the size rules with small blocks |
-| Transaction versions | Also accepts the inherited versions 1 and 2, so legacy coins exist only on regtest |
+| Transaction versions | Also accepts the inherited transaction versions 1 and 2, for the node's inherited tests |
 | Coin lifetime minimum | 1,000 blocks ([Monetary rules](monetary.md)) |
 | Snowstorm minimum polled | May be lowered below K with `-snowstormminpolled` ([Snowstorm](snowstorm.md)) |
 | Coinbase split | Staking rewards and the treasury are off by default (`enableStakingRewards` and `enableTreasury` false), so the inherited tests keep one-output coinbases; tests of the split turn both on. Mainnet and testnet have both on. |
-| Stake payout scripts | Also accepts the inherited standard scripts ([Networking and sync](networking.md#stake-ownership)) |
 | Other test-chain parameters | As inherited. Coinbase maturity is 100 blocks, as on every network. |
 
 Testnet has no difficulty exception: it follows the same difficulty rule as mainnet, so its subsidy index also reads 1 at its first block.

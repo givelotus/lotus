@@ -4,6 +4,8 @@
 /.wrangler/
 /node_modules/
 /public/developers/specs/
+/app/data/specs/
+/.spec-check/
 /public/developers/tooling-v1.json
 /.review-downloads/
 /public/legacy/specs/

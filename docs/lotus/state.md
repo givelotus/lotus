@@ -99,7 +99,6 @@ A coin is its outpoint, its output and its creation metadata ([coin record](seri
 - `expiration_height` uses the lifespan that [coin expiry](monetary.md) gives the coin from `fee_per_output` and the rent of the block that creates it. Block connection computes `fee_per_output` and `expiration_height` when it creates the coin, and they never change.
 - A record is canonical only if it decodes completely, `coinbase` is `0` or `1`, `encoding_version` is `2`, `expiration_height` is nonzero, and it re-encodes to the same bytes.
 - A decoder does not recompute `expiration_height`: the lifespan depends on network parameters and on the rent of the creating block. A record received with a proof is authenticated by its leaf.
-- A record is told apart by the first byte of its output: `80` is a `LegacyCoinOutput`, any other byte a Lotus `Output`. [Transactions](transactions.md) gives that encoding's canonical form and the only scripts and witnesses that spend it.
 - The serialization's example record has `fee_per_output = 250,000` and `expiration_height = 381,407`. It is an encoding example; a record's expiry is whatever its creating block computed.
 - This is the encoding `EncodeCoin` produces and `DecodeCoinBytes` accepts (`src/lotus_v2/sparse_state.cpp`), and the reference model's `coin.py`.
 
@@ -138,7 +137,7 @@ Key bit `d` is `bit(key, d) = (key[d//8] >> (d%8)) & 1`: bit `d` of the key read
 
 ## Coin proofs
 
-A coin proof shows that an outpoint has a coin, or has none, at a given `UtxoRoot`. The node builds and checks these proofs (`CoinProof`, `VerifyCoinProof` in `src/lotus_v2/sparse_state.h`); no RPC serves them ([not in Lotus at launch](not-in-lotus-at-launch.md)).
+A coin proof shows that an outpoint has a coin, or has none, at a given `UtxoRoot`. The node builds and checks these proofs (`CoinProof`, `VerifyCoinProof` in `src/lotus_v2/sparse_state.h`).
 
 ### Coin proof encoding
 
@@ -331,7 +330,7 @@ Nothing. A header's time must exceed its parent's median time past, which keeps 
 
 ### History proofs
 
-Nothing here makes a block valid or invalid. It is what a client that holds one recent header uses to check claims about that header's ancestors. The node has these checks as library functions (`VerifyHeaderInclusionProof`, `VerifyHistoryPrefix`, `VerifyHistoryWindow`, `VerifyHeaderNodeProof`); serving proofs and a sampling verifier are [not in Lotus at launch](not-in-lotus-at-launch.md).
+Nothing here makes a block valid or invalid. It is what a client that holds one recent header uses to check claims about that header's ancestors. The node has these checks as library functions (`VerifyHeaderInclusionProof`, `VerifyHistoryPrefix`, `VerifyHistoryWindow`, `VerifyHeaderNodeProof`).
 
 #### Opening the history root
 

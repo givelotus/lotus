@@ -16,7 +16,7 @@ A Lotus address names the output a payer creates: either an explicit branch root
 - The node's decoder accepts types 0 and 1 and rejects every other selector.
 - Unknown types are never guessed or read as type 0.
 - Each assigned template fixes its exact program bytes, parameter encoding and branch-root derivation. A change to a template's meaning needs a new type.
-- Types 3–31 are unassigned. See [Not in Lotus at launch](not-in-lotus-at-launch.md).
+- Types 3–31 are unassigned.
 
 ### Type 0: explicit branch root
 
@@ -186,12 +186,9 @@ Payment request: `xpi:<address>[?amount=<decimal XPI>...]`, BIP21 style. Scheme 
 
 ## Coinbase payouts
 
-- A version-7 coinbase pays a native output. The mining RPCs take a native type-0 or type-1 address for the node's network and pay `branches=[root], paths=[[0]]`; any other address is refused ("Native coinbase requires a native address for this network; legacy address payouts are unsupported").
-- Coinbase versions 1 and 2 (legacy) are accepted only on regtest, with a legacy address.
-- There is no automatic translation based on whether the node owns the key. A legacy P2PKH address holds HASH160 of a SEC public key; BLAKE3 of the x-only key cannot be derived from it.
-- Native scripts run with the native opcode table, not the legacy Bitcoin Script table. Hashing raw legacy P2PKH bytecode into a native branch does not make the type-1 program, and such an output is unspendable. Rescan, restart, relabeling or ownership lookup cannot repair it.
+- A version-7 coinbase pays a native output. The mining RPCs take a native type-0 or type-1 address for the node's network and pay `branches=[root], paths=[[0]]`; any other address is refused.
 - The staking reward is paid to the proof's payout script, which must be a native keyhash program ([stake ownership](networking.md#stake-ownership)). The treasury share is paid to the treasury slate Avalanche selects ([coinbase payouts](monetary.md#coinbase-payouts)).
-- Implementations fail closed when a required native payment cannot be built; they never invent a recipient or translate legacy hashes.
+- Implementations fail closed when a required native payment cannot be built; they never invent a recipient.
 
 ---
 

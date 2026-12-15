@@ -3800,5 +3800,21 @@
     "privacyLink": "Privacy Policy",
     "securityHeading": "Security reminder",
     "securityBody": "Lotus and Vase support will never ask for your seed phrase, private keys, or recovery shares. Never share them with anyone."
+  },
+  "specPage": {
+    "titleSuffix": "Specification",
+    "contents": "Specification contents",
+    "navLabel": "Specification",
+    "source": "Source of this page",
+    "vectors": "Conformance vectors",
+    "singlePage": "Read on one page",
+    "pager": "Previous and next pages",
+    "previous": "Previous",
+    "next": "Next",
+    "groups": {
+      "protocol": "Protocol",
+      "building": "Building on Lotus",
+      "conformance": "Conformance"
+    }
   }
 }

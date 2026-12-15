@@ -11,8 +11,8 @@ The Lotus PSBT profile is the wallet interchange format for building and signing
 ### Versions
 
 - PSBT version is `0x4c560001` (four value bytes `0100564c`); transaction version is 7. The PSBT version is a local assignment, not a Bitcoin BIP registration.
-- A native document MUST NOT contain `PSBT_GLOBAL_UNSIGNED_TX` (`00`). The legacy PSBT parser, which requires that field and does not recognize `PSBT_GLOBAL_VERSION`, therefore rejects it.
-- A dispatcher MUST validate the global map before choosing a parser, and MUST NOT retry a failed native document as legacy PSBT. Legacy PSBTs keep their format and cannot spend native coins.
+- A native document MUST NOT contain `PSBT_GLOBAL_UNSIGNED_TX` (`00`). A BIP174 parser, which requires that field and does not recognize `PSBT_GLOBAL_VERSION`, therefore rejects it.
+- A dispatcher MUST validate the global map before choosing a parser, and MUST NOT retry a failed native document as a BIP174 PSBT.
 
 ## Framing
 
@@ -45,7 +45,7 @@ The Lotus PSBT profile is the wallet interchange format for building and signing
 
 ### Keys
 
-- All global standard keys except `04`, `05`, `fb` and `fc` reject. All standard input and output keys except `fc` reject. This keeps legacy UTXOs, final scriptSigs and Taproot data out of native fields.
+- All global standard keys except `04`, `05`, `fb` and `fc` reject. All standard input and output keys except `fc` reject. This keeps Bitcoin UTXO, final scriptSig and Taproot data out of native fields.
 - Unassigned standard types are not an extension mechanism.
 - Unknown proprietary identifiers are opaque and preserved.
 - Within the `lotus-v2` identifier, unknown subtypes below `0x80` reject; subtypes `0x80` and above are noncritical opaque metadata, preserved and never used to authorize signing.
@@ -82,13 +82,9 @@ A proprietary key is `fc || 08 || ASCII("lotus-v2") || CS(subtype) || keydata`. 
 
 | Scheme | Meaning | Key | Modes | Coins |
 | --- | --- | --- | --- | --- |
-| 0 | Native BIP340 | 32 bytes | 0, 1, 2 | Native coins, and legacy P2PKH coins (bridge) |
-| 1 | Legacy bridge ECDSA | 33 or 65 bytes, valid SEC | 0, 1, 2 | Legacy P2SH coins only |
-| 2 | Legacy bridge Schnorr | 33 or 65 bytes, valid SEC | 0, 1, 2 | Legacy P2SH coins only |
+| 0 | BIP340 | 32 bytes | 0, 1, 2 | Every coin |
 
 - Other schemes and modes reject.
-- For a legacy P2PKH coin under scheme 0: the template witness script and siblings are empty, the witness position is zero, the argument vector is exactly `[empty_signature_slot, compressed_SEC_pubkey]`, and the request key is that SEC key's 32-byte x-coordinate. The full compressed key must hash to the coin's P2PKH hash before signing. Scheme 0 authorizes no other legacy script.
-- An implementation may support only scheme 0, but MUST reject signing or finalization for schemes it does not support, never reinterpret them.
 
 ### Template
 
@@ -124,8 +120,8 @@ prev_txid:32 || prev_index:u32 || Bytes(CoinOutput)
 || encoding_version:u8 (=2) || fee_per_output:u64 || expiration_height:u64
 ```
 
-- Its maximum is 10,085 bytes (`MAX_COIN_BYTES`) and the metadata suffix is 34 bytes (`COIN_METADATA_BYTES`). The last 17 bytes are the version and the fee and expiry provenance.
-- A native CoinOutput uses the native output codec; a legacy CoinOutput is `80 || value:u64 || Bytes(scriptPubKey)`.
+- Its maximum is 298 bytes (`MAX_NATIVE_COIN_BYTES`) and the metadata suffix is 34 bytes (`COIN_METADATA_BYTES`). The last 17 bytes are the version and the fee and expiry provenance.
+- CoinOutput uses the output codec.
 - Burn coins reject. The bytes must round-trip exactly, and the embedded outpoint must equal the template input's. Absent provenance is never replaced with zero metadata.
 
 ### Coin proofs
@@ -165,9 +161,6 @@ The digest comes from `PrepareSigningContextChecked` and `SigningMessage` with t
 - Every mode binds ChainID and the invocation selector. Mode 2 requires that output to exist.
 - A 65-byte signature ending in `00` rejects.
 - Partial modes need explicit wallet or user authorization and must not be described as approving other inputs or the complete fee.
-- Legacy P2PKH bridge signatures use the same BIP340 form.
-- Legacy P2SH bridge signatures use the bridge checker and selector, with the legacy coin script and redeem-script binding; the appended hash type is exactly `41`, `c1`, `c3` for modes 0, 1, 2. Legacy P2SH Schnorr is not BIP340 (a scheme-2 signature is 65 bytes).
-- Never sign a version-7 bridge input with the legacy transaction digest. P2SH redeem scripts stay in the native witness's fixed script, never substituted after a signature is collected.
 
 ## Combination
 
@@ -182,7 +175,6 @@ The digest comes from `PrepareSigningContextChecked` and `SigningMessage` with t
 - It copies ARGUMENTS, replaces only declared signature slots, and requires every requested signature (for a multisig witness, m of them). Nothing is inferred from a signature's length.
 - Each FINAL_ARGUMENTS must equal this construction exactly; non-signature bytes cannot change. If already present it must match, else the document rejects.
 - ARGUMENTS, requests, signatures, coins, proofs and unknown fields are kept after finalization, so independent extractors can verify the result. Unlike Bitcoin PSBT, nothing is cleaned up.
-- The node's finalizer rejects legacy bridge inputs ("legacy bridge PSBT finalization is unsupported").
 
 ## Extraction
 
@@ -194,13 +186,13 @@ The digest comes from `PrepareSigningContextChecked` and `SigningMessage` with t
 
 ## Node RPCs
 
-The node dispatches native documents in `decodepsbt`, `combinepsbt`, `finalizepsbt`, `converttopsbt` and `utxoupdatepsbt`, and in the wallet's `walletprocesspsbt`; `walletcreatefundednativepsbt` creates one. Native documents use their own container path with the shared map framing and the consensus codecs, never `ProduceSignature` or `final_script_sig`. The inherited `src/psbt.*` handles legacy PSBTs only; legacy bridge signatures are checked by `src/script/bridge_checker.*` and `CScriptCheck::CheckLegacyBridgeInput`.
+The node dispatches native documents in `decodepsbt`, `combinepsbt`, `finalizepsbt`, `converttopsbt` and `utxoupdatepsbt`, and in the wallet's `walletprocesspsbt`; `walletcreatefundednativepsbt` creates one. Native documents use their own container path with the shared map framing and the consensus codecs, never `ProduceSignature` or `final_script_sig`.
 
 ## Conformance tests
 
 - `examples/psbt-profile-vectors.json`, checked by `tools/psbt_profile_checks.py`, covers container and schema rejection and round-trip preservation. It does not test signatures, coin proofs or the VM.
 - The node's `src/lotus_v2/psbt_test/profile_vectors.json` is checked by `psbt_test/check_vectors.py`.
-- Implementation tests must cover a native standard-program coin, mixed native and legacy bridge inputs, coin substitution, wrong ChainID, altered core fields or proofs, all three modes, per-slot signature conflicts, unknown metadata preservation, final-argument tampering, and full extraction and validation. Coinbase and mint rejection is required.
+- Implementation tests must cover a native standard-program coin, coin substitution, wrong ChainID, altered core fields or proofs, all three modes, per-slot signature conflicts, unknown metadata preservation, final-argument tampering, and full extraction and validation. Coinbase and mint rejection is required.
 
 ---
 

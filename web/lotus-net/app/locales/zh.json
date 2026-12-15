@@ -3800,5 +3800,21 @@
     "privacyLink": "隐私政策",
     "securityHeading": "安全提醒",
     "securityBody": "Lotus 和 Vase 支持人员绝不会向您索要助记词、私钥或恢复分片。请勿向任何人透露这些信息。"
+  },
+  "specPage": {
+    "titleSuffix": "规范",
+    "contents": "规范目录",
+    "navLabel": "规范",
+    "source": "本页源文件",
+    "vectors": "一致性测试向量",
+    "singlePage": "单页阅读",
+    "pager": "上一页和下一页",
+    "previous": "上一页",
+    "next": "下一页",
+    "groups": {
+      "protocol": "协议",
+      "building": "基于 Lotus 构建",
+      "conformance": "一致性"
+    }
   }
 }

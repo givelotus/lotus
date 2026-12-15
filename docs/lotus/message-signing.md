@@ -59,7 +59,6 @@ For a type-1 address ([addresses](addresses.md)):
 - P and −P have the same x-only keyhash, matching native BIP340 spending authority. Recovery parity affects recovery, not the address preimage.
 - The verifier needs no VM and no wallet.
 - Type-0 addresses and other templates are not accepted by this single-key API.
-- Legacy P2PKH addresses on the Lotus node use the Lotus digest above with the legacy address's own HASH160 of the SEC key, and headers 27–34 keep their compression meaning. Legacy P2SH is not a message target.
 
 ## RPCs
 

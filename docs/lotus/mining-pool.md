@@ -56,13 +56,13 @@ The node matches the path exactly and passes a query string to the handler. `/po
 ### Enabling the pool
 
 - The pool exists only on a node that runs with `-server=1`. It is on by default there, and `-miningpool=0` turns it off.
-- The Lotus Node browser wallet uses these JSON-RPC methods through its application RPC client ([browser pool client](../../wallets/node-pwa/src/lib/browser-pool-miner.js)). The pool speaks no Stratum; see [Not in Lotus at launch](not-in-lotus-at-launch.md).
+- The Lotus Node browser wallet uses these JSON-RPC methods through its application RPC client ([browser pool client](../../wallets/node-pwa/src/lib/browser-pool-miner.js)).
 
 ## Worker and job identity
 
 - A worker ID is a string. The full string identifies its share target, counters and nonce prefix. The empty string resolves to `default`.
 - An address worker supplies a native address for the active network, optionally followed by `.rig` or another suffix. The part before the first dot selects the native output policy. Distinct full IDs may pay the same policy.
-- Job creation and share submission reject wrong-network and malformed native addresses, legacy addresses, and script hex when resolving the worker payout.
+- Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.
 - The reserved `default`, `sub:<label>`, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's `IsHex` check.
 - Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.
 - A job slot holds the frozen block template and coinbase.

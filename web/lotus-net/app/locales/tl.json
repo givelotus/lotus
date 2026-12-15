@@ -3800,5 +3800,21 @@
     "privacyLink": "Patakaran sa Privacy",
     "securityHeading": "Paalala sa seguridad",
     "securityBody": "Hindi kailanman hihingin ng suporta ng Lotus at Vase ang iyong seed phrase, mga private key, o mga recovery share. Huwag kailanman ibahagi ang mga ito kaninuman."
+  },
+  "specPage": {
+    "titleSuffix": "Espesipikasyon",
+    "contents": "Nilalaman ng espesipikasyon",
+    "navLabel": "Espesipikasyon",
+    "source": "Pinagmulan ng pahinang ito",
+    "vectors": "Mga vector ng pagsunod",
+    "singlePage": "Basahin sa iisang pahina",
+    "pager": "Nakaraan at susunod na pahina",
+    "previous": "Nakaraan",
+    "next": "Susunod",
+    "groups": {
+      "protocol": "Protocol",
+      "building": "Pagbuo sa Lotus",
+      "conformance": "Pagsunod"
+    }
   }
 }
