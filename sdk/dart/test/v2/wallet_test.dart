@@ -315,6 +315,45 @@ void main() {
             auxRand: () => _zeroAux,
           );
 
+      test('native outputs keep the web wallet one-percent dust margin', () {
+        // Vase Web (planLotusOutputs) refuses outputs and change below
+        // dust_limit + ceil(dust_limit / 100); the next block may raise
+        // the node's dust limit.
+        final dust = BigInt.parse(feeRow['dust_limit_atoms']);
+        final minimum = dust + (dust + BigInt.from(99)) ~/ BigInt.from(100);
+        expect(policy.dustLimit, minimum);
+        V2BuiltTransaction pay(BigInt amount, BigInt inputAmount) =>
+            buildV2Payment(
+              policy: policy,
+              network: V2Network.regtest,
+              coins: [
+                V2SpendableCoin(
+                  txid: coin.txid,
+                  outIndex: coin.outIndex,
+                  output: V2Output.payment(inputAmount, key.branchRoot),
+                  key: key,
+                  height: coin.height,
+                  isCoinbase: coin.isCoinbase,
+                ),
+              ],
+              recipients: [V2Recipient(recipient, amount)],
+              changeBranchRoot: change.branchRoot,
+              tipHeight: 101,
+              auxRand: () => _zeroAux,
+            );
+        expect(
+          () => pay(dust, coin.output.value),
+          throwsA(isA<V2PaymentException>()),
+        );
+        expect(pay(minimum, coin.output.value).tx.outputs.first.value, minimum);
+        // Change of exactly the dust limit is folded into the fee.
+        final withChange = pay(minimum, coin.output.value);
+        final fee = withChange.fee;
+        final exact = pay(minimum, minimum + fee + dust);
+        expect(exact.change, isNull);
+        expect(exact.tx.outputs, hasLength(1));
+      });
+
       test('rejects a stateful native extra below the indexed dust limit', () {
         final extra = V2Output(
           flags: V2OutputFlags.hasState,

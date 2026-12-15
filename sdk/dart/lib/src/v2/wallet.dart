@@ -196,7 +196,16 @@ class V2FeePolicy {
   static const publicTestnet = V2FeePolicy(feePerKb: 1000);
 
   BigInt get feePerKb => BigInt.from(_feePerKb);
-  BigInt get dustLimit => _rates?.dustLimitAtoms ?? BigInt.from(_dustLimit);
+
+  /// The smallest native output or change this policy creates. With the
+  /// node's rates it is the dust limit plus a one-percent margin, rounded up,
+  /// as Vase Web uses: the next block may raise the dust limit.
+  BigInt get dustLimit => switch (_rates) {
+    final rates? =>
+      rates.dustLimitAtoms +
+          (rates.dustLimitAtoms + BigInt.from(99)) ~/ BigInt.from(100),
+    null => BigInt.from(_dustLimit),
+  };
 
   /// Price keyhash inputs and the outputs produced by this payment.
   /// Indexed rates need the generated coin count to apply the removal discount.
