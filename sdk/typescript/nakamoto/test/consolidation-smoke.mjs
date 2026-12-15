@@ -20,7 +20,8 @@ test('dist/cjs carries {"type":"commonjs"} marker and pinned @noble/* versions',
   )
   assert.deepEqual(cjsMarker, { type: 'commonjs' })
   assert.equal(pkg.name, '@givelotus/nakamoto')
-  assert.equal(pkg.version, '0.2.0')
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
+  assert.equal(pkg.version, lock.packages[''].version)
   assert.deepEqual(pkg.dependencies, {
     '@noble/curves': '1.9.1',
     '@noble/hashes': '1.8.0',
