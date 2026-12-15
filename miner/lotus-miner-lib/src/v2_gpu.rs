@@ -195,19 +195,139 @@ pub fn device_info(device_index: usize) -> Result<String> {
 }
 
 const MAX_HITS: usize = 64;
+const KERNEL_TEMPLATE_WORDS: usize = TEMPLATE_WORDS + 32;
+
+const BLAKE3_IV: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+const BLAKE3_CHUNK_START: u32 = 1;
+
+fn blake3_g(v: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize, x: u32, y: u32) {
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(x);
+    v[d] = (v[d] ^ v[a]).rotate_right(16);
+    v[c] = v[c].wrapping_add(v[d]);
+    v[b] = (v[b] ^ v[c]).rotate_right(12);
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(y);
+    v[d] = (v[d] ^ v[a]).rotate_right(8);
+    v[c] = v[c].wrapping_add(v[d]);
+    v[b] = (v[b] ^ v[c]).rotate_right(7);
+}
+
+fn kernel_templates(job: &SearchJob) -> [u32; KERNEL_TEMPLATE_WORDS] {
+    let base = job.templates();
+    let mut out = [0u32; KERNEL_TEMPLATE_WORDS];
+    out[..TEMPLATE_WORDS].copy_from_slice(&base);
+
+    // Precompute invariant Round 0 prefix for work block 0 (cols 0..2 + col 3 half 1).
+    let mut w = [
+        BLAKE3_IV[0],
+        BLAKE3_IV[1],
+        BLAKE3_IV[2],
+        BLAKE3_IV[3],
+        BLAKE3_IV[4],
+        BLAKE3_IV[5],
+        BLAKE3_IV[6],
+        BLAKE3_IV[7],
+        BLAKE3_IV[0],
+        BLAKE3_IV[1],
+        BLAKE3_IV[2],
+        BLAKE3_IV[3],
+        0,
+        0,
+        64,
+        BLAKE3_CHUNK_START,
+    ];
+    blake3_g(&mut w, 0, 4, 8, 12, base[0], base[1]);
+    blake3_g(&mut w, 1, 5, 9, 13, base[2], base[3]);
+    blake3_g(&mut w, 2, 6, 10, 14, base[4], base[5]);
+    w[3] = w[3].wrapping_add(w[7]).wrapping_add(base[6]);
+    w[15] = (w[15] ^ w[3]).rotate_right(16);
+    w[11] = w[11].wrapping_add(w[15]);
+    w[7] = (w[7] ^ w[11]).rotate_right(12);
+    out[TEMPLATE_WORDS..TEMPLATE_WORDS + 16].copy_from_slice(&w);
+
+    // Precompute invariant Round 0 prefix for id block 0 (cols 0..3 + diag 0 + diag 1 half 1).
+    let mut id = [
+        BLAKE3_IV[0],
+        BLAKE3_IV[1],
+        BLAKE3_IV[2],
+        BLAKE3_IV[3],
+        BLAKE3_IV[4],
+        BLAKE3_IV[5],
+        BLAKE3_IV[6],
+        BLAKE3_IV[7],
+        BLAKE3_IV[0],
+        BLAKE3_IV[1],
+        BLAKE3_IV[2],
+        BLAKE3_IV[3],
+        0,
+        0,
+        64,
+        BLAKE3_CHUNK_START,
+    ];
+    blake3_g(&mut id, 0, 4, 8, 12, base[32], base[33]);
+    blake3_g(&mut id, 1, 5, 9, 13, base[34], base[35]);
+    blake3_g(&mut id, 2, 6, 10, 14, base[36], base[37]);
+    blake3_g(&mut id, 3, 7, 11, 15, base[38], base[39]);
+    blake3_g(&mut id, 0, 5, 10, 15, base[40], base[41]);
+    id[1] = id[1].wrapping_add(id[6]).wrapping_add(base[42]);
+    id[12] = (id[12] ^ id[1]).rotate_right(16);
+    id[11] = id[11].wrapping_add(id[12]);
+    id[6] = (id[6] ^ id[11]).rotate_right(12);
+    out[TEMPLATE_WORDS + 16..KERNEL_TEMPLATE_WORDS].copy_from_slice(&id);
+
+    out
+}
+
+struct SearchSlot {
+    queue: Queue,
+    kernel: Kernel,
+    hit_count: Buffer<u32>,
+    hits: Buffer<u64>,
+    hit_count_dirty: bool,
+}
 
 /// Mining searcher using `kernels/lotus_v2_search.cl`. Only hit nonces are
 /// read back, at most 64 per batch; each is re-verified on the CPU.
 pub struct V2GpuSearcher {
     device_name: String,
-    queue: Queue,
-    kernel: Kernel,
     templates: Buffer<u32>,
-    hit_count: Buffer<u32>,
-    hits: Buffer<u64>,
+    slot: SearchSlot,
     global_size: usize,
     iters: u32,
     loaded: Option<SearchJob>,
+}
+
+const PREFERRED_LOCAL_WORK_SIZE: usize = 512;
+
+fn choose_local_work_size(device: Device, program: &Program, global_size: usize) -> Option<usize> {
+    use ocl::enums::{KernelWorkGroupInfo, KernelWorkGroupInfoResult};
+    let max_wg = Kernel::builder()
+        .program(program)
+        .name("search_nonces")
+        .build()
+        .ok()
+        .and_then(|k| k.wg_info(device, KernelWorkGroupInfo::WorkGroupSize).ok())
+        .and_then(|info| match info {
+            KernelWorkGroupInfoResult::WorkGroupSize(n) => Some(n),
+            _ => None,
+        })
+        .unwrap_or(256);
+    let mut lws = PREFERRED_LOCAL_WORK_SIZE.min(max_wg).min(global_size);
+    while lws > 1 {
+        if global_size.is_multiple_of(lws) {
+            return Some(lws);
+        }
+        lws /= 2;
+    }
+    None
 }
 
 impl V2GpuSearcher {
@@ -221,29 +341,36 @@ impl V2GpuSearcher {
             .platform(platform)
             .devices(device)
             .build()?;
-        let queue = Queue::new(&context, device, None)?;
         let program = Program::builder()
             .src(include_str!("../../kernels/lotus_v2_search.cl"))
             .devices(device)
             .build(&context)?;
+        let local_size = choose_local_work_size(device, &program, global_size);
+        let queue = Queue::new(&context, device, None)?;
         let templates = Buffer::<u32>::builder()
             .queue(queue.clone())
             .flags(ocl::flags::MEM_READ_ONLY)
-            .len(TEMPLATE_WORDS)
+            .len(KERNEL_TEMPLATE_WORDS)
             .build()?;
         let hit_count = Buffer::<u32>::builder()
             .queue(queue.clone())
             .len(1)
+            .copy_host_slice(&[0u32])
             .build()?;
         let hits = Buffer::<u64>::builder()
             .queue(queue.clone())
             .len(MAX_HITS)
             .build()?;
-        let kernel = Kernel::builder()
+        let mut builder = Kernel::builder();
+        builder
             .program(&program)
             .name("search_nonces")
             .queue(queue.clone())
-            .global_work_size(global_size)
+            .global_work_size(global_size);
+        if let Some(lws) = local_size {
+            builder.local_work_size(lws);
+        }
+        let kernel = builder
             .arg(&templates)
             .arg(0u64)
             .arg(iters)
@@ -252,11 +379,14 @@ impl V2GpuSearcher {
             .build()?;
         Ok(Self {
             device_name: device.name()?,
-            queue,
-            kernel,
             templates,
-            hit_count,
-            hits,
+            slot: SearchSlot {
+                queue,
+                kernel,
+                hit_count,
+                hits,
+                hit_count_dirty: false,
+            },
             global_size,
             iters,
             loaded: None,
@@ -292,19 +422,26 @@ impl NonceSearcher for V2GpuSearcher {
         start: u64,
         count: u64,
     ) -> Result<(Vec<u64>, bool)> {
+        static ZERO: [u32; 1] = [0];
         check_range(start, count)?;
         if count != self.batch_size() {
             bail!("V2 GPU batch must be exactly {} nonces", self.batch_size());
         }
         if self.loaded.as_ref() != Some(job) {
-            self.templates.write(&job.templates()[..]).enq()?;
+            self.templates.write(&kernel_templates(job)[..]).enq()?;
             self.loaded = Some(job.clone());
         }
-        self.hit_count.write(&[0u32][..]).enq()?;
-        self.kernel.set_arg(1, start)?;
-        unsafe { self.kernel.enq()? };
+        if self.slot.hit_count_dirty {
+            // SAFETY: `ZERO` is `'static` and immutable, so it stays valid for
+            // the lifetime of the non-blocking OpenCL write.
+            unsafe { self.slot.hit_count.write(&ZERO[..]).block(false) }.enq()?;
+        }
+        self.slot.hit_count_dirty = true;
+        self.slot.kernel.set_arg(1, start)?;
+        unsafe { self.slot.kernel.enq()? };
+        self.slot.queue.flush()?;
         let mut count_out = [0u32];
-        self.hit_count.read(&mut count_out[..]).enq()?;
+        self.slot.hit_count.read(&mut count_out[..]).enq()?;
         // An easy target (regtest shares) can exceed the hit buffer; the
         // first MAX_HITS recorded hits are still valid and are returned,
         // and the caller is told that others were dropped.
@@ -312,9 +449,11 @@ impl NonceSearcher for V2GpuSearcher {
         let found = (count_out[0] as usize).min(MAX_HITS);
         let mut hits = vec![0u64; found];
         if found > 0 {
-            self.hits.read(&mut hits[..]).len(found).enq()?;
+            self.slot.hits.read(&mut hits[..]).len(found).enq()?;
+        } else {
+            // Kernel never incremented hit_count; skip resetting it next batch.
+            self.slot.hit_count_dirty = false;
         }
-        self.queue.finish()?;
         hits.sort_unstable();
         for nonce in &hits {
             if *nonce < start || *nonce - start >= count {
