@@ -785,9 +785,9 @@ impl MinerApp {
 
         egui::SidePanel::left("settings_panel")
             .resizable(true)
-            .default_width(316.0)
+            .default_width(320.0)
             .min_width(276.0)
-            .max_width(420.0)
+            .max_width(600.0)
             .frame(panel_frame)
             .show(ctx, |ui| {
                 // Brand header with embedded Lotus icon + theme toggle
@@ -823,19 +823,21 @@ impl MinerApp {
                     });
                 });
 
-                ui.add_space(12.0);
-                ui.separator();
                 ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(8.0);
 
                 // Configuration form + action buttons inside a vertical scroll area
                 ScrollArea::vertical()
                     .id_salt("sidebar_scroll")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        let field_width = ui.available_width();
+                        let content_width = (ui.available_width() - 4.0).max(200.0);
+                        ui.set_max_width(content_width);
+                        let field_width = content_width;
                         ui.add_enabled_ui(!is_busy, |ui| {
                             theme::section_label(ui, &p, "Network");
-                            ui.add_space(4.0);
+                            ui.add_space(3.0);
                             let mut active_network =
                                 NetworkPreset::from_pool_url(&self.settings.pool_url);
                             if theme::segmented_control_full_width(
@@ -863,40 +865,40 @@ impl MinerApp {
                                 }
                             }
 
-                            ui.add_space(12.0);
+                            ui.add_space(9.0);
                             theme::section_label(ui, &p, "Pool URL");
-                            ui.add_space(4.0);
-                            ui.add(
+                            ui.add_space(3.0);
+                            ui.add_sized(
+                                vec2(field_width, 30.0),
                                 TextEdit::singleline(&mut self.settings.pool_url)
                                     .hint_text("https://testnet.lotus.net or host:port")
-                                    .margin(Margin::symmetric(10, 7))
-                                    .desired_width(field_width),
+                                    .margin(Margin::symmetric(10, 6)),
                             );
 
-                            ui.add_space(12.0);
+                            ui.add_space(9.0);
                             theme::section_label(ui, &p, "Payout Address");
-                            ui.add_space(4.0);
-                            ui.add(
+                            ui.add_space(3.0);
+                            ui.add_sized(
+                                vec2(field_width, 30.0),
                                 TextEdit::singleline(&mut self.settings.payout_address)
                                     .hint_text("xpi1...")
                                     .font(egui::TextStyle::Monospace)
-                                    .margin(Margin::symmetric(10, 7))
-                                    .desired_width(field_width),
+                                    .margin(Margin::symmetric(10, 6)),
                             );
 
-                            ui.add_space(12.0);
+                            ui.add_space(9.0);
                             theme::section_label(ui, &p, "Worker Label");
-                            ui.add_space(4.0);
-                            ui.add(
+                            ui.add_space(3.0);
+                            ui.add_sized(
+                                vec2(field_width, 30.0),
                                 TextEdit::singleline(&mut self.settings.worker_label)
                                     .hint_text("miner (optional)")
-                                    .margin(Margin::symmetric(10, 7))
-                                    .desired_width(field_width),
+                                    .margin(Margin::symmetric(10, 6)),
                             );
 
-                            ui.add_space(12.0);
+                            ui.add_space(9.0);
                             theme::section_label(ui, &p, "Compute Backend");
-                            ui.add_space(4.0);
+                            ui.add_space(3.0);
                             egui::ComboBox::from_id_salt("backend_combo")
                                 .selected_text(self.settings.backend.label())
                                 .width(field_width)
@@ -916,9 +918,9 @@ impl MinerApp {
                                 });
 
                             if self.settings.backend != BackendChoice::Cpu {
-                                ui.add_space(12.0);
+                                ui.add_space(9.0);
                                 theme::section_label(ui, &p, "GPU Device");
-                                ui.add_space(4.0);
+                                ui.add_space(3.0);
                                 ui.horizontal(|ui| {
                                     ui.add(
                                         egui::DragValue::new(&mut self.settings.gpu_index)
@@ -959,7 +961,7 @@ impl MinerApp {
 
                         // Intensity / CPU Threads stays editable while mining and hot-applies on release
                         let can_tune_live = !is_busy || can_stop;
-                        ui.add_space(12.0);
+                        ui.add_space(9.0);
                         ui.add_enabled_ui(can_tune_live, |ui| {
                             if self.settings.backend == BackendChoice::Cpu {
                                 ui.horizontal(|ui| {
@@ -1133,12 +1135,12 @@ impl MinerApp {
                             });
                         });
 
-                        ui.add_space(14.0);
+                        ui.add_space(10.0);
                         ui.separator();
-                        ui.add_space(12.0);
+                        ui.add_space(10.0);
 
                         // Action buttons
-                        let btn_width = ui.available_width();
+                        let btn_width = field_width;
                         if can_stop {
                             let stop_btn = egui::Button::new(
                                 RichText::new("Stop Mining")
