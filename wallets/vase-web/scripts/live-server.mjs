@@ -501,6 +501,22 @@ async function stageSiteGateway(request, response, next, account) {
   next();
 }
 
+const startedHttpServers = [];
+let shuttingDown = false;
+function installGracefulShutdown() {
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    const forceExit = setTimeout(() => process.exit(0), 20_000);
+    forceExit.unref?.();
+    Promise.all(startedHttpServers.map(srv => new Promise(done => srv.close(() => done()))))
+      .finally(() => process.exit(0));
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+}
+installGracefulShutdown();
+
 async function startPreview(origin, listenPort, tls, account, stageSite = false) {
   await preview({
     // Every live preview serves an existing bundle, including in a read-only image.
@@ -516,6 +532,13 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
     plugins: [{
       name: 'vase-lab-loopback-gateway',
       configurePreviewServer(server) {
+        if (server.httpServer) {
+          // Keep idle sockets open longer than GCP Load Balancer's 600s keep-alive
+          // timeout to prevent premature connection resets (Cloudflare 520 / GCP 502).
+          server.httpServer.keepAliveTimeout = 620_000;
+          server.httpServer.headersTimeout = 625_000;
+          startedHttpServers.push(server.httpServer);
+        }
         server.middlewares.use((request, response, next) => {
           const handle = stageSite ? stageSiteGateway(request, response, next, account)
             : gateway(request, response, next, origin, account);

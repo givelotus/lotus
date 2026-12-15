@@ -273,7 +273,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 		server := &http.Server{
 			Addr: listen, Handler: routes,
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
-			WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
+			WriteTimeout: 10 * time.Second, IdleTimeout: 620 * time.Second, MaxHeaderBytes: 16 << 10,
 		}
 		result := make(chan error, 1)
 		go func() { result <- server.ListenAndServe() }()
@@ -525,7 +525,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 				http.NotFound(w, r)
 			}))
 			internal = &http.Server{Addr: internalListen, Handler: internalRoutes, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}},
-				ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10}
+				ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 620 * time.Second, MaxHeaderBytes: 16 << 10}
 			go func() { result <- internal.ListenAndServeTLS("", "") }()
 			defer internal.Close()
 		} else if privateSignup != nil {
@@ -617,7 +617,7 @@ func runBackupOnly(ctx context.Context, listen string) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		IdleTimeout:       620 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}},
 	}

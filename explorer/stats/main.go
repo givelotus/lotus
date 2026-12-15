@@ -159,7 +159,7 @@ func serve(ctx context.Context, db store) error {
 		return err
 	}
 	server := &http.Server{Handler: db.handler(), ReadHeaderTimeout: 3 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8 << 10}
+		ReadTimeout: 5 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 620 * time.Second, MaxHeaderBytes: 8 << 10}
 	serverErr := make(chan error, 1)
 	go func() { serverErr <- server.Serve(listener) }()
 	log.Printf("statistics API listening at %s", listener.Addr())
