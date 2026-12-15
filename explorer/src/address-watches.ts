@@ -1,6 +1,6 @@
 import { nativeAddress } from './address-codec.js';
 import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
-import { link, node } from './records.js';
+import { copyableWrap, link, node } from './records.js';
 import type { WatchEvents, WatchStatus } from './watch-events.js';
 
 type Activity = { txid: string; height: string; position: string; index: string };
@@ -214,7 +214,9 @@ export function addressWatchPanel(client: Client, store: AddressWatches | undefi
           input.focus();
         } catch { status.textContent = 'The address watch could not be removed.'; }
       });
-      item.append(node('code', address), observation, remove);
+      const addrCode = node('code', address);
+      addrCode.className = 'id-pill';
+      item.append(copyableWrap(addrCode, address, 'address'), observation, remove);
       list.append(item);
       renderActivity(address);
     }
