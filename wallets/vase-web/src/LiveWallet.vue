@@ -42,6 +42,7 @@ import {
 } from './push-client.js';
 import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
+import VaseDrawer from './VaseDrawer.vue';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
@@ -2390,6 +2391,7 @@ onBeforeUnmount(() => {
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
+        <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
         <div class="send-composer-to-field">
           <label for="live-recipient" class="send-composer-to-label">To</label>
           <span v-if="selectedRecipientContact" class="send-composer-to-contact-badge">{{ selectedRecipientContact.label }}</span>
@@ -2427,7 +2429,6 @@ onBeforeUnmount(() => {
           </li>
         </ul>
         <p v-if="handleStatus" role="status" :class="verifiedHandle ? 'handle-verified' : 'error small'">{{ handleStatus }}</p>
-        <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
         <div class="send-note-row">
           <label for="live-payment-note" class="sr-only">Optional payment note</label>
           <input
@@ -3246,82 +3247,72 @@ onBeforeUnmount(() => {
       @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); void sync(); }"
     />
 
-    <div
-      v-if="inboxOpen"
-      class="inbox-drawer-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <VaseDrawer
+      :open="inboxOpen"
+      title="Inbox"
       aria-label="Inbox"
-      data-testid="inbox-drawer"
-      @click.self="closeInboxDrawer"
-      @keydown.esc="closeInboxDrawer"
+      close-label="Close inbox"
+      test-id="inbox-drawer"
+      @close="closeInboxDrawer"
     >
-      <aside class="inbox-drawer">
-        <header class="inbox-drawer-header">
-          <h2>Inbox</h2>
-          <div class="inbox-drawer-header-actions">
-            <button
-              type="button"
-              class="text-button"
-              :disabled="inboxLoading"
-              @click="refreshInbox({ background: false })"
-            >{{ inboxLoading ? 'Refreshing…' : 'Refresh' }}</button>
-            <button type="button" class="icon-action-btn" aria-label="Close inbox" @click="closeInboxDrawer">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-            </button>
-          </div>
-        </header>
+      <template #header-actions>
+        <button
+          type="button"
+          class="text-button"
+          :disabled="inboxLoading"
+          @click="refreshInbox({ background: false })"
+        >{{ inboxLoading ? 'Refreshing…' : 'Refresh' }}</button>
+      </template>
 
-        <p v-if="inboxError" role="alert" class="error small inbox-drawer-error">{{ inboxError }}</p>
+      <p v-if="inboxError" role="alert" class="error small inbox-drawer-error">{{ inboxError }}</p>
 
-        <div class="inbox-drawer-body">
-          <section class="inbox-section" aria-label="Needs Action">
-            <h3 class="inbox-section-title">Needs Action</h3>
-            <p v-if="inboxNeedsAction.length === 0" class="small muted inbox-empty-note">No pending payment requests.</p>
-            <ul v-else class="inbox-list">
-              <li v-for="item in inboxNeedsAction" :key="item.id" class="inbox-card">
-                <div class="inbox-card-top">
-                  <strong class="inbox-card-title">{{ item.title }}</strong>
-                  <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
-                </div>
-                <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
-                <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
-                <div class="inbox-card-actions">
-                  <button type="button" class="inbox-pay-btn" @click="payInboxRequest(item)">Pay</button>
-                  <button type="button" class="secondary" @click="dismissInboxItem(item)">Decline</button>
-                  <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
-                </div>
-              </li>
-            </ul>
-          </section>
+      <div class="inbox-drawer-body">
+        <section class="inbox-section" aria-label="Needs Action">
+          <h3 class="inbox-section-title">Needs Action</h3>
+          <p v-if="inboxNeedsAction.length === 0" class="small muted inbox-empty-note">No pending payment requests.</p>
+          <ul v-else class="inbox-list">
+            <li v-for="item in inboxNeedsAction" :key="item.id" class="inbox-card">
+              <div class="inbox-card-top">
+                <strong class="inbox-card-title">{{ item.title }}</strong>
+                <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
+              </div>
+              <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
+              <div class="inbox-card-actions">
+                <button type="button" class="inbox-pay-btn" @click="payInboxRequest(item)">Pay</button>
+                <button type="button" class="secondary" @click="dismissInboxItem(item)">Decline</button>
+                <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
+              </div>
+            </li>
+          </ul>
+        </section>
 
-          <section class="inbox-section" aria-label="Updates">
-            <h3 class="inbox-section-title">Updates</h3>
-            <p v-if="inboxUpdates.length === 0" class="small muted inbox-empty-note">No recent payment updates.</p>
-            <ul v-else class="inbox-list">
-              <li v-for="item in inboxUpdates" :key="item.id" class="inbox-card">
-                <div class="inbox-card-top">
-                  <strong class="inbox-card-title">{{ item.title }}</strong>
-                  <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
-                </div>
-                <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
-                <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
-                <div class="inbox-card-actions">
-                  <button
-                    v-if="item.senderPaymentCode && !isKnownContact(item.senderPaymentCode)"
-                    type="button"
-                    class="secondary"
-                    @click="addInboxSenderToContacts(item)"
-                  >Add to Contacts</button>
-                  <button type="button" class="text-button" @click="dismissInboxItem(item)">Dismiss</button>
-                  <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
-                </div>
-              </li>
-            </ul>
-          </section>
-        </div>
-      </aside>
-    </div>
+        <section class="inbox-section" aria-label="Updates">
+          <h3 class="inbox-section-title">Updates</h3>
+          <p v-if="inboxUpdates.length === 0" class="small muted inbox-empty-note">No recent payment updates.</p>
+          <ul v-else class="inbox-list">
+            <li v-for="item in inboxUpdates" :key="item.id" class="inbox-card">
+              <div class="inbox-card-top">
+                <strong class="inbox-card-title">{{ item.title }}</strong>
+                <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
+              </div>
+              <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
+              <div class="inbox-card-actions">
+                <button
+                  v-if="item.senderPaymentCode && !isKnownContact(item.senderPaymentCode)"
+                  type="button"
+                  class="secondary"
+                  @click="addInboxSenderToContacts(item)"
+                >Add to Contacts</button>
+                <button type="button" class="text-button" @click="dismissInboxItem(item)">Dismiss</button>
+                <button type="button" class="text-button danger-text-btn" @click="blockInboxSender(item)">Block</button>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </VaseDrawer>
 
     <div
       v-if="saveContactPrompt && saveContactPrompt.source === 'inbox'"
@@ -5147,11 +5138,13 @@ onBeforeUnmount(() => {
 }
 .send-composer-amount-row {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: .35rem;
   width: 100%;
   max-width: 100%;
+  height: 3.5rem;
+  min-height: 3.5rem;
 }
 .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
   width: auto;
@@ -5282,6 +5275,10 @@ onBeforeUnmount(() => {
     gap: .12rem;
     padding: 0;
   }
+  .send-composer-amount-row {
+    height: 2.4rem;
+    min-height: 2.4rem;
+  }
   .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
     font-size: clamp(1.5rem, 6vw, 2rem);
     padding: 0 .15rem;
@@ -5339,6 +5336,12 @@ onBeforeUnmount(() => {
 :global(html[data-ext-mode="popup"]) .send-composer-amount-stage {
   gap: .12rem;
   padding: 0;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-amount-row,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-amount-row,
+:global(html[data-ext-mode="popup"]) .send-composer-amount-row {
+  height: 2.4rem;
+  min-height: 2.4rem;
 }
 :global(html[data-ext-mode="sidebar"]) .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]),
 :global(html[data-ext-mode="sidepanel"]) .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]),
