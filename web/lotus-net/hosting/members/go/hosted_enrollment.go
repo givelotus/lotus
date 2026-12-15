@@ -50,7 +50,7 @@ func (s *signup) registerHostedEnrollment(mux *http.ServeMux, enqueue enrollment
 			authError(w, http.StatusBadRequest, "Enter a valid email address.")
 			return
 		}
-		if err := s.issueHostedEnrollment(r.Context(), email, enqueue); err != nil {
+		if err := s.issueHostedEnrollment(r.Context(), email, r.Header.Get("Origin"), enqueue); err != nil {
 			// A queue outage must not identify which addresses are eligible.
 			log.Print("Citizens enrollment mail could not be queued")
 		}
@@ -60,7 +60,24 @@ func (s *signup) registerHostedEnrollment(mux *http.ServeMux, enqueue enrollment
 	mux.HandleFunc("POST "+enrollmentDetailsPath, s.protect("POST", s.hostedEnrollmentDetails))
 }
 
-func (s *signup) issueHostedEnrollment(ctx context.Context, email string, enqueue enrollmentEnqueue) error {
+func (s *signup) enrollmentLinkURL(requestOrigin, rawToken string) string {
+	walletOrigin := s.walletOrigin
+	if s.edge != nil && s.edge.walletOrigin != nil {
+		walletOrigin = s.edge.walletOrigin
+	}
+	var link url.URL
+	if walletOrigin != nil && requestOrigin == walletOrigin.String() {
+		link = *walletOrigin
+		link.Path = "/"
+	} else {
+		link = *s.origin
+		link.Path = "/citizens/"
+	}
+	link.Fragment = url.Values{"enroll": {rawToken}}.Encode()
+	return link.String()
+}
+
+func (s *signup) issueHostedEnrollment(ctx context.Context, email, requestOrigin string, enqueue enrollmentEnqueue) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO citizens.mailbox_enrollments (email)
@@ -111,10 +128,8 @@ func (s *signup) issueHostedEnrollment(ctx context.Context, email string, enqueu
 			return err
 		}
 
-		link := *s.origin
-		link.Path = "/citizens/"
-		link.Fragment = url.Values{"enroll": {tokenEncoding.EncodeToString(token[:])}}.Encode()
-		queued, err := enqueue(ctx, tx, outboxEntry{To: lockedEmail, URL: link.String(), Kind: enrollmentMailKind})
+		href := s.enrollmentLinkURL(requestOrigin, tokenEncoding.EncodeToString(token[:]))
+		queued, err := enqueue(ctx, tx, outboxEntry{To: lockedEmail, URL: href, Kind: enrollmentMailKind})
 		if err == nil && !queued {
 			return errEnrollmentMailUnavailable
 		}

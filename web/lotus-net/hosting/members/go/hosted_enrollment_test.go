@@ -19,6 +19,32 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func TestEnrollmentLinkURL(t *testing.T) {
+	siteOrigin, err := url.Parse("https://lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	walletOrigin, err := url.Parse("https://wallet.lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &signup{
+		origin: siteOrigin,
+		edge:   &hostedEdge{browserOrigin: siteOrigin, walletOrigin: walletOrigin},
+	}
+	const tok = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	if got, want := svc.enrollmentLinkURL("https://wallet.lotus.net", tok), "https://wallet.lotus.net/#enroll="+tok; got != want {
+		t.Fatalf("wallet origin link = %q, want %q", got, want)
+	}
+	if got, want := svc.enrollmentLinkURL("https://lotus.net", tok), "https://lotus.net/citizens/#enroll="+tok; got != want {
+		t.Fatalf("site origin link = %q, want %q", got, want)
+	}
+	if got, want := svc.enrollmentLinkURL("https://evil.example", tok), "https://lotus.net/citizens/#enroll="+tok; got != want {
+		t.Fatalf("untrusted origin link = %q, want %q", got, want)
+	}
+}
+
 func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 	dsn := os.Getenv("LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL")
 	if dsn == "" {
