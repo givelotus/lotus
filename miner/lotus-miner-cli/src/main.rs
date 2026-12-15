@@ -158,7 +158,7 @@ async fn run_lotus_pool(config: ConfigSettings) -> Result<(), Box<dyn std::error
     }
     if config.v2.mode != "pool" {
         return Err(format!(
-            "unsupported mining mode {:?}; Lotus mining uses the HTTP pool API (set --pool-url to https://pool.lotus.net or your node's pool address)",
+            "unsupported mining mode {:?}; Lotus mining uses the HTTP pool API (set --network testnet|mainnet or --pool-url to https://testnet.lotus.net, https://mainnet.lotus.net, or your node's pool address)",
             config.v2.mode
         )
         .into());

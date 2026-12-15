@@ -4,7 +4,9 @@ use clap::{crate_description, crate_version, load_yaml, App};
 use config::{Config, ConfigError, File};
 use serde::Deserialize;
 
-pub const DEFAULT_POOL_URL: &str = "https://pool.lotus.net";
+pub const TESTNET_POOL_URL: &str = "https://testnet.lotus.net";
+pub const MAINNET_POOL_URL: &str = "https://mainnet.lotus.net";
+pub const DEFAULT_POOL_URL: &str = TESTNET_POOL_URL;
 pub const DEFAULT_URL: &str = DEFAULT_POOL_URL;
 pub const DEFAULT_USER: &str = "lotus";
 pub const DEFAULT_PASSWORD: &str = "lotus";
@@ -17,6 +19,8 @@ pub const DEFAULT_GPU_INDEX: i64 = 0;
 pub struct ConfigSettings {
     #[serde(default)]
     pub chain: Chain,
+    #[serde(default)]
+    pub network: Network,
     pub scrypt_work_size: u32,
     #[serde(default)]
     pub pool_url: String,
@@ -92,8 +96,26 @@ pub enum Protocol {
     V2,
 }
 
+#[derive(Debug, Clone, Copy, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Network {
+    #[default]
+    Testnet,
+    Mainnet,
+}
+
+impl Network {
+    pub fn pool_url(self) -> &'static str {
+        match self {
+            Self::Testnet => TESTNET_POOL_URL,
+            Self::Mainnet => MAINNET_POOL_URL,
+        }
+    }
+}
+
 const DEFAULT_CONFIG_FILE_CONTENT: &str = r#"mine_to_address = ""
-pool_url = "https://pool.lotus.net"
+network = "testnet"
+# pool_url = "https://testnet.lotus.net" # or "https://mainnet.lotus.net", or any node URL/DNS/IP
 rpc_poll_interval = 3
 gpu_index = 0
 "#;
@@ -114,9 +136,10 @@ impl ConfigSettings {
             None => return Err(ConfigError::Message("no home directory".to_string())),
         };
         s.set_default("chain", "lotus")?;
+        s.set_default("network", "testnet")?;
         s.set_default("scrypt_work_size", 1024)?;
         s.set_default("pool_url", "")?;
-        s.set_default("rpc_url", DEFAULT_POOL_URL)?;
+        s.set_default("rpc_url", "")?;
         s.set_default("rpc_poll_interval", DEFAULT_RPC_POLL_INTERVAL)?;
         s.set_default("rpc_user", DEFAULT_USER)?;
         s.set_default("rpc_password", DEFAULT_PASSWORD)?;
@@ -171,7 +194,14 @@ impl ConfigSettings {
             s.set("chain", chain)?;
         }
 
-        // Pool / RPC URL from command line (`--pool-url` overrides `--rpc-url`)
+        if let Some(network) = matches.value_of("network") {
+            s.set("network", network)?;
+        }
+
+        // Pool / RPC URL from command line (`--pool-url` overrides `--rpc-url`,
+        // and either overrides `--network` / config file URL).
+        let cli_explicit_url =
+            matches.value_of("pool_url").is_some() || matches.value_of("rpc_url").is_some();
         if let Some(rpc_url) = matches.value_of("rpc_url") {
             s.set("rpc_url", rpc_url)?;
             s.set("pool_url", rpc_url)?;
@@ -249,7 +279,13 @@ impl ConfigSettings {
         }
 
         let mut config: Self = s.try_into()?;
-        if config.pool_url.trim().is_empty() {
+        if (matches.value_of("network").is_some() && !cli_explicit_url)
+            || (config.pool_url.trim().is_empty() && config.rpc_url.trim().is_empty())
+        {
+            let preset = config.network.pool_url().to_string();
+            config.pool_url = preset.clone();
+            config.rpc_url = preset;
+        } else if config.pool_url.trim().is_empty() {
             config.pool_url = config.rpc_url.clone();
         } else if matches.value_of("rpc_url").is_none() {
             config.rpc_url = config.pool_url.clone();
@@ -307,8 +343,13 @@ mod tests {
 
     #[test]
     fn defaults_to_public_pool_and_current_protocol() {
-        assert_eq!(DEFAULT_POOL_URL, "https://pool.lotus.net");
-        assert_eq!(DEFAULT_URL, "https://pool.lotus.net");
+        assert_eq!(TESTNET_POOL_URL, "https://testnet.lotus.net");
+        assert_eq!(MAINNET_POOL_URL, "https://mainnet.lotus.net");
+        assert_eq!(DEFAULT_POOL_URL, "https://testnet.lotus.net");
+        assert_eq!(DEFAULT_URL, "https://testnet.lotus.net");
+        assert_eq!(Network::default(), Network::Testnet);
+        assert_eq!(Network::Testnet.pool_url(), "https://testnet.lotus.net");
+        assert_eq!(Network::Mainnet.pool_url(), "https://mainnet.lotus.net");
         assert_eq!(Protocol::default(), Protocol::V2);
         assert_eq!(Chain::default(), Chain::Lotus);
         assert_eq!(V2Settings::default().mode, "pool");
