@@ -2133,8 +2133,15 @@ onBeforeUnmount(() => {
           </svg>
           <span v-if="inboxUnreadCount > 0" class="inbox-unread-dot" aria-hidden="true"></span>
         </button>
-        <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        <button
+          type="button"
+          class="icon-action-btn"
+          :aria-label="screen === 'receipt' ? 'Refresh payment status' : 'Refresh balance'"
+          :title="screen === 'receipt' ? 'Refresh payment status' : 'Refresh balance'"
+          :disabled="screen === 'receipt' ? busy : chainBusy"
+          @click="screen === 'receipt' ? refreshReceipt() : sync()"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing || (screen === 'receipt' && busy) }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
       </div>
       <select
@@ -3001,7 +3008,7 @@ onBeforeUnmount(() => {
                 class="receipt-txid-code"
                 :value="receipt.txid"
                 :title="receipt.txid"
-              >{{ formatTruncatedTxid(receipt.txid) }}</data>
+              ><span class="receipt-txid-head">{{ receipt.txid.length > 12 ? receipt.txid.slice(0, -8) : receipt.txid }}</span><span v-if="receipt.txid.length > 12" class="receipt-txid-tail">{{ receipt.txid.slice(-8) }}</span></data>
               <span class="receipt-txid-actions">
                 <button
                   type="button"
@@ -3133,14 +3140,15 @@ onBeforeUnmount(() => {
           </form>
           <p v-if="contactStatus" role="status" class="inline-status small muted">{{ contactStatus }}</p>
         </div>
-        <div class="actions receipt-actions">
+        <div
+          v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
+          class="actions receipt-actions"
+        >
           <button
-            v-if="receipt.record?.direction === 'sent' && receipt.record?.recipient && receipt.record?.valueKind !== 'net-wallet-debit'"
             type="button"
             :disabled="busy || !!unresolved"
             @click="payAgain(receipt.record)"
           >Pay again</button>
-          <button type="button" class="secondary receipt-refresh-btn" :disabled="busy" @click="refreshReceipt">Refresh payment status</button>
         </div>
       </template>
     </section>
@@ -4973,25 +4981,39 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 .receipt-txid-cell {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: .4rem;
+  justify-content: space-between;
+  gap: .5rem;
   flex-wrap: nowrap;
+  inline-size: 100%;
+  min-inline-size: 0;
   max-inline-size: 100%;
 }
 .receipt-txid-code {
+  display: inline-flex;
+  align-items: baseline;
+  flex: 1 1 0;
+  min-inline-size: 0;
   font: .84rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--text-primary);
-  white-space: nowrap;
+}
+.receipt-txid-head {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.receipt-txid-tail {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .receipt-txid-actions {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 .receipt-icon-btn {
   display: inline-grid;
