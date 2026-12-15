@@ -141,7 +141,8 @@
     "brand": "ブランド＆メディアキット",
     "guides": "ガイド",
     "software": "ソフトウェア",
-    "vase": "Vase ウォレット"
+    "vase": "Vase ウォレット",
+    "privacy": "プライバシーポリシー"
   },
   "language": {
     "label": "言語",
@@ -3734,5 +3735,58 @@
       "heading": "このブラウザで Vase を開く",
       "body": "wallet.lotus.net を開いて自分の端末上にウォレットを作り、最初の XPI をマイニングしてみましょう。先に各画面の流れを確認したい場合は、ガイドからご覧ください。"
     }
+  },
+  "privacyPage": {
+    "pageTitle": "プライバシーポリシー",
+    "metaDescription": "Lotus (lotus.net) および Vase ウォレットアプリ・ブラウザ拡張機能のプライバシーポリシー。ノンカストディアル設計により秘密鍵は端末内に保持され、個人データを販売することはありません。",
+    "eyebrow": "法務・プライバシー",
+    "heading": "プライバシーポリシー",
+    "lead": "Lotus と Vase はプライバシーを尊重するノンカストディアル型ソフトウェアとして設計されています。秘密鍵やリカバリーフレーズはお使いの端末内に留まり、個人データを販売することは一切ありません。",
+    "scopeHeading": "適用範囲",
+    "scopeBody": "本ポリシーは、lotus.net およびモバイル（iOS・Android）、ウェブ（PWA）、ブラウザ拡張機能（Chrome・Edge・Firefox）上の Vase ウォレットに適用されます。",
+    "nonCustodialHeading": "ノンカストディアルウォレットとローカル鍵管理",
+    "nonCustodialBody": "Vase はノンカストディアルウォレットです。秘密鍵、シードフレーズ、リカバリーシェア、署名処理はすべてお使いの端末内でローカルに行われます。Lotus や Vase のサーバーがお客様の秘密鍵や資産を受信、閲覧、保存することはありません。",
+    "noSaleHeading": "個人データの非販売および広告トラッキングの不使用",
+    "noSaleBody": "当社は個人データを販売、貸与、または取引しません。Lotus および Vase は、第三者の広告ネットワーク、行動プロファイリング、アプリ間トラッキングを使用しません。",
+    "permissionsHeading": "任意の端末権限",
+    "permissionsIntro": "Vase の一部機能は、お客様が利用を選択した場合にのみ任意の端末権限を要求します：",
+    "cameraLabel": "カメラ：",
+    "cameraBody": "Lotus アドレス、支払いリクエスト、端末ペアリングの QR コードを読み取るために端末内でのみ使用されます。カメラ映像が外部にアップロードまたは保存されることはありません。",
+    "contactsLabel": "連絡先：",
+    "contactsBody": "ローカルの連絡先を Vase にインポートする場合にのみ端末内で使用されます。連絡先リストは端末内に留まり、Lotus のサーバーに送信されることはありません。",
+    "networkHeading": "ネットワーク通信と公開ブロックチェーンデータ",
+    "networkBody": "残高の確認、取引履歴の取得、署名済みトランザクションのブロードキャストのため、Vase は Chronik インデクサーおよび Lotus ネットワークノード（既定では公開エンドポイント、または設定した独自ノード）に接続します。Lotus ネットワークへ送信されたトランザクションはブロックチェーン上に公開され永続的に記録されます。ネットワークエンドポイントは、ルーティングや不正利用防止のために IP アドレスなどの接続メタデータを一時的に処理する場合があります。",
+    "websiteHeading": "ウェブサイトと任意のアカウント",
+    "websiteBody": "lotus.net は選択された表示言語をブラウザ内にローカル保存します。Lotusia Citizens アカウントやメーリングリストを利用される場合は、そのサービスの提供に必要な範囲でお客様が明示的に入力した情報のみを保存します。",
+    "contactHeading": "お問い合わせ・プライバシーに関するご要望",
+    "contactBody": "本プライバシーポリシーや Lotus・Vase におけるデータの取り扱いについてご質問がある場合は、{email} までご連絡いただくか、{supportLink}をご覧ください。",
+    "supportLinkLabel": "サポートページ",
+    "ctaHeading": "Vase や Lotus でお困りですか？",
+    "ctaBody": "サポートページでは、直接のお問い合わせ先、不具合報告、トラブルシューティングガイドをご案内しています。",
+    "ctaSupport": "サポートを見る",
+    "ctaFaq": "よくある質問を読む"
+  },
+  "supportPage": {
+    "pageTitle": "サポート",
+    "metaDescription": "iOS、Android、ウェブ、ブラウザ拡張機能上の Lotus (XPI) と Vase ウォレットのサポート。メールでのお問い合わせ、GitHub での不具合報告、コミュニティ参加はこちらから。",
+    "eyebrow": "ヘルプ・お問い合わせ",
+    "heading": "Lotus & Vase サポート",
+    "lead": "iOS、Android、ウェブ、ブラウザ拡張機能の Vase でお困りの点や、Lotus に関するご質問がありますか？以下から最適な窓口をお選びください。",
+    "emailCardTitle": "メールサポート",
+    "emailCardBody": "アカウント、アプリストア、一般的なお問い合わせは {email} までご連絡ください。不具合の場合は、アプリまたは拡張機能のバージョン、プラットフォームやブラウザ、再現手順をご記載ください。",
+    "emailCardAction": "サポートへメールを送る",
+    "githubCardTitle": "GitHub で不具合を報告",
+    "githubCardBody": "Vase、Lotus ノード、または lotus.net で不具合を見つけた場合や機能要望がある場合は、公開 GitHub トラッカーで Issue を作成してください。",
+    "githubCardAction": "GitHub Issues を開く",
+    "communityCardTitle": "コミュニティサポート",
+    "communityCardBody": "公式 Telegram グループで質問したり、他の Lotus ユーザーや開発協力者と交流したりできます。",
+    "communityCardAction": "Telegram に参加",
+    "resourcesHeading": "セルフサービス資料",
+    "resourcesBody": "Lotus、Vase のリカバリーシェア、データの取り扱いに関するよくある質問は、ドキュメントにもまとまっています。",
+    "faqLink": "よくある質問",
+    "helpLink": "Vase & Lotus ガイド",
+    "privacyLink": "プライバシーポリシー",
+    "securityHeading": "セキュリティに関するご注意",
+    "securityBody": "Lotus および Vase のサポートが、シードフレーズ、秘密鍵、リカバリーシェアをお尋ねすることは決してありません。誰にも共有しないでください。"
   }
 }

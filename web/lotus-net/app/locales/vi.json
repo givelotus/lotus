@@ -141,7 +141,8 @@
     "brand": "Thương hiệu & Tài liệu truyền thông",
     "guides": "Hướng dẫn",
     "software": "Phần mềm",
-    "vase": "Vase Wallet"
+    "vase": "Vase Wallet",
+    "privacy": "Chính sách quyền riêng tư"
   },
   "language": {
     "label": "Ngôn ngữ",
@@ -3734,5 +3735,58 @@
       "heading": "Mở Vase ngay trên trình duyệt này",
       "body": "Vào wallet.lotus.net để tạo ví trên chính thiết bị của bạn và đào những XPI đầu tiên. Muốn xem từng màn hình hoạt động ra sao trước? Hãy bắt đầu với phần hướng dẫn."
     }
+  },
+  "privacyPage": {
+    "pageTitle": "Chính sách quyền riêng tư",
+    "metaDescription": "Chính sách quyền riêng tư cho Lotus (lotus.net) cùng ứng dụng và tiện ích mở rộng trình duyệt ví Vase. Không lưu ký theo thiết kế: khóa của bạn ở lại trên thiết bị và chúng tôi không bao giờ bán dữ liệu cá nhân.",
+    "eyebrow": "Pháp lý & Quyền riêng tư",
+    "heading": "Chính sách quyền riêng tư",
+    "lead": "Lotus và Vase được xây dựng là phần mềm không lưu ký, tôn trọng quyền riêng tư. Khóa riêng tư và cụm từ khôi phục luôn ở lại trên thiết bị của bạn, và chúng tôi không bao giờ bán dữ liệu cá nhân của bạn.",
+    "scopeHeading": "Phạm vi áp dụng",
+    "scopeBody": "Chính sách này áp dụng cho lotus.net và ví Vase trên di động (iOS và Android), web (PWA) và tiện ích mở rộng trình duyệt (Chrome, Edge và Firefox).",
+    "nonCustodialHeading": "Ví không lưu ký & khóa cục bộ",
+    "nonCustodialBody": "Vase là ví không lưu ký. Khóa riêng tư, cụm từ hạt giống, các phần khôi phục và thao tác ký giao dịch luôn nằm cục bộ trên thiết bị của bạn. Máy chủ Lotus và Vase không bao giờ nhận, truy cập hay lưu trữ khóa riêng tư hoặc tiền của bạn.",
+    "noSaleHeading": "Không bán dữ liệu cá nhân hay theo dõi quảng cáo",
+    "noSaleBody": "Chúng tôi không bán, cho thuê hay trao đổi dữ liệu cá nhân. Lotus và Vase không sử dụng mạng quảng cáo bên thứ ba, lập hồ sơ hành vi hay theo dõi chéo ứng dụng.",
+    "permissionsHeading": "Quyền thiết bị tùy chọn",
+    "permissionsIntro": "Một số tính năng của Vase chỉ yêu cầu quyền thiết bị tùy chọn khi bạn chủ động sử dụng:",
+    "cameraLabel": "Camera:",
+    "cameraBody": "Chỉ dùng cục bộ trên thiết bị để quét mã QR cho địa chỉ Lotus, yêu cầu thanh toán và ghép nối thiết bị. Hình ảnh từ camera không bao giờ được tải lên hay lưu trữ bên ngoài.",
+    "contactsLabel": "Danh bạ:",
+    "contactsBody": "Chỉ dùng cục bộ trên thiết bị nếu bạn chọn nhập danh bạ vào Vase. Danh sách liên hệ của bạn vẫn ở trên thiết bị và không bao giờ được gửi lên máy chủ Lotus.",
+    "networkHeading": "Truy vấn mạng & dữ liệu blockchain công khai",
+    "networkBody": "Để kiểm tra số dư, lấy lịch sử giao dịch và phát đi giao dịch đã ký, Vase kết nối với bộ chỉ mục Chronik và các nút mạng Lotus (mặc định là điểm cuối công khai, hoặc nút của riêng bạn nếu được cấu hình). Các giao dịch phát lên mạng Lotus là công khai và vĩnh viễn trên blockchain. Các điểm cuối mạng có thể xử lý tạm thời siêu dữ liệu kết nối như địa chỉ IP để định tuyến và chống lạm dụng.",
+    "websiteHeading": "Trang web & tài khoản tùy chọn",
+    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn đăng ký tài khoản Lotusia Citizens hoặc danh sách thư, chúng tôi chỉ lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó.",
+    "contactHeading": "Câu hỏi & yêu cầu về quyền riêng tư",
+    "contactBody": "Nếu bạn có câu hỏi về Chính sách quyền riêng tư này hoặc cách Lotus và Vase xử lý dữ liệu, hãy liên hệ với chúng tôi qua {email} hoặc truy cập {supportLink}.",
+    "supportLinkLabel": "trang Hỗ trợ",
+    "ctaHeading": "Cần trợ giúp với Vase hoặc Lotus?",
+    "ctaBody": "Truy cập trang Hỗ trợ để xem thông tin liên hệ trực tiếp, báo lỗi và hướng dẫn khắc phục sự cố.",
+    "ctaSupport": "Đi tới Hỗ trợ",
+    "ctaFaq": "Đọc Câu hỏi thường gặp"
+  },
+  "supportPage": {
+    "pageTitle": "Hỗ trợ",
+    "metaDescription": "Nhận trợ giúp về Lotus (XPI) và ví Vase trên iOS, Android, Web và tiện ích mở rộng trình duyệt. Liên hệ hỗ trợ, báo lỗi trên GitHub hoặc tham gia cộng đồng.",
+    "eyebrow": "Trợ giúp & Liên hệ",
+    "heading": "Hỗ trợ Lotus & Vase",
+    "lead": "Cần trợ giúp với Vase trên iOS, Android, web hoặc tiện ích mở rộng trình duyệt, hay có câu hỏi về Lotus? Hãy chọn kênh phù hợp nhất bên dưới.",
+    "emailCardTitle": "Hỗ trợ qua Email",
+    "emailCardBody": "Với các yêu cầu về tài khoản, kho ứng dụng hoặc hỗ trợ chung, hãy gửi email tới {email}. Vui lòng kèm phiên bản ứng dụng hoặc tiện ích, nền tảng hoặc trình duyệt và các bước tái hiện sự cố.",
+    "emailCardAction": "Gửi email hỗ trợ",
+    "githubCardTitle": "Báo lỗi trên GitHub",
+    "githubCardBody": "Phát hiện lỗi hoặc muốn đề xuất tính năng cho Vase, nút Lotus hay lotus.net? Hãy mở một issue trên trình theo dõi GitHub công khai của chúng tôi.",
+    "githubCardAction": "Mở GitHub Issues",
+    "communityCardTitle": "Hỗ trợ từ cộng đồng",
+    "communityCardBody": "Đặt câu hỏi và kết nối với những người dùng, cộng tác viên Lotus khác trong nhóm Telegram chính thức.",
+    "communityCardAction": "Tham gia Telegram",
+    "resourcesHeading": "Tài nguyên tự tra cứu",
+    "resourcesBody": "Nhiều câu hỏi phổ biến về Lotus, các phần khôi phục của Vase và cách xử lý dữ liệu đã được giải đáp trong tài liệu của chúng tôi.",
+    "faqLink": "Câu hỏi thường gặp",
+    "helpLink": "Hướng dẫn Vase & Lotus",
+    "privacyLink": "Chính sách quyền riêng tư",
+    "securityHeading": "Nhắc nhở bảo mật",
+    "securityBody": "Đội ngũ hỗ trợ Lotus và Vase không bao giờ yêu cầu cụm từ hạt giống, khóa riêng tư hay các phần khôi phục của bạn. Đừng bao giờ chia sẻ chúng với bất kỳ ai."
   }
 }

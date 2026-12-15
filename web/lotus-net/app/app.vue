@@ -353,11 +353,15 @@ const footerColumns = computed(() => [
   },
   {
     title: t('navigation.socialLinks'),
-    links: socialLinks.map(item => ({
-      label: item.labelKey ? t(item.labelKey) : `${item.text}${item.handle ? ' ' + item.handle : ''}`,
-      href: item.href,
-      external: true,
-    })),
+    links: [
+      { label: t('navigation.support'), href: toLocale('/support/') },
+      { label: t('navigation.privacy'), href: toLocale('/privacy/') },
+      ...socialLinks.map(item => ({
+        label: item.labelKey ? t(item.labelKey) : `${item.text}${item.handle ? ' ' + item.handle : ''}`,
+        href: item.href,
+        external: true,
+      })),
+    ],
   },
 ])
 </script>

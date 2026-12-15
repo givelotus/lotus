@@ -141,7 +141,8 @@
     "brand": "品牌与媒体资料包",
     "guides": "指南",
     "software": "软件",
-    "vase": "Vase 钱包"
+    "vase": "Vase 钱包",
+    "privacy": "隐私政策"
   },
   "language": {
     "label": "语言",
@@ -3734,5 +3735,58 @@
       "heading": "在当前浏览器中打开 Vase",
       "body": "前往 wallet.lotus.net，在自己的设备上创建钱包并挖出第一笔 XPI。想先看清每个界面的用法？不妨从操作指南开始。"
     }
+  },
+  "privacyPage": {
+    "pageTitle": "隐私政策",
+    "metaDescription": "Lotus (lotus.net) 及 Vase 钱包应用与浏览器扩展的隐私政策。非托管设计：您的私钥始终留在本地设备，我们绝不出售个人数据。",
+    "eyebrow": "法律与隐私",
+    "heading": "隐私政策",
+    "lead": "Lotus 和 Vase 均为注重隐私的非托管软件。您的私钥和恢复短语始终保存在您的设备上，我们绝不出售您的个人数据。",
+    "scopeHeading": "适用范围",
+    "scopeBody": "本政策适用于 lotus.net 以及移动端（iOS 和 Android）、网页端（PWA）和浏览器扩展（Chrome、Edge 和 Firefox）上的 Vase 钱包。",
+    "nonCustodialHeading": "非托管钱包与本地密钥",
+    "nonCustodialBody": "Vase 是一款非托管钱包。私钥、助记词、恢复分片及交易签名操作均仅在您的本地设备上进行。Lotus 和 Vase 服务器绝不会接收、访问或存储您的私钥或资金。",
+    "noSaleHeading": "绝不出售个人数据或进行广告追踪",
+    "noSaleBody": "我们不会出售、出租或交易个人数据。Lotus 和 Vase 不使用第三方广告网络、行为画像或跨应用追踪。",
+    "permissionsHeading": "可选设备权限",
+    "permissionsIntro": "Vase 的部分功能仅在您主动选择使用时请求可选的设备权限：",
+    "cameraLabel": "相机：",
+    "cameraBody": "仅在设备本地用于扫描 Lotus 地址、支付请求和设备配对的二维码。相机画面绝不会上传或存储在外部。",
+    "contactsLabel": "通讯录：",
+    "contactsBody": "仅在您选择将本地联系人导入 Vase 时在设备本地使用。您的联系人列表保留在您的设备上，绝不会传输至 Lotus 服务器。",
+    "networkHeading": "网络查询与公开区块链数据",
+    "networkBody": "为了查询余额、获取交易记录并广播已签名的交易，Vase 会连接至 Chronik 索引器和 Lotus 网络节点（默认使用公共端点，或您自行配置的节点）。广播到 Lotus 网络的交易在区块链上公开且永久可见。网络端点可能会为路由和防滥用目的临时处理 IP 地址等连接元数据。",
+    "websiteHeading": "网站与可选账户",
+    "websiteBody": "lotus.net 仅在您的浏览器本地保存您选择的界面语言。如果您选择注册 Lotusia Citizens 账户或订阅邮件列表，我们仅保存您为使用该服务而明确提交的信息。",
+    "contactHeading": "疑问与隐私请求",
+    "contactBody": "如果您对本隐私政策或 Lotus 与 Vase 处理数据的方式有任何疑问，请通过 {email} 联系我们，或访问我们的{supportLink}。",
+    "supportLinkLabel": "支持页面",
+    "ctaHeading": "需要 Vase 或 Lotus 方面的帮助？",
+    "ctaBody": "访问我们的支持页面，获取直接联系方式、问题反馈渠道与排障指南。",
+    "ctaSupport": "前往支持页面",
+    "ctaFaq": "阅读常见问题"
+  },
+  "supportPage": {
+    "pageTitle": "支持",
+    "metaDescription": "获取 iOS、Android、网页端与浏览器扩展上 Lotus (XPI) 和 Vase 钱包的帮助。联系支持、在 GitHub 提交问题或加入社区。",
+    "eyebrow": "帮助与联系",
+    "heading": "Lotus 与 Vase 支持",
+    "lead": "在 iOS、Android、网页端或浏览器扩展上使用 Vase 时需要帮助，或对 Lotus 有疑问？请在下方选择最适合您的渠道。",
+    "emailCardTitle": "邮件支持",
+    "emailCardBody": "如需账户、应用商店或一般技术支持，请发送邮件至 {email}。请注明您的应用或扩展版本、平台或浏览器，以及复现问题的步骤。",
+    "emailCardAction": "发送支持邮件",
+    "githubCardTitle": "在 GitHub 上报告错误",
+    "githubCardBody": "在 Vase、Lotus 节点或 lotus.net 中发现了错误或想提出功能建议？请在我们的公开 GitHub 问题追踪器中提交。",
+    "githubCardAction": "打开 GitHub Issues",
+    "communityCardTitle": "社区支持",
+    "communityCardBody": "在官方 Telegram 群组中提问，并与其他 Lotus 用户和贡献者交流。",
+    "communityCardAction": "加入 Telegram",
+    "resourcesHeading": "自助资源",
+    "resourcesBody": "关于 Lotus、Vase 恢复分片和数据处理的许多常见问题，都已在我们的文档中提供解答。",
+    "faqLink": "常见问题",
+    "helpLink": "Vase 与 Lotus 指南",
+    "privacyLink": "隐私政策",
+    "securityHeading": "安全提醒",
+    "securityBody": "Lotus 和 Vase 支持人员绝不会向您索要助记词、私钥或恢复分片。请勿向任何人透露这些信息。"
   }
 }

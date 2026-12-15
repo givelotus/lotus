@@ -141,7 +141,8 @@
     "brand": "Marca y Kit de Prensa",
     "guides": "Guías",
     "software": "Software",
-    "vase": "Vase Wallet"
+    "vase": "Vase Wallet",
+    "privacy": "Política de privacidad"
   },
   "language": {
     "label": "Idioma",
@@ -3734,5 +3735,58 @@
       "heading": "Abre Vase en este navegador",
       "body": "Ve a wallet.lotus.net para crear una billetera en tu propio dispositivo y minar tus primeros XPI. ¿Quieres ver cómo funciona cada pantalla primero? Empieza por las guías."
     }
+  },
+  "privacyPage": {
+    "pageTitle": "Política de privacidad",
+    "metaDescription": "Política de privacidad de Lotus (lotus.net) y las aplicaciones y extensiones de navegador de la billetera Vase. Sin custodia por diseño: tus claves permanecen en tu dispositivo y nunca vendemos datos personales.",
+    "eyebrow": "Legal y privacidad",
+    "heading": "Política de privacidad",
+    "lead": "Lotus y Vase están diseñados como software sin custodia que respeta tu privacidad. Tus claves privadas y frases de recuperación permanecen en tu dispositivo, y nunca vendemos tus datos personales.",
+    "scopeHeading": "Alcance",
+    "scopeBody": "Esta política se aplica a lotus.net y a la billetera Vase en dispositivos móviles (iOS y Android), web (PWA) y extensiones de navegador (Chrome, Edge y Firefox).",
+    "nonCustodialHeading": "Billetera sin custodia y claves locales",
+    "nonCustodialBody": "Vase es una billetera sin custodia. Las claves privadas, frases semilla, fragmentos de recuperación y operaciones de firma permanecen localmente en tu dispositivo. Ni los servidores de Lotus ni los de Vase reciben, acceden o almacenan tus claves privadas o fondos.",
+    "noSaleHeading": "Sin venta de datos personales ni rastreo publicitario",
+    "noSaleBody": "No vendemos, alquilamos ni intercambiamos datos personales. Lotus y Vase no utilizan redes publicitarias de terceros, perfiles de comportamiento ni rastreo entre aplicaciones.",
+    "permissionsHeading": "Permisos opcionales del dispositivo",
+    "permissionsIntro": "Algunas funciones de Vase solicitan permisos opcionales del dispositivo solo cuando decides usarlas:",
+    "cameraLabel": "Cámara:",
+    "cameraBody": "Se usa estrictamente en el dispositivo para escanear códigos QR de direcciones de Lotus, solicitudes de pago y vinculación de dispositivos. Las imágenes de la cámara nunca se suben ni se almacenan externamente.",
+    "contactsLabel": "Contactos:",
+    "contactsBody": "Se usa estrictamente en el dispositivo si decides importar contactos locales a Vase. Tu lista de contactos permanece en tu dispositivo y nunca se transmite a los servidores de Lotus.",
+    "networkHeading": "Consultas de red y datos públicos de la cadena de bloques",
+    "networkBody": "Para consultar saldos, obtener el historial de transacciones y transmitir transacciones firmadas, Vase se conecta a indexadores Chronik y nodos de la red Lotus (nodos públicos por defecto o tu propio nodo si lo configuras). Las transacciones transmitidas a la red Lotus son públicas y permanentes en la cadena de bloques. Los servidores de red pueden procesar temporalmente metadatos de conexión, como direcciones IP, para el enrutamiento y la prevención de abusos.",
+    "websiteHeading": "Sitio web y cuentas opcionales",
+    "websiteBody": "lotus.net guarda el idioma de interfaz seleccionado localmente en tu navegador. Si eliges crear una cuenta de Lotusia Citizens o suscribirte a la lista de correo, solo almacenamos la información que envíes explícitamente para operar ese servicio.",
+    "contactHeading": "Preguntas y solicitudes de privacidad",
+    "contactBody": "Si tienes preguntas sobre esta Política de privacidad o sobre cómo Lotus y Vase gestionan los datos, contáctanos en {email} o visita nuestra {supportLink}.",
+    "supportLinkLabel": "página de soporte",
+    "ctaHeading": "¿Necesitas ayuda con Vase o Lotus?",
+    "ctaBody": "Visita nuestra página de soporte para ver los canales de contacto directo, seguimiento de incidencias y guías de solución de problemas.",
+    "ctaSupport": "Ir a Soporte",
+    "ctaFaq": "Leer las preguntas frecuentes"
+  },
+  "supportPage": {
+    "pageTitle": "Soporte",
+    "metaDescription": "Obtén ayuda con Lotus (XPI) y la billetera Vase en iOS, Android, web y extensiones de navegador. Contacta al soporte, informa errores en GitHub o únete a la comunidad.",
+    "eyebrow": "Ayuda y contacto",
+    "heading": "Soporte de Lotus y Vase",
+    "lead": "¿Necesitas ayuda con Vase en iOS, Android, la web o tu extensión de navegador, o tienes alguna pregunta sobre Lotus? Elige el canal que mejor se adapte a continuación.",
+    "emailCardTitle": "Soporte por correo electrónico",
+    "emailCardBody": "Para consultas sobre cuentas, tiendas de aplicaciones o soporte general, escribe a {email}. Incluye la versión de tu aplicación o extensión, tu plataforma o navegador y los pasos para reproducir cualquier problema.",
+    "emailCardAction": "Enviar correo al soporte",
+    "githubCardTitle": "Informar un error en GitHub",
+    "githubCardBody": "¿Encontraste un error o quieres solicitar una función en Vase, el nodo de Lotus o lotus.net? Abre una incidencia en nuestro rastreador público de GitHub.",
+    "githubCardAction": "Abrir GitHub Issues",
+    "communityCardTitle": "Soporte comunitario",
+    "communityCardBody": "Haz preguntas y conéctate con otros usuarios y colaboradores de Lotus en el grupo oficial de Telegram.",
+    "communityCardAction": "Unirse a Telegram",
+    "resourcesHeading": "Recursos de autoayuda",
+    "resourcesBody": "Muchas preguntas frecuentes sobre Lotus, los fragmentos de recuperación de Vase y el manejo de datos se responden en nuestra documentación.",
+    "faqLink": "Preguntas frecuentes",
+    "helpLink": "Guías de Vase y Lotus",
+    "privacyLink": "Política de privacidad",
+    "securityHeading": "Recordatorio de seguridad",
+    "securityBody": "El soporte de Lotus y Vase nunca te pedirá tu frase semilla, tus claves privadas ni tus fragmentos de recuperación. Nunca los compartas con nadie."
   }
 }
