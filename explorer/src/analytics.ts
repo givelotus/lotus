@@ -256,15 +256,30 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
   return [notes, metaRow];
 }
-function currentCards(env: Envelope, area: Area, selection?: Selection) {
+let scrollChartIntoView = false;
+
+function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
   const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['hashrate','difficulty','interval','transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
   for (const metric of selectedMetrics) {
     const value = currentValue(env, metric);
     const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
-    grid.append(card(metric.label, numberWithUnit(value, metric), value === null ? 'Not established by this source' : area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
-      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value));
+    const isActive = selection?.metric.id === metric.id;
+    const item = card(metric.label, numberWithUnit(value, metric), value === null ? 'Not established by this source' : area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
+      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value);
+    if (selection && chartTarget) {
+      if (isActive) item.setAttribute('aria-current', 'true');
+      item.addEventListener('click', event => {
+        if (isActive) {
+          event.preventDefault();
+          chartTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          scrollChartIntoView = true;
+        }
+      });
+    }
+    grid.append(item);
   }
   return grid;
 }
@@ -561,7 +576,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const summary = selection.area === 'price' ? sourceStatus(env) :
       [node('p', (selection.metric.context ? selection.metric.context + '. ' : '') + 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window.')];
-    const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection)] : []), details];
+    const elements = [hero, ...summary, ...(selection.area === 'price' ? [currentCards(env, selection.area, selection, history.section)] : []), details];
     if (selection.area === 'price') {
       const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
       method.href = '/api/v1/explorer/oracle/methodology';
@@ -591,6 +606,10 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const rangeSummary = node('span', note + dates + ' · Block ' + series.anchor.snapshot.height + '.');
     rangeSummary.className = 'analytics-observed';
     metaRow.append(rangeSummary, infoTip('Coverage and revision notes', [series.notes + vintage, 'History snapshot: indexed through block ' + series.anchor.snapshot.height + '.']));
+    if (scrollChartIntoView) {
+      scrollChartIntoView = false;
+      queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
     return [metaRow, chart(series, selection.metric), provenance];
   });
   const controls = chartOptions(selection);
