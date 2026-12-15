@@ -374,7 +374,7 @@ export function buildWalletWithoutMining(outDir) {
   const viteBin = resolve(APP_DIR, 'node_modules/.bin/vite');
   const result = spawnSync(
     viteBin,
-    ['build', '--config', 'vite.live.config.js'],
+    ['build', '--bypass-lock', '--config', 'vite.live.config.js'],
     {
       cwd: APP_DIR,
       env: {
