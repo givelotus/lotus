@@ -42,6 +42,7 @@ function activeNetwork() {
   return network;
 }
 let verifiedProfile = null;
+let verifiedPoolOrigin = '';
 const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 
 // The chain identity the gateway last verified in this page. Signing and
@@ -49,6 +50,10 @@ const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 export function verifiedChainProfile() {
   if (!verifiedProfile) throw new Error('Vase has not verified the network.');
   return verifiedProfile;
+}
+
+export function miningPoolOrigin() {
+  return verifiedPoolOrigin || String(import.meta.env.VITE_VASE_MINING_POOL_URL ?? '').trim();
 }
 
 // The checkpoint this browser last saw its gateway verify, for opening an
@@ -115,6 +120,7 @@ async function verifiedCheckpoint(response) {
       || networkIdentityFailure(activeNetwork(), identity)
       || profileIdentityFailure(identity, chainProfile, true)) throw mismatch;
   verifiedProfile = chainProfile;
+  verifiedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
   try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
   return identity.checkpoint;
 }

@@ -91,11 +91,7 @@ The peer-testnet gateway uses the native Chronik explorer API. It reads block ze
 
 The staged reset testnet node uses `testnet.lotus.net` as its first peer and learns other peers from it. Operators can specify a known reset peer with `-addnode=<peer>`, including on earlier builds that lack the default. The gateway's peer-enabled check requires at least one active connection in addition to the verified chain and checkpoint.
 
-For hosted browser mining, set `VASE_MINING_ORIGIN` to the private NGINX origin that serves the node's native pool endpoints. HTTPS requires `VASE_MINING_TLS_CA`, `VASE_MINING_TLS_CERT` and `VASE_MINING_TLS_KEY`. The same-origin gateway forwards only `/pool/stats`, `/pool/jobs` and `/pool/submit` with a qualified native worker address where required. NGINX passes the request to the node's fixed pool handlers. The wallet's other node and account routes use their own gateway configuration.
-
-The `vaseMiningTransport` field in `package.json` tells TeamCity that this image uses the node pool. The deployment gives Vase only the three TLS files for NGINX. Roll out the [tracked NGINX configuration](https://github.com/chancellordev/chancellor.dev/tree/main/infra/lotus/testnet-mining) and verify `/pool/stats` over the existing private connection before deploying the Vase image.
-
-After the Vase pods become ready, TeamCity allows the public route to catch up before checking the wallet page. It then verifies the wallet's chain and the public `/pool/stats` response.
+For hosted browser mining, set `VASE_MINING_POOL_URL` (or build-time `VITE_VASE_MINING_POOL_URL`) to the node's public HTTPS pool origin. Vase connects directly from the browser to the node's native `/pool/stats`, `/pool/jobs`, and `/pool/submit` endpoints (with node-enforced CORS and per-peer rate limiting); there is no mining proxy in Vase. The gateway advertises `miningPoolUrl` on `/node-profile` and adds that origin to `connect-src` in its Content Security Policy.
 
 For a minimal zero-permission toolbar launcher (without `browser-connect/1` signing), run `node scripts/package-live-launcher.mjs --hosted-launcher` with `--chromium` (Chrome and Brave), `--firefox`, or `--safari`. Each run generates an unpacked extension and a reproducible `artifacts/vase-<browser>-hosted-launcher.zip` whose popup opens `https://wallet.lotus.net/` in a new tab. To test the Firefox toolbar launcher and its destination, run `node tests/testnet-firefox-launcher.mjs --hosted-launcher` with geckodriver as described below.
 

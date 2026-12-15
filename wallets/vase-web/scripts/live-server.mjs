@@ -193,8 +193,7 @@ async function startLiveServer() {
 const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
 const { attachChronikWsProxy } = await import('./chronik-ws-proxy.mjs');
-const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost, trustedVisitor } = await import('./shared-account-proxy.mjs');
-const { createMiningProxyHandler, miningRuntime } = await import('./mining-proxy.mjs');
+const { sharedAccountBuildMarker, sharedAccountRuntime, proxySharedAccount, allowQualifiedBroadcast, exactRequestHost } = await import('./shared-account-proxy.mjs');
 const { retryNativeIndexRead } = await import('./loopback-node-fetch.mjs');
 const { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } = await import('./branch-query.mjs');
 const { hostedPaymentBuildMarker, testnetStatusEntry, testnetStatusPath } = await import('../src/testnet-review-profile.js');
@@ -241,10 +240,29 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-async function gateway(request, response, next, origin, account, handleMining) {
+function parsePublicPoolOrigin(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('VASE_MINING_POOL_URL must be a valid origin.');
+  }
+  const loopbackHttp = parsed.protocol === 'http:'
+    && (parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]' || parsed.hostname === 'localhost');
+  if (parsed.origin !== raw || parsed.username || parsed.password || (parsed.protocol !== 'https:' && !loopbackHttp)) {
+    throw new Error('VASE_MINING_POOL_URL must be an exact HTTPS origin or loopback HTTP origin.');
+  }
+  return parsed.origin;
+}
+const miningPoolOrigin = parsePublicPoolOrigin(process.env.VASE_MINING_POOL_URL);
+
+async function gateway(request, response, next, origin, account) {
   const originHost = new URL(origin).host;
+  const connectSrc = miningPoolOrigin ? `'self' ${miningPoolOrigin}` : "'self'";
   response.setHeader('content-security-policy',
-    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + "; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
   response.setHeader('x-content-type-options', 'nosniff');
   const site = request.headers['sec-fetch-site'];
   const extensionRequest = isBrowserExtensionOrigin(request.headers.origin);
@@ -305,7 +323,12 @@ async function gateway(request, response, next, origin, account, handleMining) {
   if (request.method === 'GET' && request.url === '/node-profile') {
     try {
       const identity = await readIdentity();
-      send(response, 200, paymentMarker ? { ...identity, walletPayments: true } : identity, extensionCorsHeaders(request));
+      const payload = {
+        ...identity,
+        ...(paymentMarker && { walletPayments: true }),
+        ...(miningPoolOrigin && { miningPoolUrl: miningPoolOrigin }),
+      };
+      send(response, 200, payload, extensionCorsHeaders(request));
     } catch {
       send(response, 503, { error: 'The pinned network checkpoint cannot be verified.' }, extensionCorsHeaders(request));
     }
@@ -316,7 +339,6 @@ async function gateway(request, response, next, origin, account, handleMining) {
     send(response, 404, { error: 'This testnet preview serves network status only.' });
     return;
   }
-  if (handleMining && await handleMining(request, response)) return;
   if (!request.url.startsWith('/api/v1/chronik/')) {
     if (request.url.startsWith('/api/')) {
       await proxySharedAccount(request, response, account);
@@ -406,9 +428,6 @@ try {
 } catch (err) {
   console.warn("[vase] upstream Chronik identity unavailable at startup; starting in degraded mode until node is online:", err?.message ?? err);
 }
-const miningConfig = await miningRuntime(process.env, {
-  addressHrp: initialIdentity.addressHrp ?? (testnetProfileId ? 'txpi' : 'rxpi'),
-});
 async function stageSiteGateway(request, response, next, account) {
   response.setHeader('x-content-type-options', 'nosniff');
   response.setHeader('cache-control', 'no-store');
@@ -436,10 +455,6 @@ async function stageSiteGateway(request, response, next, account) {
 }
 
 async function startPreview(origin, listenPort, tls, account, stageSite = false) {
-  const handleMining = stageSite ? null : createMiningProxyHandler(miningConfig, {
-    origin,
-    visitor: request => trustedVisitor(request, account?.mode, account?.gatewayIP),
-  });
   await preview({
     // Every live preview serves an existing bundle, including in a read-only image.
     configFile: false,
@@ -456,7 +471,7 @@ async function startPreview(origin, listenPort, tls, account, stageSite = false)
       configurePreviewServer(server) {
         server.middlewares.use((request, response, next) => {
           const handle = stageSite ? stageSiteGateway(request, response, next, account)
-            : gateway(request, response, next, origin, account, handleMining);
+            : gateway(request, response, next, origin, account);
           handle.catch(() => {
             if (!response.headersSent) send(response, 500, { error: 'The local lab failed.' });
           });

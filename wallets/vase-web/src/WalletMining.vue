@@ -14,7 +14,7 @@ import {
   formatHashRate,
 } from './mining-display.js';
 import { createNativeMiningPool } from './native-mining-pool.js';
-import { hostedPayments, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { hostedPayments, miningPoolOrigin, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const props = defineProps({
   address: { type: String, required: true },
@@ -116,6 +116,7 @@ async function loadPoolTerms() {
     label ??= `vase-${globalThis.crypto.randomUUID().slice(0, 8)}`;
     const direct = createNativeMiningPool({
       profile, checkpoint: props.checkpoint, address: props.address, label,
+      poolOrigin: miningPoolOrigin(),
       chronik: new ChronikClient(walletOrigin + networkEndpoint('chronik')),
       verifyCheckpoint: signal => walletCheckpoint({ signal }),
     });

@@ -7,7 +7,7 @@ import { decodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 
 const hash = /^[0-9a-f]{64}$/;
 
-export function createNativeMiningPool({ address, label, profile, checkpoint, chronik, verifyCheckpoint, fetcher = fetch }) {
+export function createNativeMiningPool({ address, label, profile, checkpoint, chronik, verifyCheckpoint, poolOrigin = '', fetcher = fetch }) {
   if (profile?.rpc_genesis_byte_order !== 'native' || !hash.test(checkpoint) ||
       ![profile.genesis_chronik_hex, profile.signing_chain_id_hex, profile.chronik_index_profile_id].every(value => hash.test(value))) {
     throw new Error('Mining requires a verified Lotus network.');
@@ -55,14 +55,25 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
     return status.indexedAnchor;
   }
 
-  async function request(path, { method = 'GET', query, signal } = {}) {
-    const url = '/pool/' + path + (query ? '?' + new URLSearchParams(query) : '');
+  const base = String(poolOrigin ?? '').trim().replace(/\/+$/, '');
+
+  async function request(path, { method = 'GET', query, body, signal } = {}) {
+    const url = base + '/pool/' + path + (query ? '?' + new URLSearchParams(query) : '');
     const submitting = method === 'POST';
     const unavailable = submitting ? 'The pool did not confirm the share. Waiting for fresh work.'
       : 'The mining pool could not supply fresh work.';
     let response;
     try {
-      response = await fetcher(url, { method, signal, cache: 'no-store', credentials: 'same-origin' });
+      response = await fetcher(url, {
+        method,
+        signal,
+        cache: 'no-store',
+        credentials: base ? 'omit' : 'same-origin',
+        ...(body !== undefined && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new RetryablePoolWorkError(unavailable);
@@ -129,7 +140,7 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
         assertPoolTerms(info, reviewed);
         if (submittedNonces.has(nonce)) throw new Error('This share was already submitted for the current work.');
         submittedNonces.add(nonce);
-        const result = await request('submit', { method: 'POST', query: { worker: workerId, job_id: job.job_id, nonce }, signal });
+        const result = await request('submit', { method: 'POST', body: { job_id: job.job_id, worker: workerId, nonce }, signal });
         if (result?.block_found === true && hash.test(result.block_hash)) {
           reportedBlocks.set(result, {
             height: job.height,
