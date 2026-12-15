@@ -64,7 +64,8 @@
     "sessionsHide": "Ocultar sessões",
     "sessionsShow": "Mostrar sessões",
     "sessionRevoked": "Sessão encerrada.",
-    "sessionSignedOut": "Sua sessão atual foi encerrada. Entre novamente para continuar."
+    "sessionSignedOut": "Sua sessão atual foi encerrada. Entre novamente para continuar.",
+    "resetCheckbox": "Entendo que isso não desbloqueará um backup de carteira existente sem o meu Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Entrar",

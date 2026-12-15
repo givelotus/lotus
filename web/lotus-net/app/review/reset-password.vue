@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
 import { createSharedAccountClient } from './shared-account.mjs'
-const { t } = useI18n({useScope:'global'})
+const { t } = useI18n({ useScope: 'global' })
 const { sharedAccountAuth } = useRuntimeConfig().public
 const accountClient = createSharedAccountClient()
 useHead({
@@ -64,13 +64,24 @@ async function resetPassword() {
     confirmation.value = ''
     done.value = true
   } catch (failure) {
-    if (failure.data?.code === 'INVALID_TOKEN') {
+    const code = failure?.code || failure?.data?.code
+    const status = failure?.status || failure?.statusCode || failure?.response?.status
+    const serverMessage = typeof failure?.data?.error === 'string'
+      ? failure.data.error.trim()
+      : typeof failure?.data?.message === 'string'
+        ? failure.data.message.trim()
+        : ''
+    if (code === 'INVALID_TOKEN' || /reset link/i.test(serverMessage)) {
       token = ''
       password.value = ''
       confirmation.value = ''
       validLink.value = false
+    } else if (status === 429) {
+      error.value = 'Too many attempts. Wait a minute and try again.'
+    } else if (serverMessage) {
+      error.value = serverMessage
     } else {
-      error.value = 'The password could not be saved. Try again shortly.'
+      error.value = 'The password could not be saved. Your reset link may have expired — request a new link and try again.'
     }
   } finally {
     busy.value = false
@@ -79,50 +90,143 @@ async function resetPassword() {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article">
-    <h1>Reset your Lotus password</h1>
-    <p v-if="!ready" role="status">Opening the reset form…</p>
-    <p v-else-if="done" role="status">Password updated. Sign in with your new password.</p>
-    <p v-else-if="!validLink" role="alert">This reset link can’t be used. Go back to sign in and request a new one.</p>
-    <form v-else class="reset-form" @submit.prevent="resetPassword">
-      <p>Use at least 12 characters. Changing your password signs you out on other devices.</p>
-      <label v-if="sharedAccountAuth" class="recovery-check">
-        <input v-model="recoveryAcknowledged" type="checkbox" required :disabled="busy">
-        {{ t('accountSecurity.resetWarning') }}
-      </label>
-      <label>New password
-        <input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
-      </label>
-      <label>Confirm new password
-        <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
-      </label>
-      <p v-if="error" role="alert">{{ error }}</p>
-      <button class="button" :disabled="busy || (sharedAccountAuth && !recoveryAcknowledged)">Save new password</button>
-    </form>
-    <p class="reset-actions">
-      <LotusButton :to="`${signInPath}?signin=1`" variant="primary">Go to sign in</LotusButton>
-    </p>
+  <main id="content" tabindex="-1" class="article reset-page">
+    <div class="reset-card">
+      <h1>Reset your Lotus password</h1>
+      <p v-if="!ready" role="status" class="reset-status">Opening the reset form…</p>
+      <template v-else-if="done">
+        <p role="status" class="reset-banner reset-banner-ok">Password updated. Sign in with your new password.</p>
+        <div class="reset-actions">
+          <LotusButton :to="`${signInPath}?signin=1`" variant="primary" class="reset-full-btn">Go to sign in</LotusButton>
+        </div>
+      </template>
+      <template v-else-if="!validLink">
+        <p role="alert" class="reset-banner reset-banner-error">This reset link has expired or was already used. Go back to sign in and request a new one.</p>
+        <div class="reset-actions">
+          <LotusButton :to="`${signInPath}?signin=1`" variant="primary" class="reset-full-btn">Go to sign in</LotusButton>
+        </div>
+      </template>
+      <form v-else class="reset-form" @submit.prevent="resetPassword">
+        <p class="reset-lead">Use at least 12 characters. Resetting signs you out on other devices.</p>
+        <label>New password
+          <input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
+        </label>
+        <label>Confirm new password
+          <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
+        </label>
+        <label v-if="sharedAccountAuth" class="recovery-check">
+          <input v-model="recoveryAcknowledged" type="checkbox" required :disabled="busy">
+          <span>{{ t('accountSecurity.resetCheckbox') }}</span>
+        </label>
+        <p v-if="error" role="alert" class="reset-banner reset-banner-error">{{ error }}</p>
+        <div class="reset-form-actions">
+          <button type="submit" class="button reset-submit-btn" :disabled="busy || (sharedAccountAuth && !recoveryAcknowledged)">
+            {{ busy ? 'Saving…' : 'Save new password' }}
+          </button>
+          <NuxtLink :to="`${signInPath}?signin=1`" class="reset-back-link">Back to sign in</NuxtLink>
+        </div>
+      </form>
+    </div>
   </main>
 </template>
 
 <style scoped>
+.reset-page {
+  padding-block-end: max(4rem, calc(env(safe-area-inset-bottom) + 2.5rem));
+}
+.reset-card {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  display: grid;
+  gap: 1rem;
+}
+.reset-card h1 {
+  margin: 0;
+  line-height: 1.1;
+}
+.reset-lead {
+  margin: 0;
+  color: var(--ink-muted, #52525b);
+  font-size: 0.95rem;
+}
 .reset-form {
   display: grid;
-  gap: .8rem;
+  gap: 0.95rem;
   grid-template-columns: minmax(0, 1fr);
-  max-inline-size: 30rem;
 }
 .reset-form p { margin: 0; }
 h1, p, label, button { overflow-wrap: anywhere; }
-label { display: grid; gap: .35rem; }
-.recovery-check { display: flex; align-items: center; gap: .5rem; }
-.recovery-check input { width: 1.25rem; min-block-size: 1.25rem; flex-shrink: 0; }
-input {
-  min-inline-size: 0;
-  min-block-size: 44px;
-  padding: .6rem;
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 500;
+}
+.recovery-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  font-weight: 400;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.65rem;
+  background: rgba(147, 51, 234, 0.06);
+  border: 1px solid rgba(147, 51, 234, 0.18);
+}
+.recovery-check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-block-size: 1.15rem;
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+input:not([type="checkbox"]) {
+  inline-size: 100%;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-strong, #d4d4d8);
   font: inherit;
 }
-button { justify-self: start; white-space: normal; font: inherit; }
-.reset-actions { margin-top: 1.25rem; }
+.reset-banner {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.65rem;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.reset-banner-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+.reset-banner-ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+.reset-form-actions,
+.reset-actions {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+.reset-submit-btn {
+  inline-size: 100%;
+  min-block-size: 2.9rem;
+  justify-content: center;
+  font-weight: 600;
+}
+.reset-full-btn {
+  inline-size: 100%;
+  justify-content: center;
+}
+.reset-back-link {
+  text-align: center;
+  font-size: 0.92rem;
+  padding: 0.4rem;
+  color: var(--ink-muted, #52525b);
+  text-decoration: underline;
+}
 </style>

@@ -64,7 +64,8 @@
     "sessionsHide": "Sitzungen ausblenden",
     "sessionsShow": "Sitzungen anzeigen",
     "sessionRevoked": "Sitzung beendet.",
-    "sessionSignedOut": "Deine aktuelle Sitzung wurde beendet. Melde dich erneut an."
+    "sessionSignedOut": "Deine aktuelle Sitzung wurde beendet. Melde dich erneut an.",
+    "resetCheckbox": "Mir ist klar, dass ein vorhandenes Wallet-Backup ohne meinen Recovery Code dadurch nicht entsperrt wird."
   },
   "citizensAuth": {
     "signIn": "Anmelden",

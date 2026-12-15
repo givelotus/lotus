@@ -64,7 +64,8 @@
     "sessionsHide": "세션 숨기기",
     "sessionsShow": "세션 표시",
     "sessionRevoked": "세션이 종료되었습니다.",
-    "sessionSignedOut": "현재 세션이 종료되었습니다. 계속하려면 다시 로그인하세요."
+    "sessionSignedOut": "현재 세션이 종료되었습니다. 계속하려면 다시 로그인하세요.",
+    "resetCheckbox": "Recovery Code 없이는 기존 지갑 백업을 잠금 해제할 수 없음을 이해합니다."
   },
   "citizensAuth": {
     "signIn": "로그인",

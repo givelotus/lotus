@@ -64,7 +64,8 @@
     "sessionsHide": "Hide sessions",
     "sessionsShow": "Show sessions",
     "sessionRevoked": "Session ended.",
-    "sessionSignedOut": "Your current session has ended. Sign in again to continue."
+    "sessionSignedOut": "Your current session has ended. Sign in again to continue.",
+    "resetCheckbox": "I understand this won’t unlock an existing wallet backup without my Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Sign in",

@@ -64,7 +64,8 @@
     "sessionsHide": "Masquer les sessions",
     "sessionsShow": "Afficher les sessions",
     "sessionRevoked": "Session terminée.",
-    "sessionSignedOut": "Votre session actuelle a pris fin. Reconnectez-vous pour continuer."
+    "sessionSignedOut": "Votre session actuelle a pris fin. Reconnectez-vous pour continuer.",
+    "resetCheckbox": "Je comprends que cela ne déverrouillera pas une sauvegarde de portefeuille existante sans mon Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Se connecter",
