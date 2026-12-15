@@ -40,6 +40,8 @@ import {
   supportsGiftClaim,
 } from './gift-claim.js';
 
+const isBrowser = typeof document !== 'undefined';
+
 const THEME_CARDS = Object.freeze([
   { id: 'lotus', label: 'Lotus', badge: '✦' },
   { id: 'red-envelope', label: 'Red Envelope', badge: '福' },
@@ -661,7 +663,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="!isBrowser">
     <div
       v-if="open && mode === 'claim'"
       class="envelope-claim-backdrop"
