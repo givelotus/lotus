@@ -10,9 +10,14 @@ args:
                   long: config
                   help: Configuration file
                   takes_value: true
+        - network:
+                  long: network
+                  help: "Lotus network preset: testnet (https://testnet.lotus.net) or mainnet (https://mainnet.lotus.net)"
+                  possible_values: [testnet, mainnet]
+                  takes_value: true
         - pool_url:
                   long: pool-url
-                  help: "Lotus pool URL, DNS name, or IP:port (default: https://pool.lotus.net)"
+                  help: "Lotus pool URL, DNS name, or IP:port (default: https://testnet.lotus.net, or https://mainnet.lotus.net with --network mainnet)"
                   takes_value: true
         - rpc_url:
                   long: rpc-url

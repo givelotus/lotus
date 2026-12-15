@@ -16,6 +16,26 @@ use tokio::runtime::Runtime;
 const BENCHMARK_DURATION_SECS: u64 = 5;
 const MAX_LOG_ENTRIES: usize = 2_000;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NetworkPreset {
+    Testnet,
+    Mainnet,
+    Custom,
+}
+
+impl NetworkPreset {
+    pub fn from_pool_url(url: &str) -> Self {
+        let normalized = url.trim().trim_end_matches('/').to_ascii_lowercase();
+        if normalized == settings::TESTNET_POOL_URL || normalized == "testnet.lotus.net" {
+            Self::Testnet
+        } else if normalized == settings::MAINNET_POOL_URL || normalized == "mainnet.lotus.net" {
+            Self::Mainnet
+        } else {
+            Self::Custom
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum BackendChoice {
@@ -480,10 +500,39 @@ impl eframe::App for MinerApp {
                         .spacing([12.0, 8.0])
                         .striped(false)
                         .show(ui, |ui| {
+                            let active_network =
+                                NetworkPreset::from_pool_url(&self.settings.pool_url);
+                            ui.label("Network:");
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .selectable_label(
+                                        active_network == NetworkPreset::Testnet,
+                                        "Testnet",
+                                    )
+                                    .clicked()
+                                {
+                                    self.settings.pool_url = settings::TESTNET_POOL_URL.to_string();
+                                }
+                                if ui
+                                    .selectable_label(
+                                        active_network == NetworkPreset::Mainnet,
+                                        "Mainnet",
+                                    )
+                                    .clicked()
+                                {
+                                    self.settings.pool_url = settings::MAINNET_POOL_URL.to_string();
+                                }
+                                let _ = ui.selectable_label(
+                                    active_network == NetworkPreset::Custom,
+                                    "Custom",
+                                );
+                            });
+                            ui.end_row();
+
                             ui.label("Pool URL:");
                             ui.add(
                                 TextEdit::singleline(&mut self.settings.pool_url)
-                                    .hint_text("https://pool.lotus.net or host:port")
+                                    .hint_text("https://testnet.lotus.net or host:port")
                                     .desired_width(200.0),
                             );
                             ui.end_row();
@@ -695,7 +744,23 @@ mod tests {
     #[test]
     fn gui_settings_defaults_to_public_pool() {
         let defaults = GuiSettings::default();
-        assert_eq!(defaults.pool_url, "https://pool.lotus.net");
+        assert_eq!(defaults.pool_url, "https://testnet.lotus.net");
+        assert_eq!(
+            NetworkPreset::from_pool_url(&defaults.pool_url),
+            NetworkPreset::Testnet
+        );
+        assert_eq!(
+            NetworkPreset::from_pool_url("https://mainnet.lotus.net/"),
+            NetworkPreset::Mainnet
+        );
+        assert_eq!(
+            NetworkPreset::from_pool_url("mainnet.lotus.net"),
+            NetworkPreset::Mainnet
+        );
+        assert_eq!(
+            NetworkPreset::from_pool_url("http://127.0.0.1:11604"),
+            NetworkPreset::Custom
+        );
         assert_eq!(defaults.backend, BackendChoice::Auto);
         assert!(defaults.worker_label.is_empty());
     }

@@ -488,6 +488,7 @@ mod dogecoin_rpc_tests {
     async fn dogecoin_regtest_gpu_submit() {
         let config = ConfigSettings {
             chain: settings::Chain::Dogecoin,
+            network: settings::Network::default(),
             scrypt_work_size: 1024,
             pool_url: String::new(),
             rpc_url: std::env::var("DOGE_REGTEST_RPC_URL").unwrap(),
