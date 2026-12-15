@@ -23,6 +23,7 @@ import {
   type InterfaceDecl,
   type InterfaceMethodSig,
   type InterfaceRef,
+  type ViewDecl,
   type LanguageVersion,
   type Method,
   type Param,
@@ -600,6 +601,7 @@ export class Parser {
         this.take('{');
         const invariants: ClauseDecl[] = [];
         const methods: Method[] = [];
+        const views: ViewDecl[] = [];
         while (this.peek().text !== '}') {
           const memberDocs = this.collectDoc();
           if (this.peek().text === '}') break;
@@ -616,6 +618,17 @@ export class Parser {
             const invBody = this.statements();
             if (!invBody.length) this.fatal('E0119', 'empty wallet invariant block', kw.span);
             invariants.push({ enforcement: 'wallet', body: invBody, span: cover(kw.span, this.lastSpan) });
+            continue;
+          }
+          // `view` is contextual: only `view NAME (` at member position, where
+          // nothing else was accepted before, so no existing source changes meaning.
+          if (this.peek().text === 'view' && this.peek(2).text === '(') {
+            const kw = this.take('view');
+            const vname = this.ident(); bindName(vname.text, vname.span, this.bag);
+            this.take('('); const vparams = this.params(')'); this.take(':'); const vresult = this.type(); const vbody = this.helperBody();
+            if (views.some(v => v.name.toLowerCase() === vname.text.toLowerCase())) this.fatal('E0203', `duplicate view ${vname.text}`, vname.span);
+            views.push({ name: vname.text, params: vparams, result: vresult, body: vbody, span: cover(kw.span, this.lastSpan) });
+            if (views.length > MAX_METHODS) this.fatal('E0117', 'more than 16 views', vname.span);
             continue;
           }
           const marker = this.take();
@@ -688,6 +701,9 @@ export class Parser {
           if (methods.length > MAX_METHODS) this.fatal('E0117', 'more than 16 methods', method.span);
         }
         const end = this.take('}'); if (!methods.length || contracts.has(name.text)) this.fatal('E0204', `empty or duplicate contract ${name.text}`, name.span);
+        for (const v of views) {
+          if (methods.some(m => m.name.toLowerCase() === v.name.toLowerCase())) this.fatal('E0203', `view ${v.name} has the name of a method`, v.span);
+        }
         contracts.set(name.text, {
           name: name.text,
           kind: start.text as 'contract' | 'token',
@@ -695,6 +711,7 @@ export class Parser {
           ...(implementsList.length ? { implements: implementsList } : {}),
           ...(invariants.length ? { invariants } : {}),
           methods,
+          ...(views.length ? { views } : {}),
           ...(contractDoc ? { doc: contractDoc } : {}),
           span: cover(start.span, end.span),
           visibility,
