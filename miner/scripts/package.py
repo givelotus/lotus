@@ -145,10 +145,12 @@ def main():
                     'MIT': 'MIT',
                     'Apache-2.0': 'Apache-2.0',
                     'CC0-1.0': 'CC0-1.0',
+                    'BSL-1.0': 'BSL-1.0',
                     'MIT OR Apache-2.0': 'Apache-2.0',
                     'Apache-2.0 OR MIT': 'Apache-2.0',
                     'MIT/Apache-2.0': 'Apache-2.0',
                     'Apache-2.0/MIT': 'Apache-2.0',
+                    'Zlib OR Apache-2.0 OR MIT': 'Apache-2.0',
                 }.get(expression)
                 if standard:
                     license_paths.add(ROOT / 'licenses' / f'{standard}.txt')
@@ -190,8 +192,8 @@ def main():
             'See DEPENDENCIES.json for names, authors, licenses and source locations.\n'
             'licenses/ preserves distributed license files and documented supplements.\n'
             'Where no dedicated license text was distributed, the selected standard\n'
-            'MIT, Apache-2.0 or CC0-1.0 text is supplied and the complete published crate\n'
-            'source is retained in license-sources/ to preserve original notices.\n'
+            'MIT, Apache-2.0, CC0-1.0 or BSL-1.0 text is supplied and the complete published\n'
+            'crate source is retained in license-sources/ to preserve original notices.\n'
             + extra_note
         )
         (stage / 'BUILD.txt').write_text(

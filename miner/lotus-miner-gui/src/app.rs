@@ -1,335 +1,777 @@
-use std::{convert::TryInto, sync::Arc, time::Duration};
-
-use clipboard::{ClipboardContext, ClipboardProvider};
-use eframe::{
-    egui::{
-        self, emath::RectTransform, pos2, Button, Color32, Label, Pos2, Rect, ScrollArea, Shape,
-        Stroke, TextEdit,
-    },
-    epi,
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
 };
-use lotus_miner_lib::{settings, ConfigSettings, LogEntry, Miner, Server, ServerRef};
+
+use eframe::egui::{self, Color32, RichText, ScrollArea, TextEdit};
+use lotus_miner_lib::{
+    backend::{self, DevicePreference},
+    settings,
+    v2_mine::{self, V2MinerConfig, V2Mode, V2RunControl, V2Stats},
+    ConfigSettings, Log, LogEntry, LogSeverity, Miner,
+};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
-#[derive(Deserialize, Serialize, Debug, Clone, Default)]
-pub struct UserSettings {
-    #[serde(default)]
-    chain: settings::Chain,
-    #[serde(default = "default_scrypt_work_size")]
-    scrypt_work_size: u32,
-    mine_to_address: String,
-    intensity: i32,
-    bitcoind_url: String,
-    bitcoind_user: String,
-    bitcoind_password: String,
-    rpc_poll_interval: u64,
-    gpu_index: i64,
+const BENCHMARK_DURATION_SECS: u64 = 5;
+const MAX_LOG_ENTRIES: usize = 2_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MiningMode {
+    #[default]
+    Pool,
+    Solo,
 }
 
-fn default_scrypt_work_size() -> u32 {
-    1024
+impl MiningMode {
+    fn from_config_str(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "solo" => Self::Solo,
+            _ => Self::Pool,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BackendChoice {
+    #[default]
+    Auto,
+    OpenCl,
+    Wgpu,
+    Cpu,
+}
+
+impl BackendChoice {
+    fn from_config_str(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "opencl" | "gpu" => Self::OpenCl,
+            "wgpu" => Self::Wgpu,
+            "cpu" => Self::Cpu,
+            _ => Self::Auto,
+        }
+    }
+
+    fn as_preference(self) -> DevicePreference {
+        match self {
+            Self::Auto => DevicePreference::Auto,
+            Self::OpenCl => DevicePreference::OpenCl,
+            Self::Wgpu => DevicePreference::Wgpu,
+            Self::Cpu => DevicePreference::Cpu,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto (OpenCL -> wgpu -> CPU)",
+            Self::OpenCl => "OpenCL",
+            Self::Wgpu => "wgpu",
+            Self::Cpu => "CPU",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct GuiSettings {
+    pub mode: MiningMode,
+    pub backend: BackendChoice,
+    pub gpu_index: usize,
+    pub payout_address: String,
+    pub rpc_url: String,
+    pub rpc_user: String,
+    pub rpc_password: String,
+    pub rpc_poll_interval: u64,
+    pub global_size: usize,
+    pub iters: u32,
+    pub cpu_threads: usize,
+}
+
+impl Default for GuiSettings {
+    fn default() -> Self {
+        let defaults = settings::V2Settings::default();
+        Self {
+            mode: MiningMode::Pool,
+            backend: BackendChoice::Auto,
+            gpu_index: settings::DEFAULT_GPU_INDEX.max(0) as usize,
+            payout_address: String::new(),
+            rpc_url: settings::DEFAULT_URL.to_string(),
+            rpc_user: settings::DEFAULT_USER.to_string(),
+            rpc_password: settings::DEFAULT_PASSWORD.to_string(),
+            rpc_poll_interval: settings::DEFAULT_RPC_POLL_INTERVAL.max(1) as u64,
+            global_size: defaults.global_size.max(256) as usize,
+            iters: defaults.iters.max(1) as u32,
+            cpu_threads: defaults.cpu_threads.max(0) as usize,
+        }
+    }
+}
+
+impl GuiSettings {
+    pub fn from_config(config: &ConfigSettings) -> Self {
+        Self {
+            mode: MiningMode::from_config_str(&config.v2.mode),
+            backend: BackendChoice::from_config_str(&config.v2.device),
+            gpu_index: config.gpu_index.max(0) as usize,
+            payout_address: config.mine_to_address.clone(),
+            rpc_url: config.rpc_url.clone(),
+            rpc_user: config.rpc_user.clone(),
+            rpc_password: config.rpc_password.clone(),
+            rpc_poll_interval: config.rpc_poll_interval.max(1) as u64,
+            global_size: config.v2.global_size.max(256) as usize,
+            iters: config.v2.iters.max(1) as u32,
+            cpu_threads: config.v2.cpu_threads.max(0) as usize,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum WorkerState {
+    #[default]
+    Idle,
+    Starting,
+    Mining,
+    Stopping,
+    Benchmarking,
+    Error(String),
+}
+
+impl WorkerState {
+    fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            Self::Starting | Self::Mining | Self::Stopping | Self::Benchmarking
+        )
+    }
+
+    fn label(&self) -> &str {
+        match self {
+            Self::Idle => "Idle",
+            Self::Starting => "Initializing backend...",
+            Self::Mining => "Mining",
+            Self::Stopping => "Stopping...",
+            Self::Benchmarking => "Benchmarking (5s)...",
+            Self::Error(_) => "Error",
+        }
+    }
+
+    fn color(&self) -> Color32 {
+        match self {
+            Self::Idle => Color32::GRAY,
+            Self::Starting | Self::Benchmarking => Color32::from_rgb(230, 175, 45),
+            Self::Mining => Color32::from_rgb(70, 190, 110),
+            Self::Stopping => Color32::from_rgb(215, 140, 60),
+            Self::Error(_) => Color32::from_rgb(220, 75, 75),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct SharedStatus {
+    state: WorkerState,
+    backend_label: Option<String>,
+    device_name: Option<String>,
+    measured_mh_s: Option<f64>,
+    last_stats: V2Stats,
 }
 
 pub struct MinerApp {
-    user_settings: UserSettings,
-    server: ServerRef,
-    device_names: Vec<String>,
+    settings: GuiSettings,
+    detected_opencl_devices: Vec<String>,
     rt: Runtime,
+    log: Arc<Log>,
     logs: Vec<LogEntry>,
-    hashrate_zoom: HashrateZoom,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HashrateZoom {
-    T10m,
-    T1h,
-    T1d,
-    Max,
+    status: Arc<Mutex<SharedStatus>>,
+    active_control: Option<Arc<V2RunControl>>,
 }
 
 impl MinerApp {
-    pub fn load() -> Self {
-        let user_settings = match ConfigSettings::load(false) {
-            Ok(config_settings) => UserSettings {
-                chain: config_settings.chain,
-                scrypt_work_size: config_settings.scrypt_work_size,
-                mine_to_address: config_settings.mine_to_address,
-                intensity: config_settings.kernel_size.try_into().unwrap(),
-                bitcoind_url: config_settings.rpc_url,
-                bitcoind_user: config_settings.rpc_user,
-                bitcoind_password: config_settings.rpc_password,
-                rpc_poll_interval: config_settings.rpc_poll_interval.try_into().unwrap(),
-                gpu_index: config_settings.gpu_index,
+    pub fn new(cc: &eframe::CreationContext<'_>, initial_config: Option<ConfigSettings>) -> Self {
+        let mut settings = initial_config
+            .as_ref()
+            .map(GuiSettings::from_config)
+            .unwrap_or_default();
+
+        if let Some(storage) = cc.storage {
+            if let Some(saved) = eframe::get_value::<GuiSettings>(storage, eframe::APP_KEY) {
+                settings = saved;
+            }
+        }
+
+        let detected_opencl_devices =
+            std::panic::catch_unwind(Miner::list_device_names).unwrap_or_default();
+
+        let log = Arc::new(Log::new());
+        log.info("Lotus Miner ready. Configure your settings and click Start Mining or Benchmark.");
+
+        Self {
+            settings,
+            detected_opencl_devices,
+            rt: Runtime::new().expect("failed to create tokio runtime"),
+            log,
+            logs: Vec::new(),
+            status: Arc::new(Mutex::new(SharedStatus::default())),
+            active_control: None,
+        }
+    }
+
+    fn drain_logs(&mut self) {
+        let mut fresh = self.log.get_logs_and_clear();
+        if !fresh.is_empty() {
+            self.logs.append(&mut fresh);
+            if self.logs.len() > MAX_LOG_ENTRIES {
+                let overflow = self.logs.len() - MAX_LOG_ENTRIES;
+                self.logs.drain(..overflow);
+            }
+        }
+        if let Some(latest) = self.log.hashrates().last() {
+            let mut status = self.status.lock().unwrap();
+            if matches!(status.state, WorkerState::Mining) {
+                status.measured_mh_s = Some(latest.hashrate / 1e6);
+            }
+        }
+    }
+
+    fn start_mining(&mut self) {
+        let address = self.settings.payout_address.trim().to_string();
+        if address.is_empty() {
+            self.log
+                .error("Payout address is required before starting mining.");
+            self.status.lock().unwrap().state =
+                WorkerState::Error("Payout address is empty".to_string());
+            return;
+        }
+
+        let rpc_url = self.settings.rpc_url.trim().to_string();
+        if rpc_url.is_empty() {
+            self.log
+                .error("Pool or node RPC URL is required before starting mining.");
+            self.status.lock().unwrap().state = WorkerState::Error("RPC URL is empty".to_string());
+            return;
+        }
+
+        let control = Arc::new(V2RunControl::new());
+        self.active_control = Some(Arc::clone(&control));
+
+        {
+            let mut status = self.status.lock().unwrap();
+            status.state = WorkerState::Starting;
+            status.last_stats = V2Stats::default();
+        }
+
+        let settings = self.settings.clone();
+        let log = Arc::clone(&self.log);
+        let status = Arc::clone(&self.status);
+
+        log.info(format!(
+            "Starting {} mining with backend={} (GPU index {})...",
+            match settings.mode {
+                MiningMode::Pool => "pool",
+                MiningMode::Solo => "solo",
             },
-            Err(err) => {
-                eprintln!("Failed to load config, falling back to defaults: {}", err);
-                UserSettings {
-                    chain: settings::Chain::Lotus,
-                    scrypt_work_size: 1024,
-                    mine_to_address: String::new(),
-                    intensity: settings::DEFAULT_KERNEL_SIZE.try_into().unwrap(),
-                    bitcoind_url: settings::DEFAULT_URL.to_string(),
-                    bitcoind_user: settings::DEFAULT_USER.to_string(),
-                    bitcoind_password: settings::DEFAULT_PASSWORD.to_string(),
-                    rpc_poll_interval: settings::DEFAULT_RPC_POLL_INTERVAL.try_into().unwrap(),
-                    gpu_index: settings::DEFAULT_GPU_INDEX,
+            settings.backend.label(),
+            settings.gpu_index
+        ));
+
+        self.rt.spawn(async move {
+            let pref = settings.backend.as_preference();
+            let gpu_index = settings.gpu_index;
+            let global_size = settings.global_size.max(256);
+            let iters = settings.iters.max(1);
+            let cpu_threads = settings.cpu_threads;
+
+            let selected = match tokio::task::spawn_blocking(move || {
+                backend::select_searcher(pref, gpu_index, global_size, iters, cpu_threads)
+            })
+            .await
+            {
+                Ok(Ok(selected)) => selected,
+                Ok(Err(err)) => {
+                    let msg = format!("Backend initialization failed: {err:#}");
+                    log.error(&msg);
+                    status.lock().unwrap().state = WorkerState::Error(msg);
+                    return;
+                }
+                Err(err) => {
+                    let msg = format!("Backend task failed: {err}");
+                    log.error(&msg);
+                    status.lock().unwrap().state = WorkerState::Error(msg);
+                    return;
+                }
+            };
+
+            let startup_mh_s = selected.measured_rate_hps / 1e6;
+            log.info(format!(
+                "Selected backend: {} ({}) — startup probe {:.2} MH/s",
+                selected.kind.label(),
+                selected.device_label,
+                startup_mh_s
+            ));
+
+            {
+                let mut st = status.lock().unwrap();
+                st.backend_label = Some(selected.kind.label().to_string());
+                st.device_name = Some(selected.device_label.clone());
+                st.measured_mh_s = Some(startup_mh_s);
+                if control.is_stopped() {
+                    st.state = WorkerState::Idle;
+                    log.info("Mining stopped before loop started.");
+                    return;
+                }
+                st.state = WorkerState::Mining;
+            }
+
+            let mode = match settings.mode {
+                MiningMode::Pool => V2Mode::Pool { worker_id: address },
+                MiningMode::Solo => V2Mode::Solo { address },
+            };
+
+            let miner_config = V2MinerConfig {
+                rpc_url,
+                rpc_user: settings.rpc_user,
+                rpc_password: settings.rpc_password,
+                mode,
+                poll_interval: Duration::from_secs(settings.rpc_poll_interval.max(1)),
+                max_blocks: None,
+                max_shares_per_batch: 8,
+                report_interval: Duration::from_secs(5),
+            };
+
+            match v2_mine::run_cancellable(
+                miner_config,
+                selected.searcher,
+                &log,
+                Arc::clone(&control),
+            )
+            .await
+            {
+                Ok(final_stats) => {
+                    log.info(format!(
+                        "Mining stopped ({} blocks, {} shares accepted, {} rejected, {} jobs).",
+                        final_stats.blocks,
+                        final_stats.shares_accepted,
+                        final_stats.shares_rejected,
+                        final_stats.jobs
+                    ));
+                    let mut st = status.lock().unwrap();
+                    st.last_stats = final_stats;
+                    st.state = WorkerState::Idle;
+                }
+                Err(err) => {
+                    let msg = format!("Mining error: {err:#}");
+                    log.error(&msg);
+                    let mut st = status.lock().unwrap();
+                    st.last_stats = control.snapshot();
+                    st.state = WorkerState::Error(msg);
                 }
             }
-        };
-        let config = ConfigSettings {
-            chain: user_settings.chain,
-            scrypt_work_size: user_settings.scrypt_work_size,
-            rpc_url: user_settings.bitcoind_url.clone(),
-            rpc_user: user_settings.bitcoind_user.clone(),
-            rpc_password: user_settings.bitcoind_password.clone(),
-            rpc_poll_interval: user_settings.rpc_poll_interval.try_into().unwrap(),
-            mine_to_address: user_settings.mine_to_address.clone(),
-            kernel_size: user_settings.intensity.into(),
-            gpu_index: user_settings.gpu_index,
-            // The GUI mines V1 and Dogecoin only; V2 is CLI-only for now.
-            protocol: settings::Protocol::V1,
-            v2: settings::V2Settings::default(),
-            genesis: settings::GenesisSettings::default(),
-        };
-        MinerApp {
-            user_settings,
-            server: Arc::new(Server::from_config(config, Duration::from_millis(300))),
-            device_names: Miner::list_device_names(),
-            rt: tokio::runtime::Runtime::new().unwrap(),
-            logs: Vec::new(),
-            hashrate_zoom: HashrateZoom::T10m,
+        });
+    }
+
+    fn stop_mining(&mut self) {
+        if let Some(control) = &self.active_control {
+            control.request_stop();
+            let mut status = self.status.lock().unwrap();
+            if matches!(status.state, WorkerState::Starting | WorkerState::Mining) {
+                status.state = WorkerState::Stopping;
+            }
+            self.log.info("Stop requested...");
         }
+    }
+
+    fn start_benchmark(&mut self) {
+        {
+            let mut status = self.status.lock().unwrap();
+            status.state = WorkerState::Benchmarking;
+        }
+
+        let settings = self.settings.clone();
+        let log = Arc::clone(&self.log);
+        let status = Arc::clone(&self.status);
+
+        log.info(format!(
+            "Running {BENCHMARK_DURATION_SECS}-second benchmark with backend={} (GPU index {})...",
+            settings.backend.label(),
+            settings.gpu_index
+        ));
+
+        self.rt.spawn(async move {
+            let pref = settings.backend.as_preference();
+            let gpu_index = settings.gpu_index;
+            let global_size = settings.global_size.max(256);
+            let iters = settings.iters.max(1);
+            let cpu_threads = settings.cpu_threads;
+
+            let result = tokio::task::spawn_blocking(move || {
+                let mut selected =
+                    backend::select_searcher(pref, gpu_index, global_size, iters, cpu_threads)?;
+                let kind = selected.kind.label().to_string();
+                let device = selected.device_label.clone();
+                let bench = v2_mine::bench(
+                    selected.searcher.as_mut(),
+                    Duration::from_secs(BENCHMARK_DURATION_SECS),
+                )?;
+                Ok::<_, eyre::Report>((kind, device, bench))
+            })
+            .await;
+
+            match result {
+                Ok(Ok((kind, device, bench))) => {
+                    let mh_s = bench.rate() / 1e6;
+                    log.info(format!(
+                        "Benchmark complete on {kind} ({device}): {} nonces in {:.2}s ({} batches) = {:.2} MH/s",
+                        bench.hashes, bench.seconds, bench.batches, mh_s
+                    ));
+                    let mut st = status.lock().unwrap();
+                    st.backend_label = Some(kind);
+                    st.device_name = Some(device);
+                    st.measured_mh_s = Some(mh_s);
+                    st.state = WorkerState::Idle;
+                }
+                Ok(Err(err)) => {
+                    let msg = format!("Benchmark failed: {err:#}");
+                    log.error(&msg);
+                    status.lock().unwrap().state = WorkerState::Error(msg);
+                }
+                Err(err) => {
+                    let msg = format!("Benchmark task failed: {err}");
+                    log.error(&msg);
+                    status.lock().unwrap().state = WorkerState::Error(msg);
+                }
+            }
+        });
+    }
+
+    fn current_stats(&self, last_stats: &V2Stats, state: &WorkerState) -> V2Stats {
+        if matches!(state, WorkerState::Mining | WorkerState::Stopping) {
+            if let Some(control) = &self.active_control {
+                return control.snapshot();
+            }
+        }
+        last_stats.clone()
     }
 }
 
-impl epi::App for MinerApp {
-    fn name(&self) -> &str {
-        "Lotus GPU Miner"
+impl eframe::App for MinerApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 
-    fn save(&mut self, storage: &mut dyn epi::Storage) {
-        epi::set_value(storage, epi::APP_KEY, &self.user_settings);
-    }
-
-    fn setup(
-        &mut self,
-        _ctx: &egui::CtxRef,
-        _frame: &mut epi::Frame<'_>,
-        storage: Option<&dyn epi::Storage>,
-    ) {
-        match storage {
-            Some(storage) => {
-                if let Some(user_settings) = epi::get_value::<UserSettings>(storage, epi::APP_KEY) {
-                    if user_settings.chain == self.user_settings.chain {
-                        self.user_settings = user_settings;
-                    }
-                }
-            }
-            None => println!("No storage"),
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(control) = &self.active_control {
+            control.request_stop();
         }
-        std::thread::spawn({
-            let server = Arc::clone(&self.server);
-            move || {
-                let rt = tokio::runtime::Runtime::new().unwrap();
-                rt.block_on(async move { server.run().await.unwrap() })
-            }
-        });
-        self._apply_settings();
     }
 
-    fn update(&mut self, ctx: &egui::CtxRef, _frame: &mut epi::Frame<'_>) {
-        ctx.request_repaint();
-        self.logs
-            .append(&mut self.server.log().get_logs_and_clear());
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.drain_logs();
 
-        egui::SidePanel::left("side_panel")
-            .default_width(300.0)
+        let (state, backend_label, device_name, measured_mh_s, last_stats) = {
+            let st = self.status.lock().unwrap();
+            (
+                st.state.clone(),
+                st.backend_label.clone(),
+                st.device_name.clone(),
+                st.measured_mh_s,
+                st.last_stats.clone(),
+            )
+        };
+
+        if state.is_busy() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+
+        let live_stats = self.current_stats(&last_stats, &state);
+        let is_busy = state.is_busy();
+        let can_stop = matches!(state, WorkerState::Starting | WorkerState::Mining);
+
+        egui::SidePanel::left("settings_panel")
+            .resizable(true)
+            .default_width(340.0)
+            .min_width(280.0)
             .show(ctx, |ui| {
-                ui.label(format!(
-                    "Chain: {:?} (select with --chain at startup)",
-                    self.user_settings.chain
-                ));
-                ui.heading("Settings (\"Apply & Mine\" to update)");
+                ui.heading("Lotus Miner");
+                ui.add_space(4.0);
+                ui.separator();
+                ui.add_space(6.0);
 
-                egui::Grid::new("panel_grid")
-                    .striped(true)
-                    .spacing([40.0, 4.0])
-                    .show(ui, |ui| {
-                        ui.label("Miner address: ");
-                        ui.text_edit_singleline(&mut self.user_settings.mine_to_address);
-                        ui.end_row();
-
-                        ui.label("Intensity: ");
-                        if self.user_settings.chain == settings::Chain::Lotus {
-                            ui.add(egui::Slider::new(
-                                &mut self.user_settings.intensity,
-                                8i32..=27,
-                            ));
-                        } else {
-                            ui.label(format!(
-                                "{} Scrypt nonces/batch (config)",
-                                self.user_settings.scrypt_work_size
-                            ));
-                        }
-                        ui.end_row();
-
-                        ui.label("RPC URL: ");
-                        ui.text_edit_singleline(&mut self.user_settings.bitcoind_url);
-                        ui.end_row();
-
-                        ui.label("RPC User: ");
-                        ui.text_edit_singleline(&mut self.user_settings.bitcoind_user);
-                        ui.end_row();
-
-                        ui.label("RPC Password: ");
-                        ui.add(
-                            TextEdit::singleline(&mut self.user_settings.bitcoind_password)
-                                .password(true),
-                        );
-                        ui.end_row();
-
-                        ui.label("RPC Poll Interval: ");
-                        ui.add(egui::Slider::new(
-                            &mut self.user_settings.rpc_poll_interval,
-                            1..=10,
-                        ));
-                        ui.end_row();
-
-                        ui.label("GPU: ");
-                        egui::ComboBox::from_id_source("gpu")
-                            .selected_text(
-                                self.device_names
-                                    .get(self.user_settings.gpu_index as usize)
-                                    .map(String::as_str)
-                                    .unwrap_or(""),
-                            )
-                            .show_ui(ui, |ui| {
-                                for (device_idx, device_name) in
-                                    self.device_names.iter().enumerate()
-                                {
-                                    ui.selectable_value(
-                                        &mut self.user_settings.gpu_index,
-                                        device_idx as i64,
-                                        device_name,
-                                    );
-                                }
+                ui.add_enabled_ui(!is_busy, |ui| {
+                    egui::Grid::new("settings_grid")
+                        .num_columns(2)
+                        .spacing([12.0, 8.0])
+                        .striped(false)
+                        .show(ui, |ui| {
+                            ui.label("Mode:");
+                            ui.horizontal(|ui| {
+                                ui.radio_value(&mut self.settings.mode, MiningMode::Pool, "Pool");
+                                ui.radio_value(&mut self.settings.mode, MiningMode::Solo, "Solo");
                             });
-                        ui.end_row();
+                            ui.end_row();
 
-                        ui.label("");
-                        let btn_apply = Button::new("Apply & Mine")
-                            .text_color(Color32::BLACK)
-                            .fill(Color32::LIGHT_GRAY);
-                        if ui.add(btn_apply).clicked() {
-                            self._apply_settings();
-                        }
-                        ui.end_row();
-                    });
+                            ui.label("Backend:");
+                            egui::ComboBox::from_id_salt("backend_combo")
+                                .selected_text(self.settings.backend.label())
+                                .width(200.0)
+                                .show_ui(ui, |ui| {
+                                    for choice in [
+                                        BackendChoice::Auto,
+                                        BackendChoice::OpenCl,
+                                        BackendChoice::Wgpu,
+                                        BackendChoice::Cpu,
+                                    ] {
+                                        ui.selectable_value(
+                                            &mut self.settings.backend,
+                                            choice,
+                                            choice.label(),
+                                        );
+                                    }
+                                });
+                            ui.end_row();
 
-                let hashrate_text = match self.server.log().hashrates().last() {
-                    Some(hashrate) => hashrate.to_string(),
-                    None => "Hashrate: calculating...".to_string(),
-                };
-                ui.add(Label::new(hashrate_text).heading());
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut self.hashrate_zoom, HashrateZoom::T10m, "10m");
-                    ui.radio_value(&mut self.hashrate_zoom, HashrateZoom::T1h, "1h");
-                    ui.radio_value(&mut self.hashrate_zoom, HashrateZoom::T1d, "1d");
-                    ui.radio_value(&mut self.hashrate_zoom, HashrateZoom::Max, "Max");
+                            ui.label("GPU Index:");
+                            ui.add_enabled_ui(self.settings.backend != BackendChoice::Cpu, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::DragValue::new(&mut self.settings.gpu_index)
+                                            .range(0..=15),
+                                    );
+                                    if !self.detected_opencl_devices.is_empty() {
+                                        let selected_label = self
+                                            .detected_opencl_devices
+                                            .get(self.settings.gpu_index)
+                                            .map(String::as_str)
+                                            .unwrap_or("Custom index");
+                                        egui::ComboBox::from_id_salt("gpu_device_combo")
+                                            .selected_text(selected_label)
+                                            .width(155.0)
+                                            .show_ui(ui, |ui| {
+                                                for (idx, name) in
+                                                    self.detected_opencl_devices.iter().enumerate()
+                                                {
+                                                    ui.selectable_value(
+                                                        &mut self.settings.gpu_index,
+                                                        idx,
+                                                        format!("{idx}: {name}"),
+                                                    );
+                                                }
+                                            });
+                                    }
+                                });
+                            });
+                            ui.end_row();
+
+                            ui.label("Payout Address:");
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.payout_address)
+                                    .hint_text("xpi1...")
+                                    .desired_width(200.0),
+                            );
+                            ui.end_row();
+
+                            let url_label = match self.settings.mode {
+                                MiningMode::Pool => "Pool RPC URL:",
+                                MiningMode::Solo => "Node RPC URL:",
+                            };
+                            ui.label(url_label);
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.rpc_url)
+                                    .hint_text("http://127.0.0.1:10604")
+                                    .desired_width(200.0),
+                            );
+                            ui.end_row();
+
+                            if self.settings.mode == MiningMode::Solo {
+                                ui.label("RPC Username:");
+                                ui.add(
+                                    TextEdit::singleline(&mut self.settings.rpc_user)
+                                        .desired_width(200.0),
+                                );
+                                ui.end_row();
+
+                                ui.label("RPC Password:");
+                                ui.add(
+                                    TextEdit::singleline(&mut self.settings.rpc_password)
+                                        .password(true)
+                                        .desired_width(200.0),
+                                );
+                                ui.end_row();
+                            }
+
+                            ui.label("Poll Interval (s):");
+                            ui.add(egui::Slider::new(
+                                &mut self.settings.rpc_poll_interval,
+                                1..=30,
+                            ));
+                            ui.end_row();
+                        });
                 });
 
-                let (_id, rect) = ui.allocate_space(ui.available_size());
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(8.0);
 
-                let mut shapes = vec![];
-
-                let hashrate_duration = match self.hashrate_zoom {
-                    HashrateZoom::T10m => chrono::Duration::minutes(10),
-                    HashrateZoom::T1h => chrono::Duration::hours(1),
-                    HashrateZoom::T1d => chrono::Duration::days(1),
-                    HashrateZoom::Max => chrono::Duration::MAX,
-                };
-                let now = chrono::Local::now();
-                let mut points: Vec<(chrono::Duration, f64)> = Vec::new();
-                let mut max_age = chrono::Duration::zero();
-                let mut max_hashrate = 0.0;
-                for hashrate in self.server.log().hashrates().iter() {
-                    let age = now.signed_duration_since(hashrate.timestamp);
-                    if age <= hashrate_duration {
-                        points.push((age, hashrate.hashrate));
-                        if age > max_age {
-                            max_age = age;
+                ui.horizontal(|ui| {
+                    if can_stop {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new("Stop Mining").color(Color32::WHITE).strong(),
+                                )
+                                .fill(Color32::from_rgb(185, 55, 55))
+                                .min_size(egui::vec2(120.0, 32.0)),
+                            )
+                            .clicked()
+                        {
+                            self.stop_mining();
                         }
-                        if hashrate.hashrate > max_hashrate {
-                            max_hashrate = hashrate.hashrate;
-                        }
+                    } else if ui
+                        .add_enabled(
+                            !is_busy,
+                            egui::Button::new(
+                                RichText::new("Start Mining").color(Color32::WHITE).strong(),
+                            )
+                            .fill(Color32::from_rgb(45, 145, 80))
+                            .min_size(egui::vec2(120.0, 32.0)),
+                        )
+                        .clicked()
+                    {
+                        self.start_mining();
                     }
-                }
-                let to_screen = RectTransform::from_to(
-                    Rect::from_x_y_ranges(
-                        0.0..=max_age.num_milliseconds() as f32,
-                        max_hashrate as f32..=0.0,
-                    ),
-                    rect,
-                );
-                let points: Vec<Pos2> = points
-                    .iter()
-                    .map(|&(age, hashrate)| {
-                        let time = max_age - age;
-                        to_screen * pos2(time.num_milliseconds() as f32, hashrate as f32)
-                    })
-                    .collect();
-                let thickness = 2.0_f32;
-                shapes.push(Shape::line(
-                    points,
-                    Stroke::new(thickness, Color32::from_additive_luminance(196)),
-                ));
 
-                ui.painter().extend(shapes);
+                    if ui
+                        .add_enabled(
+                            !is_busy,
+                            egui::Button::new("Benchmark (5s)").min_size(egui::vec2(120.0, 32.0)),
+                        )
+                        .clicked()
+                    {
+                        self.start_benchmark();
+                    }
+                });
+
+                if let WorkerState::Error(ref err) = state {
+                    ui.add_space(8.0);
+                    ui.colored_label(Color32::from_rgb(220, 75, 75), err);
+                }
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Logs");
-            if ui.button("Copy").clicked() {
-                let mut ctx: ClipboardContext = ClipboardProvider::new().unwrap();
-                let mut logs = String::new();
-                for log in self.logs.iter() {
-                    logs.push_str(&log.to_string());
-                    logs.push('\n');
-                }
-                if let Err(err) = ctx.set_contents(logs) {
-                    self.server
-                        .log()
-                        .error(format!("Error setting clipboard: {}", err));
-                }
-            }
-            ScrollArea::auto_sized().show(ui, |ui| {
-                for log in self.logs.iter().rev() {
-                    ui.label(log.to_string());
-                }
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::Grid::new("status_grid")
+                    .num_columns(2)
+                    .spacing([16.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("Status:").strong());
+                        ui.colored_label(state.color(), RichText::new(state.label()).strong());
+                        ui.end_row();
+
+                        ui.label(RichText::new("Active Backend:").strong());
+                        let device_text = match (&backend_label, &device_name) {
+                            (Some(kind), Some(device)) => format!("{kind} — {device}"),
+                            _ => "Not selected yet".to_string(),
+                        };
+                        ui.label(device_text);
+                        ui.end_row();
+
+                        ui.label(RichText::new("Hashrate:").strong());
+                        let rate_text = match measured_mh_s {
+                            Some(rate) => format!("{rate:.2} MH/s"),
+                            None => "—".to_string(),
+                        };
+                        ui.label(RichText::new(rate_text).heading());
+                        ui.end_row();
+
+                        ui.label(RichText::new("Accepted:").strong());
+                        ui.label(format!(
+                            "{} shares ({} rejected)  |  {} blocks",
+                            live_stats.shares_accepted,
+                            live_stats.shares_rejected,
+                            live_stats.blocks
+                        ));
+                        ui.end_row();
+                    });
             });
+
+            ui.add_space(8.0);
+
+            ui.horizontal(|ui| {
+                ui.heading("Log Output");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Clear").clicked() {
+                        self.logs.clear();
+                    }
+                    if ui.button("Copy Logs").clicked() {
+                        let text = self
+                            .logs
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        ctx.copy_text(text);
+                    }
+                });
+            });
+
+            ui.separator();
+
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for entry in &self.logs {
+                        let color = match entry.severity {
+                            LogSeverity::Info => ui.visuals().text_color(),
+                            LogSeverity::Warn => Color32::from_rgb(230, 175, 45),
+                            LogSeverity::Error | LogSeverity::Bug => Color32::from_rgb(225, 85, 85),
+                        };
+                        ui.colored_label(color, RichText::new(entry.to_string()).monospace());
+                    }
+                });
         });
     }
 }
 
-impl MinerApp {
-    fn _apply_settings(&mut self) {
-        let server = Arc::clone(&self.server);
-        self.server.log().info("Applying settings");
-        let user_settings = self.user_settings.clone();
-        self.rt.spawn(async move {
-            let mut node_settings = server.node_settings().await;
-            node_settings.bitcoind_url = user_settings.bitcoind_url;
-            node_settings.bitcoind_user = user_settings.bitcoind_user;
-            node_settings.bitcoind_password = user_settings.bitcoind_password;
-            node_settings.rpc_poll_interval = user_settings.rpc_poll_interval;
-            node_settings.miner_addr = user_settings.mine_to_address;
-            let mut miner = server.miner();
-            miner.set_intensity(user_settings.intensity);
-            let result = miner.update_gpu_index(user_settings.gpu_index);
-            if let Err(err) = result {
-                server.log().error(err);
-            }
-        });
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gui_settings_roundtrip_json() {
+        let original = GuiSettings {
+            mode: MiningMode::Solo,
+            backend: BackendChoice::Wgpu,
+            gpu_index: 1,
+            payout_address: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq2q7t9v".to_string(),
+            rpc_url: "http://127.0.0.1:10604".to_string(),
+            rpc_user: "alice".to_string(),
+            rpc_password: "secret".to_string(),
+            rpc_poll_interval: 5,
+            global_size: 1 << 18,
+            iters: 8,
+            cpu_threads: 4,
+        };
+        let encoded = serde_json::to_string(&original).unwrap();
+        let decoded: GuiSettings = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, original);
+    }
+
+    #[test]
+    fn backend_choice_maps_all_preferences() {
+        assert_eq!(BackendChoice::from_config_str("auto"), BackendChoice::Auto);
+        assert_eq!(
+            BackendChoice::from_config_str("opencl"),
+            BackendChoice::OpenCl
+        );
+        assert_eq!(BackendChoice::from_config_str("gpu"), BackendChoice::OpenCl);
+        assert_eq!(BackendChoice::from_config_str("wgpu"), BackendChoice::Wgpu);
+        assert_eq!(BackendChoice::from_config_str("cpu"), BackendChoice::Cpu);
+        assert_eq!(BackendChoice::Auto.as_preference(), DevicePreference::Auto);
+        assert_eq!(
+            BackendChoice::OpenCl.as_preference(),
+            DevicePreference::OpenCl
+        );
+        assert_eq!(BackendChoice::Wgpu.as_preference(), DevicePreference::Wgpu);
+        assert_eq!(BackendChoice::Cpu.as_preference(), DevicePreference::Cpu);
     }
 }
