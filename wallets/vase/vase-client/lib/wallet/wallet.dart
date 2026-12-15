@@ -924,18 +924,12 @@ class Wallet {
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
     V2FeePolicy? feePolicy,
+    BigInt? expectedFee,
   }) {
     _checkPaymentOutputs(recipients, extraOutputs);
-    for (final r in recipients) {
-      if (r.amount <= BigInt.zero)
-        throw ArgumentError('Positive amounts are required');
-    }
+    _checkPositiveAmounts(recipients);
     final change = keys.changeKey(_changeCounter);
     if (_explicitProfile case final profile?) {
-      final selectedPolicy = feePolicy ?? policy;
-      if (selectedPolicy == null) {
-        throw const V2PaymentException('Payment fees are unavailable.');
-      }
       return buildV2PaymentForProfile(
         profile: profile,
         coins: spendableCoins,
@@ -943,8 +937,9 @@ class Wallet {
         changeKey: change.key,
         tipHeight: _tipHeight,
         auxRand: _auxRand,
-        policy: selectedPolicy,
+        policy: _profilePolicy(feePolicy),
         paymentCodeNotifications: extraOutputs,
+        expectedFee: expectedFee,
       );
     }
     return buildV2Payment(
@@ -956,7 +951,52 @@ class Wallet {
       auxRand: _auxRand,
       extraOutputs: extraOutputs,
       policy: feePolicy ?? policy ?? V2FeePolicy.recommended,
+      expectedFee: expectedFee,
     );
+  }
+
+  /// The fee [constructTransactionWithExtras] would pay, without signing.
+  BigInt quoteTransactionWithExtras(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+    V2FeePolicy? feePolicy,
+  }) {
+    _checkPaymentOutputs(recipients, extraOutputs);
+    _checkPositiveAmounts(recipients);
+    if (_explicitProfile case final profile?) {
+      return quotePaymentForProfile(
+        profile: profile,
+        coins: spendableCoins,
+        recipients: recipients,
+        tipHeight: _tipHeight,
+        policy: _profilePolicy(feePolicy),
+        paymentCodeNotifications: extraOutputs,
+      );
+    }
+    return quotePayment(
+      network: network,
+      coins: spendableCoins,
+      recipients: recipients,
+      tipHeight: _tipHeight,
+      extraOutputs: extraOutputs,
+      policy: feePolicy ?? policy ?? V2FeePolicy.recommended,
+    );
+  }
+
+  void _checkPositiveAmounts(List<V2Recipient> recipients) {
+    for (final r in recipients) {
+      if (r.amount <= BigInt.zero) {
+        throw ArgumentError('Positive amounts are required');
+      }
+    }
+  }
+
+  V2FeePolicy _profilePolicy(V2FeePolicy? feePolicy) {
+    final selectedPolicy = feePolicy ?? policy;
+    if (selectedPolicy == null) {
+      throw const V2PaymentException('Payment fees are unavailable.');
+    }
+    return selectedPolicy;
   }
 
   void _checkPaymentOutputs(
@@ -1029,25 +1069,64 @@ class Wallet {
   }
 
   /// Signs, submits once, and records the transaction for balance tracking.
+  ///
+  /// [expectedFee] is the fee the user reviewed, from [quoteTransaction].
+  /// Nothing is signed if the live fee is higher ([PaymentFeeChangedException]) or
+  /// above the SDK's hard ceiling ([PaymentFeeExceededException]).
   Future<V2BuiltTransaction> sendTransaction(
     V2Address recipient,
-    BigInt amount,
-  ) => _sendTransaction([V2Recipient(recipient, amount)]);
+    BigInt amount, {
+    BigInt? expectedFee,
+  }) => _sendTransaction([
+    V2Recipient(recipient, amount),
+  ], expectedFee: expectedFee);
+
+  /// The fee [sendTransaction] would pay now, at the node's current rate.
+  Future<BigInt> quoteTransaction(V2Address recipient, BigInt amount) =>
+      _quoteTransaction([V2Recipient(recipient, amount)]);
 
   /// Signs and submits a single atomic multi-output native transaction.
   Future<V2BuiltTransaction> sendMultiRecipientTransaction(
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
+    BigInt? expectedFee,
   }) {
     if (recipients.isEmpty) {
       throw ArgumentError('At least one recipient is required');
     }
-    return _sendTransaction(recipients, extraOutputs: extraOutputs);
+    return _sendTransaction(
+      recipients,
+      extraOutputs: extraOutputs,
+      expectedFee: expectedFee,
+    );
   }
 
   /// Sends to a type-2 payment code and adds the public ephemeral notification
   /// burn to the same transaction as the ordinary one-time destination output.
   Future<V2BuiltTransaction> sendPaymentCodeTransaction(
+    LotusPaymentCode paymentCode,
+    BigInt amount, {
+    BigInt? expectedFee,
+  }) {
+    final (recipient, notification) = _paymentCodeOutputs(paymentCode, amount);
+    return _sendTransaction(
+      [recipient],
+      extraOutputs: [notification],
+      expectedFee: expectedFee,
+    );
+  }
+
+  /// The fee [sendPaymentCodeTransaction] would pay now. Every payment to a
+  /// code has the same size, so a fresh one-time destination prices it.
+  Future<BigInt> quotePaymentCodeTransaction(
+    LotusPaymentCode paymentCode,
+    BigInt amount,
+  ) {
+    final (recipient, notification) = _paymentCodeOutputs(paymentCode, amount);
+    return _quoteTransaction([recipient], extraOutputs: [notification]);
+  }
+
+  (V2Recipient, V2Output) _paymentCodeOutputs(
     LotusPaymentCode paymentCode,
     BigInt amount,
   ) {
@@ -1071,13 +1150,32 @@ class Wallet {
         branches: target.notificationBranches,
         paths: const [],
       );
-      return _sendTransaction(
-        [V2Recipient(destination, amount)],
-        extraOutputs: [notification],
-      );
+      return (V2Recipient(destination, amount), notification);
     } finally {
       ephemeral.fillRange(0, ephemeral.length, 0);
     }
+  }
+
+  Future<BigInt> _quoteTransaction(
+    List<V2Recipient> recipients, {
+    List<V2Output> extraOutputs = const [],
+  }) async {
+    _checkPaymentOutputs(recipients, extraOutputs);
+    if (recipients.any((recipient) => recipient.address.network != network)) {
+      throw ArgumentError('Address is for another network');
+    }
+    if (_closed) throw const PendingPaymentException();
+    return _withWalletState(() async {
+      final client = _requireChronik();
+      await client.verifyIdentity();
+      return quoteTransactionWithExtras(
+        recipients,
+        extraOutputs: extraOutputs,
+        feePolicy: _explicitProfile == null && policy != null
+            ? policy
+            : await _indexedSendPolicy(client),
+      );
+    });
   }
 
   Future<V2FeePolicy> _indexedSendPolicy(ChronikV2Client client) async {
@@ -1101,6 +1199,7 @@ class Wallet {
   Future<V2BuiltTransaction> _sendTransaction(
     List<V2Recipient> recipients, {
     List<V2Output> extraOutputs = const [],
+    BigInt? expectedFee,
   }) async {
     _checkPaymentOutputs(recipients, extraOutputs);
     if (recipients.any((recipient) => recipient.address.network != network)) {
@@ -1126,6 +1225,7 @@ class Wallet {
           feePolicy: _explicitProfile == null && policy != null
               ? policy
               : await _indexedSendPolicy(client),
+          expectedFee: expectedFee,
         );
         final txidHex = HEX.encode(built.txid);
         final spent = {

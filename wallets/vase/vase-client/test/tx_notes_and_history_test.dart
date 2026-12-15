@@ -86,8 +86,13 @@ class _FakeWallet implements Wallet {
   @override
   Future<V2BuiltTransaction> sendTransaction(
     V2Address recipient,
-    BigInt amount,
-  ) async => _FakeBuiltTx(Uint8List(32));
+    BigInt amount, {
+    BigInt? expectedFee,
+  }) async => _FakeBuiltTx(Uint8List(32));
+
+  @override
+  Future<BigInt> quoteTransaction(V2Address recipient, BigInt amount) async =>
+      BigInt.from(15000);
 
   @override
   String receiptTransactionId(List<int> txid) => receiptTxid;
@@ -626,6 +631,8 @@ void main() {
             ),
           ),
         );
+        // Sending waits for the fee quote.
+        await tester.pumpAndSettle();
 
         await tester.tap(find.text('Confirm & send'));
         await tester.pumpAndSettle();

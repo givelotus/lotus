@@ -20,6 +20,7 @@ import 'network.dart';
 import 'node_hash_order.dart';
 import 'sighash.dart';
 import 'transaction.dart';
+import 'units.dart';
 import 'vm_cost.dart';
 
 /// BIP32 account path for V2 keys: BIP86's purpose (single-key BIP340
@@ -297,6 +298,27 @@ class V2PaymentException implements Exception {
   String toString() => 'V2PaymentException: $reason';
 }
 
+/// The most fee any payment built here may pay: 10 XPI, the default maximum
+/// transaction fee of lotusd's own wallet (`DEFAULT_TRANSACTION_MAXFEE`).
+/// The fee rate comes from an index the wallet does not control, so no rate
+/// it publishes can make the wallet sign a larger fee.
+final BigInt maxPaymentFeeAtoms = BigInt.from(10) * atomsPerXpi;
+
+/// The payment's fee is above [maxPaymentFeeAtoms]. Nothing was signed.
+class PaymentFeeExceededException extends V2PaymentException {
+  final BigInt fee;
+  const PaymentFeeExceededException(this.fee)
+    : super('The network fee is too high, so this payment was not sent.');
+}
+
+/// The live fee is above the fee the user reviewed. Nothing was signed.
+/// [fee] is the new fee to show for review.
+class PaymentFeeChangedException extends V2PaymentException {
+  final BigInt fee;
+  const PaymentFeeChangedException(this.fee)
+    : super('The network fee went up. Review the new fee before sending.');
+}
+
 class V2BuiltTransaction {
   final V2Transaction tx;
   final Uint8List wire;
@@ -322,6 +344,10 @@ class V2BuiltTransaction {
 ///
 /// [auxRand] is called once per signature and must return 32 fresh bytes
 /// from a secure random source.
+///
+/// [expectedFee] is the fee the user reviewed, from [quotePayment]. The
+/// builder refuses to sign a larger fee with [PaymentFeeChangedException], and any
+/// fee above [maxPaymentFeeAtoms] with [PaymentFeeExceededException].
 V2BuiltTransaction buildV2Payment({
   required V2Network network,
   required List<V2SpendableCoin> coins,
@@ -331,6 +357,7 @@ V2BuiltTransaction buildV2Payment({
   required Uint8List Function() auxRand,
   List<V2Output> extraOutputs = const [],
   required V2FeePolicy policy,
+  BigInt? expectedFee,
 }) => _buildV2Payment(
   profile: LotusWalletProfile.commissioned(network),
   coins: coins,
@@ -340,7 +367,63 @@ V2BuiltTransaction buildV2Payment({
   auxRand: auxRand,
   extraOutputs: extraOutputs,
   policy: policy,
+  expectedFee: expectedFee,
 );
+
+/// The fee [buildV2Payment] would pay for this payment now, without signing.
+/// Show it to the user and pass it back as `expectedFee`.
+BigInt quotePayment({
+  required V2Network network,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required int tipHeight,
+  List<V2Output> extraOutputs = const [],
+  required V2FeePolicy policy,
+}) => _planPayment(
+  profile: LotusWalletProfile.commissioned(network),
+  coins: coins,
+  recipients: recipients,
+  tipHeight: tipHeight,
+  extraOutputs: extraOutputs,
+  policy: policy,
+).fee;
+
+/// The fee [buildV2PaymentForProfile] would pay now, without signing.
+BigInt quotePaymentForProfile({
+  required LotusWalletProfile profile,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required int tipHeight,
+  required V2FeePolicy policy,
+  List<V2Output> paymentCodeNotifications = const [],
+}) {
+  _checkProfilePayment(recipients, paymentCodeNotifications);
+  return _planPayment(
+    profile: profile,
+    coins: coins,
+    recipients: recipients,
+    tipHeight: tipHeight,
+    extraOutputs: paymentCodeNotifications,
+    policy: policy,
+  ).fee;
+}
+
+void _checkProfilePayment(
+  List<V2Recipient> recipients,
+  List<V2Output> paymentCodeNotifications,
+) {
+  if (recipients.any((r) => r.address.type != V2AddressType.keyHash)) {
+    throw const V2PaymentException('Payment requires a keyhash address.');
+  }
+  if (paymentCodeNotifications.any(
+    (output) =>
+        output.flags != V2OutputFlags.isBurn ||
+        output.value != BigInt.zero ||
+        output.branches.length != 3,
+  )) {
+    throw const V2PaymentException('Invalid payment code notification.');
+  }
+}
 
 /// Builds and signs a keyhash payment with an explicit wallet profile.
 /// The profile determines the recipient and change commitments.
@@ -353,18 +436,9 @@ V2BuiltTransaction buildV2PaymentForProfile({
   required Uint8List Function() auxRand,
   required V2FeePolicy policy,
   List<V2Output> paymentCodeNotifications = const [],
+  BigInt? expectedFee,
 }) {
-  if (recipients.any((r) => r.address.type != V2AddressType.keyHash)) {
-    throw const V2PaymentException('Payment requires a keyhash address.');
-  }
-  if (paymentCodeNotifications.any(
-    (output) =>
-        output.flags != V2OutputFlags.isBurn ||
-        output.value != BigInt.zero ||
-        output.branches.length != 3,
-  )) {
-    throw const V2PaymentException('Invalid payment code notification.');
-  }
+  _checkProfilePayment(recipients, paymentCodeNotifications);
   return _buildV2Payment(
     profile: profile,
     coins: coins,
@@ -374,16 +448,23 @@ V2BuiltTransaction buildV2PaymentForProfile({
     auxRand: auxRand,
     extraOutputs: paymentCodeNotifications,
     policy: policy,
+    expectedFee: expectedFee,
   );
 }
 
-V2BuiltTransaction _buildV2Payment({
+typedef _PaymentPlan = ({
+  List<V2SpendableCoin> selected,
+  BigInt fee,
+  BigInt change,
+});
+
+/// Selects coins and prices the payment. Refuses any fee above
+/// [maxPaymentFeeAtoms].
+_PaymentPlan _planPayment({
   required LotusWalletProfile profile,
   required List<V2SpendableCoin> coins,
   required List<V2Recipient> recipients,
-  required List<int> changeBranchRoot,
   required int tipHeight,
-  required Uint8List Function() auxRand,
   required List<V2Output> extraOutputs,
   required V2FeePolicy policy,
 }) {
@@ -485,6 +566,33 @@ V2BuiltTransaction _buildV2Payment({
     candidates.sort((a, b) => b.output.value.compareTo(a.output.value));
   }
   if (fee == null) throw const V2PaymentException('insufficient funds');
+  if (fee > maxPaymentFeeAtoms) throw PaymentFeeExceededException(fee);
+  return (selected: selected, fee: fee, change: change);
+}
+
+V2BuiltTransaction _buildV2Payment({
+  required LotusWalletProfile profile,
+  required List<V2SpendableCoin> coins,
+  required List<V2Recipient> recipients,
+  required List<int> changeBranchRoot,
+  required int tipHeight,
+  required Uint8List Function() auxRand,
+  required List<V2Output> extraOutputs,
+  required V2FeePolicy policy,
+  BigInt? expectedFee,
+}) {
+  final commitments = profile.commitments;
+  final (:selected, :fee, :change) = _planPayment(
+    profile: profile,
+    coins: coins,
+    recipients: recipients,
+    tipHeight: tipHeight,
+    extraOutputs: extraOutputs,
+    policy: policy,
+  );
+  if (expectedFee != null && fee > expectedFee) {
+    throw PaymentFeeChangedException(fee);
+  }
 
   final outputs = [
     for (final r in recipients)

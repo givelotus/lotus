@@ -640,6 +640,32 @@ class TransactionModal extends HookWidget {
     final txid = transactionId.value;
     final walletModel = context.watch<WalletModel>();
     final wallet = walletModel.wallet;
+    // The fee shown for review. Sending pays at most this fee.
+    final quotedFee = useState<BigInt?>(null);
+
+    Future<void> quote() async {
+      if (wallet == null) return;
+      try {
+        final fee = paymentCode == null
+            ? await wallet.quoteTransaction(parseRecipient(address), amount)
+            : await wallet.quotePaymentCodeTransaction(paymentCode!, amount);
+        if (context.mounted) quotedFee.value = fee;
+      } on V2PaymentException catch (e) {
+        if (context.mounted) failure.value = e.reason;
+      } on V2AddressException {
+        if (context.mounted) failure.value = 'Invalid Lotus address.';
+      } catch (_) {
+        if (context.mounted) {
+          failure.value =
+              'The network fee is unavailable. Try again in a moment.';
+        }
+      }
+    }
+
+    useEffect(() {
+      unawaited(quote());
+      return null;
+    }, [wallet]);
 
     void consume(String? paymentId, {bool earlier = false}) {
       if (!context.mounted) return;
@@ -725,10 +751,26 @@ class TransactionModal extends HookWidget {
           }
           return;
         }
+        final expectedFee = quotedFee.value;
+        if (expectedFee == null) return;
         final transaction = paymentCode == null
-            ? await wallet.sendTransaction(parseRecipient(address), amount)
-            : await wallet.sendPaymentCodeTransaction(paymentCode!, amount);
+            ? await wallet.sendTransaction(
+                parseRecipient(address),
+                amount,
+                expectedFee: expectedFee,
+              )
+            : await wallet.sendPaymentCodeTransaction(
+                paymentCode!,
+                amount,
+                expectedFee: expectedFee,
+              );
         consume(wallet.receiptTransactionId(transaction.txid));
+      } on PaymentFeeChangedException catch (e) {
+        // Nothing was signed. Show the new fee for review before another try.
+        if (context.mounted) {
+          quotedFee.value = e.fee;
+          failure.value = e.reason;
+        }
       } on V2PaymentException catch (e) {
         if (context.mounted) failure.value = e.reason;
       } on V2AddressException {
@@ -774,6 +816,11 @@ class TransactionModal extends HookWidget {
               const SizedBox(height: 12),
               if (!recovered.value) ...[
                 Text(formatAmount(amount: amount)),
+                if (quotedFee.value case final fee?) ...[
+                  Text('Network fee: ${formatAmount(amount: fee)}'),
+                  Text('Total: ${formatAmount(amount: amount + fee)}'),
+                ] else if (txid == null && !closed.value)
+                  const Text('Network fee: checking…'),
                 SelectableText(address),
                 if (verifiedHandle != null)
                   Text('Verified @${verifiedHandle!}'),
@@ -799,7 +846,9 @@ class TransactionModal extends HookWidget {
                 if (wallet != null && !closed.value) ...[
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: confirm,
+                    onPressed: checking.value || quotedFee.value != null
+                        ? confirm
+                        : null,
                     child: Text(
                       checking.value
                           ? 'Check payment status'

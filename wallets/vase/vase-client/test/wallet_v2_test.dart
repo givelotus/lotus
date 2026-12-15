@@ -644,6 +644,46 @@ void main() {
     );
   }
 
+  test('send refuses a hostile index fee rate before signing', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.from(1000000)));
+    await refresh();
+    chronik.feeRelayAtomsPerKcu = 1000000000000;
+    chronik.feeFloorAtomsPerKcu = 1000000000000;
+    await expectLater(
+      wallet.sendTransaction(payee, xpi),
+      throwsA(isA<PaymentFeeExceededException>()),
+    );
+    expect(chronik.broadcasts, isEmpty);
+    expect(wallet.balanceSatoshis(), xpi * BigInt.from(1000000));
+  });
+
+  test('send pays the quoted fee and refuses a higher live fee', () async {
+    chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
+    await refresh();
+    final quoted = await wallet.quoteTransaction(payee, xpi);
+    chronik.feeRelayAtomsPerKcu *= 2;
+    await expectLater(
+      wallet.sendTransaction(payee, xpi, expectedFee: quoted),
+      throwsA(
+        isA<PaymentFeeChangedException>().having(
+          (e) => e.fee,
+          'fee',
+          isNot(quoted),
+        ),
+      ),
+    );
+    expect(chronik.broadcasts, isEmpty);
+    final requoted = await wallet.quoteTransaction(payee, xpi);
+    expect(requoted, greaterThan(quoted));
+    final sent = await wallet.sendTransaction(
+      payee,
+      xpi,
+      expectedFee: requoted,
+    );
+    expect(sent.fee, requoted);
+    expect(chronik.broadcasts.single, sent.wire);
+  });
+
   test('send requires the node fee quote before broadcasting', () async {
     chronik.confirmed.add(coinTo(keys.receiveKey, xpi * BigInt.two));
     await refresh();
