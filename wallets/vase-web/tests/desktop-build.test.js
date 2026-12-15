@@ -4,11 +4,13 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  DEFAULT_DESKTOP_WALLET_ORIGIN,
   DESKTOP_STORE_FORBIDDEN_MINING_PATTERNS,
   REQUIRED_DESKTOP_PUBLIC_ASSETS,
   auditNoMiningInDirectory,
   auditNoMiningInEntries,
   buildDesktopWeb,
+  resolveDesktopBuildEnv,
   resolveDesktopProfile,
 } from '../scripts/build-desktop.mjs';
 
@@ -31,6 +33,20 @@ test('resolveDesktopProfile enforces store/direct profiles and fails closed on s
     () => resolveDesktopProfile('unknown', {}),
     /Invalid desktop build profile/,
   );
+});
+
+test('resolveDesktopBuildEnv defaults VITE_VASE_WALLET_ORIGIN to https://wallet.lotus.net and honors overrides', () => {
+  const storeConfig = resolveDesktopProfile('store', {});
+  const defaultEnv = resolveDesktopBuildEnv(storeConfig, '/tmp/out', {});
+  assert.equal(defaultEnv.VASE_DESKTOP_BUILD, '1');
+  assert.equal(defaultEnv.VITE_VASE_ENABLE_MINING, '0');
+  assert.equal(defaultEnv.VITE_VASE_WALLET_ORIGIN, DEFAULT_DESKTOP_WALLET_ORIGIN);
+  assert.equal(defaultEnv.VITE_VASE_WALLET_ORIGIN, 'https://wallet.lotus.net');
+
+  const overrideEnv = resolveDesktopBuildEnv(storeConfig, '/tmp/out', {
+    VITE_VASE_WALLET_ORIGIN: 'http://127.0.0.1:4181',
+  });
+  assert.equal(overrideEnv.VITE_VASE_WALLET_ORIGIN, 'http://127.0.0.1:4181');
 });
 
 test('auditNoMiningInEntries rejects every forbidden mining pattern in content and filenames', () => {
