@@ -228,22 +228,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 }
 
-fn meetsSearchTarget(digest: array<u32, 8>, tgt: array<u32, 8>) -> bool {
-  for (var i = 8u; i > 0u; i--) {
-    let word = digest[i - 1u];
-    let targetWord = tgt[i - 1u];
-    if (word != targetWord) { return word < targetWord; }
-  }
-  return true;
+fn meetsSearchTarget(digest: array<u32, 8>) -> bool {
+  if (digest[7] != params[11]) { return digest[7] < params[11]; }
+  if (digest[6] != params[10]) { return digest[6] < params[10]; }
+  if (digest[5] != params[9])  { return digest[5] < params[9]; }
+  if (digest[4] != params[8])  { return digest[4] < params[8]; }
+  if (digest[3] != params[7])  { return digest[3] < params[7]; }
+  if (digest[2] != params[6])  { return digest[2] < params[6]; }
+  if (digest[1] != params[5])  { return digest[1] < params[5]; }
+  return digest[0] <= params[4];
 }
 
 // Clear hitCount before dispatch. A count larger than the output capacity
 // signals that the host must retry the nonce range in smaller batches.
 //
-// Each invocation loads the 64 template words and 8 target words once into
-// registers and loops `iters = max(params[3], 1u)` nonces spaced by `stride`.
+// Each invocation loads the template words once into registers and loops
+// `iters = max(params[3], 1u)` nonces spaced by `stride`.
 // Uses direct u32 word splicing on the standard Lotus header layout
-// (workNonceOff == 28, idWorkOff == 46) with a generic fallback otherwise.
+// (workNonceOff == 28, workLen == 68, idWorkOff == 46, idLen == 78) with a
+// generic fallback otherwise.
 @compute @workgroup_size(64)
 fn search(@builtin(global_invocation_id) gid: vec3<u32>,
           @builtin(num_workgroups) groups: vec3<u32>) {
@@ -255,19 +258,13 @@ fn search(@builtin(global_invocation_id) gid: vec3<u32>,
   let stride = groups.x * groups.y * 64u;
   let startLo = params[0];
   let startHi = params[2];
-  let tgt = array<u32, 8>(
-    params[4], params[5], params[6], params[7],
-    params[8], params[9], params[10], params[11]
-  );
+  let tgt7 = params[11];
 
-  let fastLayout = (preimages[0] == 28u) && (preimages[2] == 46u);
+  let fastLayout = (preimages[0] == 28u) && (preimages[1] == 68u) && (preimages[2] == 46u) && (preimages[3] == 78u);
   if (fastLayout) {
     var workFirst = readBlock(4u);
-    let workLast = readBlock(20u);
+    let workLast0 = preimages[20u];
     var idFirst = readBlock(36u);
-    var idLast = readBlock(52u);
-    let workTailLen = preimages[1] - 64u;
-    let idTailLen = preimages[3] - 64u;
     let i11 = idFirst[11];
 
     var index = lane;
@@ -278,21 +275,33 @@ fn search(@builtin(global_invocation_id) gid: vec3<u32>,
 
       workFirst[7] = low;
       workFirst[8] = high;
-      let h = compress(compress(IV, workFirst, 64u, 1u), workLast, workTailLen, 10u);
+      let h = compress(
+        compress(IV, workFirst, 64u, 1u),
+        array<u32, 16>(workLast0, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u),
+        4u,
+        10u,
+      );
 
       idFirst[11] = i11 | (h[0] << 16u);
       idFirst[12] = (h[0] >> 16u) | (h[1] << 16u);
       idFirst[13] = (h[1] >> 16u) | (h[2] << 16u);
       idFirst[14] = (h[2] >> 16u) | (h[3] << 16u);
       idFirst[15] = (h[3] >> 16u) | (h[4] << 16u);
-      idLast[0]   = (h[4] >> 16u) | (h[5] << 16u);
-      idLast[1]   = (h[5] >> 16u) | (h[6] << 16u);
-      idLast[2]   = (h[6] >> 16u) | (h[7] << 16u);
-      idLast[3]   = h[7] >> 16u;
-      let digest = compress(compress(IV, idFirst, 64u, 1u), idLast, idTailLen, 10u);
+      let digest = compress(
+        compress(IV, idFirst, 64u, 1u),
+        array<u32, 16>(
+          (h[4] >> 16u) | (h[5] << 16u),
+          (h[5] >> 16u) | (h[6] << 16u),
+          (h[6] >> 16u) | (h[7] << 16u),
+          h[7] >> 16u,
+          0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+        ),
+        14u,
+        10u,
+      );
 
       if (index == 0u) { searchOutput.firstDigest = digest; }
-      if (meetsSearchTarget(digest, tgt)) {
+      if (digest[7] <= tgt7 && meetsSearchTarget(digest)) {
         let slot = atomicAdd(&searchOutput.hitCount, 1u);
         if (slot < arrayLength(&searchOutput.offsets)) {
           searchOutput.offsets[slot] = index;
@@ -306,7 +315,7 @@ fn search(@builtin(global_invocation_id) gid: vec3<u32>,
       if (index >= count) { break; }
       let digest = candidateDigestGeneric(index);
       if (index == 0u) { searchOutput.firstDigest = digest; }
-      if (meetsSearchTarget(digest, tgt)) {
+      if (digest[7] <= tgt7 && meetsSearchTarget(digest)) {
         let slot = atomicAdd(&searchOutput.hitCount, 1u);
         if (slot < arrayLength(&searchOutput.offsets)) {
           searchOutput.offsets[slot] = index;
