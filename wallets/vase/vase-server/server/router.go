@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/storage"
 )
 
 const (

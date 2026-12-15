@@ -37,8 +37,8 @@ class Replay:
         objects = (Path(upstream) / objects).resolve()
         (self.repo / "objects/info/alternates").write_text(str(objects) + "\n")
         self.env = {**os.environ, "GIT_INDEX_FILE": str(Path(directory) / "index"),
-                    "GIT_AUTHOR_NAME": "Lotus Release Tool", "GIT_AUTHOR_EMAIL": "build@givelotus.org",
-                    "GIT_COMMITTER_NAME": "Lotus Release Tool", "GIT_COMMITTER_EMAIL": "build@givelotus.org",
+                    "GIT_AUTHOR_NAME": "Lotus Release Tool", "GIT_AUTHOR_EMAIL": "build@lotus.net",
+                    "GIT_COMMITTER_NAME": "Lotus Release Tool", "GIT_COMMITTER_EMAIL": "build@lotus.net",
                     "GIT_AUTHOR_DATE": "2001-09-17T00:00:00Z", "GIT_COMMITTER_DATE": "2001-09-17T00:00:00Z"}
 
     def git(self, *args, **kwargs):

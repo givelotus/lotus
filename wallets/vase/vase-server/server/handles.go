@@ -11,7 +11,7 @@ import (
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/storage"
 )
 
 const (

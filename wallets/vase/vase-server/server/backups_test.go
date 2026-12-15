@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/storage"
 )
 
 const backupWallet = "12345678-1234-4123-8123-123456789abd"

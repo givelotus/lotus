@@ -1,4 +1,4 @@
-module vase.givelotus.org/server
+module vase.lotus.net/server
 
 go 1.26.0
 

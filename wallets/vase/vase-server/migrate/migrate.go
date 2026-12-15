@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"vase.givelotus.org/server/initializers"
-	"vase.givelotus.org/server/storage"
+	"vase.lotus.net/server/initializers"
+	"vase.lotus.net/server/storage"
 )
 
 func main() {
