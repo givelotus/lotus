@@ -15,14 +15,15 @@ import { belongsToPreviousTestnet, hasPreviousTestnetVault, resetTestnetBackupMe
 import { inspectAccountWallet, inspectPreviousAccountWallet } from './account-wallet-local.js';
 import { forgetExpiry, lockedExpiryPrompt } from './coin-expiry.js';
 import SegmentedToggle from './SegmentedToggle.vue';
+import RecoveryVerifyCard from './RecoveryVerifyCard.vue';
 import {
   RECOVERY_SHARE_PRESETS,
   encodeRecoveryCode,
   encodeRecoveryShares,
   inspectRecoveryInput,
   nextRecoverySharePresetIndex,
-  verifyRecoveryMatchesSeed,
 } from './recovery-code.js';
+import { verifyRecoveryBackup } from './recovery-verify.js';
 import { useTestnetAppUpdate } from './testnet-app-update.js';
 import { extractPaymentRequestHash } from './pay-request.js';
 import { submittedReceipt } from './payment-intent.js';
@@ -796,6 +797,7 @@ function updateWhenLocked() {
   if (seed.value) lock();
   return applyUpdate();
 }
+const recoveryVerifyCardRef = ref(null);
 function clearRecoverySecrets() {
   recoveryShares.value = [];
   recoveryCode.value = '';
@@ -804,6 +806,7 @@ function clearRecoverySecrets() {
   settingsVerifyStatus.value = '';
   settingsVerifyError.value = '';
   backupError.value = '';
+  recoveryVerifyCardRef.value?.clear?.();
 }
 function clearSettings() {
   recoveryTab.value = 'code';
@@ -850,11 +853,16 @@ async function copyRecoveryText(value, label) {
 function verifySettingsRecoveryBackup() {
   settingsVerifyStatus.value = '';
   settingsVerifyError.value = '';
-  if (!seed.value || settingsRecoveryStatus.value.state !== 'valid') return;
-  if (verifyRecoveryMatchesSeed(settingsRestoreInput.value, checkpoint.value, seed.value)) {
-    settingsVerifyStatus.value = 'Backup verified: matches this wallet.';
-  } else {
-    settingsVerifyError.value = 'This Recovery Code or share set belongs to a different wallet.';
+  const result = verifyRecoveryBackup({
+    input: settingsRestoreInput.value,
+    checkpoint: checkpoint.value,
+    expectedSeed: seed.value,
+    chainId: network.chainId,
+  });
+  if (result.matched) {
+    settingsVerifyStatus.value = result.message;
+  } else if (result.status !== 'empty') {
+    settingsVerifyError.value = result.message;
   }
 }
 function download() {
@@ -1180,6 +1188,14 @@ onBeforeUnmount(() => {
             </div>
           </details>
         </section>
+
+        <RecoveryVerifyCard
+          ref="recoveryVerifyCardRef"
+          :checkpoint="checkpoint"
+          :expected-seed="seed"
+          :chain-id="network.chainId"
+          :disabled="walletBusy || accountBusy"
+        />
 
         <section class="wallet-setting" aria-labelledby="wallet-restore">
           <h2 id="wallet-restore">Restore a wallet</h2>
