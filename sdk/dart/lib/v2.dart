@@ -26,3 +26,4 @@ export 'src/v2/message_signing.dart';
 export 'src/v2/lotus_connect.dart';
 export 'contract_runtime.dart';
 export 'src/v2/block.dart';
+export 'src/v2/contract_abi.dart';

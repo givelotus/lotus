@@ -18,6 +18,7 @@ const int maxV2Inputs = 256;
 const int maxV2Outputs = 256;
 const int maxOutputBranches = 4;
 const int maxOutputPaths = 6;
+const int maxOutputBytes = 227;
 const int maxScriptBytes = 10000;
 const int maxBranchProofDepth = 64;
 const int maxWitnessArguments = 65535;
@@ -83,6 +84,28 @@ class V2Output {
     branches: [branchRoot],
     paths: const [
       [0],
+    ],
+  );
+
+  /// A standard token output with an owner/custody branch and mandatory
+  /// transfer-rules branch: `branches=[ownerBranch, transferRulesBranch]`,
+  /// `paths=[[0, 1]]`, and optional `stateRoot` (sets [V2OutputFlags.hasState]).
+  factory V2Output.token({
+    required BigInt value,
+    required List<int> tokenId,
+    required List<int> ownerBranch,
+    required List<int> transferRulesBranch,
+    List<int>? stateRoot,
+  }) => V2Output(
+    flags:
+        V2OutputFlags.hasToken |
+        (stateRoot != null ? V2OutputFlags.hasState : 0),
+    value: value,
+    tokenId: tokenId,
+    stateRoot: stateRoot,
+    branches: [ownerBranch, transferRulesBranch],
+    paths: const [
+      [0, 1],
     ],
   );
 
@@ -356,7 +379,23 @@ class V2Input {
     null,
   );
 
+  /// A mint input invoking a token mint tree (`flags=3`, `prevTxid=tokenId`,
+  /// `prevIndex=0`, `sequence=0xffffffff`, single mint witness).
+  factory V2Input.mint({
+    required List<int> tokenId,
+    required V2Witness witness,
+  }) => V2Input._(
+    tokenId,
+    0,
+    sequenceFinal,
+    V2InputFlags.mint,
+    0,
+    [witness],
+    null,
+  );
+
   bool get isCoinbase => flags == V2InputFlags.coinbase;
+  bool get isMint => flags == V2InputFlags.mint;
 
   factory V2Input.expiredSpend({
     required List<int> prevTxid,

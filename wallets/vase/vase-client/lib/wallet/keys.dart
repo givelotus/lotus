@@ -139,6 +139,14 @@ class Keys {
     return null;
   }
 
+  KeyInfo? byXOnlyPublicKey(List<int> xOnlyPublicKey) {
+    final hex = HEX.encode(xOnlyPublicKey);
+    for (final k in keys) {
+      if (HEX.encode(k.key.xOnlyPublicKey) == hex) return k;
+    }
+    return null;
+  }
+
   List<Uint8List> get branchRoots => [for (final k in keys) k.branchRoot];
 
   static Future<Keys> construct(String? seed, [String? password = '']) =>
