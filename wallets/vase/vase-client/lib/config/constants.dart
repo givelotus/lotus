@@ -217,11 +217,10 @@ Future<ChronikV2Client?> openConfiguredChronik({
       'rpc_block_id_hex': final String rpcBlockOne,
     },
   }) {
-    final hashOrder = switch (order) {
-      'native' => LotusNodeHashOrder.digest,
-      'reverse-native' => LotusNodeHashOrder.reverseDigest,
-      _ => throw const FormatException('Unknown reset profile hash order'),
-    };
+    if (order != 'native') {
+      throw const FormatException('Unknown reset profile hash order');
+    }
+    const hashOrder = LotusNodeHashOrder.digest;
     final hashFormat = RegExp(r'^[a-f0-9]{64}$');
     if (hrp != network.hrp ||
         transactionVersion != v2TxVersion ||
@@ -250,7 +249,6 @@ Future<ChronikV2Client?> openConfiguredChronik({
         indexProfile: indexProfile,
         blockOne: blockOne,
       ),
-      nodeHashOrder: hashOrder,
     );
   }
   throw const FormatException('Expected a Lotus regtest checkpoint capture');

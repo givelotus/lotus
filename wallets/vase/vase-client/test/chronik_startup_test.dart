@@ -13,16 +13,17 @@ final _blockOne = '56${'78' * 31}';
 final _chainId = '9a' * 32;
 final _indexProfile = 'bc' * 32;
 
-Map<String, Map<String, Object>> _capture(LotusNodeHashOrder order) {
-  final rpcGenesis = order.formatDigest(HEX.decode(_genesis));
+String _reversed(String hex) => HEX.encode(HEX.decode(hex).reversed.toList());
+
+/// A capture from a node: every hash in digest order.
+Map<String, Map<String, Object>> _capture() {
+  final rpcGenesis = _genesis;
   return {
     'profile_pins': {
       'rpc_network': 'regtest',
       'native_address_hrp': 'rxpi',
       'native_transaction_version': 7,
-      'rpc_genesis_byte_order': order == LotusNodeHashOrder.digest
-          ? 'native'
-          : 'reverse-native',
+      'rpc_genesis_byte_order': 'native',
       'genesis_rpc_hex': rpcGenesis,
       'genesis_chronik_hex': _genesis,
       'caip2': 'bip122:${rpcGenesis.substring(0, 32)}',
@@ -32,17 +33,16 @@ Map<String, Map<String, Object>> _capture(LotusNodeHashOrder order) {
     'block_one': {
       'height': 1,
       'block_id_hex': _blockOne,
-      'rpc_block_id_hex': order.formatDigest(HEX.decode(_blockOne)),
+      'rpc_block_id_hex': _blockOne,
     },
   };
 }
 
 void main() {
   test(
-    'startup holds public admission and preserves commissioned regtest',
+    'startup holds public admission and reads regtest in digest order',
     () async {
       final digest = HEX.decode(_blockOne);
-      final reversed = '${'78' * 31}56';
       final public = (await openConfiguredChronik(network: V2Network.testnet))!;
       addTearDown(public.close);
       expect(public.isPublicTestnet, isTrue);
@@ -58,11 +58,11 @@ void main() {
       final legacy = (await openConfiguredChronik(
         network: V2Network.regtest,
         url: 'http://127.0.0.1:1',
-        checkpoint: reversed,
+        checkpoint: _blockOne,
       ))!;
       addTearDown(legacy.close);
-      expect(legacy.checkpoint, reversed);
-      expect(legacy.formatRpcHash(digest), reversed);
+      expect(legacy.checkpoint, _blockOne);
+      expect(legacy.formatRpcHash(digest), _blockOne);
       expect(legacy.regtestProfile, isNull);
       expect(
         legacy.branchSubscription(HEX.decode(_genesis)),
@@ -74,7 +74,7 @@ void main() {
   test(
     'explicit reset captures require complete and consistent loopback pins',
     () async {
-      final capture = _capture(LotusNodeHashOrder.reverseDigest);
+      final capture = _capture();
       final encoded = jsonEncode(capture);
       const loopback = 'http://127.0.0.1:1';
       await expectLater(
@@ -108,21 +108,25 @@ void main() {
         '{',
         jsonEncode({'profile_pins': capture['profile_pins']}),
         jsonEncode(
-          _capture(LotusNodeHashOrder.digest)
-            ..['profile_pins']!.remove('chronik_index_profile_id'),
+          _capture()..['profile_pins']!.remove('chronik_index_profile_id'),
+        ),
+        // A reversed capture is not the node's: it writes digest order.
+        jsonEncode(
+          _capture()
+            ..['profile_pins']!['rpc_genesis_byte_order'] = 'reverse-native'
+            ..['profile_pins']!['genesis_rpc_hex'] = _reversed(_genesis)
+            ..['profile_pins']!['caip2'] =
+                'bip122:${_reversed(_genesis).substring(0, 32)}'
+            ..['block_one']!['rpc_block_id_hex'] = _reversed(_blockOne),
         ),
         jsonEncode(
-          _capture(LotusNodeHashOrder.reverseDigest)
-            ..['profile_pins']!['genesis_rpc_hex'] = _genesis,
+          _capture()
+            ..['profile_pins']!['genesis_rpc_hex'] = _reversed(_genesis),
         ),
         jsonEncode(
-          _capture(LotusNodeHashOrder.reverseDigest)
-            ..['block_one']!['rpc_block_id_hex'] = _blockOne,
+          _capture()..['block_one']!['rpc_block_id_hex'] = _reversed(_blockOne),
         ),
-        jsonEncode(
-          _capture(LotusNodeHashOrder.digest)
-            ..['profile_pins']!['rpc_network'] = 'test',
-        ),
+        jsonEncode(_capture()..['profile_pins']!['rpc_network'] = 'test'),
       ]) {
         await expectLater(
           openConfiguredChronik(
@@ -167,40 +171,37 @@ void main() {
         request.response.add(payload);
         await request.response.close();
       });
-      Future<ChronikV2Client?> open(LotusNodeHashOrder order) =>
-          openConfiguredChronik(
-            network: V2Network.regtest,
-            url: 'http://127.0.0.1:${server.port}',
-            resetProfile: jsonEncode(_capture(order)),
-          );
+      Future<ChronikV2Client?> open() => openConfiguredChronik(
+        network: V2Network.regtest,
+        url: 'http://127.0.0.1:${server.port}',
+        resetProfile: jsonEncode(_capture()),
+      );
 
-      for (final order in LotusNodeHashOrder.values) {
-        requests.clear();
-        final chronik = (await open(order))!;
-        addTearDown(chronik.close);
-        expect(requests, ['/status', '/block/0', '/block/1']);
-        expect(chronik.checkpoint, order.formatDigest(HEX.decode(_blockOne)));
-        final pins = chronik.regtestProfile!;
-        expect(pins.wallet.network, V2Network.regtest);
-        expect(pins.wallet.commitments, LotusCommitmentDomain.reset);
-        expect(HEX.encode(pins.wallet.chainId), _chainId);
-        expect(pins.genesis, _genesis);
-        expect(pins.indexProfile, _indexProfile);
-        final sub = WsSub.fromBuffer(
-          chronik.branchSubscription(HEX.decode(_genesis)),
-        );
-        expect(sub.script.scriptType, 'branch');
-      }
+      requests.clear();
+      final chronik = (await open())!;
+      addTearDown(chronik.close);
+      expect(requests, ['/status', '/block/0', '/block/1']);
+      expect(chronik.checkpoint, _blockOne);
+      final pins = chronik.regtestProfile!;
+      expect(pins.wallet.network, V2Network.regtest);
+      expect(pins.wallet.commitments, LotusCommitmentDomain.reset);
+      expect(HEX.encode(pins.wallet.chainId), _chainId);
+      expect(pins.genesis, _genesis);
+      expect(pins.indexProfile, _indexProfile);
+      final sub = WsSub.fromBuffer(
+        chronik.branchSubscription(HEX.decode(_genesis)),
+      );
+      expect(sub.script.scriptType, 'branch');
 
       requests.clear();
       signingChain = 'ef' * 32;
-      await expectLater(open(LotusNodeHashOrder.digest), throwsStateError);
+      await expectLater(open(), throwsStateError);
       expect(requests, ['/status']);
 
       requests.clear();
       signingChain = _chainId;
       blockOne = 'ef' * 32;
-      await expectLater(open(LotusNodeHashOrder.digest), throwsStateError);
+      await expectLater(open(), throwsStateError);
       expect(requests, ['/status', '/block/0', '/block/1']);
     },
   );

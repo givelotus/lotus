@@ -16,12 +16,16 @@ void main() {
   test(
     'RPC and Chronik genesis representations and signing domain match the registry',
     () {
-      expect(
-        V2Network.regtest.transactionIdHex(
-          HEX.decode(profile['genesis_chronik_hex']),
-        ),
-        profile['genesis_rpc_hex'],
-      );
+      // The node writes every hash in digest order on every network.
+      for (final network in [V2Network.testnet, V2Network.regtest]) {
+        final signing =
+            registry['profiles'][registry['signing_profiles'][network.name]];
+        expect(signing['rpc_genesis_byte_order'], 'native');
+        expect(
+          network.transactionIdHex(HEX.decode(signing['genesis_chronik_hex'])),
+          signing['genesis_rpc_hex'],
+        );
+      }
       expect(
         HEX.encode(const LotusWalletProfile(V2Network.regtest).chainId),
         profile['signing_chain_id_hex'],
@@ -94,14 +98,10 @@ void main() {
       isTrue,
     );
   });
-  test('transaction ID formatting follows admitted profile byte order', () {
+  test('transaction IDs are shown in digest order on every network', () {
     final wire = List.generate(32, (index) => index);
     for (final network in [V2Network.testnet, V2Network.regtest]) {
-      final native =
-          registry['profiles'][registry['active_profiles'][network
-              .name]]['rpc_genesis_byte_order'] ==
-          'native';
-      final expected = HEX.encode(native ? wire : wire.reversed.toList());
+      final expected = HEX.encode(wire);
       expect(network.transactionIdHex(wire), expected);
       expect(network.transactionIdFromHex(expected), wire);
       expect(
