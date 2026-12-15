@@ -152,13 +152,14 @@ try {
 
   // Locked backup reads the encrypted ciphertext without unlocking.
   const lockedCiphertext = backup(checkpoint);
-  assert.equal(lockedCiphertext, storage.get(`vase-vault:1:${checkpoint}`));
+  assert.equal(lockedCiphertext, storage.get('vase-vault:wallet:1'));
   assert.ok(!lockedCiphertext.includes('2a'.repeat(32)));
 
   // archiveVault preserves encrypted ciphertext under vase-vault-archived:1:... and resets active slot to 'create'.
   const archivedKey = archiveVault(checkpoint);
   assert.match(archivedKey, new RegExp(`^vase-vault-archived:1:${checkpoint}:\\d+$`));
   assert.equal(storage.get(archivedKey), lockedCiphertext);
+  assert.equal(storage.get('vase-vault:wallet:1'), undefined);
   assert.equal(storage.get(`vase-vault:1:${checkpoint}`), undefined);
   assert.equal(vaultStatus(checkpoint), 'create');
   // Calling archiveVault when no active vault exists is a safe no-op.
