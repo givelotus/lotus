@@ -1,6 +1,6 @@
 use lotus_core::block::Block;
-use lotus_core::hash::{encode_compact_size, tagged_hash, CommitmentDomain, NodeHashTextOrder};
-use lotus_core::tx::{InputAuth, TransactionWireProfile};
+use lotus_core::hash::{encode_compact_size, tagged_hash, NodeHashTextOrder};
+use lotus_core::tx::InputAuth;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -25,11 +25,10 @@ fn round_trips_archived_regtest_blocks() {
     .unwrap();
     assert!(!fixtures.blocks.is_empty());
     let chain_id = tagged_hash("Lotus/chain", b"Lotus regtest");
-    let profile = TransactionWireProfile::Staged;
 
     for fixture in fixtures.blocks {
         let wire = hex::decode(&fixture.wire).unwrap();
-        let block = Block::decode_with_profile(&wire, profile)
+        let block = Block::decode(&wire)
             .unwrap_or_else(|error| panic!("block {}: {error}", fixture.height));
         assert_eq!(Block::decode(&wire).unwrap(), block);
         assert_eq!(block.header, &wire[..134]);
@@ -50,14 +49,11 @@ fn round_trips_archived_regtest_blocks() {
 
         let mut encoded = wire[..138].to_vec();
         for (frame, expected_id) in block.transactions.iter().zip(fixture.txids) {
-            let bytes = frame.transaction.encode_with_profile(profile).unwrap();
+            let bytes = frame.transaction.encode().unwrap();
             encode_compact_size(bytes.len() as u64, &mut encoded);
             assert_eq!((frame.offset, frame.length), (encoded.len(), bytes.len()));
             encoded.extend_from_slice(&bytes);
-            let id = frame
-                .transaction
-                .txid_with_domain(&chain_id, CommitmentDomain::Staged)
-                .unwrap();
+            let id = frame.transaction.txid(&chain_id).unwrap();
             assert_eq!(NodeHashTextOrder::Digest.format(&id), expected_id);
         }
         assert_eq!(encoded, wire, "block {}", fixture.height);

@@ -11,7 +11,7 @@ use std::fmt;
 
 use thiserror::Error;
 
-use crate::hash::{CommitmentDomain, Hash32, keyhash, keyhash_program};
+use crate::hash::{branch_leaf, keyhash, keyhash_program, Hash32};
 
 /// CashAddr / Lotus 32-symbol alphabet.
 pub const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -138,14 +138,9 @@ impl Address {
     /// - Type 0: returns `payload` directly.
     /// - Type 1: expands `keyhash_program(payload)` and returns `branch_leaf(program)`.
     pub fn branch_root(&self) -> Hash32 {
-        self.branch_root_with_domain(CommitmentDomain::Commissioned)
-    }
-
-    /// Resolve the address with the selected profile's branch commitment labels.
-    pub fn branch_root_with_domain(&self, domain: CommitmentDomain) -> Hash32 {
         match self.address_type {
             AddressType::BranchRoot => self.payload,
-            AddressType::KeyHash => domain.branch_leaf(&keyhash_program(&self.payload)),
+            AddressType::KeyHash => branch_leaf(&keyhash_program(&self.payload)),
         }
     }
 
@@ -331,7 +326,7 @@ mod tests {
             assert_eq!(hex::encode(decoded.payload), payload);
             assert_eq!(
                 hex::encode(decoded.branch_root()),
-                fixture["branch_roots"][payload].as_str().unwrap()
+                fixture["reset_branch_roots"][payload].as_str().unwrap()
             );
             assert_eq!(decoded.encode(), address);
         }
@@ -413,7 +408,7 @@ mod tests {
         assert_eq!(addr.encode(), vector["address"].as_str().unwrap());
         assert_eq!(
             hex::encode(addr.branch_root()),
-            fixture["branch_roots"][payload].as_str().unwrap()
+            fixture["reset_branch_roots"][payload].as_str().unwrap()
         );
     }
 

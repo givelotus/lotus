@@ -1,11 +1,9 @@
 use lotus_core::block::{Block, BlockError};
-use lotus_core::hash::{encode_compact_size, CommitmentDomain, Hash32};
+use lotus_core::hash::{branch_leaf, encode_compact_size, Hash32};
 use lotus_core::tx::{
-    BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
-    TransactionWireProfile, TxError, OUTPUT_FLAG_HAS_STATE, OUTPUT_FLAG_HAS_TOKEN, TX_VERSION_V7,
+    BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction, TxError,
+    OUTPUT_FLAG_HAS_STATE, OUTPUT_FLAG_HAS_TOKEN, TX_VERSION_V7,
 };
-
-const PROFILE: TransactionWireProfile = TransactionWireProfile::Staged;
 
 fn transaction() -> Transaction {
     // Topology from the node's output boundary test: one 4-index path,
@@ -63,17 +61,27 @@ fn digest(
     mode: SigMode,
     branch: u32,
     coin: &CoinOutput,
-    domain: CommitmentDomain,
 ) -> Result<Hash32, TxError> {
-    transaction.signature_message_with_domain(
+    transaction.signature_message(
         &[0; 32],
         mode,
         0,
         branch,
-        &domain.branch_leaf(&[0x51]),
+        &branch_leaf(&[0x51]),
         &[Some(coin.clone())],
-        domain,
     )
+}
+
+/// Frame a transaction without the encoder's topology checks.
+fn raw_wire(transaction: &Transaction) -> Vec<u8> {
+    let mut wire = transaction.header_core().to_vec();
+    for input in &transaction.inputs {
+        input.encode_full(&mut wire);
+    }
+    for output in &transaction.outputs {
+        output.encode(&mut wire).unwrap();
+    }
+    wire
 }
 
 #[test]
@@ -81,23 +89,13 @@ fn staged_wire_profile_accepts_the_node_topology_boundary() {
     let mut transaction = transaction();
     assert_eq!(transaction.outputs[0].encode_to_vec().unwrap().len(), 227);
     let coin = CoinOutput::Native(transaction.outputs[0].clone());
-    let wire = transaction.encode_with_profile(PROFILE).unwrap();
-    assert_eq!(wire, transaction.encode().unwrap());
-    assert_eq!(
-        Transaction::decode_with_profile(&wire, PROFILE).unwrap(),
-        transaction
-    );
+    let wire = transaction.encode().unwrap();
+    assert_eq!(wire, raw_wire(&transaction));
+    assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
     let framed = block_with_transaction(&wire);
-    let block = Block::decode_with_profile(&framed, PROFILE).unwrap();
+    let block = Block::decode(&framed).unwrap();
     assert_eq!(block.transactions[0].transaction, transaction);
-    assert!(digest(
-        &transaction,
-        SigMode::Full,
-        3,
-        &coin,
-        CommitmentDomain::Staged
-    )
-    .is_ok());
+    assert!(digest(&transaction, SigMode::Full, 3, &coin).is_ok());
 
     let InputAuth::Spend {
         path_index,
@@ -108,11 +106,8 @@ fn staged_wire_profile_accepts_the_node_topology_boundary() {
     };
     *path_index = 5;
     witnesses.truncate(3);
-    let wire = transaction.encode_with_profile(PROFILE).unwrap();
-    assert_eq!(
-        Transaction::decode_with_profile(&wire, PROFILE).unwrap(),
-        transaction
-    );
+    let wire = transaction.encode().unwrap();
+    assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
 }
 
 #[test]
@@ -146,31 +141,16 @@ fn wire_profiles_reject_oversized_topologies_and_staged_requires_witnesses() {
         (spend_witnesses, TxError::LimitExceeded { value: 5, max: 4 }),
         (empty_spend, TxError::EmptySpendWitnesses),
     ] {
-        assert_eq!(transaction.encode_with_profile(PROFILE), Err(error.clone()));
+        assert_eq!(transaction.encode(), Err(error.clone()));
         if error == TxError::EmptySpendWitnesses {
-            let wire = transaction.encode().unwrap();
-            assert_eq!(Transaction::decode(&wire).unwrap(), transaction);
+            let wire = raw_wire(&transaction);
+            assert_eq!(Transaction::decode(&wire), Err(error.clone()));
             assert_eq!(
-                Transaction::decode_with_profile(&wire, PROFILE),
-                Err(error.clone())
-            );
-            assert_eq!(
-                Block::decode_with_profile(&block_with_transaction(&wire), PROFILE),
+                Block::decode(&block_with_transaction(&wire)),
                 Err(BlockError::Wire(error.clone())),
             );
-        } else {
-            assert!(transaction.encode().is_err());
         }
-        assert_eq!(
-            digest(
-                &transaction,
-                SigMode::Full,
-                3,
-                &coin,
-                CommitmentDomain::Staged
-            ),
-            Err(error),
-        );
+        assert_eq!(digest(&transaction, SigMode::Full, 3, &coin), Err(error));
     }
 }
 
@@ -187,11 +167,11 @@ fn every_staged_signature_mode_rejects_an_out_of_profile_coin_or_selector() {
         SigMode::OwnInputOneOutput,
     ] {
         assert_eq!(
-            digest(&transaction, mode, 3, &oversized, CommitmentDomain::Staged),
+            digest(&transaction, mode, 3, &oversized),
             Err(TxError::LimitExceeded { value: 5, max: 4 }),
         );
         assert_eq!(
-            digest(&transaction, mode, 4, &valid, CommitmentDomain::Staged),
+            digest(&transaction, mode, 4, &valid),
             Err(TxError::LimitExceeded { value: 4, max: 3 }),
         );
     }

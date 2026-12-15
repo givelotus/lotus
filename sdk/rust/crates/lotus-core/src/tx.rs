@@ -7,8 +7,9 @@ use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 use crate::hash::{
-    CommitmentDomain, Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH, TAG_TXID,
-    encode_compact_size, encode_length_prefixed,
+    coins_root, encode_compact_size, encode_length_prefixed, indexed_tree_root, output_leaf,
+    own_input_hash, tagged_hash, Hash32, TAG_INPUTCORE, TAG_INPUTFULL, TAG_SIGHASH, TAG_TXHASH,
+    TAG_TXID,
 };
 
 /// Lotus transaction wire version (always 7).
@@ -43,14 +44,6 @@ pub const MAX_ARG_BYTES: usize = 8_192;
 /// Inclusive bound on one native or token amount in atoms.
 pub const MAX_MONEY_ATOMS: u64 = 1 << 62;
 const RELATIVE_SEQUENCE_MASK: u32 = (1 << 22) | u16::MAX as u32;
-/// Topology limits for native transaction wire data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TransactionWireProfile {
-    /// Historical bounds accepted by the unqualified wire codec.
-    Commissioned,
-    /// Current reset bounds reported by the node's VM profile.
-    Staged,
-}
 
 /// Errors returned by the Lotus v7 transaction codec or sighash calculation.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -505,7 +498,7 @@ impl Output {
         }
     }
 
-    fn validate_staged_topology(&self) -> Result<(), TxError> {
+    fn validate_topology(&self) -> Result<(), TxError> {
         // The canonical, distinct paths can contain at most 18 indices across
         // six paths over four branches. Even with both optional commitments
         // this caps the encoded output at 227 bytes.
@@ -737,9 +730,9 @@ impl CoinOutput {
         Ok(out)
     }
 
-    fn encode_for_signing(&self, domain: CommitmentDomain) -> Result<Vec<u8>, TxError> {
-        if let (CommitmentDomain::Staged, Self::Native(output)) = (domain, self) {
-            output.validate_staged_topology()?;
+    fn encode_for_signing(&self) -> Result<Vec<u8>, TxError> {
+        if let Self::Native(output) = self {
+            output.validate_topology()?;
         }
         self.encode_to_vec()
     }
@@ -842,15 +835,8 @@ impl Transaction {
 
     /// Encode this transaction into canonical Lotus v7 wire bytes.
     pub fn encode(&self) -> Result<Vec<u8>, TxError> {
-        self.encode_with_profile(TransactionWireProfile::Commissioned)
-    }
-
-    /// Encode a transaction subject to the selected wire profile limits.
-    pub fn encode_with_profile(&self, profile: TransactionWireProfile) -> Result<Vec<u8>, TxError> {
-        if profile == TransactionWireProfile::Staged {
-            self.validate_staged_topology()?;
-            self.validate_output_totals()?;
-        }
+        self.validate_topology()?;
+        self.validate_output_totals()?;
         self.validate_structure()?;
         let mut out = Vec::new();
         out.extend_from_slice(&self.header_core());
@@ -876,14 +862,6 @@ impl Transaction {
 
     /// Decode a canonical Lotus v7 transaction from wire bytes (rejecting trailing bytes).
     pub fn decode(bytes: &[u8]) -> Result<Self, TxError> {
-        Self::decode_with_profile(bytes, TransactionWireProfile::Commissioned)
-    }
-
-    /// Decode a complete transaction using the selected wire topology limits.
-    pub fn decode_with_profile(
-        bytes: &[u8],
-        profile: TransactionWireProfile,
-    ) -> Result<Self, TxError> {
         Self::check_wire_size(bytes.len())?;
         let mut cur = Cursor::new(bytes);
         let version = cur.read_u32_le()?;
@@ -922,13 +900,11 @@ impl Transaction {
             inputs,
             outputs,
         };
-        if profile == TransactionWireProfile::Staged {
-            transaction.validate_staged_topology()?;
-        }
+        transaction.validate_topology()?;
         Ok(transaction)
     }
 
-    fn validate_staged_topology(&self) -> Result<(), TxError> {
+    fn validate_topology(&self) -> Result<(), TxError> {
         for input in &self.inputs {
             input.validate_spend_bounds()?;
             if matches!(&input.auth, InputAuth::Spend { witnesses, .. } if witnesses.is_empty()) {
@@ -936,17 +912,13 @@ impl Transaction {
             }
         }
         for output in &self.outputs {
-            output.validate_staged_topology()?;
+            output.validate_topology()?;
         }
         Ok(())
     }
 
     /// Indexed Merkle root over `InputCoreLeaf(i) = H_inputcore(InputCore(i))`.
     pub fn inputs_root(&self) -> Hash32 {
-        self.inputs_root_with_domain(CommitmentDomain::Commissioned)
-    }
-
-    fn inputs_root_with_domain(&self, domain: CommitmentDomain) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
             .inputs
@@ -954,18 +926,14 @@ impl Transaction {
             .map(|inp| {
                 buf.clear();
                 inp.encode_core(&mut buf);
-                domain.hash(TAG_INPUTCORE, &buf)
+                tagged_hash(TAG_INPUTCORE, &buf)
             })
             .collect();
-        domain.indexed_tree_root(&leaves)
+        indexed_tree_root(&leaves)
     }
 
     /// Indexed Merkle root over `InputFullLeaf(i) = H_inputfull(Input(i))`.
     pub fn full_inputs_root(&self) -> Hash32 {
-        self.full_inputs_root_with_domain(CommitmentDomain::Commissioned)
-    }
-
-    fn full_inputs_root_with_domain(&self, domain: CommitmentDomain) -> Hash32 {
         let mut buf = Vec::new();
         let leaves: Vec<Hash32> = self
             .inputs
@@ -973,66 +941,44 @@ impl Transaction {
             .map(|inp| {
                 buf.clear();
                 inp.encode_full(&mut buf);
-                domain.hash(TAG_INPUTFULL, &buf)
+                tagged_hash(TAG_INPUTFULL, &buf)
             })
             .collect();
-        domain.indexed_tree_root(&leaves)
+        indexed_tree_root(&leaves)
     }
 
     /// Indexed Merkle root over `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
     pub fn outputs_root(&self) -> Result<Hash32, TxError> {
-        self.outputs_root_with_domain(CommitmentDomain::Commissioned)
-    }
-
-    fn outputs_root_with_domain(&self, domain: CommitmentDomain) -> Result<Hash32, TxError> {
         let mut buf = Vec::new();
         let mut leaves = Vec::with_capacity(self.outputs.len());
         for o in &self.outputs {
             buf.clear();
             o.encode(&mut buf)?;
-            leaves.push(domain.output_leaf(&buf));
+            leaves.push(output_leaf(&buf));
         }
-        Ok(domain.indexed_tree_root(&leaves))
+        Ok(indexed_tree_root(&leaves))
     }
 
     /// Core transaction identity (`TxID`, independent of witness arguments):
     /// `H_txid(ChainID || TxHeaderCore || InputsRoot || OutputsRoot)`.
     pub fn txid(&self, chain_id: &Hash32) -> Result<Hash32, TxError> {
-        self.txid_with_domain(chain_id, CommitmentDomain::Commissioned)
-    }
-
-    /// Compute the core transaction ID using the selected profile's commitment labels.
-    pub fn txid_with_domain(
-        &self,
-        chain_id: &Hash32,
-        domain: CommitmentDomain,
-    ) -> Result<Hash32, TxError> {
         let mut preimage = [0u8; 112];
         preimage[0..32].copy_from_slice(chain_id);
         preimage[32..48].copy_from_slice(&self.header_core());
-        preimage[48..80].copy_from_slice(&self.inputs_root_with_domain(domain));
-        preimage[80..112].copy_from_slice(&self.outputs_root_with_domain(domain)?);
-        Ok(domain.hash(TAG_TXID, &preimage))
+        preimage[48..80].copy_from_slice(&self.inputs_root());
+        preimage[80..112].copy_from_slice(&self.outputs_root()?);
+        Ok(tagged_hash(TAG_TXID, &preimage))
     }
 
     /// Full transaction identity (`TxHash`, committing witness arguments):
     /// `H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)`.
     pub fn txhash(&self, chain_id: &Hash32) -> Result<Hash32, TxError> {
-        self.txhash_with_domain(chain_id, CommitmentDomain::Commissioned)
-    }
-
-    /// Compute the full transaction hash using the selected profile's commitment labels.
-    pub fn txhash_with_domain(
-        &self,
-        chain_id: &Hash32,
-        domain: CommitmentDomain,
-    ) -> Result<Hash32, TxError> {
         let mut preimage = [0u8; 112];
         preimage[0..32].copy_from_slice(chain_id);
         preimage[32..48].copy_from_slice(&self.header_core());
-        preimage[48..80].copy_from_slice(&self.full_inputs_root_with_domain(domain));
-        preimage[80..112].copy_from_slice(&self.outputs_root_with_domain(domain)?);
-        Ok(domain.hash(TAG_TXHASH, &preimage))
+        preimage[48..80].copy_from_slice(&self.full_inputs_root());
+        preimage[80..112].copy_from_slice(&self.outputs_root()?);
+        Ok(tagged_hash(TAG_TXHASH, &preimage))
     }
 
     /// Compute the 32-byte `SigMessage` for a spend input under signing mode `0x00`, `0x01`, or `0x02`.
@@ -1040,6 +986,7 @@ impl Transaction {
     /// `leaf_hash` is `branch_leaf(script)` for a native spend or `legacy_bridge_leaf(...)` for a legacy bridge spend.
     /// Full mode requires one `resolved_coins` entry per input, with each spend coin resolved and
     /// `None` for mint inputs. Partial modes require the selected input's coin.
+    /// Output totals and totals of all supplied spend coins must fit the per-asset amount cap.
     pub fn signature_message(
         &self,
         chain_id: &Hash32,
@@ -1048,34 +995,6 @@ impl Transaction {
         branch_index: u32,
         leaf_hash: &Hash32,
         resolved_coins: &[Option<CoinOutput>],
-    ) -> Result<Hash32, TxError> {
-        self.signature_message_with_domain(
-            chain_id,
-            mode,
-            input_index,
-            branch_index,
-            leaf_hash,
-            resolved_coins,
-            CommitmentDomain::Commissioned,
-        )
-    }
-
-    /// Compute the spend signature digest with the selected profile's commitment labels.
-    ///
-    /// Derive `leaf_hash` in the same domain with [`CommitmentDomain::branch_leaf`]
-    /// or [`CommitmentDomain::legacy_bridge_leaf`].
-    /// Output totals and totals of all supplied spend coins must fit the per-asset amount cap.
-    /// The partial modes allow unresolved coins for other inputs.
-    #[allow(clippy::too_many_arguments)]
-    pub fn signature_message_with_domain(
-        &self,
-        chain_id: &Hash32,
-        mode: SigMode,
-        input_index: usize,
-        branch_index: u32,
-        leaf_hash: &Hash32,
-        resolved_coins: &[Option<CoinOutput>],
-        domain: CommitmentDomain,
     ) -> Result<Hash32, TxError> {
         if input_index >= self.inputs.len() {
             return Err(TxError::InputIndexOutOfRange {
@@ -1086,10 +1005,8 @@ impl Transaction {
         if !matches!(self.inputs[input_index].auth, InputAuth::Spend { .. }) {
             return Err(TxError::InvalidSigModeForInput { mode });
         }
-        if domain == CommitmentDomain::Staged {
-            self.validate_staged_topology()?;
-            check_limit(u64::from(branch_index), (MAX_OUTPUT_BRANCHES - 1) as u64)?;
-        }
+        self.validate_topology()?;
+        check_limit(u64::from(branch_index), (MAX_OUTPUT_BRANCHES - 1) as u64)?;
         self.validate_output_totals()?;
         let input_amounts = self
             .inputs
@@ -1128,7 +1045,7 @@ impl Transaction {
                 for (i, c) in resolved_coins.iter().enumerate() {
                     match (&self.inputs[i].auth, c) {
                         (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, Some(co)) => {
-                            encoded_coins.push(Some(co.encode_for_signing(domain)?));
+                            encoded_coins.push(Some(co.encode_for_signing()?));
                         }
                         (InputAuth::Spend { .. } | InputAuth::ExpiredSpend, None) => {
                             return Err(TxError::MissingResolvedCoin(i));
@@ -1141,8 +1058,8 @@ impl Transaction {
                 }
                 let slices: Vec<Option<&[u8]>> =
                     encoded_coins.iter().map(|o| o.as_deref()).collect();
-                let c_root = domain.coins_root(&slices);
-                let txid = self.txid_with_domain(chain_id, domain)?;
+                let c_root = coins_root(&slices);
+                let txid = self.txid(chain_id)?;
 
                 // 32 + 1 + 32 + 32 + 41 = 138 bytes
                 let mut preimage = [0u8; 138];
@@ -1151,7 +1068,7 @@ impl Transaction {
                 preimage[33..65].copy_from_slice(&txid);
                 preimage[65..97].copy_from_slice(&c_root);
                 preimage[97..138].copy_from_slice(&selector);
-                Ok(domain.hash(TAG_SIGHASH, &preimage))
+                Ok(tagged_hash(TAG_SIGHASH, &preimage))
             }
             SigMode::OwnInputAllOutputs => {
                 let coin = resolved_coins
@@ -1160,9 +1077,9 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_for_signing(domain)?;
-                let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
-                let o_root = self.outputs_root_with_domain(domain)?;
+                let coin_bytes = coin.encode_for_signing()?;
+                let own_hash = own_input_hash(&input_core, &coin_bytes);
+                let o_root = self.outputs_root()?;
 
                 // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
                 let mut preimage = [0u8; 150];
@@ -1173,7 +1090,7 @@ impl Transaction {
                 preimage[45..77].copy_from_slice(&own_hash);
                 preimage[77..109].copy_from_slice(&o_root);
                 preimage[109..150].copy_from_slice(&selector);
-                Ok(domain.hash(TAG_SIGHASH, &preimage))
+                Ok(tagged_hash(TAG_SIGHASH, &preimage))
             }
             SigMode::OwnInputOneOutput => {
                 if input_index >= self.outputs.len() {
@@ -1188,10 +1105,10 @@ impl Transaction {
                     .ok_or(TxError::MissingResolvedCoin(input_index))?;
                 let mut input_core = Vec::new();
                 self.inputs[input_index].encode_core(&mut input_core);
-                let coin_bytes = coin.encode_for_signing(domain)?;
-                let own_hash = domain.own_input_hash(&input_core, &coin_bytes);
+                let coin_bytes = coin.encode_for_signing()?;
+                let own_hash = own_input_hash(&input_core, &coin_bytes);
                 let out_bytes = self.outputs[input_index].encode_to_vec()?;
-                let out_leaf = domain.output_leaf(&out_bytes);
+                let out_leaf = output_leaf(&out_bytes);
 
                 // 32 + 1 + 4 + 8 + 32 + 32 + 41 = 150 bytes
                 let mut preimage = [0u8; 150];
@@ -1202,7 +1119,7 @@ impl Transaction {
                 preimage[45..77].copy_from_slice(&own_hash);
                 preimage[77..109].copy_from_slice(&out_leaf);
                 preimage[109..150].copy_from_slice(&selector);
-                Ok(domain.hash(TAG_SIGHASH, &preimage))
+                Ok(tagged_hash(TAG_SIGHASH, &preimage))
             }
         }
     }
@@ -1221,10 +1138,9 @@ mod tests {
         use crate::psbt::{Psbt, PsbtError};
 
         let maximum = 1_u64 << 62;
-        let domain = CommitmentDomain::Staged;
         let chain_id = [1; 32];
         let script = vec![0x51];
-        let leaf = domain.branch_leaf(&script);
+        let leaf = branch_leaf(&script);
         let native = |value| Output::native_payment(value, leaf);
         let asset = |id, value| Output {
             flags: OUTPUT_FLAG_HAS_TOKEN,
@@ -1279,8 +1195,7 @@ mod tests {
         }));
         tx.outputs[3].flags |= OUTPUT_FLAG_IS_BURN;
         tx.outputs[3].paths.clear();
-        let profile = TransactionWireProfile::Staged;
-        tx.encode_with_profile(profile).unwrap();
+        tx.encode().unwrap();
         let error = TxError::LimitExceeded {
             value: maximum + 1,
             max: maximum,
@@ -1291,15 +1206,16 @@ mod tests {
         for index in [1, 3] {
             let mut excessive_output = tx.clone();
             excessive_output.outputs[index].value += 1;
-            assert_eq!(
-                excessive_output.encode_with_profile(profile),
-                Err(error.clone())
-            );
-            let raw = excessive_output.encode().unwrap();
-            assert_eq!(
-                Transaction::decode_with_profile(&raw, profile).unwrap(),
-                excessive_output
-            );
+            assert_eq!(excessive_output.encode(), Err(error.clone()));
+            // Totals are a consensus rule, not a framing rule: the decoder still reads them.
+            let mut raw = excessive_output.header_core().to_vec();
+            for input in &excessive_output.inputs {
+                input.encode_full(&mut raw);
+            }
+            for output in &excessive_output.outputs {
+                output.encode(&mut raw).unwrap();
+            }
+            assert_eq!(Transaction::decode(&raw).unwrap(), excessive_output);
             let mut excessive_template = template.clone();
             excessive_template.outputs = excessive_output.outputs;
             assert_eq!(
@@ -1313,7 +1229,7 @@ mod tests {
             SigMode::OwnInputOneOutput,
         ] {
             let sign = |tx: &Transaction, coins: &[Option<CoinOutput>]| {
-                tx.signature_message_with_domain(&chain_id, mode, 0, 0, &leaf, coins, domain)
+                tx.signature_message(&chain_id, mode, 0, 0, &leaf, coins)
             };
             sign(&tx, &coins).unwrap();
             if mode != SigMode::Full {
@@ -1432,7 +1348,7 @@ mod tests {
 
     #[test]
     fn p01_worked_example_exact_digests() {
-        // docs/lotus/decisions/encoding-and-signatures.md lines 210-221
+        // The P01 worked example transaction; digests from the Python reference (node tags).
         let tx_hex = concat!(
             "07000000",
             "0000000000000000",
@@ -1468,7 +1384,7 @@ mod tests {
         let txid = tx.txid(&chain_id).unwrap();
         assert_eq!(
             hex::encode(txid),
-            "3aa542c01ec4dc328791cf2dd5155108ccbac14650ef0b2b5f88acda62aeb657"
+            "207f3d5365973d3ae4366c6af8c74a9d3e5a4eb97e2a0755ed04cb0bdf2e2d6f"
         );
 
         let spk = hex::decode("76a914751e76e8199196d454941c45d1b3a323f1433bd688ac").unwrap();
@@ -1485,19 +1401,19 @@ mod tests {
         let bridge_leaf = legacy_bridge_leaf(&spk, &[]);
         assert_eq!(
             hex::encode(bridge_leaf),
-            "943ec67e1dd394da454208d43d3957b77b23ea6a70ff6e61707347efbb12b45e"
+            "f0ae8a72b988791ff47d001ef977dd115241496c21bf9d0f9740c221bc22dbfa"
         );
 
         assert_eq!(
             hex::encode(coin_leaf(Some(&legacy_coin_bytes))),
-            "a881470d5e29d864e07d2094e0fe8a7195d68be36f32e470ff0e2fe2ec7e5d99"
+            "47ca48f488a36059886ecd5863a05a7e6539e7555fe1382ef3dfba397b5b017d"
         );
 
         let mut input_core = Vec::new();
         tx.inputs[0].encode_core(&mut input_core);
         assert_eq!(
             hex::encode(own_input_hash(&input_core, &legacy_coin_bytes)),
-            "8b3978b64ccd6e14070ffed671e151eaa363ebc46ca6e48a2e5abc119a160e09"
+            "4f801d144487b8000e1cd64ccd5677702eec5bf0142a79c1e4549a4782b3ff9b"
         );
 
         let resolved = vec![Some(legacy_coin)];
@@ -1506,7 +1422,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m0),
-            "584dbc9bbbba009203e8233f89f17518c9ea121844249f3ad2cdfab291e5b78c"
+            "85f738d4211bfbd50b885124a07fed9c4fb9c72eb2ff0081f8bcd3fd86e44272"
         );
         let m1 = tx
             .signature_message(
@@ -1520,7 +1436,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m1),
-            "abffe6f725ee8914b5c97c53ceead472073600598d70055c91b16150347e955a"
+            "c235626cb04909e4d3207491ffa2adb9d08425e54b3442c1cf25f1d4da7c6cac"
         );
         let m2 = tx
             .signature_message(
@@ -1534,7 +1450,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             hex::encode(m2),
-            "c61e5af8cd8ab6a6fcae5c39105990312cd2f45580bbbcbccc0d17a082d6791b"
+            "b914e38791aeb99c13a3ccabf6f81a679654b9c567be1c7b20610121aaf72e90"
         );
     }
 

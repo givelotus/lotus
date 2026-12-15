@@ -11,17 +11,14 @@ use lotus_core::{
     address::{Address, Network},
     block::Block,
     fees::FeeRates,
-    hash::{keyhash, keyhash_program, CommitmentDomain, Hash32},
+    hash::{branch_leaf, keyhash, keyhash_program, Hash32},
     schnorr::SecretKey,
     tx::{
         BranchWitness, CoinOutput, Input, InputAuth, OutPoint, Output, SigMode, Transaction,
-        TransactionWireProfile, INPUT_FLAG_EXPIRED_SPEND, TX_VERSION_V7,
+        INPUT_FLAG_EXPIRED_SPEND, TX_VERSION_V7,
     },
 };
 use serde_json::{json, Value};
-
-const DOMAIN: CommitmentDomain = CommitmentDomain::Staged;
-const PROFILE: TransactionWireProfile = TransactionWireProfile::Staged;
 
 struct ExpiryQuote {
     rates: FeeRates,
@@ -89,7 +86,7 @@ fn signed_spend(
 ) -> Transaction {
     let public = owner.xonly_public_key();
     let script = keyhash_program(&keyhash(public.as_bytes()));
-    let leaf = DOMAIN.branch_leaf(&script);
+    let leaf = branch_leaf(&script);
     assert_eq!(previous.branches, [leaf]);
     let mut spend = Transaction {
         version: TX_VERSION_V7,
@@ -109,14 +106,13 @@ fn signed_spend(
         outputs,
     };
     let message = spend
-        .signature_message_with_domain(
+        .signature_message(
             chain_id,
             SigMode::Full,
             0,
             0,
             &leaf,
             &[Some(CoinOutput::Native(previous.clone()))],
-            DOMAIN,
         )
         .unwrap();
     let InputAuth::Spend { witnesses, .. } = &mut spend.inputs[0].auth else {
@@ -179,8 +175,8 @@ async fn mine(node: &LocalNode, address: &str, count: u64) -> Vec<String> {
 }
 
 async fn confirm(node: &LocalNode, tx: &Transaction, miner: &str, fee: u64) -> (Hash32, u64) {
-    let txid = tx.txid_with_domain(&node.chain_id, DOMAIN).unwrap();
-    let raw = tx.encode_with_profile(PROFILE).unwrap();
+    let txid = tx.txid(&node.chain_id).unwrap();
+    let raw = tx.encode().unwrap();
     assert_eq!(
         node.chronik.broadcast_tx(raw.clone()).await.unwrap().txid,
         txid
@@ -263,22 +259,21 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     let claim_payee = SecretKey::from_bytes([3; 32]).unwrap();
     let sender = destination(&owner);
     let miner = destination(&claim_payee).encode();
-    let change_root = destination(&change).branch_root_with_domain(DOMAIN);
-    let claimant_root = destination(&claim_payee).branch_root_with_domain(DOMAIN);
-    let separate_root =
-        destination(&SecretKey::from_bytes([4; 32]).unwrap()).branch_root_with_domain(DOMAIN);
+    let change_root = destination(&change).branch_root();
+    let claimant_root = destination(&claim_payee).branch_root();
+    let separate_root = destination(&SecretKey::from_bytes([4; 32]).unwrap()).branch_root();
 
     let funding_block = &mine(&node, &sender.encode(), 101).await[0];
     let block = node.rpc.getblock(funding_block, 0).await.unwrap();
     let raw = hex::decode(block.as_str().unwrap()).unwrap();
-    let funding = Block::decode_with_profile(&raw, PROFILE)
+    let funding = Block::decode(&raw)
         .unwrap()
         .transactions
         .remove(0)
         .transaction;
     let funded = &funding.outputs[0];
     let funded_outpoint = OutPoint {
-        txid: funding.txid_with_domain(&node.chain_id, DOMAIN).unwrap(),
+        txid: funding.txid(&node.chain_id).unwrap(),
         index: 0,
     };
 
@@ -294,7 +289,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     let fees = ExpiryQuote::read(&node, 101).await;
     let setup_fee = fees.fee(payment_bytes, key_charge, 2);
     assert_eq!(setup_fee.to_string(), vector["relay_fee_atoms"]);
-    let original = Output::native_payment(4_567_891, sender.branch_root_with_domain(DOMAIN));
+    let original = Output::native_payment(4_567_891, sender.branch_root());
     let separate = Output::native_payment(funded.value - original.value - setup_fee, separate_root);
     let setup = signed_spend(
         &node.chain_id,
@@ -303,10 +298,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
         &owner,
         vec![original.clone(), separate.clone()],
     );
-    assert_eq!(
-        setup.encode_with_profile(PROFILE).unwrap().len(),
-        payment_bytes
-    );
+    assert_eq!(setup.encode().unwrap().len(), payment_bytes);
     let (setup_txid, creation) = confirm(&node, &setup, &miner, setup_fee).await;
     let expiry = fees.expiry(creation, setup_fee, 2);
     check_unspent(&node, &setup_txid, 0, &original, expiry).await;
@@ -324,10 +316,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
         separate_outpoint.clone(),
         Output::native_payment(separate.value, claimant_root),
     );
-    let claim_size = provisional_claim
-        .encode_with_profile(PROFILE)
-        .unwrap()
-        .len();
+    let claim_size = provisional_claim.encode().unwrap().len();
     let preflight_fee = fees.fee(claim_size, 0, 1);
     let early_claim = unsigned_claim(
         separate_outpoint.clone(),
@@ -335,9 +324,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     );
     let premature = node
         .rpc
-        .testmempoolaccept(&[&hex::encode(
-            early_claim.encode_with_profile(PROFILE).unwrap(),
-        )])
+        .testmempoolaccept(&[&hex::encode(early_claim.encode().unwrap())])
         .await
         .unwrap();
     assert_eq!(premature[0]["allowed"], false);
@@ -357,7 +344,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
         &owner,
         vec![Output::native_payment(original.value, change_root)],
     );
-    let renewal_size = prototype.encode_with_profile(PROFILE).unwrap().len();
+    let renewal_size = prototype.encode().unwrap().len();
     let renewal_fee = fees.fee(renewal_size, key_charge, 1);
     let change_output = Output::native_payment(original.value - renewal_fee, change_root);
     let renewal = signed_spend(
@@ -367,10 +354,7 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
         &owner,
         vec![change_output.clone()],
     );
-    assert_eq!(
-        renewal.encode_with_profile(PROFILE).unwrap().len(),
-        renewal_size
-    );
+    assert_eq!(renewal.encode().unwrap().len(), renewal_size);
     let (renewal_id, renewal_height) = confirm(&node, &renewal, &miner, renewal_fee).await;
     assert_eq!(renewal_height, expiry - 1);
     let renewed_expiry = fees.expiry(renewal_height, renewal_fee, 1);
@@ -391,13 +375,13 @@ async fn renews_owned_coin_and_claims_separate_expired_coin() {
     let claimed_value = separate.value - claim_fee;
     let claim_output = Output::native_payment(claimed_value, claimant_root);
     let claim = unsigned_claim(separate_outpoint, claim_output.clone());
-    let bytes = claim.encode_with_profile(PROFILE).unwrap();
+    let bytes = claim.encode().unwrap();
     assert_eq!(bytes.len(), claim_size);
     assert_eq!(
         bytes[claim.header_core().len() + 40],
         INPUT_FLAG_EXPIRED_SPEND
     );
-    let decoded = Transaction::decode_with_profile(&bytes, PROFILE).unwrap();
+    let decoded = Transaction::decode(&bytes).unwrap();
     assert_eq!(decoded.inputs[0].auth, InputAuth::ExpiredSpend);
     assert_eq!(decoded.inputs[0].witness_count(), 0);
     let (claim_id, claim_height) = confirm(&node, &claim, &miner, claim_fee).await;
