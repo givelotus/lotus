@@ -17,6 +17,10 @@ import { getRawExtensionApi } from './runtime-adapter.js';
 export const PROTOCOL = BROWSER_CONNECT_PROTOCOL;
 export const AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME;
 const localOrigin = typeof __VASE_EXTENSION_LOCAL_ORIGIN__ === 'string' ? __VASE_EXTENSION_LOCAL_ORIGIN__ : null;
+const configuredWalletOrigin =
+  typeof __VASE_EXTENSION_WALLET_ORIGIN__ === 'string' && __VASE_EXTENSION_WALLET_ORIGIN__
+    ? __VASE_EXTENSION_WALLET_ORIGIN__
+    : (localOrigin || 'https://wallet.lotus.net');
 export const SUPPORTED_METHODS = Object.freeze([
   ...(!localOrigin ? [
     'wallet_fulfillIntent',
@@ -32,6 +36,11 @@ export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
 export const GRANT_KEY_PREFIX = 'vase.authGrant.v1:';
 export const SWEEP_ALARM_NAME = 'vase-session-sweep';
 export const DEFAULT_LIFETIME_MS = 90_000;
+export const ACCOUNT_HANDOFF_CHANNEL = 'vase-extension-account-handoff/1';
+export const ACCOUNT_SESSION_STORAGE_KEY = 'vase.ext.accountSession';
+export const ACCOUNT_NONCE_STORAGE_KEY = 'vase.ext.pendingLoginNonce';
+export const ACCOUNT_NONCE_TTL_MS = 5 * 60 * 1000;
+export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
 
 const VASE_MESSAGES = createWalletConnectMessages('Vase');
 
@@ -164,10 +173,15 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
 export function createBackgroundController(api, options = {}) {
   const lifetimeMs = options.lifetimeMs ?? DEFAULT_LIFETIME_MS;
   const now = options.now ?? (() => Date.now());
+  const expectedWalletOrigin = options.walletOrigin ?? configuredWalletOrigin;
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const randomBytes =
+    options.randomBytes ?? ((len) => globalThis.crypto.getRandomValues(new Uint8Array(len)));
   const grants = options.grants ?? createExtensionGrantStore(api);
   const activeByTab = new Map();
   const pendingById = new Map();
   let approvalPort = null;
+  let pendingLoginNonce = null;
 
   async function persistPending() {
     if (!api?.storage?.session?.set) return;
@@ -453,10 +467,224 @@ export function createBackgroundController(api, options = {}) {
     }
   });
 
-  // Navigation-only pairing hint: focus an existing wallet.lotus.net tab and ask
-  // it to open Pair / Add Device, or open https://wallet.lotus.net/?pair=1.
-  // Never reads, relays, or mutates any wallet secret.
+  function isExtensionPageSender(sender) {
+    const runtimeId = api?.runtime?.id;
+    if (!sender || (runtimeId && sender.id !== runtimeId)) return false;
+    if (!sender.tab) return true;
+    const runtimeBase = typeof api?.runtime?.getURL === 'function' ? String(api.runtime.getURL('')) : '';
+    if (runtimeBase && typeof sender.url === 'string' && sender.url.startsWith(runtimeBase)) {
+      return true;
+    }
+    return typeof sender.url === 'string' && /^(?:chrome-extension|moz-extension|safari-web-extension):\/\//i.test(sender.url);
+  }
+
+  function normalizeAccountAssertion(assertion, currentMs) {
+    if (!assertion || typeof assertion !== 'object' || Array.isArray(assertion)) return null;
+    const { accountId, sessionId, credentialEpoch, token, expiresAt } = assertion;
+    if (
+      typeof accountId !== 'string' || !accountId.trim() ||
+      typeof sessionId !== 'string' || !sessionId.trim() ||
+      !Number.isSafeInteger(credentialEpoch) || credentialEpoch < 1 ||
+      typeof token !== 'string' || !/^[A-Za-z0-9._~-]{1,4096}$/.test(token)
+    ) {
+      return null;
+    }
+    const expiresMs = typeof expiresAt === 'number' ? expiresAt : Date.parse(String(expiresAt ?? ''));
+    if (!Number.isFinite(expiresMs) || expiresMs <= currentMs) return null;
+    return {
+      accountId,
+      sessionId,
+      credentialEpoch,
+      token,
+      expiresAt: typeof expiresAt === 'string' ? expiresAt : new Date(expiresMs).toISOString(),
+    };
+  }
+
+  function broadcastAccountSessionUpdated() {
+    try {
+      const result = api?.runtime?.sendMessage?.({
+        channel: ACCOUNT_HANDOFF_CHANNEL,
+        type: 'session-updated',
+      });
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => {});
+      }
+    } catch {
+      // No open extension views listening.
+    }
+  }
+
+  async function prefetchNodeProfile() {
+    if (!expectedWalletOrigin || !api?.storage?.session?.set || typeof fetchImpl !== 'function') {
+      return false;
+    }
+    const url = `${expectedWalletOrigin}/node-profile`;
+    try {
+      const response = await fetchImpl(url, { cache: 'no-store' });
+      if (!response?.ok) return false;
+      const identity = await response.json();
+      if (!identity || typeof identity !== 'object') return false;
+      await api.storage.session.set({
+        [`${NODE_PROFILE_CACHE_PREFIX}${url}`]: { identity, cachedAt: now() },
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // Origin-locked, nonce-bound Web-Tab login handoff (`vase-extension-account-handoff/1`)
+  // and navigation-only pairing hint (`vase-extension-pair/1`).
   api?.runtime?.onMessage?.addListener?.((message, sender, sendResponse) => {
+    if (message?.channel === ACCOUNT_HANDOFF_CHANNEL) {
+      const runtimeId = api?.runtime?.id;
+      if (runtimeId && sender?.id !== runtimeId) {
+        sendResponse?.({ ok: false, error: 'unauthorized' });
+        return false;
+      }
+
+      if (message.type === 'start-login') {
+        if (!isExtensionPageSender(sender)) {
+          sendResponse?.({ ok: false, error: 'unauthorized' });
+          return false;
+        }
+        (async () => {
+          try {
+            const bytes = randomBytes(32);
+            const nonce = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+            const entry = { nonce, createdAt: now() };
+            pendingLoginNonce = entry;
+            if (api?.storage?.session?.set) {
+              try {
+                await api.storage.session.set({ [ACCOUNT_NONCE_STORAGE_KEY]: entry });
+              } catch {
+                // In-memory nonce still active.
+              }
+            }
+            if (typeof api?.tabs?.create !== 'function') {
+              sendResponse?.({ ok: false, error: 'tabs_unavailable' });
+              return;
+            }
+            await api.tabs.create({
+              url: `${expectedWalletOrigin}/?extAuth=${nonce}`,
+              active: true,
+            });
+            sendResponse?.({ ok: true, nonce });
+          } catch {
+            sendResponse?.({ ok: false, error: 'start_failed' });
+          }
+        })();
+        return true;
+      }
+
+      if (message.type === 'complete-login') {
+        const senderOrigin = resolveSenderOrigin(sender);
+        if (
+          sender?.frameId !== 0 ||
+          senderOrigin !== expectedWalletOrigin ||
+          typeof message.nonce !== 'string' ||
+          !/^[0-9a-f]{64}$/.test(message.nonce)
+        ) {
+          sendResponse?.({ ok: false, error: 'invalid_origin_or_nonce' });
+          return false;
+        }
+        (async () => {
+          try {
+            let pending = pendingLoginNonce;
+            if (!pending && api?.storage?.session?.get) {
+              try {
+                const stored = await api.storage.session.get(ACCOUNT_NONCE_STORAGE_KEY);
+                pending = stored?.[ACCOUNT_NONCE_STORAGE_KEY] ?? null;
+              } catch {
+                pending = null;
+              }
+            }
+            const current = now();
+            if (
+              !pending ||
+              typeof pending.nonce !== 'string' ||
+              typeof pending.createdAt !== 'number' ||
+              pending.nonce !== message.nonce ||
+              current - pending.createdAt < 0 ||
+              current - pending.createdAt >= ACCOUNT_NONCE_TTL_MS
+            ) {
+              if (pending && current - pending.createdAt >= ACCOUNT_NONCE_TTL_MS) {
+                pendingLoginNonce = null;
+                await api?.storage?.session?.remove?.(ACCOUNT_NONCE_STORAGE_KEY).catch?.(() => {});
+              }
+              sendResponse?.({ ok: false, error: 'invalid_or_expired_nonce' });
+              return;
+            }
+            // Consume immediately so the nonce is strictly single-use.
+            pendingLoginNonce = null;
+            if (api?.storage?.session?.remove) {
+              try {
+                await api.storage.session.remove(ACCOUNT_NONCE_STORAGE_KEY);
+              } catch {}
+            }
+            const assertion = normalizeAccountAssertion(message.assertion, current);
+            if (!assertion) {
+              sendResponse?.({ ok: false, error: 'invalid_assertion' });
+              return;
+            }
+            if (!api?.storage?.session?.set) {
+              sendResponse?.({ ok: false, error: 'session_storage_unavailable' });
+              return;
+            }
+            await api.storage.session.set({ [ACCOUNT_SESSION_STORAGE_KEY]: assertion });
+            broadcastAccountSessionUpdated();
+            sendResponse?.({ ok: true });
+          } catch {
+            sendResponse?.({ ok: false, error: 'complete_failed' });
+          }
+        })();
+        return true;
+      }
+
+      if (message.type === 'get-session') {
+        if (!isExtensionPageSender(sender)) {
+          sendResponse?.({ ok: false, error: 'unauthorized' });
+          return false;
+        }
+        (async () => {
+          try {
+            const stored = await api?.storage?.session?.get?.(ACCOUNT_SESSION_STORAGE_KEY);
+            const raw = stored?.[ACCOUNT_SESSION_STORAGE_KEY] ?? null;
+            const session = normalizeAccountAssertion(raw, now());
+            if (raw && !session) {
+              await api?.storage?.session?.remove?.(ACCOUNT_SESSION_STORAGE_KEY).catch?.(() => {});
+            }
+            sendResponse?.({ ok: true, session });
+          } catch {
+            sendResponse?.({ ok: true, session: null });
+          }
+        })();
+        return true;
+      }
+
+      if (message.type === 'clear-session') {
+        if (!isExtensionPageSender(sender)) {
+          sendResponse?.({ ok: false, error: 'unauthorized' });
+          return false;
+        }
+        (async () => {
+          try {
+            pendingLoginNonce = null;
+            if (api?.storage?.session?.remove) {
+              await api.storage.session.remove([ACCOUNT_SESSION_STORAGE_KEY, ACCOUNT_NONCE_STORAGE_KEY]);
+            }
+            broadcastAccountSessionUpdated();
+            sendResponse?.({ ok: true });
+          } catch {
+            sendResponse?.({ ok: false });
+          }
+        })();
+        return true;
+      }
+
+      return undefined;
+    }
+
     if (
       message?.channel !== 'vase-extension-pair/1' ||
       message.type !== 'open-web-pairing' ||
@@ -468,7 +696,7 @@ export function createBackgroundController(api, options = {}) {
       try {
         const tabs =
           typeof api.tabs?.query === 'function'
-            ? await api.tabs.query({ url: 'https://wallet.lotus.net/*' })
+            ? await api.tabs.query({ url: `${expectedWalletOrigin}/*` })
             : [];
         const existing = Array.isArray(tabs) ? tabs.find((t) => typeof t?.id === 'number') : null;
         if (existing) {
@@ -490,7 +718,7 @@ export function createBackgroundController(api, options = {}) {
           return;
         }
         if (typeof api.tabs?.create === 'function') {
-          await api.tabs.create({ url: 'https://wallet.lotus.net/?pair=1', active: true });
+          await api.tabs.create({ url: `${expectedWalletOrigin}/?pair=1`, active: true });
           sendResponse?.({ ok: true, reusedTab: false });
           return;
         }
@@ -502,10 +730,18 @@ export function createBackgroundController(api, options = {}) {
     return true;
   });
 
+  api?.runtime?.onInstalled?.addListener?.(() => {
+    void prefetchNodeProfile();
+  });
+  api?.runtime?.onStartup?.addListener?.(() => {
+    void prefetchNodeProfile();
+  });
+
   api?.alarms?.create?.(SWEEP_ALARM_NAME, { periodInMinutes: 1 });
   api?.alarms?.onAlarm?.addListener?.((alarm) => {
     if (alarm?.name === SWEEP_ALARM_NAME) {
       void restored.then(() => sweepExpired());
+      void prefetchNodeProfile();
     }
   });
 
@@ -513,6 +749,7 @@ export function createBackgroundController(api, options = {}) {
     restored,
     grants,
     sweepExpired,
+    prefetchNodeProfile,
     getPendingRequests: () => [...pendingById.values()].map(({ id, origin, request, createdAt }) => ({
       id,
       origin,

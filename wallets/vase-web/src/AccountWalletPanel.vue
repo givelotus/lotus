@@ -7,7 +7,7 @@ import PasswordStrengthMeter from './PasswordStrengthMeter.vue';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
 const props=defineProps({record:Object,chain:Object,checkpoint:String,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
-const emit=defineEmits(['busy-change','signout','close','switch-signin']);
+const emit=defineEmits(['busy-change','signout','close','switch-signin','authenticated']);
 const expanded=ref(Boolean(props.record || props.startExpanded || props.signupOnly));
 const email=ref('');
 const password=ref('');
@@ -133,6 +133,7 @@ function authenticate(method) {
       freshPassword.value=method!=='passkey';
       auth.value=result;result=undefined;
       timer=setTimeout(expire,120_000);
+      emit('authenticated',{authority:client,auth:auth.value});
       if(recovering.value && method==='passkey') throw new Error('Use your Lotus account password for recovery.');
       if(!walletKeyAvailable.value) {
         status.value='Your account is signed in, but this passkey does not provide a wallet unlock key. Account settings remain available. Use your account password or recovery code to open the wallet.';

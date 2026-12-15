@@ -233,6 +233,117 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
       VASE_ACCOUNT_AUTH_CA_FILE: certFile,
       VASE_BACKUP_CA_FILE: certFile,
     }, { hosted: true, paymentMarker: true, bindHost: '0.0.0.0', port: 8080 }), /Invalid shared account edge credentials/);
+
+    // Extension CORS for Bearer-only /api/v1/backup-profiles and /api/v1/backups* ONLY.
+    upstreamStatus = 200;
+    const backupPath = '/api/v1/backups/default/00000000-0000-4000-8000-000000000001';
+    for (const extOrigin of [
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop',
+      'safari-web-extension://A1B2C3D4-E5F6-7890-ABCD-EF1234567890',
+    ]) {
+      // Preflight OPTIONS on backup routes returns 204 + exact CORS headers
+      out = response();
+      await proxySharedAccount(
+        request('OPTIONS', '/api/v1/backup-profiles', { host: 'localhost:18443', origin: extOrigin }),
+        out,
+        runtime,
+      );
+      assert.equal(out.code, 204);
+      assert.equal(out.headers['access-control-allow-origin'], extOrigin);
+      assert.equal(out.headers['access-control-allow-methods'], 'GET, PUT, DELETE, OPTIONS');
+      assert.equal(out.headers['access-control-allow-headers'], 'authorization, content-type');
+      assert.equal(out.headers.vary, 'Origin');
+
+      // GET /api/v1/backup-profiles forwards Bearer token, strips cookies, attaches CORS headers
+      observed = null;
+      out = response();
+      await proxySharedAccount(
+        request('GET', '/api/v1/backup-profiles', {
+          host: 'localhost:18443',
+          origin: extOrigin,
+          authorization: 'Bearer ext-backup-token-123',
+          cookie: '__Host-lotus.citizens_session=must-be-stripped',
+        }),
+        out,
+        runtime,
+      );
+      assert.equal(out.code, 200);
+      assert.equal(observed.headers.authorization, 'Bearer ext-backup-token-123');
+      assert.equal(observed.headers.cookie, undefined);
+      assert.equal(out.headers['access-control-allow-origin'], extOrigin);
+      assert.equal(out.headers.vary, 'Origin');
+
+      // PUT /api/v1/backups/<profile>/<uuid> forwards Bearer token + body, strips cookies, attaches CORS headers
+      observed = null;
+      out = response();
+      await proxySharedAccount(
+        request('PUT', backupPath, {
+          host: 'localhost:18443',
+          origin: extOrigin,
+          'content-type': 'application/json',
+          'content-length': String(body.length),
+          authorization: 'Bearer ext-backup-token-put',
+          cookie: '__Host-lotus.citizens_session=must-be-stripped',
+        }, body),
+        out,
+        runtime,
+      );
+      assert.equal(out.code, 200);
+      assert.equal(observed.headers.authorization, 'Bearer ext-backup-token-put');
+      assert.equal(observed.headers.cookie, undefined);
+      assert.equal(out.headers['access-control-allow-origin'], extOrigin);
+
+      // DELETE /api/v1/backups/<profile>/<uuid> works from extension origin
+      observed = null;
+      out = response();
+      await proxySharedAccount(
+        request('DELETE', backupPath, {
+          host: 'localhost:18443',
+          origin: extOrigin,
+          'content-type': 'application/json',
+          'content-length': String(body.length),
+          authorization: 'Bearer ext-backup-token-del',
+        }, body),
+        out,
+        runtime,
+      );
+      assert.equal(out.code, 200);
+      assert.equal(out.headers['access-control-allow-origin'], extOrigin);
+
+      // /api/auth/* MUST remain strictly blocked from extension origins (OPTIONS, GET, POST)
+      for (const [m, p, b] of [
+        ['OPTIONS', '/api/auth/account', ''],
+        ['GET', '/api/auth/account', ''],
+        ['POST', '/api/auth/opaque/login/finish', body],
+      ]) {
+        out = response();
+        await proxySharedAccount(
+          request(m, p, {
+            host: 'localhost:18443',
+            origin: extOrigin,
+            ...(b ? { 'content-type': 'application/json', 'content-length': String(b.length) } : {}),
+          }, b),
+          out,
+          runtime,
+        );
+        assert.ok([403, 404].includes(out.code), `${m} ${p} from ${extOrigin} should be rejected, got ${out.code}`);
+        assert.equal(out.headers?.['access-control-allow-origin'], undefined);
+      }
+    }
+
+    // Non-extension cross-origin on /api/v1/backup-profiles must still be rejected
+    out = response();
+    await proxySharedAccount(
+      request('GET', '/api/v1/backup-profiles', {
+        host: 'localhost:18443',
+        origin: 'https://evil.example',
+        authorization: 'Bearer stolen',
+      }),
+      out,
+      runtime,
+    );
+    assert.equal(out.code, 403);
+    assert.equal(out.headers?.['access-control-allow-origin'], undefined);
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });

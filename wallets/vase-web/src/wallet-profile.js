@@ -7,6 +7,14 @@ import {
   deploymentNetworks, networkIdentityFailure, networkLabel as labelFor, offeredNetworks, selectNetwork,
   showNetworkChoice, storeNetworkChoice, storedNetworkChoice,
 } from './networks.js';
+import { getRawExtensionApi } from '../extension/runtime-adapter.js';
+
+export const NODE_PROFILE_CACHE_PREFIX = 'vase.nodeProfile.v1:';
+export const NODE_PROFILE_CACHE_TTL_MS = 60_000;
+
+export function nodeProfileCacheKey(origin, endpoint) {
+  return `${NODE_PROFILE_CACHE_PREFIX}${origin}${endpoint}`;
+}
 
 export const isExtensionOrigin = /^(chrome-extension|moz-extension|safari-web-extension):$/i.test(
   globalThis.location?.protocol ?? '',
@@ -101,24 +109,84 @@ export const explorerOrigin = hostedPayments
 export const networkName = profile ? (network?.name ?? 'Lotus') : 'Local Lotus network';
 export const networkLabel = profile ? (network ? labelFor(network) : 'No network available') : networkName + ' · Test funds only';
 
-export async function walletCheckpoint({ signal, targetNetwork = activeNetworkState } = {}) {
+export async function walletCheckpoint({
+  signal,
+  targetNetwork = activeNetworkState,
+  fetchImpl = globalThis.fetch,
+  extensionApi,
+  now = Date.now,
+  skipCache = false,
+} = {}) {
   const endpoint = networkEndpoint('nodeProfile', targetNetwork);
   if (isExtensionOrigin) {
     if (regtestCapture && location.protocol !== 'chrome-extension:') {
       throw new Error('Open Vase at its configured address.');
     }
+    const api = extensionApi ?? getRawExtensionApi();
+    const url = `${walletOrigin}${endpoint}`;
+    const cacheKey = nodeProfileCacheKey(walletOrigin, endpoint);
+    const fetchLive = async (fetchSignal) => {
+      const response = await fetchImpl(url, {
+        cache: 'no-store',
+        signal: fetchSignal,
+        ...(!profile && { redirect: 'error' }),
+      });
+      if (!response.ok) throw new Error('Vase could not verify the network.');
+      const identity = await response.json();
+      const checkpoint = await verifiedCheckpoint(
+        new Response(JSON.stringify(identity), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+        targetNetwork,
+      );
+      if (api?.storage?.session?.set) {
+        try {
+          await api.storage.session.set({
+            [cacheKey]: { identity, cachedAt: now() },
+          });
+        } catch {
+          // Best-effort session cache write.
+        }
+      }
+      return checkpoint;
+    };
+
+    if (!skipCache && api?.storage?.session?.get) {
+      try {
+        const stored = await api.storage.session.get(cacheKey);
+        const cached = stored?.[cacheKey];
+        const ageMs = typeof cached?.cachedAt === 'number' ? now() - cached.cachedAt : NaN;
+        if (
+          cached?.identity &&
+          typeof cached.identity === 'object' &&
+          ageMs >= 0 &&
+          ageMs < NODE_PROFILE_CACHE_TTL_MS
+        ) {
+          const checkpoint = await verifiedCheckpoint(
+            new Response(JSON.stringify(cached.identity), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+            targetNetwork,
+          );
+          // Silently revalidate in the background to keep the session cache fresh.
+          void fetchLive(undefined).catch(() => {});
+          return checkpoint;
+        }
+      } catch {
+        // Cache miss, stale/corrupted payload, or validation mismatch: fall back to live fetch.
+      }
+    }
+
     // The extension page has its own origin. Ask its wallet gateway for the
     // verified checkpoint before opening the wallet or its vault.
-    return verifiedCheckpoint(await fetch(`${walletOrigin}${endpoint}`, {
-      cache: 'no-store',
-      signal,
-      ...(!profile && { redirect: 'error' }),
-    }), targetNetwork);
+    return fetchLive(signal);
   }
   if (!walletOrigin || location.origin !== walletOrigin) {
     throw new Error('Open Vase at its configured address.');
   }
-  return verifiedCheckpoint(await fetch(endpoint, {
+  return verifiedCheckpoint(await fetchImpl(endpoint, {
     cache: 'no-store',
     signal,
     ...(regtestCapture && { redirect: 'error' }),

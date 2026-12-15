@@ -2,9 +2,14 @@
   const PROTOCOL = 'browser-connect/1';
   const PORT_NAME = 'vase-browser-connect';
   const PAIR_NAV_CHANNEL = 'vase-extension-pair/1';
+  const ACCOUNT_HANDOFF_CHANNEL = 'vase-extension-account-handoff/1';
   const WALLET_ID = 'vase-extension';
   const WALLET_NAME = 'Vase';
   const localOrigin = typeof __VASE_EXTENSION_LOCAL_ORIGIN__ === 'string' ? __VASE_EXTENSION_LOCAL_ORIGIN__ : null;
+  const expectedWalletOrigin =
+    typeof __VASE_EXTENSION_WALLET_ORIGIN__ === 'string' && __VASE_EXTENSION_WALLET_ORIGIN__
+      ? __VASE_EXTENSION_WALLET_ORIGIN__
+      : (localOrigin || 'https://wallet.lotus.net');
   const SUPPORTED_METHODS = ['wallet_authenticate', 'wallet_disconnect'];
   if (!localOrigin) SUPPORTED_METHODS.unshift('wallet_fulfillIntent');
   const INSTALL_GUARD = '__vaseBrowserConnectInstalled_v1';
@@ -75,6 +80,56 @@
   window.addEventListener('message', (event) => {
     if (event.isTrusted !== true) return;
     const message = event?.data;
+    if (
+      message?.channel === ACCOUNT_HANDOFF_CHANNEL &&
+      message?.direction === 'from-pwa' &&
+      message?.type === 'complete-login'
+    ) {
+      if (
+        window.top !== window ||
+        event.source !== window ||
+        event.origin !== expectedWalletOrigin ||
+        window.location.origin !== expectedWalletOrigin
+      ) {
+        return;
+      }
+      let replied = false;
+      const postResult = (ok) => {
+        if (replied) return;
+        replied = true;
+        window.postMessage(
+          {
+            channel: ACCOUNT_HANDOFF_CHANNEL,
+            direction: 'to-pwa',
+            type: 'complete-login-result',
+            ok: Boolean(ok),
+          },
+          expectedWalletOrigin,
+        );
+      };
+      const payload = {
+        channel: ACCOUNT_HANDOFF_CHANNEL,
+        type: 'complete-login',
+        nonce: message.nonce,
+        assertion: message.assertion,
+      };
+      try {
+        const maybePromise = api.runtime.sendMessage(payload, (res) => {
+          if (api.runtime?.lastError) {
+            postResult(false);
+            return;
+          }
+          postResult(res?.ok);
+        });
+        if (maybePromise && typeof maybePromise.then === 'function') {
+          maybePromise.then((res) => postResult(res?.ok)).catch(() => postResult(false));
+        }
+      } catch {
+        postResult(false);
+      }
+      return;
+    }
+
     if (
       window.top !== window ||
       event.source !== window ||

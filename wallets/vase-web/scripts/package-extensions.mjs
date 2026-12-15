@@ -392,13 +392,16 @@ export function buildWalletWithoutMining(outDir) {
   }
 }
 
-async function bundleExtensionScript({ entry, fileName, format, name, localOrigin }) {
+async function bundleExtensionScript({ entry, fileName, format, name, localOrigin, walletOrigin }) {
   const outDir = await mkdtemp(join(tmpdir(), 'vase-ext-script-'));
   try {
     await viteBuild({
       configFile: false,
       logLevel: 'silent',
-      define: { __VASE_EXTENSION_LOCAL_ORIGIN__: JSON.stringify(localOrigin ?? null) },
+      define: {
+        __VASE_EXTENSION_LOCAL_ORIGIN__: JSON.stringify(localOrigin ?? null),
+        __VASE_EXTENSION_WALLET_ORIGIN__: JSON.stringify(walletOrigin ?? localOrigin ?? 'https://wallet.lotus.net'),
+      },
       resolve: {
         alias: {
           '@givelotus/browser-connect/client': resolve(APP_DIR, '../../sdk/typescript/browser-connect/src/client.ts'),
@@ -537,6 +540,7 @@ export async function packageExtensions({
       data: encodeRgbaPng(resizeRgbaImage(decodedIcon, size)),
     }));
 
+    const resolvedWalletOrigin = localOrigin ?? process.env.VITE_VASE_WALLET_ORIGIN ?? 'https://wallet.lotus.net';
     // Bundle background.js (ESM for Chrome/Firefox, IIFE for Safari) and content.js (IIFE)
     // so approval-window.js, runtime-adapter.js, and @givelotus/browser-connect/wallet
     // are inlined cleanly and raw helper modules are excluded from the extension ZIPs.
@@ -547,12 +551,14 @@ export async function packageExtensions({
         format: 'es',
         name: 'VaseBackground',
         localOrigin,
+        walletOrigin: resolvedWalletOrigin,
       }),
       localOrigin ? null : bundleExtensionScript({
         entry: resolve(APP_DIR, 'extension/background.js'),
         fileName: 'background.js',
         format: 'iife',
         name: 'VaseBackground',
+        walletOrigin: resolvedWalletOrigin,
       }),
       bundleExtensionScript({
         entry: resolve(APP_DIR, 'extension/content.js'),
@@ -560,6 +566,7 @@ export async function packageExtensions({
         format: 'iife',
         name: 'VaseContent',
         localOrigin,
+        walletOrigin: resolvedWalletOrigin,
       }),
       readFile(resolve(APP_DIR, 'extension/popup-shell.js')),
     ]);
