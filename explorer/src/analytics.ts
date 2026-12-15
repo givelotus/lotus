@@ -177,19 +177,19 @@ function statusText(text: string) {
   p.setAttribute('aria-live', 'polite');
   return p;
 }
-function independent(target: HTMLElement, signal: AbortSignal, task: () => Promise<HTMLElement[]>): () => void {
+function independent(target: HTMLElement, signal: AbortSignal, task: () => Promise<HTMLElement[]>): () => Promise<void> {
   let running = false;
   const live = statusText('Loading…');
   const content = node('div');
   target.replaceChildren(live, content);
-  return function load() {
-    if (running || signal.aborted) return;
+  return function load(): Promise<void> {
+    if (running || signal.aborted) return Promise.resolve();
     running = true;
     live.classList.remove('visually-hidden');
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');
     content.replaceChildren();
-    void task().then(elements => {
+    return task().then(elements => {
       if (!signal.aborted) {
         live.classList.add('visually-hidden');
         live.textContent = 'Observation loaded.';
@@ -204,7 +204,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: () => Promi
           : 'Unable to load this observation. No values are assumed.';
       const retry = node('button', 'Retry') as HTMLButtonElement;
       retry.type = 'button';
-      retry.addEventListener('click', load);
+      retry.addEventListener('click', () => { void load(); });
       content.replaceChildren(retry);
     }).finally(() => {
       running = false;
@@ -277,7 +277,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
   });
   const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
   freshness.append(link('/status', 'View index freshness and coverage'));
-  return { elements: [price.section, grid, freshness, stats.section], start: () => { startPrice(); startStats(); } };
+  return { elements: [price.section, grid, freshness, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
 function chartOptions(selection: Selection) {
@@ -563,5 +563,5 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const controls = chartOptions(selection);
   history.section.insertBefore(controls, history.content);
   history.section.insertBefore(description, controls);
-  return { elements: [intro, current.section, history.section], start: () => { startCurrent(); startHistory(); } };
+  return { elements: [intro, current.section, history.section], start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}) };
 }

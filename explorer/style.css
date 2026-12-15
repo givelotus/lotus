@@ -136,6 +136,7 @@ main { padding-block: .7rem 1rem; overflow-wrap: anywhere; }
   display: flex;
   flex-wrap: wrap;
   gap: 0 1rem;
+  min-block-size: 45px;
   margin-block: -.1rem .65rem;
   border-block-end: 1px solid var(--line);
 }
@@ -244,7 +245,8 @@ textarea { inline-size: 100%; min-block-size: 5rem; font-family: monospace; marg
   margin: -1px;
   padding: 0;
 }
-#results { min-block-size: 10rem; }
+#results { min-block-size: 10rem; transition: opacity 120ms ease; }
+#results[aria-busy="true"] { opacity: .65; }
 #results > h2 { margin-block: .65rem; }
 #results > section { margin-block: .65rem .9rem; }
 #results.stale { border-inline-start: 3px solid #98779e; padding-inline-start: .55rem; }
