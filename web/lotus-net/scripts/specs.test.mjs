@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { buildRevision, checkLinks, renderSpecs, specPages } from './specs.mjs'
+
+const scratch = mkdtempSync(path.join(tmpdir(), 'lotus-specs-test-'))
+after(() => rmSync(scratch, { recursive: true, force: true }))
+const route = page => '/developers/specs/' + (page.slug ? page.slug + '/' : '')
+
+test('every published page appears in the sidebar exactly once, with itself current', () => {
+  const out = path.join(scratch, 'site')
+  const { chapters } = renderSpecs({ out, revision: 'main' })
+  assert.equal(chapters.length, specPages.length)
+  assert.equal(new Set(specPages.map(route)).size, specPages.length)
+  for (const page of specPages) {
+    const html = readFileSync(path.join(out, route(page), 'index.html'), 'utf8')
+    const side = html.match(/<aside class="spec-sidebar">([\s\S]*?)<\/aside>/)?.[1]
+    assert.ok(side, `${route(page)} has a sidebar`)
+    for (const other of specPages) {
+      const links = side.split(`href="${route(other)}"`).length - 1
+      assert.equal(links, 1, `${route(page)} links ${route(other)} once in its sidebar`)
+    }
+    assert.equal(side.match(/aria-current="page"/g)?.length, 1)
+    assert.match(side, new RegExp(`href="${route(page)}" aria-current="page"`))
+  }
+  assert.ok(checkLinks(out, ['/developers/specs/']) >= specPages.length)
+})
+
+test('a published page missing from the tree fails the build', () => {
+  const root = path.join(scratch, 'empty-tree')
+  mkdirSync(path.join(root, 'docs/lotus'), { recursive: true })
+  assert.throws(() => renderSpecs({ root, out: path.join(scratch, 'none'), revision: 'main' }), /missing from the tree: docs\/lotus\/README\.md/)
+})
+
+test('a link to a page or anchor that was not generated fails the check', () => {
+  const out = path.join(scratch, 'links')
+  mkdirSync(path.join(out, 'developers/specs/a'), { recursive: true })
+  writeFileSync(path.join(out, 'developers/specs/a/index.html'), '<h2 id="here">x</h2><a href="#here">ok</a><a href="/developers/specs/a/#gone">bad</a><a href="/developers/specs/b/">bad</a>')
+  assert.throws(() => checkLinks(out, ['/developers/specs/']), err =>
+    /a\/#gone \(no such anchor\)/.test(err.message) && /specs\/b\/ \(no such page\)/.test(err.message) && !/#here/.test(err.message))
+})
+
+test('source links use the build commit, then git, then main', () => {
+  const sha = 'a'.repeat(40)
+  assert.equal(buildRevision({ BUILD_VCS_NUMBER: sha }), sha)
+  assert.equal(buildRevision({ BUILD_VCS_NUMBER: 'not-a-sha' }, scratch), 'main')
+  assert.match(buildRevision({}), /^(?:[0-9a-f]{40}|main)$/)
+})

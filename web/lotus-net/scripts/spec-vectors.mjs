@@ -3,10 +3,9 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-export async function publishVectors({ project, revision, base, git, escape }) {
+export async function publishVectors({ project, revision, base, read, escape }) {
   const dir = path.join(project, 'public', base, 'vectors')
   mkdirSync(dir, { recursive: true })
-  const read = file => git('show', revision + ':' + file)
   const readJSON = file => JSON.parse(read(file))
   const fixtures = 'wallets/node-pwa/test/fixtures/'
   const roots = readJSON(fixtures + 'xpiaddr_v2_vectors.json')
@@ -64,22 +63,20 @@ export async function publishVectors({ project, revision, base, git, escape }) {
     { name: 'Application message digests', file: 'message-digests-v1.json', content: messages, chapters: ['message-signing'],
       scope: 'Ten digest cases cover whitespace, embedded NUL, UTF-8 normalization, the 252/253-byte CompactSize boundary and chain binding. Compare the byte string and digest before checking a signature.' },
     { name: 'Output encoding', file: 'outputs-v1.json', source: 'tools/lotus-v2-reference/fixtures/outputs-v1.json',
-      chapters: ['consensus', 'decisions/encoding-and-signatures'], scope: 'Check serialized output bytes and malformed encodings.' },
+      chapters: ['serialization', 'transactions'], scope: 'Check serialized output bytes and malformed encodings.' },
     { name: 'Signed payment', file: 'signed-payment-v1.json', source: 'tools/lotus-compiler/fixtures/reference-signed-payment-v1.json',
-      chapters: ['consensus','decisions/encoding-and-signatures'], scope: 'Compare a transaction’s wire bytes, IDs, signature messages and BIP340 signature. Full transaction validity is outside this vector’s scope.' },
-    { name: 'Contract spending rules', file: 'contract-spends-v1.json', source: 'docs/lotus-v2/examples/evm-porting/evidence/cases.json',
-      chapters: ['script-abi', 'decisions/vm-semantics'], scope: 'Reference VM examples with transaction context and expected success or rejection, including two-of-three signatures, escrow claims and the refund lock boundary. These cases exercise individual spending rules.' },
-    { name: 'PSBT profile', file: 'examples/psbt-profile-vectors.json', source: 'docs/lotus-v2/examples/psbt-profile-vectors.json',
+      chapters: ['serialization', 'transactions'], scope: 'Compare a transaction’s wire bytes, IDs, signature messages and BIP340 signature. Full transaction validity is outside this vector’s scope.' },
+    { name: 'Contract spending rules', file: 'contract-spends-v1.json', source: 'docs/lotus/examples/evm-porting/evidence/cases.json',
+      chapters: ['script-abi', 'scripts'], scope: 'Reference VM examples with transaction context and expected success or rejection, including two-of-three signatures, escrow claims and the refund lock boundary. These cases exercise individual spending rules.' },
+    { name: 'PSBT profile', file: 'examples/psbt-profile-vectors.json', source: 'docs/lotus/examples/psbt-profile-vectors.json',
       chapters: ['psbt'], scope: 'Container parsing, rejection and merge cases for profile 0x4c560001.' },
-    { name: 'Consensus smoke cases', file: 'examples/candidate-smoke-vectors.json', source: 'docs/lotus-v2/examples/candidate-smoke-vectors.json',
-      chapters: ['consensus','decisions/commitments-and-state','decisions/header-and-mining','decisions/issuance-and-time','decisions/vm-semantics'], scope: 'Single-model examples for commitments, headers, issuance and VM behavior. Independent conformance testing remains open.' },
   ]
   const activeCollection = []
   for (const item of collection) {
     const external = item.file.startsWith('examples/')
     let raw = item.content
     if (raw === undefined) {
-      try { raw = read(item.source) } catch { continue }
+      raw = read(item.source)
     }
     if (!external) writeFileSync(path.join(dir, item.file), raw)
     item.url = base + (external ? '' : 'vectors/') + item.file

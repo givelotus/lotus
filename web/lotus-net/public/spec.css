@@ -24,3 +24,43 @@ th,td { padding:.4rem .6rem; text-align:start; vertical-align:top; border-bottom
 .sdk-tabpanel { padding: .75rem 1rem 1rem; }
 .sdk-tabpanel > pre { margin: 0; border-radius: .375rem; }
 .sdk-tabpanel-heading { margin: .25rem 0 .5rem; }
+/* Specification pages: sidebar, on-this-page list and previous/next links. */
+body.spec-page { max-width: none; padding: 0; }
+.spec-page nav { padding-bottom: 0; border-bottom: 0; }
+.spec-page .skip { position: absolute; top: .5rem; left: .5rem; background: #fff; padding: .5rem; transform: translateY(-200%); z-index: 2; }
+.spec-page .skip:focus { transform: none; }
+.spec-masthead { border-bottom: 1px solid #ded3da; background: #fff; }
+.spec-masthead nav { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; max-width: 90rem; margin-inline: auto; padding: .9rem clamp(1rem,4vw,3rem); }
+.spec-masthead a:first-child { font-weight: 750; }
+.spec-shell { display: grid; grid-template-columns: minmax(0,1fr); max-width: 90rem; margin-inline: auto; }
+.spec-page main { padding: 1rem clamp(1rem,4vw,3rem) 4rem; min-width: 0; }
+.spec-article { max-width: 54rem; }
+.spec-sidebar, .spec-toc { display: none; }
+.spec-nav-label { margin: 1.1rem 0 .35rem; font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #664b60; }
+.spec-nav ul, .spec-toc ul, .spec-toc-inline ul { list-style: none; margin: 0; padding: 0; }
+.spec-nav a, .spec-toc a, .spec-toc-inline a { display: block; padding: .3rem .5rem; border-radius: .3rem; line-height: 1.35; text-decoration: none; color: #3c2c3b; }
+.spec-nav a:hover, .spec-toc a:hover, .spec-toc-inline a:hover { background: #f4edef; color: #861750; }
+.spec-nav a[aria-current="page"] { background: #f1dde8; color: #861750; font-weight: 650; }
+.spec-toc ul ul, .spec-toc-inline ul ul { padding-inline-start: .8rem; font-size: .92em; }
+.spec-page a:focus-visible, .spec-page summary:focus-visible { outline: 2px solid #861750; outline-offset: 2px; }
+.spec-menu { border-bottom: 1px solid #ded3da; background: #f7eff7; padding: .6rem clamp(1rem,4vw,3rem); }
+.spec-menu summary, .spec-toc-inline summary { cursor: pointer; font-weight: 650; min-height: 44px; display: flex; align-items: center; }
+.spec-menu .spec-nav { padding-bottom: .75rem; }
+.spec-toc-inline { border-block: 1px solid #dacfd0; margin-block: 1rem 1.5rem; padding-block: .4rem; }
+.spec-pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 3rem; padding-top: 1.25rem; border-top: 1px solid #dacfd0; max-width: 54rem; }
+.spec-pager a { display: flex; flex-direction: column; padding: .6rem .9rem; border: 1px solid #dacfd0; border-radius: .4rem; text-decoration: none; min-width: 0; }
+.spec-pager a[rel="next"] { margin-inline-start: auto; text-align: end; }
+.spec-pager small { color: #664b60; }
+.spec-article h2[id], .spec-article h3[id], .spec-article tr[id] { scroll-margin-top: 1rem; }
+.spec-article tr:target { outline: 2px solid #861750; outline-offset: -2px; }
+@media (min-width: 64rem) {
+  .spec-menu { display: none; }
+  .spec-shell { grid-template-columns: 16rem minmax(0,1fr); }
+  .spec-sidebar { display: block; position: sticky; top: 0; align-self: start; max-height: 100dvh; overflow: auto; padding: .75rem 1rem 2rem; border-inline-end: 1px solid #ded3da; background: #f7eff7; box-sizing: border-box; }
+}
+@media (min-width: 84rem) {
+  .spec-shell { grid-template-columns: 16rem minmax(0,1fr) 15rem; }
+  .spec-toc { display: block; position: sticky; top: 0; align-self: start; max-height: 100dvh; overflow: auto; padding: .75rem 1rem 2rem; box-sizing: border-box; font-size: .9rem; }
+  .spec-toc-inline { display: none; }
+}
+@media print { .spec-menu, .spec-sidebar, .spec-toc, .spec-pager, .spec-masthead { display: none; } }
