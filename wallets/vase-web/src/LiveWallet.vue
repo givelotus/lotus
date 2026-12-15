@@ -529,6 +529,45 @@ const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 /** What the payment needs, fee included, shown with the insufficient-balance notice. */
 const insufficientDetail = ref('');
+const amountExceedsBalance = computed(() => {
+  if (balance.value === undefined) return false;
+  const raw = (amount.value || '').replace(/,/g, '').trim();
+  if (!raw || raw === '.' || /^0+(?:\.0*)?$/.test(raw)) return false;
+  try {
+    return parseLiveAmount(raw) > balance.value;
+  } catch {
+    return /^\d+(?:\.\d*)?$/.test(raw) && !/^0+(?:\.0*)?$/.test(raw);
+  }
+});
+function formatLocalizedAmountInput(raw) {
+  const str = String(raw ?? '').trim();
+  if (!str) return '';
+  const match = /^(\d+)(\.(\d*))?$/.exec(str);
+  if (!match) return str;
+  const [, intPart, dotPart, fracPart] = match;
+  let groupedInt = intPart;
+  try {
+    groupedInt = new Intl.NumberFormat(undefined, { useGrouping: true }).format(BigInt(intPart));
+  } catch {
+    groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  if (!dotPart) return groupedInt;
+  const decSep = (() => {
+    try {
+      return new Intl.NumberFormat(undefined).formatToParts(1.1).find((p) => p.type === 'decimal')?.value || '.';
+    } catch {
+      return '.';
+    }
+  })();
+  return `${groupedInt}${decSep}${fracPart ?? ''}`;
+}
+const formattedAmount = computed({
+  get: () => formatLocalizedAmountInput(amount.value),
+  set: (val) => {
+    const cleaned = String(val ?? '').replace(/[\s,_'\u00A0\u202F]/g, '');
+    amount.value = cleaned;
+  },
+});
 watch(insufficientBalanceHint, (shown) => {
   if (!shown) insufficientDetail.value = '';
 });
@@ -2397,15 +2436,16 @@ onBeforeUnmount(() => {
         <div class="send-composer-amount-stage">
           <label for="live-amount" class="sr-only">Amount in XPI</label>
           <div class="send-composer-amount-row">
-            <input id="live-amount" v-model="amount" type="text" inputmode="decimal" maxlength="20"
+            <input id="live-amount" v-model="formattedAmount" type="text" inputmode="decimal" maxlength="26"
               class="send-composer-amount-input"
               :class="{
-                'send-composer-amount-input--medium': (amount || '').length > 10 && (amount || '').length <= 15,
-                'send-composer-amount-input--compact': (amount || '').length > 15,
+                'send-composer-amount-input--medium': (formattedAmount || '').length > 10 && (formattedAmount || '').length <= 15,
+                'send-composer-amount-input--compact': (formattedAmount || '').length > 15,
+                'send-composer-amount-input--over': amountExceedsBalance,
               }"
-              :style="{ width: `${Math.max(2, (amount || '0').length + 1)}ch` }"
+              :style="{ width: `${Math.max(2, (formattedAmount || '0').length + 1)}ch` }"
               autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false">
-            <span class="send-composer-amount-unit" aria-hidden="true">XPI</span>
+            <span class="send-composer-amount-unit" :class="{ 'send-composer-amount-unit--over': amountExceedsBalance }" aria-hidden="true">XPI</span>
           </div>
           <p v-if="balance !== undefined" class="send-composer-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
             {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
@@ -2415,7 +2455,7 @@ onBeforeUnmount(() => {
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <AmountCalculator v-model="amount" :disabled="busy" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
+        <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" />
         <div class="send-composer-to-field">
           <label for="live-recipient" class="send-composer-to-label">To</label>
           <span v-if="selectedRecipientContact" class="send-composer-to-contact-badge">{{ selectedRecipientContact.label }}</span>
@@ -2474,7 +2514,7 @@ onBeforeUnmount(() => {
             v-if="!recipient.trim()"
             type="button"
             class="send-composer-pay-btn"
-            :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved"
+            :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved || amountExceedsBalance"
             data-testid="send-primary-btn"
             @click="giftMode = 'create'; giftOpen = true"
           >Generate Payment Link</button>
@@ -2482,7 +2522,7 @@ onBeforeUnmount(() => {
             v-else
             type="submit"
             class="send-composer-pay-btn"
-            :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim()"
+            :disabled="chainBusy || !!unresolved || !recipientIsValid || !amount.trim() || amountExceedsBalance"
             data-testid="send-primary-btn"
           >{{ busy ? 'Checking fee…' : 'Send' }}</button>
         </div>
@@ -5193,6 +5233,12 @@ onBeforeUnmount(() => {
 }
 .send-composer-send input.send-composer-amount-input.send-composer-amount-input--compact:not([type="checkbox"]):not([type="radio"]) {
   font-size: clamp(1.05rem, 3.8vw, 1.45rem);
+}
+.send-composer-send input.send-composer-amount-input.send-composer-amount-input--over:not([type="checkbox"]):not([type="radio"]) {
+  color: #f87171;
+}
+.send-composer-amount-unit--over {
+  color: #f87171;
 }
 .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
 .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]):focus-visible {

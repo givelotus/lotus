@@ -29,6 +29,7 @@ const amount = defineModel({ type: String, required: true });
 const props = defineProps({
   disabled: Boolean,
   canMax: Boolean,
+  overBalance: Boolean,
   oracleRate: { type: Object, default: null },
   oracleOrigin: { type: String, default: DEFAULT_ORACLE_ORIGIN },
   autoFetchRate: { type: Boolean, default: true },
@@ -68,8 +69,31 @@ const secondaryConversion = computed(() =>
   formatSecondaryConversions(evaluated.value, unit.value, activeRate.value),
 );
 
+function formatGroupedNumericString(raw) {
+  const str = String(raw ?? '').trim();
+  if (!str) return '0';
+  const match = /^(-?)(\d+)(\.(\d*))?$/.exec(str);
+  if (!match) return str;
+  const [, sign, intPart, dotPart, fracPart] = match;
+  let groupedInt = intPart;
+  try {
+    groupedInt = new Intl.NumberFormat(undefined, { useGrouping: true }).format(BigInt(intPart));
+  } catch {
+    groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  if (!dotPart) return `${sign}${groupedInt}`;
+  const decSep = (() => {
+    try {
+      return new Intl.NumberFormat(undefined).formatToParts(1.1).find((p) => p.type === 'decimal')?.value || '.';
+    } catch {
+      return '.';
+    }
+  })();
+  return `${sign}${groupedInt}${decSep}${fracPart ?? ''}`;
+}
+
 const heroDisplay = computed(() => {
-  const val = evaluated.value.value || '0';
+  const val = formatGroupedNumericString(evaluated.value.value || '0');
   if (unit.value === 'USD') return `$${val} USD`;
   return `${val} ${unit.value}`;
 });
@@ -320,18 +344,18 @@ function onCycleUnit() {
 <template>
   <section class="calc-keypad" aria-label="Amount calculator">
     <div class="calc-display" tabindex="0" @click="focusCalculatorDisplay">
-      <div class="calc-hero" data-testid="calculator-result" aria-live="polite">
+      <div class="calc-hero" :class="{ 'calc-hero--over': overBalance }" data-testid="calculator-result" aria-live="polite">
         {{ heroDisplay }}
       </div>
       <div
         class="calc-expression"
-        :class="{ 'calc-expression--error': Boolean(conversionError) }"
-        :role="conversionError ? 'alert' : 'status'"
+        :class="{ 'calc-expression--error': Boolean(conversionError || overBalance) }"
+        :role="(conversionError || overBalance) ? 'alert' : 'status'"
         data-testid="calculator-expression"
         aria-label="Calculator expression"
         aria-live="polite"
       >
-        <span class="calc-expression-text">{{ conversionError || expressionDisplay || '\u00A0' }}</span>
+        <span class="calc-expression-text">{{ conversionError || (overBalance ? 'Exceeds spendable balance' : expressionDisplay) || '\u00A0' }}</span>
       </div>
       <div
         class="calc-secondary"
@@ -433,6 +457,9 @@ function onCycleUnit() {
 }
 .calc-expression::-webkit-scrollbar {
   display: none;
+}
+.calc-hero--over {
+  color: #f87171;
 }
 .calc-expression--error {
   color: #fca5a5;
