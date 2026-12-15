@@ -351,7 +351,12 @@ export class BrowserPoolMiner extends BrowserMiner {
         this.onState({ shareResult: result, acceptedShares: result.accepted_shares, rejectedShares: result.rejected_shares });
         if (result.block_found) {
           if (this.poolBlocksFound !== null) this.poolBlocksFound++;
-          await this.retryWork(session, () => this.onBlock(result));
+          // The wallet can check confirmation while the miner switches to fresh work.
+          void Promise.resolve().then(() => {
+            if (session === this.session) return this.onBlock(result);
+          }).catch(() => {
+            // A failed wallet refresh must not stop mining.
+          });
         }
         if (!result.accepted && !['job-not-found', 'high-hash'].includes(result.reason)) {
           throw new Error(`Pool rejected share: ${result.reason}`);
