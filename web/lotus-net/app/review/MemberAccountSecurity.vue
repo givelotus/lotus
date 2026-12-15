@@ -196,7 +196,7 @@ async function confirmEmailChange() {
 </script>
 
 <template>
-  <section class="security-panel" aria-labelledby="account-security">
+  <section class="security-panel" aria-labelledby="account-security" data-ui-theme="lotus-dark">
     <h2 id="account-security" tabindex="-1">{{ t('accountSecurity.heading') }}</h2>
     <p>{{ t('accountSecurity.sharedAccount') }}</p>
     <p>{{ t('accountSecurity.walletWarning') }}</p>

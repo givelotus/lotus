@@ -1,7 +1,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
-import PasswordEntropyBar from '../components/ui/PasswordEntropyBar.vue'
+import './citizens-theme.css'
 import { createSharedAccountClient } from './shared-account.mjs'
 const { t } = useI18n({ useScope: 'global' })
 const { sharedAccountAuth } = useRuntimeConfig().public
@@ -91,18 +91,18 @@ async function resetPassword() {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article reset-page">
+  <main id="content" tabindex="-1" class="article reset-page" data-ui-theme="lotus-dark">
     <div class="reset-card">
       <h1>Reset your Lotus password</h1>
       <p v-if="!ready" role="status" class="reset-status">Opening the reset form…</p>
       <template v-else-if="done">
-        <p role="status" class="reset-banner reset-banner-ok">Password updated. Sign in with your new password.</p>
+        <UiBanner tone="positive" rounded class="reset-banner">Password updated. Sign in with your new password.</UiBanner>
         <div class="reset-actions">
           <LotusButton :to="`${signInPath}?signin=1`" variant="primary" class="reset-full-btn">Go to sign in</LotusButton>
         </div>
       </template>
       <template v-else-if="!validLink">
-        <p role="alert" class="reset-banner reset-banner-error">This reset link has expired or was already used. Go back to sign in and request a new one.</p>
+        <UiBanner tone="error" rounded role="alert" class="reset-banner">This reset link has expired or was already used. Go back to sign in and request a new one.</UiBanner>
         <div class="reset-actions">
           <LotusButton :to="`${signInPath}?signin=1`" variant="primary" class="reset-full-btn">Go to sign in</LotusButton>
         </div>
@@ -111,7 +111,7 @@ async function resetPassword() {
         <p class="reset-lead">Use at least 12 characters. Resetting signs you out on other devices.</p>
         <label>New password
           <input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
-          <PasswordEntropyBar :password="password" />
+          <UiPasswordStrength :password="password" :min-length="12" />
         </label>
         <label>
           <span class="field-header-row">
@@ -128,7 +128,7 @@ async function resetPassword() {
           <input v-model="recoveryAcknowledged" type="checkbox" required :disabled="busy">
           <span>{{ t('accountSecurity.resetCheckbox') }}</span>
         </label>
-        <p v-if="error" role="alert" class="reset-banner reset-banner-error">{{ error }}</p>
+        <UiBanner v-if="error" tone="error" rounded role="alert" class="reset-banner">{{ error }}</UiBanner>
         <div class="reset-form-actions">
           <button type="submit" class="button reset-submit-btn" :disabled="busy || (sharedAccountAuth && !recoveryAcknowledged)">
             {{ busy ? 'Saving…' : 'Save new password' }}
