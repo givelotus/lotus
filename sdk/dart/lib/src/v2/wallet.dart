@@ -91,7 +91,7 @@ class V2KeyPair {
   Uint8List get program => keyHashProgram(keyHash);
 
   /// The branch root outputs paying this key commit to.
-  Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.commissioned);
+  Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.reset);
 
   Uint8List branchRootFor(LotusCommitmentDomain commitments) =>
       branchLeaf(program, commitments: commitments);
@@ -253,8 +253,7 @@ class V2SpendableCoin {
   }) : txid = Uint8List.fromList(txid);
 
   /// Plain XPI that [key]'s keyhash template can spend.
-  bool get isKeyHashCoin =>
-      isKeyHashCoinFor(LotusCommitmentDomain.commissioned);
+  bool get isKeyHashCoin => isKeyHashCoinFor(LotusCommitmentDomain.reset);
 
   bool isKeyHashCoinFor(LotusCommitmentDomain commitments) =>
       output.isNativeCoin &&
@@ -266,7 +265,7 @@ class V2SpendableCoin {
 
   bool isSpendableAt(
     int tipHeight, {
-    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
   }) =>
       isKeyHashCoinFor(commitments) &&
       (!isCoinbase ||
@@ -359,7 +358,7 @@ V2BuiltTransaction buildV2Payment({
   required V2FeePolicy policy,
   BigInt? expectedFee,
 }) => _buildV2Payment(
-  profile: LotusWalletProfile.commissioned(network),
+  profile: LotusWalletProfile(network),
   coins: coins,
   recipients: recipients,
   changeBranchRoot: changeBranchRoot,
@@ -380,7 +379,7 @@ BigInt quotePayment({
   List<V2Output> extraOutputs = const [],
   required V2FeePolicy policy,
 }) => _planPayment(
-  profile: LotusWalletProfile.commissioned(network),
+  profile: LotusWalletProfile(network),
   coins: coins,
   recipients: recipients,
   tipHeight: tipHeight,

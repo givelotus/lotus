@@ -147,7 +147,7 @@ class Wallet {
        _paymentCodeHttpClient = paymentCodeHttpClient {
     final profile = _explicitProfile;
     if (keys.commitments !=
-            (profile?.commitments ?? LotusCommitmentDomain.commissioned) ||
+            (profile?.commitments ?? LotusCommitmentDomain.reset) ||
         (profile != null &&
             (keys.network != profile.network ||
                 keys.keys.any(
@@ -323,7 +323,7 @@ class Wallet {
   V2Network get network => keys.network;
 
   Uint8List get signingChainId =>
-      (_explicitProfile ?? LotusWalletProfile.commissioned(network)).chainId;
+      (_explicitProfile ?? LotusWalletProfile(network)).chainId;
 
   /// Format for this network's explorer, independent of the protobuf lookup path.
   String receiptTransactionId(List<int> txid) => _explicitProfile == null

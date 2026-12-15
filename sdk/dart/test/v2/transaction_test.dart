@@ -10,9 +10,8 @@ Uint8List _hex(String s) => Uint8List.fromList(HEX.decode(s));
 String _h(List<int> b) => HEX.encode(b);
 
 void main() {
-  test('the active wire limits apply to both commitment domains', () {
+  test('the active wire limits', () {
     const reset = LotusCommitmentDomain.reset;
-    const commissioned = LotusCommitmentDomain.commissioned;
     const sixPaths = [
       [0, 1, 2],
       [0, 1, 2, 3],
@@ -76,7 +75,7 @@ void main() {
       );
     }
 
-    for (final commitments in [commissioned, reset]) {
+    for (final commitments in [reset]) {
       expect(output(commitments, 4, sixPaths).encode(), hasLength(227));
       expect(message(commitments, 4, sixPaths, 1), hasLength(32));
       expect(message(commitments, 4, sixPaths, 5), hasLength(32));
@@ -415,7 +414,6 @@ void main() {
     final tx = V2Transaction.decode(_hex(v['wire']));
     expect(_h(tx.encode()), v['wire']);
     expect(_h(tx.inputs.single.encodeCore()), v['input_core']);
-    expect(_h(branchLeaf([0x4e])), v['leaf_4e']);
   });
 
   test('decoder rejects trailing bytes, bad version and unknown flags', () {

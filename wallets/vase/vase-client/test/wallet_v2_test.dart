@@ -718,8 +718,6 @@ void main() {
       pins.wallet,
     );
     final fundingRoot = senderKeys.receiveKey.branchRoot;
-    final oldFundingRoot = HEX.encode(senderKeys.receiveKey.key.branchRoot);
-    expect(HEX.encode(fundingRoot), isNot(oldFundingRoot));
     final funding = V2Output.payment(xpi * BigInt.two, fundingRoot);
     final descriptor = LotusPaymentCodeNetwork.forRegtestProfile(pins);
     final marker = lotusPaymentCodeNotificationMarker(
@@ -868,7 +866,6 @@ void main() {
         '/branches/utxos' => () {
           final query = BranchQueryRequest.fromBuffer(request.bodyBytes);
           final roots = query.anyBranch.map(HEX.encode).toSet();
-          expect(roots, isNot(contains(oldFundingRoot)));
           expect(request.url.queryParameters['snapshot_token'], 'aabb');
           return BranchQueryResponse(
             snapshot: snapshot(),

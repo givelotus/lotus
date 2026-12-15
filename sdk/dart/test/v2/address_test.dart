@@ -25,7 +25,8 @@ void main() {
           as Map<String, dynamic>;
   final keyVectors = (keyFixture['vectors'] as List)
       .cast<Map<String, dynamic>>();
-  final branchRoots = keyFixture['branch_roots'] as Map<String, dynamic>;
+  // The node's roots; the fixture's `branch_roots` are of the retired tags.
+  final branchRoots = keyFixture['reset_branch_roots'] as Map<String, dynamic>;
 
   test('checksum constants match the daemon fixture', () {
     final constants = (fixture['constants'] as Map).cast<String, String>();

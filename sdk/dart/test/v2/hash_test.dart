@@ -34,7 +34,7 @@ void main() {
   test('tagged hash is BLAKE3(tag || 00 || payload)', () {
     expect(
       HEX.encode(taggedHash(V2Tag.merkleIndex, [2])),
-      HEX.encode(blake3([...'Lotus/v2/merkleidx'.codeUnits, 0, 2])),
+      HEX.encode(blake3([...'Lotus/merkleidx'.codeUnits, 0, 2])),
     );
   });
 

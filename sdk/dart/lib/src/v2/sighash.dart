@@ -65,7 +65,7 @@ void _checkResetTopology(V2Transaction tx, List<V2Output?> coins) {
 Uint8List coinsRoot(
   V2Transaction tx,
   List<V2Output?> coins, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   _checkCoins(tx, coins);
   return indexedTreeRoot([
@@ -79,7 +79,7 @@ Uint8List ownInputHash(
   V2Transaction tx,
   List<V2Output?> coins,
   int inputIndex, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   _checkCoins(tx, coins);
   final coin = coins[inputIndex];
@@ -99,15 +99,13 @@ Uint8List v2SignatureMessage({
   required List<V2Output?> coins,
   required int inputIndex,
   required int witnessIndex,
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
   V2SigMode mode = V2SigMode.full,
   BigInt? positiveDelta,
 }) {
   if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
   _checkCoins(tx, coins);
-  if (commitments == LotusCommitmentDomain.reset) {
-    _checkResetTopology(tx, coins);
-  }
+  _checkResetTopology(tx, coins);
   if (inputIndex < 0 || inputIndex >= tx.inputs.length) {
     throw RangeError('input index');
   }
