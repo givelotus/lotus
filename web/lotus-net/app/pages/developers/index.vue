@@ -46,16 +46,15 @@ const localizedTools = computed(() =>
 )
 
 const chapters = computed(() => [
-  ['consensus', t('developersPage.specs.chapters.consensus')],
-  ['lotus-vm', t('developersPage.specs.chapters.lotusVm')],
-  ['lotus-language', t('developersPage.specs.chapters.lotusLanguage')],
-  ['decisions/vm-semantics', t('developersPage.specs.chapters.vmSemantics')],
-  ['script-abi', t('developersPage.specs.chapters.scriptAbi')],
-  ['addresses', t('developersPage.specs.chapters.addresses')],
-  ['psbt', t('developersPage.specs.chapters.psbt')],
-  ['browser-connect', t('developersPage.specs.chapters.browserConnect')],
-  ['message-signing', t('developersPage.specs.chapters.messageSigning')],
-  ['decisions', t('developersPage.specs.chapters.decisions')],
+  ['', t('developersPage.specs.chapters.consensus')],
+  ['scripts/', t('developersPage.specs.chapters.lotusVm')],
+  ['lotus-language/', t('developersPage.specs.chapters.lotusLanguage')],
+  ['scripts/#opcode-tables', t('developersPage.specs.chapters.vmSemantics')],
+  ['script-abi/', t('developersPage.specs.chapters.scriptAbi')],
+  ['addresses/', t('developersPage.specs.chapters.addresses')],
+  ['psbt/', t('developersPage.specs.chapters.psbt')],
+  ['browser-connect/', t('developersPage.specs.chapters.browserConnect')],
+  ['message-signing/', t('developersPage.specs.chapters.messageSigning')],
 ])
 
 const sampleContract = `pragma edition "2026.3";
@@ -111,7 +110,7 @@ const stack = computed(() => [
     title: t('developersPage.stack.vm.title'),
     meta: t('developersPage.stack.vm.meta'),
     body: t('developersPage.stack.vm.body'),
-    href: '/developers/specs/lotus-vm/',
+    href: '/developers/specs/scripts/',
     linkLabel: t('developersPage.stack.vm.linkLabel'),
   },
   {
@@ -259,13 +258,13 @@ curl -fsS http://127.0.0.1:18331/block/0 -o genesis.pb</code></pre>
     <h2 id="specifications">{{ t('developersPage.specs.heading') }}</h2>
     <ul class="spec-grid">
       <li v-for="[slug, label] in chapters" :key="slug">
-        <a :href="specs + slug + '/'">{{ label }}</a>
+        <a :href="specs + slug">{{ label }}</a>
       </li>
     </ul>
     <p>
       {{ t('developersPage.specs.conformanceLabel') }}
       <a :href="specs + 'addresses/#test-vectors'">{{ t('developersPage.specs.addressVectors') }}</a> ·
-      <a :href="specs + 'library/opcodes.html'">{{ t('developersPage.specs.opcodeIndex') }}</a> ·
+      <a href="/developers/docs/opcodes/">{{ t('developersPage.specs.opcodeIndex') }}</a> ·
       <a :href="specs + 'vectors/index.json'">{{ t('developersPage.specs.vectorDirectory') }}</a>.
     </p>
 

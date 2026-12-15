@@ -340,8 +340,8 @@ useHead({
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design (2020)</a> ·
-            <a href="/developers/specs/mempool-reconciliation/">Lotus Mempool Reconciliation spec</a> ·
-            <a href="/developers/specs/decisions/resources-and-parameters/">Lotus Resources &amp; Parameters spec</a>
+            <a href="/developers/specs/snowstorm/#a-missing-transaction-at-an-epoch-boundary">Lotus Mempool Reconciliation spec</a> ·
+            <a href="/developers/specs/costs-and-fees/">Lotus Resources &amp; Parameters spec</a>
           </p>
         </LotusCard>
 
@@ -360,7 +360,7 @@ useHead({
             <a href="https://developers.diem.com/papers/jellyfish-merkle-tree/2021-01-14.pdf" target="_blank" rel="noopener">Gao et al., Jellyfish Merkle Tree (2020)</a> ·
             <a href="https://eprint.iacr.org/2019/611" target="_blank" rel="noopener">Dryja, Utreexo (2019)</a> ·
             <a href="https://github.com/tomasvdw/merklix" target="_blank" rel="noopener">Merklix Tree</a> ·
-            <a href="/developers/specs/decisions/commitments-and-state/">Lotus Commitments &amp; State spec</a>
+            <a href="/developers/specs/state/">Lotus Commitments &amp; State spec</a>
           </p>
         </LotusCard>
 
@@ -380,7 +380,7 @@ useHead({
             <strong>Research &amp; specs:</strong> <a href="https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki" target="_blank" rel="noopener">BIP 143 (Lau &amp; Wuille, 2016)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki" target="_blank" rel="noopener">BIP 340 Schnorr (Wuille et al., 2020)</a> ·
             <a href="https://github.com/BLAKE3-team/BLAKE3-specs/blob/master/blake3.pdf" target="_blank" rel="noopener">O’Connor et al., BLAKE3 (2020)</a> ·
-            <a href="/developers/specs/decisions/encoding-and-signatures/">Lotus Encoding &amp; Signatures spec</a>
+            <a href="/developers/specs/serialization/">Lotus Encoding &amp; Signatures spec</a>
           </p>
         </LotusCard>
 
@@ -401,7 +401,7 @@ useHead({
             <strong>Research &amp; specs:</strong> <a href="https://github.com/bitcoin/bips/blob/master/bip-0114.mediawiki" target="_blank" rel="noopener">BIP 114</a> /
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0117.mediawiki" target="_blank" rel="noopener">BIP 117 (MAST)</a> ·
             <a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki" target="_blank" rel="noopener">BIP 341 (Taproot)</a> ·
-            <a href="/developers/specs/lotus-vm/">Lotus VM spec</a> ·
+            <a href="/developers/specs/scripts/">Lotus VM spec</a> ·
             <a href="/developers/specs/lotus-language/">Lotus Language Reference</a>
           </p>
         </LotusCard>
@@ -433,7 +433,7 @@ useHead({
             <strong>Research &amp; specs:</strong> <a href="https://www.cs.princeton.edu/~arvindn/publications/mining_CCS.pdf" target="_blank" rel="noopener">Carlsten et al., On the Instability of Bitcoin Without the Block Reward (ACM CCS 2016)</a> ·
             <a href="https://arxiv.org/abs/2012.00854" target="_blank" rel="noopener">Roughgarden, Transaction Fee Mechanism Design / EIP-1559 (2020)</a> ·
             <a href="/research/papers/consensus-energy-en.pdf">Chancellor, Consensus &amp; Energy</a> ·
-            <a href="/developers/specs/decisions/issuance-and-time/">Lotus Issuance &amp; Time spec</a>
+            <a href="/developers/specs/monetary/">Lotus Issuance &amp; Time spec</a>
           </p>
         </LotusCard>
 
@@ -446,8 +446,8 @@ useHead({
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://eprint.iacr.org/2019/226" target="_blank" rel="noopener">Bünz et al., FlyClient (IEEE S&amp;P 2020)</a> ·
-            <a href="/developers/specs/header-history-tree/">Lotus Header History Tree spec</a> ·
-            <a href="/developers/specs/decisions/resources-and-parameters/">Resources &amp; Parameters spec</a>
+            <a href="/developers/specs/state/#header-history-tree">Lotus Header History Tree spec</a> ·
+            <a href="/developers/specs/costs-and-fees/">Resources &amp; Parameters spec</a>
           </p>
         </LotusCard>
 
@@ -462,7 +462,7 @@ useHead({
           </p>
           <p class="citations">
             <strong>Research &amp; specs:</strong> <a href="https://cashtokens.org/docs/spec/chip/" target="_blank" rel="noopener">Dreyzehner, CashTokens (CHIP-2022-02)</a> ·
-            <a href="/developers/specs/consensus/">Lotus Consensus spec</a>
+            <a href="/developers/specs/">Lotus Consensus spec</a>
           </p>
         </LotusCard>
       </ol>

@@ -1,6 +1,6 @@
 # Lotus built-in mining pool protocol
 
-The node has a mining pool built in. It hands out jobs over JSON-RPC and HTTP, accepts shares, and pays its workers directly in the coinbase of each block it finds, from the shares it has kept and not yet paid. It holds no funds. Block proof of work and validity follow the [header and mining rules](decisions/header-and-mining.md); see also the [GPU mining guide](guides/mining.md).
+The node has a mining pool built in. It hands out jobs over JSON-RPC and HTTP, accepts shares, and pays its workers directly in the coinbase of each block it finds, from the shares it has kept and not yet paid. It holds no funds. Block proof of work and validity follow the [block rules](blocks.md); see also the [GPU mining guide](guides/mining.md).
 
 The node implements the pool in `src/node/mining_pool.cpp`, `src/node/pool_payout.cpp`, `src/rpc/mining.cpp` and `src/httprpc.cpp`.
 
@@ -84,7 +84,7 @@ A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps 
 ## Work and submission
 
 - Check the chain and proof-of-work descriptor from `getchainconfig` before mining.
-- Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in the [header rules](decisions/header-and-mining.md) and [Serialization formats](serialization.md).
+- Use the chain ID, 134-byte layout, and tagged BLAKE3 construction specified in the [header rules](blocks.md#headers) and [Serialization formats](serialization.md).
 - The job lets the miner keep the template body unchanged and search the low 40 nonce bits under its assigned prefix.
 - In the serialized header, the compact target occupies bytes 32-35, time occupies bytes 36-41, and the nonce occupies bytes 42-49, all little-endian.
 - The numeric proof-of-work digest is the block ID interpreted as an unsigned little-endian 256-bit integer, with an inclusive target comparison.

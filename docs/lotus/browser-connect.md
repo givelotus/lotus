@@ -357,7 +357,7 @@ export type ContractCallOutputSpec = {
 - The artifact's `schema` is `lotus/contract-artifact/2`; it declares a contract
   name, a `constructor` array and at least one method.
 - Output bounds follow the consensus output limits of
-  [transactions](consensus.md): at most 4 branches and 6 paths.
+  [transactions](transactions.md#output-size-bounds): at most 4 branches and 6 paths.
 - The wallet selects its own funding inputs and change, pays the relay fee at the
   node's published rate, signs with BIP-340, and checks every spent branch with
   the VM before it broadcasts or returns the transaction.

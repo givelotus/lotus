@@ -1,6 +1,6 @@
 # Script and wallet ABI
 
-This page specifies the interface between contracts, the VM and wallets: how an invocation receives its arguments, how values are represented, what a signing API shows, how compiler artifacts describe a contract, and what a wallet must check before it signs. Opcode bytes and semantics are in [VM semantics](decisions/vm-semantics.md); signing bytes are in [encoding and signatures](decisions/encoding-and-signatures.md). This is not a promise of CashScript bytecode compatibility.
+This page specifies the interface between contracts, the VM and wallets: how an invocation receives its arguments, how values are represented, what a signing API shows, how compiler artifacts describe a contract, and what a wallet must check before it signs. Opcode bytes and semantics are in [Scripts and opcodes](scripts.md); signing bytes are in [signature messages](scripts.md#signature-messages). This is not a promise of CashScript bytecode compatibility.
 
 ## Invocation boundary
 
@@ -14,11 +14,11 @@ This page specifies the interface between contracts, the VM and wallets: how an 
 | Boolean | Exactly 16-byte int128 zero or one; Boolean consumers reject other values |
 | Bytes | Remain bytes until an explicit opcode interprets them; hashes, keys and signatures are not int128 values |
 | Success | Ordinary execution: exactly one Boolean true on main stack, empty alternate stack. An unassigned OP_SUCCESS_N instead succeeds for the whole invocation during the VM's success scan, after outer witness/proof checks |
-| Failure | Invalid encoding/type/range/index, overflow, division by zero, unmatched structure, resource excess, or false result rejects under ordinary execution; [VM semantics](decisions/vm-semantics.md) defines the success-scan exception |
+| Failure | Invalid encoding/type/range/index, overflow, division by zero, unmatched structure, resource excess, or false result rejects under ordinary execution; [Scripts and opcodes](scripts.md) defines the success-scan exception |
 
 ### State
 
-State is not a separate output field apart from the optional `state_root` of a `HAS_STATE` output. Data or Merkle roots are stored in `branches` in three ways ([commitments and state](decisions/commitments-and-state.md)):
+State is not a separate output field apart from the optional `state_root` of a `HAS_STATE` output. Data or Merkle roots are stored in `branches` in three ways ([carrying data on outputs](transactions.md#carrying-data-on-outputs)):
 
 1. A data leaf inside the executing branch tree (`BranchNode(DataLeaf, M)`), enforced with `OUTPUTCONTINUESBRANCH` or `OUTPUTEXCLUSIVEBRANCH`.
 2. A dedicated unexecuted data branch on a spendable coin (`branches=[CodeRoot, StateMerkleRoot]`, `paths=[[0]]`), read with `UTXOBRANCH`/`OUTPUTBRANCH`.
@@ -28,8 +28,8 @@ Internal sets and maps use `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED`.
 
 ### Opcode ownership
 
-- [VM semantics](decisions/vm-semantics.md) owns exact opcode bytes, stack effects, integer/limb conversions, shifts, LOG/SQRT algorithms, structured control flow, Merkle-root opcodes and crypto profiles.
-- CHECKSIG is BIP340 over the exact transaction message of [encoding and signatures](decisions/encoding-and-signatures.md).
+- [Scripts and opcodes](scripts.md) owns exact opcode bytes, stack effects, integer/limb conversions, shifts, LOG/SQRT algorithms, structured control flow, Merkle-root opcodes and crypto profiles.
+- CHECKSIG is BIP340 over the exact transaction message of [signature messages](scripts.md#signature-messages).
 - CHECKDATASIG has only selectors 0..3; unknown selectors error.
 - Every otherwise unassigned opcode byte is a generic OP_SUCCESS_N, not an algorithm-specific fallback.
 - Do not infer 33-byte keys for BIP340 or silently substitute a library's Ed25519 acceptance rules.
@@ -49,7 +49,7 @@ Internal sets and maps use `MERKLEROOT_SORTED` and `MERKLEROOT_INDEXED`.
 
 - The signing API returns the exact digest and a decoded display of the committed intent: chain, inputs and resolved assets (`InputsRoot` and `CoinsRoot`), paths, outputs (`OutputsRoot`), native fee, positive mint deltas and invocation (`input_index`, `branch_index`, and `Leaf(script)` in a spend).
 - In partial modes `01` and `02`, the preimage commits to the 32-byte per-input digest `OwnInputHash(i)` and either `OutputsRoot` or `OutputLeaf(i)`, so every signature check hashes at most 4 BLAKE3 blocks in $O(1)$ time.
-- [Encoding and signatures](decisions/encoding-and-signatures.md) defines the preimage bytes.
+- [Serialization formats](serialization.md#preimages) defines the preimage bytes.
 - Hardware wallets refuse unsupported context; they do not silently sign a hash they display as an ordinary native payment.
 
 ### Addresses
@@ -68,9 +68,9 @@ A single-root Type-0 or Type-1 address represents a single-branch, single-path o
 
 ### Amounts
 
-- Native XPI uses a 6-decimal-place base unit (**`1 XPI = 10^6 atoms`**; [issuance and time](decisions/issuance-and-time.md)).
+- Native XPI uses a 6-decimal-place base unit (**`1 XPI = 10^6 atoms`**; [denomination](monetary.md#denomination)).
 - Standard wallet UIs and signing displays format native amounts to **2 decimal places (`1.00 XPI`, like dollars and cents)** and hide the lower 4 sub-cent decimal places (`0.00_0000`) by default, exposing full 6-decimal atom precision on hover/detail inspection or hardware-wallet exact-atom screens.
-- The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, [costs, fees and limits](decisions/resources-and-parameters.md)), about one displayed unit.
+- The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, [costs and fees](costs-and-fees.md#worked-prices)), about one displayed unit.
 - Consensus has $10{,}000$ integer ticks per `0.01 XPI` for fees and micro-stamps.
 
 ### Application state
@@ -229,7 +229,7 @@ Rules the compiler enforces when it builds a policy:
 - A branch kind is `spend` or `data`. A data slot may not occur in a path.
 - Inside each path the compiler sorts slot numbers; it then sorts complete paths lexicographically and records each name's resulting `pathIndex`. Duplicate paths reject, including two names for the same path.
 - Redundant supersets are not removed: a caller may intentionally select one and signatures bind its choice.
-- Branch and path counts stay within the output limits ([consensus](consensus.md)). Each path is one explicit conjunction.
+- Branch and path counts stay within the output limits ([output size bounds](transactions.md#output-size-bounds)). Each path is one explicit conjunction.
 
 What changes a policy:
 
@@ -299,13 +299,13 @@ These rules follow from the VM and transaction semantics; they hold whatever lan
 
 ## VM features contracts use
 
-These are specified in [VM semantics](decisions/vm-semantics.md) and summarized in [Lotus VM](lotus-vm.md).
+These are specified in [Scripts and opcodes](scripts.md).
 
 - **Loops.** Input and output iteration use `TXINPUTCOUNT ENUMERATE ... ENDENUMERATE` and `TXOUTPUTCOUNT ENUMERATE ... ENDENUMERATE`; there are no fused `ENUMERATE_INPUTS`/`ENUMERATE_OUTPUTS` opcodes.
 - **`BREAK` and `COND_BREAK`.** `BREAK` (`0x6b`) takes `N(depth)` and always unwinds `depth` enclosing `ENUMERATE` loops (`1 <= depth <= active_loop_depth`). `COND_BREAK` (`0x6d`) takes `Boolean(cond) N(depth)`, checks the depth the same way, and unwinds only when `cond == N(1)`; when `cond == N(0)`, execution continues. This gives bounded loops `DO/WHILE` and `LOOP/UNTIL` ergonomics (`<until_cond> ONE COND_BREAK`) without wrapping each early exit in `IF ... ENDIF`.
 - **Introspection.** `UTXOFLAGS` (`0xde`, symmetric with `OUTPUTFLAGS` `0xe0`); `INPUTWITNESSARG` (`0xdf`, reading argument `a` of witness `w` of input `i`, so N-to-1 stateful merges can inspect sibling inputs' state preimages without $O(N^2)$ witness duplication); `STATEHASH` (`0xc3`, canonical tuple state commitment `item_1 ... item_k N(k) → Hash32`, compared with `UTXOSTATEROOT`/`OUTPUTSTATEROOT`, alongside `CAT`/`SPLIT`/`NUM2BIN`/`BIN2NUM`); `TXTOKENBALANCE` (`0xec`, returning `N(total_in) N(total_out)` in $O(1)$ for any `AssetId`); `ACTIVEBRANCHINDEX` (`0xf5`, returning `0..3` in a spend or `-1` in a mint); and `ACTIVEWITNESSINDEX` (`0xf6`).
 - **`ENFORCEOUTPUT` (`0xeb`).** Contracts express output requirements through one transition function that calls `enforce_output(template, claim_amount)`. `OutputTemplate` supports omitting, pinning, or popping from the stack at runtime `value` (`OMIT`, `EXACT`, `MIN`, `FROM_STACK`), `token_id` (`OMIT`, `NATIVE_XPI`, `EXACT`, `SELF_BRANCH_ROOT`), `paths` (`OMIT`, `EXPLICIT`, `INHERIT_INPUT_PATHS`), and individual `branches[0..3]` via `branch_mask` (static 32-byte roots) and `branch_stack_mask` (runtime-computed 32-byte roots popped from the stack, e.g., from `STATEHASH`), where `0` bits in `branch_mask | branch_stack_mask` represent omitted/wildcard branch slots filled by the wallet.
-- **On-chain enforcement.** `ENFORCEOUTPUT` records the claim and the set of outputs matching the template, and pushes nothing. After all inputs run, the [deferred checks](deferred-checks.md) require the claims to be jointly satisfiable within each output's value, which prevents double-claiming across inputs and still lets several inputs claim shares of one consolidated output. A script that needs a particular output's fields pins it with the template's `output_mode`.
+- **On-chain enforcement.** `ENFORCEOUTPUT` records the claim and the set of outputs matching the template, and pushes nothing. After all inputs run, the [deferred checks](scripts.md#deferred-checks) require the claims to be jointly satisfiable within each output's value, which prevents double-claiming across inputs and still lets several inputs claim shares of one consolidated output. A script that needs a particular output's fields pins it with the template's `output_mode`.
 - **State outputs.** When `HAS_STATE` (`0x04`) is set on an `Output`, a single 32-byte `state_root` is stored in the `Output`, leaving all four branch slots for executable contracts. `<state_hash> STATEVERIFY` (`0xed`) checks `(coin[INPUTINDEX].flags & 0x04) != 0` and `state_hash == coin[INPUTINDEX].state_root` in $O(1)$. `ENFORCEOUTPUT` with `state_mode != 0` (`EXACT_STATE` or `FROM_STACK`) checks `output[j].state_root == expected_state` and authorizes output `j`; the validator rejects any `HAS_STATE` output that was not authorized by an executing script in the transaction, preventing forged initial state.
 - **Simulation.** Because `.simulate()` runs *before* the transaction's outputs exist in order to discover them, strict `ENFORCEOUTPUT` would fail during it. During `.simulate()`, `enforce_output(role, template, claim_amount)` **implicitly emits a `"lotus.output.draft"` `EMITLOG` (`0x6c`)** with the role metadata, and the simulator appends a matching draft output to the simulated transaction and records the claim against it. When `.sign()` is called after the wallet materializes the outputs, it compiles the original contract source in production mode (eliding all `emit` / `wallet::*` statements) through the **pinned versioned optimizer (`edition`, `optimizer_version`)**—the exact pipeline that generated the Merkle roots—and runs strict `ENFORCEOUTPUT` verification before signing.
 - **`EMITLOG` (`0x6c`).** Contracts may declare structured events (`emit("required_output_template", x, y, z)`). In simulation mode, the compiler lowers the `emit` statement to standard stack instructions—e.g. `PICK(x) PICK(y) PICK(z) PUSH("required_output_template") 4 EMITLOG`—where arguments can be stack element references (`PICK`), constants (`PUSH`), or expressions pushed in the canonical order expected by wallet event handlers, and `EMITLOG` pops `N(k)` (`4`) and those `k` items (`+(k+1) - (k+1) = 0` net stack effect for the statement). In production mode (used to generate the on-chain `BranchRoot` / `token_id` Merkle roots and witness scripts during `.sign()`), the compiler omits the entire `emit` statement before running the versioned optimizer, so `PICK`/`PUSH` operands for `EMITLOG` never block peephole/stack optimizations and add zero wire overhead. In the node validator `0x6c` is permanently **`OP_INVALID`** (never `OP_SUCCESS_N`), so any attempt to broadcast simulation bytecode is deterministically rejected.

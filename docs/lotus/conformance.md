@@ -1,6 +1,6 @@
 # Conformance cases
 
-This page lists the cases an implementation of the [consensus rules](consensus.md) must pass, the properties those cases establish, and where the shared vectors live. The [reference package](../../tools/lotus-v2-reference/README.md) is the executable model of the rules; its vectors and the node's unit tests check the same files row by row.
+This page lists the cases an implementation of the [consensus rules](README.md) must pass, the properties those cases establish, and where the shared vectors live. The [reference package](../../tools/lotus-v2-reference/README.md) is the executable model of the rules; its vectors and the node's unit tests check the same files row by row.
 
 ## Vector files
 
@@ -42,7 +42,7 @@ They assume collision resistance and signature unforgeability, stated explicitly
 
 ## Signature-operand cases
 
-Every signature opcode follows P03's [signature results](decisions/vm-semantics.md#signature-results) rule: the plain forms (`CHECKSIG`, `CHECKDATASIG`, `CHECKMULTISIG`) push false for any signature that does not verify, and the VERIFY forms (`CHECKSIGVERIFY`, `CHECKDATASIGVERIFY`, `CHECKMULTISIGVERIFY`) fail the script for it; a malformed key, algorithm, message width, count or bitfield is a script error in both. Generators must emit, for each form, the empty signature next to the 63-, 66- and `00`-terminated 65-byte operands and a correctly sized failing one.
+Every signature opcode follows the [signature results](scripts.md#signature-results) rule rule: the plain forms (`CHECKSIG`, `CHECKDATASIG`, `CHECKMULTISIG`) push false for any signature that does not verify, and the VERIFY forms (`CHECKSIGVERIFY`, `CHECKDATASIGVERIFY`, `CHECKMULTISIGVERIFY`) fail the script for it; a malformed key, algorithm, message width, count or bitfield is a script error in both. Generators must emit, for each form, the empty signature next to the 63-, 66- and `00`-terminated 65-byte operands and a correctly sized failing one.
 
 `CHECKDATASIG` and `CHECKDATASIGVERIFY` follow it under each of the four profiles: a malformed key is a script error with an empty or a 64-byte signature; an empty, 63- or 65-byte signature, and a 64-byte signature that fails (high-S, out-of-range or off-subgroup forms included), push false under `CHECKDATASIG` and fail the script under `CHECKDATASIGVERIFY`. Vectors must cover each of these per profile and form. The node's `differential_wide.py` and the reference model's `tests/test_vm_checkdatasig.py` encode them. A deferred Ed25519 or BIP340 batch must give exactly the verdict of each check alone; the node's `ed25519_batch_vectors.inc` holds the adversarial cases (small-order and mixed-order points, non-canonical encodings, S at and above L, cancelling pairs) its unit tests check both ways.
 
@@ -65,7 +65,7 @@ These cases do not claim that the structural scanner alone validates transaction
 
 ## Transaction cost
 
-Transaction cost ([consensus](consensus.md#transaction-cost), [resources and parameters](decisions/resources-and-parameters.md)): `L(tx)` is 2 `cu` per wire byte plus the static charge of every revealed script, and is the same whatever coins the transaction spends and whether or not they exist.
+Transaction cost ([transaction cost](costs-and-fees.md#transaction-cost), [cost schedule](costs-and-fees.md#cost-schedule)): `L(tx)` is 2 `cu` per wire byte plus the static charge of every revealed script, and is the same whatever coins the transaction spends and whether or not they exist.
 
 - The standard payment: 287 bytes, `L = C_tx = 830`.
 - A spend witness with an empty script: 210 `cu`.
@@ -75,7 +75,7 @@ Transaction cost ([consensus](consensus.md#transaction-cost), [resources and par
 
 ## Fee floor
 
-Consensus ([fee floor](consensus.md#fee-floor), [resources and parameters, section 5](decisions/resources-and-parameters.md#5-consensus-fee-floor-and-coinbase-size)):
+Consensus ([fee floor](costs-and-fees.md#consensus-fee-floor), [coinbase size](transactions.md#coinbase-size)):
 
 - A block whose every transaction pays exactly `token burn + ceil(c * M / D)` is valid, and one with a transaction one atom short is invalid (`bad-txns-fee-below-floor`). Cover an almost empty block and a quarter and a half of capacity.
 - A fee of zero is invalid.
@@ -87,7 +87,7 @@ Consensus ([fee floor](consensus.md#fee-floor), [resources and parameters, secti
 
 ## Relay fee
 
-Policy ([resources and parameters, section 4](decisions/resources-and-parameters.md#4-relay-and-wallet-fee-policy-not-consensus)): `fee = token burn + max(ceil(C_tx * floor_rate / 1000), ceil(C_tx * rate / 1000) - dust * coins removed)`.
+Policy ([relay and wallet fee policy](costs-and-fees.md#relay-and-wallet-fee-policy)): `fee = token burn + max(ceil(C_tx * floor_rate / 1000), ceil(C_tx * rate / 1000) - dust * coins removed)`.
 
 - The mempool refuses an ordinary transaction one atom below the fee with `indexed-fee-too-low` and the text `required=<atoms> paid=<atoms> rate=<atoms per 1,000 cu>`, and accepts one at exactly the fee.
 - A block containing the refused transaction is valid when it meets the block's floor.
@@ -107,7 +107,7 @@ Broadcast cap (policy): where the caller names no maximum, a fee of exactly 100 
 
 ## Coinbase and block burn
 
-No burn owed by the block ([issuance](consensus.md#issuance-and-the-fee-burn), [structural limits](consensus.md#structural-limits)):
+No burn owed by the block ([fee burn](costs-and-fees.md#fee-burn), [limits](transactions.md#limits)):
 
 - A block of any cost, small or far above the retired `E_min`, is valid with a required underclaim of zero.
 - The coinbase may claim exactly the subsidy plus the unburned half of the fees, and one atom more rejects.
@@ -137,7 +137,7 @@ Coinbase identity:
 
 ## Amounts and issuance
 
-Per-amount limit ([consensus](consensus.md#per-amount-limit)):
+Per-amount limit ([per-amount limit](monetary.md#per-amount-limit)):
 
 - A native output of exactly `2^62` atoms is in range, and `2^62 + 1` rejects before input lookup.
 - Per-transaction totals, for native XPI and for each token ID separately: two inputs of exactly `2^62` of one asset reject; outputs of one asset totalling `2^62 + 1` reject, including when the last unit is a burn output or a minted amount; totals of exactly `2^62` on both sides are valid.
@@ -146,7 +146,7 @@ Per-amount limit ([consensus](consensus.md#per-amount-limit)):
 - A token output amount or mint amount of exactly `2^62` is in range and `2^62 + 1` rejects.
 - Profile validation rejects anchors with `max(1, R_0 >> k_boot) + 724 T_g > 2^62`, the largest bootstrap payment plus the tail's ceiling.
 
-Adaptive tail ([issuance and time](decisions/issuance-and-time.md)): the tail is not clipped, so at `W_g / 16` it is `T_g / 4` and at `4096 * W_g` it is `64 * T_g`. It never exceeds `724 T_g`.
+Adaptive tail ([block subsidy](monetary.md#block-subsidy)): the tail is not clipped, so at `W_g / 16` it is `T_g / 4` and at `4096 * W_g` it is `64 * T_g`. It never exceeds `724 T_g`.
 
 ## Genesis, outputs and expiry
 
@@ -161,7 +161,7 @@ Outputs:
 
 - A transaction with zero outputs, ordinary or coinbase, rejects at decode. The same transaction with one zero-valued `IS_BURN` output is valid.
 
-Coin expiry ([consensus](consensus.md#coin-expiry)):
+Coin expiry ([coin expiry](monetary.md#coin-expiry)):
 
 - The owner's spend of a coin is valid one block before its expiry height, at it and after it.
 - An expired spend (input kind `04`) of the same coin rejects one block before the expiry height (`bad-txns-input-not-expired`) and is valid at it and after it, with no witness.
@@ -171,11 +171,31 @@ Coin expiry ([consensus](consensus.md#coin-expiry)):
 - A coin's expiry height matches its fee share and the rent of its creating block, rounded down, the one-year minimum, the cap, and a coinbase coin's maximum lifetime.
 - Coins and roots are restored exactly on disconnect.
 
-Dust limit ([consensus](consensus.md#dust-limit)):
+Dust limit ([dust limit](monetary.md#dust-limit)):
 
 - An output one atom below the block's dust limit rejects in the mempool and in a block, and one at the limit is valid.
 - A coinbase output is held to the same limit.
 - After a tip that raises the limit, the mempool no longer holds a transaction with an output below it.
+
+## Deferred-check cases
+
+- Failed-invocation record rollback and failed sibling inputs.
+- All input completion permutations, and duplicate or incomplete completion.
+- Uncovered state outputs and wrong-state templates.
+- Overlapping and split claims, the greedy counterexample in [deferred checks](scripts.md#deferred-checks), and zero claims.
+- 4096 and 4097 pairs.
+- Conservation overflow and mint coverage.
+- Fresh runs after cache hits.
+- Matching mempool, block and simulation outcomes.
+
+## VM cost cases
+
+- Ordinary invocations are costed from decoded syntax and the per-operand size bounds of the [static size pass](scripts.md#static-size-pass), using the maximum permitted operand where an operand has no bound. Interpreter execution is never used to estimate a bound.
+- Automatically successful invocations use the structural charge.
+- Costs account for pushes and copies, control frames, stack memory, proof hashing and each crypto profile.
+- Test success scanning, pushed success bytes, and malformed pushes before and after success, with the reference evaluator.
+- Test nested condition and loop exits, boundary arithmetic and both stack caps, with the reference evaluator.
+- Assigning a success byte must satisfy the [extension rule](scripts.md#extension-points).
 
 ## Extension and registry checks
 

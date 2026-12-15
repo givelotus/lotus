@@ -44,7 +44,7 @@ Example: the message-digest vectors frame a 252-byte message with `fc` and a 253
 
 ## Transaction
 
-Rules: [consensus](consensus.md) (structure, accounting, locks) and [encoding and signatures](decisions/encoding-and-signatures.md). Node: `src/primitives/transaction.h` (`UnserializeTransaction`), `src/lotus_v2/transaction.cpp`.
+Rules: [Transactions](transactions.md) (structure, accounting, locks) and [signatures](scripts.md#signatures). Node: `src/primitives/transaction.h` (`UnserializeTransaction`), `src/lotus_v2/transaction.cpp`.
 
 ```text
 Tx = version:u32 || lock:u64 || input_count:u16 || output_count:u16
@@ -120,7 +120,7 @@ The limits are the decoder's (`DefaultTxProfile`, `src/lotus_v2/transaction.h`; 
 
 ### Output
 
-Rules: [consensus](consensus.md) (output flags and bounds). Node: `src/lotus_v2/output.cpp` (`EncodeOutput`, `DecodeOutput`).
+Rules: [outputs](transactions.md#outputs) (flags and bounds). Node: `src/lotus_v2/output.cpp` (`EncodeOutput`, `DecodeOutput`).
 
 ```text
 Output = flags:u8 || value:u64 || token_id? || state_root?
@@ -233,15 +233,10 @@ An expired spend is the 41-byte common prefix with `flags = 04` and `sequence = 
 
 ### Encoding limits
 
+Transaction counts, sizes and output bounds are in [transaction limits](transactions.md#limits). A spend witness is bounded by:
+
 | Constant | Value | Where |
 | --- | --- | --- |
-| `MAX_TX_INPUTS` | 256 | `src/lotus_v2/transaction.h` |
-| `MAX_TX_OUTPUTS` | 256 | `src/lotus_v2/transaction.h` |
-| `MAX_TX_SIZE` | 33,554,432 bytes | `src/consensus/consensus.h` |
-| `MAX_OUTPUT_BRANCHES` | 4 | `src/lotus_v2/output.h` |
-| `MAX_OUTPUT_PATHS` | 6 | `src/lotus_v2/output.h` |
-| `MAX_OUTPUT_BYTES` | 227 | `src/lotus_v2/output.h` |
-| Coinbase data | 1 to 8,192 bytes | `src/lotus_v2/transaction.cpp` |
 | Witness script | at most 10,000 bytes | `DefaultTxProfile` |
 | Siblings per witness | at most 64 | `DefaultTxProfile` |
 | Arguments per witness | at most 65,535 | `DefaultTxProfile` |
@@ -249,7 +244,7 @@ An expired spend is the 41-byte common prefix with `flags = 04` and `sequence = 
 
 ## Transaction identities
 
-Rules: [encoding and signatures](decisions/encoding-and-signatures.md). Node: `src/lotus_v2/commitment.cpp`, `ComputeTransactionIdentities` in `src/lotus_v2/transaction.cpp`.
+Rules: [transaction identities](state.md#transaction-identities). Node: `src/lotus_v2/commitment.cpp`, `ComputeTransactionIdentities` in `src/lotus_v2/transaction.cpp`.
 
 ### Input core and full input
 
@@ -304,9 +299,29 @@ TxHash = H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)   11
 - TxID leaves out witness arguments; TxHash covers every byte of the transaction.
 - A transaction of version 1 or 2 (regtest only) is named by the double SHA-256 of its legacy serialization, as both TxID and TxHash.
 
+## Branch trees
+
+A branch is the root of a binary tree of scripts ([branch trees](scripts.md#branch-trees)). Its hashes are:
+
+```text
+Leaf(script)    = H_branch(00 || Bytes(script))
+BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))
+LegacyBridgeLeaf(coin_script, witness_script)
+                = H_branch(03 || Bytes(coin_script) || Bytes(witness_script))
+```
+
+| Preimage prefix | Structure |
+| --- | --- |
+| `00` | Leaf: `Bytes(script)` |
+| `01` | Node: the two children, smaller first |
+| `03` | Legacy bridge selector leaf (never a tree member) |
+
+- `min` and `max` compare the two 32-byte hashes as unsigned little-endian 256-bit integers: the last byte is the most significant. This is the same reading of a hash used to compare a BlockID with its target, and the byte order of every integer in the transaction format and the VM.
+- For a legacy coin, `coin_script` is its `scriptPubKey` ([spending a legacy coin](transactions.md#legacy-bridge-invocation-and-message)).
+
 ## Signing messages
 
-Rules: [encoding and signatures](decisions/encoding-and-signatures.md). Node: `SigningMessage`, `src/lotus_v2/signing.cpp`.
+Rules: [signature messages](scripts.md#signature-messages). Node: `SigningMessage`, `src/lotus_v2/signing.cpp`.
 
 ### Signature operand
 
@@ -319,6 +334,7 @@ Rules: [encoding and signatures](decisions/encoding-and-signatures.md). Node: `S
 
 ```text
 SpendSelector = 01 || input_index:u32 || branch_index:u32 || Leaf(script)           41 bytes
+SpendSelector = 01 || input_index:u32 || 00000000 || LegacyBridgeLeaf             41 bytes, legacy bridge input
 MintSelector  = 03 || token_id:h32 || positive_delta:u128 || Leaf(mint_script)      81 bytes
 ```
 
@@ -343,7 +359,7 @@ OwnInputHash(i)  = H_owninput(InputCore(i) || Bytes(coin output wire of input i'
 
 ## Coins
 
-Rules: [commitments and state](decisions/commitments-and-state.md). Node: `src/lotus_v2/sparse_state.cpp` (`EncodeCoin`, `DecodeCoinBytes`), `src/lotus_v2/output.cpp` (`EncodeCoinOutput`).
+Rules: [coin record](state.md#coin-record). Node: `src/lotus_v2/sparse_state.cpp` (`EncodeCoin`, `DecodeCoinBytes`), `src/lotus_v2/output.cpp` (`EncodeCoinOutput`).
 
 ### Coin output wire
 
@@ -356,7 +372,7 @@ The bytes a coin contributes wherever its output is hashed or stored (`CoinEntry
 
 - `80` is not a valid output flags byte, so the first byte tells the two apart.
 - A legacy `scriptPubKey` is at most 10,000 bytes and the value is at most `MAX_MONEY`.
-- Example: `80 8096980000000000 19 76a914751e76e8199196d454941c45d1b3a323f1433bd688ac`, from the node's `src/test/data/v2_legacy_bridge.json` "P2PKH bridge" vector, reproduced in [encoding and signatures](decisions/encoding-and-signatures.md#spending-a-legacy-coin).
+- Example: `80 8096980000000000 19 76a914751e76e8199196d454941c45d1b3a323f1433bd688ac`, from the node's `src/test/data/v2_legacy_bridge.json` "P2PKH bridge" vector, reproduced in [spending a legacy coin](transactions.md#spending-a-legacy-coin).
 
 ### Coin record
 
@@ -374,9 +390,12 @@ The bytes a coin contributes wherever its output is hashed or stored (`CoinEntry
 
 | Bound | Bytes | Node constant |
 | --- | ---: | --- |
-| Native coin with a state root | 298 | `MAX_NATIVE_COIN_BYTES` |
+| Native coin with a state root: outpoint 36, output length 1, output 227, metadata 34 | 298 | `MAX_NATIVE_COIN_BYTES` |
 | Native coin without a state root | 266 | `MAX_NATIVE_STATELESS_COIN_BYTES` |
-| Any coin, legacy included | 10,085 | `MAX_COIN_BYTES` |
+| Any coin, legacy included: outpoint 36, output length 3, legacy output 1 + 8 + 3 + 10,000 = 10,012, metadata 34 | 10,085 | `MAX_COIN_BYTES` |
+
+- The metadata suffix after the output is 34 bytes, 17 of them the version and lifespan suffix.
+- No size here guarantees cache-line alignment.
 
 A record decodes only if it re-encodes to the same bytes. Example (116 bytes), shared by `tools/lotus-v2-reference/tests/test_coin_record.py` and the node's `src/lotus_v2/test_sparse_state.cpp`:
 
@@ -406,7 +425,7 @@ EmptyRoot                = H_utxo(02)
 
 ## Block
 
-Rules: [header and mining](decisions/header-and-mining.md). Node: `src/lotus_v2/header.cpp`, `src/primitives/block.h`.
+Rules: [headers](blocks.md#headers). Node: `src/lotus_v2/header.cpp`, `src/primitives/block.h`.
 
 ### Header
 
@@ -460,7 +479,7 @@ EmptyTxRoot          = H_txroot(02)
 tx_root              = H_txroot(03 || TxLeaf(coinbase) || SubtreeA)
 ```
 
-`SubtreeA` is the tree of the other transactions keyed by TxID bit `d = (TxID[d / 8] >> (d % 8)) & 1`: empty is `EmptyTxRoot`, one transaction is its `TxLeaf`, more split at depth `d` into `TxNode(d, left, right)`. Proof encodings are in [commitments and state](decisions/commitments-and-state.md).
+`SubtreeA` is the tree of the other transactions keyed by TxID bit `d = (TxID[d / 8] >> (d % 8)) & 1`: empty is `EmptyTxRoot`, one transaction is its `TxLeaf`, more split at depth `d` into `TxNode(d, left, right)`. The proof encoding is in [transaction membership and absence proof](blocks.md#transaction-membership-and-absence-proof).
 
 ### Worked example: a regtest block
 
@@ -485,7 +504,7 @@ The next block in the file names this block's BlockID as its `prev_id`: `ca266c1
 
 ## State root
 
-Rules: [commitments and state](decisions/commitments-and-state.md), [header history tree](header-history-tree.md). Node: `src/lotus_v2/sparse_state.cpp` (`EncodeMonetaryState`, `StateCore`, `StateRootFromCore`).
+Rules: [state root](state.md#state-root), [header history tree](state.md#header-history-tree). Node: `src/lotus_v2/sparse_state.cpp` (`EncodeMonetaryState`, `StateCore`, `StateRootFromCore`).
 
 ### Monetary record
 
@@ -576,10 +595,7 @@ A token has no encoding of its own. Its ID is a branch-tree root over its mint s
 | Output | `HAS_TOKEN` set and `token_id:h32` after `value` |
 | Mint input | `flags = 03`, `prev_txid = token_id`, `prev_index = 0`, `sequence = ffffffff`, one `BranchWitness` whose script and siblings fold to `token_id` |
 
-```text
-Leaf(script)    = H_branch(00 || Bytes(script))
-BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))       min and max as little-endian integers
-```
+`token_id` is the [branch tree](#branch-trees) root.
 
 The mint input above is an example: its token ID `1f97bf81…4a8c` is `Leaf` of its 122-byte script.
 
@@ -633,7 +649,7 @@ These do not enter any block's validity.
 
 ## P2P message header
 
-Rules: [peering](peering.md). Node: `CMessageHeader`, `src/protocol.h`; `V1TransportSerializer`, `src/net.cpp`.
+Rules: [Networking and sync](networking.md). Node: `CMessageHeader`, `src/protocol.h`; `V1TransportSerializer`, `src/net.cpp`.
 
 28 bytes, then the payload.
 
@@ -644,14 +660,55 @@ Rules: [peering](peering.md). Node: `CMessageHeader`, `src/protocol.h`; `V1Trans
 | 16 | `length` | `u64` | 8 | Payload length |
 | 24 | `checksum` | bytes | 4 | First four bytes of SHA-256(SHA-256(payload)) |
 
-| Network | Magic | P2P port | RPC port |
-| --- | --- | ---: | ---: |
-| mainnet | `ce ae de 98` | 10605 | 10604 |
-| testnet | `c2 b6 f0 cf` | 11605 | 11604 |
-| regtest | `9e bd fd c5` | 12605 | 12604 |
+The magic for each network is in [network parameters](network-parameters.md#networks).
 
 - A message a node did not ask for is at most 2 MiB (`MAX_PROTOCOL_MESSAGE_LENGTH`). A larger one is accepted only as the reply to a request the node sent.
-- Magic and ports: `src/kernel/chainparams.cpp`, `src/chainparamsbase.cpp`.
+
+## WebSocket message framing
+
+Rules: [Networking and sync](networking.md#transports). Node: `src/net.h:795-801`, `src/net.cpp:1070-1160` and `:1206-1223` (framing); `src/net_websocket_codec.cpp:144-156` (compression); `src/protocol.cpp:225-276` (message ids).
+
+### Message
+
+A `p2p-lotus` message has no network magic, no length field and no checksum: the WebSocket message frames it.
+
+| Field | Type | Bytes | Meaning |
+| --- | --- | --- | --- |
+| `id` | u8 | 1 | Message id from the table below. `0` means the type is given by name. |
+| `name_length` | u8 | 1, only if `id = 0` | Length of the name, 1 to 12 |
+| `name` | ASCII | `name_length`, only if `id = 0` | Message type; every byte in `0x20..0x7e` |
+| `payload` | bytes | rest of the message | The message payload |
+
+- An empty message, a name length of 0 or above 12, or a message shorter than its type closes the connection.
+- An unknown id or a name with a byte outside `0x20..0x7e` is an invalid message type.
+- Inside the node each message is held as `length:u64 LE || id || payload`; that length never crosses the wire.
+
+### Compression
+
+WebSocket compression of a `p2p-lotus` message:
+
+| Frame bit | Meaning |
+| --- | --- |
+| none | Uncompressed. Messages under 64 bytes (`V2_COMPRESS_MIN`) are always sent this way. |
+| `RSV1` | zstd frame in the connection's compression context |
+| `RSV2` | zstd frame compressed independently of the connection, so one compressed copy serves every peer |
+
+### Message ids
+
+Ids are append-only: a slot is never reordered or reused.
+
+| Ids | Messages |
+| --- | --- |
+| 1–10 | `version`, `verack`, `addr`, `addrv2`, `sendaddrv2`, `inv`, `getdata`, `merkleblock`, `getblocks`, `getheaders` |
+| 11–20 | `tx`, `headers`, `block`, `getaddr`, `mempool`, `ping`, `pong`, `notfound`, `filterload`, `filteradd` |
+| 21–30 | `filterclear`, `sendheaders`, `feefilter`, `sendcmpct`, `cmpctblock`, `getblocktxn`, `blocktxn`, `getcfilters`, `cfilter`, `getcfheaders` |
+| 31–41 | `cfheaders`, `getcfcheckpt`, `cfcheckpt`, `avahello`, `avapoll`, `avaresponse`, `avaproof`, `getavaaddr`, `getavaproofs`, `avaproofs`, `avaproofsreq` |
+| 42–46 | `avatreasury`, `avabatch`, `minedheader`, `sealedheader`, `sealedblock` |
+| 47–49 | Retired (formerly `merklixsync`, `getmerklixbuck`, `merklixbuck`); kept empty |
+| 50–57 | `getshorttx`, `shorttx`, `getutxoroots`, `utxoroots`, `getutxoshard`, `utxoshard`, `getblockundo`, `blockundo` |
+| 58–60 | `sendinvshort`, `invshort`, `netsize` |
+
+The Snowstorm messages `snowstorm`, `ssgetbody`, `ssbody` and `ssstate` have no id and are sent by name.
 
 ## Other formats
 
@@ -659,5 +716,5 @@ Rules: [peering](peering.md). Node: `CMessageHeader`, `src/protocol.h`; `V1Trans
 | --- | --- |
 | Partially signed transactions | [PSBT profile](psbt.md) |
 | Application message digest | [Message signing](message-signing.md) |
-| Header history tree, full rules and proof checks | [Header history tree](header-history-tree.md) |
-| Coin and transaction proofs | [Commitments and state](decisions/commitments-and-state.md) |
+| Header history tree, full rules and proof checks | [Header history tree](state.md#header-history-tree) |
+| Coin and transaction proofs | [Coin proofs](state.md#coin-proofs), [transaction membership and absence proof](blocks.md#transaction-membership-and-absence-proof) |

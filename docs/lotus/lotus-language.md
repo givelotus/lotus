@@ -1,17 +1,17 @@
 # Lotus Language Reference
 
-Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](lotus-vm.md) (P03 bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@givelotus/compiler`.
+Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](scripts.md) (bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@givelotus/compiler`.
 
 ---
 
 ## 1. Overview & Architecture
 
-The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to [Lotus VM](lotus-vm.md) (P03) bytecode and MAST policy trees.
+The Lotus contract language is a statically typed, deterministic smart-contract language that compiles directly to [Lotus VM](scripts.md) bytecode and MAST policy trees.
 
 ### Mental model
 
-- **UTXO multi-branch MAST:** Every coin commits to up to 16 independent spending **branches** and up to 16 **paths** (sets of branch indices). Spending a coin requires satisfying every branch in one chosen path. Each `contract` compiles to a single **branch root** (`BranchRoot` / `ContractRootHash`); each `token` compiles to a 32-byte `TokenId` governing mint authorization.
-- **Monotone validity (C22a):** Contracts cannot read the current block height, mempool state, or arbitrary external UTXOs. Validity is monotone—once a transaction is valid, advancing the chain can never invalidate it—preserving parallel mempool validation and pre-consensus.
+- **UTXO multi-branch MAST:** Every coin commits to up to 4 independent spending **branches** and up to 6 **paths** (sets of branch indices). Spending a coin requires satisfying every branch in one chosen path. Each `contract` compiles to a single **branch root** (`BranchRoot` / `ContractRootHash`); each `token` compiles to a 32-byte `TokenId` governing mint authorization.
+- **Monotone validity:** Contracts cannot read the current block height, mempool state, or arbitrary external UTXOs. Validity is monotone—once a transaction is valid, advancing the chain can never invalidate it—preserving parallel mempool validation and pre-consensus.
 - **Deterministic static `cu`:** Every loop is statically bounded by consensus transaction counts (`<= 256`, max nesting depth `2`), recursion is forbidden, and every helper inlines at compile time. Wallets and nodes know the exact worst-case execution cost (`staticInvocationCu`) before broadcast, eliminating out-of-gas reverts.
 - **Zero-cost abstractions:** Pure `function` helpers inline completely, `state` declarations lower directly to `STATEHASH` / `STATEVERIFY` / branch checks, and nominal 32-byte hash conversions (`bytes32(...)`, `TxId(...)`, etc.) emit **0 VM instructions** and consume **0 `cu`**.
 - **Pure, reproducible compilation:** Compilation performs no wallet, RPC, clock, or signing side effects. Identical source, pragmas/options, and constructor bindings always produce byte-identical bytecode, method leaves, and MAST roots.
@@ -128,7 +128,7 @@ Expressions are parsed by a Pratt (`nud` / `led`) parser (`src/parser.ts`). High
 | Tagged Hash | `TokenId` | Exact 32-byte token MAST root | Produced by `this.root` (in a `token`), `contract_root(Tok)`, `*.token_id`. |
 | Tagged Hash | `BranchRoot` | Exact 32-byte MAST branch root | Nominal alias of `ContractRootHash`; produced by `contract_root(C)` and `this.root` (in a `contract`); accepted by `requires_branch`, `exclusive_branch`, `continues_branch`. |
 | Tagged Hash | `ContractRootHash` | Exact 32-byte MAST branch root | Interchangeable with `BranchRoot` in all editions. |
-| Tagged Hash | `MethodLeafHash` | Exact 32-byte P02 method leaf hash | Produced by `leaf_hash(Contract.method)`. |
+| Tagged Hash | `MethodLeafHash` | Exact 32-byte method leaf hash | Produced by `leaf_hash(Contract.method)`. |
 
 ### 3.2 Strict nominal hash typing (Edition `"2026.2"`) & zero-cost conversions
 
@@ -186,7 +186,7 @@ contract OutpointVoucher<
 | --- | --- | --- |
 | Requirement | `require(expr);` | Evaluates `expr: Bool` and aborts if false (`VERIFY`). Top-level `require(a && b)` is split into sequential requirements so `CHECKSIG`/`EQUAL`/`NUMEQUAL` fuse cleanly into `*VERIFY` opcodes. |
 | Conditional | `if expr { ... } [else { ... }]` | `expr` must be `Bool` (`E0404`). Lowers to `IF ... ELSE ... ENDIF`. Parentheses around `expr` are optional. |
-| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` | Lowers to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. Maximum **2 nested loops** (`E0108`), bounded by consensus C06 (`<= 256` inputs/outputs). Loop variable has type `InputIndex` or `OutputIndex` and cannot shadow an existing binding (`E0206`). |
+| Bounded loop | `for inp in tx.inputs { ... }` / `for out in tx.outputs { ... }` | Lowers to `TXINPUTCOUNT ENUMERATE ... DROP ENDENUMERATE` or `TXOUTPUTCOUNT ENUMERATE ... DROP ENDENUMERATE`. Maximum **2 nested loops** (`E0108`), bounded by the transaction limits (`<= 256` inputs/outputs). Loop variable has type `InputIndex` or `OutputIndex` and cannot shadow an existing binding (`E0206`). |
 | Early loop exit | `break;` | Allowed only inside a `for` loop (`E0124`) as the final statement of its block. Drops block-local stack items and emits `N(1) BREAK` (depth 1; `BREAK` pops the depth only). |
 | Multi-return binding | `let (a, b) = builtin(...);` | Binds the two stack outputs of `mul128_wide`, `add_carry`, `sub_carry`, `split`, `less_swap`, or `tx_token_balance` (`E0125`). Cannot shadow an existing binding (`E0208`). |
 | Numeric local init/update | `x = expr;`, `x += expr;`, `x -= expr;` | `x` must be `Int` or `Amount` (`E0408`). A new local **must be initialized at method top level** with `=` (`E0410`) so its stack slot exists across branches and loops; updates inside `if`/`for` mutate that slot via `PICK`/`ADD`/`SUB`/`ROLL`. |
@@ -209,7 +209,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 ### 5.1 Transaction & invocation introspection
 
-| Builtin / Member | Receiver / Args | Return Type(s) | Emitted P03 Opcode(s) | Notes / Safety Guards |
+| Builtin / Member | Receiver / Args | Return Type(s) | Emitted Opcode(s) | Notes / Safety Guards |
 | --- | --- | --- | --- | --- |
 | `tx.id` | — | `TxId` | `TXID` (`0xce`) | Current transaction ID. |
 | `tx.chain_id` | — | `ChainId` | `CHAINID` (`0xcf`) | 32-byte network/chain domain separator; bind in off-chain vouchers to block cross-network replay. |
@@ -246,7 +246,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 ### 5.2 Arithmetic, comparisons & wide math
 
-| Builtin / Operator | Signature | Return Type(s) | Emitted P03 Opcode(s) | Notes / Safety Guards |
+| Builtin / Operator | Signature | Return Type(s) | Emitted Opcode(s) | Notes / Safety Guards |
 | --- | --- | --- | --- | --- |
 | `+`, `-`, `*`, `/`, `%` | `(Num, Num)` | `Amount` or `Int` | `ADD` (`0x9e`), `SUB` (`0x9f`), `MUL` (`0xa0`), `DIV` (`0xa1`), `MOD` (`0xa2`) | Checked `int128` arithmetic (overflow/div-by-zero aborts). Guard dynamic `/` and `%` divisors to avoid `W0704`. |
 | Unary `-` | `(Int)` | `Int` | `NEGATE` (`0x9a`) | Checked negation (`-INT_MIN` aborts). |
@@ -266,14 +266,14 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 ### 5.3 Bytes, bitwise & conversions
 
-| Builtin | Signature | Return Type(s) | Emitted P03 Opcode(s) | Notes |
+| Builtin | Signature | Return Type(s) | Emitted Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
 | `cat(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `CAT` (`0x88`) | Concatenates two byte strings (aborts if result exceeds 8,192 bytes). |
 | `split(raw, offset)` | `(Bytes, Int)` | `(Bytes(8192), Bytes(8192))` | `SPLIT` (`0x89`) | **2-tuple:** `let (left, right) = split(raw, offset);`. Splits at byte index `offset`. |
 | `size(b)` | `(Bytes)` | `Int` | `SIZE; NIP` (`0x8c`, `0x7b`) | Byte length of `b`. |
 | `num2bin(x, width)` | `(Num, Int)` | `Bytes(8192)` | `NUM2BIN` (`0x8a`) | Encodes signed integer `x` into `width` little-endian bytes (e.g., `16` for canonical `int128`). |
 | `bin2num(b)` | `(Bytes)` | `Int` | `BIN2NUM` (`0x8b`) | Decodes little-endian signed integer bytes to `Int`. |
-| `num_bytes(x)` | `(Int)` | `Bytes(16)` | `ZERO; ADD` | Validates `x` as canonical 16-byte P03 integer and exposes it as `Bytes(16)`. |
+| `num_bytes(x)` | `(Int)` | `Bytes(16)` | `ZERO; ADD` | Validates `x` as canonical 16-byte VM integer and exposes it as `Bytes(16)`. |
 | `bit_not(b)` | `(Bytes)` | `Bytes(8192)` | `INVERT` (`0x8d`) | Bitwise NOT over every byte. |
 | `bit_and(a, b)` / `bit_or(a, b)` / `bit_xor(a, b)` | `(Bytes, Bytes)` | `Bytes(8192)` | `AND` (`0x8e`) / `OR` (`0x8f`) / `XOR` (`0x90`) | Bitwise AND / OR / XOR on equal-length byte strings. |
 | `bit_shl(b, shift)` | `(Bytes, Int)` | `Bytes(8192)` | `RAWLEFTBITSHIFT` (`0x94`) | Logical left bit shift on raw bytes. |
@@ -282,16 +282,16 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 
 ### 5.4 Cryptography, commitments & signatures
 
-| Builtin | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
+| Builtin | Signature | Return Type | Emitted Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
 | `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. `false` for any signature that does not verify, the empty one (`ABSTAIN`) included; a key that is not a point is a script error. A required result compiles to `CHECKSIGVERIFY` (`0xbc`, `150 cu`, checked in a batch) under optimizers `v1` and `v2`; a result used as a value keeps `CHECKSIG` (`210 cu`). |
 | `checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)` | `(Bytes, Signature × m, PublicKey × n)`, `1 ≤ m ≤ n ≤ 64` | `Bool` | `N(m) N(n) CHECKMULTISIG` (`0xc4`) | m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. `bitfield` is `ceil(n/8)` bytes and names the keys that signed (bit `i` of byte `i/8` selects `pk_(i+1)`, exactly m bits set); the signatures follow in key order. `true` when all m verify, `false` when any does not. Under optimizer `v2` a required result compiles to `CHECKMULTISIGVERIFY` (`0xc5`, `150 cu` per signature, checked in a batch); the frozen `v1` keeps `CHECKMULTISIG VERIFY`; a result used as a value keeps `CHECKMULTISIG` (`210 cu` per signature). |
 | `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies, `false` for any signature that does not (empty, of another size, or failing). A malformed key, an `alg` outside `0..3` or a message that is not 32 bytes is a script error. Under optimizer `v2` a required result compiles to `CHECKDATASIGVERIFY` (`0xc6`; the frozen `v1` keeps `CHECKDATASIG VERIFY`), which is checked in a batch (profiles 0 and 2) or in parallel (1 and 3) and priced accordingly. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
-| `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time P02 method leaf hash of `Contract.method`; schedules dependency compilation. |
-| `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime P02 tagged branch leaf hash over arbitrary script bytes. |
-| `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime P02 tagged sorted Merkle interior node hash. |
+| `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time method leaf hash of `Contract.method`; schedules dependency compilation. |
+| `leaf_hash_bytes(script)` | `(Bytes)` | `Bytes32` | `LEAFHASH` (`0xbe`) | Runtime tagged branch leaf hash over arbitrary script bytes. |
+| `node_hash(a, b)` | `(Bytes32, Bytes32)` | `Bytes32` | `NODEHASH` (`0xbf`) | Runtime tagged sorted Merkle interior node hash. |
 | `merkle_root_sorted(leaf, proof, sel)` | `(Bytes32, Bytes, Int)` | `Bytes32` | `MERKLEROOT_SORTED` (`0xc0`) | Computes sorted Merkle root from `leaf`, concatenated 32-byte sibling `proof`, and domain `sel`. |
 | `merkle_root_indexed(leaf, key, proof, sel)` | `(Bytes32, Bytes, Bytes, Int)` | `Bytes32` | `MERKLEROOT_INDEXED` (`0xc1`) | Computes indexed/keyed Merkle root from `leaf`, `key`, `proof`, and domain `sel`. |
 | `contract_root(Tree)` / `merkle_root(Tree)` | Compile-time symbol | `ContractRootHash` / `TokenId` | `PUSH_32 <root>` | Compile-time MAST root of `contract` or `token` `Tree`. |
@@ -307,7 +307,7 @@ Native `checksig` always uses unmodified **BIP-340 Schnorr** (`210 cu`). To auth
 | `2` | **Strict Ed25519** (prime-order subgroup) | 32-byte canonical point | 64-byte `R \|\| S` (`S < L`) | 32 bytes | `49,400`; `32,000` required | Ed25519 hardware signers and cross-ecosystem keys. |
 | `3` | **ECDSA `secp256k1`** | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `210` | Legacy HSMs and signing cards without BIP-340 support. |
 
-Every `alg` outside `0..3` is a script error. A signature that does not verify returns `false`, whatever its size; under `require(...)` optimizer `v2` emits `CHECKDATASIGVERIFY`, which fails the script instead ([P03](decisions/vm-semantics.md#signature-results)). The "required" charge is that of `CHECKDATASIGVERIFY`; P-256 and secp256k1 ECDSA cost the same in both forms. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
+Every `alg` outside `0..3` is a script error. A signature that does not verify returns `false`, whatever its size; under `require(...)` optimizer `v2` emits `CHECKDATASIGVERIFY`, which fails the script instead ([signature results](scripts.md#signature-results)). The "required" charge is that of `CHECKDATASIGVERIFY`; P-256 and secp256k1 ECDSA cost the same in both forms. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
 
 ```lotus
 pragma edition "2026.2";
@@ -323,14 +323,14 @@ contract PasskeyGuard<p256_pk: Bytes(33)> {
 
 ### 5.5 Time locks
 
-| Builtin | Signature | Return Type | Emitted P03 Opcode(s) | Compile-Time Validation |
+| Builtin | Signature | Return Type | Emitted Opcode(s) | Compile-Time Validation |
 | --- | --- | --- | --- | --- |
 | `check_lock(kind, bound)` | `(Int, Int)` | `Bool` | `CHECKLOCKTIMEVERIFY; N(1)` (`0xf3`) | Absolute lock: `kind` **must** be compile-time constant (`E0415`) `1` (block height, `0 .. 2^32-1`) or `2` (median time past seconds, `0 .. 2^56-1`) (`E0416`/`E0417`). |
 | `check_sequence(kind, bound)` | `(Int, Int)` | `Bool` | `CHECKSEQUENCEVERIFY; N(1)` (`0xf4`) | Relative lock (**spend methods only**, `E0418` in mints): `kind` must be constant `1` (blocks) or `2` (512-second units), constant `bound` in `0 .. 65535` (`E0415`–`E0417`). |
 
 ### 5.6 State & output enforcement
 
-| Builtin / Sugar | Signature | Return Type | Emitted P03 Opcode(s) | Notes |
+| Builtin / Sugar | Signature | Return Type | Emitted Opcode(s) | Notes |
 | --- | --- | --- | --- | --- |
 | `state_hash(b1, ..., bk)` | `0..64` `Bytes` args | `StateRoot` | `N(k); STATEHASH` (`0xc3`) | Canonical tagged BLAKE3 state commitment over `k` byte items. |
 | `state_verify(root)` | `(StateRoot)` (spend only) | `Bool` | `STATEVERIFY; N(1)` (`0xed`) | Verifies `this.coin`'s inline `HAS_STATE` root equals `root` (aborts on mismatch; `E0411` in mints). |
@@ -366,8 +366,8 @@ state inline VaultState {
    - **Peephole fusion:** `CHECKSIG; VERIFY` → `CHECKSIGVERIFY`, `CHECKDATASIG; VERIFY` → `CHECKDATASIGVERIFY` (`v2`), `CHECKMULTISIG; VERIFY` → `CHECKMULTISIGVERIFY` (`v2`), `EQUAL; VERIFY` → `EQUALVERIFY`, `NUMEQUAL; VERIFY` → `NUMEQUALVERIFY` (`v2`), `ZERO; PICK` → `DUP`, and single-argument straight-line direct consumption (e.g., `require(checksig(sig, owner))` → `PUSH_32 owner; CHECKSIGVERIFY; N(1)`, 35 bytes).
    - **Constant folding:** Checked `int128` arithmetic, canonical Booleans, equality, and hashing over adjacent known literals (constructor bindings and cross-contract hashes stay opaque so MAST roots remain bound).
    - **Symbolic stack & branch facts:** Tracks argument identities and proven `IF` / `VERIFY` facts across branches while resetting mutable state at loop boundaries.
-   - **Version freezing:** `"v1"` (default) is frozen for backwards-compatible MAST roots; `"v2"` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the full P03 opcode table. `"none"` (or `optimize: false`) disables optimization for differential testing.
-5. **MAST construction & serialization:** Each method script is hashed with P02 `Leaf(script)`. Distinct method leaves (`E0207` on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (`sorted-leaves-largest-power-split-v1`) into a single branch root (`policy.paths = [[0]]`).
+   - **Version freezing:** `"v1"` (default) is frozen for backwards-compatible MAST roots; `"v2"` adds constant folding for `DIV`, `MOD` (guarding `INT_MIN % -1` and `/ 0`), `ABS`, `SQRT`, `MIN`, `MAX`, `CAT` (emitting `0x4c` `PUSHDATA` for `> 75` or `0` bytes), `NUMEQUALVERIFY` fusion, and symbolic stack modeling over the full opcode table. `"none"` (or `optimize: false`) disables optimization for differential testing.
+5. **MAST construction & serialization:** Each method script is hashed with `Leaf(script)`. Distinct method leaves (`E0207` on collision) are sorted as unsigned little-endian 32-byte hashes and combined via largest-power-of-two splitting (`sorted-leaves-largest-power-split-v1`) into a single branch root (`policy.paths = [[0]]`).
 
 ### 6.2 Packages, locks & shared libraries (CABI-07 / CABI-08)
 
@@ -425,7 +425,7 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 
 1. **`prepareTransactionCall(intent)`** verifies artifact provenance (recompiling `source`), validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
 2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (an empty slot, no signature request, for $k$-of-$n$ counting; `checksig` reads it as `false`).
-3. **Fee calculation & change:** Enforces C14b byte fees, C14a token-output burn (`2 * DUST_LIMIT`), and P05 `cu-share` (default) or `consensus` rules using `FeeParameters`. Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees.
+3. **Fee calculation & change:** Enforces the relay fee, the token-output burn (`2 * DUST_LIMIT`), and the `cu-share` (default) or `consensus` rules using `FeeParameters`. Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees.
 4. **`finalizeTransactionCall(plan, signatures)`** attaches 64-byte BIP-340 signatures (appending mode bytes for `01`/`02`) and emits final serialized transaction bytes, `txid`, and `txhash`.
 
 ### 6.6 Design by Contract (DbC) & Semantic Provenance (Edition `"2026.3"`)
@@ -434,8 +434,8 @@ Opting into `pragma edition "2026.3";` adds **Design by Contract (DbC)** clauses
 
 1. **Zero consensus cost for metadata & `wallet` clauses:** Editing `///` annotations or `wallet`-enforced clauses emits **0 consensus VM opcodes, 0 `cu`**, and leaves `policy.root` (`BranchRoot`) **byte-for-byte identical**.
 2. **Explicit `consensus` vs. `wallet` boundary:**
-   - `invariant`, `in`, and `out` default to **`consensus`** enforcement: they are compiled into each method's P03 script and committed in `BranchRoot`.
-   - `wallet invariant`, `wallet in`, and `wallet out` compile to standalone P03 `scriptHex` in `artifact.semantics` (executed locally in SDK VMs before signing) and are **excluded** from `BranchRoot`.
+   - `invariant`, `in`, and `out` default to **`consensus`** enforcement: they are compiled into each method's script and committed in `BranchRoot`.
+   - `wallet invariant`, `wallet in`, and `wallet out` compile to standalone `scriptHex` in `artifact.semantics` (executed locally in SDK VMs before signing) and are **excluded** from `BranchRoot`.
    - There is no global `-release` stripping flag—consensus checks can never be silently elided.
 
 #### Contextual keywords (backwards-compatible)
@@ -466,9 +466,9 @@ Plain `//` and `/* ... */` comments remain ignored. Contiguous `///` lines immed
 
 #### `wallet` clause calling convention & `E0421`
 
-- **`wallet invariant { ... }`:** Compiled as a standalone 0-argument P03 script (constructor bindings + `tx`/`this.coin` introspection only).
-- **`wallet in { ... }` / `wallet out { ... }`:** Compiled as a standalone P03 script taking the **exact initial witness stack `[p1, ..., pk]`** already prepared for `function f(p1: T1, ..., pk: Tk)` (plus constructor bindings + `tx`/`this.coin` introspection).
-- Referencing a body-local variable inside a `wallet` clause fails closed with **`E0421`**. Every `wallet` script enforces the same P03 limits (`MAX_SCRIPT = 8192`, `MAX_OPS = 4096`, Edition `"2026.2"+` nominal hash strictness).
+- **`wallet invariant { ... }`:** Compiled as a standalone 0-argument script (constructor bindings + `tx`/`this.coin` introspection only).
+- **`wallet in { ... }` / `wallet out { ... }`:** Compiled as a standalone script taking the **exact initial witness stack `[p1, ..., pk]`** already prepared for `function f(p1: T1, ..., pk: Tk)` (plus constructor bindings + `tx`/`this.coin` introspection).
+- Referencing a body-local variable inside a `wallet` clause fails closed with **`E0421`**. Every `wallet` script enforces the same VM limits (`MAX_SCRIPT = 8192`, `MAX_OPS = 4096`, Edition `"2026.2"+` nominal hash strictness).
 
 #### `artifact.semantics` (`lotus/contract-semantics/1`) & `lotus/contract-attestation/1`
 
@@ -766,7 +766,7 @@ contract TokenRules implements InlineStatefulTransferRules {
 }
 ```
 
-Compiling `TokenRules` emits the exact same P03 bytecode and `policy.root` as an identical contract without `implements`, while recording `InlineStatefulTransferRules` (`lotus/interface/inline-stateful-transfer-rules/1`) and `stateBindings.transfer = [{ param: "unlock_height", state: "TokenState", field: "unlock_height", fieldIndex: 0, type: "Int" }]` in `artifact.implements`.
+Compiling `TokenRules` emits the exact same bytecode and `policy.root` as an identical contract without `implements`, while recording `InlineStatefulTransferRules` (`lotus/interface/inline-stateful-transfer-rules/1`) and `stateBindings.transfer = [{ param: "unlock_height", state: "TokenState", field: "unlock_height", fieldIndex: 0, type: "Int" }]` in `artifact.implements`.
 
 ---
 
@@ -937,7 +937,7 @@ contract Multisig2of3Bitfield<pk1: PublicKey, pk2: PublicKey, pk3: PublicKey> {
 | `Multisig2of3Bitfield` (`checkmultisig`) | 112 B | 247 B | 442 `cu` | 936 `cu` |
 | One method per signer pair (`require(checksig(a, pk1)); require(checksig(b, pk2));`, three methods) | 74 B | 239 to 271 B | 390 `cu` | 868 to 932 `cu` |
 
-Counting with `checksig` pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. `checkmultisig` pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs `C(n, m)` methods; it costs about the same as `checkmultisig` for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with `checkmultisig` any m of the n can sign afterwards. The exact rule and a larger comparison are in [P03](decisions/vm-semantics.md#checkmultisig).
+Counting with `checksig` pays for every key, signed or not: n signature checks and n signature slots. It is the dearest of the three and is worth it only when the contract needs the count itself, for example weighted votes. `checkmultisig` pays for the m signatures that are checked and reveals all n keys. One method per signer set pays for m signatures and a membership proof, reveals only the keys that signed, and needs `C(n, m)` methods; it costs about the same as `checkmultisig` for small policies and falls behind as the tree deepens (11-of-15 has 1,365 leaves). With one method per signer set the signers must be chosen before the transaction is signed, because the revealed leaf is part of the TxID; with `checkmultisig` any m of the n can sign afterwards. The exact rule and a larger comparison are in [CHECKMULTISIG](scripts.md#checkmultisig).
 
 #### 3. `VaultWithRecovery`
 Two-leaf MAST vault: the owner spends immediately with zero time-lock overhead (revealing only the `spend` leaf), while a guardian can recover funds after `recovery_height` using `check_lock(1, recovery_height)`.

@@ -1,25 +1,6 @@
-# Lotus peer-to-peer networking
+# Networking and sync
 
-This page specifies how Lotus nodes find each other, how P2P messages are framed and carried, the messages for headers, blocks, compact blocks, snapshot sync and Avalanche, the message size limits, and the network-size estimate. Byte layouts of headers, blocks, transactions and coins are in [Serialization formats](serialization.md).
-
-## Network parameters
-
-| Parameter | Mainnet | Testnet | Regtest |
-| --- | --- | --- | --- |
-| P2P port | 10605 | 11605 | 12605 |
-| RPC port | 10604 | 11604 | 12604 |
-| P2P magic (`netMagic`) | `ce ae de 98` | `c2 b6 f0 cf` | `9e bd fd c5` |
-| Block-file magic (`diskMagic`) | `da c6 dd e4` | `f3 9f f4 96` | `8d 99 bf cc` |
-| Chain id | `H_chain("Lotus mainnet")` | `H_chain("Lotus testnet")` | `H_chain("Lotus regtest")` |
-| First peer (`vSeeds`) | `mainnet.lotus.net` | `testnet.lotus.net` | none |
-| Genesis time | 2026-12-21T20:50:00Z (Unix 1797886200) | 2026-12-11T00:00:00Z (Unix 1796947200) | |
-| Genesis target (`nBits`) | `0x1a280830` | `0x1d050000` | |
-
-- The mainnet genesis nonce and genesis block id are set at launch, when the genesis block is ground. Until then the node reports "the genesis block's nonce and id" as an unset launch constant.
-- The first peer is a public node, not a DNS seeder. Finding no seeder records under the name, the node keeps the name as a peer address on the default port, syncs from it as an outbound peer, and learns the rest by address gossip.
-- There are no fixed seeds. The inherited eCash seeders and fixed seeds are removed.
-- The P2P magic frames messages only where the 28-byte message header is used (below); `p2p-lotus` messages carry no magic.
-- RPC binds to loopback with the inherited authenticated RPC controls. Tests use separate data directories and dynamically allocated loopback ports, never the live defaults.
+This page specifies how Lotus nodes connect and carry P2P messages, the messages for headers, blocks, compact blocks, snapshot sync and Avalanche, the message size limits, relay timing and the network-size estimate. Byte layouts are in [Serialization formats](serialization.md); per-network ports, magic and seeds are in [Network parameters](network-parameters.md). Mempool reconciliation is in [Snowstorm](snowstorm.md).
 
 ## Transports
 
@@ -35,59 +16,9 @@ A Lotus node accepts P2P connections only over WebSocket and WebTransport.
 - With `-listen=1` (the default), `-p2pwslisten` must be on (the default); peers can only connect over WebSocket.
 - A WebSocket upgrade that does not offer the `p2p-lotus` subprotocol is refused with HTTP 400 ("Sec-WebSocket-Protocol p2p-lotus required").
 - TLS or Tor protects the bytes. Nothing in the P2P framing authenticates a peer.
-
-### `p2p-lotus` message framing
-
-A `p2p-lotus` message has no network magic, no length field and no checksum: the WebSocket message frames it.
-
-| Field | Type | Bytes | Meaning |
-| --- | --- | --- | --- |
-| `id` | u8 | 1 | Message id from the table below. `0` means the type is given by name. |
-| `name_length` | u8 | 1, only if `id = 0` | Length of the name, 1 to 12 |
-| `name` | ASCII | `name_length`, only if `id = 0` | Message type; every byte in `0x20..0x7e` |
-| `payload` | bytes | rest of the message | The message payload |
-
-- An empty message, a name length of 0 or above 12, or a message shorter than its type closes the connection.
-- An unknown id or a name with a byte outside `0x20..0x7e` is an invalid message type.
-- Inside the node each message is held as `length:u64 LE || id || payload`; that length never crosses the wire.
-
-WebSocket compression of a `p2p-lotus` message:
-
-| Frame bit | Meaning |
-| --- | --- |
-| none | Uncompressed. Messages under 64 bytes (`V2_COMPRESS_MIN`) are always sent this way. |
-| `RSV1` | zstd frame in the connection's compression context |
-| `RSV2` | zstd frame compressed independently of the connection, so one compressed copy serves every peer |
-
-### Message ids
-
-Ids are append-only: a slot is never reordered or reused.
-
-| Ids | Messages |
-| --- | --- |
-| 1–10 | `version`, `verack`, `addr`, `addrv2`, `sendaddrv2`, `inv`, `getdata`, `merkleblock`, `getblocks`, `getheaders` |
-| 11–20 | `tx`, `headers`, `block`, `getaddr`, `mempool`, `ping`, `pong`, `notfound`, `filterload`, `filteradd` |
-| 21–30 | `filterclear`, `sendheaders`, `feefilter`, `sendcmpct`, `cmpctblock`, `getblocktxn`, `blocktxn`, `getcfilters`, `cfilter`, `getcfheaders` |
-| 31–41 | `cfheaders`, `getcfcheckpt`, `cfcheckpt`, `avahello`, `avapoll`, `avaresponse`, `avaproof`, `getavaaddr`, `getavaproofs`, `avaproofs`, `avaproofsreq` |
-| 42–46 | `avatreasury`, `avabatch`, `minedheader`, `sealedheader`, `sealedblock` |
-| 47–49 | Retired (formerly `merklixsync`, `getmerklixbuck`, `merklixbuck`); kept empty |
-| 50–57 | `getshorttx`, `shorttx`, `getutxoroots`, `utxoroots`, `getutxoshard`, `utxoshard`, `getblockundo`, `blockundo` |
-| 58–60 | `sendinvshort`, `invshort`, `netsize` |
-
-The Snowstorm messages `snowstorm`, `ssgetbody`, `ssbody` and `ssstate` have no id and are sent by name.
-
-### The 28-byte message header
-
-Where a transport carries the inherited message header (WebTransport, and the node's header codec), it is:
-
-| Field | Type | Bytes | Meaning |
-| --- | --- | --- | --- |
-| `magic` | bytes | 4 | Network P2P magic |
-| `command` | ASCII | 12 | Message type, zero-padded; nonzero bytes after the first zero and non-printable bytes reject |
-| `payload_length` | u64 LE | 8 | Payload length |
-| `checksum` | bytes | 4 | First four bytes of `SHA256(SHA256(payload))` |
-
-The checksum detects corruption only. SHA256 here is a transport checksum, outside consensus hashing.
+- The `p2p-lotus` message framing, its compression bits and the message id table are in [Serialization formats](serialization.md#websocket-message-framing). The 28-byte message header used by WebTransport is in [Serialization formats](serialization.md#p2p-message-header); it carries the network magic ([Network parameters](network-parameters.md)) and a checksum.
+- In that header, a `command` with nonzero bytes after its first zero byte, or with a non-printable byte, rejects the message.
+- The header checksum detects corruption only. Its SHA256 is a transport checksum, outside consensus hashing.
 
 ## Handshake
 
@@ -111,8 +42,8 @@ The checksum detects corruption only. SHA256 here is a transport checksum, outsi
 
 ## Headers and blocks
 
-- A `block` payload is exactly one complete block: the 134-byte header, `transaction_count:u32`, then each transaction as its shortest CompactSize byte length followed by its bytes ([Serialization formats](serialization.md)).
-- `transaction_count` is at most `MAX_BLOCK_TRANSACTIONS` (33,554,432). A transaction frame longer than `MAX_TX_SIZE` rejects. Each transaction must fill its frame exactly; trailing bytes reject.
+- A `block` payload is exactly one complete block: the 134-byte header, `transaction_count:u32`, then each transaction as its shortest CompactSize byte length followed by its bytes ([Serialization formats](serialization.md#block-body)).
+- `transaction_count` is at most `MAX_BLOCK_TRANSACTIONS` ([Blocks, headers and proof of work](blocks.md)). A transaction frame longer than `MAX_TX_SIZE` rejects. Each transaction must fill its frame exactly; trailing bytes reject.
 - A `tx` payload is exactly one complete transaction.
 - No legacy metadata vector, 80/160-byte header, Bitcoin input/output encoding, witness marker or trailing extension is present.
 - `headers` is `CS(count)` followed by `count` bare 134-byte headers, at most 2000 (`MAX_HEADERS_RESULTS`). No transaction count follows a header. 2000 headers take 268,003 bytes.
@@ -121,7 +52,7 @@ The checksum detects corruption only. SHA256 here is a transport checksum, outsi
 
 ## Inventory
 
-`inv`, `getdata` and `notfound` are `CS(count) || (type:u32 || hash:h32)[count]`, at most 50,000 entries (`MAX_INV_SZ`).
+`inv`, `getdata` and `notfound` are `CS(count) || (type:u32 || hash:h32)[count]`, at most 50,000 entries (`MAX_INV_SZ`). Inventory types:
 
 | Inventory type | Value | Hash |
 | --- | --- | --- |
@@ -140,7 +71,7 @@ The checksum detects corruption only. SHA256 here is a transport checksum, outsi
 - **TxHash** is used for wire requests, recently received objects, compact matching, in-flight suppression and argument- or signature-specific rejection caching.
 - Distinct valid argument vectors can share a TxID and have different TxHashes. An invalid signature for one variant must not poison another variant's acceptance.
 - Only a proved core-invalid result is cached by TxID. Unavailable inputs, temporary locks, insufficient local fees and policy refusal are not permanent.
-- The mempool keeps one fully validated representative per `TxID`: if a valid transaction arrives whose `TxID` matches an unconfirmed entry with a different `TxHash`, the node keeps the variant with the lexicographically smaller 32-byte `TxHash` ([consensus](consensus.md) §8, [snowstorm](snowstorm.md) §3.4). A bounded full-TxHash recent-object cache supports reconstruction.
+- The mempool holds one variant per `TxID` ([Transactions](transactions.md)). A bounded full-TxHash recent-object cache supports reconstruction.
 - A `getdata` by TxHash is never read as a parent-TxID query. An orphan's unknown parent arrives by normal relay or chain sync.
 - Every relayed transaction carries all witnesses and arguments. Stripped data is a commitment projection, not a relayable transaction. No transport session or short id substitutes for full validation.
 
@@ -182,7 +113,7 @@ Reconstruction:
 
 ## Mined headers
 
-`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. The coinbase is at most `MAX_COINBASE_BYTES` (10,000 bytes). [Snowstorm](snowstorm-core.md) specifies how they are used.
+`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. The coinbase is at most `MAX_COINBASE_BYTES` ([Transactions](transactions.md)). [Snowstorm](snowstorm-core.md) specifies how they are used.
 
 ## Message size limits
 
@@ -195,7 +126,7 @@ No message's limit follows the block size limit or a node setting.
 
 ### 64-bit framing
 
-The block size limit has no ceiling ([consensus](consensus.md) C25), so no transport may have one: a valid block that cannot be carried would split the network. Every length that frames a message is 64-bit.
+The block size limit has no ceiling ([Blocks, headers and proof of work](blocks.md)), so no transport may have one: a valid block that cannot be carried would split the network. Every length that frames a message is 64-bit.
 
 | Transport | Largest message |
 | --- | --- |
@@ -228,8 +159,7 @@ A request body is at most 32 MiB without credentials and has no limit with them,
 
 - Every path that delivers a block (full block, compact block, mined header, disk import) enters the same block validation.
 - Transport may reject malformed messages or refuse local resources. It cannot skip signatures, relax an opcode rule, choose an ASERT anchor or reinterpret a state-root mismatch.
-- The best chain is the one with the greatest accumulated valid work.
-- Avalanche soft parking only defers local tip activation while Avalanche polls a non-conforming block. It never marks a block that passes the consensus rules permanently invalid.
+- Chain selection, parking and finality are in [Blocks, headers and proof of work](blocks.md).
 
 ## Snapshot sync and reverse peeling
 
@@ -248,7 +178,7 @@ A snapshot is taken at a pivot block. The pivot is eligible only if:
 | Message | Content |
 | --- | --- |
 | `getutxoroots` | `pivot_block_id` |
-| `utxoroots` | `pivot_block_id`, `height`, the monetary state record (56 or 92 bytes), 256 shard root entries, `history_root` |
+| `utxoroots` | `pivot_block_id`, `height`, the 92-byte monetary state record, 256 shard root entries, `history_root` |
 | `getutxoshard` | `pivot_block_id`, `prefix_depth` (8 to 16), `prefix_bits` |
 | `utxoshard` | `pivot_block_id`, `prefix_depth`, `prefix_bits`, boundary siblings from depth `prefix_depth − 1` down to 8, and the shard's coins sorted by `OutpointKey`, at most 4,096 |
 | `getblockundo` | A historical block's id |
@@ -270,8 +200,8 @@ A snapshot is taken at a pivot block. The pivot is eligible only if:
 
 - `avapoll` and `avaresponse` carry votes on `MSG_AVA_PROOF` (proofs), `MSG_BLOCK` (block finality and parking), `MSG_AVA_STAKE_CONTENDER` (staking reward), `MSG_AVA_TREASURY_CONTENDER` (treasury slate) and `MSG_AVA_MEMPOOL_BATCH` (pre-consensus batches, announced with `avabatch`).
 - Treasury contenders are derived locally in the treasury contender cache by tallying the treasury votes in the stakers' proofs. The node sends no treasury announcement. It still accepts an `avatreasury` message (`prevblockhash`, `outputs`, `totalReward`) for a known parent block and valid treasury outputs, and adds that slate as a contender.
-- Block construction pays the coinbase 25% treasury and 75% miner before Avalanche quorum, and 25% treasury, 25% stakers and 50% miner after. Avalanche enforces the shares by parking; they are not consensus rules ([issuance](decisions/issuance-and-time.md)).
-- Parking policies stay inactive until `Processor::isQuorumEstablished()`: outside initial block download, a minimum number of Avalanche nodes, a minimum number of nodes that sent `avaproofs`, a minimum total stake, a minimum connected share of that stake and, where the network sets one, a minimum staked fraction of the issued supply the tip commits to. There is no block-height constant. Once established, quorum is latched; only the node-count minimum is checked again.
+- How the coinbase is split between miner, stakers and treasury is in [Monetary rules](monetary.md).
+- When parking policies apply, and the quorum conditions, are in [Blocks, headers and proof of work](blocks.md); the per-network values are in [Network parameters](network-parameters.md#avalanche-stakes-and-quorum).
 
 ### Stake ownership
 
@@ -279,9 +209,9 @@ Each stake in an Avalanche proof names a coin and is signed with a compressed se
 
 - The coin is stakeable only if it is an unspent native output with no flags, no token and no state, whose single branch is the leaf of the keyhash program `DUP BLAKE3 PUSH32 h EQUALVERIFY CHECKSIG` and whose paths are `[[0]]`.
 - This is the lock of a type-1 (keyhash) address for `x`, so a coin received at an ordinary wallet address can be staked without moving it. The proof format carries nothing more.
-- The stake's amount, creation height and coinbase flag must match the coin, and the coin must have the network's stake confirmations.
+- The stake's amount, creation height and coinbase flag must match the coin, and the coin must have the network's stake confirmations ([Network parameters](network-parameters.md#avalanche-stakes-and-quorum)).
 - Legacy outputs and every other native lock (bare key, multisig, script) cannot be staked.
-- A proof's payout script must be a native keyhash program. Regtest also accepts the inherited standard scripts.
+- A proof's payout script must be a native keyhash program ([regtest differs](network-parameters.md#what-regtest-keeps-different)).
 
 ## Connections and relay timing
 
@@ -299,7 +229,7 @@ Each stake in an Avalanche proof names a coin and is signed with a compressed se
 - `sendinvshort` (`version:u32`, `flags:u64`, sent after `verack`) offers short-id announcements (`TXRELAY_INVSHORT`) and high-bandwidth relay (`TXRELAY_HIGH_BANDWIDTH`: `sealedheader` announcements and unsolicited `shorttx` bodies). A peer uses a feature only if both sides set it; ordinary compact-block negotiation does not opt into it.
 - `invshort` is `epoch_id:h32` and a vector of 64-bit short ids. `epoch_id` names the key the ids were computed with (the sender's chain tip). Missing transactions are fetched with `getshorttx`.
 - `feefilter` keeps its inherited meaning.
-- How many peers Snowstorm polls, and when a round opens, is stated once in [snowstorm-core.md §8.1.1](snowstorm-core.md).
+- How many peers Snowstorm polls, its connection limits and when a round opens are in [Snowstorm](snowstorm.md#peers-and-sampling).
 
 ## Estimated network size (`netsize`)
 
@@ -366,22 +296,20 @@ The estimate is one value for every reader: gauges `fullnode_estimated_network_s
 
 ### What reads it
 
-Nothing decides anything from the estimate: no consensus rule and no Snowstorm rule. Whether a Snowstorm round opens depends only on how many peers it polls and the node's minimum, which is the sample size outside regtest ([snowstorm-core.md §8.1.1](snowstorm-core.md)). The host samples the estimate once per tip, for `getsnowstorminfo` alone: for a tip in the window, or one block above the window's tip, it is taken from the settled blocks below that tip; for any other tip there is none.
+Nothing decides anything from the estimate: no consensus rule and no Snowstorm rule. Whether a Snowstorm round opens depends only on how many peers it polls and the node's minimum, which is the sample size outside regtest ([Snowstorm reconciliation core](snowstorm-core.md) §8.1.1). The host samples the estimate once per tip, for `getsnowstorminfo` alone: for a tip in the window, or one block above the window's tip, it is taken from the settled blocks below that tip; for any other tip there is none.
 
 ### Attacks
 
 - **Inflating.** A peer that fabricates small ids makes the network look larger. It must try many keys: each attempt costs a key generation, a hash-to-curve and a point multiplication, measured at 32 µs (about 31,000 attempts per second on one core of an Apple M-series machine), against 2.1 µs (about 480,000 per second) when an id is a hash of the public key. The verifiable id raises the cost by that factor, about 15, and no more. Inflating by a factor `F` on `T` nodes takes about `F·T` attempts per block: for `T = 1,000` and `F = 10`, about 0.32 CPU-seconds per block.
 - **Deflating.** An attacker can withhold its own ids; the estimate then tends to the number of honest nodes. It cannot suppress honest nodes' small ids, because every honest node relays the smallest valid claim it has seen: one honest path from the holder of a block's smallest id to the victim suffices. A peer cannot make a block count by setting the bit and sending nothing, or by sending bad proofs (each is checked and penalised). Suppression needs a full eclipse.
 - **Eclipse and partition.** An eclipsed node, or a partitioned group, hears only its own side's claims and estimates its own side's size. Snowstorm polls only peers the node dialled itself. Claims from inbound peers are safe to hear: an extra claim can only lower a block's minimum, that is, inflate the estimate.
-- **Against Snowstorm.** Snowstorm reads no estimate, so inflating or deflating it changes neither whether a node polls nor what it freezes. [snowstorm-core.md §8.1.1](snowstorm-core.md) states what the minimum does not address.
+- **Against Snowstorm.** Snowstorm reads no estimate, so inflating or deflating it changes neither whether a node polls nor what it freezes. [Snowstorm reconciliation core](snowstorm-core.md) §8.1.1 states what the minimum does not address.
 - **The median.** The estimate is the median over up to 61 settled blocks. An occasional false small id does not move it; a false small id in most blocks does.
 - The estimate provides no Sybil resistance and is not a safety bound.
 
 ### Limits
 
 The estimate counts nodes that make claims, not nodes that validate or mine. Its spread over 61 blocks is about 18% at any network size, and it lags changes in the network by tens of blocks. It is not a consensus input and is not authenticated beyond each claim's proof.
-
----
 
 ## References
 

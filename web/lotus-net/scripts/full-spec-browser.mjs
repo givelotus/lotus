@@ -32,8 +32,8 @@ for (const engine of [chromium, webkit]) {
           await page.locator('.spec-mobile-outline summary').click()
         }
         await page.getByRole('navigation', { name: 'Specification chapters', exact: true })
-          .getByRole('link', { name: /consensus specification/i }).click()
-        assert.equal(new URL(page.url()).hash, '#chapter-consensus')
+          .getByRole('link', { name: 'Transactions', exact: true }).click()
+        assert.equal(new URL(page.url()).hash, '#chapter-transactions')
         await page.waitForFunction(() => document.querySelector('main').dataset.diagramsReady === 'true')
         const checks = await page.evaluate(() => {
           const ids = Array.from(document.querySelectorAll('[id]'), node => node.id)
@@ -73,7 +73,7 @@ for (const engine of [chromium, webkit]) {
           await page.evaluate(() => document.documentElement.style.fontSize = '200%')
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         }
-        const pinned = await page.locator('#chapter-consensus').getByRole('link', { name: 'Open chapter separately' }).getAttribute('href')
+        const pinned = await page.locator('#chapter-transactions').getByRole('link', { name: 'Open chapter separately' }).getAttribute('href')
         assert.equal((await page.request.get(origin + pinned)).status(), 200)
         await page.goto(origin + '/shop/')
         const marks = page.getByRole('list', { name: 'Merchandise' }).locator('img.product-mark')

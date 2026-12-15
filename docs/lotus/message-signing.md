@@ -29,7 +29,7 @@ digest = SHA256(SHA256(preimage))
 | message | length | UTF-8 bytes |
 
 - The prefix keeps message signatures apart from transaction signatures. The chain id keeps them apart between networks.
-- Every network's chain id is the tagged hash of its name ([commitments](decisions/commitments-and-state.md)); regtest's is not zero.
+- Every network's chain id is the tagged hash of its name ([network parameters](network-parameters.md#networks)); regtest's is not zero.
 - Another interpretation of the bytes needs another version byte.
 
 ## Signature envelope

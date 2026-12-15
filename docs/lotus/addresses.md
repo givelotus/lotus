@@ -147,7 +147,7 @@ Guarantees for a 61-symbol body: any ≤ 6 substitutions (claimed by cashaddr; �
 
 `K = SHA256("xpi address checksum" || chain_id || counter)[0:5]` as a big-endian integer, with `counter` the smallest single byte such that (a) `K >> 35 != 0` and (b) for every existing network constant `K'`, no pattern of ≤ 4 symbol substitutions has syndrome `K ^ K'` (checked meet-in-the-middle: `K ^ K'` must not be the sum of two syndromes of weight ≤ 2, of which there are about 1.76 million). For the three networks `counter = 0`.
 
-The constants were fixed from the chain ids the networks had at the time. The chain ids have since changed ([commitments](decisions/commitments-and-state.md)); the constants have not, and they are never derived again:
+The constants were fixed from the chain ids the networks had at the time. The chain ids have since changed ([network parameters](network-parameters.md#networks)); the constants have not, and they are never derived again:
 
 ```
 mainnet, from 960da6d7e4c6f4fe0b639f08e7c344a2c654610aed4b3377149666406a0d1597 -> 0xb70061479e
@@ -190,7 +190,7 @@ Payment request: `xpi:<address>[?amount=<decimal XPI>...]`, BIP21 style. Scheme 
 - Coinbase versions 1 and 2 (legacy) are accepted only on regtest, with a legacy address.
 - There is no automatic translation based on whether the node owns the key. A legacy P2PKH address holds HASH160 of a SEC public key; BLAKE3 of the x-only key cannot be derived from it.
 - Native scripts run with the native opcode table, not the legacy Bitcoin Script table. Hashing raw legacy P2PKH bytecode into a native branch does not make the type-1 program, and such an output is unspendable. Rescan, restart, relabeling or ownership lookup cannot repair it.
-- The staking reward is paid to the proof's payout script, which must be a native keyhash program ([peering](peering.md#stake-ownership)). The treasury share is paid to the treasury slate Avalanche selects ([issuance](decisions/issuance-and-time.md)).
+- The staking reward is paid to the proof's payout script, which must be a native keyhash program ([stake ownership](networking.md#stake-ownership)). The treasury share is paid to the treasury slate Avalanche selects ([coinbase payouts](monetary.md#coinbase-payouts)).
 - Implementations fail closed when a required native payment cannot be built; they never invent a recipient or translate legacy hashes.
 
 ---

@@ -26,8 +26,7 @@ export const specPages = [
   { group: 'Protocol', slug: 'snowstorm', file: 'snowstorm.md', label: 'Snowstorm' },
   // Frozen by the node's Snowstorm tests: published as its normative span, with its own § numbers.
   { group: 'Protocol', slug: 'snowstorm-core', file: 'snowstorm-core.md', label: 'Snowstorm reconciliation core', span: 'snowstorm-core-normative', numbered: false },
-  { group: 'Protocol', slug: 'mempool-reconciliation', file: 'mempool-reconciliation.md', label: 'Mempool reconciliation' },
-  { group: 'Protocol', slug: 'networking', file: 'peering.md', label: 'Networking and sync' },
+  { group: 'Protocol', slug: 'networking', file: 'networking.md', label: 'Networking and sync' },
   { group: 'Protocol', slug: 'network-parameters', file: 'network-parameters.md', label: 'Network parameters' },
   { group: 'Protocol', slug: 'not-in-lotus-at-launch', file: 'not-in-lotus-at-launch.md', label: 'Not in Lotus at launch' },
   { group: 'Building on Lotus', slug: 'lotus-language', file: 'lotus-language.md', label: 'Lotus language' },
@@ -67,6 +66,11 @@ function readTree(root, file) {
   if (!existsSync(abs)) throw new Error(`Published specification file is missing from the tree: ${file}`)
   return readFileSync(abs, 'utf8')
 }
+
+// Links inside frozen text that name a page or heading since folded into a topic page.
+const frozenLinks = new Map([
+  ['docs/lotus/peering.md#estimated-network-size-netsize-as-built', 'docs/lotus/networking.md#estimated-network-size-netsize'],
+])
 
 const routeOf = page => base + (page.slug ? page.slug + '/' : '')
 const md = new MarkdownIt({ html: true })
@@ -221,7 +225,9 @@ md.renderer.rules.link_open = (tokens, index, options, env, self) => {
   const token = tokens[index]
   const href = token.attrGet('href')
   if (href && !/^(?:#|[a-z]+:|\/\/)/i.test(href)) {
-    const url = new URL(href, 'https://source.invalid/' + env.file)
+    let url = new URL(href, 'https://source.invalid/' + env.file)
+    const moved = frozenLinks.get(decodeURIComponent(url.pathname.slice(1)) + url.hash)
+    if (moved) url = new URL(moved, 'https://source.invalid/')
     const file = decodeURIComponent(url.pathname.slice(1))
     const route = env.routes.get(file)
     token.attrSet('href', (route ?? env.blob + file) + url.search + url.hash)
@@ -274,7 +280,7 @@ const stripTags = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim
 
 // Number the page's h2 and h3 headings (page n: n.1, n.1.1, ...) and collect them for the tree.
 // The page must have exactly one h1, no skipped heading levels and no repeated id.
-function structure(html, number, file) {
+export function structure(html, number, file) {
   const problems = []
   const levels = [...html.matchAll(/<h([1-6])\b/g)].map(m => Number(m[1]))
   if (levels.filter(level => level === 1).length !== 1) problems.push(`${file}: needs exactly one h1, has ${levels.filter(level => level === 1).length}`)
@@ -329,7 +335,17 @@ function pager(pages, index) {
 }
 
 // Highlight the heading being read in the sidebar tree. The tree works without it.
-const scrollSpy = `<script>(function(){var links={};document.querySelectorAll('.spec-nav a[href*="#"]').forEach(function(a){var id=decodeURIComponent(a.hash.slice(1));if(a.pathname===location.pathname)(links[id]=links[id]||[]).push(a)});var heads=[].slice.call(document.querySelectorAll('.spec-article h2[id],.spec-article h3[id]')).filter(function(h){return links[h.id]});if(!heads.length||!('IntersectionObserver' in window))return;var on=[];function mark(id){on.forEach(function(a){a.removeAttribute('aria-current')});on=links[id]||[];on.forEach(function(a){a.setAttribute('aria-current','location')})}var seen=new Set();new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)seen.add(e.target);else seen.delete(e.target)});var top=heads.find(function(h){return seen.has(h)});if(top)mark(top.id)},{rootMargin:'0px 0px -70% 0px'}).observe&&heads.forEach(function(h,i,all){(window.__specSpy=window.__specSpy||new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting)seen.add(e.target);else seen.delete(e.target)});var top=all.find(function(x){return seen.has(x)});if(top)mark(top.id)},{rootMargin:'0px 0px -70% 0px'})).observe(h)})})();</script>`
+const scrollSpy = `<script>(function(){
+var links={};
+document.querySelectorAll('.spec-nav a[href*="#"]').forEach(function(a){if(a.pathname!==location.pathname)return;var id=decodeURIComponent(a.hash.slice(1));(links[id]=links[id]||[]).push(a)});
+var heads=[].slice.call(document.querySelectorAll('.spec-article h2[id],.spec-article h3[id]')).filter(function(h){return links[h.id]});
+if(!heads.length)return;
+var on=[],queued=false;
+function mark(){queued=false;var line=window.innerHeight*0.25,current=null;for(var i=0;i<heads.length;i++){if(heads[i].getBoundingClientRect().top<=line)current=heads[i];else break}
+var next=current?links[current.id]:[];if(next===on)return;on.forEach(function(a){a.removeAttribute('aria-current')});on=next;on.forEach(function(a){a.setAttribute('aria-current','location')})}
+function queue(){if(!queued){queued=true;requestAnimationFrame(mark)}}
+addEventListener('scroll',queue,{passive:true});addEventListener('resize',queue);mark();
+})();</script>`
 
 // Anchor the opcode table rows so the opcode index can link to each instruction.
 function anchorInstructions(html, anchors) {
