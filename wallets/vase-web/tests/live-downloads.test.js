@@ -2,17 +2,22 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
   CLAIM_ENTRY_PATTERN,
   DOWNLOAD_FILENAME_PATTERN,
+  createLiveGateway,
+  extensionCorsHeaders,
   handleDownloadRequest,
   handleMissingWalletAssetRequest,
   handleSpaEntryRequest,
   handleWalletEntryRequest,
   handleWellKnownRequest,
+  isDesktopAppOrigin,
   isEnteringWalletNavigation,
   isSpaEntrypoint,
+  isStandaloneClientOrigin,
   parseDownloadFilename,
 } from '../scripts/live-server.mjs';
 
@@ -299,5 +304,149 @@ test('handleWellKnownRequest serves apple-app-site-association and assetlinks.js
     assert.equal(postRes.statusCode, 405);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('gateway accepts exact Tauri desktop origins for /node-profile and /api/v1/chronik/* and rejects arbitrary origins with 403', async () => {
+  const allowedDesktopOrigins = [
+    'tauri://localhost',
+    'http://tauri.localhost',
+    'https://tauri.localhost',
+  ];
+  const rejectedOrigins = [
+    'https://evil.example',
+    'http://tauri.localhost.evil.com',
+    'tauri://localhost:1234',
+    'tauri://evil',
+  ];
+
+  for (const origin of allowedDesktopOrigins) {
+    assert.equal(isDesktopAppOrigin(origin), true, `expected ${origin} to be a desktop origin`);
+    assert.equal(isStandaloneClientOrigin(origin), true, `expected ${origin} to be a standalone client origin`);
+    assert.equal(extensionCorsHeaders({ headers: { origin } })['access-control-allow-origin'], origin);
+  }
+  for (const origin of rejectedOrigins) {
+    assert.equal(isDesktopAppOrigin(origin), false, `expected ${origin} to be rejected`);
+    assert.equal(isStandaloneClientOrigin(origin), false, `expected ${origin} to be rejected`);
+    assert.deepEqual(extensionCorsHeaders({ headers: { origin } }), {});
+  }
+
+  const gateway = createLiveGateway({
+    output: '/nonexistent',
+    hosted: true,
+    testnetProfileId: 'lotus-testnet',
+    paymentMarker: '<meta name="vase-testnet-payments" content="lotus-testnet">',
+    readIdentity: async () => ({
+      profileId: 'lotus-testnet',
+      checkpoint: { hash: 'a'.repeat(64), height: 1 },
+    }),
+    fetchChronik: async (path, init) => new Response(JSON.stringify({ path, method: init.method }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+
+  const makeReq = (method, url, headers, body = '') => Object.assign(
+    Readable.from(body ? [Buffer.from(body)] : []),
+    { method, url, headers },
+  );
+
+  for (const clientOrigin of allowedDesktopOrigins) {
+    // OPTIONS preflight on /node-profile
+    const preflightProfileRes = createMockResponse();
+    await gateway(
+      makeReq('OPTIONS', '/node-profile', {
+        host: 'wallet.lotus.net',
+        origin: clientOrigin,
+        'sec-fetch-site': 'cross-site',
+      }),
+      preflightProfileRes,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(preflightProfileRes.statusCode, 204);
+    assert.equal(preflightProfileRes.headers['access-control-allow-origin'], clientOrigin);
+    assert.equal(preflightProfileRes.headers.vary, 'Origin');
+
+    // GET /node-profile
+    const profileRes = createMockResponse();
+    await gateway(
+      makeReq('GET', '/node-profile', {
+        host: 'wallet.lotus.net',
+        origin: clientOrigin,
+        'sec-fetch-site': 'cross-site',
+      }),
+      profileRes,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(profileRes.statusCode, 200);
+    assert.equal(profileRes.headers['access-control-allow-origin'], clientOrigin);
+    assert.equal(profileRes.headers.vary, 'Origin');
+    assert.equal(JSON.parse(profileRes.body).walletPayments, true);
+
+    // GET /api/v1/chronik/status
+    const statusRes = createMockResponse();
+    await gateway(
+      makeReq('GET', '/api/v1/chronik/status', {
+        host: 'wallet.lotus.net',
+        origin: clientOrigin,
+        'sec-fetch-site': 'cross-site',
+      }),
+      statusRes,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(statusRes.statusCode, 200);
+    assert.equal(statusRes.headers['access-control-allow-origin'], clientOrigin);
+    assert.equal(statusRes.headers.vary, 'Origin');
+
+    // POST /api/v1/chronik/branches/utxos
+    const queryBody = JSON.stringify({ branches: [] });
+    const postRes = createMockResponse();
+    await gateway(
+      makeReq('POST', '/api/v1/chronik/branches/utxos', {
+        host: 'wallet.lotus.net',
+        origin: clientOrigin,
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/json',
+        'content-length': String(queryBody.length),
+      }, queryBody),
+      postRes,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(postRes.statusCode, 200);
+    assert.equal(postRes.headers['access-control-allow-origin'], clientOrigin);
+    assert.equal(postRes.headers.vary, 'Origin');
+  }
+
+  for (const evilOrigin of rejectedOrigins) {
+    for (const [method, url, extraHeaders, body] of [
+      ['OPTIONS', '/node-profile', {}, ''],
+      ['GET', '/node-profile', {}, ''],
+      ['GET', '/api/v1/chronik/status', {}, ''],
+      ['POST', '/api/v1/chronik/branches/utxos', { 'content-type': 'application/json', 'content-length': '2' }, '{}'],
+    ]) {
+      const res = createMockResponse();
+      await gateway(
+        makeReq(method, url, {
+          host: 'wallet.lotus.net',
+          origin: evilOrigin,
+          'sec-fetch-site': 'cross-site',
+          ...extraHeaders,
+        }, body),
+        res,
+        () => assert.fail('should not fall through'),
+        'https://wallet.lotus.net',
+        null,
+      );
+      assert.equal(res.statusCode, 403, `${method} ${url} from ${evilOrigin} should return 403`);
+      assert.equal(res.headers['access-control-allow-origin'], undefined);
+    }
   }
 });
