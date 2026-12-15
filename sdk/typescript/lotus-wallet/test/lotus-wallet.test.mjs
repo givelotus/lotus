@@ -503,6 +503,30 @@ const coin = (n, value) => ({
 });
 const pay = (value) => [{ kind: 'spendable', value, root: RECIPIENT_ROOT }];
 
+// lotusd cda82be7e1: CheckNativeOutputMinimum (src/consensus/tx_verify.cpp) refuses a spendable
+// output below dust_limit with bad-txns-vout-dust; MAX_TX_INPUTS (src/lotus_v2/transaction.h) is 256.
+test('the planner refuses a spendable output the node would reject as dust', () => {
+  const nodeRates = { ...rates(8_000n), dustLimitAtoms: 10_000n };
+  assert.throws(
+    () => planLotusOutputs([coin(1, 1_000_000n)], pay(9_999n), nodeRates),
+    /below the dust limit/,
+  );
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], pay(10_000n), nodeRates).totalOut, 10_000n);
+  const commitment = lotusPaymentOutputs({ recipientRoot: RECIPIENT_ROOT, value: 10_000n, commitment: new Uint8Array(32) });
+  assert.equal(planLotusOutputs([coin(1, 1_000_000n)], commitment, nodeRates).outputs.length, 2);
+});
+
+test('the planner stays within the node input limit and falls back to the largest coins', () => {
+  const small = Array.from({ length: 300 }, (_, i) => ({ ...coin(i + 2, 1_000n), outIdx: i }));
+  const plan = planLotusOutputs([...small, coin(1, 1_000_000n)], pay(100_000n), rates(8_000n));
+  assert.equal(plan.selected.length, 1);
+  assert.equal(plan.selected[0].value, 1_000_000n);
+  assert.throws(
+    () => planLotusOutputs(small, pay(100_000n), rates(8_000n)),
+    LotusInsufficientFundsError,
+  );
+});
+
 test('the planner prices each candidate at the published rate', () => {
   // 1 input, payment + change: C_tx = 1,537; at 8,000 atoms per 1,000 cost units that is 12,296 atoms.
   const withChange = planLotusOutputs([coin(1, 1_000_000n)], pay(100_000n), rates(8_000n));
