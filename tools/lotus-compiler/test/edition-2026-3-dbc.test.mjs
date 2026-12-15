@@ -937,7 +937,7 @@ test('10. docs/lotus/lotus-language.md and web/lotus-net specs.mjs render intera
   });
   assert.equal(runSpecs.status, 0, runSpecs.stderr);
 
-  const renderedHtmlPath = join(REPO_ROOT, 'web/lotus-net/public/developers/specs/lotus-language/index.html');
+  const renderedHtmlPath = join(REPO_ROOT, 'web/lotus-net/.spec-check/developers/specs/lotus-language/index.html');
   const html = readFileSync(renderedHtmlPath, 'utf8');
   assert.match(html, /data-sdk-tabs/);
   assert.match(html, /role="tablist"/);
