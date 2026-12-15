@@ -12,7 +12,7 @@ This is the specification of Lotus, the rules the Lotus node enforces. Each rule
 
 ## How to read it
 
-The Protocol pages state the rules the node enforces; the pages under Building on Lotus specify the formats and interfaces that wallets, tools and services share. Pages and their sections are numbered. [Conformance tests](conformance.md) lists the shared test vectors.
+The Protocol pages state the rules the node enforces; the pages under Building on Lotus specify the formats and interfaces that wallets, tools and services share. Pages and their sections are numbered. [Conformance tests](conformance.md) lists the shared test vectors, and [Exploratory QA loop scenario catalog](qa-loop-scenarios.md) lists the responsive end-to-end scenarios verified across Vase, Citizens, and Explorer.
 
 ## Validity
 
