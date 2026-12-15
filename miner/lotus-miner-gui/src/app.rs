@@ -306,6 +306,8 @@ pub struct MinerApp {
     palette: LotusPalette,
     mining_started_at: Option<Instant>,
     copied_logs_until: Option<Instant>,
+    pending_restart: bool,
+    session_stats_offset: V2Stats,
 }
 
 impl MinerApp {
@@ -363,6 +365,8 @@ impl MinerApp {
             palette,
             mining_started_at: None,
             copied_logs_until: None,
+            pending_restart: false,
+            session_stats_offset: V2Stats::default(),
         }
     }
 
@@ -394,28 +398,62 @@ impl MinerApp {
             .hashrates()
             .last()
             .map(|entry| entry.hashrate / 1e6);
-        let mut status = self.status.lock().unwrap();
-        if matches!(
-            status.state,
-            WorkerState::Connecting | WorkerState::Mining | WorkerState::PoolUnreachable
-        ) {
-            if got_new_job {
-                status.state = WorkerState::Mining;
-            } else if saw_pool_error {
-                status.state = WorkerState::PoolUnreachable;
-            }
-            if matches!(status.state, WorkerState::Mining) {
-                if let Some(mh_s) = latest_hashrate {
-                    status.measured_mh_s = Some(mh_s);
+        let mut should_restart = false;
+        {
+            let mut status = self.status.lock().unwrap();
+            if matches!(
+                status.state,
+                WorkerState::Connecting | WorkerState::Mining | WorkerState::PoolUnreachable
+            ) {
+                if got_new_job {
+                    status.state = WorkerState::Mining;
+                } else if saw_pool_error {
+                    status.state = WorkerState::PoolUnreachable;
+                }
+                if matches!(status.state, WorkerState::Mining) {
+                    if let Some(mh_s) = latest_hashrate {
+                        status.measured_mh_s = Some(mh_s);
+                    }
                 }
             }
+            if matches!(status.state, WorkerState::Idle) && self.pending_restart {
+                self.session_stats_offset.hashes = self
+                    .session_stats_offset
+                    .hashes
+                    .saturating_add(status.last_stats.hashes);
+                self.session_stats_offset.jobs = self
+                    .session_stats_offset
+                    .jobs
+                    .saturating_add(status.last_stats.jobs);
+                self.session_stats_offset.shares_accepted = self
+                    .session_stats_offset
+                    .shares_accepted
+                    .saturating_add(status.last_stats.shares_accepted);
+                self.session_stats_offset.shares_rejected = self
+                    .session_stats_offset
+                    .shares_rejected
+                    .saturating_add(status.last_stats.shares_rejected);
+                self.session_stats_offset.blocks = self
+                    .session_stats_offset
+                    .blocks
+                    .saturating_add(status.last_stats.blocks);
+                self.pending_restart = false;
+                should_restart = true;
+            } else if matches!(status.state, WorkerState::Idle | WorkerState::Error(_)) {
+                self.pending_restart = false;
+                self.mining_started_at = None;
+            }
         }
-        if matches!(status.state, WorkerState::Idle | WorkerState::Error(_)) {
-            self.mining_started_at = None;
+        if should_restart {
+            self.start_mining_internal(true);
         }
     }
 
     fn start_mining(&mut self) {
+        self.start_mining_internal(false);
+    }
+
+    fn start_mining_internal(&mut self, preserve_session: bool) {
         let worker_id = match v2_rpc::resolve_worker_id(
             &self.settings.payout_address,
             &self.settings.worker_label,
@@ -442,7 +480,13 @@ impl MinerApp {
         let control = Arc::new(V2RunControl::new());
         self.active_control = Some(Arc::clone(&control));
         self.last_seen_jobs = 0;
-        self.mining_started_at = Some(Instant::now());
+        self.pending_restart = false;
+        if !preserve_session {
+            self.session_stats_offset = V2Stats::default();
+            self.mining_started_at = Some(Instant::now());
+        } else if self.mining_started_at.is_none() {
+            self.mining_started_at = Some(Instant::now());
+        }
 
         {
             let mut status = self.status.lock().unwrap();
@@ -549,6 +593,7 @@ impl MinerApp {
     }
 
     fn stop_mining(&mut self) {
+        self.pending_restart = false;
         if let Some(control) = &self.active_control {
             control.request_stop();
             let mut status = self.status.lock().unwrap();
@@ -562,6 +607,24 @@ impl MinerApp {
                 status.state = WorkerState::Stopping;
             }
             self.log.info("Stop requested...");
+        }
+    }
+
+    fn request_live_tuning_restart(&mut self, reason: &str) {
+        if let Some(control) = &self.active_control {
+            self.pending_restart = true;
+            control.request_stop();
+            let mut status = self.status.lock().unwrap();
+            if matches!(
+                status.state,
+                WorkerState::Starting
+                    | WorkerState::Connecting
+                    | WorkerState::Mining
+                    | WorkerState::PoolUnreachable
+            ) {
+                status.state = WorkerState::Stopping;
+            }
+            self.log.info(format!("{reason} — applying..."));
         }
     }
 
@@ -630,7 +693,7 @@ impl MinerApp {
     }
 
     fn current_stats(&self, last_stats: &V2Stats, state: &WorkerState) -> V2Stats {
-        if matches!(
+        let base = if matches!(
             state,
             WorkerState::Connecting
                 | WorkerState::Mining
@@ -638,10 +701,24 @@ impl MinerApp {
                 | WorkerState::Stopping
         ) {
             if let Some(control) = &self.active_control {
-                return control.snapshot();
+                control.snapshot()
+            } else {
+                last_stats.clone()
             }
+        } else {
+            last_stats.clone()
+        };
+        V2Stats {
+            hashes: base.hashes.saturating_add(self.session_stats_offset.hashes),
+            jobs: base.jobs.saturating_add(self.session_stats_offset.jobs),
+            shares_accepted: base
+                .shares_accepted
+                .saturating_add(self.session_stats_offset.shares_accepted),
+            shares_rejected: base
+                .shares_rejected
+                .saturating_add(self.session_stats_offset.shares_rejected),
+            blocks: base.blocks.saturating_add(self.session_stats_offset.blocks),
         }
-        last_stats.clone()
     }
 
     fn collect_chart_window(&self) -> ChartWindowStats {
@@ -704,7 +781,6 @@ impl MinerApp {
         let p = self.palette;
         let panel_frame = Frame::new()
             .fill(p.sidebar_bg)
-            .stroke(Stroke::new(1.0_f32, p.border_default))
             .inner_margin(Margin::symmetric(18, 16));
 
         egui::SidePanel::left("settings_panel")
@@ -737,22 +813,13 @@ impl MinerApp {
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let toggle = egui::Button::new(
-                            RichText::new(self.settings.theme.toggle_label())
-                                .size(11.5)
-                                .color(p.ink_secondary),
-                        )
-                        .fill(p.surface)
-                        .stroke(Stroke::new(1.0_f32, p.border_default))
-                        .corner_radius(CornerRadius::same(7))
-                        .min_size(vec2(48.0, 24.0));
-                        if ui
-                            .add(toggle)
-                            .on_hover_text("Switch between Dark and Light themes")
-                            .clicked()
-                        {
-                            self.settings.theme = self.settings.theme.toggled();
-                        }
+                        theme::segmented_control(
+                            ui,
+                            &p,
+                            &mut self.settings.theme,
+                            &[(ThemeMode::Dark, "Dark"), (ThemeMode::Light, "Light")],
+                            true,
+                        );
                     });
                 });
 
@@ -771,7 +838,7 @@ impl MinerApp {
                             ui.add_space(4.0);
                             let mut active_network =
                                 NetworkPreset::from_pool_url(&self.settings.pool_url);
-                            if theme::segmented_control(
+                            if theme::segmented_control_full_width(
                                 ui,
                                 &p,
                                 &mut active_network,
@@ -781,6 +848,7 @@ impl MinerApp {
                                     (NetworkPreset::Custom, "Custom"),
                                 ],
                                 !is_busy,
+                                field_width,
                             ) {
                                 match active_network {
                                     NetworkPreset::Testnet => {
@@ -847,42 +915,8 @@ impl MinerApp {
                                     }
                                 });
 
-                            ui.add_space(12.0);
-                            if self.settings.backend == BackendChoice::Cpu {
-                                ui.horizontal(|ui| {
-                                    theme::section_label(ui, &p, "CPU Threads");
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            let label = if self.settings.cpu_threads == 0 {
-                                                "Auto (all cores)".to_string()
-                                            } else {
-                                                format!("{} threads", self.settings.cpu_threads)
-                                            };
-                                            ui.label(
-                                                RichText::new(label)
-                                                    .size(11.0)
-                                                    .monospace()
-                                                    .color(p.ink_muted),
-                                            );
-                                        },
-                                    );
-                                });
-                                ui.add_space(4.0);
-                                let max_threads = std::thread::available_parallelism()
-                                    .map(|n| n.get())
-                                    .unwrap_or(64)
-                                    .max(1);
-                                ui.spacing_mut().slider_width = (field_width - 68.0).max(120.0);
-                                ui.add(
-                                    egui::Slider::new(
-                                        &mut self.settings.cpu_threads,
-                                        0..=max_threads,
-                                    )
-                                    .clamping(egui::SliderClamping::Always),
-                                )
-                                .on_hover_text("0 uses all available CPU cores");
-                            } else {
+                            if self.settings.backend != BackendChoice::Cpu {
+                                ui.add_space(12.0);
                                 theme::section_label(ui, &p, "GPU Device");
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {
@@ -920,8 +954,64 @@ impl MinerApp {
                                         );
                                     }
                                 });
+                            }
+                        });
 
-                                ui.add_space(12.0);
+                        // Intensity / CPU Threads stays editable while mining and hot-applies on release
+                        let can_tune_live = !is_busy || can_stop;
+                        ui.add_space(12.0);
+                        ui.add_enabled_ui(can_tune_live, |ui| {
+                            if self.settings.backend == BackendChoice::Cpu {
+                                ui.horizontal(|ui| {
+                                    theme::section_label(ui, &p, "CPU Threads");
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let label = if self.settings.cpu_threads == 0 {
+                                                "Auto (all cores)".to_string()
+                                            } else {
+                                                format!("{} threads", self.settings.cpu_threads)
+                                            };
+                                            ui.label(
+                                                RichText::new(label)
+                                                    .size(11.0)
+                                                    .monospace()
+                                                    .color(p.ink_muted),
+                                            );
+                                        },
+                                    );
+                                });
+                                ui.add_space(4.0);
+                                let max_threads = std::thread::available_parallelism()
+                                    .map(|n| n.get())
+                                    .unwrap_or(64)
+                                    .max(1);
+                                ui.spacing_mut().slider_width = (field_width - 68.0).max(120.0);
+                                let resp = ui
+                                    .add(
+                                        egui::Slider::new(
+                                            &mut self.settings.cpu_threads,
+                                            0..=max_threads,
+                                        )
+                                        .clamping(egui::SliderClamping::Always),
+                                    )
+                                    .on_hover_text(
+                                        "0 uses all available CPU cores (adjustable while mining)",
+                                    );
+                                let committed =
+                                    resp.drag_stopped() || (resp.changed() && !resp.dragged());
+                                if committed && can_stop {
+                                    let threads = self.settings.cpu_threads;
+                                    self.request_live_tuning_restart(&format!(
+                                        "CPU threads changed to {}",
+                                        if threads == 0 {
+                                            "auto".to_string()
+                                        } else {
+                                            threads.to_string()
+                                        }
+                                    ));
+                                }
+                            } else {
                                 let mut intensity =
                                     intensity_from_global_size(self.settings.global_size);
                                 let batch_nonces = (self.settings.global_size as u64)
@@ -954,14 +1044,26 @@ impl MinerApp {
                                         .step_by(1.0),
                                     )
                                     .on_hover_text(
-                                        "GPU work size (2^intensity work items per kernel launch). Higher values can improve throughput; lower values keep the desktop more responsive.",
+                                        "GPU work size (2^intensity work items per kernel launch). Can be adjusted live while mining.",
                                     );
                                 if slider_resp.changed() {
                                     self.settings.global_size =
                                         global_size_from_intensity(intensity);
                                 }
+                                let committed = slider_resp.drag_stopped()
+                                    || (slider_resp.changed() && !slider_resp.dragged());
+                                if committed && can_stop {
+                                    let new_batch = (self.settings.global_size as u64)
+                                        .saturating_mul(u64::from(self.settings.iters.max(1)));
+                                    self.request_live_tuning_restart(&format!(
+                                        "Intensity changed to {intensity} ({} nonces/batch)",
+                                        format_compact_nonces(new_batch)
+                                    ));
+                                }
                             }
+                        });
 
+                        ui.add_enabled_ui(!is_busy, |ui| {
                             ui.add_space(10.0);
                             egui::CollapsingHeader::new(
                                 RichText::new("Advanced Tuning")
@@ -1046,9 +1148,8 @@ impl MinerApp {
                             )
                             .fill(p.danger)
                             .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(10))
-                            .min_size(vec2(btn_width, 38.0));
-                            if ui.add(stop_btn).clicked() {
+                            .corner_radius(CornerRadius::same(10));
+                            if ui.add_sized(vec2(btn_width, 38.0), stop_btn).clicked() {
                                 self.stop_mining();
                             }
                         } else {
@@ -1060,9 +1161,14 @@ impl MinerApp {
                             )
                             .fill(p.accent)
                             .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(10))
-                            .min_size(vec2(btn_width, 38.0));
-                            if ui.add_enabled(!is_busy, start_btn).clicked() {
+                            .corner_radius(CornerRadius::same(10));
+                            if ui
+                                .add_enabled_ui(!is_busy, |ui| {
+                                    ui.add_sized(vec2(btn_width, 38.0), start_btn)
+                                })
+                                .inner
+                                .clicked()
+                            {
                                 self.start_mining();
                             }
                         }
@@ -1075,9 +1181,14 @@ impl MinerApp {
                         )
                         .fill(p.surface)
                         .stroke(Stroke::new(1.0_f32, p.border_default))
-                        .corner_radius(CornerRadius::same(10))
-                        .min_size(vec2(btn_width, 34.0));
-                        if ui.add_enabled(!is_busy, bench_btn).clicked() {
+                        .corner_radius(CornerRadius::same(10));
+                        if ui
+                            .add_enabled_ui(!is_busy, |ui| {
+                                ui.add_sized(vec2(btn_width, 34.0), bench_btn)
+                            })
+                            .inner
+                            .clicked()
+                        {
                             self.start_benchmark();
                         }
 
@@ -1171,128 +1282,130 @@ impl MinerApp {
         chart_stats: &ChartWindowStats,
     ) {
         let p = self.palette;
-        let spacing = 10.0;
         let card_height = 92.0;
 
-        ui.columns_const(|[col0, col1, col2]| {
-            // Card 1: Hero Hashrate
-            col0.spacing_mut().item_spacing.x = spacing;
-            theme::card_frame(&p).show(col0, |ui| {
-                ui.set_min_height(card_height - 28.0);
-                ui.set_width(ui.available_width());
-                theme::section_label(ui, &p, "Hashrate");
-                ui.add_space(4.0);
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.columns_const(|[col0, col1, col2]| {
+                // Card 1: Hero Hashrate
+                theme::card_frame(&p).show(col0, |ui| {
+                    ui.set_min_height(card_height - 28.0);
+                    ui.set_width(ui.available_width());
+                    theme::section_label(ui, &p, "Hashrate");
+                    ui.add_space(4.0);
 
-                let waiting_pool = matches!(
-                    state,
-                    WorkerState::Connecting | WorkerState::PoolUnreachable
-                );
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    if waiting_pool {
-                        ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
-                    } else if let Some(rate) = measured_mh_s {
-                        let (val, unit) = theme::format_hashrate(rate);
-                        ui.label(RichText::new(val).size(25.0).strong().color(p.ink_primary));
-                        ui.label(RichText::new(unit).size(13.0).strong().color(p.accent));
+                    let waiting_pool = matches!(
+                        state,
+                        WorkerState::Connecting | WorkerState::PoolUnreachable
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        if waiting_pool {
+                            ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
+                        } else if let Some(rate) = measured_mh_s {
+                            let (val, unit) = theme::format_hashrate(rate);
+                            ui.label(RichText::new(val).size(25.0).strong().color(p.ink_primary));
+                            ui.label(RichText::new(unit).size(13.0).strong().color(p.accent));
+                        } else {
+                            ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
+                        }
+                    });
+
+                    ui.add_space(2.0);
+                    let sub = if waiting_pool {
+                        "Waiting for pool job...".to_string()
+                    } else if !chart_stats.samples.is_empty() {
+                        format!(
+                            "Avg {} · Peak {}",
+                            theme::format_hashrate_inline(chart_stats.avg_mh_s),
+                            theme::format_hashrate_inline(chart_stats.max_mh_s)
+                        )
                     } else {
-                        ui.label(RichText::new("—").size(25.0).strong().color(p.ink_muted));
-                    }
+                        "Ready to mine".to_string()
+                    };
+                    ui.label(RichText::new(sub).size(11.5).color(p.ink_muted));
                 });
 
-                ui.add_space(2.0);
-                let sub = if waiting_pool {
-                    "Waiting for pool job...".to_string()
-                } else if !chart_stats.samples.is_empty() {
-                    format!(
-                        "Avg {} · Peak {}",
-                        theme::format_hashrate_inline(chart_stats.avg_mh_s),
-                        theme::format_hashrate_inline(chart_stats.max_mh_s)
-                    )
-                } else {
-                    "Ready to mine".to_string()
-                };
-                ui.label(RichText::new(sub).size(11.5).color(p.ink_muted));
-            });
+                // Card 2: Accepted Shares
+                theme::card_frame(&p).show(col1, |ui| {
+                    ui.set_min_height(card_height - 28.0);
+                    ui.set_width(ui.available_width());
+                    theme::section_label(ui, &p, "Accepted Shares");
+                    ui.add_space(4.0);
 
-            // Card 2: Accepted Shares
-            theme::card_frame(&p).show(col1, |ui| {
-                ui.set_min_height(card_height - 28.0);
-                ui.set_width(ui.available_width());
-                theme::section_label(ui, &p, "Accepted Shares");
-                ui.add_space(4.0);
+                    let total_shares = live_stats.shares_accepted + live_stats.shares_rejected;
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(theme::format_count(live_stats.shares_accepted))
+                                .size(25.0)
+                                .strong()
+                                .color(p.ink_primary),
+                        );
+                        if total_shares > 0 {
+                            let pct =
+                                (live_stats.shares_accepted as f64 / total_shares as f64) * 100.0;
+                            let (bg, border, fg) = if pct >= 95.0 {
+                                (p.success_bg, p.success_border, p.success_text)
+                            } else {
+                                (p.warning_bg, p.warning_border, p.warning_text)
+                            };
+                            Frame::new()
+                                .fill(bg)
+                                .stroke(Stroke::new(1.0_f32, border))
+                                .corner_radius(CornerRadius::same(10))
+                                .inner_margin(Margin::symmetric(6, 2))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(format!("{pct:.1}%"))
+                                            .size(11.0)
+                                            .strong()
+                                            .color(fg),
+                                    );
+                                });
+                        }
+                    });
 
-                let total_shares = live_stats.shares_accepted + live_stats.shares_rejected;
-                ui.horizontal(|ui| {
+                    ui.add_space(2.0);
+                    let rej_text = if live_stats.shares_rejected > 0 {
+                        format!(
+                            "{} rejected",
+                            theme::format_count(live_stats.shares_rejected)
+                        )
+                    } else if total_shares > 0 {
+                        "0 rejected".to_string()
+                    } else {
+                        "No shares submitted yet".to_string()
+                    };
+                    ui.label(RichText::new(rej_text).size(11.5).color(p.ink_muted));
+                });
+
+                // Card 3: Blocks Found
+                theme::card_frame(&p).show(col2, |ui| {
+                    ui.set_min_height(card_height - 28.0);
+                    ui.set_width(ui.available_width());
+                    theme::section_label(ui, &p, "Blocks Found");
+                    ui.add_space(4.0);
+
+                    let block_color = if live_stats.blocks > 0 {
+                        p.orchid
+                    } else {
+                        p.ink_primary
+                    };
                     ui.label(
-                        RichText::new(theme::format_count(live_stats.shares_accepted))
+                        RichText::new(theme::format_count(live_stats.blocks))
                             .size(25.0)
                             .strong()
-                            .color(p.ink_primary),
+                            .color(block_color),
                     );
-                    if total_shares > 0 {
-                        let pct = (live_stats.shares_accepted as f64 / total_shares as f64) * 100.0;
-                        let (bg, border, fg) = if pct >= 95.0 {
-                            (p.success_bg, p.success_border, p.success_text)
-                        } else {
-                            (p.warning_bg, p.warning_border, p.warning_text)
-                        };
-                        Frame::new()
-                            .fill(bg)
-                            .stroke(Stroke::new(1.0_f32, border))
-                            .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(6, 2))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(format!("{pct:.1}%"))
-                                        .size(11.0)
-                                        .strong()
-                                        .color(fg),
-                                );
-                            });
-                    }
+
+                    ui.add_space(2.0);
+                    let jobs_text = if live_stats.jobs > 0 {
+                        format!("{} pool jobs", theme::format_count(live_stats.jobs))
+                    } else {
+                        "Awaiting first block".to_string()
+                    };
+                    ui.label(RichText::new(jobs_text).size(11.5).color(p.ink_muted));
                 });
-
-                ui.add_space(2.0);
-                let rej_text = if live_stats.shares_rejected > 0 {
-                    format!(
-                        "{} rejected",
-                        theme::format_count(live_stats.shares_rejected)
-                    )
-                } else if total_shares > 0 {
-                    "0 rejected".to_string()
-                } else {
-                    "No shares submitted yet".to_string()
-                };
-                ui.label(RichText::new(rej_text).size(11.5).color(p.ink_muted));
-            });
-
-            // Card 3: Blocks Found
-            theme::card_frame(&p).show(col2, |ui| {
-                ui.set_min_height(card_height - 28.0);
-                ui.set_width(ui.available_width());
-                theme::section_label(ui, &p, "Blocks Found");
-                ui.add_space(4.0);
-
-                let block_color = if live_stats.blocks > 0 {
-                    p.orchid
-                } else {
-                    p.ink_primary
-                };
-                ui.label(
-                    RichText::new(theme::format_count(live_stats.blocks))
-                        .size(25.0)
-                        .strong()
-                        .color(block_color),
-                );
-
-                ui.add_space(2.0);
-                let jobs_text = if live_stats.jobs > 0 {
-                    format!("{} pool jobs", theme::format_count(live_stats.jobs))
-                } else {
-                    "Awaiting first block".to_string()
-                };
-                ui.label(RichText::new(jobs_text).size(11.5).color(p.ink_muted));
             });
         });
     }

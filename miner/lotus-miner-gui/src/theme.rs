@@ -12,22 +12,6 @@ pub enum ThemeMode {
     Light,
 }
 
-impl ThemeMode {
-    pub fn toggled(self) -> Self {
-        match self {
-            Self::Dark => Self::Light,
-            Self::Light => Self::Dark,
-        }
-    }
-
-    pub fn toggle_label(self) -> &'static str {
-        match self {
-            Self::Dark => "Light",
-            Self::Light => "Dark",
-        }
-    }
-}
-
 /// Lotus color palette aligned with `web/lotus-ui/tokens.json` and the Lotus petal mark.
 #[derive(Debug, Clone, Copy)]
 pub struct LotusPalette {
@@ -192,8 +176,13 @@ impl LotusPalette {
 
 pub fn apply_theme(ctx: &egui::Context, mode: ThemeMode) -> LotusPalette {
     let p = LotusPalette::for_mode(mode);
+    let (egui_theme, preference) = match mode {
+        ThemeMode::Dark => (egui::Theme::Dark, egui::ThemePreference::Dark),
+        ThemeMode::Light => (egui::Theme::Light, egui::ThemePreference::Light),
+    };
+    ctx.set_theme(preference);
 
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.style_of(egui_theme)).clone();
     style.spacing.item_spacing = vec2(8.0, 8.0);
     style.spacing.button_padding = vec2(12.0, 6.0);
     style.spacing.interact_size = vec2(40.0, 28.0);
@@ -239,6 +228,7 @@ pub fn apply_theme(ctx: &egui::Context, mode: ThemeMode) -> LotusPalette {
 
     visuals.selection.bg_fill = p.accent_soft_bg;
     visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);
+    visuals.slider_trailing_fill = true;
 
     let radius = CornerRadius::same(8);
 
@@ -275,7 +265,7 @@ pub fn apply_theme(ctx: &egui::Context, mode: ThemeMode) -> LotusPalette {
     visuals.widgets.open.corner_radius = radius;
 
     style.visuals = visuals;
-    ctx.set_style(style);
+    ctx.set_style_of(egui_theme, style);
     p
 }
 
@@ -342,16 +332,46 @@ pub fn segmented_control<T: Copy + PartialEq>(
     options: &[(T, &str)],
     enabled: bool,
 ) -> bool {
+    segmented_control_inner(ui, p, current, options, enabled, None)
+}
+
+/// Renders a full-width segmented control with equal-width segments.
+pub fn segmented_control_full_width<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    p: &LotusPalette,
+    current: &mut T,
+    options: &[(T, &str)],
+    enabled: bool,
+    total_width: f32,
+) -> bool {
+    segmented_control_inner(ui, p, current, options, enabled, Some(total_width))
+}
+
+fn segmented_control_inner<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    p: &LotusPalette,
+    current: &mut T,
+    options: &[(T, &str)],
+    enabled: bool,
+    total_width: Option<f32>,
+) -> bool {
     let mut changed = false;
+    let gap = 3.0_f32;
+    let inner_pad = 3.0_f32;
+    let segment_width = total_width.map(|w| {
+        let count = options.len().max(1) as f32;
+        ((w - inner_pad * 2.0 - gap * (count - 1.0)) / count).max(40.0)
+    });
+
     Frame::new()
         .fill(p.input_bg)
         .stroke(Stroke::new(1.0_f32, p.border_default))
         .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(3))
+        .inner_margin(Margin::same(inner_pad as i8))
         .show(ui, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
                     for &(value, label) in options {
                         let is_selected = *current == value;
                         let fill = if is_selected {
@@ -369,9 +389,12 @@ pub fn segmented_control<T: Copy + PartialEq>(
                         )
                         .fill(fill)
                         .stroke(Stroke::NONE)
-                        .corner_radius(CornerRadius::same(6))
-                        .min_size(vec2(0.0, 22.0));
-                        if ui.add(btn).clicked() && !is_selected {
+                        .corner_radius(CornerRadius::same(6));
+                        let resp = match segment_width {
+                            Some(w) => ui.add_sized(vec2(w, 24.0), btn),
+                            None => ui.add(btn.min_size(vec2(0.0, 22.0))),
+                        };
+                        if resp.clicked() && !is_selected {
                             *current = value;
                             changed = true;
                         }
