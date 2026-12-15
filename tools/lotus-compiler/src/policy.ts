@@ -122,7 +122,7 @@ export function buildPolicy(spec: PolicySpec, metadata: PolicyMetadata): PolicyA
         fail('duplicate branch root'); roots.add(b.root); if (b.kind !== 'spend' && b.kind !== 'data')
         fail('policy branch kind');
         if (b.kind === 'spend') {
-            if (b.commitmentProfile !== metadata.commitmentProfile) fail('policy branch commitment profile');
+            if (b.commitmentProfile !== undefined && b.commitmentProfile !== 'reset') fail('policy branch commitment profile');
             hash(b.artifactDigest);
         } else {
             if (b.commitmentProfile !== undefined) fail('data commitment profile');
@@ -244,8 +244,7 @@ export function spendPolicyBranch(name: string, index: number, artifact: NamedWi
     catch {
         fail('policy program artifact');
     }
-    return { name, index, kind: 'spend', root: artifact.policy.root, artifactDigest: programArtifactDigest(artifact),
-        ...(artifact.commitmentProfile === 'reset' ? { commitmentProfile: 'reset' as const } : {}) };
+    return { name, index, kind: 'spend', root: artifact.policy.root, artifactDigest: programArtifactDigest(artifact) };
 }
 /** Build-time assertion only. On-chain covenants must check successors themselves. */
 export function requireEveryPath(policy: PolicyArtifact, branchName: string): void {

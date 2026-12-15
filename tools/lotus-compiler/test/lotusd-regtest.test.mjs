@@ -11,7 +11,9 @@ import { ChainConfig } from '../../../wallets/node-pwa/src/lib/chainconfig.js';
 import { launchRuleArgs, requireLaunchRuleQuote } from '../../../wallets/node-pwa/test/smoke/regtest.mjs';
 import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
+import { instantiateContractArtifact } from '../dist/template.js';
 import {
+  contractSpendIntent,
   encodeAssetOutput,
   finalizeTransactionCall,
   prepareTransactionCall,
@@ -22,6 +24,7 @@ const scratch = process.env.LOTUS_V2_REGTEST_SCRATCH;
 const scalar = unhex('00'.repeat(31) + '01'); // Public test vector, regtest only.
 const key = hex(schnorr.getPublicKey(scalar));
 const coinbaseMaturity = 100;
+const giftTemplate = JSON.parse(readFileSync(new URL('../fixtures/gift-claim-template.json', import.meta.url), 'utf8'));
 const hash = /^[0-9a-f]{64}$/;
 
 function identifyRegtestRpc(chain, rpcGenesis, binding) {
@@ -148,17 +151,14 @@ test('compiler transactions pass the real node script and fee checks and mine a 
     const rpcGenesis = await rpc('getblockhash', 0);
     const { coreHashOrder, vmMethod } = identifyRegtestRpc(config, rpcGenesis, binding);
     const chronik = new ChronikClient({ baseUrl: chronikUrl, coreHashOrder });
-    const commitmentProfile = config.kind === 'lotus' ? 'reset' : 'commissioned';
     const chain = {
       ...sdk.LOTUS_REGTEST,
       chainId: config.chainid,
-      hash: commitmentProfile === 'reset'
-        ? { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' }
-        : sdk.LOTUS_REGTEST.hash,
+      hash: { ...sdk.LOTUS_REGTEST.hash, tagPrefix: 'Lotus/' },
     };
     const payment = compileContract(
       'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
-      { contract: 'Payment', bindings: { Payment: { owner: key } }, commitmentProfile },
+      { contract: 'Payment', bindings: { Payment: { owner: key } } },
     );
     const native = value => ({ flags: 0, value, branches: [payment.policy.root], paths: [[0]] });
     const address = sdk.encodeLotusAddress(chain, 0, unhex(payment.policy.root));
@@ -189,7 +189,6 @@ test('compiler transactions pass the real node script and fee checks and mine a 
           assert.equal(binding?.chainId, chain.chainId);
           return {
             profile: payment.target,
-            commitmentProfile,
             chainId: binding.chainId,
             fee: { parameters: {
               relayAtomsPerKcu: feeRate.atomsPerKcu,
@@ -239,17 +238,45 @@ test('compiler transactions pass the real node script and fee checks and mine a 
 
     const mint = compileContract(
       'token TestToken<issuer: PublicKey> { function issue(amount: Amount, signature: Signature) { require(amount > 0); require(checksig(signature, issuer)); } }',
-      { contract: 'TestToken', bindings: { TestToken: { issuer: key } }, commitmentProfile },
+      { contract: 'TestToken', bindings: { TestToken: { issuer: key } } },
     );
-    const minted = sign(prepareTransactionCall({
+    const mintPlan = prepareTransactionCall({
       ...await quotedIntent(),
       inputs: [spend(paymentTx.txid, 0, plan.intent.outputs[0]), { kind: 'mint', artifact: mint, methodName: 'issue', args: { signature: null } }],
       outputs: [{ ...native(1_000n), flags: 1, tokenId: mint.policy.root }],
       change: { output: native(0n) },
-    }));
+    });
+    const minted = sign(mintPlan);
     await mine(minted);
     const { output: coin } = await chronik.output(minted.txid, 0);
     assert.equal(coin?.tokenId, mint.policy.root);
     assert.equal(coin?.value, 1_000n);
+
+    // The wallet's GiftClaim template: fund two gifts, claim one, refund the other once its height is reached.
+    const refundHeight = BigInt(await rpc('getblockcount')) + 10n;
+    const gift = instantiateContractArtifact(giftTemplate, { claim_key: key, refund_key: key, refund_height: refundHeight });
+    const giftCoin = value => ({ flags: 0, value, branches: [...gift.policy.branches], paths: gift.policy.paths.map(p => [...p]) });
+    const changeIndex = mintPlan.intent.outputs.length - 1;
+    const funded = sign(prepareTransactionCall({
+      ...await quotedIntent(),
+      inputs: [spend(minted.txid, changeIndex, mintPlan.intent.outputs[changeIndex])],
+      outputs: [giftCoin(1_000_000n), giftCoin(1_000_000n)],
+      change: { output: native(0n) },
+    }));
+    await mine(funded);
+    const sweep = async (methodName, prevIndex, lock) => {
+      const intent = contractSpendIntent(gift, methodName, {
+        ...await quotedIntent(),
+        prevTxid: funded.txid, prevIndex, sequence: 0xffffffff, coin: giftCoin(1_000_000n),
+        ...(lock === undefined ? {} : { lock }),
+        outputs: [native(1_000_000n - 20_000n)],
+      }, { signature: 'FULL' });
+      return sign(prepareTransactionCall(intent));
+    };
+    await mine(await sweep('claim', 0));
+    const early = await policy(await sweep('refund', 1, (refundHeight << 8n) | 1n));
+    assert.equal(early.allowed, false, JSON.stringify(early));
+    await rpc('generatetoaddress', Number(refundHeight - BigInt(await rpc('getblockcount'))) - 1, address);
+    await mine(await sweep('refund', 1, (refundHeight << 8n) | 1n));
   }),
 );

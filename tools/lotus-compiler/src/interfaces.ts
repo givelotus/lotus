@@ -48,7 +48,7 @@ function lenStr(s: string): Uint8Array {
  *
  * ```text
  * BLAKE3(
- *   "Lotus/v2/interface\0"
+ *   "Lotus/interface\0"
  *   || len_u32_le(utf8(id)) || utf8(id)
  *   || u8(kind)                                   // 0x00 = contract, 0x01 = token
  *   || u32_le(methods.length)

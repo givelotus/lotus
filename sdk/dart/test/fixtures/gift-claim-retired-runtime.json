@@ -1,0 +1,176 @@
+{
+  "schema": "lotus/gift-claim-runtime-fixture/1",
+  "profile": "P01-P02-P03-candidate-2026-10-14",
+  "chainId": "4444444444444444444444444444444444444444444444444444444444444444",
+  "feeParameters": {
+    "relayAtomsPerKcu": "1000",
+    "floorAtomsPerKcu": "250",
+    "dustLimitAtoms": "546"
+  },
+  "templatePath": "fixtures/gift-claim-template.json",
+  "instance": {
+    "bindings": {
+      "claim_key": "774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb",
+      "refund_key": "421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fc",
+      "refund_height": "850000"
+    },
+    "claimPrivateKeyHex": "000000000000000000000000000000000000000000000000000000000000000b",
+    "refundPrivateKeyHex": "0000000000000000000000000000000000000000000000000000000000000016",
+    "policyRoot": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+    "methods": [
+      {
+        "name": "claim",
+        "scriptHex": "20774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e",
+        "leaf": "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346",
+        "proof": [
+          "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831"
+        ],
+        "root": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+        "templateSlots": [
+          {
+            "name": "claim_key",
+            "type": "PublicKey",
+            "byteStart": 0,
+            "byteEnd": 33
+          }
+        ]
+      },
+      {
+        "name": "refund",
+        "scriptHex": "4e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e",
+        "leaf": "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831",
+        "proof": [
+          "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346"
+        ],
+        "root": "7e63b6a9642903f2549bbdae8e3714e433e8509c26f355cdcbf2549df4b922f0",
+        "templateSlots": [
+          {
+            "name": "refund_height",
+            "type": "Int",
+            "byteStart": 1,
+            "byteEnd": 18
+          },
+          {
+            "name": "refund_key",
+            "type": "PublicKey",
+            "byteStart": 20,
+            "byteEnd": 53
+          }
+        ]
+      }
+    ]
+  },
+  "secondInstance": {
+    "bindings": {
+      "claim_key": "1697ffa6fd9de627c077e3d2fe541084ce13300b0bec1146f95ae57f0d0bd6a5",
+      "refund_key": "5d045857332d5b9e541514731622af8d60c180165d971a61e06b70a9b3834765",
+      "refund_height": "900123"
+    },
+    "policyRoot": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f",
+    "methods": [
+      {
+        "name": "claim",
+        "scriptHex": "201697ffa6fd9de627c077e3d2fe541084ce13300b0bec1146f95ae57f0d0bd6a5bc4e",
+        "leaf": "ea129ae1c9386aebca1a37e1caba6320a2b516d86ee47b876125946e7dd0cf36",
+        "proof": [
+          "a8d9ec0984ab96effe72196dc4ba9ef24b63782d4cf9a2081923484c080b5b73"
+        ],
+        "root": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f"
+      },
+      {
+        "name": "refund",
+        "scriptHex": "4e101bbc0d00000000000000000000000000f37a205d045857332d5b9e541514731622af8d60c180165d971a61e06b70a9b3834765bc794e",
+        "leaf": "a8d9ec0984ab96effe72196dc4ba9ef24b63782d4cf9a2081923484c080b5b73",
+        "proof": [
+          "ea129ae1c9386aebca1a37e1caba6320a2b516d86ee47b876125946e7dd0cf36"
+        ],
+        "root": "69bc9570367ba1444e8a2fed848124aabf00011099d126656b92064c51cbbd4f"
+      }
+    ]
+  },
+  "claim": {
+    "prevTxid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prevIndex": 0,
+    "sequence": 4294967295,
+    "lock": "0",
+    "giftValueAtoms": "100000",
+    "recipientBranchRoot": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "projectedFullBytes": 239,
+    "feeAtoms": "727",
+    "minimumFeeAtoms": "727",
+    "requiredFeeAtoms": "727",
+    "maxFeeAtoms": "72700",
+    "outputValueAtoms": "99273",
+    "feeRequirement": {
+      "tokenOutputBurnAtoms": "0",
+      "costFeeAtoms": "727",
+      "floorFeeAtoms": "182",
+      "removalDiscountAtoms": "0",
+      "minimumFeeAtoms": "727",
+      "wireBytes": 239,
+      "transactionCostCu": "727",
+      "requiredFeeAtoms": "727",
+      "maxFeeAtoms": "72700"
+    },
+    "unsignedWireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e01bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831010000c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100",
+    "request": {
+      "key": "0:0:signature",
+      "argument": "signature",
+      "mode": 0,
+      "signingMode": "FULL",
+      "digest": "c3e48fa8670408e0f9a9217435b71190dc56b0c27f47f752de843a1356581ffb",
+      "inputIndex": 0,
+      "witnessIndex": 0,
+      "branchIndex": 0,
+      "leaf": "bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346",
+      "feeAtoms": "727"
+    },
+    "signatureHex": "0665e10cdbad0660e696c5ef706e17776ef543f96a25f6fda7d1d86eb3fdf8769ffa0a13d893c73219a4d5c6f40488c5a87d3efb8afc04195cd585de31230a62",
+    "txid": "bd75c6ec0a5f90a25736138b16df8aaf6c59bc277bc21ce4fdc9214246a31c39",
+    "txhash": "f8a75078e690cb67127e3e42d767a82b45f724e02660a85b2d198f9e3c4a5208",
+    "wireHex": "07000000000000000000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff0100012320774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cbbc4e01bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d883101400665e10cdbad0660e696c5ef706e17776ef543f96a25f6fda7d1d86eb3fdf8769ffa0a13d893c73219a4d5c6f40488c5a87d3efb8afc04195cd585de31230a6200c98301000000000001bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb010100"
+  },
+  "refund": {
+    "prevTxid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "prevIndex": 0,
+    "sequence": 4294967295,
+    "refundHeight": 850000,
+    "lock": "217600001",
+    "giftValueAtoms": "100000",
+    "recipientBranchRoot": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "projectedFullBytes": 260,
+    "feeAtoms": "800",
+    "minimumFeeAtoms": "800",
+    "requiredFeeAtoms": "800",
+    "maxFeeAtoms": "80000",
+    "outputValueAtoms": "99200",
+    "feeRequirement": {
+      "tokenOutputBurnAtoms": "0",
+      "costFeeAtoms": "800",
+      "floorFeeAtoms": "200",
+      "removalDiscountAtoms": "0",
+      "minimumFeeAtoms": "800",
+      "wireBytes": 260,
+      "transactionCostCu": "800",
+      "requiredFeeAtoms": "800",
+      "maxFeeAtoms": "80000"
+    },
+    "unsignedWireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a346010000808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100",
+    "request": {
+      "key": "0:0:signature",
+      "argument": "signature",
+      "mode": 0,
+      "signingMode": "FULL",
+      "digest": "bf1f61540a7f6ed3ebb2b146b5cdb9c61bfd4ccf6317d22dc1cd1d792588194d",
+      "inputIndex": 0,
+      "witnessIndex": 0,
+      "branchIndex": 0,
+      "leaf": "bc0e067741e38176af08f103c75a7c6a0987be017cade33417393077871d8831",
+      "feeAtoms": "800"
+    },
+    "signatureHex": "a4929ce053197f22f3e73a3bbf6937ce4f18c7c141399727b84228de16d6680cb948f9d5cdbd6036aa1e1ef64ad3ce58158bc84941210cecc08770b46bbdfb41",
+    "txid": "4b2e73558948f7d1121daa545ecaa43295c51587734ea0293de757000657bfe0",
+    "txhash": "f2db6c4bc5498ff2ce887cb858ad68fd5c73b002e07767b028fceec38264b1f9",
+    "wireHex": "070000000150f80c0000000001000100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000ffffffff010001384e1050f80c00000000000000000000000000f37a20421f5fc9a21065445c96fdb91c0c1e2f2431741c72713b4b99ddcb316f31e9fcbc794e01bc38608e963aeaea7ff720ec414530aa22f299e2c4446086338e47bf4363a3460140a4929ce053197f22f3e73a3bbf6937ce4f18c7c141399727b84228de16d6680cb948f9d5cdbd6036aa1e1ef64ad3ce58158bc84941210cecc08770b46bbdfb4100808301000000000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc010100"
+  }
+}

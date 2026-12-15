@@ -4,14 +4,15 @@
     "files": [
       {
         "path": "fixtures/generic-payment-v2.json",
-        "utf8": "{\n  \"schema\": \"lotus/contract-call-fixture/1\",\n  \"source\": \"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\",\n  \"artifact\": {\n    \"schema\": \"lotus/contract-artifact/2\",\n    \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n    \"contract\": \"Payment\",\n    \"kind\": \"contract\",\n    \"constructor\": [\n      {\n        \"name\": \"owner\",\n        \"type\": \"PublicKey\"\n      }\n    ],\n    \"bindings\": [\n      {\n        \"name\": \"owner\",\n        \"type\": \"PublicKey\",\n        \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n      }\n    ],\n    \"methods\": [\n      {\n        \"name\": \"spend\",\n        \"invocation\": \"spend\",\n        \"args\": [\n          {\n            \"name\": \"signature\",\n            \"type\": \"Signature\"\n          }\n        ],\n        \"scriptHex\": \"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\n        \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n        \"proof\": [],\n        \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n        \"sourceMap\": [\n          {\n            \"source\": {\n              \"start\": 104,\n              \"end\": 109\n            },\n            \"byteStart\": 0,\n            \"byteEnd\": 33,\n            \"op\": \"PUSH_32\"\n          },\n          {\n            \"source\": {\n              \"start\": 76,\n              \"end\": 112\n            },\n            \"byteStart\": 33,\n            \"byteEnd\": 34,\n            \"op\": \"CHECKSIGVERIFY\",\n            \"optimizedFrom\": [\n              {\n                \"op\": \"CHECKSIG\",\n                \"source\": {\n                  \"start\": 84,\n                  \"end\": 110\n                }\n              },\n              {\n                \"op\": \"VERIFY\",\n                \"source\": {\n                  \"start\": 76,\n                  \"end\": 112\n                }\n              }\n            ]\n          },\n          {\n            \"source\": {\n              \"start\": 46,\n              \"end\": 114\n            },\n            \"byteStart\": 34,\n            \"byteEnd\": 35,\n            \"op\": \"N(1)\"\n          }\n        ],\n        \"staticResources\": {\n          \"scriptBytes\": 35,\n          \"opcodes\": 3,\n          \"maxStackItems\": 2,\n          \"helperExpansions\": 0,\n          \"dynamicSignatureChecks\": 1\n        }\n      }\n    ],\n    \"policy\": {\n      \"branches\": [\n        \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n      ],\n      \"paths\": [\n        [\n          0\n        ]\n      ],\n      \"root\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n      \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n    },\n    \"compiler\": {\n      \"name\": \"@givelotus/compiler\",\n      \"version\": \"0.3.0\",\n      \"edition\": \"2026.2\",\n      \"optimizerVersion\": \"v1\"\n    },\n    \"source\": {\n      \"text\": \"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\",\n      \"file\": \"<source>\",\n      \"bindings\": {\n        \"Payment\": {\n          \"owner\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      }\n    }\n  },\n  \"publicTestKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n  \"context\": {\n    \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n    \"prevTxid\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n    \"prevIndex\": 0,\n    \"sequence\": 4294967295,\n    \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n    \"coin\": {\n      \"valueAtoms\": \"2000\",\n      \"branches\": [\n        \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n      ],\n      \"paths\": [\n        [\n          0\n        ]\n      ]\n    },\n    \"coinWire\": \"00d00700000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n    \"outputs\": [\n      {\n        \"valueAtoms\": \"1000\",\n        \"branches\": [\n          \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ]\n      }\n    ]\n  },\n  \"valid\": {\n    \"wire\": \"07000000000000000000000001000100111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140f12c86823d235cd77e98e538409b9c0e18f0ed9c2febc3e5155319700a5f27b26d7b305f5edd76ac45c9ff04e6c1a72449a9075a6515c777024f19003738a14700e80300000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100\",\n    \"txid\": \"190eb8dc757fe2833faa54342c131349dbc7c39a7b6996fb94112320cfd593fe\",\n    \"txhash\": \"bca84d581e341d4108433a8c93bdbff8b2a534b080df574f912bed58301ac18a\",\n    \"message\": \"8bb5d4a4db82d8913c7fb16fd18118ac7564de63a47cf2925ff89dacf47d755a\",\n    \"signature\": \"f12c86823d235cd77e98e538409b9c0e18f0ed9c2febc3e5155319700a5f27b26d7b305f5edd76ac45c9ff04e6c1a72449a9075a6515c777024f19003738a147\",\n    \"leaf\": \"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\n    \"feeAtoms\": \"1000\",\n    \"stages\": {\n      \"assembly\": \"passed\",\n      \"framing\": \"passed\",\n      \"signature\": \"unavailable\",\n      \"invocation\": \"unavailable\",\n      \"contextual\": \"unavailable\",\n      \"block\": \"unavailable\"\n    }\n  }\n}\n",
-        "sha256": "bf26b788f820419ece2dda944f58289d8592c2a08b8c61dc32af4426a73dc357"
+        "utf8": "{\n  \"schema\": \"lotus/contract-call-fixture/1\",\n  \"source\": \"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\",\n  \"artifact\": {\n    \"schema\": \"lotus/contract-artifact/2\",\n    \"target\": \"P01-P02-P03-candidate-2026-10-14\",\n    \"commitmentProfile\": \"reset\",\n    \"contract\": \"Payment\",\n    \"kind\": \"contract\",\n    \"constructor\": [\n      {\n        \"name\": \"owner\",\n        \"type\": \"PublicKey\"\n      }\n    ],\n    \"bindings\": [\n      {\n        \"name\": \"owner\",\n        \"type\": \"PublicKey\",\n        \"value\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n      }\n    ],\n    \"methods\": [\n      {\n        \"name\": \"spend\",\n        \"invocation\": \"spend\",\n        \"args\": [\n          {\n            \"name\": \"signature\",\n            \"type\": \"Signature\"\n          }\n        ],\n        \"scriptHex\": \"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\n        \"leaf\": \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\n        \"proof\": [],\n        \"root\": \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\n        \"sourceMap\": [\n          {\n            \"source\": {\n              \"start\": 104,\n              \"end\": 109\n            },\n            \"byteStart\": 0,\n            \"byteEnd\": 33,\n            \"op\": \"PUSH_32\"\n          },\n          {\n            \"source\": {\n              \"start\": 76,\n              \"end\": 112\n            },\n            \"byteStart\": 33,\n            \"byteEnd\": 34,\n            \"op\": \"CHECKSIGVERIFY\",\n            \"optimizedFrom\": [\n              {\n                \"op\": \"CHECKSIG\",\n                \"source\": {\n                  \"start\": 84,\n                  \"end\": 110\n                }\n              },\n              {\n                \"op\": \"VERIFY\",\n                \"source\": {\n                  \"start\": 76,\n                  \"end\": 112\n                }\n              }\n            ]\n          },\n          {\n            \"source\": {\n              \"start\": 46,\n              \"end\": 114\n            },\n            \"byteStart\": 34,\n            \"byteEnd\": 35,\n            \"op\": \"N(1)\"\n          }\n        ],\n        \"staticResources\": {\n          \"scriptBytes\": 35,\n          \"opcodes\": 3,\n          \"maxStackItems\": 2,\n          \"helperExpansions\": 0,\n          \"dynamicSignatureChecks\": 1\n        }\n      }\n    ],\n    \"policy\": {\n      \"branches\": [\n        \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\"\n      ],\n      \"paths\": [\n        [\n          0\n        ]\n      ],\n      \"root\": \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\n      \"treeRecipe\": \"sorted-leaves-largest-power-split-v1\"\n    },\n    \"compiler\": {\n      \"name\": \"@givelotus/compiler\",\n      \"version\": \"0.4.0\",\n      \"edition\": \"2026.2\",\n      \"optimizerVersion\": \"v1\"\n    },\n    \"source\": {\n      \"text\": \"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\",\n      \"file\": \"<source>\",\n      \"bindings\": {\n        \"Payment\": {\n          \"owner\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"\n        }\n      }\n    }\n  },\n  \"publicTestKey\": \"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\",\n  \"context\": {\n    \"chainId\": \"4444444444444444444444444444444444444444444444444444444444444444\",\n    \"prevTxid\": \"1111111111111111111111111111111111111111111111111111111111111111\",\n    \"prevIndex\": 0,\n    \"sequence\": 4294967295,\n    \"profile\": \"P01-P02-P03-candidate-2026-10-14\",\n    \"coin\": {\n      \"valueAtoms\": \"2000\",\n      \"branches\": [\n        \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\"\n      ],\n      \"paths\": [\n        [\n          0\n        ]\n      ]\n    },\n    \"coinWire\": \"00d00700000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100\",\n    \"outputs\": [\n      {\n        \"valueAtoms\": \"1000\",\n        \"branches\": [\n          \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\"\n        ],\n        \"paths\": [\n          [\n            0\n          ]\n        ]\n      }\n    ]\n  },\n  \"valid\": {\n    \"wire\": \"07000000000000000000000001000100111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014037bad935ea9b2142c8b1cce294455ee9421cf8429fb3b4ffe4f5d198adc3899720d7c5e2698c19652d172a640799474501df97bb4c49554c4dca77a6c698a52500e80300000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100\",\n    \"txid\": \"3ff4b2ba9d5fff8137cf38a56bc374789c42662829fbed8ffc24f438074d3e48\",\n    \"txhash\": \"6d847ddf043a3497693f02a61be1aae40271c8aefc5aa1d72e6f45c24f874ddb\",\n    \"message\": \"3671e17619ea0c914d8681667bbff768936e8097ae0015aa0e232db9abfe01f2\",\n    \"signature\": \"37bad935ea9b2142c8b1cce294455ee9421cf8429fb3b4ffe4f5d198adc3899720d7c5e2698c19652d172a640799474501df97bb4c49554c4dca77a6c698a525\",\n    \"leaf\": \"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\n    \"feeAtoms\": \"1000\",\n    \"stages\": {\n      \"assembly\": \"passed\",\n      \"framing\": \"passed\",\n      \"signature\": \"unavailable\",\n      \"invocation\": \"unavailable\",\n      \"contextual\": \"unavailable\",\n      \"block\": \"unavailable\"\n    }\n  }\n}\n",
+        "sha256": "e4cd239ad266c1cc961b51a609d4a4a8a98cb2cc6991fab9354624e246e0c58d"
       }
     ],
     "artifacts": {
       "Payment": {
         "schema": "lotus/contract-artifact/2",
         "target": "P01-P02-P03-candidate-2026-10-14",
+        "commitmentProfile": "reset",
         "contract": "Payment",
         "kind": "contract",
         "constructor": [
@@ -38,9 +39,9 @@
               }
             ],
             "scriptHex": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
-            "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+            "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "proof": [],
-            "root": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+            "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "sourceMap": [
               {
                 "source": {
@@ -97,14 +98,14 @@
         ],
         "policy": {
           "branches": [
-            "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a"
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
           ],
           "paths": [
             [
               0
             ]
           ],
-          "root": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+          "root": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
           "treeRecipe": "sorted-leaves-largest-power-split-v1"
         },
         "compiler": {
@@ -133,7 +134,7 @@
       "coin": {
         "valueAtoms": "2000",
         "branches": [
-          "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a"
+          "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
         ],
         "paths": [
           [
@@ -141,12 +142,12 @@
           ]
         ]
       },
-      "coinWire": "00d00700000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
+      "coinWire": "00d00700000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
       "outputs": [
         {
           "valueAtoms": "1000",
           "branches": [
-            "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a"
+            "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d"
           ],
           "paths": [
             [
@@ -157,12 +158,12 @@
       ]
     },
     "transaction": {
-      "wire": "07000000000000000000000001000100111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e000140f12c86823d235cd77e98e538409b9c0e18f0ed9c2febc3e5155319700a5f27b26d7b305f5edd76ac45c9ff04e6c1a72449a9075a6515c777024f19003738a14700e80300000000000001843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a010100",
-      "txid": "190eb8dc757fe2833faa54342c131349dbc7c39a7b6996fb94112320cfd593fe",
-      "txhash": "bca84d581e341d4108433a8c93bdbff8b2a534b080df574f912bed58301ac18a",
-      "message": "8bb5d4a4db82d8913c7fb16fd18118ac7564de63a47cf2925ff89dacf47d755a",
-      "signature": "f12c86823d235cd77e98e538409b9c0e18f0ed9c2febc3e5155319700a5f27b26d7b305f5edd76ac45c9ff04e6c1a72449a9075a6515c777024f19003738a147",
-      "leaf": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+      "wire": "07000000000000000000000001000100111111111111111111111111111111111111111111111111111111111111111100000000ffffffff0100012320f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e00014037bad935ea9b2142c8b1cce294455ee9421cf8429fb3b4ffe4f5d198adc3899720d7c5e2698c19652d172a640799474501df97bb4c49554c4dca77a6c698a52500e80300000000000001df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d010100",
+      "txid": "3ff4b2ba9d5fff8137cf38a56bc374789c42662829fbed8ffc24f438074d3e48",
+      "txhash": "6d847ddf043a3497693f02a61be1aae40271c8aefc5aa1d72e6f45c24f874ddb",
+      "message": "3671e17619ea0c914d8681667bbff768936e8097ae0015aa0e232db9abfe01f2",
+      "signature": "37bad935ea9b2142c8b1cce294455ee9421cf8429fb3b4ffe4f5d198adc3899720d7c5e2698c19652d172a640799474501df97bb4c49554c4dca77a6c698a525",
+      "leaf": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
       "feeAtoms": "1000",
       "stages": {
         "assembly": "passed",
@@ -182,7 +183,7 @@
         "input": {
           "script": "20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e",
           "args": [
-            "f12c86823d235cd77e98e538409b9c0e18f0ed9c2febc3e5155319700a5f27b26d7b305f5edd76ac45c9ff04e6c1a72449a9075a6515c777024f19003738a147"
+            "37bad935ea9b2142c8b1cce294455ee9421cf8429fb3b4ffe4f5d198adc3899720d7c5e2698c19652d172a640799474501df97bb4c49554c4dca77a6c698a525"
           ],
           "input_count": 1,
           "output_count": 1,
@@ -414,9 +415,9 @@
             }
           },
           "signing": {
-            "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+            "selected_leaf_hash": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "messages": {
-              "0": "8bb5d4a4db82d8913c7fb16fd18118ac7564de63a47cf2925ff89dacf47d755a"
+              "0": "3671e17619ea0c914d8681667bbff768936e8097ae0015aa0e232db9abfe01f2"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -678,9 +679,9 @@
             }
           },
           "signing": {
-            "selected_leaf_hash": "843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a",
+            "selected_leaf_hash": "df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d",
             "messages": {
-              "0": "8bb5d4a4db82d8913c7fb16fd18118ac7564de63a47cf2925ff89dacf47d755a"
+              "0": "3671e17619ea0c914d8681667bbff768936e8097ae0015aa0e232db9abfe01f2"
             },
             "invocation_kind": "spend",
             "input_index": 0,
@@ -704,10 +705,10 @@
     ],
     "artifactBytes": {
       "Payment": {
-        "utf8": "{\"bindings\":[{\"name\":\"owner\",\"type\":\"PublicKey\",\"value\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}],\"compiler\":{\"edition\":\"2026.2\",\"name\":\"@givelotus/compiler\",\"optimizerVersion\":\"v1\",\"version\":\"0.3.0\"},\"constructor\":[{\"name\":\"owner\",\"type\":\"PublicKey\"}],\"contract\":\"Payment\",\"kind\":\"contract\",\"methods\":[{\"args\":[{\"name\":\"signature\",\"type\":\"Signature\"}],\"invocation\":\"spend\",\"leaf\":\"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\"name\":\"spend\",\"proof\":[],\"root\":\"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\"scriptHex\":\"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\"sourceMap\":[{\"byteEnd\":33,\"byteStart\":0,\"op\":\"PUSH_32\",\"source\":{\"end\":109,\"start\":104}},{\"byteEnd\":34,\"byteStart\":33,\"op\":\"CHECKSIGVERIFY\",\"optimizedFrom\":[{\"op\":\"CHECKSIG\",\"source\":{\"end\":110,\"start\":84}},{\"op\":\"VERIFY\",\"source\":{\"end\":112,\"start\":76}}],\"source\":{\"end\":112,\"start\":76}},{\"byteEnd\":35,\"byteStart\":34,\"op\":\"N(1)\",\"source\":{\"end\":114,\"start\":46}}],\"staticResources\":{\"dynamicSignatureChecks\":1,\"helperExpansions\":0,\"maxStackItems\":2,\"opcodes\":3,\"scriptBytes\":35}}],\"policy\":{\"branches\":[\"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\"],\"paths\":[[0]],\"root\":\"843a62fb547cdf26e266a3c9143af56134644c103387ad6f0943e9d59a614b1a\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus/contract-artifact/2\",\"source\":{\"bindings\":{\"Payment\":{\"owner\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}},\"file\":\"<source>\",\"text\":\"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\"},\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
-        "sha256": "b5199fc29ebb67c5ebbbe2b7722cdd8f3cb251ef9dc5ca6d3fc9f1745cc7b6af"
+        "utf8": "{\"bindings\":[{\"name\":\"owner\",\"type\":\"PublicKey\",\"value\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}],\"commitmentProfile\":\"reset\",\"compiler\":{\"edition\":\"2026.2\",\"name\":\"@givelotus/compiler\",\"optimizerVersion\":\"v1\",\"version\":\"0.4.0\"},\"constructor\":[{\"name\":\"owner\",\"type\":\"PublicKey\"}],\"contract\":\"Payment\",\"kind\":\"contract\",\"methods\":[{\"args\":[{\"name\":\"signature\",\"type\":\"Signature\"}],\"invocation\":\"spend\",\"leaf\":\"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\"name\":\"spend\",\"proof\":[],\"root\":\"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\"scriptHex\":\"20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4e\",\"sourceMap\":[{\"byteEnd\":33,\"byteStart\":0,\"op\":\"PUSH_32\",\"source\":{\"end\":109,\"start\":104}},{\"byteEnd\":34,\"byteStart\":33,\"op\":\"CHECKSIGVERIFY\",\"optimizedFrom\":[{\"op\":\"CHECKSIG\",\"source\":{\"end\":110,\"start\":84}},{\"op\":\"VERIFY\",\"source\":{\"end\":112,\"start\":76}}],\"source\":{\"end\":112,\"start\":76}},{\"byteEnd\":35,\"byteStart\":34,\"op\":\"N(1)\",\"source\":{\"end\":114,\"start\":46}}],\"staticResources\":{\"dynamicSignatureChecks\":1,\"helperExpansions\":0,\"maxStackItems\":2,\"opcodes\":3,\"scriptBytes\":35}}],\"policy\":{\"branches\":[\"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\"],\"paths\":[[0]],\"root\":\"df4293a86425fc0972d58d6ecac29caeb8901acea23a9bd7bff53a91f189651d\",\"treeRecipe\":\"sorted-leaves-largest-power-split-v1\"},\"schema\":\"lotus/contract-artifact/2\",\"source\":{\"bindings\":{\"Payment\":{\"owner\":\"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9\"}},\"file\":\"<source>\",\"text\":\"contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }\"},\"target\":\"P01-P02-P03-candidate-2026-10-14\"}",
+        "sha256": "0da30edeedc6143b04f0df91034897786a9a52669fa309c951c37a5473f557d7"
       }
     }
   },
-  "sha256": "1b5458104fb19b54dec8b061b1f9946da066b5b639da186cb72b1c64260c6a61"
+  "sha256": "ba385b07f0891e559d772ec67154b282daf9ebfe45a7bf90f2ee2ecb77e809c5"
 }

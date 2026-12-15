@@ -66,7 +66,7 @@ def verify(bundle):
         for method in artifact['methods']:
             script = bytes.fromhex(method['scriptHex'])
             if len(script) >= 253: raise ValueError('bundle v1 supports short script proofs only')
-            tag = lambda data: blake3(b'Lotus/v2/branch\0' + data).digest()
+            tag = lambda data: blake3(b'Lotus/branch\0' + data).digest()
             root = tag(bytes([0, len(script)]) + script)
             if root.hex() != method['leaf']: raise ValueError('leaf mismatch')
             for sibling in method['proof']:

@@ -49,7 +49,7 @@ try:
         out = select_mint_witness(p['witness'], *profile)
     elif p['op'] == 'mint-plan':
         witness, context = p['witness'], p['context']
-        selected = select_mint_witness(witness, context.get('commitmentProfile', 'commissioned'))
+        selected = select_mint_witness(witness, context.get('commitmentProfile', 'reset'))
         intent = contract_mint_intent(witness['artifact'], selected['methodName'], context, witness['arguments'])
         plan = prepare_transaction_call(intent)
         final = finalize_transaction_call(plan, p['signatures'])
@@ -75,9 +75,11 @@ test('LC03 loaded artifacts and witness proofs/identities/kinds are checked',()=
 test('LC03 mint has no output slot/path and rejects spend programs',()=>{const mint=compileContract('token A { mint run(delta: Amount) { require(delta > 0); } }',{contract:'A',bindings:{},languageVersion:1});const w={artifact:mint,methodName:'run',arguments:{}};const result=selectMintWitness(w);assert.equal(result.tokenId,mint.policy.root);assert.equal('branchIndex' in result,false);assert.equal('pathIndex' in result,false);if(policyPython)assert.deepEqual(py('mint',{witness:w}),{ok:result});assert.throws(()=>selectMintWitness(witness('owner',a)),{message:'policy invocation kind'});});
 test('LC03 canonical JSON rejects ambiguous diagnostic encodings',()=>{assert.equal(canonicalPolicyJson({b:1,a:'x'}),'{"a":"x","b":1}');for(const value of [1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>canonicalPolicyJson(value),{message:'policy JSON number'});assert.throws(()=>canonicalPolicyJson('é'),{message:'policy JSON string'});});
 
-test('LC03 exact 16 branch/path bound and declaration permutations',()=>{
- const branches=Array.from({length:16},(_,i)=>({name:`b${i}`,index:i,kind:'spend',root:i.toString(16).padStart(64,'0'),artifactDigest:'44'.repeat(32)}));
- const full={name:'Bound',branches,paths:branches.map(b=>({name:`p${b.index}`,branches:[b.name]}))};
+test('LC03 exact node branch/path bound and declaration permutations',()=>{
+ const branches=Array.from({length:4},(_,i)=>({name:`b${i}`,index:i,kind:'spend',root:(i+1).toString(16).padStart(64,'0'),artifactDigest:'44'.repeat(32)}));
+ const pathSets=[['b0'],['b1'],['b2'],['b3'],['b0','b1'],['b2','b3']];
+ const full={name:'Bound',branches,paths:pathSets.map((names,i)=>({name:`p${i}`,branches:names}))};
+ for(const over of [{...full,branches:[...branches,{...branches[0],name:'b4',index:4,root:'55'.repeat(32)}]},{...full,paths:[...full.paths,{name:'p6',branches:['b0','b2']}]}])parityError(over,'policy branch/path count');
  const policy=buildPolicy(full,metadata);assertPolicyArtifact(policy);if(policyPython)assert.deepEqual(py('build',{spec:full,metadata}),{ok:policy});
  const permute=xs=>xs.length?xs.flatMap((x,i)=>permute(xs.filter((_,j)=>i!==j)).map(rest=>[x,...rest])):[[]];
  const expected=buildPolicy(spec,metadata);for(const branches of permute(spec.branches))for(const paths of permute(spec.paths))assert.deepEqual(buildPolicy({...spec,branches,paths},metadata),expected);
@@ -125,15 +127,13 @@ test('LC03 real LC02 guard artifacts select and independently execute under both
  assert.equal(run.status,0,run.stderr||run.stdout);assert.match(run.stdout,/16 cases passed/);
 });
 
-function signedPolicy(commitmentProfile) {
-  const profile = commitmentProfile ? { commitmentProfile } : {};
+function signedPolicy() {
   const source = 'contract Guard<key: PublicKey> { entry run(signature: Signature) { require(checksig(signature, key)); } }';
   const secrets = [1, 2].map(n => unhex(n.toString(16).padStart(64, '0')));
   const programs = secrets.map(secret => compileContract(source, {
     contract: 'Guard',
     bindings: { Guard: { key: hex(schnorr.getPublicKey(secret)) } },
     languageVersion: 1,
-    ...profile,
   }));
   const witnesses = [witness('owner', programs[0]), witness('rules', programs[1])].map(item => ({
     ...item, arguments: { signature: null },
@@ -147,11 +147,11 @@ function signedPolicy(commitmentProfile) {
     ],
     paths: [{ name: 'both', branches: ['rules', 'owner'] }, { name: 'ownerOnly', branches: ['owner'] }],
   };
-  const policyMetadata = { ...metadata, ...profile };
+  const policyMetadata = metadata;
   const policy = buildPolicy(spec, policyMetadata);
   const coin = { flags: 0, value: 100_000n, branches: policy.branches.map(b => b.root), paths: policy.paths.map(p => p.slots) };
   const context = {
-    ...profile, chainId: '44'.repeat(32), prevTxid: '11'.repeat(32), prevIndex: 0,
+    chainId: '44'.repeat(32), prevTxid: '11'.repeat(32), prevIndex: 0,
     coin, outputs: [{ flags: 0, value: 90_000n, branches: [programs[0].policy.root], paths: [[0]] }],
     fee: { parameters: { relayAtomsPerKcu: 1000n, floorAtomsPerKcu: 250n, dustLimitAtoms: 546n } },
   };
@@ -175,36 +175,33 @@ function signedPolicy(commitmentProfile) {
   const final = finalizeTransactionCall(plan, signatures);
   assert.deepEqual(final, finalizeTransactionCall(baseline, signatures));
   assert.equal(hex(encodeAssetOutput(coin)).slice(18), policy.policyEncoding);
-  const prefix = commitmentProfile === 'reset' ? 'Lotus/' : 'Lotus/v2/';
-  const policyPreimage = Buffer.concat([Buffer.from(`${prefix}app/policy/1\0`), unhex(policy.policyEncoding)]);
+  const policyPreimage = Buffer.concat([Buffer.from('Lotus/app/policy/1\0'), unhex(policy.policyEncoding)]);
   assert.equal(policy.policyDigest, hex(blake3(policyPreimage)));
   return { policy, witnesses, context, plan, final, spec, policyMetadata, signatures };
 }
 
-test('LC03 named spend keeps commissioned encoding and plans with explicit reset commitments', () => {
-  const commissioned = signedPolicy();
-  const reset = signedPolicy('reset');
-  assert.deepEqual(signedPolicy().final, commissioned.final);
-  assert.equal(commissioned.policy.commitmentProfile, undefined);
-  assert.deepEqual(reset.policy.branches.map(branch => branch.commitmentProfile), ['reset', 'reset', undefined]);
-  assert.notEqual(reset.policy.policyDigest, commissioned.policy.policyDigest);
+test('LC03 named spend plans with the node commitments', () => {
+  const signed = signedPolicy();
+  assert.deepEqual(signedPolicy().final, signed.final);
+  assert.equal(signed.policy.commitmentProfile, undefined);
+  assert.deepEqual(signed.policy.branches.map(branch => branch.commitmentProfile), [undefined, undefined, undefined]);
 
-  assert.throws(() => preparePolicySpend(reset.policy, 'both', reset.witnesses, commissioned.context), /policy commitment profile/);
-  assert.throws(() => preparePolicySpend(reset.policy, 'both', [reset.witnesses[0], commissioned.witnesses[1]], reset.context), /program commitment profile/);
-  const wrongLayout = { ...reset.context, coin: { ...reset.context.coin, paths: [[0, 1]] } };
-  assert.throws(() => preparePolicySpend(reset.policy, 'both', reset.witnesses, wrongLayout), /resolved coin/);
-  const relabeled = { ...commissioned.policy, commitmentProfile: 'reset' };
+  const retired = { ...signed.context, commitmentProfile: 'commissioned' };
+  assert.throws(() => preparePolicySpend(signed.policy, 'both', signed.witnesses, retired), /unsupported commitment profile/);
+  const wrongLayout = { ...signed.context, coin: { ...signed.context.coin, paths: [[0, 1]] } };
+  assert.throws(() => preparePolicySpend(signed.policy, 'both', signed.witnesses, wrongLayout), /resolved coin/);
+  assert.throws(() => assertPolicyArtifact({ ...signed.policy, commitmentProfile: 'commissioned' }), /policy commitment profile/);
+  const relabeled = { ...signed.policy, branches: signed.policy.branches.map(b => b.kind === 'spend' ? { ...b, commitmentProfile: 'commissioned' } : b) };
   assert.throws(() => assertPolicyArtifact(relabeled), /branch commitment profile/);
-  const badProof = structuredClone(reset.witnesses);
+  const badProof = structuredClone(signed.witnesses);
   badProof[0].artifact.methods[0].proof.push('55'.repeat(32));
-  assert.throws(() => preparePolicySpend(reset.policy, 'both', badProof, reset.context), /policy program artifact/);
+  assert.throws(() => preparePolicySpend(signed.policy, 'both', badProof, signed.context), /policy program artifact/);
 });
 
-test('LC03 Python matches both named spend profiles and rejects inconsistent metadata', t => {
+test('LC03 Python matches the named spend and rejects inconsistent metadata', t => {
   if (!policyPython) return t.skip('Python policy parity requires blake3');
-  const commissioned = signedPolicy();
-  const reset = signedPolicy('reset');
-  const cases = [commissioned, reset, commissioned].map(({ policy, witnesses, context, plan, final, spec, policyMetadata, signatures }) => ({
+  const signed = signedPolicy();
+  const cases = [signed].map(({ policy, witnesses, context, plan, final, spec, policyMetadata, signatures }) => ({
     policy, context, spec, metadata: policyMetadata, witnesses: [...witnesses].reverse(),
     signatures: Object.fromEntries(Object.entries(signatures).map(([key, bytes]) => [key, hex(bytes)])),
     expected: {
@@ -215,20 +212,16 @@ test('LC03 Python matches both named spend profiles and rejects inconsistent met
     },
   }));
 
-  const { policy, witnesses, context } = reset;
-  const { commitmentProfile: _, ...unmarkedContext } = context;
+  const { policy, witnesses, context } = signed;
   const wrongProof = structuredClone(witnesses);
   wrongProof[0].artifact.methods[0].proof.push('55'.repeat(32));
   const rejected = [
-    [policy, witnesses, unmarkedContext, 'policy commitment profile does not match call context'],
-    [policy, witnesses, { ...context, commitmentProfile: 'commissioned' }, 'policy commitment profile does not match call context'],
-    [commissioned.policy, commissioned.witnesses, context, 'policy commitment profile does not match call context'],
-    [policy, [witnesses[0], commissioned.witnesses[1]], context, 'policy program commitment profile'],
+    [policy, witnesses, { ...context, commitmentProfile: 'commissioned' }, 'unsupported commitment profile'],
     [policy, wrongProof, context, 'policy program artifact'],
     [policy, witnesses, { ...context, coin: { ...context.coin, branches: [...context.coin.branches].reverse() } }, 'policy does not match resolved coin'],
     [policy, witnesses, { ...context, coin: { ...context.coin, paths: [[0, 1]] } }, 'policy does not match resolved coin'],
     [policy, witnesses, { ...context, coin: { ...context.coin, paths: [[0], [0, true]] } }, 'policy does not match resolved coin'],
-    [{ ...commissioned.policy, commitmentProfile: 'reset' }, commissioned.witnesses, context, 'policy branch commitment profile'],
+    [{ ...policy, branches: policy.branches.map(b => b.kind === 'spend' ? { ...b, commitmentProfile: 'commissioned' } : b) }, witnesses, context, 'policy branch commitment profile'],
     [{ ...policy, branches: policy.branches.map(b => b.kind === 'data' ? { ...b, commitmentProfile: 'reset' } : b) }, witnesses, context, 'data commitment profile'],
   ].map(([policy, witnesses, context, error]) => {
     assert.throws(() => preparePolicySpend(policy, 'both', witnesses, context), { message: error });
@@ -244,34 +237,24 @@ test('LC03 Python matches both named spend profiles and rejects inconsistent met
   assert.deepEqual(JSON.parse(result.stdout), JSON.parse(expected));
 });
 
-test('LC03 independent VMs authenticate both signatures only in the matching domain', t => {
+test('LC03 the reference VM authenticates both named spend signatures', t => {
   const vm = referencePython(['blake3', 'coincurve']);
   if (!vm) return t.skip('reference VM and Python signature dependencies are required');
-  const resetReference = fileURLToPath(new URL('../../lotus-v2-reference/', import.meta.url));
   const runner = fileURLToPath(new URL('./reference-signing.py', import.meta.url));
-  for (const [profile, matching, opposite] of [
-    [undefined, vm.reference, resetReference],
-    ['reset', resetReference, vm.reference],
-  ]) {
-    const { context, plan, final } = signedPolicy(profile);
-    const payload = {
-      wire: hex(final.wire), chain: context.chainId,
-      coins: [{ ...context.coin, value: context.coin.value.toString() }],
-      messages: [[0, 0, 0, null], [0, 1, 0, null]],
-      run: [[0, 0], [0, 1]],
-    };
-    const evaluate = reference => {
-      const check = spawnSync(vm.python, [runner], {
-        input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, PYTHONPATH: reference },
-      });
-      assert.equal(check.status, 0, check.stderr);
-      return JSON.parse(check.stdout);
-    };
-    const valid = evaluate(matching);
-    assert.deepEqual(valid.messages, plan.requests.map(request => request.digest));
-    assert.deepEqual(valid.run.map(result => result.status), ['accepted', 'accepted']);
-    assert.deepEqual(evaluate(opposite).run.map(result => result.status), ['rejected', 'rejected']);
-  }
+  const { context, plan, final } = signedPolicy();
+  const payload = {
+    wire: hex(final.wire), chain: context.chainId,
+    coins: [{ ...context.coin, value: context.coin.value.toString() }],
+    messages: [[0, 0, 0, null], [0, 1, 0, null]],
+    run: [[0, 0], [0, 1]],
+  };
+  const check = spawnSync(vm.python, [runner], {
+    input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, PYTHONPATH: vm.reference },
+  });
+  assert.equal(check.status, 0, check.stderr);
+  const valid = JSON.parse(check.stdout);
+  assert.deepEqual(valid.messages, plan.requests.map(request => request.digest));
+  assert.deepEqual(valid.run.map(result => result.status), ['accepted', 'accepted']);
 });
 
 const mintSource = `token Issued<issuer: PublicKey> {
@@ -284,50 +267,46 @@ const mintSource = `token Issued<issuer: PublicKey> {
 const mintKey = unhex('00'.repeat(31) + '03');
 const issuer = hex(schnorr.getPublicKey(mintKey));
 
-function namedMint(commitmentProfile) {
+function namedMint() {
   return {
     artifact: compileContract(mintSource, {
       contract: 'Issued', bindings: { Issued: { issuer } }, languageVersion: 1,
-      ...(commitmentProfile ? { commitmentProfile } : {}),
     }),
     methodName: 'issue',
     arguments: { approved: true, signature: null },
   };
 }
 
-test('LC03 reset mint requires explicit profile and preserves the named selector shape', t => {
-  const commissioned = namedMint();
-  const reset = namedMint('reset');
-  const before = selectMintWitness(commissioned);
-  const selected = selectMintWitness(reset, 'reset');
+test('LC03 named mint preserves the selector shape and rejects retired profiles', t => {
+  const mint = namedMint();
+  const selected = selectMintWitness(mint);
   if (policyPython) {
-    assert.deepEqual(py('mint', { witness: commissioned }), { ok: before });
-    assert.deepEqual(py('mint', { witness: reset, commitmentProfile: 'reset' }), { ok: selected });
+    assert.deepEqual(py('mint', { witness: mint }), { ok: selected });
+    assert.deepEqual(py('mint', { witness: mint, commitmentProfile: 'reset' }), { ok: selected });
   } else {
     t.diagnostic('Python policy parity requires blake3');
   }
-  assert.deepEqual(Object.keys(selected), Object.keys(before));
-  assert.equal(selected.tokenId, reset.artifact.policy.root);
-  assert.equal(selected.leaf, reset.artifact.methods[0].leaf);
+  assert.deepEqual(selectMintWitness(mint, 'reset'), selected);
+  assert.equal(selected.tokenId, mint.artifact.policy.root);
+  assert.equal(selected.leaf, mint.artifact.methods[0].leaf);
   assert.deepEqual(selected.argumentNames, ['signature', 'approved']);
   assert.deepEqual(selected.argumentOrder, [null, '01' + '00'.repeat(15)]);
   const reject = (witness, commitmentProfile, error) => {
     assert.throws(() => selectMintWitness(witness, commitmentProfile), { message: error });
     if (policyPython) assert.deepEqual(py('mint', { witness, commitmentProfile }), { error });
   };
-  reject(reset, undefined, 'policy program commitment profile');
-  reject(reset, 'commissioned', 'policy program commitment profile');
-  reject(commissioned, 'reset', 'policy program commitment profile');
-  reject(reset, 'unknown', 'unsupported commitment profile');
+  reject(mint, 'commissioned', 'unsupported commitment profile');
+  reject(mint, 'unknown', 'unsupported commitment profile');
+  reject({ ...mint, artifact: { ...mint.artifact, commitmentProfile: 'commissioned' } }, 'reset', 'unsupported commitment profile');
   for (const field of ['branchName', 'branchIndex', 'pathName', 'pathIndex']) {
     assert.equal(Object.hasOwn(selected, field), false);
-    reject({ ...reset, [field]: 0 }, 'reset', 'mint policy selector');
+    reject({ ...mint, [field]: 0 }, 'reset', 'mint policy selector');
   }
-  reject({ ...reset, arguments: { ...reset.arguments, amount: 1n } }, 'reset', 'policy arguments');
-  reject({ ...reset, arguments: { signature: null } }, 'reset', 'policy arguments');
-  reject({ ...reset, arguments: { ...reset.arguments, approved: 1n } }, 'reset', 'policy argument value');
-  reject({ ...reset, methodName: 'missing' }, 'reset', 'policy method');
-  const tampered = structuredClone(reset);
+  reject({ ...mint, arguments: { ...mint.arguments, amount: 1n } }, 'reset', 'policy arguments');
+  reject({ ...mint, arguments: { signature: null } }, 'reset', 'policy arguments');
+  reject({ ...mint, arguments: { ...mint.arguments, approved: 1n } }, 'reset', 'policy argument value');
+  reject({ ...mint, methodName: 'missing' }, 'reset', 'policy method');
+  const tampered = structuredClone(mint);
   tampered.artifact.methods[0].proof.push('11'.repeat(32));
   reject(tampered, 'reset', 'policy program artifact');
 });
@@ -355,8 +334,8 @@ test('LC03 reset named mint signs with the shared mint fee and selector rules', 
   assert.equal(legacyMint.policy.root, row.spent_coins.find(input => input.kind === 'mint').token_id);
   assert.ok(row.transaction_hex.includes(legacyMint.methods[0].scriptHex));
 
-  const mint = namedMint('reset');
-  const selected = selectMintWitness(mint, 'reset');
+  const mint = namedMint();
+  const selected = selectMintWitness(mint);
   const funding = compileContract(
     'contract Funding<owner: PublicKey> { entry spend(signature: Signature) { require(checksig(signature, owner)); } }',
     { contract: 'Funding', bindings: { Funding: { owner: issuer } }, languageVersion: 1, commitmentProfile: 'reset' },

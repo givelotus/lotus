@@ -13,29 +13,17 @@ Tests that require unavailable dependencies report a skip or identify the
 omitted Python check. Set `LOTUS_V2_REFERENCE` to use another local reference
 checkout.
 
-For a single-file contract on the reset network, set `commitmentProfile` to
-`"reset"` in the compile options and the independently selected call context.
-The artifact records that choice, and the TypeScript and Python runtimes check
-it against the call context before preparing a signing request. Existing
-artifacts and calls can omit the field to use the commissioned commitments.
-TypeScript and Python template instantiation preserve the profile when
-substituting bindings and rebuilding proofs. The JavaScript package build,
-fetch, and lock APIs accept the same profile for local and distributed packages.
-Generate a matching lock with `updateLock(dir, { commitmentProfile: "reset" })`.
-The compiler checks dependency digests against that profile and retains the Git
-commit and tree IDs of pinned sources. Verification recompiles each bound package
-instance and checks its constructor bindings, root, and linked roots. Reset support
-for on-device linked templates and spend bundles is pending.
+Every commitment the compiler and its runtimes produce uses the node's tags,
+`Lotus/<name>` (branch leaves and roots, transaction ids, signing messages,
+package digests). Artifacts record this as `"commitmentProfile": "reset"`;
+compile options, call contexts and artifacts may omit the field or give that
+value, and any other value is rejected. Verification recompiles each bound
+package instance and checks its constructor bindings, root, and linked roots.
+On-device instantiation of linked package templates is not supported.
 
-Pass `--commitment-profile reset` to the compile, fetch, update, and lock
-commands. Use the same profile when checking the resulting lock.
-
-The JavaScript named policy builder records the reset profile for policies and
-their spend branches. Supply that profile independently to `preparePolicySpend`.
-It verifies the named witnesses and the resolved coin's complete branch and path
-layout before preparing signatures. The Python runtime applies the same checks
-to named spends. Pass the selected profile to `selectMintWitness` in JavaScript
-or `select_mint_witness` in Python when preparing a reset mint.
+The JavaScript named policy builder verifies the named witnesses and the
+resolved coin's complete branch and path layout before preparing signatures.
+The Python runtime applies the same checks to named spends.
 
 With a current V2 daemon, run the isolated node test from this directory:
 

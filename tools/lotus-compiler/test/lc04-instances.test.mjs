@@ -67,16 +67,15 @@ test('LC04 constructor root and leaf references resolve in a typed DAG', async (
   assert.equal(leaf.bindings[0].value, leaf.links.find(x => x.name === 'alice').methods[0].leaf);
 }, 'import lib::wallet as wallet; import lib::wallet::{Wallet, Hold}; contract Main { entry spend() { require(true); } }'));
 
-test('reset package instances compile and verify root and leaf bindings, including unused instances', async () => withProject(async dir => {
+test('package instances compile and verify root and leaf bindings, including unused instances', async () => withProject(async dir => {
   const configured = {
     ...opts, contract: 'held', instances: {
       ...instances, held: { template: 'wallet::Hold', bindings: { method: { leaf: 'alice.spend' }, root: { root: 'alice' } } },
     },
   };
-  const commissioned = JSON.stringify((await compilePackage(dir, configured)).artifact);
   const profile = { commitmentProfile: 'reset' };
-  updateLock(dir, profile);
-  const { artifact } = await compilePackage(dir, { ...configured, ...profile });
+  const { artifact } = await compilePackage(dir, configured);
+  assert.deepEqual((await compilePackage(dir, { ...configured, ...profile })).artifact, artifact);
   assert.equal(artifact.commitmentProfile, 'reset');
   assertContractArtifact(artifact);
 
@@ -115,7 +114,7 @@ test('reset package instances compile and verify root and leaf bindings, includi
   const out = join(dir, 'out');
   writeFileSync(options, JSON.stringify(configured));
   const cli = fileURLToPath(new URL('../dist/generic-cli.js', import.meta.url));
-  const result = spawnSync(process.execPath, [cli, '--package', dir, options, out, '--commitment-profile', 'reset'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [cli, '--package', dir, options, out], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'artifact.json'), 'utf8')), artifact);
 
@@ -131,14 +130,11 @@ test('reset package instances compile and verify root and leaf bindings, includi
     invalid.build.digest = tagged('build-graph', Buffer.from(JSON.stringify(graph))).toString('hex');
     assert.throws(() => assertContractArtifact(invalid), message);
   }
-  assert.throws(() => assertContractArtifact({ ...artifact, commitmentProfile: undefined }), /method proof or root mismatch/);
-  await assert.rejects(compilePackage(dir, configured), /differs from locked/);
-  await assert.rejects(compilePackage(dir, { ...configured, ...profile, includeTemplateSlots: true }), /not supported for linked templates/);
-  assert.throws(() => instantiateContractArtifact(artifact, {}), /require a single-file template/);
-  assert.throws(() => createSpendBundle(artifact, ''), /not supported for spend bundles/);
+  assert.throws(() => assertContractArtifact({ ...artifact, commitmentProfile: undefined }), /does not match its source: commitmentProfile/);
+  await assert.rejects(compilePackage(dir, { ...configured, includeTemplateSlots: true }), /linked templates are not supported/);
+  assert.throws(() => instantiateContractArtifact(artifact, {}), /templates must be single-file/);
+  assert.equal(createSpendBundle(artifact, '').expectedRoot, artifact.policy.root);
 
-  updateLock(dir);
-  assert.equal(JSON.stringify((await compilePackage(dir, configured)).artifact), commissioned);
 }, 'import lib::wallet as wallet; import lib::wallet::{Wallet}; contract Main { entry spend() { require(true); } }', `
 export contract Wallet<owner: PublicKey> { ${walletMethods} }
 export contract Hold<root: ContractRootHash, method: MethodLeafHash> {

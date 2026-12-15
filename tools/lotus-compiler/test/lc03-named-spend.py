@@ -32,7 +32,7 @@ def check(case):
         if 'spec' not in case:
             raise AssertionError('invalid named spend was accepted')
         selection = select_policy_witnesses(
-            policy, 'both', witnesses, context.get('commitmentProfile', 'commissioned')
+            policy, 'both', witnesses, context.get('commitmentProfile', 'reset')
         )
         signatures = {key: bytes.fromhex(value) for key, value in case['signatures'].items()}
         final = finalize_transaction_call(plan, signatures)

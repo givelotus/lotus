@@ -50,8 +50,8 @@ export function instantiateContractArtifact<T extends Pick<ContractArtifact,
     throw new Error('unsupported artifact template');
   }
   const profile = resolveCommitmentProfile(template.commitmentProfile);
-  if (profile === 'reset' && (!template.source || !('text' in template.source) || template.build || template.links?.length)) {
-    throw new Error('reset commitments require a single-file template');
+  if (!template.source || !('text' in template.source) || template.build || template.links?.length) {
+    throw new Error('templates must be single-file');
   }
   const hash = commitmentHasher(profile);
   if (!bindings || typeof bindings !== 'object' || Array.isArray(bindings)) {
