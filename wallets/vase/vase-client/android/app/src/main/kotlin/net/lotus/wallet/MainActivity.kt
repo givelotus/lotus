@@ -1,4 +1,4 @@
-package org.cashweb.cashew
+package net.lotus.wallet
 
 import io.flutter.embedding.android.FlutterActivity
 
