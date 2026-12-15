@@ -200,7 +200,7 @@ test('the live gateway and normal wallet startup both require the independently 
     VASE_REGTEST_PROFILE: JSON.stringify(captureFixture), VASE_REGTEST_COOKIE: cookie,
     VASE_RPC_PORT: String(node.address().port), VASE_CHRONIK_PORT: String(node.address().port),
     VITE_VASE_LIVE_PORT: String(port), VASE_LIVE_OUT_DIR: out,
-    VASE_MINING_ORIGIN: `http://127.0.0.1:${node.address().port}`,
+    VASE_MINING_POOL_URL: `http://127.0.0.1:${node.address().port}`,
   };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   t.after(() => {
@@ -231,6 +231,8 @@ test('the live gateway and normal wallet startup both require the independently 
   const identity = await response.json();
   assert.deepEqual(identity.checkpoint, { height: 1, hash: expectedCheckpoint });
   assert.equal(identity.walletPayments, undefined);
+  assert.equal(identity.miningPoolUrl, `http://127.0.0.1:${node.address().port}`);
+  assert.match(response.headers.get('content-security-policy') ?? '', new RegExp(`connect-src 'self' http://127\\.0\\.0\\.1:${node.address().port}\\b`));
   assert.equal(pinnedRegtestIdentityFailure(identity, configuredRegtestCapture(env)), undefined);
 
   const { BranchQueryRequest, BranchQueryResponse } = LotusProto;
@@ -282,17 +284,8 @@ test('the live gateway and normal wallet startup both require the independently 
     headers: { origin: 'chrome-extension://fixture' },
   })).status, 403);
 
-  const routes = [
-    ['GET', '/pool/stats'],
-    ['GET', `/pool/jobs?worker=${worker}`],
-    ['POST', `/pool/submit?worker=${worker}&job_id=1&nonce=0`],
-  ];
-  for (const [method, path] of routes) {
-    const result = await networkFetch(origin + path, { method, headers: { origin } });
-    assert.equal(result.status, 200, path);
-    assert.deepEqual(await result.json(), {});
-  }
-  assert.deepEqual(miningRequests, routes.map(([method, path]) => [method, path, '', undefined]));
+  // Vase no longer proxies /pool/*; browsers talk directly to the node pool URL.
+  assert.equal(miningRequests.length, 0);
 
   const vite = await createViteServer({
     root: vaseRoot,

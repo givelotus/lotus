@@ -31,7 +31,7 @@ const job = {
   coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }],
 };
 
-function fixture() {
+function fixture({ poolOrigin = '' } = {}) {
   const calls = [];
   const tip = { blockId: parent, height: 4n };
   const data = {
@@ -42,7 +42,7 @@ function fixture() {
     async submit() { return { accepted: true, block_found: true, block_hash: '07'.repeat(32) }; },
   };
   const pool = createNativeMiningPool({
-    address, label: 'vase-fixture', profile, checkpoint,
+    address, label: 'vase-fixture', profile, checkpoint, poolOrigin,
     verifyCheckpoint: () => data.verifyCheckpoint(),
     chronik: {
       async status() { return data.status; },
@@ -50,12 +50,13 @@ function fixture() {
     },
     async fetcher(path, options) {
       const url = new URL(path, 'https://wallet.example');
-      calls.push({ url: url.pathname, query: Object.fromEntries(url.searchParams), method: options.method, body: options.body });
+      const parsedBody = options.body ? JSON.parse(options.body) : undefined;
+      calls.push({ origin: url.origin, url: url.pathname, query: Object.fromEntries(url.searchParams), method: options.method, body: parsedBody, credentials: options.credentials });
       if (url.pathname === '/pool/stats' && !url.search) return Response.json(data.stats);
       if (url.pathname === '/pool/stats') return new Response(`{"worker_id":"${worker}","expected_payment_sats":9007199254740993,"paid_next_block":true}`);
       if (url.pathname === '/pool/jobs') return data.job instanceof Response ? data.job : Response.json(data.job);
       if (url.pathname === '/pool/submit') {
-        const result = await data.submit(url.searchParams);
+        const result = await data.submit(parsedBody);
         return result instanceof Response ? result : Response.json(result);
       }
       assert.fail(`Unexpected native request ${url.pathname}`);
@@ -64,8 +65,8 @@ function fixture() {
   return { calls, pool, data };
 }
 
-test('native wallet mining preserves the numeric job, digest parent and uint64 submit without a body', async () => {
-  const { calls, pool, data } = fixture();
+test('native wallet mining preserves the numeric job, digest parent and direct JSON uint64 submit', async () => {
+  const { calls, pool, data } = fixture({ poolOrigin: 'https://testnet.lotus.net' });
   const { terms, worker: stats } = await pool.review();
   assert.deepEqual(poolWorkerPayout(stats), { eligible: true, atoms: '9007199254740993' });
   const raw = await pool.call('getminingjob', [pool.workerId], {});
@@ -74,7 +75,14 @@ test('native wallet mining preserves the numeric job, digest parent and uint64 s
   assert.equal(work.payout.worker_reward_sats, '9007199254740993');
   const nonce = '18446744073709551615';
   const result = await pool.call('submitminingshare', [work.jobId, pool.workerId, nonce], {});
-  assert.deepEqual(calls.at(-1), { url: '/pool/submit', query: { worker, job_id: work.jobId, nonce }, method: 'POST', body: undefined });
+  assert.deepEqual(calls.at(-1), {
+    origin: 'https://testnet.lotus.net',
+    url: '/pool/submit',
+    query: {},
+    method: 'POST',
+    body: { job_id: work.jobId, worker, nonce },
+    credentials: 'omit',
+  });
   assert.equal(result.accepted, true);
   assert.equal(await pool.confirmedBlock(result), false);
   data.block = {
@@ -99,8 +107,8 @@ test('distinct shares can be in flight for one job, without posting duplicate or
   const secondNonce = '18446744073709551614';
   const firstPosted = Promise.withResolvers();
   const firstResponse = Promise.withResolvers();
-  data.submit = async query => {
-    if (query.get('nonce') === firstNonce) {
+  data.submit = async body => {
+    if (body.nonce === firstNonce) {
       firstPosted.resolve();
       await firstResponse.promise;
     }
@@ -123,7 +131,7 @@ test('distinct shares can be in flight for one job, without posting duplicate or
     firstResponse.resolve();
   }
   assert.equal((await first).accepted, true);
-  assert.deepEqual(calls.filter(call => call.url === '/pool/submit').map(call => call.query.nonce), [firstNonce, secondNonce]);
+  assert.deepEqual(calls.filter(call => call.url === '/pool/submit').map(call => call.body.nonce), [firstNonce, secondNonce]);
 });
 
 test('a job replaced while checking its share never posts that share', async () => {
