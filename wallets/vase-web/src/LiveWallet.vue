@@ -1995,7 +1995,7 @@ onBeforeUnmount(() => {
 
     <div class="vase-workspace">
     <header class="desktop-wallet-header wallet-header">
-      <p v-if="screen === 'home'" class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Vase</span><span class="brand-divider" aria-hidden="true">·</span><span class="brand-sub">Lotus</span></p>
+      <p v-if="screen === 'home'" class="wallet-brand"><img :src="lotusIconUrl" alt="" width="24" height="24" class="wallet-brand-icon"><span>Lotus</span><span class="brand-sub">Vase</span></p>
       <div v-else class="header-screen-nav">
         <button type="button" class="header-back-btn" :aria-label="backAriaLabel" :disabled="busy || externalBusy" @click="goBack">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
