@@ -34,24 +34,27 @@ class KeyInfo {
   String toString() => 'KeyInfo(${address.encode()})';
 }
 
-/// Receive keys `v2AccountPath/0/i` then change keys `v2AccountPath/1/i`.
+/// Receive keys `accountPath/0/i` then change keys `accountPath/1/i`.
 List<KeyInfo> constructChildKeys({
   required HDPrivateKey rootKey,
   required int childKeyCount,
   V2Network network = constants.v2Network,
   LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
+  String accountPath = v2AccountPath,
 }) {
   final receive = deriveV2KeysFromRoot(
     rootKey,
     change: false,
     start: 0,
     count: childKeyCount,
+    accountPath: accountPath,
   );
   final change = deriveV2KeysFromRoot(
     rootKey,
     change: true,
     start: 0,
     count: childKeyCount,
+    accountPath: accountPath,
   );
   return [
     for (var i = 0; i < receive.length; i++)
@@ -91,6 +94,7 @@ Keys _constructKeys(
       childKeyCount: constants.defaultNumberOfChildKeys,
       network: network,
       commitments: commitments,
+      accountPath: walletAccountPath(seed),
     ),
     paymentCodeKeys: paymentCodeKeys,
     network: network,
