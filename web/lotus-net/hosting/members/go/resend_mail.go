@@ -99,6 +99,24 @@ func enrollmentAccountMailToken(link *url.URL) ([]byte, bool) {
 	return raw, true
 }
 
+func existingAccountMailToken(link *url.URL) ([]byte, bool) {
+	if link == nil || link.RawQuery != "" || link.ForceQuery {
+		return nil, false
+	}
+	if link.EscapedPath() != "/citizens/" && link.EscapedPath() != "/" {
+		return nil, false
+	}
+	token, ok := strings.CutPrefix(link.Fragment, "signin=")
+	if !ok {
+		return nil, false
+	}
+	raw, err := tokenEncoding.DecodeString(token)
+	if err != nil || len(raw) != 32 || link.EscapedFragment() != "signin="+tokenEncoding.EncodeToString(raw) {
+		return nil, false
+	}
+	return raw, true
+}
+
 // Send submits one account link. Retry with the same entry before the link
 // expires to reuse its idempotency key. A newly issued link is a separate send.
 func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
@@ -112,6 +130,8 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 		subject, action, path = "Confirm your new Lotus email", "Confirm your email change", "/citizens/"
 	case enrollmentMailKind:
 		subject, action, path = "Finish setting up your Lotus account", "Finish creating your account", "/citizens/"
+	case existingAccountMailKind:
+		subject, action, path = "You already have a Lotus account", "You already have a Lotus account. Sign in", "/citizens/"
 	default:
 		return errors.New("invalid Citizens account email kind")
 	}
@@ -122,7 +142,7 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 	}
 	linkOrigin := link.Scheme + "://" + link.Host
 	validOriginAndPath := linkOrigin == m.origin && link.EscapedPath() == path
-	if !validOriginAndPath && entry.Kind == enrollmentMailKind && m.walletOrigin != "" {
+	if !validOriginAndPath && (entry.Kind == enrollmentMailKind || entry.Kind == existingAccountMailKind) && m.walletOrigin != "" {
 		validOriginAndPath = linkOrigin == m.walletOrigin && link.EscapedPath() == "/"
 	}
 	if !validOriginAndPath {
@@ -132,6 +152,18 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 		if _, valid := enrollmentAccountMailToken(link); !valid {
 			return errors.New("invalid Citizens enrollment email")
 		}
+	}
+	if entry.Kind == existingAccountMailKind {
+		if _, valid := existingAccountMailToken(link); !valid {
+			return errors.New("invalid Citizens existing-account email")
+		}
+	}
+
+	bodyText := action + " using this link:\n\n" + link.String() +
+		"\n\nThe link expires in 15 minutes. If you didn’t request it, you can ignore this email."
+	if entry.Kind == existingAccountMailKind {
+		bodyText = action + " using this link:\n\n" + link.String() +
+			"\n\nIf you forgot your password, use Forgot password on the sign-in screen (note: resetting a forgotten password cannot unlock an existing cloud wallet backup without your Recovery Code). If you didn’t request this, you can ignore this email."
 	}
 
 	message := struct {
@@ -143,8 +175,7 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 		From:    m.sender,
 		To:      []string{entry.To},
 		Subject: subject,
-		Text: action + " using this link:\n\n" + link.String() +
-			"\n\nThe link expires in 15 minutes. If you didn’t request it, you can ignore this email.",
+		Text:    bodyText,
 	}
 	payload, err := json.Marshal(message)
 	if err != nil {

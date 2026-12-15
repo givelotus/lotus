@@ -26,13 +26,14 @@ const mailLimit = 8 << 10
 var apiKeyPattern = regexp.MustCompile(`^re_[A-Za-z0-9_-]{16,128}$`)
 var relayKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 var providerID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
-var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment|email-change)/[a-f0-9]{64}$`)
+var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment|email-change|existing-account)/[a-f0-9]{64}$`)
 
 var accountMessage = map[string]struct{ subject, action, path string }{
-	"verification":   {"Verify your Lotus account", "Verify your email", "/api/auth/verify-email"},
-	"password-reset": {"Reset your Lotus password", "Reset your password", "/review/reset-password/"},
-	"enrollment":     {"Finish setting up your Lotus account", "Finish creating your account", "/citizens/"},
-	"email-change":   {"Confirm your new Lotus email", "Confirm your email change", "/citizens/"},
+	"verification":     {"Verify your Lotus account", "Verify your email", "/api/auth/verify-email"},
+	"password-reset":   {"Reset your Lotus password", "Reset your password", "/review/reset-password/"},
+	"enrollment":       {"Finish setting up your Lotus account", "Finish creating your account", "/citizens/"},
+	"email-change":     {"Confirm your new Lotus email", "Confirm your email change", "/citizens/"},
+	"existing-account": {"You already have a Lotus account", "You already have a Lotus account. Sign in", "/citizens/"},
 }
 
 var excludedIPv4 = []netip.Prefix{
@@ -67,9 +68,13 @@ func (s relay) validate(mail message, kind string) bool {
 	if err != nil || address != mail.To[0] {
 		return false
 	}
+	expectedFooter := "The link expires in 15 minutes. If you didn’t request it, you can ignore this email."
+	if kind == "existing-account" {
+		expectedFooter = "If you forgot your password, use Forgot password on the sign-in screen (note: resetting a forgotten password cannot unlock an existing cloud wallet backup without your Recovery Code). If you didn’t request this, you can ignore this email."
+	}
 	parts := strings.Split(mail.Text, "\n\n")
 	if len(parts) != 3 || parts[0] != expected.action+" using this link:" ||
-		parts[2] != "The link expires in 15 minutes. If you didn’t request it, you can ignore this email." || strings.ContainsAny(parts[1], "\r\n") {
+		parts[2] != expectedFooter || strings.ContainsAny(parts[1], "\r\n") {
 		return false
 	}
 	link, err := url.Parse(parts[1])
@@ -82,8 +87,20 @@ func (s relay) validate(mail message, kind string) bool {
 		validOriginAndPath = linkOrigin == s.walletOrigin && link.EscapedPath() == "/" &&
 			link.RawQuery == "" && !link.ForceQuery && strings.HasPrefix(link.Fragment, "enroll=")
 	}
+	if !validOriginAndPath && kind == "existing-account" && s.walletOrigin != "" {
+		validOriginAndPath = linkOrigin == s.walletOrigin && link.EscapedPath() == "/" &&
+			link.RawQuery == "" && !link.ForceQuery && strings.HasPrefix(link.Fragment, "signin=")
+	}
 	if !validOriginAndPath {
 		return false
+	}
+	if kind == "existing-account" {
+		token, ok := strings.CutPrefix(link.Fragment, "signin=")
+		if !ok || link.RawQuery != "" || link.ForceQuery || link.EscapedFragment() != "signin="+token {
+			return false
+		}
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(token)
+		return err == nil && len(raw) == 32 && base64.RawURLEncoding.EncodeToString(raw) == token
 	}
 	if kind == "email-change" {
 		token, ok := strings.CutPrefix(link.Fragment, "email-change=")

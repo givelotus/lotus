@@ -49,6 +49,11 @@ const pendingAccountMailIssue = `
     SELECT e.new_email,e.expires_at FROM citizens.email_changes e
     JOIN citizens.accounts a ON a.id=e.account_id
     WHERE $1='email-change' AND e.token_digest=$2 AND a.credential_epoch=e.credential_epoch
+    UNION ALL
+    SELECT a.email, n.expires_at
+    FROM citizens.existing_account_notices AS n
+    JOIN citizens.accounts AS a ON a.id = n.account_id
+    WHERE $1 = 'existing-account' AND n.token_digest = $2 AND a.email_verified_at IS NOT NULL
 `
 
 const accountMailMaxAttempts = 6
@@ -81,6 +86,13 @@ func accountMailIssuance(entry outboxEntry) ([32]byte, error) {
 	}
 	if entry.Kind == enrollmentMailKind {
 		raw, valid := enrollmentAccountMailToken(link)
+		if !valid {
+			return empty, invalid
+		}
+		return sha256.Sum256(raw), nil
+	}
+	if entry.Kind == existingAccountMailKind {
+		raw, valid := existingAccountMailToken(link)
 		if !valid {
 			return empty, invalid
 		}

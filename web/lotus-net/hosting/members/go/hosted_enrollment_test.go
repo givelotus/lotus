@@ -45,6 +45,53 @@ func TestEnrollmentLinkURL(t *testing.T) {
 	}
 }
 
+func TestExistingAccountLinkURLAndIssuance(t *testing.T) {
+	siteOrigin, err := url.Parse("https://lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	walletOrigin, err := url.Parse("https://wallet.lotus.net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &signup{
+		origin: siteOrigin,
+		edge:   &hostedEdge{browserOrigin: siteOrigin, walletOrigin: walletOrigin},
+	}
+	tok := tokenEncoding.EncodeToString(make([]byte, 32))
+
+	if got, want := svc.existingAccountLinkURL("https://wallet.lotus.net", tok), "https://wallet.lotus.net/#signin="+tok; got != want {
+		t.Fatalf("wallet origin existing-account link = %q, want %q", got, want)
+	}
+	if got, want := svc.existingAccountLinkURL("https://lotus.net", tok), "https://lotus.net/citizens/#signin="+tok; got != want {
+		t.Fatalf("site origin existing-account link = %q, want %q", got, want)
+	}
+	if got, want := svc.existingAccountLinkURL("https://evil.example", tok), "https://lotus.net/citizens/#signin="+tok; got != want {
+		t.Fatalf("untrusted origin existing-account link = %q, want %q", got, want)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://wallet.lotus.net/#signin=" + tok,
+	}); err != nil {
+		t.Fatalf("expected valid wallet existing-account issuance, got %v", err)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://lotus.net/citizens/#signin=" + tok,
+	}); err != nil {
+		t.Fatalf("expected valid site existing-account issuance, got %v", err)
+	}
+	if _, err := accountMailIssuance(outboxEntry{
+		To:   "member@example.test",
+		Kind: existingAccountMailKind,
+		URL:  "https://wallet.lotus.net/#signin=not-valid",
+	}); err == nil {
+		t.Fatal("expected invalid token to be rejected")
+	}
+}
+
 func TestHostedEnrollmentPostgreSQL(t *testing.T) {
 	dsn := os.Getenv("LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL")
 	if dsn == "" {
