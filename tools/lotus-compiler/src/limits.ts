@@ -7,12 +7,10 @@ export const MAX_MONEY = 1n << 62n;
 
 export const MAX_TRANSACTION_BYTES = 33_554_432;
 
-const COMMISSIONED_OUTPUT_LIMITS = { branches: 16, paths: 16, bytes: Infinity } as const;
-const RESET_OUTPUT_LIMITS = { branches: 4, paths: 6, bytes: 227 } as const;
+const OUTPUT_LIMITS = { branches: 4, paths: 6, bytes: 227 } as const;
 
 export function outputPolicyLimits(profile: CommitmentProfile) {
-  if (profile === 'reset') return RESET_OUTPUT_LIMITS;
-  if (profile === 'commissioned') return COMMISSIONED_OUTPUT_LIMITS;
+  if (profile === 'reset') return OUTPUT_LIMITS;
   throw new Error('unsupported commitment profile');
 }
 

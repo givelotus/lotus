@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blake3 } from '@noble/hashes/blake3';
-import { bytes, commitmentHasher, concat, cs, hex, uint } from '../dist/compiler.js';
+import { bytes, concat, cs, hex, tagged, uint } from '../dist/compiler.js';
 import {
   compileContract,
   computeInterfaceDigest,
@@ -29,7 +29,7 @@ function independentDigest(id, kind, methods) {
   };
   const sorted = [...methods].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const parts = [
-    enc.encode('Lotus/v2/interface\0'),
+    enc.encode('Lotus/interface\0'),
     lenStr(id),
     Uint8Array.of(kind === 'token' ? 1 : 0),
     uint(BigInt(sorted.length), 4),
@@ -41,10 +41,10 @@ function independentDigest(id, kind, methods) {
   return hex(blake3(concat(...parts)));
 }
 
-function checkExportedInterfaceDigests(artifact, commitmentProfile) {
+function checkExportedInterfaceDigests(artifact) {
   const module = artifact.build.modules.find(item => item.id === 'std@0.2.0/interfaces');
   assert.ok(module, 'the build graph must include the imported interfaces module');
-  const hash = commitmentHasher(commitmentProfile);
+  const hash = tagged;
   const encode = new TextEncoder();
   const text = value => bytes(encode.encode(value));
   const declarations = [
@@ -160,7 +160,7 @@ test('single and multiple interfaces on contract emit deterministic implements m
     ],
   );
 
-  // Check digest formula matches independent BLAKE3("Lotus/v2/interface\0" || ...) computation
+  // Check digest formula matches independent BLAKE3("Lotus/interface\0" || ...) computation
   for (const entry of impl.implements) {
     const expected = independentDigest(entry.id, 'contract', entry.methods);
     assert.equal(entry.digest, expected);
@@ -586,7 +586,7 @@ test('all 3 canonical std/interfaces import via std@0.2.0 package and produce ca
     assert.equal(stdRes.artifact.implements[0].name, 'LRC20TransferRules');
     verifyArtifactSource(stdRes.artifact);
     assertContractArtifact(stdRes.artifact);
-    checkExportedInterfaceDigests(stdRes.artifact, 'commissioned');
+    checkExportedInterfaceDigests(stdRes.artifact);
 
     const statefulRes = await compilePackage(dir, {
       contract: 'MyStatefulRules',
@@ -612,16 +612,6 @@ test('all 3 canonical std/interfaces import via std@0.2.0 package and produce ca
     assert.equal(royaltyRes.artifact.implements[0].name, 'RoyaltyTransferRules');
     verifyArtifactSource(royaltyRes.artifact);
     assertContractArtifact(royaltyRes.artifact);
-
-    updateLock(dir, { commitmentProfile: 'reset' });
-    const { artifact: resetArtifact } = await compilePackage(dir, {
-      contract: 'MyStandardRules',
-      bindings: { MyStandardRules: {} },
-      commitmentProfile: 'reset',
-    });
-    assert.deepEqual(resetArtifact.implements, stdRes.artifact.implements);
-    checkExportedInterfaceDigests(resetArtifact, 'reset');
-    assertContractArtifact(resetArtifact);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

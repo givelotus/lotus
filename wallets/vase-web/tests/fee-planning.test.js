@@ -750,6 +750,7 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
     const token = 'pinned-regtest';
     const coverage = { fromHeight: 0n, throughHeight: tipHeight, complete: true, scope: 'canonical_confirmed' };
     const quote = { atomsPerKcu: RATE.relayAtomsPerKcu, floorAtomsPerKcu: RATE.floorAtomsPerKcu, height: tipHeight };
+    const retiredHash = { kind: 'blake3-tagged', tagPrefix: 'Lotus/v2/' };
     const modes = [
       LOTUS_REGTEST,
       { ...LOTUS_REGTEST, chainId: stagePins.signing_chain_id_hex, genesisHash: stagePins.genesis_chronik_hex,
@@ -935,11 +936,9 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       const coins = [{ value, branches: [branch], paths: [[0]] }];
       const target = { inputIndex: 0, witnessIndex: 0 };
       assert.equal(verifyLotusSignature(chain, tx, coins, target, signature, lead.xOnlyPubkey), true);
-      if (chain !== LOTUS_REGTEST) {
-        const commissioned = { ...chain, hash: LOTUS_REGTEST.hash };
-        assert.equal(verifyLotusSignature(commissioned, tx, coins, target, signature, lead.xOnlyPubkey), false);
-      }
+      const retired = { ...chain, hash: retiredHash };
+      assert.equal(verifyLotusSignature(retired, tx, coins, target, signature, lead.xOnlyPubkey), false);
     }
-    assert.notEqual(...recoveredRoots);
+    assert.equal(...recoveredRoots);
   });
 });

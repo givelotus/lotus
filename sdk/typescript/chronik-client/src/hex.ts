@@ -40,8 +40,8 @@ export function fromReversedHex(hex: string): Uint8Array {
 
 export type ChronikCoreHashOrder = 'native' | 'reverse-native'
 
-// Core routes still use display order. Native index routes always use the digest.
-export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = 'reverse-native'
+// The node writes and reads every core and native route hash in digest order.
+export const DEFAULT_CORE_HASH_ORDER: ChronikCoreHashOrder = 'native'
 
 /** Format a binary core hash in the order used by the node’s string identifiers. */
 export function coreHashHex(

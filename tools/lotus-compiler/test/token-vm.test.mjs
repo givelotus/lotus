@@ -52,8 +52,8 @@ test('compiled upgrade guards mint input reads and enforces burned amount', t =>
   const profile = { max_script_bytes:8192, max_arguments:16, max_element_bytes:8192,
     max_stack_items:128, max_altstack_items:64, max_vm_bytes:65536, max_ast_depth:32,
     max_invocation_cost:1000000, structural_byte_cost:1, opcode_costs:opcodeCosts };
-  const outputProfile = { max_output_branches:16, max_output_paths:16,
-    max_output_bytes:812, max_bytes_field:8192 };
+  const outputProfile = { max_output_branches:4, max_output_paths:6,
+    max_output_bytes:227, max_bytes_field:8192 };
   const oldCoin = { flags:1, value:1000, token_id:oldToken, branches:[walletRoot], paths:[[0]] };
   const invoke = oldRemainder => {
     const invocation = { invocation_kind:'mint', input_index:1, branch_root:token.policy.root,

@@ -14,28 +14,21 @@ mkdir -p "$gallery_scratch"
 python3.13 -m venv "$gallery_scratch/venv"
 export LOTUS_V2_PYTHON="$gallery_scratch/venv/bin/python"
 "$LOTUS_V2_PYTHON" -m pip install -r ../lotus-v2-reference/requirements-vm.txt -r test/requirements-vm.txt
-node examples/gallery/run-gallery.mjs "$gallery_scratch/commissioned"
+node examples/gallery/run-gallery.mjs "$gallery_scratch/out"
 ```
 
-Without a profile flag, the gallery preserves the commissioned artifacts and
-uses the archived commissioned reference for VM checks when supplied. Set
-`LOTUS_V2_REFERENCE` to that reference or pass its directory as a second argument:
+The gallery checks its Payment against the signed `fixtures/generic-payment-v2.json`
+and runs the VM checks with the repository's reference VM, which uses the
+node's commitment tags. Set `LOTUS_V2_REFERENCE` to another reference or pass
+its directory as a second argument:
 
 ```sh
-node examples/gallery/run-gallery.mjs "$gallery_scratch/commissioned" \
-  "$VM_REFERENCE_PACKAGE"
-```
-
-Run the reset gallery to verify against the checked reset Payment and the
-repository's current reference VM:
-
-```sh
-node examples/gallery/run-gallery.mjs "$gallery_scratch/reset" --commitment-profile reset
+node examples/gallery/run-gallery.mjs "$gallery_scratch/out" "$VM_REFERENCE_PACKAGE"
 ```
 
 With a matching reference the gallery executes the signed Payment, hashlock
 and inlined helper with positive and negative witnesses, plus the linked
-commitment method. It rejects a reference from the other commitment profile.
+commitment method. It rejects a reference whose branch leaves differ.
 Set `LOTUS_V2_SKIP_VM=1` to generate artifacts without Python dependencies.
 The VM run supplies an illustrative explicit opcode cost schedule; those
 charges are not selected P05 consensus values.

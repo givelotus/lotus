@@ -13,7 +13,7 @@ export { MAX_MONEY };
 export function assertMoneyRange(value: bigint, what: string): void {
   if (typeof value !== 'bigint' || value < 0n || value > MAX_MONEY) throw new Error(`${what} ${value} is outside MoneyRange 0..2^62 (C16a)`);
 }
-function validateOutput(o: PaymentOutput, what = 'output value', profile: CommitmentProfile = 'commissioned'): void {
+function validateOutput(o: PaymentOutput, what = 'output value', profile: CommitmentProfile = 'reset'): void {
   if (o.flags !== undefined && o.flags !== 0) throw new Error('only native spendable output supported');
   assertMoneyRange(o.value, what);
   const limits = outputPolicyLimits(profile);
@@ -28,7 +28,7 @@ function validateOutput(o: PaymentOutput, what = 'output value', profile: Commit
   }
 }
 export function encodeOutput(o: PaymentOutput): Uint8Array {
-  return encodeOutputForProfile(o, 'commissioned');
+  return encodeOutputForProfile(o, 'reset');
 }
 export function encodeOutputForProfile(o: PaymentOutput, profile: CommitmentProfile): Uint8Array {
   validateOutput(o, 'output value', profile);

@@ -15,11 +15,10 @@ const tokenId = '01'.repeat(32);
 const stateRoot = '02'.repeat(32);
 const coinValue = 1_000_000n;
 
-function fixture(commitmentProfile) {
-  const profile = commitmentProfile ? { commitmentProfile } : {};
+function fixture() {
   const programs = [1, 2, 3, 4, 5].map(n => compileContract(
     `contract Guard { entry spend() { require(${n} == ${n}); } }`,
-    { contract: 'Guard', bindings: {}, optimize: false, languageVersion: 1, ...profile },
+    { contract: 'Guard', bindings: {}, optimize: false, languageVersion: 1 },
   ));
   const roots = programs.map(program => program.policy.root);
   const output = { flags: 5, value: coinValue, tokenId, stateRoot, branches: roots.slice(0, 4), paths };
@@ -30,7 +29,7 @@ function fixture(commitmentProfile) {
     coin, pathIndex, witnesses: coin.paths[pathIndex].map(witness),
   });
   const intent = {
-    ...profile, profile: programs[0].target, chainId: '04'.repeat(32),
+    profile: programs[0].target, chainId: '04'.repeat(32),
     fee: { parameters: { relayAtomsPerKcu: 2_000n, floorAtomsPerKcu: 500n, dustLimitAtoms: 10_000n } },
     inputs: [spend(output, 2), spend(native, 0, '05')], outputs: [output],
   };
@@ -78,7 +77,7 @@ function finalBytes(final) {
   return { wire: hex(final.wire), txid: final.txid, txhash: final.txhash };
 }
 
-function policyInput(destination, programs, profile) {
+function policyInput(destination, programs) {
   const branches = destination.branches.map((_, index) => spendPolicyBranch(`Branch${index}`, index, programs[index]));
   const paths = destination.paths.map((indices, index) => ({
     name: `Path${index}`, branches: indices.map(slot => branches[slot].name),
@@ -86,14 +85,13 @@ function policyInput(destination, programs, profile) {
   const metadata = {
     target: programs[0].target, targetDigest: '11'.repeat(32), profileDigest: '22'.repeat(32),
     compilerRevision: 'output-limits-test', optimizerMode: 'off', constructor: [], bindings: {}, provenance: {},
-    ...(profile ? { commitmentProfile: profile } : {}),
   };
   return { spec: { name: 'OutputLimit', branches, paths }, metadata };
 }
 
-test('reset transaction prepares and finalizes the node’s largest output and spends its widest and last paths', t => {
+test('a transaction prepares and finalizes the node’s largest output and spends its widest and last paths', t => {
   if (!python) t.diagnostic('Python parity requires blake3');
-  const { intent, output, spend } = fixture('reset');
+  const { intent, output, spend } = fixture();
   const outputHex = `0540420f0000000000${tokenId}${stateRoot}04${output.branches.join('')}06020001030001020400010203030001030300020303010203`;
   assert.equal(outputHex.length / 2, 227);
   for (const pathIndex of [2, 5]) {
@@ -107,8 +105,8 @@ test('reset transaction prepares and finalizes the node’s largest output and s
   }
 });
 
-test('reset transaction rejects over-limit output, resolved coin, and spend authorization before signing', () => {
-  const { intent, output, roots } = fixture('reset');
+test('a transaction rejects over-limit output, resolved coin, and spend authorization before signing', () => {
+  const { intent, output, roots } = fixture();
   const widened = { ...output, branches: roots };
   const tooManyPaths = { ...output, paths: [...paths, [2, 3]] };
   const spend = intent.inputs[0];
@@ -126,64 +124,52 @@ test('reset transaction rejects over-limit output, resolved coin, and spend auth
   }
 });
 
-test('contract call and named policy enforce reset output bounds while commissioned plans keep larger shapes', () => {
-  for (const profile of ['reset', undefined]) {
-    const { intent, output, native, programs, roots, spend } = fixture(profile);
-    const [program] = programs;
-    const widerPaths = paths.map((path, index) => index === 2 ? [...path, 4] : path).concat([[2, 3]]);
-    const larger = { ...output, branches: roots, paths: widerPaths };
-    const destinations = [output, larger];
-    for (const destination of destinations) {
-      const { spec, metadata } = policyInput(destination, programs, profile);
-      const context = {
-        ...intent.inputs[1], profile: intent.profile, chainId: intent.chainId,
-        outputs: [{ ...native, branches: destination.branches, paths: destination.paths }],
-        ...(profile ? { commitmentProfile: profile } : {}),
-      };
-      const reject = profile === 'reset' && destination === larger;
-      if (reject) {
-        assert.throws(() => buildPolicy(spec, metadata), { message: 'policy branch/path count' });
-        peer('policy', { spec, metadata }, { error: 'policy branch/path count' });
-        assert.throws(() => prepareContractCall(program, 'spend', context, {}), { message: 'output branch/path count' });
-        peer('call', { program, context }, { error: 'output branch/path count' });
-      } else {
-        const policy = buildPolicy(spec, metadata);
-        assertPolicyArtifact(policy);
-        peer('policy', { spec, metadata }, { ok: policy });
-        const plan = prepareContractCall(program, 'spend', context, {});
-        peer('call', { program, context }, { ok: finalBytes(finalizeContractCall(plan, {})) });
-      }
-    }
-    if (!profile) {
-      const wider = { ...intent, inputs: [spend(larger, 2), intent.inputs[1]], outputs: [larger] };
-      const final = finalizeTransactionCall(prepareTransactionCall(wider), {});
-      peer('transaction', wider, { ok: finalBytes(final) });
+test('contract call and named policy enforce the node output bounds', () => {
+  const { intent, output, native, programs, roots } = fixture();
+  const [program] = programs;
+  const widerPaths = paths.map((path, index) => index === 2 ? [...path, 4] : path).concat([[2, 3]]);
+  const larger = { ...output, branches: roots, paths: widerPaths };
+  for (const destination of [output, larger]) {
+    const { spec, metadata } = policyInput(destination, programs);
+    const context = {
+      ...intent.inputs[1], profile: intent.profile, chainId: intent.chainId,
+      outputs: [{ ...native, branches: destination.branches, paths: destination.paths }],
+    };
+    if (destination === larger) {
+      assert.throws(() => buildPolicy(spec, metadata), { message: 'policy branch/path count' });
+      peer('policy', { spec, metadata }, { error: 'policy branch/path count' });
+      assert.throws(() => prepareContractCall(program, 'spend', context, {}), { message: 'output branch/path count' });
+      peer('call', { program, context }, { error: 'output branch/path count' });
+    } else {
+      const policy = buildPolicy(spec, metadata);
+      assertPolicyArtifact(policy);
+      peer('policy', { spec, metadata }, { ok: policy });
+      const plan = prepareContractCall(program, 'spend', context, {});
+      peer('call', { program, context }, { ok: finalBytes(finalizeContractCall(plan, {})) });
     }
   }
 });
 
-test('policy JSON schema applies launch bounds only to reset artifacts', t => {
+test('policy JSON schema applies the node output bounds', t => {
   const validator = pythonWith(['jsonschema']);
   if (!validator) return t.skip('policy schema validation requires jsonschema');
   const schema = JSON.parse(readFileSync(new URL('../policy-artifact.schema.json', import.meta.url)));
   const cases = [];
-  for (const profile of ['reset', undefined]) {
-    const { output, programs } = fixture(profile);
-    const { spec, metadata } = policyInput(output, programs, profile);
-    const policy = buildPolicy(spec, metadata);
-    cases.push([policy, true]);
-    for (const mutate of [
-      artifact => artifact.branches.push({ ...artifact.branches[0], index: 4 }),
-      artifact => artifact.branches[0].index = 4,
-      artifact => artifact.paths.push({ ...artifact.paths[0], pathIndex: 6 }),
-      artifact => artifact.paths[0].pathIndex = 6,
-      artifact => artifact.paths[0].slots = [0, 1, 2, 3, 4],
-      artifact => artifact.paths[0].slots = [4],
-    ]) {
-      const mutated = structuredClone(policy);
-      mutate(mutated);
-      cases.push([mutated, !profile]);
-    }
+  const { output, programs } = fixture();
+  const { spec, metadata } = policyInput(output, programs);
+  const policy = buildPolicy(spec, metadata);
+  cases.push([policy, true]);
+  for (const mutate of [
+    artifact => artifact.branches.push({ ...artifact.branches[0], index: 4 }),
+    artifact => artifact.branches[0].index = 4,
+    artifact => artifact.paths.push({ ...artifact.paths[0], pathIndex: 6 }),
+    artifact => artifact.paths[0].pathIndex = 6,
+    artifact => artifact.paths[0].slots = [0, 1, 2, 3, 4],
+    artifact => artifact.paths[0].slots = [4],
+  ]) {
+    const mutated = structuredClone(policy);
+    mutate(mutated);
+    cases.push([mutated, false]);
   }
   const run = spawnSync(validator, ['-c', `
 import json, sys

@@ -131,10 +131,9 @@ export function validateChainDescriptor(descriptor: LotusChainDescriptor): Lotus
 }
 
 function commitmentHash(hash: LotusChainDescriptor['hash']): NakamotoLotusChain['hash'] {
-  if (hash === undefined) return NAKAMOTO_REGTEST.hash;
-  if (hash?.kind === 'blake3-tagged') {
-    if (hash.tagPrefix === NAKAMOTO_REGTEST.hash.tagPrefix) return NAKAMOTO_REGTEST.hash;
-    if (hash.tagPrefix === LOTUS_RESET_COMMITMENTS.tagPrefix) return LOTUS_RESET_COMMITMENTS;
+  if (hash === undefined) return LOTUS_RESET_COMMITMENTS;
+  if (hash.kind === 'blake3-tagged' && hash.tagPrefix === LOTUS_RESET_COMMITMENTS.tagPrefix) {
+    return LOTUS_RESET_COMMITMENTS;
   }
   throw new Error('Unsupported Lotus commitment domain');
 }

@@ -346,7 +346,7 @@ test('the live gateway and normal wallet startup both require the independently 
   browserIdentity = structuredClone(identity);
   browserIdentity.checkpoint.hash = otherCheckpoint;
   browserIdentity.expectedCheckpoint = otherCheckpoint;
-  browserIdentity.chronikCheckpoint = otherCheckpoint;
+  browserIdentity.chronikCheckpoint = otherTip;
   browserIdentity.rpcBefore.bestblockhash = otherCheckpoint;
   browserIdentity.rpcAfter.bestblockhash = otherCheckpoint;
   browserIdentity.snapshot.snapshot.tip = otherTip;

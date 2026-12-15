@@ -147,7 +147,7 @@ function comparePath(a: number[], b: number[]) {
   return a.length - b.length;
 }
 export function encodeAssetOutput(o: AssetOutput): Uint8Array {
-  return encodeAssetOutputForProfile(o, "commissioned");
+  return encodeAssetOutputForProfile(o, "reset");
 }
 function encodeAssetOutputForProfile(o: AssetOutput, profile: CommitmentProfile): Uint8Array {
   const limits = outputPolicyLimits(profile);

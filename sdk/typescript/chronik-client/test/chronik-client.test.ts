@@ -49,6 +49,34 @@ test('block totals retain amounts above 64 bits and require canonical decimal st
   }
 })
 
+// The node writes and reads every Chronik hash in digest order (lotusd cda82be7e1
+// chronik/native/core/query/util.cpp ParseHashHex, src/uint256.cpp GetHex).
+test('a default client reads the testnet block-one checkpoint the node serves', async () => {
+  const registry = JSON.parse(readFileSync(new URL('../../../../docs/lotus/network-profiles/v1.json', import.meta.url), 'utf8'))
+  const blockOne: string = registry.profiles['lotus-testnet'].block_1_rpc_hex
+  const blockInfo = {
+    ...CoreProto.BlockInfo.decode(new Uint8Array()),
+    height: 1,
+    hash: fromHex(blockOne),
+    sumInputSats: '0',
+    sumCoinbaseOutputSats: '0',
+    sumNormalOutputSats: '0',
+    sumBurnedSats: '0',
+  }
+  const paths: string[] = []
+  const client = new ChronikClient({
+    baseUrl: 'https://n1.example',
+    fetch: async input => {
+      paths.push(new URL(String(input)).pathname)
+      return pbResponse(CoreProto.Block.encode({ blockInfo }).finish())
+    },
+  })
+  assert.equal(client.coreHashFromDigest(blockOne), blockOne)
+  assert.equal((await client.block(blockOne)).blockInfo.hash, blockOne)
+  assert.equal((await client.block(1)).blockInfo.hash, blockOne)
+  assert.deepEqual(paths, [`/block/${blockOne}`, '/block/1'])
+})
+
 test('block totals must match the requested height or block hash in either core order', async () => {
   const digest = '01' + '23'.repeat(30) + '89'
   const blockInfo = {
@@ -285,7 +313,7 @@ test('uses the selected identifier order for core HTTP while keeping native hash
   }]
   tx.block = { hash: bytes, height: 7, timestamp: 8n, isFinal: false }
 
-  for (const [coreHashOrder, expected] of [[undefined, display], ['native', digest]] as const) {
+  for (const [coreHashOrder, expected] of [[undefined, digest], ['reverse-native', display]] as const) {
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',
       ...(coreHashOrder === undefined ? {} : { coreHashOrder }),
@@ -336,7 +364,7 @@ test('raw-tx preserves the native transaction bytes in either hash text order', 
   const response = CoreProto.RawTx.encode({ rawTx }).finish()
   const reversedTxid = Buffer.from(payment.txid, 'hex').reverse().toString('hex')
 
-  for (const [coreHashOrder, expectedTxid] of [[undefined, reversedTxid], ['native', payment.txid]] as const) {
+  for (const [coreHashOrder, expectedTxid] of [[undefined, payment.txid], ['reverse-native', reversedTxid]] as const) {
     const paths: string[] = []
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',

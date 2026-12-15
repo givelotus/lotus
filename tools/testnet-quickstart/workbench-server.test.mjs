@@ -652,14 +652,14 @@ test('contract demo checks the regtest identity, quote and commitment rules befo
     status = { ...ready, feeRate: undefined };
     const compiled = await compileDemo();
     assert.equal(compiled.ok, true);
-    assert.equal(compiled.artifact.profile, reset ? 'reset' : 'commissioned');
+    assert.equal(compiled.artifact.profile, 'reset');
     const funded = decodeLotusAddress(LOTUS_REGTEST, fundingAddresses.at(-1));
     assert.equal(funded.ok, true);
     assert.equal(compiled.artifact.commitments.rootHex, Buffer.from(funded.value.root).toString('hex'));
     status = ready;
   }
   assert.deepEqual(walletMethods, Array(3).fill(['getnewaddress', 'walletcreatefundednativepsbt']).flat());
-  assert.notEqual(fundingAddresses[0], fundingAddresses[1]);
+  assert.equal(fundingAddresses[0], fundingAddresses[1]);
   assert.equal(fundingAddresses[0], fundingAddresses[2]);
 });
 

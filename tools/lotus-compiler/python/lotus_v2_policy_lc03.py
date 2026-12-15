@@ -89,7 +89,7 @@ def build_policy(spec, metadata):
         roots.add(b['root'])
         if b['kind'] not in ('spend', 'data'): fail('policy branch kind')
         if b['kind'] == 'spend':
-            if b.get('commitmentProfile', _ABSENT) != marker:
+            if b.get('commitmentProfile', 'reset') != 'reset':
                 fail('policy branch commitment profile')
             hash32(b.get('artifactDigest'))
         else:
@@ -157,7 +157,7 @@ def _selected(w, kind, root, profile, digest=None):
     return dict(methodName=w['methodName'], scriptHex=m['scriptHex'], leaf=m['leaf'], proof=list(m['proof']), witnessCore=core.hex(), argumentNames=args, argumentOrder=values)
 
 
-def select_policy_witnesses(policy, path_name, witnesses, commitment_profile='commissioned'):
+def select_policy_witnesses(policy, path_name, witnesses, commitment_profile='reset'):
     assert_policy_artifact(policy)
     profile = resolve_commitment_profile({'commitmentProfile': commitment_profile})
     if resolve_commitment_profile(policy) != profile:
@@ -176,7 +176,7 @@ def select_policy_witnesses(policy, path_name, witnesses, commitment_profile='co
 
 
 def prepare_policy_spend(policy, path_name, witnesses, context):
-    """Plan a named spend against its resolved coin and an explicit reset selection."""
+    """Plan a named spend against its resolved coin."""
     profile = resolve_commitment_profile(context)
     selection = select_policy_witnesses(policy, path_name, witnesses, profile)
     coin = context['coin']
@@ -210,7 +210,7 @@ def prepare_policy_spend(policy, path_name, witnesses, context):
     return prepare_transaction_call(intent)
 
 
-def select_mint_witness(witness, commitment_profile='commissioned'):
+def select_mint_witness(witness, commitment_profile='reset'):
     """Select a named mint witness in the caller's commitment profile."""
     profile = resolve_commitment_profile({'commitmentProfile': commitment_profile})
     root = witness['artifact']['policy']['root']
@@ -225,10 +225,7 @@ def spend_policy_branch(branch_name, index, artifact):
         profile = resolve_commitment_profile(artifact)
         selected(artifact, artifact['methods'][0]['name'], allow_mint=True, profile=profile)
     except Exception: fail('policy program artifact')
-    branch = dict(name=branch_name, index=index, kind='spend', root=artifact['policy']['root'], artifactDigest=program_artifact_digest(artifact))
-    if profile == 'reset':
-        branch['commitmentProfile'] = 'reset'
-    return branch
+    return dict(name=branch_name, index=index, kind='spend', root=artifact['policy']['root'], artifactDigest=program_artifact_digest(artifact))
 
 
 def require_every_path(policy, branch_name):

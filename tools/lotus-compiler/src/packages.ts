@@ -608,9 +608,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
   const commitmentProfile = resolveCommitmentProfile(options?.commitmentProfile);
   const hash = commitmentHasher(commitmentProfile);
   if (typeof options?.contract !== 'string' || !options.bindings || typeof options.bindings !== 'object') throw new Error('compile options require contract and bindings');
-  if (commitmentProfile === 'reset' && options.includeTemplateSlots) {
-    throw new Error('reset commitments are not supported for linked templates');
-  }
+  if (options.includeTemplateSlots) throw new Error('linked templates are not supported');
   if (options.instances !== undefined && options.languageVersion !== 1) throw new PackageError('instance', 'explicit instances require languageVersion 1');
   const limits = { ...DEFAULT_PACKAGE_LIMITS, ...(options.limits ?? {}) };
   const ws = resolveWorkspace(projectDir, limits, undefined, commitmentProfile);
@@ -1123,7 +1121,6 @@ export function createSpendBundle(
   sources: string | Record<string, string> | readonly { path: string; content: string }[],
   options: SpendBundleOptions = {},
 ): SpendBundle {
-  if (artifact.commitmentProfile === 'reset') throw new Error('reset commitments are not supported for spend bundles');
   const edition = resolveCompilerEdition(options.edition ?? artifact.build?.compiler?.edition ?? artifact.compiler?.edition ?? DEFAULT_COMPILER_EDITION);
   const optimizerVersion = resolveOptimizerVersion({
     optimize: options.optimize ?? (artifact.build?.compiler?.profile === 'unoptimized' ? false : undefined),

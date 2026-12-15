@@ -32,7 +32,7 @@ def _seal(value: Any) -> str:
     return json.dumps(value, default=convert, separators=(",", ":"), sort_keys=True)
 
 
-def encode_asset_output(output: dict, profile: str = 'commissioned') -> bytes:
+def encode_asset_output(output: dict, profile: str = 'reset') -> bytes:
     flags = output["flags"]
     if type(flags) is not int or flags not in (0, 1, 2, 3, 4, 5):
         raise ValueError("output flags or policy")
