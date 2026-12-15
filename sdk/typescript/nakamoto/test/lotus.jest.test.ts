@@ -67,6 +67,7 @@ import {
   lotusPublicTestnetDescriptor,
   lotusChainIdFromName,
   lotusPublicKeyTemplate,
+  lotusMintDelta,
   lotusSignatureMessage,
   lotusTaggedHash,
   lotusTemplatePaymentSize,
@@ -768,41 +769,101 @@ describe('Lotus transaction building', () => {
     expect(lotusKeyhashTemplate(xOnly(3)).publicKey).toEqual(xOnly(3))
   })
 
-  test('mint signature messages are explicitly unsupported', () => {
-    const tx = {
-      lock: { kind: 0 as const, value: 0n },
+  test('the mint signing message matches lotusd (test_signing.cpp MintMessage)', () => {
+    // The node's vector: its payment fixture with a mint input of the token
+    // whose root is Leaf(OP_TRUE) appended, ChainID 00 01 .. 1f, delta 1.
+    const chainId = Array.from({ length: 32 }, (_, i) =>
+      i.toString(16).padStart(2, '0'),
+    ).join('')
+    // The node's own domain: tags start with Lotus/.
+    const c: LotusChainDescriptor = { ...LOTUS_REGTEST, chainId }
+    const base = decodeLotusTransaction(
+      c,
+      bytes(
+        '07000000000000000000000001000100' +
+          '1111111111111111111111111111111111111111111111111111111111111111' +
+          '00000000ffffffff0100012220f9308a019258c31049344f85f89d5229b531c845' +
+          '836f99b08601f113bce036f9bb000140' +
+          '09e6e53f26ae3e88e7285ccd2b575765701337b6768ba6d3101ccd313160d97850' +
+          '36a837fcf9870de0bf5f32bdd94a016518ada0623ccfd164ef9a0f85f63ae0' +
+          '00e803000000000000015a4ea0e3643f8db37b6c44cf8b43426a4b54cabaa6e460' +
+          'bd25f2dc9e454facd3010100',
+      ),
+    )
+    const coin = decodeLotusOutput(
+      bytes(
+        '00d007000000000000015a4ea0e3643f8db37b6c44cf8b4' +
+          '3426a4b54cabaa6e460bd25f2dc9e454facd3010100',
+      ),
+    )
+    const tokenId = bytes(
+      '469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e',
+    )
+    const tx: LotusTransaction = {
+      ...base,
       inputs: [
-        {
-          kind: 'spend' as const,
-          prevTxid: new Uint8Array(32).fill(1),
-          prevIndex: 0,
-          sequence: 0xffffffff,
-          pathIndex: 0,
-          witnesses: [
-            { script: Uint8Array.of(0x4e), siblings: [], arguments: [] },
-          ],
-        },
+        ...base.inputs,
         {
           kind: 'mint' as const,
-          tokenId: new Uint8Array(32).fill(7),
-          witness: { script: Uint8Array.of(0x4e), siblings: [], arguments: [] },
+          tokenId,
+          witness: {
+            script: Uint8Array.of(0x4e),
+            siblings: [],
+            arguments: [Uint8Array.of(0x78)],
+          },
         },
       ],
-      outputs: [],
     }
-    const coin = keyhashCoin(1, 1000n)
-    expect(() =>
-      lotusSignatureMessage(chain, tx, [coin, undefined], {
-        inputIndex: 1,
-        witnessIndex: 0,
-        mode: 0,
-      }),
-    ).toThrow(LotusUnsupportedError)
-    // The grammar itself round-trips a mint input.
-    const raw = encodeLotusTransaction(chain, tx)
+    const target = { inputIndex: 1, witnessIndex: 0, mode: 0 as const }
     expect(
-      encodeLotusTransaction(chain, decodeLotusTransaction(chain, raw)),
-    ).toEqual(raw)
+      hex(
+        lotusSignatureMessage(c, tx, [coin, undefined], {
+          ...target,
+          mintDelta: 1n,
+        }),
+      ),
+    ).toBe('5ebacf5faed79ca071c80ce035ce42cd4bd6e1cda622473bb36df0fb46bc6fa1')
+    // Modes 01 and 02, a zero delta, and the transaction's own delta (it
+    // has no output of the token, so it mints nothing) are all refused,
+    // as the node refuses them.
+    expect(() =>
+      lotusSignatureMessage(c, tx, [coin, undefined], {
+        ...target,
+        mode: 1,
+        mintDelta: 1n,
+      }),
+    ).toThrow(LotusFormatError)
+    expect(() =>
+      lotusSignatureMessage(c, tx, [coin, undefined], {
+        ...target,
+        mintDelta: 0n,
+      }),
+    ).toThrow(new LotusFormatError('mint delta'))
+    expect(lotusMintDelta(tx, [coin, undefined], tokenId)).toBe(0n)
+    expect(() =>
+      lotusSignatureMessage(c, tx, [coin, undefined], target),
+    ).toThrow(new LotusFormatError('mint delta'))
+    // With an output of the token, the delta is computed from the transaction.
+    const minting: LotusTransaction = {
+      ...tx,
+      outputs: [...tx.outputs, { ...tx.outputs[0]!, value: 1n, tokenId }],
+    }
+    expect(lotusMintDelta(minting, [coin, undefined], tokenId)).toBe(1n)
+    expect(
+      hex(lotusSignatureMessage(c, minting, [coin, undefined], target)),
+    ).toBe(
+      hex(
+        lotusSignatureMessage(c, minting, [coin, undefined], {
+          ...target,
+          mintDelta: 1n,
+        }),
+      ),
+    )
+    // The grammar itself round-trips a mint input.
+    const raw = encodeLotusTransaction(c, tx)
+    expect(encodeLotusTransaction(c, decodeLotusTransaction(c, raw))).toEqual(
+      raw,
+    )
   })
 
   test('output and framing rules', () => {

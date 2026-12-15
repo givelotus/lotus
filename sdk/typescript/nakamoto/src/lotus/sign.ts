@@ -8,6 +8,9 @@
 //   mode 02 OWN_INPUT_ONE_OUTPUT:  H_sighash(ChainID || 02 || version || lock
 //                                            || OwnInputHash(i) || OutputLeaf(i) || Selector)
 //
+//   MintSelector = 03 || token_id || delta:u128 || Leaf(script), mode 00 only:
+//                                H_sighash(ChainID || 00 || TxID || CoinsRoot || MintSelector)
+//
 // A 64-byte signature means mode 00; modes 01/02 append one mode byte. The
 // signature itself is unmodified BIP340 over the 32-byte message.
 
@@ -138,6 +141,65 @@ export interface LotusSignatureTarget {
   /** Position `j` in the input's witness vector. */
   readonly witnessIndex: number
   readonly mode: LotusSigningMode
+  /**
+   * A mint input's positive delta, the amount the transaction mints. When
+   * absent it is computed as lotusd validation does: the token's output
+   * amounts (burns included) less the resolved coins of that token.
+   */
+  readonly mintDelta?: bigint
+}
+
+/**
+ * The amount a mint input of `tokenId` mints in `tx`: its output amounts
+ * less its spent amounts (lotusd validation.cpp, mint input). Zero or less
+ * means the transaction mints nothing and no mint signature exists.
+ */
+export function lotusMintDelta(
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
+  tokenId: Uint8Array,
+): bigint {
+  const id = bytesToHex(tokenId)
+  let delta = 0n
+  for (const output of tx.outputs)
+    if (output.tokenId && bytesToHex(output.tokenId) === id)
+      delta += output.value
+  for (const coin of coins)
+    if (
+      coin &&
+      !isLotusLegacyCoin(coin) &&
+      coin.tokenId &&
+      bytesToHex(coin.tokenId) === id
+    )
+      delta -= coin.value
+  return delta
+}
+
+function mintSelector(
+  chain: LotusChainDescriptor,
+  tx: LotusTransaction,
+  coins: LotusResolvedCoins,
+  input: Extract<LotusInput, { kind: 'mint' }>,
+  target: LotusSignatureTarget,
+): Uint8Array {
+  if (target.witnessIndex !== 0) throw new LotusFormatError('witness index')
+  if (target.mode !== 0)
+    throw new LotusFormatError('a mint signs in mode 00 only')
+  const leaf = lotusBranchLeaf(chain, input.witness.script)
+  if (
+    !equal(
+      lotusBranchProofRoot(chain, leaf, input.witness.siblings),
+      input.tokenId,
+    )
+  )
+    throw new LotusFormatError('mint root')
+  const delta = target.mintDelta ?? lotusMintDelta(tx, coins, input.tokenId)
+  if (delta <= 0n || delta >= 1n << 128n)
+    throw new LotusFormatError('mint delta')
+  const w = new ByteWriter().writeUInt8(3).write(input.tokenId)
+  for (let i = 0n; i < 16n; i += 1n)
+    w.writeUInt8(Number((delta >> (8n * i)) & 0xffn))
+  return w.write(leaf).finish()
 }
 
 /**
@@ -156,9 +218,21 @@ export function lotusSignatureMessage(
     throw new LotusUnsupportedError(`signing mode ${String(mode)}`)
   const input = tx.inputs[i]
   if (input === undefined) throw new LotusFormatError('input index')
-  if (input.kind === 'mint')
-    // MintSelector binds the accounting delta, which this package does not compute.
-    throw new LotusUnsupportedError('mint signature messages')
+  if (input.kind === 'mint') {
+    resolvedFor(tx, coins)
+    const selector = mintSelector(chain, tx, coins, input, target)
+    return lotusTaggedHash(
+      chain,
+      'sighash',
+      concatBytes([
+        lotusChainIdBytes(chain),
+        Uint8Array.of(0),
+        lotusTransactionIdentities(chain, tx).txid,
+        lotusCoinsRoot(chain, tx, coins),
+        selector,
+      ]),
+    )
+  }
   if (input.kind !== 'spend')
     throw new LotusFormatError('unsupported input kind for signing')
   resolvedFor(tx, coins)
