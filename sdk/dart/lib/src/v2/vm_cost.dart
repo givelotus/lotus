@@ -830,6 +830,9 @@ BigInt staticInvocationCu(
         pop();
         push(16);
         push(16);
+      } else if (op == 0xed) {
+        // STATEVERIFY: Hash32 -> empty; the root is charged at its bound.
+        pop();
       } else if (op == 0xf3 || op == 0xf4) {
         // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
         pop();
@@ -871,7 +874,6 @@ BigInt staticInvocationCu(
           push(_limit);
         }
       } else {
-        // STATEVERIFY (0xed) too: the node's size pass does not follow it.
         return (_unknown, worst(op));
       }
     } on _Underflow {
