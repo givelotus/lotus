@@ -562,7 +562,56 @@ a.tx-badge-spent:hover { border-color: var(--accent); color: #fff; background: r
 .flow-card details summary { color: var(--muted); font-weight: 600; }
 .flow-card details summary:hover { color: var(--ink); }
 .flow-card > button, section > button { margin-block-start: .55rem; }
-.block-transactions, .asset-list { padding: 0; margin: 0; list-style: none; }
+.asset-list { padding: 0; margin: 0; list-style: none; }
+.tx-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.tx-table th {
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  border-block-end: 1px solid var(--line);
+  padding: .45rem .5rem;
+  text-align: start;
+}
+.tx-table td {
+  padding: .6rem .5rem;
+  border-block-end: 1px solid var(--line);
+  vertical-align: middle;
+  font-size: .88rem;
+}
+.tx-table tbody tr:last-child td { border-block-end: 0; }
+.tx-table tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+.tx-col-label { width: 13.5rem; }
+.tx-label-cell { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; }
+.tx-col-id { width: auto; }
+.tx-col-id .copyable-id { display: flex; max-inline-size: 100%; }
+.tx-col-id .id-pill {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-col-io { width: 5.5rem; text-align: end; white-space: nowrap; color: var(--muted); }
+.tx-col-size { width: 5.5rem; text-align: end; white-space: nowrap; color: var(--muted); }
+.tx-col-fee { width: 7.5rem; text-align: end; white-space: nowrap; color: var(--muted); }
+.tx-table th.tx-col-io,
+.tx-table th.tx-col-size,
+.tx-table th.tx-col-fee { text-align: end; }
+@media (max-width: 52rem) {
+  .tx-col-size, .tx-col-fee { display: none; }
+  .tx-col-label { width: 10.5rem; }
+}
+@media (max-width: 34rem) {
+  .tx-col-io { display: none; }
+  .tx-col-label { width: 8.5rem; }
+}
 .block-list { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .block-list :is(th, td) { text-align: start; padding: .55rem .35rem; vertical-align: middle; overflow-wrap: anywhere; }
 .block-list th { color: var(--muted); font-size: .85em; }
