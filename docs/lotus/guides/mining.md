@@ -146,10 +146,11 @@ pool with a label worker, the pool with an address worker, and solo. It checks
 
 ## Known daemon issues
 
-On regtest you may see `daemon rejected nonce … high-hash` now and then in pool mode.
-The daemon checks each share against the worker's *current* vardiff target, which
-tightens after every accepted share, rather than the target issued with the job. The
-miner just moves on to the next share. This and other items are proposed for fixing in
+In pool mode you may see `daemon rejected nonce … high-hash`. The daemon checks each
+share against the worker's *current* vardiff target, which tightens after every
+accepted share, rather than the target issued with the job. On such a rejection the
+miner fetches a new job, with the current share target, at once. This and other items
+are proposed for fixing in
 [`daemon/audit/miner-rpc-mismatch.md`](../../../daemon/audit/miner-rpc-mismatch.md).
 For outside pools, see the Stratum design in [mining-stratum.md](mining-stratum.md);
 nothing of it is implemented yet.

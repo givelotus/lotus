@@ -3,7 +3,9 @@
 //! The loop fetches a job, searches its nonce space in batches, submits every
 //! hit (at most `max_shares_per_batch` shares per batch in pool mode, the
 //! first hit in solo mode) and refetches when a block is found, a job is
-//! rejected as stale, the poll interval passes, or the nonce space runs out.
+//! rejected as stale, a share is rejected above the worker's current share
+//! target (`high-hash`: the pool tightened it), the poll interval passes,
+//! or the nonce space runs out.
 
 use std::{
     sync::{Arc, Mutex},
@@ -13,7 +15,7 @@ use std::{
 use eyre::{bail, Result};
 
 use crate::{
-    v2_rpc::{ChainProfile, JobSource, NetworkJob, RpcClient},
+    v2_rpc::{ChainProfile, JobSource, NetworkJob, RpcClient, Submission},
     v2_search::{NonceSearcher, SearchJob},
     Log,
 };
@@ -66,6 +68,40 @@ async fn search(
     let searcher = Arc::clone(searcher);
     let job = job.clone();
     tokio::task::spawn_blocking(move || searcher.lock().unwrap().search(&job, start, count)).await?
+}
+
+/// What a submission's result means for the rest of the batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AfterSubmit {
+    /// Fetch a new job once this batch's remaining blocks are sent.
+    pub refetch: bool,
+    /// Send nothing more from this batch.
+    pub stop: bool,
+}
+
+pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
+    if result.accepted && (result.block_found || is_block) {
+        // This job's block is taken (or held by the pool); any other block
+        // in the batch is for the same height.
+        return AfterSubmit {
+            refetch: true,
+            stop: true,
+        };
+    }
+    if result.accepted {
+        return AfterSubmit {
+            refetch: false,
+            stop: false,
+        };
+    }
+    // A rejected block, a stale job, or a share above the worker's current
+    // share target (the pool tightened it since the job): the job in hand
+    // is stale, so fetch a fresh one at once rather than keep hashing at
+    // the old target until the poll interval.
+    AfterSubmit {
+        refetch: is_block || result.reason == "job-not-found" || result.reason == "high-hash",
+        stop: false,
+    }
 }
 
 pub async fn run(
@@ -148,7 +184,6 @@ pub async fn run(
                         "BLOCK ACCEPTED at height {} with nonce {nonce:#018x}",
                         job.height
                     ));
-                    refetch = true;
                 } else if result.accepted && is_block {
                     // The pool reports block_found only when this share's
                     // block joined the chain during the call. A block found
@@ -159,17 +194,15 @@ pub async fn run(
                         "share at height {} meets the network target; the pool holds it or the chain moved",
                         job.height
                     ));
-                    refetch = true;
                 } else if !result.accepted {
                     log.error(format!(
                         "daemon rejected nonce {nonce:#018x} for height {}: {}",
                         job.height, result.reason
                     ));
-                    if is_block || result.reason == "job-not-found" {
-                        refetch = true;
-                    }
                 }
-                if refetch {
+                let next = after_submit(is_block, &result);
+                refetch |= next.refetch;
+                if next.stop || refetch {
                     break;
                 }
             }
@@ -227,6 +260,43 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
         seconds: started.elapsed().as_secs_f64(),
         batches,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tightened_share_target_refetches_at_once() {
+        let rejected = |reason: &str| Submission {
+            accepted: false,
+            block_found: false,
+            reason: reason.to_string(),
+        };
+        let next = after_submit(false, &rejected("high-hash"));
+        assert!(next.refetch && !next.stop);
+        assert!(after_submit(false, &rejected("job-not-found")).refetch);
+        assert!(after_submit(true, &rejected("duplicate")).refetch);
+        assert!(!after_submit(false, &rejected("duplicate")).refetch);
+        let accepted = Submission {
+            accepted: true,
+            block_found: false,
+            reason: String::new(),
+        };
+        assert_eq!(
+            after_submit(false, &accepted),
+            AfterSubmit {
+                refetch: false,
+                stop: false
+            }
+        );
+        assert!(after_submit(true, &accepted).stop);
+        let found = Submission {
+            block_found: true,
+            ..accepted
+        };
+        assert!(after_submit(false, &found).stop);
+    }
 }
 
 /// End-to-end tests against a running regtest node of the testnet reset
