@@ -750,10 +750,12 @@ CHECKSIG stack order is `[..., signature, public_key]`; it consumes both and pus
 
 Owner decision of 2026-12-15 (the second of that day). It covers every signature opcode and all four `CHECKDATASIG` profiles, and replaces the rule of the morning, in which `CHECKDATASIG` failed the script on a failing 64-byte signature and `CHECKMULTISIG` pushed false only for the 64-zero abstain value.
 
-| Form | Opcodes | A signature that does not verify | Checked | Price per signature (`cu`) |
-| --- | --- | --- | --- | --- |
-| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4` | pushes false | inline | BIP340 210, P-256 620, Ed25519 49,400, secp256k1 ECDSA 210 |
-| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel | BIP340 150, P-256 620, Ed25519 32,000, secp256k1 ECDSA 210 |
+| Form | Opcodes | A signature that does not verify | Checked |
+| --- | --- | --- | --- |
+| Plain | `CHECKSIG` `bb`, `CHECKDATASIG` `bd`, `CHECKMULTISIG` `c4` | pushes false | inline |
+| VERIFY | `CHECKSIGVERIFY` `bc`, `CHECKDATASIGVERIFY` `c6`, `CHECKMULTISIGVERIFY` `c5` | fails the script; the opcode pushes nothing | deferred: BIP340 and Ed25519 in a batch, the two ECDSA profiles one by one in parallel |
+
+The price of each form and profile is in the [cost schedule](costs-and-fees.md#cost-schedule).
 
 - "Does not verify" covers every signature operand: the empty one, one of the wrong size, an unknown or misused mode byte (an explicit `00`, a partial mode in a mint, mode 02 without a paired output) and a correctly encoded one that fails the check.
 - Every other operand that is malformed is a script error in both forms: the algorithm, the message width, a key that is not well formed for its profile (a selected key, for `CHECKMULTISIG`), the counts and the bitfield.
@@ -761,7 +763,7 @@ Owner decision of 2026-12-15 (the second of that day). It covers every signature
 - A VERIFY form is exact under deferral because its result never reaches the script: a failing signature fails the invocation whenever it is found. The node checks the batch after the script; if the batch fails it checks each signature alone, so a batch never accepts what a single check rejects and never rejects what it accepts. Ed25519 uses the batch equation with random weights (the first weight 1, the others 128 bits) over the same strict decoding and subgroup checks as the single check.
 - A plain form's result can be observed, so it is checked inline. An implementation may defer a plain `CHECKSIG` or `CHECKMULTISIG` that is the script's last instruction, since its result is the final stack and a false there fails the invocation anyway. That is an optimisation that cannot be observed: the result and the price are those of the inline check.
 - No opcode's behaviour or price depends on the instruction after it.
-- The BIP340 and Ed25519 VERIFY prices come from batches measured on the calibration machine and keep the schedule's 1.5 margin at block scale (BIP340 from 1,024 signatures, Ed25519 from 8). A batch of one costs more: the Ed25519 one stays below its price without the margin, and the BIP340 one measured 137 to 166 `cu` without it, around its price of 150. The ECDSA profiles gain nothing from deferral and keep the plain price.
+- A VERIFY price covers a batch of one, the smallest batch a deferred check can land in. A BIP340 or ECDSA check alone costs what an inline one does, so those forms cost the same as their plain forms; deferring BIP340 checks only saves work in batches of about a thousand, which the price does not assume. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is cheaper.
 
 ### CHECKMULTISIG
 
@@ -796,7 +798,7 @@ So `CHECKMULTISIG` pushes true when the m selected keys all signed and false whe
 - `CHECKMULTISIGVERIFY` (`c5`) is assigned with `CHECKDATASIGVERIFY` (`c6`) by the decision of 2026-12-15. A compiler emits it where the result is only required, followed by the script's closing `TRUE` if nothing comes after it.
 - The spend reveals all n keys.
 
-**Charge.** The static charge of the instruction is the signature price for each of the m signatures: 210 `cu` for `CHECKMULTISIG`, `210 · m`, and 150 `cu` for `CHECKMULTISIGVERIFY`, `150 · m`. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before `CHECKMULTISIG` or `CHECKMULTISIGVERIFY`, first m and then n (a constant opcode `ONE`..`SIXTEEN`, or a 16-byte push), with `1 ≤ m ≤ n ≤ 64`. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 13,440 `cu` (9,600 for `CHECKMULTISIGVERIFY`), just as `CHECKDATASIG` without a constant selector is charged its dearest profile. A compiler should always emit the two constants.
+**Charge.** The static charge of the instruction is the BIP340 signature price ([cost schedule](costs-and-fees.md#cost-schedule)) for each of the m signatures, the same for both forms: `210 · m`. The keys cost nothing beyond the pushes that put them in the script. The size pass reads m and n from the script when they are constants pushed by the two instructions immediately before `CHECKMULTISIG` or `CHECKMULTISIGVERIFY`, first m and then n (a constant opcode `ONE`..`SIXTEEN`, or a 16-byte push), with `1 ≤ m ≤ n ≤ 64`. Counts that are computed, or pushed anywhere else, are still valid to execute, and the instruction is then charged for 64 signatures, 13,440 `cu`, just as `CHECKDATASIG` without a constant selector is charged its dearest profile. A compiler should always emit the two constants.
 
 The complete script `<key_1> ... <key_n> <m> <n> CHECKMULTISIG` with counts up to 16 is `33n + 3` bytes and is charged `(33n + 3) + 2(n + 2) + 210m` `cu`: one per script byte, two for each push or constant, and the signatures. The largest call, 64-of-64, is charged 15,719 `cu`, far below any per-invocation cap in use (1,000,000 on the node), and the charge enters the transaction's cost and the block's script budget like every other static charge ([Costs and fees](costs-and-fees.md)).
 
@@ -806,17 +808,17 @@ The complete script `<key_1> ... <key_n> <m> <n> CHECKMULTISIG` with counts up t
 | 3-of-5 | 168 | 368 | 812 | 1,548 |
 | 11-of-15 | 498 | 1,221 | 2,842 | 5,284 |
 
-Witness bytes are the whole witness: script, an empty proof, the bitfield and m 64-byte signatures, each with its length prefix. The same script ending `CHECKMULTISIGVERIFY TRUE` is one byte longer and charged `(33n + 4) + 2(n + 3) + 150m`: 415, 635 and 2,185 `cu` for the three policies, with input costs of 891, 1,373 and 4,629 `cu`.
+Witness bytes are the whole witness: script, an empty proof, the bitfield and m 64-byte signatures, each with its length prefix. The same script ending `CHECKMULTISIGVERIFY TRUE` is one byte longer and charged `(33n + 4) + 2(n + 3) + 210m`: 535, 815 and 2,845 `cu` for the three policies, with input costs of 1,011, 1,553 and 5,289 `cu`, 5 `cu` more than the plain form.
 
 **Against one leaf per signer set.** The older way to write m-of-n needs no opcode: every set of m keys is its own leaf, `<k_1> CHECKSIGVERIFY ... <k_m> CHECKSIG`, and a spend reveals one leaf and its membership proof. It remains valid, and wallets that use it (the `xpimulti/1` convention) keep working. Per input, with the proof depth of the best and the worst leaf of the tree:
 
 | Policy | Leaves | Witness bytes | Script charge (`cu`) | Input cost (`cu`) | `CHECKMULTISIG` input cost (`cu`) |
 | --- | --- | --- | --- | --- | --- |
-| 2-of-3 | 3 | 233 to 265 | 432 | 898 to 962 | 1,006 |
-| 3-of-5 | 10 | 364 to 428 | 618 | 1,346 to 1,474 | 1,548 |
-| 11-of-15 | 1,365 | 1,254 to 1,446 | 2,106 | 4,614 to 4,998 | 5,284 |
+| 2-of-3 | 3 | 233 to 265 | 492 | 958 to 1,022 | 1,006 |
+| 3-of-5 | 10 | 364 to 428 | 738 | 1,466 to 1,594 | 1,548 |
+| 11-of-15 | 1,365 | 1,254 to 1,446 | 2,706 | 5,214 to 5,598 | 5,284 |
 
-The leaf scripts use `CHECKSIGVERIFY` at 150 `cu` for all but the last signature, so at these sizes the leaf form is the cheapest to spend from its shallowest leaf. The `CHECKMULTISIGVERIFY TRUE` form (891, 1,373 and 4,629 `cu`) is cheaper than the plain `CHECKMULTISIG` form in every row and than the leaf form's deepest leaf, and costs within 30 `cu` of its shallowest. The leaf form pays 32 bytes (64 `cu`) for each proof step and nothing for the keys that did not sign; `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and has no proof. The leaf form is cheaper when few keys are left out and the tree is shallow (2-of-3 from its shallow leaf), and reveals only the keys that signed. `CHECKMULTISIG` costs the same whichever keys sign, needs one script instead of a tree of `C(n, m)` leaves (12,870 for 8-of-16, which is why the leaf convention stops at 16 keys), and lets the signers be chosen after the transaction is built, since in the leaf form the chosen leaf is part of the TxID.
+The leaf scripts use `CHECKSIGVERIFY` for all but the last signature, at the same price as `CHECKSIG`. At these sizes the leaf form is the cheapest to spend from its shallowest leaf and the dearest from its deepest; the plain `CHECKMULTISIG` form lies between, and the `CHECKMULTISIGVERIFY TRUE` form costs 5 `cu` more than it. The leaf form pays 32 bytes (64 `cu`) for each proof step and nothing for the keys that did not sign; `CHECKMULTISIG` pays 33 bytes and 68 `cu` for each key that did not sign and has no proof. The leaf form is cheaper when few keys are left out and the tree is shallow (2-of-3 from its shallow leaf), and reveals only the keys that signed. `CHECKMULTISIG` costs the same whichever keys sign, needs one script instead of a tree of `C(n, m)` leaves (12,870 for 8-of-16, which is why the leaf convention stops at 16 keys), and lets the signers be chosen after the transaction is built, since in the leaf form the chosen leaf is part of the TxID.
 
 **Before this assignment** byte `c4` was `OP_SUCCESS_196`: a script containing it succeeded without running. No network had launched with that meaning in use.
 

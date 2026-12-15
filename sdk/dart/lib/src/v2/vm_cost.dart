@@ -11,15 +11,16 @@ const int _minNumeric = 16;
 const int _maxNumeric = 1024;
 const int _maxMul = 2048;
 const int _signaturePrice = 210;
-const int _verifySignaturePrice = 150;
+const int _verifySignaturePrice = 210;
 const int _maxMultisigKeys = 64;
 final BigInt _structuralByte = BigInt.one;
 final BigInt _enforcePerOutput = BigInt.one;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
-// VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
-// no saving) and priced from that measurement (owner decision 2026-12-15).
-const List<int> _checkDataSigPrices = [210, 620, 49400, 210];
-const List<int> _checkDataSigVerifyPrices = [150, 620, 32000, 210];
+// VERIFY forms are deferred (BIP340 and Ed25519 in a batch, ECDSA in
+// parallel) and priced for a batch of one, the costliest a charge can be
+// checked in (owner decision 2026-12-15; lotusd vm_cost.inc).
+const List<int> _checkDataSigPrices = [210, 720, 49400, 210];
+const List<int> _checkDataSigVerifyPrices = [210, 720, 41000, 210];
 const List<int> _merkleStepPrices = [2, 2, 2, 4];
 
 sealed class _CostFormula {

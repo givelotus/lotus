@@ -281,8 +281,8 @@ except ValueError as e:
 });
 
 test("the static VM charge follows P05's size pass", () => {
-  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + batched BIP340 150 + ONE 2.
-  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 150n + 2n);
+  // Wallet PUSH32 CHECKSIGVERIFY ONE: 35 bytes + PUSH32 2 + deferred BIP340 210 + ONE 2.
+  assert.equal(staticInvocationCu(unhex(wallet.methods[0].scriptHex), [64], 1, 1), 35n + 2n + 210n + 2n);
   // Key-hash spend DUP BLAKE3 PUSH32 EQUALVERIFY CHECKSIG with arguments [64, 32]:
   // 37 bytes + DUP 2 + BLAKE3 3 + PUSH32 2 + EQUALVERIFY 2 + CHECKSIG 210 = 256.
   const keyhash = unhex("7aba20" + "11".repeat(32) + "92bb");
@@ -315,7 +315,7 @@ import json, sys
 from lotus_v2_reference.vm import ASSIGNED, VMProfile, decode, static_cost
 from lotus_v2_reference.resources import DEFAULT_OP, recommended_opcodes
 ops = recommended_opcodes()
-costs = {op: 210 if op == 0xbb else 150 if op == 0xbc else 49400 if op == 0xbd else 32000 if op == 0xc6 else (lambda c: lambda o, r: c.charge(o, r))(ops.get(op, DEFAULT_OP)) for op in ASSIGNED}
+costs = {op: 210 if op in (0xbb, 0xbc) else 49400 if op == 0xbd else 41000 if op == 0xc6 else (lambda c: lambda o, r: c.charge(o, r))(ops.get(op, DEFAULT_OP)) for op in ASSIGNED}
 profile = VMProfile(max_script_bytes=8192, max_arguments=64, max_element_bytes=8192, max_stack_items=1000, max_altstack_items=1000,
                     max_vm_bytes=1 << 30, max_ast_depth=64, max_invocation_cost=1 << 60, structural_byte_cost=1,
                     opcode_costs=costs, per_tx_output_cost=1)

@@ -234,7 +234,7 @@ def recommended_opcodes() -> dict[int, OpCharge]:
 # Signature checks: one charge per check, including key parsing and, for
 # CHECKSIG, the fixed signing preimage (at most four BLAKE3 blocks).
 SIG_BIP340 = 210  # CHECKSIG, CHECKDATASIG profile 0 (CHECKSIGVERIFY: SIG_BIP340_VERIFY)
-SIG_P256 = 620  # profile 1
+SIG_P256 = 720  # profile 1
 SIG_ED25519_TARGET = 1_700  # profile 2, for a verifier of at most ~113 us
 SIG_ED25519_AS_BUILT = 49_200  # profile 2, the BIGNUM verifier at 080ad66f2c, in 100 ns units
 SIG_ED25519 = 49_400  # profile 2 as approved 2026-11-18: ceil(1.5 x 32,885 H_ref) = 49,328, rounded up
@@ -242,13 +242,18 @@ SIG_ECDSA_K1 = 210  # profile 3
 # The VERIFY forms (CHECKSIGVERIFY, CHECKMULTISIGVERIFY, CHECKDATASIGVERIFY)
 # push nothing and fail on a signature that does not verify, so their checks
 # go to the block's batch (BIP340, Ed25519) or to parallel verification
-# (ECDSA). Owner decision 2026-12-15; measured on the calibration machine as
-# 1.5 x time / BLAKE3 hash time, medians of six runs: BIP340 in batches of
-# 1,024 at 143 (148 for CHECKSIGVERIFY with its preimage), Ed25519 in
-# batches of 64 at 30,553 (30,494 and 31,151 in batches of 8 on other runs). ECDSA has no batch and no saving: equal prices.
-SIG_BIP340_VERIFY = 150
+# (ECDSA). Owner decision 2026-12-15. A price covers the costliest batch the
+# charge can be checked in, a batch of one (a block or a mempool acceptance
+# may hold one deferred signature); measured on the calibration machine
+# (lotusd test_vm_cost_work, batch group, medians of five runs) as
+# 1.5 x time / reference-hash time: BIP340 alone 207, the same as a plain
+# check in the same script, so its two prices are equal; Ed25519 alone
+# 40,427 (the batch equation shares its doublings even for one signature);
+# ECDSA has no batch and no saving. P-256 measured 653 to 703 across its
+# rows (the plain check, one per script, deferred in batches), so it is 720.
+SIG_BIP340_VERIFY = SIG_BIP340
 SIG_P256_VERIFY = SIG_P256
-SIG_ED25519_VERIFY = 32_000
+SIG_ED25519_VERIFY = 41_000
 SIG_ECDSA_K1_VERIFY = SIG_ECDSA_K1
 MERKLE_STEP = {0: 2, 1: 2, 2: 2, 3: 4}  # cu per proof step, by hash_alg
 MERKLE_BASE = 3

@@ -50,9 +50,9 @@ class FeeVectors(unittest.TestCase):
 
     def test_approved_checkdatasig_immediate_selector_prices(self):
         operands = (64, 32, 32)
-        for literal, expected in (("00", 210), ("4e", 620), ("4f", 49_400),
+        for literal, expected in (("00", 210), ("4e", 720), ("4f", 49_400),
                                   ("50", 210), ("51", 49_400), ("4d", 49_400),
-                                  ("1001000000000000000000000000000000", 620)):
+                                  ("1001000000000000000000000000000000", 720)):
             with self.subTest(literal=literal):
                 self.assertEqual(self.instruction_cost(literal + "bd", operands),
                                  self.instruction_cost(literal) + expected)

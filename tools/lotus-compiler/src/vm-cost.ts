@@ -12,13 +12,14 @@ const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
 const STRUCTURAL_BYTE = 1n;
 const ENFORCE_PER_OUTPUT = 1n;
 // By selector: BIP340, P-256 ECDSA, strict Ed25519, secp256k1 ECDSA. The
-// VERIFY forms are checked in a batch (BIP340, Ed25519) or deferred (ECDSA,
-// no saving) and priced from that measurement (owner decision 2026-12-15).
-const CHECKDATASIG_PRICES = [210, 620, 49_400, 210];
-const CHECKDATASIGVERIFY_PRICES = [150, 620, 32_000, 210];
+// VERIFY forms are deferred (BIP340 and Ed25519 in a batch, ECDSA in
+// parallel) and priced for a batch of one, the costliest a charge can be
+// checked in (owner decision 2026-12-15; lotusd vm_cost.inc).
+const CHECKDATASIG_PRICES = [210, 720, 49_400, 210];
+const CHECKDATASIGVERIFY_PRICES = [210, 720, 41_000, 210];
 const MERKLE_STEP_PRICES = [2, 2, 2, 4];
 const SIGNATURE_PRICE = 210;
-const VERIFY_SIGNATURE_PRICE = 150;
+const VERIFY_SIGNATURE_PRICE = 210;
 const MAX_CHECKMULTISIG_KEYS = 64;
 
 type Formula = readonly [base: number, operandKib: number, resultKib: number] | number;
