@@ -2136,21 +2136,21 @@ onBeforeUnmount(() => {
         <button type="button" class="icon-action-btn" aria-label="Refresh balance" title="Refresh balance" :disabled="chainBusy" @click="sync">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ spinning: syncing }" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
-        <select
-          v-if="props.networkChoices.length > 1"
-          class="wallet-network network-pill network-pill-select"
-          aria-label="Active Lotus network"
-          data-testid="wallet-network-switch"
-          :value="props.activeNetworkId"
-          :disabled="chainBusy || props.switchingNetwork"
-          @change="emit('switch-network', $event.target.value)"
-        >
-          <option v-for="item in props.networkChoices" :key="item.id" :value="item.id">
-            {{ item.notice ? `${item.name} · ${item.notice}` : item.name }}
-          </option>
-        </select>
-        <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
       </div>
+      <select
+        v-if="props.networkChoices.length > 1"
+        class="wallet-network network-pill network-pill-select"
+        aria-label="Active Lotus network"
+        data-testid="wallet-network-switch"
+        :value="props.activeNetworkId"
+        :disabled="chainBusy || props.switchingNetwork"
+        @change="emit('switch-network', $event.target.value)"
+      >
+        <option v-for="item in props.networkChoices" :key="item.id" :value="item.id">
+          {{ item.notice ? `${item.name} · ${item.notice}` : item.name }}
+        </option>
+      </select>
+      <p v-else class="wallet-network network-pill">{{ props.activeNetworkLabel || networkLabel }}</p>
     </header>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section
@@ -3364,7 +3364,7 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
-  padding-block-end: calc(5.25rem + env(safe-area-inset-bottom));
+  padding-block-end: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Mobile fixed bottom tab bar (switches to left icon rail on desktop) */
@@ -3468,13 +3468,21 @@ onBeforeUnmount(() => {
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: .5rem .75rem;
+  gap: .5rem .65rem;
   min-block-size: 3.35rem;
   padding: max(.6rem, env(safe-area-inset-top)) 1rem .6rem;
   background: rgba(16, 22, 34, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-subtle);
+}
+.desktop-wallet-header > .wallet-brand,
+.desktop-wallet-header > .header-screen-nav {
+  margin-inline-end: auto;
+  min-inline-size: 0;
+}
+.desktop-wallet-header > .network-pill {
+  flex: 0 0 auto;
 }
 .header-screen-nav {
   display: inline-flex;
@@ -3522,32 +3530,73 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
+  flex: 0 0 auto;
+}
+#live-heading {
+  scroll-margin-top: 6.5rem;
 }
 @media (max-width: 520px) {
   .desktop-wallet-header {
-    flex-wrap: wrap;
-    row-gap: .4rem;
-    padding-inline: .85rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .45rem .5rem;
+    min-block-size: 0;
+    padding: max(.6rem, env(safe-area-inset-top)) .85rem .6rem;
   }
-  .header-screen-nav,
-  .wallet-brand {
-    flex: 1 1 auto;
+  .desktop-wallet-header > .header-screen-nav,
+  .desktop-wallet-header > .wallet-brand {
+    grid-column: 1;
+    margin-inline-end: 0;
     min-inline-size: 0;
   }
   .header-right {
-    display: contents;
+    grid-column: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    flex-shrink: 0;
   }
-  .header-right > .network-pill {
-    order: 10;
-    flex: 1 0 100%;
+  .desktop-wallet-header > .network-pill {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-inline-size: 0;
     margin: 0;
+    justify-content: center;
     text-align: center;
     font-size: .72rem;
-    padding: .2rem .6rem;
+    padding: .22rem .6rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+:global(html[data-ext-mode="sidebar"]) .vase-shell,
+:global(html[data-ext-mode="sidepanel"]) .vase-shell,
+:global(html[data-ext-mode="popup"]) .vase-shell {
+  block-size: 100dvh;
+  overflow: hidden;
+}
+:global(html[data-ext-mode="sidebar"]) .vase-workspace,
+:global(html[data-ext-mode="sidepanel"]) .vase-workspace,
+:global(html[data-ext-mode="popup"]) .vase-workspace {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+}
+:global(html[data-ext-mode="sidebar"]) .desktop-wallet-header,
+:global(html[data-ext-mode="sidepanel"]) .desktop-wallet-header,
+:global(html[data-ext-mode="popup"]) .desktop-wallet-header {
+  position: relative;
+  top: auto;
+  flex: 0 0 auto;
+}
+:global(html[data-ext-mode="sidebar"]) .vase-body,
+:global(html[data-ext-mode="sidepanel"]) .vase-body,
+:global(html[data-ext-mode="popup"]) .vase-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
 }
 .network-pill-select {
   appearance: auto;
@@ -3657,7 +3706,12 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+@media (max-width: 440px) {
+  .overview-card, .recent-payments {
+    padding: 1rem .75rem;
+  }
 }
 .overview-card {
   background: linear-gradient(180deg, rgba(28, 36, 54, 0.52) 0%, rgba(12, 16, 24, 0) 100%);
@@ -5155,6 +5209,138 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 0 1.25rem;
   border-radius: 999px;
+}
+@media (max-height: 780px) {
+  .live-wallet .panel.send-panel {
+    padding: .35rem .75rem 1.25rem;
+  }
+  .send-composer-send {
+    gap: .3rem;
+  }
+  .send-composer-amount-stage {
+    gap: .12rem;
+    padding: 0;
+  }
+  .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+    padding: 0 .15rem;
+  }
+  .send-composer-amount-unit {
+    font-size: .9rem;
+  }
+  .send-composer-spendable-pill {
+    padding: .12rem .55rem;
+    font-size: .72rem;
+  }
+  .send-composer-to-field {
+    padding: .22rem .6rem;
+    gap: .45rem;
+    border-radius: 10px;
+  }
+  .send-composer-send textarea.send-composer-to-input {
+    min-height: 24px;
+    font-size: .84rem;
+  }
+  input.send-note-input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 36px;
+    padding: .3rem .65rem;
+    font-size: .84rem;
+  }
+  .send-composer-actions {
+    gap: .45rem;
+    margin-top: .1rem;
+  }
+  .send-composer-pay-btn,
+  .send-composer-cancel-btn {
+    min-height: 38px;
+    font-size: .86rem;
+    padding-block: .3rem;
+  }
+  .send-composer-cancel-btn {
+    padding-inline: .85rem;
+  }
+  .send-composer-pay-btn {
+    padding-inline: .75rem;
+  }
+}
+:global(html[data-ext-mode="sidebar"]) .live-wallet .panel.send-panel,
+:global(html[data-ext-mode="sidepanel"]) .live-wallet .panel.send-panel,
+:global(html[data-ext-mode="popup"]) .live-wallet .panel.send-panel {
+  padding: .35rem .75rem 1.25rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-send,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-send,
+:global(html[data-ext-mode="popup"]) .send-composer-send {
+  gap: .3rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-amount-stage,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-amount-stage,
+:global(html[data-ext-mode="popup"]) .send-composer-amount-stage {
+  gap: .12rem;
+  padding: 0;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="sidepanel"]) .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="popup"]) .send-composer-send input.send-composer-amount-input:not([type="checkbox"]):not([type="radio"]) {
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  padding: 0 .15rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-amount-unit,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-amount-unit,
+:global(html[data-ext-mode="popup"]) .send-composer-amount-unit {
+  font-size: .9rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-spendable-pill,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-spendable-pill,
+:global(html[data-ext-mode="popup"]) .send-composer-spendable-pill {
+  padding: .12rem .55rem;
+  font-size: .72rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-to-field,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-to-field,
+:global(html[data-ext-mode="popup"]) .send-composer-to-field {
+  padding: .22rem .6rem;
+  gap: .45rem;
+  border-radius: 10px;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-send textarea.send-composer-to-input,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-send textarea.send-composer-to-input,
+:global(html[data-ext-mode="popup"]) .send-composer-send textarea.send-composer-to-input {
+  min-height: 24px;
+  font-size: .84rem;
+}
+:global(html[data-ext-mode="sidebar"]) input.send-note-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="sidepanel"]) input.send-note-input:not([type="checkbox"]):not([type="radio"]),
+:global(html[data-ext-mode="popup"]) input.send-note-input:not([type="checkbox"]):not([type="radio"]) {
+  min-height: 36px;
+  padding: .3rem .65rem;
+  font-size: .84rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-actions,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-actions,
+:global(html[data-ext-mode="popup"]) .send-composer-actions {
+  gap: .45rem;
+  margin-top: .1rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-pay-btn,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-pay-btn,
+:global(html[data-ext-mode="popup"]) .send-composer-pay-btn,
+:global(html[data-ext-mode="sidebar"]) .send-composer-cancel-btn,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-cancel-btn,
+:global(html[data-ext-mode="popup"]) .send-composer-cancel-btn {
+  min-height: 38px;
+  font-size: .86rem;
+  padding-block: .3rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-cancel-btn,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-cancel-btn,
+:global(html[data-ext-mode="popup"]) .send-composer-cancel-btn {
+  padding-inline: .85rem;
+}
+:global(html[data-ext-mode="sidebar"]) .send-composer-pay-btn,
+:global(html[data-ext-mode="sidepanel"]) .send-composer-pay-btn,
+:global(html[data-ext-mode="popup"]) .send-composer-pay-btn {
+  padding-inline: .75rem;
 }
 .header-inbox-pill {
   position: relative;

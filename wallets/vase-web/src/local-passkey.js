@@ -1,6 +1,15 @@
-import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
+import { supportsPasskey as supportsWebAuthnPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
-export { supportsPasskey };
+const EXTENSION_ORIGIN_RE = /^(chrome-extension|moz-extension|safari-web-extension):$/i;
+
+export function isExtensionOriginProtocol(protocol = globalThis.location?.protocol) {
+  return typeof protocol === 'string' && EXTENSION_ORIGIN_RE.test(protocol);
+}
+
+export function supportsPasskey() {
+  if (isExtensionOriginProtocol()) return false;
+  return supportsWebAuthnPasskey();
+}
 
 const MAX_LOCAL_PASSKEYS = 16;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
@@ -174,6 +183,9 @@ export async function enrollLocalPasskey(
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
     throw new Error('Wallet seed is unavailable.');
   }
+  if (isExtensionOriginProtocol()) {
+    throw new Error('Passkeys are not supported in browser extensions.');
+  }
   if (!credentials?.create || !cryptoImpl?.subtle || !cryptoImpl?.getRandomValues || !rpId) {
     throw new Error('Passkeys are not supported in this browser.');
   }
@@ -301,6 +313,9 @@ export async function unlockWithLocalPasskey(
 ) {
   if (typeof checkpoint !== 'string' || !checkpoint) {
     throw new Error('Wallet network checkpoint is unavailable.');
+  }
+  if (isExtensionOriginProtocol()) {
+    throw new Error('Passkeys are not supported in browser extensions.');
   }
   if (!credentials?.get || !cryptoImpl?.subtle || !cryptoImpl?.getRandomValues || !rpId) {
     throw new Error('Passkeys are not supported in this browser.');

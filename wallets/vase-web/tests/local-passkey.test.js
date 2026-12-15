@@ -6,11 +6,13 @@ import {
   dismissPasskeyPrompt,
   enrollLocalPasskey,
   hasLocalPasskeys,
+  isExtensionOriginProtocol,
   isPasskeyPromptDismissed,
   listLocalPasskeys,
   localPasskeyStorageKey,
   passkeyPromptDismissedKey,
   removeLocalPasskey,
+  supportsPasskey,
   unlockWithLocalPasskey,
 } from '../src/local-passkey.js';
 
@@ -413,4 +415,75 @@ test('passkey prompt dismissal persists per checkpoint in localStorage', () => {
   assert.equal(isPasskeyPromptDismissed(CHECKPOINT, storage), true);
   assert.equal(storage.getItem(passkeyPromptDismissedKey(CHECKPOINT)), '1');
   assert.equal(isPasskeyPromptDismissed('other-checkpoint', storage), false);
+});
+
+test('local passkeys are disabled on browser extension origins', async () => {
+  const seed = webcrypto.getRandomValues(new Uint8Array(32));
+  const storage = createMemoryStorage();
+  const prevPkc = Object.getOwnPropertyDescriptor(globalThis, 'PublicKeyCredential');
+  Object.defineProperty(globalThis, 'PublicKeyCredential', {
+    value: function PublicKeyCredential() {},
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    for (const protocol of ['moz-extension:', 'chrome-extension:', 'safari-web-extension:']) {
+      assert.equal(isExtensionOriginProtocol(protocol), true);
+      const prevLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+      const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+      Object.defineProperty(globalThis, 'location', {
+        value: { protocol, hostname: 'extension-id' },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { credentials: { create: async () => {}, get: async () => {} } },
+        configurable: true,
+        writable: true,
+      });
+      try {
+        assert.equal(supportsPasskey(), false);
+        await assert.rejects(
+          () => enrollLocalPasskey(CHECKPOINT, seed, { storage }),
+          /not supported in browser extensions/,
+        );
+        await assert.rejects(
+          () => unlockWithLocalPasskey(CHECKPOINT, { storage }),
+          /not supported in browser extensions/,
+        );
+      } finally {
+        if (prevLocation) Object.defineProperty(globalThis, 'location', prevLocation);
+        else delete globalThis.location;
+        if (prevNavigator) Object.defineProperty(globalThis, 'navigator', prevNavigator);
+        else delete globalThis.navigator;
+      }
+    }
+
+    assert.equal(isExtensionOriginProtocol('https:'), false);
+    assert.equal(isExtensionOriginProtocol('http:'), false);
+    const prevLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'location', {
+      value: { protocol: 'https:', hostname: 'wallet.lotus.net' },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { credentials: { create: async () => {}, get: async () => {} } },
+      configurable: true,
+      writable: true,
+    });
+    try {
+      assert.equal(supportsPasskey(), true);
+    } finally {
+      if (prevLocation) Object.defineProperty(globalThis, 'location', prevLocation);
+      else delete globalThis.location;
+      if (prevNavigator) Object.defineProperty(globalThis, 'navigator', prevNavigator);
+      else delete globalThis.navigator;
+    }
+  } finally {
+    if (prevPkc) Object.defineProperty(globalThis, 'PublicKeyCredential', prevPkc);
+    else delete globalThis.PublicKeyCredential;
+  }
 });

@@ -352,9 +352,12 @@ defineExpose({ exportCsv: onExportCsv });
   grid-template-columns: 2.25rem minmax(0, 1fr) auto;
   align-items: center;
   gap: .85rem;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-inline-size: 0;
   width: auto;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  word-break: normal;
   padding: .85rem .35rem .85rem .65rem;
   box-sizing: border-box;
   text-align: left;
@@ -394,6 +397,8 @@ defineExpose({ exportCsv: onExportCsv });
   grid-template-columns: minmax(0, 1fr);
   gap: .18rem;
   min-inline-size: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .payment-title-row {
   display: flex;
@@ -436,8 +441,11 @@ defineExpose({ exportCsv: onExportCsv });
   flex-wrap: wrap;
   align-items: center;
   gap: .28rem;
+  min-inline-size: 0;
   font-size: .8rem;
   color: var(--text-secondary);
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .meta-dot { opacity: .55; }
 .payment-status { font-weight: 550; }
@@ -611,5 +619,53 @@ defineExpose({ exportCsv: onExportCsv });
   color: #fff;
   font-size: .8rem;
   font-weight: 650;
+}
+@media (max-width: 440px) {
+  .ledger-row-main {
+    align-items: flex-start;
+    gap: .15rem;
+  }
+  .payment-history .payment-card {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: .6rem;
+    row-gap: .22rem;
+    align-items: start;
+    padding: .75rem .25rem .75rem .35rem;
+  }
+  .direction-badge,
+  .payment-history .contact-avatar {
+    width: 2rem;
+    height: 2rem;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .payment-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .payment-amount-col {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-start;
+    min-inline-size: 0;
+  }
+  .payment-amount {
+    font-size: .9rem;
+    text-align: left;
+  }
+  .payment-history .annotate-btn,
+  .payment-history .row-chevron-btn {
+    margin-top: .6rem;
+  }
+  .payment-history .row-chevron-btn {
+    width: 24px;
+    min-width: 24px;
+    margin-right: .15rem;
+  }
+  .row-actions,
+  .annotation-editor {
+    margin-left: 2.6rem;
+  }
 }
 </style>
