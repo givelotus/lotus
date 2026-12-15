@@ -49,6 +49,12 @@ export function savePendingGift(checkpoint, giftRecord, storage) {
   };
 
   const existing = listPendingGifts(checkpoint, store);
+  const prior = existing.find((entry) => entry.id === sanitized.id);
+  if (prior) {
+    if (!sanitized.note && prior.note) sanitized.note = prior.note;
+    if (!sanitized.recipientLabel && prior.recipientLabel) sanitized.recipientLabel = prior.recipientLabel;
+    if (prior.createdAt) sanitized.createdAt = prior.createdAt;
+  }
   const filtered = existing.filter((entry) => entry.id !== sanitized.id);
   filtered.unshift(sanitized);
   try {

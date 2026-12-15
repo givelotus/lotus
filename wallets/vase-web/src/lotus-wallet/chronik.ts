@@ -84,7 +84,18 @@ export interface LotusCoinReader extends BaseLotusCoinReader {
   readonly paymentCodeFetch?: typeof fetch;
 }
 
+export interface LotusTxOutputSummary {
+  readonly outIdx: number;
+  readonly value: bigint;
+  readonly branches: readonly string[];
+  readonly paths: readonly (readonly number[])[];
+  readonly height?: number;
+  readonly spent: boolean;
+}
+
 export interface LotusIndexer extends LotusCoinReader {
+  /** Return outputs of a confirmed transaction for deterministic contract recovery. */
+  listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
@@ -687,6 +698,21 @@ export function chronikLotusIndexer(params: {
     }),
     transactionState,
     transactionStatus,
+    async listTransactionOutputs(txid) {
+      if (!hash.test(txid)) return [];
+      const status = await chronik.status();
+      const snapshotToken = status?.snapshotToken;
+      if (!snapshotToken) return [];
+      const response = await chronik.explorerTxOutputs(txid, { snapshotToken, pageSize: 100 });
+      return (response.items ?? []).map((record) => ({
+        outIdx: record.outIdx,
+        value: record.value,
+        branches: record.branches,
+        paths: record.paths,
+        height: record.height !== undefined ? Number(record.height) : undefined,
+        spent: record.spend !== undefined,
+      }));
+    },
     async broadcast(rawHex, expectedTxid) {
       try {
         const expected = expectedTxid === undefined ? undefined : chronik.coreHashFromDigest(expectedTxid);

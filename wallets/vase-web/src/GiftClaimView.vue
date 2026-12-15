@@ -18,6 +18,7 @@ import {
   createAndFundGift,
   decryptTwoLayerClaimInner,
   decryptTwoLayerClaimOuter,
+  discoverPendingGifts,
   fetchClaimBlob,
   formatGiftShareMessage,
   generateRandomGiftPin,
@@ -196,6 +197,23 @@ function refreshPendingGifts() {
     return;
   }
   pendingGifts.value = listPendingGifts(props.checkpoint);
+}
+
+async function syncDiscoveredGifts() {
+  if (!props.wallet || !props.chain || !props.seed || !props.checkpoint) return;
+  if (!supportsGiftClaim(props.chain)) return;
+  try {
+    await discoverPendingGifts({
+      wallet: props.wallet,
+      chain: props.chain,
+      seed: props.seed,
+      checkpoint: props.checkpoint,
+      indexer: props.wallet.indexer,
+    });
+    refreshPendingGifts();
+  } catch {
+    // Non-fatal: keep any already-known pending gifts visible.
+  }
 }
 
 async function refreshTipHeight() {
@@ -473,6 +491,7 @@ watch(
       if (props.initialNote && !giftNote.value) giftNote.value = props.initialNote;
       giftPin.value = generateRandomGiftPin();
       refreshPendingGifts();
+      void syncDiscoveredGifts();
       void refreshTipHeight();
       void refreshFeeRate();
     }
