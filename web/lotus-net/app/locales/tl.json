@@ -141,7 +141,8 @@
     "brand": "Tatak at Media Kit",
     "guides": "Mga Gabay",
     "software": "Software",
-    "vase": "Vase Wallet"
+    "vase": "Vase Wallet",
+    "privacy": "Patakaran sa Privacy"
   },
   "language": {
     "label": "Wika",
@@ -3734,5 +3735,58 @@
       "heading": "Buksan ang Vase sa browser na ito",
       "body": "Pumunta sa wallet.lotus.net para gumawa ng wallet sa sarili mong device at magmina ng unang XPI. Gusto mo munang makita ang bawat screen? Magsimula sa mga gabay."
     }
+  },
+  "privacyPage": {
+    "pageTitle": "Patakaran sa Privacy",
+    "metaDescription": "Patakaran sa Privacy para sa Lotus (lotus.net) at mga app at browser extension ng Vase wallet. Non-custodial: nananatili sa iyong device ang iyong mga key at hindi kami kailanman nagbebenta ng personal na data.",
+    "eyebrow": "Legal at Privacy",
+    "heading": "Patakaran sa Privacy",
+    "lead": "Ang Lotus at Vase ay ginawa bilang non-custodial na software na gumagalang sa privacy. Nananatili sa iyong device ang iyong mga private key at recovery phrase, at hindi namin kailanman ibinebenta ang iyong personal na data.",
+    "scopeHeading": "Saklaw",
+    "scopeBody": "Nalalapat ang patakarang ito sa lotus.net at sa Vase wallet sa mobile (iOS at Android), web (PWA), at mga browser extension (Chrome, Edge, at Firefox).",
+    "nonCustodialHeading": "Non-custodial wallet at lokal na mga key",
+    "nonCustodialBody": "Ang Vase ay isang non-custodial wallet. Ang mga private key, seed phrase, recovery share, at pag-sign ng transaksyon ay nananatili nang lokal sa iyong device. Hindi kailanman tumatanggap, nag-a-access, o nag-iimbak ang mga server ng Lotus o Vase ng iyong mga private key o pondo.",
+    "noSaleHeading": "Walang pagbebenta ng personal na data o ad tracking",
+    "noSaleBody": "Hindi kami nagbebenta, nagpapaupa, o nakikipagpalitan ng personal na data. Hindi gumagamit ang Lotus at Vase ng mga third-party advertising network, behavioral profiling, o cross-app tracking.",
+    "permissionsHeading": "Mga opsyonal na pahintulot ng device",
+    "permissionsIntro": "Ang ilang feature ng Vase ay humihingi lamang ng opsyonal na pahintulot ng device kapag pinili mong gamitin ang mga ito:",
+    "cameraLabel": "Camera:",
+    "cameraBody": "Ginagamit lamang sa mismong device para mag-scan ng mga QR code para sa mga Lotus address, kahilingan sa bayad, at pag-pair ng device. Hindi kailanman ina-upload o iniimbak sa labas ang mga larawan mula sa camera.",
+    "contactsLabel": "Mga Contact:",
+    "contactsBody": "Ginagamit lamang sa mismong device kung pipiliin mong mag-import ng lokal na contacts sa Vase. Nananatili sa iyong device ang listahan ng contacts at hindi kailanman ipinapadala sa mga server ng Lotus.",
+    "networkHeading": "Mga query sa network at pampublikong data ng blockchain",
+    "networkBody": "Upang tingnan ang balanse, kunin ang kasaysayan ng transaksyon, at magpadala ng mga nilagdaang transaksyon, kumokonekta ang Vase sa mga Chronik indexer at Lotus network node (pampublikong endpoint bilang default, o sarili mong node kung na-configure). Ang mga transaksyong ipinapadala sa Lotus network ay pampubliko at permanente sa blockchain. Maaaring pansamantalang iproseso ng mga network endpoint ang metadata ng koneksyon tulad ng IP address para sa routing at pag-iwas sa pang-aabuso.",
+    "websiteHeading": "Website at mga opsyonal na account",
+    "websiteBody": "Iniimbak ng lotus.net ang napili mong wika ng interface nang lokal sa iyong browser. Kung pipiliin mong gumawa ng Lotusia Citizens account o sumali sa mailing list, iniimbak lamang namin ang impormasyong hayagan mong isinumite upang mapatakbo ang serbisyong iyon.",
+    "contactHeading": "Mga tanong at kahilingan tungkol sa privacy",
+    "contactBody": "Kung mayroon kang mga tanong tungkol sa Patakaran sa Privacy na ito o kung paano pinangangasiwaan ng Lotus at Vase ang data, makipag-ugnayan sa amin sa {email} o bisitahin ang aming {supportLink}.",
+    "supportLinkLabel": "pahina ng Suporta",
+    "ctaHeading": "Kailangan ng tulong sa Vase o Lotus?",
+    "ctaBody": "Bisitahin ang aming pahina ng Suporta para sa direktang pakikipag-ugnayan, pag-uulat ng isyu, at mga gabay sa pag-troubleshoot.",
+    "ctaSupport": "Pumunta sa Suporta",
+    "ctaFaq": "Basahin ang FAQ"
+  },
+  "supportPage": {
+    "pageTitle": "Suporta",
+    "metaDescription": "Humingi ng tulong sa Lotus (XPI) at Vase wallet sa iOS, Android, Web, at mga browser extension. Makipag-ugnayan sa suporta, mag-ulat ng isyu sa GitHub, o sumali sa komunidad.",
+    "eyebrow": "Tulong at Pakikipag-ugnayan",
+    "heading": "Suporta sa Lotus at Vase",
+    "lead": "Kailangan ng tulong sa Vase sa iOS, Android, web, o iyong browser extension, o may tanong tungkol sa Lotus? Piliin ang pinakaangkop na channel sa ibaba.",
+    "emailCardTitle": "Suporta sa Email",
+    "emailCardBody": "Para sa mga katanungan tungkol sa account, app store, o pangkalahatang suporta, mag-email sa {email}. Isama ang bersyon ng iyong app o extension, platform o browser, at mga hakbang upang maulit ang anumang isyu.",
+    "emailCardAction": "Mag-email sa suporta",
+    "githubCardTitle": "Mag-ulat ng Bug sa GitHub",
+    "githubCardBody": "May nakitang bug o gustong humiling ng feature sa Vase, Lotus node, o lotus.net? Magbukas ng issue sa aming pampublikong GitHub tracker.",
+    "githubCardAction": "Buksan ang GitHub Issues",
+    "communityCardTitle": "Suporta ng Komunidad",
+    "communityCardBody": "Magtanong at makipag-ugnayan sa ibang gumagamit at contributor ng Lotus sa opisyal na Telegram group.",
+    "communityCardAction": "Sumali sa Telegram",
+    "resourcesHeading": "Mga gabay na mababasa agad",
+    "resourcesBody": "Maraming karaniwang tanong tungkol sa Lotus, mga recovery share ng Vase, at pangangasiwa ng data ang nasagot na sa aming dokumentasyon.",
+    "faqLink": "Mga Madalas Itanong",
+    "helpLink": "Mga Gabay sa Vase at Lotus",
+    "privacyLink": "Patakaran sa Privacy",
+    "securityHeading": "Paalala sa seguridad",
+    "securityBody": "Hindi kailanman hihingin ng suporta ng Lotus at Vase ang iyong seed phrase, mga private key, o mga recovery share. Huwag kailanman ibahagi ang mga ito kaninuman."
   }
 }

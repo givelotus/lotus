@@ -21,6 +21,8 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
     '/software/vase/',
     '/wallets/',
     '/faq/',
+    '/support/',
+    '/privacy/',
     '/downloads/',
     '/research/',
     '/brand/',
@@ -28,7 +30,7 @@ if (process.env.LOTUS_PUBLIC_BUILD === '1') {
   ]);
   const publicSections = new Set([
     'bitcoin-economics', 'brand', 'community', 'credit-money', 'currency-competition', 'developers', 'downloads', 'economic-rapture', 'ecosystem', 'faq', 'gameplan', 'get-started', 'guides',
-    'history', 'learn', 'legacy', 'rapture', 'research', 'shop', 'software', 'updates',
+    'history', 'learn', 'legacy', 'privacy', 'rapture', 'research', 'shop', 'software', 'support', 'updates',
     'wallets', 'tour', 'vision', 'why-lotus', 'writing',
   ]);
   const lastmod = new Date().toISOString().slice(0, 10);

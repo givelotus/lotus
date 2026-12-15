@@ -141,7 +141,8 @@
     "brand": "Marque & Kit Média",
     "guides": "Guides",
     "software": "Logiciels",
-    "vase": "Vase Wallet"
+    "vase": "Vase Wallet",
+    "privacy": "Politique de confidentialité"
   },
   "language": {
     "label": "Langue",
@@ -3734,5 +3735,58 @@
       "heading": "Ouvrir Vase dans ce navigateur",
       "body": "Rendez-vous sur wallet.lotus.net pour créer un portefeuille sur votre propre appareil et miner vos premiers XPI. Vous préférez voir chaque écran avant de commencer ? Consultez d'abord les guides."
     }
+  },
+  "privacyPage": {
+    "pageTitle": "Politique de confidentialité",
+    "metaDescription": "Politique de confidentialité de Lotus (lotus.net) et des applications et extensions de navigateur du portefeuille Vase. Non dépositaire par conception : vos clés restent sur votre appareil et nous ne vendons jamais de données personnelles.",
+    "eyebrow": "Mentions légales et confidentialité",
+    "heading": "Politique de confidentialité",
+    "lead": "Lotus et Vase sont conçus comme des logiciels non dépositaires respectueux de la vie privée. Vos clés privées et phrases de récupération restent sur votre appareil, et nous ne vendons jamais vos données personnelles.",
+    "scopeHeading": "Champ d’application",
+    "scopeBody": "Cette politique s’applique à lotus.net ainsi qu’au portefeuille Vase sur mobile (iOS et Android), sur le web (PWA) et sous forme d’extensions de navigateur (Chrome, Edge et Firefox).",
+    "nonCustodialHeading": "Portefeuille non dépositaire et clés locales",
+    "nonCustodialBody": "Vase est un portefeuille non dépositaire. Les clés privées, phrases de récupération, parts de récupération et signatures restent localement sur votre appareil. Les serveurs de Lotus et de Vase ne reçoivent, ne consultent ni ne stockent jamais vos clés privées ou vos fonds.",
+    "noSaleHeading": "Aucune vente de données personnelles ni suivi publicitaire",
+    "noSaleBody": "Nous ne vendons, ne louons ni n’échangeons aucune donnée personnelle. Lotus et Vase n’utilisent aucun réseau publicitaire tiers, profilage comportemental ni suivi inter-applications.",
+    "permissionsHeading": "Autorisations facultatives de l’appareil",
+    "permissionsIntro": "Certaines fonctionnalités de Vase demandent des autorisations facultatives uniquement lorsque vous choisissez de les utiliser :",
+    "cameraLabel": "Appareil photo :",
+    "cameraBody": "Utilisé strictement sur l’appareil pour scanner des codes QR d’adresses Lotus, de demandes de paiement et d’appairage d’appareils. Aucune image n’est jamais téléversée ni stockée à l’extérieur.",
+    "contactsLabel": "Contacts :",
+    "contactsBody": "Utilisé strictement sur l’appareil si vous choisissez d’importer vos contacts locaux dans Vase. Votre liste de contacts reste sur votre appareil et n’est jamais transmise aux serveurs de Lotus.",
+    "networkHeading": "Requêtes réseau et données publiques de la blockchain",
+    "networkBody": "Pour consulter les soldes, récupérer l’historique des transactions et diffuser des transactions signées, Vase se connecte à des indexeurs Chronik et à des nœuds du réseau Lotus (points d’accès publics par défaut, ou votre propre nœud si configuré). Les transactions diffusées sur le réseau Lotus sont publiques et permanentes sur la blockchain. Les points d’accès réseau peuvent traiter temporairement des métadonnées de connexion telles que les adresses IP pour le routage et la prévention des abus.",
+    "websiteHeading": "Site web et comptes facultatifs",
+    "websiteBody": "lotus.net enregistre localement dans votre navigateur la langue d’interface choisie. Si vous choisissez de créer un compte Lotusia Citizens ou de vous inscrire à la liste de diffusion, nous ne conservons que les informations que vous soumettez explicitement pour faire fonctionner ce service.",
+    "contactHeading": "Questions et demandes liées à la confidentialité",
+    "contactBody": "Si vous avez des questions concernant cette Politique de confidentialité ou la manière dont Lotus et Vase traitent les données, contactez-nous à {email} ou consultez notre {supportLink}.",
+    "supportLinkLabel": "page d’assistance",
+    "ctaHeading": "Besoin d’aide avec Vase ou Lotus ?",
+    "ctaBody": "Consultez notre page d’assistance pour accéder aux contacts directs, au suivi des anomalies et aux guides de dépannage.",
+    "ctaSupport": "Aller à l’assistance",
+    "ctaFaq": "Lire la FAQ"
+  },
+  "supportPage": {
+    "pageTitle": "Assistance",
+    "metaDescription": "Obtenez de l’aide pour Lotus (XPI) et le portefeuille Vase sur iOS, Android, le web et les extensions de navigateur. Contactez l’assistance, signalez un problème sur GitHub ou rejoignez la communauté.",
+    "eyebrow": "Aide et contact",
+    "heading": "Assistance Lotus et Vase",
+    "lead": "Besoin d’aide avec Vase sur iOS, Android, le web ou votre extension de navigateur, ou une question sur Lotus ? Choisissez le canal le plus adapté ci-dessous.",
+    "emailCardTitle": "Assistance par e-mail",
+    "emailCardBody": "Pour les demandes liées aux comptes, aux boutiques d’applications ou à l’assistance générale, écrivez à {email}. Indiquez la version de votre application ou extension, votre plateforme ou navigateur et les étapes pour reproduire le problème.",
+    "emailCardAction": "Écrire à l’assistance",
+    "githubCardTitle": "Signaler un bug sur GitHub",
+    "githubCardBody": "Vous avez trouvé un bug ou souhaitez proposer une fonctionnalité pour Vase, le nœud Lotus ou lotus.net ? Ouvrez un ticket sur notre suivi public GitHub.",
+    "githubCardAction": "Ouvrir GitHub Issues",
+    "communityCardTitle": "Assistance communautaire",
+    "communityCardBody": "Posez vos questions et échangez avec d’autres utilisateurs et contributeurs Lotus dans le groupe Telegram officiel.",
+    "communityCardAction": "Rejoindre Telegram",
+    "resourcesHeading": "Ressources en libre-service",
+    "resourcesBody": "De nombreuses questions courantes sur Lotus, les parts de récupération Vase et la gestion des données trouvent réponse dans notre documentation.",
+    "faqLink": "Foire aux questions",
+    "helpLink": "Guides Vase et Lotus",
+    "privacyLink": "Politique de confidentialité",
+    "securityHeading": "Rappel de sécurité",
+    "securityBody": "L’assistance Lotus et Vase ne vous demandera jamais votre phrase de récupération, vos clés privées ou vos parts de récupération. Ne les partagez jamais avec qui que ce soit."
   }
 }

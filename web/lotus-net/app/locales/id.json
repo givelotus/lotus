@@ -141,7 +141,8 @@
     "brand": "Merek & Kit Media",
     "guides": "Panduan",
     "software": "Perangkat Lunak",
-    "vase": "Vase Wallet"
+    "vase": "Vase Wallet",
+    "privacy": "Kebijakan Privasi"
   },
   "language": {
     "label": "Bahasa",
@@ -3734,5 +3735,58 @@
       "heading": "Buka Vase di browser ini",
       "body": "Kunjungi wallet.lotus.net untuk membuat dompet di perangkat Anda sendiri dan menambang XPI pertama Anda. Ingin melihat cara kerja tiap layar lebih dulu? Mulai dari panduan."
     }
+  },
+  "privacyPage": {
+    "pageTitle": "Kebijakan Privasi",
+    "metaDescription": "Kebijakan Privasi untuk Lotus (lotus.net) serta aplikasi dan ekstensi browser dompet Vase. Non-kustodian sejak awal: kunci Anda tetap di perangkat dan kami tidak pernah menjual data pribadi.",
+    "eyebrow": "Hukum & Privasi",
+    "heading": "Kebijakan Privasi",
+    "lead": "Lotus dan Vase dirancang sebagai perangkat lunak non-kustodian yang menghormati privasi. Kunci privat dan frasa pemulihan Anda tetap berada di perangkat Anda, dan kami tidak pernah menjual data pribadi Anda.",
+    "scopeHeading": "Ruang Lingkup",
+    "scopeBody": "Kebijakan ini berlaku untuk lotus.net dan dompet Vase di perangkat seluler (iOS dan Android), web (PWA), serta ekstensi browser (Chrome, Edge, dan Firefox).",
+    "nonCustodialHeading": "Dompet non-kustodian & kunci lokal",
+    "nonCustodialBody": "Vase adalah dompet non-kustodian. Kunci privat, frasa seed, bagian pemulihan, dan proses penandatanganan transaksi tetap berlangsung secara lokal di perangkat Anda. Server Lotus maupun Vase tidak pernah menerima, mengakses, atau menyimpan kunci privat atau dana Anda.",
+    "noSaleHeading": "Tidak ada penjualan data pribadi atau pelacakan iklan",
+    "noSaleBody": "Kami tidak menjual, menyewakan, atau memperdagangkan data pribadi. Lotus dan Vase tidak menggunakan jaringan iklan pihak ketiga, pemrofilan perilaku, atau pelacakan lintas aplikasi.",
+    "permissionsHeading": "Izin perangkat opsional",
+    "permissionsIntro": "Fitur tertentu di Vase hanya meminta izin perangkat opsional saat Anda memilih menggunakannya:",
+    "cameraLabel": "Kamera:",
+    "cameraBody": "Digunakan sepenuhnya di perangkat untuk memindai kode QR alamat Lotus, permintaan pembayaran, dan pemasangan perangkat. Gambar kamera tidak pernah diunggah atau disimpan di luar perangkat.",
+    "contactsLabel": "Kontak:",
+    "contactsBody": "Digunakan sepenuhnya di perangkat jika Anda memilih mengimpor kontak lokal ke Vase. Daftar kontak Anda tetap di perangkat dan tidak pernah dikirim ke server Lotus.",
+    "networkHeading": "Kueri jaringan & data blockchain publik",
+    "networkBody": "Untuk memeriksa saldo, mengambil riwayat transaksi, dan menyiarkan transaksi bertanda tangan, Vase terhubung ke pengindeks Chronik dan node jaringan Lotus (endpoint publik secara default, atau node Anda sendiri jika dikonfigurasi). Transaksi yang disiarkan ke jaringan Lotus bersifat publik dan permanen di blockchain. Endpoint jaringan dapat memproses metadata koneksi secara sementara seperti alamat IP untuk perutean dan pencegahan penyalahgunaan.",
+    "websiteHeading": "Situs web & akun opsional",
+    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda memilih menggunakan akun Lotusia Citizens atau milis, kami hanya menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut.",
+    "contactHeading": "Pertanyaan & permintaan privasi",
+    "contactBody": "Jika Anda memiliki pertanyaan tentang Kebijakan Privasi ini atau cara Lotus dan Vase menangani data, hubungi kami di {email} atau kunjungi {supportLink} kami.",
+    "supportLinkLabel": "halaman Dukungan",
+    "ctaHeading": "Butuh bantuan dengan Vase atau Lotus?",
+    "ctaBody": "Kunjungi halaman Dukungan kami untuk kontak langsung, pelacakan masalah, dan panduan pemecahan masalah.",
+    "ctaSupport": "Ke Halaman Dukungan",
+    "ctaFaq": "Baca FAQ"
+  },
+  "supportPage": {
+    "pageTitle": "Dukungan",
+    "metaDescription": "Dapatkan bantuan untuk Lotus (XPI) dan dompet Vase di iOS, Android, Web, dan ekstensi browser. Hubungi dukungan, laporkan masalah di GitHub, atau bergabung dengan komunitas.",
+    "eyebrow": "Bantuan & Kontak",
+    "heading": "Dukungan Lotus & Vase",
+    "lead": "Butuh bantuan dengan Vase di iOS, Android, web, atau ekstensi browser Anda, atau punya pertanyaan tentang Lotus? Pilih saluran yang paling sesuai di bawah ini.",
+    "emailCardTitle": "Dukungan Email",
+    "emailCardBody": "Untuk pertanyaan terkait akun, toko aplikasi, atau dukungan umum, kirim email ke {email}. Sertakan versi aplikasi atau ekstensi, platform atau browser Anda, serta langkah-langkah untuk mereproduksi masalah.",
+    "emailCardAction": "Kirim email dukungan",
+    "githubCardTitle": "Laporkan Bug di GitHub",
+    "githubCardBody": "Menemukan bug atau ingin meminta fitur di Vase, node Lotus, atau lotus.net? Buka isu di pelacak GitHub publik kami.",
+    "githubCardAction": "Buka GitHub Issues",
+    "communityCardTitle": "Dukungan Komunitas",
+    "communityCardBody": "Ajukan pertanyaan dan terhubung dengan pengguna serta kontributor Lotus lainnya di grup Telegram resmi.",
+    "communityCardAction": "Gabung Telegram",
+    "resourcesHeading": "Sumber daya mandiri",
+    "resourcesBody": "Banyak pertanyaan umum tentang Lotus, bagian pemulihan Vase, dan pengelolaan data telah dijawab dalam dokumentasi kami.",
+    "faqLink": "Pertanyaan yang Sering Diajukan",
+    "helpLink": "Panduan Vase & Lotus",
+    "privacyLink": "Kebijakan Privasi",
+    "securityHeading": "Pengingat keamanan",
+    "securityBody": "Tim dukungan Lotus dan Vase tidak akan pernah meminta frasa seed, kunci privat, atau bagian pemulihan Anda. Jangan pernah membagikannya kepada siapa pun."
   }
 }
