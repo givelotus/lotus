@@ -23,6 +23,7 @@ abstract final class V2Tag {
   static const txid = '${_prefix}txid';
   static const txhash = '${_prefix}txhash';
   static const state = '${_prefix}state';
+  static const contractState = '${_prefix}contractstate';
 }
 
 /// The node's commitment domain. It is the only one: every network hashes
@@ -41,13 +42,19 @@ enum LotusCommitmentDomain {
 Uint8List taggedHash(String tag, List<int> payload) =>
     blake3([...ascii.encode(tag), 0, ...payload]);
 
-/// `StateHash(items) = H_state(item_0 || item_1 || ...)`.
+/// The contract state commitment STATEHASH computes and an output's
+/// `state_root` carries: `H_contractstate(CS(k) || Bytes(item_1) || ... ||
+/// Bytes(item_k))`, every item framed by its CompactSize length (the node's
+/// `ContractStateHash`, `src/lotus_v2/tagged_hash.cpp`). At most 64 items.
 Uint8List stateHash(List<List<int>> items) {
-  final payload = <int>[];
-  for (final item in items) {
-    payload.addAll(item);
+  if (items.length > 64) {
+    throw ArgumentError.value(items.length, 'items', 'At most 64 items');
   }
-  return taggedHash(V2Tag.state, payload);
+  final w = V2Writer()..compactSize(items.length);
+  for (final item in items) {
+    w.bytes(item);
+  }
+  return taggedHash(V2Tag.contractState, w.toBytes());
 }
 
 /// `Leaf(script) = H_branch(00 || Bytes(script))`.
