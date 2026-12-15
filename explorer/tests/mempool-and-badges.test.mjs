@@ -271,14 +271,14 @@ test('transactionSummary surfaces live finality and confirmation badges cleanly'
   };
 
   const confirmedSummary = transactionSummary(baseTx, node('pre'));
-  const confirmedBadge = confirmedSummary[2].querySelector('.tx-badge-confirmed');
+  const confirmedBadge = confirmedSummary[0].querySelector('.tx-badge-confirmed');
   assert.equal(confirmedBadge?.textContent, 'Confirmed · 12 blocks');
 
   const singleBlockBadge = transactionFinalityBadge({ ...baseTx, confirmations: '1' });
   assert.equal(singleBlockBadge.textContent, 'Confirmed · 1 block');
 
   const finalizedSummary = transactionSummary({ ...baseTx, finality: 'finalized' }, node('pre'));
-  assert.equal(finalizedSummary[2].querySelector('.tx-badge-finalized')?.textContent, 'Finalized');
+  assert.equal(finalizedSummary[0].querySelector('.tx-badge-finalized')?.textContent, 'Finalized');
 
   const frozenBadge = transactionFinalityBadge({ ...baseTx, tx_status: 'frozen' });
   assert.equal(frozenBadge.className, 'tx-badge tx-badge-frozen');

@@ -70,12 +70,22 @@ test('private static server binds explicit loopback ephemeral port and denies un
     const url = String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     const index = await fetch(url);
     assert.equal(index.status, 200);
-    assert.match(await index.text(), /Lotus Explorer/);
+    assert.match(await index.text(), /Lotus · Explorer/);
     assert.equal(index.headers.get('cache-control'), 'no-store');
     assert.match(index.headers.get('content-security-policy'), /frame-ancestors 'none'/);
-    const minerMessage = await fetch(url + '/dist/miner-message.js');
-    assert.equal(minerMessage.status, 200);
-    assert.match(minerMessage.headers.get('content-type'), /text\/javascript/);
+    const html = await (await fetch(url)).text();
+    const entry = html.match(/<script type="module" src="(\/_nuxt\/[^"]+\.js)"/)?.[1];
+    assert.ok(entry, 'Nuxt entry module is referenced from index.html');
+    const script = await fetch(url + entry);
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type'), /text\/javascript/);
+    assert.doesNotMatch(html, /<script>(?!<)/, 'no inline executable scripts (CSP script-src self)');
+    for (const route of ['/blocks', '/block/1', '/tx/' + 'a'.repeat(64), '/address/txpi1abc', '/mining', '/economics']) {
+      const page = await fetch(url + route);
+      assert.equal(page.status, 200, route);
+      assert.match(page.headers.get('content-type'), /text\/html/);
+    }
+    assert.equal((await fetch(url + '/not-a-route')).status, 404);
     assert.equal((await fetch(url + '/package.json')).status, 404);
     assert.equal((await fetch(url + '/api/v1/explorer/status')).status, 404);
   } finally {

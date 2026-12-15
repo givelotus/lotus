@@ -111,6 +111,21 @@ tip. Keep the public API free of daemon RPC and database endpoints.
 
 Production runs as a **single static Go binary** (`explorer/stats` with the built frontend embedded via `//go:embed`, zero Node.js runtime in the final OCI image). Node.js 22+ is used only at build time (`npm run build`) and for the JS unit test suite (`npm test`).
 
+The frontend is a **Nuxt 4 static SPA** (`ssr: false`) in `app/`, built on the shared
+`@givelotus/ui` layer (`../web/lotus-ui`, `data-ui-theme="lotus-dark"`). Pages reuse the
+protocol, data and record modules in `src/` unchanged. `npm run build` compiles `src/` to
+`dist/` (used by `server.mjs` and the Node tests), runs `nuxt generate`, and finalizes the
+output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot script into a
+file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
+rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
+`/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining` and `/branches`; both
+servers fall back to `index.html` for them, and old `#/...` links redirect. `npm test`
+runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
+
+The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
+`profiles=docs/lotus/network-profiles` and `lotus-ui=web/lotus-ui`.
+
 To run the Go binary locally against a built frontend directory:
 
 ```sh
@@ -119,7 +134,7 @@ npm ci
 npm test
 npm run build
 cd stats
-go run . web --port 0 --static-dir .. --chronik-origin http://127.0.0.1:18331
+go run . web --port 0 --static-dir ../webui --chronik-origin http://127.0.0.1:18331
 ```
 
 For local JS dev/tests, `node server.mjs --port 0 --api http://127.0.0.1:18331` remains available.

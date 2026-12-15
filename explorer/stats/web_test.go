@@ -663,6 +663,18 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 		t.Fatalf("unexpected rewritten index.html: %s", rec.Body.String())
 	}
 
+	// 2b. Nuxt client routes fall back to the rewritten index.html; other paths stay 404.
+	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/economics", "/branches"} {
+		if w := doCanon(http.MethodGet, spa, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<form id="connect" hidden>`) {
+			t.Fatalf("GET %s: expected SPA index fallback, got %d", spa, w.Code)
+		}
+	}
+	for _, missing := range []string{"/not-a-route", "/block/", "/_nuxt/missing", "/_nuxt/missing.js"} {
+		if w := doCanon(http.MethodGet, missing, nil); w.Code != http.StatusNotFound {
+			t.Fatalf("GET %s: expected 404, got %d", missing, w.Code)
+		}
+	}
+
 	// 3. Health & readiness probes.
 	if w := doCanon(http.MethodGet, "/healthz", nil); w.Code != http.StatusOK || w.Body.String() != "ok" {
 		t.Fatalf("/healthz failed: %d %q", w.Code, w.Body.String())

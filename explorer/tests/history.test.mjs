@@ -165,8 +165,8 @@ test('daily proxy stays dark without opt-in and rejects unpinned or public confi
 test('history navigation renders exact source and counts and distinguishes provisional, stale, empty and failed reads', async t => {
   const {origin, calls, setReply} = await fixture(t);
   const win = new Window({url: origin + '/#/history'});
-  const index = await (await fetch(origin)).text();
-  win.document.write(index);
+  // The Nuxt History page mounts historyView() unchanged; exercise it directly.
+  win.document.write('<body data-daily-stats="true"><article id="results"></article></body>');
   for (const key of ['window', 'document', 'location', 'sessionStorage']) {
     globalThis[key] = key === 'window' ? win : win[key];
   }
@@ -179,7 +179,9 @@ test('history navigation renders exact source and counts and distinguishes provi
     }
     assert.fail(description);
   };
-  await import('../dist/app.js?history-test');
+  const {historyView} = await import('../dist/history.js');
+  const navigation = new AbortController();
+  query('#results').append(...historyView(win.document.body.dataset.dailyStats === 'true', navigation.signal));
   assert.equal(win.document.body.dataset.dailyStats, 'true');
   await waitFor(() => query('#results h2')?.textContent === 'Chain history', 'history screen opened');
   const status = () => query('#results [role="status"]').textContent;
@@ -311,7 +313,9 @@ test('history navigation renders exact source and counts and distinguishes provi
   setReply((req, res) => { release = () => res.end(JSON.stringify(response)); });
   submit();
   await waitFor(() => release, 'history response reached controlled delay');
-  win.location.hash = '#/mining-cost';
+  // Leaving the page aborts its signal and unmounts the records.
+  navigation.abort();
+  query('#results').replaceChildren();
   await waitFor(() => !query('#history-from'), 'navigation left history');
   const nextScreen = text();
   release();

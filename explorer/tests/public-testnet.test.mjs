@@ -103,7 +103,7 @@ async function expectRefusal(child, message) {
 async function stageReleaseFixture(t, registry) {
   const directory = await mkdtemp(join(tmpdir(), 'explorer-public-testnet-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
-  for (const file of ['server.mjs', 'node-hash.mjs', 'chronik-proto.mjs', 'watch-feed.mjs', 'watch-wire.generated.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'index.html', 'favicon.png', 'icon-512.png', 'manifest.webmanifest', 'style.css', 'dist']) {
+  for (const file of ['server.mjs', 'node-hash.mjs', 'chronik-proto.mjs', 'watch-feed.mjs', 'watch-wire.generated.mjs', 'oracle-source.mjs', 'oracle-api.mjs', 'native-read-gate.mjs', 'economic-data.mjs', 'durable-history.mjs', 'webui', 'dist']) {
     await cp(file, join(directory, file), {recursive: true});
   }
   await writeFile(join(directory, 'dist', 'network-profiles.json'), JSON.stringify(registry));
@@ -230,15 +230,17 @@ async function checkPublicReads(t, deployed, order) {
   assert.match(indexHtml, /<title>Lotus · Explorer<\/title>/);
   assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
   assert.match(indexHtml, /aria-label="Network">/);
-  assert.match(indexHtml, /aria-pressed="true">Testnet/);
-  assert.match(indexHtml, /disabled aria-describedby="mainnet-unavailable">Mainnet/);
+  assert.match(indexHtml, /<form id="connect" hidden>/);
+  assert.match(indexHtml, /data-ui-theme="lotus-dark"/);
   assert.doesNotMatch(indexHtml, /lotus v2/i);
   assert.match(indexHtml, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
-  assert.match(indexHtml, /<a href="https:\/\/lotus\.net\/">/);
+  const spa = await staticAsset(port, '/block/1');
+  assert.equal(spa.status, 200);
+  assert.match(spa.body.toString(), /TESTNET · LOTUS · TEST FUNDS ONLY/);
   const icon = await staticAsset(port, '/favicon.png');
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');
-  const expectedIcon = await readFile('../web/lotus-net/public/assets/lotus-icon.png').catch(() => readFile('favicon.png'));
+  const expectedIcon = await readFile('../web/lotus-net/public/assets/lotus-icon.png').catch(() => readFile('public/favicon.png'));
   assert.deepEqual(icon.body, expectedIcon);
   assert.equal(await status(port, '/readyz', {host: '127.0.0.1'}), 421);
   assert.equal(await status(port, '/readyz'), 200);
@@ -313,7 +315,9 @@ async function checkPublicReads(t, deployed, order) {
   metricsAvailable = true;
   const forwarded = calls.length;
   assert.equal(await status(port, api + '/unlisted'), 404);
-  assert.equal(await status(port, '/status'), 404);
+  // `/status` is the SPA index-status page (index.html), never a forwarded API read.
+  assert.equal(await status(port, '/status'), 200);
+  assert.equal(await status(port, '/not-a-route'), 404);
   assert.equal(await status(port, api + '/blocks', {method: 'POST'}), 405);
   assert.equal(calls.length, forwarded);
   authoritative = {...tip, height: '6'};
