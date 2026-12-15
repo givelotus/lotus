@@ -88,6 +88,7 @@ export function createNativeMiningPool({ address, label, profile, checkpoint, ch
       data = parse(await response.text());
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (response.status === 404) throw new Error('Mining is not configured on this server.');
       if (response.status === 503) throw new RetryablePoolWorkError(unavailable);
       throw new Error('The mining pool sent an invalid reply.');
     }
