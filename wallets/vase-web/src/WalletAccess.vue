@@ -48,6 +48,8 @@ import {
   supportsPasskey,
   unlockWithLocalPasskey,
 } from './local-passkey.js';
+import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
+import { claimWalletNotice, clearClaimEntryUrl } from './claim-entry.js';
 import lotusIconUrl from '../public/lotus-icon.png';
 
 // Lazy-load heavy secondary views & wallet engine modules so initial extension
@@ -56,7 +58,7 @@ const AuthApproval = defineAsyncComponent(() => import('./AuthApproval.vue'));
 const CheckoutApproval = defineAsyncComponent(() => import('./CheckoutApproval.vue'));
 const SessionAllowanceBanner = defineAsyncComponent(() => import('./SessionAllowanceBanner.vue'));
 const AccountWalletPanel = defineAsyncComponent(() => import('./AccountWalletPanel.vue'));
-const PasswordStrengthMeter = defineAsyncComponent(() => import('./PasswordStrengthMeter.vue'));
+const UiPasswordStrength = defineAsyncComponent(() => import('@givelotus/ui').then((m) => m.UiPasswordStrength));
 const WalletPairing = defineAsyncComponent(() => import('./WalletPairing.vue'));
 const GiftClaimView = defineAsyncComponent(() => import('./GiftClaimView.vue'));
 
@@ -276,20 +278,16 @@ async function tryCompleteExtAuthHandoff(authority = null) {
 function clearClaimEntryFromUrl() {
   pendingClaimEntry.value = null;
   claimOverlayOpen.value = false;
-  if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/claim') || window.location.hash.startsWith('#claim'))) {
-    window.history.replaceState(null, '', '/');
-  }
+  clearClaimEntryUrl();
 }
 
+// "Create Wallet & Claim" must never open a vault itself: it hands the user to the normal
+// create/unlock form, and the claim opens once the wallet is ready.
 async function createQuickWalletForClaim() {
   if (!checkpoint.value) return;
   claimOverlayOpen.value = false;
   error.value = '';
-  if (vaultStatus(checkpoint.value, { chainId: network.value.chainId }) !== 'create') {
-    accountNotice.value = 'Unlock your wallet below — your Lotus Payment Link will open automatically right after.';
-  } else {
-    accountNotice.value = 'Create or sign in to a wallet below — your Lotus Payment Link will open automatically right after.';
-  }
+  accountNotice.value = claimWalletNotice(vaultStatus(checkpoint.value, { chainId: network.value.chainId }));
   if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -1374,7 +1372,7 @@ onBeforeUnmount(() => {
                   :disabled="localPwBusy || walletBusy || accountBusy"
                   @change="localPwNext = $event.target.value"
                 >
-                <PasswordStrengthMeter :password="localPwNext" />
+                <UiPasswordStrength v-bind="PASSWORD_STRENGTH_PROPS" :password="localPwNext" data-testid="password-strength-meter" />
               </div>
               <div class="field">
                 <div class="field-label-row">
@@ -1606,7 +1604,7 @@ onBeforeUnmount(() => {
           :autocomplete="['create','migrate','recover'].includes(mode) ? 'new-password' : 'current-password'"
           @change="password = $event.target.value"
         >
-        <PasswordStrengthMeter v-if="['create','migrate','recover'].includes(mode)" :password="password" />
+        <UiPasswordStrength v-if="['create','migrate','recover'].includes(mode)" v-bind="PASSWORD_STRENGTH_PROPS" :password="password" data-testid="password-strength-meter" />
       </div>
       <div v-if="['create','migrate','recover'].includes(mode)" class="field">
         <div class="field-label-row">

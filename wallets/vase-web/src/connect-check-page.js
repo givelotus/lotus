@@ -1,5 +1,7 @@
 import { protocol } from './protocol.js';
 import { checkConnectIdentity, liveConnectOrigin } from './connect-check.js';
+import '@givelotus/ui/tokens.css';
+import '@givelotus/ui/primitives.css';
 import './style.css';
 
 const button = document.querySelector('#connect');
