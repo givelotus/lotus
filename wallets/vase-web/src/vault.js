@@ -223,3 +223,44 @@ export function finalizeVaultAccountMigration(checkpoint, source) {
     }
   }
 }
+
+// Re-encrypts an unlocked local-only wallet in place with a new password.
+// Verifies the current password and decrypt-checks the replacement ciphertext
+// before overwriting localStorage.
+export async function changeVaultPassword(checkpoint, currentPassword, newPassword, { chainId } = {}) {
+  if (typeof currentPassword !== 'string' || !currentPassword.length) {
+    throw new Error('Enter your current wallet password.');
+  }
+  if (typeof newPassword !== 'string' || newPassword.length < 12) {
+    throw new Error('Use at least 12 characters.');
+  }
+  const localRecord = findLocalVaultRecord(checkpoint, chainId);
+  if (!localRecord) {
+    throw new Error('The encrypted wallet is unavailable.');
+  }
+  const seed = await readSeed(localRecord.sealed, currentPassword, checkpoint, 'unlock', chainId, {
+    allowCrossNetwork: Boolean(localRecord.crossNetwork),
+  });
+  let verified;
+  try {
+    const retiredSlot = isRetiredTestnetCheckpoint(checkpoint);
+    const targetStorageKey = retiredSlot ? recordKey(checkpoint) : walletRecordKey;
+    const targetFormat = retiredSlot ? format : walletFormat;
+    const sealed = await encrypt(newPassword, {
+      format: targetFormat,
+      checkpoint,
+      seed: bytesToHex(seed),
+    });
+    verified = await readSeed(sealed, newPassword, checkpoint, 'unlock', chainId);
+    if (bytesToHex(verified) !== bytesToHex(seed)) {
+      throw new Error('Could not verify the re-encrypted wallet.');
+    }
+    localStorage.setItem(targetStorageKey, sealed);
+    if (localStorage.getItem(targetStorageKey) !== sealed) {
+      throw new Error('Could not save the encrypted wallet.');
+    }
+  } finally {
+    seed.fill(0);
+    verified?.fill(0);
+  }
+}

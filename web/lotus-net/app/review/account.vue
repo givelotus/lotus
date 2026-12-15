@@ -1526,6 +1526,7 @@ async function changeSponsorRecognition(event) {
         <p v-if="message && publicCitizens" class="auth-banner auth-banner-status" role="status">{{ message }}</p>
         <p v-if="error && publicCitizens" class="auth-banner auth-banner-error" role="alert">{{ error }}</p>
 
+        <p v-if="mode === 'recover' && sharedAccountAuth" class="auth-banner auth-banner-error" role="note">{{ t('accountSecurity.resetWarning') }}</p>
         <p v-if="emailDestination" class="auth-card-note">Sign in to change your email preferences.</p>
         <p v-if="miningDestination" class="auth-card-note"><a :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a></p>
         <p v-if="walletAddressDestination" class="auth-card-note">Create an account or sign in to save your Vase receiving address.</p>
