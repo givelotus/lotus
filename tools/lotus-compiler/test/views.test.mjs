@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { compilePackage, generateLock } from '../dist/packages.js';
 import { compileContract, compileContractTemplate, instantiateContractArtifact, parseModuleSource, verifyArtifactSource } from '../dist/generic.js';
 import { runView, evaluateViewScript, ViewError } from '../dist/views.js';
 import { encodeCallValue } from '../dist/call-runtime.js';
@@ -161,6 +165,10 @@ contract K<k: Int, salt: Bytes32> {
         return cat(cat(p, q), num_bytes(c + e));
     }
     view state(a: Int, b: Bool): StateRoot { return S.hash(a, b); }
+    view long_bits(x: Bytes(2000), y: Bytes(2000), n: Int): Bytes(8192) {
+        let (p, q) = less_swap(x, y);
+        return cat(cat(p, q), bit_shl(x, n));
+    }
     view guarded(a: Int): Int { require(a > 0); if a > 10 { require(a < 1000); } return a; }
 }`;
 
@@ -184,6 +192,7 @@ test('the wallet evaluator matches the reference VM on every view opcode, result
     add('bytes', [Buffer.from('01', 'hex'), 3n]);
     add('bits', [Buffer.from('0f'.repeat(32), 'hex'), Buffer.from('f3'.repeat(32), 'hex')]);
     add('hashes', [Buffer.from('42'.repeat(32), 'hex')]);
+    for (const n of [0n, 3n, -9n, 16000n]) add('long_bits', [Buffer.alloc(2000, 0x81), Buffer.alloc(1999, 0xff), n]);
     for (const [x, y] of [[0n, 0n], [-1n, -1n], [1n << 100n, 3n], [5n, -(1n << 127n)]]) add('wide', [x, y]);
   }
   // The evaluator's result (or failure) for each case; the reference VM must agree.
@@ -249,4 +258,46 @@ test('fixed-price sale: the quote and successor the views build are accepted; on
       outputs: [under(SELLER, atoms), under(root, available - tokens, TOKEN)] }).status, 'accepted', `${atoms} atoms`);
   }
   assert.equal(runView(a, 'quote', { tokens: 10n }), 24n); // 70 / 3 rounds up
+});
+
+test('a package contract may declare views that call imported and local helpers', async () => {
+  const fixture = fileURLToPath(new URL('../examples/packages/diamond/', import.meta.url));
+  const options = JSON.parse(readFileSync(join(fixture, 'options.json'), 'utf8'));
+  const base = mkdtempSync(join(tmpdir(), 'lotus-views-pkg-'));
+  try {
+    const dir = join(base, 'project');
+    cpSync(fixture, dir, { recursive: true });
+    const main = join(dir, 'src/main.lotus');
+    const before = (await compilePackage(dir, options)).artifact;
+    writeFileSync(main, readFileSync(main, 'utf8').replace(/\n\}\s*$/, `
+    view within(spent: Amount, extra: Amount): Bool {
+        return budgetOk(spent, extra, budget);
+    }
+    view paid(value: Amount, fee: Amount): Bool {
+        return digests::paid(value, fee, budget);
+    }
+}
+`));
+    writeFileSync(join(dir, 'lotus.lock'), generateLock(dir));
+    const after = (await compilePackage(dir, options)).artifact;
+    assert.equal(consensus(after), consensus(before));
+    assert.deepEqual(after.links, before.links);
+    assert.deepEqual(after.views.map(v => v.name), ['within', 'paid']);
+    assert.equal(typeof runView(after, 'within', { spent: 1n, extra: 1n }), 'boolean');
+    assert.ok(after.views[0].sourceMap.some(entry => entry.source.module), 'view source spans name their module');
+  } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+test('a view that pushes another contract root reports no extra link', () => {
+  const source = `contract Other { function spend(x: Int) { require(x == 1); } }
+contract C<k: Int> {
+    function spend(x: Int) { require(x == k); }
+    view other_root(): ContractRootHash { return contract_root(Other); }
+}`;
+  const compile = (src) => compileContract(src, { contract: 'C', bindings: { C: { k: 5n }, Other: {} } });
+  const withView = compile(source), without = compile(source.replace(/\n    view [^\n]*/, ''));
+  assert.equal(consensus(withView), consensus(without));
+  assert.equal(withView.views.length, 1);
+  assert.deepEqual(Object.keys(withView).filter(k => k !== 'views' && k !== 'source').map(k => JSON.stringify(withView[k])),
+    Object.keys(without).filter(k => k !== 'source').map(k => JSON.stringify(without[k])));
 });

@@ -528,7 +528,7 @@ class Compiler {
       for (const p of c.params) constEnv.set(p.name, { kind: 'constant', type: p.type, data: bindings.get(p.name)!.bytes, ...(trackSlots ? { templateParam: { name: p.name, type: p.type } } : {}) });
       const env: Env = new Map(constEnv);
       for (const [index, p] of stackParams.entries()) {
-        if (env.has(p.name)) this.fatal('E0205', `method parameter ${p.name} shadows constructor`, p.span);
+        if (env.has(p.name)) this.fatal('E0205', `${opts.view ? 'view' : 'method'} parameter ${p.name} shadows constructor`, p.span);
         env.set(p.name, { kind: 'argument', type: p.type, index });
       }
       const emitter = new ForthEmitter(stackParams.length, (code, message, span, frames, extra) => this.fatal(code, message, span, frames, extra));
@@ -2195,7 +2195,13 @@ class Compiler {
         warnings,
       });
     }
-    if (c.views?.length) artifact.views = c.views.map(v => this.view(c, v, bound));
+    if (c.views?.length) {
+      // A view may push another contract's root; that is no dependency of this contract's
+      // scripts, so roots computed only for views are not reported as links.
+      const before = new Set(this.rootMemo.keys());
+      artifact.views = c.views.map(v => this.view(c, v, bound));
+      for (const name of [...this.rootMemo.keys()]) if (!before.has(name)) this.rootMemo.delete(name);
+    }
     return artifact;
   }
   /**

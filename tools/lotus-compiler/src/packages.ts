@@ -521,6 +521,9 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
   const statements = (body: Stmt[], from: string, to: string): Stmt[] => body.map(s => ({ ...s,
     ...(s.expr ? { expr: rewrite(s.expr, from, to) } : {}), ...(s.then ? { then: statements(s.then, from, to) } : {}),
     ...(s.otherwise ? { otherwise: statements(s.otherwise, from, to) } : {}) }));
+  // Helper statements have the same expr/then/otherwise shape.
+  const views = (c: Contract, from: string, to: string) => c.views
+    ? { views: c.views.map(v => ({ ...v, body: statements(v.body as unknown as Stmt[], from, to) as unknown as HelperStmt[] })) } : {};
   for (const [name, instance] of Object.entries(instances)) {
     try { assertPortableName(name); } catch { fail(`invalid instance name ${name}`); }
     if (contracts.has(name) || Object.hasOwn(options.bindings, name)) fail(`duplicate instance binding ${name}`);
@@ -529,7 +532,7 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
     if (!template) fail(`unresolved template ${instance.template}`);
     const c = template!.contract;
     templateNames.set(name, c.name);
-    contracts.set(name, { ...c, name, methods: c.methods.map(m => ({ ...m, body: statements(m.body, c.name, name) })) });
+    contracts.set(name, { ...c, name, methods: c.methods.map(m => ({ ...m, body: statements(m.body, c.name, name) })), ...views(c, c.name, name) });
     owners.set(name, { pkg: template!.owner.pkg, moduleId: template!.owner.id, kind: c.kind });
     inputs[name] = instance.bindings;
   }
@@ -538,7 +541,7 @@ function bindInstances(contracts: Map<string, Contract>, templates: Map<string, 
     const owner = owners.get(name)!;
     const canonical = `${owner.moduleId}::${name}`;
     if (!templateNames.has(name)) templateNames.set(name, canonical);
-    if (!Object.hasOwn(instances, name)) contracts.set(name, { ...c, methods: c.methods.map(m => ({ ...m, body: statements(m.body, canonical, name) })) });
+    if (!Object.hasOwn(instances, name)) contracts.set(name, { ...c, methods: c.methods.map(m => ({ ...m, body: statements(m.body, canonical, name) })), ...views(c, canonical, name) });
   }
   const references = new Map<string, [string, { name: string; method?: string }][]>();
   const bindings: CompileOptions['bindings'] = {};
@@ -852,6 +855,7 @@ export async function compilePackage(projectDir: string, options: PackageCompile
         ...(contract.implements?.length ? { implements: contract.implements.map(rewriteInterfaceRef) } : {}),
         span: span(contract.span),
         methods: contract.methods.map((m: Method) => ({ ...m, params: m.params.map(param), body: m.body.map(stmt), span: span(m.span) })),
+        ...(contract.views ? { views: contract.views.map(v => ({ ...v, params: v.params.map(param), body: v.body.map(helperStmt), span: span(v.span) })) } : {}),
       };
       const name = lc1 ? canonical(node, contract.name) : contract.name;
       templates.set(canonical(node, contract.name), { contract: { ...linked, name }, owner: node });
