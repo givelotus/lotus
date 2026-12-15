@@ -8,7 +8,10 @@
 //! tightened it), the poll interval passes, or the nonce space runs out.
 
 use std::{
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -49,6 +52,52 @@ pub struct V2Stats {
     pub shares_accepted: u64,
     pub shares_rejected: u64,
     pub blocks: u64,
+}
+
+/// Shared cancellation flag and live counters for callers (such as the GUI)
+/// that need to stop mining cleanly and display real-time progress.
+#[derive(Debug, Default)]
+pub struct V2RunControl {
+    stop: AtomicBool,
+    hashes: AtomicU64,
+    jobs: AtomicU64,
+    shares_accepted: AtomicU64,
+    shares_rejected: AtomicU64,
+    blocks: AtomicU64,
+}
+
+impl V2RunControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn request_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+
+    pub fn snapshot(&self) -> V2Stats {
+        V2Stats {
+            hashes: self.hashes.load(Ordering::Relaxed),
+            jobs: self.jobs.load(Ordering::Relaxed),
+            shares_accepted: self.shares_accepted.load(Ordering::Relaxed),
+            shares_rejected: self.shares_rejected.load(Ordering::Relaxed),
+            blocks: self.blocks.load(Ordering::Relaxed),
+        }
+    }
+
+    fn sync_from(&self, stats: &V2Stats) {
+        self.hashes.store(stats.hashes, Ordering::Relaxed);
+        self.jobs.store(stats.jobs, Ordering::Relaxed);
+        self.shares_accepted
+            .store(stats.shares_accepted, Ordering::Relaxed);
+        self.shares_rejected
+            .store(stats.shares_rejected, Ordering::Relaxed);
+        self.blocks.store(stats.blocks, Ordering::Relaxed);
+    }
 }
 
 type SharedSearcher = Arc<Mutex<Box<dyn NonceSearcher>>>;
@@ -171,10 +220,34 @@ pub async fn run(
     searcher: Box<dyn NonceSearcher>,
     log: &Log,
 ) -> Result<V2Stats> {
+    run_cancellable(config, searcher, log, Arc::new(V2RunControl::new())).await
+}
+
+async fn sleep_or_stop(duration: Duration, control: &V2RunControl) -> bool {
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        if control.is_stopped() {
+            return true;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        tokio::time::sleep(remaining.min(Duration::from_millis(200))).await;
+    }
+    control.is_stopped()
+}
+
+pub async fn run_cancellable(
+    config: V2MinerConfig,
+    searcher: Box<dyn NonceSearcher>,
+    log: &Log,
+    control: Arc<V2RunControl>,
+) -> Result<V2Stats> {
+    if control.is_stopped() {
+        return Ok(V2Stats::default());
+    }
     let rpc = RpcClient::new(&config.rpc_url, &config.rpc_user, &config.rpc_password);
     let profile = rpc.chain_profile().await?;
     log.info(format!(
-        "Lotus V2 {} via {}, ChainID {}, {}",
+        "Lotus {} via {}, ChainID {}, {}",
         profile.network,
         match &config.mode {
             V2Mode::Pool { .. } => "getminingjob/submitminingshare",
@@ -190,15 +263,21 @@ pub async fn run(
     let mut report_hashes = 0u64;
 
     'jobs: loop {
+        if control.is_stopped() {
+            return Ok(stats);
+        }
         let job = match fetch(&rpc, &config.mode, &profile).await {
             Ok(job) => job,
             Err(err) => {
-                log.error(format!("cannot get a V2 job: {err:#}"));
-                tokio::time::sleep(config.poll_interval).await;
+                log.error(format!("cannot get a mining job: {err:#}"));
+                if sleep_or_stop(config.poll_interval, &control).await {
+                    return Ok(stats);
+                }
                 continue;
             }
         };
         stats.jobs += 1;
+        control.sync_from(&stats);
         let (base, space) = job.nonce_space();
         // Solo jobs start at a random point so restarts do not repeat work.
         let mut offset = match job.source {
@@ -207,12 +286,15 @@ pub async fn run(
         };
         let fetched = Instant::now();
         loop {
+            if control.is_stopped() {
+                return Ok(stats);
+            }
             if fetched.elapsed() >= config.poll_interval {
                 continue 'jobs;
             }
             let count = batch.min(space - offset.min(space));
             if count < batch {
-                log.warn("V2 job nonce space exhausted; fetching a new job");
+                log.warn("job nonce space exhausted; fetching a new job");
                 continue 'jobs;
             }
             let start = base + offset;
@@ -224,15 +306,19 @@ pub async fn run(
             offset += count;
             stats.hashes += count;
             report_hashes += count;
+            control.sync_from(&stats);
             if report_at.elapsed() >= config.report_interval {
                 let rate = report_hashes as f64 / report_at.elapsed().as_secs_f64();
                 log.report_hashrate(rate);
-                log.info(format!("V2 hashrate {:.3} MH/s", rate / 1e6));
+                log.info(format!("Hashrate {:.3} MH/s", rate / 1e6));
                 report_at = Instant::now();
                 report_hashes = 0;
             }
             let mut refetch = false;
             for nonce in hits {
+                if control.is_stopped() {
+                    return Ok(stats);
+                }
                 let is_block = job.is_block(nonce);
                 if refetch && !is_block {
                     // Blocks come first; once the job is known stale, the
@@ -267,6 +353,7 @@ pub async fn run(
                         job.height, result.reason
                     ));
                 }
+                control.sync_from(&stats);
                 let next = after_submit(is_block, &result);
                 refetch |= next.refetch;
                 if next.stop {
