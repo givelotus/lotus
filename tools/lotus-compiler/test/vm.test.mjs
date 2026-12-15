@@ -296,6 +296,118 @@ test('ENFORCEOUTPUT + C12a deferred checks (state-output-unauthorized & Edmonds-
   assert.deepEqual(parsed.paths, [[0]]);
 });
 
+test('evaluateTransaction rejects missing/partial witnesses, burn-coin spends, and empty mint witnesses', () => {
+  const chainId = new Uint8Array(32).fill(0x11);
+  const alwaysTrue = Uint8Array.of(0x4e); // push 1
+  const alwaysFalse = Uint8Array.of(0x00); // push 0
+  const root0 = branchLeafHash(alwaysTrue);
+  const root1 = branchLeafHash(alwaysFalse);
+  const out = { flags: 0, value: 1000n, branches: [root0], paths: [[0]] };
+
+  // 1. Spend with empty witnesses[] must reject
+  const coinSingle = { flags: 0, value: 2000n, branches: [root0], paths: [[0]] };
+  const txEmptyWit = {
+    lock: 0n,
+    inputs: [{ prevTxid: new Uint8Array(32).fill(1), prevIndex: 0, sequence: 0xffffffff, flags: 1, pathIndex: 0, witnesses: [] }],
+    outputs: [out],
+  };
+  assert.throws(
+    () => evaluateTransaction(txEmptyWit, chainId, [coinSingle]),
+    /witness count 0 does not match path length 1/,
+  );
+
+  // 2. Spend of 2-branch path [[0, 1]] with only 1 witness must reject
+  const coinTwoBranch = { flags: 0, value: 2000n, branches: [root0, root1], paths: [[0, 1]] };
+  const txPartialWit = {
+    lock: 0n,
+    inputs: [
+      {
+        prevTxid: new Uint8Array(32).fill(2),
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        flags: 1,
+        pathIndex: 0,
+        witnesses: [{ script: alwaysTrue, siblings: [], arguments: [] }],
+      },
+    ],
+    outputs: [out],
+  };
+  assert.throws(
+    () => evaluateTransaction(txPartialWit, chainId, [coinTwoBranch]),
+    /witness count 1 does not match path length 2/,
+  );
+
+  // 3. Spending an IS_BURN (flags=2) coin must reject
+  const burnCoin = { flags: 2, value: 2000n, branches: [root0], paths: [] };
+  const txBurnSpend = {
+    lock: 0n,
+    inputs: [
+      {
+        prevTxid: new Uint8Array(32).fill(3),
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        flags: 1,
+        pathIndex: 0,
+        witnesses: [{ script: alwaysTrue, siblings: [], arguments: [] }],
+      },
+    ],
+    outputs: [out],
+  };
+  assert.throws(
+    () => evaluateTransaction(txBurnSpend, chainId, [burnCoin]),
+    /burn output cannot be a spend input/,
+  );
+
+  // 4. Mint input with empty witnesses[] must reject
+  const txEmptyMint = {
+    lock: 0n,
+    inputs: [
+      {
+        prevTxid: new Uint8Array(32).fill(4),
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        flags: 1,
+        pathIndex: 0,
+        witnesses: [{ script: alwaysTrue, siblings: [], arguments: [] }],
+      },
+      {
+        prevTxid: root0,
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        flags: 3,
+        witnesses: [],
+      },
+    ],
+    outputs: [out, { flags: 1, value: 500n, tokenId: root0, branches: [root0], paths: [[0]] }],
+  };
+  assert.throws(
+    () => evaluateTransaction(txEmptyMint, chainId, [coinSingle, null]),
+    /mint input missing witness/,
+  );
+
+  // 5. Mint input with >1 witnesses must also reject
+  const txExtraMintWit = {
+    ...txEmptyMint,
+    inputs: [
+      txEmptyMint.inputs[0],
+      {
+        prevTxid: root0,
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        flags: 3,
+        witnesses: [
+          { script: alwaysTrue, siblings: [], arguments: [] },
+          { script: alwaysTrue, siblings: [], arguments: [] },
+        ],
+      },
+    ],
+  };
+  assert.throws(
+    () => evaluateTransaction(txExtraMintWit, chainId, [coinSingle, null]),
+    /mint input 1 must carry exactly 1 witness, got 2/,
+  );
+});
+
 test('dist/vm.js is pure browser-safe (zero node: imports, Buffer, or process)', () => {
   const vmDist = fs.readFileSync(path.join(__dirname, '..', 'dist', 'vm.js'), 'utf8');
   assert.doesNotMatch(vmDist, /from ['"]node:/);

@@ -2630,6 +2630,27 @@ export function evaluateTransaction(
     const inp = tx.inputs[inputIndex]!;
     if (inp.flags === 2 || inp.flags === 4) continue;
     const wits = inp.witnesses ?? [];
+    if (inp.flags === 1) {
+      const coin = resolved[inputIndex];
+      if (!coin) throw new VMError(`missing resolved coin for spend input ${inputIndex}`);
+      if ((coin.flags & 2) !== 0) {
+        throw new VMError('burn output cannot be a spend input');
+      }
+      const pathIndex = inp.pathIndex ?? 0;
+      const path = coin.paths[pathIndex];
+      if (!path) throw new VMError(`spend input ${inputIndex} path index ${pathIndex} out of range`);
+      if (wits.length !== path.length) {
+        throw new VMError(
+          `spend input ${inputIndex} witness count ${wits.length} does not match path length ${path.length}`,
+        );
+      }
+    } else if (inp.flags === 3) {
+      if (wits.length !== 1) {
+        throw new VMError(`mint input ${inputIndex} must carry exactly 1 witness, got ${wits.length}`);
+      }
+    } else {
+      throw new VMError(`invalid input flags ${inp.flags}`);
+    }
     for (let witnessIndex = 0; witnessIndex < wits.length; witnessIndex++) {
       const witness = wits[witnessIndex]!;
       const { invocation, signing } = authenticatedContext(
