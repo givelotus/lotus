@@ -496,12 +496,14 @@ describe('browser-connect/1 client', () => {
         maxTotalAtoms: 1_000_000n,
         allowedKinds: ['payment', 'burn', 'contractCall'],
         allowedBranchRoots: [branchRoot.toUpperCase()],
+        allowedMethods: ['move', 'castle', 'en_passant', 'capture_king'],
         label: 'Flappy-Coin Ranked Session',
       });
       assert.equal(granted.active, true);
       assert.equal(granted.remainingAtoms, 1_000_000n);
       assert.equal(received[0].method, 'wallet_requestSessionAllowance');
       assert.equal(received[0].allowedBranchRoots[0], branchRoot);
+      assert.deepEqual(received[0].allowedMethods, ['move', 'castle', 'en_passant', 'capture_king']);
 
       const status = await session.getAllowanceStatus();
       assert.equal(status.spentTotalAtoms, 100_000n);

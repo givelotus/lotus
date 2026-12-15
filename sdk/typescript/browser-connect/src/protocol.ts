@@ -888,6 +888,7 @@ export type SessionAllowanceKind = (typeof SESSION_ALLOWANCE_ALLOWED_KINDS)[numb
 export const SESSION_ALLOWANCE_DEFAULT_TTL_MS = 60 * 60 * 1000
 export const SESSION_ALLOWANCE_MAX_TTL_MS = 24 * 60 * 60 * 1000
 export const SESSION_ALLOWANCE_MAX_BRANCH_ROOTS = 32
+export const SESSION_ALLOWANCE_MAX_METHODS = 32
 export const SESSION_ALLOWANCE_MAX_LABEL_LENGTH = 80
 
 export interface ValidatedSessionAllowancePayload {
@@ -896,6 +897,7 @@ export interface ValidatedSessionAllowancePayload {
   readonly maxTotalAtoms: bigint
   readonly allowedKinds: readonly SessionAllowanceKind[]
   readonly allowedBranchRoots?: readonly string[]
+  readonly allowedMethods?: readonly string[]
   readonly expiresAt: number
   readonly label?: string
 }
@@ -1558,6 +1560,28 @@ export function validateSessionAllowancePayload(
     allowedBranchRoots = Object.freeze([...seenRoots])
   }
 
+  let allowedMethods: readonly string[] | undefined
+  if (obj.allowedMethods !== undefined) {
+    if (
+      !Array.isArray(obj.allowedMethods) ||
+      obj.allowedMethods.length === 0 ||
+      obj.allowedMethods.length > SESSION_ALLOWANCE_MAX_METHODS
+    ) {
+      throw invalid(
+        `allowedMethods must be a non-empty array of at most ${SESSION_ALLOWANCE_MAX_METHODS} method identifiers.`,
+      )
+    }
+    const seenMethods = new Set<string>()
+    for (let i = 0; i < obj.allowedMethods.length; i++) {
+      const m = obj.allowedMethods[i]
+      if (typeof m !== 'string' || !CONTRACT_IDENTIFIER_RE.test(m)) {
+        throw invalid(`allowedMethods[${i}] must be a valid contract method identifier.`)
+      }
+      seenMethods.add(m)
+    }
+    allowedMethods = Object.freeze([...seenMethods])
+  }
+
   let expiresAt: number
   if (obj.expiresAt !== undefined) {
     if (typeof obj.expiresAt !== 'number' || !Number.isFinite(obj.expiresAt)) {
@@ -1597,6 +1621,7 @@ export function validateSessionAllowancePayload(
     maxTotalAtoms,
     allowedKinds,
     ...(allowedBranchRoots !== undefined ? { allowedBranchRoots } : {}),
+    ...(allowedMethods !== undefined ? { allowedMethods } : {}),
     expiresAt,
     ...(label !== undefined ? { label } : {}),
   })

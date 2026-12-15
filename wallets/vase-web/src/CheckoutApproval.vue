@@ -105,6 +105,10 @@ const allowanceBranchRoots = computed(() => {
     short: root.length >= 24 ? `${root.slice(0, 12)}…${root.slice(-8)}` : root,
   }));
 });
+const allowanceAllowedMethodsText = computed(() => {
+  if (!isSessionAllowance.value || !Array.isArray(props.sessionAllowance.allowedMethods)) return '';
+  return props.sessionAllowance.allowedMethods.join(', ');
+});
 const allowanceExpiryText = computed(() => {
   if (!isSessionAllowance.value || !props.sessionAllowance.expiresAt) return '';
   try {
@@ -259,6 +263,10 @@ function submitApproval() {
             :title="root.full"
           >{{ root.short }}</span>
         </div>
+      </div>
+      <div v-if="allowanceAllowedMethodsText" class="checkout-row">
+        <span class="muted">Allowed methods</span>
+        <strong class="mono">{{ allowanceAllowedMethodsText }}</strong>
       </div>
       <p class="small muted checkout-broadcast-note">
         Vase automatically signs matching requests within this budget during this browser session. Any request outside these limits, with token transfers, or failing contract checks will prompt you for approval.

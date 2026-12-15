@@ -421,6 +421,7 @@ describe('protocol invariants (C1, C7)', () => {
         maxTotalAtoms: 1_000_000n,
         allowedKinds: ['payment', 'burn', 'contractCall', 'payment'],
         allowedBranchRoots: ['EF'.repeat(32)],
+        allowedMethods: ['move', 'castle', 'en_passant', 'capture_king', 'move'],
         expiresAt: now + 3_600_000,
         label: 'Flappy-Coin Ranked Session',
       },
@@ -430,6 +431,7 @@ describe('protocol invariants (C1, C7)', () => {
     assert.equal(req.maxTotalAtoms, 1_000_000n)
     assert.deepEqual(req.allowedKinds, ['payment', 'burn', 'contractCall'])
     assert.deepEqual(req.allowedBranchRoots, ['ef'.repeat(32)])
+    assert.deepEqual(req.allowedMethods, ['move', 'castle', 'en_passant', 'capture_king'])
     assert.equal(req.label, 'Flappy-Coin Ranked Session')
 
     const revoke = validateSessionAllowanceControlRequest({
@@ -528,6 +530,39 @@ describe('protocol invariants (C1, C7)', () => {
             maxTotalAtoms: 1000n,
             allowedKinds: ['payment'],
             expiresAt: now + SESSION_ALLOWANCE_MAX_TTL_MS + 1000,
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    // Rejects empty or invalid allowedMethods
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-7',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['contractCall'],
+            allowedMethods: [],
+          },
+          now,
+        ),
+      WalletConnectError,
+    )
+    assert.throws(
+      () =>
+        validateSessionAllowanceRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'a-bad-8',
+            method: 'wallet_requestSessionAllowance',
+            maxPerTxAtoms: 100n,
+            maxTotalAtoms: 1000n,
+            allowedKinds: ['contractCall'],
+            allowedMethods: ['move', 'bad-method!'],
           },
           now,
         ),

@@ -4,6 +4,7 @@ import {
 } from '@givelotus/browser-connect/wallet';
 
 export const SESSION_ALLOWANCE_STORAGE_KEY = 'vase.sessionAllowances.v1';
+const CONTRACT_METHOD_RE = /^[A-Za-z_][A-Za-z_0-9]{0,63}$/;
 
 function getDefaultSessionStorage() {
   try {
@@ -24,6 +25,7 @@ function serializeRecord(rec) {
     maxTotalAtoms: rec.maxTotalAtoms.toString(),
     allowedKinds: [...rec.allowedKinds],
     ...(rec.allowedBranchRoots ? { allowedBranchRoots: [...rec.allowedBranchRoots] } : {}),
+    ...(rec.allowedMethods ? { allowedMethods: [...rec.allowedMethods] } : {}),
     grantedAt: rec.grantedAt,
     expiresAt: rec.expiresAt,
     ...(rec.label ? { label: rec.label } : {}),
@@ -55,6 +57,14 @@ function deserializeRecord(raw) {
     ) {
       return null;
     }
+    if (
+      raw.allowedMethods !== undefined &&
+      (!Array.isArray(raw.allowedMethods) ||
+        raw.allowedMethods.length === 0 ||
+        raw.allowedMethods.some((m) => typeof m !== 'string' || !CONTRACT_METHOD_RE.test(m)))
+    ) {
+      return null;
+    }
     return {
       origin,
       ...(typeof raw.caip2 === 'string' && raw.caip2 ? { caip2: raw.caip2 } : {}),
@@ -63,6 +73,9 @@ function deserializeRecord(raw) {
       allowedKinds: Object.freeze([...raw.allowedKinds]),
       ...(Array.isArray(raw.allowedBranchRoots) && raw.allowedBranchRoots.length > 0
         ? { allowedBranchRoots: Object.freeze(raw.allowedBranchRoots.map((r) => String(r).toLowerCase())) }
+        : {}),
+      ...(Array.isArray(raw.allowedMethods) && raw.allowedMethods.length > 0
+        ? { allowedMethods: Object.freeze([...new Set(raw.allowedMethods)]) }
         : {}),
       grantedAt,
       expiresAt,
@@ -83,6 +96,7 @@ function toGrant(rec) {
     maxTotalAtoms: rec.maxTotalAtoms,
     allowedKinds: rec.allowedKinds,
     ...(rec.allowedBranchRoots ? { allowedBranchRoots: rec.allowedBranchRoots } : {}),
+    ...(rec.allowedMethods ? { allowedMethods: rec.allowedMethods } : {}),
     grantedAt: rec.grantedAt,
     expiresAt: rec.expiresAt,
     ...(rec.label ? { label: rec.label } : {}),
@@ -195,6 +209,7 @@ export function createSessionAllowanceStore({
       maxTotalAtoms: validated.maxTotalAtoms,
       allowedKinds: validated.allowedKinds,
       ...(validated.allowedBranchRoots ? { allowedBranchRoots: validated.allowedBranchRoots } : {}),
+      ...(validated.allowedMethods ? { allowedMethods: validated.allowedMethods } : {}),
       grantedAt: Math.floor(currentNow),
       expiresAt: validated.expiresAt,
       ...(validated.label ? { label: validated.label } : {}),
@@ -285,6 +300,7 @@ export function createSessionAllowanceStore({
     netOutflowAtoms = 0n,
     maxFeeAtoms = 0n,
     branchRoots = [],
+    methodName,
     walletChecksPassed = true,
     hasTokenOutflow = false,
     hasRequestedCustomerInfo = false,
@@ -344,6 +360,11 @@ export function createSessionAllowanceStore({
           if (typeof root !== 'string' || !allowSet.has(root.toLowerCase())) {
             return { allowed: false, reason: 'branch_root_not_allowed' };
           }
+        }
+      }
+      if (rec.allowedMethods && rec.allowedMethods.length > 0) {
+        if (typeof methodName !== 'string' || !rec.allowedMethods.includes(methodName)) {
+          return { allowed: false, reason: 'method_not_allowed' };
         }
       }
     }

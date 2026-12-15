@@ -378,6 +378,7 @@ export type WalletRequestSessionAllowanceRequest = {
   maxTotalAtoms: bigint;           // cumulative cap for the session
   allowedKinds: ("payment" | "burn" | "contractCall")[];
   allowedBranchRoots?: string[];   // for contractCall: allowlist of 32-byte branch roots
+  allowedMethods?: string[];       // for contractCall: allowlist of contract method names
   expiresAt?: number;              // unix ms
   label?: string;                  // reason shown in the approval sheet
 };
@@ -388,6 +389,7 @@ export type WalletRequestSessionAllowanceRequest = {
 | `maxPerTxAtoms` | at most `maxTotalAtoms` |
 | `allowedKinds` | non-empty; `payment`, `burn`, `contractCall` |
 | `allowedBranchRoots` | 1 to 32 distinct 32-byte roots |
+| `allowedMethods` | 1 to 32 distinct contract method identifiers (`^[A-Za-z_][A-Za-z_0-9]{0,63}$`) |
 | Default lifetime | 1 hour |
 | Longest lifetime | 24 hours; a later `expiresAt` is rejected |
 | `label` | at most 80 characters |
@@ -398,7 +400,7 @@ export type WalletRequestSessionAllowanceRequest = {
   amount spent, the amount remaining, the transaction count and the expiry.
 - `wallet_revokeSessionAllowance` ends the grant.
 - An intent outside the allowance (another kind, a larger amount, another branch
-  root, after expiry) gets the ordinary approval prompt.
+  root, another contract method, after expiry) gets the ordinary approval prompt.
 
 ## Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
 

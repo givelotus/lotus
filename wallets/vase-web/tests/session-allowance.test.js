@@ -571,6 +571,7 @@ test('extension background validateBrowserConnectRequest supports scoped session
       maxPerTxAtoms: '100000',
       maxTotalAtoms: '1000000',
       allowedKinds: ['payment', 'contractCall'],
+      allowedMethods: ['move', 'castle', 'en_passant', 'capture_king'],
       expiresAt: now + 600_000,
       label: 'Ranked Session',
     },
@@ -578,6 +579,7 @@ test('extension background validateBrowserConnectRequest supports scoped session
   );
   assert.equal(req.method, 'wallet_requestSessionAllowance');
   assert.equal(req.maxPerTxAtoms, 100_000n);
+  assert.deepEqual(req.allowedMethods, ['move', 'castle', 'en_passant', 'capture_king']);
 
   const statusReq = validateBrowserConnectRequest(
     {
@@ -598,4 +600,323 @@ test('extension background validateBrowserConnectRequest supports scoped session
     now,
   );
   assert.equal(revokeReq.method, 'wallet_revokeSessionAllowance');
+});
+
+test('SEC-01 & SEC-03: allowedMethods permits silent co-funded move, blocks silent resign/cancel, and blocks silent stake co-funding or wallet drain', async () => {
+  await withViteModules(async ({ walletMod, networkMod, intentMod, allowanceMod, compilerGenericMod }) => {
+    const { handleFulfillIntentRequest, handleSessionAllowanceRequest } = intentMod;
+    const { createSessionAllowanceStore } = allowanceMod;
+    const { compileContract } = compilerGenericMod;
+
+    let clock = 1_700_000_000_000;
+    const storage = makeMemoryStorage();
+    const allowanceStore = createSessionAllowanceStore({ storage, now: () => clock });
+
+    const ctx = await createFundedTestWallet(
+      { walletMod, networkMod },
+      { nativeCoins: [500_000n, 500_000n, 500_000n, 500_000n] },
+    );
+    const ownerPubHex = ctx.wallet.primaryPublicKeyHex;
+    const stake = 100_000n;
+    const stateRootHex = 'aa'.repeat(32);
+
+    const chessArtifact = compileContract(
+      `pragma edition "2026.3";
+contract ChessAllowanceStub<owner: PublicKey, stake: Amount> {
+  wallet invariant { require(this.coin.value >= stake); }
+  function join(sig: Signature) {
+    require(this.coin.value == stake);
+    require(tx.outputs[0].value == stake + stake);
+    require(checksig(sig, owner));
+  }
+  function move(sig: Signature) {
+    require(this.coin.value == stake + stake);
+    require(tx.outputs[0].value == stake + stake);
+    require(checksig(sig, owner));
+  }
+  function resign(sig: Signature) {
+    require(this.coin.value == stake + stake);
+    require(tx.outputs[0].value >= stake);
+    require(checksig(sig, owner));
+  }
+  function cancel(sig: Signature) {
+    require(tx.outputs[0].value >= 1000);
+    require(checksig(sig, owner));
+  }
+}`,
+      { contract: 'ChessAllowanceStub', bindings: { ChessAllowanceStub: { owner: ownerPubHex, stake } } },
+    );
+
+    const CHESS_ORIGIN = 'https://chess.lotus.net';
+    let approvalPayload = null;
+    const grantResp = await handleSessionAllowanceRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-allow-1',
+        method: 'wallet_requestSessionAllowance',
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 20_000n,
+        maxTotalAtoms: 100_000n,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots: [chessArtifact.policy.root],
+        allowedMethods: ['move', 'castle', 'en_passant', 'capture_king'],
+        expiresAt: clock + 3_600_000,
+        label: 'Lotus Chess Moves',
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        allowanceStore,
+        approveAllowance: async (payload) => {
+          approvalPayload = payload;
+          return { approved: true };
+        },
+        now: () => clock,
+      },
+    );
+    assert.ok(grantResp.result?.active);
+    assert.deepEqual(
+      approvalPayload.sessionAllowance.allowedMethods,
+      ['move', 'castle', 'en_passant', 'capture_king'],
+    );
+
+    // Reload from sessionStorage preserves allowedMethods
+    const reloaded = createSessionAllowanceStore({ storage, now: () => clock });
+    assert.deepEqual(
+      reloaded.getAllowanceForOrigin(CHESS_ORIGIN)?.grant?.allowedMethods,
+      ['move', 'castle', 'en_passant', 'capture_king'],
+    );
+
+    // 1. Silent auto-approved co-funded `move` (fee-only, method in allowedMethods)
+    let interactiveCalls = 0;
+    const silentMoveResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-move-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact: chessArtifact,
+          method: 'move',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '81'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: stateRootHex },
+            },
+          ],
+          outputs: [
+            { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: 'bb'.repeat(32) },
+          ],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          interactiveCalls++;
+          return { approved: true };
+        },
+        now: () => clock,
+      },
+    );
+    assert.ok(silentMoveResp.result?.txid, `Expected silent move success, got ${JSON.stringify(silentMoveResp.error)}`);
+    assert.equal(interactiveCalls, 0, 'Co-funded move within fee cap & allowedMethods must not prompt');
+
+    // 2. SEC-01: Silent `resign` MUST be blocked and fall through to interactive approval
+    let resignPrompted = false;
+    const resignResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-resign-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact: chessArtifact,
+          method: 'resign',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '82'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: stateRootHex },
+            },
+          ],
+          outputs: [{ value: stake * 2n, recipient: ctx.recipientAddress }],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          resignPrompted = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(resignPrompted, true, 'SEC-01: resign not in allowedMethods must prompt interactively');
+    assert.equal(resignResp.error?.code, 'user_rejected');
+
+    // 3. SEC-01: Silent `cancel` MUST also be blocked and fall through to interactive approval
+    let cancelPrompted = false;
+    const cancelResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-cancel-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact: chessArtifact,
+          method: 'cancel',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '83'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake, branches: [chessArtifact.policy.root], paths: [[0]] },
+            },
+          ],
+          outputs: [{ value: stake - 2_000n, recipient: ctx.wallet.localReceiveAddress().raw }],
+          maxFeeAtoms: 5_000n,
+        },
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          cancelPrompted = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(cancelPrompted, true, 'SEC-01: cancel not in allowedMethods must prompt interactively');
+    assert.equal(cancelResp.error?.code, 'user_rejected');
+
+    // 4. SEC-03: Wallet-drain attack via allowed `move` adding an attacker output (50_000n > 15_000n cap)
+    let drainPrompted = false;
+    const drainResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-drain-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact: chessArtifact,
+          method: 'move',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '84'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: stateRootHex },
+            },
+          ],
+          outputs: [
+            { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: 'bb'.repeat(32) },
+            { value: 50_000n, recipient: ctx.recipientAddress },
+          ],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          drainPrompted = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(
+      drainPrompted,
+      true,
+      `SEC-03: wallet drain via co-funded move must exceed per-tx cap and prompt (got ${JSON.stringify(drainResp)})`,
+    );
+    assert.equal(drainResp.error?.code, 'user_rejected');
+
+    // 5. SEC-03: Co-funded `join` (staking 100_000n > 15_000n fee cap) MUST prompt even if `join` is in allowedMethods
+    await handleSessionAllowanceRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-allow-2',
+        method: 'wallet_requestSessionAllowance',
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 20_000n,
+        maxTotalAtoms: 100_000n,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots: [chessArtifact.policy.root],
+        allowedMethods: ['join', 'move'],
+        expiresAt: clock + 3_600_000,
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        allowanceStore,
+        approveAllowance: async () => ({ approved: true }),
+        now: () => clock,
+      },
+    );
+    let joinPrompted = false;
+    const joinResp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'chess-join-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: false,
+        intent: {
+          kind: 'contractCall',
+          artifact: chessArtifact,
+          method: 'join',
+          args: { sig: null },
+          contractInputs: [
+            {
+              prevTxid: '85'.repeat(32),
+              prevIndex: 0,
+              coin: { value: stake, branches: [chessArtifact.policy.root], paths: [[0]] },
+            },
+          ],
+          outputs: [
+            { value: stake * 2n, branches: [chessArtifact.policy.root], paths: [[0]], stateRoot: stateRootHex },
+          ],
+          maxFeeAtoms: 20_000n,
+        },
+      },
+      { verifiedOrigin: CHESS_ORIGIN },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        allowanceStore,
+        approve: async () => {
+          joinPrompted = true;
+          return { approved: false };
+        },
+        now: () => clock,
+      },
+    );
+    assert.equal(joinPrompted, true, 'SEC-03: co-funded join staking 100k must exceed 15k fee-only allowance and prompt');
+    assert.equal(joinResp.error?.code, 'user_rejected');
+  });
 });

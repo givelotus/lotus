@@ -275,6 +275,8 @@ export interface SessionAllowanceRequest {
   allowedKinds: SessionAllowanceIntentKind[]
   /** Optional allowlist of 32-byte (64-hex) MAST branch roots for `contractCall`. */
   allowedBranchRoots?: string[]
+  /** Optional allowlist of contract method names for `contractCall`. */
+  allowedMethods?: string[]
   /** Optional epoch ms expiry (clamped/enforced by wallet to <= 24h). */
   expiresAt?: number
   /** Optional human-readable reason shown in the 1-time approval screen (max 80 chars). */
@@ -294,6 +296,7 @@ export interface SessionAllowanceGrant {
   maxTotalAtoms: bigint
   allowedKinds: readonly SessionAllowanceIntentKind[]
   allowedBranchRoots?: readonly string[]
+  allowedMethods?: readonly string[]
   grantedAt: number
   expiresAt: number
   label?: string
@@ -323,6 +326,7 @@ export interface WalletRequestSessionAllowanceRequest {
   maxTotalAtoms: bigint
   allowedKinds: SessionAllowanceIntentKind[]
   allowedBranchRoots?: string[]
+  allowedMethods?: string[]
   expiresAt?: number
   label?: string
 }
