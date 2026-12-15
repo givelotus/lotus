@@ -1,6 +1,83 @@
 {
   "products": {
-    "node": null,
+    "node": {
+      "tag": "lotus-v20.0.0-preview.5",
+      "name": "Lotus lotus-v20.0.0-preview.5",
+      "repository": "givelotus/lotusd",
+      "url": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.0.0-preview.5",
+      "published": "2026-12-14",
+      "prerelease": true,
+      "checksums": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-v20.0.0-preview.5-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-aarch64-linux-gnu-debug.tar.gz",
+          "size": 362846480,
+          "sha256": "9ad1b5e001b3eea5bd783bfe8b6257c2dbfc7405f75067acc07fd08ee0fb820b",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-preview.5-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-aarch64-linux-gnu.tar.gz",
+          "size": 42012406,
+          "sha256": "ca6788fa497cf361e25f3eb7da51625378e9d5939cba52c5031615c3571b5661",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "lotus-v20.0.0-preview.5-source.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-source.tar.gz",
+          "size": 37406177,
+          "sha256": "1371d9a0e390d9c90c78487cd868b0788787a5d05198077295de31a49a1f1708",
+          "platform": "Source"
+        },
+        {
+          "name": "lotus-v20.0.0-preview.5-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-x86_64-linux-gnu-debug.tar.gz",
+          "size": 383646656,
+          "sha256": "30c9e1b0c5311c7f28b0299f6a17b6e6f60c90a42cb743c112429baac5be8e1c",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "lotus-v20.0.0-preview.5-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.0.0-preview.5/lotus-v20.0.0-preview.5-x86_64-linux-gnu.tar.gz",
+          "size": 45017703,
+          "sha256": "8a4a3ee84cd859016f1a12dd9208ebefef48b911b09430a8e5cecd7f6a775f84",
+          "platform": "Linux x86-64"
+        }
+      ]
+    },
+    "miner": {
+      "tag": "miner-v0.3.2",
+      "name": "Lotus GPU Miner miner-v0.3.2",
+      "repository": "givelotus/lotus",
+      "url": "https://github.com/givelotus/lotus/releases/tag/miner-v0.3.2",
+      "published": "2026-12-15",
+      "prerelease": false,
+      "checksums": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/SHA256SUMS",
+      "files": [
+        {
+          "name": "lotus-miner-0.3.2-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-0.3.2-aarch64-apple-darwin.tar.gz",
+          "size": 19987894,
+          "sha256": "fcc9cd0beb2f3cecc539fa37e3f1f206eba2b0ee6220a66a74ff2e779237be45",
+          "platform": "macOS ARM64"
+        },
+        {
+          "name": "lotus-miner-0.3.2-x86_64-unknown-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-0.3.2-x86_64-unknown-linux-gnu.tar.gz",
+          "size": 17907127,
+          "sha256": "843f098264c4c5aec4c9734c3fbe3498f541fd645413ff9f4f81b7bb263e7ca8",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "lotus-miner-cli-0.3.2-x86_64-pc-windows-gnu.zip",
+          "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.3.2/lotus-miner-cli-0.3.2-x86_64-pc-windows-gnu.zip",
+          "size": 12933919,
+          "sha256": "c3e6b6bfa48f478e9b06809215871a999b429681ec6133a6040ed109a2bc4baf",
+          "platform": "Windows x86-64"
+        }
+      ]
+    },
     "legacy": {
       "tag": "v12.8.2",
       "name": "Lotus v12.8.2",
@@ -33,6 +110,65 @@
         }
       ]
     },
-    "ecashd": null
+    "ecashd": {
+      "tag": "ecashd-v0.34.6-preview.3",
+      "name": "eCashd ecashd-v0.34.6-preview.3",
+      "repository": "givelotus/ecashd",
+      "url": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6-preview.3",
+      "published": "2026-12-10",
+      "prerelease": true,
+      "checksums": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/SHA256SUMS",
+      "files": [
+        {
+          "name": "ecashd-v0.34.6-preview.3-aarch64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-aarch64-linux-gnu-debug.tar.gz",
+          "size": 260308358,
+          "sha256": "8f5aa112e47cb52c4657cd82b545f29201c95df0f904cc52863252768a4a6a16",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-aarch64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-aarch64-linux-gnu.tar.gz",
+          "size": 31225058,
+          "sha256": "30fc18c31812b8532bad6baab8fb1e68c5e8eb89b567ff6103634edd710bca37",
+          "platform": "Linux ARM64"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-source.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-source.tar.gz",
+          "size": 35616334,
+          "sha256": "b813525f2344337cc8f3f4994e46f3b5bd89fe129c12e8aa36d77191f0a035fd",
+          "platform": "Source"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-win64-setup-unsigned.exe",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-win64-setup-unsigned.exe",
+          "size": 12177792,
+          "sha256": "f4e978e3646e68c390b88eede645a34bd1a032ff8b92429e83e4f3b04dd43d7f",
+          "platform": "Windows x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-win64.zip",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-win64.zip",
+          "size": 28273526,
+          "sha256": "995d34ea8ef1d4f98e79793b6ad7107e260d0c6eab700f7cf49ed6d18c3121ab",
+          "platform": "Windows x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-x86_64-linux-gnu-debug.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-x86_64-linux-gnu-debug.tar.gz",
+          "size": 273653770,
+          "sha256": "2b68b692980775c95db9f473f6b8c7470f40aedadbee2c735bcdef6afdf30bb5",
+          "platform": "Linux x86-64"
+        },
+        {
+          "name": "ecashd-v0.34.6-preview.3-x86_64-linux-gnu.tar.gz",
+          "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6-preview.3/ecashd-v0.34.6-preview.3-x86_64-linux-gnu.tar.gz",
+          "size": 32982778,
+          "sha256": "6a8e56a563cc3dd6ddf10f5f1c869edeeca6d42a6abc8cc8beb5a763b00deb9e",
+          "platform": "Linux x86-64"
+        }
+      ]
+    }
   }
 }

@@ -520,6 +520,16 @@
       "linuxSetup": "Linux 설정 가이드",
       "sourceBuild": "macOS / ARM64 빌드"
     },
+    "miner": {
+      "tag": "채굴기",
+      "titlePrefix": "Lotus GPU 채굴기 (",
+      "titleSuffix": ")",
+      "body": "자체 lotusd 노드 또는 풀에서 Lotus (XPI)를 채굴하기 위한 OpenCL GPU 채굴기(CLI 및 선택형 데스크톱 GUI)입니다.",
+      "ctaDownloads": "바이너리 다운로드",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "릴리스 노트",
+      "sourceSetup": "소스 및 설정 ↗"
+    },
     "compiler": {
       "tag": "컴파일러 · v0.4.0 · 에디션 \"2026.3\"",
       "titlePrefix": "Lotus 컴파일러 (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Lotus 노드",
         "body": "현재 Lotus 노드 릴리스. 메인넷 출시 전까지는 테스트넷 빌드가 제공됩니다."
+      },
+      "miner": {
+        "title": "Lotus GPU 채굴기",
+        "body": "macOS, Linux, Windows용 사전 빌드된 OpenCL GPU 채굴기 패키지로 SHA256SUMS 검증을 제공합니다."
       },
       "legacy": {
         "title": "Lotus Legacy(v1) 노드",

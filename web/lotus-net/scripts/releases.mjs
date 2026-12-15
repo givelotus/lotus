@@ -16,6 +16,7 @@ const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES
 // downloadable files; releases published without files are skipped.
 const PRODUCTS = [
   { id: 'node', repos: ['givelotus/lotusd'], tag: /^lotus-v/ },
+  { id: 'miner', repos: ['givelotus/lotus'], tag: /^miner-v/, semver: true },
   { id: 'legacy', repos: ['givelotus/lotusd'], tag: /^v\d+\.\d+\.\d+$/, semver: true },
   { id: 'ecashd', repos: ['givelotus/ecashd'], tag: /^ecashd-v|^v\d/ },
 ]
@@ -30,7 +31,7 @@ function platform(name) {
   return [os, arch].filter(Boolean).join(' ') || name
 }
 
-const semver = tag => tag.replace(/^v/, '').split('.').map(Number)
+const semver = tag => tag.replace(/^(?:.*-)?v/, '').split('-')[0].split('.').map(Number)
 const newer = (a, b) => {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]
   return 0

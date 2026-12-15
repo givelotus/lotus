@@ -520,6 +520,16 @@
       "linuxSetup": "Linux 部署指南",
       "sourceBuild": "macOS / ARM64 源码构建"
     },
+    "miner": {
+      "tag": "矿机",
+      "titlePrefix": "Lotus GPU 矿机（",
+      "titleSuffix": "）",
+      "body": "OpenCL GPU 挖矿程序（含 CLI 及可选桌面 GUI），可通过自建 lotusd 节点或矿池挖掘 Lotus (XPI)。",
+      "ctaDownloads": "下载二进制文件",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "发布说明",
+      "sourceSetup": "源码与配置 ↗"
+    },
     "compiler": {
       "tag": "编译器 · v0.4.0 · 版本 \"2026.3\"",
       "titlePrefix": "Lotus Compiler（",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Lotus 节点",
         "body": "当前 Lotus 节点发行版。主网上线前，此处均为测试网构建。"
+      },
+      "miner": {
+        "title": "Lotus GPU 矿机",
+        "body": "适用于 macOS、Linux 和 Windows 的预编译 OpenCL GPU 矿机软件包，均附 SHA256SUMS 校验。"
       },
       "legacy": {
         "title": "Lotus Legacy（v1）节点",

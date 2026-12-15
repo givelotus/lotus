@@ -520,6 +520,16 @@
       "linuxSetup": "Panduan Linux",
       "sourceBuild": "Build macOS / ARM64"
     },
+    "miner": {
+      "tag": "Penambang",
+      "titlePrefix": "Penambang GPU Lotus (",
+      "titleSuffix": ")",
+      "body": "Penambang GPU OpenCL (CLI dan GUI desktop opsional) untuk menambang Lotus (XPI) dengan node lotusd Anda sendiri atau melalui pool.",
+      "ctaDownloads": "Unduh biner",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "Catatan rilis",
+      "sourceSetup": "Sumber & pengaturan ↗"
+    },
     "compiler": {
       "tag": "Kompiler · v0.4.0 · edisi \"2026.3\"",
       "titlePrefix": "Kompiler Lotus (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "Node Lotus",
         "body": "Rilis node Lotus saat ini. Harapkan build testnet di sini hingga mainnet diluncurkan."
+      },
+      "miner": {
+        "title": "Penambang GPU Lotus",
+        "body": "Paket penambang GPU OpenCL siap pakai untuk macOS, Linux, dan Windows, terverifikasi dengan SHA256SUMS."
       },
       "legacy": {
         "title": "Node Lotus Legacy (v1)",

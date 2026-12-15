@@ -520,6 +520,16 @@
       "linuxSetup": "การติดตั้งบน Linux",
       "sourceBuild": "การคอมไพล์บน macOS / ARM64"
     },
+    "miner": {
+      "tag": "โปรแกรมขุด",
+      "titlePrefix": "โปรแกรมขุด GPU ของ Lotus (",
+      "titleSuffix": ")",
+      "body": "โปรแกรมขุด GPU แบบ OpenCL (CLI และ GUI บนเดสก์ท็อปแบบเลือกได้) สำหรับขุด Lotus (XPI) กับโหนด lotusd ของคุณเองหรือพูล",
+      "ctaDownloads": "ดาวน์โหลดไฟล์ไบนารี",
+      "ctaChecksums": "SHA256SUMS",
+      "ctaReleaseNotes": "บันทึกประจำรุ่น",
+      "sourceSetup": "ซอร์สโค้ดและการตั้งค่า ↗"
+    },
     "compiler": {
       "tag": "คอมไพเลอร์ · v0.4.0 · รุ่น \"2026.3\"",
       "titlePrefix": "Lotus Compiler (",
@@ -556,6 +566,10 @@
       "node": {
         "title": "โหนด Lotus",
         "body": "รุ่นโหนด Lotus ปัจจุบัน ในช่วงนี้จะเป็นบิลด์สำหรับเทสต์เน็ตจนกว่าเมนเน็ตจะเปิดใช้งาน"
+      },
+      "miner": {
+        "title": "โปรแกรมขุด GPU ของ Lotus",
+        "body": "แพ็กเกจโปรแกรมขุด GPU แบบ OpenCL ที่คอมไพล์ไว้ล่วงหน้าสำหรับ macOS, Linux และ Windows พร้อมการตรวจสอบด้วย SHA256SUMS"
       },
       "legacy": {
         "title": "โหนด Lotus Legacy (v1)",
