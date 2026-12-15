@@ -25,7 +25,7 @@ export const specPages = [
   { group: 'Protocol', slug: 'state', file: 'state.md', label: 'State and commitments' },
   { group: 'Protocol', slug: 'addresses', file: 'addresses.md', label: 'Addresses' },
   { group: 'Protocol', slug: 'tokens', file: 'tokens.md', label: 'Tokens' },
-  { group: 'Protocol', slug: 'snowstorm', file: 'snowstorm.md', label: 'Snowstorm' },
+  { group: 'Protocol', slug: 'snowstorm', file: 'snowstorm.md', label: 'Snowstorm™' },
   // Frozen by the node's Snowstorm tests: published as its normative span, with its own § numbers.
   { group: 'Protocol', slug: 'networking', file: 'networking.md', label: 'Networking and sync' },
   { group: 'Protocol', slug: 'network-parameters', file: 'network-parameters.md', label: 'Network parameters' },

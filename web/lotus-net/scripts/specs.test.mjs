@@ -122,18 +122,19 @@ test('no heading in the published specification shows two numbers', () => {
 test('heading text with &, <, a code span and a quote is escaped exactly once wherever it is shown', () => {
   const root = path.join(scratch, 'escape-tree')
   cpSync(new URL('../../../docs/lotus/', import.meta.url), path.join(root, 'docs/lotus'), { recursive: true })
-  writeFileSync(path.join(root, 'docs/lotus/README.md'), '# Fees & "limits" for x < y in `cu`\n\nIntro.\n\n## Fees & "limits" for x < y in `cu`\n\nText.\n')
+  writeFileSync(path.join(root, 'docs/lotus/README.md'), '# Snowstorm™ fees & "limits" for x < y in `cu`\n\nIntro.\n\n## Snowstorm™ fees & "limits" for x < y in `cu`\n\nText.\n')
   const out = path.join(scratch, 'escape-site')
   const data = path.join(scratch, 'escape-data')
   const { chapters } = renderSpecs({ root, out, data, revision: 'main' })
-  const plain = 'Fees & "limits" for x < y in cu'
-  const escaped = 'Fees &amp; &quot;limits&quot; for x &lt; y in cu'
+  const plain = 'Snowstorm™ fees & "limits" for x < y in cu'
+  const escaped = 'Snowstorm™ fees &amp; &quot;limits&quot; for x &lt; y in cu'
   const html = readFileSync(path.join(out, 'developers/specs/index.html'), 'utf8')
   assert.ok(html.includes(`<title>${escaped} · Lotus Developers</title>`), 'title')
   const side = html.match(/<aside class="spec-sidebar">([\s\S]*?)<\/aside>/)[1]
   const menu = html.match(/<details class="spec-menu">([\s\S]*?)<\/details>\n<div/)[1]
   for (const [where, nav] of [['sidebar', side], ['menu', menu]]) assert.ok(nav.includes(`<span class="secno">1.1</span> ${escaped}</a>`), where)
   assert.ok(html.includes('<code>cu</code></h2>'), 'the page body keeps the code span')
+  assert.match(html, /<h2 id="snowstorm-fees--limits-for-x--y-in-cu-1">/, 'the anchor id stays ASCII')
   const navJson = JSON.parse(readFileSync(path.join(data, 'nav.json'), 'utf8'))
   assert.equal(navJson.groups[0].pages[0].headings[0].title, plain, 'nav.json holds plain text')
   assert.equal(JSON.parse(readFileSync(path.join(data, 'pages/index.json'), 'utf8')).title, plain, 'page data holds plain text')
