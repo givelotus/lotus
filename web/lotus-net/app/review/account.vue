@@ -22,7 +22,7 @@ import LotusiaCard from './LotusiaCard.vue'
 import CitizenTierGallery from './CitizenTierGallery.vue'
 import CitizenProfileEditor from './CitizenProfileEditor.vue'
 import CitizenCardOrder from './CitizenCardOrder.vue'
-import PasswordEntropyBar from '../components/ui/PasswordEntropyBar.vue'
+import './citizens-theme.css'
 import { resolveTier, unlockedTiers } from './citizen-tiers.js'
 import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
@@ -1125,7 +1125,7 @@ async function changeSponsorRecognition(event) {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
+  <main id="content" tabindex="-1" class="article" data-ui-theme="lotus-dark" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
     <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Citizens' : 'Your Lotus account' }}</h1>
     <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
@@ -1512,31 +1512,23 @@ async function changeSponsorRecognition(event) {
           {{ publicCitizens || hostedReview ? t('citizensAuth.joinFree') : 'Join Lotusia for free to find or host meetups. You can join without a wallet.' }}
         </p>
 
-        <div v-if="mode === 'signin' || mode === 'signup'" class="auth-tabs" role="tablist" :aria-label="t('citizensAuth.signIn')">
-          <button
-            type="button"
-            role="tab"
-            class="auth-tab"
-            :class="{ active: mode === 'signin' }"
-            :aria-selected="mode === 'signin'"
-            :disabled="busy"
-            @click="switchMode('signin')"
-          >{{ t('citizensAuth.signIn') }}</button>
-          <button
-            type="button"
-            role="tab"
-            class="auth-tab"
-            :class="{ active: mode === 'signup' }"
-            :aria-selected="mode === 'signup'"
-            :disabled="busy"
-            @click="switchMode('signup')"
-          >{{ t('citizensAuth.createTab') }}</button>
-        </div>
+        <UiTabs
+          v-if="mode === 'signin' || mode === 'signup'"
+          decoupled
+          :model-value="mode"
+          :items="[
+            { value: 'signin', label: t('citizensAuth.signIn'), class: 'auth-tab', disabled: busy },
+            { value: 'signup', label: t('citizensAuth.createTab'), class: 'auth-tab', disabled: busy },
+          ]"
+          :aria-label="t('citizensAuth.signIn')"
+          list-class="auth-tabs"
+          @update:model-value="switchMode"
+        />
 
-        <p v-if="message && publicCitizens" class="auth-banner auth-banner-status" role="status">{{ message }}</p>
-        <p v-if="error && publicCitizens" class="auth-banner auth-banner-error" role="alert">{{ error }}</p>
+        <UiBanner v-if="message && publicCitizens" tone="info" rounded class="auth-banner auth-banner-status">{{ message }}</UiBanner>
+        <UiBanner v-if="error && publicCitizens" tone="error" rounded role="alert" class="auth-banner auth-banner-error">{{ error }}</UiBanner>
 
-        <p v-if="mode === 'recover' && sharedAccountAuth" class="auth-banner auth-banner-error" role="note">{{ t('accountSecurity.resetWarning') }}</p>
+        <UiBanner v-if="mode === 'recover' && sharedAccountAuth" tone="warning" rounded role="note" class="auth-banner auth-banner-error">{{ t('accountSecurity.resetWarning') }}</UiBanner>
         <p v-if="emailDestination" class="auth-card-note">Sign in to change your email preferences.</p>
         <p v-if="miningDestination" class="auth-card-note"><a :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a></p>
         <p v-if="walletAddressDestination" class="auth-card-note">Create an account or sign in to save your Vase receiving address.</p>
@@ -1591,7 +1583,7 @@ async function changeSponsorRecognition(event) {
             required
             :disabled="busy"
           >
-          <PasswordEntropyBar v-if="mode === 'enroll'" :password="password" />
+          <UiPasswordStrength v-if="mode === 'enroll'" :password="password" :min-length="12" />
         </div>
 
         <div v-if="mode === 'enroll'" class="auth-field">
