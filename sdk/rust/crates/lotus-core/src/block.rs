@@ -1,7 +1,7 @@
 //! Decoder for native block framing and transaction byte positions.
 
 use crate::hash::Hash32;
-use crate::tx::{Cursor, Transaction, TransactionWireProfile, TxError, MAX_TRANSACTION_BYTES};
+use crate::tx::{Cursor, Transaction, TxError, MAX_TRANSACTION_BYTES};
 use thiserror::Error;
 
 const HEADER_BYTES: usize = 134;
@@ -72,14 +72,6 @@ pub struct Block<'a> {
 impl<'a> Block<'a> {
     /// Decode framing and transactions. Header commitments and consensus are checked by the node.
     pub fn decode(wire: &'a [u8]) -> Result<Self, BlockError> {
-        Self::decode_with_profile(wire, TransactionWireProfile::Commissioned)
-    }
-
-    /// Decode each framed transaction using the selected wire topology limits.
-    pub fn decode_with_profile(
-        wire: &'a [u8],
-        profile: TransactionWireProfile,
-    ) -> Result<Self, BlockError> {
         let mut reader = Cursor::new(wire);
         let header = reader.take(HEADER_BYTES)?;
         if BlockHeader::decode(header)?.size != wire.len() as u64 {
@@ -94,7 +86,7 @@ impl<'a> Block<'a> {
         for _ in 0..count {
             let length = reader.read_compact_size(MAX_TRANSACTION_BYTES as u64)? as usize;
             let offset = reader.position();
-            let transaction = Transaction::decode_with_profile(reader.take(length)?, profile)?;
+            let transaction = Transaction::decode(reader.take(length)?)?;
             transactions.push(BlockTransaction {
                 offset,
                 length,

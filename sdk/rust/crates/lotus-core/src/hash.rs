@@ -50,7 +50,7 @@ pub fn chain_id_from_name(network_name: &str) -> Hash32 {
 /// Exact P02 domain-separation tags (wire-frozen ASCII strings).
 macro_rules! lotus_domain {
     ($name:literal) => {
-        concat!("Lotus/v2/", $name)
+        concat!("Lotus/", $name)
     };
 }
 
@@ -69,134 +69,6 @@ pub const TAG_STATE: &str = lotus_domain!("state");
 pub const TAG_CONTRACTSTATE: &str = lotus_domain!("contractstate");
 pub const TAG_MERKLEIDX: &str = lotus_domain!("merkleidx");
 
-/// Commitment labels used to derive native transaction identities, signature digests, and branch roots.
-///
-/// Select these from the protocol profile independently of RPC hash text order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommitmentDomain {
-    /// The labels used by the SDK's existing transaction and branch helpers.
-    Commissioned,
-    /// The labels used on the staging reset chain and in the shared fee vectors.
-    Staged,
-}
-
-impl CommitmentDomain {
-    pub(crate) fn hash(self, commissioned_tag: &str, data: &[u8]) -> Hash32 {
-        match self {
-            Self::Commissioned => tagged_hash(commissioned_tag, data),
-            Self::Staged => tagged_hash_parts(
-                "Lotus/",
-                commissioned_tag
-                    .strip_prefix(lotus_domain!(""))
-                    .expect("expected native commitment label"),
-                data,
-            ),
-        }
-    }
-
-    /// Commit to a native branch's executable script.
-    pub fn branch_leaf(self, script: &[u8]) -> Hash32 {
-        let mut buf = Vec::with_capacity(1 + 9 + script.len());
-        buf.push(0x00);
-        encode_length_prefixed(script, &mut buf);
-        self.hash(TAG_BRANCH, &buf)
-    }
-
-    /// Combine MAST siblings sorted as unsigned little-endian integers.
-    pub fn branch_node(self, a: &Hash32, b: &Hash32) -> Hash32 {
-        let (low, high) = if cmp_le_u256(a, b) != Ordering::Greater {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        let mut buf = [0u8; 65];
-        buf[0] = 0x01;
-        buf[1..33].copy_from_slice(low);
-        buf[33..65].copy_from_slice(high);
-        self.hash(TAG_BRANCH, &buf)
-    }
-
-    /// Fold a native branch membership proof from leaf to root.
-    pub fn branch_proof_root(self, leaf: &Hash32, siblings: &[Hash32]) -> Hash32 {
-        let mut root = *leaf;
-        for sibling in siblings {
-            root = self.branch_node(&root, sibling);
-        }
-        root
-    }
-
-    /// Commit to the locking and witness scripts of a legacy bridge spend.
-    pub fn legacy_bridge_leaf(self, coin_script: &[u8], witness_script: &[u8]) -> Hash32 {
-        let mut buf = Vec::with_capacity(1 + 18 + coin_script.len() + witness_script.len());
-        buf.push(0x03);
-        encode_length_prefixed(coin_script, &mut buf);
-        encode_length_prefixed(witness_script, &mut buf);
-        self.hash(TAG_BRANCH, &buf)
-    }
-
-    pub(crate) fn output_leaf(self, encoded_output: &[u8]) -> Hash32 {
-        let mut buf = Vec::with_capacity(9 + encoded_output.len());
-        encode_length_prefixed(encoded_output, &mut buf);
-        self.hash(TAG_OUTPUT, &buf)
-    }
-
-    fn coin_leaf(self, encoded_coin_output: Option<&[u8]>) -> Hash32 {
-        match encoded_coin_output {
-            Some(bytes) => {
-                let mut buf = Vec::with_capacity(9 + bytes.len());
-                encode_length_prefixed(bytes, &mut buf);
-                self.hash(TAG_COINENTRY, &buf)
-            }
-            None => self.hash(TAG_COINENTRY, &[0x00]),
-        }
-    }
-
-    pub(crate) fn coins_root(self, coin_outputs: &[Option<&[u8]>]) -> Hash32 {
-        let leaves: Vec<Hash32> = coin_outputs.iter().map(|c| self.coin_leaf(*c)).collect();
-        self.indexed_tree_root(&leaves)
-    }
-
-    pub(crate) fn own_input_hash(
-        self,
-        input_core_bytes: &[u8],
-        resolved_coin_output: &[u8],
-    ) -> Hash32 {
-        let mut buf = Vec::with_capacity(input_core_bytes.len() + 9 + resolved_coin_output.len());
-        buf.extend_from_slice(input_core_bytes);
-        encode_length_prefixed(resolved_coin_output, &mut buf);
-        self.hash(TAG_OWNINPUT, &buf)
-    }
-
-    pub(crate) fn indexed_tree_root(self, leaves: &[Hash32]) -> Hash32 {
-        if leaves.is_empty() {
-            return self.hash(TAG_MERKLEIDX, &[0x02]);
-        }
-        if leaves.len() == 1 {
-            return leaves[0];
-        }
-
-        let mut layer = leaves.to_vec();
-        let mut depth: u16 = 0;
-        while layer.len() > 1 {
-            if layer.len() % 2 == 1 {
-                layer.push(ZERO32);
-            }
-            let mut next = Vec::with_capacity(layer.len() / 2);
-            let mut buf = [0u8; 67];
-            buf[0] = 0x01;
-            buf[1..3].copy_from_slice(&depth.to_le_bytes());
-            for pair in layer.chunks_exact(2) {
-                buf[3..35].copy_from_slice(&pair[0]);
-                buf[35..67].copy_from_slice(&pair[1]);
-                next.push(self.hash(TAG_MERKLEIDX, &buf));
-            }
-            layer = next;
-            depth = depth.checked_add(1).expect("indexed tree depth overflow");
-        }
-        layer[0]
-    }
-}
-
 /// Unkeyed 32-byte BLAKE3 hash.
 #[inline]
 pub fn blake3_hash(data: &[u8]) -> Hash32 {
@@ -205,12 +77,7 @@ pub fn blake3_hash(data: &[u8]) -> Hash32 {
 
 /// Domain-tagged BLAKE3 hash: `H_tag(data) = BLAKE3(ASCII(tag) || 0x00 || data)`.
 pub fn tagged_hash(tag: &str, data: &[u8]) -> Hash32 {
-    tagged_hash_parts("", tag, data)
-}
-
-fn tagged_hash_parts(prefix: &str, tag: &str, data: &[u8]) -> Hash32 {
     let mut hasher = blake3::Hasher::new();
-    hasher.update(prefix.as_bytes());
     hasher.update(tag.as_bytes());
     hasher.update(&[0x00]);
     hasher.update(data);
@@ -281,46 +148,79 @@ pub fn cmp_le_u256(a: &Hash32, b: &Hash32) -> Ordering {
 
 /// MAST branch leaf hash: `Leaf(script) = H_branch(0x00 || Bytes(script))`.
 pub fn branch_leaf(script: &[u8]) -> Hash32 {
-    CommitmentDomain::Commissioned.branch_leaf(script)
+    let mut buf = Vec::with_capacity(1 + 9 + script.len());
+    buf.push(0x00);
+    encode_length_prefixed(script, &mut buf);
+    tagged_hash(TAG_BRANCH, &buf)
 }
 
 /// MAST branch interior node: `BranchNode(a, b) = H_branch(0x01 || min_le(a, b) || max_le(a, b))`.
 pub fn branch_node(a: &Hash32, b: &Hash32) -> Hash32 {
-    CommitmentDomain::Commissioned.branch_node(a, b)
+    let (low, high) = if cmp_le_u256(a, b) != Ordering::Greater {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let mut buf = [0u8; 65];
+    buf[0] = 0x01;
+    buf[1..33].copy_from_slice(low);
+    buf[33..65].copy_from_slice(high);
+    tagged_hash(TAG_BRANCH, &buf)
 }
 
 /// Fold a MAST membership proof bottom-up. With no siblings, returns `leaf`.
 pub fn branch_proof_root(leaf: &Hash32, siblings: &[Hash32]) -> Hash32 {
-    CommitmentDomain::Commissioned.branch_proof_root(leaf, siblings)
+    let mut root = *leaf;
+    for sibling in siblings {
+        root = branch_node(&root, sibling);
+    }
+    root
 }
 
 /// Legacy bridge selector leaf:
 /// `LegacyBridgeLeaf(coin_script, witness_script) = H_branch(0x03 || Bytes(coin_script) || Bytes(witness_script))`.
 pub fn legacy_bridge_leaf(coin_script: &[u8], witness_script: &[u8]) -> Hash32 {
-    CommitmentDomain::Commissioned.legacy_bridge_leaf(coin_script, witness_script)
+    let mut buf = Vec::with_capacity(1 + 18 + coin_script.len() + witness_script.len());
+    buf.push(0x03);
+    encode_length_prefixed(coin_script, &mut buf);
+    encode_length_prefixed(witness_script, &mut buf);
+    tagged_hash(TAG_BRANCH, &buf)
 }
 
 /// Output leaf hash: `OutputLeaf(j) = H_output(Bytes(Output[j]))`.
 pub fn output_leaf(encoded_output: &[u8]) -> Hash32 {
-    CommitmentDomain::Commissioned.output_leaf(encoded_output)
+    let mut buf = Vec::with_capacity(9 + encoded_output.len());
+    encode_length_prefixed(encoded_output, &mut buf);
+    tagged_hash(TAG_OUTPUT, &buf)
 }
 
 /// Resolved coin leaf hash:
 /// - Spend input (`Some(coin_output_bytes)`): `H_coinentry(Bytes(coin_output_bytes))`
 /// - Mint input (`None`): `H_coinentry(0x00)`
 pub fn coin_leaf(encoded_coin_output: Option<&[u8]>) -> Hash32 {
-    CommitmentDomain::Commissioned.coin_leaf(encoded_coin_output)
+    match encoded_coin_output {
+        Some(bytes) => {
+            let mut buf = Vec::with_capacity(9 + bytes.len());
+            encode_length_prefixed(bytes, &mut buf);
+            tagged_hash(TAG_COINENTRY, &buf)
+        }
+        None => tagged_hash(TAG_COINENTRY, &[0x00]),
+    }
 }
 
 /// Indexed binary Merkle root over resolved coin outputs (`CoinsRoot`).
 pub fn coins_root(coin_outputs: &[Option<&[u8]>]) -> Hash32 {
-    CommitmentDomain::Commissioned.coins_root(coin_outputs)
+    let leaves: Vec<Hash32> = coin_outputs.iter().map(|c| coin_leaf(*c)).collect();
+    indexed_tree_root(&leaves)
 }
 
 /// Per-input commitment for partial signing modes (`0x01`, `0x02`):
 /// `OwnInputHash(i) = H_owninput(InputCore(i) || Bytes(CoinOutput(resolved_coin_i)))`.
 pub fn own_input_hash(input_core_bytes: &[u8], resolved_coin_output: &[u8]) -> Hash32 {
-    CommitmentDomain::Commissioned.own_input_hash(input_core_bytes, resolved_coin_output)
+    let mut buf = Vec::with_capacity(input_core_bytes.len() + 9 + resolved_coin_output.len());
+    buf.extend_from_slice(input_core_bytes);
+    encode_length_prefixed(resolved_coin_output, &mut buf);
+    tagged_hash(TAG_OWNINPUT, &buf)
 }
 
 /// P02 `IndexedTreeRoot`:
@@ -329,7 +229,32 @@ pub fn own_input_hash(input_core_bytes: &[u8], resolved_coin_output: &[u8]) -> H
 /// - Multi (`n > 1`): bottom-up layers `s = 0, 1, ...` of `H_merkleidx(0x01 || u16_le(s) || l || r)`,
 ///   padding any odd layer on the right with `ZERO32`.
 pub fn indexed_tree_root(leaves: &[Hash32]) -> Hash32 {
-    CommitmentDomain::Commissioned.indexed_tree_root(leaves)
+    if leaves.is_empty() {
+        return tagged_hash(TAG_MERKLEIDX, &[0x02]);
+    }
+    if leaves.len() == 1 {
+        return leaves[0];
+    }
+
+    let mut layer = leaves.to_vec();
+    let mut depth: u16 = 0;
+    while layer.len() > 1 {
+        if layer.len() % 2 == 1 {
+            layer.push(ZERO32);
+        }
+        let mut next = Vec::with_capacity(layer.len() / 2);
+        let mut buf = [0u8; 67];
+        buf[0] = 0x01;
+        buf[1..3].copy_from_slice(&depth.to_le_bytes());
+        for pair in layer.chunks_exact(2) {
+            buf[3..35].copy_from_slice(&pair[0]);
+            buf[35..67].copy_from_slice(&pair[1]);
+            next.push(tagged_hash(TAG_MERKLEIDX, &buf));
+        }
+        layer = next;
+        depth = depth.checked_add(1).expect("indexed tree depth overflow");
+    }
+    layer[0]
 }
 
 #[cfg(test)]
@@ -382,7 +307,9 @@ mod tests {
         let payload = hex::encode(kh);
         assert_eq!(
             hex::encode(leaf),
-            fixture["branch_roots"][payload.as_str()].as_str().unwrap()
+            fixture["reset_branch_roots"][payload.as_str()]
+                .as_str()
+                .unwrap()
         );
     }
 
