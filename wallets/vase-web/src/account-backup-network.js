@@ -34,6 +34,11 @@ export function previousTestnetCheckpoints(chainId) {
     .filter(checkpoint => digest.test(checkpoint ?? '') && checkpoint !== anyChain);
 }
 
+export function isRetiredTestnetCheckpoint(checkpoint) {
+  const activeTestnetChainId = registry.profiles[registry.signing_profiles?.testnet]?.signing_chain_id_hex;
+  return Boolean(checkpoint && activeTestnetChainId && previousTestnetCheckpoints(activeTestnetChainId).includes(checkpoint));
+}
+
 export function hasPreviousTestnetVault(chainId, storage = globalThis.localStorage) {
   if (!chainId || !storage) return false;
   return previousTestnetCheckpoints(chainId).some((oldCheckpoint) =>

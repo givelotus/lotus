@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile } from './wallet-profile.js';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, selectActiveNetwork, walletCheckpoint, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile } from './wallet-profile.js';
+import { networkLabel as formatNetworkLabel } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import AuthApproval from './AuthApproval.vue';
 import CheckoutApproval from './CheckoutApproval.vue';
@@ -102,6 +103,35 @@ const recoveryCopyStatus = ref('');
 const settingsRestoreInput = ref('');
 const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
+const activeNetId = ref(network?.id ?? '');
+const switchingNetwork = ref(false);
+const activeNetworkObj = computed(() =>
+  networkChoices.find((item) => item.id === activeNetId.value) ?? network,
+);
+const activeNetworkLabel = computed(() =>
+  activeNetworkObj.value ? formatNetworkLabel(activeNetworkObj.value) : networkLabel,
+);
+
+async function handleSwitchNetwork(nextId) {
+  if (!seed.value || !nextId || nextId === activeNetId.value || switchingNetwork.value) return;
+  switchingNetwork.value = true;
+  error.value = '';
+  const previousId = activeNetId.value;
+  try {
+    const chosen = selectActiveNetwork(nextId);
+    const verified = await walletCheckpoint({ targetNetwork: chosen });
+    checkpoint.value = verified.hash;
+    activeNetId.value = chosen.id;
+  } catch (failure) {
+    if (previousId) {
+      try { selectActiveNetwork(previousId); } catch { /* ignore */ }
+    }
+    error.value = failure?.message || 'Could not switch network.';
+  } finally {
+    switchingNetwork.value = false;
+  }
+}
+
 function activeChainId() {
   try {
     return verifiedChainProfile()?.signing_chain_id_hex;
@@ -854,9 +884,15 @@ onBeforeUnmount(() => {
   <div v-else-if="seed" @pointerdown="resetTimer" @keydown="resetTimer">
     <SessionAllowanceBanner />
     <p v-if="accountNotice" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
-      :has-account-panel="Boolean(sharedAccountWallet && accountChain)" @busy-change="walletBusy = $event"
+    <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
+      :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
+      :network-choices="networkChoices"
+      :active-network-id="activeNetId"
+      :active-network-label="activeNetworkLabel"
+      :switching-network="switchingNetwork"
+      @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
+      @switch-network="handleSwitchNetwork"
       @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="pendingClaimEntry = null" @lock-wallet="lock">
       <template #home-prompt>
         <aside v-if="showPasskeyPromptBanner" class="passkey-prompt-card passkey-prompt-banner" data-testid="passkey-prompt-banner">

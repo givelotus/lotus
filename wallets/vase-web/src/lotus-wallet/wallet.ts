@@ -774,6 +774,50 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     });
   }
 
+  /** Opens a hosted Lotus mainnet wallet bound to its verified genesis, index profile, and block 1. */
+  static async createForMainnet(
+    params: LotusWalletAccess & {
+      readonly profileId: string;
+      readonly chainId: string;
+      readonly genesis: string;
+      readonly indexProfile: string;
+      readonly blockOne: string;
+      readonly chronikUrl: string;
+    }
+  ): Promise<LotusWallet> {
+    const { genesis, indexProfile, blockOne } = params;
+    if (
+      ![genesis, indexProfile, blockOne].every(
+        (h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h) && h !== "0".repeat(64)
+      )
+    ) {
+      throw new Error(
+        "Select the pinned genesis, index profile and block one for Lotus mainnet"
+      );
+    }
+    const base = lotusTestnetDescriptor(params.profileId, params.chainId, genesis);
+    const chain = Object.freeze({
+      ...base,
+      network: "mainnet" as const,
+      addressHrp: "xpi" as const,
+    });
+    const indexer = chronikLotusIndexer({
+      url: params.chronikUrl,
+      nativeRead: {
+        chainId: chain.chainId,
+        genesis,
+        indexProfile,
+        rpcOrder: "native",
+      },
+    });
+    return this.open(chain, {
+      seed: params.seed,
+      storeFor: params.storeFor,
+      indexer,
+      checkpoint: { height: 1, hash: blockOne },
+    });
+  }
+
   private static async open(
     chain: LotusChainDescriptor,
     params: LotusWalletAccess & LotusWalletNode

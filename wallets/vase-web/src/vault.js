@@ -1,18 +1,43 @@
 import { decrypt, encrypt } from '@metamask/browser-passworder';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { decodeRecoveryCode } from './recovery-code.js';
-import { previousTestnetCheckpoints, resetTestnetBackupMessage } from './account-backup-network.js';
+import { isRetiredTestnetCheckpoint, previousTestnetCheckpoints, resetTestnetBackupMessage } from './account-backup-network.js';
 import { Buffer } from 'buffer/';
 
 // browser-passworder uses the Node Buffer API to encode the Web Crypto envelope.
 globalThis.Buffer ??= Buffer;
 const format = 'vase-regtest-key-backup/1';
+const walletFormat = 'vase-wallet-seed/1';
 const seedPattern = /^[0-9a-f]{64}$/;
+const walletRecordKey = 'vase-vault:wallet:1';
 const recordKey = checkpoint => `vase-vault:1:${checkpoint}`;
 const legacyKey = checkpoint => `vase-regtest-disposable-seed:${checkpoint}`;
 
-export function vaultStatus(checkpoint) {
-  if (localStorage.getItem(recordKey(checkpoint)) !== null) return 'unlock';
+function findLocalVaultRecord(checkpoint, chainId) {
+  const unified = localStorage.getItem(walletRecordKey);
+  if (unified !== null) {
+    return { key: walletRecordKey, sealed: unified, unified: true, crossNetwork: false };
+  }
+  const exactKey = recordKey(checkpoint);
+  const exact = localStorage.getItem(exactKey);
+  if (exact !== null) {
+    return { key: exactKey, sealed: exact, unified: false, crossNetwork: false };
+  }
+  const retired = new Set(previousTestnetCheckpoints(chainId));
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    const match = /^vase-vault:1:([0-9a-f]{64})$/.exec(key ?? '');
+    if (!match || retired.has(match[1])) continue;
+    const sealed = localStorage.getItem(key);
+    if (sealed !== null) {
+      return { key, sealed, unified: false, crossNetwork: true };
+    }
+  }
+  return null;
+}
+
+export function vaultStatus(checkpoint, { chainId } = {}) {
+  if (findLocalVaultRecord(checkpoint, chainId) !== null) return 'unlock';
   return localStorage.getItem(legacyKey(checkpoint)) === null ? 'create' : 'migrate';
 }
 
@@ -29,13 +54,13 @@ export function vaultIdentifier(checkpoint) {
 }
 
 export function backup(checkpoint) {
-  const sealed = localStorage.getItem(recordKey(checkpoint));
+  const sealed = localStorage.getItem(walletRecordKey) ?? localStorage.getItem(recordKey(checkpoint));
   if (!sealed) throw new Error('The encrypted wallet is unavailable.');
   return sealed;
 }
 
 export function archiveVault(checkpoint) {
-  const activeKey = recordKey(checkpoint);
+  const activeKey = localStorage.getItem(walletRecordKey) !== null ? walletRecordKey : recordKey(checkpoint);
   const sealed = localStorage.getItem(activeKey);
   if (sealed === null) return null;
   let timestamp = Date.now();
@@ -49,10 +74,13 @@ export function archiveVault(checkpoint) {
     throw new Error('Could not archive the encrypted wallet.');
   }
   localStorage.removeItem(activeKey);
+  if (activeKey === walletRecordKey) {
+    localStorage.removeItem(recordKey(checkpoint));
+  }
   return archiveKey;
 }
 
-async function readSeed(sealed, password, checkpoint, mode, chainId) {
+async function readSeed(sealed, password, checkpoint, mode, chainId, { allowCrossNetwork = false } = {}) {
   if (typeof sealed !== 'string' || sealed.length > 8192) throw new Error('Invalid Vase backup.');
   let seed;
   let backupCheckpoint;
@@ -61,9 +89,16 @@ async function readSeed(sealed, password, checkpoint, mode, chainId) {
     if (envelope.keyMetadata?.algorithm !== 'PBKDF2'
         || envelope.keyMetadata.params?.iterations !== 900000) throw new Error();
     const payload = await decrypt(password, sealed);
-    if (payload?.format !== format || typeof payload.seed !== 'string' || !seedPattern.test(payload.seed)) throw new Error();
+    const isUnified = payload?.format === walletFormat;
+    const isLegacy = payload?.format === format;
+    if ((!isUnified && !isLegacy) || typeof payload.seed !== 'string' || !seedPattern.test(payload.seed)) throw new Error();
     backupCheckpoint = payload.checkpoint;
-    if (backupCheckpoint !== checkpoint) throw new Error('checkpoint');
+    if (backupCheckpoint && backupCheckpoint !== checkpoint && previousTestnetCheckpoints(chainId).includes(backupCheckpoint)) {
+      throw new Error('checkpoint');
+    }
+    if (isLegacy && backupCheckpoint !== checkpoint && !allowCrossNetwork) {
+      throw new Error('checkpoint');
+    }
     seed = hexToBytes(payload.seed);
   } catch (error) {
     if (error.message === 'checkpoint') {
@@ -78,31 +113,43 @@ async function readSeed(sealed, password, checkpoint, mode, chainId) {
 
 // Caller holds an exclusive Web Lock from opening through locking the wallet.
 export async function openVault(checkpoint, password, mode, file, { chainId } = {}) {
-  const current = vaultStatus(checkpoint);
+  const current = vaultStatus(checkpoint, { chainId });
   const restoring = mode === 'restore' || mode === 'recover';
   if (current !== (restoring ? 'create' : mode)) {
     throw new Error('Wallet storage changed. Reload before continuing.');
   }
   const legacy = localStorage.getItem(legacyKey(checkpoint));
   let sealed;
+  let localRecord = null;
+  const retiredSlot = isRetiredTestnetCheckpoint(checkpoint);
+  const targetStorageKey = retiredSlot ? recordKey(checkpoint) : walletRecordKey;
+  const targetFormat = retiredSlot ? format : walletFormat;
   if (mode === 'create' || mode === 'migrate' || mode === 'recover') {
     if (password.length < 12) throw new Error('Use at least 12 characters.');
     if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
     const newSeed = mode === 'recover' ? decodeRecoveryCode(file, checkpoint, { chainId })
       : legacy === null ? crypto.getRandomValues(new Uint8Array(32)) : null;
     try {
-      sealed = await encrypt(password, { format, checkpoint, seed: legacy ?? bytesToHex(newSeed) });
+      sealed = await encrypt(password, { format: targetFormat, checkpoint, seed: legacy ?? bytesToHex(newSeed) });
     } finally { newSeed?.fill(0); }
+  } else if (mode === 'restore') {
+    sealed = file;
   } else {
-    sealed = mode === 'restore' ? file : backup(checkpoint);
+    localRecord = findLocalVaultRecord(checkpoint, chainId);
+    sealed = localRecord?.sealed ?? backup(checkpoint);
   }
 
-  const seed = await readSeed(sealed, password, checkpoint, mode, chainId);
+  const seed = await readSeed(sealed, password, checkpoint, mode, chainId, {
+    allowCrossNetwork: Boolean(localRecord?.crossNetwork),
+  });
   try {
     if (legacy !== null && bytesToHex(seed) !== legacy) throw new Error('Existing key differs from the backup.');
     if (mode !== 'unlock') {
-      localStorage.setItem(recordKey(checkpoint), sealed);
+      localStorage.setItem(targetStorageKey, sealed);
       if (backup(checkpoint) !== sealed) throw new Error('Could not save the encrypted wallet.');
+    } else if (localRecord && !localRecord.unified && !retiredSlot) {
+      const upgraded = await encrypt(password, { format: walletFormat, checkpoint, seed: bytesToHex(seed) });
+      localStorage.setItem(walletRecordKey, upgraded);
     }
     if (legacy !== null) localStorage.removeItem(legacyKey(checkpoint));
     return seed;
@@ -122,13 +169,13 @@ export async function importPairedSeed(checkpoint, password, seedBytes) {
     throw new Error('Invalid paired wallet seed.');
   }
   const sealed = await encrypt(password, {
-    format,
+    format: walletFormat,
     checkpoint,
     seed: bytesToHex(seedBytes),
   });
   const verified = await readSeed(sealed, password, checkpoint, 'recover');
   try {
-    localStorage.setItem(recordKey(checkpoint), sealed);
+    localStorage.setItem(walletRecordKey, sealed);
     if (backup(checkpoint) !== sealed) {
       throw new Error('Could not save the encrypted wallet.');
     }
@@ -142,7 +189,7 @@ export async function importPairedSeed(checkpoint, password, seedBytes) {
 // Explicit account migration: read existing seed without mutating any old
 // slots. The caller must hold the exclusive wallet Web Lock.
 export async function readVaultForAccountMigration(checkpoint, password) {
-  const sealed = localStorage.getItem(recordKey(checkpoint));
+  const sealed = localStorage.getItem(walletRecordKey) ?? localStorage.getItem(recordKey(checkpoint));
   const legacy = localStorage.getItem(legacyKey(checkpoint));
   if (sealed === null && legacy === null) throw new Error('No existing wallet to move.');
   if (legacy !== null && !seedPattern.test(legacy)) throw new Error('Existing wallet key is invalid.');
@@ -158,13 +205,14 @@ export async function readVaultForAccountMigration(checkpoint, password) {
 // Called only after the new account vault decrypts correctly from local
 // storage. Preserve prior encrypted ciphertext; never archive plaintext.
 export function finalizeVaultAccountMigration(checkpoint, source) {
-  if (localStorage.getItem(recordKey(checkpoint)) !== source.sealed
+  const activeKey = localStorage.getItem(walletRecordKey) !== null ? walletRecordKey : recordKey(checkpoint);
+  if (localStorage.getItem(activeKey) !== source.sealed
       || localStorage.getItem(legacyKey(checkpoint)) !== source.legacy) {
     throw new Error('Wallet storage changed. Reload before continuing.');
   }
   if (source.sealed !== null) {
     archiveVault(checkpoint);
-    if (localStorage.getItem(recordKey(checkpoint)) !== null) {
+    if (localStorage.getItem(activeKey) !== null) {
       throw new Error('Could not finish moving the old encrypted wallet.');
     }
   }
