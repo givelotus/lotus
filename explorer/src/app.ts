@@ -2,7 +2,7 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, transactionStatusLabel, transactionSummary } from './records.js';
+import { copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, setStripMempool, transactionStatusLabel, transactionSummary } from './records.js';
 import { nativeAddress } from './address-codec.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
@@ -285,11 +285,15 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
   if(route==='/network'){
    const env = await pinned.get('/blocks?page_size=12');
    const blocks = (env.data.items as Json[]).map(object);
-   const analytics = networkAnalytics(client, own.signal, env, blocks);
+   const activityElements = recentBlockActivity(blocks);
+   const stripEl = activityElements.find(el => el.classList.contains('block-strip'));
+   const analytics = networkAnalytics(client, own.signal, env, blocks, mempool => {
+    if (stripEl) setStripMempool(stripEl, mempool);
+   });
    pending.append(node('h2','Network overview'), ...analytics.elements);
    startAnalytics = analytics.start;
    const activity = node('section');
-   activity.append(node('h3', 'Latest blocks'), ...recentBlockActivity(blocks));
+   activity.append(node('h3', 'Latest blocks'), ...activityElements);
    pending.append(activity);
   }
   else if(route==='/transactions'){

@@ -151,11 +151,126 @@ function formatRelativeAge(seconds: Json | undefined): string {
   return blockTime(seconds).split(' ')[0] ?? '—';
 }
 
-function blockStrip(items: ObjectValue[]): HTMLElement {
+export interface MempoolSnapshot {
+  tx_count: string;
+  bytes: string;
+  min_fee_per_kb_atoms: string;
+}
+
+const DEFAULT_BLOCK_CAPACITY_BYTES = 1_000_000;
+
+export function parseMempool(raw: MempoolSnapshot | Json | undefined): MempoolSnapshot | null {
+  if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as ObjectValue;
+  if (typeof o.tx_count !== 'string' || typeof o.bytes !== 'string' || typeof o.min_fee_per_kb_atoms !== 'string') return null;
+  if (!/^(0|[1-9][0-9]*)$/.test(o.tx_count) || !/^(0|[1-9][0-9]*)$/.test(o.bytes) || !/^(0|[1-9][0-9]*)$/.test(o.min_fee_per_kb_atoms)) return null;
+  return { tx_count: o.tx_count, bytes: o.bytes, min_fee_per_kb_atoms: o.min_fee_per_kb_atoms };
+}
+
+export function formatFeeRate(atomsPerKb: string): string {
+  const atoms = BigInt(atomsPerKb);
+  if (atoms >= 1_000_000n) {
+    const whole = atoms / 1_000_000n;
+    const fraction = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+    return new Intl.NumberFormat('en-US').format(whole) + (fraction ? '.' + fraction : '') + ' XPI/kB';
+  }
+  return new Intl.NumberFormat('en-US').format(atoms) + ' drops/kB';
+}
+
+function mempoolFillPercent(bytesRaw: string, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): number {
+  const bytes = Number(bytesRaw);
+  if (!Number.isFinite(bytes) || bytes <= 0 || capacityBytes <= 0) return 0;
+  return Math.min(100, Math.max(4, Math.round((bytes / capacityBytes) * 100)));
+}
+
+function mempoolFillBar(bytesRaw: string, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const pct = mempoolFillPercent(bytesRaw, capacityBytes);
+  const track = node('div');
+  track.className = 'mempool-fill-track';
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', 'Queued block fill');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
+  track.setAttribute('aria-valuenow', String(pct));
+  track.title = formatBytes(bytesRaw) + ' queued (' + pct + '% of 1 MB reference block)';
+  const fill = node('div');
+  fill.className = 'mempool-fill-bar';
+  fill.style.width = pct + '%';
+  track.append(fill);
+  return track;
+}
+
+export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const card = node('div');
+  card.className = 'block-strip-card block-strip-mempool';
+  card.dataset.mempoolCard = 'true';
+  card.setAttribute('aria-label', 'Next block (Mempool)');
+
+  const top = node('div');
+  top.className = 'block-strip-top';
+  const title = node('span', 'Next block');
+  title.className = 'block-strip-height mempool-title';
+  const pill = node('span', 'Mempool');
+  pill.className = 'mempool-pill';
+  top.append(title, pill);
+
+  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
+  const txLabel = txCount + (mempool.tx_count === '1' ? ' tx' : ' txs');
+  const meta = node('div');
+  meta.className = 'block-strip-meta';
+  meta.append(
+    node('span', txLabel),
+    node('span', formatBytes(mempool.bytes)),
+  );
+
+  const foot = node('div');
+  foot.className = 'block-strip-foot';
+  const fee = node('span', 'Min ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+  fee.className = 'mempool-fee';
+  foot.append(fee);
+
+  card.append(top, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
+  return card;
+}
+
+export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
+  const card = node('article');
+  card.className = 'analytics-card mempool-overview-card';
+  card.dataset.mempoolOverview = 'true';
+  card.setAttribute('aria-label', 'Next block (Mempool)');
+
+  const head = node('div');
+  head.className = 'mempool-overview-head';
+  const title = node('span', 'Next block (Mempool)');
+  title.className = 'analytics-card-title';
+  const pill = node('span', 'Live');
+  pill.className = 'mempool-pill';
+  head.append(title, pill);
+
+  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
+  const main = node('strong', txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
+  main.className = 'analytics-card-value';
+
+  const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+  detail.className = 'analytics-card-detail';
+
+  card.append(head, main, mempoolFillBar(mempool.bytes, capacityBytes), detail);
+  return card;
+}
+
+export function setStripMempool(strip: HTMLElement, rawMempool: MempoolSnapshot | Json | null | undefined): void {
+  strip.querySelector('[data-mempool-card="true"]')?.remove();
+  const mempool = parseMempool(rawMempool);
+  if (!mempool) return;
+  strip.prepend(mempoolStripCard(mempool));
+}
+
+function blockStrip(items: ObjectValue[], mempool?: MempoolSnapshot | null): HTMLElement {
   const strip = node('div');
   strip.className = 'block-strip';
   strip.setAttribute('role', 'region');
   strip.setAttribute('aria-label', 'Recent blocks visual strip');
+  if (mempool) strip.append(mempoolStripCard(mempool));
   for (let i = 0; i < items.length; i++) {
     const block = items[i]!;
     const id = String(block.block_id);
@@ -198,7 +313,7 @@ function blockStrip(items: ObjectValue[]): HTMLElement {
   return strip;
 }
 
-export function recentBlockActivity(blocks: ObjectValue[]) {
+export function recentBlockActivity(blocks: ObjectValue[], rawMempool?: MempoolSnapshot | Json | null) {
   if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
 
   const transactions = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
@@ -217,7 +332,7 @@ export function recentBlockActivity(blocks: ObjectValue[]) {
     toggle.textContent = stripEnabled ? 'Block strip: On' : 'Block strip: Off';
   };
   syncToggle();
-  const strip = blockStrip(blocks);
+  const strip = blockStrip(blocks, parseMempool(rawMempool));
   strip.hidden = !stripEnabled;
   toggle.addEventListener('click', () => {
     stripEnabled = !stripEnabled;
@@ -302,13 +417,31 @@ export function blockTransactions(items: ObjectValue[]) {
   return list;
 }
 
+export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
+  const txStatus = record.tx_status ?? record.status;
+  if (txStatus === 'frozen') return txBadge('Frozen by Snowstorm', 'frozen');
+  if (txStatus === 'unconfirmed') return txBadge('Unconfirmed', 'unconfirmed');
+  if (record.finality === 'finalized') return txBadge('Finalized', 'finalized');
+  const confirmations = String(record.confirmations ?? '1');
+  const label = 'Confirmed · ' + confirmations + (confirmations === '1' ? ' block' : ' blocks');
+  return txBadge(label, 'confirmed');
+}
+
 export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
-  const location = object(record.location);
-  const confirmations = String(record.confirmations);
+  const hasLocation = record.location !== null && typeof record.location === 'object' && !Array.isArray(record.location);
   const status = node('p');
-  status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
-    ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'),
-    record.finality === 'finalized' ? ' · Block finalized' : ' · Block finalization unknown');
+  if (hasLocation) {
+    const location = object(record.location);
+    const confirmations = String(record.confirmations);
+    status.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)),
+      ' · ' + confirmations + (confirmations === '1' ? ' confirmation' : ' confirmations'),
+      record.finality === 'finalized' ? ' · Block finalized' : ' · Block finalization unknown');
+  } else {
+    status.textContent = 'Not yet included in a block';
+  }
+  const badgeBar = node('div');
+  badgeBar.className = 'tx-status-bar';
+  badgeBar.append(transactionFinalityBadge(record));
   const technical = node('div');
   technical.append(fields([
     ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
@@ -318,6 +451,7 @@ export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
   return [
     status,
     node('p', 'Network fee unavailable.'),
+    badgeBar,
     fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
     details('Technical details', technical),
   ];
@@ -330,9 +464,31 @@ export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
     typeof record.prev_txid === 'string' && NULL_HASH.test(record.prev_txid);
 }
 
-function txBadge(label: string, variant: 'coinbase' | 'token' | 'burn' | 'contract'): HTMLElement {
+type TxBadgeVariant =
+  | 'coinbase'
+  | 'token'
+  | 'burn'
+  | 'contract'
+  | 'covenant'
+  | 'standard'
+  | 'unspent'
+  | 'spent'
+  | 'finalized'
+  | 'confirmed'
+  | 'frozen'
+  | 'unconfirmed';
+
+function txBadge(label: string, variant: TxBadgeVariant): HTMLElement {
   const el = node('span', label);
   el.className = 'tx-badge tx-badge-' + variant;
+  return el;
+}
+
+function txLinkBadge(label: string, route: string, variant: TxBadgeVariant, title: string): HTMLAnchorElement {
+  const el = link(route, label);
+  el.className = 'tx-badge tx-badge-' + variant;
+  el.title = title;
+  el.setAttribute('aria-label', title);
   return el;
 }
 
@@ -432,9 +588,38 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   }
 
   const badges: HTMLElement[] = [];
-  if (record.is_burn) badges.push(txBadge('Burn', 'burn'));
+  const creation = record.creation !== null && typeof record.creation === 'object' && !Array.isArray(record.creation)
+    ? record.creation as ObjectValue
+    : undefined;
+  if (record.is_burn) {
+    badges.push(txBadge('Burn', 'burn'));
+  } else if (spend) {
+    const spendTx = spend.transaction !== null && typeof spend.transaction === 'object' && !Array.isArray(spend.transaction)
+      ? (spend.transaction as ObjectValue).txid
+      : undefined;
+    if (typeof spendTx === 'string' && spendTx.length > 0) {
+      badges.push(txLinkBadge('Spent', '/transactions/by-id/' + spendTx, 'spent', 'View spending transaction ' + spendTx));
+    } else {
+      badges.push(txBadge('Spent', 'spent'));
+    }
+  } else if (pendingSpend) {
+    const pendingTx = typeof pendingSpend.txid === 'string' && pendingSpend.txid.length > 0 ? pendingSpend.txid : undefined;
+    if (pendingTx) {
+      badges.push(txLinkBadge('Spent (pending)', '/transactions/by-id/' + pendingTx, 'spent', 'View pending spending transaction ' + pendingTx));
+    } else {
+      badges.push(txBadge('Spent (pending)', 'spent'));
+    }
+  } else if (creation) {
+    badges.push(txBadge('Unspent', 'unspent'));
+  }
+  if (creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
   if (record.has_token) badges.push(txBadge('Token', 'token'));
-  if (branches.length > 1 || record.has_state === true || paths.some(path => path.length > 1)) {
+  if (branches.length > 1) {
+    badges.push(txBadge('MAST covenant (' + branches.length + ' branches)', 'covenant'));
+  } else if (!record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
+    badges.push(txBadge('Standard pay', 'standard'));
+  }
+  if (record.has_state === true || paths.some(path => path.length > 1)) {
     badges.push(txBadge('Contract', 'contract'));
   }
 
