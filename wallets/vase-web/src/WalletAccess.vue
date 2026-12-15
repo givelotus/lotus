@@ -273,24 +273,25 @@ async function tryCompleteExtAuthHandoff(authority = null) {
   }
 }
 
+function clearClaimEntryFromUrl() {
+  pendingClaimEntry.value = null;
+  claimOverlayOpen.value = false;
+  if (typeof window !== 'undefined' && (window.location.pathname.startsWith('/claim') || window.location.hash.startsWith('#claim'))) {
+    window.history.replaceState(null, '', '/');
+  }
+}
+
 async function createQuickWalletForClaim() {
   if (!checkpoint.value) return;
-  if (vaultStatus(checkpoint.value) !== 'create') {
-    claimOverlayOpen.value = false;
-    error.value = 'Unlock your wallet to claim this Lotus gift.';
-    return;
-  }
-  busy.value = true;
+  claimOverlayOpen.value = false;
   error.value = '';
-  try {
-    const quickPass = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    const opened = await openVault(checkpoint.value, quickPass, 'new', '');
-    seed.value = opened;
-    claimOverlayOpen.value = false;
-  } catch (failure) {
-    error.value = failure?.message || 'Could not create wallet to claim gift.';
-  } finally {
-    busy.value = false;
+  if (vaultStatus(checkpoint.value, { chainId: network.value.chainId }) !== 'create') {
+    accountNotice.value = 'Unlock your wallet below — your Lotus Payment Link will open automatically right after.';
+  } else {
+    accountNotice.value = 'Create or sign in to a wallet below — your Lotus Payment Link will open automatically right after.';
+  }
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 }
 const submittedId = ref(submittedReceipt(location.hash));
@@ -1173,7 +1174,7 @@ onBeforeUnmount(() => {
       @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
       @switch-network="handleSwitchNetwork"
-      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="pendingClaimEntry = null" @lock-wallet="lock">
+      @leave-settings="clearSettings" @consume-payment-request="pendingPaymentRequest = null" @consume-claim-entry="clearClaimEntryFromUrl" @lock-wallet="lock">
       <template #home-prompt>
         <aside v-if="showPasskeyPromptBanner" class="passkey-prompt-card passkey-prompt-banner" data-testid="passkey-prompt-banner">
           <p role="status" class="passkey-prompt-copy">{{ localPasskeyError || 'Unlock Vase faster with a passkey on this device.' }}</p>
@@ -1682,7 +1683,7 @@ onBeforeUnmount(() => {
     :wallet="null"
     :busy="busy"
     @create-wallet-and-claim="createQuickWalletForClaim"
-    @close="claimOverlayOpen = false; pendingClaimEntry = null"
+    @close="clearClaimEntryFromUrl"
   />
 </template>
 <style scoped>

@@ -359,7 +359,7 @@ async function refreshInbox({ background = false } = {}) {
         }
         const label = item.recipientName || match?.recipientLabel || 'Claim Link Recipient';
         saveContact(props.checkpoint, item.recipientPaymentCode, label);
-        contactsByAddress.value = getContactsMap(props.checkpoint);
+        refreshContacts();
       }
     }
     const existingRead = new Map(inboxItems.value.map(item => [item.id, Boolean(item.read)]));
@@ -3253,7 +3253,7 @@ onBeforeUnmount(() => {
       :busy="busy"
       @close="(detail) => { giftOpen = false; refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); if (detail?.returnHome) void show('home'); }"
       @switch-mode="(nextMode) => { giftMode = nextMode; }"
-      @complete="() => { contactsByAddress = getContactsMap(props.checkpoint); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); void sync(); }"
+      @complete="() => { refreshContacts(); notesByTxid = getNotesMap(props.checkpoint); refreshPendingOutgoingGifts(); if (giftMode === 'claim') emit('consume-claim-entry'); void sync(); }"
     />
 
     <VaseDrawer

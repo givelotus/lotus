@@ -661,9 +661,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    v-if="open && mode === 'claim'"
-    class="envelope-claim-backdrop"
+  <Teleport to="body">
+    <div
+      v-if="open && mode === 'claim'"
+      class="envelope-claim-backdrop"
     :class="{ 'envelope-backdrop--fading': envelopePhase === 'fading' }"
     role="dialog"
     aria-modal="true"
@@ -776,10 +777,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </div>
+  </Teleport>
 
   <!-- PENDING OUTGOING PAYMENT LINKS MODE -->
   <VaseDrawer
-    v-else-if="open && mode === 'pending'"
+    v-if="open && mode === 'pending'"
     :open="open"
     title="Pending Payment Links"
     subtitle="Track unclaimed links and reclaim expired funds back to your wallet."
@@ -859,7 +861,7 @@ onBeforeUnmount(() => {
 
   <!-- CREATE / GENERATE PAYMENT LINK MODE -->
   <VaseDrawer
-    v-else-if="open"
+    v-else-if="open && mode !== 'claim'"
     :open="open"
     title="Generate Payment Link"
     subtitle="Lock XPI in a Claim Link with an optional 4-digit PIN and envelope theme."
@@ -1121,6 +1123,8 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .gift-sheet-card,
 .envelope-card {
