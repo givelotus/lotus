@@ -97,7 +97,7 @@ export const LOTUS_TESTNET: LotusChainDescriptor = Object.freeze({
 
 /** Require both admission pins before configuring a public Chronik endpoint. */
 export function lotusPublicTestnetDescriptor(
-  coreHashOrder: 'native' | 'reverse-native' = 'reverse-native',
+  coreHashOrder: 'native' | 'reverse-native' = 'native',
 ): LotusChainDescriptor {
   const profile: {
     readonly chainId: string

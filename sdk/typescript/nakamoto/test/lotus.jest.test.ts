@@ -210,7 +210,7 @@ describe('Lotus descriptor', () => {
       })
     }
     expect(lotusPublicTestnetDescriptor()).toEqual(
-      lotusPublicTestnetDescriptor('reverse-native'),
+      lotusPublicTestnetDescriptor('native'),
     )
     expect(CHAINS.every(chain => chain.format === 'bitcoin')).toBe(true)
   })
