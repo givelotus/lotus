@@ -5,7 +5,7 @@ import { DIRECT_NODE_RPC_HASH_ORDER } from '../../node-pwa/src/lib/lotus-rpc-has
 import { compactTarget } from '../../node-pwa/src/lib/mining-work.js';
 import { decodePoolJob, poolWorkerPayout } from '../../node-pwa/src/lib/pool-mining.js';
 import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
-import { RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
+import { BrowserPoolMiner, RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
 import { createNativeMiningPool } from '../src/native-mining-pool.js';
 import { knownNetworks } from '../src/networks.js';
 import { connectSrcDirective, resolveMiningPoolOrigin } from '../scripts/live-server.mjs';
@@ -33,7 +33,7 @@ const job = {
   coinbase_outputs: [{ value_sats: '9007199254741118', script_hex: '', branch_root: '12'.repeat(32) }],
 };
 
-function fixture({ poolOrigin = '' } = {}) {
+function fixture({ poolOrigin = '', EventSource } = {}) {
   const calls = [];
   const tip = { blockId: parent, height: 4n };
   const data = {
@@ -44,7 +44,7 @@ function fixture({ poolOrigin = '' } = {}) {
     async submit() { return { accepted: true, block_found: true, block_hash: '07'.repeat(32) }; },
   };
   const pool = createNativeMiningPool({
-    address, label: 'vase-fixture', profile, checkpoint, poolOrigin,
+    address, label: 'vase-fixture', profile, checkpoint, poolOrigin, EventSource,
     verifyCheckpoint: () => data.verifyCheckpoint(),
     chronik: {
       async status() { return data.status; },
@@ -256,4 +256,220 @@ test('canonical node pool origins default per network in hosted mode and remain 
     connectSrcDirective({ miningPoolOrigin: '', hosted: false, networks: 'testnet' }),
     "'self'",
   );
+});
+
+function createFakeEventSourceClass() {
+  const instances = [];
+  class FakeEventSource {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 2;
+    constructor(url, options) {
+      this.url = url;
+      this.options = options;
+      this.readyState = FakeEventSource.CONNECTING;
+      this.closed = false;
+      this.listeners = new Map();
+      instances.push(this);
+    }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      this.listeners.get(type)?.delete(fn);
+    }
+    emit(type, event = {}) {
+      if (type === 'open') this.readyState = FakeEventSource.OPEN;
+      for (const fn of [...(this.listeners.get(type) ?? [])]) fn(event);
+    }
+    close() {
+      this.closed = true;
+      this.readyState = FakeEventSource.CLOSED;
+    }
+  }
+  return { FakeEventSource, instances };
+}
+
+function makeNextTipJob(nextParent, nextHeight, nextJobId) {
+  const nextHeader = new Uint8Array(134);
+  nextHeader.set(hexToBytes(nextParent));
+  new DataView(nextHeader.buffer).setUint32(32, 0x207fffff, true);
+  return {
+    ...job,
+    job_id: nextJobId,
+    height: nextHeight,
+    prev_block_hash: nextParent,
+    header_hex: bytesToHex(setHeaderNonce(nextHeader, 0xffffffn << 40n)),
+  };
+}
+
+test('SSE happy path delivers pushed job events immediately to BrowserPoolMiner without polling', async () => {
+  const { FakeEventSource, instances } = createFakeEventSourceClass();
+  const { calls, pool, data } = fixture({
+    poolOrigin: 'https://testnet.lotus.net',
+    EventSource: FakeEventSource,
+  });
+  const { terms } = await pool.review();
+
+  const messages = [];
+  const secondWorkDispatched = Promise.withResolvers();
+  const fakeWorker = {
+    terminated: false,
+    postMessage(msg) {
+      messages.push(msg);
+      if (msg.type === 'work') secondWorkDispatched.resolve(msg);
+    },
+    terminate() { this.terminated = true; },
+  };
+
+  const states = [];
+  const miner = new BrowserPoolMiner({
+    rpc: pool,
+    rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
+    createWorker: () => fakeWorker,
+    jobRefreshMs: 60_000,
+    onState: patch => states.push(patch),
+  });
+
+  try {
+    await miner.start(pool.workerId, pool.descriptor, terms);
+    assert.equal(instances.length, 1);
+    const source = instances[0];
+    const sseUrl = new URL(source.url);
+    assert.equal(sseUrl.origin, 'https://testnet.lotus.net');
+    assert.equal(sseUrl.pathname, '/pool/jobs');
+    assert.equal(sseUrl.searchParams.get('worker'), worker);
+    assert.equal(sseUrl.searchParams.get('sse'), '1');
+    assert.equal(sseUrl.searchParams.get('longpoll'), '1');
+    assert.deepEqual(source.options, { withCredentials: false });
+    assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
+    assert.equal(messages.filter(m => m.type === 'start').length, 1);
+
+    // Advance chain tip and push new job over SSE `event: job`.
+    const nextParent = '11'.repeat(32);
+    const pushedJob = makeNextTipJob(nextParent, 6, '18446744073709551614');
+    const nextTip = { blockId: nextParent, height: 5n };
+    data.tip = nextTip;
+    data.status = { ready: true, binding, indexedAnchor: nextTip, authoritativeAnchor: nextTip };
+    data.job = pushedJob;
+
+    source.emit('open');
+    source.emit('job', { data: JSON.stringify(pushedJob) });
+    const dispatched = await secondWorkDispatched.promise;
+    assert.equal(dispatched.type, 'work');
+    assert.equal(bytesToHex(dispatched.work.header), pushedJob.header_hex);
+    // No additional GET /pool/jobs poll was needed.
+    assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
+
+    // Simulate normal lotusd single-event EOF reconnect (CONNECTING = 0): must NOT fall back.
+    source.readyState = FakeEventSource.CONNECTING;
+    source.emit('error');
+    assert.equal(source.closed, false);
+
+    // Shares against the SSE-pushed job are accepted by native-mining-pool.
+    const shareResult = await pool.call('submitminingshare', [pushedJob.job_id, pool.workerId, '18446744073709551615'], {});
+    assert.equal(shareResult.accepted, true);
+
+    miner.stop();
+    assert.equal(source.closed, true);
+    assert.equal(fakeWorker.terminated, true);
+    assert.equal(states.some(s => s.running === false && /error|failed|unavailable/i.test(s.status ?? '')), false);
+  } finally {
+    miner.stop();
+  }
+});
+
+test('SSE 404/unsupported error seamlessly falls back to GET /pool/jobs polling with zero errors', async () => {
+  const { FakeEventSource, instances } = createFakeEventSourceClass();
+  const { calls, pool, data } = fixture({
+    poolOrigin: 'https://testnet.lotus.net',
+    EventSource: FakeEventSource,
+  });
+  const { terms } = await pool.review();
+
+  const polledWorkDispatched = Promise.withResolvers();
+  const fakeWorker = {
+    postMessage(msg) {
+      if (msg.type === 'work') polledWorkDispatched.resolve(msg);
+    },
+    terminate() {},
+  };
+
+  const states = [];
+  const miner = new BrowserPoolMiner({
+    rpc: pool,
+    rpcHashOrder: DIRECT_NODE_RPC_HASH_ORDER,
+    createWorker: () => fakeWorker,
+    jobRefreshMs: 25,
+    onState: patch => states.push(patch),
+  });
+
+  try {
+    await miner.start(pool.workerId, pool.descriptor, terms);
+    states.length = 0;
+    assert.equal(instances.length, 1);
+    const source = instances[0];
+    assert.equal(calls.filter(c => c.url === '/pool/jobs').length, 1);
+
+    // Advance chain tip for the next polled job, then simulate 404/501/non-SSE error.
+    const nextParent = '22'.repeat(32);
+    const polledJob = makeNextTipJob(nextParent, 6, '999');
+    const nextTip = { blockId: nextParent, height: 5n };
+    data.tip = nextTip;
+    data.status = { ready: true, binding, indexedAnchor: nextTip, authoritativeAnchor: nextTip };
+    data.job = polledJob;
+
+    source.readyState = FakeEventSource.CLOSED;
+    source.emit('error');
+    assert.equal(source.closed, true);
+
+    const dispatched = await polledWorkDispatched.promise;
+    assert.equal(bytesToHex(dispatched.work.header), polledJob.header_hex);
+    assert.ok(calls.filter(c => c.url === '/pool/jobs').length >= 2);
+    // Zero user-facing stop/error states during fallback.
+    assert.equal(states.some(s => s.running === false), false);
+  } finally {
+    miner.stop();
+  }
+});
+
+test('missing EventSource immediately falls back to polling and abort cleanly tears down SSE', async () => {
+  // Missing EventSource in environment -> immediate fallback, no throw.
+  const { pool: noSsePool } = fixture({ EventSource: undefined });
+  let fallbackCount = 0;
+  const noopClose = noSsePool.subscribeJobs({
+    onFallback() { fallbackCount++; },
+    onError() { assert.fail('Should not report an error on fallback'); },
+  });
+  assert.equal(fallbackCount, 1);
+  noopClose();
+
+  // AbortSignal cleanly closes EventSource and ignores subsequent events.
+  const { FakeEventSource, instances } = createFakeEventSourceClass();
+  const { pool } = fixture({ EventSource: FakeEventSource });
+  const controller = new AbortController();
+  const received = [];
+  let abortedFallback = 0;
+  pool.subscribeJobs({
+    signal: controller.signal,
+    onJob: j => received.push(j),
+    onFallback: () => { abortedFallback++; },
+    onError: () => { assert.fail('Should not report an error on abort'); },
+  });
+  assert.equal(instances.length, 1);
+  const source = instances[0];
+  assert.equal(source.closed, false);
+
+  controller.abort();
+  assert.equal(source.closed, true);
+  assert.equal(source.listeners.get('job')?.size ?? 0, 0);
+  assert.equal(source.listeners.get('error')?.size ?? 0, 0);
+
+  // Late events after abort are ignored and do not trigger fallback.
+  source.emit('job', { data: JSON.stringify(job) });
+  source.emit('error');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(received.length, 0);
+  assert.equal(abortedFallback, 0);
 });
