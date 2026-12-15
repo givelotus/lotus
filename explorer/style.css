@@ -203,7 +203,8 @@ textarea { inline-size: 100%; min-block-size: 5rem; font-family: monospace; marg
   min-inline-size: 0;
   align-items: center;
 }
-.search-input-wrap input { inline-size: 100%; padding-inline-end: 5.5rem; }
+.search-input-wrap input { inline-size: 100%; padding-inline-end: .75rem; }
+.search-input-wrap:has(.search-detect-pill:not([hidden])) input { padding-inline-end: 5.5rem; }
 .search-detect-pill {
   position: absolute;
   inset-inline-end: .5rem;
@@ -245,7 +246,7 @@ textarea { inline-size: 100%; min-block-size: 5rem; font-family: monospace; marg
   margin: -1px;
   padding: 0;
 }
-#results { min-block-size: 10rem; transition: opacity 120ms ease; }
+#results { min-block-size: 70vh; transition: opacity 120ms ease; }
 #results[aria-busy="true"] { opacity: .65; }
 #results > h2 { margin-block: .65rem; }
 #results > section { margin-block: .65rem .9rem; }
@@ -311,14 +312,14 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monos
 }
 .block-activity-bar p { margin: 0; color: var(--muted); font-size: .9rem; }
 .block-strip-toggle {
-  padding: .3rem .65rem;
+  padding: .3rem .75rem;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: #0f131c;
   color: var(--muted);
   font-size: .78rem;
   font-weight: 650;
-  min-block-size: 32px;
+  min-block-size: 38px;
 }
 .block-strip-toggle:hover { border-color: var(--accent); color: var(--ink); background: rgba(255, 255, 255, 0.05); }
 .block-strip-toggle[aria-pressed="true"] {
@@ -569,8 +570,18 @@ footer p { margin: 0; }
 
 @media (max-width: 42rem) {
   .page-sections { gap: 0 .7rem; }
+  .copy-btn { inline-size: 40px; block-size: 40px; }
+  .block-strip-toggle { min-block-size: 40px; }
+  details summary { min-block-size: 40px; display: flex; align-items: center; }
   dl { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   dd { margin-block-end: .32rem; }
+}
+
+@media (min-width: 361px) and (max-width: 42rem) {
+  #search .row { flex-wrap: nowrap; gap: .35rem; }
+  #search select.search-kind-select { max-inline-size: 5.2rem; padding-inline: .4rem; font-size: .8rem; }
+  .search-input-wrap { flex: 1 1 0; }
+  #search button { flex: 0 0 auto; padding-inline: .75rem; }
 }
 
 @media (max-width: 24rem) {
@@ -705,5 +716,5 @@ footer p { margin: 0; }
 .analytics-panel .analytics-source-line { max-inline-size: none; }
 @media (max-width: 42rem) {
   .analytics-page-sections { flex-wrap: wrap; gap: .15rem .7rem; }
-  .analytics-page-sections a { flex: 0 0 auto; white-space: nowrap; }
+  .analytics-page-sections a { flex: 0 1 auto; white-space: normal; }
 }
