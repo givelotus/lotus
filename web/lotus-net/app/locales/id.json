@@ -64,7 +64,8 @@
     "sessionsHide": "Sembunyikan sesi",
     "sessionsShow": "Tampilkan sesi",
     "sessionRevoked": "Sesi diakhiri.",
-    "sessionSignedOut": "Sesi Anda saat ini telah berakhir. Masuk lagi untuk melanjutkan."
+    "sessionSignedOut": "Sesi Anda saat ini telah berakhir. Masuk lagi untuk melanjutkan.",
+    "resetCheckbox": "Saya memahami bahwa ini tidak akan membuka cadangan dompet yang ada tanpa Recovery Code saya."
   },
   "citizensAuth": {
     "signIn": "Masuk",

@@ -64,7 +64,8 @@
     "sessionsHide": "Itago ang mga session",
     "sessionsShow": "Ipakita ang mga session",
     "sessionRevoked": "Natapos ang session.",
-    "sessionSignedOut": "Natapos ang kasalukuyan mong session. Mag-sign in muli upang magpatuloy."
+    "sessionSignedOut": "Natapos ang kasalukuyan mong session. Mag-sign in muli upang magpatuloy.",
+    "resetCheckbox": "Nauunawaan kong hindi nito maa-unlock ang umiiral na backup ng wallet nang wala ang aking Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Mag-sign in",

@@ -64,7 +64,8 @@
     "sessionsHide": "セッションを非表示",
     "sessionsShow": "セッションを表示",
     "sessionRevoked": "セッションを終了しました。",
-    "sessionSignedOut": "現在のセッションが終了しました。続行するには再度サインインしてください。"
+    "sessionSignedOut": "現在のセッションが終了しました。続行するには再度サインインしてください。",
+    "resetCheckbox": "Recovery Code がない場合、既存のウォレットバックアップは復号できないことを理解しました。"
   },
   "citizensAuth": {
     "signIn": "ログイン",

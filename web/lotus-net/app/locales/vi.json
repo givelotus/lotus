@@ -64,7 +64,8 @@
     "sessionsHide": "Ẩn các phiên",
     "sessionsShow": "Hiển thị các phiên",
     "sessionRevoked": "Đã kết thúc phiên.",
-    "sessionSignedOut": "Phiên hiện tại của bạn đã kết thúc. Đăng nhập lại để tiếp tục."
+    "sessionSignedOut": "Phiên hiện tại của bạn đã kết thúc. Đăng nhập lại để tiếp tục.",
+    "resetCheckbox": "Tôi hiểu việc này sẽ không mở khóa bản sao lưu ví hiện có nếu không có Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Đăng nhập",

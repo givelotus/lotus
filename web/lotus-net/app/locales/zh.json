@@ -64,7 +64,8 @@
     "sessionsHide": "隐藏会话",
     "sessionsShow": "显示会话",
     "sessionRevoked": "会话已结束。",
-    "sessionSignedOut": "您的当前会话已结束。请重新登录以继续。"
+    "sessionSignedOut": "您的当前会话已结束。请重新登录以继续。",
+    "resetCheckbox": "我理解如果没有 Recovery Code，此操作无法解锁现有的钱包备份。"
   },
   "citizensAuth": {
     "signIn": "登录",

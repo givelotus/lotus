@@ -64,7 +64,8 @@
     "sessionsHide": "Ocultar sesiones",
     "sessionsShow": "Mostrar sesiones",
     "sessionRevoked": "Sesión terminada.",
-    "sessionSignedOut": "Tu sesión actual ha terminado. Vuelve a iniciar sesión para continuar."
+    "sessionSignedOut": "Tu sesión actual ha terminado. Vuelve a iniciar sesión para continuar.",
+    "resetCheckbox": "Entiendo que esto no desbloqueará una copia de seguridad existente sin mi Recovery Code."
   },
   "citizensAuth": {
     "signIn": "Iniciar sesión",
