@@ -327,16 +327,11 @@ def _ed_prime_nonidentity(point: tuple[int, int]) -> bool:
 
 
 def _verify_ed25519(signature: bytes, public_key: bytes, message: bytes) -> bool:
-    if len(public_key) != 32:
-        raise VMError("CHECKDATASIG Ed25519 key encoding")
-    if len(signature) != 64:
-        raise VMError("CHECKDATASIG signature width")
+    """A well-formed key and a 64-byte signature: does it verify?"""
     decoded_key = _ed_decode(public_key)
-    if decoded_key is None:
-        raise VMError("CHECKDATASIG Ed25519 key encoding")
     commitment = _ed_decode(signature[:32])
     scalar = int.from_bytes(signature[32:], "little")
-    if (commitment is None or scalar >= _ED_L or
+    if (decoded_key is None or commitment is None or scalar >= _ED_L or
             not _ed_prime_nonidentity(decoded_key) or
             not _ed_prime_nonidentity(commitment)):
         return False
@@ -380,20 +375,25 @@ class _Curve:
             k >>= 1
         return result
 
-    def verify_digest(self, key: bytes, signature: bytes, message: bytes) -> bool:
-        """SEC1 compressed key, low-S r||s, message is the raw digest."""
+    def lift_key(self, key: bytes):
+        """The point of a SEC1 compressed key, or None if it is malformed."""
         if len(key) != 33 or key[0] not in (2, 3):
-            raise VMError("CHECKDATASIG key encoding")
-        if len(signature) != 64:
-            raise VMError("CHECKDATASIG signature width")
+            return None
         x = int.from_bytes(key[1:], "big")
         if x >= self.p:
-            raise VMError("CHECKDATASIG key encoding")
+            return None
         y = self._lift(x)
         if y is None:
-            raise VMError("CHECKDATASIG key encoding")
+            return None
         if (y & 1) != (key[0] & 1):
             y = self.p - y
+        return (x, y)
+
+    def verify_digest(self, key: bytes, signature: bytes, message: bytes) -> bool:
+        """Well-formed key, 64-byte low-S r||s, message is the raw digest."""
+        point_q = self.lift_key(key)
+        if point_q is None:
+            return False
         r = int.from_bytes(signature[:32], "big")
         s = int.from_bytes(signature[32:], "big")
         if not (1 <= r < self.n and 1 <= s <= self.n // 2):
@@ -401,7 +401,7 @@ class _Curve:
         e = int.from_bytes(message, "big")
         w = pow(s, -1, self.n)
         point = self._add(self._mul(e * w % self.n, self.g),
-                          self._mul(r * w % self.n, (x, y)))
+                          self._mul(r * w % self.n, point_q))
         return point is not None and point[0] % self.n == r
 
 
@@ -419,19 +419,20 @@ _SECP256K1 = _Curve(
     0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141)
 
 
-def _verify_bip340_message(signature: bytes, public_key: bytes, message: bytes) -> bool:
+def _bip340_key(public_key: bytes):
     if len(public_key) != 32:
         raise VMError("CHECKDATASIG x-only key encoding")
-    if len(signature) != 64:
-        raise VMError("CHECKDATASIG signature width")
     try:
         from coincurve import PublicKeyXOnly
     except ImportError as exc:
         raise UnsupportedFeature("coincurve 21 dependency is required for CHECKDATASIG") from exc
     try:
-        key = PublicKeyXOnly(public_key)
+        return PublicKeyXOnly(public_key)
     except ValueError as exc:
         raise VMError("CHECKDATASIG x-only key encoding") from exc
+
+
+def _verify_bip340_message(signature: bytes, key, message: bytes) -> bool:
     try:
         return bool(key.verify(signature, message))
     except ValueError:
@@ -440,17 +441,40 @@ def _verify_bip340_message(signature: bytes, public_key: bytes, message: bytes) 
 
 def _verify_datasig(signature: bytes, message: bytes, public_key: bytes,
                     algorithm: int) -> bool:
+    """CHECKDATASIG as the node has it (owner decision 2026-12-15).
+
+    A malformed key is a script error whatever the signature. An empty
+    signature is false, with no cryptographic check. Any other signature
+    must be 64 bytes and must verify: a wrong size is a script error, and so
+    is a 64-byte signature that fails (NULLFAIL). The result a script can
+    observe is therefore true, or false for an empty signature only, which
+    lets the node defer a signature check to its batch verifier.
+    """
     if algorithm not in (0, 1, 2, 3):
         raise VMError("CHECKDATASIG algorithm")
     if len(message) != 32:
         raise VMError("CHECKDATASIG message width")
     if algorithm == 0:
-        return _verify_bip340_message(signature, public_key, message)
-    if algorithm == 1:
-        return _P256.verify_digest(public_key, signature, message)
-    if algorithm == 2:
-        return _verify_ed25519(signature, public_key, message)
-    return _SECP256K1.verify_digest(public_key, signature, message)
+        key = _bip340_key(public_key)
+    elif algorithm == 2:
+        if len(public_key) != 32 or _ed_decode(public_key) is None:
+            raise VMError("CHECKDATASIG Ed25519 key encoding")
+    elif (_P256 if algorithm == 1 else _SECP256K1).lift_key(public_key) is None:
+        raise VMError("CHECKDATASIG key encoding")
+    if not signature:
+        return False
+    if len(signature) != 64:
+        raise VMError("CHECKDATASIG signature width")
+    if algorithm == 0:
+        valid = _verify_bip340_message(signature, key, message)
+    elif algorithm == 2:
+        valid = _verify_ed25519(signature, public_key, message)
+    else:
+        valid = (_P256 if algorithm == 1 else _SECP256K1).verify_digest(
+            public_key, signature, message)
+    if not valid:
+        raise VMError("CHECKDATASIG NULLFAIL")
+    return True
 
 
 def _instruction(script: bytes, pos: int, profile: VMProfile) -> tuple[Instruction, int]:
