@@ -39,6 +39,14 @@
     "./policy": "./dist/policy.js",
     "./call-runtime": "./dist/call-runtime.js",
     "./views": "./dist/views.js",
+    "./vm": {
+      "types": "./dist/vm.d.ts",
+      "default": "./dist/vm.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
     "./template": "./dist/template.js",
     "./transaction-runtime": "./dist/transaction-runtime.js",
     "./fees": {
