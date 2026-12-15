@@ -70,7 +70,7 @@ class _FakeChronik extends ChronikV2Client {
   Future<Uint8List> broadcast(Uint8List rawTransaction) async {
     broadcasted.add(rawTransaction);
     final tx = V2Transaction.decode(rawTransaction);
-    const profile = LotusWalletProfile.commissioned(V2Network.regtest);
+    const profile = LotusWalletProfile(V2Network.regtest);
     return tx.identities(profile.chainId).txid;
   }
 }

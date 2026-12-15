@@ -225,7 +225,7 @@ class V2Witness {
        arguments = arguments.map(_copy).toList();
 
   /// The branch leaf this witness reveals.
-  Uint8List get leaf => leafFor(LotusCommitmentDomain.commissioned);
+  Uint8List get leaf => leafFor(LotusCommitmentDomain.reset);
 
   Uint8List leafFor(LotusCommitmentDomain commitments) =>
       branchLeaf(script, commitments: commitments);
@@ -458,22 +458,22 @@ class V2TxIdentities {
 
 Uint8List inputCoreLeaf(
   List<int> encodedCore, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) => commitments.hash(V2Tag.inputCore, encodedCore);
 Uint8List inputFullLeaf(
   List<int> encoded, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) => commitments.hash(V2Tag.inputFull, encoded);
 Uint8List outputLeaf(
   List<int> encodedOutput, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) => commitments.hash(
   V2Tag.output,
   (V2Writer()..bytes(encodedOutput)).toBytes(),
 );
 Uint8List coinEntryLeaf(
   List<int> encodedCoin, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) => commitments.hash(
   V2Tag.coinEntry,
   (V2Writer()..bytes(encodedCoin)).toBytes(),
@@ -579,7 +579,7 @@ class V2Transaction {
 
   V2TxIdentities identities(
     List<int> chainId, {
-    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
   }) {
     if (chainId.length != 32) throw ArgumentError('ChainID must be 32 bytes');
     final header = headerCore();

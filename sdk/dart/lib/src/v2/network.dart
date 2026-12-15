@@ -23,9 +23,9 @@ final class LotusWalletProfile {
   final LotusCommitmentDomain commitments;
   final String? _chainIdHex;
 
-  /// Preserves the admitted commissioned regtest for compatible callers.
-  const LotusWalletProfile.commissioned(this.network)
-    : commitments = LotusCommitmentDomain.commissioned,
+  /// The registered chain of [network].
+  const LotusWalletProfile(this.network)
+    : commitments = LotusCommitmentDomain.reset,
       _chainIdHex = null;
 
   LotusWalletProfile.explicit({

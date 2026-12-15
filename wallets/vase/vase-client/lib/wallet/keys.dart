@@ -17,7 +17,7 @@ class KeyInfo {
     required this.keyIndex,
     this.isChange = false,
     V2Network network = constants.v2Network,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
   }) : address = key.address(network);
 
   final V2KeyPair key;
@@ -39,7 +39,7 @@ List<KeyInfo> constructChildKeys({
   required HDPrivateKey rootKey,
   required int childKeyCount,
   V2Network network = constants.v2Network,
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   final receive = deriveV2KeysFromRoot(
     rootKey,
@@ -105,7 +105,7 @@ class Keys {
     this.rootKey,
     this.keys, {
     this.network = constants.v2Network,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
     this.paymentCodeKeys,
   });
 
@@ -148,7 +148,7 @@ class Keys {
     if (seed == null) throw StateError('Key derivation failed');
     return compute(
       _constructKeys,
-      (seed, password, network, LotusCommitmentDomain.commissioned),
+      (seed, password, network, LotusCommitmentDomain.reset),
     );
   }
 

@@ -23,9 +23,7 @@ void main() {
         profile['genesis_rpc_hex'],
       );
       expect(
-        HEX.encode(
-          const LotusWalletProfile.commissioned(V2Network.regtest).chainId,
-        ),
+        HEX.encode(const LotusWalletProfile(V2Network.regtest).chainId),
         profile['signing_chain_id_hex'],
       );
       expect(() => V2Network.mainnet.chainId, throwsUnsupportedError);

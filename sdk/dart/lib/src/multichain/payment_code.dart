@@ -62,7 +62,7 @@ class LotusPaymentCodeNetwork {
     required this.genesisHash,
     required this.hrp,
     required this.checksumConstantHex,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
   });
 
   factory LotusPaymentCodeNetwork.forRegtestProfile(
@@ -100,7 +100,7 @@ class LotusPaymentCodeBinding {
   const LotusPaymentCodeBinding({
     required this.chainId,
     required this.genesis,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
   });
   factory LotusPaymentCodeBinding.forNetwork(LotusPaymentCodeNetwork n) =>
       LotusPaymentCodeBinding(
@@ -428,9 +428,6 @@ Future<LotusPaymentCodeRecovery> fetchLotusPaymentCodeRecovery(
   bool requireCompleteCoverage = false,
 }) async {
   _validateBinding(chain, binding);
-  if (chain.commitments != LotusCommitmentDomain.commissioned) {
-    throw ArgumentError('Reset payment codes require a pinned Chronik client');
-  }
   _validatePaymentCodeKeys(keys);
   final ownsClient = client == null;
   final httpClient = client ?? http.Client();

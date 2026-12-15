@@ -8,9 +8,10 @@ import 'dart:typed_data';
 import 'blake3.dart';
 import 'bytes.dart';
 
-/// Hash-domain tags. `H_name(x) = BLAKE3(ASCII(tag) || 00 || x)`.
+/// Hash-domain tags, as the node's `src/lotus_v2/tagged_hash.cpp` names
+/// them. `H_name(x) = BLAKE3(ASCII(tag) || 00 || x)`.
 abstract final class V2Tag {
-  static const _prefix = 'Lotus/v2/';
+  static const _prefix = 'Lotus/';
   static const branch = '${_prefix}branch';
   static const inputCore = '${_prefix}inputcore';
   static const inputFull = '${_prefix}inputfull';
@@ -23,22 +24,16 @@ abstract final class V2Tag {
   static const txhash = '${_prefix}txhash';
 }
 
-/// Commitment tags selected by a wallet's signing profile.
+/// The node's commitment domain. It is the only one: every network hashes
+/// with the [V2Tag] tags.
 enum LotusCommitmentDomain {
-  commissioned(V2Tag._prefix),
-  reset('Lotus/');
-
-  const LotusCommitmentDomain(this._prefix);
-  final String _prefix;
+  reset;
 
   Uint8List hash(String tag, List<int> payload) {
     if (!tag.startsWith(V2Tag._prefix)) {
       throw ArgumentError.value(tag, 'tag', 'Expected a Lotus commitment tag');
     }
-    return taggedHash(
-      '$_prefix${tag.substring(V2Tag._prefix.length)}',
-      payload,
-    );
+    return taggedHash(tag, payload);
   }
 }
 
@@ -48,7 +43,7 @@ Uint8List taggedHash(String tag, List<int> payload) =>
 /// `Leaf(script) = H_branch(00 || Bytes(script))`.
 Uint8List branchLeaf(
   List<int> script, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   final w = V2Writer()
     ..u8(0)
@@ -67,7 +62,7 @@ bool _lessLittleEndian(List<int> a, List<int> b) {
 Uint8List branchNode(
   List<int> a,
   List<int> b, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   final aLow = _lessLittleEndian(a, b);
   final low = aLow ? a : b;
@@ -79,7 +74,7 @@ Uint8List branchNode(
 Uint8List branchProofRoot(
   List<int> leaf,
   List<List<int>> siblings, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   var root = Uint8List.fromList(leaf);
   for (final s in siblings) {
@@ -105,7 +100,7 @@ Uint8List _indexedNode(
 /// empty tree `H_merkleidx(02)`, one leaf is its own root.
 Uint8List indexedTreeRoot(
   List<List<int>> leaves, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   if (leaves.isEmpty) return commitments.hash(V2Tag.merkleIndex, [2]);
   var level = leaves.map(Uint8List.fromList).toList();

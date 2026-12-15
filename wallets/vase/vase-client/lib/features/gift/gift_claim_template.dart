@@ -1,6 +1,7 @@
 /// Canonical compiled `lotus/contract-artifact/2` template for `gift_claim.lotus`.
 ///
-/// Source: `tools/lotus-compiler/fixtures/gift-claim-template.json`.
+/// Source: `sdk/dart/test/fixtures/gift-claim-reset-template.json`, compiled
+/// with the node's commitment tags.
 /// Loaded via `ContractArtifact.fromJson` and instantiated on-device with
 /// `instantiateContractArtifact` from `package:lotus_dart/contract_runtime.dart`.
 library;
@@ -13,6 +14,7 @@ const String giftClaimTemplateJsonString = r'''
 {
   "schema": "lotus/contract-artifact/2",
   "target": "P01-P02-P03-candidate-2026-10-14",
+  "commitmentProfile": "reset",
   "contract": "GiftClaim",
   "kind": "contract",
   "constructor": [
@@ -57,11 +59,11 @@ const String giftClaimTemplateJsonString = r'''
         }
       ],
       "scriptHex": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e",
-      "leaf": "b3728b5b16d4cc71300b66ed357208fd8f342ef43935c26e4ea5c7f543a38036",
+      "leaf": "16b298a7599162a9234bce2ffb442f70a12f549288a06593160bec193fcd41b5",
       "proof": [
-        "9044975e8c434a48bdb538bad5b2287542f1fb2c17149dfa203ff8b394fd090d"
+        "0a5e199ec3e4b656e5012825d861b7b16e6458961b6cab261766894d3ad3cf1d"
       ],
-      "root": "666dfb0fce7f1a3ba94904a3b4a139ae0cc6cbb2e0bdfe5bcf3a3ba8fa143f2f",
+      "root": "2fa1395ff9c4e13c0bc4dd294b7098cfae2921bdc86df6bc414081b71e094418",
       "templateSlots": [
         {
           "name": "claim_key",
@@ -133,11 +135,11 @@ const String giftClaimTemplateJsonString = r'''
         }
       ],
       "scriptHex": "4e1003000000000000000000000000000000f37a20c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5bc794e",
-      "leaf": "9044975e8c434a48bdb538bad5b2287542f1fb2c17149dfa203ff8b394fd090d",
+      "leaf": "0a5e199ec3e4b656e5012825d861b7b16e6458961b6cab261766894d3ad3cf1d",
       "proof": [
-        "b3728b5b16d4cc71300b66ed357208fd8f342ef43935c26e4ea5c7f543a38036"
+        "16b298a7599162a9234bce2ffb442f70a12f549288a06593160bec193fcd41b5"
       ],
-      "root": "666dfb0fce7f1a3ba94904a3b4a139ae0cc6cbb2e0bdfe5bcf3a3ba8fa143f2f",
+      "root": "2fa1395ff9c4e13c0bc4dd294b7098cfae2921bdc86df6bc414081b71e094418",
       "templateSlots": [
         {
           "name": "refund_height",
@@ -269,19 +271,19 @@ const String giftClaimTemplateJsonString = r'''
   ],
   "policy": {
     "branches": [
-      "666dfb0fce7f1a3ba94904a3b4a139ae0cc6cbb2e0bdfe5bcf3a3ba8fa143f2f"
+      "2fa1395ff9c4e13c0bc4dd294b7098cfae2921bdc86df6bc414081b71e094418"
     ],
     "paths": [
       [
         0
       ]
     ],
-    "root": "666dfb0fce7f1a3ba94904a3b4a139ae0cc6cbb2e0bdfe5bcf3a3ba8fa143f2f",
+    "root": "2fa1395ff9c4e13c0bc4dd294b7098cfae2921bdc86df6bc414081b71e094418",
     "treeRecipe": "sorted-leaves-largest-power-split-v1"
   },
   "compiler": {
     "name": "@givelotus/compiler",
-    "version": "0.2.0",
+    "version": "0.4.0",
     "edition": "2026.2",
     "optimizerVersion": "v1"
   },

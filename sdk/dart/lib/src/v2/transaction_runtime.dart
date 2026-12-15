@@ -166,7 +166,7 @@ class TransactionIntent {
 
   TransactionIntent({
     this.profile = contractRuntimeProfile,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
     required this.chainId,
     BigInt? lock,
     required this.fee,
@@ -388,8 +388,7 @@ String _snapshotIntent(TransactionIntent intent) {
 
   return jsonEncode({
     'profile': intent.profile,
-    if (intent.commitments != LotusCommitmentDomain.commissioned)
-      'commitmentProfile': intent.commitments.name,
+    'commitmentProfile': intent.commitments.name,
     'chainId': intent.chainId,
     'lock': intent.lock.toString(),
     'fee': feeJson(intent.fee),
@@ -437,7 +436,9 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   }
   final branchBytes = [for (final b in o.branches) unhexLower(b, 32)];
 
-  if (burn ? o.paths.isNotEmpty : (o.paths.isEmpty || o.paths.length > maxOutputPaths)) {
+  if (burn
+      ? o.paths.isNotEmpty
+      : (o.paths.isEmpty || o.paths.length > maxOutputPaths)) {
     throw ArgumentError('output path count');
   }
   List<int>? prev;
@@ -476,16 +477,13 @@ Uint8List encodeAssetOutput(AssetOutput o) {
   return w.toBytes();
 }
 
-void _validatePlannedOutput(AssetOutput output, bool reset) {
-  final encoded = encodeAssetOutput(output);
-  if (reset) {
-    final error = resetOutputTopologyError(
-      output.branches.length,
-      output.paths.length,
-      encoded.length,
-    );
-    if (error != null) throw ArgumentError(error);
-  }
+void _validatePlannedOutput(AssetOutput output) {
+  final error = resetOutputTopologyError(
+    output.branches.length,
+    output.paths.length,
+    encodeAssetOutput(output).length,
+  );
+  if (error != null) throw ArgumentError(error);
 }
 
 List<SelectedWitness> _witnessesOf(PlannedInput input) => switch (input) {
@@ -880,10 +878,9 @@ TransactionPlan _prepareExact(
     throw ArgumentError('input/output count exceeds the C06 cap of 256');
   }
 
-  final reset = intent.commitments == LotusCommitmentDomain.reset;
   for (var j = 0; j < intent.outputs.length; j++) {
     final o = intent.outputs[j];
-    _validatePlannedOutput(o, reset);
+    _validatePlannedOutput(o);
     if ((o.flags & 3) == 0 && o.value < dust && j != probe) {
       throw ArgumentError(
         'native output $j holds ${o.value} atoms, below the dust limit of $dust (C14c)',
@@ -930,14 +927,12 @@ TransactionPlan _prepareExact(
         }
         final key = '${input.prevTxid}:${input.prevIndex}';
         if (!seen.add(key)) throw ArgumentError('duplicate input outpoint');
-        if (reset) {
-          final error = resetSpendTopologyError(
-            input.pathIndex,
-            input.witnesses.length,
-          );
-          if (error != null) throw ArgumentError(error);
-        }
-        _validatePlannedOutput(input.coin, reset);
+        final topologyError = resetSpendTopologyError(
+          input.pathIndex,
+          input.witnesses.length,
+        );
+        if (topologyError != null) throw ArgumentError(topologyError);
+        _validatePlannedOutput(input.coin);
         if ((input.coin.flags & 2) != 0) {
           throw ArgumentError('burn output cannot be spent');
         }
@@ -1370,7 +1365,7 @@ class ContractSpendContext {
   final FeePolicy fee;
 
   const ContractSpendContext({
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
     required this.chainId,
     required this.prevTxid,
     required this.prevIndex,
@@ -1398,7 +1393,7 @@ class ContractMintContext {
   final FeePolicy fee;
 
   const ContractMintContext({
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
     required this.chainId,
     required this.inputs,
     this.inputIndex,

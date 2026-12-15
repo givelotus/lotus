@@ -84,7 +84,7 @@ int _compareLittleEndian32(Uint8List a, Uint8List b) {
 String methodRoot(
   String scriptHex,
   List<String> proof, {
-  LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+  LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
 }) {
   if (proof.length > 64) throw ArgumentError('proof depth');
   final leaf = branchLeaf(unhexLower(scriptHex), commitments: commitments);
@@ -345,7 +345,7 @@ class ContractArtifact {
   ContractArtifact({
     required this.schema,
     required this.target,
-    this.commitments = LotusCommitmentDomain.commissioned,
+    this.commitments = LotusCommitmentDomain.reset,
     required this.contract,
     this.kind = 'contract',
     required List<ContractParam> constructorParams,
@@ -360,7 +360,7 @@ class ContractArtifact {
   /// present, must agree with that selection.
   factory ContractArtifact.fromJson(
     Map<String, dynamic> json, {
-    LotusCommitmentDomain commitments = LotusCommitmentDomain.commissioned,
+    LotusCommitmentDomain commitments = LotusCommitmentDomain.reset,
   }) {
     if (json.containsKey('commitmentProfile') &&
         json['commitmentProfile'] != commitments.name) {
@@ -404,8 +404,7 @@ class ContractArtifact {
   Map<String, dynamic> toJson() => {
     'schema': schema,
     'target': target,
-    if (commitments != LotusCommitmentDomain.commissioned)
-      'commitmentProfile': commitments.name,
+    'commitmentProfile': commitments.name,
     'contract': contract,
     'kind': kind,
     'constructor': [for (final c in constructorParams) c.toJson()],
