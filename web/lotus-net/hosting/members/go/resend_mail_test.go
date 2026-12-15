@@ -210,3 +210,40 @@ func TestResendAccountMailRequiresExactEnrollmentLink(t *testing.T) {
 		}
 	}
 }
+
+func TestResendAccountMailAllowsConfiguredWalletOriginEnrollment(t *testing.T) {
+	const walletOrigin = "https://wallet.example.test"
+	token := tokenEncoding.EncodeToString(make([]byte, 32))
+	var sent string
+	mailer := fixtureResendAccountMail(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Text string }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		sent = body.Text
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `{"id":"wallet-enroll-ok"}`)
+	}))
+	if err := mailer.configureWalletOrigin(walletOrigin); err != nil {
+		t.Fatal(err)
+	}
+	entry := outboxEntry{To: "tester@example.test", Kind: enrollmentMailKind, URL: walletOrigin + "/#enroll=" + token}
+	if _, err := accountMailIssuance(entry); err != nil {
+		t.Fatalf("accountMailIssuance rejected wallet enrollment link: %v", err)
+	}
+	if err := mailer.Send(t.Context(), entry); err != nil {
+		t.Fatalf("Send rejected wallet enrollment link: %v", err)
+	}
+	if !strings.Contains(sent, entry.URL) {
+		t.Fatalf("expected wallet enrollment URL in message body, got %q", sent)
+	}
+	for _, bad := range []outboxEntry{
+		{To: "tester@example.test", Kind: enrollmentMailKind, URL: walletOrigin + "/citizens/#enroll=" + token},
+		{To: "tester@example.test", Kind: enrollmentMailKind, URL: resendTestOrigin + "/#enroll=" + token},
+		{To: "tester@example.test", Kind: "email-change", URL: walletOrigin + "/#email-change=" + token},
+	} {
+		if err := mailer.Send(t.Context(), bad); err == nil {
+			t.Fatalf("expected rejection for %+v", bad)
+		}
+	}
+}
