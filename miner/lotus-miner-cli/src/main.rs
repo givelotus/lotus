@@ -6,6 +6,7 @@ use lotus_miner_lib::{
     v2_gpu::V2GpuSearcher,
     v2_mine::{self, V2MinerConfig, V2Mode},
     v2_search::{CpuSearcher, NonceSearcher},
+    wgpu_search::WgpuSearcher,
     ConfigSettings, Log, Server,
 };
 
@@ -20,7 +21,11 @@ fn v2_searcher(
             usize::try_from(v2.global_size)?,
             u32::try_from(v2.iters)?,
         )?),
-        other => return Err(format!("unknown V2 device {other:?} (gpu or cpu)").into()),
+        "wgpu" => Box::new(WgpuSearcher::setup(
+            config.gpu_index as usize,
+            u64::try_from(v2.global_size)? * u64::try_from(v2.iters)?,
+        )?),
+        other => return Err(format!("unknown V2 device {other:?} (gpu, wgpu, or cpu)").into()),
     })
 }
 

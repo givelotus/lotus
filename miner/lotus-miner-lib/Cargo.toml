@@ -23,3 +23,5 @@ eyre = "0.6.5"
 thiserror = "1.0"
 
 blake3 = "1"
+wgpu = "24"
+pollster = "0.4"

@@ -61,8 +61,8 @@ args:
                   takes_value: true
         - v2_device:
                   long: v2-device
-                  help: V2 hasher (gpu = OpenCL, cpu = portable fallback)
-                  possible_values: [gpu, cpu]
+                  help: V2 hasher (gpu = OpenCL, wgpu = WebGPU spike, cpu = portable fallback)
+                  possible_values: [gpu, wgpu, cpu]
                   takes_value: true
         - cpu_threads:
                   long: cpu-threads
