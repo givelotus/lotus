@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:hex/hex.dart';
 
 import 'bytes.dart';
+import 'fees.dart' show maxMoney;
 import 'hash.dart';
 import 'node_hash_order.dart';
 
@@ -93,7 +94,9 @@ class V2Output {
   bool get isNativeCoin => flags == 0;
 
   void _validate() {
-    if (flags & 0xf8 != 0) throw const V2FormatException('output flags');
+    if (flags & 0xf8 != 0 || (hasState && isBurn)) {
+      throw const V2FormatException('output flags');
+    }
     if (value.isNegative || value.bitLength > 64) {
       throw const V2FormatException('output value');
     }
@@ -103,7 +106,8 @@ class V2Output {
       throw const V2FormatException('output token');
     }
     if (hasState != (stateRoot != null) ||
-        (stateRoot != null && stateRoot!.length != 32)) {
+        (stateRoot != null &&
+            (stateRoot!.length != 32 || stateRoot!.every((b) => b == 0)))) {
       throw const V2FormatException('output state');
     }
     if (branches.isEmpty || branches.length > maxOutputBranches) {
@@ -503,8 +507,18 @@ class V2Transaction {
     }
     if (inputs.isEmpty ||
         inputs.length > maxV2Inputs ||
+        outputs.isEmpty ||
         outputs.length > maxV2Outputs) {
       throw const V2FormatException('transaction counts');
+    }
+    // Every output value, and the native total, stays within MoneyRange.
+    var nativeTotal = BigInt.zero;
+    for (final o in outputs) {
+      if (o.value > maxMoney) throw const V2FormatException('output value');
+      if (!o.hasToken) nativeTotal += o.value;
+    }
+    if (nativeTotal > maxMoney) {
+      throw const V2FormatException('output total');
     }
     final seen = <String>{};
     for (final i in inputs) {
