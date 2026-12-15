@@ -516,9 +516,9 @@ describe('Lotus transactions (reference tool vectors)', () => {
       operand.subarray(0, 63),
       Uint8Array.from([...operand, 3]),
     ])
-      expect(
-        verifyLotusSignature(chain, tx, [coin], target, bad, key),
-      ).toBe(false)
+      expect(verifyLotusSignature(chain, tx, [coin], target, bad, key)).toBe(
+        false,
+      )
     // A key that is not an x-only point is a script error too.
     expect(() =>
       verifyLotusSignature(
@@ -1096,67 +1096,89 @@ describe('Lotus strict parse rejections', () => {
     )
   })
 
-  test('C16a MoneyRange: every output amount (native, burn, token) is at most 2^62', () => {
+  test('C16a MoneyRange is a validation rule: outputs decode with any u64, as lotusd does', () => {
     expect(LOTUS_MAX_MONEY).toBe(2n ** 62n)
     const native = (value: bigint): LotusOutput => ({
       value,
       branches: [root],
       paths: [[0]],
     })
-    const wire = encodeLotusOutput(native(LOTUS_MAX_MONEY))
-    expect(decodeLotusOutput(wire).value).toBe(LOTUS_MAX_MONEY)
-    expect(() => encodeLotusOutput(native(LOTUS_MAX_MONEY + 1n))).toThrow(
+    // lotusd's DecodeOutput and EncodeOutput take any u64 amount; its
+    // CheckOutputAmount rejects one above MAX_MONEY when the transaction is
+    // validated. The codec here does the same.
+    for (const value of [
+      LOTUS_MAX_MONEY,
+      LOTUS_MAX_MONEY + 1n,
+      2n ** 64n - 1n,
+    ]) {
+      const wire = encodeLotusOutput(native(value))
+      expect(decodeLotusOutput(wire).value).toBe(value)
+      const burnWire = encodeLotusOutput({
+        value,
+        burn: true,
+        branches: [root],
+        paths: [],
+      })
+      expect(decodeLotusOutput(burnWire).value).toBe(value)
+    }
+    expect(() => encodeLotusOutput(native(2n ** 64n))).toThrow(
       new LotusFormatError('output amount'),
     )
-    // The same bytes with value 2^62 + 1 (u64 little-endian at offset 1).
-    const over = Uint8Array.from(wire)
-    over[1] = 1
-    expect(() => decodeLotusOutput(over)).toThrow(
+    expect(() => encodeLotusOutput(native(-1n))).toThrow(
       new LotusFormatError('output amount'),
     )
-    // And inside a transaction.
+    // Inside a transaction: it decodes and has its TxID.
     const tx = mutate(b => {
       b[OUTPUT + 1] = 1
       b.set([0, 0, 0, 0, 0, 0, 0x40], OUTPUT + 2)
     })
-    expect(() => decodeLotusTransaction(chain, tx)).toThrow(
-      new LotusFormatError('output amount'),
+    const decoded = decodeLotusTransaction(chain, tx)
+    expect(decoded.outputs[0]!.value).toBe(LOTUS_MAX_MONEY + 1n)
+    expect(hex(encodeLotusTransaction(chain, decoded))).toBe(hex(tx))
+    // Identities computed by lotusd (DecodeTransaction, EncodeTransaction and
+    // ComputeTransactionIdentities of src/lotus_v2/transaction.h) for these
+    // bytes, the 2^62 + 1 output here and 2^64 - 1 below.
+    const ids = lotusTransactionIdentities(chain, decoded)
+    expect(hex(ids.txid)).toBe(
+      '8aa43d016b2144c3bf6d1714935035a842cad2f8bd0a4901dd9fa01374f91370',
     )
-    // Burn outputs are native too (lotusd consensus/tx_check.cpp:52).
-    const burn = (value: bigint): LotusOutput => ({
-      value,
-      burn: true,
-      branches: [root],
-      paths: [],
+    expect(hex(ids.txhash)).toBe(
+      '9c13fbbc416bb74d2c839c646da31c4d91e4ba55398dda290fe48f6cfa464d4f',
+    )
+    const top = mutate(b => {
+      b.fill(0xff, OUTPUT + 1, OUTPUT + 9)
     })
-    const burnWire = encodeLotusOutput(burn(LOTUS_MAX_MONEY))
-    expect(decodeLotusOutput(burnWire).value).toBe(LOTUS_MAX_MONEY)
-    expect(() => encodeLotusOutput(burn(LOTUS_MAX_MONEY + 1n))).toThrow(
-      new LotusFormatError('output amount'),
-    )
-    const burnOver = Uint8Array.from(burnWire)
-    burnOver[1] = 1
-    expect(() => decodeLotusOutput(burnOver)).toThrow(
-      new LotusFormatError('output amount'),
-    )
-    // Token amounts are bounded the same way (owner decision via lotus-86).
-    const token = (value: bigint): LotusOutput => ({
-      ...native(value),
-      tokenId: new Uint8Array(32).fill(3),
-    })
-    const tokenWire = encodeLotusOutput(token(LOTUS_MAX_MONEY))
-    expect(decodeLotusOutput(tokenWire).value).toBe(LOTUS_MAX_MONEY)
-    expect(() => encodeLotusOutput(token(LOTUS_MAX_MONEY + 1n))).toThrow(
-      new LotusFormatError('output amount'),
-    )
-    const tokenOver = Uint8Array.from(tokenWire)
-    tokenOver[1] = 1
-    expect(() => decodeLotusOutput(tokenOver)).toThrow(
-      new LotusFormatError('output amount'),
+    const topDecoded = decodeLotusTransaction(chain, top)
+    expect(topDecoded.outputs[0]!.value).toBe(2n ** 64n - 1n)
+    expect(hex(encodeLotusTransaction(chain, topDecoded))).toBe(hex(top))
+    expect(hex(lotusTransactionIdentities(chain, topDecoded).txid)).toBe(
+      '73c6a78dbfe53cce4eb0c423cc2fcb58cce72d818b6f835a986fc4e276330ba4',
     )
     expect(lotusMoneyRange(LOTUS_MAX_MONEY)).toBe(true)
     expect(lotusMoneyRange(LOTUS_MAX_MONEY + 1n)).toBe(false)
     expect(lotusMoneyRange(-1n)).toBe(false)
+  })
+
+  test('every valid outputs-v1 vector decodes and re-encodes, token_spendable at 2^64 - 1 included', () => {
+    const { valid } = JSON.parse(
+      readFileSync(
+        join(
+          __dirname,
+          '../../../../tools/lotus-v2-reference/fixtures/outputs-v1.json',
+        ),
+        'utf8',
+      ),
+    ) as {
+      valid: Array<{ name: string; value: number | string; wire: string }>
+    }
+    const names = valid.map(v => v.name)
+    expect(names).toContain('token_spendable')
+    for (const v of valid) {
+      const output = decodeLotusOutput(bytes(v.wire))
+      expect([v.name, hex(encodeLotusOutput(output))]).toEqual([v.name, v.wire])
+    }
+    const spendable = valid.find(v => v.name === 'token_spendable')!
+    expect(decodeLotusOutput(bytes(spendable.wire)).value).toBe(2n ** 64n - 1n)
   })
 
   test('output flag rules: state with burn, a zero state root, the legacy 0x80 entry', () => {

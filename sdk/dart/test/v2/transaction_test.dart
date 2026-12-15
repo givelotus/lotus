@@ -539,6 +539,75 @@ void main() {
       expect(() => spend([tokenOutput]), throwsA(isA<V2FormatException>()));
     });
 
+    test('the decoder takes any u64 amount, as the node does', () {
+      // lotusd's DecodeOutput and transaction decoder accept any u64 amount;
+      // CheckOutputAmount rejects one above 2^62 at validation. A decoded
+      // transaction keeps it and has its TxID.
+      final built = spend([V2Output.payment(maxMoney, branch)]);
+      final wire = built.encode();
+      final outputAt = wire.length - 45;
+      expect(wire[outputAt], 0);
+      final over = Uint8List.fromList(wire)
+        ..setRange(outputAt + 1, outputAt + 9, [
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+          0xff,
+        ]);
+      final decoded = V2Transaction.decode(over);
+      expect(decoded.outputs.single.value, (BigInt.one << 64) - BigInt.one);
+      expect(decoded.encode(), over);
+      expect(decoded.identities(Uint8List(32)).txid, hasLength(32));
+
+      // A transaction with a 2^64 - 1 output and its identities as lotusd
+      // computes them (DecodeTransaction, EncodeTransaction and
+      // ComputeTransactionIdentities, src/lotus_v2/transaction.h).
+      final nodeWire = _hex(
+        '07000000000000000000000001000100010101010101010101010101010101010101010101010101010101010101010100000000ffffffff010001257aba20f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f792bb000240fb561ecf76c38d9661706b117065a66cb556ecfcdd0091b2f39b9f851cbf50cc4d717b4141881ed3dc541826b8f4159bfaa476c25c416f19d249072fc39eb6402079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800ffffffffffffffff01ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48010100',
+      );
+      final nodeTx = V2Transaction.decode(nodeWire);
+      expect(nodeTx.outputs.single.value, (BigInt.one << 64) - BigInt.one);
+      expect(nodeTx.encode(), nodeWire);
+      final ids = nodeTx.identities(
+        _hex(
+          '244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a',
+        ),
+      );
+      expect(
+        _h(ids.txid),
+        '73c6a78dbfe53cce4eb0c423cc2fcb58cce72d818b6f835a986fc4e276330ba4',
+      );
+      expect(
+        _h(ids.txhash),
+        'd94b630d7cb37fc11a7d84ad69465a191852c299fd873bde439d9a48b7df7ec0',
+      );
+
+      final fixture =
+          jsonDecode(
+                File(
+                  '../../tools/lotus-v2-reference/fixtures/outputs-v1.json',
+                ).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      final valid = (fixture['valid'] as List).cast<Map<String, dynamic>>();
+      expect(valid.map((v) => v['name']), contains('token_spendable'));
+      for (final v in valid) {
+        final out = V2Output.decode(_hex(v['wire'] as String));
+        expect(_h(out.encode()), v['wire'], reason: v['name'] as String);
+        // JSON numbers above 2^53 lose precision, so token_spendable's
+        // 2^64 - 1 is checked on its own below.
+        if (v['name'] == 'token_spendable') {
+          expect(out.value, (BigInt.one << 64) - BigInt.one);
+        } else {
+          expect(out.value, BigInt.from(v['value'] as int));
+        }
+      }
+    });
+
     test(
       'native outputs total at most 2^62 (bad-txns-txouttotal-toolarge)',
       () {
