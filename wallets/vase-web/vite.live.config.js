@@ -13,6 +13,7 @@ paymentReturnOrigins(process.env.VITE_VASE_PAYMENT_RETURN_ORIGINS);
 const profileId = process.env.VITE_VASE_TESTNET_REVIEW_PROFILE;
 const testnetReview = Boolean(profileId);
 const hostedTestnet = process.env.VITE_VASE_HOSTED_TESTNET === '1';
+const extensionBuild = process.env.VASE_EXTENSION_BUILD === '1';
 const miningEnabled = process.env.VITE_VASE_ENABLE_MINING !== '0';
 const paymentMarker = hostedPaymentBuildMarker(process.env);
 const accountMarker = sharedAccountBuildMarker(process.env);
@@ -34,7 +35,7 @@ if (hostedTestnet || testnetReview) {
 }
 
 export default defineConfig({
-  base: './',
+  base: extensionBuild ? './' : '/',
   define: {
     __VASE_MINING_ENABLED__: JSON.stringify(miningEnabled),
     __VASE_REGTEST_CAPTURE__: JSON.stringify(regtestCapture),
@@ -42,7 +43,15 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  plugins: [vue(), ...(hostedTestnet ? [{
+  plugins: [vue(), ...(!extensionBuild ? [{
+    name: 'vase-root-relative-shell-links',
+    transformIndexHtml(html) {
+      return html
+        .replaceAll('href="./wallet.webmanifest"', 'href="/wallet.webmanifest"')
+        .replaceAll('href="./icon-192.png"', 'href="/icon-192.png"')
+        .replaceAll('href="./"', 'href="/"');
+    },
+  }] : []), ...(hostedTestnet ? [{
     name: 'vase-hosted-testnet-title',
     transformIndexHtml(html, { path }) {
       const payments = paymentMarker && path === '/index.html';

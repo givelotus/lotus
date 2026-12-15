@@ -1,11 +1,19 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
 import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { parseLiveAmount } from './live-amount.js';
-import { convertAvuToAtoms, convertUsdToAtoms, formatXpiUsdEstimate } from './price-reference.js';
+import {
+  convertAtomsToAvu,
+  convertAtomsToUsd,
+  convertAvuToAtoms,
+  convertUsdToAtoms,
+  fetchXpiReferencePrice,
+  formatAvuAmount,
+  formatXpiUsdEstimate,
+} from './price-reference.js';
 import {
   GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS,
   GIFT_CLAIM_DEFAULT_THEME,
@@ -40,7 +48,7 @@ const THEME_CARDS = Object.freeze([
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  mode: { type: String, default: 'create' }, // 'create' | 'claim'
+  mode: { type: String, default: 'create' }, // 'create' | 'claim' | 'pending'
   parsedClaim: { type: Object, default: null },
   claimError: { type: String, default: '' },
   wallet: { type: Object, default: null },
@@ -58,7 +66,7 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close', 'complete', 'create-wallet-and-claim']);
+const emit = defineEmits(['close', 'complete', 'create-wallet-and-claim', 'switch-mode']);
 
 // Create / Generate Payment Link state
 const amountUnit = ref('XPI');
@@ -76,7 +84,12 @@ const createdPin = ref('');
 const createdAmountAtoms = ref(0n);
 const includePinInShare = ref(true);
 const copyStatus = ref('');
+const linkCopied = ref(false);
+let copyResetTimer = null;
+const fetchedPriceReference = ref(null);
 const pendingGifts = ref([]);
+const sessionShareUrls = ref({});
+const pendingCopiedId = ref('');
 const currentTipHeight = ref(null);
 /** The network's current fee rate; null until the node reports one. */
 const currentFeeRate = ref(null);
@@ -147,12 +160,59 @@ const expiryBlocks = computed(() => {
   return GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS;
 });
 
+const activePriceReference = computed(() => props.priceReference ?? fetchedPriceReference.value);
+
 const availableUnits = computed(() => {
   const units = ['XPI'];
-  if (props.priceReference?.avuPerXpi) units.push('AVU');
-  if (props.priceReference?.usdPerXpi) units.push('USD');
+  if (activePriceReference.value?.usdPerXpi) units.push('USD');
+  if (activePriceReference.value?.avuPerXpi) units.push('AVU');
   return units;
 });
+
+watch(availableUnits, (units) => {
+  if (!units.includes(amountUnit.value)) {
+    amountUnit.value = 'XPI';
+  }
+});
+
+function formatAtomsForInput(atoms) {
+  const whole = atoms / 1_000_000n;
+  const frac = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : whole.toString();
+}
+
+function formatConvertedForInput(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '';
+  return value.toFixed(6).replace(/\.?0+$/, '') || '';
+}
+
+function onUnitChange(nextUnit) {
+  const prevUnit = amountUnit.value;
+  if (nextUnit === prevUnit || !availableUnits.value.includes(nextUnit)) return;
+  const currentAtoms = resolvedGiftAtoms.value.atoms;
+  amountUnit.value = nextUnit;
+  if (currentAtoms && currentAtoms > 0n) {
+    if (nextUnit === 'XPI') {
+      amountInput.value = formatAtomsForInput(currentAtoms);
+    } else if (nextUnit === 'USD') {
+      const usd = convertAtomsToUsd(currentAtoms, activePriceReference.value);
+      if (usd !== null) amountInput.value = formatConvertedForInput(usd);
+    } else if (nextUnit === 'AVU') {
+      const avu = convertAtomsToAvu(currentAtoms, activePriceReference.value);
+      if (avu !== null) amountInput.value = formatConvertedForInput(avu);
+    }
+  }
+}
+
+async function refreshLocalPriceReference() {
+  if (props.priceReference) return;
+  try {
+    const rate = await fetchXpiReferencePrice(props.payreqServerOrigin || undefined);
+    if (rate) fetchedPriceReference.value = rate;
+  } catch {
+    // Non-fatal: XPI mode remains available without oracle pricing.
+  }
+}
 
 const resolvedGiftAtoms = computed(() => {
   const raw = amountInput.value.trim();
@@ -169,8 +229,8 @@ const resolvedGiftAtoms = computed(() => {
       return { atoms: null, error: `Enter a valid positive ${amountUnit.value} amount.` };
     }
     const atoms = amountUnit.value === 'AVU'
-      ? convertAvuToAtoms(num, props.priceReference)
-      : convertUsdToAtoms(num, props.priceReference);
+      ? convertAvuToAtoms(num, activePriceReference.value)
+      : convertUsdToAtoms(num, activePriceReference.value);
     if (atoms === null || atoms <= 0n) {
       return { atoms: null, error: `${amountUnit.value} reference pricing is unavailable.` };
     }
@@ -371,6 +431,9 @@ async function handleCreateGift() {
       serverOrigin: props.payreqServerOrigin || undefined,
     });
     createdShareUrl.value = outcome.shareUrl;
+    if (outcome.gift?.id && outcome.shareUrl) {
+      sessionShareUrls.value = { ...sessionShareUrls.value, [outcome.gift.id]: outcome.shareUrl };
+    }
     createdPin.value = outcome.pin || '';
     createdAmountAtoms.value = BigInt(outcome.gift.giftAtoms);
     includePinInShare.value = true;
@@ -386,19 +449,36 @@ async function handleCreateGift() {
   }
 }
 
+function markLinkCopied() {
+  linkCopied.value = true;
+  if (copyResetTimer) clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    linkCopied.value = false;
+    copyResetTimer = null;
+  }, 2000);
+}
+
+async function copyPendingGiftUrl(item) {
+  const url = sessionShareUrls.value[item.id];
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    pendingCopiedId.value = item.id;
+    copyStatus.value = 'Payment link copied.';
+    setTimeout(() => {
+      if (pendingCopiedId.value === item.id) pendingCopiedId.value = '';
+    }, 2000);
+  } catch {
+    copyStatus.value = 'Copy failed — try again.';
+  }
+}
+
 async function copyShareUrl() {
   if (!createdShareUrl.value) return;
-  const textToCopy = createdAmountAtoms.value > 0n
-    ? formatGiftShareMessage({
-      amountAtoms: createdAmountAtoms.value,
-      shareUrl: createdShareUrl.value,
-      pin: createdPin.value,
-      includePinInShare: includePinInShare.value,
-    })
-    : createdShareUrl.value;
   try {
-    await navigator.clipboard.writeText(textToCopy);
-    copyStatus.value = createdPin.value && !includePinInShare.value
+    await navigator.clipboard.writeText(createdShareUrl.value);
+    markLinkCopied();
+    copyStatus.value = createdPin.value
       ? `Payment link copied. Share PIN ${createdPin.value} separately.`
       : 'Payment link copied.';
   } catch {
@@ -407,7 +487,8 @@ async function copyShareUrl() {
 }
 
 async function nativeShareUrl() {
-  if (!createdShareUrl.value || !navigator.share) return copyShareUrl();
+  if (!createdShareUrl.value) return;
+  if (typeof navigator?.share !== 'function') return copyShareUrl();
   const shareText = createdAmountAtoms.value > 0n
     ? formatGiftShareMessage({
       amountAtoms: createdAmountAtoms.value,
@@ -420,10 +501,13 @@ async function nativeShareUrl() {
     await navigator.share({
       title: 'Lotus (XPI) Payment Link',
       text: shareText,
+      url: createdShareUrl.value,
     });
     copyStatus.value = 'Payment link shared.';
-  } catch {
-    // User cancelled share sheet; Pending Claim is already saved.
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    // Fallback to clipboard copy if native share is unsupported or blocked in this context.
+    return copyShareUrl();
   }
 }
 
@@ -514,13 +598,19 @@ async function handleRefund(giftRecord) {
 }
 
 function closeSheet() {
+  const returnHome = Boolean(createdShareUrl.value);
   createdShareUrl.value = '';
   createdPin.value = '';
   claimPinInput.value = '';
   copyStatus.value = '';
+  linkCopied.value = false;
+  if (copyResetTimer) {
+    clearTimeout(copyResetTimer);
+    copyResetTimer = null;
+  }
   confirmingRefundGift.value = null;
   envelopePhase.value = 'sealed';
-  emit('close');
+  emit('close', { returnHome });
 }
 
 watch(
@@ -529,6 +619,7 @@ watch(
     if (!isOpen) return;
     error.value = '';
     copyStatus.value = '';
+    linkCopied.value = false;
     confirmingRefundGift.value = null;
     if (props.mode === 'claim') {
       pairContacts.value = true;
@@ -543,6 +634,7 @@ watch(
       void syncDiscoveredGifts();
       void refreshTipHeight();
       void refreshFeeRate();
+      void refreshLocalPriceReference();
     }
   },
 );
@@ -555,6 +647,14 @@ onMounted(() => {
     refreshPendingGifts();
     void refreshTipHeight();
     void refreshFeeRate();
+    void refreshLocalPriceReference();
+  }
+});
+
+onBeforeUnmount(() => {
+  if (copyResetTimer) {
+    clearTimeout(copyResetTimer);
+    copyResetTimer = null;
   }
 });
 </script>
@@ -676,6 +776,83 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- PENDING OUTGOING PAYMENT LINKS MODE -->
+    <div v-else-if="mode === 'pending'" class="gift-sheet-card" data-testid="gift-pending-sheet">
+      <header class="gift-sheet-header">
+        <div>
+          <h2 id="gift-claim-title">Pending Payment Links</h2>
+          <p class="small muted">Track unclaimed links and reclaim expired funds back to your wallet.</p>
+        </div>
+        <button type="button" class="icon-action-btn" aria-label="Close Pending Payment Links" @click="closeSheet">✕</button>
+      </header>
+
+      <p v-if="!paymentLinksAvailable" role="alert" class="error small">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
+      <template v-else>
+        <p v-if="error" role="alert" class="error small">{{ error }}</p>
+        <p v-if="copyStatus" role="status" class="small handle-verified gift-copy-status">{{ copyStatus }}</p>
+
+        <div
+          v-if="confirmingRefundGift"
+          class="gift-refund-confirm"
+          data-testid="gift-refund-confirm"
+        >
+          <p class="small">
+            Confirm reclaiming <strong>{{ confirmingRefundGift.recipientLabel || 'Payment Link' }}</strong> back to your wallet:
+          </p>
+          <BalanceDiffCard
+            kind="gift-refund"
+            :amount-atoms="BigInt(confirmingRefundGift.giftAtoms)"
+            :fee-atoms="refundPreviewFeeAtoms"
+          />
+          <div class="gift-sheet-actions">
+            <button type="button" class="secondary small" :disabled="working" @click="confirmingRefundGift = null">Cancel</button>
+            <button
+              type="button"
+              class="small"
+              :disabled="working"
+              data-testid="gift-refund-confirm-btn"
+              @click="handleRefund(confirmingRefundGift)"
+            >{{ working ? 'Reclaiming…' : 'Confirm Reclaim' }}</button>
+          </div>
+        </div>
+
+        <p v-if="pendingGifts.length === 0" class="small muted gift-empty-pending">
+          No pending payment links yet.
+        </p>
+        <ul v-else class="gift-pending-list">
+          <li v-for="item in pendingGifts" :key="item.id" class="gift-pending-item">
+            <div class="gift-pending-meta">
+              <strong>{{ item.recipientLabel || 'Payment Link' }}</strong>
+              <span class="small muted"> · {{ formatGroupedExactXpi(BigInt(item.giftAtoms)) }}</span>
+              <p class="small muted">
+                Status: {{ item.status }} · Reclaim after #{{ item.refundHeight }}
+              </p>
+            </div>
+            <div class="gift-pending-actions">
+              <button
+                v-if="sessionShareUrls[item.id] && item.status === 'pending'"
+                type="button"
+                class="secondary small"
+                @click="copyPendingGiftUrl(item)"
+              >{{ pendingCopiedId === item.id ? 'Copied' : 'Copy Link' }}</button>
+              <button
+                v-if="item.status === 'pending'"
+                type="button"
+                class="secondary small"
+                :disabled="working || (currentTipHeight !== null && currentTipHeight < BigInt(item.refundHeight))"
+                @click="confirmingRefundGift = item"
+              >Reclaim</button>
+            </div>
+          </li>
+        </ul>
+
+        <div class="gift-sheet-actions">
+          <button type="button" class="secondary" @click="closeSheet">Close</button>
+          <button type="button" data-testid="gift-new-link-btn" @click="emit('switch-mode', 'create')">New Payment Link</button>
+        </div>
+      </template>
+    </div>
+
     <!-- CREATE / GENERATE PAYMENT LINK MODE -->
     <div v-else class="gift-sheet-card">
       <header class="gift-sheet-header">
@@ -696,19 +873,54 @@ onMounted(() => {
           <input v-model="includePinInShare" type="checkbox" data-testid="include-pin-in-share-toggle">
           <span>Include 4-digit PIN in share message</span>
         </label>
-        <input
-          :value="createdShareUrl"
-          type="text"
-          readonly
-          aria-label="Shareable payment link"
-          class="gift-url-input"
-          @focus="$event.target.select()"
-        >
-        <p v-if="copyStatus" role="status" class="small handle-verified">{{ copyStatus }}</p>
+        <div class="gift-url-row">
+          <input
+            :value="createdShareUrl"
+            type="text"
+            readonly
+            aria-label="Shareable payment link"
+            class="gift-url-input"
+            @focus="$event.target.select()"
+          >
+          <button
+            type="button"
+            class="gift-copy-icon-btn"
+            :class="{ copied: linkCopied }"
+            :aria-label="linkCopied ? 'Copied payment link' : 'Copy payment link'"
+            :title="linkCopied ? 'Copied' : 'Copy payment link'"
+            data-testid="gift-copy-url-icon-btn"
+            @click="copyShareUrl"
+          >
+            <svg v-if="linkCopied" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+          </button>
+        </div>
+        <p v-if="copyStatus" role="status" class="small handle-verified gift-copy-status">{{ copyStatus }}</p>
         <div class="gift-sheet-actions">
-          <button type="button" class="secondary" @click="copyShareUrl">Copy Link</button>
-          <button type="button" @click="nativeShareUrl">Share</button>
-          <button type="button" class="secondary" @click="createdShareUrl = ''; createdPin = ''">Done</button>
+          <button type="button" class="secondary gift-action-with-icon" data-testid="gift-copy-link-btn" @click="copyShareUrl">
+            <svg v-if="linkCopied" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>{{ linkCopied ? 'Copied' : 'Copy Link' }}</span>
+          </button>
+          <button type="button" class="gift-action-with-icon" data-testid="gift-share-btn" @click="nativeShareUrl">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+              <polyline points="16 6 12 2 8 6" />
+              <line x1="12" y1="2" x2="12" y2="15" />
+            </svg>
+            <span>Share</span>
+          </button>
+          <button type="button" class="secondary" data-testid="gift-done-btn" @click="closeSheet">Done</button>
         </div>
       </div>
 
@@ -724,14 +936,23 @@ onMounted(() => {
               class="gift-input"
               :placeholder="`Amount in ${amountUnit}`"
             >
-            <select v-model="amountUnit" class="gift-unit-select" aria-label="Payment link unit">
+            <select
+              :value="amountUnit"
+              class="gift-select gift-unit-select"
+              aria-label="Payment link unit"
+              data-testid="gift-unit-select"
+              @change="onUnitChange($event.target.value)"
+            >
               <option v-for="unit in availableUnits" :key="unit" :value="unit">{{ unit }}</option>
             </select>
           </div>
-          <p v-if="resolvedGiftAtoms.atoms" class="small muted">
-            {{ formatGroupedExactXpi(resolvedGiftAtoms.atoms) }}
-            <template v-if="priceReference">
-              (≈ {{ formatXpiUsdEstimate(resolvedGiftAtoms.atoms, priceReference.usdPerXpi) }} USD)
+          <p v-if="resolvedGiftAtoms.atoms" class="small muted gift-amount-meta" data-testid="gift-amount-summary">
+            <template v-if="amountUnit !== 'XPI'">≈ </template>{{ formatGroupedExactXpi(resolvedGiftAtoms.atoms) }}
+            <template v-if="activePriceReference?.usdPerXpi && amountUnit !== 'USD'">
+              (≈ {{ formatXpiUsdEstimate(resolvedGiftAtoms.atoms, activePriceReference.usdPerXpi) }} USD)
+            </template>
+            <template v-else-if="activePriceReference?.avuPerXpi && amountUnit === 'USD'">
+              (≈ {{ formatAvuAmount(convertAtomsToAvu(resolvedGiftAtoms.atoms, activePriceReference)) }})
             </template>
             <template v-if="estimatedClaimFee?.fee !== null">
               · Claim fee: {{ formatGroupedExactXpi(estimatedClaimFee.fee) }}
@@ -742,7 +963,7 @@ onMounted(() => {
         </div>
 
         <div class="gift-field">
-          <span class="small">Envelope theme</span>
+          <span class="small gift-field-label">Envelope theme</span>
           <div class="theme-picker-grid" role="radiogroup" aria-label="Envelope theme">
             <button
               v-for="theme in THEME_CARDS"
@@ -760,30 +981,44 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="gift-field">
-          <label class="gift-pair-toggle small">
-            <input v-model="pinEnabled" type="checkbox" data-testid="gift-pin-toggle">
-            <span>Protect with 4-digit PIN</span>
-          </label>
-          <div v-if="pinEnabled" class="gift-amount-row">
-            <input
-              v-model="giftPin"
-              type="text"
-              inputmode="numeric"
-              maxlength="4"
-              pattern="\d{4}"
-              class="gift-pin-input"
-              aria-label="4-digit PIN"
-              data-testid="gift-pin-input"
-            >
-            <button type="button" class="secondary small" @click="regeneratePin">New PIN</button>
+        <div class="gift-field gift-pin-field">
+          <div class="gift-pin-row">
+            <label class="gift-pair-toggle small">
+              <input v-model="pinEnabled" type="checkbox" data-testid="gift-pin-toggle">
+              <span>Protect with 4-digit PIN</span>
+            </label>
+            <div v-if="pinEnabled" class="gift-pin-controls">
+              <input
+                v-model="giftPin"
+                type="text"
+                inputmode="numeric"
+                maxlength="4"
+                pattern="\d{4}"
+                class="gift-pin-input"
+                aria-label="4-digit PIN"
+                data-testid="gift-pin-input"
+              >
+              <button
+                type="button"
+                class="icon-action-btn gift-pin-refresh-btn"
+                aria-label="New PIN"
+                title="New PIN"
+                data-testid="gift-pin-refresh-btn"
+                @click="regeneratePin"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+              </button>
+            </div>
           </div>
           <p v-if="pinValidationError" class="small error">{{ pinValidationError }}</p>
         </div>
 
         <div class="gift-field">
           <label for="gift-expiry-select" class="small">Expiry (reclaimable if unclaimed)</label>
-          <select id="gift-expiry-select" v-model="expiryPreset" class="gift-input">
+          <select id="gift-expiry-select" v-model="expiryPreset" class="gift-select">
             <option value="1d">24 hours (~720 blocks)</option>
             <option value="7d">7 days (~5,040 blocks, default)</option>
             <option value="30d">30 days (~21,600 blocks)</option>
@@ -875,23 +1110,45 @@ onMounted(() => {
 <style scoped>
 .gift-sheet-card,
 .envelope-card {
-  width: min(100%, 520px);
+  width: min(100%, 480px);
   max-height: 92vh;
   overflow-y: auto;
-  border-radius: 18px;
-  padding: 1.35rem;
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
   display: grid;
-  gap: 1rem;
+  gap: 0.7rem;
   position: relative;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
 }
 .gift-sheet-card {
-  background: var(--surface, #141820);
+  background: var(--surface, var(--bg-surface, #141820));
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
 }
 .envelope-card {
   color: #f8fafc;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.icon-action-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary, #94a3b8);
+  box-shadow: none;
+  flex: 0 0 auto;
+}
+.icon-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.22));
+  color: var(--text-primary, #f8fafc);
+  transform: none;
+  box-shadow: none;
 }
 .envelope-phase--opening {
   transform: scale(1.03) translateY(-6px);
@@ -918,17 +1175,17 @@ onMounted(() => {
   border: 1px solid #a78bfa;
 }
 .envelope-seal {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   display: grid;
   place-items: center;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
   background: rgba(251, 191, 36, 0.2);
   border: 1.5px solid rgba(251, 191, 36, 0.75);
   color: #fde68a;
-  margin-bottom: -0.25rem;
+  margin-bottom: -0.2rem;
 }
 .envelope-subtitle {
   opacity: 0.82;
@@ -938,65 +1195,198 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
+  gap: 0.75rem;
 }
-.gift-sheet-header h2,
-.gift-sheet-header p {
+.gift-sheet-header h2 {
   margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+.gift-sheet-header p {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.3;
 }
 .gift-form,
-.gift-field,
 .gift-claim-body,
 .gift-share-box {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.55rem;
 }
-.gift-amount-row,
+.gift-field {
+  display: grid;
+  gap: 0.28rem;
+}
+.gift-field > label,
+.gift-field-label,
+.gift-pin-row label,
+.gift-share-box > label {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  color: var(--text-label, #cbd5e1);
+}
+.gift-amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: stretch;
+}
 .gift-sheet-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
   align-items: center;
+  margin-top: 0.15rem;
 }
 .gift-input,
+.gift-select,
 .gift-url-input {
-  flex: 1 1 200px;
+  width: 100%;
   min-width: 0;
+  min-height: 40px;
+  height: 40px;
+  color: var(--text-primary, #f8fafc);
+  background-color: var(--bg-input, #0d1118);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  border-radius: 10px;
+  padding: 0.4rem 0.65rem;
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.gift-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 14px 14px;
+}
+.gift-select:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.gift-select:focus-visible {
+  outline: none;
+  border-color: var(--accent-soft, #f472b6);
+  box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.28);
+}
+.gift-unit-select {
+  width: auto;
+  min-width: 5.25rem;
+  font-weight: 600;
+}
+.gift-amount-meta,
+.gift-copy-status {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+.gift-pin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.gift-pin-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
 }
 .gift-pin-input {
-  width: 110px;
+  width: 7.5rem;
+  flex: 0 0 auto;
+  min-height: 36px;
+  height: 36px;
+  padding: 0.25rem 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.95rem;
   letter-spacing: 0.25em;
   text-align: center;
   font-weight: 700;
 }
 .gift-pin-banner {
   margin: 0;
-  padding: 0.55rem 0.75rem;
+  padding: 0.45rem 0.7rem;
   border-radius: 10px;
   background: rgba(251, 191, 36, 0.14);
   border: 1px solid rgba(251, 191, 36, 0.35);
+  font-size: 0.9rem;
+}
+.gift-url-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+.gift-url-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+}
+.gift-copy-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-label, #cbd5e1);
+  box-shadow: none;
+  flex: 0 0 auto;
+}
+.gift-copy-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--text-primary, #f8fafc);
+  transform: none;
+  box-shadow: none;
+}
+.gift-copy-icon-btn.copied {
+  color: var(--status-ok, #34d399);
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.12);
+}
+.gift-action-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
 }
 .theme-picker-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 .theme-mini-card {
   display: grid;
   justify-items: center;
-  gap: 0.25rem;
-  padding: 0.55rem 0.35rem;
-  border-radius: 10px;
+  align-content: center;
+  gap: 0.15rem;
+  min-height: 44px;
+  padding: 0.32rem 0.25rem;
+  border-radius: 9px;
   color: #f8fafc;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
+  line-height: 1.15;
   cursor: pointer;
+  box-shadow: none;
 }
 .theme-mini-card.selected {
   outline: 2px solid #fbbf24;
   outline-offset: 1px;
 }
 .theme-mini-badge {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
+  line-height: 1;
 }
 .gift-pair-toggle {
   display: inline-flex;
@@ -1005,41 +1395,53 @@ onMounted(() => {
   cursor: pointer;
 }
 .gift-amount-display {
-  font-size: 1.75rem;
+  font-size: 1.65rem;
   font-weight: 700;
-  margin: 0.25rem 0;
+  margin: 0.15rem 0;
 }
 .gift-note-box {
-  padding: 0.6rem 0.8rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
   margin: 0;
 }
 .gift-pending-section {
   border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-  padding-top: 0.85rem;
+  padding-top: 0.65rem;
   display: grid;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 .gift-pending-section h3 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 .gift-pending-list {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 0.5rem;
+  gap: 0.4rem;
 }
 .gift-pending-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
+}
+.gift-pending-meta {
+  min-width: 0;
+}
+.gift-pending-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+.gift-empty-pending {
+  margin: 0.25rem 0;
 }
 .gift-pending-item p {
   margin: 0.15rem 0 0;
@@ -1047,5 +1449,12 @@ onMounted(() => {
 .gift-result-headline {
   font-weight: 600;
   margin: 0;
+}
+@media (max-width: 480px) {
+  .gift-sheet-card,
+  .envelope-card {
+    padding: 0.85rem 0.9rem;
+    gap: 0.6rem;
+  }
 }
 </style>
