@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleVaseEdgeRequest, isApiPassthroughPath, isSpaEntryPath } from './_worker.js';
+import { handleVaseAuthEdgeRequest } from './auth-worker.js';
 
 test('redirects legacy /live.html to / with 301 preserving query string', async () => {
   const req = new Request('https://wallet.lotus.net/live.html?pair=1');
@@ -96,6 +97,53 @@ test('routes /api/auth/* and /api/v1/backups* directly to CITIZENS_ORIGIN when C
     assert.equal(captured.url, 'https://citizens-origin.lotus.net/api/auth/start-enrollment');
     assert.equal(captured.headers.get('x-lotus-citizens-edge'), 'A'.repeat(43));
     assert.equal(captured.headers.get('x-lotus-client-ip'), '203.0.113.42');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('auth-worker fails closed with 503 when CITIZENS_EDGE_SECRET is missing or invalid', async () => {
+  const req = new Request('https://wallet.lotus.net/api/auth/start-enrollment', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.42' },
+    body: JSON.stringify({ email: 'test@example.com' }),
+  });
+  const res = await handleVaseAuthEdgeRequest(req, { CITIZENS_ORIGIN: 'https://citizens-origin.lotus.net' });
+  assert.equal(res.status, 503);
+});
+
+test('auth-worker forwards directly to CITIZENS_ORIGIN and overwrites any spoofed edge/ip headers', async () => {
+  const originalFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (req) => {
+    captured = req;
+    return new Response(JSON.stringify({ status: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    const secret = 'B'.repeat(43);
+    const req = new Request('https://wallet.lotus.net/api/auth/start-enrollment', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://wallet.lotus.net',
+        'CF-Connecting-IP': '198.51.100.7',
+        'X-Lotus-Client-Ip': '1.2.3.4',
+        'X-Lotus-Citizens-Edge': 'forged',
+      },
+      body: JSON.stringify({ email: 'test@example.com' }),
+    });
+    const res = await handleVaseAuthEdgeRequest(req, {
+      CITIZENS_ORIGIN: 'https://citizens-origin.lotus.net',
+      CITIZENS_EDGE_SECRET: secret,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(captured.url, 'https://citizens-origin.lotus.net/api/auth/start-enrollment');
+    assert.equal(captured.headers.get('origin'), 'https://wallet.lotus.net');
+    assert.equal(captured.headers.get('x-lotus-citizens-edge'), secret);
+    assert.equal(captured.headers.get('x-lotus-client-ip'), '198.51.100.7');
   } finally {
     globalThis.fetch = originalFetch;
   }
