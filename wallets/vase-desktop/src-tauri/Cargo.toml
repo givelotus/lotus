@@ -1,6 +1,6 @@
 [package]
 name = "vase-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lotus Vase desktop wallet with native OS keychain custody"
 authors = ["Lotus Contributors"]
 edition = "2021"
