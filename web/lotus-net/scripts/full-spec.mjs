@@ -61,7 +61,7 @@ export function publishFullSpec({ project, revision, chapters: pages, escape }) 
   const outline = groups.map(([label, routes]) =>
     `<div class="chapter-group"><strong>${escape(label)}</strong><ul>${routes.map(route => {
       const { id, title } = chapters.get(route)
-      return `<li><a href="#${id}">${cleanOutlineTitle(title)}</a></li>`
+      return `<li><a href="#${id}">${escape(cleanOutlineTitle(title))}</a></li>`
     }).join('')}</ul></div>`).join('')
   const contents = [...chapters.values()].map(chapter =>
     `<article id="${chapter.id}" class="spec-chapter">
