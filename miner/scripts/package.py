@@ -110,6 +110,34 @@ def main():
                     'CFBundleVersion': cli['version'],
                     'NSHighResolutionCapable': True,
                 }
+                icon_png = ROOT / 'lotus-miner-gui' / 'assets' / 'icon.png'
+                if icon_png.is_file() and shutil.which('sips') and shutil.which('iconutil'):
+                    resources = contents / 'Resources'
+                    resources.mkdir(parents=True, exist_ok=True)
+                    iconset = Path(temporary) / 'AppIcon.iconset'
+                    iconset.mkdir()
+                    for px, label in (
+                        (16, 'icon_16x16.png'),
+                        (32, 'icon_16x16@2x.png'),
+                        (32, 'icon_32x32.png'),
+                        (64, 'icon_32x32@2x.png'),
+                        (128, 'icon_128x128.png'),
+                        (256, 'icon_128x128@2x.png'),
+                        (256, 'icon_256x256.png'),
+                        (512, 'icon_256x256@2x.png'),
+                        (512, 'icon_512x512.png'),
+                    ):
+                        subprocess.run(
+                            ['sips', '-z', str(px), str(px), str(icon_png), '--out', str(iconset / label)],
+                            check=True,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    subprocess.run(
+                        ['iconutil', '-c', 'icns', str(iconset), '-o', str(resources / 'AppIcon.icns')],
+                        check=True,
+                    )
+                    info['CFBundleIconFile'] = 'AppIcon'
                 (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
             else:
                 shutil.copy2(gui_binary, stage / 'bin' / f'lotus-miner-gui{exe_suffix}')
@@ -205,7 +233,7 @@ def main():
 
         for app in stage.glob('*.app'):
             resources = app / 'Contents' / 'Resources'
-            resources.mkdir()
+            resources.mkdir(exist_ok=True)
             for filename in (
                 'README.md', 'LICENSE', 'DEPENDENCIES.json', 'BUILD.txt',
                 'THIRD-PARTY-NOTICES.txt', 'config.example.toml',
