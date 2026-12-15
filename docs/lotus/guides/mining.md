@@ -154,3 +154,9 @@ are proposed for fixing in
 [`daemon/audit/miner-rpc-mismatch.md`](../../../daemon/audit/miner-rpc-mismatch.md).
 For outside pools, see the Stratum design in [mining-stratum.md](mining-stratum.md);
 nothing of it is implemented yet.
+
+The GPU kernel reports at most 64 hits per batch. Every hit that meets the network
+target is submitted before any plain share. If the kernel dropped hits, the batch is
+searched again at the network target, so a block-solving nonce is never lost to the
+share limit or the hit buffer. Only a batch with more than 64 blocks, which happens
+only at regtest's easy target, keeps just 64 of them.
