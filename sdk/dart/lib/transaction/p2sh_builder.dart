@@ -19,8 +19,10 @@ mixin P2SHLockMixin on _P2SHLockBuilder implements LockingScriptBuilder {
     }
 
     var hashHex = HEX.decode(scriptHash);
-    var script =
-        sprintf('OP_HASH160 %s 0x%s OP_EQUAL', [hashHex.length, scriptHash]);
+    var script = sprintf('OP_HASH160 %s 0x%s OP_EQUAL', [
+      hashHex.length,
+      scriptHash,
+    ]);
 
     return BCHScript.fromString(script);
   }

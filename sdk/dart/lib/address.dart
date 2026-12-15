@@ -93,7 +93,10 @@ class Address {
   /// [networkType] is used to distinguish between MAINNET and TESTNET.
   ///
   /// Also see [NetworkType]
-  Address.fromCompressedPubKey(List<int> pubkeyBytes, NetworkType? networkType) {
+  Address.fromCompressedPubKey(
+    List<int> pubkeyBytes,
+    NetworkType? networkType,
+  ) {
     _createFromHex(HEX.encode(pubkeyBytes), networkType);
     _publicKeyHash = HEX.encode(hash160(pubkeyBytes));
   }
@@ -109,9 +112,11 @@ class Address {
   /// [networkType] is used to distinguish between MAINNET and TESTNET.
   ///
   /// Also see [NetworkType]
-  Address.fromAddressBytes(List<int> addressBytes,
-      {AddressType? addressType = AddressType.PUBKEY_HASH,
-      NetworkType? networkType = NetworkType.MAIN}) {
+  Address.fromAddressBytes(
+    List<int> addressBytes, {
+    AddressType? addressType = AddressType.PUBKEY_HASH,
+    NetworkType? networkType = NetworkType.MAIN,
+  }) {
     _publicKeyHash = HEX.encode(addressBytes);
     _networkType = networkType;
     _addressType = addressType;
@@ -131,7 +136,8 @@ class Address {
       _fromBase58(base58Address);
     } else {
       throw AddressFormatException(
-          'Address should be 25 bytes long. Only [${base58Address.length}] bytes long.');
+        'Address should be 25 bytes long. Only [${base58Address.length}] bytes long.',
+      );
     }
   }
 
@@ -155,11 +161,14 @@ class Address {
   /// Serialise this address object to a cashaddr encoded string
   ///
   String toCashAddress() {
-    return cash_address.Encode(cash_address.RawCashAddress(
+    return cash_address.Encode(
+      cash_address.RawCashAddress(
         addressBytes: HEX.decode(_publicKeyHash!),
         networkType: networkType,
         addressType: addressType,
-        prefix: cash_address.getPrefixFromNetworkType(networkType)));
+        prefix: cash_address.getPrefixFromNetworkType(networkType),
+      ),
+    );
   }
 
   String toXAddress() {
@@ -173,10 +182,10 @@ class Address {
       script.add(OpCodes.OP_CHECKSIG);
 
       return xaddress.XAddress(
-              type: xaddress.XAddressType.ScriptPubKey,
-              payload: script.buffer,
-              network: _networkType)
-          .Encode();
+        type: xaddress.XAddressType.ScriptPubKey,
+        payload: script.buffer,
+        network: _networkType,
+      ).Encode();
     }
 
     if (_addressType == AddressType.SCRIPT_HASH) {
@@ -184,10 +193,10 @@ class Address {
       script.add(pubKeyBytes);
       script.add(OpCodes.OP_EQUAL);
       return xaddress.XAddress(
-              type: xaddress.XAddressType.ScriptPubKey,
-              payload: script.buffer,
-              network: _networkType)
-          .Encode();
+        type: xaddress.XAddressType.ScriptPubKey,
+        payload: script.buffer,
+        network: _networkType,
+      ).Encode();
     }
 
     throw AddressFormatException('Unknown address type');
@@ -212,11 +221,15 @@ class Address {
 
     // checksum calculation...
     // doubleSha everything except the last four checksum bytes
-    var doubleShaAddr =
-        sha256Twice(addressBytes.sublist(0, hashAddress.length + 1));
+    var doubleShaAddr = sha256Twice(
+      addressBytes.sublist(0, hashAddress.length + 1),
+    );
     var checksum = doubleShaAddr.sublist(0, 4);
     addressBytes.setRange(
-        hashAddress.length + 1, addressBytes.length, checksum);
+      hashAddress.length + 1,
+      addressBytes.length,
+      checksum,
+    );
     return bs58check.encode(addressBytes);
   }
 

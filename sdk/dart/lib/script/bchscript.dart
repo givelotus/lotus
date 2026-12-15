@@ -187,7 +187,7 @@ class BCHScript with ScriptBuilder {
         opcodenum = OpCodes.OP_1NEGATE;
         _chunks.add(ScriptChunk([], 0, opcodenum));
       } else if (opcodenum == null) {
-//          var buf = Buffer.from(tokens[i], 'hex')
+        //          var buf = Buffer.from(tokens[i], 'hex')
         var buf = Uint8List.fromList(HEX.decode(tokens[i]));
         if (HEX.encode(buf) != tokens[i]) {
           throw ScriptException('invalid hex string in script');
@@ -211,8 +211,8 @@ class BCHScript with ScriptBuilder {
   }
 
   void _convertChunksToByteArray() {
-//        String chunkString = _chunks.fold('', (prev, elem) => prev + _chunkToString(elem, type: 'asm'));
-//        _byteArray = Uint8List.fromList(HEX.decode(chunkString.replaceAll(' ', '')));
+    //        String chunkString = _chunks.fold('', (prev, elem) => prev + _chunkToString(elem, type: 'asm'));
+    //        _byteArray = Uint8List.fromList(HEX.decode(chunkString.replaceAll(' ', '')));
 
     var bw = ByteDataWriter();
 
@@ -302,8 +302,13 @@ class BCHScript with ScriptBuilder {
       if (opcodenum == null) {
         opcodenum = int.parse(token);
         if (opcodenum > 0 && opcodenum < OpCodes.OP_PUSHDATA1) {
-          _chunks.add(ScriptChunk(HEX.decode(tokenList[index + 1].substring(2)),
-              opcodenum, opcodenum));
+          _chunks.add(
+            ScriptChunk(
+              HEX.decode(tokenList[index + 1].substring(2)),
+              opcodenum,
+              opcodenum,
+            ),
+          );
           index = index + 2; // step by two
         } else {
           throw ScriptException('Invalid script: ' + script);
@@ -335,9 +340,10 @@ class BCHScript with ScriptBuilder {
     if (_chunks.isNotEmpty) {
       return _chunks
           .fold(
-              '',
-              (String prev, ScriptChunk chunk) =>
-                  prev + _chunkToString(chunk, type: type))
+            '',
+            (String prev, ScriptChunk chunk) =>
+                prev + _chunkToString(chunk, type: type),
+          )
           .trim();
     }
 
@@ -417,7 +423,11 @@ class BCHScript with ScriptBuilder {
   /// `howMany` - the number of items to be removed.
   ///
   /// `values`  - an optional List of  items to insert; null if no items need insertion
-  List<ScriptChunk> splice(int index, int howMany, {List<ScriptChunk>? values}) {
+  List<ScriptChunk> splice(
+    int index,
+    int howMany, {
+    List<ScriptChunk>? values,
+  }) {
     var buffer = List<ScriptChunk>.from(_chunks);
 
     var removedItems = buffer.getRange(index, index + howMany).toList();
@@ -529,7 +539,8 @@ class BCHScript with ScriptBuilder {
         if (asm) {
           str = str + ' ' + HEX.encode(chunk.buf);
         } else {
-          str = str +
+          str =
+              str +
               ' ' +
               chunk.len.toString() +
               ' ' +

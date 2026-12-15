@@ -104,9 +104,9 @@ void main() {
           case 'utxos':
             if (req.method == 'POST') {
               expect(
-                ScriptBatchUtxosRequest.fromBuffer(req.bodyBytes)
-                    .params
-                    .scripts,
+                ScriptBatchUtxosRequest.fromBuffer(
+                  req.bodyBytes,
+                ).params.scripts,
                 refs,
               );
               return http.Response.bytes(
@@ -123,9 +123,9 @@ void main() {
           case 'summary':
             expect(req.method, 'POST');
             expect(
-              ScriptBatchSummaryRequest.fromBuffer(req.bodyBytes)
-                  .params
-                  .scripts,
+              ScriptBatchSummaryRequest.fromBuffer(
+                req.bodyBytes,
+              ).params.scripts,
               refs,
             );
             return http.Response.bytes(

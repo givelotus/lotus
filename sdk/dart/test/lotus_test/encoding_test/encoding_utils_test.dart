@@ -27,25 +27,21 @@ void main() {
     ];
 
     for (var i = 0; i < toEncode.length; i++) {
-      final val = int.parse(
-        toEncode[i],
-        radix: 16,
-      );
+      final val = int.parse(toEncode[i], radix: 16);
       final result = varintBufNum(val);
 
-      expect(
-        result,
-        equals(expected[i]),
-      );
+      expect(result, equals(expected[i]));
     }
 
     expect(
       () => varintBufNum(-1),
       throwsA(
-        predicate((dynamic e) =>
-            e is BadParameterException &&
-            e.message ==
-                'varintBufNum:The provided length can not be a negative value:\t-1'),
+        predicate(
+          (dynamic e) =>
+              e is BadParameterException &&
+              e.message ==
+                  'varintBufNum:The provided length can not be a negative value:\t-1',
+        ),
       ),
     );
   });
@@ -65,33 +61,27 @@ void main() {
       Uint8List.fromList([0xfd, 18, 171]),
       Uint8List.fromList([0xfe, 52, 205, 18, 171]),
       Uint8List.fromList([0xff, 1, 0, 0, 0, 1, 0, 0, 0]),
-      Uint8List.fromList(
-        [0xff, 255, 255, 255, 255, 255, 255, 255, 127],
-      ),
+      Uint8List.fromList([0xff, 255, 255, 255, 255, 255, 255, 255, 127]),
       Uint8List.fromList([0xfd, 255, 255]),
       Uint8List.fromList([0xfe, 255, 255, 255, 255]),
     ];
 
     for (var i = 0; i < toEncode.length; i++) {
-      final val = int.parse(
-        toEncode[i],
-        radix: 16,
-      );
+      final val = int.parse(toEncode[i], radix: 16);
       final result = varIntWriter(val);
 
-      expect(
-        result,
-        equals(expected[i]),
-      );
+      expect(result, equals(expected[i]));
     }
 
     expect(
       () => varIntWriter(-1),
       throwsA(
-        predicate((dynamic e) =>
-            e is BadParameterException &&
-            e.message ==
-                'varIntWriter:The provided length can not be a negative value:\t-1'),
+        predicate(
+          (dynamic e) =>
+              e is BadParameterException &&
+              e.message ==
+                  'varIntWriter:The provided length can not be a negative value:\t-1',
+        ),
       ),
     );
   });
@@ -103,23 +93,15 @@ void main() {
       [1],
       [253, 171, 18],
       [254, 171, 18, 205, 52],
-      [255, 0, 0, 0, 0, 0, 0, 32, 0]
+      [255, 0, 0, 0, 0, 0, 0, 32, 0],
     ];
-    final expected = <int>[
-      1,
-      4779,
-      885854891,
-      9007199254740992,
-    ];
+    final expected = <int>[1, 4779, 885854891, 9007199254740992];
 
     for (var i = 0; i < toDecode.length; i++) {
       reader.add(toDecode[i]);
       final decoded = readVarIntNum(reader);
 
-      expect(
-        decoded,
-        equals(expected[i]),
-      );
+      expect(decoded, equals(expected[i]));
     }
   });
 
@@ -142,10 +124,7 @@ void main() {
     for (var i = 0; i < toDecode.length; i++) {
       final decoded = readVarInt(toDecode[i] as Uint8List);
 
-      expect(
-        decoded,
-        equals(expected[i]),
-      );
+      expect(decoded, equals(expected[i]));
     }
   });
 
@@ -168,10 +147,7 @@ void main() {
     for (var i = 0; i < toDecode.length; i++) {
       final decoded = decodeUInt256(toDecode[i]);
 
-      expect(
-        decoded,
-        equals(expected[i]),
-      );
+      expect(decoded, equals(expected[i]));
     }
   });
 
@@ -194,10 +170,7 @@ void main() {
     for (var i = 0; i < toEncode.length; i++) {
       final encoded = encodeUInt256(toEncode[i]);
 
-      expect(
-        encoded,
-        equals(expected[i]),
-      );
+      expect(encoded, equals(expected[i]));
     }
   });
 }

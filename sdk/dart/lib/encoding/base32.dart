@@ -167,7 +167,7 @@ const reversedCharset = [
   -1,
   -1,
   -1,
-  -1
+  -1,
 ];
 
 /// ToBase32 converts an input byte array into a base32 string.  It expects the

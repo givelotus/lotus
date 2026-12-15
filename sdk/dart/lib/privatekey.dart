@@ -65,8 +65,10 @@ class BCHPrivateKey {
   ///
   /// [privateKey] - The private key as a Big Integer value. Remember that in
   /// ECDSA we compute the public key (Q) as `Q = d * G`
-  BCHPrivateKey.fromBigInt(BigInt privateKey,
-      {NetworkType? networkType = NetworkType.MAIN}) {
+  BCHPrivateKey.fromBigInt(
+    BigInt privateKey, {
+    NetworkType? networkType = NetworkType.MAIN,
+  }) {
     _ecPrivateKey = _privateKeyFromBigInt(privateKey);
     _d = privateKey;
     _hasCompressedPubKey = true;
@@ -101,7 +103,8 @@ class BCHPrivateKey {
   BCHPrivateKey.fromWIF(String wifKey) {
     if (wifKey.length != 51 && wifKey.length != 52) {
       throw InvalidKeyException(
-          'Valid keys are either 51 or 52 bytes in length');
+        'Valid keys are either 51 or 52 bytes in length',
+      );
     }
 
     // decode from base58
@@ -112,7 +115,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 51) {
             throw InvalidKeyException(
-                'Uncompressed private keys have a length of 51 bytes');
+              'Uncompressed private keys have a length of 51 bytes',
+            );
           }
 
           _hasCompressedPubKey = false;
@@ -123,7 +127,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 51) {
             throw InvalidKeyException(
-                'Uncompressed private keys have a length of 51 bytes');
+              'Uncompressed private keys have a length of 51 bytes',
+            );
           }
 
           _hasCompressedPubKey = false;
@@ -135,7 +140,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 52) {
             throw InvalidKeyException(
-                'Compressed private keys have a length of 52 bytes');
+              'Compressed private keys have a length of 52 bytes',
+            );
           }
 
           _networkType = NetworkType.MAIN;
@@ -146,7 +152,8 @@ class BCHPrivateKey {
         {
           if (wifKey.length != 52) {
             throw InvalidKeyException(
-                'Compressed private keys have a length of 52 bytes');
+              'Compressed private keys have a length of 52 bytes',
+            );
           }
 
           _networkType = NetworkType.TEST;
@@ -156,20 +163,24 @@ class BCHPrivateKey {
       default:
         {
           throw InvalidNetworkException(
-              'Address WIF format must start with either [5] or [9]');
+            'Address WIF format must start with either [5] or [9]',
+          );
         }
     }
 
     // strip first byte
-    var versionStripped =
-        versionAndDataBytes.sublist(1, versionAndDataBytes.length);
+    var versionStripped = versionAndDataBytes.sublist(
+      1,
+      versionAndDataBytes.length,
+    );
 
     if (versionStripped.length == 33) {
       // drop last byte
       // throw error if last byte is not 0x01 to indicate compression
       if (versionStripped[32] != 0x01) {
         throw InvalidKeyException(
-            'Compressed keys must have last byte set as 0x01. Yours is [${versionStripped[32]}]');
+          'Compressed keys must have last byte set as 0x01. Yours is [${versionStripped[32]}]',
+        );
       }
 
       versionStripped = versionStripped.sublist(0, 32);
@@ -178,8 +189,9 @@ class BCHPrivateKey {
       _hasCompressedPubKey = false;
     }
 
-    var strippedHex =
-        HEX.encode(versionStripped.map((elem) => elem.toUnsigned(8)).toList());
+    var strippedHex = HEX.encode(
+      versionStripped.map((elem) => elem.toUnsigned(8)).toList(),
+    );
 
     var d = BigInt.parse(strippedHex, radix: 16);
 
@@ -233,7 +245,8 @@ class BCHPrivateKey {
   ECPrivateKey _privateKeyFromBigInt(BigInt d) {
     if (d == BigInt.zero) {
       throw BadParameterException(
-          'Zero is a bad value for a private key. Pick something else.');
+        'Zero is a bad value for a private key. Pick something else.',
+      );
     }
 
     return ECPrivateKey(d, _domainParams);

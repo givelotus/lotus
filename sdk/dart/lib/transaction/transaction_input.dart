@@ -52,9 +52,14 @@ class TransactionInput {
   /// purpose. At present this is only used to
   /// indicate whether nLockTime should be honored or ignored. Set this value to [UINT_MAX] to indicate
   /// that transaction's [Transaction.nLockTime] should be ignored.
-  TransactionInput(String? txId, int? outputIndex, BCHScript? utxoScript,
-      BigInt? satoshis, int? seqNumber,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  TransactionInput(
+    String? txId,
+    int? outputIndex,
+    BCHScript? utxoScript,
+    BigInt? satoshis,
+    int? seqNumber, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     _prevTxnId = txId;
     _prevTxnOutputIndex = outputIndex;
     _utxoScript = utxoScript;
@@ -72,8 +77,10 @@ class TransactionInput {
   /// This method is useful when iteratively reading the transaction
   /// inputs in a raw transaction, which is also how it is currently
   /// being used.
-  TransactionInput.fromReader(ByteDataReader reader,
-      {UnlockingScriptBuilder? scriptBuilder}) {
+  TransactionInput.fromReader(
+    ByteDataReader reader, {
+    UnlockingScriptBuilder? scriptBuilder,
+  }) {
     _prevTxnId = HEX.encode(reader.read(32, copy: true).reversed.toList());
     _prevTxnOutputIndex = reader.readUint32(Endian.little);
 
@@ -122,7 +129,7 @@ class TransactionInput {
       'prevTxId': _prevTxnId,
       'outputIndex': _prevTxnOutputIndex,
       'sequenceNumber': sequenceNumber,
-      'script': _scriptBuilder!.getScriptSig()!.toHex()
+      'script': _scriptBuilder!.getScriptSig()!.toHex(),
     };
   }
 
@@ -188,7 +195,7 @@ class TransactionInput {
   /// Returns the signature associated with this TransactionInput
   ///
   /// This property will only hold a value *after* the [sign()] method has been called
-//    BCHSignature get signature => _signature;
+  //    BCHSignature get signature => _signature;
 
   /// [sequenceNumber] - The sequenceNumber is supposed to allow a transaction to be updated before being
   /// broadcast to the network. At least, that was the original purpose. At present this is only used to

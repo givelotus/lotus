@@ -34,85 +34,93 @@ typedef _ClientNewDart = int Function();
 typedef _ClientFreeNative = Void Function(Uint64 handle);
 typedef _ClientFreeDart = void Function(int handle);
 
-typedef _RegisterStartNative = Int32 Function(
-  Uint64 handle,
-  Pointer<Uint8> password,
-  Size passwordLen,
-  Pointer<Pointer<Uint8>> outRequest,
-  Pointer<Size> outRequestLen,
-);
-typedef _RegisterStartDart = int Function(
-  int handle,
-  Pointer<Uint8> password,
-  int passwordLen,
-  Pointer<Pointer<Uint8>> outRequest,
-  Pointer<Size> outRequestLen,
-);
+typedef _RegisterStartNative =
+    Int32 Function(
+      Uint64 handle,
+      Pointer<Uint8> password,
+      Size passwordLen,
+      Pointer<Pointer<Uint8>> outRequest,
+      Pointer<Size> outRequestLen,
+    );
+typedef _RegisterStartDart =
+    int Function(
+      int handle,
+      Pointer<Uint8> password,
+      int passwordLen,
+      Pointer<Pointer<Uint8>> outRequest,
+      Pointer<Size> outRequestLen,
+    );
 
-typedef _RegisterFinishNative = Int32 Function(
-  Uint64 handle,
-  Pointer<Uint8> response,
-  Size responseLen,
-  Pointer<Uint8> expectedServerPubKey,
-  Size expectedServerPubKeyLen,
-  Pointer<Pointer<Uint8>> outRecord,
-  Pointer<Size> outRecordLen,
-  Pointer<Pointer<Uint8>> outExportKey,
-  Pointer<Size> outExportKeyLen,
-  Pointer<Pointer<Uint8>> outServerPubKey,
-  Pointer<Size> outServerPubKeyLen,
-);
-typedef _RegisterFinishDart = int Function(
-  int handle,
-  Pointer<Uint8> response,
-  int responseLen,
-  Pointer<Uint8> expectedServerPubKey,
-  int expectedServerPubKeyLen,
-  Pointer<Pointer<Uint8>> outRecord,
-  Pointer<Size> outRecordLen,
-  Pointer<Pointer<Uint8>> outExportKey,
-  Pointer<Size> outExportKeyLen,
-  Pointer<Pointer<Uint8>> outServerPubKey,
-  Pointer<Size> outServerPubKeyLen,
-);
+typedef _RegisterFinishNative =
+    Int32 Function(
+      Uint64 handle,
+      Pointer<Uint8> response,
+      Size responseLen,
+      Pointer<Uint8> expectedServerPubKey,
+      Size expectedServerPubKeyLen,
+      Pointer<Pointer<Uint8>> outRecord,
+      Pointer<Size> outRecordLen,
+      Pointer<Pointer<Uint8>> outExportKey,
+      Pointer<Size> outExportKeyLen,
+      Pointer<Pointer<Uint8>> outServerPubKey,
+      Pointer<Size> outServerPubKeyLen,
+    );
+typedef _RegisterFinishDart =
+    int Function(
+      int handle,
+      Pointer<Uint8> response,
+      int responseLen,
+      Pointer<Uint8> expectedServerPubKey,
+      int expectedServerPubKeyLen,
+      Pointer<Pointer<Uint8>> outRecord,
+      Pointer<Size> outRecordLen,
+      Pointer<Pointer<Uint8>> outExportKey,
+      Pointer<Size> outExportKeyLen,
+      Pointer<Pointer<Uint8>> outServerPubKey,
+      Pointer<Size> outServerPubKeyLen,
+    );
 
-typedef _LoginStartNative = Int32 Function(
-  Uint64 handle,
-  Pointer<Uint8> password,
-  Size passwordLen,
-  Pointer<Pointer<Uint8>> outKE1,
-  Pointer<Size> outKE1Len,
-);
-typedef _LoginStartDart = int Function(
-  int handle,
-  Pointer<Uint8> password,
-  int passwordLen,
-  Pointer<Pointer<Uint8>> outKE1,
-  Pointer<Size> outKE1Len,
-);
+typedef _LoginStartNative =
+    Int32 Function(
+      Uint64 handle,
+      Pointer<Uint8> password,
+      Size passwordLen,
+      Pointer<Pointer<Uint8>> outKE1,
+      Pointer<Size> outKE1Len,
+    );
+typedef _LoginStartDart =
+    int Function(
+      int handle,
+      Pointer<Uint8> password,
+      int passwordLen,
+      Pointer<Pointer<Uint8>> outKE1,
+      Pointer<Size> outKE1Len,
+    );
 
-typedef _LoginFinishNative = Int32 Function(
-  Uint64 handle,
-  Pointer<Uint8> ke2,
-  Size ke2Len,
-  Pointer<Uint8> expectedServerPubKey,
-  Size expectedServerPubKeyLen,
-  Pointer<Pointer<Uint8>> outKE3,
-  Pointer<Size> outKE3Len,
-  Pointer<Pointer<Uint8>> outExportKey,
-  Pointer<Size> outExportKeyLen,
-);
-typedef _LoginFinishDart = int Function(
-  int handle,
-  Pointer<Uint8> ke2,
-  int ke2Len,
-  Pointer<Uint8> expectedServerPubKey,
-  int expectedServerPubKeyLen,
-  Pointer<Pointer<Uint8>> outKE3,
-  Pointer<Size> outKE3Len,
-  Pointer<Pointer<Uint8>> outExportKey,
-  Pointer<Size> outExportKeyLen,
-);
+typedef _LoginFinishNative =
+    Int32 Function(
+      Uint64 handle,
+      Pointer<Uint8> ke2,
+      Size ke2Len,
+      Pointer<Uint8> expectedServerPubKey,
+      Size expectedServerPubKeyLen,
+      Pointer<Pointer<Uint8>> outKE3,
+      Pointer<Size> outKE3Len,
+      Pointer<Pointer<Uint8>> outExportKey,
+      Pointer<Size> outExportKeyLen,
+    );
+typedef _LoginFinishDart =
+    int Function(
+      int handle,
+      Pointer<Uint8> ke2,
+      int ke2Len,
+      Pointer<Uint8> expectedServerPubKey,
+      int expectedServerPubKeyLen,
+      Pointer<Pointer<Uint8>> outKE3,
+      Pointer<Size> outKE3Len,
+      Pointer<Pointer<Uint8>> outExportKey,
+      Pointer<Size> outExportKeyLen,
+    );
 
 /// Opaque marker for C `char*` without requiring `package:ffi`.
 final class Utf8Char extends Opaque {}
@@ -120,46 +128,38 @@ final class Utf8Char extends Opaque {}
 /// `dart:ffi` implementation backed by `liblotus_opaque` (`bytemare/opaque`).
 class NativeOpaqueClientBridge implements OpaqueClientBridge {
   NativeOpaqueClientBridge._(DynamicLibrary lib)
-      : _configIdFn = lib
-            .lookupFunction<_ConfigIdNative, _ConfigIdDart>(
-              'lotus_opaque_config_id',
-            ),
-        _allocBuffer = lib
-            .lookupFunction<_AllocBufferNative, _AllocBufferDart>(
-              'lotus_opaque_alloc_buffer',
-            ),
-        _freeBuffer = lib
-            .lookupFunction<_FreeBufferNative, _FreeBufferDart>(
-              'lotus_opaque_free_buffer',
-            ),
-        _freeString = lib
-            .lookupFunction<_FreeStringNative, _FreeStringDart>(
-              'lotus_opaque_free_string',
-            ),
-        _clientNew = lib
-            .lookupFunction<_ClientNewNative, _ClientNewDart>(
-              'lotus_opaque_client_new',
-            ),
-        _clientFree = lib
-            .lookupFunction<_ClientFreeNative, _ClientFreeDart>(
-              'lotus_opaque_client_free',
-            ),
-        _registerStart = lib
-            .lookupFunction<_RegisterStartNative, _RegisterStartDart>(
-              'lotus_opaque_register_start',
-            ),
-        _registerFinish = lib
-            .lookupFunction<_RegisterFinishNative, _RegisterFinishDart>(
-              'lotus_opaque_register_finish',
-            ),
-        _loginStart = lib
-            .lookupFunction<_LoginStartNative, _LoginStartDart>(
-              'lotus_opaque_login_start',
-            ),
-        _loginFinish = lib
-            .lookupFunction<_LoginFinishNative, _LoginFinishDart>(
-              'lotus_opaque_login_finish',
-            );
+    : _configIdFn = lib.lookupFunction<_ConfigIdNative, _ConfigIdDart>(
+        'lotus_opaque_config_id',
+      ),
+      _allocBuffer = lib.lookupFunction<_AllocBufferNative, _AllocBufferDart>(
+        'lotus_opaque_alloc_buffer',
+      ),
+      _freeBuffer = lib.lookupFunction<_FreeBufferNative, _FreeBufferDart>(
+        'lotus_opaque_free_buffer',
+      ),
+      _freeString = lib.lookupFunction<_FreeStringNative, _FreeStringDart>(
+        'lotus_opaque_free_string',
+      ),
+      _clientNew = lib.lookupFunction<_ClientNewNative, _ClientNewDart>(
+        'lotus_opaque_client_new',
+      ),
+      _clientFree = lib.lookupFunction<_ClientFreeNative, _ClientFreeDart>(
+        'lotus_opaque_client_free',
+      ),
+      _registerStart = lib
+          .lookupFunction<_RegisterStartNative, _RegisterStartDart>(
+            'lotus_opaque_register_start',
+          ),
+      _registerFinish = lib
+          .lookupFunction<_RegisterFinishNative, _RegisterFinishDart>(
+            'lotus_opaque_register_finish',
+          ),
+      _loginStart = lib.lookupFunction<_LoginStartNative, _LoginStartDart>(
+        'lotus_opaque_login_start',
+      ),
+      _loginFinish = lib.lookupFunction<_LoginFinishNative, _LoginFinishDart>(
+        'lotus_opaque_login_finish',
+      );
 
   final _ConfigIdDart _configIdFn;
   final _AllocBufferDart _allocBuffer;
@@ -241,8 +241,7 @@ class NativeOpaqueClientBridge implements OpaqueClientBridge {
   Pointer<Pointer<Uint8>> _allocPtrOut() =>
       _allocBuffer(sizeOf<Pointer<Uint8>>()).cast<Pointer<Uint8>>();
 
-  Pointer<Size> _allocSizeOut() =>
-      _allocBuffer(sizeOf<Size>()).cast<Size>();
+  Pointer<Size> _allocSizeOut() => _allocBuffer(sizeOf<Size>()).cast<Size>();
 
   Uint8List _takeNativeBytes(
     Pointer<Pointer<Uint8>> outPtr,
@@ -303,7 +302,11 @@ class NativeOpaqueClientBridge implements OpaqueClientBridge {
   @override
   OpaqueRegistrationStart startRegistration(Uint8List password) {
     if (password.isEmpty) {
-      throw ArgumentError.value(password, 'password', 'Password cannot be empty');
+      throw ArgumentError.value(
+        password,
+        'password',
+        'Password cannot be empty',
+      );
     }
     final handle = _clientNew();
     if (handle == 0) {
@@ -390,7 +393,11 @@ class NativeOpaqueClientBridge implements OpaqueClientBridge {
   @override
   OpaqueLoginStart startLogin(Uint8List password) {
     if (password.isEmpty) {
-      throw ArgumentError.value(password, 'password', 'Password cannot be empty');
+      throw ArgumentError.value(
+        password,
+        'password',
+        'Password cannot be empty',
+      );
     }
     final handle = _clientNew();
     if (handle == 0) {

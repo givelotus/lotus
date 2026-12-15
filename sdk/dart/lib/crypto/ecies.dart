@@ -33,8 +33,11 @@ class Ecies {
   ///
   /// [recipientPublicKey] - Public Key of the party who can decrypt the message
   ///
-  List<int> AESEncrypt(List<int> messageBuffer, BCHPrivateKey senderPrivateKey,
-      BCHPublicKey recipientPublicKey) {
+  List<int> AESEncrypt(
+    List<int> messageBuffer,
+    BCHPrivateKey senderPrivateKey,
+    BCHPublicKey recipientPublicKey,
+  ) {
     // Encryption requires derivation of a cipher using the other party's Public Key
     // Bob is sender, Alice is recipient of encrypted message
     // Qb = k o Qa, where
@@ -42,9 +45,13 @@ class Ecies {
     //     k = Bob's private key;
     //     Qa = Alice's public key;
 
-    final S = (recipientPublicKey.point! *
+    final S =
+        (recipientPublicKey.point! *
         senderPrivateKey.privateKey)!; // point multiplication
-    final pubkeyS = BCHPublicKey.fromXY(S.x!.toBigInteger()!, S.y!.toBigInteger()!);
+    final pubkeyS = BCHPublicKey.fromXY(
+      S.x!.toBigInteger()!,
+      S.y!.toBigInteger()!,
+    );
     final pubkeyBuffer = HEX.decode(pubkeyS.getEncoded(true));
     final pubkeyHash = SHA512Digest().process(pubkeyBuffer as Uint8List);
 
@@ -54,7 +61,9 @@ class Ecies {
     final kM = pubkeyHash.sublist(32, 64);
 
     CipherParameters params = PaddedBlockCipherParameters(
-        ParametersWithIV(KeyParameter(kE), iv), null);
+      ParametersWithIV(KeyParameter(kE), iv),
+      null,
+    );
     BlockCipher encryptionCipher = PaddedBlockCipher('AES/CBC/PKCS7');
     encryptionCipher.init(true, params);
 
@@ -62,7 +71,8 @@ class Ecies {
     final magic = utf8.encode('BIE1');
 
     final encodedBuffer = Uint8List.fromList(
-        magic + HEX.decode(senderPrivateKey.publicKey!.toHex()) + cipherText);
+      magic + HEX.decode(senderPrivateKey.publicKey!.toHex()) + cipherText,
+    );
 
     // calc checksum
     final hmac = _calculateHmac(kM, encodedBuffer);
@@ -93,7 +103,9 @@ class Ecies {
   /// [recipientPrivateKey] - Private Key of the receiving party
   ///
   List<int> AESDecrypt(
-      List<int> cipherText, BCHPrivateKey recipientPrivateKey) {
+    List<int> cipherText,
+    BCHPrivateKey recipientPrivateKey,
+  ) {
     // AES Cipher is calculated as
     // 1) S = recipientPrivateKey o senderPublicKey
     // 2) cipher = S.x
@@ -109,20 +121,26 @@ class Ecies {
     }
 
     final senderPubkeyBuffer = cipherText.sublist(4, 37);
-    final senderPublicKey =
-        BCHPublicKey.fromHex(HEX.encode(senderPubkeyBuffer));
+    final senderPublicKey = BCHPublicKey.fromHex(
+      HEX.encode(senderPubkeyBuffer),
+    );
 
     // calculate S = recipientPrivateKey o senderPublicKey
-    final S = (senderPublicKey.point! *
+    final S =
+        (senderPublicKey.point! *
         recipientPrivateKey.privateKey)!; // point multiplication
 
     if (cipherText.length - tagLength <= 37) {
       throw Exception(
-          'Invalid Checksum detected. Combined sum of Checksum and Message makes no sense');
+        'Invalid Checksum detected. Combined sum of Checksum and Message makes no sense',
+      );
     }
 
     // validate the checksum bytes
-    final pubkeyS = BCHPublicKey.fromXY(S.x!.toBigInteger()!, S.y!.toBigInteger()!);
+    final pubkeyS = BCHPublicKey.fromXY(
+      S.x!.toBigInteger()!,
+      S.y!.toBigInteger()!,
+    );
     final pubkeyBuffer = HEX.decode(pubkeyS.getEncoded(true));
     final pubkeyHash = SHA512Digest().process(pubkeyBuffer as Uint8List);
 
@@ -131,11 +149,14 @@ class Ecies {
     final kE = pubkeyHash.sublist(16, 32);
     final kM = pubkeyHash.sublist(32, 64);
     final message = Uint8List.fromList(
-        cipherText.sublist(0, cipherText.length - tagLength));
+      cipherText.sublist(0, cipherText.length - tagLength),
+    );
 
     final hmac = _calculateHmac(kM, message);
-    final messageChecksum =
-        cipherText.sublist(cipherText.length - tagLength, cipherText.length);
+    final messageChecksum = cipherText.sublist(
+      cipherText.length - tagLength,
+      cipherText.length,
+    );
 
     if (!ListEquality().equals(messageChecksum, hmac)) {
       throw Exception('HMAC checksum failed to validate');
@@ -143,12 +164,15 @@ class Ecies {
 
     // decrypt!
     CipherParameters params = PaddedBlockCipherParameters(
-        ParametersWithIV(KeyParameter(kE), iv), null);
+      ParametersWithIV(KeyParameter(kE), iv),
+      null,
+    );
     BlockCipher decryptionCipher = PaddedBlockCipher('AES/CBC/PKCS7');
     decryptionCipher.init(false, params);
 
-    final decrypted = decryptionCipher
-        .process(cipherText.sublist(37, cipherText.length - tagLength) as Uint8List);
+    final decrypted = decryptionCipher.process(
+      cipherText.sublist(37, cipherText.length - tagLength) as Uint8List,
+    );
     return decrypted;
   }
 }

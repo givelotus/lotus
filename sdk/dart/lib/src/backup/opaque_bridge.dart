@@ -66,10 +66,7 @@ class OpaqueRegistrationFinish {
 
 /// State returned by [OpaqueClientBridge.startLogin].
 class OpaqueLoginStart {
-  OpaqueLoginStart({
-    required this.handle,
-    required this.ke1,
-  });
+  OpaqueLoginStart({required this.handle, required this.ke1});
 
   final int handle;
   final Uint8List ke1;
@@ -77,10 +74,7 @@ class OpaqueLoginStart {
 
 /// Output of [OpaqueClientBridge.finishLogin].
 class OpaqueLoginFinish {
-  OpaqueLoginFinish({
-    required this.ke3,
-    required this.exportKey,
-  });
+  OpaqueLoginFinish({required this.ke3, required this.exportKey});
 
   final Uint8List ke3;
   final Uint8List exportKey;

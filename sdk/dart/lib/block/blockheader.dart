@@ -52,8 +52,9 @@ class BlockHeader {
 
   /// The largest size a hash value could possibly be
   static final LARGEST_HASH = BigInt.parse(
-      '10000000000000000000000000000000000000000000000000000000000000000',
-      radix: 16);
+    '10000000000000000000000000000000000000000000000000000000000000000',
+    radix: 16,
+  );
 
   int? _version;
   List<int>? _prevHash;
@@ -75,8 +76,14 @@ class BlockHeader {
   /// [bits] - the current difficulty target in compact format
   ///
   /// [nonce] - the nonce field which the miner manipulates repeatedly as they try to find a sha256 hash value that matches the difficulty target
-  BlockHeader(this._version, this._prevHash, this._merkleRoot, this._time,
-      this._bits, this._nonce);
+  BlockHeader(
+    this._version,
+    this._prevHash,
+    this._merkleRoot,
+    this._time,
+    this._bits,
+    this._nonce,
+  );
 
   /// Constructs a new block header from it's serialized hexadecimal form
   ///
@@ -147,7 +154,7 @@ class BlockHeader {
       'merkleRoot': HEX.encode(_merkleRoot!.reversed.toList()),
       'time': _time,
       'bits': _bits,
-      'nonce': _nonce
+      'nonce': _nonce,
     };
   }
 
