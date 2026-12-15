@@ -105,6 +105,66 @@ function multisigCounts(previous: Ins | undefined, before: Ins | undefined): [nu
 }
 const cs = (n: number) => (n < 253 ? 1 : n <= 0xffff ? 3 : n <= 0xffffffff ? 5 : 9);
 
+const MAX_OUTPUT_BRANCHES = 4, MAX_OUTPUT_PATHS = 6;
+/**
+ * How many stack operands ENFORCEOUTPUT pops besides its claim and template,
+ * for template bytes the node's ParseOutputTemplate accepts: a FROM_STACK
+ * value, one root per branch_stack_mask bit, a stack state root and a stack
+ * output index. Undefined for a malformed template.
+ */
+function templateStackOperands(t: Uint8Array): number | undefined {
+  let at = 0;
+  const le = (width: number): number | undefined => {
+    if (t.length - at < width) return undefined;
+    let v = 0;
+    for (let i = width - 1; i >= 0; i--) v = v * 256 + t[at + i]!;
+    at += width;
+    return v;
+  };
+  const skip = (width: number) => { if (t.length - at < width) return false; at += width; return true; };
+  // Shortest-form CompactSize no larger than `cap`.
+  const compact = (cap: number): number | undefined => {
+    const lead = le(1);
+    if (lead === undefined) return undefined;
+    if (lead < 253) return lead <= cap ? lead : undefined;
+    const width = lead === 253 ? 2 : lead === 254 ? 4 : 8;
+    const v = le(width);
+    if (v === undefined || v < (width === 2 ? 253 : width === 4 ? 0x10000 : 0x100000000)) return undefined;
+    return v <= cap ? v : undefined;
+  };
+  const flags = le(1);
+  if (flags === undefined) return undefined;
+  const valueMode = flags & 3, tokenMode = (flags >> 2) & 3, pathsMode = (flags >> 4) & 3, burn = (flags & 0x40) !== 0;
+  if (pathsMode === 3) return undefined;
+  if ((valueMode === 1 || valueMode === 2) && !skip(8)) return undefined;
+  if (tokenMode === 2 && !skip(32)) return undefined;
+  const count = le(1), mask = le(2), stackMask = le(2), stateMode = le(1), outputMode = le(1);
+  if (count === undefined || mask === undefined || stackMask === undefined || stateMode === undefined || outputMode === undefined) return undefined;
+  if (count > MAX_OUTPUT_BRANCHES || stateMode > 2 || outputMode > 2 || (mask & stackMask)) return undefined;
+  if (count && (mask | stackMask) >> count) return undefined;
+  const popcount = (m: number) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
+  if (stateMode === 1) {
+    if (t.length - at < 32 || t.subarray(at, at + 32).every(b => b === 0)) return undefined;
+    at += 32;
+  }
+  if (outputMode === 1 && !skip(2)) return undefined;
+  if (!skip(32 * popcount(mask))) return undefined;
+  let paths = 0;
+  if (pathsMode === 1) {
+    const pathCount = compact(MAX_OUTPUT_PATHS);
+    if (pathCount === undefined) return undefined;
+    paths = pathCount;
+    for (let p = 0; p < pathCount; p++) {
+      const length = compact(MAX_OUTPUT_BRANCHES);
+      if (length === undefined) return undefined;
+      for (let i = 0; i < length; i++) if (compact(MAX_OUTPUT_BRANCHES - 1) === undefined) return undefined;
+    }
+  }
+  if (at !== t.length) return undefined;
+  if (burn && (pathsMode === 2 || (pathsMode === 1 && paths > 0))) return undefined;
+  return (valueMode === 3 ? 1 : 0) + popcount(stackMask) + (stateMode === 2 ? 1 : 0) + (outputMode === 2 ? 1 : 0);
+}
+
 const NUMERIC = new Set([0x78, 0x8b, 0x8c, ...range(0x98, 0xb5), 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd,
   0xd0, 0xd1, 0xd3, 0xd4, 0xd5, 0xd6, 0xd8, 0xda, 0xde, 0xe0, 0xe1, 0xe3, 0xe5, 0xe8, 0xe9, 0xea, 0xf1, 0xf5, 0xf6]);
 const HASHES = new Set([...range(0xb8, 0xbb), 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xce, 0xcf, 0xd2, 0xd7, 0xd9, 0xe2, 0xe4, 0xee, 0xef, 0xf2]);
@@ -235,7 +295,14 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
           if ((op === 0xc0 || op === 0xc1) && i === 1) proofBound = operand;
         }
         push(32);
-      } else if (op === 0xeb) return [UNKNOWN, worst(op)];
+      } else if (op === 0xeb) {
+        // Exact only for `<template push> <claim push> ENFORCEOUTPUT`: the
+        // template then fixes how many operands are popped. Nothing is pushed.
+        const extra = previous && previous.op <= 0x5d && before?.data ? templateStackOperands(before.data) : undefined;
+        if (extra === undefined) return [UNKNOWN, worst(op)];
+        pop(); pop(); // claim, template
+        for (let i = 0; i < extra; i++) pop();
+      }
       else if (op === 0xc3) {
         const k = literal(previous);
         if (k === undefined || k < 0 || k > 64) return [UNKNOWN, worst(op)];
