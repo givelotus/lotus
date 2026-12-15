@@ -69,6 +69,25 @@ const templates = [template(), template(3, { smask: 1 }), template(0, { state: 2
 for (const t of templates) for (const claim of ['00', '51', '1001000000000000000000000000000000'])
   for (const after of ['', 'b8', 'a0a0']) for (const sizes of [[32], [7, 32, 16], Array(8).fill(40)]) add(t + claim + 'eb' + after, sizes, 1, 2);
 
+// STATEVERIFY pops its root and pushes nothing: alone, after STATEHASH,
+// before arithmetic and hashes, inside conditionals and loops, and on roots
+// of other widths.
+const root = '20' + '5a'.repeat(32);
+const stateHeads = [[root, []], ['', [32]], ['', [31]], ['', [100]], ['', [8192]], ['01aa020bbb4fc3', []], ['7a4ec3', [16]]];
+const stateTails = ['', '4e', '4e4e9e', '4e4e9e03616263b87a88ba7979', '7a7aa0a0b3', '7ab8b8', '7988'];
+for (const [head, sizes] of stateHeads) for (const tail of stateTails) {
+  add(head + 'ed' + tail, sizes);
+  add(head + 'ed' + tail, [...Array(4).fill(40), ...sizes]);
+}
+for (const tail of stateTails) {
+  add('4e61' + root + 'ed63' + '4e' + '64' + tail, []);
+  add('0062' + root + 'ed' + '64' + tail, []);
+  add('4f6979' + root + 'ed6a' + tail, []);
+  add('c969794e61' + root + 'ed646a' + tail, [], 3, 2);
+  add('4f694f6979' + root + 'ed6a796a' + tail, []);
+  add('4e6979' + root + 'ed4e4e6d6a' + tail, []);
+}
+
 // CHECKMULTISIG with constant and malformed counts.
 const literal = (x) => (x === 0 ? '00' : hx(0x4d + x));
 for (let m = 0; m <= 4; m++) for (let n = 0; n <= 4; n++) for (const after of ['', '7a', 'a0'])

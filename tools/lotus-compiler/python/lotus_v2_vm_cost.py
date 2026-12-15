@@ -456,6 +456,9 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 pop(); pop(); push(16)
             elif op == 0xEC:
                 pop(); push(16); push(16)
+            elif op == 0xED:
+                # STATEVERIFY: Hash32 -> empty; the root is charged at its bound.
+                pop()
             elif op in (0xF3, 0xF4):
                 # CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
                 pop(); pop()
@@ -479,7 +482,6 @@ def static_invocation_cu(script: bytes, initial_sizes, input_count: int, output_
                 else:
                     push(max(sizes) if sizes else LIMIT)
             else:
-                # STATEVERIFY (0xED) too: the node's size pass does not follow it.
                 return None, worst(op)
         except _Under:
             return None, worst(op, previous, before)

@@ -322,6 +322,8 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
       else if (op === 0xbd) { pop(); pop(); pop(); pop(); push(16); }
       else if (op === 0xdd) { pop(); pop(); push(16); }
       else if (op === 0xec) { pop(); push(16); push(16); }
+      // STATEVERIFY: Hash32 -> empty; the root is charged at its bound.
+      else if (op === 0xed) pop();
       // CHECKLOCKTIMEVERIFY, CHECKSEQUENCEVERIFY: N(kind) N(bound) -> empty.
       else if (op === 0xf3 || op === 0xf4) { pop(); pop(); }
       else if (op === 0xdf) { pop(); pop(); pop(); push(LIMIT); }
@@ -336,7 +338,7 @@ export function staticInvocationCu(script: Uint8Array, initialSizes: number[], i
         push(op === 0xf0 ? script.length
           : sizes?.length && index !== undefined && index >= 0 && index < sizes.length ? sizes[index]!
             : sizes?.length ? Math.max(...sizes) : LIMIT);
-      } else return [UNKNOWN, worst(op)]; // STATEVERIFY (ed) too: the node's size pass does not follow it
+      } else return [UNKNOWN, worst(op)];
     } catch (e) {
       if (e instanceof Under) return [UNKNOWN, worst(op, previous, before)];
       throw e;
