@@ -192,7 +192,7 @@
         "tagline": "Tiền mặt Proof-of-Work mã nguồn mở được xây dựng để mở rộng trực tiếp trên chuỗi, ra mắt công bằng không đào trước và có thể kiểm chứng từ khối khởi thủy.",
         "primaryCta": "Cổng nhà phát triển →",
         "missionHeading": "Kỹ thuật giao thức thực thụ, không phải thêm một token của quỹ VC.",
-        "promise": "Bitcoin đã chứng minh tiền mặt kỹ thuật số không cần xin phép là khả thi, nhưng rồi đóng băng ở những khối tí hon, những cú sốc halving 4 năm và các L2 lưu ký. Gần như mọi chuỗi ra đời sau đó đều dựa dẫm vào phân bổ VC, lịch mở khóa cho người trong cuộc hoặc sequencer tập trung được tô vẽ như bước tiến. Lotus là một cỗ máy Proof-of-Work xây mới hoàn toàn để hoàn thiện bản cáo bạch: phát hành Adaptive PoW neo theo độ khó không cần oracle giá, độ hoàn tất dưới một giây với Snowstorm, token gốc và các hợp đồng covenant MAST giới hạn tài nguyên tĩnh.",
+        "promise": "Bitcoin đã chứng minh tiền mặt kỹ thuật số không cần xin phép là khả thi, rồi đứng yên với những khối tí hon, những cú sốc halving bốn năm một lần và các L2 lưu ký. Gần như mọi chuỗi ra đời sau đó đều dựa vào phân bổ cho VC, lịch mở khóa cho người trong cuộc hay sequencer tập trung, rồi gọi đó là tiến bộ. Lotus là một cỗ máy Proof-of-Work xây mới hoàn toàn để hoàn thiện bản cáo bạch: phát hành Adaptive PoW neo theo độ khó, không cần oracle giá, sự đồng thuận Snowstorm giữa những khối hai phút, token gốc và các covenant MAST có giới hạn tĩnh.",
         "promise2": "Từng dòng mã của lotusd, trình lập chỉ mục Chronik nhúng sẵn, bộ công cụ lotus-compiler và ví Vase đều là mã nguồn mở với SHA256SUMS công khai, bộ vector kiểm thử giao thức cùng bản dựng cho Linux, macOS và ARM64. Nguồn tài trợ cho hàng hóa công được cộng đồng quản trị công khai và người dùng có thể bỏ phiếu điều hướng lại. Hãy đọc mã nguồn, chạy một node và xây dựng trên hạ tầng không ai có thể rút ván dưới chân bạn."
       },
       "communities": {
@@ -206,12 +206,12 @@
       },
       "global": {
         "label": "Không biên giới",
-        "eyebrow": "Dưới một giây · Không ngân hàng · Không khóa đóng băng như USDT",
+        "eyebrow": "Khối hai phút · Không ngân hàng · Không khóa đóng băng như USDT",
         "tagline": "Tiền mặt xuyên biên giới không thể bị đóng băng cho người làm việc tự do, gia đình gửi tiền về quê và người tiết kiệm sống giữa lạm phát.",
         "primaryCta": "Mở Vase Web →",
         "missionHeading": "Giữ trọn thành quả lao động, vượt qua mọi biên giới.",
         "promise": "Khi đồng nội tệ mất một nửa giá trị chỉ trong một năm, chuyển khoản quốc tế cắt xén 7% tiền gửi về nhà, hoặc cổng thanh toán đóng băng hóa đơn của bạn suốt 180 ngày, bạn cần thứ tiền mặt không ai có thể in cho mất giá, cắt phế hay khóa bạn ở ngoài. Ngay cả các đồng stablecoin USD như USDT và USDC cũng mang khóa đóng băng của tổ chức phát hành và vẫn bào mòn theo lạm phát đồng USD.",
-        "promise2": "Vase chạy thẳng trên mọi trình duyệt mà không cần kho ứng dụng, không cần tài khoản ngân hàng và khóa luôn nằm trên thiết bị của bạn. Gửi hoặc nhận xuyên biên giới trong chưa đầy một giây với phí chỉ bằng một phần nhỏ của một xu, dùng mã thanh toán tái sử dụng để bảo vệ quyền riêng tư, nạp tiền điện thoại, dữ liệu, eSIM và thẻ quà tặng trực tiếp trên Lotus Top Up, và nắm giữ thứ tiền không thể bị in thêm, đóng băng hay ngăn chặn."
+        "promise2": "Vase chạy thẳng trên mọi trình duyệt, không cần kho ứng dụng, không cần tài khoản ngân hàng, và khóa luôn nằm trên thiết bị của bạn. Gửi hoặc nhận xuyên biên giới với phí chỉ bằng một phần nhỏ của một xu, cứ khoảng hai phút lại có một khối mới. Dùng mã thanh toán tái sử dụng để giữ quyền riêng tư, nạp tiền điện thoại, dữ liệu, eSIM và thẻ quà tặng ngay trên Lotus Top Up, và nắm giữ thứ tiền không thể bị in thêm, đóng băng hay ngăn chặn."
       }
     },
     "quotes": {
@@ -266,11 +266,11 @@
       },
       "card3": {
         "title": "Kỹ thuật thực thụ, xây dựng công khai",
-        "body": "Tự mình đọc và biên dịch toàn bộ hạ tầng: lotusd (C++ và Rust), trình lập chỉ mục Chronik nhúng sẵn, lotus-compiler và Vase. Kiểm tra SHA256SUMS công khai, chạy các vector kiểm thử giao thức, hoặc tự biên dịch từ mã nguồn trên Linux, macOS hay ARM64."
+        "body": "Bạn có thể tự đọc và tự biên dịch toàn bộ hệ thống: lotusd (C++ và Rust), trình lập chỉ mục Chronik nhúng sẵn, lotus-compiler và Vase. Hãy kiểm tra SHA256SUMS chúng tôi đã công bố, chạy các vector kiểm thử giao thức, hoặc tự biên dịch từ mã nguồn trên Linux, macOS hay ARM64. Khối mới được truyền đi dưới dạng SnapBlock™: bản tóm tắt 134 byte của khối cùng một giao dịch duy nhất trả phần thưởng của nó. Mỗi node ngang hàng tự dựng lại phần còn lại từ những giao dịch nó đã có và kiểm tra kết quả."
       },
       "card4": {
         "title": "Tự tay kiểm chứng",
-        "body": "Mở Vase trực tiếp trong trình duyệt mà không cần kho ứng dụng, tài khoản ngân hàng, bên lưu ký hay khóa đóng băng kiểu USDT. Bạn có thanh toán hoàn tất dưới một giây, mã thanh toán tái sử dụng, khóa lưu cục bộ trên trình duyệt trỏ về node riêng của bạn, và các covenant đa chữ ký gốc được kiểm tra trước khi bạn bấm Gửi."
+        "body": "Mở Vase trực tiếp trong trình duyệt mà không cần kho ứng dụng, tài khoản ngân hàng, bên lưu ký hay khóa đóng băng kiểu USDT. Bạn có khối hai phút, mã thanh toán tái sử dụng, khóa lưu cục bộ trên trình duyệt trỏ về node riêng của bạn, và các covenant đa chữ ký gốc được kiểm tra trước khi bạn bấm Gửi."
       }
     },
     "whatComes": {
@@ -406,12 +406,12 @@
   },
   "whyLotus": {
     "pageTitle": "Vì sao chọn Lotus (XPI)",
-    "metaDescription": "Vì sao Lotus (XPI) là tiền mặt kỹ thuật số Proof-of-Work mà người bình thường thực sự dùng được: hoàn tất dưới một giây, đầu ra ví được xác minh sẵn, nguồn cung neo theo công sức và vào cuộc với 0 USD.",
+    "metaDescription": "Vì sao Lotus (XPI) là tiền mặt kỹ thuật số Proof-of-Work mà người bình thường thực sự dùng được: khối hai phút, đầu ra ví được xác minh, nguồn cung neo theo công sức và chi phí vào cuộc 0 USD.",
     "status": "Tiền mặt kỹ thuật số Proof-of-Work ngang hàng",
     "heading": "Vì sao chọn Lotus?",
     "lead1": "Phần lớn tiền tệ ngày nay đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất, âm thầm đánh thuế các gia đình lao động đến mức chỉ đủ sống qua từng cuối tuần. Bitcoin đã chứng minh tiền tệ không cần xin phép có thể vận hành, nhưng giới hạn khối nhỏ hẹp và các cú cắt giảm phần thưởng đột ngột đã biến nó thành thứ người ta tích trữ thay vì chi tiêu.",
     "lead2Strong": "Lotus (XPI) là lối thoát không đào trước, không VC mà ai cũng có thể tham gia miễn phí",
-    "lead2After": ", bắt đầu ngay trên chính máy tính của bạn. Giao thức kết hợp cơ chế phát hành Proof-of-Work neo theo công sức, độ hoàn tất dưới một giây của Snowstorm và bước xác minh ví ngay từ đầu để lao động chân chính cùng khoản tiết kiệm bền bỉ giữ nguyên giá trị.",
+    "lead2After": ", bắt đầu ngay trên chính máy tính của bạn. Lotus kết hợp cơ chế phát hành Proof-of-Work neo theo công sức, sự đồng thuận Snowstorm giữa các khối và bước xác minh ví ngay từ đầu, để lao động chân chính và khoản tiết kiệm kiên nhẫn giữ nguyên giá trị.",
     "cta": {
       "tryVase": "Mở Vase Web ↗",
       "whyNotBitcoin": "Vì sao không phải Bitcoin?",
@@ -437,7 +437,7 @@
       },
       "card4": {
         "title": "Ly cà phê của bạn không phải chờ",
-        "body": "Các node xác minh song song những giao dịch độc lập trên nhiều nhân CPU, và độ hoàn tất Snowstorm xác nhận chúng trong vài giây thay vì mười phút."
+        "body": "Các node xác minh song song những khoản thanh toán độc lập trên nhiều nhân CPU. Snowstorm giúp các node đồng thuận về những khoản thanh toán đang chờ giữa các khối, và một khối mới đến sau khoảng hai phút thay vì mười phút."
       },
       "card5": {
         "title": "Phí dưới một xu, kể cả giờ cao điểm",
@@ -454,11 +454,23 @@
       "intro": "Bitcoin đã chứng minh tiền mặt điện tử ngang hàng hoạt động được mà không cần ngân hàng trung ương. Lotus giữ lại những nền tảng vững chắc nhất của Bitcoin (Proof-of-Work không cần xin phép và hạch toán UTXO) đồng thời khắc phục những giới hạn cấu trúc mà Bitcoin không thể sửa nếu không phá vỡ tính tương thích ngược:",
       "card6": {
         "label": "Điều gì đã thay đổi và vì sao:",
-        "body": "Chu kỳ halving 4 năm cố định của Bitcoin kéo phần thưởng khối về 0 bất chấp nhu cầu mạng lưới, đẩy chuỗi vào nguy cơ tranh phí (fee-sniping) và bất ổn bảo mật dài hạn khi phí giao dịch chiếm ưu thế. Lotus trả một phần thưởng đuôi bền vững theo căn bậc hai của lượng proof-of-work đo so với đường trung bình động hai năm của chính nó, nhờ vậy phần thưởng đuôi tự tiết chế trước biến động công suất đào mà không tăng vĩnh viễn khi phần cứng mạnh lên. Giao thức đồng thời đốt 50% phí cơ bản cộng với phụ phí tắc nghẽn parabol theo {cu}, gắn kết động lực thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay oracle giá."
+        "body": "Chu kỳ halving bốn năm cố định của Bitcoin kéo phần thưởng khối về 0 bất kể nhu cầu của mạng lưới, khiến chuỗi dễ gặp nạn tranh phí (fee-sniping) và bất ổn bảo mật dài hạn khi phí giao dịch chiếm phần lớn phần thưởng. Lotus trả một phần thưởng đuôi lâu dài theo căn bậc hai của lượng proof-of-work, đo so với đường trung bình động hai năm của chính nó, nhờ vậy phần đuôi đi ngược lại những biến động của công suất đào mà không tăng mãi khi phần cứng tốt lên. Ít nhất một nửa phí của mỗi khối bị đốt, và mức phí tối thiểu cho mỗi {cu} tăng dốc khi khối đầy dần, gắn động lực của thợ đào với chi phí xác minh mà không cần ủy ban trung ương hay oracle giá."
       },
       "card7": {
         "label": "Điều gì đã thay đổi và vì sao:",
-        "body": "Ứng dụng nhẹ của Bitcoin buộc phải tải tuần tự mọi tiêu đề khối hoặc tin vào các mốc kiểm tra mã hóa cứng, còn những khoản bụi (dust) bị bỏ rơi thì nằm mãi trong tập UTXO. Mỗi khối Lotus cam kết, thông qua gốc trạng thái trong tiêu đề 134 byte của nó, vào một cây Merkle cố định hình dạng bao trùm toàn bộ mã băm của các khối trước đó ({historyRoot}), nên bất kỳ khối quá khứ nào cũng có thể được chứng minh bằng một đường dẫn logarit duy nhất mà không cần các bằng chứng gom đỉnh như Merkle Mountain Range. Mỗi đầu ra cũng có thời hạn tồn tại được trả bằng phí của giao dịch tạo ra nó, vì thế bụi không được gia hạn sẽ hết hạn và tự động dọn sạch khỏi tập UTXO."
+        "body": "Ứng dụng nhẹ của Bitcoin phải tải mọi tiêu đề khối theo thứ tự hoặc tin vào các mốc kiểm tra mã hóa cứng, còn những khoản bụi (dust) bị bỏ rơi thì nằm mãi trong tập UTXO. Mỗi khối Lotus cam kết, thông qua gốc trạng thái trong tiêu đề 134 byte của nó, vào một cây Merkle có hình dạng cố định bao trùm mã băm của mọi khối trước đó ({historyRoot}). Nhờ vậy bất kỳ khối nào trong quá khứ cũng có thể được chứng minh bằng một đường dẫn cỡ logarit, mà không cần các bằng chứng gom đỉnh như Merkle Mountain Range. Mỗi đầu ra cũng có một thời hạn, ít nhất khoảng một năm và càng dài khi giao dịch của nó trả phí càng cao. Sau khi một đồng hết hạn, ai cũng có thể chi nó và giữ lấy giá trị, và không có gì tự động gỡ nó đi."
+      },
+      "card1": {
+        "title": "1. Gỡ bỏ trần thông lượng khoảng 7 TPS và những đợt phí tăng vọt (một đơn vị chi phí, {cu}, cho cả dữ liệu lẫn tính toán)",
+        "body": "Bitcoin giới hạn trọng lượng khối ở tầng cơ sở là 4 MWU mỗi 10 phút, tức khoảng 3 đến 7 giao dịch mỗi giây cho cả hành tinh, khiến phí vọt lên 10 đến hơn 100 đô la khi tắc nghẽn và đẩy các khoản thanh toán thường ngày ra ngoài. Lotus bỏ mức trần kích thước khối cố định tùy ý, thay bằng xác minh UTXO song song, đối chiếu mempool gọn nhẹ, và mức phí tối thiểu cho mỗi Đơn vị chi phí ({cu}) chỉ tăng dốc khi khối đầy dần. Mục tiêu là {tps} ở tải thiết kế (12 triệu khoản thanh toán tiêu chuẩn trong mỗi khối 120 giây) với phí thường ngày dưới một xu.",
+        "tps": "~100.000 TPS"
+      },
+      "card4": {
+        "body": "Bitcoin Script không có khả năng tự xem xét giao dịch gốc và không có covenant, giới hạn số nguyên ở 32 bit, và tắt phép nhân lẫn phép chia, nên kho khóa, AMM, ký quỹ và các phép tính tài chính đều phải dựa vào những giao dịch ký trước mong manh hoặc các tầng bên ngoài. Lotus cho mỗi đầu ra từ một đến bốn nhánh MAST ghép được với nhau, kết hợp thành tối đa sáu đường chi tiêu (chính sách AND/OR với quyền riêng tư theo nhánh), chạy trên một VM bị giới hạn năng lực với số học số nguyên lớn 8.192 bit (nền 128 bit cho toán hạng đến 1.024 byte, tự nới rộng các tích {mul} lên đến 16.384 bit, cùng {div}, {mod}, {sqrt} và {log} gốc) và các giới hạn chi phí {cu} có tính xác định, để ví kiểm chứng được chính xác đầu ra và mức phí tối đa trước khi ký."
+      },
+      "card5": {
+        "title": "5. Đồng thuận trước khối, tính chung cuộc sau khối (Snowstorm / Avalanche trên nền PoW)",
+        "body": "PoW thuần túy buộc phải chờ 10 đến 60 phút mới có độ chắc chắn đáng tin, và không có cách phòng thủ đáng tin cậy trước việc chi đúp khi chưa có xác nhận ngay tại quầy thanh toán. Lotus đặt việc thăm dò Snowstorm lên trên PoW để các node đồng thuận về những giao dịch đang chờ giữa các khối, và kế thừa cuộc bỏ phiếu Avalanche của eCash để có tính chung cuộc khi đủ người đặt cọc coin để bỏ phiếu tham gia. PoW vẫn là chiếc neo không cần xin phép chống tấn công giả mạo danh tính."
       }
     },
     "chainMatrix": {
@@ -473,7 +485,9 @@
         "walletSafety": "An toàn ví & hợp đồng",
         "monetaryPolicy": "Chính sách tiền tệ"
       },
-      "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí và phụ phí tắc nghẽn"
+      "lotusMonetaryPolicy": "Phần thưởng đuôi theo √công việc so với trung bình động hai năm + đốt 50% phí và phụ phí tắc nghẽn",
+      "lotusFee": "Dưới một xu (phí tối thiểu cho mỗi {cu}, tăng khi khối đầy dần)",
+      "lotusFinality": "Khối PoW 2 phút; tính chung cuộc Avalanche khi có đủ lượng cọc tham gia"
     },
     "issuance": {
       "heading": "Coin mới đến từ đâu?",
@@ -503,6 +517,60 @@
       "ctaCredit": "Khám phá mô phỏng tín dụng",
       "ctaBitcoin": "Khám phá mô phỏng Bitcoin",
       "ctaCompetition": "Khám phá USD vs. BTC vs. XPI"
+    },
+    "skeptic": {
+      "lotusScale": "Xác minh UTXO song song + đồng thuận Snowstorm giữa các khối"
+    },
+    "underHood": {
+      "coinPromise": {
+        "heading": "Một đồng tiền có thể hứa điều gì?",
+        "body": "Dựa trên dòng dõi UTXO của Bitcoin và Bitcoin Cash (kể cả CashTokens), mỗi đồng Lotus mang từ một đến bốn bộ quy tắc chi tiêu độc lập, kết hợp thành tối đa sáu đường chi tiêu. Vì vậy một đồng có thể thực thi các chính sách AND/OR ghép được với nhau, chẳng hạn một kho khóa có người giám hộ khôi phục, một khoản ký quỹ, hay một token gốc mà quy tắc chuyển nhượng không thể bị né tránh. Đồng thuận của mạng thực thi trực tiếp việc bảo toàn token cùng với XPI gốc, không cần hợp đồng bao bọc."
+      },
+      "settled": {
+        "heading": "Khi nào cửa hàng có thể coi một khoản thanh toán là đã xong?",
+        "body": "Việc đào tạo ra một khối khoảng hai phút một lần và neo an ninh dài hạn. Giữa các khối, việc thăm dò của Snowstorm giúp các node tham gia đồng thuận xem giao dịch nào đang chờ sẽ đến tiếp theo. Sự đồng thuận đó không phải là tính chung cuộc. Tính chung cuộc đến từ cuộc bỏ phiếu Avalanche kế thừa từ eCash, và chỉ khi có đủ người đặt cọc coin để bỏ phiếu tham gia. Mỗi node vẫn tự thực thi mọi quy tắc chi tiêu, và ví trung thực chỉ hiển thị tính chung cuộc khi tự kiểm chứng được, nên người bán không bao giờ phải tin vào một bên xử lý thanh toán tập trung."
+      }
+    },
+    "builtHere": {
+      "eyebrow": "Làm riêng cho Lotus",
+      "heading": "Những gì chúng tôi bổ sung",
+      "intro": "Phần lớn Lotus đứng trên công sức của người khác, và chúng tôi muốn nói thẳng điều đó ngay từ đầu. Proof-of-work và mô hình đồng coin đến từ Bitcoin. Quy tắc điều chỉnh độ khó đào đến từ Bitcoin Cash, còn eCash cho chúng tôi cuộc bỏ phiếu Avalanche, chỉ mục chuỗi và bộ máy phía sau các kết nối web của chúng tôi. Hàm băm BLAKE3 cũng không phải của chúng tôi. Phần tiếp theo mới là những gì chúng tôi tự bổ sung.",
+      "snap": {
+        "heading": "Snowstorm™ và SnapBlock™",
+        "p1": "Khi một thợ đào tìm ra khối, phần còn lại của mạng phải biết tin đó. Khối gọn (compact block), cách thông báo thông dụng, gửi một mã ngắn cho từng giao dịch trong khối. Chúng tôi muốn bản thông báo luôn nhỏ dù khối đầy đến đâu. Ở Lotus, công việc cho điều đó bắt đầu trước khi khối tồn tại.",
+        "p2": "Giữa các khối, mỗi node Lotus so sánh những giao dịch nó đang giữ với một mẫu các node ngang hàng. Các node bỏ phiếu và đóng băng tập hợp mà chúng đồng ý thành một lô. Chúng tôi gọi đó là Snowstorm™. Trong lúc Snowstorm chạy, thợ đào dựng khối kế tiếp trên những lô đã đóng băng ấy.",
+        "p3": "Vì vậy khi một khối được tìm ra, các node ngang hàng đã giữ sẵn giao dịch của nó, và khối có thể được thông báo dưới dạng SnapBlock™. Đó là tiêu đề của khối (134 byte, một bản tóm tắt ngắn của khối) cộng với một giao dịch duy nhất trả phần thưởng khối. Không gửi gì thêm. Mỗi node ngang hàng dựng lại khối từ những giao dịch nó đã có, và chỉ chấp nhận bản dựng lại nếu nó khớp với tiêu đề. Sau đó nó xác thực toàn bộ khối. Nếu một node không dựng lại được thì sao? Nó xin khối theo cách thông thường.",
+        "quote": "Dù khối chứa bao nhiêu giao dịch, bản thông báo của nó cũng không phình ra.",
+        "p4": "Nói bằng con số: một khối có phần thưởng chia cho vài người nhận được thông báo trong vài trăm byte. Không bản thông báo nào vượt quá khoảng mười kilobyte. Với một đồng coin đào ra, chúng tôi nghĩ đó là một bước tiến thật sự.",
+        "p5": "Snowstorm là sự đồng thuận, không phải tính chung cuộc. Các khối vẫn được xét theo quy tắc khối thông thường của mạng, bất kể các lô nói gì. Snowstorm cũng chỉ chạy trên node mà chính nó đã chủ động kết nối ra ít nhất 37 node ngang hàng trên mạng chính, hoặc 15 trên mạng thử nghiệm. Với ít node hơn thế, cuộc bỏ phiếu sẽ không mở. Việc chốt hẳn đến từ cuộc bỏ phiếu Avalanche, và chỉ khi có đủ người đặt cọc coin để bỏ phiếu tham gia.",
+        "link": "Đặc tả Snowstorm"
+      },
+      "net": {
+        "heading": "Xây cho một internet bị kiểm duyệt",
+        "p1": "Chúng tôi thiết kế phần mạng của Lotus để một node có thể chạy ở nơi internet bị kiểm duyệt. Các node Lotus chỉ kết nối với nhau qua kết nối web, loại mà các trang web vẫn dùng. Kết nối thường kiểu cũ bị từ chối, và mọi kết nối đến một node công khai đều được mã hóa như các trang web bảo mật. Đặt node sau một máy chủ web thông thường, trên một tên miền và cổng 443, thì với người đang theo dõi kết nối, nó trông như lưu lượng web mã hóa bình thường đến tên miền đó.",
+        "p2": "An toàn của ai đó có thể phụ thuộc vào những giới hạn này, nên chúng tôi nói rõ ra đây. Mặc định, một node dùng cổng riêng và chứng chỉ bảo mật tự tạo, và nó chưa hòa lẫn vào đám đông cho đến khi bạn thiết lập tên miền và máy chủ web. Một node có cả hai thì vẫn có thể bị nhận ra. Chi tiết kết nối của nó khác với trình duyệt và thời điểm gửi gói của nó không được ngụy trang. Một node quảng bá tên miền của mình cũng trao tên miền đó cho mọi node ngang hàng. Không điều nào trong số này đã được kiểm toán độc lập, và nó không đảm bảo an toàn. Nếu bị phát hiện sẽ đặt bạn vào nguy hiểm, xin hãy dùng Tor. Hướng dẫn của node có phần nói về việc này.",
+        "p3": "Phần tiếp theo thì chúng tôi không hề lên kế hoạch. Một trang web có thể làm việc trực tiếp với node, không qua khâu trung gian nào. Vase làm đúng như vậy khi đào trên pool tích hợp sẵn của node hoặc đọc chuỗi từ chỉ mục của node. Trang web đó không phải là một node ngang hàng trong mạng, nhưng chúng tôi vui vẻ nhận phần lợi này.",
+        "link": "Đặc tả mạng"
+      },
+      "cost": {
+        "heading": "Chi phí bạn biết trước khi ký",
+        "body": "Chi phí của các quy tắc chi tiêu trên một đồng được tính từ chính các quy tắc như đã viết, trước khi chúng chạy. Vòng lặp bị tính theo giới hạn của nó, và lựa chọn này-hoặc-kia bị tính theo vế đắt hơn. Nhờ vậy ví biết chi phí của một khoản thanh toán trước khi ký, và node biết chi phí trước khi đọc một đồng. Quy tắc của mạng đặt mức phí tối thiểu cho mọi giao dịch tỷ lệ với chi phí đó. Mức tối thiểu bám theo phần thưởng khối thay vì một hằng số cố định, và chỉ tăng dốc khi khối đầy dần. Ít nhất một nửa phí của mỗi khối bị đốt, nên thợ đào tự độn thêm giao dịch vào khối của mình sẽ phải trả giá.",
+        "link": "Đặc tả chi phí và phí"
+      },
+      "expiry": {
+        "heading": "Những đồng coin hết hạn",
+        "body": "Mỗi đồng coin có một thời hạn khi được tạo ra. Ngắn nhất là khoảng một năm và dài nhất khoảng tám mươi năm, và trả phí lớn hơn sẽ mua được thời hạn dài hơn. Chủ sở hữu có thể chi đồng coin bất cứ lúc nào, trước hay sau khi hết hạn. Sau khi hết hạn, ai cũng có thể chi đồng coin và giữ lấy giá trị của nó, dù không có gì tự động gỡ nó đi. Chi hoặc chuyển một đồng coin sẽ cho đồng coin mới một thời hạn mới, nên đồng coin bạn quan tâm cần được chuyển trước ngày hết hạn.",
+        "link": "Đặc tả thời hạn coin"
+      },
+      "rest": {
+        "heading": "Và phần còn lại",
+        "sync": "Tham gia mạng không có nghĩa là phải chạy lại toàn bộ lịch sử trước. Tiêu đề của mỗi khối chứa một dấu vân tay của mọi đồng coin chưa chi và của mọi khối trước đó, nên một node mới có thể tải các đồng coin hiện tại và đối chiếu với một tiêu đề. Sau đó nó bắt đầu xác thực các khối mới, rồi kiểm tra lịch sử ngược về phía sau.",
+        "coins": "Một đồng coin có thể mang tới bốn bộ quy tắc chi tiêu riêng biệt và tới sáu cách để chi. Nó cũng có thể giữ một bản ghi tùy chọn về trạng thái của chính nó. Các quy tắc đó có thể giới hạn nơi giao dịch chi đồng coin được gửi tiền đi. Chúng còn kiểm tra được bốn loại chữ ký số, trong đó có loại dùng cho passkey và chip bảo mật trên điện thoại. Một token được nhận diện bằng các quy tắc được phép tạo ra nó, và chỉ các quy tắc đó mới tạo thêm được. Hợp đồng có thể kèm những phép tính phụ trợ chỉ chạy trong ví. Chúng có thể dùng chung công thức với quy tắc của hợp đồng, và không làm thay đổi gì mà mạng kiểm tra.",
+        "pool": "Một pool đào cũng được tích hợp sẵn trong node, và được bật mặc định khi máy chủ của node bật. Pool phát công việc và đếm share. Nó trả cho thợ đào ngay trong giao dịch phần thưởng của mỗi khối nó tìm ra, nên không bao giờ giữ tiền của họ. Phần của người vận hành là 5% nếu không đổi, và mặc định nó đi vào địa chỉ của quỹ chung.",
+        "link": "Đặc tả đào coin"
+      },
+      "closing": "Các quy tắc chính xác nằm trong phần đặc tả. Nếu trang này và node có lúc nào mâu thuẫn, node là đúng, và chúng tôi muốn được biết.",
+      "cta": "Đọc đặc tả"
     }
   },
   "downloads": {

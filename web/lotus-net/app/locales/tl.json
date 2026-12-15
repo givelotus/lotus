@@ -192,7 +192,7 @@
         "tagline": "Open-source na Proof-of-Work cash na ginawa para mag-scale on-chain, patas na inilunsad nang walang pre-mine, at mapapatunayan mula genesis.",
         "primaryCta": "Portal ng developer →",
         "missionHeading": "Totoong inhinyeriya ng protocol, hindi isa pang VC token.",
-        "promise": "Pinatunayan ng Bitcoin na gumagana ang permissionless digital cash, ngunit nanigas ito sa maliliit na block, mga shock ng 4-year halving, at custodial na L2. Halos lahat ng chain na itinayo mula noon ay umasa sa alokasyon ng VC, insider unlocks, o sentralisadong sequencer na ibinenta bilang pag-unlad. Ang Lotus ay isang bagong-tayong Proof-of-Work engine para tapusin ang whitepaper: Adaptive PoW issuance na nakatali sa difficulty nang walang price oracles, wala pang isang segundong Snowstorm finality, native tokens, at MAST covenants na may static execution bounds.",
+        "promise": "Pinatunayan ng Bitcoin na gumagana ang digital cash na walang hinihinging pahintulot, pero natigil ito sa maliliit na block, sa biglaang pagbagsak tuwing apat na taong halving, at sa mga L2 na may tagapag-ingat. Halos lahat ng chain na itinayo mula noon ay umasa sa alokasyon para sa VC, sa pag-unlock para sa mga insider, o sa sentralisadong sequencer na ibinebenta bilang pag-unlad. Ang Lotus ay isang Proof-of-Work engine na nagsimula sa wala, itinayo para tapusin ang whitepaper: issuance ng Adaptive PoW na nakaangkla sa difficulty at walang price oracle, Snowstorm na kasunduan sa pagitan ng mga block na dalawang minuto ang pagitan, mga katutubong token, at MAST covenants na may hangganang tiyak na nakatakda bago pa patakbuhin.",
         "promise2": "Bawat linya ng lotusd, ang nakapaloob na Chronik indexer, ang lotus-compiler toolchain, at ang Vase wallet ay open source na may nakalathalang SHA256SUMS, protocol test vectors, at mga build para sa Linux, macOS, at ARM64. Bukas na pinamamahalaan ang pondo para sa public goods ng mga gumagamit na maaaring ilihis ito sa pamamagitan ng pagboto. Suriin ang code, magpatakbo ng node, at bumuo sa imprastrukturang walang sinumang makakabawi sa ilalim ng iyong mga paa."
       },
       "communities": {
@@ -206,12 +206,12 @@
       },
       "global": {
         "label": "Walang Hangganan",
-        "eyebrow": "Wala pang 1 segundo · Walang bangko · Walang freeze key tulad ng USDT",
+        "eyebrow": "Mga block na dalawang minuto · Walang bangko · Walang USDT freeze key",
         "tagline": "Hindi mapi-freeze na salaping pandaigdig para sa mga freelancer, pamilyang nagpapadala pauwi, at mga nag-iipon sa ilalim ng implasyon.",
         "primaryCta": "Buksan ang Vase Web →",
         "missionHeading": "Itabi ang pinaghirapan mo, sa kabila ng bawat hangganan.",
         "promise": "Kapag nawalan ng kalahating halaga ang lokal mong pera sa loob ng isang taon, kumakaltas ng 7% ang padala pauwi, o iniipit ng processor ang bayad mo nang 180 araw, kailangan mo ng salaping hindi maiimprenta nang walang hanggan, hindi makakaltasan, at hindi maisasara sa iyo. Kahit ang mga dollar stablecoin tulad ng USDT at USDC ay may issuer freeze key at kinakain pa rin ng implasyon ng dolyar.",
-        "promise2": "Direktang gumagana ang Vase sa kahit anong browser nang walang app store, walang bank account, at nananatili sa device mo ang mga susi. Magpadala o tumanggap sa kabila ng mga hangganan sa loob ng wala pang isang segundo sa halagang kakarampot na sentimo, gumamit ng nagagamit-muling payment code para sa privacy, mag-load ng airtime, data, eSIM, at gift card nang direkta sa Lotus Top Up, at humawak ng perang hindi maiimprenta, hindi mapi-freeze, at hindi mapipigilan."
+        "promise2": "Tumatakbo ang Vase mismo sa kahit anong browser nang walang app store, walang bank account, at ang mga susi ay nananatili sa device mo. Magpadala o tumanggap sa iba't ibang bansa sa halagang bahagi lang ng isang sentimo, na may bagong block kada mga dalawang minuto. Gumamit ng mga reusable na payment code para sa privacy, mag-top up ng mobile airtime, data, eSIM, at gift card direkta sa Lotus Top Up, at humawak ng perang hindi maiimprenta, mai-freeze, o mapipigilan."
       }
     },
     "quotes": {
@@ -266,11 +266,11 @@
       },
       "card3": {
         "title": "Totoong inhinyeriya, itinayo nang bukas",
-        "body": "Basahin at i-build mismo ang buong stack: lotusd (C++ at Rust), ang nakapaloob na Chronik indexer, lotus-compiler, at Vase. Suriin ang aming nakalathalang SHA256SUMS, patakbuhin ang mga protocol test vector, o mag-compile mula sa source sa Linux, macOS, o ARM64."
+        "body": "Basahin at itayo mo mismo ang buong stack: lotusd (C++ at Rust), ang nakapaloob na Chronik indexer, lotus-compiler, at Vase. Suriin ang inilathala naming SHA256SUMS, patakbuhin ang mga protocol test vector, o mag-compile mula sa source sa Linux, macOS, o ARM64. Ang mga bagong block ay dumarating bilang SnapBlock™: ang 134-byte na buod ng block at ang nag-iisang transaksyon na nagbabayad ng reward nito. Binubuo ng bawat peer ang natitira mula sa mga transaksyong hawak na nito at sinusuri ang resulta."
       },
       "card4": {
         "title": "Beripikahin gamit ang sarili mong mga kamay",
-        "body": "Buksan ang Vase direkta sa iyong browser nang walang app store, bank account, custodian, o freeze key na tulad ng USDT. Makukuha mo ang wala pang isang segundong settlement, paulit-ulit na payment codes, mga susing nakatabi lang sa browser mo na nakaturo sa sarili mong node, at native multi-sig covenants na sinusuri bago ka mag-click ng Ipadala."
+        "body": "Buksan ang Vase mismo sa browser mo nang walang app store, bank account, tagapag-ingat, o freeze key na tulad ng sa USDT. Makukuha mo ang mga block na dalawang minuto ang pagitan, mga reusable na payment code, mga susing nasa browser mo lang na nakaturo sa sarili mong node, at mga native na multi-sig covenant na nabeberipika bago mo pindutin ang Send."
       }
     },
     "whatComes": {
@@ -406,12 +406,12 @@
   },
   "whyLotus": {
     "pageTitle": "Bakit Lotus (XPI)",
-    "metaDescription": "Bakit ang Lotus (XPI) ay Proof-of-Work digital cash na tunay na magagamit ng karaniwang tao: wala pang isang segundong settlement, beripikadong wallet outputs, suplay na nakabatay sa trabaho, at $0 puhunan.",
+    "metaDescription": "Bakit ang Lotus (XPI) ay Proof-of-Work digital cash na tunay na magagamit ng karaniwang tao: mga block na dalawang minuto ang pagitan, beripikadong wallet outputs, suplay na nakaangkla sa trabaho, at $0 puhunan.",
     "status": "Peer-to-peer na Proof-of-Work digital na salapi",
     "heading": "Bakit Lotus?",
     "lead1": "Karamihan ng pera ngayon ay pumapasok sa sirkulasyon bilang utang sa bangko na may interes, na tahimik na pumapataw ng buwis sa mga nagtatrabahong pamilya hanggang sa nabubuhay na lang sila mula Biyernes hanggang Biyernes. Pinatunayan ng Bitcoin na gumagana ang perang walang hinihinging pahintulot, ngunit ang maliliit na block limit at biglaang pagbagsak ng halving ay ginawa itong bagay na itinatago sa halip na ginagastos.",
     "lead2Strong": "Ang Lotus (XPI) ay isang labasang walang pre-mine at walang VC na maaaring salihan ng kahit sino nang libre",
-    "lead2After": ", na nagsisimula mismo sa sarili mong computer. Pinagsasama nito ang Proof-of-Work issuance na nakabatay sa trabaho, wala pang isang segundong Snowstorm finality, at maagang beripikasyon sa wallet para mapanatili ng marangal na trabaho at matiyagang pag-iipon ang halaga nito.",
+    "lead2After": ", na nagsisimula mismo sa sarili mong computer. Pinagsasama nito ang Proof-of-Work issuance na nakaangkla sa trabaho, ang Snowstorm na kasunduan sa pagitan ng mga block, at ang maagang beripikasyon sa wallet para mapanatili ng marangal na trabaho at matiyagang pag-iipon ang halaga nito.",
     "cta": {
       "tryVase": "Buksan ang Vase Web ↗",
       "whyNotBitcoin": "Bakit hindi Bitcoin?",
@@ -437,7 +437,7 @@
       },
       "card4": {
         "title": "Hindi kailangang pumila ng kape mo",
-        "body": "Sabay-sabay na bineberipika ng mga node ang magkakahiwalay na bayaran sa maraming CPU core, at kinukumpirma ito ng Snowstorm finality sa loob ng ilang segundo sa halip na sampung minuto."
+        "body": "Pinapatunayan ng mga node ang magkakahiwalay na bayad sa maraming CPU core nang sabay-sabay. Hinahayaan ng Snowstorm ang mga node na magkasundo sa mga bayad na naghihintay sa pagitan ng mga block, at may dumarating na bagong block kada mga dalawang minuto sa halip na kada sampu."
       },
       "card5": {
         "title": "Mas mababa sa isang sentimo ang bayarin, kahit abala ang network",
@@ -454,11 +454,23 @@
       "intro": "Pinatunayan ng Bitcoin na gumagana ang peer-to-peer electronic cash nang walang sentral na bangko. Pinapanatili ng Lotus ang pinakamatibay na pundasyon ng Bitcoin (permissionless Proof-of-Work at UTXO accounting) habang inaayos ang mga istruktural na limitasyong hindi kayang baguhin ng Bitcoin nang hindi sinisira ang backwards compatibility:",
       "card6": {
         "label": "Ano ang nagbago at bakit:",
-        "body": "Pinapabagsak ng nakapirming apat-na-taong halving ng Bitcoin ang block subsidies patungong zero anuman ang demand ng network, na naglalantad sa chain sa fee-sniping at pangmatagalang kawalan ng katatagan sa seguridad kapag bayarin na ang pangunahing gantimpala. Nagbabayad ang Lotus ng pangmatagalang tail reward batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya sumasangga ito sa biglaang pagbabago ng mining work nang hindi permanenteng tumataas kapag bumilis ang hardware. Sinusnog din nito ang 50% ng base fees dagdag pa ang parabolic na {cu} congestion charges, na nagtutugma sa insentibo ng minero sa gastos ng beripikasyon nang walang sentral na komite o price oracle."
+        "body": "Ang nakapirming apat-na-taong halving ng Bitcoin ay nagpapababa ng block subsidy hanggang sero, anuman ang demand sa network, kaya nalalantad ang chain sa fee-sniping at sa kawalang-katatagan ng seguridad sa pangmatagalan kapag fee na ang pangunahing bumubuo sa reward. Nagbabayad ang Lotus ng pangmatagalang tail reward batay sa square root ng proof-of-work na sinusukat laban sa sarili nitong dalawang-taong moving average, kaya ang tail ay tumutulak laban sa pag-indayog ng gawain sa pagmimina nang hindi tumataas nang permanente kapag gumanda ang hardware. Hindi bababa sa kalahati ng fee ng bawat block ay sinusunog, at ang minimum na fee kada {cu} ay matarik na tumataas habang napupuno ang block, kaya nagkakatugma ang pakinabang ng mga miner at ang gastos ng beripikasyon nang walang sentral na komite o price oracle."
       },
       "card7": {
         "label": "Ano ang nagbago at bakit:",
-        "body": "Kailangang i-download nang sunod-sunod ng mga Bitcoin light client ang bawat header o magtiwala sa mga hard-coded checkpoint, at nananatili magpakailanman sa UTXO set ang pinabayaang dust. Bawat block ng Lotus ay nagko-commit, sa pamamagitan ng state root sa 134-byte header nito, sa iisang fixed-shape Merkle tree para sa lahat ng naunang block hash ({historyRoot}), kaya maaaring patunayan ang alinmang nakaraang block gamit ang iisang logarithmic path nang walang peak-bagging proofs na kailangan ng Merkle Mountain Range. May lifespan din ang bawat output na binabayaran ng bayarin ng transaksyong lumikha rito, kaya nag-e-expire at awtomatikong nawawalis mula sa set ang hindi nire-renew na dust."
+        "body": "Kailangang i-download ng mga light client ng Bitcoin ang bawat header nang sunud-sunod o magtiwala sa mga checkpoint na nakasulat na sa code, at ang mga abandonadong dust ay nananatili sa UTXO set magpakailanman. Ang bawat block ng Lotus ay nangangako, sa pamamagitan ng state root sa 134-byte nitong header, sa iisang Merkle tree na may nakapirming hugis sa lahat ng naunang block hash ({historyRoot}), kaya kahit anong nakaraang block ay mapapatunayan sa isang logarithmic na landas, at hindi na kailangan ang mga peak-bagging proof na kailangan ng Merkle Mountain Range. May buhay rin ang bawat output: hindi bababa sa mga isang taon, at mas matagal kapag mas malaki ang fee na binayaran ng transaksyon nito. Kapag nag-expire ang isang coin, maaari itong gastusin ng sinuman at itago ang halaga nito, at walang awtomatikong nag-aalis nito."
+      },
+      "card1": {
+        "title": "1. Pag-alis sa limitasyon ng throughput na ~7 TPS at sa biglaang pagtaas ng fee (isang yunit ng gastos, {cu}, para sa data at computation)",
+        "body": "Nililimitahan ng Bitcoin ang bigat ng block sa base layer sa 4 MWU kada 10 minuto, humigit-kumulang 3–7 transaksyon kada segundo para sa buong planeta, kaya sumisipa ang mga fee sa $10–$100+ kapag siksikan at napipresyuhan palabas ang pang-araw-araw na bayad. Inaalis ng Lotus ang arbitraryong nakapirming limitasyon sa laki ng block at pinapalitan ito ng parallel na beripikasyon ng UTXO, compact na mempool reconciliation, at minimum na fee kada Cost Unit ({cu}) na matarik na tumataas lang habang napupuno ang block. Ang target ay {tps} sa design load (12 milyong karaniwang bayad kada 120-segundong block) na may pang-araw-araw na fee na mas mababa sa isang sentimo.",
+        "tps": "~100,000 TPS"
+      },
+      "card4": {
+        "body": "Walang native na transaction introspection at covenant ang Bitcoin Script, nililimitahan nito ang mga integer sa 32 bit, at hindi pinapagana ang multiplikasyon at dibisyon, kaya ang mga vault, AMM, escrow, at pinansyal na kalkulasyon ay nangangailangan ng marupok na pre-signed na transaksyon o panlabas na layer. Binibigyan ng Lotus ang bawat output ng isa hanggang apat na magkakasamang MAST branch, na pinagsasama sa hanggang anim na daan ng paggastos (mga patakarang AND/OR na may branch privacy), at pinapatakbo ng VM na may hangganan ang kakayahan, na may 8,192-bit na big-int arithmetic (128-bit na baseline hanggang 1,024-byte na operand, awtomatikong lumalawak na {mul} na produktong hanggang 16,384 bit, kasama ang native na {div}, {mod}, {sqrt}, at {log}) at deterministikong hangganan ng gastos na {cu}, kaya nabeberipika ng mga wallet ang eksaktong output at pinakamataas na fee bago pumirma."
+      },
+      "card5": {
+        "title": "5. Kasunduan bago ang block, finality pagkatapos nito (Snowstorm / Avalanche sa ibabaw ng PoW)",
+        "body": "Ang purong PoW ay nangangailangan ng paghihintay nang 10–60 minuto para sa matibay na katiyakan ng settlement, at walang maaasahang depensa laban sa zero-confirmation na double-spend sa kahera ng tindahan. Isinasapaw ng Lotus ang Snowstorm polling sa ibabaw ng PoW para magkasundo ang mga node sa mga naghihintay na transaksyon sa pagitan ng mga block, at minamana nito ang Avalanche voting ng eCash para sa finality kapag may sapat nang taong nag-i-stake ng coins para bumoto at lumahok. Nananatiling ang PoW ang sybil anchor na walang hinihinging pahintulot."
       }
     },
     "chainMatrix": {
@@ -473,7 +485,9 @@
         "walletSafety": "Kaligtasan ng wallet at mga kontrata",
         "monetaryPolicy": "Patakarang pananalapi"
       },
-      "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin at singil sa congestion"
+      "lotusMonetaryPolicy": "√work na tail laban sa dalawang-taong moving average + 50% pagsunog ng bayarin at singil sa congestion",
+      "lotusFee": "Mas mababa sa isang sentimo (minimum na fee kada {cu}, tumataas habang napupuno ang block)",
+      "lotusFinality": "Mga PoW block na 2 min; Avalanche finality kapag may sapat na stake na lumahok"
     },
     "issuance": {
       "heading": "Saan nanggagaling ang mga bagong coin?",
@@ -503,6 +517,60 @@
       "ctaCredit": "Buksan ang Credit-Money Lab",
       "ctaBitcoin": "Buksan ang Bitcoin Lab",
       "ctaCompetition": "Buksan ang USD vs. BTC vs. XPI"
+    },
+    "skeptic": {
+      "lotusScale": "Parallel na beripikasyon ng UTXO + Snowstorm na kasunduan sa pagitan ng mga block"
+    },
+    "underHood": {
+      "coinPromise": {
+        "heading": "Ano ang kayang ipangako ng isang coin?",
+        "body": "Nakatayo sa lahi ng UTXO ng Bitcoin at Bitcoin Cash (kasama ang CashTokens), bawat coin ng Lotus ay may isa hanggang apat na magkakahiwalay na set ng mga tuntunin sa paggastos, na pinagsasama sa hanggang anim na daan ng paggastos. Kaya ang isang coin ay kayang magpatupad ng mga patakarang AND/OR na maaaring pagsama-samahin, tulad ng vault na may guardian recovery, escrow, o native token na ang mga tuntunin sa paglilipat ay hindi malulusutan. Direktang ipinapatupad ng consensus ang konserbasyon ng token kasabay ng native na XPI, nang hindi nangangailangan ng wrapper contract."
+      },
+      "settled": {
+        "heading": "Kailan puwedeng ituring ng isang tindahan na tapos na ang isang bayad?",
+        "body": "Ang pagmimina ay gumagawa ng block kada mga dalawang minuto at nag-aangkla ng pangmatagalang seguridad. Sa pagitan ng mga block, hinahayaan ng Snowstorm polling ang mga kalahok na node na magkasundo kung aling mga naghihintay na transaksyon ang susunod. Ang kasunduang iyon ay hindi finality. Ang finality ay nagmumula sa Avalanche voting, na minana mula sa eCash, at kapag may sapat lang na taong nag-i-stake ng coins para bumoto at lumahok. Ipinapatupad pa rin ng bawat node ang lahat ng tuntunin sa paggastos nang mag-isa, at ipinapakita lang ng mga tapat na wallet ang finality kapag kaya nila itong beripikahin, kaya hindi kailanman kailangang magtiwala ng merchant sa sentralisadong payment processor."
+      }
+    },
+    "builtHere": {
+      "eyebrow": "Itinayo para sa Lotus",
+      "heading": "Ang idinagdag namin",
+      "intro": "Karamihan ng Lotus ay nakatayo sa gawa ng ibang tao, at mas gusto naming sabihin iyon nang una pa lang. Ang proof of work at ang modelo ng coin ay mula sa Bitcoin. Ang tuntunin sa pag-aayos ng difficulty ng pagmimina ay mula sa Bitcoin Cash, at ibinigay sa amin ng eCash ang Avalanche voting, ang chain index, at ang makinang ginagamit ng aming mga web connection. Hindi rin amin ang BLAKE3 na hash. Ang kasunod ay ang bahaging idinagdag namin.",
+      "snap": {
+        "heading": "Snowstorm™ at SnapBlock™",
+        "p1": "Kapag nakahanap ng block ang isang miner, kailangang malaman iyon ng iba pang bahagi ng network. Ang compact block, ang karaniwang paraan ng pag-anunsyo nito, ay nagpapadala ng maikling code para sa bawat transaksyon sa block. Gusto naming manatiling maliit ang anunsyo gaano man kapuno ang block. Sa Lotus, nagsisimula ang trabahong iyon bago pa umiral ang block.",
+        "p2": "Sa pagitan ng mga block, inihahambing ng bawat node ng Lotus ang mga transaksyong hawak nito sa isang sample ng mga peer nito. Bumoboto ang mga node, at pinapatigil nila bilang isang batch ang set na pinagkasunduan nila. Tinatawag naming Snowstorm™ iyon. Habang tumatakbo ang Snowstorm, binubuo ng mga miner ang susunod na block sa ibabaw ng mga naka-freeze na batch na iyon.",
+        "p3": "Kaya pagdating ng sandaling may natagpuang block, hawak na ng mga peer ang mga transaksyon nito, at maaaring i-anunsyo ang block bilang SnapBlock™. Iyon ay ang header ng block (134 byte, isang maikling buod nito) at ang nag-iisang transaksyon na nagbabayad ng block reward. Wala nang ibang ipinapadala. Binubuo ng bawat peer ang block mula sa mga transaksyong hawak na nito at tinatanggap lang ang binuo kung tugma ito sa header. Pagkatapos, bineberipika nito nang buo ang block. Paano kung hindi ito kayang buuin ng isang peer? Hihingin nito ang block sa karaniwang paraan.",
+        "quote": "Gaano man karaming transaksyon ang laman ng isang block, hindi lumalaki ang anunsyo nito.",
+        "p4": "Para magbigay ng mga numero, ang block na may ilang bayad lang sa reward nito ay ina-anunsyo sa ilang daang byte. Walang anunsyong lalampas sa mga sampung kilobyte. Para sa isang minahang coin, sa palagay namin ay tunay itong pag-unlad.",
+        "p5": "Ang Snowstorm ay kasunduan, hindi finality. Hinuhusgahan pa rin ang mga block ayon sa karaniwang tuntunin ng network sa block, anuman ang sabihin ng mga batch. Tumatakbo lang din ang Snowstorm sa node na mismong nakakonekta palabas sa hindi bababa sa 37 peer sa pangunahing network, o 15 sa test network. Kapag mas kaunti ang peer kaysa riyan, hindi nagbubukas ang botohan. Ang pinal na settlement ay nagmumula sa Avalanche voting, at kapag may sapat lang na taong nag-i-stake ng coins para bumoto at lumahok.",
+        "link": "Espesipikasyon ng Snowstorm"
+      },
+      "net": {
+        "heading": "Itinayo para sa internet na may sensura",
+        "p1": "Dinisenyo namin ang networking ng Lotus para makatakbo ang isang node kahit saan may sensura sa internet. Nagkokonekta ang mga node ng Lotus sa isa't isa sa pamamagitan lang ng mga web connection, ang uri ng ginagamit ng mga web page. Tinatanggihan ang mas lumang payak na koneksyon, at ang bawat koneksyon sa pampublikong peer ay naka-encrypt gaya ng sa mga secure na website. Ilagay ang isang node sa likod ng karaniwang web server, sa isang domain name at port 443, at para sa sinumang nagmamasid sa koneksyon, mukha itong karaniwang naka-encrypt na web traffic papunta sa domain na iyon.",
+        "p2": "Maaaring nakasalalay sa mga limitasyon ang kaligtasan ng isang tao, kaya narito ang mga iyon. Sa simula pa lang, gumagamit ang node ng sarili nitong port at ng sariling gawang security certificate, at hindi pa ito nagkukubli hangga't hindi mo naise-set up ang domain at ang web server. Matutukoy pa rin ang node na mayroon na ng pareho. Iba ang detalye ng koneksyon nito kumpara sa browser at hindi nakatago ang timing nito. Ang node na nag-a-advertise ng domain nito ay ibinibigay din ang domain na iyon sa bawat peer. Wala sa mga ito ang nasuri nang malaya ng ibang partido, at hindi ito garantiya ng kaligtasan. Kung manganganib ka kapag natuklasan ka, mangyaring gumamit ng Tor. Saklaw iyon ng gabay ng node.",
+        "p3": "Hindi namin ito napagplanuhan. Maaaring direktang makipagtrabaho ang isang web page sa isang node, nang walang namamagitan. Ganoon mismo ang ginagawa ng Vase kapag nagmimina ito laban sa built-in na pool ng isang node o nagbabasa ng chain mula sa index ng node. Hindi peer sa network ang page, tandaan, pero tatanggapin namin ang bonus.",
+        "link": "Espesipikasyon ng networking"
+      },
+      "cost": {
+        "heading": "Gastos na alam mo bago ka pumirma",
+        "body": "Ang gastos ng mga tuntunin sa paggastos sa isang coin ay kinukuwenta mula sa mga tuntunin gaya ng pagkakasulat, bago pa patakbuhin ang mga ito. Ang mga loop ay sinisingil sa limitasyon nila, at ang mga pagpipiliang isa-o-ang-isa pa ay sinisingil sa mas mahal na panig. Kaya alam ng wallet ang gastos ng bayad bago pumirma, at alam ng node ang gastos bago nito basahin ang isang coin. Nagtatakda ang mga tuntunin ng network ng minimum na fee para sa bawat transaksyon na proporsyonal sa gastos na iyon. Sumusunod ang minimum sa block reward sa halip na sa nakapirming konstante, at matarik lang itong tumataas habang napupuno ang block. Hindi bababa sa kalahati ng fee ng bawat block ay sinusunog, kaya ang miner na nagpupuno sa sarili niyang mga block ay nagbabayad para sa mga iyon.",
+        "link": "Espesipikasyon ng mga gastos at fee"
+      },
+      "expiry": {
+        "heading": "Mga coin na nag-e-expire",
+        "body": "Bawat coin ay nagkakaroon ng expiry pagkalikha nito. Ang pinakamaikli ay mga isang taon at ang pinakamahaba ay mga walumpu, at mas mahabang expiry ang mabibili sa mas malaking fee. Maaaring gastusin ng may-ari ang coin anumang oras, bago man o pagkatapos ng expiry. Pagkatapos ng expiry, maaaring gastusin ng sinuman ang coin at itago ang halaga nito, bagaman walang awtomatikong nag-aalis nito. Ang paggastos o paglilipat ng coin ay nagbibigay sa bagong coin ng panibagong expiry, kaya ang coin na mahalaga sa iyo ay dapat ilipat bago ang petsa nito.",
+        "link": "Espesipikasyon ng pag-expire ng coin"
+      },
+      "rest": {
+        "heading": "At ang iba pa",
+        "sync": "Ang pagsali sa network ay hindi nangangahulugang uulitin muna ang buong kasaysayan nito. Kasama sa header ng bawat block ang fingerprint ng lahat ng hindi pa nagagastos na coin at ng bawat naunang block, kaya maaaring i-download ng bagong node ang mga kasalukuyang coin at suriin ang mga ito laban sa isang header. Pagkatapos noon, sinisimulan na nitong beripikahin ang mga bagong block, at saka nito sinusuri paurong ang kasaysayan.",
+        "coins": "Ang isang coin ay maaaring magdala ng hanggang apat na magkakahiwalay na set ng mga tuntunin sa paggastos at hanggang anim na paraan para gastusin ito. Maaari rin itong magtago ng opsyonal na tala ng sarili nitong estado. Maaaring limitahan ng mga tuntuning iyon kung saan ipinapadala ng transaksyong gumagastos sa coin ang pera. Kaya rin nilang suriin ang apat na uri ng digital signature, kabilang ang uri na ginagamit ng mga passkey at ng security chip ng telepono. Ang token ay kinikilala ng mga tuntuning pinapayagang lumikha nito, at ang mga tuntuning iyon lang ang makakalikha pa ng dagdag nito. Maaaring maglaman ang mga kontrata ng mga pantulong na kalkulasyon na tumatakbo lang sa wallet. Maaaring magbahagi ang mga ito ng mga pormula sa mga tuntunin ng kontrata, at wala silang binabago sa sinusuri ng network.",
+        "pool": "Nakapaloob din sa node ang isang mining pool, at naka-on ito bilang default kapag naka-on ang server ng node. Namamahagi ang pool ng trabaho at nagbibilang ng mga share. Binabayaran nito ang mga miner sa transaksyon ng block reward ng bawat block na natagpuan nito, kaya hindi nito kailanman hawak ang pera nila. Ang parte ng operator ay 5% maliban kung babaguhin, at bilang default, napupunta ito sa address ng treasury.",
+        "link": "Espesipikasyon ng pagmimina"
+      },
+      "closing": "Nasa mga espesipikasyon ang eksaktong mga tuntunin. Kung sakaling magkaiba ang pahinang ito at ang node, ang node ang tama, at gusto naming malaman iyon.",
+      "cta": "Basahin ang mga espesipikasyon"
     }
   },
   "downloads": {
