@@ -24,10 +24,13 @@ pub const WGPU_MAX_HITS: usize = 64;
 const SEARCH_OUTPUT_WORDS: usize = 8 + 1 + WGPU_MAX_HITS;
 const SEARCH_OUTPUT_BYTES: u64 = (SEARCH_OUTPUT_WORDS * 4) as u64;
 
-fn u32_slice_as_bytes(words: &[u32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(words.len() * 4);
-    for &w in words {
-        bytes.extend_from_slice(&w.to_le_bytes());
+const NUM_SLOTS: usize = 3;
+const PREFERRED_CHUNKS: u64 = 4;
+
+fn write_u32s_le<const N: usize, const B: usize>(words: &[u32; N]) -> [u8; B] {
+    let mut bytes = [0u8; B];
+    for (i, &w) in words.iter().enumerate() {
+        bytes[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
     }
     bytes
 }
@@ -97,7 +100,8 @@ pub struct WgpuSearcher {
     queue: wgpu::Queue,
     pipeline: wgpu::ComputePipeline,
     preimages_buf: wgpu::Buffer,
-    slots: [DispatchSlot; 2],
+    last_preimages: Option<[u32; 64]>,
+    slots: [DispatchSlot; NUM_SLOTS],
     adapter_name: String,
     global_size: usize,
     iters: u32,
@@ -160,15 +164,15 @@ impl WgpuSearcher {
         });
 
         let layout = pipeline.get_bind_group_layout(0);
-        let slot0 = DispatchSlot::new(&device, &layout, &preimages_buf, 0);
-        let slot1 = DispatchSlot::new(&device, &layout, &preimages_buf, 1);
+        let slots = std::array::from_fn(|i| DispatchSlot::new(&device, &layout, &preimages_buf, i));
 
         Ok(Self {
             device,
             queue,
             pipeline,
             preimages_buf,
-            slots: [slot0, slot1],
+            last_preimages: None,
+            slots,
             adapter_name,
             global_size,
             iters,
@@ -179,15 +183,20 @@ impl WgpuSearcher {
         &self.adapter_name
     }
 
-    fn upload_preimages(&self, templates: &[u32; 72]) {
+    fn upload_preimages(&mut self, templates: &[u32; 72]) {
+        let key: [u32; 64] = templates[..64].try_into().unwrap();
+        if self.last_preimages.as_ref() == Some(&key) {
+            return;
+        }
         let mut preimages = [0u32; 68];
         preimages[0] = WORK_NONCE_OFFSET;
         preimages[1] = WORK_LEN as u32;
         preimages[2] = ID_WORK_OFFSET;
         preimages[3] = ID_LEN as u32;
-        preimages[4..68].copy_from_slice(&templates[..64]);
-        self.queue
-            .write_buffer(&self.preimages_buf, 0, &u32_slice_as_bytes(&preimages));
+        preimages[4..68].copy_from_slice(&key);
+        let bytes: [u8; 68 * 4] = write_u32s_le(&preimages);
+        self.queue.write_buffer(&self.preimages_buf, 0, &bytes);
+        self.last_preimages = Some(key);
     }
 
     fn submit_slot(
@@ -197,7 +206,7 @@ impl WgpuSearcher {
         start: u64,
         count: u32,
         iters: u32,
-    ) {
+    ) -> wgpu::SubmissionIndex {
         let slot = &self.slots[slot_idx];
         let mut params = [0u32; 12];
         params[0] = start as u32;
@@ -206,11 +215,8 @@ impl WgpuSearcher {
         params[3] = iters;
         params[4..12].copy_from_slice(&templates[64..72]);
 
-        self.queue
-            .write_buffer(&slot.params_buf, 0, &u32_slice_as_bytes(&params));
-        // Clear firstDigest + hitCount (first 9 u32 words = 36 bytes).
-        self.queue
-            .write_buffer(&slot.search_output_buf, 0, &[0u8; 36]);
+        let param_bytes: [u8; 12 * 4] = write_u32s_le(&params);
+        self.queue.write_buffer(&slot.params_buf, 0, &param_bytes);
 
         let lanes = count.div_ceil(iters.max(1));
         let total_groups = lanes.div_ceil(WORKGROUP_SIZE);
@@ -222,6 +228,8 @@ impl WgpuSearcher {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("lotus-search-enc"),
             });
+        // Clear firstDigest + hitCount (first 9 u32 words = 36 bytes) on the GPU.
+        encoder.clear_buffer(&slot.search_output_buf, 0, Some(36));
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("lotus-search-pass"),
@@ -238,12 +246,13 @@ impl WgpuSearcher {
             0,
             SEARCH_OUTPUT_BYTES,
         );
-        self.queue.submit(Some(encoder.finish()));
+        self.queue.submit(Some(encoder.finish()))
     }
 
     fn readback_slot(
         &self,
         slot_idx: usize,
+        submission_idx: wgpu::SubmissionIndex,
         job: &SearchJob,
         start: u64,
     ) -> Result<(Vec<u64>, bool)> {
@@ -253,7 +262,8 @@ impl WgpuSearcher {
         slice.map_async(wgpu::MapMode::Read, move |res| {
             let _ = tx.send(res);
         });
-        self.device.poll(wgpu::Maintain::Wait);
+        self.device
+            .poll(wgpu::Maintain::WaitForSubmissionIndex(submission_idx));
         rx.recv()
             .map_err(|e| eyre!("wgpu readback channel failed: {e}"))?
             .map_err(|e| eyre!("wgpu buffer map failed: {e}"))?;
@@ -285,7 +295,9 @@ impl NonceSearcher for WgpuSearcher {
     }
 
     fn preferred_batch(&self) -> u64 {
-        (self.global_size as u64) * (self.iters as u64)
+        (self.global_size as u64)
+            .saturating_mul(self.iters as u64)
+            .saturating_mul(PREFERRED_CHUNKS)
     }
 
     fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>> {
@@ -306,34 +318,34 @@ impl NonceSearcher for WgpuSearcher {
         let templates = job.templates();
         self.upload_preimages(&templates);
 
-        // Split large batches into double-buffered chunks so the GPU computes
-        // chunk N+1 while the CPU maps and verifies chunk N.
+        // Split large batches into pipelined chunks across NUM_SLOTS buffers so
+        // the GPU always has queued work while the CPU maps and verifies earlier chunks.
         let chunk_target =
-            ((self.global_size as u64) * (self.iters as u64) / 2).clamp(1 << 20, u32::MAX as u64);
-        let mut chunks: Vec<(u64, u32)> = Vec::new();
-        let mut done = 0u64;
-        while done < count {
-            let len = (count - done).min(chunk_target) as u32;
-            chunks.push((start + done, len));
-            done += len as u64;
-        }
-
+            ((self.global_size as u64) * (self.iters as u64)).clamp(1 << 20, u32::MAX as u64);
         let mut all_hits = Vec::new();
         let mut any_capped = false;
-        let mut inflight: Option<(usize, u64)> = None;
+        let mut inflight = std::collections::VecDeque::with_capacity(NUM_SLOTS);
+        let mut done = 0u64;
+        let mut chunk_idx = 0usize;
 
-        for (i, &(chunk_start, chunk_len)) in chunks.iter().enumerate() {
-            let slot_idx = i & 1;
+        while done < count {
+            let chunk_len = (count - done).min(chunk_target) as u32;
+            let chunk_start = start + done;
+            let slot_idx = chunk_idx % NUM_SLOTS;
             let iters = if chunk_len >= 1024 { self.iters } else { 1 };
-            self.submit_slot(slot_idx, &templates, chunk_start, chunk_len, iters);
-            if let Some((prev_slot, prev_start)) = inflight.replace((slot_idx, chunk_start)) {
-                let (hits, capped) = self.readback_slot(prev_slot, job, prev_start)?;
+            let sub = self.submit_slot(slot_idx, &templates, chunk_start, chunk_len, iters);
+            inflight.push_back((slot_idx, sub, chunk_start));
+            if inflight.len() == NUM_SLOTS {
+                let (prev_slot, prev_sub, prev_start) = inflight.pop_front().unwrap();
+                let (hits, capped) = self.readback_slot(prev_slot, prev_sub, job, prev_start)?;
                 all_hits.extend(hits);
                 any_capped |= capped;
             }
+            done += chunk_len as u64;
+            chunk_idx += 1;
         }
-        if let Some((last_slot, last_start)) = inflight {
-            let (hits, capped) = self.readback_slot(last_slot, job, last_start)?;
+        while let Some((prev_slot, prev_sub, prev_start)) = inflight.pop_front() {
+            let (hits, capped) = self.readback_slot(prev_slot, prev_sub, job, prev_start)?;
             all_hits.extend(hits);
             any_capped |= capped;
         }
