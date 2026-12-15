@@ -14,7 +14,7 @@ import {
   formatHashRate,
 } from './mining-display.js';
 import { createNativeMiningPool } from './native-mining-pool.js';
-import { hostedPayments, miningPoolOrigin, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { explorerOrigin, hostedPayments, miningPoolOrigin, networkEndpoint, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const props = defineProps({
   address: { type: String, required: true },
@@ -55,6 +55,17 @@ let miner = null;
 let pool = null;
 let label;
 const nonceCursors = new Map();
+
+function payoutExplorerUrl(row) {
+  if (!explorerOrigin || !row) return '';
+  if (typeof row.txid === 'string' && /^[0-9a-f]{64}$/i.test(row.txid)) {
+    return `${explorerOrigin}/#/transactions/by-id/${row.txid.toLowerCase()}`;
+  }
+  if (Number.isInteger(row.height) && row.height >= 0) {
+    return `${explorerOrigin}/#/blocks/by-height/${row.height}`;
+  }
+  return '';
+}
 
 const canStop = computed(() => starting.value || running.value);
 const statusPhase = computed(() => {
@@ -465,22 +476,34 @@ onBeforeUnmount(() => {
         <section class="mining-payouts" aria-label="Recent pool payouts" data-testid="mining-payouts-section">
           <h3 class="mining-payouts-heading">Recent pool payouts</h3>
           <ul v-if="payoutRows.length" class="mining-payouts-list">
-            <li v-for="row in payoutRows" :key="`${row.txid}:${row.height}`" class="mining-payout-row">
-              <div class="mining-payout-main">
-                <strong class="mining-payout-amount">+{{ formatAmount(row.value) }} XPI</strong>
-                <span class="small muted">Block #{{ row.height.toLocaleString('en-US') }}</span>
-              </div>
-              <span class="small" :class="row.spendable ? 'mining-payout-ready' : 'mining-payout-maturing'">
-                <template v-if="row.spendable">
-                  Spendable (block #{{ row.spendableHeight.toLocaleString('en-US') }})
-                </template>
-                <template v-else-if="row.blocksRemaining !== null">
-                  Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} ({{ row.blocksRemaining }} {{ row.blocksRemaining === 1 ? 'block' : 'blocks' }} left)
-                </template>
-                <template v-else>
-                  Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} (+100 blocks)
-                </template>
-              </span>
+            <li v-for="row in payoutRows" :key="`${row.txid}:${row.height}`" class="mining-payout-item">
+              <component
+                :is="payoutExplorerUrl(row) ? 'a' : 'div'"
+                class="mining-payout-row"
+                :class="{ 'mining-payout-row-link': Boolean(payoutExplorerUrl(row)) }"
+                :href="payoutExplorerUrl(row) || undefined"
+                :target="payoutExplorerUrl(row) ? '_blank' : undefined"
+                :rel="payoutExplorerUrl(row) ? 'noopener noreferrer' : undefined"
+              >
+                <div class="mining-payout-main">
+                  <strong class="mining-payout-amount">+{{ formatAmount(row.value) }} XPI</strong>
+                  <span class="small muted">Block #{{ row.height.toLocaleString('en-US') }}</span>
+                </div>
+                <span class="mining-payout-meta">
+                  <span class="small" :class="row.spendable ? 'mining-payout-ready' : 'mining-payout-maturing'">
+                    <template v-if="row.spendable">
+                      Spendable (block #{{ row.spendableHeight.toLocaleString('en-US') }})
+                    </template>
+                    <template v-else-if="row.blocksRemaining !== null">
+                      Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} ({{ row.blocksRemaining }} {{ row.blocksRemaining === 1 ? 'block' : 'blocks' }} left)
+                    </template>
+                    <template v-else>
+                      Spendable at block #{{ row.spendableHeight.toLocaleString('en-US') }} (+100 blocks)
+                    </template>
+                  </span>
+                  <span v-if="payoutExplorerUrl(row)" class="mining-payout-ext" aria-hidden="true">↗</span>
+                </span>
+              </component>
             </li>
           </ul>
           <p v-else class="small muted mining-payouts-empty">
@@ -810,6 +833,35 @@ onBeforeUnmount(() => {
   border-radius: .6rem;
   background: rgba(12, 16, 24, 0.55);
   border: 1px solid var(--border-subtle);
+  text-decoration: none;
+  color: inherit;
+}
+
+.mining-payout-row-link {
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.mining-payout-row-link:hover,
+.mining-payout-row-link:focus-visible {
+  border-color: rgba(244, 114, 182, 0.45);
+  background: rgba(232, 93, 153, 0.08);
+}
+
+.mining-payout-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+
+.mining-payout-ext {
+  color: var(--text-secondary);
+  font-size: .82rem;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.mining-payout-row-link:hover .mining-payout-ext {
+  color: var(--accent, #f472b6);
+  transform: translate(1px, -1px);
 }
 
 .mining-payout-main {
