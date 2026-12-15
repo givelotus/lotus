@@ -43,6 +43,12 @@ Run from the repository root.
 | Rebase onto newer ABC | `make -C daemon rebase-upstream SERIES=v2 COMMIT=<sha or latest>` |
 | Extract for upstream review | `make -C daemon extract-pr SERIES=ecash BRANCH=upstream/<topic> ONTO=upstream/master COMMITS="<sha>..."` |
 
+Pushing `lotusd` `main` or a tag is gated by a pre-push hook
+(`scripts/pre-push-unit-tests.sh`, installed with `make -C daemon install-hooks`). It
+refuses unless `test_bitcoin` and `test_chronik_native` have passed on exactly the tree
+being pushed, building and running them itself when no pass is recorded. Never push
+with `--no-verify`, and never tag a release CI has not yet built green.
+
 After publishing, commit `daemon/sources.json`, `daemon/stack-review.json` and the changed
 gitlinks in this repository. Publish source commits before the parent gitlinks.
 
