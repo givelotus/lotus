@@ -48,12 +48,8 @@ class FakeChronik {
   final requestedRoots = <Set<String>>[];
   final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
-  FakeChronik({
-    this.network = constants.v2Network,
-    this.branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
-  });
+  FakeChronik({this.network = constants.v2Network});
   final V2Network network;
-  final ChronikBranchSubscriptionType branchSubscriptions;
   int tipHeight = 200;
   String tipHash = 'dd' * 32;
   String? feeTipHash;
@@ -70,7 +66,6 @@ class FakeChronik {
     'http://chronik.invalid',
     client: MockClient(_handle),
     nodeHashOrder: hashOrder,
-    branchSubscriptions: branchSubscriptions,
   );
   http.Client get paymentCodeHttpClient => MockClient(_handle);
 

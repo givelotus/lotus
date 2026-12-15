@@ -220,16 +220,6 @@ class _UtxoView {
       serviceEpoch == other.serviceEpoch;
 }
 
-/// The WebSocket group name accepted by the configured Chronik server.
-enum ChronikBranchSubscriptionType {
-  commissioned(_branchSubscriptionType),
-  branch('branch');
-
-  const ChronikBranchSubscriptionType(this._scriptType);
-
-  final String _scriptType;
-}
-
 /// Independently supplied pins for a local regtest wallet connection.
 final class ChronikRegtestProfile {
   final LotusWalletProfile wallet;
@@ -259,7 +249,6 @@ class ChronikV2Client {
   final http.Client _http;
   final bool _ownsHttp;
   final LotusNodeHashOrder _nodeHashOrder;
-  final ChronikBranchSubscriptionType _branchSubscriptions;
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final ChronikRegtestProfile? regtestProfile;
@@ -290,15 +279,12 @@ class ChronikV2Client {
     http.Client? client,
     String? regtestCheckpointRpc,
     LotusNodeHashOrder nodeHashOrder = LotusNodeHashOrder.reverseDigest,
-    ChronikBranchSubscriptionType branchSubscriptions =
-        ChronikBranchSubscriptionType.commissioned,
     Duration timeout = const Duration(seconds: 30),
   }) : this._regtest(
          url,
          client: client,
          regtestCheckpointRpc: regtestCheckpointRpc,
          nodeHashOrder: nodeHashOrder,
-         branchSubscriptions: branchSubscriptions,
          timeout: timeout,
        );
 
@@ -307,14 +293,12 @@ class ChronikV2Client {
     required http.Client? client,
     required this.regtestCheckpointRpc,
     required LotusNodeHashOrder nodeHashOrder,
-    required ChronikBranchSubscriptionType branchSubscriptions,
     required this.timeout,
     this.regtestProfile,
   }) : isPublicTestnet = false,
        _publicBlockOne = null,
        _publicIndexProfile = null,
        _nodeHashOrder = nodeHashOrder,
-       _branchSubscriptions = branchSubscriptions,
        _base = _regtestBase(url, regtestCheckpointRpc),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
@@ -341,7 +325,6 @@ class ChronikV2Client {
     String url, {
     required ChronikRegtestProfile profile,
     required LotusNodeHashOrder nodeHashOrder,
-    required ChronikBranchSubscriptionType branchSubscriptions,
     http.Client? client,
     Duration timeout = const Duration(seconds: 30),
   }) async {
@@ -353,7 +336,6 @@ class ChronikV2Client {
         HEX.decode(profile.blockOne),
       ),
       nodeHashOrder: nodeHashOrder,
-      branchSubscriptions: branchSubscriptions,
       timeout: timeout,
     );
     try {
@@ -400,7 +382,6 @@ class ChronikV2Client {
        _nodeHashOrder = publicTestnetRpcReversesHashes
            ? LotusNodeHashOrder.reverseDigest
            : LotusNodeHashOrder.digest,
-       _branchSubscriptions = ChronikBranchSubscriptionType.commissioned,
        regtestCheckpointRpc = null,
        regtestProfile = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
@@ -412,15 +393,11 @@ class ChronikV2Client {
       .replace(scheme: _base.scheme == 'https' ? 'wss' : 'ws')
       .resolve('ws');
 
-  /// Subscribe to a branch root using this connection's configured group name.
+  /// Subscribe to a branch root.
   Uint8List branchSubscription(
     List<int> branchRoot, {
     bool unsubscribe = false,
-  }) => _encodeBranchSubscription(
-    branchRoot,
-    scriptType: _branchSubscriptions._scriptType,
-    unsubscribe: unsubscribe,
-  );
+  }) => v2BranchSubscription(branchRoot, unsubscribe: unsubscribe);
 
   /// Validate a local instance before disclosing wallet branch roots or signing.
   /// The active registry pins the network. The operator independently supplies
@@ -1234,7 +1211,9 @@ extension VerifiedChronikBroadcast on ChronikV2Client {
   }
 }
 
-const _branchSubscriptionType = 'v2-branch';
+/// The node's WebSocket group for branch roots (lotusd
+/// chronik/native/ext/lotus_v2/groups/groups.cpp).
+const _branchSubscriptionType = 'branch';
 
 /// WebSocket subscription to a branch root (both receives and spends).
 Uint8List v2BranchSubscription(

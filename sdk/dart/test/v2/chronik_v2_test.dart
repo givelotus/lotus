@@ -114,7 +114,6 @@ void main() {
           url,
           profile: profile,
           nodeHashOrder: LotusNodeHashOrder.reverseDigest,
-          branchSubscriptions: ChronikBranchSubscriptionType.branch,
           client: httpClient,
         );
     await expectLater(open('https://example.invalid'), throwsArgumentError);
@@ -1068,9 +1067,28 @@ void main() {
     );
   });
 
+  test('default clients subscribe with the node script type "branch"', () {
+    // lotusd chronik/native/ext/lotus_v2/groups/groups.cpp registers only
+    // "branch" and "taproot".
+    final root = List<int>.generate(32, (i) => i);
+    final defaultClient = ChronikV2Client('http://localhost');
+    final publicTestnet = ChronikV2Client.publicTestnet();
+    addTearDown(defaultClient.close);
+    addTearDown(publicTestnet.close);
+    for (final message in [
+      defaultClient.branchSubscription(root),
+      publicTestnet.branchSubscription(root),
+      v2BranchSubscription(root),
+    ]) {
+      final sub = WsSub.fromBuffer(message);
+      expect(sub.script.scriptType, 'branch');
+      expect(sub.script.payload, root);
+    }
+  });
+
   test('WebSocket subscription bytes for a V2 branch', () {
     final sub = WsSub.fromBuffer(v2BranchSubscription(Uint8List(32)..[0] = 1));
-    expect(sub.script.scriptType, 'v2-branch');
+    expect(sub.script.scriptType, 'branch');
     expect(sub.script.payload.first, 1);
     expect(sub.isUnsub, isFalse);
     expect(
@@ -1080,36 +1098,5 @@ void main() {
       isTrue,
     );
     expect(WsSub.fromBuffer(v2BlocksSubscription()).hasBlocks(), isTrue);
-  });
-
-  test('WebSocket branch wire format follows the configured client', () {
-    final root = List<int>.generate(32, (i) => i);
-    final commissioned = ChronikV2Client('http://localhost');
-    final publicTestnet = ChronikV2Client.publicTestnet();
-    final reset = ChronikV2Client(
-      'http://localhost',
-      branchSubscriptions: ChronikBranchSubscriptionType.branch,
-    );
-    for (final client in [commissioned, publicTestnet, reset]) {
-      addTearDown(client.close);
-    }
-    for (final unsubscribe in [false, true]) {
-      final original = v2BranchSubscription(root, unsubscribe: unsubscribe);
-      expect(
-        commissioned.branchSubscription(root, unsubscribe: unsubscribe),
-        original,
-      );
-      expect(
-        publicTestnet.branchSubscription(root, unsubscribe: unsubscribe),
-        original,
-      );
-      final message = WsSub.fromBuffer(
-        reset.branchSubscription(root, unsubscribe: unsubscribe),
-      );
-      expect(message.hasScript(), isTrue);
-      expect(message.script.scriptType, 'branch');
-      expect(message.script.payload, root);
-      expect(message.isUnsub, unsubscribe);
-    }
   });
 }
