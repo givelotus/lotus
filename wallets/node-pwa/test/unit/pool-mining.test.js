@@ -120,7 +120,7 @@ function fakeWorker(workers) {
   workers.push(worker);
   return worker;
 }
-function fake({ reject = false, changedTerms = false, unavailableOnce = false, unavailableJobs = 0, invalidPayout = false, poolStats = {}, workerStats, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors } = {}) {
+function fake({ reject = false, changedTerms = false, unavailableOnce = false, unavailableJobs = 0, invalidPayout = false, poolStats = {}, workerStats, submitResult = {}, jobFixture = fixture, rpcHashOrder, nonceCursors, confirmBlock } = {}) {
   const calls = [], workers = [], states = []; let job = 0;
   const blocks = [], reportedBlocks = [];
   const miner = new BrowserPoolMiner({ rpcHashOrder, nonceCursors, rpc: { async call(method, params) {
@@ -143,7 +143,7 @@ function fake({ reject = false, changedTerms = false, unavailableOnce = false, u
     }
     throw new Error(method);
   } }, createWorker: () => fakeWorker(workers),
-  onState(patch) { states.push(patch); }, onBlock(result) { blocks.push('submitted'); reportedBlocks.push(result); }, onPoolBlock() { blocks.push('observed'); } });
+  onState(patch) { states.push(patch); }, onBlock(result) { blocks.push('submitted'); reportedBlocks.push(result); return confirmBlock?.(result); }, onPoolBlock() { blocks.push('observed'); } });
   return { calls, workers, states, miner, blocks, reportedBlocks };
 }
 test('reviewed terms precede registration; changed commission never dispatches GPU', async () => {
@@ -460,6 +460,40 @@ test('a queued block candidate is submitted before a routine job refresh', async
     assert.deepEqual(run.reportedBlocks, [acceptedBlock]);
     assert.equal(run.calls.filter(call => call.method === 'getminingjob').length, 2);
   } finally {
+    run.miner.stop();
+  }
+});
+
+test('a found block starts new work while the wallet still checks confirmation', async () => {
+  const work = decodePoolJob(fixture(), descriptor, workerId, terms);
+  const nonce = solve(work, true);
+  const confirmation = Promise.withResolvers();
+  const run = fake({
+    submitResult: { block_found: true,
+      block_hash: encodeLotusRpcHash(validatePoolCandidate(work, nonce).digest, descriptor.algorithm) },
+    confirmBlock: () => confirmation.promise,
+  });
+  await run.miner.start(workerId, descriptor, terms);
+  let timer;
+  try {
+    const worker = run.workers[0];
+    const submission = worker.emit({ type: 'candidate', nonce: nonce.toString(), hashes: 1024 });
+    const resumed = await Promise.race([
+      submission.then(() => true),
+      new Promise(resolve => { timer = setTimeout(resolve, 350, false); }),
+    ]);
+    assert.equal(resumed, true, 'fresh work should start while confirmation is still pending');
+    assert.equal(worker.updates.at(-1).type, 'work');
+    assert.equal(run.workers.length, 1);
+    assert.equal(run.reportedBlocks.length, 1);
+
+    confirmation.reject(new Error('Confirmation lookup failed.'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(run.miner.session, null);
+    assert.equal(worker.terminated, undefined);
+  } finally {
+    clearTimeout(timer);
+    confirmation.resolve();
     run.miner.stop();
   }
 });
