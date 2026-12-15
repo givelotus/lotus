@@ -2,7 +2,7 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { appendBlockActivity, copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, setStripMempool, transactionStatusLabel, transactionSummary } from './records.js';
+import { appendBlockActivity, appendTransactionRows, copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, renderInlineTxAccordion, setStripMempool, transactionStatusLabel, transactionSummary } from './records.js';
 import { nativeAddress } from './address-codec.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
@@ -355,19 +355,90 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    pending.append(activity);
   }
   else if(route==='/transactions'){
-   const env = await pinned.get('/blocks?page_size=4');
+   const expandTx = async (tx: ObjectValue, container: HTMLElement) => {
+    const txid = hash(tx.txid);
+    const [ins, outs] = await Promise.all([
+     pinned.get('/transactions/by-id/' + txid + '/inputs?page_size=25'),
+     pinned.get('/transactions/by-id/' + txid + '/outputs?page_size=25'),
+    ]);
+    pinned.signal.throwIfAborted();
+    container.replaceChildren(...renderInlineTxAccordion(
+     tx,
+     (ins.data.items as Json[]).map(object),
+     (outs.data.items as Json[]).map(object),
+    ));
+   };
+   const txOptions = { showBlockColumn: true, onExpand: expandTx };
+   const fetchBlocksTxs = async (blocks: ObjectValue[]) => {
+    const pages = await Promise.all(blocks.map(async block => {
+     const id = hash(block.block_id);
+     const txs = await pinned.get('/blocks/' + id + '/transactions?page_size=25');
+     return (txs.data.items as Json[]).map(object);
+    }));
+    return pages.flat();
+   };
+   const env = await pinned.get('/blocks?page_size=12');
    const blocks = (env.data.items as Json[]).map(object);
    pending.append(node('h2','Recent transactions'));
-   if (!blocks.length) pending.append(node('p', 'No indexed blocks are available.'));
-   const groups = await Promise.all(blocks.map(async block => {
-    const id = hash(block.block_id);
-    const txs = await pinned.get('/blocks/' + id + '/transactions?page_size=8');
-    const group = node('section');
-    group.append(node('h3', 'Block ' + decimal(block.height)), blockTransactions((txs.data.items as Json[]).map(object)),
-     link('/blocks/' + id, 'View block ' + decimal(block.height)));
-    return group;
-   }));
-   pending.append(...groups);
+   if (!blocks.length) {
+    pending.append(node('p', 'No indexed blocks are available.'));
+   } else {
+    const items = await fetchBlocksTxs(blocks);
+    const gridSection = node('section');
+    gridSection.className = 'tx-grid-section';
+    const table = blockTransactions(items, txOptions);
+    gridSection.append(table);
+    let nextCursor = typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
+    if (nextCursor && table.tagName === 'TABLE') {
+     let loadingMore = false;
+     let observer: IntersectionObserver | undefined;
+     const loadMoreBtn = button('Load more transactions', () => triggerMore());
+     loadMoreBtn.dataset.nextPage = '';
+     const triggerMore = () => {
+      if (loadingMore || !nextCursor || pinned.signal.aborted) return;
+      const cursorToFetch = nextCursor;
+      loadingMore = true;
+      observer?.disconnect();
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = 'Loading more…';
+      void extra(async () => {
+       try {
+        const nextEnv = await pinned.get('/blocks?page_size=12&cursor=' + encodeURIComponent(cursorToFetch));
+        const nextBlocks = (nextEnv.data.items as Json[]).map(object);
+        const nextItems = await fetchBlocksTxs(nextBlocks);
+        pinned.signal.throwIfAborted();
+        appendTransactionRows(table, nextItems, txOptions);
+        nextCursor = typeof nextEnv.data.next_cursor === 'string' ? nextEnv.data.next_cursor : null;
+        loadingMore = false;
+        if (!nextCursor) {
+         loadMoreBtn.remove();
+        } else {
+         loadMoreBtn.disabled = false;
+         loadMoreBtn.textContent = 'Load more transactions';
+         observer?.observe(loadMoreBtn);
+        }
+       } catch (err) {
+        if (!pinned.signal.aborted) {
+         loadingMore = false;
+         loadMoreBtn.disabled = false;
+         loadMoreBtn.textContent = 'Load more transactions';
+        }
+        throw err;
+       }
+      });
+     };
+     gridSection.append(loadMoreBtn);
+     if (typeof IntersectionObserver === 'function') {
+      const scrollRoot = document.querySelector<HTMLElement>('.workspace-content');
+      observer = new IntersectionObserver(entries => {
+       if (entries.some(entry => entry.isIntersecting)) triggerMore();
+      }, { root: scrollRoot, rootMargin: '280px 0px' });
+      observer.observe(loadMoreBtn);
+      pinned.signal.addEventListener('abort', () => observer?.disconnect(), { once: true });
+     }
+    }
+    pending.append(gridSection);
+   }
   }
   else if(route==='/mining-cost'){
    let defaults;
@@ -458,7 +529,21 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    pending.append(node('h2','Block'));
    const block=await load('Overview',route,undefined,blockSummary);
    const transactions=await load('Transactions','/blocks/'+hash(block.data.block_id)+'/transactions',
-    undefined,data=>[blockTransactions((data.items as Json[]).map(object))]);
+    undefined,data=>[blockTransactions((data.items as Json[]).map(object), {
+     onExpand: async (tx, container) => {
+      const txid = hash(tx.txid);
+      const [ins, outs] = await Promise.all([
+       pinned.get('/transactions/by-id/' + txid + '/inputs?page_size=25'),
+       pinned.get('/transactions/by-id/' + txid + '/outputs?page_size=25'),
+      ]);
+      pinned.signal.throwIfAborted();
+      container.replaceChildren(...renderInlineTxAccordion(
+       tx,
+       (ins.data.items as Json[]).map(object),
+       (outs.data.items as Json[]).map(object),
+      ));
+     },
+    })]);
    const header=node('details');
    header.append(node('summary','Block header and technical details'),render(block.data));
    pending.append(header);
