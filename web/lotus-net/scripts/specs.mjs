@@ -27,7 +27,6 @@ export const specPages = [
   { group: 'Protocol', slug: 'tokens', file: 'tokens.md', label: 'Tokens' },
   { group: 'Protocol', slug: 'snowstorm', file: 'snowstorm.md', label: 'Snowstorm' },
   // Frozen by the node's Snowstorm tests: published as its normative span, with its own § numbers.
-  { group: 'Protocol', slug: 'snowstorm-core', file: 'snowstorm-core.md', label: 'Snowstorm reconciliation core', span: 'snowstorm-core-normative', numbered: false },
   { group: 'Protocol', slug: 'networking', file: 'networking.md', label: 'Networking and sync' },
   { group: 'Protocol', slug: 'network-parameters', file: 'network-parameters.md', label: 'Network parameters' },
   { group: 'Building on Lotus', slug: 'lotus-language', file: 'lotus-language.md', label: 'Lotus language' },
@@ -298,28 +297,92 @@ export function structure(html, number, file) {
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
   for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) problems.push(`${file}: duplicate anchor #${id}`)
   if (problems.length) throw new Error('Specification structure:\n' + problems.join('\n'))
-  // One number per heading. A page whose h2 headings mostly carry their own section numbers
-  // ("2.2 ", "§6.11 ", "A.1 ") cites them in its text, so it keeps them and gets none generated;
-  // any other page is numbered here, and a stray hand-written number is dropped from the text.
+  // One scheme on every page: a heading shows "<page>.<section>". A page whose h2 headings mostly
+  // carry their own numbers ("2.2 ", "§6.11 ", "A.1 ") cites them in its text, so its section paths
+  // are taken from those numbers (source 6.8 on page 15 shows as 15.6.8) and its citations are
+  // rewritten to match; any other page is counted. The source number leaves the displayed text.
   // Anchors are unchanged: they were made from the source text.
   const h2s = [...html.matchAll(/<h2 id="[^"]+">([\s\S]*?)<\/h2>/g)].map(m => stripTags(m[1]))
   const selfNumbered = h2s.length > 0 && h2s.filter(text => handNumber.test(text)).length * 2 > h2s.length
   const headings = []
+  const notes = []
+  const byPath = new Map()
   let h2 = 0
   let h3 = 0
+  let parent = ''
+  const last = new Map()
   const body = html.replace(/<h([23]) id="([^"]+)">([\s\S]*?)<\/h\1>/g, (_, level, id, inner) => {
     if (level === '2') { h2++; h3 = 0 } else h3++
     const own = inner.match(handNumber)
-    const text = own ? inner.slice(own[0].length) : inner
-    const label = selfNumbered
-      ? (own ? own[0].trim().replace(/\.$/, '') : '')
-      : number ? (level === '2' ? `${number}.${h2}` : `${number}.${h2}.${h3}`) : ''
+    const text = sentenceCase(own ? inner.slice(own[0].length) : inner)
+    let path
+    if (selfNumbered) {
+      const scope = level === '2' ? '' : parent
+      path = own ? own[0].trim().replace(/^§ ?/, '').replace(/\.$/, '') : null
+      if (!path) {
+        const prev = last.get(scope + '/' + level)
+        const tail = prev ? Number(prev.split('.').at(-1)) + 1 : 1
+        path = (scope ? scope + '.' : '') + (Number.isFinite(tail) ? tail : 1)
+        notes.push(`${file}: "${plainText(text)}" has no source number; shown as ${path}`)
+      }
+      if (byPath.has(path)) notes.push(`${file}: source number ${path} repeats`)
+      if (level === '2') parent = path
+      last.set((level === '2' ? '' : parent) + '/' + level, path)
+    } else path = level === '2' ? `${h2}` : `${h2}.${h3}`
+    const label = number ? `${number}.${path}` : ''
+    if (!byPath.has(path)) byPath.set(path, { id, label })
     headings.push({ level: Number(level), id, title: plainText(text), number: label })
     return `<h${level} id="${id}">${label ? `<span class="secno">${label}</span> ` : ''}${text}</h${level}>`
   })
-  return { body, headings, selfNumbered }
+  if (!selfNumbered) return { body, headings, selfNumbered, notes }
+  return { body: citeSections(body, byPath, number, file), headings, selfNumbered, notes }
 }
 const handNumber = /^(?:§ ?)?(?:(?:\d+|[A-Z])(?:\.\d+)+\.?|\d+\.?)\s+/
+
+// ALL-CAPS heading text reads as sentence case; acronyms, identifiers and code stay as written.
+const acronyms = new Set(['API', 'BCH', 'DNS', 'FINAL', 'GF', 'HTTP', 'HTTPS', 'IBLT', 'ID', 'IDS', 'JSON', 'K', 'NFT', 'P2P', 'POLL', 'PSBT', 'RPC', 'SDK', 'TXID', 'URL', 'VM', 'XPI'])
+export function sentenceCase(html) {
+  const words = stripTags(html.replace(/<code>[\s\S]*?<\/code>/g, ''))
+  if (!/[A-Z]{2}/.test(words) || /[a-z]/.test(words)) return html
+  let first = true
+  return html.split(/(<code>[\s\S]*?<\/code>|<[^>]+>)/).map(part => {
+    if (part.startsWith('<')) return part
+    return part.replace(/[A-Za-z][A-Za-z0-9']*/g, word => {
+      const keep = acronyms.has(word)
+      const out = keep ? word : first ? word[0] + word.slice(1).toLowerCase() : word.toLowerCase()
+      first = false
+      return out
+    })
+  }).join('')
+}
+
+// In a self-numbered page, "§6.8", "§7.3–7.5" and "§5.4, §6.11" become links that show the
+// displayed number ("§15.6.8"). A citation of a section the page does not have fails the build.
+// Code, links and citations of other documents ("RFC 4648 §5") are left alone.
+export function citeSections(html, byPath, number, file) {
+  const missing = []
+  let skip = 0
+  const out = html.split(/(<[^>]+>)/).map(part => {
+    if (part.startsWith('<')) {
+      const tag = part.match(/^<(\/?)(code|pre|a)\b/)
+      if (tag) skip += tag[1] ? -1 : 1
+      return part
+    }
+    if (skip) return part
+    return part.replace(/(^|[^\w§])(§§? ?)(\d+(?:\.\d+)*)((?:\s*(?:–|-|to)\s*\d+(?:\.\d+)*)?)/g, (whole, lead, mark, a, range, offset, text) => {
+      if (/(?:RFC|BIP|ISO|FIPS|SP)[\s-]?[\d.-]+\s*$/i.test(text.slice(0, offset + lead.length))) return whole
+      const link = path => {
+        const target = byPath.get(path)
+        if (!target) { missing.push(`${file}: §${path} names no section of this page`); return path }
+        return `<a href="#${target.id}">${target.label}</a>`
+      }
+      const second = range.match(/\d+(?:\.\d+)*$/)?.[0]
+      return lead + '§' + link(a) + (second ? range.slice(0, range.length - second.length) + link(second) : '')
+    })
+  }).join('')
+  if (missing.length) throw new Error('Section citations:\n' + missing.join('\n'))
+  return out
+}
 
 function tree(pages, current, where) {
   const groups = []
@@ -406,7 +469,8 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), a
     const h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)
     const title = h1 ? plainText(h1[1]) : page.label
     if (page.slug === 'scripts') html = anchorInstructions(html, instructionAnchors)
-    const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
+    const { body, headings, notes } = structure(html, page.numbered === false ? '' : number, file)
+    for (const note of notes) console.warn('numbering: ' + note)
     const vectors = vectorSection(page.slug)
     // The test-vector list closes the page, after its sections.
     const article = body + vectors

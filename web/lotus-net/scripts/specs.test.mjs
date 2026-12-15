@@ -87,11 +87,21 @@ test('a site page linking a specification page or anchor that was not generated 
     /bad\.vue: \/developers\/specs\/gone\/ \(no such page\)/.test(err.message) && /a\/#missing \(no such anchor\)/.test(err.message) && !/good\.vue/.test(err.message))
 })
 
-test('a self-numbered page keeps its own section numbers and gets none generated', () => {
-  const { body, headings } = structure('<h1 id="t">T</h1><h2 id="a">2. Grammar</h2><h3 id="b">2.2 Top-level module structure</h3><h2 id="c">§3 Types</h2><h2 id="r">References</h2>', 15, 'x.md')
-  assert.deepEqual(headings.map(h => [h.number, h.title]), [['2', 'Grammar'], ['2.2', 'Top-level module structure'], ['§3', 'Types'], ['', 'References']])
-  assert.match(body, /<h3 id="b"><span class="secno">2\.2<\/span> Top-level module structure<\/h3>/)
-  assert.doesNotMatch(body, /15\./)
+test('a self-numbered page shows page and source numbers, in sentence case, with its citations linked', () => {
+  const html = '<h1 id="t">T</h1>'
+    + '<h2 id="v">§0 VERSION AND SCOPE</h2><p>Rounds are in §6.8; repairs in §7.3–7.5 and §5.4, §6.11. RFC 4648 §5 is not ours. <code>§9</code> stays.</p>'
+    + '<h2 id="p">§6 POLLS AND FINAL VOTES</h2><h3 id="s">§6.8 Sizing</h3><h3 id="b">§6.11 Behind and apart</h3>'
+    + '<h2 id="r">§7 RECOVERY OF <code>ssgetbody</code> BY ID</h2><h3 id="r3">§7.3 Body outcomes</h3><h3 id="r5">§7.5 FINAL-in waiting</h3>'
+    + '<h2 id="e">§5 SETS</h2><h3 id="e4">§5.4 Epoch cut</h3><h2 id="refs">References</h2>'
+  const { body, headings } = structure(html, 12, 'core.md')
+  assert.deepEqual(headings.map(h => [h.number, h.title]), [
+    ['12.0', 'Version and scope'], ['12.6', 'Polls and FINAL votes'], ['12.6.8', 'Sizing'], ['12.6.11', 'Behind and apart'],
+    ['12.7', 'Recovery of ssgetbody by ID'], ['12.7.3', 'Body outcomes'], ['12.7.5', 'FINAL-in waiting'], ['12.5', 'Sets'], ['12.5.4', 'Epoch cut'], ['12.6', 'References']])
+  assert.match(body, /<h2 id="v"><span class="secno">12\.0<\/span> Version and scope<\/h2>/)
+  assert.ok(body.includes('Rounds are in §<a href="#s">12.6.8</a>;'))
+  assert.ok(body.includes('repairs in §<a href="#r3">12.7.3</a>–<a href="#r5">12.7.5</a> and §<a href="#e4">12.5.4</a>, §<a href="#b">12.6.11</a>.'))
+  assert.ok(body.includes('RFC 4648 §5 is not ours. <code>§9</code> stays.'))
+  assert.throws(() => structure('<h1 id="t">T</h1><h2 id="a">1. A</h2><p>See §4.2.</p><h2 id="b">2. B</h2>', 3, 'x.md'), /§4\.2 names no section/)
 })
 
 test('an unnumbered page is numbered once, and a stray hand-written number is dropped', () => {
@@ -102,6 +112,7 @@ test('an unnumbered page is numbered once, and a stray hand-written number is dr
 
 test('no heading in the published specification shows two numbers', () => {
   const { chapters } = renderSpecs({ out: path.join(scratch, 'numbers'), revision: 'main' })
+  for (const page of chapters) for (const heading of page.headings) assert.match(heading.number, new RegExp(`^${page.number}\\.\\d+(\\.\\d+)*$`), `${page.file}: ${heading.number}`)
   const twice = /^(?:§ ?)?(?:(?:\d+|[A-Z])(?:\.\d+)+\.?|\d+\.?)\s+/
   for (const page of chapters) {
     for (const heading of page.headings) assert.doesNotMatch(heading.title, twice, `${page.file}: ${heading.number} ${heading.title}`)

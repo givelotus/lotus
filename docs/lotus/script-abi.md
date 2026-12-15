@@ -84,7 +84,6 @@ Application state is committed in a data leaf with a documented, versioned layou
 - Every artifact pins the compiler, evaluator, target profile and optimizer mode.
 - Each generated artifact records compiler/evaluator revisions, consensus/parameter digests, argument order, selected policy, leaf/proof bytes, core/complete transaction bytes, TxID/TxHash, signature digest, final stack, resulting state and static charges. A pretty source listing is not a conformance vector.
 - The client targets are **Python and TypeScript**, generated from the same versioned interface model with matching runtime libraries and exact-byte cross-language tests. The compiler is written in TypeScript as a small Finch-spec-inspired typed stack pipeline; Python is an independent reference and generated-client target. Finch implementation code is not conformance evidence.
-- The [compiler and ABI plan](research/plans/lotus-v2-compiler-abi.md) records the staged assembler, typed language, artifact schema, binding generation and execution/stress-test gates.
 - The [browser connect protocol (`browser-connect/1`)](browser-connect.md) specifies how web applications and browser extensions transport `lotus/contract-artifact/2`, `lotus/policy-artifact/1`, and partial `TransactionIntent`s over W3C `MessagePort` channels for connectless intent fulfillment.
 
 ## Interface metadata and wallet execution rules

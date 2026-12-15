@@ -25,7 +25,6 @@ The rules are the same on every network. Only the genesis work differs.
 | Genesis work | $W_g$ | The per-block work of each network's genesis target ([genesis](network-parameters.md#genesis)) |
 
 - Block 1 has gross entitlement $S_0 = B_0 + T_g = 12{,}413{,}580.322265$ XPI.
-- The values were set by owner decision on 2026-12-05, after the [monetary simulation](research/plans/lotus-monetary-simulation.md), section 4c; they come from the [issuance calibration](research/plans/lotus-v2-issuance-calibration.md).
 - The anchors are compiled constants of each network's monetary profile (`LaunchMonetaryProfile`, fields `boot_shift`, `dust_limit`, `genesis_tail`, `genesis_work`, `ref_shift`, `index_tail`). Changing any of them is a consensus change.
 
 Node: `src/lotus_v2/monetary.cpp:124-147` (`LaunchMonetaryProfile`, per-network profiles), `src/lotus_v2/monetary.h:104` (`LAUNCH_BOOTSTRAP_RESERVE_XPI`), `src/consensus/amount.h:211` (`MAX_MONEY`).
@@ -102,7 +101,7 @@ Each is checked in the reference model.
 
 The tail leans against changes in work over periods shorter than the averaging period and is neutral over longer ones. $T_g$ is therefore the long-run tail, chosen for the long-run security budget and inflation rate: 2,400,000 XPI a block is about 0.6% of supply a year at year 100 before burns.
 
-Why a moving reference: work counts hashes, and the cost of a hash falls whenever hardware improves. A fixed comparison with genesis work (`F(work) = isqrt(T_g^2 * work // W_g)`) paid a permanently higher tail after every hardware generation; a 100-fold gain cut the simulated year-40 price about tenfold ([monetary simulation](research/plans/lotus-monetary-simulation.md) section 4c; the paper's section "A Moving Reference for Work").
+The reference moves because work counts hashes, and the cost of a hash falls whenever hardware improves. A fixed comparison with genesis work would pay a permanently higher tail after every hardware generation.
 
 ### Why issuance depends on height, not time
 
@@ -135,7 +134,7 @@ U  = S + floor(G/2) - C                the underclaim, burned
 - The entitlement has one definition, which the block rule, a block template's claim and the coinbase split all use.
 - There is no required underclaim: `U_required = 0`. A miner may claim less than the entitlement, and whatever it leaves is burned.
 - The coinbase has no fee-paying inputs and pays nothing for itself. The miner is not billed for the coinbase, the header, the transaction count, the transaction-frame prefixes, the transaction tree, the state root or the header hashes (owner decision 2026-12-05).
-- No burn follows the block's cost (owner decision 2026-12-06). The floor is owed by each transaction, never by the block or its coinbase, so a block with no transactions owes nothing.
+- No burn follows the block's cost. The floor is owed by each transaction, never by the block or its coinbase, so a block with no transactions owes nothing.
 - Explicit burn outputs are counted separately and are not underclaim. With `Burn_explicit` the sum of `value` across all native `IS_BURN` outputs in the block, the net spendable native supply change is $C - F - \text{Burn}_{\text{explicit}} = S_n - B - U - \text{Burn}_{\text{explicit}}$.
 - Coinbase payout distribution, including Avalanche-selected payouts, divides the claim and never increases it ([coinbase payouts](#coinbase-payouts)).
 - Genesis is a fixed block with zero native issuance and is exempt from the recurring fee rules ([state](state.md#genesis-state-and-monetary-indexing)).
@@ -172,14 +171,14 @@ With nothing burned, gross issuance after $Y$ years is $R_0 + 262{,}980 \cdot Y 
 | --- | --- |
 | `MAX_MONEY` | `2^62` atoms (4,611,686,018,427,387,904 atoms, about 4.61 trillion XPI) |
 
-`MAX_MONEY` is half the signed 64-bit range. It replaces the `MAX_MONEY = 21000000 * COIN` inherited from Bitcoin ABC (owner decision 2026-12-05), which with ABC's `COIN = 10^8` is $2.1 \times 10^{15}$ atoms (2.1 billion XPI), less than the first two days of issuance.
+`MAX_MONEY` is half the signed 64-bit range. It replaces the `MAX_MONEY = 21000000 * COIN` inherited from Bitcoin ABC, which with ABC's `COIN = 10^8` is $2.1 \times 10^{15}$ atoms (2.1 billion XPI), less than the first two days of issuance.
 
 ### Amounts, not supply
 
 - `MoneyRange(v)` holds when `0 <= v <= MAX_MONEY`.
 - A native output (spendable or `IS_BURN`) with `value` outside `MoneyRange` is invalid before any input is resolved, because its value counts in the transaction's checked output sum.
 - Every native fee and stake amount must also be in `MoneyRange`.
-- Every token amount in an output or mint is limited the same way, and an amount outside `MoneyRange` is invalid (owner decision 2026-11-19: 2^62 is enough for any token, and one limit for every amount keeps implementations simple).
+- Every token amount in an output or mint is limited the same way, and an amount outside `MoneyRange` is invalid. One limit covers every amount.
 - Within one transaction the inputs of an asset, and its outputs, each total at most `MAX_MONEY`, for native XPI and each token ID separately ([transactions](transactions.md)).
 - This limits amounts, not supply. `MonetaryState` keeps no supply total for any asset, and no rule caps or clips the subsidy.
 - Every monetary profile satisfies `max(1, R_0 >> k_boot) + 724 T_g <= 2^62`: the largest bootstrap payment plus the tail's ceiling. A block subsidy therefore always fits `MAX_MONEY`.
@@ -277,7 +276,7 @@ The profile constant $T_{\text{idx}} = 7{,}000$ XPI (`index_tail`) must be posit
 - A native burn output may carry zero, and a token output pays the [token burn](costs-and-fees.md#token-output-burn) instead.
 - A coinbase share too small to make an output is not paid as one ([small shares](#small-shares)).
 
-The launch dust limit of 10,000 atoms, 0.01 XPI, is the owner's decision. It is `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The atom constants were not rescaled by the tenfold issuance scale of 2026-12-05. The dust limit and the stake amounts were sized for an XPI worth about 2 cents; the simulation puts XPI near 1 cent at a billion users on the accepted set, so the atom amounts mean what they were designed to mean. The relay fee is not set by any of them: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
+The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetaryProfile` (`src/lotus_v2/monetary.cpp`). The relay fee is not set by any of them: it is anchored by the reference subsidy, so that a payment costs about 0.012 XPI at launch.
 
 ## Coin expiry
 

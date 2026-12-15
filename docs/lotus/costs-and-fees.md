@@ -7,7 +7,7 @@ This page specifies what a transaction costs, what fee consensus requires of it,
 | Rule | Consensus or policy |
 | --- | --- |
 | A transaction's cost is $C_{\text{tx}} = L(\text{tx})$: 2 `cu` per wire byte plus the static charge of every script it reveals | consensus |
-| Each transaction other than the coinbase pays at least the [fee floor](#consensus-fee-floor) of its block, which rises with the block's fullness | consensus (owner decision 2026-12-11) |
+| Each transaction other than the coinbase pays at least the [fee floor](#consensus-fee-floor) of its block, which rises with the block's fullness | consensus |
 | Half of a block's fees after token burns is burned; token burns are burned in full | consensus |
 | The block owes no burn of its own | consensus |
 | A block's scripts are charged at most 2 `cu` per byte of its size limit | consensus |
@@ -44,7 +44,7 @@ L(tx) = 2 · bytes(tx) + sum of the static charge of every script the transactio
 | Bytes | `bytes(tx)` is the length of the transaction as it travels on the wire ([serialization](serialization.md#transaction)). Each byte is charged 2 `cu`. A coinbase is charged for its bytes like any other transaction. |
 | Scripts | 1 `cu` per byte of the script plus the bounded charge of its instructions, at the prices in the [cost schedule](#cost-schedule). It is computed for each witness of each spend input and each mint input, from the witness script and its arguments alone, before the spent coin is looked up. |
 
-A transaction's cost is $C_{\text{tx}} = L(\text{tx})$. There is no surcharge that grows with a transaction's size (owner decision 2026-12-11): an earlier quadratic surcharge charged a consolidation, which shrinks the coin set, more than the same inputs spent one by one. Charges are independent of caches, batch verification and execution ordering.
+A transaction's cost is $C_{\text{tx}} = L(\text{tx})$. There is no surcharge that grows with a transaction's size, so a consolidation, which shrinks the coin set, costs no more than the same inputs spent one by one. Charges are independent of caches, batch verification and execution ordering.
 
 ### What is not charged
 
@@ -96,10 +96,10 @@ Each further keyhash input adds 618 `cu`.
 | Ed25519 verification (`CHECKDATASIG` profile 2) | **49,400**, the strict verifier as built |
 | Ed25519 verification deferred to the batch (`CHECKDATASIGVERIFY` profile 2) | **41,000** |
 | Script byte | **1** per byte of each revealed script (the structural charge) |
-| VM opcodes | The per-operand-byte table in [the resource calibration](research/plans/lotus-v2-resource-calibration.md#vm-opcodes); unmeasured opcodes keep its conservative defaults |
-| Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged (owner decision 2026-12-05) |
+| Other VM opcodes | The [opcode charges](#opcode-charges) below |
+| Block envelope (header, transaction count, frame prefixes, transaction tree, state root, header hashes) | **0**: not charged |
 
-A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form (owner decision of 2026-12-15, recalibrated the same day). P-256 measured 653 to 703 across its rows, so it is 720 in both forms.
+A VERIFY form's check is deferred and may be batched ([signature results](scripts.md#signature-results)), but its price covers the costliest batch the charge can be checked in: a batch of one, since a block or a mempool acceptance may hold a single deferred signature. For BIP340 and the two ECDSA profiles that check costs what a plain one does, so the two forms have one price. Ed25519's batch equation is cheaper than its single check even for one signature, so its VERIFY form is priced below its plain form. P-256 measured 653 to 703 across its rows, so it is 720 in both forms.
 
 For an opcode with per-KiB coefficients, sum the weighted operand and result
 byte bounds, take one ceiling after division by 1,024, then add the base charge.
@@ -110,6 +110,36 @@ Ed25519 price, when the selector cannot be established this way.
 
 For `CHECKMULTISIG` and `CHECKMULTISIGVERIFY`, how the counts are read and the charge when they cannot be are in [CHECKMULTISIG](scripts.md#checkmultisig).
 A proven selector still applies when the operand sizes require their fallback.
+
+### Opcode charges
+
+An opcode's charge is its base plus ⌈(operand coefficient × Σ operand byte bounds + result coefficient × Σ result byte bounds) / 1,024⌉. The coefficients are cu per KiB, and a started KiB is charged whole. The limb surcharges of the numeric opcodes are added to their operand bytes first.
+
+| Opcodes | Base | Operand cu/KiB | Result cu/KiB |
+| --- | --- | --- | --- |
+| Every opcode not listed below | 1 | 1 | 1 |
+| `CAT` | 1 | 0 | 1 |
+| `RAWLEFTBITSHIFT` | 1 | 11 | 1 |
+| `NUM2BIN` | 2 | 25 | 4 |
+| `BIN2NUM` | 2 | 17 | 17 |
+| `1ADD` `1SUB` `NEGATE` `ABS` `ADD` `SUB` `MIN` `MAX` | 2 | 20 | 20 |
+| `NOT` `0NOTEQUAL` `BOOLAND` `BOOLOR` `NUMEQUAL` `NUMEQUALVERIFY` `NUMNOTEQUAL` `LESSTHAN` `GREATERTHAN` `LESSTHANOREQUAL` `GREATERTHANOREQUAL` `WITHIN` | 2 | 25 | 1 |
+| `MUL` | 2 | 7 | 7 |
+| `DIV`, `MOD` | 2 | 24 | 24 |
+| `MULPOW2` | 2 | 25 | 25 |
+| `ADDCARRY`, `SUBCARRY` | 2 | 9 | 9 |
+| `MUL128_WIDE` | 2 | 8 | 8 |
+| `LOG` | 3 | 175 | 1 |
+| `SQRT` | 4 | 34 | 1 |
+| `SHA256` | 3 | 5 | 0 |
+| `HASH256` | 4 | 5 | 0 |
+| `BLAKE3`, `STATEHASH` | 2 | 11 | 0 |
+| `LEAFHASH` | 2 | 14 | 0 |
+| `NODEHASH` | 3 | 0 | 0 |
+| `SIGHASH` | 4 | 0 | 1 |
+| `ENFORCEOUTPUT` | 2, plus 1 per transaction output | 0 | 0 |
+
+The signature opcodes and the Merkle-root opcodes are priced by the tables above and below, not by these coefficients.
 
 ### Merkle-root opcodes
 
@@ -129,7 +159,7 @@ The maximum number of steps is the proof byte bound divided by 32 and rounded do
 
 ### How the weights were measured
 
-The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights. The measurements are in [Lotus resource calibration](research/plans/lotus-v2-resource-calibration.md); the values, restated in the reference-hash unit, are in [Lotus resource pricing](research/plans/lotus-v2-resource-pricing-research.md).
+The weights are the ratios of each primitive's scalar worst permitted operands to the reference hash, including each crypto algorithm, wide math, LOG's fixed 64 rounds, hashing, copying and proof handling, fitted by the rule above. How fast a validator must be is a separate requirement, checked by the design-load benchmark, not by the weights.
 
 ## Static charging
 
@@ -175,7 +205,7 @@ The static bound of a loop is read from the instruction immediately before its `
 
 - Every primitive charge and composed subexpression uses checked unsigned 128-bit arithmetic.
 - Overflow of any such intermediate rejects before execution, including inside a zero-bound loop body.
-- MAX_INVOCATION_COST is compared only against the complete invocation charge, structural bytes plus cost(script), after applying the loop bound and conditional max. A provisional body charge above that cap does not independently reject a zero-bound loop.
+- MAX_INVOCATION_COST is compared only against the complete invocation charge, structural bytes plus cost(script), after applying the loop bound and conditional max. A body charge above that cap, before the loop bound applies, does not independently reject a zero-bound loop.
 - Syntax is decoded and charged once per invocation, not once per expanded iteration.
 - Nested I×O loops are legal; I identical invocations still charge I²O inner work. There are no optimization discounts.
 - Runtime memory, stack and range checks remain necessary even when the static cost fits.
@@ -246,7 +276,7 @@ With `F` the block's total fees, `T_tok` its token burns and `G = F - T_tok` the
 
 ### No block burn floor
 
-No block owes a burn (owner decision 2026-12-06), on every network. Fees are enforced on each transaction, not on the block when it is mined, and no fee rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The [fee floor](#consensus-fee-floor) is owed by each transaction instead.
+No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined, and no fee rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The [fee floor](#consensus-fee-floor) is owed by each transaction instead.
 
 - A miner can always meet the floor by leaving transactions out, a block with none is valid, and the coinbase owes nothing, so a valid template always exists.
 - There is therefore no required underclaim, no "insufficient entitlement" failure, and no dependence of block validation on the state `COINBASE_MATURITY` blocks back.
@@ -255,7 +285,7 @@ No block owes a burn (owner decision 2026-12-06), on every network. Fees are enf
 
 ## Consensus fee floor
 
-Owner decision of 2026-12-11. Consensus on every network: mainnet, testnet and regtest.
+Consensus on every network: mainnet, testnet and regtest.
 
 ### The rule
 

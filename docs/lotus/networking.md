@@ -112,7 +112,7 @@ Reconstruction:
 
 ## Mined headers
 
-`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. The coinbase is at most `MAX_COINBASE_BYTES` ([Transactions](transactions.md)). [Snowstorm](snowstorm-core.md) specifies how they are used.
+`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. The coinbase is at most `MAX_COINBASE_BYTES` ([Transactions](transactions.md)). [Snowstorm](snowstorm.md) specifies how they are used.
 
 ## Message size limits
 
@@ -227,7 +227,7 @@ Each stake in an Avalanche proof names a coin and is signed with a compressed se
 - `sendinvshort` (`version:u32`, `flags:u64`, sent after `verack`) offers short-id announcements (`TXRELAY_INVSHORT`) and high-bandwidth relay (`TXRELAY_HIGH_BANDWIDTH`: `sealedheader` announcements and unsolicited `shorttx` bodies). A peer uses a feature only if both sides set it; ordinary compact-block negotiation does not opt into it.
 - `invshort` is `epoch_id:h32` and a vector of 64-bit short ids. `epoch_id` names the key the ids were computed with (the sender's chain tip). Missing transactions are fetched with `getshorttx`.
 - `feefilter` keeps its inherited meaning.
-- How many peers Snowstorm polls, its connection limits and when a round opens are in [Snowstorm](snowstorm.md#peers-and-sampling).
+- How many peers Snowstorm polls, its connection limits and when a round opens are in [Snowstorm](snowstorm.md#rounds-and-polling).
 
 ## Estimated network size (`netsize`)
 
@@ -294,14 +294,14 @@ The estimate is one value for every reader: gauges `fullnode_estimated_network_s
 
 ### What reads it
 
-Nothing decides anything from the estimate: no consensus rule and no Snowstorm rule. Whether a Snowstorm round opens depends only on how many peers it polls and the node's minimum, which is the sample size outside regtest ([Snowstorm reconciliation core](snowstorm-core.md) §8.1.1). The host samples the estimate once per tip, for `getsnowstorminfo` alone: for a tip in the window, or one block above the window's tip, it is taken from the settled blocks below that tip; for any other tip there is none.
+Nothing decides anything from the estimate: no consensus rule and no Snowstorm rule. Whether a Snowstorm round opens depends only on how many peers it polls and the node's minimum, which is the sample size outside regtest ([Snowstorm](snowstorm.md#rounds-and-polling)). The host samples the estimate once per tip, for `getsnowstorminfo` alone: for a tip in the window, or one block above the window's tip, it is taken from the settled blocks below that tip; for any other tip there is none.
 
 ### Attacks
 
 - **Inflating.** A peer that fabricates small ids makes the network look larger. It must try many keys: each attempt costs a key generation, a hash-to-curve and a point multiplication, measured at 32 µs (about 31,000 attempts per second on one core of an Apple M-series machine), against 2.1 µs (about 480,000 per second) when an id is a hash of the public key. The verifiable id raises the cost by that factor, about 15, and no more. Inflating by a factor `F` on `T` nodes takes about `F·T` attempts per block: for `T = 1,000` and `F = 10`, about 0.32 CPU-seconds per block.
 - **Deflating.** An attacker can withhold its own ids; the estimate then tends to the number of honest nodes. It cannot suppress honest nodes' small ids, because every honest node relays the smallest valid claim it has seen: one honest path from the holder of a block's smallest id to the victim suffices. A peer cannot make a block count by setting the bit and sending nothing, or by sending bad proofs (each is checked and penalised). Suppression needs a full eclipse.
 - **Eclipse and partition.** An eclipsed node, or a partitioned group, hears only its own side's claims and estimates its own side's size. Snowstorm polls only peers the node dialled itself. Claims from inbound peers are safe to hear: an extra claim can only lower a block's minimum, that is, inflate the estimate.
-- **Against Snowstorm.** Snowstorm reads no estimate, so inflating or deflating it changes neither whether a node polls nor what it freezes. [Snowstorm reconciliation core](snowstorm-core.md) §8.1.1 states what the minimum does not address.
+- **Against Snowstorm.** Snowstorm reads no estimate, so inflating or deflating it changes neither whether a node polls nor what it freezes.
 - **The median.** The estimate is the median over up to 61 settled blocks. An occasional false small id does not move it; a false small id in most blocks does.
 - The estimate provides no Sybil resistance and is not a safety bound.
 
