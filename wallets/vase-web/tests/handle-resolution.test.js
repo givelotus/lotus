@@ -85,10 +85,10 @@ test('qualifies bare @alice handles to alice@<defaultDomain> at the input bounda
   assert.equal(qualifiedFull.handle, 'alice@other.example');
   assert.equal(qualifiedFull.wasUnqualified, false);
 
-  assert.throws(() => normalizeVaseHandle(''), /Enter a valid @handle/);
-  assert.throws(() => normalizeVaseHandle('@'), /Enter a valid @handle/);
-  assert.throws(() => normalizeVaseHandle('a..b'), /Enter a valid @handle/);
-  assert.throws(() => normalizeVaseHandle('alice@bob@example.com'), /Enter a valid @handle/);
+  assert.throws(() => normalizeVaseHandle(''), /Enter a valid handle/);
+  assert.throws(() => normalizeVaseHandle('@'), /Enter a valid handle/);
+  assert.throws(() => normalizeVaseHandle('a..b'), /Enter a valid handle/);
+  assert.throws(() => normalizeVaseHandle('alice@bob@example.com'), /Enter a valid handle/);
 });
 
 test('verifies open-handle/1 JCS records across BIP-340 Schnorr, low-S ECDSA, and Ed25519', () => {
