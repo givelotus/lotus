@@ -2,6 +2,8 @@
 
 These features are described in earlier design documents but are not in the node and have not been decided. Nothing on this page is a rule. After mainnet, a rule change ships in a node released six months ahead.
 
+The earlier design text for these features is in the specification as of commit [`49c0b4a15c`](https://github.com/givelotus/lotus/tree/49c0b4a15ceda1b55855ed83a151e74fe65d8a13/docs/lotus).
+
 ## Transactions and scripts
 
 - **Signature-check charge for inherited scripts.** Each input spending a legacy coin is charged one signature check (210 cu), whatever the number of checks its script makes; there is no per-check charge for such scripts.
@@ -50,6 +52,7 @@ These features are described in earlier design documents but are not in the node
 
 ## Mining and Avalanche
 
+- **Avalanche transaction pre-consensus.** Snowstorm decides between mempool transactions. While Snowstorm is on, which is the default, the node refuses to start with `-avalanchepreconsensus` or `-avalanchepreconsensusmining`. Avalanche finalization of mempool batches is not used.
 - **Stratum.** The built-in pool has no Stratum interface.
 - **Digest-order display.** Pool and RPC output show hashes in display order (bytes reversed), not digest order.
 - **Bounded active-proof table.** There is no limit on active Avalanche proofs; the node limits only immature proofs (`AVALANCHE_MAX_IMMATURE_PROOFS` = 4000).
