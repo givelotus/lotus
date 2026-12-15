@@ -847,13 +847,25 @@ onBeforeUnmount(() => {
               <button
                 v-if="sessionShareUrls[item.id] && item.status === 'pending'"
                 type="button"
-                class="secondary small"
+                class="gift-copy-icon-btn gift-pending-copy-btn"
+                :class="{ copied: pendingCopiedId === item.id }"
+                :aria-label="pendingCopiedId === item.id ? 'Copied link' : 'Copy link'"
+                :title="pendingCopiedId === item.id ? 'Copied' : 'Copy link'"
+                data-testid="gift-pending-copy-btn"
                 @click="copyPendingGiftUrl(item)"
-              >{{ pendingCopiedId === item.id ? 'Copied' : 'Copy Link' }}</button>
+              >
+                <svg v-if="pendingCopiedId === item.id" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </button>
               <button
                 v-if="item.status === 'pending'"
                 type="button"
-                class="secondary small"
+                class="secondary small gift-pending-reclaim-btn"
                 :disabled="working || (currentTipHeight !== null && currentTipHeight < BigInt(item.refundHeight))"
                 @click="confirmingRefundGift = item"
               >Reclaim</button>
@@ -1107,20 +1119,22 @@ onBeforeUnmount(() => {
         </div>
         <ul class="gift-pending-list">
           <li v-for="item in pendingGifts" :key="item.id" class="gift-pending-item">
-            <div>
+            <div class="gift-pending-meta">
               <strong>{{ item.recipientLabel || 'Payment Link' }}</strong>
               <span class="small muted"> · {{ formatGroupedExactXpi(BigInt(item.giftAtoms)) }}</span>
               <p class="small muted">
                 Status: {{ item.status }} · Reclaim after #{{ item.refundHeight }}
               </p>
             </div>
-            <button
-              v-if="item.status === 'pending'"
-              type="button"
-              class="secondary small"
-              :disabled="working || (currentTipHeight !== null && currentTipHeight < BigInt(item.refundHeight))"
-              @click="confirmingRefundGift = item"
-            >Reclaim</button>
+            <div class="gift-pending-actions">
+              <button
+                v-if="item.status === 'pending'"
+                type="button"
+                class="secondary small gift-pending-reclaim-btn"
+                :disabled="working || (currentTipHeight !== null && currentTipHeight < BigInt(item.refundHeight))"
+                @click="confirmingRefundGift = item"
+              >Reclaim</button>
+            </div>
           </li>
         </ul>
       </section>
@@ -1458,19 +1472,36 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.5rem;
   padding: 0.45rem 0.65rem;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
 }
 .gift-pending-meta {
   min-width: 0;
+  flex: 1;
 }
 .gift-pending-actions {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  flex: 0 0 auto;
+  flex-shrink: 0;
+}
+.gift-pending-copy-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.gift-pending-reclaim-btn {
+  min-height: 34px;
+  height: 34px;
+  padding: 0 0.65rem;
+  border-radius: 8px;
+  flex-shrink: 0;
 }
 .gift-empty-pending {
   margin: 0.25rem 0;
