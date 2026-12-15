@@ -1061,11 +1061,10 @@ test('GiftClaimView create mode renders compact inline PIN refresh, styled multi
       },
     }));
 
-    // Compact inline PIN row + circular refresh icon button
+    // Compact inline PIN row is OFF by default (opt-in via gift-pin-toggle)
     assert.match(html, /class="gift-pin-row"/);
-    assert.match(html, /data-testid="gift-pin-input"/);
-    assert.match(html, /data-testid="gift-pin-refresh-btn"/);
-    assert.match(html, /aria-label="New PIN"/);
+    assert.match(html, /data-testid="gift-pin-toggle"/);
+    assert.doesNotMatch(html, /data-testid="gift-pin-input"/);
     assert.doesNotMatch(html, />New PIN<\/button>/);
 
     // Styled currency dropdown with XPI / USD / AVU when priceReference is available
