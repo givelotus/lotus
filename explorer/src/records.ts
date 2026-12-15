@@ -452,19 +452,71 @@ export function blockSummary(record: ObjectValue) {
 }
 
 export function blockTransactions(items: ObjectValue[]) {
-  const list = node('ul');
-  list.className = 'block-transactions';
+  if (items.length === 0) return node('p', 'No transactions on this page.');
+  const table = node('table');
+  table.className = 'block-transactions tx-table';
+  table.setAttribute('aria-label', 'Transactions');
+
+  const head = node('thead');
+  const headRow = node('tr');
+  for (const [label, cls] of [
+    ['Transaction', 'tx-col-label'],
+    ['Transaction ID', 'tx-col-id'],
+    ['In / Out', 'tx-col-io'],
+    ['Size', 'tx-col-size'],
+    ['Fee', 'tx-col-fee'],
+  ] as const) {
+    const th = node('th', label);
+    th.setAttribute('scope', 'col');
+    th.className = cls;
+    headRow.append(th);
+  }
+  head.append(headRow);
+
+  const body = node('tbody');
   for (const transaction of items) {
-    const item = node('li');
+    const row = node('tr');
     const index = String(object(transaction.location).tx_index);
-    const label = index === '0' ? 'Block reward transaction' : 'Transaction ' + index;
+    const isCoinbase = index === '0';
+    const label = isCoinbase ? 'Block reward transaction' : 'Transaction ' + index;
     const id = String(transaction.txid);
+
+    const labelCell = node('td');
+    labelCell.className = 'tx-col-label';
+    const labelWrap = node('div');
+    labelWrap.className = 'tx-label-cell';
+    labelWrap.append(link('/transactions/by-id/' + id, label));
+    if (isCoinbase) labelWrap.append(txBadge('Coinbase', 'coinbase'));
+    labelCell.append(labelWrap);
+
+    const idCell = node('td');
+    idCell.className = 'tx-col-id';
     const code = node('code', id);
     code.className = 'id-pill';
-    item.append(link('/transactions/by-id/' + id, label), copyableWrap(code, id, 'transaction ID'));
-    list.append(item);
+    code.title = id;
+    idCell.append(copyableWrap(code, id, 'transaction ID'));
+
+    const ioCell = node('td', String(transaction.input_count ?? '—') + ' → ' + String(transaction.output_count ?? '—'));
+    ioCell.className = 'tx-col-io';
+
+    const sizeCell = node('td', transaction.wire_size !== undefined ? formatBytes(transaction.wire_size) : '—');
+    sizeCell.className = 'tx-col-size';
+
+    const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
+      ? transaction.accounting as ObjectValue
+      : undefined;
+    let feeText = isCoinbase ? 'Coinbase' : '—';
+    if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
+      feeText = nativeAmount(acct.fee_atoms);
+    }
+    const feeCell = node('td', feeText);
+    feeCell.className = 'tx-col-fee';
+
+    row.append(labelCell, idCell, ioCell, sizeCell, feeCell);
+    body.append(row);
   }
-  return list;
+  table.append(head, body);
+  return table;
 }
 
 export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
