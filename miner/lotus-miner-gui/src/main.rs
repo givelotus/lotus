@@ -1,4 +1,5 @@
 mod app;
+mod theme;
 
 use lotus_miner_lib::ConfigSettings;
 
@@ -15,8 +16,8 @@ fn main() -> eframe::Result {
 
     let mut viewport = eframe::egui::ViewportBuilder::default()
         .with_title("Lotus Miner")
-        .with_inner_size([960.0, 680.0])
-        .with_min_inner_size([720.0, 520.0]);
+        .with_inner_size([1080.0, 720.0])
+        .with_min_inner_size([780.0, 560.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")) {
         viewport = viewport.with_icon(icon);
     }
