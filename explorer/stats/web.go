@@ -821,7 +821,7 @@ func runWeb(ctx context.Context, args []string) error {
 	server := &http.Server{
 		Handler:           newExplorerHandler(cfg, staticFS, inProcessStats),
 		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       30 * time.Second,
+		IdleTimeout:       620 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
 	serverErr := make(chan error, 1)

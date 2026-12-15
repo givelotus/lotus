@@ -544,8 +544,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Exceed GCP Load Balancer's 600s idle keep-alive timeout to avoid mid-reuse resets (502/520).
+server.keepAliveTimeout = 620_000;
+server.headersTimeout = 625_000;
+
 server.listen(Number(port), deployed ? '0.0.0.0' : '127.0.0.1', () => {
   const address = server.address();
   console.log(`Lotus Explorer: http://${address.address}:${address.port}/`);
 });
-process.on('SIGTERM', () => server.close());
+const gracefulClose = () => server.close();
+process.once('SIGTERM', gracefulClose);
+process.once('SIGINT', gracefulClose);
