@@ -105,6 +105,8 @@
 .spec-article th { font-weight: 700; background: var(--spec-tint); }
 .spec-article td code,
 .spec-article th code { overflow-wrap: anywhere; }
+/* The first column names the row (a flag, a field, an opcode): keep each name whole. */
+.spec-article td:first-child code { overflow-wrap: normal; white-space: nowrap; }
 .spec-article tr[id],
 .spec-article h2[id],
 .spec-article h3[id] { scroll-margin-top: calc(var(--spec-header) + 1rem); }
