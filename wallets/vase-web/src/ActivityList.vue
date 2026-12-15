@@ -220,9 +220,6 @@ defineExpose({ exportCsv: onExportCsv });
                 :class="record.direction === 'sent' ? 'amount-sent' : record.maturing ? 'amount-maturing' : 'amount-received'"
                 :title="formatGroupedExactXpi(record.purpose === 'coin-renewal' ? (record.fee ?? 0n) : record.value)"
               >{{ signedAmount(record) }}</strong>
-              <span class="row-chevron" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-              </span>
             </span>
           </button>
 
@@ -241,6 +238,19 @@ defineExpose({ exportCsv: onExportCsv });
               <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
               <line x1="7" y1="7" x2="7.01" y2="7"/>
             </svg>
+          </button>
+
+          <button
+            type="button"
+            class="row-chevron-btn"
+            aria-label="View payment details"
+            tabindex="-1"
+            :disabled="disabled"
+            @click="$emit('open', record.txid)"
+          >
+            <span class="row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </span>
           </button>
         </div>
 
@@ -331,6 +341,11 @@ defineExpose({ exportCsv: onExportCsv });
   align-items: center;
   gap: .25rem;
   min-inline-size: 0;
+  border-radius: .65rem;
+  transition: background-color 140ms ease;
+}
+.ledger-row-main:hover {
+  background: rgba(255, 255, 255, 0.045);
 }
 .payment-history .payment-card {
   display: grid;
@@ -340,7 +355,7 @@ defineExpose({ exportCsv: onExportCsv });
   flex: 1 1 auto;
   min-inline-size: 0;
   width: auto;
-  padding: .85rem .45rem .85rem .65rem;
+  padding: .85rem .35rem .85rem .65rem;
   box-sizing: border-box;
   text-align: left;
   background: transparent;
@@ -348,10 +363,31 @@ defineExpose({ exportCsv: onExportCsv });
   border-radius: .65rem;
   box-shadow: none;
   color: var(--text-primary);
-  transition: background-color 140ms ease;
 }
 .payment-history .payment-card:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.045);
+  background: transparent;
+}
+.payment-history .row-chevron-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  min-width: 28px;
+  min-height: 32px;
+  margin: 0 .35rem 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+}
+.payment-history .row-chevron-btn:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+  transform: none;
 }
 .payment-main {
   display: grid;
@@ -472,7 +508,7 @@ defineExpose({ exportCsv: onExportCsv });
   height: 32px;
   min-width: 32px;
   min-height: 32px;
-  margin: 0 .35rem 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: .5rem;

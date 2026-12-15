@@ -248,8 +248,13 @@ const ledgerSentinelRef = ref(null);
 let ledgerObserver;
 const receipt = ref();
 const receiptIdField = ref(null);
-const receiptUrl = computed(() => receipt.value?.status === 'confirmed'
-  ? explorerOrigin + '/#/transactions/by-id/' + receipt.value.txid : '');
+const receiptUrl = computed(() => {
+  const current = receipt.value;
+  if (!current?.txid) return '';
+  const confirmed = current.status === 'confirmed'
+    || (current.status === 'checking' && (current.record?.state === 'confirmed' || current.record?.txStatus === 'confirmed'));
+  return confirmed ? explorerOrigin + '/#/transactions/by-id/' + current.txid : '';
+});
 const copyStatus = ref('');
 const contactStatus = ref('');
 const savedContacts = ref([]);
@@ -4555,7 +4560,9 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
 }
 .receipt-status {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.35rem;
   margin: .25rem 0 .5rem;
   padding: .3rem .75rem;
   border-radius: 999px;
@@ -4564,6 +4571,7 @@ onBeforeUnmount(() => {
   color: var(--text-label);
   font-size: .88rem;
   font-weight: 600;
+  box-sizing: border-box;
 }
 .receipt-status--confirmed {
   background: rgba(52, 211, 153, 0.12);
