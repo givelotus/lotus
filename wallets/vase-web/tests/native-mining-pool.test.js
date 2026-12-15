@@ -7,6 +7,8 @@ import { decodePoolJob, poolWorkerPayout } from '../../node-pwa/src/lib/pool-min
 import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 import { RetryablePoolWorkError } from '../../node-pwa/src/lib/browser-pool-miner.js';
 import { createNativeMiningPool } from '../src/native-mining-pool.js';
+import { knownNetworks } from '../src/networks.js';
+import { connectSrcDirective, resolveMiningPoolOrigin } from '../scripts/live-server.mjs';
 
 const address = encodeTyped('txpi', new Uint8Array(32).fill(3), 1);
 const worker = `${address}.vase-fixture`;
@@ -229,4 +231,29 @@ test('a new header resets submitted nonces even if the node reuses a job number'
   await pool.call('getminingjob', [pool.workerId], {});
   assert.ok((await submit()).accepted);
   await assert.rejects(submit(), /already submitted/);
+});
+
+test('canonical node pool origins default per network in hosted mode and remain empty on local regtest', () => {
+  assert.equal(knownNetworks.testnet.poolOrigin, 'https://testnet.lotus.net');
+  assert.equal(knownNetworks.mainnet.poolOrigin, 'https://mainnet.lotus.net');
+  assert.equal(resolveMiningPoolOrigin({}, { hosted: true }), 'https://testnet.lotus.net');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: 'off' }, { hosted: true }), '');
+  assert.equal(resolveMiningPoolOrigin({ VASE_MINING_POOL_URL: 'none' }, { hosted: true }), '');
+  assert.equal(resolveMiningPoolOrigin({}, { hosted: false }), '');
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet' }),
+    "'self' https://testnet.lotus.net",
+  );
+  const launched = Object.freeze({
+    ...knownNetworks,
+    mainnet: Object.freeze({ ...knownNetworks.mainnet, genesis: Object.freeze({ from: 'constant', hash: '00' + 'ab'.repeat(31) }) }),
+  });
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet,mainnet', known: launched }),
+    "'self' https://testnet.lotus.net https://mainnet.lotus.net",
+  );
+  assert.equal(
+    connectSrcDirective({ miningPoolOrigin: '', hosted: false, networks: 'testnet' }),
+    "'self'",
+  );
 });

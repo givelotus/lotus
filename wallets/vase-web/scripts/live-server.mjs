@@ -1,7 +1,9 @@
 import { access, readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultNetworks, enabledNetworks, networkAvailable, networksMeta, withNetworksMeta } from '../src/networks.js';
+import {
+  defaultNetworks, enabledNetworks, knownNetworks, networkAvailable, networksMeta, offeredNetworks, withNetworksMeta,
+} from '../src/networks.js';
 
 export const DOWNLOAD_FILENAME_PATTERN = /^vase-(?:chromium|firefox|safari)\.zip$/;
 export const CLAIM_ENTRY_PATTERN = /^\/claim\/[A-Za-z0-9_-]{6,32}$/;
@@ -191,6 +193,49 @@ export async function handleDownloadRequest(request, response, outDir) {
   return true;
 }
 
+const DISABLED_MINING_POOL_VALUES = new Set(['off', 'none']);
+
+export function parsePublicPoolOrigin(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw || DISABLED_MINING_POOL_VALUES.has(raw.toLowerCase())) return '';
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('VASE_MINING_POOL_URL must be a valid origin.');
+  }
+  const loopbackHttp = parsed.protocol === 'http:'
+    && (parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]' || parsed.hostname === 'localhost');
+  if (parsed.origin !== raw || parsed.username || parsed.password || (parsed.protocol !== 'https:' && !loopbackHttp)) {
+    throw new Error('VASE_MINING_POOL_URL must be an exact HTTPS origin or loopback HTTP origin.');
+  }
+  return parsed.origin;
+}
+
+export function resolveMiningPoolOrigin(env = {}, { hosted = false, known = knownNetworks } = {}) {
+  const raw = String(env?.VASE_MINING_POOL_URL ?? '').trim();
+  if (DISABLED_MINING_POOL_VALUES.has(raw.toLowerCase())) return '';
+  if (raw) return parsePublicPoolOrigin(raw);
+  return hosted ? String(known.testnet?.poolOrigin ?? '').trim() : '';
+}
+
+export function connectSrcDirective({
+  miningPoolOrigin = '',
+  hosted = false,
+  miningPoolDisabled = false,
+  networks = defaultNetworks,
+  known = knownNetworks,
+} = {}) {
+  const origins = new Set();
+  if (miningPoolOrigin) origins.add(miningPoolOrigin);
+  if (hosted && !miningPoolDisabled) {
+    for (const network of offeredNetworks(networks, known)) {
+      if (network.poolOrigin) origins.add(network.poolOrigin);
+    }
+  }
+  return origins.size ? `'self' ${[...origins].join(' ')}` : "'self'";
+}
+
 export function isExtensionWalletPath(url = '') {
   const path = String(url).split('?')[0];
   return (
@@ -252,27 +297,12 @@ async function requestBody(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
-function parsePublicPoolOrigin(value) {
-  const raw = String(value ?? '').trim();
-  if (!raw) return '';
-  let parsed;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new Error('VASE_MINING_POOL_URL must be a valid origin.');
-  }
-  const loopbackHttp = parsed.protocol === 'http:'
-    && (parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]' || parsed.hostname === 'localhost');
-  if (parsed.origin !== raw || parsed.username || parsed.password || (parsed.protocol !== 'https:' && !loopbackHttp)) {
-    throw new Error('VASE_MINING_POOL_URL must be an exact HTTPS origin or loopback HTTP origin.');
-  }
-  return parsed.origin;
-}
-const miningPoolOrigin = parsePublicPoolOrigin(process.env.VASE_MINING_POOL_URL);
+const miningPoolDisabled = DISABLED_MINING_POOL_VALUES.has(String(process.env.VASE_MINING_POOL_URL ?? '').trim().toLowerCase());
+const miningPoolOrigin = resolveMiningPoolOrigin(process.env, { hosted });
 
 async function gateway(request, response, next, origin, account) {
   const originHost = new URL(origin).host;
-  const connectSrc = miningPoolOrigin ? `'self' ${miningPoolOrigin}` : "'self'";
+  const connectSrc = connectSrcDirective({ miningPoolOrigin, hosted, miningPoolDisabled, networks });
   response.setHeader('content-security-policy',
     "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
   response.setHeader('x-content-type-options', 'nosniff');

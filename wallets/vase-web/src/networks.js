@@ -23,6 +23,8 @@ export const knownNetworks = Object.freeze({
     addressPrefix: 'txpi',
     // Paths on the wallet's own origin that reach this network's node.
     endpoints: Object.freeze({ nodeProfile: '/node-profile', chronik: '/api/v1/chronik' }),
+    // Canonical public node origin for direct browser mining pool requests.
+    poolOrigin: 'https://testnet.lotus.net',
     // Accept the genesis the node reports.
     genesis: Object.freeze({ from: 'node' }),
     backupProfile: 'lotus-testnet',
@@ -35,6 +37,7 @@ export const knownNetworks = Object.freeze({
     rpcNetwork: 'main',
     addressPrefix: 'xpi',
     endpoints: Object.freeze({ nodeProfile: '/mainnet/node-profile', chronik: '/mainnet/api/v1/chronik' }),
+    poolOrigin: 'https://mainnet.lotus.net',
     // The node must report exactly this genesis. None exists until launch.
     genesis: Object.freeze({ from: 'constant', hash: null }),
     backupProfile: 'lotus-mainnet',

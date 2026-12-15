@@ -68,7 +68,7 @@ function activeNetwork(target = activeNetworkState) {
   return target;
 }
 let verifiedProfile = null;
-let verifiedPoolOrigin = '';
+const verifiedPoolOrigins = new Map();
 const verifiedCheckpointKey = `vase.verified-checkpoint.${profileId}`;
 
 // The chain identity the gateway last verified in this page. Signing and
@@ -79,8 +79,12 @@ export function verifiedChainProfile(target = activeNetworkState) {
   return found;
 }
 
-export function miningPoolOrigin() {
-  return verifiedPoolOrigin || String(import.meta.env.VITE_VASE_MINING_POOL_URL ?? '').trim();
+export function miningPoolOrigin(target = activeNetworkState) {
+  const verified = target?.id ? verifiedPoolOrigins.get(target.id) : '';
+  if (verified) return verified;
+  const envOrigin = String(import.meta.env.VITE_VASE_MINING_POOL_URL ?? '').trim();
+  if (envOrigin) return envOrigin;
+  return hostedPayments ? String(target?.poolOrigin ?? '').trim() : '';
 }
 
 // The checkpoint this browser last saw its gateway verify, for opening an
@@ -240,7 +244,12 @@ async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) 
   }
   verifiedProfile = chainProfile;
   verifiedProfiles.set(active.id, chainProfile);
-  verifiedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
+  const reportedPoolOrigin = typeof identity.miningPoolUrl === 'string' ? identity.miningPoolUrl.trim() : '';
+  if (reportedPoolOrigin) {
+    verifiedPoolOrigins.set(active.id, reportedPoolOrigin);
+  } else {
+    verifiedPoolOrigins.delete(active.id);
+  }
   try { localStorage.setItem(verifiedCheckpointKey, identity.checkpoint.hash); } catch { /* storage is optional here */ }
   return identity.checkpoint;
 }
