@@ -21,7 +21,9 @@ import 'opaque_client.dart' show decodeBase64UrlNoPad, zeroBytes;
 
 const int walletEnvelopeVersion = 1;
 const int maxWalletEnvelopeWraps = 16;
-const int maxWalletStatePlaintextBytes = 256 * 1024;
+/// Plaintext bound for the state bundle: its AES-GCM ciphertext (plaintext
+/// plus a 16-byte tag) stays within the 256 KiB the backup service stores.
+const int maxWalletStatePlaintextBytes = 256 * 1024 - 16;
 
 const String wrapKindOpaque = 'opaque-export';
 const String wrapKindWebAuthnPrf = 'webauthn-prf';
@@ -727,7 +729,7 @@ WalletEnvelope createWalletEnvelope(
   }
   if (stateBytes != null && stateBytes.length > maxWalletStatePlaintextBytes) {
     throw const InvalidWalletEnvelopeException(
-      'Wallet state bundle exceeds 256 KiB limit.',
+      'Wallet state bundle exceeds its size limit.',
     );
   }
 
@@ -905,7 +907,7 @@ WalletEnvelope updateWalletEnvelopeState(
   _verifyUnlocked(scope, envelope, unlocked);
   if (stateBytes != null && stateBytes.length > maxWalletStatePlaintextBytes) {
     throw const InvalidWalletEnvelopeException(
-      'Wallet state bundle exceeds 256 KiB limit.',
+      'Wallet state bundle exceeds its size limit.',
     );
   }
 
