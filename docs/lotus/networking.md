@@ -110,9 +110,9 @@ Reconstruction:
 4. If locally matched transactions fail the root or size, discard the reconstruction and request the full block once. A short-id collision or mempool variant is not proof that the header or peer is malicious.
 5. Validate the block through the same block-validation path as a full block. Only a completely retrieved and invalid body is consensus-invalid.
 
-## Mined headers
+## Mined headers and SnapBlock™
 
-`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. The coinbase is at most `MAX_COINBASE_BYTES` ([Transactions](transactions.md)). [Snowstorm](snowstorm.md) specifies how they are used.
+`minedheader`, `sealedheader` and `sealedblock` (ids 44–46, inventory type 5) carry a block header and its coinbase, so a block whose transactions the receiver already holds is relayed without them. A SnapBlock™ is the `sealedheader` announcement of a new block. The coinbase is at most `MAX_COINBASE_BYTES` ([Transactions](transactions.md)). [Snowstorm](snowstorm.md) specifies how they are used.
 
 ## Message size limits
 

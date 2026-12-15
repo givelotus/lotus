@@ -1,6 +1,6 @@
-# Snowstorm
+# Snowstorm™
 
-Snowstorm is how Lotus nodes agree, before a block is found, on which mempool transactions the next block holds. Each node reconciles its mempool with a sample of its peers, votes on the set, and freezes the set as a batch once enough peers agree; a miner mines the frozen batches, and a receiver that holds them rebuilds the block from its header and coinbase.
+Snowstorm™ is how Lotus nodes agree, before a block is found, on which mempool transactions the next block holds. Each node reconciles its mempool with a sample of its peers, votes on the set, and freezes the set as a batch once enough peers agree; a miner mines the frozen batches, and a receiver that holds them rebuilds the block from its header and coinbase.
 
 Snowstorm adds no consensus rule. A block is valid or invalid by the consensus rules alone, whether or not its transactions passed through Snowstorm, and a frozen batch is not finality. A node with Snowstorm off follows the same chain and relays transactions and blocks the ordinary way.
 
@@ -104,7 +104,7 @@ A node that already froze a different batch gets prefix-mismatch from its peers 
 
 ## Blocks
 
-- A node announces a new block as `sealedheader` to peers that negotiated sealed headers or high-bandwidth relay, when the coinbase fits.
+- A node announces a new block as a SnapBlock™, the `sealedheader` message, to peers that negotiated sealed headers or high-bandwidth relay, when the coinbase fits.
 - A receiver tries its frozen batches from the newest back, at most 64: for each, it builds the block from the batches' transactions in TxId order and the coinbase, and accepts it if the transaction root and state root match the header. Failing that, it requests the block as it would after a compact block announcement. The block is then validated as usual.
 - A miner builds its template on the frozen batches.
 - When a block's parent is the old tip and its transactions besides the coinbase are exactly the first frozen batches, the batches frozen after them stay frozen on the new tip, renumbered from epoch 1, as long as each is still in the mempool and minable together on the new tip. Any other block discards every frozen batch.

@@ -317,7 +317,7 @@ A block's coinbase enters the coin set in the next block ([coinbase insertion](s
 
 Consequences:
 
-- `UtxoRoot` at height $h \ge 1$ does not depend on block $h$'s coinbase. This enables Snowstorm's $O(1)$ `SnapBlock` fast path.
+- `UtxoRoot` at height $h \ge 1$ does not depend on block $h$'s coinbase. This enables Snowstorm's $O(1)$ SnapBlock™ fast path, in which a receiver rebuilds a block from its `sealedheader` announcement.
 - A header hash is never embedded in its own coin records.
 - Genesis (`height = 0`) has no prior block to pipeline from. It uses the zero parent (`parent_id = 00^32`), an explicitly initialized 92-byte `MonetaryState` record ($R_0, T_0, W_{-1}, \text{acc}_{-1}$) committed with `history_root == 00^32`, and an empty coin set.
 

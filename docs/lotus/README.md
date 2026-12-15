@@ -8,7 +8,7 @@ This is the specification of Lotus, the rules the Lotus node enforces. Each rule
 - Coins in a prefix-compressed coin tree whose root, with a monetary record and a header history tree, every header commits.
 - Coins with up to 4 branches and 6 spending paths, native tokens identified by their mint scripts, and a VM whose cost is fixed before it runs.
 - Issuance of a bootstrap reserve plus a tail that follows proof-of-work, with half of every block's fees burned.
-- Snowstorm, which reconciles mempools between blocks, and Avalanche staking, which finalizes blocks and directs part of each coinbase.
+- Snowstorm™, which reconciles mempools between blocks, and Avalanche staking, which finalizes blocks and directs part of each coinbase.
 
 ## How to read it
 
