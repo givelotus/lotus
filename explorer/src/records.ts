@@ -278,6 +278,45 @@ export function setStripMempool(strip: HTMLElement, rawMempool: MempoolSnapshot 
   strip.prepend(mempoolStripCard(mempool));
 }
 
+function blockStripCard(block: ObjectValue, isLatest: boolean): HTMLElement {
+  const id = String(block.block_id);
+  const card = link('/blocks/' + id, '');
+  card.className = isLatest ? 'block-strip-card is-latest' : 'block-strip-card';
+  card.setAttribute('aria-label', 'Block ' + String(block.height));
+
+  const top = node('div');
+  top.className = 'block-strip-top';
+  const height = node('span', '#' + String(block.height));
+  height.className = 'block-strip-height';
+  const age = node('span', formatRelativeAge(block.time));
+  age.className = 'block-strip-age';
+  top.append(height, age);
+
+  const txCount = String(block.tx_count);
+  const meta = node('div');
+  meta.className = 'block-strip-meta';
+  meta.append(
+    node('span', txCount + (txCount === '1' ? ' tx' : ' txs')),
+    node('span', formatBytes(block.size)),
+  );
+
+  const foot = node('div');
+  foot.className = 'block-strip-foot';
+  if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) && 'reward_atoms' in block.totals) {
+    const reward = node('span', nativeAmount(object(block.totals).reward_atoms));
+    reward.className = 'block-strip-reward';
+    foot.append(reward);
+  } else {
+    const conf = String(block.confirmations ?? '1');
+    const confBadge = node('span', conf + (conf === '1' ? ' conf' : ' confs'));
+    confBadge.className = 'block-strip-conf';
+    foot.append(confBadge);
+  }
+
+  card.append(top, meta, foot);
+  return card;
+}
+
 function blockStrip(items: ObjectValue[], mempool?: MempoolSnapshot | null): HTMLElement {
   const strip = node('div');
   strip.className = 'block-strip';
@@ -285,58 +324,28 @@ function blockStrip(items: ObjectValue[], mempool?: MempoolSnapshot | null): HTM
   strip.setAttribute('aria-label', 'Recent blocks visual strip');
   if (mempool) strip.append(mempoolStripCard(mempool));
   for (let i = 0; i < items.length; i++) {
-    const block = items[i]!;
-    const id = String(block.block_id);
-    const card = link('/blocks/' + id, '');
-    card.className = i === 0 ? 'block-strip-card is-latest' : 'block-strip-card';
-    card.setAttribute('aria-label', 'Block ' + String(block.height));
-
-    const top = node('div');
-    top.className = 'block-strip-top';
-    const height = node('span', '#' + String(block.height));
-    height.className = 'block-strip-height';
-    const age = node('span', formatRelativeAge(block.time));
-    age.className = 'block-strip-age';
-    top.append(height, age);
-
-    const txCount = String(block.tx_count);
-    const meta = node('div');
-    meta.className = 'block-strip-meta';
-    meta.append(
-      node('span', txCount + (txCount === '1' ? ' tx' : ' txs')),
-      node('span', formatBytes(block.size)),
-    );
-
-    const foot = node('div');
-    foot.className = 'block-strip-foot';
-    if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) && 'reward_atoms' in block.totals) {
-      const reward = node('span', nativeAmount(object(block.totals).reward_atoms));
-      reward.className = 'block-strip-reward';
-      foot.append(reward);
-    } else {
-      const conf = String(block.confirmations ?? '1');
-      const confBadge = node('span', conf + (conf === '1' ? ' conf' : ' confs'));
-      confBadge.className = 'block-strip-conf';
-      foot.append(confBadge);
-    }
-
-    card.append(top, meta, foot);
-    strip.append(card);
+    strip.append(blockStripCard(items[i]!, i === 0));
   }
   return strip;
+}
+
+function formatBlockActivitySummary(blockTotal: number, txTotal: bigint) {
+  const blockCount = blockTotal === 1 ? '1 block' : blockTotal + ' blocks';
+  const transactionCount = txTotal + (txTotal === 1n ? ' transaction' : ' transactions');
+  return blockCount + ' shown · ' + transactionCount + ' including block rewards';
 }
 
 export function recentBlockActivity(blocks: ObjectValue[], rawMempool?: MempoolSnapshot | Json | null) {
   if (blocks.length === 0) return [node('p', 'No blocks on this page.')];
 
   const transactions = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
-  const blockCount = blocks.length === 1 ? '1 block' : blocks.length + ' blocks';
-  const transactionCount = transactions + (transactions === 1n ? ' transaction' : ' transactions');
 
   let stripEnabled = readBlockStripPref();
   const bar = node('div');
   bar.className = 'block-activity-bar';
-  const summary = node('p', blockCount + ' shown · ' + transactionCount + ' including block rewards');
+  bar.dataset.blockCount = String(blocks.length);
+  bar.dataset.txCount = String(transactions);
+  const summary = node('p', formatBlockActivitySummary(blocks.length, transactions));
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'block-strip-toggle';
@@ -362,6 +371,46 @@ export function recentBlockActivity(blocks: ObjectValue[], rawMempool?: MempoolS
   ];
 }
 
+function blockTableRow(block: ObjectValue) {
+  const row = node('tr');
+  const id = String(block.block_id);
+  const height = node('td');
+  const anchor = link('/blocks/' + id, String(block.height));
+  anchor.setAttribute('aria-label', 'Block ' + String(block.height));
+  height.append(anchor);
+  const hashCell = node('td');
+  const code = node('code', id);
+  code.title = id;
+  hashCell.append(copyableWrap(code, id, 'block hash'));
+  row.append(height, node('td', String(block.tx_count)),
+    node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  return row;
+}
+
+export function appendBlockActivity(section: HTMLElement, blocks: ObjectValue[]) {
+  if (blocks.length === 0) return;
+  const body = section.querySelector<HTMLTableSectionElement>('table.block-list tbody');
+  if (body) {
+    for (const block of blocks) body.append(blockTableRow(block));
+  }
+  const strip = section.querySelector<HTMLElement>('.block-strip');
+  if (strip) {
+    for (const block of blocks) strip.append(blockStripCard(block, false));
+  }
+  const bar = section.querySelector<HTMLElement>('.block-activity-bar');
+  if (bar) {
+    const prevBlocks = Number(bar.dataset.blockCount ?? '0');
+    const prevTxs = BigInt(bar.dataset.txCount ?? '0');
+    const addedTxs = blocks.reduce((count, block) => count + BigInt(String(block.tx_count)), 0n);
+    const nextBlocks = prevBlocks + blocks.length;
+    const nextTxs = prevTxs + addedTxs;
+    bar.dataset.blockCount = String(nextBlocks);
+    bar.dataset.txCount = String(nextTxs);
+    const summary = bar.querySelector('p');
+    if (summary) summary.textContent = formatBlockActivitySummary(nextBlocks, nextTxs);
+  }
+}
+
 function blockRows(items: ObjectValue[]) {
   const table = node('table');
   table.className = 'block-list';
@@ -376,19 +425,7 @@ function blockRows(items: ObjectValue[]) {
   head.append(headings);
   const body = node('tbody');
   for (const block of items) {
-    const row = node('tr');
-    const id = String(block.block_id);
-    const height = node('td');
-    const anchor = link('/blocks/' + id, String(block.height));
-    anchor.setAttribute('aria-label', 'Block ' + String(block.height));
-    height.append(anchor);
-    const hashCell = node('td');
-    const code = node('code', id);
-    code.title = id;
-    hashCell.append(copyableWrap(code, id, 'block hash'));
-    row.append(height, node('td', String(block.tx_count)),
-      node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
-    body.append(row);
+    body.append(blockTableRow(block));
   }
   table.append(head, body);
   return table;

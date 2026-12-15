@@ -2,7 +2,7 @@ import { historyView } from './history.js';
 import { analyticsDetail, networkAnalytics } from './analytics.js';
 import { miningCostCalculator, recentMiningDefaults } from './mining-cost.js';
 import {Client,PinnedView,ApiError,object,searchRoute,hash,decimal,type Json,type ObjectValue,type Envelope,type SearchKind} from './client.js';
-import { copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, setStripMempool, transactionStatusLabel, transactionSummary } from './records.js';
+import { appendBlockActivity, copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLabel, hasNormalizedCoinbaseSelector, indexStatusView, inputCard, link, node, outputCard, recentBlockActivity, setStripMempool, transactionStatusLabel, transactionSummary } from './records.js';
 import { nativeAddress } from './address-codec.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
@@ -143,15 +143,72 @@ function error(e:unknown){
  if (!(e instanceof ApiError && e.status === 404)) notice.append(button('Retry', () => void navigate(current, body)));
 }
 async function extra(fn:()=>Promise<unknown>){const own=controller;try{await fn();}catch(e){if(own.signal.aborted)return;if(e instanceof ApiError&&e.status===409){own.abort();results.replaceChildren();anchor.replaceChildren();await navigate(current,body,1);}else error(e);}}
-async function section(title:string,route:string,payload?:ObjectValue,presentation?:(data:ObjectValue)=>HTMLElement[],target:ParentNode=results){
+async function section(
+ title:string,
+ route:string,
+ payload?:ObjectValue,
+ presentation?:(data:ObjectValue)=>HTMLElement[],
+ target:ParentNode=results,
+ onAppend?:(existing:HTMLElement,data:ObjectValue)=>void,
+ existingSection?:HTMLElement,
+){
  const pinned=view;const env=await pinned.get(route,payload);pinned.signal.throwIfAborted();
  if(target===results)observation(env);
- const s=node('section');s.append(node('h3',title),...(presentation ? presentation(env.data) : [render(env.data)]));target.append(s);
+ let s:HTMLElement;
+ if(existingSection && onAppend){
+  s=existingSection;
+  onAppend(s,env.data);
+ }else{
+  s=node('section');
+  s.append(node('h3',title),...(presentation ? presentation(env.data) : [render(env.data)]));
+  target.append(s);
+ }
  if(Array.isArray(env.data.items)){
   const cursor=env.data.next_cursor;
   if(typeof env.data.exhausted!=='boolean'||!(cursor===null||typeof cursor==='string')||(!env.data.exhausted&&cursor===null))throw new Error('Invalid page continuation');
-  if(cursor!==null){const url=new URL(route,'http://local');if(url.searchParams.get('cursor')===cursor||payload?.cursor===cursor)throw new Error('Nonadvancing cursor');
-   const nextPage=button('Load next page',()=>{s.querySelector('[data-next-page]')?.remove();if(payload)void extra(()=>section(title,route,{...payload,cursor},presentation));else{url.searchParams.set('cursor',cursor);void extra(()=>section(title,url.pathname+url.search,undefined,presentation));}});nextPage.dataset.nextPage='';s.append(nextPage);}
+  if(cursor!==null){
+   const url=new URL(route,'http://local');
+   if(url.searchParams.get('cursor')===cursor||payload?.cursor===cursor)throw new Error('Nonadvancing cursor');
+   let loadingNext=false;
+   let observer:IntersectionObserver|undefined;
+   const triggerNext=()=>{
+    if(loadingNext||pinned.signal.aborted)return;
+    loadingNext=true;
+    observer?.disconnect();
+    nextPage.disabled=true;
+    nextPage.textContent='Loading more…';
+    const loadNext=async()=>{
+     if(payload){
+      await section(title,route,{...payload,cursor},presentation,results,onAppend,onAppend?s:undefined);
+     }else{
+      url.searchParams.set('cursor',cursor);
+      await section(title,url.pathname+url.search,undefined,presentation,results,onAppend,onAppend?s:undefined);
+     }
+     nextPage.remove();
+    };
+    void extra(async()=>{
+     try{await loadNext();}catch(err){
+      if(!pinned.signal.aborted){
+       loadingNext=false;
+       nextPage.disabled=false;
+       nextPage.textContent='Load next page';
+      }
+      throw err;
+     }
+    });
+   };
+   const nextPage=button('Load next page',triggerNext);
+   nextPage.dataset.nextPage='';
+   s.append(nextPage);
+   if(onAppend && typeof IntersectionObserver==='function'){
+    const scrollRoot=document.querySelector<HTMLElement>('.workspace-content');
+    observer=new IntersectionObserver(entries=>{
+     if(entries.some(entry=>entry.isIntersecting))triggerNext();
+    },{root:scrollRoot,rootMargin:'280px 0px'});
+    observer.observe(nextPage);
+    pinned.signal.addEventListener('abort',()=>observer?.disconnect(),{once:true});
+   }
+  }
  }
  return env;
 }
@@ -413,7 +470,7 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    }
   }
   else if(/^\/assets\/[^/?]+$/.test(route)){pending.append(node('h2','Native asset'),node('p','Integer units; decimals, issuer, mint cap and supply unknown. First observed occurrence is not a unique genesis or issuer proof.'));const env=await load('Registry detail',route),id=hash(env.data.token_id);await load('Events','/assets/'+id+'/events');await load('Output history including burns','/assets/'+id+'/outputs?view=history');await load('Unspent outputs','/assets/'+id+'/outputs?view=unspent');}
-  else if(route==='/blocks'){pending.append(node('h2','Canonical blocks'));await load('Latest blocks',route+'?page_size=12',undefined,data=>recentBlockActivity((data.items as Json[]).map(object)));}
+  else if(route==='/blocks'){pending.append(node('h2','Canonical blocks'));await section('Latest blocks',route+'?page_size=25',undefined,data=>recentBlockActivity((data.items as Json[]).map(object)),pending,(existing,data)=>appendBlockActivity(existing,(data.items as Json[]).map(object)));}
   else if(route.startsWith('/outputs/')){pending.append(node('h2','Historical output'));await load('Output',route,undefined,data=>[outputCard(data,render(data))]);}
   else if(route==='/assets'||route.startsWith('/assets?')){pending.append(node('h2','Native assets'));await load('Indexed assets',route,undefined,assetList);}
   else{pending.append(node('h2','Native assets'));await load('Records',route);}
