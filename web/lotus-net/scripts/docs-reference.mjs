@@ -1,4 +1,5 @@
 import { developerSections } from './developer-sections.mjs'
+import { assetHref } from './asset-href.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -33,7 +34,7 @@ function shell(title, content) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Lotus Developers</title><link rel="icon" href="/assets/lotus-icon.png">
-<link rel="stylesheet" href="/docs-reference.css"><link rel="stylesheet" href="/developer-sections.css"><script src="/docs-filter.js" defer></script></head>
+<link rel="stylesheet" href="${assetHref('/docs-reference.css')}"><link rel="stylesheet" href="${assetHref('/developer-sections.css')}"><script src="${assetHref('/docs-filter.js')}" defer></script></head>
 <body><a class="skip" href="#content">Skip to content</a>
 <header class="masthead"><nav aria-label="Lotus developer navigation"><a href="/developers/">Lotus Developers</a><a href="/downloads/">Downloads</a></nav></header>
 ${content}</body></html>`

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { assetHref } from './asset-href.mjs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -273,7 +274,7 @@ function specHead({ fullTitle, description, canonicalPath }) {
 <meta name="twitter:image" content="${esc(shareImage)}">
 <link rel="icon" href="/assets/lotus-icon.png">
 ${katexHead}
-<link rel="stylesheet" href="/spec.css">
+<link rel="stylesheet" href="${assetHref('/spec.css')}">
 ${tableScrollStyle}`
 }
 const stripTags = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
