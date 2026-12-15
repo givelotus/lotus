@@ -206,6 +206,26 @@ textarea { inline-size: 100%; min-block-size: 5rem; font-family: monospace; marg
 }
 .search-input-wrap input { inline-size: 100%; padding-inline-end: .75rem; }
 .search-input-wrap:has(.search-detect-pill:not([hidden])) input { padding-inline-end: 5.5rem; }
+.search-input-wrap:has(.search-kbd-hint:not([hidden])) input { padding-inline-end: 2.35rem; }
+.search-kbd-hint {
+  position: absolute;
+  inset-inline-end: .55rem;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.4rem;
+  block-size: 1.4rem;
+  padding-inline: .3rem;
+  border-radius: .35rem;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .74rem;
+  font-weight: 600;
+  line-height: 1;
+}
 .search-detect-pill {
   position: absolute;
   inset-inline-end: .5rem;
@@ -810,4 +830,199 @@ footer p { margin: 0; }
 @media (max-width: 42rem) {
   .analytics-page-sections { flex-wrap: wrap; gap: .15rem .7rem; }
   .analytics-page-sections a { flex: 0 1 auto; white-space: normal; }
+  .search-kbd-hint { display: none; }
+}
+
+/* Dedicated Address page (#/address/<addr>) */
+.address-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem 1.25rem;
+  align-items: start;
+}
+.address-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  min-inline-size: 0;
+}
+.address-network-badge {
+  align-self: flex-start;
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  background: var(--soft);
+  color: var(--accent);
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.address-pill-row {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+.address-pill-row .copyable-id {
+  max-inline-size: 100%;
+}
+.address-pill {
+  font-size: .88rem;
+  word-break: break-all;
+}
+.address-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .6rem;
+}
+.address-stat {
+  display: flex;
+  flex-direction: column;
+  gap: .18rem;
+  padding: .62rem .78rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: rgba(255, 255, 255, 0.025);
+  min-inline-size: 0;
+}
+.address-stat-label {
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 600;
+}
+.address-stat-value {
+  color: var(--plum);
+  font-size: 1.08rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.address-stat-sub {
+  color: var(--accent);
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+}
+.address-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem .7rem;
+}
+.address-watch-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.address-watch-btn {
+  min-block-size: 40px;
+}
+.address-watch-status {
+  color: var(--muted);
+  font-size: .82rem;
+}
+.address-watch-status:empty {
+  display: none;
+}
+.address-branch-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  padding: .45rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  text-decoration: none;
+  font-size: .9rem;
+}
+.address-qr-box {
+  padding: .45rem;
+  border-radius: .65rem;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  line-height: 0;
+  justify-self: end;
+}
+.address-qr-svg {
+  display: block;
+  inline-size: 132px;
+  block-size: 132px;
+}
+.address-truncated-note {
+  margin: .75rem 0 0;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.address-activity-list {
+  list-style: none;
+  margin: .45rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+.address-activity-row {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 11rem) minmax(5.5rem, 8rem) minmax(0, 1fr);
+  gap: .45rem .85rem;
+  align-items: center;
+  padding: .55rem .72rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  background: rgba(255, 255, 255, 0.02);
+}
+.address-activity-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.address-activity-amount.is-in {
+  color: #4ade80;
+}
+.address-activity-amount.is-out {
+  color: #fb7185;
+}
+.address-activity-meta {
+  color: var(--muted);
+  font-size: .86rem;
+  white-space: nowrap;
+}
+.address-status-badge {
+  display: inline-block;
+  padding: .12rem .45rem;
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.address-status-badge.is-unconfirmed {
+  border-color: rgba(250, 204, 21, 0.4);
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde047;
+}
+.address-status-badge.is-frozen {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+}
+.address-activity-tx {
+  display: flex;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+@media (max-width: 48rem) {
+  .address-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .address-qr-box {
+    justify-self: start;
+  }
+  .address-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .address-activity-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .3rem;
+  }
+  .address-activity-tx {
+    justify-content: flex-start;
+  }
 }

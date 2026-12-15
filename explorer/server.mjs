@@ -182,6 +182,7 @@ const assets = new Map([
   ['/dist/watch-events.js', ['dist/watch-events.js', 'text/javascript']],
   ['/dist/address-codec.js', ['dist/address-codec.js', 'text/javascript']],
   ['/dist/address-watches.js', ['dist/address-watches.js', 'text/javascript']],
+  ['/dist/address-view.js', ['dist/address-view.js', 'text/javascript']],
 ]);
 const files = new Map(await Promise.all([...assets].map(async ([path, [file, type]]) => {
   const content = await readFile(new URL(file, import.meta.url), type.startsWith('text/') ? 'utf8' : undefined);

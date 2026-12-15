@@ -3,6 +3,145 @@ import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Jso
 import { copyableWrap, link, node } from './records.js';
 import type { WatchEvents, WatchStatus } from './watch-events.js';
 
+export { nativeAddress };
+
+export type AddressEvent = {
+  direction: 'in' | 'out';
+  amount: bigint;
+  txid: string;
+  height: string | null;
+  txIndex: string | null;
+  outIdx: string;
+  inputIndex?: string;
+  status: WatchStatus;
+};
+
+export type AddressHistoryResult = {
+  confirmedBalance: bigint;
+  pendingDelta: bigint;
+  totalReceived: bigint;
+  utxoCount: number;
+  pendingCount: number;
+  truncated: boolean;
+  events: AddressEvent[];
+};
+
+function isDirectAddressOutput(output: ObjectValue, root: string): boolean {
+  const branches = output.branches as Json[];
+  const paths = output.paths as Json[][];
+  return output.flags === '0' && output.has_token === false && output.is_burn === false &&
+    branches.length === 1 && branches[0] === root && paths.length === 1 &&
+    paths[0]?.length === 1 && paths[0][0] === '0';
+}
+
+export async function addressHistory(view: PinnedView, root: string, maxPages = 12): Promise<AddressHistoryResult> {
+  let confirmedBalance = 0n;
+  let pendingDelta = 0n;
+  let totalReceived = 0n;
+  let utxoCount = 0;
+  let pendingCount = 0;
+  const events: AddressEvent[] = [];
+  let cursor: string | undefined;
+  const cursors = new Set<string>();
+  let truncated = true;
+
+  for (let page = 0; page < maxPages; page++) {
+    const response = await view.get('/branches/outputs', {
+      any_branch: [root], page_size: '64', ...(cursor ? { cursor } : {}),
+    });
+    const { data } = response;
+    const pending = page === 0 ? (data.unconfirmed_items ?? []) as Json[] : [];
+    for (const item of (data.items as Json[]).concat(pending)) {
+      const output = object(object(item).record);
+      if (!isDirectAddressOutput(output, root)) continue;
+      const value = BigInt(decimal(output.value));
+      const outIdx = decimal(output.out_idx, 4294967295n);
+      if (output.creation === null) {
+        const status = pendingStatus(output.tx_status);
+        pendingDelta += value;
+        pendingCount++;
+        events.push({
+          direction: 'in',
+          amount: value,
+          txid: hash(output.txid),
+          height: null,
+          txIndex: null,
+          outIdx,
+          status,
+        });
+      } else {
+        const creation = object(output.creation);
+        totalReceived += value;
+        events.push({
+          direction: 'in',
+          amount: value,
+          txid: hash(creation.txid),
+          height: decimal(creation.height),
+          txIndex: decimal(creation.tx_index),
+          outIdx,
+          status: 'confirmed',
+        });
+        if (output.spend === null) {
+          confirmedBalance += value;
+          utxoCount++;
+        } else {
+          const spend = object(output.spend);
+          const tx = object(spend.transaction);
+          events.push({
+            direction: 'out',
+            amount: value,
+            txid: hash(tx.txid),
+            height: decimal(tx.height),
+            txIndex: decimal(tx.tx_index),
+            outIdx,
+            inputIndex: decimal(spend.input_index),
+            status: 'confirmed',
+          });
+        }
+      }
+      if (output.unconfirmed_spend !== undefined) {
+        const spend = object(output.unconfirmed_spend);
+        const status = pendingStatus(spend.tx_status);
+        pendingDelta -= value;
+        pendingCount++;
+        events.push({
+          direction: 'out',
+          amount: value,
+          txid: hash(spend.txid),
+          height: null,
+          txIndex: null,
+          outIdx,
+          status,
+        });
+      }
+    }
+    if (data.exhausted === true) {
+      truncated = false;
+      break;
+    }
+    if (typeof data.next_cursor !== 'string' || cursors.has(data.next_cursor)) break;
+    cursor = data.next_cursor;
+    cursors.add(cursor);
+  }
+
+  events.sort((a, b) => {
+    const aPending = a.height === null ? 1 : 0;
+    const bPending = b.height === null ? 1 : 0;
+    if (aPending !== bPending) return bPending - aPending;
+    if (a.height !== null && b.height !== null) {
+      const hDiff = BigInt(b.height) - BigInt(a.height);
+      if (hDiff !== 0n) return hDiff > 0n ? 1 : -1;
+      const tDiff = BigInt(b.txIndex ?? '0') - BigInt(a.txIndex ?? '0');
+      if (tDiff !== 0n) return tDiff > 0n ? 1 : -1;
+    }
+    if (a.direction !== b.direction) return a.direction === 'out' ? -1 : 1;
+    const oDiff = BigInt(b.outIdx) - BigInt(a.outIdx);
+    return oDiff > 0n ? 1 : oDiff < 0n ? -1 : 0;
+  });
+
+  return { confirmedBalance, pendingDelta, totalReceived, utxoCount, pendingCount, truncated, events };
+}
+
 type Activity = { txid: string; height: string; position: string; index: string };
 type AddressActivity = {
   received: Activity | null;

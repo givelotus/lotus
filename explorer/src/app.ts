@@ -6,6 +6,7 @@ import { copyableWrap, assetList, blockSummary, blockTransactions, formatFieldLa
 import { nativeAddress } from './address-codec.js';
 import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from './miner-message.js';
 import { AddressWatches, addressWatchPanel } from './address-watches.js';
+import { decodeAddressForView, loadAddressView } from './address-view.js';
 import { TransactionWatches, observeTransaction, watchPanel, watchTransactionButton } from './watches.js';
 import { WatchEvents } from './watch-events.js';
 const $=<T extends HTMLElement>(s:string)=>document.querySelector<T>(s)!;
@@ -27,7 +28,7 @@ const dailyStats = document.body.dataset.dailyStats === 'true';
 let renderedRoute = '';
 const areaLabels: Readonly<Record<string, string>> = {
  network: 'Network', stats: 'Network', history: 'Network', price: 'Price Oracle', blocks: 'Blocks', transactions: 'Transactions', outputs: 'Transaction outputs',
- assets: 'Assets', watches: 'Watches', status: 'Index status', 'mining-cost': 'Mining cost', branches: 'Branch inspector',
+ assets: 'Assets', watches: 'Watches', status: 'Index status', 'mining-cost': 'Mining cost', branches: 'Branch inspector', address: 'Address',
 };
 const mobileMoreBtn = document.querySelector<HTMLButtonElement>('#mobile-nav-more');
 const mobileMoreDrawer = document.querySelector<HTMLElement>('#mobile-nav-drawer');
@@ -334,6 +335,19 @@ async function navigate(route:string,payload?:ObjectValue,retry=0):Promise<void>
    const feed = new WatchEvents(own.signal);
    pending.append(node('h2','Watch list'),watchPanel(client,watches,own.signal,feed),addressWatchPanel(client,addressWatches,own.signal,draft,feed));
   }
+  else if(/^\/address\/[^/?]+$/.test(route)){
+   let rawAddr = route.slice('/address/'.length);
+   try { rawAddr = decodeURIComponent(rawAddr); } catch { /* keep raw */ }
+   const resetBranch = document.body.dataset.watchBranchDomain === 'reset';
+   let elements: HTMLElement[];
+   try {
+    elements = await loadAddressView(pinned, rawAddr, addressWatches, resetBranch);
+   } catch (err) {
+    if (err instanceof ApiError || own.signal.aborted) throw err;
+    throw new ValidationError(err instanceof Error ? err.message : 'Enter a valid Lotus receiving address.');
+   }
+   pending.append(node('h2','Address'), ...elements);
+  }
   else if(route==='/status'){
    const status=await client.status(own.signal);
    pending.append(node('h2','Index status'),...indexStatusView(status));
@@ -476,9 +490,10 @@ const searchKind = $<HTMLSelectElement>('#kind');
 const query = $<HTMLInputElement>('#query');
 const queryError = $('#query-error');
 const searchDetect = document.querySelector<HTMLElement>('#search-detect');
+const searchKbdHint = document.querySelector<HTMLElement>('#search-kbd-hint');
 let autoHashFallback = '';
 const searchOptions: Record<SearchKind, [string, string]> = {
- address: ['Vase receiving address', 'Paste a receiving address from Vase to watch it.'],
+ address: ['Lotus address', 'Paste a Lotus receiving address (xpi1…, txpi1…, or rxpi1…).'],
  txid: ['Find a payment', 'Paste the transaction ID from your wallet.'],
  height: ['Find a block by height', 'Enter a block number, such as 1.'],
  block: ['Find a block by ID', 'Enter the 64-character block ID.'],
@@ -497,11 +512,21 @@ function detectAutoSearchKind(entered: string): { kind: SearchKind; badge: strin
  return null;
 }
 
+function syncSearchKbdHint() {
+ if (!searchKbdHint) return;
+ const hide = document.activeElement === query || query.value.length > 0 || Boolean(searchDetect && !searchDetect.hidden);
+ searchKbdHint.hidden = hide;
+}
+
 function updateSearchDetect() {
- if (!searchDetect) return;
+ if (!searchDetect) {
+  syncSearchKbdHint();
+  return;
+ }
  if (searchKind.value !== 'auto') {
   searchDetect.hidden = true;
   searchDetect.textContent = '';
+  syncSearchKbdHint();
   return;
  }
  const detected = detectAutoSearchKind(query.value.trim());
@@ -512,6 +537,7 @@ function updateSearchDetect() {
   searchDetect.hidden = true;
   searchDetect.textContent = '';
  }
+ syncSearchKbdHint();
 }
 
 function clearSearchError() {
@@ -556,9 +582,9 @@ $('#search').addEventListener('submit', event => {
  let route: string;
  try {
   if (kind === 'address') {
-   if (!addressWatches) throw new Error('Address watches require a pinned test network.');
-   const { address } = addressWatches.decode(normalized);
-   route = '/watches?' + new URLSearchParams({ address });
+   const resetBranch = document.body.dataset.watchBranchDomain === 'reset';
+   const { address } = decodeAddressForView(normalized, addressWatches, resetBranch);
+   route = '/address/' + address;
   } else route = searchRoute(kind, normalized);
  } catch (error) {
   autoHashFallback = '';
@@ -583,9 +609,31 @@ $('#search').addEventListener('submit', event => {
  }
 });
 query.addEventListener('input', () => { clearSearchError(); updateSearchDetect(); });
+query.addEventListener('focus', syncSearchKbdHint);
+query.addEventListener('blur', syncSearchKbdHint);
 searchKind.addEventListener('change', describeSearchValue);
 window.addEventListener('pageshow', describeSearchValue);
 describeSearchValue();
+
+function isEditableElement(target: EventTarget | null): boolean {
+ if (!target || typeof target !== 'object') return false;
+ const el = target as { tagName?: unknown; isContentEditable?: unknown; closest?: (s: string) => unknown };
+ const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+ if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+ if (el.isContentEditable === true) return true;
+ if (typeof el.closest === 'function' && el.closest('[contenteditable=""], [contenteditable="true"]') !== null) return true;
+ return false;
+}
+document.addEventListener('keydown', (event) => {
+ if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  if (isEditableElement(document.activeElement) || isEditableElement(event.target)) return;
+  event.preventDefault();
+  query.focus();
+  query.select();
+ } else if (event.key === 'Escape' && document.activeElement === query) {
+  query.blur();
+ }
+});
 
 const localJumps = new Map<string, () => void>([
  ['results', () => results.focus()],
@@ -757,7 +805,7 @@ if (branchTrySample) {
   })();
  });
 }
-const knownRoutePattern = /^\/(network|stats|history|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches)(\/|\?|$)/;
+const knownRoutePattern = /^\/(network|stats|history|price|blocks|transactions|assets|outputs|watches|status|mining-cost|branches|address)(\/|\?|$)/;
 window.addEventListener('hashchange', async () => {
  if (suppressHash && location.hash === suppressHash) {
   suppressHash = '';
