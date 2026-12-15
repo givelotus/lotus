@@ -270,6 +270,9 @@
 <a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -301,7 +304,7 @@
 
     <article>
       <h1 id="mining-lotus-with-the-gpu-miner">Mining Lotus with the GPU miner</h1>
-<p>This guide covers <code>lotus-miner-cli</code> from <code>miner/</code> on branch <code>miner/v2-network</code>, mining against a Lotus <code>lotusd</code> from <code>phase6-legacy</code>. So far it has been tested only on regtest. P04, the header and mining spec, is still a candidate, so the header, hash and ChainID can change before launch.</p>
+<p>This guide covers <code>lotus-miner-cli</code> from <code>miner/</code> on branch <code>docs/testnet-reset</code>, mining against a Lotus <code>lotusd</code> from <code>phase6-legacy</code>. So far it has been tested only on regtest. P04, the header and mining spec, is still a candidate, so the header, hash and ChainID can change before launch.</p>
 <h2 id="what-the-miner-does">What the miner does</h2>
 <p>A V2 header is 134 bytes, and the nonce is a u64 stored little endian at byte 42. Proof of work is tagged BLAKE3:</p>
 <pre><code class="language-text">BodyHash = BLAKE3(&quot;Lotus/header/body&quot; 00 || ChainID || header[50..134])
@@ -364,7 +367,8 @@ device = &quot;gpu&quot;               # or &quot;cpu&quot;
 cpu_threads = 0              # 0 = all cores
 global_size = 1048576        # OpenCL work items per batch
 iters = 16                   # nonces per work item per batch</code></pre>
-<p>Each setting has a matching flag: <code>--protocol v2</code>, <code>--v2-mode</code>, <code>--worker-id</code>, <code>--v2-device</code>, <code>--cpu-threads</code>, <code>--v2-global-size</code>, <code>--v2-iters</code>. <code>--max-blocks N</code> stops the miner after N accepted blocks. <code>--bench S</code> measures the hasher for S seconds and doesn't connect to a node.</p>
+<p>Each setting has a matching flag: <code>--protocol v2</code>, <code>--v2-mode</code>, <code>--worker-id</code>, <code>--v2-device</code>, <code>--cpu-threads</code>, <code>--v2-global-size</code>, <code>--v2-iters</code>. <code>--max-blocks N</code> stops the miner after N accepted blocks. <code>--bench S</code> measures the hasher for S seconds. It doesn't connect to a node and needs no <code>mine_to_address</code>.</p>
+<p>To grind a genesis block offline (no node, no previous block), see <a href="genesis-grind.html">genesis-grind.md</a>.</p>
 <pre><code class="language-sh">./target/release/lotus-miner-cli -c regtest.toml                 # pool, GPU
 ./target/release/lotus-miner-cli -c regtest.toml --v2-mode solo --max-blocks 5</code></pre>
 <p>Each accepted block is logged as <code>BLOCK ACCEPTED at height H with nonce 0x…</code>, and the hash rate is logged every 10 s. Without <code>--protocol v2</code>, the miner mines V1 or Dogecoin as before. The GUI is V1-only.</p>
@@ -384,7 +388,8 @@ LOTUS_V2_REGTEST_DEVICE=gpu cargo test --release --locked -p lotus-miner-lib min
 </ul>
 <p><code>mines_accepted_blocks_in_pool_and_solo_modes</code> mines three blocks each through the pool with a label worker, the pool with an address worker, and solo. It checks <code>getblockcount</code> after each.</p>
 <h2 id="known-daemon-issues">Known daemon issues</h2>
-<p>On regtest you may see <code>daemon rejected nonce … high-hash</code> now and then in pool mode. The daemon checks each share against the worker's <em>current</em> vardiff target, which tightens after every accepted share, rather than the target issued with the job. The miner just moves on to the next share. This and other items are proposed for fixing in <a href="../../../daemon/audit/miner-rpc-mismatch.html"><code>daemon/audit/miner-rpc-mismatch.md</code></a>. For outside pools, see the Stratum design in <a href="mining-stratum.html">mining-stratum.md</a>; nothing of it is implemented yet.</p>
+<p>In pool mode you may see <code>daemon rejected nonce … high-hash</code>. The daemon checks each share against the worker's <em>current</em> vardiff target, which tightens after every accepted share, rather than the target issued with the job. On such a rejection the miner fetches a new job, with the current share target, at once. This and other items are proposed for fixing in <a href="../../../daemon/audit/miner-rpc-mismatch.html"><code>daemon/audit/miner-rpc-mismatch.md</code></a>. For outside pools, see the Stratum design in <a href="mining-stratum.html">mining-stratum.md</a>; nothing of it is implemented yet.</p>
+<p>The GPU kernel reports at most 64 hits per batch. Every hit that meets the network target is submitted before any plain share. If the kernel dropped hits, the batch is searched again at the network target, so a block-solving nonce is never lost to the share limit or the hit buffer. Only a batch with more than 64 blocks, which happens only at regtest's easy target, keeps just 64 of them.</p>
     </article>
   </main>
   <script>

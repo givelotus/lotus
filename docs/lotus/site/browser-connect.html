@@ -270,6 +270,9 @@
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link active" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -314,6 +317,7 @@
     <article>
       <h1 id="multi-chain-browser-connect-protocol-browser-connect-1">Multi-chain Browser Connect protocol (<code>browser-connect/1</code>)</h1>
 <p>Status: candidate browser and multi-chain wallet connection specification, provisional through pre-launch testnet. This is an application and wallet-bridge protocol, not a consensus change. It defines how web applications discover and communicate with a user's browser extension or companion wallet over a dedicated W3C <code>MessageChannel</code> (<code>MessagePort</code>), how intent-first native Lotus transactions and contract calls integrate with <a href="../../tools/lotus-compiler/TRANSACTION-RUNTIME.html"><code>@lotus/compiler/transaction-runtime</code></a> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>, <code>lotus/contract-artifact/2</code>, <code>lotus/policy-artifact/1</code>) and <a href="psbt.html">Lotus PSBT profile 1 (<code>0x4c560001</code>)</a>, how origin-bound personas and <a href="message-signing.html">application message signatures (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</a> prevent cross-site tracking, and how the same envelope dispatches across multi-chain CAIP-2 namespaces (<code>bip122:*</code>, <code>eip155:*</code>, <code>solana:*</code>).</p>
+<p>In examples, <code>bip122:&lt;genesis-id-prefix&gt;</code> stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (<code>getblockhash 0</code>). The mainnet value does not exist until the mainnet genesis is mined.</p>
 <h2 id="why-legacy-web3-attachment-protocols-fail">Why legacy Web3 attachment protocols fail</h2>
 <p>Existing browser wallet injection standards (<code>window.ethereum</code> / EIP-1193, EIP-6963, Solana <code>@wallet-standard</code>, Bitcoin WBIP004 / <code>window.unisat</code>, and eCash Cashtab <code>window.postMessage</code> broadcasts) share four structural flaws:</p>
 <ol>
@@ -340,7 +344,7 @@ window.postMessage(
     protocol: &quot;browser-connect/1&quot;,
     type: &quot;handshake-init&quot;,
     requestedChains: [
-      &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, // Lotus mainnet
+      &quot;bip122:&lt;genesis-id-prefix&gt;&quot;,            // the network&#x27;s chain id
       &quot;eip155:143&quot;,                              // Monad mainnet
       &quot;solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&quot;, // Solana mainnet
     ],
@@ -372,13 +376,13 @@ window.postMessage(
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Testnet</td>
-<td><code>bip122:00000003bcd153666757a5cfe795200b</code></td>
+<td><code>bip122:5041555a85275ac0428b7aa9c65b65f7</code> (the first 32 hex characters of <code>getblockhash 0</code>, in digest order)</td>
 <td><code>351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806</code> (<code>hrp = txpi</code>)</td>
 </tr>
 <tr>
 <td>Lotus (<code>xpi</code>)</td>
 <td>Regtest</td>
-<td><code>bip122:40c4d549e3c74ebfafa991bdee3f79ef</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
+<td><code>bip122:a5333ff94c5e5c1d82649917d3f6ed5d</code> <em>(alias <code>bip122:xpi-regtest</code>)</em></td>
 <td><code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code> (<code>hrp = rxpi</code>)</td>
 </tr>
 <tr>
@@ -539,7 +543,7 @@ export type WalletFulfillIntentResponse = {
 <li><strong>Reservation lifecycle</strong>: A reservation clears automatically once the transaction is observed in the mempool or a confirmed block, when the user explicitly cancels/replaces it, or after a bounded local TTL if the merchant never broadcasts <code>rawTx</code>.</li>
 </ol>
 <h3 id="lotus-native-integration-with-lotus-compiler-transaction-runtime-and-psbt-md">Lotus native integration with <code>@lotus/compiler/transaction-runtime</code> and <code>psbt.md</code></h3>
-<p>On Lotus (<code>bip122:000000000abc0cde58ee7e919d3d4de1</code>, <code>bip122:00000000080a6c9633aae9d24b9acda1</code>, <code>bip122:b585aa892e1c53863bcb5810074a187f</code>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
+<p>On Lotus (any of the Lotus identifiers in the table of <a href="#caip-2-chain-identification">CAIP-2 chain identification</a>), a dApp submits either a structured <strong>Partial <code>TransactionIntent</code></strong> compatible with <code>@lotus/compiler/transaction-runtime</code> (<code>prepareTransactionCall</code> / <code>finalizeTransactionCall</code>) or a binary <strong><a href="psbt.html">Lotus PSBT Profile 1 (<code>0x4c560001</code>)</a></strong> document (<code>Uint8Array</code>).</p>
 <h4 id="mode-a-partial-transactionintent-with-symbolic-wallet-slots">Mode A: Partial <code>TransactionIntent</code> with symbolic wallet slots</h4>
 <p>When interacting with compiled Lotus contracts (<code>lotus/contract-artifact/2</code>) and policies (<code>lotus/policy-artifact/1</code>), the dApp knows the protocol outpoints (e.g., an AMM pool UTXO, vault singleton, or orderbook covenant) and the required contract outputs, but does <strong>not</strong> know the user's funding UTXOs or destination policy. The dApp supplies a <code>LotusV2TransactionIntentPayload</code>:</p>
 <pre><code class="language-ts">export type WalletPolicyPlaceholder =
@@ -994,7 +998,7 @@ auth-query         = param *( &quot;&amp;&quot; param )</code></pre>
 </tr>
 <tr>
 <td><code>chainId</code></td>
-<td>Single CAIP-2 chain ID (e.g. <code>bip122:000000000abc0cde58ee7e919d3d4de1</code>)</td>
+<td>Single CAIP-2 chain ID (e.g. <code>bip122:&lt;genesis-id-prefix&gt;</code>)</td>
 <td>64</td>
 <td>OMITTED</td>
 <td>REQUIRED (if <code>requestedChains</code> omitted)</td>
@@ -1400,15 +1404,15 @@ network             = &quot;mainnet&quot; / &quot;testnet&quot; / &quot;regtest&
 </ol>
 <h4 id="example-b-payout-address-return-action-payout-universal-link-gt-fragment-return">Example B: Payout-address return (<code>action=payout</code>, Universal Link -&gt; fragment return)</h4>
 <ol>
-<li><strong>Universal Link request (mining pool requesting a Lotus mainnet payout address):</strong> ``<code>text https://wallet.lotus.net/auth?v=1&amp;action=payout&amp;origin=https%3A%2F%2Fpool.example.org&amp;chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&amp;destinationKind=address&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;callback=https%3A%2F%2Fpool.example.org%2Fpayouts&amp;responseMode=fragment&amp;state=st_payout_0123456789abcdef0123456789abcdef </code>``</li>
-<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&amp;status=ok&amp;result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOjAwMDAwMDAwMGFiYzBjZGU1OGVlN2U5MTlkM2Q0ZGUxIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoieHBpMXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXE0dDd3M24ifQ </code>``</li>
-<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;action&quot;: &quot;payout&quot;, &quot;origin&quot;: &quot;https://pool.example.org&quot;, &quot;chainId&quot;: &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, &quot;destinationKind&quot;: &quot;address&quot;, &quot;receiveAddress&quot;: &quot;xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n&quot; } </code>``</li>
+<li><strong>Universal Link request (mining pool requesting a payout address; the vector is for regtest):</strong> ``<code>text https://wallet.lotus.net/auth?v=1&amp;action=payout&amp;origin=https%3A%2F%2Fpool.example.org&amp;chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&amp;destinationKind=address&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;callback=https%3A%2F%2Fpool.example.org%2Fpayouts&amp;responseMode=fragment&amp;state=st_payout_0123456789abcdef0123456789abcdef </code>``</li>
+<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://pool.example.org/payouts#state=st_payout_0123456789abcdef0123456789abcdef&amp;status=ok&amp;result=eyJhY3Rpb24iOiJwYXlvdXQiLCJvcmlnaW4iOiJodHRwczovL3Bvb2wuZXhhbXBsZS5vcmciLCJjaGFpbklkIjoiYmlwMTIyOmE1MzMzZmY5NGM1ZTVjMWQ4MjY0OTkxN2QzZjZlZDVkIiwiZGVzdGluYXRpb25LaW5kIjoiYWRkcmVzcyIsInJlY2VpdmVBZGRyZXNzIjoicnhwaTFxcXFxc3lxY3lxNXJxd3pxZnBnOXNjcmd3cHVncHp5c256czIzdjljY3J5ZHBrOHFhcmMwczVucHRzNjN2In0 </code>``</li>
+<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;action&quot;: &quot;payout&quot;, &quot;origin&quot;: &quot;https://pool.example.org&quot;, &quot;chainId&quot;: &quot;bip122:a5333ff94c5e5c1d82649917d3f6ed5d&quot;, &quot;destinationKind&quot;: &quot;address&quot;, &quot;receiveAddress&quot;: &quot;rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v&quot; } </code>``</li>
 </ol>
 <h4 id="example-c-payment-request-send-universal-link-gt-fragment-return-with-txid">Example C: Payment request (<code>/send</code>, Universal Link -&gt; fragment return with <code>txid</code>)</h4>
 <ol>
-<li><strong>Universal Link request (merchant checkout for <code>25 XPI</code>):</strong> ``<code>text https://wallet.lotus.net/send?to=xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n&amp;amount=25&amp;chainId=bip122%3A000000000abc0cde58ee7e919d3d4de1&amp;origin=https%3A%2F%2Fshop.example.org&amp;callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&amp;responseMode=fragment&amp;broadcast=true&amp;intentId=inv_20261208_0042&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;state=st_pay_fedcba9876543210fedcba9876543210 </code>``</li>
-<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&amp;status=ok&amp;result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjowMDAwMDAwMDBhYmMwY2RlNThlZTdlOTE5ZDNkNGRlMSIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ </code>``</li>
-<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;intentId&quot;: &quot;inv_20261208_0042&quot;, &quot;chainId&quot;: &quot;bip122:000000000abc0cde58ee7e919d3d4de1&quot;, &quot;broadcast&quot;: true, &quot;txid&quot;: &quot;a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90&quot; } </code>``</li>
+<li><strong>Universal Link request (merchant checkout for <code>25 XPI</code>; the vector is for regtest):</strong> ``<code>text https://wallet.lotus.net/send?to=rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v&amp;amount=25&amp;chainId=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&amp;origin=https%3A%2F%2Fshop.example.org&amp;callback=https%3A%2F%2Fshop.example.org%2Fcheckout%2Freceipt&amp;responseMode=fragment&amp;broadcast=true&amp;intentId=inv_20261208_0042&amp;expiresAt=2026-12-08T00%3A05%3A00Z&amp;state=st_pay_fedcba9876543210fedcba9876543210 </code>``</li>
+<li><strong>Wallet-approved fragment bounce-back to <code>callback</code>:</strong> ``<code>text https://shop.example.org/checkout/receipt#state=st_pay_fedcba9876543210fedcba9876543210&amp;status=ok&amp;result=eyJpbnRlbnRJZCI6Imludl8yMDI2MTIwOF8wMDQyIiwiY2hhaW5JZCI6ImJpcDEyMjphNTMzM2ZmOTRjNWU1YzFkODI2NDk5MTdkM2Y2ZWQ1ZCIsImJyb2FkY2FzdCI6dHJ1ZSwidHhpZCI6ImExYjJjM2Q0ZTVmNjA3MTgyOTNhNGI1YzZkN2U4ZjkwYTFiMmMzZDRlNWY2MDcxODI5M2E0YjVjNmQ3ZThmOTAifQ </code>``</li>
+<li><strong>Decoded <code>result</code> JSON:</strong> ``<code>json { &quot;intentId&quot;: &quot;inv_20261208_0042&quot;, &quot;chainId&quot;: &quot;bip122:a5333ff94c5e5c1d82649917d3f6ed5d&quot;, &quot;broadcast&quot;: true, &quot;txid&quot;: &quot;a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90&quot; } </code>``</li>
 </ol>
 <h3 id="6-relying-party-reference-flow-extension-gt-mobile-fragment-gt-desktop-qr-poll">6. Relying party reference flow (Extension -&gt; Mobile Fragment -&gt; Desktop QR + Poll)</h3>
 <p>A relying party SHOULD present a single <strong>Sign in with Vase</strong> button that automatically selects the optimal transport without forcing users to know whether they have a browser extension or native mobile app installed:</p>

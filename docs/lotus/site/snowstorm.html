@@ -270,6 +270,9 @@
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -301,6 +304,7 @@
 
     <article>
       <h1 id="snowstorm-multi-peer-rateless-text-gf-2-64-bch-fountain-pseudo-consensus">Snowstorm: Multi-Peer Rateless <span class="math-inline">$\text{GF}(2^{64})$</span> BCH Fountain Pseudo-Consensus</h1>
+<p><strong>This paper describes an earlier design and isn't normative for the node's Snowstorm contract.</strong> <a href="snowstorm-core.html">snowstorm-core.md</a> is. Its sample sizes (<code>K_t</code>, <code>K_min</code>) are not the node's either: how many peers the node polls, and when a round may open, is stated in <a href="snowstorm-core.html">snowstorm-core.md §8.1.1</a>. How a node behind freezes its peers' batch by adoption is in §6.11 there, and which frozen batches a block leaves frozen in §11.3.</p>
 <p>Status: <strong>implemented &amp; verified in <code>lotusd</code> (<code>src/net/v2_protocol_handler.*</code>, <code>src/lotus_v2/mempool_overlay.*</code>, <code>src/avalanche/processor.*</code>, <code>src/txmempool.*</code>)</strong>.</p>
 <hr/>
 <h2 id="1-executive-summary-amp-pseudo-consensus-philosophy">1. Executive Summary &amp; Pseudo-Consensus Philosophy</h2>

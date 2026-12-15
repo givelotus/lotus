@@ -270,6 +270,9 @@
 <a class="nav-link" href="../../psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="../../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="../../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../../mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="../../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -323,11 +326,25 @@
 <td><a href="#1-what-one-cu-is-worth">1</a></td>
 </tr>
 <tr>
-<td><code>CHECKSIG</code>, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code> BIP340 (0) and ECDSA secp256k1 (3)</td>
+<td><code>CHECKSIG</code>, <code>CHECKDATASIG</code> BIP340 (0) and ECDSA secp256k1 (3), <code>CHECKDATASIGVERIFY</code> (3)</td>
 <td><strong>210 cu</strong>, signing preimage included</td>
 <td>50,000</td>
 <td></td>
 <td><a href="#3-the-primitive-schedule">3</a></td>
+</tr>
+<tr>
+<td><code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIGVERIFY</code> per signature, <code>CHECKDATASIGVERIFY</code> BIP340 (0), checked in a batch</td>
+<td><strong>150 cu</strong></td>
+<td></td>
+<td></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>CHECKDATASIGVERIFY</code> Ed25519 (2), checked in a batch</td>
+<td><strong>32,000 cu</strong></td>
+<td></td>
+<td></td>
+<td>3</td>
 </tr>
 <tr>
 <td><code>CHECKDATASIG</code> ECDSA P-256 (1)</td>
@@ -725,7 +742,7 @@
 <li>S &lt; L;</li>
 <li>A and R are not the identity, and both lie in the prime-order subgroup (<code>[L]P</code> is the identity);</li>
 <li>the equation is the uncofactored <code>[S]B = R + [h]A</code>, with h = SHA512(R ‖ A ‖ message) mod L;</li>
-<li>a malformed public key is an error; a malformed R, an out-of-range S, a failed subgroup check or a failed equation gives false. (lotusd then raises NULLFAIL for a nonempty signature; see <a href="#10-where-p05-and-p03-needed-reading">section 10</a>.)</li>
+<li>a malformed public key is an error; a malformed R, an out-of-range S, a failed subgroup check or a failed equation is a failing signature, and a failing signature pushes false under <code>CHECKDATASIG</code> and fails the script under <code>CHECKDATASIGVERIFY</code>, as P03 now states (owner decision of 2026-12-15; see <a href="#10-where-p05-and-p03-needed-reading">section 10</a>). The batch verifier for <code>CHECKDATASIGVERIFY</code> runs the same decoding and subgroup checks on every item before combining them.</li>
 </ul>
 <p><strong>Vector set:</strong> the "Taming the many EdDSAs" vectors (Chalkias, Garillot, Nikolaenko, 2020), plus all 19 non-canonical y values (p to 2^255 − 1) with both sign bits, used for A and, separately, for R. Each case must give the same result, error or false, as the <code>BIGNUM</code> verifier.</p>
 <p>Library verifiers are not a reference for either the result or the time. OpenSSL's Ed25519 verify (36 µs here) runs neither subgroup check and accepts a different set. A dedicated curve25519 implementation of the strict profile has been estimated at about 100 µs. <strong>Neither that figure nor the 1,700 cu price in the earlier version of this note is measured.</strong> 1,700 cu is a budget of 113 µs at margin 1.5, only 1.13 times the estimate. If 1,700 cu were frozen with the current verifier, a design-size block of Ed25519 checks would take the reference validator about 6,200 seconds.</p>
@@ -739,7 +756,7 @@
 <th>Recommended</th>
 </tr></thead><tbody>
 <tr>
-<td>BIP340 (<code>CHECKSIG</code> with its preimage, <code>CHECKSIGVERIFY</code>, <code>CHECKDATASIG</code> 0)</td>
+<td>BIP340 (<code>CHECKSIG</code> with its preimage, <code>CHECKDATASIG</code> 0)</td>
 <td>13.6 µs</td>
 <td>205</td>
 <td><strong>210</strong></td>
@@ -763,6 +780,41 @@
 <td><strong>49,200</strong> until gate 2</td>
 </tr>
 </tbody></table></div>
+<p>The VERIFY forms (owner decision of 2026-12-15) are deferred and checked after the script: BIP340 and Ed25519 in a batch, the ECDSA profiles one by one in parallel. They were measured in batches by lotusd's <code>test_vm_cost_work</code> (group <code>batch</code>), as ⌈1.5 × t ÷ t(hash)⌉ per signature:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Check</th>
+<th>Batch of 1</th>
+<th>64</th>
+<th>1,024</th>
+<th>8,192</th>
+<th>Price</th>
+</tr></thead><tbody>
+<tr>
+<td>BIP340 (<code>CHECKSIGVERIFY</code>, <code>CHECKMULTISIGVERIFY</code>, <code>CHECKDATASIGVERIFY</code> 0)</td>
+<td>249</td>
+<td>179</td>
+<td>143</td>
+<td>126</td>
+<td><strong>150</strong></td>
+</tr>
+<tr>
+<td>Ed25519 (<code>CHECKDATASIGVERIFY</code> 2)</td>
+<td>39,564</td>
+<td>30,494</td>
+<td></td>
+<td></td>
+<td><strong>32,000</strong></td>
+</tr>
+<tr>
+<td>ECDSA P-256 and secp256k1 (<code>CHECKDATASIGVERIFY</code> 1, 3)</td>
+<td>no batch: the plain measurement</td>
+<td></td>
+<td></td>
+<td></td>
+<td><strong>620</strong>, <strong>210</strong></td>
+</tr>
+</tbody></table></div>
+<p>The VERIFY prices keep the 1.5 margin at block scale. A lone deferred check is above its price with the margin. Without it the Ed25519 one is about 26,400 cu, below 32,000; the BIP340 one measured 137 to 166 cu across runs, around its price of 150. The ECDSA rows of the same runs measured above their plain prices under load (P-256 664 against 620); they are a recalibration item for both forms.</p>
 <p><code>CHECKDATASIG</code> should be charged by its selector when the instruction just before it pushes a constant 0..3, and at the most expensive profile otherwise. P03 already says a nonconstant selector pays the maximum. The size pass already reads the preceding constant for <code>NUM2BIN</code>, <code>PICK</code> and loop bounds, so this uses the same mechanism. Without it, every BIP340 <code>CHECKDATASIG</code> would pay the Ed25519 price.</p>
 <h3 id="vm-opcodes">VM opcodes</h3>
 <p>Size-dependent charges are counted <strong>per KiB</strong>, not per byte:</p>
@@ -1630,7 +1682,7 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <ul>
 <li><strong>Rounding of size-dependent charges.</strong> P05: <em>"A charge that grows with operand size is a nondecreasing function of a per-operand size bound."</em> It does not require a per-byte linear form. I read that as allowing <code>base + ⌈(a·Σ + b·Σ)/1024⌉</code>. The C++ and Python schedules use per-byte coefficients today, so the meaning of those two fields changes.</li>
 <li><strong><code>CHECKDATASIG</code> by selector.</strong> P03: <em>"CHECKDATASIG with a nonconstant selector is charged at the most expensive defined profile."</em> I read this as allowing a constant selector to be charged at its own profile, found the same way the size pass finds a constant <code>NUM2BIN</code> width: from the instruction immediately before. A sentence in P05's transfer rules would make it explicit.</li>
-<li><strong>A failing signature: false or an error.</strong> P03: <em>"Any correctly sized signature that fails the selected profile, including scalar/point canonicality, subgroup or verification checks, produces false."</em> lotusd raises <code>CHECKDATASIG NULLFAIL</code> for every nonempty signature that fails (<code>vm.cpp</code> about line 1886), and <code>CHECKSIG NULLFAIL</code> likewise; only an empty signature yields false. The spec and the code disagree, and one of them must change. The cost is the same either way, since the whole check runs before the result is known. The choice decides what a script can observe, and it must be settled before the Ed25519 vectors (gate 2) can state expected results.</li>
+<li><strong>A failing signature: false or an error.</strong> P03: <em>"Any correctly sized signature that fails the selected profile, including scalar/point canonicality, subgroup or verification checks, produces false."</em> lotusd raised <code>CHECKDATASIG NULLFAIL</code> for every nonempty signature that failed, and at the time <code>CHECKSIG NULLFAIL</code> likewise; only an empty signature yielded false. (CHECKSIG has since followed P01: a correctly sized failing signature pushes false.) The spec and the code disagree, and one of them must change. The cost is the same either way, since the whole check runs before the result is known. The choice decides what a script can observe, and it must be settled before the Ed25519 vectors (gate 2) can state expected results. <em>Settled 2026-12-15 (owner decision, the second that day, replacing the first, under which a failing non-empty signature was a script error): every signature opcode has a plain form that pushes false for any signature that does not verify and a VERIFY form that fails the script and may be checked in a batch. P03 states it (<a href="../../decisions/vm-semantics.html#signature-results">signature results</a>).</em></li>
 <li><strong>Exact 256-bit floor arithmetic.</strong> P05: <em>"The burn-floor terms below are computed exactly (at least 256-bit intermediates)."</em> The precheck in section 8 shows u128 gives the same result for every block. This is an implementation equivalence, not a rule change.</li>
 <li><strong>Storage in consensus cost.</strong> P05: <em>"Storage I/O and peer submission limits remain operational obligations; consensus does not require the entire UTXO set in RAM."</em> I still price one storage read per resolved coin and per state key. The schedule is frozen and storage is a scarce resource at the design load, so leaving it out would underprice spends and outputs for good. This is a pricing choice, not a requirement that nodes keep anything in RAM or on disk. The design load, though, does need the tree's branch nodes in RAM (section 1).</li>
 <li><strong>The duplicate-transaction check in <code>C_envelope</code>.</strong> P05 lists <em>"block transaction-tree hashing and other block-only work"</em>. I read the CTOR order (P02) as making the duplicate check linear.</li>
@@ -1690,7 +1742,7 @@ C_block ≥ 2^64  ⇒  R ≥ C_block² &gt;&gt; 32 ≥ 2^96 &gt; 2^95</code></pr
 <li><strong>Fee floor.</strong> <em>Recommend 100,000 atoms/kB (case A).</em> At 1,000 atoms/kB, keep <code>E_min = 2^34</code> (case B) rather than lowering it to 2^28 (case C): case C makes CPU-heavy spam 2.4 times cheaper, and case B already makes the byte fee irrelevant.</li>
 <li><strong>Freeze strategy.</strong> <em>Recommend the gate-by-gate freeze date of section 11.</em></li>
 <li><strong>Bandwidth margin.</strong> <em>Recommend byte margin 2 with <code>E_min = 2^34</code></em> (no fee cost at the design load). The alternative with every budget under about 1.7 intervals is <code>E_min = 2^35</code>, at 39% higher fees at the design load.</li>
-<li><strong>Ed25519.</strong> <em>Recommend 49,200 cu</em> unless an equivalent verifier passes the vector set and is measured before the freeze date. Also settle false versus NULLFAIL for failing signatures (section 10).</li>
+<li><strong>Ed25519.</strong> <em>Recommend 49,200 cu</em> unless an equivalent verifier passes the vector set and is measured before the freeze date. False versus failure for failing signatures is settled by form: the plain forms push false, the VERIFY forms fail (section 10).</li>
 <li><strong>The reference validator and the 100 ns anchor.</strong> <em>Recommend accepting the 8-core, 1 Gbit/s, local-NVMe reference</em>, with the x86 run as gate 1.</li>
 <li><strong>Pricing storage reads (64 cu per coin and per key).</strong> <em>Recommend keeping them.</em></li>
 <li><strong>Per-KiB VM coefficients and selector-priced <code>CHECKDATASIG</code>.</strong> <em>Recommend both.</em> Each needs a small change to the C++ cost structure and a sentence in P05.</li>

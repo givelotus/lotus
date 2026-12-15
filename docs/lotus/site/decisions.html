@@ -270,6 +270,9 @@
 <a class="nav-link" href="psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -311,7 +314,7 @@
 <tr>
 <td>D01 Encoding and limits</td>
 <td>CANDIDATE / calibration OPEN</td>
-<td><a href="decisions/encoding-and-signatures.html">P01</a>: exact grammar, 16-byte prefix, packed lock word, flag-selected input kinds, output flags (<code>0x01</code> <code>HAS_TOKEN</code>, <code>0x02</code> <code>IS_BURN</code>, <code>0x04</code> <code>HAS_STATE</code>), <code>MAX_OUTPUT_BRANCHES = 16</code>, <code>MAX_OUTPUT_PATHS = 16</code>, canonical framing</td>
+<td><a href="decisions/encoding-and-signatures.html">P01</a>: exact grammar, 16-byte prefix, packed lock word, flag-selected input kinds, output flags (<code>0x01</code> <code>HAS_TOKEN</code>, <code>0x02</code> <code>IS_BURN</code>, <code>0x04</code> <code>HAS_STATE</code>), output bounds of C09, canonical framing</td>
 <td>Independent parser vectors; <a href="decisions/resources-and-parameters.html">P05</a> numerical limits</td>
 </tr>
 <tr>
@@ -323,7 +326,7 @@
 <tr>
 <td>D03 Paths and witnesses</td>
 <td>CANDIDATE</td>
-<td>C09–C11/P01: nonempty sorted paths (<code>1..16</code> for spendable outputs, <code>0</code> iff <code>IS_BURN</code>), exact positional witnesses, committed branch order (<code>1..16</code> distinct entries)</td>
+<td>C09–C11/P01: nonempty sorted paths (<code>1..MAX_OUTPUT_PATHS</code> for spendable outputs, <code>0</code> iff <code>IS_BURN</code>), exact positional witnesses, committed branch order (<code>1..MAX_OUTPUT_BRANCHES</code> distinct entries)</td>
 <td>Independent authorization/path vectors</td>
 </tr>
 <tr>
@@ -347,7 +350,7 @@
 <tr>
 <td>D07 VM and crypto ABI</td>
 <td>CANDIDATE</td>
-<td><a href="decisions/vm-semantics.html">P03</a>: 227 assigned instructions (including <code>EMITLOG</code>, <code>ENFORCEOUTPUT</code>, <code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>CHECKMULTISIG</code>, <code>ENUMERATE</code>, <code>OUTPUTCONTINUESBRANCH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>; <code>OP_UTXOPROOFVERIFY</code> rejected) plus 29 generic success bytes, exact arithmetic/control, spend/mint contexts and four crypto profiles</td>
+<td><a href="decisions/vm-semantics.html">P03</a>: 229 assigned instructions (including <code>EMITLOG</code>, <code>ENFORCEOUTPUT</code>, <code>STATEVERIFY</code>, <code>STATEHASH</code>, <code>CHECKMULTISIG</code>, <code>CHECKMULTISIGVERIFY</code>, <code>CHECKDATASIGVERIFY</code>, <code>ENUMERATE</code>, <code>OUTPUTCONTINUESBRANCH</code>, <code>MERKLEROOT_SORTED</code>, <code>MERKLEROOT_INDEXED</code>; <code>OP_UTXOPROOFVERIFY</code> rejected) plus 27 generic success bytes, exact arithmetic/control, spend/mint contexts and four crypto profiles</td>
 <td>Independent opcode/crypto vectors, review and costs</td>
 </tr>
 <tr>

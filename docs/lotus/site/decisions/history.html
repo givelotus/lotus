@@ -270,6 +270,9 @@
 <a class="nav-link" href="../psbt.html">Native PSBT Profile</a>
 <a class="nav-link" href="../recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
 <a class="nav-link" href="../browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="../open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link" href="../wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="../mining-pool.html">Built-in Mining Pool Protocol</a>
 <a class="nav-link" href="../guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
 <a class="nav-link" href="../explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
 <a class="nav-link" href="../client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
@@ -625,6 +628,24 @@
 <td>2026-12-12</td>
 <td>D02, D12</td>
 <td>Nothing a client or another node sees names a version (owner decision: there is one Lotus). Every hash tag loses its version segment and is <code>Lotus/&lt;name&gt;</code>; the two dotted Avalanche labels follow. A chain id is <code>H_chain(ASCII(name))</code> with tag <code>Lotus/chain</code> and the names <code>Lotus mainnet</code>, <code>Lotus testnet</code>, <code>Lotus regtest</code>, so regtest's chain id is no longer 32 zero bytes. Every hash that commits to a tag changes: transaction ids, branch roots and the addresses of branch roots, token ids, state roots, block ids and the genesis blocks. Key-hash addresses do not change. The names in RPC, Chronik, the P2P handshake and on disk follow the same rule (<a href="../client-changes-testnet-reset.html">client change list</a>, section 0.5). Node commit <code>d3bd0e7921</code>; the reference model and P02's table changed with it.</td>
+</tr>
+<tr>
+<td>2026-12-13</td>
+<td>D01, D03</td>
+<td>The output bounds are 4 branches, 6 paths and 227 bytes (owner decision), superseding 16 branches, 16 paths and 812 bytes (844 with a state root). The node was tightened to these bounds on 2026-12-10, and the owner confirmed them as the launch rule.</td>
+<td><a href="../consensus.html">consensus</a> C09, <a href="encoding-and-signatures.html">P01</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D07</td>
+<td>CHECKDATASIG's result rule is the node's (owner decision), superseding P03's earlier text, under which a correctly sized failing signature pushed false and an empty one was a script error. Under every profile a malformed key is a script error, an empty signature pushes false with no cryptographic check, a non-empty signature of another size than 64 bytes is a script error, and a 64-byte signature that fails is a script error (NULLFAIL). Reason: the node defers signature checks to a batch verified together and in parallel, which is exact only if a failing signature aborts the script. The reference model, its tests and the node's differential vectors follow the rule. Superseded the same day by the next row.</td>
+<td><a href="vm-semantics.html#checkdatasig-profile-proposal">P03</a></td>
+</tr>
+<tr>
+<td>2026-12-15</td>
+<td>D07, D08</td>
+<td>One result rule for every signature opcode and all four profiles (owner decision), superseding the previous row and CHECKMULTISIG's abstain value. The plain forms <code>CHECKSIG</code> <code>bb</code>, <code>CHECKDATASIG</code> <code>bd</code> and <code>CHECKMULTISIG</code> <code>c4</code> push true or false and are checked inline; any signature that does not verify (empty, wrong size, failing) pushes false. The VERIFY forms <code>CHECKSIGVERIFY</code> <code>bc</code> and the new <code>CHECKMULTISIGVERIFY</code> <code>c5</code> and <code>CHECKDATASIGVERIFY</code> <code>c6</code> (were <code>OP_SUCCESS_197</code> and <code>OP_SUCCESS_198</code>) push nothing and fail the script on a signature that does not verify; their checks are deferred, BIP340 and Ed25519 in a batch that gives exactly the single-check verdict and falls back to single checks when it fails, ECDSA in parallel. Malformed non-signature operands (algorithm, message width, key, counts, bitfield) are script errors in both forms. A plain <code>CHECKSIG</code> or <code>CHECKMULTISIG</code> that ends a script may be deferred only as an optimisation that cannot be observed; no opcode's behaviour or price depends on the next instruction. Prices per signature: plain BIP340 210, P-256 620, Ed25519 49,400, secp256k1 ECDSA 210; VERIFY 150, 620, 32,000 and 210, measured on the calibration machine in block-scale batches. 229 bytes are assigned and 27 remain success opcodes. Reason: a rule under which a failing signature aborts the script made the observable "did not sign" outcome depend on the signature's size; splitting by form keeps batching exact where the result is never observed and gives contracts a plain false everywhere else. The testnet's history spends only the key-hash form, whose price is unchanged, so no reset is needed.</td>
+<td><a href="vm-semantics.html#signature-results">P03</a>, <a href="resources-and-parameters.html">P05</a></td>
 </tr>
 </tbody></table></div>
 <hr/>

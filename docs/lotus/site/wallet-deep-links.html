@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Multi-Wallet Deep-Link &amp; Interactive Receive-Callback Protocol (`lotus:` URI v1) — Lotus Specification</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});"></script>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+  </script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-elev: #111827;
+      --bg-card: #161f33;
+      --border: #26324d;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #f472b6;
+      --accent-2: #38bdf8;
+      --consumer-bg: rgba(16, 185, 129, 0.08);
+      --consumer-border: rgba(16, 185, 129, 0.35);
+      --engineer-bg: rgba(56, 189, 248, 0.08);
+      --engineer-border: rgba(56, 189, 248, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 290px;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 1.25rem 1rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand span { color: var(--accent); }
+    .nav-group-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 1.1rem 0 0.4rem 0.4rem;
+      font-weight: 700;
+    }
+    .nav-link {
+      display: block;
+      padding: 0.38rem 0.6rem;
+      border-radius: 6px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.88rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: rgba(255,255,255,0.06); }
+    .nav-link.active {
+      background: rgba(244, 114, 182, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      max-width: 1080px;
+      padding: 0 2.5rem 4rem 2.5rem;
+      margin: 0 auto;
+      overflow-wrap: break-word;
+    }
+    article img { max-width: 100%; height: auto; }
+    .math-block, .katex-display, .mermaid { overflow-x: auto; max-width: 100%; }
+    th, td { min-width: 6.5rem; }
+    .nav-toggle { display: none; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        max-height: none;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0.75rem 1rem;
+      }
+      .brand { margin-bottom: 0; padding-bottom: 0; border-bottom: none; justify-content: space-between; }
+      .nav-toggle {
+        display: inline-block;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      aside .nav-body { display: none; margin-top: 0.75rem; }
+      aside.open .nav-body { display: block; }
+      main { padding: 0 1rem 3rem 1rem; width: 100%; }
+      header.topbar { position: static; }
+      h1 { font-size: 1.6rem; }
+    }
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 25, 0.88);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 0;
+      margin-bottom: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .lens-controls {
+      display: flex;
+      gap: 0.4rem;
+      background: var(--bg-elev);
+      padding: 0.25rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .lens-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lens-btn.active {
+      background: var(--bg-card);
+      color: #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    }
+    .exec-banner {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    .research-banner {
+      border-color: #b45309;
+      background: rgba(180, 83, 9, 0.12);
+    }
+    .research-banner .exec-why { margin-bottom: 0; }
+    .exec-why {
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.85rem;
+    }
+    .lens-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .lens-card {
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+    }
+    .lens-consumer {
+      background: var(--consumer-bg);
+      border: 1px solid var(--consumer-border);
+    }
+    .lens-engineer {
+      background: var(--engineer-bg);
+      border: 1px solid var(--engineer-border);
+    }
+    body[data-lens="consumer"] .lens-engineer { display: none; }
+    body[data-lens="engineer"] .lens-consumer { display: none; }
+    h1, h2, h3, h4 { color: #fff; line-height: 1.3; }
+    h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.6rem; }
+    h2 { font-size: 1.45rem; margin-top: 2.2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.35rem; }
+    h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+    a { color: var(--accent-2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      font-size: 0.86em;
+      background: rgba(255,255,255,0.07);
+      padding: 0.15em 0.38em;
+      border-radius: 4px;
+    }
+    pre {
+      background: #070a12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+    }
+    pre code { background: none; padding: 0; font-size: 0.84rem; }
+    .table-wrap { overflow-x: auto; margin: 1.2rem 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.8rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--bg-elev); color: #fff; font-weight: 600; }
+    blockquote {
+      margin: 1rem 0;
+      padding: 0.6rem 1rem;
+      border-left: 4px solid var(--accent);
+      background: rgba(244, 114, 182, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+  </style>
+</head>
+<body data-lens="both">
+  <aside>
+    <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none;">🪷 <span>Lotus</span> Docs</a>
+      <button class="nav-toggle" onclick="this.closest('aside').classList.toggle('open')">☰ Contents</button></div>
+    <nav class="nav-body">
+    <div class="nav-group-title">1. Start With WHY &amp; HOW</div>
+<a class="nav-link" href="index.html">Overview: Why, How &amp; What</a>
+<a class="nav-link" href="header-history-tree.html">Header History Merkle Tree</a>
+<a class="nav-link" href="rationale.html">Design Rationale &amp; Tradeoffs</a>
+<div class="nav-group-title">2. Core Consensus (WHAT)</div>
+<a class="nav-link" href="consensus.html">Consensus Rules (C01–C28)</a>
+<a class="nav-link" href="decisions/encoding-and-signatures.html">P01: Encoding &amp; Signatures</a>
+<a class="nav-link" href="decisions/commitments-and-state.html">P02: Commitments &amp; State</a>
+<a class="nav-link" href="decisions/vm-semantics.html">P03: VM Semantics &amp; Opcodes</a>
+<a class="nav-link" href="decisions/header-and-mining.html">P04: 134B Header &amp; BLAKE3 PoW</a>
+<a class="nav-link" href="decisions/resources-and-parameters.html">P05: Cost Units &amp; Parabolic Fees</a>
+<a class="nav-link" href="decisions/issuance-and-time.html">P06: Issuance, Tail &amp; Fee Burn</a>
+<a class="nav-link" href="deferred-checks.html">Deferred Checks (C12a)</a>
+<div class="nav-group-title">3. Wallets, ABI &amp; Contracts</div>
+<a class="nav-link" href="lotus-vm.html">Lotus VM Specification</a>
+<a class="nav-link" href="lotus-language.html">Lotus Language &amp; Compiler</a>
+<a class="nav-link" href="script-abi.html">Script &amp; Wallet ABI</a>
+<a class="nav-link" href="addresses.html">Native Addresses (xpi1...)</a>
+<a class="nav-link" href="message-signing.html">Message Signing &amp; Proofs</a>
+<a class="nav-link" href="psbt.html">Native PSBT Profile</a>
+<a class="nav-link" href="recovery-codes.html">Lotus Recovery Code (LRC-1)</a>
+<a class="nav-link" href="browser-connect.html">Browser Connect (browser-connect/1)</a>
+<a class="nav-link" href="open-handle-discovery.html">Open Handle Discovery (open-handle/1)</a>
+<a class="nav-link active" href="wallet-deep-links.html">Wallet Deep-Links (lotus: URI v1)</a>
+<a class="nav-link" href="mining-pool.html">Built-in Mining Pool Protocol</a>
+<a class="nav-link" href="guides/mobile-deep-links-and-extensions.html">Mobile Deep Links &amp; Extensions</a>
+<a class="nav-link" href="explorer-api.html">Explorer API, Stats &amp; Price Oracle</a>
+<a class="nav-link" href="client-changes-testnet-reset.html">Client Changes for the Testnet Reset</a>
+<a class="nav-link" href="examples/README.html">Smart Contract Examples</a>
+<a class="nav-link" href="examples/evm-porting/README.html">EVM-to-Lotus Porting Guide</a>
+<a class="nav-link" href="examples/evm-porting/erc20.html">Porting ERC-20 Tokens</a>
+<a class="nav-link" href="examples/evm-porting/erc721.html">Porting ERC-721 NFTs</a>
+<a class="nav-link" href="examples/evm-porting/markets.html">Porting AMMs &amp; Order Books</a>
+<div class="nav-group-title">4. Networking &amp; Governance</div>
+<a class="nav-link" href="snowstorm.html">Snowstorm Pseudo-Consensus</a>
+<a class="nav-link" href="peering.html">Peering &amp; Avalanche Pre-Consensus</a>
+<a class="nav-link" href="mempool-reconciliation.html">Mempool Set Reconciliation</a>
+<a class="nav-link" href="validation.html">Validation &amp; Conformance</a>
+<a class="nav-link" href="decisions.html">Decision Register (D01–D15)</a>
+<a class="nav-link" href="decisions/history.html">Decision History</a>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div style="font-size:0.85rem;color:var(--muted);">
+        Source: <code>docs/lotus/wallet-deep-links.md</code>
+      </div>
+      <div class="lens-controls" role="group" aria-label="View Mode">
+        <button class="lens-btn active" onclick="setLens('both', this)">Full View</button>
+        <button class="lens-btn" onclick="setLens('consumer', this)">In Practice</button>
+        <button class="lens-btn" onclick="setLens('engineer', this)">Under the Hood</button>
+      </div>
+    </header>
+
+    <div class="exec-banner">
+      <div class="exec-why"><strong>🎯 Why: Let QR codes, chat bots, exchanges, and mobile apps request payments or fresh receive addresses across any installed Lotus wallet.</strong></div>
+      <div class="lens-grid">
+        <div class="lens-card lens-consumer">
+          <p>In Practice: Scan a QR code or tap a link to pay or share a fresh unused address with explicit origin verification.</p>
+        </div>
+        <div class="lens-card lens-engineer">
+          <p>Under the Hood: lotus: URI v1 dispatch (pay, receive, sign), out-of-band HTTPS POST callbacks, and signed receive proofs.</p>
+        </div>
+      </div>
+    </div>
+
+    <article>
+      <h1 id="multi-wallet-deep-link-amp-interactive-receive-callback-protocol-lotus-uri-v1">Multi-Wallet Deep-Link &amp; Interactive Receive-Callback Protocol (<code>lotus:</code> URI v1)</h1>
+<p>Status: <strong>candidate wallet deep-link and callback specification</strong> (<code>lotus:</code> URI v1), provisional through pre-launch testnet. This is a wallet-to-application URI and HTTP callback protocol, not a consensus change. It complements <a href="browser-connect.html">Browser Connect (<code>lotus-connect/1</code>)</a> and <a href="message-signing.html">Lotus Application Message Signing (<code>lotus-chain-bound-compact-ecdsa-v1</code>)</a>.</p>
+<p>In examples, <code>bip122:&lt;genesis-id-prefix&gt;</code> stands for a network's chain id: the first 32 hex characters of its genesis block id as the node prints it (<code>getblockhash 0</code>). The mainnet value does not exist until the mainnet genesis is mined.</p>
+<hr/>
+<h2 id="1-scope-amp-relationship-to-browser-connect">1. Scope &amp; Relationship to Browser Connect</h2>
+<p><a href="browser-connect.html"><code>browser-connect.md</code></a> (<code>lotus-connect/1</code>) defines how a web application inside a desktop or mobile browser communicates with an installed browser extension or companion wallet over a dedicated W3C <code>MessageChannel</code>.</p>
+<p>However, many real-world wallet interactions occur <strong>outside</strong> a browser-extension context:</p>
+<ul>
+<li>Scanning a QR code on a desktop monitor or point-of-sale terminal with a mobile wallet.</li>
+<li>Tapping a link inside a chat application, email client, or native mobile app (for example, a payout bot, exchange withdrawal page, faucet, or merchant refund link).</li>
+<li>Running multiple Lotus wallets side by side on the same device (such as Vase, Rapture, or third-party wallets) without hardcoding vendor-specific schemes.</li>
+</ul>
+<p><code>lotus:</code> URI v1 specifies:</p>
+<ol>
+<li>A <strong>backward-compatible URI grammar</strong> preserving all existing static <code>lotus:&lt;address&gt;</code> payment links and QR codes.</li>
+<li><strong>Action dispatch URIs</strong> (<code>lotus:pay</code>, <code>lotus:receive</code>, <code>lotus:sign</code>) that work across any compliant Lotus wallet.</li>
+<li>An <strong>interactive receive-callback protocol</strong> (<code>lotus:receive</code>) allowing an external application to request a fresh receiving address—and optional origin-bound proof of control—via out-of-band HTTPS <code>POST</code> or same-device return URL.</li>
+</ol>
+<hr/>
+<h2 id="2-uri-syntax-amp-action-dispatch">2. URI Syntax &amp; Action Dispatch</h2>
+<h3 id="2-1-scheme-amp-authority-normalization">2.1 Scheme &amp; Authority Normalization</h3>
+<p>Compliant wallets MUST register the <code>lotus:</code> URI scheme and MUST accept both hierarchical (<code>lotus://&lt;target&gt;?...</code>) and opaque (<code>lotus:&lt;target&gt;?...</code>) spellings identically, normalizing <code>lotus://</code> by stripping the leading <code>//</code> before target classification.</p>
+<h3 id="2-2-target-classification-backward-compatible">2.2 Target Classification (Backward-Compatible)</h3>
+<p>The target segment immediately following <code>lotus:</code> (or <code>lotus://</code>) and preceding <code>?</code> (or end-of-string) is classified deterministically:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Target Form</th>
+<th>Dispatch Mode</th>
+<th>Example</th>
+</tr></thead><tbody>
+<tr>
+<td>Recognized Lotus address (<code>xpi1...</code>, <code>txpi1...</code>, <code>rxpi1...</code>, or legacy <code>lotus_...</code>)</td>
+<td><strong>Static Pay</strong> (backward-compatible)</td>
+<td><code>lotus:xpi1q...?amount=1000000&amp;label=Coffee</code></td>
+</tr>
+<tr>
+<td><code>pay</code></td>
+<td><strong>Action: Pay</strong></td>
+<td><code>lotus:pay?to=xpi1q...&amp;amount=1000000&amp;memo=Order%2042</code></td>
+</tr>
+<tr>
+<td><code>receive</code></td>
+<td><strong>Action: Receive / Callback</strong></td>
+<td><code>lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&amp;nonce=...</code></td>
+</tr>
+<tr>
+<td><code>sign</code></td>
+<td><strong>Action: Message Sign</strong></td>
+<td><code>lotus:sign?cb=https%3A%2F%2Fapp.example.com%2Fauth&amp;nonce=...</code></td>
+</tr>
+</tbody></table></div>
+<p>Because Bech32m Lotus addresses always include a network HRP prefix (<code>xpi1</code>, <code>txpi1</code>, <code>rxpi1</code>) and checksum length &gt;= 14 characters, the reserved action keywords <code>pay</code>, <code>receive</code>, and <code>sign</code> are strictly disjoint from every valid address. Unknown action keywords MUST be rejected with a clear user-facing error.</p>
+<h3 id="2-3-backward-compatible-static-pay-lotus-lt-address-gt">2.3 Backward-Compatible Static Pay (<code>lotus:&lt;address&gt;</code>)</h3>
+<p>Existing payment QR codes and links (including Vase's <code>parseSendURI</code>) continue to work unchanged:</p>
+<pre><code class="language-text">lotus:&lt;address&gt;[?amount=&lt;atoms&gt;&amp;label=&lt;utf8&gt;&amp;memo=&lt;utf8&gt;&amp;chain=&lt;chain&gt;]</code></pre>
+<ul>
+<li><code>amount</code>: Non-negative decimal integer in <strong>base units (atoms)</strong> (matching existing Lotus wallet URI conventions; decimal XPI notation MUST NOT be silently guessed if ambiguous—wallets displaying amounts MUST format both XPI and exact atoms clearly).</li>
+<li><code>label</code>: Optional short display name for the recipient (untrusted UI hint; max 64 UTF-8 bytes).</li>
+<li><code>memo</code>: Optional payment description (untrusted UI hint; max 256 UTF-8 bytes).</li>
+<li><code>chain</code>: Optional explicit chain identifier (Section 2.5); when omitted, inferred from the address HRP (<code>xpi1</code> → mainnet, <code>txpi1</code> → testnet, <code>rxpi1</code> → regtest).</li>
+</ul>
+<h3 id="2-4-action-uris-lotus-pay-and-lotus-sign">2.4 Action URIs (<code>lotus:pay</code> and <code>lotus:sign</code>)</h3>
+<ul>
+<li><strong><code>lotus:pay</code></strong>: Accepts <code>to</code> (Lotus address or <code>open-handle/1</code> handle), <code>amount</code>, <code>token</code> (optional 64-hex <code>token_id</code>), <code>label</code>, <code>memo</code>, <code>chain</code>, and optional <code>cb</code> / <code>ret</code> notification URLs.</li>
+<li><strong><code>lotus:sign</code></strong>: Requests an origin-bound <code>lotus-chain-bound-compact-ecdsa-v1</code> signature over a structured challenge bound to the verified callback <code>origin</code>, <code>chain</code>, and <code>nonce</code> (never an arbitrary unprefixed transaction sighash).</li>
+</ul>
+<h3 id="2-5-chain-identifiers-chain">2.5 Chain Identifiers (<code>chain</code>)</h3>
+<p>Wallets MUST accept canonical <a href="https://chainagnostic.org/CAIPs/caip-2">CAIP-2</a> identifiers (defined in <a href="browser-connect.html"><code>browser-connect.md</code></a>) as well as compact Lotus aliases designed to keep QR codes small:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Network</th>
+<th>Canonical CAIP-2 (<code>chain</code>)</th>
+<th>Compact Alias</th>
+<th>Address HRP</th>
+<th><code>ChainID[32]</code></th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Lotus Mainnet</strong></td>
+<td><code>bip122:</code> and the first 32 hex characters of the genesis block id; the genesis nonce is not chosen yet</td>
+<td><code>lotus:mainnet</code></td>
+<td><code>xpi</code></td>
+<td><code>36df495b8bf7cd48ed5a3edc73f94ecfc83ac88aa3132d25e2728695ba424aab</code></td>
+</tr>
+<tr>
+<td><strong>Lotus Testnet</strong></td>
+<td><code>bip122:5041555a85275ac0428b7aa9c65b65f7</code></td>
+<td><code>lotus:testnet</code></td>
+<td><code>txpi</code></td>
+<td><code>351f977dc036298ecd5e3fd985695a29ecf5e0f8ddf8a8b41007f4b51367f806</code></td>
+</tr>
+<tr>
+<td><strong>Lotus Regtest</strong></td>
+<td><code>bip122:a5333ff94c5e5c1d82649917d3f6ed5d</code></td>
+<td><code>lotus:regtest</code></td>
+<td><code>rxpi</code></td>
+<td><code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code></td>
+</tr>
+</tbody></table></div>
+<p>When signing a <code>lotus-receive-callback/1</code> proof (Section 3.4), the canonical CAIP-2 identifier MUST always be used in the signed statement regardless of whether the URI passed the compact alias.</p>
+<hr/>
+<h2 id="3-interactive-receive-callback-protocol-lotus-receive">3. Interactive Receive / Callback Protocol (<code>lotus:receive</code>)</h2>
+<p><code>lotus:receive</code> enables an application (chat bot, exchange, faucet, merchant) to request a fresh receiving address from any user wallet without copy-pasting addresses manually.</p>
+<h3 id="3-1-query-parameters-amp-qr-size-budget">3.1 Query Parameters &amp; QR Size Budget</h3>
+<pre><code class="language-text">lotus:receive?cb=&lt;https-url&gt;&amp;ret=&lt;url&gt;&amp;chain=&lt;chain&gt;&amp;nonce=&lt;token&gt;&amp;exp=&lt;unix-sec&gt;&amp;proof=&lt;0|1&gt;&amp;label=&lt;utf8&gt;</code></pre>
+<div class="table-wrap"><table><thead><tr>
+<th>Param</th>
+<th>Required</th>
+<th>Description</th>
+</tr></thead><tbody>
+<tr>
+<td><code>cb</code></td>
+<td>Conditional</td>
+<td>Out-of-band HTTPS <code>POST</code> callback URL (<code>https://</code>, port 443). Required unless <code>ret</code> is supplied for stateless same-device handoff.</td>
+</tr>
+<tr>
+<td><code>ret</code></td>
+<td>Conditional</td>
+<td>Same-device return URL to open after completion or cancellation (<code>https://</code> or registered app scheme).</td>
+</tr>
+<tr>
+<td><code>chain</code></td>
+<td>No</td>
+<td>Target network CAIP-2 ID or compact alias (defaults to <code>lotus:mainnet</code>).</td>
+</tr>
+<tr>
+<td><code>nonce</code></td>
+<td>Yes</td>
+<td>Server-generated single-use opaque correlation token (16–64 URL-safe ASCII chars, <code>&gt;= 128</code> bits of entropy).</td>
+</tr>
+<tr>
+<td><code>exp</code></td>
+<td>Yes</td>
+<td>Request expiration timestamp as Unix epoch seconds (integer). Wallets MUST reject expired requests and SHOULD reject <code>exp</code> more than 24 hours in the future.</td>
+</tr>
+<tr>
+<td><code>proof</code></td>
+<td>No</td>
+<td><code>&quot;1&quot;</code> requests an origin-bound ownership proof (Section 3.4); <code>&quot;0&quot;</code> or omitted requests address delivery only.</td>
+</tr>
+<tr>
+<td><code>label</code></td>
+<td>No</td>
+<td>Untrusted requester display hint (max 64 UTF-8 bytes). MUST be visually subordinated to the verified HTTPS <code>origin</code>.</td>
+</tr>
+</tbody></table></div>
+<p><strong>QR Size Budget</strong>: Application generators SHOULD keep the complete <code>lotus:receive?...</code> URI <strong>&lt;= 350 bytes</strong> (fitting cleanly inside QR Code Version &lt;= 11 at Medium error correction) so camera scanners on budget smartphones decode it instantaneously.</p>
+<h3 id="3-2-out-of-band-https-post-callback-cb">3.2 Out-of-Band HTTPS <code>POST</code> Callback (<code>cb</code>)</h3>
+<p>When <code>cb</code> is present, after the user explicitly approves the consent prompt (Section 4), the wallet derives a fresh unused receiving address and executes:</p>
+<pre><code class="language-http">POST &lt;cb&gt; HTTP/1.1
+Content-Type: application/json
+Accept: application/json</code></pre>
+<h4 id="request-body-wallet-requester">Request Body (Wallet → Requester)</h4>
+<pre><code class="language-json">{
+  &quot;version&quot;: 1,
+  &quot;chain&quot;: &quot;bip122:&lt;genesis-id-prefix&gt;&quot;,
+  &quot;address&quot;: &quot;xpi1q...&quot;,
+  &quot;nonce&quot;: &quot;9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&quot;,
+  &quot;issued_at&quot;: 1796584800,
+  &quot;proof&quot;: {
+    &quot;scheme&quot;: &quot;lotus-chain-bound-compact-ecdsa-v1&quot;,
+    &quot;statement&quot;: &quot;lotus-receive-callback/1\norigin: https://bot.example.com\nchain: bip122:&lt;genesis-id-prefix&gt;\naddress: xpi1q...\nnonce: 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c\nissued_at: 1796584800\nexp: 1796585100&quot;,
+    &quot;signature&quot;: &quot;&lt;canonical-65-byte-base64&gt;&quot;
+  }
+}</code></pre>
+<ul>
+<li><code>proof</code> is included <strong>if and only if</strong> <code>proof=1</code> was requested and approved.</li>
+<li><code>issued_at</code> is the wallet's current Unix epoch time in seconds (<code>issued_at &lt;= exp</code>).</li>
+</ul>
+<h4 id="response-body-requester-wallet">Response Body (Requester → Wallet)</h4>
+<p>The requester validates <code>nonce</code>, <code>exp</code>, <code>chain</code>, <code>address</code>, and (if required) <code>proof</code>, consumes the single-use <code>nonce</code>, and returns HTTP <code>200 OK</code> (or <code>201 Created</code>):</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: true,
+  &quot;message&quot;: &quot;Payout address linked for @alice&quot;
+}</code></pre>
+<p>On error, the requester returns HTTP <code>4xx</code> with:</p>
+<pre><code class="language-json">{
+  &quot;ok&quot;: false,
+  &quot;error&quot;: &quot;NONCE_EXPIRED&quot;,
+  &quot;message&quot;: &quot;This link has expired. Request a new link from the bot.&quot;
+}</code></pre>
+<p>The wallet displays the plain-text <code>message</code> (HTML-escaped, capped at 160 characters) as confirmation or error feedback.</p>
+<h3 id="3-3-same-device-return-url-ret-handoff">3.3 Same-Device Return URL (<code>ret</code>) Handoff</h3>
+<p>There are two modes for <code>ret</code>:</p>
+<ol>
+<li><strong>Paired with <code>cb</code> (Recommended)</strong>:</li>
+<li>The wallet MUST complete the <code>POST</code> to <code>cb</code> <strong>first</strong>.</li>
+<li>Only after <code>cb</code> succeeds (or the user cancels), the wallet navigates the OS browser or calling app to: ``<code>text &lt;ret&gt;?nonce=&lt;nonce&gt;&amp;status=ok </code>`<code> (or </code>status=cancelled<code> / </code>status=error`). No address or signature is placed in the query string.</li>
+<li><strong>Origin-match rule</strong>: When <code>ret</code> is an <code>https://</code> URL, its eTLD+1 MUST match <code>cb</code>'s eTLD+1; otherwise the wallet MUST display an explicit cross-domain redirect warning before navigating.</li>
+<li><strong>Stateless <code>ret</code>-only mode (<code>cb</code> omitted)</strong>:</li>
+<li>Intended only for purely client-side same-device flows where no backend callback server exists.</li>
+<li><code>ret</code> MUST be <code>https://</code> (or an explicitly user-confirmed app deep link).</li>
+<li>The wallet MUST place all response fields in the <strong>URL fragment (<code>#...</code>)</strong>, never in the query string (<code>?...</code>), so HTTP servers, reverse proxies, and <code>Referer</code> headers never log the address or proof: ``<code>text https://app.example.com/receive#version=1&amp;chain=bip122%3A%3Cgenesis-id-prefix%3E&amp;address=xpi1q...&amp;nonce=...&amp;issued_at=...&amp;sig=... </code>``</li>
+<li>When <code>proof=1</code> is used in stateless <code>ret</code>-only mode, <code>origin</code> in the signed statement is the verified <code>https://</code> origin of <code>ret</code>.</li>
+</ol>
+<h3 id="3-4-origin-bound-proof-of-ownership-lotus-receive-callback-1">3.4 Origin-Bound Proof of Ownership (<code>lotus-receive-callback/1</code>)</h3>
+<p>When <code>proof=1</code>, the requester needs cryptographic assurance that the user controls the returned address and explicitly authorized binding it to <em>this</em> requester on <em>this</em> network.</p>
+<p><strong>Hard Rule</strong>: A wallet MUST NEVER sign an arbitrary caller-supplied string during <code>lotus:receive</code>. It MUST construct the exact canonical UTF-8 statement below (LF <code>\n</code> line endings, no trailing newline):</p>
+<pre><code class="language-text">lotus-receive-callback/1
+origin: &lt;https-origin&gt;
+chain: &lt;canonical-caip2&gt;
+address: &lt;native-type-1-address&gt;
+nonce: &lt;nonce&gt;
+issued_at: &lt;unix-seconds&gt;
+exp: &lt;unix-seconds&gt;</code></pre>
+<p>Where:</p>
+<ul>
+<li><code>&lt;https-origin&gt;</code> is <code>scheme + &quot;://&quot; + lowercase-ascii-host</code> of <code>cb</code> (or <code>ret</code> in <code>ret</code>-only mode), with no path, query, fragment, or default <code>:443</code> port.</li>
+<li><code>&lt;canonical-caip2&gt;</code> is the full CAIP-2 string from Section 2.5 (never the short alias).</li>
+<li><code>&lt;native-type-1-address&gt;</code> is the freshly derived Lotus type-1 single-key address (<a href="addresses.html"><code>addresses.md</code></a>).</li>
+</ul>
+<p>The wallet signs this exact UTF-8 byte string using <strong><code>lotus-chain-bound-compact-ecdsa-v1</code></strong> (<a href="message-signing.html"><code>message-signing.md</code></a>):</p>
+<pre><code class="language-text">preimage = CompactSize(22) || UTF8(&quot;Lotus Signed Message:\n&quot;)
+           || 0x01 || ChainID[32]
+           || CompactSize(len(statement)) || statement
+digest   = SHA256(SHA256(preimage))</code></pre>
+<p>Verifiers check:</p>
+<ol>
+<li><code>statement</code> matches the expected <code>origin</code>, <code>chain</code>, <code>nonce</code>, and <code>exp</code> for the active pending request, and <code>issued_at &lt;= exp</code>.</li>
+<li><code>verifymessage(address, signature, statement)</code> succeeds under <code>lotus-chain-bound-compact-ecdsa-v1</code> for the target network's <code>ChainID[32]</code>.</li>
+<li><code>nonce</code> has not been used previously (atomically mark <code>nonce</code> consumed on success).</li>
+</ol>
+<hr/>
+<h2 id="4-wallet-security-amp-privacy-invariants">4. Wallet Security &amp; Privacy Invariants</h2>
+<p>Every compliant wallet MUST enforce all six invariants below:</p>
+<ol>
+<li><strong>Zero silent execution</strong>: Opening a <code>lotus:</code> URI MUST NEVER transmit an address, broadcast a transaction, or sign a message without an explicit, affirmative user tap on a dedicated confirmation modal.</li>
+<li><strong>Verified-origin consent modal</strong>:</li>
+<li>Prominently display the verified HTTPS <strong>origin</strong> (e.g., <code>bot.example.com</code>) derived directly from <code>cb</code> (or <code>ret</code>).</li>
+<li>Visually subordinate any untrusted <code>label</code> string so an attacker cannot spoof <code>&quot;Lotus Foundation&quot;</code> while <code>cb</code> points to <code>evil.example</code>.</li>
+<li>Clearly indicate whether an ownership proof (<code>proof=1</code>) is requested and which network (<code>Mainnet</code>, <code>Testnet</code>, <code>Regtest</code>) is targeted.</li>
+<li><strong>SSRF, Private-IP, DNS-Rebinding &amp; Redirect Blocking</strong>:</li>
+<li><code>cb</code> MUST use <code>https://</code> on port <code>443</code> and MUST NOT be an IP literal or contain userinfo (<code>user:pass@</code>).</li>
+<li>Immediately after DNS resolution and before connecting (to defeat DNS rebinding), the wallet MUST reject loopback (<code>127.0.0.0/8</code>, <code>::1</code>), RFC 1918 private ranges (<code>10.0.0.0/8</code>, <code>172.16.0.0/12</code>, <code>192.168.0.0/16</code>), CGNAT (<code>100.64.0.0/10</code>), link-local (<code>169.254.0.0/16</code>, <code>fe80::/10</code>), and IPv6 ULA (<code>fc00::/7</code>) unless explicitly configured in local regtest/development mode.</li>
+<li>HTTP client MUST enforce <code>followRedirects: false</code>, timeout <code>&lt;= 10,000 ms</code>, and response body cap <code>&lt;= 4,096 bytes</code> (4 KiB).</li>
+<li><strong>Fresh unused address per requester (anti-supercookie)</strong>:</li>
+<li>Every approved <code>lotus:receive</code> MUST derive a <strong>fresh, previously unused</strong> receiving address from the wallet's HD receive chain so unrelated websites/bots cannot correlate the user by a shared static address.</li>
+<li>Wallets SHOULD automatically tag the derived address locally with the requester's verified <code>origin</code> and timestamp for user coin-control visibility.</li>
+<li><strong>Network mismatch blocking</strong>:</li>
+<li>If the wallet is currently operating on a different network than <code>chain</code> (e.g., Mainnet wallet receiving a Testnet request, or vice versa), the wallet MUST block execution or require an explicit network switch before approving.</li>
+<li><strong>Replay &amp; expiry enforcement</strong>:</li>
+<li>Wallets MUST check <code>now &lt;= exp</code> before showing the confirm button and again before sending <code>POST cb</code>.</li>
+<li>Wallets SHOULD cache recently fulfilled <code>(origin, nonce)</code> tuples locally to warn if a QR code or link is accidentally scanned twice.</li>
+</ol>
+<hr/>
+<h2 id="5-multi-wallet-os-integration-amp-trampoline-pattern">5. Multi-Wallet OS Integration &amp; Trampoline Pattern</h2>
+<p>Different operating systems handle custom URI schemes differently:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Platform</th>
+<th>Native <code>lotus:</code> Behavior</th>
+<th>Guidance</th>
+</tr></thead><tbody>
+<tr>
+<td><strong>Android</strong></td>
+<td>Standard intent filter (<code>&lt;data android:scheme=&quot;lotus&quot;/&gt;</code>). When multiple Lotus wallets are installed, Android automatically presents an OS wallet chooser.</td>
+<td>Register <code>lotus</code> in <code>AndroidManifest.xml</code>; never hardcode a single wallet's package name.</td>
+</tr>
+<tr>
+<td><strong>macOS / Windows / Linux</strong></td>
+<td>OS default protocol handler for <code>lotus:</code>. Users select their preferred wallet in OS settings.</td>
+<td>Register <code>lotus</code> URI handler in desktop installer / <code>Info.plist</code> / <code>.desktop</code>.</td>
+</tr>
+<tr>
+<td><strong>iOS</strong></td>
+<td>iOS does <strong>not</strong> display a picker when multiple apps register the same custom scheme (<code>lotus:</code>); dispatch order among multiple installed apps is undefined.</td>
+<td>Pair <code>lotus:</code> with a <strong>neutral HTTPS web trampoline</strong> (below).</td>
+</tr>
+<tr>
+<td><strong>Chat Apps (Telegram, Discord, Slack)</strong></td>
+<td>Many chat clients refuse to hyperlink non-<code>https://</code> custom schemes.</td>
+<td>Send a neutral HTTPS trampoline link that forwards to <code>lotus:...</code> or renders a scannable QR code.</td>
+</tr>
+</tbody></table></div>
+<h3 id="neutral-https-web-trampoline">Neutral HTTPS Web Trampoline</h3>
+<p>An application MAY wrap a <code>lotus:</code> URI in a stateless, neutral HTTPS landing page (for example, <code>https://pay.example.com/open#lotus:receive?...</code> using the URL fragment so the trampoline server never receives the URI parameters):</p>
+<ul>
+<li>On mobile browsers, the page offers a <strong>"Open in Wallet"</strong> button triggering the <code>lotus:...</code> URI alongside optional Universal Link shortcuts for installed wallets.</li>
+<li>On desktop browsers without a local handler, the page renders the exact <code>lotus:...</code> URI as a scannable QR code for the user's phone wallet.</li>
+</ul>
+<hr/>
+<h2 id="6-reference-flows">6. Reference Flows</h2>
+<h3 id="6-1-chat-bot-payout-account-link-e-g-discord-telegram-bot">6.1 Chat Bot Payout / Account Link (e.g., Discord / Telegram Bot)</h3>
+<ol>
+<li>User runs <code>/link</code> or <code>/withdraw</code> in chat.</li>
+<li>Bot generates a single-use 128-bit <code>nonce</code> with 5-minute <code>exp</code> and replies with a neutral HTTPS trampoline link (and/or QR image) encoding: <code>lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&amp;chain=lotus%3Amainnet&amp;nonce=&lt;nonce&gt;&amp;exp=&lt;exp&gt;&amp;proof=1&amp;label=Example%20Bot</code></li>
+<li>User opens the link (or scans the QR) in any Lotus wallet (Vase, Rapture, etc.).</li>
+<li>Wallet displays: <em>"Share a fresh Lotus Mainnet receive address &amp; ownership proof with <strong>bot.example.com</strong>?"</em></li>
+<li>User taps <strong>Approve</strong> → wallet derives fresh <code>xpi1...</code>, signs <code>lotus-receive-callback/1</code>, <code>POST</code>s to <code>cb</code>, and shows <em>"Payout address linked"</em>.</li>
+</ol>
+<h3 id="6-2-exchange-withdrawal-whitelist-with-ownership-proof">6.2 Exchange Withdrawal Whitelist with Ownership Proof</h3>
+<ol>
+<li>User clicks <strong>Connect Wallet / Add Withdrawal Address</strong> on <code>exchange.example.com</code>.</li>
+<li>Exchange renders a QR code containing <code>lotus:receive?cb=https%3A%2F%2Fapi.exchange.example.com%2Fv1%2Flotus-cb&amp;chain=lotus%3Amainnet&amp;nonce=&lt;nonce&gt;&amp;exp=&lt;exp&gt;&amp;proof=1</code>.</li>
+<li>User scans QR with mobile wallet, verifies <code>api.exchange.example.com</code>, and approves.</li>
+<li>Exchange verifies <code>lotus-chain-bound-compact-ecdsa-v1</code> proof (satisfying travel-rule / self-custody address-ownership checks) and immediately updates the desktop browser UI via WebSocket/SSE.</li>
+</ol>
+<h3 id="6-3-merchant-refund-same-device-mobile-browser">6.3 Merchant Refund (Same-Device Mobile Browser)</h3>
+<ol>
+<li>Customer requests a refund on <code>shop.example.com</code> on their phone.</li>
+<li>Merchant links to <code>lotus:receive?cb=https%3A%2F%2Fshop.example.com%2Frefund-cb&amp;ret=https%3A%2F%2Fshop.example.com%2Frefund%2Fstatus&amp;chain=lotus%3Amainnet&amp;nonce=&lt;nonce&gt;&amp;exp=&lt;exp&gt;</code>.</li>
+<li>Mobile wallet opens, customer approves a fresh refund address, wallet <code>POST</code>s to <code>cb</code>, then returns the customer to <code>https://shop.example.com/refund/status?nonce=&lt;nonce&gt;&amp;status=ok</code>.</li>
+</ol>
+<hr/>
+<h2 id="7-normative-test-vectors">7. Normative Test Vectors</h2>
+<h3 id="7-1-vector-1-compact-lotus-receive-qr-uri-length-regtest">7.1 Vector 1 — Compact <code>lotus:receive</code> QR URI Length (Regtest)</h3>
+<ul>
+<li>Full CAIP-2 URI (181 bytes, well within 350-byte QR budget): ``<code>text lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&amp;chain=bip122%3Aa5333ff94c5e5c1d82649917d3f6ed5d&amp;nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&amp;exp=1796585100&amp;proof=1&amp;label=Example%20Bot </code>``</li>
+<li>Compact alias URI (155 bytes): ``<code>text lotus:receive?cb=https%3A%2F%2Fbot.example.com%2Fcb&amp;chain=lotus%3Aregtest&amp;nonce=9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c&amp;exp=1796585100&amp;proof=1&amp;label=Example%20Bot </code>``</li>
+</ul>
+<h3 id="7-2-vector-2-canonical-lotus-receive-callback-1-statement-amp-digest-regtest">7.2 Vector 2 — Canonical <code>lotus-receive-callback/1</code> Statement &amp; Digest (Regtest)</h3>
+<ul>
+<li>Network: Regtest (<code>ChainID[32]</code> = <code>244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a</code>, <code>chain</code> = <code>bip122:a5333ff94c5e5c1d82649917d3f6ed5d</code>)</li>
+<li>Exact UTF-8 <code>statement</code> (257 bytes, LF line endings, no trailing newline):</li>
+</ul>
+<pre><code class="language-text">lotus-receive-callback/1
+origin: https://bot.example.com
+chain: bip122:a5333ff94c5e5c1d82649917d3f6ed5d
+address: rxpi1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5npts63v
+nonce: 9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c
+issued_at: 1796584800
+exp: 1796585100</code></pre>
+<ul>
+<li>Exact <code>lotus-chain-bound-compact-ecdsa-v1</code> digest (<code>SHA256(SHA256(preimage))</code>, raw order):</li>
+</ul>
+<pre><code class="language-text">e5fbb884eea4d8848803f41197a2d0ecede4cfb9eef42ed8ae70f326c4f3fe41</code></pre>
+<h3 id="7-3-vector-3-reject-cases-must-fail">7.3 Vector 3 — Reject Cases (MUST Fail)</h3>
+<p>Implementations MUST reject all of the following:</p>
+<ol>
+<li><code>lotus:receive?cb=http://bot.example.com/cb&amp;nonce=abc1234567890123&amp;exp=1796585100</code> (non-HTTPS <code>cb</code>).</li>
+<li><code>lotus:receive?cb=https://127.0.0.1/cb&amp;nonce=abc1234567890123&amp;exp=1796585100</code> (IP literal / loopback SSRF).</li>
+<li><code>lotus:receive?cb=https://bot.example.com:8443/cb&amp;nonce=abc1234567890123&amp;exp=1796585100</code> (non-443 port).</li>
+<li><code>lotus:receive?cb=https://bot.example.com/cb&amp;nonce=abc1234567890123&amp;exp=1000000000</code> (expired <code>exp</code>).</li>
+<li><code>cb</code> returning HTTP <code>302 Found</code> redirect (MUST NOT follow redirects).</li>
+</ol>
+<hr/>
+<h2 id="references">References</h2>
+<ol>
+<li><strong><a href="browser-connect.html">Lotus Browser Connect (<code>lotus-connect/1</code>)</a></strong> — W3C <code>MessageChannel</code> dApp-to-wallet capability protocol and canonical CAIP-2 chain table.</li>
+<li><strong><a href="message-signing.html">Lotus Application Message Signing (<code>message-signing.md</code>)</a></strong> — <code>lotus-chain-bound-compact-ecdsa-v1</code> digest and compact recoverable ECDSA format.</li>
+<li><strong><a href="addresses.html">Lotus Native Addresses (<code>addresses.md</code>)</a></strong> — Typed Bech32m <code>xpi1...</code> / <code>txpi1...</code> / <code>rxpi1...</code> address encoding.</li>
+<li><strong><a href="open-handle-discovery.html">Open Handle Discovery (<code>open-handle-discovery.md</code>)</a></strong> — Brand-neutral <code>open-handle/1</code> handle resolution.</li>
+<li><strong>BIP 21</strong> — Nils Schneider, Matt Corallo, <em>"URI Scheme"</em>, January 2012.</li>
+<li><strong>CAIP-2</strong> — Chain Agnostic Improvement Proposals, <em>"Blockchain ID Specification"</em>, <code>https://chainagnostic.org/CAIPs/caip-2</code>.</li>
+</ol>
+    </article>
+  </main>
+  <script>
+    function setLens(mode, btn) {
+      document.body.setAttribute('data-lens', mode);
+      document.querySelectorAll('.lens-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      localStorage.setItem('lotus_v2_lens', mode);
+    }
+    const saved = localStorage.getItem('lotus_v2_lens');
+    if (saved) {
+      const idx = {both:0, consumer:1, engineer:2}[saved] ?? 0;
+      const btns = document.querySelectorAll('.lens-btn');
+      if (btns[idx]) setLens(saved, btns[idx]);
+    }
+  </script>
+</body>
+</html>
