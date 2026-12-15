@@ -143,3 +143,89 @@ test('pool jobs replace GPU input at a batch boundary and account for all comple
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('pipelined pool worker exhausts finite range, handles intensity throttling, and reports bounded GPU timing', { skip: process.env.MINING_GPU !== '1' }, async () => {
+  const { chromium } = await import('@playwright/test');
+  const { server } = createDevServer({ root: fileURLToPath(new URL('../../src/', import.meta.url)), rpcUrl: 'http://127.0.0.1:1', auth: 'proxy' });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('**/wallet/test.html', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div></div>' }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/wallet/test.html`);
+    const algorithm = algorithms.at(-1);
+    const header = new Uint8Array(134).fill(7);
+    const chainid = new Uint8Array(32).fill(0x17);
+    const target = compactTarget(0x2007ffff); // ~1/32 hit rate -> plenty of candidates across multiple batches
+    const nonceEnd = 20000;
+    const { exhausted, paused, candidates } = await page.evaluate(input => new Promise((resolve, reject) => {
+      const worker = new Worker('/wallet/mining/worker.js', { type: 'module' });
+      const descriptor = { version: 1, algorithm: input.algorithm, headerbytes: 134, nonceoffset: 42, noncebytes: 8,
+        noncebyteorder: 'little', hashbyteorder: 'little', targetbyteorder: 'big', chainid: '17'.repeat(32),
+        template_rpc: 'getrawunsolvedblock', submit_rpc: 'submitblock' };
+      const finish = (callback, value) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        callback(value);
+      };
+      const timeout = setTimeout(() => finish(reject, new Error('Pipelined worker test timed out')), 30000);
+      const found = [];
+      let exhaustedMsg;
+      let throttled = false;
+      worker.onerror = error => finish(reject, new Error(error.message));
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'error') return finish(reject, new Error(data.message));
+        if (data.type === 'candidate') found.push(data.nonce);
+        if (data.type === 'candidates') found.push(...data.nonces);
+        if (data.type === 'exhausted' && data.dispatchId === 1) {
+          exhaustedMsg = data;
+          // Start a second long-running job, lower intensity mid-flight, then pause it.
+          worker.postMessage({
+            type: 'work',
+            work: {
+              dispatchId: 2, descriptor, header: Uint8Array.from(input.header), chainid: Uint8Array.from(input.chainid),
+              target: new Uint8Array(32), continueOnCandidate: true, candidateLimit: 64,
+              nonceStart: '0', nonceEnd: '10000000000',
+            },
+          });
+        } else if (data.type === 'progress' && data.dispatchId === 2 && !throttled) {
+          throttled = true;
+          worker.postMessage({ type: 'intensity', value: 50 });
+          setTimeout(() => worker.postMessage({ type: 'pause', dispatchId: 2 }), 150);
+        } else if (data.type === 'retired' && data.dispatchId === 2) {
+          finish(resolve, { exhausted: exhaustedMsg, paused: data, candidates: found });
+        }
+      };
+      worker.postMessage({
+        type: 'start',
+        intensity: 100,
+        work: {
+          dispatchId: 1, descriptor, header: Uint8Array.from(input.header), chainid: Uint8Array.from(input.chainid),
+          target: Uint8Array.from(input.target), continueOnCandidate: true, candidateLimit: 64,
+          nonceStart: '0', nonceEnd: String(input.nonceEnd),
+        },
+      });
+    }), { algorithm, header: Array.from(header), chainid: Array.from(chainid), target: Array.from(target), nonceEnd });
+    assert.equal(exhausted.hashes, nonceEnd);
+    assert.ok(exhausted.gpuElapsedMs > 0);
+    assert.ok(exhausted.gpuElapsedMs <= exhausted.elapsedMs + 5);
+    assert.ok(exhausted.largestBatch > 0);
+    assert.ok(exhausted.longestBatchMs > 0);
+    assert.ok(candidates.length > 0);
+    const seen = new Set();
+    for (const nonceText of candidates) {
+      assert.ok(!seen.has(nonceText), `duplicate candidate nonce ${nonceText}`);
+      seen.add(nonceText);
+      const n = BigInt(nonceText);
+      assert.ok(n >= 0n && n < BigInt(nonceEnd));
+      assert.ok(meetsTarget(v2BlockHash(setHeaderNonce(header, n), chainid, algorithm), target));
+    }
+    assert.equal(paused.dispatchId, 2);
+    assert.ok(paused.hashes > 0);
+    assert.ok(paused.gpuElapsedMs <= paused.elapsedMs + 5);
+  } finally {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

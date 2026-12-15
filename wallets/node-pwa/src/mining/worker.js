@@ -13,6 +13,7 @@ const HIT_COUNT_OFFSET = 32;
 const OFFSETS_START = 36;
 const SEARCH_RESULT_BYTES = OFFSETS_START + MAX_BATCH_HITS * 4;
 const STRIDE = 32;
+const NUM_SLOTS = 3;
 const PROGRESS_INTERVAL_MS = 100;
 const isIntensity = value => Number.isInteger(value) && value > 0 && value <= 100;
 const isTarget = value => value instanceof Uint8Array && value.length === 32;
@@ -33,9 +34,14 @@ function mismatchError(gpu, cpu, gpuError) {
   return new Error(`GPU result disagrees with CPU hash verification (${detail}).`);
 }
 
-async function waitForIntensity(batchStarted) {
+function safeUnmap(buffer) {
+  if (buffer.mapState === 'mapped') {
+    try { buffer.unmap(); } catch {}
+  }
+}
+
+async function waitForIntensity(activeMs) {
   const finished = performance.now();
-  const activeMs = finished - batchStarted;
   while (intensity < 100 && !nextWork && !currentWork.paused) {
     const remaining = finished + activeMs * (100 - intensity) / intensity - performance.now();
     if (remaining <= 0) return;
@@ -135,21 +141,37 @@ async function mine(start) {
     };
     const headerInput = ({ header, chainid }) => isSha256 ? header : lotusMiningPreimages(header, chainid, algorithm);
     const head = make(headerInput(currentWork).byteLength, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
-    const params = make(search ? 48 : 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
     const resultBytes = search ? SEARCH_RESULT_BYTES : SOLO_BATCH_HASHES * STRIDE;
-    const result = make(resultBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
-    const readback = make(resultBytes, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
-    const entries = [
-      { binding: 0, resource: { buffer: head } }, { binding: 1, resource: { buffer: params } },
-      { binding: search ? 3 : 2, resource: { buffer: result } },
-    ];
     const midstate = isSha256 ? make(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST) : null;
-    if (midstate) entries.push({ binding: 3, resource: { buffer: midstate } });
-    const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
+    const slotCount = search ? NUM_SLOTS : 1;
+    const slots = Array.from({ length: slotCount }, () => {
+      const params = make(search ? 48 : 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+      const result = make(resultBytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+      const readback = make(resultBytes, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+      const entries = [
+        { binding: 0, resource: { buffer: head } }, { binding: 1, resource: { buffer: params } },
+        { binding: search ? 3 : 2, resource: { buffer: result } },
+      ];
+      if (midstate) entries.push({ binding: 3, resource: { buffer: midstate } });
+      const group = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries });
+      return { params, result, readback, group, parameterBytes: new Uint32Array(search ? 12 : 4) };
+    });
+    const freeSlots = [...slots];
+    const inFlight = [];
     const maxGroups = device.limits.maxComputeWorkgroupsPerDimension;
-    const parameterBytes = new Uint32Array(search ? 12 : 4);
     let fullBatch = INITIAL_POOL_BATCH_HASHES;
     let overflowLimit = MAX_POOL_BATCH_HASHES;
+    let lastCompleted = 0;
+
+    const discardInFlight = async () => {
+      const pending = inFlight.splice(0);
+      await Promise.all(pending.map(async entry => {
+        try { await entry.mapPromise; } catch {}
+        safeUnmap(entry.slot.readback);
+        freeSlots.push(entry.slot);
+      }));
+      lastCompleted = 0;
+    };
 
     while (!lost) {
       const work = currentWork;
@@ -162,40 +184,75 @@ async function mine(start) {
       };
       work.started = performance.now();
       let reported = work.started;
-      while (work.nonce < work.limit && !work.paused && !nextWork && !lost) {
-        const batchStarted = performance.now();
-        const nonce = work.nonce;
-        const target = work.target;
-        const desired = search ? Math.min(overflowLimit, poolBatchLimit(fullBatch, target)) : SOLO_BATCH_HASHES;
-        const count = Number(work.limit - nonce < BigInt(desired) ? work.limit - nonce : BigInt(desired));
-        const iters = search && count >= 1024 ? 16 : 1;
-        parameterBytes.set([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), iters]);
-        if (search) {
-          const bytes = new Uint8Array(parameterBytes.buffer);
-          bytes.set(target, 16);
+      let dispatchNonce = work.nonce;
+      lastCompleted = 0;
+      const desiredInFlight = () => (
+        search && intensity >= 100 && overflowLimit === MAX_POOL_BATCH_HASHES &&
+        work.limit - work.nonce > BigInt(MIN_POOL_BATCH_HASHES)
+          ? NUM_SLOTS
+          : 1
+      );
+      while (!work.paused && !nextWork && !lost && (dispatchNonce < work.limit || inFlight.length > 0)) {
+        const targetDepth = desiredInFlight();
+        while (inFlight.length < targetDepth && freeSlots.length > 0 && dispatchNonce < work.limit &&
+               !work.paused && !nextWork && !lost) {
+          const slot = freeSlots.pop();
+          const nonce = dispatchNonce;
+          const target = work.target;
+          const desired = search ? Math.min(overflowLimit, poolBatchLimit(fullBatch, target)) : SOLO_BATCH_HASHES;
+          const remaining = work.limit - nonce;
+          const count = Number(remaining < BigInt(desired) ? remaining : BigInt(desired));
+          const iters = search && count >= 1024 ? 16 : 1;
+          slot.parameterBytes.set([Number(nonce & 0xffffffffn), count, Number(nonce >> 32n), iters]);
+          if (search) {
+            new Uint8Array(slot.parameterBytes.buffer).set(target, 16);
+          }
+          device.queue.writeBuffer(slot.params, 0, slot.parameterBytes);
+          const encoder = device.createCommandEncoder();
+          if (search) encoder.clearBuffer(slot.result, HIT_COUNT_OFFSET, 4);
+          const pass = encoder.beginComputePass();
+          pass.setPipeline(pipeline);
+          pass.setBindGroup(0, slot.group);
+          const groups = Math.ceil(Math.ceil(count / iters) / 64);
+          const rows = Math.ceil(groups / maxGroups);
+          pass.dispatchWorkgroups(Math.ceil(groups / rows), rows);
+          pass.end();
+          const copyBytes = search ? resultBytes : count * STRIDE;
+          encoder.copyBufferToBuffer(slot.result, 0, slot.readback, 0, copyBytes);
+          const submitted = performance.now();
+          device.queue.submit([encoder.finish()]);
+          const mapPromise = slot.readback.mapAsync(GPUMapMode.READ, 0, copyBytes);
+          mapPromise.catch(() => {});
+          inFlight.push({ slot, nonce, count, copyBytes, target, submitted, depth: inFlight.length + 1, mapPromise });
+          dispatchNonce += BigInt(count);
         }
-        device.queue.writeBuffer(params, 0, parameterBytes);
-        const encoder = device.createCommandEncoder();
-        if (search) encoder.clearBuffer(result, HIT_COUNT_OFFSET, 4);
-        const pass = encoder.beginComputePass();
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0, group);
-        const groups = Math.ceil(Math.ceil(count / iters) / 64);
-        const rows = Math.ceil(groups / maxGroups);
-        pass.dispatchWorkgroups(Math.ceil(groups / rows), rows);
-        pass.end();
-        const copyBytes = search ? resultBytes : count * STRIDE;
-        encoder.copyBufferToBuffer(result, 0, readback, 0, copyBytes);
-        const submitted = performance.now();
-        device.queue.submit([encoder.finish()]);
-        await readback.mapAsync(GPUMapMode.READ, 0, copyBytes);
-        const elapsed = performance.now() - submitted;
+        if (!inFlight.length) break;
+
+        const entry = inFlight.shift();
+        try {
+          await entry.mapPromise;
+        } catch (error) {
+          freeSlots.push(entry.slot);
+          if (lost) break;
+          throw error;
+        }
+        if (lost) {
+          safeUnmap(entry.slot.readback);
+          freeSlots.push(entry.slot);
+          break;
+        }
+        const completed = performance.now();
+        const elapsed = Math.max(0, completed - Math.max(entry.submitted, lastCompleted));
+        const batchMs = Math.max(0, completed - entry.submitted) / entry.depth;
+        lastCompleted = completed;
         work.gpuElapsedMs += elapsed;
-        work.largestBatch = Math.max(work.largestBatch, count);
-        work.longestBatchMs = Math.max(work.longestBatchMs, elapsed);
-        const resultBytesCopy = new Uint8Array(readback.getMappedRange(0, copyBytes)).slice();
-        readback.unmap();
-        if (lost) break;
+        work.largestBatch = Math.max(work.largestBatch, entry.count);
+        work.longestBatchMs = Math.max(work.longestBatchMs, batchMs);
+        const resultBytesCopy = new Uint8Array(entry.slot.readback.getMappedRange(0, entry.copyBytes)).slice();
+        safeUnmap(entry.slot.readback);
+        freeSlots.push(entry.slot);
+
+        const { nonce, count, target } = entry;
         const firstCpu = cpuHash(nonce);
         if (firstCpu.some((byte, index) => byte !== resultBytesCopy[index])) {
           throw mismatchError(resultBytesCopy.subarray(0, STRIDE), firstCpu, gpuError);
@@ -207,11 +264,13 @@ async function mine(start) {
             // Replay this range in smaller batches. A full buffer never silently
             // drops a qualifying nonce, and this attempt doesn't advance the cursor.
             overflowLimit = Math.max(MIN_POOL_BATCH_HASHES, Math.floor(count / 2));
-            await waitForIntensity(batchStarted);
+            await discardInFlight();
+            dispatchNonce = work.nonce;
+            await waitForIntensity(elapsed);
             continue;
           }
           overflowLimit = MAX_POOL_BATCH_HASHES;
-          fullBatch = adjustPoolBatch(fullBatch, count, elapsed);
+          fullBatch = adjustPoolBatch(fullBatch, count, batchMs);
           offsets = new Uint32Array(resultBytesCopy.buffer, OFFSETS_START, hits).sort();
         }
         work.nonce += BigInt(count);
@@ -253,8 +312,9 @@ async function mine(start) {
           reported = now;
           report('progress', work, now);
         }
-        await waitForIntensity(batchStarted);
+        await waitForIntensity(elapsed);
       }
+      await discardInFlight();
       if (lost) return;
       if (work.dispatchId === undefined) {
         report('exhausted', work, performance.now());
