@@ -348,18 +348,33 @@ async function refreshInbox({ background = false } = {}) {
     });
     if (!mounted) return;
     for (const item of items) {
-      if (item.kind === PAYREQ_KIND_GIFT_CLAIMED && item.senderVerified && item.recipientPaymentCode) {
+      if (item.kind === PAYREQ_KIND_GIFT_CLAIMED) {
         const pending = listPendingGifts(props.checkpoint);
         const match = pending.find(
           (g) => (item.fundingTxid && g.txid === item.fundingTxid) || g.txid === item.claimTxid,
         );
-        if (match) {
-          updatePendingGiftStatus(props.checkpoint, match.id, 'claimed');
-          refreshPendingOutgoingGifts();
+        if (match?.giftAtoms) {
+          try {
+            item.amountSats = BigInt(match.giftAtoms);
+          } catch { /* ignore */ }
+        } else if (item.fundingTxid && Array.isArray(history.value)) {
+          const fundingTx = history.value.find((tx) => tx?.txid === item.fundingTxid);
+          if (fundingTx?.amountAtoms && BigInt(fundingTx.amountAtoms) > 0n) {
+            item.amountSats = BigInt(fundingTx.amountAtoms);
+          }
         }
-        const label = item.recipientName || match?.recipientLabel || 'Claim Link Recipient';
-        saveContact(props.checkpoint, item.recipientPaymentCode, label);
-        refreshContacts();
+        const label = item.recipientName || match?.recipientLabel || '';
+        if (label && (!item.title || item.title === 'Claim link claimed')) {
+          item.title = `${label} claimed your link`;
+        }
+        if (item.senderVerified && item.recipientPaymentCode) {
+          if (match) {
+            updatePendingGiftStatus(props.checkpoint, match.id, 'claimed');
+            refreshPendingOutgoingGifts();
+          }
+          saveContact(props.checkpoint, item.recipientPaymentCode, label || 'Claim Link Recipient');
+          refreshContacts();
+        }
       }
     }
     const existingRead = new Map(inboxItems.value.map(item => [item.id, Boolean(item.read)]));
@@ -3285,7 +3300,7 @@ onBeforeUnmount(() => {
                 <strong class="inbox-card-title">{{ item.title }}</strong>
                 <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
               </div>
-              <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="item.amountSats > 0n" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
               <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
               <div class="inbox-card-actions">
                 <button type="button" class="inbox-pay-btn" @click="payInboxRequest(item)">Pay</button>
@@ -3305,7 +3320,7 @@ onBeforeUnmount(() => {
                 <strong class="inbox-card-title">{{ item.title }}</strong>
                 <span v-if="item.senderVerified" class="inbox-verified-badge" title="Verified sender signature">Verified</span>
               </div>
-              <p class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
+              <p v-if="item.amountSats > 0n" class="inbox-card-amount">{{ formatXpi(item.amountSats) }}</p>
               <p v-if="item.memo" class="small inbox-card-memo">{{ item.memo }}</p>
               <div class="inbox-card-actions">
                 <button
