@@ -1,5 +1,5 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
-import { link, node } from './records.js';
+import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
@@ -247,7 +247,7 @@ function currentCards(env: Envelope, area: Area, selection?: Selection) {
   return grid;
 }
 
-export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[]) {
+export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void) {
   const price = panel('XPI energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
@@ -273,6 +273,10 @@ export function networkAnalytics(client: Client, signal: AbortSignal, blockEnvel
   });
   const startStats = independent(stats.content, signal, async () => {
     const env = await new PinnedView(client, signal).get('/stats');
+    const mempool = parseMempool(env.data.mempool);
+    grid.querySelector('[data-mempool-overview="true"]')?.remove();
+    if (mempool) grid.prepend(mempoolOverviewCard(mempool));
+    onMempool?.(mempool);
     return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + env.data.window_blocks + '-block window. Missing values are not zero.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
   const freshness = node('p', 'Block time is a header timestamp, not network finality. ');
