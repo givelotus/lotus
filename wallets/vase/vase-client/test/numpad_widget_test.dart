@@ -180,4 +180,90 @@ void main() {
       expect(tester.widget<Text>(exprFinder).data, '17');
     },
   );
+
+  testWidgets('= key uses operator tone rather than primary CTA tone', (
+    tester,
+  ) async {
+    final wallet = CalculatorWallet()
+      ..balance = WalletBalance(balance: lotusToSats('100'));
+    final model = NumpadModel();
+    final send = SendModel();
+    addTearDown(wallet.dispose);
+    addTearDown(model.dispose);
+    addTearDown(send.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WalletModel>.value(value: wallet),
+          ChangeNotifierProvider<NumpadModel>.value(value: model),
+          ChangeNotifierProvider<SendModel>.value(value: send),
+        ],
+        child: MaterialApp(home: Scaffold(body: NumpadView(onDoneTap: () {}))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final equalsKey = tester.widget<KeyWidget>(
+      find.widgetWithText(KeyWidget, '='),
+    );
+    expect(equalsKey.tone, KeyTone.operator);
+  });
+
+  testWidgets('Done surfaces clear validation errors and clears on edit', (
+    tester,
+  ) async {
+    final wallet = CalculatorWallet()
+      ..balance = WalletBalance(balance: lotusToSats('10'));
+    final model = NumpadModel();
+    final send = SendModel();
+    addTearDown(wallet.dispose);
+    addTearDown(model.dispose);
+    addTearDown(send.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WalletModel>.value(value: wallet),
+          ChangeNotifierProvider<NumpadModel>.value(value: model),
+          ChangeNotifierProvider<SendModel>.value(value: send),
+        ],
+        child: MaterialApp(home: Scaffold(body: NumpadView(onDoneTap: () {}))),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final errorFinder = find.byKey(const ValueKey('calculator-error'));
+
+    // Tapping Done at 0 XPI explains why it failed.
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(errorFinder).data,
+      'Enter an amount greater than 0',
+    );
+
+    // Entering digits clears the submission error immediately.
+    await tester.tap(find.widgetWithText(KeyWidget, '2'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(KeyWidget, '5'));
+    await tester.pump();
+    expect(model.value, '25');
+    expect(tester.widget<Text>(errorFinder).data, '');
+
+    // Exceeding wallet balance explains insufficient balance.
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(errorFinder).data, 'Insufficient balance');
+
+    // Exact balance explains fee headroom requirement.
+    model.setValue('10');
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(errorFinder).data,
+      'Leave enough XPI for the network fee',
+    );
+  });
 }
