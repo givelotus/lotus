@@ -25,6 +25,8 @@ export { default as LotusCopyField } from '../app/components/LotusCopyField.vue'
 
 // Lotus Domain & Wallet Widgets
 export { default as LotusAmount } from '../app/components/LotusAmount.vue'
+export { default as LotusAmountInput } from '../app/components/LotusAmountInput.vue'
+export * from './utils/amount-input'
 export { default as LotusAddress } from '../app/components/LotusAddress.vue'
 export { default as LotusAddressPill } from '../app/components/LotusAddressPill.vue'
 export { default as LotusPaymentQr } from '../app/components/LotusPaymentQr.vue'

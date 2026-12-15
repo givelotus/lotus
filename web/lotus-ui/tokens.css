@@ -11,7 +11,8 @@
  */
 
 :root,
-[data-ui-brand="lotus"] {
+[data-ui-brand="lotus"],
+[data-ui-theme="lotus-light"] {
   color-scheme: light;
   /* Neutral --ui-* Surfaces */
   --ui-surface-bg: #FAF9F6;
@@ -244,39 +245,40 @@
 [data-theme="dark"],
 .ui-dark,
 .lotus-dark,
+[data-ui-theme="lotus-dark"],
 body.body--dark {
   color-scheme: dark;
   /* Neutral --ui-* Surfaces */
-  --ui-surface-bg: #0F1115;
-  --ui-surface-paper: #171A21;
-  --ui-surface-subtle: #1C2029;
-  --ui-surface-muted: #232834;
-  --ui-surface-elevated: #1F2430;
-  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-surface-bg: #0b0e14;
+  --ui-surface-paper: #131822;
+  --ui-surface-subtle: #0d1118;
+  --ui-surface-muted: #1c2333;
+  --ui-surface-elevated: #181f2c;
+  --ui-surface-overlay: rgba(6, 8, 12, 0.62);
   --ui-bg: var(--ui-surface-bg);
   --ui-surface: var(--ui-surface-paper);
   --ui-surface-active: var(--ui-surface-muted);
 
   /* Neutral --ui-* Ink & Text (AA contrast) */
-  --ui-ink-primary: #F4F4F5;
-  --ui-ink-secondary: #D4D4D8;
-  --ui-ink-muted: #A1A1AA;
-  --ui-ink-on-accent: #0F1115;
+  --ui-ink-primary: #f8fafc;
+  --ui-ink-secondary: #cbd5e1;
+  --ui-ink-muted: #94a3b8;
+  --ui-ink-on-accent: #0b0e14;
   --ui-ink: var(--ui-ink-primary);
   --ui-on-accent: var(--ui-ink-on-accent);
 
   /* Neutral --ui-* Borders */
-  --ui-border-default: #2A2F3D;
-  --ui-border-strong: #41485C;
-  --ui-border-subtle: #1E222D;
+  --ui-border-default: rgba(255, 255, 255, 0.09);
+  --ui-border-strong: rgba(255, 255, 255, 0.16);
+  --ui-border-subtle: rgba(255, 255, 255, 0.05);
   --ui-border: var(--ui-border-default);
 
   /* Neutral --ui-* Brand & Accent Slots */
-  --ui-accent-primary: #C084FC;
-  --ui-accent-hover: #D8B4FE;
-  --ui-accent-text: #D8B4FE;
-  --ui-accent-bg: #2B193D;
-  --ui-accent-border: #6B3899;
+  --ui-accent-primary: #e85d99;
+  --ui-accent-hover: #f472b6;
+  --ui-accent-text: #f472b6;
+  --ui-accent-bg: #2a1424;
+  --ui-accent-border: #8a3562;
   --ui-primary: var(--ui-accent-primary);
   --ui-secondary: var(--ui-accent-hover);
   --ui-accent: var(--ui-accent-primary);
@@ -313,39 +315,39 @@ body.body--dark {
   --ui-neutral-border: var(--ui-border-default);
 
   /* Neutral --ui-* Focus, Shadows, & Tooltip */
-  --ui-focus-color: #38BDF8;
-  --ui-focus-ring: 2px solid #38BDF8;
+  --ui-focus-color: #f472b6;
+  --ui-focus-ring: 2px solid #f472b6;
   --ui-focus-offset: 2px;
   --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --ui-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.38);
   --ui-tooltip-bg: var(--ui-ink-primary);
   --ui-tooltip-fg: var(--ui-surface-bg);
 
   /* Canonical --lotus-* Domain Token Aliases */
-  --lotus-surface-bg: #0F1115;
-  --lotus-surface-paper: #171A21;
-  --lotus-surface-subtle: #1C2029;
-  --lotus-surface-muted: #232834;
-  --lotus-surface-elevated: #1F2430;
-  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-surface-bg: #0b0e14;
+  --lotus-surface-paper: #131822;
+  --lotus-surface-subtle: #0d1118;
+  --lotus-surface-muted: #1c2333;
+  --lotus-surface-elevated: #181f2c;
+  --lotus-surface-overlay: rgba(6, 8, 12, 0.62);
   --lotus-bg: var(--lotus-surface-bg);
   --lotus-surface: var(--lotus-surface-paper);
-  --lotus-ink-primary: #F4F4F5;
-  --lotus-ink-secondary: #D4D4D8;
-  --lotus-ink-muted: #A1A1AA;
-  --lotus-ink-on-accent: #0F1115;
+  --lotus-ink-primary: #f8fafc;
+  --lotus-ink-secondary: #cbd5e1;
+  --lotus-ink-muted: #94a3b8;
+  --lotus-ink-on-accent: #0b0e14;
   --lotus-ink: var(--lotus-ink-primary);
   --lotus-on-accent: var(--lotus-ink-on-accent);
-  --lotus-border-default: #2A2F3D;
-  --lotus-border-strong: #41485C;
-  --lotus-border-subtle: #1E222D;
+  --lotus-border-default: rgba(255, 255, 255, 0.09);
+  --lotus-border-strong: rgba(255, 255, 255, 0.16);
+  --lotus-border-subtle: rgba(255, 255, 255, 0.05);
   --lotus-border: var(--lotus-border-default);
-  --lotus-accent-primary: #C084FC;
-  --lotus-accent-hover: #D8B4FE;
-  --lotus-accent-text: #D8B4FE;
-  --lotus-accent-bg: #2B193D;
-  --lotus-accent-border: #6B3899;
+  --lotus-accent-primary: #e85d99;
+  --lotus-accent-hover: #f472b6;
+  --lotus-accent-text: #f472b6;
+  --lotus-accent-bg: #2a1424;
+  --lotus-accent-border: #8a3562;
   --lotus-accent: var(--lotus-accent-primary);
   --lotus-success: #34D399;
   --lotus-success-text: #6EE7B7;
@@ -367,48 +369,56 @@ body.body--dark {
   --lotus-rose-text: #FDA4AF;
   --lotus-rose-bg: #2C181E;
   --lotus-rose-border: #632A39;
-  --lotus-focus-color: #38BDF8;
-  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-focus-color: #f472b6;
+  --lotus-focus-ring: 2px solid #f472b6;
   --lotus-focus-offset: 2px;
   --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.38);
+
+  /* Typography (Lotus dark — Brandon) */
+  --ui-font-sans: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lotus-font-sans: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-font-display: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lotus-font-display: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --lotus-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme="auto"] {
     color-scheme: dark;
     /* Neutral --ui-* Surfaces */
-    --ui-surface-bg: #0F1115;
-    --ui-surface-paper: #171A21;
-    --ui-surface-subtle: #1C2029;
-    --ui-surface-muted: #232834;
-    --ui-surface-elevated: #1F2430;
-    --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+    --ui-surface-bg: #0b0e14;
+    --ui-surface-paper: #131822;
+    --ui-surface-subtle: #0d1118;
+    --ui-surface-muted: #1c2333;
+    --ui-surface-elevated: #181f2c;
+    --ui-surface-overlay: rgba(6, 8, 12, 0.62);
     --ui-bg: var(--ui-surface-bg);
     --ui-surface: var(--ui-surface-paper);
     --ui-surface-active: var(--ui-surface-muted);
 
     /* Neutral --ui-* Ink & Text (AA contrast) */
-    --ui-ink-primary: #F4F4F5;
-    --ui-ink-secondary: #D4D4D8;
-    --ui-ink-muted: #A1A1AA;
-    --ui-ink-on-accent: #0F1115;
+    --ui-ink-primary: #f8fafc;
+    --ui-ink-secondary: #cbd5e1;
+    --ui-ink-muted: #94a3b8;
+    --ui-ink-on-accent: #0b0e14;
     --ui-ink: var(--ui-ink-primary);
     --ui-on-accent: var(--ui-ink-on-accent);
 
     /* Neutral --ui-* Borders */
-    --ui-border-default: #2A2F3D;
-    --ui-border-strong: #41485C;
-    --ui-border-subtle: #1E222D;
+    --ui-border-default: rgba(255, 255, 255, 0.09);
+    --ui-border-strong: rgba(255, 255, 255, 0.16);
+    --ui-border-subtle: rgba(255, 255, 255, 0.05);
     --ui-border: var(--ui-border-default);
 
     /* Neutral --ui-* Brand & Accent Slots */
-    --ui-accent-primary: #C084FC;
-    --ui-accent-hover: #D8B4FE;
-    --ui-accent-text: #D8B4FE;
-    --ui-accent-bg: #2B193D;
-    --ui-accent-border: #6B3899;
+    --ui-accent-primary: #e85d99;
+    --ui-accent-hover: #f472b6;
+    --ui-accent-text: #f472b6;
+    --ui-accent-bg: #2a1424;
+    --ui-accent-border: #8a3562;
     --ui-primary: var(--ui-accent-primary);
     --ui-secondary: var(--ui-accent-hover);
     --ui-accent: var(--ui-accent-primary);
@@ -445,39 +455,39 @@ body.body--dark {
     --ui-neutral-border: var(--ui-border-default);
 
     /* Neutral --ui-* Focus, Shadows, & Tooltip */
-    --ui-focus-color: #38BDF8;
-    --ui-focus-ring: 2px solid #38BDF8;
+    --ui-focus-color: #f472b6;
+    --ui-focus-ring: 2px solid #f472b6;
     --ui-focus-offset: 2px;
     --ui-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --ui-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-    --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+    --ui-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.38);
     --ui-tooltip-bg: var(--ui-ink-primary);
     --ui-tooltip-fg: var(--ui-surface-bg);
 
     /* Canonical --lotus-* Domain Token Aliases */
-    --lotus-surface-bg: #0F1115;
-    --lotus-surface-paper: #171A21;
-    --lotus-surface-subtle: #1C2029;
-    --lotus-surface-muted: #232834;
-    --lotus-surface-elevated: #1F2430;
-    --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+    --lotus-surface-bg: #0b0e14;
+    --lotus-surface-paper: #131822;
+    --lotus-surface-subtle: #0d1118;
+    --lotus-surface-muted: #1c2333;
+    --lotus-surface-elevated: #181f2c;
+    --lotus-surface-overlay: rgba(6, 8, 12, 0.62);
     --lotus-bg: var(--lotus-surface-bg);
     --lotus-surface: var(--lotus-surface-paper);
-    --lotus-ink-primary: #F4F4F5;
-    --lotus-ink-secondary: #D4D4D8;
-    --lotus-ink-muted: #A1A1AA;
-    --lotus-ink-on-accent: #0F1115;
+    --lotus-ink-primary: #f8fafc;
+    --lotus-ink-secondary: #cbd5e1;
+    --lotus-ink-muted: #94a3b8;
+    --lotus-ink-on-accent: #0b0e14;
     --lotus-ink: var(--lotus-ink-primary);
     --lotus-on-accent: var(--lotus-ink-on-accent);
-    --lotus-border-default: #2A2F3D;
-    --lotus-border-strong: #41485C;
-    --lotus-border-subtle: #1E222D;
+    --lotus-border-default: rgba(255, 255, 255, 0.09);
+    --lotus-border-strong: rgba(255, 255, 255, 0.16);
+    --lotus-border-subtle: rgba(255, 255, 255, 0.05);
     --lotus-border: var(--lotus-border-default);
-    --lotus-accent-primary: #C084FC;
-    --lotus-accent-hover: #D8B4FE;
-    --lotus-accent-text: #D8B4FE;
-    --lotus-accent-bg: #2B193D;
-    --lotus-accent-border: #6B3899;
+    --lotus-accent-primary: #e85d99;
+    --lotus-accent-hover: #f472b6;
+    --lotus-accent-text: #f472b6;
+    --lotus-accent-bg: #2a1424;
+    --lotus-accent-border: #8a3562;
     --lotus-accent: var(--lotus-accent-primary);
     --lotus-success: #34D399;
     --lotus-success-text: #6EE7B7;
@@ -499,12 +509,20 @@ body.body--dark {
     --lotus-rose-text: #FDA4AF;
     --lotus-rose-bg: #2C181E;
     --lotus-rose-border: #632A39;
-    --lotus-focus-color: #38BDF8;
-    --lotus-focus-ring: 2px solid #38BDF8;
+    --lotus-focus-color: #f472b6;
+    --lotus-focus-ring: 2px solid #f472b6;
     --lotus-focus-offset: 2px;
     --lotus-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
     --lotus-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-    --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+    --lotus-shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.38);
+
+    /* Typography (Lotus dark — Brandon) */
+    --ui-font-sans: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --lotus-font-sans: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --ui-font-display: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --lotus-font-display: "Brandon", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --ui-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --lotus-font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   }
 }
 
@@ -600,6 +618,35 @@ body.body--dark [data-signet-theme="rapture"] {
   --ui-header-ink: #F6F0E5;
   --ui-tooltip-bg: #F6F0E5;
   --ui-tooltip-fg: #0B0F17;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 1/7 — Carnelian (Warm Roman seal wax & terracotta amber) — Light Mode */
@@ -686,6 +733,35 @@ body.body--dark [data-signet-theme="carnelian"] {
   --ui-header-ink: #F4EDE8;
   --ui-tooltip-bg: #F4EDE8;
   --ui-tooltip-fg: #130F0E;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 2/7 — Lapis Lazuli (Deep celestial ultramarine & golden pyrite) — Light Mode */
@@ -772,6 +848,35 @@ body.body--dark [data-signet-theme="lapis"] {
   --ui-header-ink: #E2E8F0;
   --ui-tooltip-bg: #E2E8F0;
   --ui-tooltip-fg: #0B1120;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 3/7 — Bloodstone (Jasper dark green & iron-oxide crimson) — Light Mode */
@@ -858,6 +963,35 @@ body.body--dark [data-signet-theme="bloodstone"] {
   --ui-header-ink: #E2ECE4;
   --ui-tooltip-bg: #E2ECE4;
   --ui-tooltip-fg: #09140C;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 4/7 — Onyx (High-contrast pitch black & polished silver) — Light Mode */
@@ -944,6 +1078,35 @@ body.body--dark [data-signet-theme="onyx"] {
   --ui-header-ink: #F1F5F9;
   --ui-tooltip-bg: #F1F5F9;
   --ui-tooltip-fg: #0A0A0C;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 5/7 — Sardonyx (Banded cameo layers: mahogany & desert cream) — Light Mode */
@@ -1030,6 +1193,35 @@ body.body--dark [data-signet-theme="sardonyx"] {
   --ui-header-ink: #FEF3C7;
   --ui-tooltip-bg: #FEF3C7;
   --ui-tooltip-fg: #130F0A;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 6/7 — Classic (Original Orchid Violet & Mint) — Light Mode */
@@ -1116,6 +1308,35 @@ body.body--dark [data-signet-theme="classic"] {
   --ui-header-ink: #ECECF2;
   --ui-tooltip-bg: #ECECF2;
   --ui-tooltip-fg: #121218;
+  --ui-surface-overlay: rgba(5, 7, 10, 0.72);
+  --ui-accent-bg: #2B193D;
+  --ui-accent-border: #6B3899;
+  --ui-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --lotus-surface-bg: #0F1115;
+  --lotus-surface-paper: #171A21;
+  --lotus-surface-subtle: #1C2029;
+  --lotus-surface-muted: #232834;
+  --lotus-surface-elevated: #1F2430;
+  --lotus-surface-overlay: rgba(5, 7, 10, 0.72);
+  --lotus-ink-primary: #F4F4F5;
+  --lotus-ink-secondary: #D4D4D8;
+  --lotus-ink-muted: #A1A1AA;
+  --lotus-ink-on-accent: #0F1115;
+  --lotus-border-default: #2A2F3D;
+  --lotus-border-strong: #41485C;
+  --lotus-border-subtle: #1E222D;
+  --lotus-accent-primary: #C084FC;
+  --lotus-accent-hover: #D8B4FE;
+  --lotus-accent-text: #D8B4FE;
+  --lotus-accent-bg: #2B193D;
+  --lotus-accent-border: #6B3899;
+  --lotus-focus-color: #38BDF8;
+  --lotus-focus-ring: 2px solid #38BDF8;
+  --lotus-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.60);
+  --ui-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lotus-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  --lotus-font-display: "Brandon Grotesque", "Inter", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
 }
 
 /* Signet Stone 7/7 — Dynamic Brand Slot ([data-ui-theme="brand"] / [data-signet-theme="brand"]) */

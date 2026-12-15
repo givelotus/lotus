@@ -2156,6 +2156,196 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   background: var(--ui-surface-overlay);
 }
 
+/* Additive UiDrawer enhancements: flush sheet, optional header/body (Vase drawer parity) */
+.ui-drawer--flush {
+  top: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  overscroll-behavior: contain;
+  background: var(--ui-surface-paper);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline-end: env(safe-area-inset-right, 0px);
+}
+
+.ui-drawer--flush.ui-drawer--right {
+  right: 0;
+  left: auto;
+  border-inline-start: 1px solid var(--ui-border);
+}
+
+.ui-drawer--flush.ui-drawer--left {
+  left: 0;
+  right: auto;
+  border-inline-end: 1px solid var(--ui-border);
+}
+
+.ui-drawer--flush .ui-drawer__content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+  padding: 1rem 1.1rem;
+  gap: 0.85rem;
+}
+
+.ui-drawer__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.ui-drawer__heading {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ui-drawer__title {
+  margin: 0;
+  font-size: var(--ui-text-lg, 1.125rem);
+  font-weight: var(--ui-weight-semibold, 600);
+  color: var(--ui-ink-primary);
+}
+
+.ui-drawer__subtitle {
+  margin: 0;
+  font-size: var(--ui-text-sm, 0.875rem);
+  color: var(--ui-ink-muted);
+}
+
+.ui-drawer__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.ui-drawer__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-pill, 9999px);
+  background: transparent;
+  color: var(--ui-ink-secondary);
+  cursor: pointer;
+}
+
+.ui-drawer__close:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-ink-primary);
+}
+
+.ui-drawer__close:focus-visible {
+  outline: var(--ui-focus-ring);
+  outline-offset: var(--ui-focus-offset, 2px);
+}
+
+.ui-drawer__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* UiPasswordStrength — theme-agnostic, --ui-* tokens only */
+.ui-password-strength {
+  display: grid;
+  gap: 0.3rem;
+  --ui-password-strength-tone: var(--ui-ink-muted);
+  --ui-password-strength-tone-text: var(--ui-ink-secondary);
+}
+
+.ui-password-strength--short,
+.ui-password-strength--weak {
+  --ui-password-strength-tone: var(--ui-danger);
+  --ui-password-strength-tone-text: var(--ui-danger-text);
+}
+
+.ui-password-strength--fair {
+  --ui-password-strength-tone: var(--ui-warning);
+  --ui-password-strength-tone-text: var(--ui-warning-text);
+}
+
+.ui-password-strength--good {
+  --ui-password-strength-tone: var(--ui-info);
+  --ui-password-strength-tone-text: var(--ui-info-text);
+}
+
+.ui-password-strength--strong {
+  --ui-password-strength-tone: var(--ui-success);
+  --ui-password-strength-tone-text: var(--ui-success-text);
+}
+
+.ui-password-strength__bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+  height: 4px;
+}
+
+.ui-password-strength__bar {
+  border-radius: var(--ui-radius-pill, 9999px);
+  background: var(--ui-border-strong);
+  transition: background-color 180ms ease;
+}
+
+.ui-password-strength__bar--filled {
+  background: var(--ui-password-strength-tone);
+}
+
+.ui-password-strength__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.15rem;
+  font-size: var(--ui-text-xs, 0.75rem);
+  font-weight: var(--ui-weight-medium, 500);
+  color: var(--ui-ink-secondary);
+}
+
+.ui-password-strength__label {
+  color: var(--ui-password-strength-tone-text);
+}
+
+.ui-password-strength__bits {
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink-muted);
+}
+
+.ui-password-strength__match {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  margin: 0;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-pill, 9999px);
+  font-size: var(--ui-text-xs, 0.75rem);
+  font-weight: var(--ui-weight-semibold, 600);
+}
+
+.ui-password-strength__match--ok {
+  color: var(--ui-success-text);
+  background: var(--ui-success-bg);
+  border-color: var(--ui-success-border);
+}
+
+.ui-password-strength__match--bad {
+  color: var(--ui-danger-text);
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-border);
+}
+
 .ui-page-container {
   position: relative;
   flex: 1 1 0%;
@@ -2251,6 +2441,7 @@ body.body--dark .ui-tabs__trigger[data-state='active'] {
   .ui-btn,
   .ui-input__control,
   .ui-progress__bar,
+  .ui-password-strength__bar,
   .ui-drawer {
     transition: none;
   }

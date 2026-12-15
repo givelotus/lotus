@@ -51,6 +51,8 @@ export interface UiBrandPalette {
   readonly primary: string
   readonly secondary: string
   readonly accent: string
+  /** Optional dark-mode `--ui-accent` override (palettes whose dark accent differs from `accent`). */
+  readonly darkAccent?: string
   readonly light: UiThemeModeColors
   readonly dark: UiThemeModeColors
 }
@@ -67,6 +69,7 @@ export const UI_BRAND_PALETTES: Readonly<
     primary: lotusLight.accent.primary,
     secondary: lotusLight.accent.hover,
     accent: lotusLight.accent.primary,
+    darkAccent: lotusDark.accent.primary,
     light: {
       bg: lotusLight.surface.bg,
       paper: lotusLight.surface.paper,
@@ -321,7 +324,7 @@ export function createUiThemeVars(
   return {
     '--ui-primary': mode === 'dark' ? colors.primaryText : palette.primary,
     '--ui-secondary': palette.secondary,
-    '--ui-accent': palette.accent,
+    '--ui-accent': mode === 'dark' && palette.darkAccent ? palette.darkAccent : palette.accent,
     '--ui-primary-text': colors.primaryText,
     '--ui-secondary-text': colors.secondaryText,
     '--ui-accent-text': colors.accentText,
