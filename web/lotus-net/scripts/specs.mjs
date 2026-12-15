@@ -400,7 +400,8 @@ export function renderSpecs({ root = repo, out = path.join(project, 'public'), a
     if (page.slug === 'scripts') html = anchorInstructions(html, instructionAnchors)
     const { body, headings } = structure(html, page.numbered === false ? '' : number, file)
     const vectors = vectorSection(page.slug)
-    const article = body.replace(/<\/h1>/, () => '</h1>' + vectors)
+    // The test-vector list closes the page, after its sections.
+    const article = body + vectors
     const ids = [...article.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
     const repeated = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))]
     if (repeated.length) throw new Error(`Specification structure:\n${file}: duplicate anchor ${repeated.map(id => '#' + id).join(', ')} with the test-vector section`)

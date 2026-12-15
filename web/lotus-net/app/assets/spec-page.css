@@ -61,7 +61,7 @@
 .spec-article svg { max-width: 100%; height: auto; }
 
 /* Code, as on the site's article pages. */
-.spec-article code { overflow-wrap: anywhere; font-size: .92em; }
+.spec-article code { overflow-wrap: anywhere; font-family: var(--lotus-font-mono, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace); font-size: .9em; }
 .spec-article pre {
   max-width: 100%;
   background: #eee7e9;
