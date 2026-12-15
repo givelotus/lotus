@@ -1,6 +1,6 @@
 // Every Lotus descriptor hashes with the node's "Lotus/<name>" tags.
 //
-// Vectors from lotusd lotus-v20.0.0-preview.5 (cda82be7e1):
+// Vectors from lotusd at cda82be7e1:
 // - src/test/lotus_tagged_hash_tests.cpp: TaggedHash(Output, "abc").
 // - src/test/data/fee_vectors.json "keyhash-payment-1in-2out": the spent coin
 //   is locked to the keyhash branch of the x-only generator point, whose leaf
