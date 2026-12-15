@@ -1,6 +1,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
+import PasswordEntropyBar from '../components/ui/PasswordEntropyBar.vue'
 import { createSharedAccountClient } from './shared-account.mjs'
 const { t } = useI18n({ useScope: 'global' })
 const { sharedAccountAuth } = useRuntimeConfig().public
@@ -110,8 +111,17 @@ async function resetPassword() {
         <p class="reset-lead">Use at least 12 characters. Resetting signs you out on other devices.</p>
         <label>New password
           <input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
+          <PasswordEntropyBar :password="password" />
         </label>
-        <label>Confirm new password
+        <label>
+          <span class="field-header-row">
+            <span>Confirm new password</span>
+            <span
+              v-if="confirmation.length > 0"
+              class="pw-match-badge"
+              :class="password === confirmation ? 'is-match' : 'is-mismatch'"
+            >{{ password === confirmation ? '✓ Passwords match' : 'Passwords don’t match' }}</span>
+          </span>
           <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required :disabled="busy">
         </label>
         <label v-if="sharedAccountAuth" class="recovery-check">
@@ -229,4 +239,16 @@ input:not([type="checkbox"]) {
   color: var(--ink-muted, #52525b);
   text-decoration: underline;
 }
+.field-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.pw-match-badge {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.pw-match-badge.is-match { color: #047857; }
+.pw-match-badge.is-mismatch { color: #b91c1c; }
 </style>
