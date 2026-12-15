@@ -217,7 +217,7 @@ def main():
 
         if is_windows:
             archive = dist / f'{name}.zip'
-            with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+            with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as zf:
                 for path in sorted(stage.rglob('*')):
                     if path.is_file():
                         zf.write(path, arcname=str(path.relative_to(temporary)))
