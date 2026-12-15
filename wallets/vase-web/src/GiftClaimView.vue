@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
+import VaseDrawer from './VaseDrawer.vue';
 import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
@@ -661,9 +662,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    v-if="open"
-    class="inbox-drawer-backdrop"
-    :class="{ 'envelope-backdrop--fading': mode === 'claim' && envelopePhase === 'fading' }"
+    v-if="open && mode === 'claim'"
+    class="envelope-claim-backdrop"
+    :class="{ 'envelope-backdrop--fading': envelopePhase === 'fading' }"
     role="dialog"
     aria-modal="true"
     aria-labelledby="gift-claim-title"
@@ -672,7 +673,6 @@ onBeforeUnmount(() => {
   >
     <!-- CLAIM MODE: FULL-BLEED THEMED ENVELOPE -->
     <div
-      v-if="mode === 'claim'"
       class="envelope-card"
       :class="`envelope-theme--${activeTheme} envelope-phase--${envelopePhase}`"
       :data-theme="activeTheme"
@@ -775,16 +775,20 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- PENDING OUTGOING PAYMENT LINKS MODE -->
-    <div v-else-if="mode === 'pending'" class="gift-sheet-card" data-testid="gift-pending-sheet">
-      <header class="gift-sheet-header">
-        <div>
-          <h2 id="gift-claim-title">Pending Payment Links</h2>
-          <p class="small muted">Track unclaimed links and reclaim expired funds back to your wallet.</p>
-        </div>
-        <button type="button" class="icon-action-btn" aria-label="Close Pending Payment Links" @click="closeSheet">✕</button>
-      </header>
+  <!-- PENDING OUTGOING PAYMENT LINKS MODE -->
+  <VaseDrawer
+    v-else-if="open && mode === 'pending'"
+    :open="open"
+    title="Pending Payment Links"
+    subtitle="Track unclaimed links and reclaim expired funds back to your wallet."
+    title-id="gift-claim-title"
+    close-label="Close Pending Payment Links"
+    test-id="gift-claim-view"
+    content-test-id="gift-pending-sheet"
+    @close="closeSheet"
+  >
 
       <p v-if="!paymentLinksAvailable" role="alert" class="error small">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
       <template v-else>
@@ -851,17 +855,19 @@ onBeforeUnmount(() => {
           <button type="button" data-testid="gift-new-link-btn" @click="emit('switch-mode', 'create')">New Payment Link</button>
         </div>
       </template>
-    </div>
+  </VaseDrawer>
 
-    <!-- CREATE / GENERATE PAYMENT LINK MODE -->
-    <div v-else class="gift-sheet-card">
-      <header class="gift-sheet-header">
-        <div>
-          <h2 id="gift-claim-title">Generate Payment Link</h2>
-          <p class="small muted">Lock XPI in a Claim Link with an optional 4-digit PIN and envelope theme.</p>
-        </div>
-        <button type="button" class="icon-action-btn" aria-label="Close Payment Link view" @click="closeSheet">✕</button>
-      </header>
+  <!-- CREATE / GENERATE PAYMENT LINK MODE -->
+  <VaseDrawer
+    v-else-if="open"
+    :open="open"
+    title="Generate Payment Link"
+    subtitle="Lock XPI in a Claim Link with an optional 4-digit PIN and envelope theme."
+    title-id="gift-claim-title"
+    close-label="Close Payment Link view"
+    test-id="gift-claim-view"
+    @close="closeSheet"
+  >
 
       <p v-if="!paymentLinksAvailable" role="alert" class="error small">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
       <div v-else-if="createdShareUrl" class="gift-share-box" data-testid="gift-share-box">
@@ -1103,11 +1109,19 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </section>
-    </div>
-  </div>
+  </VaseDrawer>
 </template>
 
 <style scoped>
+.envelope-claim-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(6, 8, 12, 0.72);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
 .gift-sheet-card,
 .envelope-card {
   width: min(100%, 480px);
@@ -1235,6 +1249,7 @@ onBeforeUnmount(() => {
 .gift-sheet-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.45rem;
   align-items: center;
   margin-top: 0.15rem;

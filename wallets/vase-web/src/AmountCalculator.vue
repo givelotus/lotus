@@ -446,7 +446,10 @@ function onCycleUnit() {
   align-items: center;
   justify-content: flex-end;
   gap: .4rem;
+  height: 20px;
   min-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
   font-size: .78rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
