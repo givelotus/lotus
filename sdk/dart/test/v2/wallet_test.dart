@@ -475,6 +475,93 @@ void main() {
       });
     });
 
+    group('fee bounds', () {
+      late final rates = FeeParameters(
+        relayAtomsPerKcu: BigInt.from(14800),
+        floorAtomsPerKcu: BigInt.from(3700),
+        dustLimitAtoms: BigInt.from(10000),
+      );
+      // A hostile index can publish any rate. This one prices a one-input
+      // payment at most of a 1,000,000 XPI coin.
+      late final hostile = FeeParameters(
+        relayAtomsPerKcu: BigInt.from(1000000000000),
+        floorAtomsPerKcu: BigInt.from(1000000000000),
+        dustLimitAtoms: BigInt.from(10000),
+      );
+      late final bigCoin = V2SpendableCoin(
+        txid: coin.txid,
+        outIndex: 0,
+        output: V2Output.payment(
+          BigInt.from(1000000) * atomsPerXpi,
+          key.branchRoot,
+        ),
+        key: key,
+        height: 1,
+      );
+      final amount = BigInt.from(1000000);
+
+      V2BuiltTransaction send(FeeParameters rates, {BigInt? expectedFee}) =>
+          buildV2Payment(
+            policy: V2FeePolicy.indexed(rates),
+            network: V2Network.regtest,
+            coins: [bigCoin],
+            recipients: [V2Recipient(recipient, amount)],
+            changeBranchRoot: change.branchRoot,
+            tipHeight: 200,
+            auxRand: () => _zeroAux,
+            expectedFee: expectedFee,
+          );
+
+      test('refuses to sign a fee above the hard ceiling', () {
+        expect(
+          () => send(hostile),
+          throwsA(
+            isA<PaymentFeeExceededException>().having(
+              (e) => e.fee,
+              'fee',
+              greaterThan(maxPaymentFeeAtoms),
+            ),
+          ),
+        );
+      });
+
+      test('quotes the fee it signs and refuses a higher live fee', () {
+        final quoted = quotePayment(
+          policy: V2FeePolicy.indexed(rates),
+          network: V2Network.regtest,
+          coins: [bigCoin],
+          recipients: [V2Recipient(recipient, amount)],
+          tipHeight: 200,
+        );
+        expect(send(rates, expectedFee: quoted).fee, quoted);
+        final raised = FeeParameters(
+          relayAtomsPerKcu: rates.relayAtomsPerKcu * BigInt.two,
+          floorAtomsPerKcu: rates.floorAtomsPerKcu,
+          dustLimitAtoms: rates.dustLimitAtoms,
+        );
+        expect(
+          () => send(raised, expectedFee: quoted),
+          throwsA(
+            isA<PaymentFeeChangedException>().having(
+              (e) => e.fee,
+              'fee',
+              greaterThan(quoted),
+            ),
+          ),
+        );
+        expect(
+          () => quotePayment(
+            policy: V2FeePolicy.indexed(hostile),
+            network: V2Network.regtest,
+            coins: [bigCoin],
+            recipients: [V2Recipient(recipient, amount)],
+            tipHeight: 200,
+          ),
+          throwsA(isA<PaymentFeeExceededException>()),
+        );
+      });
+    });
+
     test('pays the recipient, returns change and pays the exact fee', () {
       final built = buildV2Payment(
         policy: V2FeePolicy.recommended,
