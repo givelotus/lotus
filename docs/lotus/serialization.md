@@ -297,7 +297,6 @@ TxHash = H_txhash(ChainID || TxHeaderCore || FullInputsRoot || OutputsRoot)   11
 ```
 
 - TxID leaves out witness arguments; TxHash covers every byte of the transaction.
-- A transaction of version 1 or 2 (regtest only) is named by the double SHA-256 of its legacy serialization, as both TxID and TxHash.
 
 ## Branch trees
 
@@ -306,18 +305,14 @@ A branch is the root of a binary tree of scripts ([branch trees](scripts.md#bran
 ```text
 Leaf(script)    = H_branch(00 || Bytes(script))
 BranchNode(a,b) = H_branch(01 || min(a,b) || max(a,b))
-LegacyBridgeLeaf(coin_script, witness_script)
-                = H_branch(03 || Bytes(coin_script) || Bytes(witness_script))
 ```
 
 | Preimage prefix | Structure |
 | --- | --- |
 | `00` | Leaf: `Bytes(script)` |
 | `01` | Node: the two children, smaller first |
-| `03` | Legacy bridge selector leaf (never a tree member) |
 
 - `min` and `max` compare the two 32-byte hashes as unsigned little-endian 256-bit integers: the last byte is the most significant. This is the same reading of a hash used to compare a BlockID with its target, and the byte order of every integer in the transaction format and the VM.
-- For a legacy coin, `coin_script` is its `scriptPubKey` ([spending a legacy coin](transactions.md#legacy-bridge-invocation-and-message)).
 
 ## Signing messages
 
@@ -334,7 +329,6 @@ Rules: [signature messages](scripts.md#signature-messages). Node: `SigningMessag
 
 ```text
 SpendSelector = 01 || input_index:u32 || branch_index:u32 || Leaf(script)           41 bytes
-SpendSelector = 01 || input_index:u32 || 00000000 || LegacyBridgeLeaf             41 bytes, legacy bridge input
 MintSelector  = 03 || token_id:h32 || positive_delta:u128 || Leaf(mint_script)      81 bytes
 ```
 
@@ -363,16 +357,7 @@ Rules: [coin record](state.md#coin-record). Node: `src/lotus_v2/sparse_state.cpp
 
 ### Coin output wire
 
-The bytes a coin contributes wherever its output is hashed or stored (`CoinEntry`, `OwnInputHash`, coin introspection, the coin record):
-
-| Coin | Wire |
-| --- | --- |
-| Native | The `Output` encoding |
-| Legacy (from a version 1 or 2 output) | `80 \|\| value:u64 \|\| Bytes(scriptPubKey)` |
-
-- `80` is not a valid output flags byte, so the first byte tells the two apart.
-- A legacy `scriptPubKey` is at most 10,000 bytes and the value is at most `MAX_MONEY`.
-- Example: `80 8096980000000000 19 76a914751e76e8199196d454941c45d1b3a323f1433bd688ac`, from the node's `src/test/data/v2_legacy_bridge.json` "P2PKH bridge" vector, reproduced in [spending a legacy coin](transactions.md#spending-a-legacy-coin).
+Wherever a coin's output is hashed or stored (`CoinEntry`, `OwnInputHash`, coin introspection, the coin record), it contributes its `Output` encoding.
 
 ### Coin record
 
@@ -392,7 +377,6 @@ The bytes a coin contributes wherever its output is hashed or stored (`CoinEntry
 | --- | ---: | --- |
 | Native coin with a state root: outpoint 36, output length 1, output 227, metadata 34 | 298 | `MAX_NATIVE_COIN_BYTES` |
 | Native coin without a state root | 266 | `MAX_NATIVE_STATELESS_COIN_BYTES` |
-| Any coin, legacy included: outpoint 36, output length 3, legacy output 1 + 8 + 3 + 10,000 = 10,012, metadata 34 | 10,085 | `MAX_COIN_BYTES` |
 
 - The metadata suffix after the output is 34 bytes, 17 of them the version and lifespan suffix.
 - No size here guarantees cache-line alignment.
@@ -617,7 +601,7 @@ The mint input above is an example: its token ID `1f97bf81…4a8c` is `Leaf` of 
 | `Lotus/owninput` | `OwnInputHash` preimage |
 | `Lotus/sighash` | Signing message preimage |
 | `Lotus/merkleidx` | Indexed tree nodes and empty root |
-| `Lotus/branch` | Branch leaves, nodes and the legacy bridge leaf |
+| `Lotus/branch` | Branch leaves and nodes |
 | `Lotus/contractstate` | `STATEHASH` tuples |
 | `Lotus/txroot` | Transaction root leaves and nodes |
 | `Lotus/utxo` | Coin tree leaves and nodes |

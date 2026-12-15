@@ -3800,5 +3800,21 @@
     "privacyLink": "개인정보 처리방침",
     "securityHeading": "보안 안내",
     "securityBody": "Lotus 및 Vase 지원팀은 시드 문구, 개인 키 또는 복구 공유 조각을 절대 요구하지 않습니다. 누구에게도 공유하지 마세요."
+  },
+  "specPage": {
+    "titleSuffix": "명세",
+    "contents": "명세 목차",
+    "navLabel": "명세",
+    "source": "이 페이지의 원본",
+    "vectors": "적합성 테스트 벡터",
+    "singlePage": "한 페이지로 읽기",
+    "pager": "이전 및 다음 페이지",
+    "previous": "이전",
+    "next": "다음",
+    "groups": {
+      "protocol": "프로토콜",
+      "building": "Lotus 기반 개발",
+      "conformance": "적합성"
+    }
   }
 }

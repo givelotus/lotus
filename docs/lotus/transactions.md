@@ -4,14 +4,8 @@ A Lotus transaction is a version, a lock word, a list of inputs and a list of ou
 
 ## Versions
 
-| Network | Accepted versions | Reject reason |
-| --- | --- | --- |
-| Mainnet, testnet | 7 | `bad-txns-version` |
-| Regtest | 7, and the inherited 1 and 2 | `bad-txns-version` |
-
-- Every transaction in a block, the coinbase included, has an accepted version. A coinbase of a version the network does not accept rejects the block (`bad-cb-version`).
-- Version 7 is chosen so that no parser for Bitcoin-family or Lotus Legacy transactions (versions 1 and 2) mistakes a Lotus transaction for one of its own.
-- Regtest keeps versions 1 and 2 for its inherited tests; [Spending a legacy coin](#spending-a-legacy-coin) gives how their coins are spent.
+- A transaction's version is 7. Any other version rejects (`bad-txns-version`); a coinbase of any other version rejects the block (`bad-cb-version`).
+- Version 7 is chosen so that no parser for Bitcoin-family transactions mistakes a Lotus transaction for one of its own.
 - An unknown version or flags value rejects.
 - There is no transaction-kind field: a coinbase is recognized by its input.
 - There is no token-operation byte, scriptSig, annex, hidden per-input signature-mode byte, separate mint section or optional trailing section.
@@ -255,7 +249,7 @@ The 24 path bytes are six distinct sorted paths over four branches, each a lengt
 | Largest burn with a token | 171 |
 | Largest burn without a token | 139 |
 
-The size of a `Coin` record holding an output is in [coin record](serialization.md#coin-record); a regtest legacy coin is the largest.
+The size of a `Coin` record holding an output is in [coin record](serialization.md#coin-record).
 
 ### Consequences of the output bounds
 
@@ -402,87 +396,3 @@ This is mempool policy, not consensus.
 - The mempool holds at most one transaction per `TxID`. A second variant of a `TxID` already in the mempool is refused (`txn-already-in-mempool`).
 - When Snowstorm's vote picks a different variant of a `TxID` the mempool holds, the mempool replaces its variant with the winner, which keeps the entry's place, fee, time and children ([Snowstorm](snowstorm.md)).
 - A rejection of a version 7 transaction is remembered by `TxHash` only, never by `TxID`, so an invalid variant cannot block the valid one that follows. A failure that does not depend on the witness arguments, such as rejected parents, is remembered by `TxID`.
-
-## Spending a legacy coin
-
-A legacy coin is a coin created by a version 1 or 2 transaction output. Only regtest accepts those versions, so legacy coins exist only on regtest; mainnet and testnet hold none.
-
-- A legacy coin is native value: it has no flags, token, state, branches or paths.
-- Wherever a Lotus coin contributes its output bytes, a legacy coin contributes its legacy wire ([Coin output wire](serialization.md#coin-output-wire)): in the coin record, `CoinEntry`, `CoinLeaf`, `CoinsRoot`, `OwnInputHash` and coin introspection.
-- The codec accepts any `scriptPubKey` up to 10,000 bytes, but only the two templates below can be spent.
-- A version 1 or 2 transaction spends only legacy coins (`bad-txns-legacy-spends-native-coin`).
-- A version 7 transaction spends a legacy coin only through the bridge below.
-
-### Legacy bridge spend rules
-
-A version 7 input with flags `01` whose resolved coin is a legacy coin is a legacy-bridge input. Mint and coinbase inputs resolve no coin, so they never are. The rules apply in order:
-
-| Rule | Reject reason |
-| --- | --- |
-| The coin's `scriptPubKey` is exactly P2PKH `76 a9 14 <hash:20> 88 ac` (25 bytes) or P2SH `a9 14 <hash:20> 87` (23 bytes) | `bad-txns-native-legacy-coin-template` |
-| `path_index` is 0, the input has exactly one witness, and that witness has no siblings. The path checks do not apply, because the coin has no paths | `bad-txns-native-legacy-coin-witness` |
-| P2SH: the witness script is the redeem script and `HASH160(redeem_script)` equals the coin's 20-byte hash. Its arguments are any number of stack items | `bad-txns-native-legacy-p2sh-hash` |
-| P2PKH: the witness script is empty and the arguments are exactly `[signature, public_key]`, with `public_key` a 33-byte compressed SEC key (prefix `02` or `03`); an uncompressed key rejects | `bad-txns-native-legacy-coin-witness` |
-| P2PKH: `HASH160(public_key)` equals the coin's 20-byte hash | `bad-txns-native-legacy-p2pkh` |
-
-`HASH160(x) = RIPEMD160(SHA256(x))`, as in the legacy template.
-
-### Legacy bridge invocation and message
-
-A legacy-bridge input has exactly one invocation: witness `0`, kind spend, `branch_index = 0`. Its `SpendSelector` uses the bridge leaf in place of `Leaf(script)`:
-
-`LegacyBridgeLeaf(scriptPubKey, witness_script)`, and the selector with `branch_index` zero, are laid out in [branch trees](serialization.md#branch-trees) and [selectors](serialization.md#selectors).
-
-- `witness_script` is empty for P2PKH and the redeem script for P2SH.
-- Prefix `03` differs from the branch domain's leaf prefix `00` and node prefix `01`. No branch leaf equals a bridge leaf, so a signature for a bridge spend never verifies as a native spend by the same key, or the reverse.
-- The bridge leaf is checked against no root, because the coin has no branches. It binds the signature to the coin's template and to the redeem script.
-- `SigMessage` is otherwise exactly as for a native spend, in all three modes ([Signing messages](serialization.md#signing-messages)): mode `00` commits `TxID` and `CoinsRoot`, modes `01` and `02` commit `OwnInputHash(i)`, and mode `02` requires `i < output_count`.
-- Legacy-bridge and native inputs can be mixed in one transaction.
-
-### Legacy bridge signatures and scripts
-
-- **P2PKH.** No script runs. `signature` is encoded as a `CHECKSIG` operand: 64 bytes (mode `00`), or 64 bytes followed by mode `01` or `02`. Any other length or mode byte, including a 65th byte `00`, rejects.
-- **P2PKH signature.** It is a valid BIP340 signature over `SigMessage(i, witness 0, mode)` by the x-only key `public_key[1..33]`. Verification ignores the prefix byte, so an `03` key signs with the negated secret, as BIP340 requires. An invalid signature rejects the transaction; there is no false result.
-- **P2SH.** The legacy script interpreter evaluates the coin's `scriptPubKey` exactly as for a legacy P2SH spend. The scriptSig is the minimal push of each witness argument in order (bottom of the stack first), then the minimal push of the redeem script. Legacy limits apply, including the 520-byte element limit on the redeem script.
-- **P2SH signatures.** Each `CHECKSIG` or `CHECKMULTISIG` signature is a legacy signature (DER ECDSA or 64-byte legacy Schnorr, not BIP340) plus one hash-type byte, which selects the mode. The signed message is `SigMessage(i, witness 0, mode)`; `scriptCode` does not change it.
-- **P2SH locks.** `CHECKLOCKTIMEVERIFY` compares its operand with the transaction's lock word. The lock is time-based when `lock_kind` is `02` and height-based otherwise. The operand is of the same kind (legacy threshold 500,000,000) and at most `lock_value`, and the input's sequence is not `ffffffff`. `CHECKSEQUENCEVERIFY` applies BIP68 to the input's sequence.
-- A legacy-bridge witness never enters the Lotus VM: there is no `OP_SUCCESS_N` scan of the redeem script, and no Lotus opcode is available to it.
-
-| Hash type | Legacy meaning | Mode |
-| --- | --- | --- |
-| `41` | ALL\|FORKID | `00` |
-| `c1` | ALL\|FORKID\|ANYONECANPAY | `01` |
-| `c3` | SINGLE\|FORKID\|ANYONECANPAY | `02` |
-| any other | | the check fails |
-
-### Worked example: a legacy bridge spend
-
-This is lotusd's `src/test/data/v2_legacy_bridge.json` "P2PKH bridge" vector, reproduced by `tools/lotus-v2-reference/tests/test_legacy_bridge.py`. The vector file fixes ChainID to 32 zero bytes; no network has that chain id. The test also checks the P2SH 2-of-2 and mixed legacy and native vectors in that file.
-
-| Input | Value |
-| --- | --- |
-| Secret key | `1` |
-| `public_key` | `0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798` |
-| Coin | 10,000,000 atoms to `76a914751e76e8199196d454941c45d1b3a323f1433bd688ac` |
-| Outpoint | `00..00 01 : 0` (the `prev_txid` wire bytes are 31 zero bytes, then `01`) |
-| Sequence, lock | `ffffffff`, `0` |
-| Signature | 64-byte zero placeholder |
-| Output | one 9,000,000-atom OP_TRUE output |
-
-```text
-tx               = 07000000 0000000000000000 0100 0100
-                   0000000000000000000000000000000000000000000000000000000000000001 00000000 ffffffff 01
-                   00 01 00 00 02 40 <64 zero bytes> 21 0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798
-                   00 4054890000000000 01 469dd82cc01ad4caaecfdcd5e079d365862f1c2f94052b7729cc36a59f53863e 01 01 00
-LegacyCoinOutput = 80 8096980000000000 19 76a914751e76e8199196d454941c45d1b3a323f1433bd688ac
-LegacyBridgeLeaf = f0ae8a72b988791ff47d001ef977dd115241496c21bf9d0f9740c221bc22dbfa
-CoinLeaf(0)      = 47ca48f488a36059886ecd5863a05a7e6539e7555fe1382ef3dfba397b5b017d   (= CoinsRoot, one input)
-OwnInputHash(0)  = 4f801d144487b8000e1cd64ccd5677702eec5bf0142a79c1e4549a4782b3ff9b
-TxID             = 01b629e248aa7bfddd4a2137396c09d3e97aefd8322ddcc6cbb6704f013c9b88
-SigMessage mode 00 = 6944a252b8941638f6ea283056bc6feab423f293e803891958c6efd5c1345d95
-SigMessage mode 01 = d0c3f557f52a4ecb47de996a596802f677448e1595056266734fd323477ad2af
-SigMessage mode 02 = 0cb2bfd8287e9794fe3df571ac80fe6b8e0e841dc9017aed519754fc6857619f
-```
-
-- The placeholder signature does not change any of these digests, because arguments are outside `TxID` and `SigMessage`.
-- The `Coin` record for this coin, at outpoint `00..1f:5`, height 7, parent MTP 1234, not a coinbase and `fee_per_output = 0`, is 106 bytes, with `23` (35) as its output length prefix.

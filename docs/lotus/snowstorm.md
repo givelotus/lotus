@@ -7,6 +7,7 @@ Snowstorm is how Lotus nodes agree on which transactions the next block holds be
 - Each node reconciles its mempool with a sample of its outbound peers.
 - Peers exchange rateless set sketches (cells of a GF(2^64) syndrome code) and fetch only the transactions they are missing.
 - When enough polled peers agree on the same set, the node freezes it as an epoch batch. Batches stack: each one extends the batches frozen before it on the same tip.
+- A node behind its peers freezes the batch that at least `a` of its polled peers have already frozen (freeze by adoption, core §6.11).
 - A miner mines the frozen batches. A receiver that holds those batches rebuilds the block from a sealed header instead of downloading its transactions.
 
 ## What it does not do
@@ -24,6 +25,8 @@ Snowstorm is how Lotus nodes agree on which transactions the next block holds be
 | Off | `-snowstorm=0` |
 | Requires | `-txrelayshortids=1` |
 | Excludes | Avalanche transaction pre-consensus (`-avalanchepreconsensus`, `-avalanchepreconsensusmining`) |
+
+Snowstorm decides between mempool transactions; Avalanche transaction pre-consensus is not used with it. While Snowstorm is on, the node refuses to start with either pre-consensus option.
 
 ## Peers and sampling
 
@@ -81,4 +84,4 @@ Putting C into the open set instead, giving `AB | DCE`, does not meet this requi
 
 ## Limits
 
-The core's known limits are listed in [core §13](snowstorm-core.md). The main ones: liveness is supported against about 10% hostile peers, not 20%; the sample is drawn from outbound connections, so there is no Sybil resistance beyond that; and a node that froze a different batch from its peers stays apart from them until the next tip.
+The core's known limits are listed in [core §13](snowstorm-core.md). The main ones: liveness is supported against about 10% hostile peers, not 20%, and the sample is drawn from outbound connections only.

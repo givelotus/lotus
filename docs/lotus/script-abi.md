@@ -172,7 +172,7 @@ A contract can truthfully satisfy an interface's method signatures—passing com
 
 ## Language version 1: entries and policies
 
-Language version 1 (`languageVersion: 1`) adds explicit entrypoints and a companion policy artifact. Legacy source, language version 0, keeps precisely its existing meaning, and so does the explicit eCash target. No `OP_DEFINE` or `OP_INVOKE` exists: bytes `89` and `8a` mean SPLIT and NUM2BIN.
+Language version 1 (`languageVersion: 1`) adds explicit entrypoints and a companion policy artifact. Language version 0 source keeps precisely its existing meaning, and so does the explicit eCash target. No `OP_DEFINE` or `OP_INVOKE` exists: bytes `89` and `8a` mean SPLIT and NUM2BIN.
 
 ### Four different objects
 

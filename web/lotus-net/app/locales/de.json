@@ -3800,5 +3800,21 @@
     "privacyLink": "Datenschutzerklärung",
     "securityHeading": "Sicherheitshinweis",
     "securityBody": "Der Support von Lotus und Vase fragt niemals nach Ihrer Seed-Phrase, Ihren privaten Schlüsseln oder Ihren Wiederherstellungsanteilen. Teilen Sie diese niemals mit anderen."
+  },
+  "specPage": {
+    "titleSuffix": "Spezifikation",
+    "contents": "Inhalt der Spezifikation",
+    "navLabel": "Spezifikation",
+    "source": "Quelle dieser Seite",
+    "vectors": "Konformitätsvektoren",
+    "singlePage": "Auf einer Seite lesen",
+    "pager": "Vorherige und nächste Seite",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "groups": {
+      "protocol": "Protokoll",
+      "building": "Auf Lotus entwickeln",
+      "conformance": "Konformität"
+    }
   }
 }

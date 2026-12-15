@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs"
+
 const publicBuild = process.env.LOTUS_PUBLIC_BUILD === "1"
 const publicCitizens = publicBuild && process.env.LOTUS_PUBLIC_CITIZENS === "1"
 const publicMining = publicCitizens && process.env.LOTUS_PUBLIC_MINING === "1"
@@ -118,6 +120,11 @@ const localizedPageNames = new Set([
   "legacy",
   "legacy-sdk",
 ])
+// scripts/specs.mjs (prepare:site) writes the specification's page list; each page is prerendered.
+const specNav = new URL("./app/data/specs/nav.json", import.meta.url)
+const specRoutes: string[] = existsSync(specNav)
+  ? JSON.parse(readFileSync(specNav, "utf8")).groups.flatMap((group: { pages: { route: string }[] }) => group.pages.map((page) => page.route))
+  : []
 const localizedPrerenderRoutes = publicBuild
   ? nonDefaultLocales.flatMap((loc) =>
       localizedPublicPaths.map((p) => (p === "/" ? `/${loc}/` : `/${loc}${p}`)),
@@ -184,7 +191,7 @@ export default defineNuxtConfig({
       }
     },
   },
-  // scripts/specs.mjs writes the versioned reference directly into public/.
+  // scripts/specs.mjs writes the specification's vectors, examples and reference pages into public/.
   nitro: {
     devProxy: localMemberPilot ? {
       "/api/auth": { target: memberBackend + "/api/auth" },
@@ -197,9 +204,11 @@ export default defineNuxtConfig({
           ? ["/citizens/", "/citizens/profile/", "/citizens/reset-password/", "/review/account/", "/review/reset-password/"]
           : hostedReview ? ["/citizens/", "/citizens/profile/", "/review/", "/review/reset-password/"] : []),
         ...localizedPrerenderRoutes,
+        ...specRoutes,
       ],
       ignore: [
-        /^\/(developers|legacy)\/specs\//,
+        /^\/legacy\/specs\//,
+        /^\/developers\/specs\/(?:vectors|examples|00505898|177e6e4a)\//,
         /^\/developers\/docs\//,
         /^\/vase\//,
         ...(!memberPilot ? [/^\/citizens\/?$/] : []),

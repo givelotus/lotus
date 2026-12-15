@@ -3800,5 +3800,21 @@
     "privacyLink": "Política de privacidad",
     "securityHeading": "Recordatorio de seguridad",
     "securityBody": "El soporte de Lotus y Vase nunca te pedirá tu frase semilla, tus claves privadas ni tus fragmentos de recuperación. Nunca los compartas con nadie."
+  },
+  "specPage": {
+    "titleSuffix": "Especificación",
+    "contents": "Contenido de la especificación",
+    "navLabel": "Especificación",
+    "source": "Fuente de esta página",
+    "vectors": "Vectores de conformidad",
+    "singlePage": "Leer en una sola página",
+    "pager": "Páginas anterior y siguiente",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "groups": {
+      "protocol": "Protocolo",
+      "building": "Construir sobre Lotus",
+      "conformance": "Conformidad"
+    }
   }
 }

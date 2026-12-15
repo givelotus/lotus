@@ -3800,5 +3800,21 @@
     "privacyLink": "プライバシーポリシー",
     "securityHeading": "セキュリティに関するご注意",
     "securityBody": "Lotus および Vase のサポートが、シードフレーズ、秘密鍵、リカバリーシェアをお尋ねすることは決してありません。誰にも共有しないでください。"
+  },
+  "specPage": {
+    "titleSuffix": "仕様",
+    "contents": "仕様の目次",
+    "navLabel": "仕様",
+    "source": "このページのソース",
+    "vectors": "適合性テストベクター",
+    "singlePage": "1ページで読む",
+    "pager": "前後のページ",
+    "previous": "前へ",
+    "next": "次へ",
+    "groups": {
+      "protocol": "プロトコル",
+      "building": "Lotus で構築する",
+      "conformance": "適合性"
+    }
   }
 }

@@ -1,6 +1,6 @@
 # Lotus Language Reference
 
-Status: active development specification, tracking `tools/lotus-compiler` and targeting the [Lotus VM](scripts.md) (bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@givelotus/compiler`.
+This page specifies the language `tools/lotus-compiler` compiles, targeting the [Lotus VM](scripts.md) (bytecode) and [Script and wallet ABI](script-abi.md). Every complete `lotus` contract and token listing in this document is compile-checked in CI against `@givelotus/compiler`.
 
 ---
 
@@ -468,7 +468,7 @@ Plain `//` and `/* ... */` comments remain ignored. Contiguous `///` lines immed
 
 - **`wallet invariant { ... }`:** Compiled as a standalone 0-argument script (constructor bindings + `tx`/`this.coin` introspection only).
 - **`wallet in { ... }` / `wallet out { ... }`:** Compiled as a standalone script taking the **exact initial witness stack `[p1, ..., pk]`** already prepared for `function f(p1: T1, ..., pk: Tk)` (plus constructor bindings + `tx`/`this.coin` introspection).
-- Referencing a body-local variable inside a `wallet` clause fails closed with **`E0421`**. Every `wallet` script enforces the same VM limits (`MAX_SCRIPT = 8192`, `MAX_OPS = 4096`, Edition `"2026.2"+` nominal hash strictness).
+- Referencing a body-local variable inside a `wallet` clause fails closed with **`E0421`**. Every `wallet` script enforces the same compiler limits as a method script (`MAX_SCRIPT = 8192` bytes, below the VM's 10,000-byte script limit; `MAX_OPS = 4096`; Edition `"2026.2"+` nominal hash strictness).
 
 #### `artifact.semantics` (`lotus/contract-semantics/1`) & `lotus/contract-attestation/1`
 
@@ -659,7 +659,7 @@ void runVaultPreserve({
 ```
 <!-- sdk-tabs:end -->
 
-> **Rust SDK status:** `sdk/rust/` currently provides the core, RPC, and Chronik crates (`lotus-core`, `lotus-rpc`, `lotus-chronik`); contract runtime bindings and `walletChecks` VM helpers are planned.
+> **Rust SDK:** `sdk/rust/` provides the core, RPC, and Chronik crates (`lotus-core`, `lotus-rpc`, `lotus-chronik`).
 
 ### 6.8 Interfaces (`interface` / `implements`)
 

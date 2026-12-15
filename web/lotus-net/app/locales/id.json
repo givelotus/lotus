@@ -3800,5 +3800,21 @@
     "privacyLink": "Kebijakan Privasi",
     "securityHeading": "Pengingat keamanan",
     "securityBody": "Tim dukungan Lotus dan Vase tidak akan pernah meminta frasa seed, kunci privat, atau bagian pemulihan Anda. Jangan pernah membagikannya kepada siapa pun."
+  },
+  "specPage": {
+    "titleSuffix": "Spesifikasi",
+    "contents": "Daftar isi spesifikasi",
+    "navLabel": "Spesifikasi",
+    "source": "Sumber halaman ini",
+    "vectors": "Vektor kesesuaian",
+    "singlePage": "Baca dalam satu halaman",
+    "pager": "Halaman sebelumnya dan berikutnya",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "groups": {
+      "protocol": "Protokol",
+      "building": "Membangun di Lotus",
+      "conformance": "Kesesuaian"
+    }
   }
 }

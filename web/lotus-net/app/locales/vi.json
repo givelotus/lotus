@@ -3800,5 +3800,21 @@
     "privacyLink": "Chính sách quyền riêng tư",
     "securityHeading": "Nhắc nhở bảo mật",
     "securityBody": "Đội ngũ hỗ trợ Lotus và Vase không bao giờ yêu cầu cụm từ hạt giống, khóa riêng tư hay các phần khôi phục của bạn. Đừng bao giờ chia sẻ chúng với bất kỳ ai."
+  },
+  "specPage": {
+    "titleSuffix": "Đặc tả",
+    "contents": "Mục lục đặc tả",
+    "navLabel": "Đặc tả",
+    "source": "Nguồn của trang này",
+    "vectors": "Vectơ kiểm tra tuân thủ",
+    "singlePage": "Đọc trên một trang",
+    "pager": "Trang trước và trang sau",
+    "previous": "Trước",
+    "next": "Tiếp",
+    "groups": {
+      "protocol": "Giao thức",
+      "building": "Xây dựng trên Lotus",
+      "conformance": "Tuân thủ"
+    }
   }
 }

@@ -26,7 +26,7 @@ The rules are the same on every network. Only the genesis work differs.
 
 - Block 1 has gross entitlement $S_0 = B_0 + T_g = 12{,}413{,}580.322265$ XPI.
 - The values were set by owner decision on 2026-12-05, after the [monetary simulation](research/plans/lotus-monetary-simulation.md), section 4c; they come from the [issuance calibration](research/plans/lotus-v2-issuance-calibration.md).
-- The anchors are compiled constants of each network's monetary profile (`LaunchMonetaryProfile`, fields `boot_shift`, `dust_limit`, `genesis_tail`, `genesis_work`, `ref_shift`, `index_tail`). There is no profile digest. Changing any of them is a consensus change.
+- The anchors are compiled constants of each network's monetary profile (`LaunchMonetaryProfile`, fields `boot_shift`, `dust_limit`, `genesis_tail`, `genesis_work`, `ref_shift`, `index_tail`). Changing any of them is a consensus change.
 
 Node: `src/lotus_v2/monetary.cpp:124-147` (`LaunchMonetaryProfile`, per-network profiles), `src/lotus_v2/monetary.h:104` (`LAUNCH_BOOTSTRAP_RESERVE_XPI`), `src/consensus/amount.h:211` (`MAX_MONEY`).
 
@@ -337,7 +337,6 @@ Node: `src/node/miner.cpp:164` `SplitCoinbaseClaim`; `src/node/mining_pool.cpp:9
 - A slate fixes only proportions, because the vote precedes the block's fees. With treasury share $A$, output $i$ gets at least $\lfloor v_i A / \sum v \rfloor$; the rounding remainder goes to the first output.
 - A slate that is empty or has no positive value never becomes a contender.
 - An operator names the slate its node proposes with `-avalanchetreasuryaddress`. There is no other switch.
-- There is no treasury contract or faucet state.
 
 ### Small shares
 
@@ -359,7 +358,6 @@ Node: `src/kernel/chainparams.cpp` `FUND_KEY_HASH`; `src/node/mining_pool.h:56` 
 
 - Winner selection, treasury voting and pre-consensus template enforcement (`PreConsensusPolicy`) are Avalanche block-parking policies (`ParkingPolicy`, `src/policy/block/parkingpolicy.h`) that `Chainstate::ConnectTip` applies only once the node has a quorum (`ParkBlock` / `UnparkBlock`). They never enter deterministic block validation, `UtxoRoot`, `MonetaryState` or historical replay.
 - All three payouts (`Miner`, `Staker`, `Treasury`) are outputs of the coinbase. A block's coinbase outputs enter the coin set in the next block ([state](state.md)), so adding the staker and treasury outputs changes no byte of `Subtree A` or `UtxoRoot`.
-- There is no treasury covenant, genesis vesting contract, controller singleton coin, on-chain treasury state root, protocol faucet balance or treasury field in `MonetaryState`.
 - Reward and voting weights are linear in admitted stake.
 
 ## References

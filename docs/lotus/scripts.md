@@ -587,9 +587,7 @@ When a wallet simulates a transaction to discover what outputs, locks and fundin
 
 A branch commits to an owner's binary tree of scripts. A spend reveals one script and proves its membership; the tree is unordered.
 
-The leaf, node and legacy bridge leaf hashes are in [branch trees](serialization.md#branch-trees).
-
-- `LegacyBridgeLeaf` is never a member of a branch tree. It is only the selector leaf of an input spending a legacy coin ([Transactions](transactions.md)), and its prefix `03` keeps it distinct from every leaf and node preimage.
+The leaf and node hashes are in [branch trees](serialization.md#branch-trees).
 
 ### Membership proofs
 
@@ -687,7 +685,6 @@ Signers authorize the resolved input policies and the exact scripts and proofs c
 
 - For each spend input it commits to the complete serialized output, in wire order. Outpoints, flags, sequences and core witnesses are already in `InputCore(i)`, and `input_count` is bound in `TxHeaderCore` inside `TxID`.
 - For a mint input it is the single byte `00` (zero-length `Bytes`). This keeps `CoinLeaf[0 .. input_count - 1]` aligned with input indices and cannot be confused with a serialized output.
-- For a legacy coin it is the legacy coin output wire ([Coin output wire](serialization.md#coin-output-wire)).
 - It excludes confirmation height, creation MTP and coinbase status. Those fields remain authenticated contextual inputs for locks and maturity; they do not affect the signing digest.
 - Moving the same ordinary coin to a different block can change contextual validity without changing the signature's intent.
 

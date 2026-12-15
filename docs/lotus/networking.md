@@ -25,7 +25,6 @@ A Lotus node accepts P2P connections only over WebSocket and WebTransport.
 - Each side sends `version`, then `verack` after accepting the peer's `version`. The node keeps the inherited `version` payload with its optional-field rules and nonce handling.
 - The node's protocol version is 70017 (`PROTOCOL_VERSION`). It accepts peers from version 70016 (`MIN_PEER_PROTO_VERSION`). This number gates the inherited facilities only.
 - User agent and starting height are untrusted diagnostics.
-- The handshake does not compare chain id or genesis. See [Not in Lotus at launch](not-in-lotus-at-launch.md).
 - After the handshake the node uses `sendheaders`, `sendcmpct`, `ping`/`pong`, `getaddr`, `addr`/`addrv2`, `inv`, `getdata`, `notfound` and `getheaders`/`headers` with the payload meanings below.
 - Unknown inventory types are ignored, never read as another known type. Unknown consensus versions and flags still reject; network negotiation cannot change that.
 
@@ -143,7 +142,6 @@ The block size limit has no ceiling ([Blocks, headers and proof of work](blocks.
 - A receiver never reserves memory by a declared length: every buffer grows with the bytes that arrive.
 - The WebSocket decoder holds the frame as read, the unmasked message and the decoded (decompressed) message at once, then hands the decoded message to the message buffer. The WebTransport decoder holds the frame and the decoded message likewise.
 - So receiving a block of $n$ bytes can hold about $3n$ at the peak, and $2n$ for most of the transfer, before the block itself. The buffers are released when the message is handed on.
-- Decoding a frame as it arrives, so that the transport holds a bounded buffer, needs no wire-format change: an uncompressed frame declares its length, and an independently compressed one its decompressed size. See [Not in Lotus at launch](not-in-lotus-at-launch.md).
 
 ### HTTP
 
@@ -210,8 +208,8 @@ Each stake in an Avalanche proof names a coin and is signed with a compressed se
 - The coin is stakeable only if it is an unspent native output with no flags, no token and no state, whose single branch is the leaf of the keyhash program `DUP BLAKE3 PUSH32 h EQUALVERIFY CHECKSIG` and whose paths are `[[0]]`.
 - This is the lock of a type-1 (keyhash) address for `x`, so a coin received at an ordinary wallet address can be staked without moving it. The proof format carries nothing more.
 - The stake's amount, creation height and coinbase flag must match the coin, and the coin must have the network's stake confirmations ([Network parameters](network-parameters.md#avalanche-stakes-and-quorum)).
-- Legacy outputs and every other native lock (bare key, multisig, script) cannot be staked.
-- A proof's payout script must be a native keyhash program ([regtest differs](network-parameters.md#what-regtest-keeps-different)).
+- No other lock (bare key, multisig, script) can be staked.
+- A proof's payout script must be a native keyhash program.
 
 ## Connections and relay timing
 
