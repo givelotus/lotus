@@ -113,7 +113,6 @@ void main() {
         ChronikV2Client.openPinnedRegtest(
           url,
           profile: profile,
-          nodeHashOrder: LotusNodeHashOrder.reverseDigest,
           client: httpClient,
         );
     await expectLater(open('https://example.invalid'), throwsArgumentError);
@@ -129,7 +128,7 @@ void main() {
     blockOne = profile.blockOne;
     final client = await open();
     expect(client.regtestProfile, same(profile));
-    expect(client.regtestCheckpointRpc, '${'44' * 31}01');
+    expect(client.regtestCheckpointRpc, profile.blockOne);
     visited.clear();
     blockOne = '55' * 32;
     await expectLater(client.branchUtxos([HEX.decode(root)]), throwsStateError);
@@ -186,7 +185,6 @@ void main() {
   });
 
   for (final (order, pathHash) in [
-    (LotusNodeHashOrder.reverseDigest, '${'02' * 31}01'),
     (LotusNodeHashOrder.digest, '01${'02' * 31}'),
   ]) {
     test('core hash paths and checkpoint use ${order.name}', () async {
@@ -195,7 +193,6 @@ void main() {
       final client = ChronikV2Client(
         'http://127.0.0.1',
         regtestCheckpointRpc: pathHash,
-        nodeHashOrder: order,
         client: MockClient((request) async {
           final path = request.url.path;
           visited.add(path);
@@ -255,7 +252,6 @@ void main() {
       var reported = replacement;
       final client = ChronikV2Client(
         'http://h',
-        nodeHashOrder: order,
         client: MockClient((request) async {
           expect(request.method, 'GET');
           expect(request.url.path, '/tx/$pathHash');
@@ -283,14 +279,11 @@ void main() {
       () async {
         final numericDigest = HEX.decode('01${'02' * 31}');
         final letterDigest = HEX.decode('ab${'cd' * 31}');
-        final uppercasePath = order == LotusNodeHashOrder.digest
-            ? 'AB${'CD' * 31}'
-            : '${'CD' * 31}AB';
+        final uppercasePath = 'AB${'CD' * 31}';
         final requested = <String>[];
         var reported = <int>[];
         final client = ChronikV2Client(
           'http://h',
-          nodeHashOrder: order,
           client: MockClient((request) async {
             requested.add(request.url.pathSegments.last);
             return http.Response.bytes(
@@ -334,7 +327,6 @@ void main() {
         var requests = 0;
         final client = ChronikV2Client(
           'http://h',
-          nodeHashOrder: order,
           client: MockClient((request) async {
             requests++;
             expect(request.method, 'POST');
@@ -454,7 +446,7 @@ void main() {
     'pinned Chronik requires loopback, native binding and block one',
     () async {
       final checkpointWire = '01${'02' * 31}';
-      final checkpoint = '${'02' * 31}01';
+      final checkpoint = checkpointWire;
       expect(
         () => ChronikV2Client(
           'https://public.example',
@@ -1048,7 +1040,6 @@ void main() {
     expect(event?.status, TxStatus.TX_STATUS_FROZEN);
     final client = ChronikV2Client(
       'http://127.0.0.1',
-      nodeHashOrder: LotusNodeHashOrder.digest,
       client: MockClient((request) async {
         expect(request.url.path, '/tx/${HEX.encode(txid)}');
         return http.Response.bytes(
@@ -1065,6 +1056,18 @@ void main() {
       (await client.tx(event!.txid)).status,
       TxStatus.TX_STATUS_UNCONFIRMED,
     );
+  });
+
+  test('default clients write hashes in digest order', () {
+    final digest = List<int>.generate(32, (i) => i);
+    final defaultClient = ChronikV2Client('http://localhost');
+    final publicTestnet = ChronikV2Client.publicTestnet();
+    addTearDown(defaultClient.close);
+    addTearDown(publicTestnet.close);
+    for (final client in [defaultClient, publicTestnet]) {
+      expect(client.formatRpcHash(digest), HEX.encode(digest));
+    }
+    expect(txidToRpcHex(digest), HEX.encode(digest));
   });
 
   test('default clients subscribe with the node script type "branch"', () {

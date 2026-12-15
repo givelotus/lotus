@@ -786,7 +786,7 @@ void main() {
         final confirmedPayment = payment!;
         expect(
           path,
-          '/tx/${HEX.encode(confirmedPayment.txid.reversed.toList())}',
+          '/tx/${HEX.encode(confirmedPayment.txid)}',
         );
         return http.Response.bytes(
           FakeChronik.pbTx(confirmedPayment.txid, confirmedPayment.tx.outputs, [
@@ -911,7 +911,6 @@ void main() {
     final client = await ChronikV2Client.openPinnedRegtest(
       'https://127.0.0.1',
       profile: pins,
-      nodeHashOrder: LotusNodeHashOrder.reverseDigest,
       client: transport,
     );
     final storage = _MemoryPaymentStorage();
@@ -1131,7 +1130,7 @@ void main() {
     expect(wallet.spendableCoins, hasLength(1));
     final recovered = wallet.spendableCoins.single;
     expect(recovered.key.branchRoot, target.destinationRoot);
-    expect(recovered.outpointKey, '${'00' * 31}37:1');
+    expect(recovered.outpointKey, '37${'00' * 31}:1');
     final payment = wallet.constructTransaction([
       V2Recipient(fixtureKey(3).address(V2Network.regtest), xpi),
     ]);
@@ -1581,7 +1580,7 @@ void main() {
   });
 
   test(
-    'testnet displays digest-order payment IDs and reconciles core Chronik lookups',
+    'every network displays digest-order payment IDs and reconciles core Chronik lookups',
     () async {
       final testKeys = fixtureKeys(network: V2Network.testnet);
       final testChronik = FakeChronik(network: V2Network.testnet);
@@ -1602,7 +1601,7 @@ void main() {
       expect(testWallet.receiptTransactionId(asymmetrical), '01${'00' * 30}fe');
       expect(
         regtestWallet.receiptTransactionId(asymmetrical),
-        'fe${'00' * 30}01',
+        '01${'00' * 30}fe',
       );
       testChronik.confirmed.add(
         coinTo(testKeys.receiveKey, xpi * BigInt.from(5)),
@@ -1616,10 +1615,7 @@ void main() {
       );
       final indexed = testChronik.mempool.values.single;
       final displayId = HEX.encode(indexed.txid);
-      expect(
-        testChronik.mempool.keys.single,
-        HEX.encode(indexed.txid.reversed.toList()),
-      );
+      expect(testChronik.mempool.keys.single, displayId);
       expect(await testWallet.checkPendingPayment(), displayId);
       expect(testChronik.broadcasts, hasLength(1));
     },

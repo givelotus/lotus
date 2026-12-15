@@ -67,7 +67,6 @@ Future<ChronikV2Client> _pinnedGiftChronik() async {
   final chronik = await ChronikV2Client.openPinnedRegtest(
     'http://127.0.0.1:9999',
     profile: profile,
-    nodeHashOrder: LotusNodeHashOrder.reverseDigest,
     client: transport,
   );
   addTearDown(chronik.close);

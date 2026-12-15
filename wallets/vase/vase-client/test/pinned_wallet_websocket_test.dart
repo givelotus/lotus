@@ -55,7 +55,6 @@ class _Fixture {
     final client = await ChronikV2Client.openPinnedRegtest(
       '$scheme://127.0.0.1:$port',
       profile: pins,
-      nodeHashOrder: LotusNodeHashOrder.reverseDigest,
       client: transport,
     );
     addTearDown(client.close);

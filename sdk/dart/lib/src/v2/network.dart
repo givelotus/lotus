@@ -104,11 +104,7 @@ enum V2Network {
   }
 
   LotusNodeHashOrder get _transactionIdOrder => switch (this) {
-    testnet =>
-      publicTestnetRpcReversesHashes
-          ? LotusNodeHashOrder.reverseDigest
-          : LotusNodeHashOrder.digest,
-    regtest => LotusNodeHashOrder.reverseDigest,
+    testnet || regtest => lotusNodeHashOrder,
     mainnet => throw UnsupportedError(
       'No admitted transaction ID profile for $name',
     ),
@@ -132,10 +128,7 @@ enum V2Network {
     required String? caip2,
   }) => switch (this) {
     regtest =>
-      rpcGenesis ==
-              LotusNodeHashOrder.reverseDigest.formatDigest(
-                HEX.decode(regtestGenesisChronik),
-              ) &&
+      rpcGenesis == regtestGenesisRpc &&
           chronikGenesis == regtestGenesisChronik &&
           rpcDomain == regtestSigningDomain &&
           chronikDomain == regtestSigningDomain &&

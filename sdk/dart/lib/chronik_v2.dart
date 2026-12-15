@@ -248,7 +248,6 @@ class ChronikV2Client {
   final Uri _base;
   final http.Client _http;
   final bool _ownsHttp;
-  final LotusNodeHashOrder _nodeHashOrder;
   final Duration timeout;
   final String? regtestCheckpointRpc;
   final ChronikRegtestProfile? regtestProfile;
@@ -271,20 +270,18 @@ class ChronikV2Client {
       _base.toString().replaceFirst(RegExp(r'/$'), '');
 
   /// Format a digest for this client's core Chronik paths.
-  String formatRpcHash(List<int> digest) => _nodeHashOrder.formatDigest(digest);
+  String formatRpcHash(List<int> digest) =>
+      lotusNodeHashOrder.formatDigest(digest);
 
-  /// Defaults to the commissioned regtest's core Chronik hash order.
   ChronikV2Client(
     String url, {
     http.Client? client,
     String? regtestCheckpointRpc,
-    LotusNodeHashOrder nodeHashOrder = LotusNodeHashOrder.reverseDigest,
     Duration timeout = const Duration(seconds: 30),
   }) : this._regtest(
          url,
          client: client,
          regtestCheckpointRpc: regtestCheckpointRpc,
-         nodeHashOrder: nodeHashOrder,
          timeout: timeout,
        );
 
@@ -292,13 +289,11 @@ class ChronikV2Client {
     String url, {
     required http.Client? client,
     required this.regtestCheckpointRpc,
-    required LotusNodeHashOrder nodeHashOrder,
     required this.timeout,
     this.regtestProfile,
   }) : isPublicTestnet = false,
        _publicBlockOne = null,
        _publicIndexProfile = null,
-       _nodeHashOrder = nodeHashOrder,
        _base = _regtestBase(url, regtestCheckpointRpc),
        _http = client ?? http.Client(),
        _ownsHttp = client == null;
@@ -324,7 +319,6 @@ class ChronikV2Client {
   static Future<ChronikV2Client> openPinnedRegtest(
     String url, {
     required ChronikRegtestProfile profile,
-    required LotusNodeHashOrder nodeHashOrder,
     http.Client? client,
     Duration timeout = const Duration(seconds: 30),
   }) async {
@@ -332,10 +326,7 @@ class ChronikV2Client {
       url,
       client: client,
       regtestProfile: profile,
-      regtestCheckpointRpc: nodeHashOrder.formatDigest(
-        HEX.decode(profile.blockOne),
-      ),
-      nodeHashOrder: nodeHashOrder,
+      regtestCheckpointRpc: profile.blockOne,
       timeout: timeout,
     );
     try {
@@ -379,9 +370,6 @@ class ChronikV2Client {
   }) : isPublicTestnet = true,
        _publicBlockOne = blockOne,
        _publicIndexProfile = indexProfile,
-       _nodeHashOrder = publicTestnetRpcReversesHashes
-           ? LotusNodeHashOrder.reverseDigest
-           : LotusNodeHashOrder.digest,
        regtestCheckpointRpc = null,
        regtestProfile = null,
        _base = Uri.parse('$publicTestnetGateway$_publicTestnetPath'),
@@ -417,7 +405,9 @@ class ChronikV2Client {
         'Connected node does not match the Lotus regtest profile',
       );
     }
-    final checkpointHash = HEX.encode(_nodeHashOrder.parseDigest(checkpoint));
+    final checkpointHash = HEX.encode(
+      lotusNodeHashOrder.parseDigest(checkpoint),
+    );
     for (final (height, hash) in [
       (0, regtestProfile?.genesis ?? regtestGenesisChronik),
       (1, checkpointHash),
@@ -659,7 +649,7 @@ class ChronikV2Client {
     // Chronik checks for a 32-byte hash before parsing a decimal height.
     final hash = selector.toLowerCase();
     if (_hexHash.hasMatch(hash)) {
-      return _nodeHashOrder.formatDigest(info.hash) == hash;
+      return lotusNodeHashOrder.formatDigest(info.hash) == hash;
     }
     return _blockHeight.hasMatch(selector) &&
         int.tryParse(selector, radix: 10) == info.height;
@@ -692,7 +682,7 @@ class ChronikV2Client {
   /// Exact block totals for a block hash in digest order.
   Future<({BigInt inputs, BigInt coinbase, BigInt outputs, BigInt burned})>
   blockTotalsByHash(List<int> hash) =>
-      blockTotals(_nodeHashOrder.formatDigest(hash));
+      blockTotals(lotusNodeHashOrder.formatDigest(hash));
 
   /// Resolved unspent outputs with any of [branchRoots] at any position.
   /// The confirmed portion pins one view across every page and root batch.
@@ -1133,7 +1123,7 @@ class ChronikV2Client {
   Future<V2ChronikTx> tx(List<int> txid) async {
     final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
-      await _protobuf('tx/${_nodeHashOrder.formatDigest(requested)}'),
+      await _protobuf('tx/${lotusNodeHashOrder.formatDigest(requested)}'),
     );
     if (HEX.encode(t.txid) != HEX.encode(requested)) {
       throw StateError('Chronik returned a different transaction');
