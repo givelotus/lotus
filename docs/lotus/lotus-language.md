@@ -768,6 +768,39 @@ contract TokenRules implements InlineStatefulTransferRules {
 
 Compiling `TokenRules` emits the exact same bytecode and `policy.root` as an identical contract without `implements`, while recording `InlineStatefulTransferRules` (`lotus/interface/inline-stateful-transfer-rules/1`) and `stateBindings.transfer = [{ param: "unlock_height", state: "TokenState", field: "unlock_height", fieldIndex: 0, type: "Int" }]` in `artifact.implements`.
 
+
+### 6.9 View functions (`view`)
+
+A view function runs only in the wallet and guards nothing: no spend is ever checked by it.
+
+A contract or token may declare views beside its methods. A view computes what a wallet needs before it builds a spend: a quote, the amount claimable at a height, the successor coin's value or state, whether a path is open. Its body is a helper body (§4.2), so it has no loop, and it returns one value of an existing type.
+
+```lotus
+function cost(tokens: Amount, num: Int, den: Int): Amount {
+    return (tokens * num + den - 1) / den;
+}
+
+contract Sale<seller: BranchRoot, price_num: Int, price_den: Int> {
+    function buy(tokens: Amount) {
+        require(tx.outputs[0].exclusive_branch(seller));
+        require(tx.outputs[0].value >= cost(tokens, price_num, price_den));
+    }
+
+    view quote(tokens: Amount): Amount {
+        return cost(tokens, price_num, price_den);
+    }
+}
+```
+
+- **One formula.** `buy` and `quote` call the same helper, so both scripts contain the same lowered opcodes and the quote has the script's rounding. Put any formula a view shares with a method in a top-level `function`.
+- **Nothing calls a view.** A method, a helper or another view that calls one is rejected (`E0426`).
+- **Inputs are parameters.** A view reads its parameters and the constructor values, nothing else. Pass what the wallet knows (the coin's value, its decoded state, the height or time the spend will lock to, a signed oracle message) as parameters. A view whose script would read the transaction, a coin, a signature, a lock or the clock is rejected (`E0427`); there is no network access.
+- **No consensus effect.** A view has no leaf and is in no branch. Adding, changing or removing one leaves every method script, the root and the address unchanged. `view` is recognised only as `view NAME (` among a contract's members, so the change needs no new edition and other uses of the word are unaffected.
+- **Interface file.** Each view is published in the artifact's `views` array with its parameters, result type and script ([Script and wallet ABI](script-abi.md#views-in-lotuscontract-artifact2)).
+- **Running one.** `runView(artifact, name, args)` from `@givelotus/compiler/views` (also exported by `@givelotus/compiler/browser`) recompiles the artifact's source, rejects it unless every field matches, and runs the view's script on an evaluator of the VM's stack, arithmetic, byte and hash opcodes, with the VM's integer widths and truncating division. It returns a `bigint`, `boolean` or bytes. A failed `require` in a view is an error, not a result.
+
+The gallery's [`vesting.lotus`](../../tools/lotus-compiler/examples/gallery/vesting.lotus) and [`fixed-price-sale.lotus`](../../tools/lotus-compiler/examples/gallery/fixed-price-sale.lotus) test each view result by running it through the compiled method in the reference VM, and check that the same spend one atom off is rejected.
+
 ---
 
 ## 7. Diagnostics & Advisory Lints Catalog

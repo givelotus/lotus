@@ -169,6 +169,35 @@ A contract can truthfully satisfy an interface's method signatures—passing com
 3. **Authenticate `stateBindings` preimages:** When populating witness arguments from `stateBindings`, decode the UTXO's inline `state_data` and verify `STATEHASH(decoded_fields) == coin.state_root` locally. If `state_data` is missing, malformed, or does not hash to `coin.state_root`, fail closed—never guess or substitute default witness values.
 4. **Display exact asset deltas and maximum fee:** Compute and present exact native XPI and token deltas across all inputs and outputs (including any royalty, change, or burn outputs) together with the exact maximum transaction fee for explicit user approval before signing.
 
+### `views` in `lotus/contract-artifact/2`
+
+A contract's view functions ([Lotus language](lotus-language.md#69-view-functions-view)) are published in an optional top-level `views` array. A view guards nothing: no spend is ever checked by it, and its script is not in the policy. Artifacts without views omit the field, so their bytes are unchanged; the schema stays `lotus/contract-artifact/2`.
+
+```json
+{
+  "name": "quote",
+  "params": [{ "name": "tokens", "type": "Amount" }],
+  "returns": "Amount",
+  "scriptHex": "7a10…",
+  "sourceMap": [ … ]
+}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `name` | Yes | View name, unique case-insensitively among the contract's views and methods. |
+| `params` | Yes | Ordered `{ name, type }` parameters, encoded like method arguments; the first is deepest on the stack. |
+| `returns` | Yes | Canonical type of the result (`Int`, `Amount`, `Bool`, `Bytes32`, `StateRoot`, `Bytes(N)`, ...). |
+| `scriptHex` | Yes | The view's script, with constructor values bound. It contains only push, stack, conditional, arithmetic, byte, hash and `STATEHASH` opcodes and leaves exactly its result. |
+| `sourceMap` | Yes | UTF-8 source spans per instruction, as for methods. |
+| `templateSlots` | No | Constructor slots, present on template artifacts; instantiation rebinds them as it does in methods. |
+
+Rules for a reader:
+
+- A view's result is input to a spend the script then checks. A wallet signs on the strength of the spend it built and the script's checks, never on a view's result alone.
+- Outside data, such as an oracle's signed price, is a view parameter, as it is a method parameter. The artifact gives the parameter's name and type; fetching it is the application's job.
+- `verifyArtifactSource` recompiles the source and compares `views` with every other field, so a changed view script rejects the artifact. A runtime from another compiler version rejects any artifact, as before. A reader that does not know `views` can ignore it: it changes no script, leaf or root. The Dart artifact parsers read only the fields they know and accept artifacts with views.
+
 ## Language version 1: entries and policies
 
 Language version 1 (`languageVersion: 1`) adds explicit entrypoints and a companion policy artifact. Language version 0 source keeps precisely its existing meaning, and so does the explicit eCash target. No `OP_DEFINE` or `OP_INVOKE` exists: bytes `89` and `8a` mean SPLIT and NUM2BIN.
