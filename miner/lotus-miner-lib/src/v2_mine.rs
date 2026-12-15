@@ -1,9 +1,11 @@
 //! Lotus V2 network mining loop and kernel benchmark.
 //!
-//! The loop fetches a job, searches its nonce space in batches, submits every
-//! hit (at most `max_shares_per_batch` shares per batch in pool mode, the
-//! first hit in solo mode) and refetches when a block is found, a job is
-//! rejected as stale, the poll interval passes, or the nonce space runs out.
+//! The loop fetches a job, searches its nonce space in batches and submits
+//! the hits: every hit that meets the network target first, then at most
+//! `max_shares_per_batch` other shares in pool mode (the first hit in solo
+//! mode). It refetches when a block is found, a share is rejected as stale
+//! or above the worker's current share target (`high-hash`: the pool
+//! tightened it), the poll interval passes, or the nonce space runs out.
 
 use std::{
     sync::{Arc, Mutex},
@@ -13,7 +15,8 @@ use std::{
 use eyre::{bail, Result};
 
 use crate::{
-    v2_rpc::{ChainProfile, JobSource, NetworkJob, RpcClient},
+    v2_header::meets_target,
+    v2_rpc::{ChainProfile, JobSource, NetworkJob, RpcClient, Submission},
     v2_search::{NonceSearcher, SearchJob},
     Log,
 };
@@ -59,13 +62,108 @@ async fn fetch(rpc: &RpcClient, mode: &V2Mode, profile: &ChainProfile) -> Result
 
 async fn search(
     searcher: &SharedSearcher,
-    job: &SearchJob,
+    job: &NetworkJob,
     start: u64,
     count: u64,
+    share_limit: usize,
 ) -> Result<Vec<u64>> {
     let searcher = Arc::clone(searcher);
     let job = job.clone();
-    tokio::task::spawn_blocking(move || searcher.lock().unwrap().search(&job, start, count)).await?
+    tokio::task::spawn_blocking(move || {
+        submission_order(
+            searcher.lock().unwrap().as_mut(),
+            &job,
+            start,
+            count,
+            share_limit,
+        )
+    })
+    .await?
+}
+
+/// The harder (numerically lower) of two raw targets.
+fn harder(a: [u8; 32], b: [u8; 32]) -> [u8; 32] {
+    if meets_target(&a, &b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// Search one batch and return the nonces to submit, in order: every hit
+/// that meets the network target, then at most `share_limit` other shares.
+///
+/// A GPU keeps a fixed number of hits per batch (64), and at an easy share
+/// target it can find more. When it drops some, the batch is searched again
+/// at the harder of the share and network targets (a block the pool takes
+/// must meet both), so every block-solving nonce in the batch is returned.
+/// Only if the batch holds more blocks than the device keeps (an easy
+/// regtest target) are some left out, and then it still returns as many
+/// blocks as it keeps; one block per height is all that can be used.
+pub fn submission_order(
+    searcher: &mut dyn NonceSearcher,
+    job: &NetworkJob,
+    start: u64,
+    count: u64,
+    share_limit: usize,
+) -> Result<Vec<u64>> {
+    let (hits, overflowed) = searcher.search_capped(&job.search, start, count)?;
+    let (mut blocks, shares): (Vec<u64>, Vec<u64>) =
+        hits.into_iter().partition(|nonce| job.is_block(*nonce));
+    if overflowed {
+        let mut block_job = job.search.clone();
+        block_job.target = harder(job.search.target, job.network_target);
+        let (again, _) = searcher.search_capped(&block_job, start, count)?;
+        for nonce in again {
+            if job.is_block(nonce) && !blocks.contains(&nonce) {
+                blocks.push(nonce);
+            }
+        }
+    }
+    // Lowest id first, so the block most likely to stand is sent first.
+    blocks.sort_by(|a, b| {
+        job.search
+            .block_id(*a)
+            .iter()
+            .rev()
+            .cmp(job.search.block_id(*b).iter().rev())
+    });
+    blocks.extend(shares.into_iter().take(share_limit));
+    Ok(blocks)
+}
+
+/// What a submission's result means for the rest of the batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AfterSubmit {
+    /// Fetch a new job once this batch's remaining blocks are sent.
+    pub refetch: bool,
+    /// Send nothing more from this batch.
+    pub stop: bool,
+}
+
+pub fn after_submit(is_block: bool, result: &Submission) -> AfterSubmit {
+    if result.accepted && (result.block_found || is_block) {
+        // This job's block is taken (or held by the pool); any other block
+        // in the batch is for the same height.
+        return AfterSubmit {
+            refetch: true,
+            stop: true,
+        };
+    }
+    if result.accepted {
+        return AfterSubmit {
+            refetch: false,
+            stop: false,
+        };
+    }
+    // A rejected block, a stale job, or a share above the worker's current
+    // share target (the pool tightened it since the job): the job in hand
+    // is stale, so fetch a fresh one at once rather than keep hashing at
+    // the old target until the poll interval.
+    AfterSubmit {
+        refetch: is_block || result.reason == "job-not-found" || result.reason == "high-hash",
+        stop: false,
+    }
 }
 
 pub async fn run(
@@ -118,7 +216,11 @@ pub async fn run(
                 continue 'jobs;
             }
             let start = base + offset;
-            let hits = search(&searcher, &job.search, start, count).await?;
+            let limit = match job.source {
+                JobSource::Pool { .. } => config.max_shares_per_batch,
+                JobSource::Solo { .. } => 1,
+            };
+            let hits = search(&searcher, &job, start, count, limit).await?;
             offset += count;
             stats.hashes += count;
             report_hashes += count;
@@ -129,13 +231,14 @@ pub async fn run(
                 report_at = Instant::now();
                 report_hashes = 0;
             }
-            let limit = match job.source {
-                JobSource::Pool { .. } => config.max_shares_per_batch,
-                JobSource::Solo { .. } => 1,
-            };
             let mut refetch = false;
-            for nonce in hits.into_iter().take(limit) {
+            for nonce in hits {
                 let is_block = job.is_block(nonce);
+                if refetch && !is_block {
+                    // Blocks come first; once the job is known stale, the
+                    // remaining plain shares would only be rejected.
+                    break;
+                }
                 let result = rpc.submit(&job, nonce).await?;
                 if result.accepted {
                     stats.shares_accepted += 1;
@@ -148,7 +251,6 @@ pub async fn run(
                         "BLOCK ACCEPTED at height {} with nonce {nonce:#018x}",
                         job.height
                     ));
-                    refetch = true;
                 } else if result.accepted && is_block {
                     // The pool reports block_found only when this share's
                     // block joined the chain during the call. A block found
@@ -159,17 +261,15 @@ pub async fn run(
                         "share at height {} meets the network target; the pool holds it or the chain moved",
                         job.height
                     ));
-                    refetch = true;
                 } else if !result.accepted {
                     log.error(format!(
                         "daemon rejected nonce {nonce:#018x} for height {}: {}",
                         job.height, result.reason
                     ));
-                    if is_block || result.reason == "job-not-found" {
-                        refetch = true;
-                    }
                 }
-                if refetch {
+                let next = after_submit(is_block, &result);
+                refetch |= next.refetch;
+                if next.stop {
                     break;
                 }
             }
@@ -206,11 +306,7 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
     let mut header: [u8; crate::v2_header::HEADER_LEN] =
         std::array::from_fn(|i| (i as u8).wrapping_mul(31));
     header[32..36].copy_from_slice(&0x1d00_ffffu32.to_le_bytes());
-    let job = SearchJob {
-        header,
-        chain_id: [0; 32],
-        target: [0; 32],
-    };
+    let job = SearchJob::new(header, &[0; 32], [0; 32]);
     let batch = searcher.preferred_batch();
     if !searcher.search(&job, 0, batch)?.is_empty() {
         bail!("benchmark found a hit for the zero target");
@@ -231,6 +327,122 @@ pub fn bench(searcher: &mut dyn NonceSearcher, duration: Duration) -> Result<Ben
         seconds: started.elapsed().as_secs_f64(),
         batches,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::genesis::tests::Capped;
+    use crate::v2_search::{tests::sample_job, CpuSearcher};
+
+    fn pool_job(share_target: [u8; 32], network_target: [u8; 32]) -> NetworkJob {
+        NetworkJob {
+            search: sample_job(share_target),
+            network_target,
+            height: 7,
+            source: JobSource::Pool {
+                job_id: "1".to_string(),
+                worker_id: "w".to_string(),
+                nonce_prefix: 1,
+            },
+        }
+    }
+
+    /// About one id in `1 << shift` meets this target.
+    fn target(shift: usize) -> [u8; 32] {
+        let mut target = [0xff; 32];
+        for bit in 256 - shift..256 {
+            target[bit / 8] &= !(1 << (bit % 8));
+        }
+        target
+    }
+
+    #[test]
+    fn block_nonces_are_never_dropped_and_go_first() {
+        // An easy share target: every nonce is a share, so a GPU-like
+        // searcher keeping 8 hits drops almost all of them. About 1 in 1024
+        // ids meets the network target, so the batch holds a few blocks.
+        let job = pool_job([0xff; 32], target(10));
+        let (start, count) = (1u64 << 40, 4096u64);
+        let mut want: Vec<u64> = (start..start + count)
+            .filter(|n| job.is_block(*n))
+            .collect();
+        assert!(
+            (1..=8).contains(&want.len()),
+            "the batch must hold a few blocks: {}",
+            want.len()
+        );
+        let mut capped = Capped {
+            inner: CpuSearcher::new(2),
+            cap: 8,
+            batch: count,
+            calls: 0,
+        };
+        let order = submission_order(&mut capped, &job, start, count, 3).unwrap();
+        let (blocks, shares) = order.split_at(want.len());
+        let mut got = blocks.to_vec();
+        got.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(got, want, "every block nonce, first");
+        assert!(shares.len() <= 3 && shares.iter().all(|n| !job.is_block(*n)));
+        // Blocks are ordered lowest id first.
+        for pair in blocks.windows(2) {
+            assert!(meets_target(
+                &job.search.block_id(pair[0]),
+                &job.search.block_id(pair[1])
+            ));
+        }
+
+        // More blocks than the device can report (regtest's easy network
+        // target): the batch still yields only blocks, as many as it keeps.
+        let job = pool_job([0xff; 32], target(3));
+        let order = submission_order(&mut capped, &job, start, count, 3).unwrap();
+        assert!(order.len() >= 8);
+        assert!(order[..8].iter().all(|n| job.is_block(*n)));
+
+        // Without overflow, the share limit still never cuts a block.
+        let job = pool_job(target(4), target(6));
+        let mut cpu = CpuSearcher::new(2);
+        let order = submission_order(&mut cpu, &job, start, count, 0).unwrap();
+        let blocks: Vec<u64> = (start..start + count)
+            .filter(|n| job.is_block(*n))
+            .collect();
+        assert!(!blocks.is_empty());
+        assert_eq!(order.len(), blocks.len());
+        assert!(order.iter().all(|n| job.is_block(*n)));
+    }
+
+    #[test]
+    fn a_tightened_share_target_refetches_at_once() {
+        let rejected = |reason: &str| Submission {
+            accepted: false,
+            block_found: false,
+            reason: reason.to_string(),
+        };
+        let next = after_submit(false, &rejected("high-hash"));
+        assert!(next.refetch && !next.stop);
+        assert!(after_submit(false, &rejected("job-not-found")).refetch);
+        assert!(after_submit(true, &rejected("duplicate")).refetch);
+        assert!(!after_submit(false, &rejected("duplicate")).refetch);
+        let accepted = Submission {
+            accepted: true,
+            block_found: false,
+            reason: String::new(),
+        };
+        assert_eq!(
+            after_submit(false, &accepted),
+            AfterSubmit {
+                refetch: false,
+                stop: false
+            }
+        );
+        assert!(after_submit(true, &accepted).stop);
+        let found = Submission {
+            block_found: true,
+            ..accepted
+        };
+        assert!(after_submit(false, &found).stop);
+    }
 }
 
 /// End-to-end tests against a running regtest node of the testnet reset
@@ -262,6 +474,12 @@ mod regtest {
             max_shares_per_batch: 8,
             report_interval: Duration::from_secs(10),
         }
+    }
+
+    /// A fresh label worker. Without a `1` it cannot be read as a
+    /// bech32 address, which the node refuses as an invalid payout.
+    fn label(prefix: &str) -> String {
+        format!("{prefix}{:x}", rand::random::<u32>()).replace('1', "g")
     }
 
     async fn setup() -> (RpcClient, ChainProfile) {
@@ -298,7 +516,7 @@ mod regtest {
     async fn wrong_byte_order_is_rejected() {
         let (rpc, profile) = setup().await;
         let before = height(&rpc).await;
-        let worker = format!("bo{}", rand::random::<u32>());
+        let worker = label("bo");
 
         // 1. Pool share target read as raw bytes (the pre-V2 miner's reading).
         let raw = rpc.call("getminingjob", json!([worker])).await.unwrap();
@@ -370,7 +588,7 @@ mod regtest {
         };
         for mode in [
             V2Mode::Pool {
-                worker_id: format!("e2e{}", rand::random::<u32>()),
+                worker_id: label("e2e"),
             },
             V2Mode::Pool {
                 worker_id: env("ADDRESS"),

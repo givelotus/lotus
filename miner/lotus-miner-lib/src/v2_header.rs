@@ -33,17 +33,30 @@ pub fn hashes(header: &[u8], chain_id: &[u8; 32]) -> Result<([u8; 32], [u8; 32],
     body_payload[..32].copy_from_slice(chain_id);
     body_payload[32..].copy_from_slice(&header[BODY_OFFSET..]);
     let body_hash = tagged_hash(BODY_LABEL, &body_payload);
+    let (work_hash, block_id) = work_and_id(header, &body_hash);
+    Ok((body_hash, work_hash, block_id))
+}
 
+/// WorkHash and BlockID from the first 50 header bytes (parent id, bits,
+/// time, nonce) and a BodyHash already computed for this header.
+pub fn work_and_id(header: &[u8], body_hash: &[u8; 32]) -> ([u8; 32], [u8; 32]) {
     let mut work_payload = [0u8; 50];
     work_payload[..18].copy_from_slice(&header[32..BODY_OFFSET]);
-    work_payload[18..].copy_from_slice(&body_hash);
+    work_payload[18..].copy_from_slice(body_hash);
     let work_hash = tagged_hash(WORK_LABEL, &work_payload);
 
     let mut id_payload = [0u8; 64];
     id_payload[..32].copy_from_slice(&header[..32]);
     id_payload[32..].copy_from_slice(&work_hash);
-    let block_id = tagged_hash(ID_LABEL, &id_payload);
-    Ok((body_hash, work_hash, block_id))
+    (work_hash, tagged_hash(ID_LABEL, &id_payload))
+}
+
+/// A BlockID as the node prints it: the hex of its bytes in order (the
+/// node never writes a hash byte-reversed). As a number it is little endian,
+/// so the lowest id is not the lowest string; compare with
+/// [`meets_target`] or the reversed bytes.
+pub fn id_to_display_hex(id: &[u8; 32]) -> String {
+    hex::encode(id)
 }
 
 /// Compare the raw 32-byte hashes as little-endian unsigned integers.

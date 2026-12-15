@@ -99,8 +99,11 @@ iters = 16                   # nonces per work item per batch
 
 Each setting has a matching flag: `--protocol v2`, `--v2-mode`, `--worker-id`,
 `--v2-device`, `--cpu-threads`, `--v2-global-size`, `--v2-iters`. `--max-blocks N`
-stops the miner after N accepted blocks. `--bench S` measures the hasher for S seconds
-and doesn't connect to a node.
+stops the miner after N accepted blocks. `--bench S` measures the hasher for S seconds.
+It doesn't connect to a node and needs no `mine_to_address`.
+
+To grind a genesis block offline (no node, no previous block), see
+[genesis-grind.md](genesis-grind.md).
 
 ```sh
 ./target/release/lotus-miner-cli -c regtest.toml                 # pool, GPU
@@ -143,10 +146,17 @@ pool with a label worker, the pool with an address worker, and solo. It checks
 
 ## Known daemon issues
 
-On regtest you may see `daemon rejected nonce … high-hash` now and then in pool mode.
-The daemon checks each share against the worker's *current* vardiff target, which
-tightens after every accepted share, rather than the target issued with the job. The
-miner just moves on to the next share. This and other items are proposed for fixing in
+In pool mode you may see `daemon rejected nonce … high-hash`. The daemon checks each
+share against the worker's *current* vardiff target, which tightens after every
+accepted share, rather than the target issued with the job. On such a rejection the
+miner fetches a new job, with the current share target, at once. This and other items
+are proposed for fixing in
 [`daemon/audit/miner-rpc-mismatch.md`](../../../daemon/audit/miner-rpc-mismatch.md).
 For outside pools, see the Stratum design in [mining-stratum.md](mining-stratum.md);
 nothing of it is implemented yet.
+
+The GPU kernel reports at most 64 hits per batch. Every hit that meets the network
+target is submitted before any plain share. If the kernel dropped hits, the batch is
+searched again at the network target, so a block-solving nonce is never lost to the
+share limit or the hit buffer. Only a batch with more than 64 blocks, which happens
+only at regtest's easy target, keeps just 64 of them.

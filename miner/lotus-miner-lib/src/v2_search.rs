@@ -8,7 +8,7 @@ use std::convert::TryInto;
 
 use eyre::{bail, Result};
 
-use crate::v2_header::{hashes, meets_target, HEADER_LEN, NONCE_OFFSET};
+use crate::v2_header::{hashes, meets_target, work_and_id, HEADER_LEN, NONCE_OFFSET};
 
 /// `WORK_LABEL` and `ID_LABEL` with their 00 separator.
 pub const WORK_TAG: &[u8] = b"Lotus/header/work\0";
@@ -23,15 +23,27 @@ const ID_WORK_OFFSET: usize = ID_TAG.len() + 32;
 pub const TEMPLATE_WORDS: usize = 72;
 
 /// One header to search: everything but the nonce is fixed.
+///
+/// `body_hash` is BodyHash(chain id, header bytes 50..134), computed once;
+/// build a new job with [`SearchJob::new`] when those header bytes change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchJob {
     pub header: [u8; HEADER_LEN],
-    pub chain_id: [u8; 32],
+    pub body_hash: [u8; 32],
     /// Raw little-endian target bytes, compared inclusively.
     pub target: [u8; 32],
 }
 
 impl SearchJob {
+    pub fn new(header: [u8; HEADER_LEN], chain_id: &[u8; 32], target: [u8; 32]) -> Self {
+        let (body_hash, _, _) = hashes(&header, chain_id).unwrap();
+        Self {
+            header,
+            body_hash,
+            target,
+        }
+    }
+
     pub fn with_nonce(&self, nonce: u64) -> [u8; HEADER_LEN] {
         let mut header = self.header;
         header[NONCE_OFFSET..NONCE_OFFSET + 8].copy_from_slice(&nonce.to_le_bytes());
@@ -39,13 +51,13 @@ impl SearchJob {
     }
 
     pub fn block_id(&self, nonce: u64) -> [u8; 32] {
-        hashes(&self.with_nonce(nonce), &self.chain_id).unwrap().2
+        work_and_id(&self.with_nonce(nonce), &self.body_hash).1
     }
 
     /// BLAKE3 message words for both preimages with nonce and WorkHash bytes
     /// zeroed, followed by the target as eight little-endian words.
     pub fn templates(&self) -> [u32; TEMPLATE_WORDS] {
-        let (body_hash, _, _) = hashes(&self.header, &self.chain_id).unwrap();
+        let body_hash = self.body_hash;
         let mut work = [0u8; 128];
         work[..WORK_TAG.len()].copy_from_slice(WORK_TAG);
         work[WORK_TAG.len()..WORK_NONCE_OFFSET].copy_from_slice(&self.header[32..NONCE_OFFSET]);
@@ -81,6 +93,19 @@ pub trait NonceSearcher: Send {
     /// A batch size that keeps one call near a few hundred milliseconds.
     fn preferred_batch(&self) -> u64;
     fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>>;
+
+    /// [`NonceSearcher::search`], also saying whether the device found more
+    /// hits than it could report (a GPU keeps a fixed number per batch).
+    /// When it did, the returned hits are only some of them, in no
+    /// particular order of id.
+    fn search_capped(
+        &mut self,
+        job: &SearchJob,
+        start: u64,
+        count: u64,
+    ) -> Result<(Vec<u64>, bool)> {
+        Ok((self.search(job, start, count)?, false))
+    }
 }
 
 pub fn check_range(start: u64, count: u64) -> Result<()> {
@@ -144,7 +169,7 @@ impl NonceSearcher for CpuSearcher {
 
     fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>> {
         check_range(start, count)?;
-        let (body_hash, _, _) = hashes(&job.header, &job.chain_id)?;
+        let body_hash = job.body_hash;
         let per = count.div_ceil(self.threads as u64);
         let mut hits: Vec<u64> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..self.threads as u64)
@@ -178,11 +203,11 @@ pub(crate) mod tests {
     pub fn sample_job(target: [u8; 32]) -> SearchJob {
         let mut header: [u8; HEADER_LEN] = std::array::from_fn(|i| (i as u8).wrapping_mul(29));
         header[50..54].copy_from_slice(&2u32.to_le_bytes());
-        SearchJob {
-            header,
-            chain_id: std::array::from_fn(|i| i as u8 ^ 0x5a),
-            target,
-        }
+        SearchJob::new(header, &sample_chain_id(), target)
+    }
+
+    pub fn sample_chain_id() -> [u8; 32] {
+        std::array::from_fn(|i| i as u8 ^ 0x5a)
     }
 
     #[test]
@@ -190,7 +215,7 @@ pub(crate) mod tests {
         let job = sample_job([0xff; 32]);
         let words = job.templates();
         let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        let (body, work_hash, _) = hashes(&job.header, &job.chain_id).unwrap();
+        let (body, work_hash, _) = hashes(&job.header, &sample_chain_id()).unwrap();
         // Work block bytes with the nonce re-inserted equal the tagged preimage.
         let mut work = bytes[..WORK_LEN].to_vec();
         work[WORK_NONCE_OFFSET..WORK_NONCE_OFFSET + 8]

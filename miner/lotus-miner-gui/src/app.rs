@@ -90,6 +90,7 @@ impl MinerApp {
             // The GUI mines V1 and Dogecoin only; V2 is CLI-only for now.
             protocol: settings::Protocol::V1,
             v2: settings::V2Settings::default(),
+            genesis: settings::GenesisSettings::default(),
         };
         MinerApp {
             user_settings,

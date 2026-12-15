@@ -186,11 +186,7 @@ impl NetworkJob {
             bail!("mining job height differs from header height {height}");
         }
         Ok(Self {
-            search: SearchJob {
-                header,
-                chain_id,
-                target: share_target,
-            },
+            search: SearchJob::new(header, &chain_id, share_target),
             network_target,
             height,
             source: JobSource::Pool {
@@ -225,11 +221,7 @@ impl NetworkJob {
             Some(rtt) => real_time_target(rtt, &target)?,
         };
         Ok(Self {
-            search: SearchJob {
-                header,
-                chain_id: profile.chain_id,
-                target: search_target,
-            },
+            search: SearchJob::new(header, &profile.chain_id, search_target),
             network_target: target,
             height: header_height(&header),
             source: JobSource::Solo {

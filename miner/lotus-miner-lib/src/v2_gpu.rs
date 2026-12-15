@@ -283,6 +283,15 @@ impl NonceSearcher for V2GpuSearcher {
     /// `count` must equal the kernel batch size; the scheduler always asks
     /// for `preferred_batch()`.
     fn search(&mut self, job: &SearchJob, start: u64, count: u64) -> Result<Vec<u64>> {
+        Ok(self.search_capped(job, start, count)?.0)
+    }
+
+    fn search_capped(
+        &mut self,
+        job: &SearchJob,
+        start: u64,
+        count: u64,
+    ) -> Result<(Vec<u64>, bool)> {
         check_range(start, count)?;
         if count != self.batch_size() {
             bail!("V2 GPU batch must be exactly {} nonces", self.batch_size());
@@ -297,7 +306,9 @@ impl NonceSearcher for V2GpuSearcher {
         let mut count_out = [0u32];
         self.hit_count.read(&mut count_out[..]).enq()?;
         // An easy target (regtest shares) can exceed the hit buffer; the
-        // first MAX_HITS recorded hits are still valid and are returned.
+        // first MAX_HITS recorded hits are still valid and are returned,
+        // and the caller is told that others were dropped.
+        let overflowed = count_out[0] as usize > MAX_HITS;
         let found = (count_out[0] as usize).min(MAX_HITS);
         let mut hits = vec![0u64; found];
         if found > 0 {
@@ -312,7 +323,7 @@ impl NonceSearcher for V2GpuSearcher {
             job.verify(*nonce)
                 .map_err(|err| eyre::eyre!("V2 GPU hit failed CPU verification: {err}"))?;
         }
-        Ok(hits)
+        Ok((hits, overflowed))
     }
 }
 
@@ -475,7 +486,7 @@ mod tests {
     #[test]
     #[ignore = "requires an installed OpenCL runtime and device"]
     fn search_kernel_finds_exactly_the_cpu_hits() {
-        use crate::v2_search::tests::sample_job;
+        use crate::v2_search::tests::{sample_chain_id, sample_job};
         use crate::v2_search::CpuSearcher;
         let mut gpu = V2GpuSearcher::setup(0, 256, 4).unwrap();
         // About 1/64 of ids meet this target, so 1024 nonces give ~16 hits.
@@ -515,8 +526,9 @@ mod tests {
         job.target = target;
         let base = gpu.search(&job, 0, 1024).unwrap();
         for &offset in &[0, 32, 36, 50, 54, 62, 70, 102, 133] {
-            let mut changed = job.clone();
-            changed.header[offset] ^= 0x40;
+            let mut header = job.header;
+            header[offset] ^= 0x40;
+            let changed = SearchJob::new(header, &sample_chain_id(), job.target);
             assert_eq!(
                 gpu.search(&changed, 0, 1024).unwrap(),
                 CpuSearcher::new(2).search(&changed, 0, 1024).unwrap()
@@ -526,7 +538,10 @@ mod tests {
         assert!(gpu.search(&job, 0, 512).is_err());
         // Every nonce meets an all-ones target; the buffer caps the hits.
         job.target = [0xff; 32];
-        let capped = gpu.search(&job, 0, 1024).unwrap();
+        let (capped, overflowed) = gpu.search_capped(&job, 0, 1024).unwrap();
         assert_eq!(capped.len(), MAX_HITS);
+        assert!(overflowed);
+        job.target = target;
+        assert!(!gpu.search_capped(&job, 0, 1024).unwrap().1);
     }
 }
