@@ -1,12 +1,15 @@
-# Default chain preserves Lotus behavior. Use a separate config for Dogecoin.
+# Default chain mines Lotus (XPI). Use a separate config for Dogecoin.
 chain = "lotus"
-# Dogecoin only: power-of-two 256..4096, independent of Lotus kernel_size.
-scrypt_work_size = 1024
-# Put your own mainnet lotus_ payout address here before mining.
+# Put your Lotus payout address (xpi1...) here before mining.
 mine_to_address = ""
-rpc_url = "http://127.0.0.1:10604"
+# Public pool by default; set to any Lotus node's pool by URL, DNS name, or IP:port
+# (e.g. "http://127.0.0.1:11604", "192.168.1.50:11604", or "my-node.example.com").
+pool_url = "https://pool.lotus.net"
 rpc_poll_interval = 3
-rpc_user = "lotus"
-rpc_password = "replace-with-your-node-rpc-password"
 gpu_index = 0
-kernel_size = 21
+
+# Dogecoin / legacy RPC options (ignored for Lotus HTTP pool mining):
+# scrypt_work_size = 1024
+# rpc_user = "lotus"
+# rpc_password = "replace-with-your-node-rpc-password"
+# kernel_size = 21

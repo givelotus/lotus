@@ -7,31 +7,14 @@ use eframe::egui::{self, Color32, RichText, ScrollArea, TextEdit};
 use lotus_miner_lib::{
     backend::{self, DevicePreference},
     settings,
-    v2_mine::{self, V2MinerConfig, V2Mode, V2RunControl, V2Stats},
-    ConfigSettings, Log, LogEntry, LogSeverity, Miner,
+    v2_mine::{self, V2MinerConfig, V2RunControl, V2Stats},
+    v2_rpc, ConfigSettings, Log, LogEntry, LogSeverity, Miner,
 };
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 
 const BENCHMARK_DURATION_SECS: u64 = 5;
 const MAX_LOG_ENTRIES: usize = 2_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum MiningMode {
-    #[default]
-    Pool,
-    Solo,
-}
-
-impl MiningMode {
-    fn from_config_str(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "solo" => Self::Solo,
-            _ => Self::Pool,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -75,14 +58,14 @@ impl BackendChoice {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct GuiSettings {
-    pub mode: MiningMode,
     pub backend: BackendChoice,
     pub gpu_index: usize,
     pub payout_address: String,
-    pub rpc_url: String,
-    pub rpc_user: String,
-    pub rpc_password: String,
-    pub rpc_poll_interval: u64,
+    pub worker_label: String,
+    #[serde(alias = "rpc_url")]
+    pub pool_url: String,
+    #[serde(alias = "rpc_poll_interval")]
+    pub poll_interval: u64,
     pub global_size: usize,
     pub iters: u32,
     pub cpu_threads: usize,
@@ -92,14 +75,12 @@ impl Default for GuiSettings {
     fn default() -> Self {
         let defaults = settings::V2Settings::default();
         Self {
-            mode: MiningMode::Pool,
             backend: BackendChoice::Auto,
             gpu_index: settings::DEFAULT_GPU_INDEX.max(0) as usize,
             payout_address: String::new(),
-            rpc_url: settings::DEFAULT_URL.to_string(),
-            rpc_user: settings::DEFAULT_USER.to_string(),
-            rpc_password: settings::DEFAULT_PASSWORD.to_string(),
-            rpc_poll_interval: settings::DEFAULT_RPC_POLL_INTERVAL.max(1) as u64,
+            worker_label: String::new(),
+            pool_url: settings::DEFAULT_POOL_URL.to_string(),
+            poll_interval: settings::DEFAULT_RPC_POLL_INTERVAL.max(1) as u64,
             global_size: defaults.global_size.max(256) as usize,
             iters: defaults.iters.max(1) as u32,
             cpu_threads: defaults.cpu_threads.max(0) as usize,
@@ -110,14 +91,12 @@ impl Default for GuiSettings {
 impl GuiSettings {
     pub fn from_config(config: &ConfigSettings) -> Self {
         Self {
-            mode: MiningMode::from_config_str(&config.v2.mode),
             backend: BackendChoice::from_config_str(&config.v2.device),
             gpu_index: config.gpu_index.max(0) as usize,
             payout_address: config.mine_to_address.clone(),
-            rpc_url: config.rpc_url.clone(),
-            rpc_user: config.rpc_user.clone(),
-            rpc_password: config.rpc_password.clone(),
-            rpc_poll_interval: config.rpc_poll_interval.max(1) as u64,
+            worker_label: config.v2.worker_id.clone(),
+            pool_url: config.effective_pool_url().to_string(),
+            poll_interval: config.rpc_poll_interval.max(1) as u64,
             global_size: config.v2.global_size.max(256) as usize,
             iters: config.v2.iters.max(1) as u32,
             cpu_threads: config.v2.cpu_threads.max(0) as usize,
@@ -197,12 +176,17 @@ impl MinerApp {
                 settings = saved;
             }
         }
+        if settings.pool_url.trim().is_empty() {
+            settings.pool_url = settings::DEFAULT_POOL_URL.to_string();
+        }
 
         let detected_opencl_devices =
             std::panic::catch_unwind(Miner::list_device_names).unwrap_or_default();
 
         let log = Arc::new(Log::new());
-        log.info("Lotus Miner ready. Configure your settings and click Start Mining or Benchmark.");
+        log.info(
+            "Lotus Miner ready. Enter your payout address and click Start Mining or Benchmark.",
+        );
 
         Self {
             settings,
@@ -233,22 +217,28 @@ impl MinerApp {
     }
 
     fn start_mining(&mut self) {
-        let address = self.settings.payout_address.trim().to_string();
-        if address.is_empty() {
-            self.log
-                .error("Payout address is required before starting mining.");
-            self.status.lock().unwrap().state =
-                WorkerState::Error("Payout address is empty".to_string());
-            return;
-        }
+        let worker_id = match v2_rpc::resolve_worker_id(
+            &self.settings.payout_address,
+            &self.settings.worker_label,
+        ) {
+            Ok(id) => id,
+            Err(err) => {
+                let msg = format!("Invalid payout address or worker label: {err}");
+                self.log.error(&msg);
+                self.status.lock().unwrap().state = WorkerState::Error(msg);
+                return;
+            }
+        };
 
-        let rpc_url = self.settings.rpc_url.trim().to_string();
-        if rpc_url.is_empty() {
-            self.log
-                .error("Pool or node RPC URL is required before starting mining.");
-            self.status.lock().unwrap().state = WorkerState::Error("RPC URL is empty".to_string());
-            return;
-        }
+        let pool_url = match v2_rpc::normalize_pool_url(&self.settings.pool_url) {
+            Ok(url) => url,
+            Err(err) => {
+                let msg = format!("Invalid pool URL: {err}");
+                self.log.error(&msg);
+                self.status.lock().unwrap().state = WorkerState::Error(msg);
+                return;
+            }
+        };
 
         let control = Arc::new(V2RunControl::new());
         self.active_control = Some(Arc::clone(&control));
@@ -264,11 +254,7 @@ impl MinerApp {
         let status = Arc::clone(&self.status);
 
         log.info(format!(
-            "Starting {} mining with backend={} (GPU index {})...",
-            match settings.mode {
-                MiningMode::Pool => "pool",
-                MiningMode::Solo => "solo",
-            },
+            "Starting mining to {pool_url} as {worker_id} with backend={} (GPU index {})...",
             settings.backend.label(),
             settings.gpu_index
         ));
@@ -321,17 +307,10 @@ impl MinerApp {
                 st.state = WorkerState::Mining;
             }
 
-            let mode = match settings.mode {
-                MiningMode::Pool => V2Mode::Pool { worker_id: address },
-                MiningMode::Solo => V2Mode::Solo { address },
-            };
-
             let miner_config = V2MinerConfig {
-                rpc_url,
-                rpc_user: settings.rpc_user,
-                rpc_password: settings.rpc_password,
-                mode,
-                poll_interval: Duration::from_secs(settings.rpc_poll_interval.max(1)),
+                pool_url,
+                worker_id,
+                poll_interval: Duration::from_secs(settings.poll_interval.max(1)),
                 max_blocks: None,
                 max_shares_per_batch: 8,
                 report_interval: Duration::from_secs(5),
@@ -501,11 +480,28 @@ impl eframe::App for MinerApp {
                         .spacing([12.0, 8.0])
                         .striped(false)
                         .show(ui, |ui| {
-                            ui.label("Mode:");
-                            ui.horizontal(|ui| {
-                                ui.radio_value(&mut self.settings.mode, MiningMode::Pool, "Pool");
-                                ui.radio_value(&mut self.settings.mode, MiningMode::Solo, "Solo");
-                            });
+                            ui.label("Pool URL:");
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.pool_url)
+                                    .hint_text("https://pool.lotus.net or host:port")
+                                    .desired_width(200.0),
+                            );
+                            ui.end_row();
+
+                            ui.label("Payout Address:");
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.payout_address)
+                                    .hint_text("xpi1...")
+                                    .desired_width(200.0),
+                            );
+                            ui.end_row();
+
+                            ui.label("Worker Label:");
+                            ui.add(
+                                TextEdit::singleline(&mut self.settings.worker_label)
+                                    .hint_text("miner (optional)")
+                                    .desired_width(200.0),
+                            );
                             ui.end_row();
 
                             ui.label("Backend:");
@@ -560,48 +556,8 @@ impl eframe::App for MinerApp {
                             });
                             ui.end_row();
 
-                            ui.label("Payout Address:");
-                            ui.add(
-                                TextEdit::singleline(&mut self.settings.payout_address)
-                                    .hint_text("xpi1...")
-                                    .desired_width(200.0),
-                            );
-                            ui.end_row();
-
-                            let url_label = match self.settings.mode {
-                                MiningMode::Pool => "Pool RPC URL:",
-                                MiningMode::Solo => "Node RPC URL:",
-                            };
-                            ui.label(url_label);
-                            ui.add(
-                                TextEdit::singleline(&mut self.settings.rpc_url)
-                                    .hint_text("http://127.0.0.1:10604")
-                                    .desired_width(200.0),
-                            );
-                            ui.end_row();
-
-                            if self.settings.mode == MiningMode::Solo {
-                                ui.label("RPC Username:");
-                                ui.add(
-                                    TextEdit::singleline(&mut self.settings.rpc_user)
-                                        .desired_width(200.0),
-                                );
-                                ui.end_row();
-
-                                ui.label("RPC Password:");
-                                ui.add(
-                                    TextEdit::singleline(&mut self.settings.rpc_password)
-                                        .password(true)
-                                        .desired_width(200.0),
-                                );
-                                ui.end_row();
-                            }
-
                             ui.label("Poll Interval (s):");
-                            ui.add(egui::Slider::new(
-                                &mut self.settings.rpc_poll_interval,
-                                1..=30,
-                            ));
+                            ui.add(egui::Slider::new(&mut self.settings.poll_interval, 1..=30));
                             ui.end_row();
                         });
                 });
@@ -737,16 +693,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gui_settings_roundtrip_json() {
+    fn gui_settings_defaults_to_public_pool() {
+        let defaults = GuiSettings::default();
+        assert_eq!(defaults.pool_url, "https://pool.lotus.net");
+        assert_eq!(defaults.backend, BackendChoice::Auto);
+        assert!(defaults.worker_label.is_empty());
+    }
+
+    #[test]
+    fn gui_settings_roundtrip_json_and_legacy_alias() {
         let original = GuiSettings {
-            mode: MiningMode::Solo,
             backend: BackendChoice::Wgpu,
             gpu_index: 1,
             payout_address: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq2q7t9v".to_string(),
-            rpc_url: "http://127.0.0.1:10604".to_string(),
-            rpc_user: "alice".to_string(),
-            rpc_password: "secret".to_string(),
-            rpc_poll_interval: 5,
+            worker_label: "rig1".to_string(),
+            pool_url: "192.168.1.50:11604".to_string(),
+            poll_interval: 5,
             global_size: 1 << 18,
             iters: 8,
             cpu_threads: 4,
@@ -754,6 +716,12 @@ mod tests {
         let encoded = serde_json::to_string(&original).unwrap();
         let decoded: GuiSettings = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, original);
+
+        // Older saved GUI settings used `rpc_url` / `rpc_poll_interval`.
+        let legacy_json = r#"{"rpc_url":"http://127.0.0.1:11604","rpc_poll_interval":4}"#;
+        let migrated: GuiSettings = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(migrated.pool_url, "http://127.0.0.1:11604");
+        assert_eq!(migrated.poll_interval, 4);
     }
 
     #[test]

@@ -10,8 +10,10 @@ your normal NVIDIA, AMD, or Intel GPU driver.
   extracted folder, then open PowerShell or Command Prompt inside it (`Shift` +
   right-click → *Open PowerShell window here*).
 
-The executable is inside `bin/`: `./bin/lotus-miner-cli` (Linux) or
-`.\bin\lotus-miner-cli.exe` (Windows).
+The CLI is inside `bin/`: `./bin/lotus-miner-cli` (Linux) or
+`.\bin\lotus-miner-cli.exe` (Windows). If your package includes the desktop app,
+you can also launch `lotus-miner-gui` (or the `.app` bundle on macOS)—it uses
+the same defaults (`https://pool.lotus.net`).
 
 ## 2. Run a 10-second benchmark
 
@@ -20,10 +22,10 @@ needed):
 
 ```sh
 # Linux
-./bin/lotus-miner-cli --protocol v2 --bench 10
+./bin/lotus-miner-cli --bench 10
 
 # Windows (PowerShell)
-.\bin\lotus-miner-cli.exe --protocol v2 --bench 10
+.\bin\lotus-miner-cli.exe --bench 10
 ```
 
 If you have multiple GPUs, pick one with `--gpu-index 0`, `--gpu-index 1`, etc.
@@ -33,32 +35,33 @@ At start-up, the `Chose backend:` line shows whether the miner is using `opencl`
 OpenCL driver (NVIDIA, AMD, or Intel) to get the faster `opencl` path; you can
 force a backend with `--device auto|opencl|wgpu|cpu`.
 
-## 3. Mine to your address through a pool
+## 3. Mine to the public pool (default)
 
-Replace `YOUR_XPI_ADDRESS` with your Lotus address (`xpi1...`) and use your
-pool's URL:
+By default, the miner connects to `https://pool.lotus.net`. Replace
+`YOUR_XPI_ADDRESS` with your Lotus address (`xpi1...`):
 
 ```sh
-./bin/lotus-miner-cli --protocol v2 --v2-mode pool \
-  --rpc-url https://YOUR-POOL-URL \
-  --mine-to-address YOUR_XPI_ADDRESS
+./bin/lotus-miner-cli --mine-to-address YOUR_XPI_ADDRESS
 ```
 
-(On Windows, replace `./bin/lotus-miner-cli` with `.\bin\lotus-miner-cli.exe`
-and use `` ` `` instead of `\` for line breaks, or put everything on one line.)
+Add `--worker-id rig1` to label this machine (defaults to `miner`).
+(On Windows, replace `./bin/lotus-miner-cli` with `.\bin\lotus-miner-cli.exe`.)
 
-## 4. Mine solo against your own `lotusd` node
+## 4. Mine to your own `lotusd` node or another pool
 
-Start a synced `lotusd` node with JSON-RPC enabled (default port `10604`), then
-point the miner at it using your node's RPC username, RPC password, and your
-Lotus payout address:
+Every `lotusd` node serves the built-in HTTP pool API (no RPC username or
+password required). Point `--pool-url` at any pool or node by URL, DNS name, or
+IP address:
 
 ```sh
-./bin/lotus-miner-cli --protocol v2 --v2-mode solo \
-  --rpc-url http://127.0.0.1:10604 \
-  --rpc-user lotus \
-  --rpc-password YOUR_RPC_PASSWORD \
-  --mine-to-address YOUR_XPI_ADDRESS
+# Local lotusd node
+./bin/lotus-miner-cli --pool-url http://127.0.0.1:11604 --mine-to-address YOUR_XPI_ADDRESS
+
+# Another machine on your LAN by IP:port
+./bin/lotus-miner-cli --pool-url 192.168.1.50:11604 --mine-to-address YOUR_XPI_ADDRESS
+
+# Remote pool or node by DNS name
+./bin/lotus-miner-cli --pool-url my-node.example.com --mine-to-address YOUR_XPI_ADDRESS
 ```
 
 You can also save settings in a TOML file (see `config.example.toml`) and pass
