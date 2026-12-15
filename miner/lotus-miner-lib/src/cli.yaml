@@ -59,10 +59,15 @@ args:
                   long: worker-id
                   help: V2 pool worker id (default mine_to_address)
                   takes_value: true
+        - device:
+                  long: device
+                  help: "Mining backend: auto (OpenCL -> wgpu -> CPU), opencl, wgpu, or cpu"
+                  possible_values: [auto, opencl, wgpu, cpu]
+                  takes_value: true
         - v2_device:
                   long: v2-device
-                  help: V2 hasher (gpu = OpenCL, cpu = portable fallback)
-                  possible_values: [gpu, cpu]
+                  help: "Alias for --device (auto, gpu/opencl, wgpu, or cpu)"
+                  possible_values: [auto, gpu, opencl, wgpu, cpu]
                   takes_value: true
         - cpu_threads:
                   long: cpu-threads

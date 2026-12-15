@@ -72,7 +72,7 @@ impl Default for V2Settings {
         Self {
             mode: "pool".to_string(),
             worker_id: String::new(),
-            device: "gpu".to_string(),
+            device: "auto".to_string(),
             cpu_threads: 0,
             global_size: 1 << 20,
             iters: 16,
@@ -215,6 +215,7 @@ impl ConfigSettings {
             ("v2_mode", "v2.mode"),
             ("worker_id", "v2.worker_id"),
             ("v2_device", "v2.device"),
+            ("device", "v2.device"),
         ] {
             if let Some(value) = matches.value_of(arg) {
                 s.set(key, value)?;

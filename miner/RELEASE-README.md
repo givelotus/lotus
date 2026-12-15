@@ -27,7 +27,11 @@ needed):
 ```
 
 If you have multiple GPUs, pick one with `--gpu-index 0`, `--gpu-index 1`, etc.
-To test without a GPU, add `--v2-device cpu`.
+At start-up, the `Chose backend:` line shows whether the miner is using `opencl`
+(fastest), `wgpu` (automatic GPU fallback via Vulkan/DirectX 12/Metal), or `cpu`
+(slowest). If it chose `wgpu` or `cpu`, install or update your GPU vendor's
+OpenCL driver (NVIDIA, AMD, or Intel) to get the faster `opencl` path; you can
+force a backend with `--device auto|opencl|wgpu|cpu`.
 
 ## 3. Mine to your address through a pool
 
