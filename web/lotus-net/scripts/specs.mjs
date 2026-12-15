@@ -291,17 +291,28 @@ export function structure(html, number, file) {
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1])
   for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) problems.push(`${file}: duplicate anchor #${id}`)
   if (problems.length) throw new Error('Specification structure:\n' + problems.join('\n'))
+  // One number per heading. A page whose h2 headings mostly carry their own section numbers
+  // ("2.2 ", "§6.11 ", "A.1 ") cites them in its text, so it keeps them and gets none generated;
+  // any other page is numbered here, and a stray hand-written number is dropped from the text.
+  // Anchors are unchanged: they were made from the source text.
+  const h2s = [...html.matchAll(/<h2 id="[^"]+">([\s\S]*?)<\/h2>/g)].map(m => stripTags(m[1]))
+  const selfNumbered = h2s.length > 0 && h2s.filter(text => handNumber.test(text)).length * 2 > h2s.length
   const headings = []
   let h2 = 0
   let h3 = 0
   const body = html.replace(/<h([23]) id="([^"]+)">([\s\S]*?)<\/h\1>/g, (_, level, id, inner) => {
     if (level === '2') { h2++; h3 = 0 } else h3++
-    const label = number ? (level === '2' ? `${number}.${h2}` : `${number}.${h2}.${h3}`) : ''
-    headings.push({ level: Number(level), id, title: stripTags(inner), number: label })
-    return `<h${level} id="${id}">${label ? `<span class="secno">${label}</span> ` : ''}${inner}</h${level}>`
+    const own = inner.match(handNumber)
+    const text = own ? inner.slice(own[0].length) : inner
+    const label = selfNumbered
+      ? (own ? own[0].trim().replace(/\.$/, '') : '')
+      : number ? (level === '2' ? `${number}.${h2}` : `${number}.${h2}.${h3}`) : ''
+    headings.push({ level: Number(level), id, title: stripTags(text), number: label })
+    return `<h${level} id="${id}">${label ? `<span class="secno">${label}</span> ` : ''}${text}</h${level}>`
   })
-  return { body, headings }
+  return { body, headings, selfNumbered }
 }
+const handNumber = /^(?:§ ?)?(?:(?:\d+|[A-Z])(?:\.\d+)+\.?|\d+\.?)\s+/
 
 function tree(pages, current, where) {
   const groups = []

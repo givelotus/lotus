@@ -75,8 +75,8 @@
 }
 .spec-article pre code { overflow-wrap: normal; white-space: pre; font-size: inherit; }
 
-/* Tables fit the column and wrap their cells. A table whose cells cannot wrap (byte layouts
-   in code) scrolls inside its frame, with a shadow at the edge that has more to show. */
+/* Tables fit the column and wrap their cells, code included. A table that still cannot fit
+   scrolls inside its frame, with a shadow at the edge that has more to show. */
 .spec-article .table-scroll {
   max-width: 100%;
   margin: 1.25rem 0;
@@ -104,7 +104,7 @@
 }
 .spec-article th { font-weight: 700; background: var(--spec-tint); }
 .spec-article td code,
-.spec-article th code { overflow-wrap: normal; white-space: nowrap; }
+.spec-article th code { overflow-wrap: anywhere; }
 .spec-article tr[id],
 .spec-article h2[id],
 .spec-article h3[id] { scroll-margin-top: calc(var(--spec-header) + 1rem); }

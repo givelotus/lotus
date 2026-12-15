@@ -84,3 +84,24 @@ test('a site page linking a specification page or anchor that was not generated 
   assert.throws(() => checkAppLinks(out, app), err =>
     /bad\.vue: \/developers\/specs\/gone\/ \(no such page\)/.test(err.message) && /a\/#missing \(no such anchor\)/.test(err.message) && !/good\.vue/.test(err.message))
 })
+
+test('a self-numbered page keeps its own section numbers and gets none generated', () => {
+  const { body, headings } = structure('<h1 id="t">T</h1><h2 id="a">2. Grammar</h2><h3 id="b">2.2 Top-level module structure</h3><h2 id="c">§3 Types</h2><h2 id="r">References</h2>', 15, 'x.md')
+  assert.deepEqual(headings.map(h => [h.number, h.title]), [['2', 'Grammar'], ['2.2', 'Top-level module structure'], ['§3', 'Types'], ['', 'References']])
+  assert.match(body, /<h3 id="b"><span class="secno">2\.2<\/span> Top-level module structure<\/h3>/)
+  assert.doesNotMatch(body, /15\./)
+})
+
+test('an unnumbered page is numbered once, and a stray hand-written number is dropped', () => {
+  const { body, headings } = structure('<h1 id="t">T</h1><h2 id="a">Alpha</h2><h3 id="b">1. Transport selection</h3><h2 id="c">A missing transaction</h2>', 4, 'y.md')
+  assert.deepEqual(headings.map(h => [h.number, h.title]), [['4.1', 'Alpha'], ['4.1.1', 'Transport selection'], ['4.2', 'A missing transaction']])
+  assert.match(body, /<h3 id="b"><span class="secno">4\.1\.1<\/span> Transport selection<\/h3>/)
+})
+
+test('no heading in the published specification shows two numbers', () => {
+  const { chapters } = renderSpecs({ out: path.join(scratch, 'numbers'), revision: 'main' })
+  const twice = /^(?:§ ?)?(?:(?:\d+|[A-Z])(?:\.\d+)+\.?|\d+\.?)\s+/
+  for (const page of chapters) {
+    for (const heading of page.headings) assert.doesNotMatch(heading.title, twice, `${page.file}: ${heading.number} ${heading.title}`)
+  }
+})
