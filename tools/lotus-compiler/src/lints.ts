@@ -213,6 +213,34 @@ function unusedSignatures(contract: Contract, method: Method, file: string): Dia
       help: `check it with checksig(${p.name}, key) or checkmultisig, or remove the argument` }));
 }
 
+/**
+ * W0705: a `checkdatasig` result is used other than as a requirement. A signature
+ * that does not verify aborts the script (P03, NULLFAIL); only the empty signature
+ * gives `false`. So `!checkdatasig(..)`, `a || checkdatasig(..)`, an `if` on it or a
+ * count of results reaches its false path only when the spender passes an empty
+ * signature, never a wrong one. A requirement, alone or as an `&&` conjunct of one,
+ * fails either way and is not flagged.
+ */
+function observedDataSignatures(contract: Contract, method: Method, file: string): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const flag = (expr: Expr | undefined): void => walkExpr(expr, e => {
+    if (e.kind !== 'call' || e.value !== 'checkdatasig') return;
+    out.push(diagnostic('W0705', `method ${method.name} uses the result of checkdatasig as a value`, at(e.span, file), { severity: 'warning',
+      notes: ['a checkdatasig signature that does not verify aborts the script; only an empty signature gives false'],
+      help: 'require(checkdatasig(...)); or, for a branch a signer may skip, have the spender pass the empty signature 0x there' }));
+  });
+  const required = (expr: Expr | undefined): void => {
+    if (!expr) return;
+    if (expr.kind === 'binary' && expr.value === '&&') { required(expr.left); required(expr.right); return; }
+    if (expr.kind === 'call' && expr.value === 'checkdatasig') { for (const arg of expr.args ?? []) flag(arg); return; }
+    flag(expr);
+  };
+  walkStmts(consensusStatements(contract, method), s => {
+    if (s.kind === 'require') required(s.expr); else flag(s.expr);
+  });
+  return out;
+}
+
 /** Lint the methods of contract `name` in an already compiled program. */
 export function lintProgram(program: Program, name: string, file = '<source>', compiled?: ContractArtifact): Diagnostic[] {
   const contract = program.contracts.get(name);
@@ -223,6 +251,7 @@ export function lintProgram(program: Program, name: string, file = '<source>', c
     const open = alwaysSucceeds(contract, method, contract.kind === 'token', compiled, file); if (open) out.push(open);
     out.push(...unusedSignatures(contract, method, file));
     out.push(...unguardedDivisors(contract, method, file));
+    out.push(...observedDataSignatures(contract, method, file));
   }
   return out;
 }

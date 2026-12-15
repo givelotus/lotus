@@ -135,7 +135,8 @@ def _method(witness: dict, root: str, kind: str, profile: str) -> dict:
 
 
 # P01 signing modes for a Signature slot; None means FULL. ABSTAIN puts 64 zero bytes
-# in the slot (CHECKSIG false); an empty operand would be a script error.
+# in the slot (CHECKSIG false); an empty operand would be a script error. CHECKDATASIG
+# is the opposite (P03): 64 zero bytes abort and only an empty operand is false.
 _MODE_BYTE = {"FULL": 0, "OWN_INPUT_ALL_OUTPUTS": 1, "OWN_INPUT_ONE_OUTPUT": 2}
 
 

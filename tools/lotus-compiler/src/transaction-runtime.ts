@@ -32,7 +32,9 @@ export type AssetOutput = {
  * "OWN_INPUT_ONE_OUTPUT" (mode 02, paired with the output at the input's index) cover
  * only this input and the outputs; they are defined for spends only. "ABSTAIN" asks for
  * no signature and puts 64 zero bytes in the slot, which CHECKSIG reports as false:
- * an empty operand would be a script error.
+ * an empty operand would be a script error. CHECKDATASIG is the opposite (P03): 64
+ * zero bytes there abort the script, and only an empty operand is false, so a slot
+ * that feeds checkdatasig is a Bytes(64) argument, not a Signature to abstain in.
  */
 export type SigningMode = "FULL" | "OWN_INPUT_ALL_OUTPUTS" | "OWN_INPUT_ONE_OUTPUT" | "ABSTAIN";
 const MODE_BYTE = { FULL: 0, OWN_INPUT_ALL_OUTPUTS: 1, OWN_INPUT_ONE_OUTPUT: 2 } as const;
