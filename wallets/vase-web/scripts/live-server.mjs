@@ -191,6 +191,16 @@ export async function handleDownloadRequest(request, response, outDir) {
   return true;
 }
 
+export function isExtensionWalletPath(url = '') {
+  const path = String(url).split('?')[0];
+  return (
+    path === '/node-profile' ||
+    path === '/mainnet/node-profile' ||
+    path.startsWith('/api/v1/chronik/') ||
+    path.startsWith('/mainnet/api/v1/chronik/')
+  );
+}
+
 async function startLiveServer() {
 const { preview } = await import('vite');
 const { checkIdentity, checkpoint, chronikWsUpstreamUrl, fetchChronik, regtestCapture, testnetProfileId } = await import('./lab-node.mjs');
@@ -271,6 +281,8 @@ async function gateway(request, response, next, origin, account) {
   const capturedExtension = regtestCapture && extensionRequest
     && request.headers.origin === regtestExtensionOrigin
     && (request.url === '/node-profile' || request.url.startsWith('/api/v1/chronik/'));
+  const extensionWalletRequest = !regtestCapture && extensionRequest
+    && isExtensionWalletPath(request.url);
   const extensionBackupRequest = !regtestCapture && extensionRequest && Boolean(account)
     && isBackupPath(request.url);
   if (isSpaEntrypoint(request.url)) {
@@ -279,10 +291,11 @@ async function gateway(request, response, next, origin, account) {
     response.setHeader('x-robots-tag', 'noindex');
   }
   // Allow a user following the preview site's link to load the public shell.
-  // Requests for wallet data and Chronik continue to require a same-origin context.
+  // Requests for wallet data and Chronik continue to require a same-origin context
+  // unless they come from a browser extension origin targeting wallet API paths.
   const enteringWallet = isEnteringWalletNavigation(request, launcherEntry);
   if (!exactRequestHost(request, originHost) || (regtestCapture && extensionRequest && !capturedExtension)
-      || (site && !capturedExtension && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
+      || (site && !capturedExtension && !extensionWalletRequest && !extensionBackupRequest && !enteringWallet && !['same-origin', 'none'].includes(site))) {
     send(response, 403, { error: 'Open Vase at its configured origin.' });
     return;
   }
@@ -319,7 +332,7 @@ async function gateway(request, response, next, origin, account) {
     return;
   }
   if (request.method === 'OPTIONS' && extensionRequest
-      && (capturedExtension || request.url === '/node-profile' || request.url.startsWith('/chronik/'))) {
+      && (capturedExtension || extensionWalletRequest)) {
     response.writeHead(204, { 'cache-control': 'no-store', ...extensionCorsHeaders(request) });
     response.end();
     return;
