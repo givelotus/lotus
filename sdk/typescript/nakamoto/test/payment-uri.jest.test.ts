@@ -64,6 +64,7 @@ const type1Fixture = JSON.parse(
     address: string
   }>
   branch_roots: Record<string, string>
+  reset_branch_roots: Record<string, string>
 }
 const TYPE1_VECTORS = type1Fixture.vectors
 
@@ -138,7 +139,7 @@ describe('Shared Lotus HRP address codecs (node-pwa / explorer / vase-web)', () 
       expect(decoded.value.destination.program).toEqual(expectedProgram)
       expect(decoded.value.destination.root).toEqual(expectedRoot)
       expect(hex(decoded.value.destination.root)).toBe(
-        type1Fixture.branch_roots[v.payload],
+        type1Fixture.reset_branch_roots[v.payload],
       )
     }
     const firstVector = TYPE1_VECTORS[0]

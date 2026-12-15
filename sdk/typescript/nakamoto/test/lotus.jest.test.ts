@@ -117,8 +117,16 @@ const withAddress = (
   ...LOTUS_REGTEST,
   address: { ...LOTUS_REGTEST.address, hrp, checksumConstant },
 })
-const withChainId = (chainId: string): LotusChainDescriptor => ({
+/**
+ * The retired commissioned-node domain. Only its published, byte-exact vectors
+ * (reference tool and legacy-bridge fixtures) use it; no descriptor does.
+ */
+const COMMISSIONED: LotusChainDescriptor = {
   ...LOTUS_REGTEST,
+  hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/v2/' },
+}
+const withChainId = (chainId: string): LotusChainDescriptor => ({
+  ...COMMISSIONED,
   chainId,
 })
 const CONSTANTS: Record<string, bigint> = {
@@ -294,7 +302,7 @@ describe('Lotus addresses', () => {
       'f9f2a0b353f482f415281da3a00929d08a7d9a6498054f5ef6623b5580e607f7',
     )
     const leaf = lotusBranchLeaf(LOTUS_REGTEST, lotusKeyhashProgram(keyhash))
-    expect(hex(leaf)).toBe(keyHashAddresses.branch_roots[hex(keyhash)])
+    expect(hex(leaf)).toBe(keyHashAddresses.reset_branch_roots[hex(keyhash)])
     const address = keyHashAddresses.vectors.find(
       v => v.hrp === 'rxpi' && v.payload === hex(keyhash),
     )!.address
@@ -319,7 +327,7 @@ describe('Lotus addresses', () => {
       hash: { kind: 'blake3-tagged', tagPrefix: 'Lotus/' },
     }
     const profiles = [
-      { chain: LOTUS_REGTEST, roots: keyHashAddresses.branch_roots },
+      { chain: LOTUS_REGTEST, roots: keyHashAddresses.reset_branch_roots },
       { chain: reset, roots: keyHashAddresses.reset_branch_roots },
       { chain: LOTUS_TESTNET, roots: keyHashAddresses.reset_branch_roots },
       {
@@ -335,7 +343,7 @@ describe('Lotus addresses', () => {
           'lotus-public-testnet-2',
           '11'.repeat(32),
         ),
-        roots: keyHashAddresses.branch_roots,
+        roots: keyHashAddresses.reset_branch_roots,
       },
     ]
     for (const { chain, roots } of profiles) {
@@ -383,7 +391,7 @@ describe('Lotus addresses', () => {
 })
 
 describe('Lotus commitments (test_commitment.cpp vectors)', () => {
-  const chain = LOTUS_REGTEST
+  const chain = COMMISSIONED
   test('branch leaves, nodes and proofs', () => {
     const a = lotusBranchLeaf(chain, Uint8Array.of(0x51))
     const b = lotusBranchLeaf(chain, Uint8Array.of(0x52))
@@ -861,7 +869,7 @@ describe('Lotus transaction building', () => {
 })
 
 describe('Lotus reset transaction topology', () => {
-  const commissioned = LOTUS_REGTEST
+  const commissioned = COMMISSIONED
   const reset: LotusChainDescriptor = {
     ...commissioned,
     hash: { ...commissioned.hash, tagPrefix: 'Lotus/' },
@@ -1766,7 +1774,7 @@ test('round-trips and identifies every shared fee transaction under the staged c
   expect(hex(spentCoin.branches[0]!)).toBe(
     keyHashAddresses.reset_branch_roots[generatorKeyhash],
   )
-  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).not.toEqual(
+  expect(lotusBranchLeaf(LOTUS_REGTEST, witness.script)).toEqual(
     spentCoin.branches[0],
   )
   const range = inputRanges[0]!.witnesses[0]!
