@@ -529,3 +529,46 @@ test('hung share submission times out and recovers with fresh pool work', async 
     miner.stop();
   }
 });
+
+test('a new job on the same tip can reuse the nonce range with its own header', async () => {
+  let sequence = 0;
+  const run = fake({ jobFixture(options) {
+    const job = fixture(options);
+    const header = hexToBytes(job.header_hex);
+    header[70] = ++sequence;
+    return { ...job, header_hex: bytesToHex(header) };
+  } });
+  try {
+    await run.miner.start(workerId, descriptor, terms);
+    const worker = run.workers[0];
+    const first = worker.work;
+    await worker.emit({ type: 'progress', hashes: 1024 });
+    await run.miner.next(run.miner.generation);
+    assert.equal(worker.work.header[70], 2);
+    assert.equal(worker.work.nonceStart, first.nonceStart);
+  } finally {
+    run.miner.stop();
+  }
+});
+
+test('a retry job reply during a refresh leaves the miner running and asks again', async () => {
+  const run = fake();
+  try {
+    await run.miner.start(workerId, descriptor, terms);
+    const call = run.miner.rpc.call;
+    let attempts = 0;
+    run.miner.rpc.call = async (method, ...args) => {
+      if (method === 'getminingjob' && ++attempts === 1) return { code: 'retry' };
+      return call(method, ...args);
+    };
+    const before = performance.now();
+    await run.miner.next(run.miner.generation);
+    assert.ok(performance.now() - before >= 249);
+    assert.equal(attempts, 2);
+    assert.equal(run.workers.length, 1);
+    assert.equal(run.workers[0].work.dispatchId, 2);
+    assert.equal(run.workers[0].terminated, undefined);
+  } finally {
+    run.miner.stop();
+  }
+});

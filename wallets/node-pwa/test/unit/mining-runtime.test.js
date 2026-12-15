@@ -135,7 +135,7 @@ test('pool jobs replace GPU input at a batch boundary and account for all comple
     assert.ok(firstProgress.elapsedMs >= 100);
     assert.equal(retired.dispatchId, 1);
     assert.ok(retired.hashes >= firstProgress.hashes);
-    assert.equal(replacement.nonceStart, String(retired.hashes));
+    assert.equal(replacement.nonceStart, '0');
     assert.ok(replacement.hashes > 0);
   } finally {
     await browser.close();

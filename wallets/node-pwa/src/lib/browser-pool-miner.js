@@ -1,7 +1,7 @@
 import { BrowserMiner } from './browser-miner.js';
 import { encodeLotusRpcHash } from './lotus-rpc-hash.js';
 import { hexToBytes, meetsTarget } from './mining-hashes.js';
-import { poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
+import { POOL_JOB_RETRY, poolTerms, assertPoolTerms, decodePoolJob, validatePoolCandidate } from './pool-mining.js';
 import { HttpError, NetworkError, RPC_IN_WARMUP, RpcError } from './rpc.js';
 
 const retryDelays = [250, 750, 1500, 3000, 6000, 15_000];
@@ -20,7 +20,7 @@ function transientPoolError(error) {
   if (error instanceof RetryablePoolWorkError) return error;
   if (error instanceof NetworkError || (error instanceof HttpError && [429, 502, 503, 504].includes(error.status))
       || (error instanceof RpcError && error.code === RPC_IN_WARMUP)) {
-    return new RetryablePoolWorkError(error.message);
+    return new RetryablePoolWorkError(error.message, error.retryAfterMs);
   }
   return null;
 }
@@ -175,6 +175,7 @@ export class BrowserPoolMiner extends BrowserMiner {
           (isWinningShare(session.queuedSubmission) || session.shares.some(isWinningShare))) return false;
       const raw = await this.call('getminingjob', [this.workerId, false]);
       if (session !== this.session) return;
+      if (raw?.code === POOL_JOB_RETRY) throw new RetryablePoolWorkError('Waiting for fresh pool work…');
       const work = decodePoolJob(raw, this.descriptor, this.workerId, this.terms, this.rpcHashOrder);
       this.dispatchWork(session, work);
       return true;
@@ -210,7 +211,7 @@ export class BrowserPoolMiner extends BrowserMiner {
     if (revision === session.shareRevision) this.observePoolBlocks(info);
   }
   dispatchWork(session, work) {
-    const cursorKey = `${this.descriptor.chainid}:${this.workerId}:${work.raw.nonce_prefix}`;
+    const cursorKey = `${this.descriptor.chainid}:${this.workerId}:${work.raw.header_hex.toLowerCase()}`;
     const first = this.cursors.get(cursorKey) ?? work.nonceStart;
     if (first >= work.nonceEnd) throw new Error('Assigned pool nonce range exhausted. Stop and use a new worker name.');
     const id = ++session.dispatchId;
