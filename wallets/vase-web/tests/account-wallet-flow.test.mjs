@@ -99,6 +99,56 @@ test('a passkey from the old testnet cannot restore its backup on the reset netw
  await assert.rejects(vault.openVault(resetSlot, 'invalid password', 'restore', file, { chainId:currentChain.ChainID }),
    /Check your password and backup file/);
  assert.equal(vault.vaultStatus(resetSlot), 'create');
+ assert.equal(vault.vaultStatus(resetSlot, { chainId:currentChain.ChainID }), 'create');
+});
+
+test('pre-reset testnet local vault in localStorage never triggers Wallet storage changed trap on new testnet', async t => {
+ const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+ const storage = new Map();
+ Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{
+   get length() { return storage.size; },
+   key(index) { return [...storage.keys()][index] ?? null; },
+   getItem:key => storage.get(key) ?? null,
+   setItem:(key,value) => storage.set(key, String(value)),
+   removeItem:key => storage.delete(key),
+   clear:() => storage.clear(),
+ } });
+ t.after(async () => {
+   if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+   else delete globalThis.localStorage;
+   await server.close();
+ });
+ const vault = await server.ssrLoadModule('/src/vault.js');
+ const resetProfile = registry.profiles[registry.signing_profiles.testnet];
+ const newTestnetChainId = resetProfile.signing_chain_id_hex;
+ const newTestnetCheckpoint = resetProfile.block_1_rpc_hex;
+ const oldTestnetCheckpoint = profile.block_1_rpc_hex;
+
+ // Seed localStorage with a retired pre-reset testnet vault (vase-vault:1:<old_checkpoint>).
+ const oldSeed = await vault.openVault(oldTestnetCheckpoint, 'old-testnet-password', 'create');
+ oldSeed.fill(0);
+ assert.ok(storage.has(`vase-vault:1:${oldTestnetCheckpoint}`), 'retired checkpoint writes to per-checkpoint key');
+ assert.equal(storage.has('vase-vault:wallet:1'), false, 'retired checkpoint must not populate unified key');
+ // Explicit queries against the retired checkpoint itself still work.
+ assert.equal(vault.vaultStatus(oldTestnetCheckpoint), 'unlock');
+
+ // On the new testnet checkpoint, vaultStatus returns 'create' BOTH with and without { chainId }.
+ assert.equal(vault.vaultStatus(newTestnetCheckpoint), 'create');
+ assert.equal(vault.vaultStatus(newTestnetCheckpoint, { chainId: newTestnetChainId }), 'create');
+
+ // Creating a fresh wallet on the new testnet succeeds without throwing "Wallet storage changed".
+ const created = await vault.openVault(
+   newTestnetCheckpoint,
+   'correct-horse-battery',
+   'create',
+   '',
+   { chainId: newTestnetChainId },
+ );
+ assert.equal(created.length, 32);
+ created.fill(0);
+ assert.equal(vault.vaultStatus(newTestnetCheckpoint, { chainId: newTestnetChainId }), 'unlock');
+ assert.equal(vault.vaultStatus(newTestnetCheckpoint), 'unlock');
 });
 
 const variants=[
