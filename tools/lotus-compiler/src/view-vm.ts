@@ -23,7 +23,7 @@ export class ViewError extends Error {
 }
 
 const MIN_NUMERIC = 16, MAX_NUMERIC = 1024, MAX_MUL = 2048;
-const MAX_ELEMENT = 8192, MAX_STACK = 1000, MAX_SCRIPT = 8192, MAX_DEPTH = 64, MAX_STATE_ITEMS = 64;
+const MAX_ELEMENT = 8192, MAX_STACK = 1000, MAX_ARGS = 64, MAX_VM_BYTES = 1 << 20, MAX_SCRIPT = 8192, MAX_DEPTH = 64, MAX_STATE_ITEMS = 64;
 
 const PURE: Record<number, string> = {
   0x00: 'ZERO', 0x4c: 'PUSHDATA', 0x60: 'NOP', 0x61: 'IF', 0x62: 'NOTIF', 0x63: 'ELSE', 0x64: 'ENDIF', 0x65: 'VERIFY',
@@ -65,7 +65,7 @@ export function decodeScript(script: Uint8Array): DecodedInstruction[] {
       if (extra) {
         if (pos + extra > script.length) throw new ViewError('truncated PUSHDATA');
         length = 0; for (let i = extra - 1; i >= 0; i--) length = length * 256 + script[pos + i]!;
-        if (length < 0xfd) throw new ViewError('noncanonical PUSHDATA length');
+        if (length < (extra === 2 ? 0xfd : 0x10000)) throw new ViewError('noncanonical PUSHDATA length');
         pos += extra;
       }
       if (length >= 1 && length <= 75) throw new ViewError('noncanonical PUSHDATA length');
@@ -129,11 +129,15 @@ function fromSigned(data: Uint8Array): bigint {
   for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
   return data.length && data[data.length - 1]! & 0x80 ? n - (1n << BigInt(8 * data.length)) : n;
 }
-function fromUnsigned(data: Uint8Array): bigint {
-  if (data.length > MAX_NUMERIC) throw new ViewError('operand is not U');
+/** Bytes as an unsigned little-endian integer, of any length. */
+function littleEndian(data: Uint8Array): bigint {
   let n = 0n;
   for (let i = data.length - 1; i >= 0; i--) n = (n << 8n) | BigInt(data[i]!);
   return n;
+}
+function fromUnsigned(data: Uint8Array): bigint {
+  if (data.length > MAX_NUMERIC) throw new ViewError('operand is not U');
+  return littleEndian(data);
 }
 /** N(value) at `width` bytes (at least 16). */
 export function viewNumber(value: bigint, width = MIN_NUMERIC): Uint8Array {
@@ -184,11 +188,15 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
   for (const ins of instructions) {
     if (!isViewOpcode(ins.op)) throw new ViewError(`opcode 0x${ins.op.toString(16).padStart(2, '0')} is not available to a view`);
   }
-  if (args.length > MAX_STACK || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');
+  if (args.length > MAX_ARGS || args.some(arg => arg.length > MAX_ELEMENT)) throw new ViewError('arguments exceed bounds');
   const stack: Uint8Array[] = args.map(arg => Uint8Array.from(arg));
   const alt: Uint8Array[] = [];
   const push = (value: Uint8Array, target = stack): void => {
     if (value.length > MAX_ELEMENT || target.length >= MAX_STACK) throw new ViewError('stack bound exceeded');
+    let bytes = value.length;
+    for (const item of stack) bytes += item.length;
+    for (const item of alt) bytes += item.length;
+    if (bytes > MAX_VM_BYTES) throw new ViewError('stack bound exceeded');
     target.push(value);
   };
   const pop = (): Uint8Array => { const v = stack.pop(); if (!v) throw new ViewError('stack underflow'); return v; };
@@ -271,7 +279,7 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
       }
       else if (op === 0x93) {
         const right = pop(), left = pop();
-        const key = (b: Uint8Array): [bigint, number] => [fromUnsigned(b), b.length];
+        const key = (b: Uint8Array): [bigint, number] => [littleEndian(b), b.length];
         const [lv, ll] = key(left), [rv, rl] = key(right);
         const leftFirst = lv < rv || (lv === rv && ll <= rl);
         push(leftFirst ? left : right); push(leftFirst ? right : left);
@@ -279,7 +287,7 @@ export function evaluateViewScript(script: Uint8Array, args: readonly Uint8Array
       else if (op === 0x94) {
         const shift = viewNumeric(pop()), data = pop();
         const width = BigInt(8 * data.length);
-        let value = fromUnsigned(data);
+        let value = littleEndian(data);
         if (!(-width < shift && shift < width)) value = 0n;
         else if (shift >= 0n) value = (value << shift) & ((1n << width) - 1n);
         else value >>= -shift;

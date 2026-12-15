@@ -12,7 +12,7 @@ import sys
 from lotus_v2_reference.encoding import encode_compact_size
 from lotus_v2_reference.vm import ASSIGNED, UnsupportedFeature, VMError, VMProfile, evaluate
 
-profile = VMProfile(8192 + 8200, 64, 8192, 1000, 64, 1 << 20, 64, 1 << 40, 1, {op: 1 for op in ASSIGNED})
+profile = VMProfile(8192 + 8200, 64, 8192, 1000, 1000, 1 << 20, 64, 1 << 40, 1, {op: 1 for op in ASSIGNED})
 
 
 def push(data):

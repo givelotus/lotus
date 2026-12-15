@@ -23,6 +23,7 @@ const FIXED_32 = ['PublicKey', 'Bytes32', 'TokenId', 'TxId', 'StateRoot', 'Chain
 export function decodeViewResult(type: string, raw: Uint8Array): ViewResult {
   if (type === 'Int' || type === 'Amount') return viewNumeric(raw);
   if (type === 'Bool') return viewBoolean(raw);
+  if (type === 'Signature' && raw.length !== 64) throw new ViewError(`Signature result is ${raw.length} bytes`);
   if (FIXED_32.includes(type) && raw.length !== 32) throw new ViewError(`${type} result is ${raw.length} bytes`);
   const bounded = /^Bytes\(([0-9]+)\)$/.exec(type)?.[1];
   if (bounded !== undefined && raw.length > Number(bounded)) throw new ViewError(`${type} result is ${raw.length} bytes`);
