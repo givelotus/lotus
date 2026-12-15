@@ -225,6 +225,177 @@ class CloudBackupService {
     }
   }
 
+  /// Extracts a 43-character base64url enrollment token from either a raw token
+  /// or a verification link (`https://wallet.lotus.net/#enroll=...` or
+  /// `https://lotus.net/citizens/#enroll=...`).
+  static String extractEnrollmentToken(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final tokenPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
+    if (tokenPattern.hasMatch(trimmed)) return trimmed;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed != null) {
+      if (parsed.fragment.isNotEmpty) {
+        final fragParams = Uri.splitQueryString(parsed.fragment);
+        final fromFrag = fragParams['enroll'];
+        if (fromFrag != null && tokenPattern.hasMatch(fromFrag)) {
+          return fromFrag;
+        }
+      }
+      final fromQuery = parsed.queryParameters['enroll'];
+      if (fromQuery != null && tokenPattern.hasMatch(fromQuery)) {
+        return fromQuery;
+      }
+    }
+    final match = RegExp(r'(?:^|[#?&])enroll=([A-Za-z0-9_-]{43})(?:$|[&#])')
+        .firstMatch(trimmed);
+    return match?.group(1) ?? '';
+  }
+
+  /// Sends a verification link to [email] via `POST /api/auth/start-enrollment`.
+  /// If [email] already has an account, Citizens emails a sign-in reminder
+  /// without leaking account status over HTTP.
+  Future<void> startEnrollment(String email) async {
+    final accountClient = LotusAccountClient(
+      baseOrigin: authorityOrigin,
+      httpClient: _customHttpClient,
+      expectedServerPublicKeyBase64Url: _expectedServerKey,
+    );
+    try {
+      await accountClient.startEnrollment(email);
+    } finally {
+      accountClient.close();
+    }
+  }
+
+  /// Resolves the email bound to an enrollment link or token.
+  Future<String> fetchEnrollmentEmail(String rawToken) async {
+    final token = extractEnrollmentToken(rawToken);
+    if (token.isEmpty) {
+      throw const FormatException('Paste a valid verification link or code.');
+    }
+    final accountClient = LotusAccountClient(
+      baseOrigin: authorityOrigin,
+      httpClient: _customHttpClient,
+      expectedServerPublicKeyBase64Url: _expectedServerKey,
+    );
+    try {
+      return await accountClient.enrollmentDetails(token);
+    } finally {
+      accountClient.close();
+    }
+  }
+
+  /// Completes Lotus Account registration with an enrollment [token] and
+  /// [password], then immediately encrypts and uploads [seed] (+ optional
+  /// [stateBytes]) to `/api/v1/backups`.
+  Future<CloudBackupUploadResult> enrollAndCreateBackup({
+    required String token,
+    required String password,
+    required Uint8List seed,
+    Uint8List? stateBytes,
+  }) async {
+    final cleanToken = extractEnrollmentToken(token);
+    if (cleanToken.isEmpty) {
+      throw const FormatException('Paste a valid verification link or code.');
+    }
+    if (password.length < 12) {
+      throw ArgumentError.value(
+        password,
+        'password',
+        'Use at least 12 characters.',
+      );
+    }
+    final chain = this.chain;
+    final bridge = _requireBridge();
+    final accountClient = LotusAccountClient(
+      baseOrigin: authorityOrigin,
+      opaqueBridge: bridge,
+      httpClient: _customHttpClient,
+      expectedServerPublicKeyBase64Url: _expectedServerKey,
+    );
+    OpaqueAuthIdentity? auth;
+    AccountBackupClient? backupClient;
+    try {
+      auth = await accountClient.registerOpaque(
+        password,
+        purpose: 'enroll',
+        token: cleanToken,
+      );
+      final walletId = deriveAccountWalletId(
+        accountId: auth.accountId,
+        chain: chain,
+        seed: seed,
+      );
+      final scope = WalletScope(
+        accountId: auth.accountId,
+        walletId: walletId,
+        profileId: chain.profileId,
+        chainId: chain.chainId,
+        genesis: chain.genesis,
+        checkpoint: chain.checkpoint,
+      );
+      final credential = WalletWrapCredential(
+        kind: wrapKindOpaque,
+        credentialId: auth.credentialId,
+        keyEpoch: auth.keyEpoch,
+        secret: auth.exportKey,
+      );
+      final envelope = createWalletEnvelope(
+        scope,
+        seed,
+        credential,
+        stateBytes: stateBytes,
+      );
+
+      backupClient = AccountBackupClient(
+        authority: accountClient,
+        accountId: auth.accountId,
+        credentialEpoch: auth.credentialEpoch,
+        chain: chain,
+        serverOrigin: backupOrigin,
+        httpClient: _customHttpClient,
+      );
+      await backupClient.qualify();
+      final written = await backupClient.put(scope, 0, envelope);
+
+      final readback = await backupClient.get(scope);
+      final expectedDigest = walletEnvelopeDigest(envelope);
+      if (readback.revision != written.revision ||
+          readback.deleted ||
+          readback.envelope == null ||
+          walletEnvelopeDigest(readback.envelope!) != expectedDigest) {
+        throw const FormatException(
+          'Uploaded cloud backup failed readback verification.',
+        );
+      }
+
+      return CloudBackupUploadResult(
+        scope: scope,
+        revision: readback.revision,
+        envelopeDigest: expectedDigest,
+      );
+    } finally {
+      auth?.clearSecrets();
+      backupClient?.close();
+      accountClient.close();
+    }
+  }
+
+  /// Requests a password reset email via `POST /api/auth/request-password-reset`.
+  Future<void> requestPasswordReset(String email) async {
+    final accountClient = LotusAccountClient(
+      baseOrigin: authorityOrigin,
+      httpClient: _customHttpClient,
+      expectedServerPublicKeyBase64Url: _expectedServerKey,
+    );
+    try {
+      await accountClient.requestPasswordReset(email);
+    } finally {
+      accountClient.close();
+    }
+  }
+
   /// Authenticates via OPAQUE, fetches the account's active encrypted backup
   /// for this network, and decrypts the 32-byte seed (+ optional
   /// `WalletStateBundle` bytes) locally.

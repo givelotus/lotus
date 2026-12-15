@@ -108,6 +108,39 @@ MockClient _makeBackupBackend({
 
   return MockClient((request) async {
     final path = request.url.path;
+    if (path == '/api/auth/start-enrollment') {
+      return http.Response(jsonEncode({'status': true}), 200);
+    }
+    if (path == '/api/auth/request-password-reset') {
+      return http.Response(jsonEncode({'status': true}), 200);
+    }
+    if (path == '/api/auth/opaque/register/start') {
+      return http.Response(
+        jsonEncode({
+          'flowId': 'reg-flow-1',
+          'accountId': accountId,
+          'credentialId': credentialId,
+          'credentialEpoch': 1,
+          'keyEpoch': 1,
+          'response': encodeBase64UrlNoPad(Uint8List(64)),
+        }),
+        200,
+      );
+    }
+    if (path == '/api/auth/opaque/register/finish') {
+      return http.Response(
+        jsonEncode({
+          'accountId': accountId,
+          'credentialId': credentialId,
+          'credentialEpoch': 1,
+          'keyEpoch': 1,
+        }),
+        200,
+        headers: {
+          'set-cookie': 'lotus.citizens_session=test-cookie; Path=/; HttpOnly',
+        },
+      );
+    }
     if (path == '/api/auth/opaque/login/start') {
       return http.Response(
         jsonEncode({
@@ -371,6 +404,103 @@ void main() {
 
     final row = find.byKey(const ValueKey('settings-cloud-backup-row'));
     expect(row, findsOneWidget);
-    expect(find.text('Encrypted Cloud Backup'), findsOneWidget);
+    expect(find.text('Lotus Account & Cloud Backup'), findsOneWidget);
+  });
+
+  testWidgets('Create account enrollment and forgot password flows work',
+      (tester) async {
+    final wallet = _TestWalletModel(initialMaterial);
+    addTearDown(wallet.dispose);
+    final chain = WalletChainIdentity(
+      profileId: 'lotus-testnet',
+      chainId: '11' * 32,
+      genesis: '22' * 32,
+      checkpoint: '33' * 32,
+    );
+    final service = CloudBackupService(
+      chain: chain,
+      opaqueBridge: _FakeOpaqueBridge(),
+      httpClient: _makeBackupBackend(
+        accountId: accountId,
+        credentialId: credentialId,
+        sessionId: sessionId,
+        chain: chain,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<WalletModel>.value(
+        value: wallet,
+        child: MaterialApp(home: CloudBackupScreen(service: service)),
+      ),
+    );
+
+    // Switch to Create mode and request verification link.
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-backup-signup-email-input')),
+      'newuser@example.test',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('cloud-backup-signup-send-btn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Check your inbox'), findsOneWidget);
+
+    // Paste verification link and complete registration + backup.
+    final fakeToken = encodeBase64UrlNoPad(Uint8List(32)..fillRange(0, 32, 0x33));
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-backup-enroll-token-input')),
+      'https://wallet.lotus.net/#enroll=$fakeToken',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-backup-signup-password-input')),
+      'correct-password-1234',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-backup-signup-confirm-input')),
+      'correct-password-1234',
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('cloud-backup-signup-complete-btn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Lotus account created and wallet backed up'),
+      findsOneWidget,
+    );
+
+    // Switch to Reset mode via Forgot password? button and verify warning + submit.
+    await tester.tap(find.byKey(const ValueKey('cloud-backup-forgot-btn')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('cloud-backup-reset-warning')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('wallet will be lost unless you have your Recovery Code'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-backup-reset-email-input')),
+      'newuser@example.test',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('cloud-backup-reset-submit-btn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('check your inbox for a password reset link'),
+      findsOneWidget,
+    );
   });
 }
