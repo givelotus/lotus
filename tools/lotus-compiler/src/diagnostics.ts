@@ -168,6 +168,7 @@ export const DIAGNOSTIC_CODES: Record<string, string> = {
   W0702: 'method always succeeds',
   W0703: 'Signature argument never used',
   W0704: 'division or modulo by a dynamic divisor without an obvious non-zero guard',
+  W0705: 'checkdatasig result used as a value: a failing signature aborts, only an empty one is false',
   E1202: 'invalid target entrypoint',
   E1203: 'source feature not implemented for target',
   E1204: 'invalid portable semantic program',

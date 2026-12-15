@@ -286,7 +286,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | --- | --- | --- | --- | --- |
 | `checksig(sig, pk)` | `(Signature, PublicKey)` | `Bool` | `CHECKSIG` (`0xbb`) | BIP-340 Schnorr transaction signature verification. Fuses with `VERIFY` → `CHECKSIGVERIFY` (`0xbc`). 64 zero bytes (`ABSTAIN`) returns `false` without aborting. |
 | `checkmultisig(bitfield, sig_1, …, sig_m, pk_1, …, pk_n)` | `(Bytes, Signature × m, PublicKey × n)`, `1 ≤ m ≤ n ≤ 64` | `Bool` | `N(m) N(n) CHECKMULTISIG` (`0xc4`) | m-of-n BIP-340 signatures in one instruction. The compiler reads m and n from the argument types. `bitfield` is `ceil(n/8)` bytes and names the keys that signed (bit `i` of byte `i/8` selects `pk_(i+1)`, exactly m bits set); the signatures follow in key order. `true` when all m verify, `false` only when all m slots are `ABSTAIN`, a script error otherwise. Charged `210 cu` for each of the m signatures. |
-| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. |
+| `checkdatasig(sig, msg, pk, alg)` | `(Bytes, Bytes, Bytes, Int)` | `Bool` | `CHECKDATASIG` (`0xbd`) | Verifies a signature over a 32-byte message using profile `alg` (`0`..`3`, see below). Used for oracle attestations, off-chain vouchers, and non-BIP-340 transaction signers (P-256 passkeys, Ed25519, HSM ECDSA) paired with `sighash(mode)`. `true` when the signature verifies; `false` only for an empty signature (`0x`); any other failing signature, of any size, is a script error. A malformed key is a script error. |
 | `sighash(mode)` | `(Int)` | `SigHash` | `SIGHASH` (`0xc2`) | Computes the active input's transaction sighash digest for `mode` (`0` = `FULL`, `1` = `OWN_INPUT_ALL_OUTPUTS`, `2` = `OWN_INPUT_ONE_OUTPUT`). |
 | `sha256(b)` / `hash256(b)` / `blake3(b)` | `(Bytes)` | `Bytes32` | `SHA256` (`0xb8`) / `HASH256` (`0xb9`) / `BLAKE3` (`0xba`) | Standard cryptographic digests (`hash256` = double SHA-256). |
 | `leaf_hash(Contract.method)` | Compile-time symbol | `MethodLeafHash` | `PUSH_32 <hash>` | Compile-time P02 method leaf hash of `Contract.method`; schedules dependency compilation. |
@@ -307,7 +307,7 @@ Native `checksig` always uses unmodified **BIP-340 Schnorr** (`210 cu`). To auth
 | `2` | **Strict Ed25519** (prime-order subgroup) | 32-byte canonical point | 64-byte `R \|\| S` (`S < L`) | 32 bytes | `49,400` | Ed25519 hardware signers and cross-ecosystem keys. |
 | `3` | **ECDSA `secp256k1`** | 33-byte SEC1 compressed | 64-byte compact low-$S$ `r \|\| s` (no DER / high-$S$) | 32-byte pre-hashed digest | `210` | Legacy HSMs and signing cards without BIP-340 support. |
 
-Every `alg` outside `0..3` is a script error. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
+Every `alg` outside `0..3` is a script error. A signature that does not verify aborts the script rather than returning `false` ([P03](decisions/vm-semantics.md#checkdatasig-profile-proposal)); only the empty signature `0x` returns `false`. A branch that must survive a missing signer therefore needs the empty signature in that position, never a wrong one. For devices that SHA-256-hash the input internally (such as WebAuthn / Secure Enclave P-256), hash the payload with `sha256(...)` in script before passing the 32-byte digest to `checkdatasig`:
 
 ```lotus
 pragma edition "2026.2";
@@ -790,7 +790,7 @@ Every compiler error (`E`) and advisory lint warning (`W`) has a stable 5-charac
 | `E0901`–`E0931` | Packages, Locks & Program Instances | `E0901` manifest error, `E0907`–`E0909` `lotus.lock` missing/mismatch/stale, `E0911`/`E0918` dependency/import cycles, `E0914`–`E0916` visibility errors, `E0922` offline cache miss, `E0930`–`E0931` instance binding/cycle errors |
 | `E1200`–`E1210` | Multi-Target Compilation | `E1200` unknown target, `E1201`–`E1204` unsupported target capability/feature, `E1210` target resource limit |
 | `E9001` | Internal Invariant | `E9001` internal compiler/stack invariant failed (compiler bug) |
-| `W0701`–`W0704` | Advisory Lints | Security and correctness warnings (`lintContract`); never alter compiled bytecode |
+| `W0701`–`W0705` | Advisory Lints | Security and correctness warnings (`lintContract`); never alter compiled bytecode |
 
 ### 7.2 Advisory lints (`lintContract`)
 
@@ -865,6 +865,30 @@ function payout(num: Amount, den: Int) {
     require(tx.outputs[0].value >= num / den);
 }
 ```
+
+#### `W0705` — `checkdatasig` result used as a value (`observedDataSignatures`)
+Triggers when a `checkdatasig` result is used anywhere other than as a requirement (alone or as an `&&` conjunct of one): negated, in `||`, compared, or as an `if` condition. A `checkdatasig` signature that does not verify aborts the script ([P03](decisions/vm-semantics.md#checkdatasig-profile-proposal)); only the empty signature gives `false`. The false path is therefore reached only when the spender passes the empty signature `0x`, never a wrong one, and the argument must be typed `Bytes(64)` (which admits zero bytes), not `Signature` (exactly 64).
+
+```lotus-fragment
+// BAD (triggers W0705): a wrong oracle signature aborts; it does not take the fallback.
+function settle(oracle_sig: Bytes(64), owner_sig: Signature) {
+    if (checkdatasig(oracle_sig, report, oracle, 0)) { require(true); }
+    else { require(checksig(owner_sig, owner)); }
+}
+
+// GOOD: a requirement.
+function settle(oracle_sig: Bytes(64)) {
+    require(checkdatasig(oracle_sig, report, oracle, 0));
+}
+
+// GOOD, with the warning understood: the owner takes the fallback by passing the
+// empty signature 0x as oracle_sig; a wrong oracle signature still aborts.
+function settle_or_reclaim(oracle_sig: Bytes(64), owner_sig: Signature) {
+    require(checkdatasig(oracle_sig, report, oracle, 0) || checksig(owner_sig, owner));
+}
+```
+
+A helper that returns a `checkdatasig` result carries it: its calls are checked the same way, and a misuse inside the helper is reported there. A result stored in a variable is reported where it is stored.
 
 ---
 
