@@ -103,7 +103,9 @@ class SendPage extends HookWidget {
         : '';
     addressCtrl.text = sendModel.address;
     final hasAddress = addressCtrl.text.trim().isNotEmpty;
-    final isHandle = sendModel.address.trim().startsWith('@');
+    final trimmedRecipient = sendModel.address.trim();
+    final isHandle = trimmedRecipient.startsWith('@') ||
+        (trimmedRecipient.contains('@') && !trimmedRecipient.contains(' '));
     useEffect(() {
       if (!isHandle ||
           verifiedHandle.value?.handle !=
@@ -230,7 +232,7 @@ class SendPage extends HookWidget {
                               labelText: 'Address',
                               floatingLabelBehavior:
                                   FloatingLabelBehavior.always,
-                              hintText: 'Paste or scan qr code',
+                              hintText: 'Address, user@domain.com, or scan QR',
                               labelStyle: const TextStyle(
                                 color: AppColors.lotusPink,
                               ),
@@ -297,11 +299,11 @@ class SendPage extends HookWidget {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           verifiedHandle.value != null
-                              ? 'Verified @${verifiedHandle.value!.handle}'
+                              ? 'Verified ${verifiedHandle.value!.handle.contains('@') ? verifiedHandle.value!.handle : '@${verifiedHandle.value!.handle}'}'
                               : handleLoading.value
                               ? 'Verifying handle…'
                               : handleError.value ??
-                                    'Enter a Vase handle to verify it.',
+                                    'Enter a handle (user@domain.com) to verify it.',
                           key: const ValueKey('vase-handle-status'),
                           style: TextStyle(
                             color: verifiedHandle.value != null
@@ -823,7 +825,9 @@ class TransactionModal extends HookWidget {
                   const Text('Network fee: checking…'),
                 SelectableText(address),
                 if (verifiedHandle != null)
-                  Text('Verified @${verifiedHandle!}'),
+                  Text(
+                    'Verified ${verifiedHandle!.contains('@') ? verifiedHandle! : '@${verifiedHandle!}'}',
+                  ),
               ],
               const Text(walletNetworkLabel),
               if (txid != null) ...[

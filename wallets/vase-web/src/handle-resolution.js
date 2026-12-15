@@ -41,11 +41,11 @@ export function resolveDefaultHandleDomain({ defaultDomain, apiUrl } = {}) {
  */
 export function qualifyVaseHandle(raw, options = {}) {
   const value = typeof raw === 'string' ? raw.trim() : '';
-  if (!value) throw new Error('Enter a valid @handle.');
+  if (!value) throw new Error('Enter a valid handle (user@domain.com).');
 
   const hasLeadingAt = value.startsWith('@');
   const stripped = hasLeadingAt ? value.slice(1) : value;
-  if (!stripped) throw new Error('Enter a valid @handle.');
+  if (!stripped) throw new Error('Enter a valid handle (user@domain.com).');
 
   let candidate;
   let wasUnqualified = false;
@@ -63,7 +63,7 @@ export function qualifyVaseHandle(raw, options = {}) {
     const normalized = normalizeOpenHandle(candidate);
     return { ...normalized, wasUnqualified };
   } catch {
-    throw new Error('Enter a valid @handle.');
+    throw new Error('Enter a valid handle (user@domain.com).');
   }
 }
 

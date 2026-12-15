@@ -689,7 +689,7 @@ function onRecipientInput() {
       apiUrl: handleApiUrl,
     });
   } catch {
-    handleStatus.value = 'Enter a valid @handle.';
+    handleStatus.value = 'Enter a valid handle (user@domain.com).';
     return;
   }
   const generation = handleLookupGeneration;
@@ -2351,7 +2351,7 @@ onBeforeUnmount(() => {
           <textarea id="live-recipient" v-model="recipient" rows="1" spellcheck="false" autocomplete="off"
             autocapitalize="off" maxlength="140" class="send-composer-to-input" role="combobox"
             aria-autocomplete="list" :aria-expanded="showRecipientSuggestions" aria-label="Recipient contact or address"
-            :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or @handle' : 'Contact name, rxpi1…, payment code, or @handle'"
+            :placeholder="hostedPayments ? 'Contact name, txpi1…, payment code, or user@domain.com' : 'Contact name, rxpi1…, payment code, or user@domain.com'"
             :disabled="busy" required @focus="recipientFocused = true" @blur="recipientFocused = false"
             @input="recipientFocused = true; onRecipientInput()" @keydown="onRecipientKeydown" @paste="pastePaymentUri"></textarea>
         </div>
